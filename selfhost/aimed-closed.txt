@@ -1,0 +1,4229 @@
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    Thing *b = t;
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    Thing *b = [Thing makeOrFail:YES]; t = [Thing makeOrFail:NO]; Log(@"%d", [b name]);
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    t = b0;
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    t = nil;
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    t = [Other make];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    Other *o = [Thing makeOrFail:NO];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    Other *o = [Other make]; Log(@"%d", [Things both:t and:o]);
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    Other *o; if ([Things open:@"a" into:&o] == 0) { return 1; }
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [W nameOf:[Thing makeOrFail:NO]];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [Things both:t and:[Thing makeOrFail:NO]];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [Things both:t and:3];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    int x = 3; [Things both:t and:x];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    int x = (int)t;
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    int x = t.name;
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    int x = t.size;
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    int x = 1; int y = &x;
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [Things open:@"a" into:t];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [Things open:@"a" into:&x0];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [Things open:@"a" into:&t];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    if ([Things open:@"a" into:&t] != 0) { return -1; }
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    while ([Things open:@"a" into:&t] == 0) { }
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    for (int i = 0; i < [Things open:@"a" into:&t]; i++) { }
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    Thing a;
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    { Thing *a = [Thing makeOrFail:NO]; } { Other a; }
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    Thing *a; Thing *c; if (!a && !c) { return 4; }
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    MutableArray<Thing *> *a = [MutableArray array];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    Thing *a[3];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [t fly];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [t dealloc];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [Thing makeOrFail:NO];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    int *p;
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    auto a = [Thing makeOrFail:NO]; Log(@"%d", [a name]);
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    auto a = [W nameOf:t]; Log(@"%d", a);
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    auto a = t;
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    if (t) { Log(@"there"); } else { return 2; }
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    if (t && [t name] > 1) { return [t name]; }
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    if (!t || [t isLike:t]) { return 3; }
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    int k = t ? 1 : 2; Log(@"%d", k);
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    int k = t ? [t name] : [W nameOf:t]; Log(@"%d", k);
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    while (t) { t = [Thing makeOrFail:YES]; }
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    while (t) { Thing *a = [Thing makeOrFail:NO]; if ([a name] > 2) { break; } if ([a name] > 1) { continue; } Thing *c = [Thing makeOrFail:NO]; if (c) { return 5; } }
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    for (int i = 0; i < 4; i++) { Thing *c = [Thing makeOrFail:NO]; if (i == 0) { continue; } if (i == 2) { break; } if (i == 3) { return [W nameOf:c]; } }
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    @autoreleasepool { Thing *a = [Thing makeOrFail:NO]; Log(@"%@", [a text:1]); }
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    String *s = [t text:2]; Log(@"%@ %zu", s, s.length);
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    Log(@"%d %@", [t name], [t text:[t name]]);
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    P p = [P new]; p.k = [t name]; Log(@"%d %d", [p name], [p with:t]);
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    P p = [W pOf:t]; [p.xs addObject:[t name]]; Log(@"%d", p.xs[0]);
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    P p = {t};
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:[W pOf:t]]; Log(@"%d %d", [ps[0] name], [ps[0] with:t]);
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:[W pOf:t]]; Log(@"%d", [ps[0] with:3]);
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    int t = 3; Log(@"%d", t);
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    { int t = 3; Log(@"%d", t); } Log(@"%d", [t name]);
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    for (int t = 0; t < 3; t++) { Log(@"%d", t); }
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [W each:3 do:^(int i) { Log(@"%d", i); }];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [W each:3 do:^(int i) { Log(@"%d", [t name]); }];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [W each:3 do:^(int i) { Thing *a = [Thing makeOrFail:NO]; Log(@"%d", [a name] + i); }];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    switch ([t name]) { case 1: { Thing *a = [Thing makeOrFail:NO]; return [a name]; } default: break; }
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    int xs[] = {1, 2}; xs[0] = [t name]; xs[[t name]] += 2;
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    String *s = [NSString stringWithFormat:@"%@", [t text:1]];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [t isLike:nil];
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    t == t;
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    if (t == nil) { return 1; }
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    if (t != nil) { return 1; }
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    return t;
+    return 0;
+}
+
+//////// 
+@interface Thing : CObject
+@symbol("c")
+- (void)dealloc;
+@end
+@interface S : Struct
+@property Thing *d;
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("c")
+- (void)dealloc;
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<Thing *> *d;
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
++ (Thing *)give:(int)n;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
++ (Thing *)give:(int)n { return [Thing makeOrFail:NO]; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
++ (int)of:(Thing)t;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
++ (int)of:(Thing)t { return 1; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
++ (int)fill:(Thing **)t;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
++ (int)fill:(Thing **)t { return 1; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
++ (int)fill:(P **)t;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
++ (int)fill:(P **)t { return 1; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
++ (P *)give:(int)n;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
++ (P *)give:(int)n { P p; return p; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
++ (Array<int> *)list:(int)n;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
++ (Array<int> *)list:(int)n { Thing *t = [Thing makeOrFail:NO]; MutableArray<int> *a = [MutableArray array]; [a addObject:[t name]]; return a; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
++ (String *)text:(int)n;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
++ (String *)text:(int)n { Thing *t = [Thing makeOrFail:NO]; if (n > 1) { return @"x"; } return [t text:n]; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
++ (void)none:(Thing *)t;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
++ (void)none:(Thing *)t { t = [Thing makeOrFail:NO]; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
++ (void)none:(Thing *)t;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
++ (void)none:(Thing *)t { [Things open:@"a" into:&t]; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
++ (void)none:(int)n;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
++ (void)none:(int)n { Thing *t = [Thing makeOrFail:NO]; if (n > 2) { return; } Log(@"%d", [t name]); }
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
++ (BOOL)is:(Thing *)t;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
++ (BOOL)is:(Thing *)t { Thing *a = [Thing makeOrFail:NO]; if (a) { return YES; } else { return [t isLike:a]; } }
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("more")
++ (int)take:(P)p;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("more")
++ (int)take:(MutableArray<int> *)p;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("more")
++ (P)give;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("more")
++ (String *)words:(String *)s;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("more")
++ (P *)give;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("more")
+- (int)own;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void) { return 0; }
+
+//////// 
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@symbol("thing_like")
+- (BOOL)isLike:(Thing *)other;
+@end
+@interface Other : CObject
+@symbol("other_close")
+- (void)dealloc;
+@symbol("other_make")
++ (Other *)make;
+@end
+@interface Things : CLibrary
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("more")
++ (Thing *)of:(Other *)o and:(Thing *)t;
+@end
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)name;
+- (int)with:(Thing *)t;
+@end
+@implementation P
+- (int)name { return self.k; }
+- (int)with:(Thing *)t { return [t name] + self.k; }
+@end
+@interface W
++ (int)nameOf:(Thing *)thing;
++ (P)pOf:(Thing *)thing;
++ (void)each:(int)n do:(void (^)(int))f;
+@end
+@implementation W
++ (int)nameOf:(Thing *)thing { if (!thing) { return 0; } return [thing name]; }
++ (P)pOf:(Thing *)thing { Thing *own = [Thing makeOrFail:NO]; P p; p.k = [own name]; if ([thing name] > 3) { return p; } p.k = 2; return p; }
++ (void)each:(int)n do:(void (^)(int))f { for (int i = 0; i < n; i++) { f(i); } }
+@end
+int main(void) { return 0; }

@@ -6,6 +6,7 @@
 #import "../Flat.wyv"
 #import "../Program.wyv"
 #import "../Scope.wyv"
+#import "../Statements.wyv"
 #import "../Ways.wyv"
 
 /// Is it an object of C that this scope closes, one that belongs to who called, or something else, with its type if that is a struct?
@@ -32,7 +33,6 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
 + (Stmt *)put:(Expr *)e in:(String *)x line:(UInteger)line;
 + (Stmt *)close:(Standing)h line:(UInteger)line;
 + (BOOL)fills:(String *)x in:(Expr *)e;
-+ (BOOL)ends:(Array<Stmt *> *)body;
 + (BOOL)says:(String *)of name:(String *)name;
 + (String *)last:(String *)type;
 - (BOOL)isObject:(String *)type;
@@ -75,17 +75,6 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
         if (a.kind != CallExpr || ![a.name isEqualToString:@"#address"] || a.parts.count != 1) { return NO; }
         return [a.parts[0] isName:x];
     }];
-}
-/// Does nothing come after these?
-+ (BOOL)ends:(Array<Stmt *> *)body
-{
-    if (body.count == 0) { return NO; }
-    Stmt *s = body[body.count - 1];
-    if (s.kind == LeaveStmt || s.kind == ReturnStmt) { return YES; }
-    if (s.kind == PoolStmt) { return [Closed ends:s.body]; }
-    if (s.kind != IfStmt || ![Closed ends:s.body]) { return NO; }
-    Expr *test = s.exprs[0];
-    return (test.kind == BoolExpr && test.number == 1) || [Closed ends:s.other];
 }
 /// Is `name` one of the words of the type `of`?
 + (BOOL)says:(String *)of name:(String *)name
@@ -344,7 +333,7 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
         if (s.kind == DeclareStmt || s.kind == BufferStmt) { [self add:s.name type:@"" holds:OtherValue]; }
         [out addObject:new];
     }
-    if (self.open.count > from && ![Closed ends:body]) { Stmt *last = body[body.count - 1]; [self closeFrom:from line:last.line out:out]; }
+    if (self.open.count > from && ![Flow ends:body]) { Stmt *last = body[body.count - 1]; [self closeFrom:from line:last.line out:out]; }
     while (self.open.count > from) { [self.open removeLastObject]; }
     [self forget:known];
 }
