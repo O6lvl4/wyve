@@ -4170,6 +4170,17 @@ impl Parser {
         Ok(all)
     }
 
+    /// The protocols that the type `n` says it keeps
+    fn keeping(&mut self, m: &mut Module, n: &str, line: u64) -> P<()> {
+        for p in self.kept()? {
+            if m.keeps.iter().any(|k| k.0 == n && k.1 == p) {
+                return fail(line, format!("`{n}` says twice that it is a `{p}`"));
+            }
+            m.keeps.push((String::from(n), p, line));
+        }
+        Ok(())
+    }
+
     /// `@protocol Player … @end`, after its first word.
     fn protocol(&mut self, m: &mut Module, line: u64) -> P<()> {
         let n = self.name("the name of the protocol")?;
@@ -4200,7 +4211,18 @@ impl Parser {
                 }
                 Kind::At(w) if w == "optional" => return unsupported(t.line, "`@optional`: a type has all methods of its protocol. This"),
                 Kind::At(w) if w == "property" => {
-                    let (fields, locked, _) = self.property()?;
+                    let start = self.at;
+                    let (fields, locked) = match self.property() {
+                        Ok((fields, locked, _)) => (fields, locked),
+                        Err(e) => {
+                            // `@property (strong) Node *next;`, as an interface on `Object` has it
+                            self.at = start;
+                            match self.heap_property() {
+                                Ok((fields, locked, _)) => (fields, locked),
+                                Err(_) => return Err(e),
+                            }
+                        }
+                    };
                     if self.accessors.iter().any(|a| a.of.is_empty()) {
                         return unsupported(t.line, "`getter=` and `setter=` in a protocol");
                     }
@@ -4208,6 +4230,8 @@ impl Parser {
                         let gives = match of.as_ref().map(|s| s.as_str()) {
                             None => Gives::Value(ty),
                             Some("Wyve$String") => Gives::String,
+                            Some("text") => Gives::String,
+                            Some(s) if s.starts_with("strong ") || s.starts_with("weak ") => Gives::Struct(format!("* {}", &s[s.find(' ').unwrap_or(0) + 1..])),
                             Some(s) if s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$') => Gives::Struct(String::from(s)),
                             Some(_) => return unsupported(t.line, "an array or a dictionary as a property in a protocol"),
                         };
@@ -4325,7 +4349,7 @@ impl Parser {
         if is_struct && self.is_word("Wyve$Object") {
             self.skip();
             if self.is("<") {
-                return unsupported(line, "an `Object` that keeps a protocol");
+                self.keeping(m, &n, line)?;
             }
             self.on_heap = true;
             let read = self.iface(m);
@@ -4372,15 +4396,11 @@ impl Parser {
             }
         }
         if self.is("<") {
-            for p in self.kept()? {
-                if !is_struct {
-                    return fail(line, format!("only a struct can be a `{p}`, as nothing else is a value that is passed: `@interface {n} : Wyve$Struct <{p}>`"));
-                }
-                if m.keeps.iter().any(|k| k.0 == n && k.1 == p) {
-                    return fail(line, format!("`{n}` says twice that it is a `{p}`"));
-                }
-                m.keeps.push((n.clone(), p, line));
+            if !is_struct {
+                let p = self.kept()?.remove(0);
+                return fail(line, format!("only a struct or an object can be a `{p}`, as nothing else is a value that is passed: `@interface {n} : Wyve$Struct <{p}>`"));
             }
+            self.keeping(m, &n, line)?;
         }
         let mut own = if is_struct && self.is("{") { self.own_variables()? } else { Vec::new() };
         let (sigs, mut fields, locked, strong) = self.iface(m)?;
