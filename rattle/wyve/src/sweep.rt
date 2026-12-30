@@ -1216,24 +1216,50 @@ pub fn alone(c: &Val, b: &Code) -> Option<Alone> {
     })
 }
 
-/// `i <= e` as `i < e + 1`: the new end by a name of its own, what that is, and the test. Only if `e` is less than 2^62.
-pub fn up_to(c: &Val, b: &Code) -> Option<(String, Val, Val)> {
+/// A loop that goes on up to `e` and with it.
+pub struct UpTo {
+    /// Only if this is less than 2^62 …
+    pub least: Val,
+    /// … and so is `i`, where a number is added to it
+    pub from: Option<Val>,
+    /// The new end by a name of its own, and what that is
+    pub to: String,
+    pub end: Val,
+    pub test: Val,
+}
+
+/// `i <= e` as `i < e + 1`, and `i + k <= e` as `i < e + 1 - k`, or 0 if `e` is less than `k`.
+pub fn up_to(c: &Val, b: &Code) -> Option<UpTo> {
     let (i, e) = match c {
         Val::Cmp(WORD, Op::Le, i, e) | Val::Cmp(WORD, Op::Ge, e, i) => (&**i, &**e),
         _ => return None,
     };
-    let Val::Var(WORD, x) = i else { return None };
+    let (x, more) = match i {
+        Val::Var(WORD, x) => (x, 0),
+        Val::Bin(WORD, Op::Add, i, k) => match (&**i, &**k) {
+            (Val::Var(WORD, x), Val::Lit(WORD, k)) if *k < 1 << 32 => (x, *k),
+            _ => return None,
+        },
+        _ => return None,
+    };
     let mut stays = match e {
         Val::Var(WORD, y) => y != x,
         Val::Lit(WORD, _) => true,
         _ => return None,
     };
-    each_set(b, &mut |_, y, _| stays = stays && !matches!(e, Val::Var(_, e) if e == y));
+    each_set(b, &mut |_, y, v| {
+        stays = stays && !matches!(e, Val::Var(_, e) if e == y);
+        // so that `i + k` still fits
+        let goes_up = matches!(v, Val::Bin(WORD, Op::Add, a, by) if is_var(a, x) && matches!(&**by, Val::Lit(WORD, by) if *by < 1 << 32));
+        stays = stays && (y != x || more == 0 || goes_up);
+    });
     if !stays {
         return None;
     }
     let to = format!(".upto.{x}");
-    Some((to.clone(), bin(Op::Wrap, e.clone(), u64_of(1)), cmp(WORD, Op::Lt, i.clone(), uv(&to))))
+    let after = bin(Op::Wrap, e.clone(), u64_of(1));
+    let end = if more == 0 { after } else { bin(Op::WrapSub, bin(Op::Max, after, u64_of(more)), u64_of(more)) };
+    Some(UpTo { least: e.clone(), from: if more == 0 { None } else { Some(uv(x)) }, test: cmp(WORD, Op::Lt, uv(x), uv(&to)), to, end })
 }
 
 /// `while (i > e) { …; i -= 1; }` and `while (i < e) { …; i += 2; }`, by loops that count their rounds from 0: all that `swept` knows
@@ -1305,10 +1331,125 @@ pub fn turned(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Co
 
 /// `while (c) b` as a loop that asks nothing in its rounds, and next to it as it is, for when that cannot be.
 pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
+    swept_with(f, c, b, signs, pairs, 12)
+}
+
+/// Known numbers of `UInteger`s put together, so that a place reads as one that is written by hand.
+fn folded(e: Val) -> Val {
+    let Val::Bin(WORD, op, a, b) = e else { return e };
+    let (a, b) = (folded(*a), folded(*b));
+    match (op, &a, &b) {
+        (Op::Mul | Op::WrapMul, Val::Lit(WORD, 0), _) | (Op::Mul | Op::WrapMul, _, Val::Lit(WORD, 0)) => u64_of(0),
+        (Op::Mul | Op::WrapMul, Val::Lit(WORD, 1), _) | (Op::Add | Op::Wrap, Val::Lit(WORD, 0), _) => b,
+        (Op::Mul | Op::WrapMul, _, Val::Lit(WORD, 1)) | (Op::Add | Op::Wrap, _, Val::Lit(WORD, 0)) => a,
+        (Op::Mul | Op::WrapMul, Val::Lit(WORD, x), Val::Lit(WORD, y)) if *x < 1 << 31 && *y < 1 << 31 => u64_of(*x * *y),
+        (Op::Add | Op::Wrap, Val::Lit(WORD, x), Val::Lit(WORD, y)) if *x < 1 << 62 && *y < 1 << 62 => u64_of(*x + *y),
+        _ => bin(op, a, b),
+    }
+}
+
+fn folded_in(s: &Code) -> Code {
+    fn each(e: &Val) -> Val {
+        let of = |a: &Val| Box::new(each(a));
+        match e {
+            Val::Bin(WORD, _, _, _) => folded(e.clone()),
+            Val::Bin(t, op, a, b) => Val::Bin(*t, *op, of(a), of(b)),
+            Val::Cmp(t, op, a, b) => Val::Cmp(*t, *op, of(a), of(b)),
+            Val::Neg(t, a) => Val::Neg(*t, of(a)),
+            Val::Math(t, f, a) => Val::Math(*t, *f, of(a)),
+            Val::Conv(f, t, a) => Val::Conv(*f, *t, of(a)),
+            Val::Load(t, a, n, i) => Val::Load(*t, a.clone(), n.clone(), of(i)),
+            e => e.clone(),
+        }
+    }
+    match s {
+        Code::Set(t, x, e) => put(*t, x, each(e)),
+        Code::Store(t, a, n, at, e) => Code::Store(*t, a.clone(), n.clone(), each(at), each(e)),
+        Code::Seq(a, b) => joined(folded_in(a), folded_in(b)),
+        Code::If(c, a, b) => branch(each(c), folded_in(a), folded_in(b)),
+        s => s.clone(),
+    }
+}
+
+/// Is there a place in `e` that goes on by one as `x` does, and not as `i` does?
+fn goes_along(e: &Val, x: &str, i: &str) -> bool {
+    match e {
+        Val::Load(_, _, _, at) => is_along(at, x, i),
+        Val::Bin(_, _, a, b) | Val::Cmp(_, _, a, b) => goes_along(a, x, i) || goes_along(b, x, i),
+        Val::Neg(_, a) | Val::Math(_, _, a) | Val::Conv(_, _, a) => goes_along(a, x, i),
+        _ => false,
+    }
+}
+
+fn is_along(at: &Val, x: &str, i: &str) -> bool {
+    match at {
+        Val::Bin(WORD, _, a, b) => is_var(a, x) && !is_var(b, i) || is_var(b, x) && !is_var(a, i),
+        at => is_var(at, x),
+    }
+}
+
+/// `while (c) b` with a loop in it of a few rounds, of which it is known how many: these are written one after the other, so that
+/// several rounds of the outer loop can be done at once. Down the columns of a matrix that is what lies next to each other.
+pub fn written_out(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
+    const MOST: u64 = 16;
+    let (i, _, _) = until(c)?;
+    let all = without_step(b, i)?;
+    let mut parts = Vec::new();
+    listed(&all, &mut parts);
+    let at = parts.iter().position(|s| matches!(s, Code::While(_, _)))?;
+    let Code::While(q, inner) = parts[at] else { return None };
+    let (k, 0, Val::Lit(WORD, to)) = until(q)? else { return None };
+    if k == i || at == 0 {
+        return None;
+    }
+    let round = without_step(inner, k)?;
+    let (mut count, mut many) = (0, 0);
+    if !is_simple(&round, &mut count) || !parts.iter().enumerate().all(|(n, s)| n == at || is_simple(s, &mut many)) {
+        return None;
+    }
+    let mut own = true;
+    each_set(&round, &mut |_, x, _| own = own && x != k && x != i);
+    // where it begins, which nothing changes after that
+    let mut from = None;
+    for s in parts[..at].iter() {
+        each_set(s, &mut |_, x, e| if x == k {
+            from = match (s, e) {
+                (Code::Set(_, _, _), Val::Lit(WORD, n)) => Some(*n),
+                _ => None,
+            };
+        });
+    }
+    let from = from?;
+    if !own || from >= *to || *to - from > MOST || count as u64 * (*to - from) + many as u64 > 40 {
+        return None;
+    }
+    let mut along = false;
+    round.each(&mut |s| match s {
+        Code::Set(_, _, e) => along = along || goes_along(e, k, i),
+        Code::Store(_, _, _, at, e) => along = along || is_along(at, k, i) || goes_along(e, k, i),
+        Code::If(c, _, _) => along = along || goes_along(c, k, i),
+        _ => {}
+    });
+    // what lies next to each other is faster as it is
+    if along && *to - from > 4 {
+        return None;
+    }
+    let mut out: Vec<Code> = parts[..at].iter().map(|s| (*s).clone()).collect();
+    for n in from..*to {
+        out.push(folded_in(&counted(&round, &[(k.clone(), u64_of(n))])));
+    }
+    out.push(set_word(k, u64_of(*to)));
+    out.extend(parts[at + 1..].iter().map(|s| (*s).clone()));
+    out.push(set_word(i, bin(Op::Add, uv(i), u64_of(1))));
+    let out = out.into_iter().fold(Code::Skip, |all, s| joined(all, s));
+    swept_with(f, c, &out, signs, pairs, 45)
+}
+
+fn swept_with(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool, most: usize) -> Option<Code> {
     let (i, less, h) = until(c)?;
     let all = without_step(b, i)?;
     let mut count = 0;
-    if !is_simple(&all, &mut count) || count == 0 || count > 12 {
+    if !is_simple(&all, &mut count) || count == 0 || count > most {
         return None;
     }
     let mut set: Vec<(Number, String)> = Vec::new();
