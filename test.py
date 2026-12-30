@@ -7177,8 +7177,8 @@ def cores_in_one_form():
             rc, out = run(exe); expect((rc, out) == (0, "6000015.0 12000000\n"), out)
 tests["cores in one form"] = cores_in_one_form
 
-# Put a new test next to those that it is about, and not here at the end, where two pull requests would meet.
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
+# Put a new test next to those that it is about, and not right above this line, where two pull requests would meet.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
 # purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does
 # only those.
