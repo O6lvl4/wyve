@@ -3933,6 +3933,52 @@ WAYS_OUT = [
     ("int seen[6]; for (int i = 0; i < 6; i++) { seen[i] = 0; } for (int i = 0; i < 60000; i++) { seen[arc4random_uniform(6)]++; } BOOL ok = YES; for (int i = 0; i < 6; i++) { ok = ok && seen[i] > 9400 && seen[i] < 10600; } "
      'UInteger a = arc4random(); UInteger b = arc4random(); Log(@"%d %d %d %zu %zu", ok, a < 4294967296, a != b, arc4random_uniform(1), arc4random_uniform(0));', 0, "1 1 1 0 0\n")]
 tests["exit, fmod and random numbers"] = ways_out
+def exact_math():
+    """The functions of numbers that came later are less than one unit in the last place off."""
+    sys.path.insert(0, str(HERE / "tests")); import exact_math as m
+    with tempfile.TemporaryDirectory() as d:
+        f, lib = Path(d) / "m.wyv", Path(d) / ("m.dylib" if sys.platform == "darwin" else "m.so"); f.write_text(m.source())
+        rc, out = run(WYVEC, "lib", f, "-o", lib); expect(rc == 0, out)
+        bad = m.failures(lib); expect(not bad, f"{len(bad)}: {bad[:4]}")
+        f.write_text(in_main('Log(@"%d %.3f", (int)hypotf(3.0f, 4.0f), log2(8.0)); double x = hypot(1.0);')); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "takes two numbers" in out, out)
+tests["asin, sinh, log2 and others, against 50 digits"] = exact_math
+ENUM_TOP = 'typedef enum : int { KindA, KindB } Kind;\ntypedef enum : int { ColorRed, ColorBlue } Color;\n@interface P : Struct\n@property Kind kind;\n@property (nonatomic) Color color, other;\n@end\n@implementation P\n@end\n@interface T\n+ (int)f:(Kind)k and:(Color)c;\n@end\n@implementation T\n+ (int)f:(Kind)k and:(Color)c { BODY return k + c; }\n@end\n'
+ENUM_BAD = ['Kind k = ColorBlue;', 'Kind k = KindA; k = ColorRed;', 'Kind k = KindA; if (k == ColorBlue) { n = 1; }', 'P p = [P new]; p.kind = ColorBlue;', 'P p = [P new]; if (p.other != KindB) { n = 2; }', 'Kind k = KindA; while (n < 3) { n++; if (n == 2) { k = ColorRed; } }', 'Kind a = KindA, b = KindB; a = ColorBlue;']
+ENUM_GOOD = ['Kind k = KindB; k = KindA; n = k;', 'Kind k = 1; Color c = ColorBlue; if (c == ColorBlue && k == KindB) { n = 5; }', '{ Kind k = KindA; n = k; } { int k = ColorBlue; n = k; k = ColorRed; }', 'Kind k = (int)ColorBlue; n = k;', 'P p = [P new]; p.kind = KindB; p.color = ColorBlue; n = p.kind;', 'int k = KindA; k = ColorBlue; n = k;', 'Kind k = n > 0 ? KindA : KindB; n = k;']
+def other_enumerations():
+    """A variable, a parameter or a property of one enumeration takes no name of another."""
+    with tempfile.TemporaryDirectory() as d:
+        def says(i, main, method=""):
+            f = Path(d) / f"a{i}.wyv"; f.write_text(ENUM_TOP.replace("BODY", method) + "int main(void) { int n = 0; " + main + ' Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }'); return run(WYVEC, "check", f)
+        for i, (main, method) in enumerate([(b, "") for b in ENUM_BAD] + [("", "k = ColorRed;"), ("", "if (c == KindA) { return 1; }")]):
+            rc, out = says(i, main, method); expect(rc == 1 and "is needed here; `(int)" in out, (main, method, out))
+        for i, main in enumerate(ENUM_GOOD): rc, out = says(100 + i, main); expect(rc == 0, (main, out))
+tests["names of another enumeration"] = other_enumerations
+def first_program():
+    """The programs of docs/start.md print what the page says."""
+    parts = re.findall(r"```objc\n(.*?)```\s+```console\n(.*?)```", (HERE / "docs/start.md").read_text(), re.S); expect(len(parts) == 5, len(parts))
+    with tempfile.TemporaryDirectory() as d:
+        for i, (code, said) in enumerate(parts):
+            f = Path(d) / f"p{i}.wyv"; f.write_text(code); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == "".join(x for x in said.splitlines(True) if not x.startswith("$ ")), (i, rc, out))
+def chosen_strings():
+    """`c ? @"a" : @"b"` as an argument of any method."""
+    rc, out = run(WYVEC, "run", HERE / "tests/chosen_strings.wyv"); expect(rc == 0 and out == "2 1\nsame word!\n4 4\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text(in_main('BOOL d = YES; MutableArray<String *> *q = [MutableArray array]; [q addObject:d ? @"a" : @"b"]; Log(@"%@", [String stringWithFormat:@"%@%@%d", d ? q[0] : @"x", d ? @"c" : @"d", 4]);'))
+        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "ac4\n", out)
+# what Foundation gives with NSNumericSearch, NSCaseInsensitiveSearch and both, each with NSLiteralSearch
+OPTIONS = [("file10", "file9", 1, -1, 1), ("a007", "a7", 0, -1, 0), ("A2", "a10", -1, 1, -1), ("a", "B", 1, -1, -1), ("x1y", "x01y", 0, 1, 0), ("", "0", -1, -1, -1), ("Zz", "zZ", -1, 0, 0)]
+def objc_lines():
+    """Lines that programs in Objective-C are full of."""
+    rc, out = run(WYVEC, "run", HERE / "tests/objc_lines.wyv"); expect(rc == 0 and out == "Write Read\n1 0 1 0\n1 file1 File9 file10 1\n2 3\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; o = ("NumericSearch", "CaseInsensitiveSearch", "CaseInsensitiveSearch | NumericSearch")
+        f.write_text(in_main(" ".join(f'Log(@"%d", [@"{a}" compare:@"{b}" options:{x}]);' for a, b, *_ in OPTIONS for x in o))); rc, out = run(WYVEC, "run", f)
+        expect(rc == 0 and out.split() == [str(w) for _, _, *want in OPTIONS for w in want], out)
+        f.write_text(in_main("unichar c = 3;")); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "write `Byte`" in out, out)
+tests |= {"lines of Objective-C": objc_lines, "oracle: objc_lines.wyv": lambda: oracle(HERE / "tests/objc_lines.wyv")}
+tests |= {"a first program": first_program, "a choice between strings as an argument": chosen_strings, "oracle: chosen_strings.wyv": lambda: oracle(HERE / "tests/chosen_strings.wyv")}
 def made_arrays():
     """Arrays that are made of others, and what changes more than one element."""
     top = ('typedef struct { int k; String *name; } P;\nint main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; '
@@ -4567,6 +4613,21 @@ def reused_memory():
             # on Linux both count what Python had when it started them, so only the difference says something
             expect(most[1] - most[0] < 20, (REUSED[k], f"{most[0]:.0f} and {most[1]:.0f} MB"))
         with concurrent.futures.ThreadPoolExecutor(2) as pool: list(pool.map(one, range(len(REUSED))))
+LYING = [("f.xs[4] = 1;", "there is no element 4"), ("Log(@\"%d\", f.xs[9]);", "there is no element 9"), ("int i = 4; f.xs[i] = 1;", 133), ("int i = -1; Log(@\"%d\", f.xs[i]);", 133),
+         ("Four g = {{1, 2, 3, 4, 5}, 5};", "has 4 fields, and this gives 5"), ("Out o = {{1, 2, 3}, 5};", "`In` has 2 fields, and this gives 3")]
+def lying_arrays():
+    """Arrays with a length in a struct: the elements lie in it, and there are no others."""
+    rc, out = run(WYVEC, "run", HERE / "tests/lying_arrays.wyv")
+    expect(rc == 0 and out == "2 2 3 9 7 14\n013 004 000 000 3 8\n12.0 0 4 3 101 box\n30 4 2.5\n50 8 51 3 32\n7 7 1 14\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; top = "typedef struct { int xs[4]; int k; } Four;\ntypedef struct { int a, b; } In;\ntypedef struct { In i; int k; } Out;\n"
+        for body, says in LYING:
+            f.write_text(top + in_main("Four f = {0}; " + body)); rc, out = run(WYVEC, "run", f)
+            expect(rc not in (0, 1, 3) if says == 133 else rc == 1 and says in out, (body, rc, out))
+        for text, rc, says in [("typedef struct { double m[3][3]; } M;", UNSUPPORTED, "two lengths"), ("typedef struct { int xs[17]; } M;", UNSUPPORTED, "up to 16"), ("typedef struct { String *xs[3]; } M;", UNSUPPORTED, "can be numbers"),
+                               ("typedef struct { int xs[0]; } M;", 1, "at least one"), ("typedef struct { int xs[N]; } M;", 1, "constant of this file"), ("@interface M : Struct\n@property int xs[4];\n@end\n@implementation M\n@end", 1, "a property cannot be a C array")]:
+            f.write_text(text + "\nint main(void) { return 0; }"); got = run(WYVEC, "check", f); expect(got[0] == rc and says in got[1], (text, got))
+tests |= {"arrays that lie in a struct": lying_arrays, "oracle: lying_arrays.wyv": lambda: oracle(HERE / "tests/lying_arrays.wyv")}
 tests["strings that make room"] = reused_memory
 for k in range(4): tests[f"strings that make room, by chance {k}"] = lambda k=k: reused(k)
 

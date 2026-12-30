@@ -182,6 +182,8 @@ in hexadecimal or as `'a'`.
   least one, which has no opposite.
 - `M_PI`, `M_E`, `M_SQRT2` and the others of C, `INT_MAX`, `INT_MIN`, `INT64_MAX`, `IntegerMax`, `UIntegerMax`, `DBL_MAX`,
   `FLT_EPSILON`, `INFINITY` and `NAN` are there without an `@import`. A constant of your own with such a name goes before it.
+- `asin`, `acos`, `sinh`, `cosh`, `log2`, `log10`, `exp2`, `cbrt` and `hypot(x, y)` are less than one unit in the last place off, and there with an `f` for
+  a `float`. `fmin(x, y)` and `fmax(x, y)` leave out what is not a number, which `MIN` and `MAX` do not.
 - `fmod(x, y)` and `fmodf(x, y)` give what is left of `x`, exactly, as in C. `arc4random()` and `arc4random_uniform(n)` give a `UInteger` that nobody
   can guess, below 2^32 or below `n`. `exit(code);` ends the program after what was printed is out; nothing behind it is reached.
 - `sin`, `cos`, `tan`, `atan`, `atan2(y, x)`, `exp`, `log`, `tanh` and `pow(x, y)` give a `float` for `float`s and else a
@@ -238,7 +240,8 @@ constant: `ColorBoth = ColorRed | ColorGreen`.
 `typedef int Meters;` gives a type another name, as does `typedef BOOL (^Before)(Ball a, Ball b);`.
 
 As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`. A `switch` whose cases are names of one has to have
-all of them, or a `default`: one that is forgotten is an error. For a number, `case 3:`, nothing is asked.
+all of them, or a `default`: one that is forgotten is an error. For a number, `case 3:`, nothing is asked. `Color c = KindA;`, a name of another
+enumeration, is an error, too, where the type of a variable, a parameter or a property is known; `(int)KindA` is its number.
 
 These stop the program: a subscript past the end, integer overflow, division by zero, a shift
 by the width or more, and a cast whose value does not fit.
@@ -303,7 +306,7 @@ found.firstObject; found.lastObject; [found objectAtIndex:0];
 [[found indexOfObject:4] valueOr:0];            // a `Result<UInteger> *`: the first that is equal, or the error `NotFound`
 [found removeObject:4];                         // all that are equal
 [found exchangeObjectAtIndex:0 withObjectAtIndex:1];
-[found isEqualToArray:other];                   // as many, and each equal to the one in its place
+[found isEqualToArray:other];                   // as many, and each equal to the one in its place; `isEqual:` does the same
 Array<int> *part = [found subarrayWithRange:MakeRange(1, 2)];   // a copy, with a name or after `return`
 Array<int> *more = [found arrayByAddingObject:7];               // so are these, and arrayByAddingObjectsFromArray:
 Array<int> *turned = [[found reverseObjectEnumerator] allObjects];
@@ -624,6 +627,22 @@ players[i].ball = p.ball;
 ```
 
 What lies inside other structs is not an array of its own, so `players.ball` cannot be passed as one.
+
+A `typedef struct` can have arrays of numbers with a fixed length. Their elements lie in the struct, as in C, so a copy of it copies them:
+
+```objc
+typedef struct { int xs[4]; int k; } Four;
+
+Four f = {{1, 2, 3, 4}, 5};
+Four g = f;                                     // with elements of its own
+g.xs[i] += f.xs[0];
+fours[j].xs[i] = 7;
+```
+
+The program stops if there is no element `i`. The length is a number, or a constant of the same file that is one, and at most 16: an element whose
+place is only known at run time is looked for among all of them, so `f.xs[2]` costs nothing and `f.xs[i]` more the longer the array is. For more, and for a
+property, as Objective-C has none that is a C array, there is `MutableArray<int> *`. `for (int x in f.xs)`, two lengths, and passing `f.xs` as an array are
+not there yet.
 
 A field can be a string:
 
@@ -1119,7 +1138,8 @@ the nearest `double`, as in C. The other string methods are in [`prelude.wyv`](.
 `stringByReplacingOccurrencesOfString:withString:` replaces it from the start on, and leaves what it put there alone; it finds "" nowhere.
 `uppercaseString` and `lowercaseString` change the letters of ASCII, and no others: `é` stays `é`. `[s characterAtIndex:i]` is `s[i]`, a byte
 and not a character of Unicode.
-`capitalizedString` and `caseInsensitiveCompare:` know the letters of ASCII as well.
+`capitalizedString` and `caseInsensitiveCompare:` know the letters of ASCII as well. `[a compare:b options:NumericSearch]` puts `file9` before
+`file10`; `CaseInsensitiveSearch | NumericSearch` does both. `[a isEqual:b]` is `[a isEqualToString:b]`, and `[a copy]` is `a`.
 
 `[s stringByAppendingFormat:@": %d", n]` appends what `stringWithFormat:` makes, and `stringByPaddingToLength:withString:startingAtIndex:` fills up or cuts.
 

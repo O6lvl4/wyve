@@ -134,6 +134,7 @@ fn not_here(n: &str) -> Option<&'static str> {
         "short" => Some("`int`"),
         "unsigned" => Some("`Wyve$UInteger`"),
         "size_t" => Some("`Wyve$UInteger`"),
+        "unichar" => Some("`Wyve$Byte`"),
         _ => None,
     }
 }
@@ -180,6 +181,9 @@ fn type_named(line: u64, n: &str, what: &str) -> P<Number> {
     }
     if is_other_bool(n) {
         return fail(line, format!("write `BOOL` for `{}`", n));
+    }
+    if n == "unichar" {
+        return fail(line, String::from("there is no `unichar`: a string is made of the bytes of UTF-8, so write `Wyve$Byte`"));
     }
     if let Some(other) = not_here(n) {
         return fail(line, format!("`{}` differs between machines in C; write {}", n, other));
@@ -3412,7 +3416,12 @@ impl Parser {
                 self.expect("]")?;
                 self.name("`init`")? == "init"
             } else {
-                !twice && (how == "dictionary" || how == "new")
+                // it grows as it has to: how many there will be is no more than a hint, which is worked out for nothing
+                if !twice && how == "dictionaryWithCapacity" {
+                    self.expect(":")?;
+                    self.expr()?;
+                }
+                !twice && (how == "dictionary" || how == "dictionaryWithCapacity" || how == "new")
             };
         }
         if !made {

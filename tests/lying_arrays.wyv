@@ -1,0 +1,60 @@
+// Arrays that lie in a struct, as in C.
+const int SIDE = 3;
+typedef struct { int xs[4]; int k; } Four;
+typedef struct { double m[SIDE]; Byte a, b[2], c; BOOL on[5]; } Mixed;
+typedef struct { Four one; float ys[2]; } Deep;
+
+@interface Box : Struct
+@property Mixed all;
+@property (copy) String *name;
+- (double)sum;
+- (void)scale:(double)f;
+@end
+@implementation Box
+- (double)sum { double s = 0; for (int i = 0; i < SIDE; i++) { s += self.all.m[i]; } return s; }
+- (void)scale:(double)f { for (int i = 0; i < SIDE; i++) { self.all.m[i] = self.all.m[i] * f; } }
+@end
+
+@interface T
++ (Four)twice:(Four)f;
+@bounds(fs: n)
++ (int)sum:(const Four *)fs count:(UInteger)n at:(int)i;
+@end
+@implementation T
++ (Four)twice:(Four)f { Four g = f; for (int i = 0; i < 4; i++) { g.xs[i] += f.xs[i]; } return g; }
++ (int)sum:(const Four *)fs count:(UInteger)n at:(int)i { int s = 0; for (UInteger j = 0; j < n; j++) { s += fs[j].xs[i] + fs[j].xs[0]; } return s; }
+@end
+
+int main(void)
+{
+    @autoreleasepool {
+        Four f = {{1, 2, 3, 4}, 5};
+        Four g = f;
+        int i = 2;
+        g.xs[1] = 9; g.xs[i] = 7; g.xs[i + 1] += 10; f.xs[0]++;
+        Log(@"%d %d %d %d %d %d", f.xs[0], f.xs[1], f.xs[i], g.xs[1], g.xs[2], g.xs[3]);
+        Four z = {0}, part = {{1}, 2}, named = {.xs = {3, 4}, .k = 1};
+        for (int j = 0; j < 4; j++) { Print(@"%d%d%d ", z.xs[j], part.xs[j], named.xs[j]); }
+        z.xs = named.xs; named.xs[0] = 8;
+        Log(@"%d %d", z.xs[0], [T twice:f].xs[3]);
+        Box b = [Box new];
+        for (int j = 0; j < SIDE; j++) { b.all.m[j] = j + 1; b.all.on[j + 2] = j != 1; }
+        [b scale:2]; b.all.b[1] = 4; b.all.a = 1; b.all.c = 2; b.name = @"box";
+        Log(@"%.1f %d %d %d %d%d%d %@", [b sum], (int)b.all.b[0], (int)b.all.b[1], (int)b.all.a + (int)b.all.c, b.all.on[2], b.all.on[3], b.all.on[4], b.name);
+        Deep d = {{{1, 2, 3, 4}, 5}, {0.5f, 1.5f}};
+        d.one.xs[i] = 30; d.ys[i - 1] += 1;
+        Log(@"%d %d %.1f", d.one.xs[2], d.one.xs[3], d.ys[1]);
+        MutableArray<Four> *fs = [MutableArray array];
+        for (int j = 0; j < 5; j++) { [fs addObject:(Four){{j, j, j, j}, j}]; }
+        int j = 3;
+        fs[j].xs[i - 1] = 50; fs[j].xs[2] += 5; fs[2] = fs[3]; fs[3].xs[i - 1] += 1;
+        Log(@"%d %d %d %d %d", fs[2].xs[1], fs[2].xs[2], fs[3].xs[i - 1], fs[j].xs[0], [T sum:fs count:fs.count at:i]);
+        MutableDictionary<String *, Four> *named2 = [MutableDictionary dictionary];
+        named2[@"a"] = g;
+        Four out = named2[@"a"];
+        out.xs[i] = 1;
+        int (^at)(int) = ^(int k) { return g.xs[k]; };
+        Log(@"%d %d %d %d", named2[@"a"].xs[2], named2[@"a"].xs[i], out.xs[2], at(3));
+    }
+    return 0;
+}

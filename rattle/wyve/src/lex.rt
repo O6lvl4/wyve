@@ -3,6 +3,7 @@
 use crate::conform::ADDED_TO_STRINGS;
 use crate::given::INTO;
 use crate::maps::{HELD, KEPT, KEPT_TEXTS, MAP, TEXTS};
+use crate::fixed::FIXED;
 use crate::nested::{KEPT_ROW, ROW};
 use crate::number::literal_bits;
 use crate::results::RESULT;
@@ -767,6 +768,13 @@ pub fn as_written(text: &str) -> String {
             // `Wyve$Map_String` was written `MutableDictionary<String *> *`
             let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(rest.len());
             return as_written(&format!("{before}{kind}<{}>{}", &rest[..end], &rest[end..]));
+        }
+    }
+    // `Wyve$Fixed4_int` was written `int […]`, with a 4
+    if let Some((before, rest)) = text.split_once(FIXED) {
+        let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(rest.len());
+        if let Some((n, of)) = rest[..end].split_once('_') {
+            return as_written(&format!("{before}{of}[{n}]{}", &rest[end..]));
         }
     }
     // `Wyve$Result_String` was written `Result<String *> *`

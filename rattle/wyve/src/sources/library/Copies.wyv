@@ -1,0 +1,7 @@
+// A string does not change, so a copy of it is the string itself.
+@interface String (Copies)
+- (String *)copy;
+@end
+@implementation String (Copies)
+- (String *)copy { return [self substringFromIndex:0]; }
+@end

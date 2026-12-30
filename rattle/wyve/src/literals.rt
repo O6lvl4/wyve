@@ -116,7 +116,7 @@ impl<'a> Literals<'a> {
             return if s == "addEntriesFromDictionary:" { Some(ty.clone()) } else { None };
         }
         if let Some(of) = ty.strip_prefix("[") {
-            return if ["addObjectsFromArray:", "isEqualToArray:", "setArray:", "removeObjectsInArray:"].contains(&s) { Some(format!("[{}", of.trim_start_matches('+'))) } else { None };
+            return if ["addObjectsFromArray:", "isEqualToArray:", "isEqual:", "setArray:", "removeObjectsInArray:"].contains(&s) { Some(format!("[{}", of.trim_start_matches('+'))) } else { None };
         }
         self.takes(Some(ty), s, k)
     }

@@ -1,7 +1,7 @@
 # Wyve next to Objective-C
 
 Wyve is written as Objective-C is. This page says where the two differ, and why, so that a difference is a
-decision and not an accident. What is not here and does not work as in Objective-C is a mistake: please report it.
+decision and not an accident. To begin, there is [a first program](start.md). What is not here and does not work as in Objective-C is a mistake: please report it.
 
 ## The same
 
