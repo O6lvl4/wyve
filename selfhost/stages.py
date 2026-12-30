@@ -16,7 +16,7 @@ MANY = int(sys.argv[4]) if len(sys.argv) > 4 else 3000
 PASSES = sys.argv[5:] or re.findall(r'isEqualToString:@"(\w+)"\]\) \{ \[', (ROOT / "selfhost/stage.wyv").read_text())
 ORDER = (ROOT / "rattle/dump/stages.rt").read_text()
 AGAIN = ("2", "_in_blocks")
-PASSES += [p + how for how in AGAIN for p in PASSES if f'"{p}{how}"' in ORDER]
+PASSES = [p + how for how in ("", *AGAIN) for p in PASSES if f'"{p}{how}"' in ORDER]
 WORDS = re.compile(r'@"(?:[^"\\\\]|\\\\.)*"|//[^\n]*|\w+|\s+|.', re.S)
 EACH = 250
 
