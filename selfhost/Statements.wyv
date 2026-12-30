@@ -1,0 +1,1480 @@
+// The statements of the parser. Does what the part of `parse.rt` for them does. What it says of a mistake: see `Parser.wyv`.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Format.wyv"
+#import "Parser.wyv"
+
+/// One case of a `switch`: its labels, whether it is the `default`, and what it does
+@interface Case : Object
+@property UInteger line;
+@property BOOL isDefault;
+@property (strong) MutableArray<Expr *> *labels;
+@property (strong) MutableArray<Stmt *> *body;
+@end
+@implementation Case
+- (instancetype)init { self.labels = [MutableArray array]; self.body = [MutableArray array]; return self; }
+@end
+
+/// Questions about statements, and new ones made of others
+@interface Flow
++ (UInteger)highest:(String *)name in:(Array<Stmt *> *)body;
++ (String *)hidden:(String *)name in:(Array<Stmt *> *)body;
++ (BOOL)ends:(Array<Stmt *> *)body;
++ (BOOL)leaves:(BOOL)stay in:(Array<Stmt *> *)body;
++ (void)stay:(String *)on in:(Array<Stmt *> *)body into:(MutableArray<Stmt *> *)out;
++ (Expr *)test:(String *)x labels:(Array<Expr *> *)labels;
++ (BOOL)countsUp:(Stmt *)start step:(Stmt *)step;
++ (Stmt *)block:(Array<Stmt *> *)body line:(UInteger)line;
++ (Expr *)var:(String *)x;
++ (Expr *)number:(UInt64)n;
++ (Expr *)asked:(Expr *)e;
++ (Expr *)blank:(Number)n;
++ (Op)changing:(String *)sign;
++ (String *)notNeeded:(String *)word;
++ (BOOL)isAuto:(String *)word;
++ (Stmt *)mark:(String *)how name:(String *)x line:(UInteger)line;
++ (Stmt *)unchanging:(String *)type name:(String *)x line:(UInteger)line;
++ (BOOL)isTurned:(Expr *)e;
++ (Expr *)index:(String *)a at:(Expr *)i;
++ (Stmt *)send:(String *)selector to:(String *)x with:(Expr *)e line:(UInteger)line;
++ (Stmt *)fromTheEnd:(Stmt *)round;
+@end
+@implementation Flow
+/// The highest number after `name` in what is declared in the statements
++ (UInteger)highest:(String *)name in:(Array<Stmt *> *)body
+{
+    UInteger most = 0;
+    for (Stmt *s in body) {
+        UInteger n = 0;
+        if ((s.kind == DeclareStmt || s.kind == RecordStmt) && [s.name hasPrefix:name]) {
+            for (UInteger i = name.length; i < s.name.length; i++) {
+                Byte c = s.name[i];
+                if (![Letters isDigit:c]) { n = 0; break; }
+                n = n * 10 + (UInteger)(c - '0');
+            }
+        } else if (s.kind == IfStmt || s.kind == WhileStmt || s.kind == PoolStmt || s.kind == LoopStmt) {
+            n = [Flow highest:name in:s.body];
+            if (s.kind == IfStmt) { UInteger m = [Flow highest:name in:s.other]; n = MAX(n, m); }
+        }
+        most = MAX(most, n);
+    }
+    return most;
+}
+/// A name for a variable that the source does not see, in a block of its own around `body`
++ (String *)hidden:(String *)name in:(Array<Stmt *> *)body { return [String stringWithFormat:@"%@%zu", name, [Flow highest:name in:body] + 1]; }
+/// Is what comes after them never reached?
++ (BOOL)ends:(Array<Stmt *> *)body
+{
+    if (body.count == 0) { return NO; }
+    Stmt *s = body[body.count - 1];
+    if (s.kind == LeaveStmt || s.kind == ReturnStmt) { return YES; }
+    if (s.kind == PoolStmt) { return [Flow ends:s.body]; }
+    if (s.kind != IfStmt || ![Flow ends:s.body]) { return NO; }
+    Expr *test = s.exprs[0];
+    return (test.kind == BoolExpr && test.number == 1) || [Flow ends:s.other];
+}
+/// Is there a `break` in them, or with `stay` a `continue`, for what is around them?
++ (BOOL)leaves:(BOOL)stay in:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        if (s.kind == LeaveStmt && s.flag == stay) { return YES; }
+        if ((s.kind == IfStmt || s.kind == PoolStmt) && ([Flow leaves:stay in:s.body] || [Flow leaves:stay in:s.other])) { return YES; }
+    }
+    return NO;
+}
+/// With each such `continue` as a `break` that sets `on` first
++ (void)stay:(String *)on in:(Array<Stmt *> *)body into:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        if (s.kind == LeaveStmt && s.flag) {
+            [out addObject:[Stmt set:on to:[Expr make:BoolExpr number:1] line:s.line]]; [out addObject:[Stmt leave:NO line:s.line]];
+        } else if (s.kind == IfStmt || s.kind == PoolStmt) {
+            Stmt *new = [Stmt make:s.kind name:s.name line:s.line];
+            for (Expr *e in s.exprs) { [new.exprs addObject:e]; }
+            [Flow stay:on in:s.body into:new.body]; [Flow stay:on in:s.other into:new.other];
+            [out addObject:new];
+        } else { [out addObject:s]; }
+    }
+}
++ (Expr *)test:(String *)x labels:(Array<Expr *> *)labels
+{
+    Expr *test = [Expr make:BoolExpr number:0]; UInteger i = 0;
+    for (Expr *l in labels) {
+        Expr *one = [Expr make:Equal of:[Flow var:x] and:l];
+        test = i == 0 ? one : [Expr make:Or of:test and:one];
+        i += 1;
+    }
+    return test;
+}
+/// `UInteger x = 0;` and `x++`
++ (BOOL)countsUp:(Stmt *)start step:(Stmt *)step
+{
+    if (start.kind != DeclareStmt || start.number != UInt64Number || step.kind != SetStmt || step.flag || ![start.name isEqualToString:step.name]) { return NO; }
+    Expr *e = step.exprs[0]; Expr *low = start.exprs[0];
+    return low.kind == IntExpr && [e isSame:[Expr make:Add of:[Flow var:start.name] and:[Flow number:1]]];
+}
++ (Stmt *)block:(Array<Stmt *> *)body line:(UInteger)line
+{
+    Stmt *s = [Stmt when:[Expr make:BoolExpr number:1] line:line];
+    for (Stmt *one in body) { [s.body addObject:one]; }
+    return s;
+}
++ (Expr *)var:(String *)x { return [Expr make:VarExpr name:x]; }
++ (Expr *)number:(UInt64)n { return [Expr make:IntExpr number:n]; }
+/// `while (1)` is `while (YES)`. What else is a number is told from its type, once that is known.
++ (Expr *)asked:(Expr *)e { return e.kind == IntExpr ? [Expr make:BoolExpr number:e.number != 0 ? 1 : 0] : e; }
+/// What a variable is at first if nothing is said
++ (Expr *)blank:(Number)n
+{
+    return [Expr make:n == FloatNumber ? FloatExpr : n == DoubleNumber ? DoubleExpr : n == BoolNumber ? BoolExpr : IntExpr number:0];
+}
+/// What `x -= e` does
++ (Op)changing:(String *)sign
+{
+    if (sign.length != 2 || sign[1] != '=') { return NoOp; }
+    switch (sign[0]) {
+        case '-': return Sub;
+        case '*': return Mul;
+        case '/': return Div;
+        case '%': return Rem;
+        case '&': return BitAnd;
+        case '|': return BitOr;
+        case '^': return BitXor;
+        default: return NoOp;
+    }
+}
+/// What Objective-C says of a variable that a block or a counter needs to know, and why it is not here. Nothing for any other word.
++ (String *)notNeeded:(String *)word
+{
+    if ([word isEqualToString:@"__block"]) { return @"`__block` is for the blocks of `enumerateObjectsUsingBlock:` and the like: any other gets a copy of a number, a string or a struct, and cannot change what is outside. What it finds can go into an array or a dictionary"; }
+    if ([word isEqualToString:@"__weak"] || [word isEqualToString:@"__unsafe_unretained"]) { return @"nothing here becomes `nil`, and nothing is counted: leave it out"; }
+    if ([word isEqualToString:@"__strong"] || [word isEqualToString:@"__autoreleasing"]) { return @"leave it out: whatever has a name stays as long as the name does"; }
+    return @"";
+}
++ (BOOL)isAuto:(String *)word { return [word isEqualToString:@"auto"] || [word isEqualToString:@"__auto_type"]; }
+/// What says something of the array or the variable `x` from there on: `fixed`, or `frozen`
++ (Stmt *)mark:(String *)how name:(String *)x line:(UInteger)line { return [Stmt make:GrowingStmt type:how name:x of:[Flow number:0] line:line]; }
+/// What says that an array of `type` does not change from there on
++ (Stmt *)unchanging:(String *)type name:(String *)x line:(UInteger)line
+{
+    return [Flow mark:[type isEqualToString:@"Wyve$String"] || [type hasPrefix:@"["] ? @"frozen" : @"fixed" name:x line:line];
+}
+/// Is it `[xs reverseObjectEnumerator]`?
++ (BOOL)isTurned:(Expr *)e { return (e.kind == CallExpr || e.kind == SendExpr) && [e.selector isEqualToString:@"reverseObjectEnumerator"]; }
++ (Expr *)index:(String *)a at:(Expr *)i { return [[Expr make:IndexExpr name:a] with:i]; }
++ (Stmt *)send:(String *)selector to:(String *)x with:(Expr *)e line:(UInteger)line { return [Stmt doing:[[Expr call:x selector:selector] with:e] line:line]; }
+/// The loop of a `for (… in xs)`, whose first statement takes element `i`, with the one that is as far from the end
++ (Stmt *)fromTheEnd:(Stmt *)round
+{
+    if (round.kind != LoopStmt || round.body.count == 0) { return round; }
+    Expr *other = [Expr make:Sub of:[Expr make:Sub of:round.exprs[0] and:[Flow number:1]] and:[Flow var:round.name]]; Stmt *first = round.body[0];
+    for (UInteger i = 0; i < first.exprs.count; i++) { first.exprs[i] = [first.exprs[i] with:other for:round.name]; }
+    return round;
+}
+@end
+
+@interface Parser (Statements)
+- (BOOL)failed;
+- (void)add:(Array<Stmt *> *)all to:(MutableArray<Stmt *> *)out;
+- (BOOL)namesNext:(String *)x;
+- (void)make:(String *)type name:(String *)x changes:(BOOL)changes line:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (void)makeKeys:(String *)type name:(String *)x changes:(BOOL)changes line:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (Expr *)condition;
+- (Expr *)chained:(UInteger)line into:(MutableArray<Stmt *> *)first;
+- (Stmt *)change:(UInteger)line;
+- (Stmt *)available:(BOOL)not;
+- (void)steps:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (Stmt *)loop:(UInteger)line;
+- (Stmt *)constantLoop:(UInteger)line;
+- (Stmt *)loopOverMade:(UInteger)line;
+- (Stmt *)loopOverElement:(UInteger)line;
+- (Stmt *)loopOverObjects:(String *)type line:(UInteger)line;
+- (Stmt *)loopOverRows:(String *)kind line:(UInteger)line;
+- (Stmt *)loop:(String *)i to:(Expr *)count first:(Stmt *)first line:(UInteger)line;
+- (Stmt *)again:(Array<Token> *)head over:(String *)xs line:(UInteger)line;
+- (void)cases:(MutableArray<Case *> *)all;
+- (Stmt *)switched:(UInteger)line;
+- (Stmt *)log:(String *)name line:(UInteger)line;
+- (void)cut:(String *)type name:(String *)x whole:(Expr *)whole isName:(BOOL)isName range:(Expr *)range changes:(BOOL)changes line:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (BOOL)order:(String *)type name:(String *)x of:(Expr *)e changes:(BOOL)changes line:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (void)filter:(String *)type name:(String *)x of:(Expr *)e by:(Expr *)block line:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (void)orderKeys:(String *)type name:(String *)x of:(String *)d by:(Expr *)block line:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (void)pointers:(String *)type line:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (Stmt *)pointer:(String *)type line:(UInteger)line;
+- (void)statements:(BOOL)inSwitch into:(MutableArray<Stmt *> *)out;
+- (void)bodyInto:(MutableArray<Stmt *> *)out;
+- (UInteger)rows:(String *)type isNumber:(BOOL)isNumber name:(String *)x inner:(Array<Expr *> *)inner from:(UInteger)from at:(Array<Expr *> *)at line:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (void)variables:(String *)type line:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (void)array:(String *)type name:(String *)x line:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (Expr *)element:(String *)type isNumber:(BOOL)isNumber;
+- (BOOL)namesBlock:(String *)x;
+- (void)statement:(MutableArray<Stmt *> *)out;
+- (void)oneByOne;
+- (void)word:(String *)n line:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (BOOL)flowWord:(String *)n line:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (Stmt *)doLoop:(UInteger)line;
+- (Stmt *)when:(UInteger)line;
+- (void)constant:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (void)returned:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (BOOL)returnsLiteral:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (BOOL)asksLiteral;
+- (void)blockVariable:(String *)n line:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (void)declared;
+- (void)fixed:(String *)type line:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (void)growing:(String *)type line:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (void)letters:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (void)set:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (BOOL)isPathBefore:(String *)symbol;
+- (void)dictionary:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (void)fixedDictionary:(UInteger)line into:(MutableArray<Stmt *> *)out;
+@end
+@implementation Parser (Statements)
+- (BOOL)failed { return self.why.length > 0; }
+- (void)add:(Array<Stmt *> *)all to:(MutableArray<Stmt *> *)out { for (Stmt *s in all) { [out addObject:s]; } }
+- (Expr *)condition
+{
+    [self expect:@"("];
+    Expr *c = [self expression];
+    if ([self is:@"="]) { [self wrong:@"`=` gives a variable a value; `==` compares" line:[self ahead:0].line]; }
+    [self expect:@")"];
+    return c;
+}
+/// Does what comes next, up to where the brackets close, name `x`? A label may.
+- (BOOL)namesNext:(String *)x
+{
+    UInteger depth = 0;
+    for (UInteger i = self.at; i < self.tokens.count; i++) {
+        Token t = self.tokens[i];
+        if (t.kind == SymbolToken) {
+            Byte c = t.text[t.text.length - 1];
+            if (c == '[' || c == '{') { depth += 1; }
+            else if ((c == ']' || c == '}') && depth > 0) { depth -= 1; }
+        }
+        if ([t isWord:x] && i + 1 < self.tokens.count && ![self.tokens[i + 1] isSymbol:@":"]) { return YES; }
+        if (depth == 0) { return NO; }
+    }
+    return NO;
+}
+/// `@[1, 2]`, or `[@[1, 2] mutableCopy]`, as the array `x`. It is made, then filled.
+- (void)make:(String *)type name:(String *)x changes:(BOOL)changes line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    if ([self namesNext:x]) { [self wrong:[String stringWithFormat:@"`%@` is not there yet", x] line:line]; return; }
+    if (changes) { [self expect:@"["]; }
+    [self expect:@"@["];
+    Expr *all = [Expr call:@"" selector:@""]; [self list:@"]" into:all];
+    [self copied:changes shown:@"@[…]" line:line];
+    UInteger count = all.parts.count;
+    if (changes || [type isEqualToString:@"Wyve$String"] || [type hasPrefix:@"["]) {
+        [out addObject:[Stmt make:GrowingStmt type:type name:x of:[Flow number:MAX(count, 8)] line:line]];
+        for (Expr *e in all.parts) { [out addObject:[Flow send:@"addObject:" to:x with:e line:line]]; }
+        if (!changes) { [out addObject:[Flow mark:@"frozen" name:x line:line]]; }
+        return;
+    }
+    [out addObject:[Stmt make:PointerStmt type:type name:x of:[[Expr call:type selector:@"alloc:"] with:[Flow number:count]] line:line]];
+    UInteger i = 0;
+    for (Expr *e in all.parts) { [out addObject:[[[Stmt make:AssignStmt name:x line:line] with:[Flow number:i]] with:e]]; i += 1; }
+    [out addObject:[Flow mark:@"fixed" name:x line:line]];
+}
+/// `@{@"a": 1}`, or `[@{@"a": 1} mutableCopy]`, as the dictionary `x`
+- (void)makeKeys:(String *)type name:(String *)x changes:(BOOL)changes line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    if ([self namesNext:x]) { [self wrong:[String stringWithFormat:@"`%@` is not there yet", x] line:line]; return; }
+    Expr *all = [self keyed:changes line:line];
+    if ([self failed]) { return; }
+    [out addObject:[Stmt make:GrowingStmt type:[@"dictionary " stringByAppendingString:type] name:x of:[Flow number:0] line:line]];
+    for (UInteger i = 0; i + 1 < all.parts.count; i += 2) { [out addObject:[[[Stmt make:AssignStmt name:x line:line] with:all.parts[i]] with:all.parts[i + 1]]]; }
+    if (!changes) { [out addObject:[Flow mark:@"frozen" name:x line:line]]; }
+}
+
+// What changes a variable
+
+/// `a = b = 3`: what is given to the last one, with what gives it to each before in `first`
+- (Expr *)chained:(UInteger)line into:(MutableArray<Stmt *> *)first
+{
+    Expr *to = [self expression]; Token t = [self ahead:0];
+    if (t.kind != SymbolToken) { return to; }
+    Op op = [Flow changing:t.text]; BOOL adds = [t.text isEqualToString:@"+="];
+    if (op == NoOp && !adds && ![t.text isEqualToString:@"="]) { return to; }
+    [self skip:1];
+    if (to.kind == VarExpr) {
+        Expr *e = [self chained:line into:first];
+        Stmt *s = [Stmt set:to.name to:op == NoOp ? e : [Expr make:op of:to and:e] line:line]; s.flag = adds;
+        [first addObject:s];
+        return to;
+    }
+    if (to.kind != IndexExpr) { [self wrong:@"only a variable, a field or an element can be given a value" line:line]; return to; }
+    Expr *i = to.parts[0];
+    if (![i isSimple]) {
+        if (i.kind == CallExpr && [i.name hasPrefix:@"#"]) { [self wrong:@"this subscript would be worked out twice: put it in a variable first" line:line]; return to; }
+        // `a = xs[[T find:x]] = 3;`: the place has a name, and is worked out before the value, as it stands before it
+        String *place = [String stringWithFormat:@"place$%zu", self.at];
+        [first addObject:[Stmt make:RecordStmt type:@"#auto" name:place of:i line:line]];
+        i = [Flow var:place]; to = [Flow index:to.name at:i];
+    }
+    Expr *e = [self chained:line into:first];
+    Stmt *s = [[[Stmt make:AssignStmt name:to.name line:line] with:i] with:op == NoOp ? e : [Expr make:op of:to and:e]]; s.flag = adds;
+    [first addObject:s];
+    return to;
+}
+/// A statement that changes a variable, or an element of an array, up to its `;`
+- (Stmt *)change:(UInteger)line
+{
+    if ([self is:@"++"] || [self is:@"--"]) {
+        Op op = [self is:@"++"] ? Add : Sub;
+        [self skip:1];
+        String *x = [self fields:[self name:@"a variable"]];
+        return [Stmt set:x to:[Expr make:op of:[Flow var:x] and:[Flow number:1]] line:line];
+    }
+    String *n = [self name:@"a variable"]; Expr *ways = [Expr call:@"#inside" selector:@""]; Expr *now = nil;
+    if ([self took:@"["]) {
+        Expr *i = [self expression];
+        if ([self is:@":"]) { [self unsupported:@"a slice" line:line]; }
+        [self expect:@"]"];
+        [ways.parts addObject:[self subscripts:i]];
+    }
+    n = [self fields:n];
+    if (ways.parts.count > 0) { now = [Flow index:n at:ways.parts[0]]; }
+    // `p.xs[i] = …`; whether that can be is known once the types are. And `p.balls[i].hits[j] = …`, as deep as one likes: the names on
+    // the way are together, and so are the subscripts. `now` is what is there now.
+    while ([n containsString:@"."] && [self took:@"["]) {
+        Expr *i = [self expression]; [self expect:@"]"];
+        String *more = [self fields:@""];
+        n = [n stringByAppendingString:more];
+        if (now == nil) { now = [Flow index:n at:i]; }
+        else {
+            now = [[Expr send:@"#character:" to:now] with:i];
+            if (more.length > 0) { now = [Expr send:more to:now]; }
+        }
+        [ways.parts addObject:i];
+    }
+    UInteger many = ways.parts.count;
+    if (many == 0) { now = [Flow var:n]; } else if (many == 1) { now = [Flow index:n at:ways.parts[0]]; }
+    Token t = [self next]; String *sign = t.kind == SymbolToken ? t.text : @""; BOOL adds = NO; MutableArray<Stmt *> *first = [MutableArray array]; Expr *value = nil;
+    if ([sign isEqualToString:@"="]) {
+        BOOL copies = [self is:@"["];
+        // for a property
+        if ([n containsString:@"."] && ([self is:@"@{"] || (copies && [self is:@"@{" on:1]))) { value = [self keyed:copies line:line]; }
+        else { value = [self chained:line into:first]; }
+    } else if ([sign isEqualToString:@"+="]) { adds = YES; value = [self expression]; }
+    else if ([sign isEqualToString:@"++"]) { value = [Expr make:Add of:now and:[Flow number:1]]; }
+    else if ([sign isEqualToString:@"--"]) { value = [Expr make:Sub of:now and:[Flow number:1]]; }
+    else if ([sign isEqualToString:@"<<"] || [sign isEqualToString:@">>"]) {
+        [self expect:@"="];
+        value = [Expr make:[sign isEqualToString:@"<<"] ? ShiftLeft : ShiftRight of:now and:[self expression]];
+    } else {
+        Op op = [Flow changing:sign];
+        if (op == NoOp) { [self wrong:[String stringWithFormat:@"expected `=`, `+=`, `++`, `--` or `[` after `%@`", n] line:line]; }
+        value = [Expr make:op of:now and:[self expression]];
+    }
+    Stmt *set = [Stmt make:many > 0 ? AssignStmt : SetStmt name:n line:line]; set.flag = adds;
+    if (many > 0) { [set.exprs addObject:many == 1 ? ways.parts[0] : ways]; }
+    [set.exprs addObject:value];
+    if (first.count == 0) { return set; }
+    [first addObject:set];
+    return [Flow block:first line:line];
+}
+/// From `@available` on, with `!` before it if `not`
+- (Stmt *)available:(BOOL)not
+{
+    String *example = @"for instance `if (@available(znver4, avx512f)) { … } else { … }`"; String *none = @"`@available` needs a CPU, or something that some have";
+    UInteger line = [self next].line; Expr *c = [Expr call:@"#available" selector:@""]; Stmt *s = [Stmt make:IfStmt name:@"" line:line];
+    [self expect:@"("];
+    if ([self is:@")"]) { [self wrong:none line:line note:example]; }
+    while (![self failed]) {
+        UInteger at = [self ahead:0].line;
+        if ([self is:@"*"]) { [self wrong:@"`@available` takes no `*` here" line:at note:@"in Objective-C it says that the condition holds on every system that is not named; here it holds only on the CPUs that are, and `else` is for all others"]; break; }
+        String *x = [self name:@"the name of a CPU, or of something that some have"];
+        if ([x isEqualToString:@"tested"]) { c.selector = x; }
+        else {
+            Array<String *> *known = @[@"x86_64", @"avx2", @"bmi2", @"avx512f", @"avx512bw", @"avx512vl", @"znver3", @"znver4", @"znver5", @"icelake_server", @"sapphirerapids", @"emeraldrapids", @"graniterapids", @"arm64", @"sme", @"sme2", @"apple_m1", @"apple_m2", @"apple_m3", @"apple_m4", @"apple_m5"]; Array<String *> *systems = @[@"macOS", @"iOS", @"watchOS", @"tvOS", @"visionOS", @"macosx", @"ios", @"macos"];
+            if ([known containsObject:x]) { [c.parts addObject:[Flow var:x]]; }
+            else if ([systems containsObject:x]) { [self wrong:[String stringWithFormat:@"`@available` asks for a CPU here, and not for a version of %@", x] line:at note:example]; }
+            else { [self wrong:[String stringWithFormat:@"no CPU is called `%@` here", x] line:at note:@"there is x86_64, avx2, bmi2, avx512f, avx512bw, avx512vl, znver3, znver4, znver5, icelake_server, sapphirerapids, emeraldrapids, graniterapids, arm64, sme, sme2, apple_m1, apple_m2, apple_m3, apple_m4, apple_m5"]; }
+        }
+        if ([self is:@")"]) { break; }
+        [self expect:@","];
+    }
+    [self expect:@")"];
+    if (c.parts.count == 0) { [self wrong:none line:line note:example]; }
+    if (![self is:@")"]) { [self wrong:@"`@available` is the whole condition of its `if`, as in Objective-C" line:line note:@"put the other condition into an `if` of its own"]; }
+    [self expect:@")"];
+    [s.exprs addObject:c];
+    [self bodyInto:not ? s.other : s.body];
+    if ([self isWord:@"else"]) { [self skip:1]; [self bodyInto:not ? s.body : s.other]; }
+    return s;
+}
+
+// Loops
+
+/// What a `for` does before it starts, or after each round
+- (void)steps:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    while (YES) {
+        if ([self is:@"["] || [self is:@"(" on:1]) { [out addObject:[Stmt doing:[self expression] line:line]]; } else { [out addObject:[self change:line]]; }
+        if (![self took:@","]) { return; }
+    }
+}
+/// A loop over all of something. `first` gives the variable its value.
+- (Stmt *)loop:(String *)i to:(Expr *)count first:(Stmt *)first line:(UInteger)line
+{
+    Stmt *s = [[Stmt make:LoopStmt name:i line:line] with:count]; [s.body addObject:first];
+    [self bodyInto:s.body];
+    return s;
+}
+/// `for (const int x in xs)`: nothing changes it once it has its value
+- (Stmt *)constantLoop:(UInteger)line
+{
+    Token x = [self ahead:3];
+    if (x.kind != WordToken) { [self wrong:@"expected a loop variable" line:line]; return [Stmt make:LoopStmt name:@"" line:line]; }
+    [self overwrite:self.at + 1 with:self.tokens[self.at]];
+    self.at += 1;
+    Stmt *s = [self loop:line];
+    if (s.kind != LoopStmt) { [self wrong:[String stringWithFormat:@"give the array a name first: then `for (const … %@ in …)` goes over it", x.text] line:line]; return s; }
+    if (s.body.count > 0) { [s.body insertObject:[Flow mark:@"fixed" name:x.text line:line] atIndex:1]; }
+    return s;
+}
+/// The same loop again, with the name `xs` in place of what it goes through
+- (Stmt *)again:(Array<Token> *)head over:(String *)xs line:(UInteger)line
+{
+    if ([self failed]) { return [Stmt make:LoopStmt name:@"" line:line]; }
+    self.at -= 5;
+    for (UInteger i = 0; i < 4; i++) { [self overwrite:self.at + i with:head[i]]; }
+    Token t = [Token new]; t.kind = WordToken; t.text = xs; t.line = line;
+    [self overwrite:self.at + 4 with:t];
+    return [self loop:line];
+}
+/// `for (int x in @[1, 2])` gives the array a name, and so does `for (int x in [T f])`
+- (Stmt *)loopOverMade:(UInteger)line
+{
+    MutableArray<Token> *head = [MutableArray array]; MutableArray<Stmt *> *out = [MutableArray array];
+    for (UInteger i = 0; i < 4; i++) { [head addObject:[self ahead:i]]; }
+    [self skip:4];
+    if (head[2].kind != WordToken) { [self wrong:@"expected a loop variable" line:head[2].line]; }
+    String *name = head[2].text; String *type = head[1].text;
+    if ([Flow isAuto:type]) { [self wrong:[String stringWithFormat:@"here the type has to be written: `for (int %@ in …)`", name] line:line]; }
+    // no loop inside it has a variable of the same name
+    String *xs = [@"these$" stringByAppendingString:name]; BOOL turned = NO;
+    if ([self is:@"@["]) { [self make:type name:xs changes:NO line:line into:out]; }
+    else {
+        Expr *e = [self expression];
+        // from the end, without a copy
+        if (e.kind == CallExpr && [Flow isTurned:e] && ![e.name containsString:@"."]) { xs = e.name; turned = YES; }
+        else if (![self order:type name:xs of:e changes:NO line:line into:out]) {
+            [out addObject:[Stmt make:PointerStmt type:[type isEqualToString:@"Wyve$String"] ? @"mutable Wyve$String" : type name:xs of:e line:line]];
+        }
+    }
+    Stmt *round = [self again:head over:xs line:line];
+    [out addObject:turned ? [Flow fromTheEnd:round] : round];
+    return [Flow block:out line:line];
+}
+/// `for (int x in rows[i])`, and `m.balls[i].hits`
+- (Stmt *)loopOverElement:(UInteger)line
+{
+    MutableArray<Token> *head = [MutableArray array]; MutableArray<Stmt *> *out = [MutableArray array];
+    for (UInteger i = 0; i < 4; i++) { [head addObject:[self ahead:i]]; }
+    if (head[2].kind != WordToken) { [self wrong:@"expected a loop variable" line:head[2].line]; }
+    String *name = head[2].text; String *type = head[1].text;
+    if ([Flow isAuto:type]) { [self wrong:[String stringWithFormat:@"here the type has to be written: `for (int %@ in …)`", name] line:line]; }
+    [self skip:4];
+    String *xs = [@"these$" stringByAppendingString:name];
+    [out addObject:[Stmt make:PointerStmt type:type name:xs of:[self expression] line:line]];
+    [out addObject:[self again:head over:xs line:line]];
+    return [Flow block:out line:line];
+}
+/// `for (Node *n in self.children)`, of objects: what they are in is looked at once
+- (Stmt *)loopOverObjects:(String *)type line:(UInteger)line
+{
+    [self skip:2];
+    String *x = [self name:@"a loop variable"]; [self skip:1];
+    Expr *all = [self expression]; [self expect:@")"];
+    String *these = [String stringWithFormat:@"these$%@$%zu", x, self.at]; String *i = [String stringWithFormat:@".each.%@%zu", x, self.at];
+    MutableArray<Stmt *> *out = [MutableArray array];
+    [out addObject:[Stmt make:RecordStmt type:@"#auto" name:these of:all line:line]];
+    Stmt *first = [Stmt make:PointerStmt type:type name:x of:[Flow index:these at:[Flow var:i]] line:line];
+    [out addObject:[self loop:i to:[Flow var:[these stringByAppendingString:@".#"]] first:first line:line]];
+    return [Flow block:out line:line];
+}
+/// `for (Wyve$Array<int> *row in rows)`, and `for (Wyve$Dictionary<int> *one in all)`
+- (Stmt *)loopOverRows:(String *)kind line:(UInteger)line
+{
+    BOOL grows = [kind isEqualToString:@"Wyve$MutableArray"]; BOOL keyed = [kind hasSuffix:@"Dictionary"];
+    [self skip:1];
+    String *type = [self holds:keyed]; [self expect:@"*"];
+    String *x = [self name:@"a loop variable"];
+    if (![self isWord:@"in"]) { [self wrong:[String stringWithFormat:@"for the %@ of an array, write `for (%@<%@> *%@ in …)`", keyed ? @"dictionaries" : @"rows", kind, type, x] line:line]; }
+    [self skip:1];
+    String *of = type;
+    if (grows) { of = [@"mutable " stringByAppendingString:type]; }
+    else if (keyed) { of = [([kind isEqualToString:@"Wyve$Dictionary"] ? @"keys " : @"dictionary ") stringByAppendingString:type]; }
+    // `for (Array<int> *row in ps[i].rows)`: each time the next one of them
+    if ([self isPathBefore:@"["]) {
+        Expr *all = [self expression]; [self expect:@")"];
+        if (![all isSteady]) { [self wrong:@"a call on the way to what the loop goes through: put its result in a variable first" line:line]; }
+        String *nth = [String stringWithFormat:@"nth$%zu", self.at]; Expr *count = nil;
+        if (all.kind == IndexExpr) { count = [Flow index:[all.name stringByAppendingString:@".count"] at:all.parts[0]]; }
+        else if (all.kind == SendExpr && [all.selector hasPrefix:@"."] && all.parts.count == 1) { count = [Expr send:[all.selector stringByAppendingString:@".count"] to:all.parts[0]]; }
+        else { count = [Expr send:@".count" to:all]; }
+        Expr *one = [[Expr send:@"#character:" to:all] with:[Flow var:nth]];
+        return [self loop:nth to:count first:[Stmt make:PointerStmt type:of name:x of:one line:line] line:line];
+    }
+    MutableArray<Stmt *> *out = [MutableArray array]; String *a = @"";
+    // `for (… in [T f])` gives it a name
+    if ([self is:@"["] && !keyed) {
+        a = [@"these$" stringByAppendingString:x];
+        [out addObject:[Stmt make:PointerStmt type:[String stringWithFormat:@"[%@%@]", grows ? @"+" : @"", type] name:a of:[self expression] line:line]];
+    } else { a = [self fields:[self name:@"an array"]]; }
+    [self expect:@")"];
+    String *i = [String stringWithFormat:@".each.%@.%@", a, x];
+    Stmt *first = [Stmt make:PointerStmt type:of name:x of:[Flow index:a at:[Flow var:i]] line:line];
+    Stmt *round = [self loop:i to:[Flow var:[a stringByAppendingString:@".#"]] first:first line:line];
+    if (out.count == 0) { return round; }
+    [out addObject:round];
+    return [Flow block:out line:line];
+}
+/// What follows `for`. Counting up from a literal to something is a loop that a kernel can have; any other is a `while` with a step.
+- (Stmt *)loop:(UInteger)line
+{
+    if ([self is:@"("] && [self isWord:@"const" on:1] && [self isWord:@"in" on:4]) { return [self constantLoop:line]; }
+    if ([self isSomeWordOn:1] && [self isWord:@"in" on:3] && ([self is:@"@[" on:4] || [self is:@"[" on:4])) { return [self loopOverMade:line]; }
+    UInteger past = 5;
+    while ([self is:@"." on:past] && [self isSomeWordOn:past + 1]) { past += 2; }
+    if ([self isSomeWordOn:1] && [self isWord:@"in" on:3] && [self isSomeWordOn:4] && [self is:@"[" on:past]) { return [self loopOverElement:line]; }
+    [self expect:@"("];
+    Token t = [self ahead:0]; String *type = t.kind == WordToken ? t.text : @""; BOOL own = type.length > 0 && [Known mayBeStruct:type] && ![Known isKeyword:type];
+    if (own && [self is:@"*" on:1] && [self isWord:@"in" on:3] && ![type hasPrefix:@"Wyve$"]) { return [self loopOverObjects:type line:line]; }
+    if ([type isEqualToString:@"Wyve$Array"] || [type isEqualToString:@"Wyve$MutableArray"] || [type isEqualToString:@"Wyve$Dictionary"] || [type isEqualToString:@"Wyve$MutableDictionary"]) {
+        return [self loopOverRows:type line:line];
+    }
+    Number value = [Numbers named:type]; BOOL isAuto = [Flow isAuto:type];
+    if ([Known insteadOf:type].length > 0) { [self number:type what:@"type" line:t.line]; }
+    // `for (Ball b in balls)`
+    if (type.length > 0 && ([self isWord:@"in" on:2] || (value == NoNumber && !isAuto && [self isSomeWordOn:1]))) {
+        [self skip:1];
+        String *x = [self name:@"a loop variable"];
+        if (![self isWord:@"in"]) { [self wrong:[String stringWithFormat:@"a loop variable of type `%@`: for the elements of an array, write `for (%@ %@ in …)`", type, type, x] line:t.line]; }
+        [self skip:1];
+        String *a = [self fields:[self name:@"an array"]]; [self expect:@")"];
+        String *i = [String stringWithFormat:@".each.%@.%@", a, x]; Expr *element = [Flow index:a at:[Flow var:i]]; Stmt *first = nil;
+        if (value != NoNumber) { first = [Stmt declare:value name:x of:element line:line]; }
+        else {
+            if ([type isEqualToString:@"Wyve$String"]) { element = [[Expr call:a selector:@"#at:"] with:[Flow var:i]]; }
+            first = [Stmt make:RecordStmt type:isAuto ? @"#auto" : type name:x of:element line:line];
+        }
+        return [self loop:i to:[Flow var:[a stringByAppendingString:@".#"]] first:first line:line];
+    }
+    MutableArray<Stmt *> *start = [MutableArray array]; MutableArray<Stmt *> *step = [MutableArray array];
+    if (![self took:@";"]) {
+        // also `Node *n = list.first`, of an object
+        if (value != NoNumber || isAuto || (own && [self is:@"*" on:1] && ![self isWord:@"in" on:3])) { [self statement:start]; }
+        else { [self steps:line into:start]; [self expect:@";"]; }
+    }
+    Expr *test = [self is:@";"] ? [Expr make:BoolExpr number:1] : [Flow asked:[self expression]];
+    [self expect:@";"];
+    if (![self is:@")"]) { [self steps:line into:step]; }
+    [self expect:@")"];
+    Stmt *s = [[Stmt make:WhileStmt name:@"" line:line] with:test];
+    [self bodyInto:s.body];
+    if ([self failed]) { return s; }
+    if (start.count == 1 && step.count == 1 && [Flow countsUp:start[0] step:step[0]] && test.kind == BinaryExpr && test.op == Less) {
+        String *x = start[0].name; UInt64 low = start[0].exprs[0].number; Expr *a = test.parts[0];
+        BOOL further = a.kind == BinaryExpr && a.op == Add && [a.parts[0] isName:x] && a.parts[1].kind == IntExpr;
+        if (further || [a isName:x]) {
+            UInt64 sub = further ? a.parts[1].number : 0;
+            if (sub > UIntegerMax - low) { [self wrong:@"the loop condition overflows 64 bits" line:line]; }
+            Stmt *round = [[Stmt make:LoopStmt name:x line:line] with:test.parts[1]]; round.low = low; round.sub = sub;
+            [self add:s.body to:round.body];
+            return round;
+        }
+    }
+    [self add:step to:s.other];
+    [start addObject:s];
+    return [Flow block:start line:line];
+}
+
+// `switch`
+
+- (void)cases:(MutableArray<Case *> *)all
+{
+    while (![self failed] && ![self took:@"}"]) {
+        Case *c = [[Case alloc] init]; c.line = [self ahead:0].line;
+        while (YES) {
+            if ([self isWord:@"case"]) { [self skip:1]; [c.labels addObject:[self level:2]]; [self expect:@":"]; }
+            else if ([self isWord:@"default"]) { [self skip:1]; [self expect:@":"]; c.isDefault = YES; }
+            else { break; }
+        }
+        if (c.labels.count == 0 && !c.isDefault) { [self wrong:@"expected `case …:` or `default:`" line:c.line]; }
+        [self statements:YES into:c.body];
+        [all addObject:c];
+    }
+}
+/// What follows `switch`. If each case ends with a `break`, or something else that leaves it, and has no other `break`, it is a chain of `if`s.
+- (Stmt *)switched:(UInteger)line
+{
+    Expr *e = [self condition]; MutableArray<Case *> *all = [MutableArray array]; MutableArray<Stmt *> *out = [MutableArray array];
+    [self expect:@"{"]; [self cases:all];
+    if ([self failed]) { return [Flow block:out line:line]; }
+    UInteger defaults = 0; UInteger count = all.count; UInteger other = count + 1;
+    for (UInteger i = 0; i < count; i++) { if (all[i].isDefault) { defaults += 1; other = i + 1; } }
+    if (defaults > 1) { [self wrong:@"there are two `default`s" line:line]; }
+    MutableArray<Expr *> *seen = [MutableArray array]; MutableArray<Stmt *> *bodies = [MutableArray array];
+    for (Case *c in all) {
+        for (Expr *l in c.labels) {
+            for (Expr *s in seen) { if ([s isSame:l]) { [self wrong:@"this case is already above, so it would never run" line:c.line]; } }
+            [seen addObject:l];
+        }
+        [self add:c.body to:bodies];
+    }
+    if (e.kind == VarExpr && [e.name hasSuffix:@".error"] && defaults == 0) {
+        MutableArray<String *> *lacks = [@[@"NotFound", @"NotReadable", @"NotANumber"] mutableCopy]; BOOL onlyThese = YES;
+        for (Expr *s in seen) {
+            UInteger at = lacks.count;
+            for (UInteger k = 0; k < lacks.count; k++) { if ([s isName:lacks[k]]) { at = k; } }
+            if (at < lacks.count) { [lacks removeObjectAtIndex:at]; } else { onlyThese = NO; }
+        }
+        if (onlyThese && lacks.count > 0) {
+            String *last = lacks[lacks.count - 1]; [lacks removeLastObject];
+            String *names = [String stringWithFormat:@"`%@`", last];
+            if (lacks.count > 0) { names = [String stringWithFormat:@"`%@` and `%@`", [lacks componentsJoinedByString:@"`, `"], last]; }
+            [self wrong:[String stringWithFormat:@"this `switch` has nothing for %@: add a `case`, or a `default`", names] line:line];
+        }
+    }
+    String *x = [Flow hidden:@".switch" in:bodies];
+    Stmt *start = [Stmt make:RecordStmt type:@"#same" name:x of:e line:line];
+    [out addObject:start];
+    // a `break` at the end of a case says no more than that the next one does not follow
+    BOOL simple = YES;
+    for (UInteger i = 0; i < count; i++) {
+        MutableArray<Stmt *> *b = all[i].body; UInteger many = b.count;
+        if (many > 0 && b[many - 1].kind == LeaveStmt && !b[many - 1].flag) { many -= 1; }
+        MutableArray<Stmt *> *cut = [MutableArray array];
+        for (UInteger k = 0; k < many; k++) { [cut addObject:b[k]]; }
+        if ([Flow leaves:NO in:cut] || (i + 1 != count && ![Flow ends:b])) { simple = NO; }
+    }
+    if (simple) {
+        for (Case *c in all) {
+            UInteger many = c.body.count;
+            if (many > 0 && c.body[many - 1].kind == LeaveStmt && !c.body[many - 1].flag) { [c.body removeLastObject]; }
+        }
+        Stmt *chain = nil;
+        for (UInteger i = count; i > 0; i--) {
+            if (all[i - 1].isDefault) { continue; }
+            Stmt *s = [Stmt when:[Flow test:x labels:all[i - 1].labels] line:line];
+            [self add:all[i - 1].body to:s.body];
+            if (chain != nil) { [s.other addObject:chain]; } else if (defaults > 0) { [self add:all[other - 1].body to:s.other]; }
+            chain = s;
+        }
+        if (chain != nil) { [out addObject:chain]; } else if (defaults > 0) { [self add:all[other - 1].body to:out]; }
+        return [Flow block:out line:line];
+    }
+    // else: at which case it starts, and if there is a `break` to leave it by, a loop that runs once
+    String *go = [Flow hidden:@".go" in:bodies]; String *once = [Flow hidden:@".once" in:bodies]; String *on = [Flow hidden:@".on" in:bodies];
+    Stmt *find = [Stmt set:go to:[Flow number:other] line:line];
+    for (UInteger i = count; i > 0; i--) {
+        if (all[i - 1].isDefault) { continue; }
+        Stmt *s = [Stmt when:[Flow test:x labels:all[i - 1].labels] line:line];
+        [s.body addObject:[Stmt set:go to:[Flow number:i] line:line]]; [s.other addObject:find];
+        find = s;
+    }
+    [out addObject:[Stmt declare:IntNumber name:go of:[Flow number:0] line:line]]; [out addObject:find];
+    if (![Flow leaves:NO in:bodies]) {
+        for (UInteger i = 1; i <= count; i++) {
+            Expr *reached = i == count && defaults > 0 ? [Expr make:BoolExpr number:1] : [Expr make:LessEqual of:[Flow var:go] and:[Flow number:i]];
+            Stmt *s = [Stmt when:reached line:line]; [self add:all[i - 1].body to:s.body];
+            [out addObject:s];
+        }
+        return [Flow block:out line:line];
+    }
+    BOOL stays = [Flow leaves:YES in:bodies]; Stmt *run = [[Stmt make:WhileStmt name:@"" line:line] with:[Flow var:once]];
+    [run.body addObject:[Stmt set:once to:[Expr make:BoolExpr number:0] line:line]];
+    for (UInteger i = 1; i <= count; i++) {
+        Stmt *s = [Stmt when:[Expr make:LessEqual of:[Flow var:go] and:[Flow number:i]] line:line];
+        [Flow stay:on in:all[i - 1].body into:s.body];
+        [run.body addObject:s];
+    }
+    [out addObject:[Stmt declare:BoolNumber name:once of:[Expr make:BoolExpr number:1] line:line]];
+    if (stays) { [out addObject:[Stmt declare:BoolNumber name:on of:[Expr make:BoolExpr number:0] line:line]]; }
+    [out addObject:run];
+    if (stays) { Stmt *s = [Stmt when:[Flow var:on] line:line]; [s.body addObject:[Stmt leave:YES line:line]]; [out addObject:s]; }
+    return [Flow block:out line:line];
+}
+
+/// What follows `Wyve$Log` or `Wyve$Print`. The first ends the line.
+- (Stmt *)log:(String *)name line:(UInteger)line
+{
+    Stmt *s = [Stmt make:LogStmt name:@"" line:line];
+    [self expect:@"("];
+    Token t = [self next];
+    if (t.kind != TextToken) {
+        [self wrong:[String stringWithFormat:@"the format of `%@` must be a literal, as it is read by the compiler; for a string, `%@(@\"%%@\", name)`", name, name] line:t.line]; return s;
+    }
+    Expr *given = [Expr call:@"" selector:@""];
+    if ([self took:@","]) { [self more:given]; }
+    [self expect:@")"]; [self expect:@";"];
+    if ([self failed]) { return s; }
+    Format f = [Format new];
+    [f split:[name isEqualToString:@"Wyve$Log"] ? [t.text stringByAppendingString:@"\n"] : t.text line:t.line];
+    if (f.why.length == 0) { [f count:given.parts.count line:line]; }
+    if (f.why.length > 0) { [self wrong:f.why line:f.whyLine]; return s; }
+    UInteger next = 0;
+    for (Piece p in f.pieces) {
+        [s.pieces addObject:p.isText ? @"x" : p.key];
+        if (p.isText) { [s.exprs addObject:[Expr make:TextExpr name:p.text]]; } else { [s.exprs addObject:given.parts[next]]; next += 1; }
+    }
+    return s;
+}
+
+// Copies of arrays
+
+/// `x` as an array of its own with the part `range` of `whole`, which is a name, or gets one
+- (void)cut:(String *)type name:(String *)x whole:(Expr *)whole isName:(BOOL)isName range:(Expr *)range changes:(BOOL)changes line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    String *part = [@"range$" stringByAppendingString:x]; String *from = whole.name;
+    [out addObject:[Stmt make:RecordStmt type:@"Range" name:part of:range line:line]];
+    if (!isName) { from = [@"whole$" stringByAppendingString:x]; [out addObject:[Stmt make:PointerStmt type:type name:from of:whole line:line]]; }
+    Expr *start = [Flow var:[part stringByAppendingString:@".location"]]; Expr *many = [Flow var:[part stringByAppendingString:@".length"]];
+    // stops the program if it is not all inside
+    Expr *left = [Expr make:Sub of:[Expr make:Sub of:[Flow var:[from stringByAppendingString:@".count"]] and:many] and:start];
+    [out addObject:[Stmt declare:UInt64Number name:[@"left$" stringByAppendingString:x] of:left line:line]];
+    [out addObject:[Stmt make:GrowingStmt type:type name:x of:many line:line]];
+    Stmt *loop = [[Stmt make:LoopStmt name:@".nth" line:line] with:many];
+    [loop.body addObject:[Flow send:@"addObject:" to:x with:[Flow index:from at:[Expr make:Add of:start and:[Flow var:@".nth"]]] line:line]];
+    [out addObject:loop];
+    if (!changes) { [out addObject:[Flow unchanging:type name:x line:line]]; }
+}
+/// `x = [xs filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x) { … }]]`
+- (void)filter:(String *)type name:(String *)x of:(Expr *)e by:(Expr *)block line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    String *keep = [@"keep$" stringByAppendingString:x]; String *one = [@"one$" stringByAppendingString:x]; String *a = e.name;
+    [out addObject:[Stmt make:RecordStmt type:[@"^BOOL|" stringByAppendingString:type] name:keep of:block line:line]];
+    if (e.kind == SendExpr) { a = [@"whole$" stringByAppendingString:x]; [out addObject:[Stmt make:PointerStmt type:type name:a of:e.parts[0] line:line]]; }
+    String *i = [String stringWithFormat:@".each.%@.%@", a, one]; Number n = [Numbers named:type]; Expr *element = [Flow index:a at:[Flow var:i]];
+    if ([type isEqualToString:@"Wyve$String"]) { element = [[Expr call:a selector:@"#at:"] with:[Flow var:i]]; }
+    Stmt *loop = [[Stmt make:LoopStmt name:i line:line] with:[Flow var:[a stringByAppendingString:@".#"]]];
+    [loop.body addObject:n != NoNumber ? [Stmt declare:n name:one of:element line:line] : [Stmt make:RecordStmt type:type name:one of:element line:line]];
+    Stmt *when = [Stmt when:[[Expr call:[@"^" stringByAppendingString:keep] selector:@""] with:[Flow var:one]] line:line];
+    [when.body addObject:[Flow send:@"addObject:" to:x with:[Flow var:one] line:line]];
+    [loop.body addObject:when];
+    [out addObject:[Stmt make:GrowingStmt type:type name:x of:[Flow number:8] line:line]]; [out addObject:loop];
+}
+/// `x` as the keys of `d`, in the order that the block says of their values
+- (void)orderKeys:(String *)type name:(String *)x of:(String *)d by:(Expr *)block line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    Expr *by = [Expr make:BlockExpr number:0]; by.line = block.line; UInteger k = 0;
+    for (BlockParam p in block.params) {
+        BlockParam q = [BlockParam new]; q.type = type; q.name = [String stringWithFormat:@"key$%zu$%@", k, x]; k += 1;
+        [by.params addObject:q];
+        UInteger place = 0;
+        for (String *w in @[p.type, p.name, @"=", d, @"[", q.name, @"]", @";"]) {
+            Token t = [Token new]; t.kind = place == 2 || place == 4 || place > 5 ? SymbolToken : WordToken; t.text = w; t.line = block.line; place += 1;
+            [by.body addObject:t];
+        }
+    }
+    for (Token t in block.body) { [by.body addObject:t]; }
+    Expr *keys = [Expr send:@"mutableCopy" to:[Flow var:[d stringByAppendingString:@".allKeys"]]];
+    [out addObject:[Stmt make:PointerStmt type:[@"mutable " stringByAppendingString:type] name:x of:keys line:line]];
+    [out addObject:[Flow send:@"sortUsingComparator:" to:x with:by line:line]];
+}
+/// `x` as an array that is made by `sortedArrayUsingComparator:` or the like: a copy, which is then changed. NO if `given` makes none.
+- (BOOL)order:(String *)type name:(String *)x of:(Expr *)given changes:(BOOL)changes line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    Expr *e = given;
+    // `[[xs reverseObjectEnumerator] allObjects]` is that array, too
+    if (e.kind == SendExpr && [e.selector isEqualToString:@"allObjects"] && [Flow isTurned:e.parts[0]]) { e = e.parts[0]; }
+    if (e.kind != CallExpr && e.kind != SendExpr) { return NO; }
+    BOOL isCall = e.kind == CallExpr; UInteger from = isCall ? 0 : 1; UInteger count = e.parts.count - from; String *s = e.selector; BOOL plain = isCall && ![e.name containsString:@"."];
+    Expr *copy = isCall ? [Expr call:e.name selector:@"mutableCopy"] : [Expr send:@"mutableCopy" to:e.parts[0]];
+    Stmt *made = [Stmt make:PointerStmt type:[@"mutable " stringByAppendingString:type] name:x of:copy line:line];
+    if (count == 1 && [s isEqualToString:@"arrayByAddingObject:"]) {
+        String *one = [@"one$" stringByAppendingString:x]; Number n = [Numbers named:type];
+        [out addObject:n != NoNumber ? [Stmt declare:n name:one of:e.parts[from] line:line] : [Stmt make:RecordStmt type:type name:one of:e.parts[from] line:line]];
+        [out addObject:made]; [out addObject:[Flow send:@"addObject:" to:x with:[Flow var:one] line:line]];
+    } else if (count == 1 && [s isEqualToString:@"arrayByAddingObjectsFromArray:"]) {
+        [out addObject:made]; [out addObject:[Flow send:@"addObjectsFromArray:" to:x with:e.parts[from] line:line]];
+    } else if (count == 0 && [s isEqualToString:@"reverseObjectEnumerator"]) {
+        Expr *many = [Flow var:[x stringByAppendingString:@".count"]]; String *i = [@"turn$" stringByAppendingString:x];
+        Expr *other = [Expr make:Sub of:[Expr make:Sub of:many and:[Flow number:1]] and:[Flow var:i]];
+        Stmt *loop = [[Stmt make:LoopStmt name:i line:line] with:[Expr make:Div of:many and:[Flow number:2]]];
+        [loop.body addObject:[Stmt doing:[[[Expr call:x selector:@"exchangeObjectAtIndex:withObjectAtIndex:"] with:[Flow var:i]] with:other] line:line]];
+        [out addObject:made]; [out addObject:loop];
+    } else if (count == 1 && [s isEqualToString:@"filteredArrayUsingPredicate:"]) {
+        Expr *p = e.parts[from];
+        if (p.kind != CallExpr || ![p.name isEqualToString:@"Predicate"] || ![p.selector isEqualToString:@"predicateWithBlock:"] || p.parts.count != 1) { return NO; }
+        [self filter:type name:x of:e by:p.parts[0] line:line into:out];
+    } else if (count == 1 && [s isEqualToString:@"keysSortedByValueUsingComparator:"]) {
+        Expr *b = e.parts[from];
+        if (!plain || b.kind != BlockExpr || b.params.count != 2) { return NO; }
+        [self orderKeys:type name:x of:e.name by:b line:line into:out];
+    } else if (count == 0 && [s isEqualToString:@"#keysSortedByValue"]) {
+        if (!plain) { return NO; }
+        String *order = [@"order$" stringByAppendingString:x]; String *i = [@"nth$" stringByAppendingString:x];
+        [out addObject:[Stmt make:PointerStmt type:@"Wyve$UInt64" name:order of:[Expr call:e.name selector:@"indexesSortedByValue"] line:line]];
+        [out addObject:[Stmt make:GrowingStmt type:type name:x of:[Flow number:8] line:line]];
+        Stmt *loop = [[Stmt make:LoopStmt name:i line:line] with:[Flow var:[e.name stringByAppendingString:@".count"]]];
+        [loop.body addObject:[Flow send:@"addObject:" to:x with:[[Expr call:e.name selector:@"keyAtIndex:"] with:[Flow index:order at:[Flow var:i]]] line:line]];
+        [out addObject:loop];
+    } else if (count == 0 && [s isEqualToString:@"copy"]) {
+        // that of strings is made later
+        if (!plain || [type isEqualToString:@"Wyve$String"]) { return NO; }
+        [out addObject:made];
+    } else if ([s isEqualToString:@"subarrayWithRange:"]) {
+        [self cut:type name:x whole:isCall ? [Flow var:e.name] : e.parts[0] isName:isCall range:e.parts[from] changes:changes line:line into:out];
+        return YES;
+    } else if ([s isEqualToString:@"sortedArrayUsingComparator:"] || [s isEqualToString:@"sortedArray"]) {
+        Expr *sort = [Expr call:x selector:[s isEqualToString:@"sortedArray"] ? @"sort" : @"sortUsingComparator:"];
+        for (UInteger i = from; i < e.parts.count; i++) { [sort.parts addObject:e.parts[i]]; }
+        [out addObject:made]; [out addObject:[Stmt doing:sort line:line]];
+    } else { return NO; }
+    if (!changes) { [out addObject:[Flow unchanging:type name:x line:line]]; }
+    return YES;
+}
+
+// Declarations of variables
+
+/// `*a = x, *b, *c = y;`, after the type
+- (void)pointers:(String *)type line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    [out addObject:[self pointer:type line:line]];
+    while ([self took:@","]) { [out addObject:[self pointer:type line:line]]; }
+}
+- (Stmt *)pointer:(String *)type line:(UInteger)line
+{
+    [self expect:@"*"];
+    String *x = [self name:@"a name for the array"];
+    if (([self is:@";"] || ([self is:@","] && [self is:@"*" on:1])) && [Known mayBeStruct:type] && ![type isEqualToString:@"Wyve$String"]) {
+        // `Database *db;` has nothing in it yet
+        [self declared];
+        return [Stmt make:PointerStmt type:type name:x of:[Expr call:@"#nothing" selector:@""] line:line];
+    }
+    if (![self took:@"="]) {
+        [self wrong:[String stringWithFormat:@"`%@` needs an array to name: `[Wyve$MutableArray<%@> arrayWithLength:n]`, or a call that returns one", x, type] line:line];
+    }
+    Expr *e = [self expression]; [self declared];
+    return [Stmt make:PointerStmt type:type name:x of:e line:line];
+}
+/// Statements up to a `}`, and that, too; in a `switch` up to the next case, or to the `}`
+- (void)statements:(BOOL)inSwitch into:(MutableArray<Stmt *> *)out
+{
+    while (![self failed]) {
+        if ([self is:@"}"]) { if (!inSwitch) { [self skip:1]; } return; }
+        if ([self isWord:@"case"] || [self isWord:@"default"]) {
+            if (inSwitch) { return; }
+            Token t = [self ahead:0];
+            [self wrong:[String stringWithFormat:@"%@ outside a `switch`", [t shown]] line:t.line];
+            return;
+        }
+        [self statement:out];
+    }
+}
+/// What an `if` or a loop is about: statements in braces, or a single one
+- (void)bodyInto:(MutableArray<Stmt *> *)out
+{
+    if ([self took:@"{"]) { [self statements:NO into:out]; return; }
+    UInteger line = [self ahead:0].line; UInteger before = out.count;
+    [self statement:out];
+    if (out.count == before || [self failed]) { return; }
+    StmtKind k = out[before].kind;
+    if (k == DeclareStmt || k == RecordStmt || k == RecordsStmt || k == BufferStmt || k == PointerStmt || k == GrowingStmt) {
+        [self wrong:@"a variable that is declared here is gone at once: put `{ … }` around what uses it" line:line];
+    }
+}
+/// A value for an array. A struct in it need not say its type again: `{1, 2}`.
+- (Expr *)element:(String *)type isNumber:(BOOL)isNumber
+{
+    if (isNumber || ![self took:@"{"]) { return [self expression]; }
+    Expr *e = [Expr call:type selector:@"#make"]; [self braces:e];
+    return e;
+}
+/// The rows of `x`, up to the `}`, and how many: `inner` from `from` on are the lengths inside of each, `at` where this is
+- (UInteger)rows:(String *)type isNumber:(BOOL)isNumber name:(String *)x inner:(Array<Expr *> *)inner from:(UInteger)from at:(Array<Expr *> *)at line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    UInteger n = 0;
+    while (![self failed] && ![self is:@"}"]) {
+        MutableArray<Expr *> *here = [MutableArray array];
+        for (Expr *e in at) { [here addObject:e]; }
+        [here addObject:[Flow number:n]];
+        if (from == inner.count) {
+            Expr *place = [Expr call:@"#at" selector:@""];
+            for (Expr *e in here) { [place.parts addObject:e]; }
+            [out addObject:[[[Stmt make:AssignStmt name:x line:line] with:place] with:[self element:type isNumber:isNumber]]];
+        } else {
+            if (![self took:@"{"]) { [self wrong:[String stringWithFormat:@"put each row of `%@` in braces of its own", x] line:[self ahead:0].line]; }
+            [self rows:type isNumber:isNumber name:x inner:inner from:from + 1 at:here line:line into:out];
+        }
+        n += 1;
+        if (![self took:@","]) { break; }
+    }
+    [self expect:@"}"];
+    return n;
+}
+/// `[4]`, `[] = {1, 2}` or `[2][3]`, after the name of a variable and its `[`
+- (void)array:(String *)type name:(String *)x line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    Number value = [Numbers named:type]; UInteger at = [self ahead:0].line; Expr *length = [self is:@"]"] ? nil : [self expression]; MutableArray<Expr *> *inner = [MutableArray array];
+    [self expect:@"]"];
+    while ([self took:@"["]) { [inner addObject:[self expression]]; [self expect:@"]"]; }
+    MutableArray<Stmt *> *set = [MutableArray array]; UInteger many = 0;
+    if (inner.count > 0) {
+        if ([self took:@"="]) {
+            [self expect:@"{"];
+            Token t = [self ahead:0];
+            // `{0}` says that all of it is zero, which it is
+            if (t.kind == IntToken && t.number == 0 && [self is:@"}" on:1]) { [self skip:2]; }
+            else { many = [self rows:type isNumber:value != NoNumber name:x inner:inner from:0 at:@[] line:line into:set]; }
+        }
+        if (length == nil && many == 0) { [self wrong:[String stringWithFormat:@"`%@` needs all of its lengths, or what is in it", x] line:line]; }
+        Expr *all = [[Expr call:@"#grid" selector:@""] with:length == nil ? [Flow number:many] : length];
+        for (Expr *e in inner) { [all.parts addObject:e]; }
+        length = all;
+    } else {
+        if ([self took:@"="]) {
+            [self expect:@"{"];
+            while ([self lists:@"}" count:many]) {
+                [set addObject:[[[Stmt make:AssignStmt name:x line:line] with:[Flow number:many]] with:[self element:type isNumber:value != NoNumber]]];
+                many += 1;
+            }
+        }
+        if (length == nil && many == 0) { [self wrong:[String stringWithFormat:@"`%@` needs a length, `%@[4]`, or what is in it", x, x] line:line]; }
+        if (length == nil) { length = [Flow number:many]; }
+        else if (length.kind == IntExpr && many > length.number) { [self wrong:[String stringWithFormat:@"`%@` has room for %llu, and this gives %zu", x, length.number, many] line:at]; }
+    }
+    Stmt *s = [Stmt make:value != NoNumber ? BufferStmt : RecordsStmt type:value != NoNumber ? @"" : type name:x of:length line:line]; s.number = value;
+    [out addObject:s]; [self add:set to:out];
+}
+/// What follows the type of a variable: names, each with what it is at first, or an array of so many
+- (void)variables:(String *)type line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    Number value = [Numbers named:type]; BOOL isString = [type isEqualToString:@"Wyve$String"];
+    while (YES) {
+        if ([self is:@"*"]) { [self wrong:@"declare each array by itself" line:line]; }
+        String *x = [self name:@"a variable name"];
+        if ([self took:@"["]) { [self array:type name:x line:line into:out]; }
+        else if ([self is:@";"] || [self is:@","]) {
+            if (value != NoNumber) { [out addObject:[Stmt declare:value name:x of:[Flow blank:value] line:line]]; }
+            else {
+                Stmt *s = [Stmt make:RecordStmt name:x line:line]; s.type = type; s.flag = !isString;
+                if (isString) { [s.exprs addObject:[Expr make:TextExpr name:@""]]; }
+                [out addObject:s];
+            }
+        } else {
+            if (![self took:@"="]) { [self wrong:[String stringWithFormat:@"expected `=`, `,` or `;` after `%@`", x] line:line]; }
+            if (value == NoNumber && [self took:@"{"]) {
+                Expr *all = [Expr call:@"" selector:@""]; [self braces:all];
+                Stmt *s = [Stmt make:RecordStmt name:x line:line]; s.type = type; s.flag = YES;
+                for (Expr *e in all.parts) { [s.exprs addObject:e]; }
+                [out addObject:s];
+            } else {
+                Expr *e = [self chained:line into:out];
+                [out addObject:value != NoNumber ? [Stmt declare:value name:x of:e line:line] : [Stmt make:RecordStmt type:type name:x of:e line:line]];
+            }
+        }
+        if (![self took:@","]) { [self expect:@";"]; return; }
+        // `Wyve$String *a = …, *b = …;`: the first `*` is passed over by then
+        if (isString) { [self took:@"*"]; }
+    }
+}
+/// The end of the declaration of an array. After a `,` comes another one, with a `*` of its own.
+- (void)declared { if (![self is:@","] || ![self is:@"*" on:1]) { [self expect:@";"]; } }
+/// `*a = @[1, 2]`, after `Array<int>`
+- (void)fixed:(String *)type line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    if ([self is:@"*"] && [self isSomeWordOn:1] && [self is:@"=" on:2] && [self is:@"@[" on:3]) {
+        String *x = [self ahead:1].text; [self skip:3];
+        [self make:type name:x changes:NO line:line into:out]; [self declared];
+        return;
+    }
+    Stmt *s = [self pointer:type line:line];
+    if ([self failed] || [self order:type name:s.name of:s.exprs[0] changes:NO line:line into:out]) { return; }
+    [out addObject:s];
+    // a row, and an array of strings, are looked after by the passes for those
+    if (![type isEqualToString:@"Wyve$String"] && ![type hasPrefix:@"["]) { [out addObject:[Flow mark:@"fixed" name:s.name line:line]]; }
+}
+/// `*a = [MutableArray array]`, after what it holds
+- (void)growing:(String *)type line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    [self expect:@"*"];
+    String *x = [self name:@"a name for the array"];
+    if ([self is:@";"]) { [self wrong:[String stringWithFormat:@"`%@` needs an array: `= [Wyve$MutableArray array]`", x] line:line]; }
+    [self expect:@"="];
+    if ([self is:@"@["]) { [self wrong:[String stringWithFormat:@"`%@` can change, and `@[…]` cannot: write `[@[…] mutableCopy]`", x] line:line]; }
+    if ([self is:@"@[" on:1]) { [self make:type name:x changes:YES line:line into:out]; [self declared]; return; }
+    // `= rows[i]`, or `= [xs mutableCopy]`
+    BOOL isRow = [type hasPrefix:@"["]; BOOL isMade = [self is:@"["] && ([self isWord:@"Wyve$MutableArray" on:1] || ([self is:@"[" on:1] && [self isWord:@"Wyve$MutableArray" on:2]));
+    if (!isMade && (!isRow || [self is:@"["])) {
+        Expr *e = [self expression]; [self declared];
+        // `[[xs sortedArrayUsingComparator:…] mutableCopy]`
+        if (e.kind == SendExpr && [e.selector isEqualToString:@"mutableCopy"] && [self order:type name:x of:e.parts[0] changes:YES line:line into:out]) { return; }
+        [out addObject:[Stmt make:PointerStmt type:[@"mutable " stringByAppendingString:type] name:x of:e line:line]];
+        return;
+    }
+    [self expect:@"["];
+    String *how = [String stringWithFormat:@"`[Wyve$MutableArray<%@> array]` or `arrayWithCapacity:n`", type];
+    // `[[Wyve$MutableArray alloc] init]` is `[Wyve$MutableArray array]`
+    BOOL twice = [self took:@"["]; Token m = [self next];
+    if (![m isWord:@"Wyve$MutableArray"]) { [self wrong:[String stringWithFormat:@"`%@` needs %@", x, how] line:m.line]; }
+    String *other = [self is:@"<"] ? [self holds:NO] : type;
+    if (![other isEqualToString:type]) { [self wrong:[String stringWithFormat:@"`%@` holds `%@`, and this makes an array of `%@`", x, type, other] line:m.line]; }
+    if (twice) {
+        if (![[self name:how] isEqualToString:@"alloc"]) { [self wrong:[@"expected " stringByAppendingString:how] line:m.line]; }
+        [self expect:@"]"];
+    }
+    String *l = [self name:how]; BOOL isEmpty = twice ? [l isEqualToString:@"init"] : [l isEqualToString:@"array"] || [l isEqualToString:@"new"]; Expr *room = [Flow number:8];
+    if ([l isEqualToString:twice ? @"initWithCapacity" : @"arrayWithCapacity"]) { [self expect:@":"]; room = [self expression]; }
+    else if ([l isEqualToString:twice ? @"initWithLength" : @"arrayWithLength"]) {
+        if (isRow || [type isEqualToString:@"Wyve$String"]) { [self unsupported:[String stringWithFormat:@"an array of `%@` that starts with a length", type] line:line]; }
+        [self expect:@":"];
+        room = [[Expr call:@"#zeros" selector:@""] with:[self expression]];
+    } else if (!isEmpty) { [self wrong:[@"expected " stringByAppendingString:how] line:m.line]; }
+    [self expect:@"]"]; [self declared];
+    [out addObject:[Stmt make:GrowingStmt type:type name:x of:room line:line]];
+}
+/// `MutableString *m = [MutableString string];`, or with something in it from the start
+- (void)letters:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    [self skip:1]; [self expect:@"*"];
+    String *x = [self name:@"a name for the string"]; String *how = [String stringWithFormat:@"`%@` needs a string of its own: `= [MutableString string]`, or `= [s mutableCopy]`", x];
+    if (![self took:@"="]) { [self wrong:how line:line]; }
+    BOOL byFormat = [self is:@"["] && [self isWord:@"Wyve$MutableString" on:1] && [self isWord:@"stringWithFormat" on:2];
+    Expr *e = [self expression]; [self expect:@";"];
+    if ([self failed]) { return; }
+    Expr *room = [Flow number:16]; Expr *first = nil; String *s = e.selector; Expr *last = e.parts.count > 0 ? e.parts[e.parts.count - 1] : nil; BOOL fits = YES;
+    BOOL isOwn = e.kind == SendExpr && e.parts[0].kind == CallExpr && [e.parts[0].name isEqualToString:@"Wyve$MutableString"] && [e.parts[0].selector isEqualToString:@"#make"];
+    if (byFormat) { first = e; }
+    else if (e.kind == CallExpr && [e.name isEqualToString:@"Wyve$MutableString"]) {
+        if (last == nil) { fits = [s isEqualToString:@"string"] || [s isEqualToString:@"new"]; }
+        else if ([s isEqualToString:@"stringWithCapacity:"]) { room = last; }
+        else if ([s isEqualToString:@"stringWithString:"]) { first = last; }
+        else { fits = NO; }
+    } else if (isOwn) {
+        if (e.parts.count == 1) { fits = [s isEqualToString:@"init"]; }
+        else if ([s isEqualToString:@"initWithCapacity:"]) { room = last; }
+        else if ([s isEqualToString:@"initWithString:"]) { first = last; }
+        else { fits = NO; }
+    } else if ([s isEqualToString:@"mutableCopy"] && e.kind == CallExpr && e.parts.count == 0) { first = [Flow var:e.name]; }
+    else if ([s isEqualToString:@"mutableCopy"] && e.kind == SendExpr && e.parts.count == 1) { first = e.parts[0]; }
+    else { fits = NO; }
+    if (!fits) { [self wrong:how line:line]; return; }
+    [out addObject:[Stmt make:GrowingStmt type:@"$letters" name:x of:room line:line]];
+    if (first != nil) { [out addObject:[Flow send:@"appendString:" to:x with:first line:line]]; }
+}
+/// `MutableSet<String *> *s = [MutableSet set];`, or with something in it from the start
+- (void)set:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    String *kind = [self next].text; String *type = [@"dictionary " stringByAppendingString:[self member:kind]];
+    [self expect:@"*"];
+    String *x = [self name:@"a name for the set"];
+    String *how = [String stringWithFormat:@"`%@` needs a set: `= [%@ set]`, `= [%@ setWithArray:names]`, or a call that returns one", x, kind, kind];
+    if (![self took:@"="]) { [self wrong:how line:line]; }
+    BOOL twice = [self is:@"[" on:1]; UInteger at = twice ? 2 : 1;
+    if (![self is:@"["] || !([self isWord:@"Wyve$Set" on:at] || [self isWord:@"Wyve$MutableSet" on:at])) {
+        Expr *e = [self expression]; [self expect:@";"];
+        [out addObject:[Stmt make:PointerStmt type:type name:x of:e line:line]];
+        return;
+    }
+    [self skip:at + 1];
+    if ([self is:@"<"]) { [self holds:NO]; }
+    String *label = [self label];
+    if (twice) {
+        [self expect:@"]"];
+        if (![label isEqualToString:@"alloc"]) { [self wrong:how line:line]; }
+        label = [self label];
+    }
+    BOOL isEmpty = twice ? [label isEqualToString:@"init"] : [label isEqualToString:@"set"] || [label isEqualToString:@"new"];
+    if ([label isEqualToString:twice ? @"initWithSet" : @"setWithSet"]) {
+        [self expect:@":"];
+        String *y = [self name:@"a set"];
+        [out addObject:[Stmt make:PointerStmt type:type name:x of:[Expr call:y selector:@"mutableCopy"] line:line]];
+    } else {
+        [out addObject:[Stmt make:GrowingStmt type:type name:x of:[Flow number:0] line:line]];
+        if ([label isEqualToString:twice ? @"initWithArray" : @"setWithArray"]) {
+            [self expect:@":"];
+            if ([self took:@"@["]) {
+                Expr *all = [Expr call:@"" selector:@""]; [self list:@"]" into:all];
+                for (Expr *e in all.parts) { [out addObject:[Flow send:@"#put:" to:x with:e line:line]]; }
+            } else { [out addObject:[Flow send:@"#all:" to:x with:[self expression] line:line]]; }
+        } else if (!isEmpty) { [self wrong:how line:line]; }
+    }
+    [self expect:@"]"]; [self expect:@";"];
+}
+/// Is it `d;`, or `s.values;`, for a `;`? And for a `[`: `v[…]`, or `b.v[…]`?
+- (BOOL)isPathBefore:(String *)symbol
+{
+    UInteger past = 1;
+    while ([self is:@"." on:past] && [self isSomeWordOn:past + 1]) { past += 2; }
+    return [self isSomeWordOn:0] && [self is:symbol on:past];
+}
+/// `Wyve$MutableDictionary<int> *x = …;`
+- (void)dictionary:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    [self skip:1];
+    String *type = [self holds:YES]; [self expect:@"*"];
+    String *x = [self name:@"a name for the dictionary"]; [self expect:@"="];
+    if ([self is:@"@{"]) { [self wrong:[String stringWithFormat:@"`%@` can change, and `@{…}` cannot: write `[@{…} mutableCopy]`", x] line:line]; }
+    if ([self is:@"@{" on:1]) { [self makeKeys:type name:x changes:YES line:line into:out]; [self expect:@";"]; return; }
+    String *of = [@"dictionary " stringByAppendingString:type]; BOOL isOwn = [self isWord:@"Wyve$MutableDictionary" on:1] || ([self is:@"[" on:1] && [self isWord:@"Wyve$MutableDictionary" on:2]);
+    // from a call that returns one
+    if ([self isPathBefore:@"["] || [self isPathBefore:@";"] || ([self is:@"["] && !isOwn)) {
+        Expr *e = [self expression]; [self expect:@";"];
+        [out addObject:[Stmt make:PointerStmt type:of name:x of:e line:line]];
+        return;
+    }
+    [self expect:@"["];
+    BOOL twice = [self took:@"["]; Token m = [self next]; BOOL made = [m isWord:@"Wyve$MutableDictionary"];
+    if (made && [self is:@"<"]) { made = [[self holds:YES] isEqualToString:type]; }
+    if (made) {
+        String *how = [self name:@"`dictionary`"];
+        if (twice && [how isEqualToString:@"alloc"]) { [self expect:@"]"]; made = [[self name:@"`init`"] isEqualToString:@"init"]; }
+        else {
+            // it grows as it has to: how many there will be is no more than a hint, which is worked out for nothing
+            BOOL sized = [how isEqualToString:@"dictionaryWithCapacity"];
+            if (!twice && sized) { [self expect:@":"]; [self expression]; }
+            made = !twice && (sized || [how isEqualToString:@"dictionary"] || [how isEqualToString:@"new"]);
+        }
+    }
+    if (!made) { [self wrong:[String stringWithFormat:@"`%@` needs `[Wyve$MutableDictionary<%@> dictionary]`", x, type] line:m.line]; }
+    [self expect:@"]"]; [self expect:@";"];
+    [out addObject:[Stmt make:GrowingStmt type:of name:x of:[Flow number:0] line:line]];
+}
+- (void)fixedDictionary:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    [self skip:1];
+    String *type = [self holds:YES]; [self expect:@"*"];
+    String *x = [self name:@"a name for the dictionary"]; [self expect:@"="];
+    BOOL sent = [self is:@"["] && ![self isWord:@"Wyve$Dictionary" on:1] && ![self isWord:@"Wyve$MutableDictionary" on:1];
+    if (sent || [self isPathBefore:@"["] || [self isPathBefore:@";"]) {
+        Expr *e = [self expression]; [self expect:@";"];
+        [out addObject:[Stmt make:PointerStmt type:[@"keys " stringByAppendingString:type] name:x of:e line:line]];
+        return;
+    }
+    if (![self is:@"@{"]) { [self wrong:@"a `Wyve$Dictionary` does not change once it is made, by `@{@\"key\": value}`; there also is `Wyve$MutableDictionary`" line:line]; }
+    [self makeKeys:type name:x changes:NO line:line into:out]; [self expect:@";"];
+}
+
+// Statements
+
+/// Does the program declare a block by this name anywhere: `void (^exit)(int)`?
+- (BOOL)namesBlock:(String *)x
+{
+    // a call has a `(` behind it. Where a declaration has been read, its name is written over
+    for (Token t in self.old) { if ([t isWord:x]) { return YES; } }
+    for (UInteger i = 1; i < self.tokens.count; i++) { if ([self.tokens[i - 1] isWord:x] && ![self.tokens[i] isSymbol:@"("]) { return YES; } }
+    return NO;
+}
+/// One statement. It may become several, or none.
+- (void)statement:(MutableArray<Stmt *> *)out
+{
+    Token t = [self ahead:0]; UInteger line = t.line; String *n = t.text;
+    if (t.kind == SymbolToken) {
+        if ([self took:@";"]) { return; }
+        if ([self took:@"{"]) { MutableArray<Stmt *> *body = [MutableArray array]; [self statements:NO into:body]; [out addObject:[Flow block:body line:line]]; return; }
+        if ([n isEqualToString:@"++"] || [n isEqualToString:@"--"]) { [out addObject:[self change:line]]; [self expect:@";"]; return; }
+        if (![n isEqualToString:@"["]) { [self wrong:[String stringWithFormat:@"expected a statement, found `%@`", n] line:line]; return; }
+        if ([self isSomeWordOn:1] && [self isWord:@"shared" on:2] && [self is:@"]" on:3] && [self is:@"." on:4]) {
+            // `[Ticks shared].count += 1;` gives it a name first
+            [self skip:1];
+            String *type = [self name:@"something that is `Shared`"]; Token x = [Token new]; x.kind = WordToken; x.text = @"shared$"; x.line = line;
+            [self overwrite:self.at + 1 with:x];
+            [self skip:1];
+            MutableArray<Stmt *> *body = [MutableArray array];
+            [body addObject:[Stmt make:PointerStmt type:type name:x.text of:[Expr call:type selector:@"shared"] line:line]]; [body addObject:[self change:line]];
+            [self expect:@";"];
+            [out addObject:[Flow block:body line:line]];
+            return;
+        }
+        Expr *e = [self expression]; [self expect:@";"];
+        [out addObject:[Stmt doing:e line:line]];
+        return;
+    }
+    if (t.kind == WordToken) {
+        if (![n isEqualToString:@"exit"] || ![self is:@"(" on:1] || [self namesBlock:@"exit"]) { [self word:n line:line into:out]; return; }
+        [self skip:2];
+        Expr *code = [Expr make:CastExpr of:[self expression]]; code.type = Int64Number; [self expect:@")"]; [self expect:@";"];
+        // nothing after it is reached, which the loop says
+        [out addObject:[Flow send:@"leave:" to:@"Wyve$System" with:code line:line]]; [out addObject:[[Stmt make:WhileStmt name:@"" line:line] with:[Expr make:BoolExpr number:1]]];
+        return;
+    }
+    if (t.kind == AtToken) {
+        if ([n isEqualToString:@"autoreleasepool"]) {
+            [self skip:1]; [self expect:@"{"];
+            Stmt *s = [Stmt make:PoolStmt name:@"" line:line]; [self statements:NO into:s.body];
+            [out addObject:s];
+            return;
+        }
+        if ([n isEqualToString:@"synchronized"]) {
+            [self skip:1]; [self expect:@"("];
+            String *x = [self name:@"a variable with something that is `Shared`"]; [self expect:@")"]; [self expect:@"{"];
+            Stmt *s = [Stmt when:[[Expr call:@"#synchronized" selector:@""] with:[Flow var:x]] line:line]; [self statements:NO into:s.body];
+            [out addObject:s];
+            return;
+        }
+        if ([n isEqualToString:@"try"] || [n isEqualToString:@"throw"] || [n isEqualToString:@"catch"] || [n isEqualToString:@"finally"]) {
+            [self wrong:@"there are no exceptions: a method returns what went wrong, and what must not happen stops the program" line:line]; return;
+        }
+    }
+    [self wrong:[String stringWithFormat:@"expected a statement, found %@", [t shown]] line:line];
+}
+/// `MutableSet<int> *a = …, *b = …;` as a declaration for each
+- (void)oneByOne
+{
+    UInteger k = self.at; int depth = 0; BOOL found = NO; UInteger all = self.tokens.count;
+    // the type, up to its `*`
+    while (k < all && !found) {
+        Token t = self.tokens[k];
+        if (t.kind == SymbolToken) {
+            if ([t.text isEqualToString:@"<"]) { depth += 1; }
+            else if ([t.text isEqualToString:@">"]) { depth -= 1; }
+            else if ([t.text isEqualToString:@">>"]) { depth -= 2; }
+            else if ([t.text isEqualToString:@";"]) { return; }
+            else if (depth == 0 && [t.text isEqualToString:@"*"]) { found = YES; }
+        }
+        if (!found) { k += 1; }
+    }
+    UInteger star = k;
+    for (; k < all; k++) {
+        Token t = self.tokens[k];
+        if (t.kind != SymbolToken) { continue; }
+        Byte c = t.text[t.text.length - 1];
+        if (c == '(' || c == '[' || c == '{') { depth += 1; }
+        else if (c == ')' || c == ']' || c == '}') { if (depth == 0) { return; } depth -= 1; }
+        else if (depth == 0 && c == ';') { return; }
+        else if (depth == 0 && c == ',' && k + 1 < all && [self.tokens[k + 1] isSymbol:@"*"]) {
+            self.tokens[k].text = @";";
+            for (UInteger i = self.at; i < star; i++) { Token one = self.tokens[i]; one.line = t.line; [self.tokens insertObject:one atIndex:k + 1 + (i - self.at)]; }
+            return;
+        }
+    }
+}
+- (Stmt *)doLoop:(UInteger)line
+{
+    [self skip:1];
+    Stmt *s = [Stmt make:WhileStmt name:@"" line:line]; [self bodyInto:s.body];
+    String *again = [Flow hidden:@".again" in:s.body];
+    if (![[self next] isWord:@"while"]) { [self wrong:@"after `do { … }` comes `while (…);`" line:line]; }
+    Expr *c = [Flow asked:[self condition]]; Op op = c.op;
+    // it is kept in a `BOOL`, and may be a number
+    BOOL isTruth = c.kind == NotExpr || c.kind == BoolExpr || (c.kind == BinaryExpr && (op == Less || op == LessEqual || op == Greater || op == GreaterEqual || op == Equal || op == NotEqual || op == And || op == Or));
+    if (!isTruth) { c = [[[Expr make:CondExpr of:c] with:[Expr make:BoolExpr number:1]] with:[Expr make:BoolExpr number:0]]; }
+    [self expect:@";"];
+    [s.exprs addObject:[Flow var:again]]; [s.other addObject:[Stmt set:again to:c line:line]];
+    MutableArray<Stmt *> *all = [MutableArray array];
+    [all addObject:[Stmt declare:BoolNumber name:again of:[Expr make:BoolExpr number:1] line:line]]; [all addObject:s];
+    return [Flow block:all line:line];
+}
+- (Stmt *)when:(UInteger)line
+{
+    [self skip:1];
+    UInteger not = [self is:@"!" on:1] ? 1 : 0; Token t = [self ahead:1 + not];
+    if ([self is:@"("] && t.kind == AtToken && [t.text isEqualToString:@"available"]) { [self skip:1 + not]; return [self available:not == 1]; }
+    // `if (self = [super init])`, also with one more pair of brackets
+    UInteger twice = [self is:@"(" on:1] ? 1 : 0; BOOL sets = [self is:@"("] && [self isWord:@"self" on:1 + twice] && [self is:@"=" on:2 + twice];
+    MutableArray<Stmt *> *all = [MutableArray array]; Stmt *s = [Stmt make:IfStmt name:@"" line:line];
+    if (sets) {
+        [self skip:1 + twice];
+        [all addObject:[self change:line]];
+        [self expect:@")"];
+        if (twice == 1) { [self expect:@")"]; }
+        [s.exprs addObject:[Flow var:@"self"]];
+    } else { [s.exprs addObject:[Flow asked:[self condition]]]; }
+    [self bodyInto:s.body];
+    if ([self isWord:@"else"]) { [self skip:1]; [self bodyInto:s.other]; }
+    if (!sets) { return s; }
+    [all addObject:s];
+    return [Flow block:all line:line];
+}
+/// `const int x = 1;`: declared like any other, and then nothing changes it
+- (void)constant:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    [self skip:1];
+    UInteger from = self.at; MutableArray<Stmt *> *all = [MutableArray array]; MutableArray<String *> *names = [MutableArray array]; BOOL grows = NO;
+    [self statement:all];
+    if ([self failed]) { return; }
+    for (Stmt *s in all) {
+        if (s.kind != DeclareStmt && s.kind != RecordStmt) { continue; }
+        UInteger k = from;
+        while (k < self.tokens.count && ![self.tokens[k] isWord:s.name]) { k += 1; }
+        if (k + 1 < self.tokens.count && ![self.tokens[k + 1] isSymbol:@"="]) {
+            [self wrong:[String stringWithFormat:@"`%@` is `const`, and needs a value: nothing can give it one later", s.name] line:line]; return;
+        }
+    }
+    for (Stmt *s in all) {
+        StmtKind k = s.kind;
+        if (k == DeclareStmt || k == RecordStmt || k == BufferStmt || k == RecordsStmt || k == PointerStmt) { [names addObject:s.name]; }
+        else if (k == GrowingStmt && ![s.type isEqualToString:@"fixed"]) { grows = YES; }
+    }
+    if (names.count == 0 || grows) { [self wrong:@"after `const` comes a variable with its type" line:line]; }
+    [self add:all to:out];
+    for (String *x in names) { [out addObject:[Flow mark:@"fixed" name:x line:line]]; }
+}
+/// Is something asked of the array that is written out after this `[`, as in `[@[@"a", @"b"] containsObject:x]`? To take a copy is not to ask.
+- (BOOL)asksLiteral
+{
+    UInteger depth = 0;
+    for (UInteger i = 1; self.at + i < self.tokens.count; i++) {
+        Token t = [self ahead:i];
+        if (t.kind != SymbolToken) { continue; }
+        Byte c = t.text[t.text.length - 1];
+        if (c == '[' || c == '{' || c == '(') { depth += 1; }
+        else if (c == ']' || c == '}' || c == ')') {
+            depth -= 1;
+            if (depth == 0) { Token next = [self ahead:i + 1]; return next.kind == WordToken && ![next.text isEqualToString:@"mutableCopy"] && ![next.text isEqualToString:@"copy"]; }
+        }
+    }
+    return NO;
+}
+/// `return @[…];` gives it a name first. NO if it is something else.
+- (BOOL)returnsLiteral:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    BOOL copies = [self is:@"["]; UInteger at = copies ? 1 : 0; BOOL keys = [self is:@"@{" on:at];
+    if ((!keys && ![self is:@"@[" on:at]) || (copies && [self asksLiteral])) { return NO; }
+    // what follows a literal that is not copied is not looked at here
+    if (!copies && [self is:@"@{" on:1]) { keys = YES; }
+    Gives g = self.gives; MutableArray<Stmt *> *made = [MutableArray array];
+    if (g.kind == HeldGift && keys == ([g.how isEqualToString:@"dictionary"] || [g.how isEqualToString:@"keys"])) {
+        // one that is not said to change can still be made as one that does
+        if (keys) { [self makeKeys:g.name name:@"made$" changes:copies line:line into:made]; } else { [self make:g.name name:@"made$" changes:copies line:line into:made]; }
+        // structs are added one by one
+        if (made.count > 0 && made[made.count - 1].kind == GrowingStmt && [made[made.count - 1].type isEqualToString:@"frozen"] && [Known mayBeStruct:g.name]) { [made removeLastObject]; }
+    } else if (g.kind == NumberArray && !keys) { [self make:[Numbers nameOf:g.number] name:@"made$" changes:copies line:line into:made]; }
+    else { [self wrong:[@"this function does not return " stringByAppendingString:keys ? @"a dictionary" : @"an array"] line:line]; }
+    [self expect:@";"];
+    [made addObject:[[Stmt make:ReturnStmt name:@"" line:line] with:[Flow var:@"made$"]]];
+    [out addObject:[Flow block:made line:line]];
+    return YES;
+}
+- (void)returned:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    [self skip:1];
+    if ([self returnsLiteral:line into:out]) { return; }
+    Gives g = self.gives; MutableArray<Stmt *> *made = [MutableArray array]; Stmt *back = [[Stmt make:ReturnStmt name:@"" line:line] with:[Flow var:@"made$"]];
+    // `return [Wyve$MutableArray array];`
+    if (g.kind == HeldGift && [self is:@"["] && [self is:@"]" on:3] && [self is:@";" on:4] && (([self isWord:@"Wyve$MutableArray" on:1] && [self isWord:@"array" on:2]) || ([self isWord:@"Wyve$MutableDictionary" on:1] && [self isWord:@"dictionary" on:2]))) {
+        [self skip:5];
+        String *of = [g.how isEqualToString:@"dictionary"] || [g.how isEqualToString:@"keys"] ? [@"dictionary " stringByAppendingString:g.name] : g.name;
+        [made addObject:[Stmt make:GrowingStmt type:of name:@"made$" of:[Flow number:0] line:line]]; [made addObject:back];
+        [out addObject:[Flow block:made line:line]];
+        return;
+    }
+    Stmt *s = [Stmt make:ReturnStmt name:@"" line:line];
+    if (![self is:@";"]) { [s.exprs addObject:[self expression]]; }
+    [self expect:@";"];
+    // `return [xs subarrayWithRange:r];`, or a sorted copy
+    String *of = @"";
+    if (g.kind == NumberArray) { of = [Numbers nameOf:g.number]; } else if (g.kind == HeldGift && ([g.how isEqualToString:@"reading"] || [g.how isEqualToString:@"growing"])) { of = g.name; }
+    if (of.length > 0 && s.exprs.count > 0 && ![self failed]) {
+        Expr *e = s.exprs[0];
+        if (e.kind == SendExpr && [e.selector isEqualToString:@"mutableCopy"]) { e = e.parts[0]; }
+        if ([self order:of name:@"made$" of:e changes:YES line:line into:made]) { [made addObject:back]; [out addObject:[Flow block:made line:line]]; return; }
+    }
+    [out addObject:s];
+}
+/// `int (^add)(int, int) = ^(int a, int b) { … };`, or with the name last, as a `typedef` leaves it
+- (void)blockVariable:(String *)n line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    String *name = @"";
+    if ([self isSomeWordOn:3]) {
+        name = [self ahead:3].text;
+        // what stands before the name takes its place
+        [self overwrite:self.at + 3 with:[self ahead:2]]; [self overwrite:self.at + 2 with:[self ahead:1]];
+        [self skip:1];
+    }
+    [self skip:1];
+    Type t = [self blockType:n named:NO];
+    if (name.length == 0) { name = [self name:@"a name for the block"]; }
+    if (![self took:@"="]) { [self wrong:[String stringWithFormat:@"`%@` needs its block here: `= ^(…) { … }`", name] line:line]; }
+    Expr *e = [self expression];
+    if (e.kind != BlockExpr && e.kind != VarExpr) { [self wrong:[String stringWithFormat:@"`%@` needs a block, `^(…) { … }`", name] line:line]; }
+    [self expect:@";"];
+    [out addObject:[Stmt make:RecordStmt type:t.name name:name of:e line:line]];
+}
+/// The words that say what runs next, and the like. NO if it is another one.
+- (BOOL)flowWord:(String *)n line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    if ([n isEqualToString:@"if"]) { [out addObject:[self when:line]]; return YES; }
+    if ([n isEqualToString:@"return"]) { [self returned:line into:out]; return YES; }
+    if ([n isEqualToString:@"for"]) { [self skip:1]; [out addObject:[self loop:line]]; return YES; }
+    if ([n isEqualToString:@"while"]) {
+        [self skip:1];
+        Stmt *s = [[Stmt make:WhileStmt name:@"" line:line] with:[Flow asked:[self condition]]]; [self bodyInto:s.body];
+        [out addObject:s];
+        return YES;
+    }
+    if ([n isEqualToString:@"break"] || [n isEqualToString:@"continue"]) { [self skip:1]; [self expect:@";"]; [out addObject:[Stmt leave:[n isEqualToString:@"continue"] line:line]]; return YES; }
+    if ([n isEqualToString:@"switch"]) { [self skip:1]; [out addObject:[self switched:line]]; return YES; }
+    if ([n isEqualToString:@"do"]) { [out addObject:[self doLoop:line]]; return YES; }
+    if ([n isEqualToString:@"const"]) { [self constant:line into:out]; return YES; }
+    if ([n isEqualToString:@"static"]) {
+        [self skip:1];
+        if (![self isWord:@"const"]) { [self wrong:@"a `static` variable that changes is not there: pass what is to be kept" line:line]; }
+        [self statement:out];
+        return YES;
+    }
+    if ([n isEqualToString:@"await"]) { Expr *e = [self expression]; [self expect:@";"]; [out addObject:[Stmt doing:e line:line]]; return YES; }
+    if ([n isEqualToString:@"Wyve$Async"] && [self is:@"<" on:1]) {
+        [self skip:1];
+        String *type = [@"#async " stringByAppendingString:[self held:NO]]; [self expect:@"*"];
+        String *x = [self name:@"a variable name"]; [self expect:@"="];
+        Expr *e = [self expression]; [self expect:@";"];
+        [out addObject:[Stmt make:RecordStmt type:type name:x of:e line:line]];
+        return YES;
+    }
+    if ([Flow isAuto:n]) {
+        [self skip:1];
+        BOOL isConst = [self isWord:@"const"];
+        if (isConst) { [self skip:1]; }
+        String *x = [self name:@"a variable name"]; [self expect:@"="];
+        Expr *e = [self expression]; [self expect:@";"];
+        [out addObject:[Stmt make:RecordStmt type:@"#auto" name:x of:e line:line]];
+        if (isConst) { [out addObject:[Flow mark:@"fixed" name:x line:line]]; }
+        return YES;
+    }
+    String *why = [Flow notNeeded:n];
+    if (why.length > 0) { [self wrong:why line:line]; return YES; }
+    return NO;
+}
+/// A statement that begins with a word
+- (void)word:(String *)n line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    BOOL isOurs = [n hasPrefix:@"Wyve$"]; BOOL isMap = [n isEqualToString:@"Wyve$MutableDictionary"]; BOOL isFixedMap = [n isEqualToString:@"Wyve$Dictionary"];
+    BOOL isSet = [n isEqualToString:@"Wyve$Set"] || [n isEqualToString:@"Wyve$MutableSet"]; BOOL isLetters = [n isEqualToString:@"Wyve$MutableString"];
+    if (isMap || isFixedMap || isSet || isLetters) { [self oneByOne]; }
+    if ([self flowWord:n line:line into:out]) { return; }
+    if ([self is:@"(" on:1] && [self is:@"^" on:2] && ([self isSomeWordOn:3] || [self is:@")" on:3])) { [self blockVariable:n line:line into:out]; return; }
+    if ([Numbers named:n] != NoNumber) {
+        [self skip:1];
+        if ([self is:@"*"]) { [self pointers:n line:line into:out]; return; }
+        if ([self is:@"("]) { [self wrong:@"a block cannot be kept in a variable: write it where it is passed" line:line]; }
+        [self variables:n line:line into:out];
+        return;
+    }
+    if (isOurs) {
+        if ([n isEqualToString:@"Wyve$Log"] || [n isEqualToString:@"Wyve$Print"]) { [self skip:1]; [out addObject:[self log:n line:line]]; return; }
+        BOOL grows = [n isEqualToString:@"Wyve$MutableArray"];
+        if (grows || [n isEqualToString:@"Wyve$Array"]) {
+            [self skip:1];
+            String *type = [self holds:NO];
+            while (YES) {
+                if (grows) { [self growing:type line:line into:out]; } else { [self fixed:type line:line into:out]; }
+                if (![self took:@","]) { return; }
+            }
+        }
+        if (isFixedMap) { [self fixedDictionary:line into:out]; return; }
+        if (isMap) { [self dictionary:line into:out]; return; }
+        if (isLetters && [self is:@"*" on:1]) { [self letters:line into:out]; return; }
+        if (isSet && ([self is:@"<" on:1] || [self is:@"*" on:1])) { [self set:line into:out]; return; }
+    }
+    BOOL isC = [n isEqualToString:@"NSLog"] || [n isEqualToString:@"printf"]; BOOL isKeyword = [Known isKeyword:n]; BOOL isOther = [Known insteadOf:n].length > 0;
+    if ([self is:@"(" on:1] && !isC && !isKeyword && !isOther) { Expr *e = [self expression]; [self expect:@";"]; [out addObject:[Stmt doing:e line:line]]; return; }
+    if (isC) { [self wrong:[String stringWithFormat:@"there is no `%@` here; write `Wyve$Log(@\"…\", …)`, or `Wyve$Print` to stay on the line", n] line:line]; }
+    if (isOther) { [self number:n what:@"type" line:line]; }
+    if ([n isEqualToString:@"else"]) { [self wrong:@"an `else` without an `if`" line:line]; }
+    if ([n isEqualToString:@"goto"]) { [self wrong:@"there is no `goto`: `break`, `continue` and `return` leave what they are in" line:line]; }
+    if (isKeyword) { [self unsupported:[String stringWithFormat:@"a `%@` statement", n] line:line]; }
+    if ([self failed]) { return; }
+    if ([self is:@"*" on:1]) { [self skip:1]; [self pointers:n line:line into:out]; return; }
+    if ([self isSomeWordOn:1]) { [self skip:1]; [self variables:n line:line into:out]; return; }
+    // `a = 1, b = 2;` are two statements
+    [out addObject:[self change:line]];
+    while ([self took:@","]) { [out addObject:[self change:line]]; }
+    [self expect:@";"];
+}
+@end

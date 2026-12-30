@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
+use wyve::bare;
 use wyve::debug::with_lines;
 use wyve::elab::Marks;
 use wyve::emit;
@@ -26,8 +27,8 @@ use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 
 const VERSION: &str = "0.5.1";
 const MAIN: &str = "WYVProgram_main";
-const COMMANDS: [&str; 18] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare", "wasi", "check-wasi"];
-const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release]\n       wyvec exe <file.wyv> [--debug | --quick] -o <program>\n       wyvec build <file.wyv> --bare -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
+const COMMANDS: [&str; 19] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare", "bare-heap", "wasi", "check-wasi"];
+const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release]\n       wyvec exe <file.wyv> [--debug | --quick] [--static] -o <program>\n       wyvec build <file.wyv> --bare [--heap] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
 
 /// How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches and puts more calls in
 /// place, but it also writes out all rounds of a loop of up to twenty, which is slower: the limit for that is the one of
@@ -451,7 +452,7 @@ fn run(dir: &Folder, file: &str, prog: &Prog, links: &[String], quick: bool, ir:
     Ok(if honored && code == 0 { 0 } else { 1 })
 }
 
-fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: bool) -> S<i32> {
+fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, whole_libc: bool, as_clang: bool) -> S<i32> {
     let wasm = cmd == "wasi" || cmd == "check-wasi";
     let cmd = if cmd == "check-wasi" { "check" } else { cmd };
     let mut files = Files { narrow: wasm, ..Files::none() };
@@ -492,7 +493,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
     if ["check", "build", "lib", "exe"].contains(&cmd) && !goals.is_empty() {
         eprintln!("note: @peak of {} is not looked at here: only `wyvec peak` measures it", goals.join(", "));
     }
-    if !["check", "bare", "header"].contains(&cmd) && (!module.interrupts.is_empty() || prog.iter().any(|d| matches!(&d.1, Def::Sys(op) if op.is_for_interrupts()))) {
+    if !["check", "bare", "bare-heap", "header"].contains(&cmd) && (!module.interrupts.is_empty() || prog.iter().any(|d| matches!(&d.1, Def::Sys(op) if op.is_for_interrupts()))) {
         eprintln!("wyvec: `Processor` and `@interrupt` are for programs without a system: `wyvec build {file} --bare -o <out.ll>`");
         waiting.cancel();
         return Ok(1);
@@ -506,7 +507,10 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
         }
     };
     let has_main = lookup(&prog, MAIN).is_some();
-    let links = links_of(&module);
+    let mut links = links_of(&module);
+    if whole_libc {
+        links.push(String::from("-static"));
+    }
     match (cmd, opt) {
         ("check", _) => {
             let kernels = prog.iter().filter(|d| matches!(&d.1, Def::Kernel(_))).count();
@@ -525,7 +529,8 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
             let q = emit::Part { linked: false, own: improved(&prog), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: emit::prints(&prog), args: emit::uses_args(&prog), main: has_main };
             write(Some(to), emit::emit_part(file, &q, machine_for(wants_unit(&prog))))
         }
-        ("bare", Some(to)) => {
+        ("bare" | "bare-heap", Some(to)) => {
+            let heap = cmd == "bare-heap";
             let plain = emit::Machine { sme: false, x86: false, masked: false, full: false, bare: true, asking: wyve::opt::Asking::Small, ..machine_for(false) };
             let q = emit::Part { linked: false, own: best(&prog, plain.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: false, args: false, main: has_main };
             let mut text = emit::emit_part(file, &q, plain);
@@ -533,7 +538,18 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
             if !text.contains("declare void @llvm.trap()") {
                 text.push_str("\ndeclare void @llvm.trap()\n");
             }
-            let needs = system_needs(&prog, &text);
+            if heap {
+                let called: Vec<String> = module.interrupts.iter().map(|i| symbol_of(&i.iface, true, &i.selector)).collect();
+                let taking = bare::taking(&text, &prog, &called);
+                if !taking.is_empty() {
+                    for t in taking.iter() {
+                        eprintln!("error: {t}");
+                    }
+                    return Ok(1);
+                }
+                text = bare::with_heap(&text);
+            }
+            let needs = system_needs(&prog, &text, heap);
             for n in needs.iter() {
                 eprintln!("error: with `--bare` there is no system, and this program {n}");
             }
@@ -610,17 +626,17 @@ fn interrupts(module: &Program) -> String {
 }
 
 /// What the program, whose IR is `text`, needs a system for.
-fn system_needs(prog: &Prog, text: &str) -> Vec<String> {
+fn system_needs(prog: &Prog, text: &str, heap: bool) -> Vec<String> {
     let mut out = Vec::new();
     for (_, d) in prog.iter() {
         if let Def::Sys(op) = d {
-            if !op.is_device() && !op.is_bare() {
+            if !op.is_device() && !op.is_bare() && !(heap && op.is_heap()) {
                 let what = SYSTEM.iter().find(|s| s.0 == *op).map_or("", |s| s.2);
                 out.push(if *op == Sys::Print { String::from("prints") } else if op.is_heap() { String::from("makes objects") } else { format!("asks it for `{what}`") });
             }
         }
     }
-    if text.contains("@wyve_pool_") {
+    if !heap && text.contains("@wyve_pool_") {
         out.push(String::from("takes memory from a pool: a string or an array is made as it runs"));
     }
     if text.contains("@wyve_team_") {
@@ -835,6 +851,19 @@ fn command_line() {
             quick = !quick;
         }
     }
+    // the libraries of C go into the program: it starts faster, and needs none where it runs
+    let is_exe = args.first().map_or(false, |a| a == "exe");
+    let whole_libc = match args.iter().skip(1).position(|a| is_exe && a == "--static") {
+        Some(k) => {
+            args.remove(k + 1);
+            true
+        }
+        None => false,
+    };
+    if whole_libc && is_mac() {
+        eprintln!("wyvec: `--static` is for Linux: macOS has its system library only as a shared one");
+        std::process::exit(1);
+    }
     let all: Vec<&str> = args.iter().map(|a| a.as_str()).collect();
     let others_ir = if all.len() > 3 { all[3..].join("\n") } else { String::new() };
     let (cmd, file, opt) = match all.as_slice() {
@@ -849,10 +878,11 @@ fn command_line() {
         ["clangd", folder] => ends(clangd(folder), 1),
         ["diff", f] => ends(diff(f, "HEAD"), 2),
         ["diff", f, since] => ends(diff(f, since), 2),
-        [c, f] if !["evidence", "exe", "lib", "xcode", "program", "debug", "debug-program", "bare", "wasi", "check-wasi"].contains(c) => (*c, *f, None),
+        [c, f] if !["evidence", "exe", "lib", "xcode", "program", "debug", "debug-program", "bare", "bare-heap", "wasi", "check-wasi"].contains(c) => (*c, *f, None),
         ["why", f, only] => ("why", *f, Some(*only)),
         ["build", f, "--program", "-o", o] => ("program", *f, Some(*o)),
         ["build", f, "--bare", "-o", o] => ("bare", *f, Some(*o)),
+        ["build", f, "--bare", "--heap", "-o", o] => ("bare-heap", *f, Some(*o)),
         ["check", f, "--target", "wasm32-wasip1"] => ("check-wasi", *f, None),
         ["build", f, "--target", "wasm32-wasip1", "-o", o] => ("wasi", *f, Some(*o)),
         ["build", f, "--program", "--debug", "-o", o] => ("debug-program", *f, Some(*o)),
@@ -865,7 +895,7 @@ fn command_line() {
         eprintln!("{USAGE}");
         2
     } else {
-        match dispatch(cmd, file, opt, quick, as_clang) {
+        match dispatch(cmd, file, opt, quick, whole_libc, as_clang) {
             Ok(code) => code,
             Err(e) => {
                 eprintln!("{}wyvec: {e}", if as_clang { "error: " } else { "" });

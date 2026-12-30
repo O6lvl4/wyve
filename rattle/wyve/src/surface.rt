@@ -3,6 +3,7 @@
 //! what is known of strings in structs holds here as well.
 
 use crate::conform::{renamed_all, struct_in};
+use crate::dots::gives_text;
 use crate::parse::{blank_of, BRACES, NAMED_FIELD};
 use crate::program::*;
 use crate::tree::*;
@@ -454,6 +455,12 @@ impl Program {
             };
             let mut s = s.with(&|e| mapped(&|e| self.either(&env, e), e), &|b| b.to_vec());
             // `[s stringByAppendingString:b ? @"x" : @"y"]`: what is chosen gets a name in front of the statement
+            let again = matches!(s, Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _));
+            if s.exprs().into_iter().any(|e| self.has_late_choice(&env, again, false, e)) {
+                let es = s.exprs().into_iter().map(|e| self.opened(&env, again, e)).collect();
+                let bodies: Vec<Vec<Stmt>> = s.bodies().into_iter().cloned().collect();
+                s = s.rebuilt(es, bodies);
+            }
             let takes_choice = matches!(&s, Stmt::Do(Expr::Call(_, sel, all), _) if chosen(sel, all).is_some());
             if !takes_choice && !matches!(s, Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _)) {
                 let mut named = Vec::new();
@@ -491,6 +498,9 @@ impl Program {
                 Some(ty.clone())
             }
             Expr::Cond(_, a, b) => self.seen_as(env, a).or(self.seen_as(env, b)),
+            // what the methods of a string give, as in `[[s uppercaseString] substringFromIndex:1]`
+            Expr::Call(x, f, _) if gives_text(f) && (x == "Wyve$String" || self.seen_as(env, &Expr::Var(x.clone())).map_or(false, |t| t == "Wyve$String")) => Some(String::from("Wyve$String")),
+            Expr::Send(to, f, _) if gives_text(f) && self.seen_as(env, to).map_or(false, |t| t == "Wyve$String") => Some(String::from("Wyve$String")),
             e => self.type_of_made(env, e),
         }.filter(|t| self.is_held(t))
     }
@@ -507,10 +517,59 @@ impl Program {
         }
     }
 
+    /// Is one of these where it may be that nobody asks for it, or where it is asked for again and again? `late` says that `e` is there.
+    fn has_late_choice(&self, env: &Holds, late: bool, is_argument: bool, e: &Expr) -> bool {
+        if matches!(e, Expr::Block(_, _, _)) {
+            return false;
+        }
+        if late && is_argument && matches!(e, Expr::Cond(_, _, _)) && self.seen_as(env, e).is_some() {
+            return true;
+        }
+        let late = late || self.asks_late(env, e);
+        let is_call = matches!(e, Expr::Call(_, _, _) | Expr::Send(_, _, _));
+        e.parts().into_iter().any(|a| self.has_late_choice(env, late, is_call, a))
+    }
+
+    /// Of a choice between strings an `if` is made, see `plain_one`.
+    fn asks_late(&self, env: &Holds, e: &Expr) -> bool {
+        matches!(e, Expr::Binary(Op::And | Op::Or, _, _)) || matches!(e, Expr::Cond(_, _, _)) && self.seen_as(env, e).is_none()
+    }
+
+    /// `n > 1 && [s isEqualToString:b ? x : y]` is `n > 1 && (b ? [s isEqualToString:x] : [s isEqualToString:y])`: there is no place in
+    /// front of the statement where the name for what is chosen could be. Where something would then happen in another order, it stays.
+    fn opened(&self, env: &Holds, late: bool, e: &Expr) -> Expr {
+        if matches!(e, Expr::Block(_, _, _)) {
+            return e.clone();
+        }
+        let inside = late || self.asks_late(env, e);
+        let e = e.rebuilt(e.parts().into_iter().map(|a| self.opened(env, inside, a)).collect());
+        if !late || !matches!(e, Expr::Call(_, _, _) | Expr::Send(_, _, _)) {
+            return e;
+        }
+        let parts: Vec<Expr> = e.parts().into_iter().cloned().collect();
+        let is_choice = |a: &Expr| matches!(a, Expr::Cond(_, _, _)) && self.seen_as(env, a).is_some();
+        let k = match parts.iter().position(is_choice) {
+            Some(k) => k,
+            None => return e,
+        };
+        match &parts[k] {
+            Expr::Cond(c, a, b) if !self.acts(env, c) && !parts[..k].iter().any(|p| self.acts(env, p)) => {
+                let with = |x: &Expr| {
+                    let mut all = parts.clone();
+                    all[k] = x.clone();
+                    Box::new(self.opened(env, true, &e.rebuilt(all)))
+                };
+                Expr::Cond(c.clone(), with(a), with(b))
+            }
+            _ => e,
+        }
+    }
+
     /// Does it call a method of the program, which may do more than give something back?
     fn acts(&self, env: &Holds, e: &Expr) -> bool {
-        let is_own = |x: &str| !x.starts_with('#') && !x.starts_with("Wyve$") && lookup(env, &head_of(x)).map_or(true, |t| !t.is_empty() && t != "Wyve$String");
-        matches!(e, Expr::Call(x, s, _) if s != "#make" && is_own(x)) || matches!(e, Expr::Send(_, _, _)) || e.parts().into_iter().any(|a| self.acts(env, a))
+        let is_text = |e: &Expr| self.seen_as(env, e).map_or(false, |t| t == "Wyve$String");
+        let is_own = |x: &str| !(x.contains('.') && is_text(&Expr::Var(String::from(x)))) && !x.starts_with('#') && !x.starts_with("Wyve$") && lookup(env, &head_of(x)).map_or(true, |t| !t.is_empty() && t != "Wyve$String");
+        matches!(e, Expr::Call(x, s, _) if s != "#make" && is_own(x)) || matches!(e, Expr::Send(to, _, _) if !is_text(to)) || e.parts().into_iter().any(|a| self.acts(env, a))
     }
 
     /// A name for `e` in front of the statement, if it is plain to see what it is.

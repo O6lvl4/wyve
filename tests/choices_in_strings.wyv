@@ -1,0 +1,33 @@
+// A `? :` between numbers as an argument of a method of a string, whatever the string comes from.
+@interface F : Struct
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@end
+@interface O : Object
+@property (copy) String *name;
+@end
+@implementation O
+@end
+int main(void) {
+    { Log(@"@0"); F f = {@"abcdef"}; BOOL b = YES; Log(@"%@", [f.name substringFromIndex:b ? 2 : 3]); }
+    { Log(@"@1"); F f = {@"abcdef"}; BOOL b = YES; Log(@"%@", [f.name substringToIndex:b ? 2 : 3]); }
+    { Log(@"@2"); F f = {@"abcdef"}; BOOL b = NO; Log(@"%@", [f.name substringFrom:b ? 0 : 1 length:b ? 2 : 3]); }
+    { Log(@"@3"); F f = {@"abcdef"}; BOOL b = YES; Log(@"%d", (int)[f.name characterAtIndex:b ? 2 : 3]); }
+    { Log(@"@4"); F f = {@"abcdef"}; BOOL b = YES; Log(@"%d", (int)f.name[b ? 2 : 3]); }
+    { Log(@"@5"); MutableArray<F> *all = [MutableArray array]; F g = {@"abcdef"}; [all addObject:g]; BOOL b = YES; for (F f in all) { String *of = [f.name substringFromIndex:b ? 4 : 3]; Log(@"%@", of); } Log(@"%@", [all[0].name substringToIndex:b ? 1 : 2]); }
+    { Log(@"@6"); O *o = [[O alloc] init]; o.name = @"abcdef"; BOOL b = YES; Log(@"%@", [o.name substringFromIndex:b ? 2 : 3]); }
+    { Log(@"@7"); MutableArray<String *> *a = [@[@"abc"] mutableCopy]; BOOL b = YES; Log(@"%@", [a[0] substringFromIndex:b ? 2 : 1]); }
+    { Log(@"@8"); MutableDictionary<String *> *a = [MutableDictionary dictionary]; a[@"k"] = @"abc"; BOOL b = YES; Log(@"%@", [a[@"k"] substringFromIndex:b ? 2 : 1]); }
+    { Log(@"@9"); BOOL b = YES; Log(@"%@", [@"abc" substringFromIndex:b ? 2 : 1]); }
+    { Log(@"@10"); BOOL b = YES; Log(@"%@", [[@"abc" uppercaseString] substringFromIndex:b ? 2 : 1]); }
+    { Log(@"@11"); F f = {@"a"}; [f.xs addObject:1]; [f.xs addObject:2]; BOOL b = YES; [f.xs removeObjectAtIndex:b ? 1 : 0]; [f.xs insertObject:7 atIndex:b ? 0 : 1]; Log(@"%d %zu", f.xs[0], f.xs.count); }
+    { Log(@"@12"); F f = {@"a"}; [f.ws addObject:@"abc"]; BOOL b = YES; Log(@"%@", [f.ws[b ? 0 : 1] substringFromIndex:b ? 1 : 0]); [f.ws removeObjectAtIndex:b ? 0 : 1]; Log(@"%zu", f.ws.count); }
+    { Log(@"@13"); MutableString *m = [MutableString string]; [m appendString:@"abc"]; BOOL b = YES; Log(@"%@", [m substringFromIndex:b ? 1 : 2]); [m deleteCharactersInRange:MakeRange(b ? 0 : 1, 1)]; Log(@"%@", m); }
+    { Log(@"@14"); F f = {@"abcdef"}; BOOL b = YES; if (b && [[f.name substringFromIndex:b ? 4 : 1] isEqualToString:b ? @"ef" : @"x"]) { Log(@"y"); } }
+    { Log(@"@15"); String *n = @"abcdef"; BOOL b = NO; Log(@"%@", [n substringFrom:b ? 0 : 1 length:b ? 2 : 3]); }
+    { Log(@"@16"); F f = {@"abcdef"}; BOOL b = YES; if (b && [[[f.name uppercaseString] substringFromIndex:b ? 4 : 1] hasPrefix:b ? @"E" : @"x"]) { Log(@"y"); } }
+    { Log(@"@17"); F f = {@"abcdef"}; BOOL b = YES; Log(@"%d", [[f.name substringFromIndex:b ? 4 : 1] isEqualToString:b ? @"ef" : @"x"]); }
+    { Log(@"@18"); F f = {@"abcdef"}; int n = 3; Log(@"%@", [f.name substringToIndex:n > 2 ? n > 5 ? 1 : 2 : 3]); }
+    return 0;
+}

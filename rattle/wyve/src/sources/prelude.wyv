@@ -173,6 +173,7 @@
 
 @interface Wyve$Objects
 + (Wyve$String *)stringAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset isString:(Wyve$String *)text;
 @end
 
 @interface Wyve$Processor
@@ -843,6 +844,12 @@
     Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:length];
     [Wyve$Heap bytesAt:address into:text count:text.length];
     return [Wyve$String stringWithBytes:text length:length];
+}
+
+// Most that differ have another length.
++ (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset isString:(Wyve$String *)text
+{
+    return [Wyve$Heap readUInt64:place offset:offset + 8] == text.length && [Wyve$Heap compareAt:place offset:offset string:text] == 0;
 }
 
 @end
