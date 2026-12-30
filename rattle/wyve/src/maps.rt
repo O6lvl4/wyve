@@ -4,7 +4,7 @@
 
 use crate::conform::struct_in;
 use crate::given::INTO;
-use crate::lex::{mistake, Kind, Token};
+use crate::lex::{mistake, other_name, Kind, Token};
 use crate::nested::{self, is_row};
 use crate::parse::{INSIDE, P};
 use crate::program::*;
@@ -109,10 +109,13 @@ pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token
         if ts.get(i).map_or(false, |t| t.is_word("String")) && is(&ts, i + 1, "*") && is(&ts, i + 2, ",") {
             i += 3;
         }
+        let mut key = String::new();
         if is(&ts, i + 1, ",") {
-            let mut m = mistake(line, String::from("a dictionary in a struct whose keys are no strings"));
-            m.unsupported = true;
-            return Err(m);
+            key = match ts.get(i) {
+                Some(Token { kind: Kind::Word(n), .. }) if numbered(n).is_some() => n.clone(),
+                _ => return Err(mistake(line, String::from("the keys of a dictionary are strings, or whole numbers"))),
+            };
+            i += 2;
         }
         let of = match ts.get(i) {
             Some(Token { kind: Kind::Word(n), .. }) => n.clone(),
@@ -128,10 +131,11 @@ pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token
             i += 1;
         }
         if !is(&ts, i, ">") || !is(&ts, i + 1, "*") {
-            return Err(mistake(line, format!("a dictionary is written `{}<{of}> *`", if changes { "MutableDictionary" } else { "Dictionary" })));
+            return Err(mistake(line, format!("a dictionary is written `{}<{}{of}> *`", if changes { "MutableDictionary" } else { "Dictionary" }, if key.is_empty() { String::new() } else { format!("{key}, ") })));
         }
         i += 2;
-        let name = format!("{}{of}", if changes { MAP } else { KEPT });
+        let by = if key.is_empty() { key } else { format!("${key}_") };
+        let name = format!("{}{by}{of}", if changes { MAP } else { KEPT });
         if !found.iter().any(|f| f.0 == name) {
             found.push((name.clone(), of));
         }
@@ -168,7 +172,9 @@ pub fn source(found: &[(String, String)]) -> String {
             "int" | "Integer" | "UInteger" | "Int32" | "Int64" | "UInt64" | "UInt32" | "Byte" | "float" | "double" => format!("{held} none = 0;"),
             _ => format!("{held} none;"),
         };
-        let mut text = String::from(include_str!("sources/map.wyv"));
+        // `Wyve$Map_$int_Ball`
+        let key = name.split_once("_$").and_then(|n| n.1.split_once('_')).map(|n| n.0);
+        let mut text = String::from(if key.is_some() { include_str!("sources/map_numbers.wyv") } else { include_str!("sources/map.wyv") });
         if is_text {
             text = text
                 .replace("EXTRA", "@property MutableArray<Byte> *kText;\n@property UInteger kLimit;\n- (String *)textAt:(UInteger)k;\n")
@@ -186,9 +192,20 @@ pub fn source(found: &[(String, String)]) -> String {
         text = text
             .replace("ADDS", if adds { "- (void)add:(HELD)v forKey:(TYPE)key;\n" } else { "" })
             .replace("ADDING", if adds { "- (void)add:(HELD)v forKey:(TYPE)key { UInteger k = [self place:key]; self.kValues[k] += v; }\n" } else { "" });
-        out.push_str(&text.replace("NONE", &none).replace("MAP", name).replace("TYPE", "String *").replace("HELD", held));
+        let hash = match key.and_then(numbered) {
+            Some(Number::Int | Number::Byte | Number::UInt32) => "UInt64 h = ((UInt64)((Int64)key & 0xFFFFFFFF) * 0x9E3779B1) & 0xFFFFFFFF; h = h ^ (h >> 16);",
+            _ => "UInt64 h = ((UInt64)(key & 0xFFFFFFFF) * 0x9E3779B1) ^ ((UInt64)((key >> 32) & 0xFFFFFFFF) * 0x85EBCA77); h = (h ^ (h >> 32)) & 0xFFFFFFFF;",
+        };
+        out.push_str(&text.replace("HASH", hash).replace("NONE", &none).replace("MAP", name).replace("TYPE", key.unwrap_or("String *")).replace("HELD", held));
     }
     out
+}
+
+/// The number that the keys of a dictionary can be, by its name.
+fn numbered(word: &str) -> Option<Number> {
+    // here the words are as they were written
+    let own = format!("Wyve${word}");
+    Number::named(word).or(other_name(word).and_then(|w| Number::named(w))).or(other_name(&own).and_then(|w| Number::named(w))).or(Number::named(&own)).filter(|t| KEY_TYPES.contains(t))
 }
 
 pub type Holds = Vec<(String, String)>;
@@ -336,6 +353,15 @@ impl<'a> Maps<'a> {
         self.program.part(ty, "kValues").map_or(String::new(), |t| String::from(t.trim_start_matches("[+").trim_end_matches(']')))
     }
 
+    /// The same as in the type of a variable: `int, Ball` if the keys are numbers.
+    fn whole_type(&self, ty: &str) -> String {
+        let held = self.held_in(ty);
+        match self.program.part(ty, "kKeys") {
+            Some(t) => format!("{}, {held}", t.trim_start_matches("[+").trim_end_matches(']')),
+            None => held,
+        }
+    }
+
     /// `ps[i].names`, with what is in the subscript seen to.
     fn inner(&self, env: &Holds, line: u64, to: &Expr) -> E<Expr> {
         Ok(match to {
@@ -348,6 +374,24 @@ impl<'a> Maps<'a> {
     fn walked(&self, env: &Holds, i: &str) -> Option<(String, String)> {
         let (a, x) = i.strip_prefix(".each.")?.rsplit_once('.')?;
         if self.whole(env, &var(a)).map_or(false, |t| is_texts(&t)) { Some((String::from(a), String::from(x))) } else { None }
+    }
+
+    /// `for (String *k in p.sums)` as `for (String *k in p.sums.allKeys)`
+    fn through_keys(&self, env: &Holds, s: &Stmt) -> Option<Stmt> {
+        let Stmt::Loop(i, lo, sub, _, b, line) = s else { return None };
+        let (a, x) = i.strip_prefix(".each.")?.rsplit_once('.')?;
+        self.whole(env, &var(a)).filter(|t| !is_texts(t))?;
+        let all = format!("{a}.allKeys");
+        let to = format!(".each.{all}.{x}");
+        let mut b = b.clone();
+        let first = b.first()?;
+        let one = match first.exprs().first()? {
+            Expr::Call(_, at, _) => Expr::Call(all.clone(), at.clone(), vec![var(&to)]),
+            Expr::Index(_, _) => Expr::Index(all.clone(), Box::new(var(&to))),
+            _ => return None,
+        };
+        b[0] = first.rebuilt(vec![one], Vec::new());
+        Some(Stmt::Loop(to, *lo, *sub, var(&format!("{all}.#")), b, *line))
     }
 
     fn is_many(&self, env: &Holds, x: &str) -> bool {
@@ -458,7 +502,7 @@ impl<'a> Maps<'a> {
                 None => continue,
             };
             match &p.ty {
-                Type::Record(t, true, true) if !is_texts(&ty) && t.strip_prefix("dictionary ") == Some(self.held_in(&ty).as_str()) => given.push((k, ty)),
+                Type::Record(t, true, true) if !is_texts(&ty) && t.strip_prefix("dictionary ") == Some(self.whole_type(&ty).as_str()) => given.push((k, ty)),
                 _ => return None,
             }
         }
@@ -572,7 +616,11 @@ impl<'a> Maps<'a> {
         }
         self.count += 1;
         let (k, one) = (format!("key${}", self.count), format!("one${}", self.count));
-        let mut all = vec![Stmt::Record(String::from("Wyve$String"), k.clone(), vec![key], false, line)];
+        let by = self.program.part(ty, "kKeys").and_then(|t| Number::named(t.trim_start_matches("[+").trim_end_matches(']')));
+        let mut all = vec![match by {
+            Some(t) => Stmt::Declare(t, k.clone(), key, line),
+            None => Stmt::Record(String::from("Wyve$String"), k.clone(), vec![key], false, line),
+        }];
         let was = self.message(to.clone(), "at:", vec![var(&k)]);
         let of = self.held_in(ty);
         all.push(match Number::named(&of) {
@@ -636,7 +684,7 @@ impl<'a> Maps<'a> {
                 self.count += 1;
                 let d = format!("made${}", self.count);
                 let ty = self.whole(env, &to.clone()).unwrap();
-                let of = self.held_in(&ty);
+                let of = self.whole_type(&ty);
                 out.push(Stmt::Growing(format!("dictionary {of}"), d.clone(), Expr::Int(0), line));
                 for two in all.chunks(2) {
                     out.push(Stmt::Assign(d.clone(), self.expr(env, line, &two[0])?, false, self.expr(env, line, &two[1])?, line));
@@ -673,6 +721,8 @@ impl<'a> Maps<'a> {
         let mut out = Vec::new();
         for s in body.iter() {
             let line = s.line();
+            let keys = self.through_keys(&env, s);
+            let s = keys.as_ref().unwrap_or(s);
             match s {
                 // `ps[i].names = xs;`
                 Stmt::Assign(x, i, false, e, _) if self.is_many(&env, x) && !matches!(i, Expr::Call(inside, _, _) if inside == INSIDE)
