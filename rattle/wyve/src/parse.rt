@@ -375,6 +375,22 @@ fn leaves(stay: bool, body: &[Stmt]) -> bool {
     })
 }
 
+/// What is in `out`, and then `body` in a loop that runs once, so that a `break` leaves it. `on` says whether a `continue` of the loop
+/// around it did.
+fn run_once(mut out: Vec<Stmt>, once: &str, on: Option<&str>, body: Vec<Stmt>, line: u64) -> Vec<Stmt> {
+    let mut run = vec![Stmt::Set(String::from(once), false, Expr::Bool(false), line)];
+    run.extend(body);
+    out.push(Stmt::Declare(Number::Bool, String::from(once), Expr::Bool(true), line));
+    if let Some(on) = on {
+        out.push(Stmt::Declare(Number::Bool, String::from(on), Expr::Bool(false), line));
+    }
+    out.push(Stmt::While(var(once), run, Vec::new(), line));
+    if let Some(on) = on {
+        out.push(when(var(on), vec![Stmt::Leave(true, line)], line));
+    }
+    out
+}
+
 /// With each such `continue` as a `break` that sets `on` first.
 fn staying(on: &str, body: Vec<Stmt>) -> Vec<Stmt> {
     let mut out = Vec::new();
@@ -2591,8 +2607,8 @@ impl Parser {
         Ok(all)
     }
 
-    /// What follows `switch`. If each case ends with a `break`, or something else that leaves it, and has
-    /// no other `break`, it is a chain of `if`s.
+    /// What follows `switch`. If each case ends with a `break`, or something else that leaves it, it is a chain of `if`s,
+    /// and if there is another `break` in one, that is in a loop that runs once.
     fn switch(&mut self, line: u64) -> P<Stmt> {
         let e = self.cond()?;
         self.expect("{")?;
@@ -2623,17 +2639,24 @@ impl Parser {
         let x = hidden_in(".switch", &bodies);
         let start = Stmt::Record(String::from("#same"), x.clone(), vec![e], false, line);
         // a `break` at the end of a case says no more than that the next one does not follow
-        let mut simple = true;
+        let (mut apart, mut early) = (true, false);
         let mut cut: Vec<Vec<Stmt>> = Vec::new();
         for (i, c) in all.iter().enumerate() {
             let mut b = c.body.clone();
             if matches!(b.last(), Some(Stmt::Leave(false, _))) {
                 b.pop();
             }
-            simple = simple && !leaves(false, &b) && (i + 1 == count || last_ends(&c.body));
+            apart = apart && (i + 1 == count || last_ends(&c.body));
+            early = early || leaves(false, &b);
             cut.push(b);
         }
-        if simple {
+        let once = hidden_in(".once", &bodies);
+        let on = hidden_in(".on", &bodies);
+        let stays = leaves(true, &bodies);
+        if apart {
+            if early {
+                cut = cut.into_iter().map(|b| staying(&on, b)).collect();
+            }
             let mut chain: Vec<Stmt> = Vec::new();
             for (c, b) in all.iter().zip(cut.iter()) {
                 if c.other {
@@ -2645,13 +2668,14 @@ impl Parser {
                     chain = vec![Stmt::If(test_of(&x, &c.labels), b, chain, line)];
                 }
             }
+            if early {
+                return Ok(block(run_once(vec![start], &once, if stays { Some(&on) } else { None }, chain, line), line));
+            }
             chain.insert(0, start);
             return Ok(block(chain, line));
         }
         // else: at which case it starts, and if there is a `break` to leave it by, a loop that runs once
         let go = hidden_in(".go", &bodies);
-        let once = hidden_in(".once", &bodies);
-        let on = hidden_in(".on", &bodies);
         let mut other = count + 1;
         for (i, c) in all.iter().enumerate() {
             if c.other {
@@ -2676,20 +2700,11 @@ impl Parser {
             }
             return Ok(block(out, line));
         }
-        let stays = leaves(true, &bodies);
-        let mut run = vec![Stmt::Set(once.clone(), false, Expr::Bool(false), line)];
+        let mut run = Vec::new();
         for (i, c) in all.into_iter().enumerate() {
             run.push(when(reached(i + 1), staying(&on, c.body), line));
         }
-        out.push(Stmt::Declare(Number::Bool, once.clone(), Expr::Bool(true), line));
-        if stays {
-            out.push(Stmt::Declare(Number::Bool, on.clone(), Expr::Bool(false), line));
-        }
-        out.push(Stmt::While(var(&once), run, Vec::new(), line));
-        if stays {
-            out.push(when(var(&on), vec![Stmt::Leave(true, line)], line));
-        }
-        Ok(block(out, line))
+        Ok(block(run_once(out, &once, if stays { Some(&on) } else { None }, run, line), line))
     }
 
     /// What follows `Wyve$Log` or `Wyve$Print`. The first ends the line.
