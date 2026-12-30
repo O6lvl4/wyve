@@ -472,8 +472,8 @@ cube[0][0][1] += 5;
 for (Array<Array<int> *> *plane in cube) { for (Array<int> *row in plane) { … } }
 ```
 
-Here `plane` has what is there at that moment. What they hold in the end is a number or a struct. For strings, or deeper, put a struct with an array in
-between: `levels[i].rooms[j].names`.
+Here `plane` has what is there at that moment. What they hold in the end is a number, a string or a struct. For deeper ones put a struct with an
+array in between: `levels[i].rooms[j].cells`.
 
 ## Sets
 

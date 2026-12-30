@@ -10,6 +10,7 @@ use crate::nested::{self, is_row};
 use crate::records::is_record;
 use crate::parse::{INSIDE, P};
 use crate::program::*;
+use crate::texts::way_of;
 use crate::tree::*;
 use crate::walk::*;
 
@@ -377,8 +378,56 @@ impl<'a> Maps<'a> {
         None
     }
 
+    /// Of `v[i].leaves[j].names.count`, so many arrays down: `v[i].leaves[j].names`, its type, and what comes after.
+    fn deep(&self, env: &Holds, e: &Expr) -> Option<(Expr, String, String)> {
+        let (to, f) = match e {
+            Expr::Send(to, f, none) if f.starts_with('.') && none.is_empty() => (to, &f[1..]),
+            _ => return None,
+        };
+        let (x, ways) = way_of(to)?;
+        let mut left = ways.len();
+        let mut parts = x.split('.');
+        let mut ty = lookup(env, parts.next()?)?.clone();
+        if let Some(t) = ty.clone().strip_prefix(MANY).map(String::from).or(ty.strip_prefix("dictionary ").map(|t| String::from(keys_of(t).1))) {
+            ty = t;
+            left -= 1;
+        }
+        let one = |ty: String, left: &mut usize| match ty.strip_prefix('[') {
+            Some(t) if *left > 0 => {
+                *left -= 1;
+                Some(String::from(t.trim_start_matches('+').trim_end_matches(']')))
+            }
+            Some(_) => None,
+            None => Some(ty),
+        };
+        for p in parts {
+            // a dictionary on the way has its own
+            if is_map(&ty) {
+                return None;
+            }
+            ty = one(self.program.part(&ty, p)?.clone(), &mut left)?;
+        }
+        if left > 0 {
+            return None;
+        }
+        let mut own = Vec::new();
+        let mut more = f.split('.');
+        while let Some(p) = more.next() {
+            ty = self.program.part(&ty, p)?.clone();
+            own.push(p);
+            if is_map(&ty) {
+                let rest: Vec<&str> = more.collect();
+                return Some((Expr::Send(to.clone(), format!(".{}", own.join(".")), Vec::new()), ty, rest.join(".")));
+            }
+        }
+        None
+    }
+
     /// The dictionary that `e` is, as what a message is sent to, and its type.
     fn whole(&self, env: &Holds, e: &Expr) -> Option<String> {
+        if let Some((_, ty, rest)) = self.deep(env, e) {
+            return if rest.is_empty() { Some(ty) } else { None };
+        }
         let found = match e {
             Expr::Var(x) => self.split(env, x, false),
             Expr::Index(x, _) if self.is_many(env, x) => self.split(env, x, true),
@@ -408,6 +457,13 @@ impl<'a> Maps<'a> {
     fn inner(&self, env: &Holds, line: u64, to: &Expr) -> E<Expr> {
         Ok(match to {
             Expr::Index(x, i) => Expr::Index(x.clone(), Box::new(self.expr(env, line, i)?)),
+            Expr::Send(to, s, all) => {
+                let mut new = Vec::new();
+                for a in all.iter() {
+                    new.push(self.expr(env, line, a)?);
+                }
+                Expr::Send(Box::new(self.inner(env, line, to)?), s.clone(), new)
+            }
             to => to.clone(),
         })
     }
@@ -766,6 +822,9 @@ impl<'a> Maps<'a> {
             let (f, more) = rest.split_once('.').unwrap_or((rest, ""));
             renamed_text(f).filter(|_| ["count", "firstObject", "lastObject"].contains(&f)).map(|m| self.field(self.message(to, m, Vec::new()), more))
         };
+        if let Some((to, ty, rest)) = self.deep(env, e).filter(|d| !d.2.is_empty()) {
+            return if is_texts(&ty) { along(to, &rest) } else { None };
+        }
         match e {
             Expr::Var(x) => {
                 let (d, ty, rest) = self.split(env, x, false)?;
@@ -967,6 +1026,29 @@ impl<'a> Maps<'a> {
                 if let Some(h) = after(&env, f) {
                     env.insert(0, h);
                 }
+            }
+            match s {
+                // `v[i].leaves[j].names[k] = s;`, and `v[i].leaves[j].names = xs;`
+                Stmt::Assign(x, Expr::Call(inside, _, ways), add, e, _) if inside == INSIDE && ways.len() > 1 => {
+                    let own = crate::nested::way_to(self.program, &env, x, ways).filter(|to| self.whole(&env, to).is_some());
+                    if let Some(to) = own {
+                        if self.whole(&env, e) != self.whole(&env, &to) {
+                            let to = self.inner(&env, line, &to)?;
+                            let mut all = Vec::new();
+                            self.give(&env, &to, e, line, &mut all)?;
+                            out.push(Stmt::If(Expr::Bool(true), all, Vec::new(), line));
+                            continue;
+                        }
+                    }
+                    let last = ways.len() - 1;
+                    let own = if last > 1 { crate::nested::way_to(self.program, &env, x, &ways[..last]) } else { None };
+                    if let Some((to, ty)) = own.and_then(|to| self.whole(&env, &to).map(|ty| (to, ty))) {
+                        let (to, key, e) = (self.inner(&env, line, &to)?, self.expr(&env, line, &ways[last])?, self.expr(&env, line, e)?);
+                        out.append(&mut self.put(to, &ty, "", key, *add, e, line)?);
+                        continue;
+                    }
+                }
+                _ => {}
             }
             match s {
                 // `ps[i].names = xs;`

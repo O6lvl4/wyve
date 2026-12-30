@@ -133,11 +133,6 @@ pub fn spelled(ts: Vec<Token>, lines: bool, found: &mut Vec<(String, String)>) -
                     return Err(m);
                 }
                 let of = String::from(of.trim());
-                if of.starts_with("String") {
-                    let mut m = mistake(ts[i].line, String::from("arrays of strings three deep: put a struct with an array of arrays in between"));
-                    m.unsupported = true;
-                    return Err(m);
-                }
                 let kind = if has(i + 1, "Array") { KEPT_PLANE } else if has(i + 3, "Array") { PLANE_OF_KEPT } else { PLANE };
                 let known: String = of.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
                 let name = format!("{kind}{known}");
@@ -234,7 +229,10 @@ fn by_name(r: &str, one: &str, b: &[Stmt]) -> Vec<Stmt> {
 
 /// Is a variable of this type a name for what such a struct has?
 fn is_name(ty: &str, held: &str) -> bool {
-    if is_plane(held) { ty.starts_with('[') || ty.starts_with("mutable [") } else if is_line(held) { ty == "Wyve$String" || ty == "mutable Wyve$String" } else { ty.starts_with("keys ") || ty.starts_with("dictionary ") }
+    if is_plane(held) {
+        // of strings they may be called what an array of arrays of strings is
+        ty.starts_with('[') || ty.starts_with("mutable [") || is_line(crate::conform::struct_in(ty).as_str())
+    } else if is_line(held) { ty == "Wyve$String" || ty == "mutable Wyve$String" } else { ty.starts_with("keys ") || ty.starts_with("dictionary ") }
 }
 
 fn can_change(ty: &str) -> bool {
