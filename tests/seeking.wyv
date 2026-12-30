@@ -1,0 +1,57 @@
+// Loops that look for something, and end where it is: with break and with return, in arrays of all kinds.
+@interface Seeking
+@bounds(xs: n)
++ (UInteger)at:(const int *)xs count:(UInteger)n what:(int)x;
+@bounds(xs: n)
++ (UInteger)left:(const int *)xs count:(UInteger)n what:(int)x;
+@bounds(xs: n, ys: n)
++ (UInteger)apart:(const double *)xs from:(const double *)ys count:(UInteger)n;
+@bounds(xs: n)
++ (UInteger)falls:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (int)first:(const int *)xs count:(UInteger)n from:(UInteger)a over:(int)k;
+@bounds(xs: n)
++ (BOOL)has:(const float *)xs count:(UInteger)n near:(float)x;
++ (UInteger)comma:(String *)s;
++ (int)past:(UInteger)n what:(int)x;
++ (int)rows:(Array<int> *)xs by:(UInteger)w;
+@end
+@implementation Seeking
++ (UInteger)at:(const int *)xs count:(UInteger)n what:(int)x { UInteger at = n; for (UInteger i = 0; i < n; i++) { if (xs[i] == x) { at = i; break; } } return at; }
++ (UInteger)left:(const int *)xs count:(UInteger)n what:(int)x { for (UInteger i = 0; i < n; i++) { if (xs[i] == x) { return n - i; } } return 0; }
++ (UInteger)apart:(const double *)xs from:(const double *)ys count:(UInteger)n { for (UInteger i = 0; i < n; i++) { if (xs[i] != ys[i]) { return i; } } return n; }
+// the neighbour, and an end that is worked out
++ (UInteger)falls:(const int *)xs count:(UInteger)n { if (n == 0) { return 0; } for (UInteger i = 0; i < n - 1; i++) { if (xs[i + 1] < xs[i]) { return i + 1; } } return n; }
+// a name for the element, a start that is given, and what it is
++ (int)first:(const int *)xs count:(UInteger)n from:(UInteger)a over:(int)k { int got = -1; for (UInteger i = a; i < n; i++) { int y = xs[i]; int z = y & 1023; if (z > k) { got = y; break; } } return got; }
++ (BOOL)has:(const float *)xs count:(UInteger)n near:(float)x { for (UInteger i = 0; i < n; i++) { if (xs[i] >= x) { return YES; } } return NO; }
++ (UInteger)comma:(String *)s { for (UInteger i = 0; i < s.length; i++) { if (s[i] == ',') { return i; } } return s.length; }
+// it goes past the end of the array, unless it finds something before
++ (int)past:(UInteger)n what:(int)x { int xs[40]; for (UInteger i = 0; i < 40; i++) { xs[i] = (int)i * 3; } for (UInteger i = 0; i < n; i++) { if (xs[i] == x) { return (int)i; } } return -1; }
+// in a loop, from where the one before it ended
++ (int)rows:(Array<int> *)xs by:(UInteger)w
+{
+    int s = 0;
+    UInteger at = 0;
+    while (at < xs.count) { UInteger k = at; for (; k < xs.count; k++) { if ((UInteger)xs[k] % w == 0) { break; } } s = (s * 31 + (int)(k - at)) % 1000003; at = k + 1; }
+    return s;
+}
+@end
+int main(void) {
+    MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < 90; i++) { [xs addObject:i * 7 % 1000]; }
+    MutableArray<double> *a = [MutableArray arrayWithLength:70]; MutableArray<double> *b = [MutableArray arrayWithLength:70];
+    MutableArray<float> *f = [MutableArray array]; for (int i = 0; i < 50; i++) { [f addObject:(float)i / 2.0f]; }
+    UInteger s = 0; UInteger t = 0; UInteger u = 0;
+    for (UInteger n = 0; n <= 90; n++) { for (int k = 0; k <= 90; k++) { s = (s * 31 + [Seeking at:xs count:n what:k * 7]) % 1000003; t = (t * 31 + [Seeking left:xs count:n what:k * 7]) % 1000003; } }
+    for (UInteger k = 0; k < 70; k++) { b[k] = 1.0; u = (u * 31 + [Seeking apart:a from:b count:70]) % 1000003; b[k] = 0.0; }
+    Log(@"%zu %zu %zu %zu", s, t, u, [Seeking apart:a from:b count:70]);
+    UInteger v = 0; for (UInteger k = 0; k < 90; k++) { int was = xs[k]; xs[k] = -5; v = (v * 31 + [Seeking falls:xs count:90]) % 1000003; xs[k] = was; }
+    Log(@"%zu %zu %zu", v, [Seeking falls:xs count:90], [Seeking falls:xs count:1]);
+    int w = 0; for (UInteger k = 0; k < 90; k++) { w = (w * 31 + [Seeking first:xs count:90 from:k over:(int)k * 6]) % 1000003; }
+    Log(@"%d %d %d %d", w, [Seeking first:xs count:90 from:95 over:1], [Seeking has:f count:50 near:24.5f] ? 1 : 0, [Seeking has:f count:50 near:24.6f] ? 1 : 0);
+    Log(@"%zu %zu %zu %zu", [Seeking comma:@""], [Seeking comma:@"no comma in these forty bytes, but there is"], [Seeking comma:@"none at all in what is written here as you see"], [Seeking comma:@",x"]);
+    Log(@"%d %d %d", [Seeking past:40 what:117], [Seeking past:40 what:4], [Seeking past:1000 what:60]);
+    Log(@"%d %d %d", [Seeking rows:xs by:1], [Seeking rows:xs by:7], [Seeking rows:xs by:50]);
+    Log(@"%d", [Seeking past:41 what:4]);
+    return 0;
+}
