@@ -400,13 +400,25 @@ impl<'a> Sweep<'a> {
     fn chained(&mut self, e: &Val) -> Option<Val> {
         let mut steps = Vec::new();
         let x = steps_of(e, &mut steps);
-        if steps.len() < 2 {
+        let times = steps.len() == 1 && steps[0].0 == Op::WrapMul;
+        if steps.len() < 2 && !(self.signs && times) {
             return None;
         }
         let (lo, hi) = span_for(&steps)?;
+        if self.signs && hi as i64 - lo as i64 >= 1 << 31 {
+            return None;
+        }
         let x = self.calm(x)?;
         let x = self.named(T, x);
         self.notes += 1;
+        if self.signs {
+            // As they are less than 2^31 apart, one of these is below 0 just if `x` is not between them, also where it goes round
+            self.note = true;
+            let end = |k: i32| lit(T, k as u32 as u64);
+            let out = int(Op::BitOr, int(Op::WrapSub, end(hi), x.clone()), int(Op::WrapSub, x.clone(), end(lo)));
+            self.before.push(put(T, NOTE, int(Op::BitOr, var(T, NOTE), out)));
+            return Some(stepped(x, &steps));
+        }
         let n = self.names;
         self.names += 1;
         for (name, from, to, end, op) in [(format!(".most.{n}"), i32::MIN, Op::Max, hi, Op::Gt), (format!(".least.{n}"), i32::MAX, Op::Min, lo, Op::Lt)] {
@@ -420,12 +432,7 @@ impl<'a> Sweep<'a> {
             let stop = put(T, ".swept", int(Op::Add, lit(T, i32::MAX as u64), lit(T, 1)));
             self.ends.push(branch(cmp(T, op, var(T, &name), lit(T, end as u32 as u64)), stop, Code::Skip));
         }
-        let mut r = x;
-        for (op, k, first) in steps.iter() {
-            let k = lit(T, *k as u32 as u64);
-            r = if *first { int(*op, k, r) } else { int(*op, r, k) };
-        }
-        Some(r)
+        Some(stepped(x, &steps))
     }
 
     /// `e` without anything that could stop. `None`: something could that is not known here.
@@ -443,7 +450,7 @@ impl<'a> Sweep<'a> {
                     Op::Sub => Op::WrapSub,
                     _ => Op::WrapMul,
                 };
-                if !goes_back && !self.signs {
+                if !goes_back {
                     if let Some(r) = self.chained(e) {
                         return Some(r);
                     }
@@ -674,6 +681,16 @@ fn steps_of<'a>(e: &'a Val, steps: &mut Vec<(Op, i32, bool)>) -> &'a Val {
         }
     }
     e
+}
+
+/// The steps taken, without a check.
+fn stepped(x: Val, steps: &[(Op, i32, bool)]) -> Val {
+    let mut r = x;
+    for (op, k, first) in steps.iter() {
+        let k = lit(T, *k as u32 as u64);
+        r = if *first { int(*op, k, r) } else { int(*op, r, k) };
+    }
+    r
 }
 
 /// The least and the largest number for which all steps fit. `None`: there is none, or it is not worked out.

@@ -1,0 +1,57 @@
+// Methods for all that keep a protocol, and structs that make others.
+@protocol Shape
+- (double)area;
+- (String *)name;
+@end
+@interface Circle : Struct <Shape>
+@property double r;
+- (double)area;
+- (String *)name;
+@end
+@implementation Circle
+- (double)area { return 3.0 * self.r * self.r; }
+- (String *)name { return @"circle"; }
+@end
+@interface Box : Struct <Shape>
+@property double w;
+@property double h;
+- (double)area;
+- (String *)name;
+@end
+@implementation Box
+- (double)area { return self.w * self.h; }
+- (String *)name { return self.w == self.h ? @"square" : @"box"; }
+@end
+@interface Report : Struct
+@property MutableArray<String *> *lines;
+@property double total;
+- (void)add:(id<Shape>)s;
+@end
+@implementation Report
+- (void)add:(id<Shape>)s { self.total += [s area]; [self.lines addObject:[String stringWithFormat:@"%@ %.1f", [s name], [s area]]]; }
+@end
+@interface Vec : Struct
+@property (readonly) double x;
+@property (readonly) double y;
+- (instancetype)initWithX:(double)x y:(double)y;
++ (Vec)zero;
+- (Vec)plus:(Vec)o;
+- (Vec)times:(double)k;
+- (double)dot:(Vec)o;
+@end
+@implementation Vec
+- (instancetype)initWithX:(double)x y:(double)y { self = [super init]; if (self) { _x = x; _y = y; } return self; }
++ (Vec)zero { return [[Vec alloc] initWithX:0 y:0]; }
+- (Vec)plus:(Vec)o { return [[Vec alloc] initWithX:self.x + o.x y:self.y + o.y]; }
+- (Vec)times:(double)k { return [[Vec alloc] initWithX:_x * k y:_y * k]; }
+- (double)dot:(Vec)o { return _x * o.x + _y * o.y; }
+@end
+int main(void) {
+    Report r = [Report new];
+    Circle c = {2}; Box b = {2, 3}, q = {4, 4};
+    [r add:c]; [r add:b]; [r add:q];
+    Log(@"%@ = %.1f", [r.lines componentsJoinedByString:@", "], r.total);
+    Vec v = [[[Vec alloc] initWithX:1 y:2] plus:[[Vec zero] plus:[[Vec alloc] initWithX:3 y:4]]];
+    Log(@"%.0f %.0f %.0f", v.x, [v times:2].y, [[v times:0.5] dot:v]);
+    return 0;
+}

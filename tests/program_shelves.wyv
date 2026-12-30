@@ -1,0 +1,55 @@
+// Things on shelves, in structs with arrays in a dictionary, moved and counted.
+@interface Item : Struct
+@property String *sku;
+@property int count;
+@property MutableDictionary<String *, String *> *tags;
+@end
+@interface Shelf : Struct
+@property MutableArray<Item> *items;
+- (Item)itemFor:(String *)sku;
+- (int)indexOf:(String *)sku;
+@end
+@implementation Shelf
+- (int)indexOf:(String *)sku { for (UInteger i = 0; i < self.items.count; i++) { if ([self.items[i].sku isEqualToString:sku]) { return (int)i; } } return -1; }
+- (Item)itemFor:(String *)sku { int i = [self indexOf:sku]; if (i < 0) { Item none = [Item new]; none.sku = sku; return none; } return self.items[i]; }
+@end
+@interface Store : Struct
+@property MutableDictionary<String *, Shelf> *shelves;
+@property MutableArray<String *> *log;
+- (void)add:(int)n of:(String *)sku to:(String *)shelf;
+- (BOOL)move:(String *)sku from:(String *)a to:(String *)b;
+- (Dictionary<String *, int> *)totals;
+@end
+@implementation Store
+- (void)add:(int)n of:(String *)sku to:(String *)shelf {
+    int i = [self.shelves[shelf] indexOf:sku];
+    if (i < 0) { Item it = {.sku = sku, .count = n}; it.tags[@"first"] = shelf; [self.shelves[shelf].items addObject:it]; }
+    else { self.shelves[shelf].items[i].count += n; }
+    [self.log addObject:[String stringWithFormat:@"%@%+d@%@", sku, n, shelf]];
+}
+- (BOOL)move:(String *)sku from:(String *)a to:(String *)b {
+    int i = [self.shelves[a] indexOf:sku];
+    if (i < 0) { return NO; }
+    Item it = self.shelves[a].items[i];
+    [self.shelves[a].items removeObjectAtIndex:i];
+    it.tags[@"moved"] = b;
+    [self.shelves[b].items addObject:it];
+    return YES;
+}
+- (Dictionary<String *, int> *)totals {
+    MutableDictionary<String *, int> *t = [MutableDictionary dictionary];
+    for (String *s in self.shelves) { for (Item it in self.shelves[s].items) { t[it.sku] += it.count; } }
+    return t;
+}
+@end
+int main(void) {
+    Store s = [Store new];
+    [s add:3 of:@"nut" to:@"A"]; [s add:2 of:@"bolt" to:@"A"]; [s add:4 of:@"nut" to:@"A"]; [s add:1 of:@"nut" to:@"B"];
+    Log(@"%d %d", [s move:@"bolt" from:@"A" to:@"B"], [s move:@"gear" from:@"A" to:@"B"]);
+    Dictionary<String *, int> *t = [s totals];
+    for (String *k in [t.allKeys sortedArrayUsingSelector:@selector(compare:)]) { Log(@"%@ %d", k, t[k]); }
+    Item b = [s.shelves[@"B"] itemFor:@"bolt"];
+    Log(@"%d %@ %@ %lu %lu", b.count, b.tags[@"first"], b.tags[@"moved"], s.shelves[@"A"].items.count, s.shelves[@"B"].items.count);
+    Log(@"%@ %d", [s.log componentsJoinedByString:@" "], [s.shelves[@"A"] itemFor:@"x"].count);
+    return 0;
+}
