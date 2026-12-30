@@ -2644,7 +2644,7 @@ CATEGORY = {"has it": ("String", "- (UInteger)indexOf:(Byte)b", "return 1;", "is
     "a string changes": ("String", "- (void)a", "self = @\"b\";", "cannot assign to parameter `self`"), "missing": ("String", "- (int)a", None, "in @interface String but never implemented"),
     "readonly": ("B", "- (void)a", "self.x = 2;", "is `readonly`"), "fine": ("B", "- (int)a", "_x = 2; return self.x;", None), "fine, a string": ("String", "- (UInteger)a", "return self.length;", None)}
 def categories():
-    rc, out = run(WYVEC, "run", HERE / "tests/category.wyv"); expect(rc == 0 and out == "8 103 7\n4 0 1\nnever nevernever yes 1\n", out)
+    rc, out = run(WYVEC, "run", HERE / "tests/category.wyv"); expect(rc == 0 and out == "5 2 6\n8 103 7\n4 0 1\nnever nevernever yes 1\n", out)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"
         for k, (type, sig, body, want) in CATEGORY.items():
