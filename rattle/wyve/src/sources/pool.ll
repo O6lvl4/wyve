@@ -13,7 +13,7 @@ define weak_odr void @wyve_pool_keep(ptr %c) nounwind noinline cold {
   %b = ptrtoint ptr %end to i64
   %size = sub i64 %b, %a
   %each = icmp eq i64 %least, 0
-  %much = icmp ugt i64 %size, 67108864
+  %much = icmp ugt i64 %size, KEPT
   %no = or i1 %each, %much
   br i1 %no, label %give, label %swap
 swap:
@@ -83,8 +83,8 @@ define weak_odr noalias ptr @wyve_pool_grow(ptr %s, i64 %up, i64 %want, i1 %zero
   %few = icmp ult i64 %want, %least
   %most = select i1 %few, i64 %least, i64 %want
   %alone = icmp eq i64 %least, 0
-  %room = select i1 %alone, i64 %up, i64 %most
-  %size = add i64 %room, 32
+  %ROOM = select i1 %alone, i64 %up, i64 %most
+LONG  %size = add i64 %room, 32
   %bad = icmp ult i64 %size, %room
   br i1 %bad, label %trap, label %get
 get:
