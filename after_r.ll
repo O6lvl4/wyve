@@ -60,7 +60,7 @@ define void @R_sums_rows_wide_into_(ptr %xs, i64 %rows, i64 %wide, ptr %out) nou
 .L4:
   %.r4.0 = load i64, ptr %.s.i64.wide
   %.r4.1 = sub i64 %.r4.0, 1
-  %.r4.2 = icmp ult i64 %.r4.1, 64
+  %.r4.2 = icmp ult i64 %.r4.1, 256
   br i1 %.r4.2, label %.L6, label %.L7
 .L6:
   %.r6.0 = load i64, ptr %.s.i64.rows
@@ -133,7 +133,7 @@ define void @R_sums_rows_wide_into_(ptr %xs, i64 %rows, i64 %wide, ptr %out) nou
   %.r19.5 = add i64 %.r19.3, %.r19.4
   %.p19.6 = getelementptr inbounds i32, ptr %xs, i64 %.r19.5
   %.r19.6 = load i32, ptr %.p19.6, align 4, !noundef !{}
-  %.r19.7 = add i32 %.r19.6, 16777216
+  %.r19.7 = add i32 %.r19.6, 1048576
   %.r19.8 = or i32 %.r19.0, %.r19.7
   store i32 %.r19.8, ptr %.s.i32..nest.large
   br label %.L20
@@ -144,7 +144,7 @@ define void @R_sums_rows_wide_into_(ptr %xs, i64 %rows, i64 %wide, ptr %out) nou
   br label %.L16, !llvm.loop !0
 .L17:
   %.r17.0 = load i32, ptr %.s.i32..nest.large
-  %.r17.1 = and i32 %.r17.0, -33554432
+  %.r17.1 = and i32 %.r17.0, -2097152
   %.r17.2 = icmp eq i32 %.r17.1, 0
   br i1 %.r17.2, label %.L21, label %.L22
 .L21:

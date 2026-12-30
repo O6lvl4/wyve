@@ -60,7 +60,7 @@ define void @Nests_plain_rows_wide_into_(ptr %xs, i64 %rows, i64 %wide, ptr %out
 .L4:
   %.r4.0 = load i64, ptr %.s.i64.wide
   %.r4.1 = sub i64 %.r4.0, 1
-  %.r4.2 = icmp ult i64 %.r4.1, 64
+  %.r4.2 = icmp ult i64 %.r4.1, 256
   br i1 %.r4.2, label %.L6, label %.L7
 .L6:
   %.r6.0 = load i64, ptr %.s.i64.rows
@@ -133,7 +133,7 @@ define void @Nests_plain_rows_wide_into_(ptr %xs, i64 %rows, i64 %wide, ptr %out
   %.r19.5 = add i64 %.r19.3, %.r19.4
   %.p19.6 = getelementptr inbounds i32, ptr %xs, i64 %.r19.5
   %.r19.6 = load i32, ptr %.p19.6, align 4, !noundef !{}
-  %.r19.7 = add i32 %.r19.6, 16777216
+  %.r19.7 = add i32 %.r19.6, 1048576
   %.r19.8 = or i32 %.r19.0, %.r19.7
   store i32 %.r19.8, ptr %.s.i32..nest.large
   br label %.L20
@@ -144,7 +144,7 @@ define void @Nests_plain_rows_wide_into_(ptr %xs, i64 %rows, i64 %wide, ptr %out
   br label %.L16, !llvm.loop !0
 .L17:
   %.r17.0 = load i32, ptr %.s.i32..nest.large
-  %.r17.1 = and i32 %.r17.0, -33554432
+  %.r17.1 = and i32 %.r17.0, -2097152
   %.r17.2 = icmp eq i32 %.r17.1, 0
   br i1 %.r17.2, label %.L21, label %.L22
 .L21:
@@ -604,7 +604,7 @@ define void @Nests_apart_from_count_rows_wide_into_(ptr %xs, ptr %ys, i64 %n, i6
 .L4:
   %.r4.0 = load i64, ptr %.s.i64.wide
   %.r4.1 = sub i64 %.r4.0, 1
-  %.r4.2 = icmp ult i64 %.r4.1, 64
+  %.r4.2 = icmp ult i64 %.r4.1, 256
   br i1 %.r4.2, label %.L6, label %.L7
 .L6:
   %.r6.0 = load i64, ptr %.s.i64.rows
@@ -1267,7 +1267,7 @@ define void @Nests_product_with_rows_mid_wide_into_(ptr %xs, ptr %ys, i64 %rows,
 .L7:
   %.r7.0 = load i64, ptr %.s.i64.mid
   %.r7.1 = sub i64 %.r7.0, 1
-  %.r7.2 = icmp ult i64 %.r7.1, 64
+  %.r7.2 = icmp ult i64 %.r7.1, 256
   br i1 %.r7.2, label %.L9, label %.L10
 .L9:
   %.r9.0 = load i64, ptr %.s.i64.r
@@ -1378,7 +1378,7 @@ define void @Nests_product_with_rows_mid_wide_into_(ptr %xs, ptr %ys, i64 %rows,
   %.r24.5 = add i64 %.r24.3, %.r24.4
   %.p24.6 = getelementptr inbounds i32, ptr %xs, i64 %.r24.5
   %.r24.6 = load i32, ptr %.p24.6, align 4, !noundef !{}
-  %.r24.7 = add i32 %.r24.6, 4096
+  %.r24.7 = add i32 %.r24.6, 2048
   %.r24.8 = or i32 %.r24.0, %.r24.7
   store i32 %.r24.8, ptr %.s.i32..nest.large
   br label %.L25
@@ -1391,7 +1391,7 @@ define void @Nests_product_with_rows_mid_wide_into_(ptr %xs, ptr %ys, i64 %rows,
   %.r25.5 = add i64 %.r25.3, %.r25.4
   %.p25.6 = getelementptr inbounds i32, ptr %ys, i64 %.r25.5
   %.r25.6 = load i32, ptr %.p25.6, align 4, !noundef !{}
-  %.r25.7 = add i32 %.r25.6, 4096
+  %.r25.7 = add i32 %.r25.6, 2048
   %.r25.8 = or i32 %.r25.0, %.r25.7
   store i32 %.r25.8, ptr %.s.i32..nest.large
   br label %.L26
@@ -1402,7 +1402,7 @@ define void @Nests_product_with_rows_mid_wide_into_(ptr %xs, ptr %ys, i64 %rows,
   br label %.L21, !llvm.loop !34
 .L22:
   %.r22.0 = load i32, ptr %.s.i32..nest.large
-  %.r22.1 = and i32 %.r22.0, -8192
+  %.r22.1 = and i32 %.r22.0, -4096
   %.r22.2 = icmp eq i32 %.r22.1, 0
   br i1 %.r22.2, label %.L27, label %.L28
 .L27:
@@ -1594,7 +1594,7 @@ define void @Nests_grey_all_count_into_(ptr %bs, i64 %all, i64 %n, ptr %out) nou
   br i1 %.r2.2, label %.L4, label %.L5
 .L4:
   %.r4.0 = sub i64 4, 1
-  %.r4.1 = icmp ult i64 %.r4.0, 64
+  %.r4.1 = icmp ult i64 %.r4.0, 256
   br i1 %.r4.1, label %.L6, label %.L7
 .L6:
   %.r6.0 = load i64, ptr %.s.i64.n
@@ -2138,7 +2138,7 @@ define void @Nests_threes_all_count_into_means_(ptr %xs, i64 %all, i64 %n, ptr %
   br i1 %.r2.2, label %.L4, label %.L5
 .L4:
   %.r4.0 = sub i64 3, 1
-  %.r4.1 = icmp ult i64 %.r4.0, 64
+  %.r4.1 = icmp ult i64 %.r4.0, 256
   br i1 %.r4.1, label %.L6, label %.L7
 .L6:
   %.r6.0 = load i64, ptr %.s.i64.n
@@ -2900,7 +2900,7 @@ define void @Nests_columns_rows_wide_into_(ptr %xs, i64 %rows, i64 %wide, ptr %o
 .L4:
   %.r4.0 = load i64, ptr %.s.i64.rows
   %.r4.1 = sub i64 %.r4.0, 1
-  %.r4.2 = icmp ult i64 %.r4.1, 64
+  %.r4.2 = icmp ult i64 %.r4.1, 256
   br i1 %.r4.2, label %.L6, label %.L7
 .L6:
   %.r6.0 = load i64, ptr %.s.i64.wide
@@ -2973,7 +2973,7 @@ define void @Nests_columns_rows_wide_into_(ptr %xs, i64 %rows, i64 %wide, ptr %o
   %.r19.5 = add i64 %.r19.3, %.r19.4
   %.p19.6 = getelementptr inbounds i32, ptr %xs, i64 %.r19.5
   %.r19.6 = load i32, ptr %.p19.6, align 4, !noundef !{}
-  %.r19.7 = add i32 %.r19.6, 16777216
+  %.r19.7 = add i32 %.r19.6, 1048576
   %.r19.8 = or i32 %.r19.0, %.r19.7
   store i32 %.r19.8, ptr %.s.i32..nest.large
   br label %.L20
@@ -2984,7 +2984,7 @@ define void @Nests_columns_rows_wide_into_(ptr %xs, i64 %rows, i64 %wide, ptr %o
   br label %.L16, !llvm.loop !81
 .L17:
   %.r17.0 = load i32, ptr %.s.i32..nest.large
-  %.r17.1 = and i32 %.r17.0, -33554432
+  %.r17.1 = and i32 %.r17.0, -2097152
   %.r17.2 = icmp eq i32 %.r17.1, 0
   br i1 %.r17.2, label %.L21, label %.L22
 .L21:
@@ -3133,7 +3133,7 @@ define void @Nests_over_count_rows_wide_(ptr %xs, i64 %n, i64 %rows, i64 %wide) 
 .L4:
   %.r4.0 = load i64, ptr %.s.i64.wide
   %.r4.1 = sub i64 %.r4.0, 1
-  %.r4.2 = icmp ult i64 %.r4.1, 64
+  %.r4.2 = icmp ult i64 %.r4.1, 256
   br i1 %.r4.2, label %.L6, label %.L7
 .L6:
   %.r6.0 = load i64, ptr %.s.i64.rows
@@ -3201,7 +3201,7 @@ define void @Nests_over_count_rows_wide_(ptr %xs, i64 %n, i64 %rows, i64 %wide) 
   %.r19.3 = add i64 %.r19.1, %.r19.2
   %.p19.4 = getelementptr inbounds i32, ptr %xs, i64 %.r19.3
   %.r19.4 = load i32, ptr %.p19.4, align 4, !noundef !{}
-  %.r19.5 = add i32 %.r19.4, 16777216
+  %.r19.5 = add i32 %.r19.4, 1048576
   %.r19.6 = or i32 %.r19.0, %.r19.5
   store i32 %.r19.6, ptr %.s.i32..nest.large
   br label %.L20
@@ -3212,7 +3212,7 @@ define void @Nests_over_count_rows_wide_(ptr %xs, i64 %n, i64 %rows, i64 %wide) 
   br label %.L16, !llvm.loop !93
 .L17:
   %.r17.0 = load i32, ptr %.s.i32..nest.large
-  %.r17.1 = and i32 %.r17.0, -33554432
+  %.r17.1 = and i32 %.r17.0, -2097152
   %.r17.2 = icmp eq i32 %.r17.1, 0
   br i1 %.r17.2, label %.L21, label %.L22
 .L21:
