@@ -720,7 +720,22 @@ for (int item in team.players[0].items) { … }   // as they are when the loop b
 Team other = team;                             // has players of its own
 ```
 
-A struct cannot have an array of its own kind, and an array of arrays cannot be a property yet.
+A struct cannot have an array of its own kind.
+
+An array of arrays can be a property as well, two deep:
+
+```objc
+@property MutableArray<MutableArray<int> *> *rows;
+
+[grid.rows addObject:@[1, 2, 3]];              // copies the row
+grid.rows[0][1] = 5;
+[grid.rows[0] addObject:4];
+for (Array<int> *row in grid.rows) { … }
+grid.rows = @[@[1], @[2, 3]];
+```
+
+All rows at once have no other name and are no argument: pass a row, `[Words sum:grid.rows[0]]`, or the struct. In `grids[i].rows[j][k] = 1` put the
+struct in a variable first, and then back.
 
 ## Devices
 
