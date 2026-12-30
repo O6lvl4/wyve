@@ -2023,6 +2023,14 @@ impl<'a, 'b> Bounded<'a, 'b> {
                 return (at.clone(), true);
             }
         }
+        // the same place in every round: LLVM asks before the loop by itself, and sees better what the loop does
+        let mut goes = reads(at, self.w.i);
+        for (_, x) in self.w.set.iter() {
+            goes = goes || reads(at, x);
+        }
+        if !goes && !matches!(at, Val::Load(_, _, _, _)) {
+            return (at.clone(), false);
+        }
         let most = range(at, &Vec::new());
         let at = self.value(at);
         if most.0 >= 0 && most.1 < 1 << 16 && !matches!(at, Val::Lit(_, _)) {
