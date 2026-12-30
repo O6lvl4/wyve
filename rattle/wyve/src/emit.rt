@@ -254,6 +254,8 @@ struct Text<'a> {
     elems: HashMap<String, Number>,
     calls: Vec<Call>,
     named: Vec<(String, String)>,
+    /// The arrays that are never null: see `is_steady`
+    steady: HashSet<String>,
     literals: Vec<(String, Vec<u8>)>,
     out: Vec<String>,
 }
@@ -283,7 +285,10 @@ impl<'a> Text<'a> {
             }
         }
         let bound = binds.iter().map(|b| b.0.clone()).collect();
-        Text { f, places: in_places(f), placed, binds, bound, elems: f.elems(), calls: f.body.calls(), named: f.body.named(), literals, out: Vec::new() }
+        let mut t = Text { f, places: in_places(f), placed, binds, bound, elems: f.elems(), calls: f.body.calls(), named: f.body.named(), steady: HashSet::new(), literals, out: Vec::new() };
+        let handed: HashSet<String> = f.hands.iter().map(|h| t.base(&h.0)).collect();
+        t.steady = handed.into_iter().filter(|x| t.is_steady(x)).collect();
+        t
     }
 
     fn line(&mut self, s: String) {
@@ -566,6 +571,20 @@ impl<'a> Text<'a> {
             Some((r, _)) => r.names().iter().all(|n| self.is_alone(n)),
             None => self.is_alone(x),
         }
+    }
+
+    /// Is the array `base` never null here? That is what an array becomes when the pool closes in which it has grown. What a
+    /// function is passed to grow is never null, as `call` sees to that, and so is what a call hands back. So is an array
+    /// that only comes from there, where no pool opens.
+    fn is_steady(&self, base: &str) -> bool {
+        let mut fine = pools_of(&self.f.body) == 0 && self.f.task.is_none() && self.f.hands.iter().any(|h| self.base(&h.0) == base);
+        self.f.body.each(&mut |c| match c {
+            Code::Name(_, _, x, a, _) => fine = fine && (self.base(x) != base || a.strip_prefix(".in.") == Some(x.as_str())),
+            Code::Alloc(_, _, x, _) | Code::Lit(_, x, _) | Code::Join(_, x, _, _, _, _) => fine = fine && self.base(x) != base,
+            Code::Call(c) => fine = fine && c.bind.as_ref().map_or(true, |b| self.base(&b.0) != base),
+            _ => {}
+        });
+        fine
     }
 
     fn put_array(&mut self, x: &str, start: &str, len: &str) {
@@ -881,6 +900,10 @@ impl<'a> Text<'a> {
                 Given::Val(t, v) => texts.push(format!("{} {}", passed(*t), opnd(l, v))),
                 Given::Ptr(x, v) if self.is_first(x) => {
                     let (start, _) = self.fetch(x, "", &format!("{l}.p{j}"));
+                    if c.names.get(j).is_some_and(|n| n.starts_with(".in.")) && !self.steady.contains(&self.base(x)) {
+                        self.line(format!("%.pg{l}.{j} = icmp eq ptr {start}, null"));
+                        self.guard(&format!("%.pg{l}.{j}"), &format!("{l}.g{j}"));
+                    }
                     let at = self.address(self.elem_of(x), x, &start, &opnd(l, v));
                     self.line(format!("%.a{l}.{j} = {at}"));
                     match part(j) {
@@ -1012,8 +1035,10 @@ impl<'a> Text<'a> {
             let t = format!("{l}.{j}");
             let base = self.base(x);
             self.line(format!("%.hp{t} = load ptr, ptr %.ptr.{base}"));
-            self.line(format!("%.hg{t} = icmp eq ptr %.hp{t}, null"));
-            self.guard(&format!("%.hg{t}"), &format!("{l}.h{j}"));
+            if !self.steady.contains(&base) {
+                self.line(format!("%.hg{t} = icmp eq ptr %.hp{t}, null"));
+                self.guard(&format!("%.hg{t}"), &format!("{l}.h{j}"));
+            }
             self.line(format!("%.hn{t} = load i64, ptr %.len.{base}"));
             self.line(format!("%.hc{t} = load i64, ptr {}", word_slot(n)));
             self.line(format!("store ptr %.hp{t}, ptr %.hand.{j}"));
