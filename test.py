@@ -1735,7 +1735,7 @@ def elements():
 
 def array_parts():
     """`subarrayWithRange:` makes an array of its own and stops the program past the end; `isEqualToArray:` compares lengths and elements."""
-    rc, out = run(WYVEC, "run", HERE / "tests/parts.wyv"); expect(rc == 0 and out == '2 2 3 0 3 9 6 3\nbb-c\n1 8\n3 1 0\n1 1 0\n2 1 1\n1\nb c y y\n', out)
+    rc, out = run(WYVEC, "run", HERE / "tests/subarrays.wyv"); expect(rc == 0 and out == '2 2 3 0 3 9 6 3\nbb-c\n1 8\n3 1 0\n1 1 0\n2 1 1\n1\nb c y y\n', out)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "p.wyv"
         for body, says in [("Array<int> *b = [a subarrayWithRange:MakeRange(3, 2)];", None), ("Array<int> *b = [a subarrayWithRange:MakeRange(5, 0)];", None), ("Array<int> *b = [a subarrayWithRange:MakeRange(UIntegerMax, 2)];", None),
@@ -3597,7 +3597,7 @@ tests["files, folders, environment"] = system_calls
 tests["foundation"] = foundation
 tests["results"] = results
 tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
-tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: parts.wyv"] = lambda: oracle(HERE / "tests/parts.wyv"); tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
+tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
 tests["oracle: foundation.wyv"] = lambda: oracle(HERE / "tests/foundation.wyv")
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'

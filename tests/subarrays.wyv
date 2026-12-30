@@ -1,0 +1,50 @@
+// Parts of arrays, and whether two are the same. Tested by `parts of arrays` in test.py.
+@interface P : Struct
+@property int k;
+@property Array<int> *xs;
+@end
+@interface T
++ (Array<int> *)f;
++ (Array<int> *)tail:(Array<int> *)xs;
++ (BOOL)same:(Array<String *> *)a as:(Array<String *> *)b;
+@end
+@implementation T
++ (Array<int> *)f { return @[4, 5, 6]; }
++ (Array<int> *)tail:(Array<int> *)xs { Array<int> *t = [xs subarrayWithRange:MakeRange(1, xs.count - 1)]; return t; }
++ (BOOL)same:(Array<String *> *)a as:(Array<String *> *)b { return [a isEqualToArray:b]; }
+@end
+@interface R : Struct
+@property int k;
+@property String *s;
+@end
+@interface U
++ (Array<int> *)head:(Array<int> *)xs;
++ (Array<String *> *)rest:(Array<String *> *)xs;
++ (Array<R> *)of:(Array<R> *)xs;
++ (Array<int> *)sorted:(Array<int> *)xs;
++ (Array<R> *)by:(Array<R> *)xs;
++ (MutableArray<int> *)mine:(Array<int> *)xs;
+@end
+@implementation U
++ (Array<int> *)head:(Array<int> *)xs { if (xs.count < 2) { return xs; } return [xs subarrayWithRange:MakeRange(0, 2)]; }
++ (Array<String *> *)rest:(Array<String *> *)xs { return [xs subarrayWithRange:MakeRange(1, xs.count - 1)]; }
++ (Array<R> *)of:(Array<R> *)xs { return [xs subarrayWithRange:MakeRange(1, 1)]; }
++ (Array<int> *)sorted:(Array<int> *)xs { return [xs sortedArrayUsingSelector:@selector(compare:)]; }
++ (Array<R> *)by:(Array<R> *)xs { return [xs sortedArrayUsingComparator:^(R a, R b) { return b.k - a.k; }]; }
++ (MutableArray<int> *)mine:(Array<int> *)xs { return [[xs subarrayWithRange:MakeRange(1, 1)] mutableCopy]; }
+@end
+int main(void) {
+    Array<int> *a = @[1, 2, 3, 4]; Array<int> *b = [a subarrayWithRange:MakeRange(1, 2)], *none = [a subarrayWithRange:MakeRange(4, 0)];
+    MutableArray<int> *m = [[a subarrayWithRange:MakeRange(2, 2)] mutableCopy]; [m addObject:9];
+    Array<int> *of = [[T f] subarrayWithRange:MakeRange(1, 2)]; Array<int> *t = [T tail:a];
+    Log(@"%zu %d %d %zu %zu %d %d %zu", b.count, b[0], b[1], none.count, m.count, m[2], of[1], t.count);
+    MutableArray<String *> *n = [@[@"a", @"bb", @"c"] mutableCopy]; Range r = MakeRange(1, 2); Array<String *> *q = [n subarrayWithRange:r]; [n removeAllObjects]; Log(@"%@", [q componentsJoinedByString:@"-"]);
+    MutableArray<P> *ps = [MutableArray array]; P first; first.k = 1; first.xs = @[7, 8]; [ps addObject:first]; [ps addObject:first]; ps[1].k = 2; Array<P> *one = [ps subarrayWithRange:MakeRange(0, 1)]; Log(@"%d %d", one[0].k, one[0].xs[1]);
+    P p; p.xs = @[2, 3]; Array<int> *inside = [p.xs subarrayWithRange:MakeRange(1, 1)]; Log(@"%d %d %d", inside[0], [p.xs isEqualToArray:b], [ps[0].xs isEqualToArray:p.xs]);
+    Array<double> *d = @[1.5]; Array<double> *e = @[1.5]; Log(@"%d %d %d", [d isEqualToArray:e], [T same:q as:q], [T same:n as:q]);
+    
+    Array<int> *k = @[3, 1, 2]; Log(@"%zu %d %d", [U head:k].count, [U head:k][1], [U sorted:k][0]); Log(@"%d", [U mine:k][0]);
+    Array<String *> *w = @[@"a", @"b", @"c"]; for (String *s in [U rest:w]) { Print(@"%@ ", s); }
+    MutableArray<R> *rs = [MutableArray array]; [rs addObject:(R){1, @"x"}]; [rs addObject:(R){2, @"y"}]; Log(@"%@ %@", [U of:rs][0].s, [U by:rs][0].s);
+    return 0;
+}
