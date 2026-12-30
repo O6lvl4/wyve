@@ -231,9 +231,15 @@ struct Lines {
     out: String,
     arm: bool,
     n: usize,
+    /// How many are taken by one instruction
+    each: usize,
 }
 
 impl Lines {
+    fn v(&self) -> String {
+        vector(self.each, "i32")
+    }
+
     fn line(&mut self, s: &str) {
         self.out.push_str("  ");
         self.out.push_str(s);
@@ -255,13 +261,15 @@ impl Lines {
 
     /// Those are marked whose highest bit is set. Not for Arm, where the processor does it.
     fn mark(&mut self, odd: &str) {
-        let old = self.set(&format!("load {V}, ptr %mark, align 16"));
-        let new = self.set(&format!("or {V} {old}, {odd}"));
-        self.line(&format!("store {V} {new}, ptr %mark, align 16"));
+        let v = self.v();
+        let old = self.set(&format!("load {v}, ptr %mark, align 32"));
+        let new = self.set(&format!("or {v} {old}, {odd}"));
+        self.line(&format!("store {v} {new}, ptr %mark, align 32"));
     }
 
     fn intrinsic(&mut self, name: &str, a: &str, b: &str) -> String {
-        self.set(&format!("call {V} @llvm.{name}.v4i32({V} {a}, {V} {b})"))
+        let v = self.v();
+        self.set(&format!("call {v} @llvm.{name}.v{}i32({v} {a}, {v} {b})", self.each))
     }
 
     /// `a + b` or `a - b`, marked if it does not fit.
@@ -270,10 +278,11 @@ impl Lines {
             let name = if minus { "sqsub" } else { "sqadd" };
             return self.set(&format!("call {V} asm sideeffect \"{name} $0.4s, $1.4s, $2.4s\", \"=w,w,w\"({V} {a}, {V} {b})"));
         }
-        let r = self.set(&format!("{} {V} {a}, {b}", if minus { "sub" } else { "add" }));
-        let p = self.set(&format!("xor {V} {a}, {}", if minus { b } else { r.as_str() }));
-        let q = self.set(&format!("xor {V} {}, {r}", if minus { a } else { b }));
-        let odd = self.set(&format!("and {V} {p}, {q}"));
+        let v = self.v();
+        let r = self.set(&format!("{} {v} {a}, {b}", if minus { "sub" } else { "add" }));
+        let p = self.set(&format!("xor {v} {a}, {}", if minus { b } else { r.as_str() }));
+        let q = self.set(&format!("xor {v} {}, {r}", if minus { a } else { b }));
+        let odd = self.set(&format!("and {v} {p}, {q}"));
         self.mark(&odd);
         r
     }
@@ -283,12 +292,12 @@ impl Lines {
     fn within(&mut self, low: bool, x: &str, k: i32) {
         let (twice, rest) = if low { (k > 0, k.wrapping_add(1)) } else { (k < 0, k.wrapping_neg()) };
         if twice {
-            let first = self.asked(low, x, &fours(i32::MAX));
-            self.asked(low, &first, &fours(rest));
+            let first = self.asked(low, x, &self.all_of(i32::MAX));
+            self.asked(low, &first, &self.all_of(rest));
             return;
         }
         let far = if low { k.wrapping_sub(i32::MIN) } else { i32::MAX - k };
-        self.asked(low, x, &fours(far));
+        self.asked(low, x, &self.all_of(far));
     }
 
     /// The mark before the loop. If it is there from before, it is taken away.
@@ -322,15 +331,22 @@ impl Lines {
             let bit = self.set(&format!("and i64 {f}, 134217728"));
             return self.set(&format!("icmp ne i64 {bit}, 0"));
         }
-        let all = self.set(&format!("load {V}, ptr %mark, align 16"));
-        let one = self.set(&format!("call i32 @llvm.vector.reduce.or.v4i32({V} {all})"));
+        let v = self.v();
+        let all = self.set(&format!("load {v}, ptr %mark, align 32"));
+        let one = self.set(&format!("call i32 @llvm.vector.reduce.or.v{}i32({v} {all})", self.each));
         self.set(&format!("icmp slt i32 {one}, 0"))
     }
 
     /// The four elements at `%i + k` of an array.
     fn loaded(&mut self, x: &str, k: usize) -> String {
         let at = self.set(&format!("getelementptr inbounds i32, ptr {x}, i64 %i{k}"));
-        self.set(&format!("load {V}, ptr {at}, align 4"))
+        let v = self.v();
+        self.set(&format!("load {v}, ptr {at}, align 4"))
+    }
+
+    /// The same number as often as one instruction takes some.
+    fn all_of(&self, k: i32) -> String {
+        splat(self.each, k as i64)
     }
 }
 
@@ -342,7 +358,7 @@ fn fours(k: i32) -> String {
 /// taken in another way, and all that they read is as it was: something may not fit, or the array that is written lies in one that is
 /// read, and not at its beginning, so that one round may need what one before it wrote.
 pub fn function(how: &str, arm: bool, x86: bool) -> String {
-    let mut w = Lines { out: String::new(), arm, n: 0 };
+    let mut w = Lines { out: String::new(), arm, n: 0, each: if x86 && how != DOT { 8 } else { 4 } };
     let words: Vec<&str> = how.split('_').collect();
     let count = |c: u8| words.iter().filter(|w| w.as_bytes()[0] == c && w.as_bytes().get(1).map_or(false, |d| d.is_ascii_digit())).map(|w| w[1..].parse::<usize>().unwrap_or(0) + 1).max().unwrap_or(0);
     let dot = how == DOT;
@@ -360,8 +376,9 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
         return w.out;
     }
     if !arm {
-        w.line(&format!("%mark = alloca {V}, align 16"));
-        w.line(&format!("store {V} {NONE}, ptr %mark, align 16"));
+        let v = w.v();
+        w.line(&format!("%mark = alloca {v}, align 32"));
+        w.line(&format!("store {v} {NONE}, ptr %mark, align 32"));
     }
     if dot {
         dot_rounds(&mut w);
@@ -373,6 +390,7 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
 }
 
 fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
+    let (v, each) = (w.v(), w.each);
     w.line("%bytes = shl i64 %n, 2");
     w.line("%last = sub i64 %bytes, 1");
     w.line("%to = ptrtoint ptr %o to i64");
@@ -392,26 +410,26 @@ fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
     w.label("fine");
     let mut with = Vec::new();
     for k in 0..held {
-        let one = w.set(&format!("insertelement {V} poison, i32 %c{k}, i64 0"));
-        with.push(w.set(&format!("shufflevector {V} {one}, {V} poison, {V} zeroinitializer")));
+        let one = w.set(&format!("insertelement {v} poison, i32 %c{k}, i64 0"));
+        with.push(w.set(&format!("shufflevector {v} {one}, {v} poison, {v} zeroinitializer")));
     }
     w.line(&format!("br i1 {same}, label %over, label %loop"));
     w.label("over");
     w.begin("loop");
     w.label("loop");
     w.line(&format!("%i0 = phi i64 [ 0, %fine ], [ 0, %over ], {}[ %next, %loop ]", if w.arm { "[ 0, %clear ], " } else { "" }));
-    for k in 1..4 {
-        w.line(&format!("%i{k} = add nuw i64 %i0, {}", 4 * k));
+    for k in 1..16 / each {
+        w.line(&format!("%i{k} = add nuw i64 %i0, {}", each * k));
     }
     // all are read before one is written, as they may be the same
     let mut gives = Vec::new();
-    for k in 0..4 {
+    for k in 0..16 / each {
         let xs: Vec<String> = (0..arrays).map(|x| w.loaded(&format!("%x{x}"), k)).collect();
         gives.push(four(w, words, &xs, &with));
     }
     for (k, r) in gives.iter().enumerate() {
         let at = w.set(&format!("getelementptr inbounds i32, ptr %o, i64 %i{k}"));
-        w.line(&format!("store {V} {r}, ptr {at}, align 4"));
+        w.line(&format!("store {v} {r}, ptr {at}, align 4"));
     }
     w.line("%next = add nuw i64 %i0, 16");
     w.line("%more = icmp ult i64 %next, %n");
@@ -432,15 +450,16 @@ fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
     w.line("ret i64 2");
 }
 
-/// The words for four elements.
+/// The words for as many elements as one instruction takes.
 fn four(w: &mut Lines, words: &[&str], xs: &[String], with: &[String]) -> String {
+    let v = w.v();
     let mut all: Vec<String> = Vec::new();
     for word in words.iter() {
         let number = || word[1..].parse::<u32>().unwrap_or(0) as i32;
         match word.as_bytes()[0] {
             b'x' if *word != "xor" => all.push(xs[number() as usize].clone()),
             b'c' => all.push(with[number() as usize].clone()),
-            b'k' => all.push(fours(number())),
+            b'k' => all.push(w.all_of(number())),
             c @ (b'l' | b'h') => {
                 let x = all[all.len() - 1].clone();
                 w.within(c == b'l', &x, number());
@@ -473,7 +492,7 @@ fn four(w: &mut Lines, words: &[&str], xs: &[String], with: &[String]) -> String
                             "rem" => "srem",
                             word => word,
                         };
-                        w.set(&format!("{op} {V} {a}, {b}"))
+                        w.set(&format!("{op} {v} {a}, {b}"))
                     }
                 };
                 all.push(r);
