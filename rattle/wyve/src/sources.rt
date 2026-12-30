@@ -12,6 +12,7 @@ pub const SHORT_FIRST: &str = include_str!("sources/short_first.wyv");
 /// Whether up to 32 bytes are the same, by masked loads: no question about the length
 pub const SHORT_SAME: &str = include_str!("sources/short_same.wyv");
 pub const PRELUDE_TABLES: &str = include_str!("sources/prelude_tables.wyv");
+pub const ROOMS: &str = include_str!("sources/rooms.wyv");
 pub const PRELUDE_COPY: &str = include_str!("sources/prelude_copy.wyv");
 
 /// Files that a program has as if it imported them, where it uses one of these words and does not declare it itself. Each

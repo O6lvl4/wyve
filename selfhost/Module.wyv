@@ -101,7 +101,7 @@ typedef enum { NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, Nea
 @end
 
 /// How a method is passed what it gets, as numbers and arrays of numbers
-@interface Passed : Object
+@interface Passing : Object
 /// What it returns, or the first field of that
 @property Number gift;
 /// The other fields of a struct that it returns
@@ -120,7 +120,7 @@ typedef enum { NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, Nea
 /// Does it say nothing?
 - (BOOL)isNone;
 @end
-@implementation Passed
+@implementation Passing
 - (BOOL)isNone { return self.gift == NoNumber && self.also.count + self.shape.count + self.values.count + self.strings.count + self.grows.count + self.reads.count == 0; }
 - (instancetype)init
 {
@@ -149,7 +149,7 @@ typedef enum { NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, Nea
 @property (strong) MutableArray<String *> *fixed;
 @property BOOL isPrivate;
 /// Nil until `Flattened`
-@property (strong) Passed *passed;
+@property (strong) Passing *passed;
 - (Gives)gives;
 - (void)give:(Gives)g;
 + (Sig *)named:(String *)selector line:(UInteger)line;

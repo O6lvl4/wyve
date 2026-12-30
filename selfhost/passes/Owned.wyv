@@ -4,12 +4,10 @@
 #import "../Module.wyv"
 #import "../Flat.wyv"
 #import "../Written.wyv"
-#import "../Lexer.wyv"
-#import "../Parser.wyv"
-#import "../Statements.wyv"
 #import "../Program.wyv"
 #import "../Scope.wyv"
 #import "../Ways.wyv"
+#import "../Inside.wyv"
 
 @interface Owned : Object
 @property (strong) Flat *program;
@@ -72,19 +70,12 @@
 - (void)keepsIn:(Expr *)e said:(Array<Stmt *> *)said
 {
     if (e.kind == BlockExpr) {
-        // a block in a block has what was put into it with the outer one
-        Array<Stmt *> *facts = e.said.count > 0 ? e.said : said;
-        MutableArray<Stmt *> *b = [MutableArray array]; Parser p = [Parser new]; BOOL begins = YES;
-        for (Token t in e.body) {
-            if (begins && t.kind == AtToken && [t.text isEqualToString:@"#said"]) { Stmt *s = facts[t.number]; [b addObjectsFromArray:s.body]; continue; }
-            begins = NO; [p.tokens addObject:t];
-        }
-        [p statements:NO into:b];
         // a mistake in the block itself is told where blocks are turned to functions
-        if (p.why.length == 0) {
+        MutableArray<Stmt *> *b = [MutableArray array];
+        if ([Inside read:e said:said into:b]) {
             UInteger before = [self.env count];
             for (UInteger i = e.params.count; i > 0; i--) { BlockParam q = e.params[i - 1]; [self.env add:q.name as:[Owned structIn:q.type]]; }
-            [self keeps:b said:facts]; [self.env forget:before];
+            [self keeps:b said:[Inside said:e or:said]]; [self.env forget:before];
         }
     }
     for (Expr *a in e.parts) { [self keepsIn:a said:said]; }

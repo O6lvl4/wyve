@@ -106,9 +106,11 @@
 @property BOOL masked;
 @property BOOL narrow;
 @property BOOL readsAll;
-@property BOOL hasAnswers;
 /// For `surfaced`: the program with the names and fields that the bodies know, from before the check
 @property (strong) Flat *written;
+/// What `answered` keeps for the blocks, which are read later: the protocols as they were then, all methods, each in an interface of its own,
+/// `parts`, the names of the objects in `heap`, what can be set in `readonly`, and all properties in `shared`. `nil` where there are no protocols.
+@property (strong) Flat *answers;
 /// What is wrong with it: all mistakes that a pass found
 @property (strong) MutableArray<Four> *mistakes;
 - (instancetype)init;
@@ -161,6 +163,7 @@
 + (void)interfaces:(Array<Named *> *)all name:(String *)name;
 + (void)fours:(Array<Four> *)all name:(String *)name names:(int)names yes:(BOOL)yes line:(BOOL)line;
 + (void)devices:(Array<FlatDevice *> *)all name:(String *)name;
++ (void)answers:(Flat *)a;
 + (void)program:(Flat *)p;
 @end
 @implementation Writer
@@ -245,7 +248,7 @@
     [Writer text:c.symbol]; [Writer text:c.link]; [Writer names:c.objects]; [Writer number:c.givesPlace ? 1 : 0];
     [Writer number:c.isTask ? 1 : 0]; if (c.isTask) { [Writer number:c.task]; }
     [Writer number:c.isHere ? 1 : 0];
-    Passed *f = s.passed; BOOL isPassed = NO;
+    Passing *f = s.passed; BOOL isPassed = NO;
     if (f) { isPassed = ![f isNone]; }
     [Writer number:isPassed ? 1 : 0];
     if (!isPassed) { return; }
@@ -281,6 +284,17 @@
         [Writer text:d.name]; [Writer number:d.isShared ? 1 : 0]; [Writer number:d.start]; [Writer names:d.guarded]; [Writer number:d.slots.count];
         for (Slot r in d.slots) { [Writer text:r.name]; [Writer number:r.bits]; [Writer number:r.at]; [Writer number:r.isWide ? 1 : 0]; }
     }
+}
++ (void)answers:(Flat *)a
+{
+    [Writer interfaces:a.protocols name:@"answering"]; [Writer fours:a.keeps name:@"keeping" names:2 yes:NO line:YES];
+    [Writer text:@"== methods"]; [Writer number:a.interfaces.count];
+    for (Named *n in a.interfaces) { [Writer text:n.name]; [Writer sig:n.sigs[0]]; }
+    [Writer fours:a.parts name:@"properties" names:3 yes:NO line:NO];
+    [Writer text:@"== classes"]; [Writer number:a.heap.count];
+    for (Named *n in a.heap) { [Writer text:n.name]; }
+    [Writer fours:a.readonly name:@"settable" names:2 yes:NO line:NO]; [Writer fours:a.anys name:@"any" names:1 yes:NO line:YES];
+    [Writer fours:a.optional name:@"not needed" names:1 yes:NO line:YES]; [Writer fours:a.shared name:@"fields" names:2 yes:NO line:NO];
 }
 + (void)program:(Flat *)p
 {
@@ -320,7 +334,8 @@
     [Writer fours:p.anys name:@"anys" names:1 yes:NO line:YES]; [Writer fours:p.rows name:@"rows" names:1 yes:NO line:YES];
     [Writer fours:p.optional name:@"optional" names:1 yes:NO line:YES]; [Writer fours:p.forwards name:@"forwards" names:2 yes:NO line:YES];
     [Writer text:@"== flags"];
-    for (BOOL b in @[p.ownsStrings, p.hasLetters, p.x86, p.masked, p.narrow, p.readsAll, p.hasAnswers]) { [Writer number:b ? 1 : 0]; }
+    for (BOOL b in @[p.ownsStrings, p.hasLetters, p.x86, p.masked, p.narrow, p.readsAll, p.answers != nil]) { [Writer number:b ? 1 : 0]; }
+    if (p.answers) { [Writer answers:p.answers]; }
     [Writer text:@"== end"];
 }
 @end
@@ -362,6 +377,7 @@
 - (void)interfaces:(MutableArray<Named *> *)out;
 - (void)fours:(MutableArray<Four> *)out names:(int)names yes:(BOOL)yes line:(BOOL)line;
 - (void)devices:(MutableArray<FlatDevice *> *)out;
+- (Flat *)answers;
 - (Flat *)program;
 @end
 @implementation Reading
@@ -474,7 +490,7 @@
     c.isTask = [self yes]; if (c.isTask) { c.task = [self number]; }
     c.isHere = [self yes];
     if (![self yes]) { return s; }
-    Passed *f = [[Passed alloc] init]; s.passed = f; n = [self word]; f.gift = [Numbers named:n];
+    Passing *f = [[Passing alloc] init]; s.passed = f; n = [self word]; f.gift = [Numbers named:n];
     count = [self number]; for (UInt64 i = 0; i < count; i++) { n = [self word]; [f.also addObject:[Numbers named:n]]; }
     count = [self number]; for (UInt64 i = 0; i < count; i++) { NamePair b = [NamePair new]; b.first = [self word]; b.second = [self word]; [f.shape addObject:b]; }
     [self names:f.values]; [self names:f.strings];
@@ -514,6 +530,19 @@
         for (UInt64 k = 0; k < slots; k++) { Slot r = [Slot new]; r.name = [self word]; r.bits = [self number]; r.at = [self number]; r.isWide = [self yes]; [d.slots addObject:r]; }
         [out addObject:d];
     }
+}
+- (Flat *)answers
+{
+    Flat *a = [[Flat alloc] init];
+    [self interfaces:a.protocols]; [self fours:a.keeps names:2 yes:NO line:YES];
+    [self word]; UInt64 count = [self number];
+    for (UInt64 i = 0; i < count; i++) { String *name = [self word]; Named *n = [Named called:name line:0]; Sig *s = [self sig]; [n.sigs addObject:s]; [a.interfaces addObject:n]; }
+    [self fours:a.parts names:3 yes:NO line:NO];
+    [self word]; count = [self number];
+    for (UInt64 i = 0; i < count; i++) { String *name = [self word]; [a.heap addObject:[Named called:name line:0]]; }
+    [self fours:a.readonly names:2 yes:NO line:NO]; [self fours:a.anys names:1 yes:NO line:YES];
+    [self fours:a.optional names:1 yes:NO line:YES]; [self fours:a.shared names:2 yes:NO line:NO];
+    return a;
 }
 - (Flat *)program
 {
@@ -563,7 +592,8 @@
     [self fours:p.keeps names:2 yes:NO line:YES]; [self fours:p.asked names:2 yes:YES line:NO]; [self fours:p.anys names:1 yes:NO line:YES]; [self fours:p.rows names:1 yes:NO line:YES];
     [self fours:p.optional names:1 yes:NO line:YES]; [self fours:p.forwards names:2 yes:NO line:YES];
     [self word];
-    p.ownsStrings = [self yes]; p.hasLetters = [self yes]; p.x86 = [self yes]; p.masked = [self yes]; p.narrow = [self yes]; p.readsAll = [self yes]; p.hasAnswers = [self yes];
+    p.ownsStrings = [self yes]; p.hasLetters = [self yes]; p.x86 = [self yes]; p.masked = [self yes]; p.narrow = [self yes]; p.readsAll = [self yes]; BOOL answers = [self yes];
+    if (answers) { p.answers = [self answers]; }
     [self word];
     return p;
 }

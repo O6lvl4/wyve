@@ -4,6 +4,7 @@
 #import "Flat.wyv"
 #import "passes/Aliased.wyv"
 #import "passes/Answered.wyv"
+#import "passes/Apart.wyv"
 #import "passes/Asked.wyv"
 #import "passes/Called.wyv"
 #import "passes/Checked.wyv"
@@ -35,6 +36,7 @@
 #import "passes/Settled.wyv"
 #import "passes/Surface.wyv"
 #import "passes/Tabled.wyv"
+#import "passes/Unblock.wyv"
 #import "passes/Waits.wyv"
 
 @interface Stage
@@ -52,6 +54,7 @@
     if ([pass hasSuffix:@"2"]) { return [Stage run:[pass substringToIndex:pass.length - 1] on:p]; }
     if ([pass isEqualToString:@"aliased"]) { [Aliased run:p]; return YES; }
     if ([pass isEqualToString:@"answered"]) { [Answered run:p]; return YES; }
+    if ([pass isEqualToString:@"apart"]) { [Apart run:p]; return YES; }
     if ([pass isEqualToString:@"asked_of"]) { [Asked run:p]; return YES; }
     if ([pass isEqualToString:@"boxed"]) { [Boxed run:p]; return YES; }
     if ([pass isEqualToString:@"braced"]) { [Braced run:p]; return YES; }
@@ -87,6 +90,7 @@
     if ([pass isEqualToString:@"settled_boxes"]) { [Settled boxes:p]; return YES; }
     if ([pass isEqualToString:@"surfaced"]) { [Surfaced run:p]; return YES; }
     if ([pass isEqualToString:@"tabled"]) { [Tabled run:p]; return YES; }
+    if ([pass isEqualToString:@"unblock"]) { [Unblock run:p]; return YES; }
     if ([pass isEqualToString:@"with_mine"]) { [Mine run:p]; return YES; }
     if ([pass isEqualToString:@"without_dots"]) { [Dots run:p]; return YES; }
     if ([pass isEqualToString:@"without_heap"]) { [Heap run:p]; return YES; }
