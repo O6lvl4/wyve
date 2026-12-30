@@ -655,7 +655,21 @@ Player other = player;                         // has a dictionary of its own
 It has what every dictionary has but the sorted indexes. To pass one to a method, or to give it a name, take a copy: `[player.wins mutableCopy]`; and
 `player.wins = d;` copies what is in `d`. Strings that were replaced do not pile up: their room is used again.
 
-An array of strings or of arrays cannot be a property yet.
+An array of strings can be a property in the same way:
+
+```objc
+@property MutableArray<String *> *names;       // or Array<String *> *
+
+[player.names addObject:@"Ann"];
+player.names[0] = @"Bob";
+player.names = @[@"a", @"b"];
+for (String *s in player.names) { … }
+[Words longest:player.names];                  // is passed a copy
+```
+
+For what sorts it by a block, take a copy, `[player.names mutableCopy]`, and put it back.
+
+An array of arrays, and an array or a dictionary of structs that have strings, arrays or structs in them, cannot be properties yet.
 
 ## Devices
 
