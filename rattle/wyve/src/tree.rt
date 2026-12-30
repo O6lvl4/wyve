@@ -245,6 +245,12 @@ pub struct Contracts {
     pub interrupt: Option<(u64, u64)>,
     /// `@symbol("write")`: the function of C that a method of a `CLibrary` is
     pub symbol: Option<String>,
+    /// `@link("sqlite3")`: the library that has it
+    pub link: Option<String>,
+    /// Of a function of C, what `without_objects` finds: which numbers stand for something that has to be there, and whether it
+    /// returns where something is
+    pub objects: Vec<String>,
+    pub gives_place: bool,
     /// Directives seen, to refuse a repeated one
     pub seen: Vec<String>,
 }
@@ -253,7 +259,7 @@ impl Contracts {
     pub fn none() -> Contracts {
         Contracts {
             effect: None, vectorize: None, bounds: Vec::new(), limits: Vec::new(), aligns: Vec::new(), airborne: false,
-            accel: None, threads: 1, peak: None, reassoc: false, interrupt: None, symbol: None, seen: Vec::new(),
+            accel: None, threads: 1, peak: None, reassoc: false, interrupt: None, symbol: None, link: None, objects: Vec::new(), gives_place: false, seen: Vec::new(),
         }
     }
 }
@@ -367,13 +373,15 @@ pub struct Module {
     /// The interfaces on `Device`, with their registers
     pub devices: Vec<Device>,
     pub interrupts: Vec<Interrupt>,
+    /// The interfaces on `CObject`
+    pub objects: Vec<String>,
 }
 
 impl Module {
     pub fn empty() -> Module {
         Module {
             ifaces: Vec::new(), impls: Vec::new(), extensions: Vec::new(), defs: Vec::new(),
-            structs: Vec::new(), readonly: Vec::new(), shared: Vec::new(), columnar: Vec::new(), devices: Vec::new(), interrupts: Vec::new(),
+            structs: Vec::new(), readonly: Vec::new(), shared: Vec::new(), columnar: Vec::new(), devices: Vec::new(), interrupts: Vec::new(), objects: Vec::new(),
         }
     }
 }
