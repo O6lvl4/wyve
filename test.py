@@ -4685,6 +4685,13 @@ def arrays_in_objects():
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             for (code, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect((rc not in (0, 1) if want is None else rc == want) and (says in out if rc else out == says) and "$" not in out, f"{code[:200]}: {rc} {out}")
 tests["arrays in objects"] = arrays_in_objects
+def strings_in_objects():
+    """An array of strings, or of structs with strings, as a property of an object: it has copies, and frees each once."""
+    rc, out = run(WYVEC, "run", HERE / "tests/strings_in_arrays.wyv")
+    want = "7 6 the/quick/fox/and/the/slow/dog/\nquick 9 main.wyv 1\nvery quick/small/fox/and/small/slow/ 113 10\ndog xthe quick and slow dog 0 1\n6 small 7 more 0\n54750\n"; expect(rc not in (0, 1) and out.startswith(want), f"{rc} {out}")
+    sys.path.insert(0, str(HERE / "tests")); from random_strings_in_objects import check
+    for seed in (1, 2): same, says = check(WYVEC, seed); expect(same, says)
+tests["strings in arrays of objects"] = strings_in_objects
 def chosen_keys():
     """`d[c ? a : b]`, wherever a dictionary or a set takes a key."""
     with tempfile.TemporaryDirectory() as d:

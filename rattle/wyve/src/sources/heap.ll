@@ -364,11 +364,38 @@ define linkonce_odr i64 @Wyve$Heap_mark() nounwind alwaysinline {
 
 ; An array of objects: the address of the elements, how many there are, and room for how many. See `lists.rt`. What says that it is one
 ; is that it has 65535 strings. The top 8 bits of an element are the number of its type.
-define linkonce_odr void @wyve_heap_list_gone(ptr %list) nounwind noinline {
+; With 65534 it is one of strings, or of structs with some: after the room come how many words an element has, and a bit for each of those
+; where a string begins.
+define linkonce_odr void @wyve_heap_list_gone(ptr %list, i64 %what) nounwind noinline {
   %all = load ptr, ptr %list
   %p.many = getelementptr i64, ptr %list, i64 1
   %many = load i64, ptr %p.many
-  br label %look
+  %has.objects = icmp eq i64 %what, 65535
+  br i1 %has.objects, label %look, label %texts
+texts:
+  %p.words = getelementptr i64, ptr %list, i64 3
+  %words = load i64, ptr %p.words
+  %p.bits = getelementptr i64, ptr %list, i64 4
+  %bits = load i64, ptr %p.bits
+  %count = mul i64 %many, %words
+  br label %word
+word:
+  %w = phi i64 [ 0, %texts ], [ %w.next, %word.next ]
+  %w.done = icmp uge i64 %w, %count
+  br i1 %w.done, label %out, label %word.one
+word.one:
+  %in = urem i64 %w, %words
+  %bit = lshr i64 %bits, %in
+  %is.text = trunc i64 %bit to i1
+  br i1 %is.text, label %word.free, label %word.next
+word.free:
+  %w.at = getelementptr ptr, ptr %all, i64 %w
+  %w.bytes = load ptr, ptr %w.at
+  call void @free(ptr %w.bytes)
+  br label %word.next
+word.next:
+  %w.next = add i64 %w, 1
+  br label %word
 look:
   %i = phi i64 [ 0, %0 ], [ %i.next, %one ]
   %done = icmp uge i64 %i, %many
@@ -479,10 +506,10 @@ text:
   %texts.done = icmp uge i64 %t, %many.texts
   br i1 %texts.done, label %free, label %text.one
 text.one:
-  %is.list = icmp eq i64 %many.texts, 65535
+  %is.list = icmp uge i64 %many.texts, 65534
   br i1 %is.list, label %list.gone, label %text.free
 list.gone:
-  call void @wyve_heap_list_gone(ptr %first)
+  call void @wyve_heap_list_gone(ptr %first, i64 %many.texts)
   br label %free
 text.free:
   %t.two = shl i64 %t, 1
@@ -575,10 +602,10 @@ text:
   %texts.done = icmp uge i64 %t, %many.texts
   br i1 %texts.done, label %free, label %text.one
 text.one:
-  %is.list = icmp eq i64 %many.texts, 65535
+  %is.list = icmp uge i64 %many.texts, 65534
   br i1 %is.list, label %list.gone, label %text.free
 list.gone:
-  call void @wyve_heap_list_gone(ptr %first)
+  call void @wyve_heap_list_gone(ptr %first, i64 %many.texts)
   br label %free
 text.free:
   %t.two = shl i64 %t, 1

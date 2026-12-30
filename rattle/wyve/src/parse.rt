@@ -1305,8 +1305,8 @@ impl Parser {
                     let start = if self.is_word("Wyve$Array") { crate::lists::FIXED } else { crate::lists::VALUES };
                     self.skip();
                     let of = self.holds()?;
-                    if of == "Wyve$String" || of.starts_with('[') {
-                        return unsupported(line, "an array of strings or arrays in an `Object`");
+                    if of.starts_with('[') {
+                        return unsupported(line, "an array of arrays in an `Object`");
                     }
                     let mut fields = Vec::new();
                     loop {

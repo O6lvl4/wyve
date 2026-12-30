@@ -655,7 +655,7 @@ impl Method<'_> {
         let one = |k: usize| self.held_as(env, ty, &all[k], line);
         let at = |k: usize| self.place_in(env, &all[k], line);
         let (how, given, gives) = match (selector, all.len()) {
-            ("#character:" | "objectAtIndex:", 1) => return Ok(Some(self.element(env, to.clone(), &all[0], line)?)),
+            ("#character:" | "#at:" | "objectAtIndex:", 1) => return Ok(Some(self.element(env, to.clone(), &all[0], line)?)),
             ("containsObject:" | "removeObject:", 1) if has_values(ty) && !self.heap.numbers.contains(&of) => return unsupported(line, format!("`{selector}` of an array of structs")),
             ("addObject:", 1) => ("in:add:", vec![had(one(0)?)], None),
             ("removeLastObject", 0) => ("removeLast:", Vec::new(), None),
@@ -1464,9 +1464,20 @@ impl Program {
                         parts.push((String::new(), name.clone(), String::from(width(n).0), 0));
                         size = width(n).1;
                     }
+                    (None, _) if name == "Wyve$String" => {
+                        parts.push((String::new(), String::from("Wyve$String *"), String::from("Text"), 0));
+                        size = 16;
+                    }
                     (None, Some(fs)) => for (x, n) in fs.iter() {
+                        if self.part(&name, x).is_some_and(|t| t == "Wyve$String") {
+                            size = (size + 7) / 8 * 8;
+                            parts.push((x.clone(), String::from("Wyve$String *"), String::from("Text"), size));
+                            size += 16;
+                            most = 8;
+                            continue;
+                        }
                         if self.part(&name, x).is_some() {
-                            return unsupported(c.line, format!("`{f}`, an array of the struct `{name}`, whose `{x}` is no number, in an `Object`"));
+                            return unsupported(c.line, format!("`{f}`, an array of the struct `{name}`, whose `{x}` is no number and no string, in an `Object`"));
                         }
                         let (how, w) = width(*n);
                         size = (size + w - 1) / w * w;
@@ -1479,6 +1490,10 @@ impl Program {
                 if parts.is_empty() {
                     return wrong(c.line, format!("`{name}`, which `{f}` holds, has no properties"));
                 }
+                let element = crate::lists::Element { name, parts, size: (size + most - 1) / most * most };
+                if element.has_texts() && element.size > 512 {
+                    return unsupported(c.line, format!("`{f}`, whose elements have more than 512 bytes, with strings,"));
+                }
                 for changes in [true, false] {
                     let t = as_kind(t, changes);
                     let number = |f: &str| Place { name: String::from(f), held: Held::Number(Number::UInt64), offset: 16, kind: None, by: None };
@@ -1486,9 +1501,9 @@ impl Program {
                     for f in ["count", "lastObject", "firstObject"] {
                         self.readonly.push((t.clone(), String::from(f)));
                     }
-                    kinds.push(Kind { places: vec![number("count"), number("#"), end("lastObject"), end("firstObject")], size: crate::lists::SIZE, strong: 65536, name: t });
+                    kinds.push(Kind { places: vec![number("count"), number("#"), end("lastObject"), end("firstObject")], size: element.kind().0, strong: element.kind().1, name: t });
                 }
-                all.push(crate::lists::Element { name, parts, size: (size + most - 1) / most * most });
+                all.push(element);
             }
         }
         Ok(all)
