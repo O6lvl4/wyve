@@ -503,6 +503,23 @@ impl<'a> Frame<'a> {
             Val::Conv(a, b, e) => convert(*a, *b, self.eval(m, e)?),
             Val::Bits(a, b, e) => rebits(*a, *b, self.eval(m, e)?),
             Val::Load(_, a, n, i) => m.get(self.at(a, n, self.eval(m, i)?)?),
+            Val::Apart(a, b, k) => {
+                let (from, k) = (self.eval(m, &a.2)?, self.eval(m, k)?);
+                let other = match b {
+                    Some(b) => Some((&b.0, &b.1, self.eval(m, &b.2)?)),
+                    None => None,
+                };
+                let mut sum = 0u64;
+                for j in 0..k {
+                    let x = m.get(self.at(&a.0, &a.1, from.wrapping_add(j))?)? as u32 as i32;
+                    let y = match &other {
+                        Some((b, n, at)) => m.get(self.at(b, n, at.wrapping_add(j))?)? as u32 as i32,
+                        None => 0,
+                    };
+                    sum = sum.wrapping_add((x as i64 - y as i64).unsigned_abs());
+                }
+                Ok(sum)
+            }
             Val::Run(a, n, i, k, more) => {
                 let from = self.eval(m, i)?;
                 let mut sum = 0u64;

@@ -138,6 +138,35 @@ pub const POOL_MOVE: &str = include_str!("sources/pool_move.ll");
 pub const POOL_KEEP: &str = include_str!("sources/pool_keep.ll");
 pub const TEAM: &str = include_str!("sources/team.ll");
 pub const PRINT: &str = include_str!("sources/print.ll");
+/// `few_sum` for how far numbers are from those at `y`, or from 0.
+pub fn few_apart(x86: bool, name: &str, two: bool) -> String {
+    let other = |l: &str| l.replace("%p", "%yp").replace("ptr %x", "ptr %y").replace("%v", "%u");
+    let mut out = String::new();
+    for line in few_sum(x86).split('\n') {
+        let words: Vec<&str> = line.trim().split(' ').collect();
+        let first = words.first().copied().unwrap_or("");
+        if line.starts_with("define") {
+            out.push_str(&line.replace("wyve_few_sum", name).replace(", i32 %b)", ")").replace("ptr nocapture readonly %x", if two { "ptr nocapture readonly %x, ptr nocapture readonly %y" } else { "ptr nocapture readonly %x" }));
+        } else if line.starts_with(';') || first == "%b1" || first == "%bs" {
+            continue;
+        } else if first.starts_with("%w") && words.get(2) == Some(&"add") {
+            let id = &first[2..];
+            let (ty, bit) = if line.contains("<4 x i32>") { ("<4 x i32>", "<4 x i1>") } else { ("i32", "i1") };
+            let y = if two { format!("%u{id}") } else if ty == "i32" { String::from("0") } else { String::from("zeroinitializer") };
+            out.push_str(&format!("  {first}.g = icmp sgt {ty} %v{id}, {y}\n  {first}.m = sub {ty} %v{id}, {y}\n  {first}.l = sub {ty} {y}, %v{id}\n"));
+            out.push_str(&format!("  {first} = select {bit} {first}.g, {ty} {first}.m, {ty} {first}.l"));
+        } else {
+            out.push_str(line);
+            if two && (first.starts_with("%p") || first.starts_with("%v")) {
+                out.push_str("\n");
+                out.push_str(&other(line));
+            }
+        }
+        out.push_str("\n");
+    }
+    out
+}
+
 /// `x86`: two steps and the addition there, as it has no such instruction. Only tests take it there.
 pub fn few_sum(x86: bool) -> String {
     let mut out = String::new();

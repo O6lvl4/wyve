@@ -813,7 +813,10 @@ pub fn swept(c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
     }
     let body = w.body(&all, &from)?;
     // `s += xs[i]` and nothing else
-    let run = if pairs && w.totals.len() == 1 && matches!(&all, Code::Set(_, _, e) if matches!(added(&w.totals[0], e), Some(Val::Load(T, _, _, _)))) { element(&body) } else { None };
+    let run = match (&all, w.totals.as_slice()) {
+        (Code::Set(T, _, e), [s]) if pairs => added(s, e).and_then(|e| run_of(e, elements(&body))),
+        _ => None,
+    };
     let in_steps = run.is_some();
     let mut forks = false;
     all.each(&mut |s| forks = forks || matches!(s, Code::If(_, _, _)));
@@ -836,7 +839,7 @@ pub fn swept(c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
         seq(put(T, NOTE, lit(T, 0)), seq(put(L, NOTE_WIDE, lit(L, 0)), all_then(std::mem::replace(&mut w.starts, Vec::new()), turns)))
     } else {
         match run {
-            Some((a, at)) => in_runs(&w.totals[0], i, &a, &at, b),
+            Some(what) => in_runs(&w.totals[0], i, &what, b),
             None => in_parts(&w, i, &from, &body, b, most),
         }
     };
@@ -909,18 +912,40 @@ fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u6
 }
 
 /// The `int` that a round loads, and where.
-fn element(body: &Code) -> Option<(String, Val)> {
-    let mut out = None;
+fn elements(body: &Code) -> Vec<(String, Val)> {
+    let mut out = Vec::new();
     body.each(&mut |s| if let Code::Set(T, _, Val::Load(T, a, _, at)) = s {
-        out = Some((a.clone(), (**at).clone()));
+        out.push((a.clone(), (**at).clone()));
     });
     out
+}
+
+/// What is added up a run at a time: elements, how far they are from 0, or from others.
+enum What {
+    Plain(String, Val),
+    Apart((String, Val), Option<(String, Val)>),
+}
+
+/// `all`: the elements that `e` loads, in order.
+fn run_of(e: &Val, all: Vec<(String, Val)>) -> Option<What> {
+    let is_load = |e: &Val| matches!(e, Val::Load(T, _, _, _));
+    match (e, all.as_slice()) {
+        (Val::Load(T, _, _, _), [a]) => Some(What::Plain(a.0.clone(), a.1.clone())),
+        (Val::Math(T, MathOp::Abs, x), all) => match (&**x, all) {
+            (Val::Load(T, _, _, _), [a]) => Some(What::Apart(a.clone(), None)),
+            (Val::Bin(T, Op::Sub, x, y), [a, b]) if is_load(x) && is_load(y) => Some(What::Apart(a.clone(), Some(b.clone()))),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// `s += a[at]` for `i` up to `.until`, a run at a time. Taken without a sign, a number below 0 is 2^31 or more: if a run comes to
 /// less, none of them was, and they come to that. So it does not matter in which order they are added either. If some are below
 /// 0, 2^20 is added to each: then the same tells that none is below -2^20, and on the way it was never lower than 2^30 below `s`.
-fn in_runs(s: &str, i: &str, a: &str, at: &Val, b: &Code) -> Code {
+/// How far two are apart, or one from 0, is never below 0 and always fits 32 bits. If a run of these comes to less than 2^31, each
+/// is an `int`, and so was the difference that it is of.
+fn in_runs(s: &str, i: &str, what: &What, b: &Code) -> Code {
     let below = |x: &str| cmp(WORD, Op::Lt, uv(i), uv(x));
     let is = |k: u64| cmp(WORD, Op::Eq, uv(KIND), u64_of(k));
     let next = |k: u64| set_word(KIND, u64_of(k));
@@ -935,11 +960,21 @@ fn in_runs(s: &str, i: &str, a: &str, at: &Val, b: &Code) -> Code {
         let fits = branch(cmp(L, Op::Le, most, lit(L, i32::MAX as u64)), done, next(k));
         let fits = if low { branch(cmp(T, Op::Ge, var(T, s), lit(T, (-(1i32 << 30)) as u32 as u64)), fits, next(k)) } else { fits };
         let small = branch(cmp(WORD, Op::Lt, uv(RUN), u64_of(1 << 31)), seq(put(L, NOTE_WIDE, to), fits), next(k));
-        seq(set_word(RUN, Val::Run(String::from(a), String::from(WITHIN), Box::new(at.clone()), Box::new(uv(ROW)), more as u32)), small)
+        let place = |x: &(String, Val)| (x.0.clone(), String::from(WITHIN), Box::new(x.1.clone()));
+        let sum = match what {
+            What::Plain(a, at) => Val::Run(a.clone(), String::from(WITHIN), Box::new(at.clone()), Box::new(uv(ROW)), more as u32),
+            What::Apart(a, b) => Val::Apart(place(a), b.as_ref().map(|b| place(b)), Box::new(uv(ROW))),
+        };
+        seq(set_word(RUN, sum), small)
     };
     let slowly = seq(repeat(below(END), b.clone()), next(1));
     let row = set_word(ROW, bin(Op::Min, bin(Op::WrapSub, uv(UNTIL), uv(i)), uv(CAP)));
     let row = seq(row, set_word(CAP, u64_of(SWEEP)));
+    if matches!(what, What::Apart(_, _)) {
+        let turn = branch(is(0), run(0, false, 1), seq(repeat(below(END), b.clone()), next(0)));
+        let start = seq(next(0), set_word(CAP, u64_of(SWEEP)));
+        return seq(start, repeat(below(UNTIL), seq(row, seq(set_word(END, bin(Op::Wrap, uv(i), uv(ROW))), turn))));
+    }
     let turn = branch(is(0), run(0, false, 1), branch(is(1), run(1 << 20, true, 2), slowly));
     // A short one is taken as a whole, and what goes round after it has nothing left to do. Rows of 16 in a loop took 4 times as
     // long as in C while each went through that, and so 1.5 times.
@@ -997,6 +1032,7 @@ fn renamed(e: &Val, names: &[(String, Val)]) -> Val {
         Val::Conv(f, t, a) => Val::Conv(*f, *t, of(a)),
         Val::Bits(f, t, a) => Val::Bits(*f, *t, of(a)),
         Val::Load(t, a, n, i) => Val::Load(*t, a.clone(), n.clone(), of(i)),
+        Val::Apart(a, b, m) => Val::Apart((a.0.clone(), a.1.clone(), of(&a.2)), b.as_ref().map(|b| (b.0.clone(), b.1.clone(), of(&b.2))), of(m)),
         Val::Run(a, n, i, m, k) => Val::Run(a.clone(), n.clone(), of(i), of(m), *k),
         Val::Fma(t, a, b, c) => Val::Fma(*t, of(a), of(b), of(c)),
     }

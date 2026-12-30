@@ -611,6 +611,17 @@ impl<'a> Text<'a> {
                     self.line(format!("{} = load {}, ptr %.p{tag}, align {}", r(d), text_of(*t), bytes_of(*t)));
                 }
             }
+            Instr::Apart(d, a, b, m) => {
+                self.index(Number::Int, &a.0, &a.1, &opnd(l, &a.2), tag);
+                match b {
+                    Some(b) => {
+                        let other = format!("{tag}.b");
+                        self.index(Number::Int, &b.0, &b.1, &opnd(l, &b.2), &other);
+                        self.line(format!("{} = call i64 @wyve_few_apart(ptr %.p{tag}, ptr %.p{other}, i64 {})", r(d), opnd(l, m)));
+                    }
+                    None => self.line(format!("{} = call i64 @wyve_few_from_0(ptr %.p{tag}, i64 {})", r(d), opnd(l, m))),
+                }
+            }
             Instr::Run(d, arr, len, i, m, k) => {
                 self.index(Number::Int, arr, len, &opnd(l, i), tag);
                 self.line(format!("{} = call i64 @wyve_few_sum(ptr %.p{tag}, i64 {}, i32 {k})", r(d), opnd(l, m)));
@@ -2036,7 +2047,7 @@ fn weight(e: &Val) -> usize {
         Val::Bin(_, _, _, _) | Val::Cmp(_, _, _, _) => 3,
         Val::Neg(_, _) | Val::Math(_, _, _) | Val::Conv(_, _, _) | Val::Bits(_, _, _) => 2,
         Val::Load(_, _, _, _) => 5,
-        Val::Run(_, _, _, _, _) => 40,
+        Val::Run(_, _, _, _, _) | Val::Apart(_, _, _) => 40,
         _ => 1,
     };
     e.parts().iter().map(|a| weight(a)).sum::<usize>() + own
@@ -2424,6 +2435,11 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         add(&sources::heap(on.bare), &mut names, &mut more);
         if q.main && q.prints && !on.bare {
             add(&sources::HEAP_STOP.replace("BUS", if on.mac { "10" } else { "7" }), &mut names, &mut more);
+        }
+    }
+    for (name, two) in [("wyve_few_apart", true), ("wyve_few_from_0", false)] {
+        if names.contains(name) {
+            add(&sources::few_apart(on.x86, name, two), &mut names, &mut more);
         }
     }
     if names.contains("wyve_few_sum") {
