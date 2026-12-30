@@ -4683,7 +4683,7 @@ impl Parser {
                 if is_guarded {
                     guarded.push(f.clone());
                 }
-                regs.push((f, bits, at));
+                regs.push((f, bits, at, ty == Number::Wide));
                 at += size;
             }
         }

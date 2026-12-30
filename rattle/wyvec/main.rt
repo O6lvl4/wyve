@@ -27,8 +27,8 @@ use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 
 const VERSION: &str = "0.5.1";
 const MAIN: &str = "WYVProgram_main";
-const COMMANDS: [&str; 19] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare", "bare-heap", "wasi", "check-wasi"];
-const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release]\n       wyvec exe <file.wyv> [--debug | --quick] [--static] -o <program>\n       wyvec build <file.wyv> --bare [--heap] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
+const COMMANDS: [&str; 21] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare", "bare-heap", "bare-thumb", "bare-thumb-heap", "wasi", "check-narrow"];
+const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release]\n       wyvec exe <file.wyv> [--debug | --quick] [--static] -o <program>\n       wyvec build <file.wyv> --bare [--heap] [--target thumbv7em-none-eabihf] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
 
 /// How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches and puts more calls in
 /// place, but it also writes out all rounds of a loop of up to twenty, which is slower: the limit for that is the one of
@@ -67,7 +67,7 @@ fn machine() -> emit::Machine {
 fn machine_for(unit: bool) -> emit::Machine {
     let x86 = is_x86();
     let cpu = Cpu::here(x86);
-    emit::Machine { sme: unit && has_sme(), x86, masked: cpu.is_masked(), full: cpu.is_full(), asking: cpu.asking(x86), scatter: cpu.scatter(x86), mac: is_mac(), bare: false, wasm: false }
+    emit::Machine { sme: unit && has_sme(), x86, masked: cpu.is_masked(), full: cpu.is_full(), asking: cpu.asking(x86), scatter: cpu.scatter(x86), mac: is_mac(), bare: false, wasm: false, thumb: false }
 }
 
 /// Has it something that a matrix unit could do?
@@ -88,13 +88,13 @@ fn improved(p: &Prog) -> Prog {
     best(p, Cpu::here(is_x86()).asking(is_x86()))
 }
 
-/// `wasm`: for WebAssembly, whatever this machine is
-fn program_of(files: &Files, wasm: bool) -> Result<Program, Vec<Mistake>> {
+/// `narrow`: for WebAssembly or a Cortex-M, whatever this machine is
+fn program_of(files: &Files, narrow: bool) -> Result<Program, Vec<Mistake>> {
     match files.join() {
         Ok(j) => {
-            let mut p = Program { x86: is_x86() && !wasm, masked: Cpu::here(is_x86()).is_masked() && !wasm, narrow: wasm, ..Program::of(j) };
+            let mut p = Program { x86: is_x86() && !narrow, masked: Cpu::here(is_x86()).is_masked() && !narrow, narrow, ..Program::of(j) };
             // what the CPU has that is compiled for, if `@available` asks
-            if !p.askers().is_empty() && !wasm {
+            if !p.askers().is_empty() && !narrow {
                 p.here = cpu_present();
             }
             Ok(p)
@@ -453,9 +453,16 @@ fn run(dir: &Folder, file: &str, prog: &Prog, links: &[String], quick: bool, ir:
 }
 
 fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, whole_libc: bool, as_clang: bool) -> S<i32> {
-    let wasm = cmd == "wasi" || cmd == "check-wasi";
-    let cmd = if cmd == "check-wasi" { "check" } else { cmd };
-    let mut files = Files { narrow: wasm, ..Files::none() };
+    let thumb = ["bare-thumb", "bare-thumb-heap"].contains(&cmd);
+    // an address has 32 bits
+    let narrow = thumb || cmd == "wasi" || cmd == "check-narrow";
+    let cmd = match cmd {
+        "check-narrow" => "check",
+        "bare-thumb" => "bare",
+        "bare-thumb-heap" => "bare-heap",
+        c => c,
+    };
+    let mut files = Files { narrow, ..Files::none() };
     let read = match files.load(file) {
         Err(Stop::System(e)) => return Err(e),
         Err(Stop::Wrong(m)) => Err(vec![m]),
@@ -473,7 +480,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, whole_libc: b
         (Some(dir), "run", _) if has_text => early(dir, &dir.file("p"), true, many, quick)?,
         _ => Early::none(),
     };
-    let read = read.and_then(|_| program_of(&files, wasm));
+    let read = read.and_then(|_| program_of(&files, narrow));
     let checked: Result<(Program, Prog), Vec<Mistake>> = read.and_then(|m| m.clone().checked().map(|p| (m, p)));
     let (module, prog) = match checked {
         Ok(p) => p,
@@ -531,7 +538,8 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, whole_libc: b
         }
         ("bare" | "bare-heap", Some(to)) => {
             let heap = cmd == "bare-heap";
-            let plain = emit::Machine { sme: false, x86: false, masked: false, full: false, bare: true, asking: wyve::opt::Asking::Small, ..machine_for(false) };
+            let plain = emit::Machine { sme: false, x86: false, masked: false, full: false, bare: true, thumb, asking: if thumb { wyve::opt::Asking::Plain } else { wyve::opt::Asking::Small }, ..machine_for(false) };
+            let plain = if thumb { emit::Machine { scatter: emit::Scatter::Free, mac: false, ..plain } } else { plain };
             let q = emit::Part { linked: false, own: best(&prog, plain.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: false, args: false, main: has_main };
             let mut text = emit::emit_part(file, &q, plain);
             text.push_str(&interrupts(&module));
@@ -547,7 +555,10 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, whole_libc: b
                     }
                     return Ok(1);
                 }
-                text = bare::with_heap(&text);
+                text = bare::with_heap(&text, thumb);
+            }
+            if thumb {
+                text = bare::for_thumb(&text);
             }
             let needs = system_needs(&prog, &text, heap);
             for n in needs.iter() {
@@ -878,12 +889,14 @@ fn command_line() {
         ["clangd", folder] => ends(clangd(folder), 1),
         ["diff", f] => ends(diff(f, "HEAD"), 2),
         ["diff", f, since] => ends(diff(f, since), 2),
-        [c, f] if !["evidence", "exe", "lib", "xcode", "program", "debug", "debug-program", "bare", "bare-heap", "wasi", "check-wasi"].contains(c) => (*c, *f, None),
+        [c, f] if !["evidence", "exe", "lib", "xcode", "program", "debug", "debug-program", "bare", "bare-heap", "bare-thumb", "bare-thumb-heap", "wasi", "check-narrow"].contains(c) => (*c, *f, None),
         ["why", f, only] => ("why", *f, Some(*only)),
         ["build", f, "--program", "-o", o] => ("program", *f, Some(*o)),
         ["build", f, "--bare", "-o", o] => ("bare", *f, Some(*o)),
         ["build", f, "--bare", "--heap", "-o", o] => ("bare-heap", *f, Some(*o)),
-        ["check", f, "--target", "wasm32-wasip1"] => ("check-wasi", *f, None),
+        ["check", f, "--target", "wasm32-wasip1" | bare::THUMB] => ("check-narrow", *f, None),
+        ["build", f, "--bare", "--target", bare::THUMB, "-o", o] => ("bare-thumb", *f, Some(*o)),
+        ["build", f, "--bare", "--heap", "--target", bare::THUMB, "-o", o] => ("bare-thumb-heap", *f, Some(*o)),
         ["build", f, "--target", "wasm32-wasip1", "-o", o] => ("wasi", *f, Some(*o)),
         ["build", f, "--program", "--debug", "-o", o] => ("debug-program", *f, Some(*o)),
         ["exe", f, "--debug", "-o", o] => ("debug", *f, Some(*o)),

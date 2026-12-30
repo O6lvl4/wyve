@@ -96,7 +96,7 @@ pub fn module(file: &str, prog: &Prog) -> Result<String, Vec<String>> {
     if prog.iter().any(|d| matches!(&d.1, Def::Sys(op) if op.is_device())) {
         return Err(vec![String::from("this program uses a device, and WebAssembly has no registers at an address")]);
     }
-    let on = Machine { sme: false, x86: false, masked: false, full: false, asking: Asking::Plain, scatter: Scatter::Free, mac: false, bare: false, wasm: true };
+    let on = Machine { sme: false, x86: false, masked: false, full: false, asking: Asking::Plain, scatter: Scatter::Free, mac: false, bare: false, wasm: true, thumb: false };
     let q = Part {
         linked: false, own: best(prog, on.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false,
         prints: prints(prog), args: uses_args(prog), main: lookup(prog, "WYVProgram_main").is_some(),
