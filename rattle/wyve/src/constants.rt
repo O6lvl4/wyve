@@ -9,8 +9,9 @@ use crate::tree::*;
 pub fn widens(a: Number, b: Number) -> bool {
     use Number::*;
     match a {
-        Byte => matches!(b, Int | Int64 | UInt64 | Float | Double),
+        Byte => matches!(b, Int | Int64 | UInt64 | UInt32 | Float | Double),
         Int => matches!(b, Int64 | Double),
+        UInt32 => matches!(b, Int64 | UInt64 | Double),
         Float => b == Double,
         _ => false,
     }
@@ -21,6 +22,8 @@ pub fn common(a: Option<Number>, b: Option<Number>) -> Option<Number> {
     match (a, b) {
         (None, b) => b,
         (a, None) => a,
+        // neither has all of the other's, and this one has both
+        (Some(Number::Int), Some(Number::UInt32)) | (Some(Number::UInt32), Some(Number::Int)) => Some(Number::Int64),
         (Some(a), Some(b)) => Some(if widens(a, b) { b } else { a }),
     }
 }
@@ -84,6 +87,7 @@ fn given(name: &str) -> Option<(Number, Expr)> {
         "INT64_MAX" | "IntegerMax" => (Int64, Expr::Int((1 << 63) - 1)),
         "INT64_MIN" | "IntegerMin" => (Int64, below(1 << 63)),
         "UINT64_MAX" | "UIntegerMax" => (UInt64, Expr::Int(u64::MAX)),
+        "UINT_MAX" | "UINT32_MAX" => (UInt32, Expr::Int((1 << 32) - 1)),
         "UINT8_MAX" => (Byte, Expr::Int(255)),
         "INFINITY" => (Float, Expr::Float(0x7f80_0000)),
         "NAN" => (Float, Expr::Float(0x7fc0_0000)),
@@ -157,6 +161,7 @@ pub fn range(t: Number) -> Option<(i128, i128)> {
         Number::Int64 => Some((-(1 << 63), 1 << 63)),
         Number::UInt64 => Some((0, 1 << 64)),
         Number::Byte => Some((0, 256)),
+        Number::UInt32 => Some((0, 1 << 32)),
         _ => None,
     }
 }

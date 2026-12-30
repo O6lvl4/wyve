@@ -979,6 +979,7 @@ impl<'a> Texts<'a> {
 
     /// Why the array `x`, or something in it, is not changed.
     fn fixed<T>(&self, x: &str) -> E<T> {
+        let x = x.trim_end_matches(".row$items");
         let x = x.split('$').next().unwrap_or(x);
         wrong(self.line, format!("`{}` is an `Wyve$Array`, which does not change: give the property a new one", x))
     }

@@ -342,6 +342,11 @@ fn source(rs: &Rows, line: u64, ty: &str, e: &Expr) -> E<ToCopy> {
                 let first = vec![declare(".rowsrow", wide(&expr(rs, line, i)?), line)];
                 part(line, ty, own, items_of(y), first, index(starts_of(y), var(".rowsrow")), index(counts_of(y), var(".rowsrow")))
             }
+            // an array in an element, `ps[0].xs`: it gets a name first
+            None if y.contains('.') && !has_several(i) => {
+                let made = String::from(".rowsmade");
+                Ok(ToCopy::Name(vec![Stmt::Pointer(String::from(ty), made.clone(), expr(rs, line, e)?, line)], made))
+            }
             _ => wrong(line, String::from(NO_ROW)),
         },
         Expr::Call(y, f, all) if copies(f, all) => return source(rs, line, ty, &var(y)),
@@ -436,7 +441,7 @@ fn change(rs: &Rows, line: u64, ty: &str, rows: &str, i: &Expr, f: &str, all: &[
             out.push(declare(".rowsall", many, line));
             out.push(Stmt::Loop(String::from(".rowsn"), 0, 0, var(".rowsall"), vec![block(add_to_row(line, ty, rows, item), line)], line));
         }
-        _ => return wrong(line, format!("a row that can change has `addObject:`, `addObjectsFromArray:`, `removeLastObject` and `removeAllObjects`, and `row[j] = …`; there is no `{f}`")),
+        _ => return wrong(line, format!("a row that can change has `addObject:`, `addObjectsFromArray:`, `removeLastObject`, `removeAllObjects`, `sort` and `sortUsingComparator:`, and `row[j] = …`; there is no `{f}`")),
     }
     Ok(block(out, line))
 }
@@ -603,12 +608,97 @@ fn in_struct(rs: &Rows, line: u64, v: &Expr) -> E<Expr> {
     }
 }
 
+/// `[rows[i] sort];`, or with a comparator: a copy of the row is sorted, and put back where it was.
+fn sorted(ty: &str, rows: &str, i: &Expr, f: &str, args: &[Expr], l: u64) -> Vec<Stmt> {
+    let (at, row, k) = ("sorted$at", "sorted$row", ".sortedk");
+    let place = Expr::Call(String::from(AT), String::new(), vec![var(at), var(k)]);
+    let copy = Expr::Send(Box::new(index(String::from(rows), var(at))), String::from("mutableCopy"), Vec::new());
+    vec![
+        declare(at, wide(i), l),
+        Stmt::Pointer(format!("mutable {ty}"), String::from(row), copy, l),
+        Stmt::Do(Expr::Call(String::from(row), String::from(f), args.to_vec()), l),
+        Stmt::Loop(String::from(k), 0, 0, named(count_name(row)), vec![Stmt::Assign(String::from(rows), place, false, index(String::from(row), var(k)), l)], l),
+    ]
+}
+
+/// The subscripts with a call in them that say which row, as they are worked out.
+fn called(rs: &Rows, e: &Expr, out: &mut Vec<Expr>) {
+    if let Expr::Index(a, i) = e {
+        if matches!(at(rs, a), Some((_, Row::Rows(..), _))) {
+            let row = match &**i {
+                Expr::Call(at, _, is) if at == AT && !is.is_empty() => &is[0],
+                i => i,
+            };
+            if !is_pure(row) && !out.contains(row) {
+                out.push(row.clone());
+            }
+        }
+    }
+    for p in e.parts() {
+        called(rs, p, out);
+    }
+}
+
+fn calls_in(e: &Expr) -> usize {
+    let own = match e {
+        Expr::Call(x, _, _) => !x.starts_with('#'),
+        Expr::Send(..) => true,
+        _ => false,
+    };
+    own as usize + e.parts().iter().map(|p| calls_in(p)).sum::<usize>()
+}
+
+fn with_choice(e: &Expr) -> bool {
+    matches!(e, Expr::Cond(..) | Expr::Binary(Op::And | Op::Or, _, _) | Expr::Block(..)) || e.parts().iter().any(|p| with_choice(p))
+}
+
+/// `int k = rows[[T find:x]][0];`: what the call gives has a name first, if nothing else in the statement is called, so that it
+/// does not matter when that is.
+fn asked_first(rs: &Rows, s: &Stmt) -> Option<Vec<Stmt>> {
+    if !matches!(s, Stmt::Declare(..) | Stmt::Set(..) | Stmt::Assign(..) | Stmt::Return(..) | Stmt::Log(..) | Stmt::Do(..)) {
+        return None;
+    }
+    let mut rows = Vec::new();
+    let mut calls = 0;
+    if let Stmt::Assign(a, i, _, _, _) = s {
+        called(rs, &index(a.clone(), i.clone()), &mut rows);
+    }
+    for e in s.exprs() {
+        called(rs, e, &mut rows);
+        // a message that a statement is about comes after its arguments
+        calls += calls_in(e) - matches!((s, e), (Stmt::Do(..), Expr::Call(..) | Expr::Send(..))) as usize;
+        if with_choice(e) {
+            return None;
+        }
+    }
+    let row = match rows.as_slice() {
+        [row] if calls_in(row) == calls => row.clone(),
+        _ => return None,
+    };
+    let l = s.line();
+    let name = String::from("row$asked");
+    let new = s.with(&|e| mapped(&|e| if e == row { var(&name) } else { e }, e), &|b| b.to_vec());
+    let first = declare(&name, wide(&row), l);
+    Some(match new {
+        // what is declared is there after it, too
+        Stmt::Declare(t, x, e, _) => vec![Stmt::Declare(t, x.clone(), blank_of(t), l), block(vec![first, Stmt::Set(x, false, e, l)], l)],
+        new => vec![block(vec![first, new], l)],
+    })
+}
+
 fn stmts(rs: &Rows, body: &[Stmt]) -> E<Vec<Stmt>> {
     let mut rs = rs.clone();
     let mut out = Vec::new();
     for s in body.iter() {
         let with_row = with_row(&rs, s);
         let s = with_row.as_ref().unwrap_or(s);
+        if let Some(all) = asked_first(&rs, s) {
+            out.append(&mut stmts(&rs, &all)?);
+            if let Stmt::Declare(_, x, _, _) = s {
+                rs.retain(|r| r.0 != *x);
+            }
+            continue;
+        }
         let l = s.line();
         match s {
             Stmt::Growing(frozen, x, _, _) if frozen == "frozen" => {
@@ -715,6 +805,10 @@ fn stmts(rs: &Rows, body: &[Stmt]) -> E<Vec<Stmt>> {
                     if !*own {
                         return wrong(l, format!("a row of `{x}` does not change: make it a `Wyve$MutableArray<Wyve$MutableArray<{t}> *> *`"));
                     }
+                    if f == "sort" || f == "sortUsingComparator:" {
+                        out.push(block(stmts(&rs, &sorted(t, x, i, f, all, l))?, l));
+                        continue;
+                    }
                     out.push(change(&rs, l, t, x, &expr(&rs, l, i)?, f, all)?);
                     continue;
                 }
@@ -743,6 +837,10 @@ fn stmts(rs: &Rows, body: &[Stmt]) -> E<Vec<Stmt>> {
                     }
                 }
                 Some(Row::View(t, _, _, _, Some((y, i, true)))) if !(all.is_empty() && is_count(&format!(".{f}"))) => {
+                    if f == "sort" || f == "sortUsingComparator:" {
+                        out.push(block(stmts(&rs, &sorted(t, y, i, f, all, l))?, l));
+                        continue;
+                    }
                     out.push(change(&rs, l, t, y, i, f, all)?);
                     continue;
                 }

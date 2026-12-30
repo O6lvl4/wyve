@@ -1,0 +1,37 @@
+// Rows where any array can stand, the arguments of `main`, and `auto` in blocks. Tested by `rows everywhere` in test.py.
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)via;
+@end
+@interface T
++ (int)find:(int)x;
++ (int)sum:(Array<int> *)xs;
+@bounds(xs: n)
++ (int)sum:(const int *)xs count:(UInteger)n;
++ (int)rows:(Array<Array<int> *> *)rows;
+@end
+@implementation P
+- (int)via { auto twice = self.k * 2; auto one = [T find:1]; auto n = self.xs.count; int (^f)(int) = ^(int x) { return x * twice + one + (int)n; }; return f(10); }
+@end
+@implementation T
++ (int)find:(int)x { return x + 1; }
++ (int)sum:(Array<int> *)xs { int s = 0; for (int x in xs) { s += x; } return s; }
++ (int)sum:(const int *)xs count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s += xs[i]; } return s; }
++ (int)rows:(Array<Array<int> *> *)rows { int first = rows[[T find:0]][0]; return [T sum:rows[1]] + first; }
+@end
+int main(int argc, const char *argv[]) {
+    Log(@"%d %zu %d", argc, argv.count, argv[0].length > 0);
+    int cells[2][3] = {{1, 2, 3}, {4, 5, 6}}; int i = 1; Log(@"%d %d %d %d", [T sum:cells[1]], [T sum:cells[i] count:2], [T sum:cells[0]], [T sum:cells[i] count:0]);
+    MutableArray<MutableArray<int> *> *rows = [MutableArray array]; [rows addObject:[MutableArray array]]; [rows addObject:[@[3, 1, 2] mutableCopy]];
+    [rows[0] addObject:9]; [rows[0] addObject:4]; [rows[0] sort]; [rows[1] sortUsingComparator:^(int a, int b) { return b - a; }];
+    Log(@"%d %d %d%d%d %zu", rows[0][0], rows[0][1], rows[1][0], rows[1][1], rows[1][2], rows[0].count);
+    MutableArray<int> *row = rows[1]; [row sort]; [row addObject:0]; Log(@"%d %d %d", row[0], rows[1][3], [T sum:rows[1] count:rows[1].count]);
+    int k = rows[[T find:0]][1]; rows[[T find:-1]][0] = 7; Log(@"%d %d %d", k, rows[0][0], rows[[T find:0]][0] + 1);
+    Array<Array<int> *> *still = @[@[1], @[5, 6]]; Log(@"%d %d", [T rows:still], [T sum:still[1] count:2]);
+    MutableArray<P> *ps = [MutableArray array]; P p; p.k = 3; [p.xs addObject:1]; [p.xs addObject:2]; [ps addObject:p];
+    MutableArray<int> *m = [ps[0].xs mutableCopy]; [m addObject:5]; Log(@"%zu %zu %d", m.count, ps[0].xs.count, p.via);
+    auto half = 0.5; auto big = 5000000000; auto u = m.count; auto e = m[2]; auto b = half < 1.0;
+    double (^g)(double) = ^(double x) { return b ? x * half + (double)u + e + (double)(int)(big / 1000000000) : 0.0; }; Log(@"%.1f", g(1.0));
+    return 0;
+}

@@ -14,13 +14,14 @@ pub const PRELUDE_COPY: &str = include_str!("sources/prelude_copy.wyv");
 
 /// Files that a program has as if it imported them, where it uses one of these words and does not declare it itself. Each
 /// is read only then.
-pub const LIBRARY: [(&str, &str, &[&str]); 16] = [
+pub const LIBRARY: [(&str, &str, &[&str]); 17] = [
     ("Errors.wyv", include_str!("sources/library/Errors.wyv"), &["Error", "NotFound", "NotReadable", "NotANumber"]),
     ("Orders.wyv", include_str!("sources/library/Orders.wyv"), &["ComparisonResult", "OrderedAscending", "OrderedSame", "OrderedDescending"]),
     ("Ranges.wyv", include_str!("sources/library/Ranges.wyv"),
         &["Range", "MakeRange", "substringWithRange", "subarrayWithRange", "stringByReplacingCharactersInRange"]),
     ("Search.wyv", include_str!("sources/library/Search.wyv"), &["rangeOfString"]),
     ("Environment.wyv", include_str!("sources/library/Environment.wyv"), &["Environment"]),
+    ("Random.wyv", include_str!("sources/library/Random.wyv"), &["arc4random", "arc4random_uniform"]),
     ("Folders.wyv", include_str!("sources/library/Folders.wyv"), &["Folders"]),
     ("Arguments.wyv", include_str!("sources/library/Arguments.wyv"), &["Arguments"]),
     ("Files.wyv", include_str!("sources/library/Files.wyv"), &["stringWithContentsOfFile"]),
@@ -70,7 +71,7 @@ pub fn sets_for(t: Number) -> String {
 
 /// What a dictionary needs whose keys are numbers of this type. Two that are no longer than the hash never have the same.
 pub fn numbers_for(t: Number) -> String {
-    let small = matches!(t, Number::Int | Number::Byte);
+    let small = matches!(t, Number::Int | Number::UInt32 | Number::Byte);
     let hash = if small {
         "Wyve$UInt64 h = ((Wyve$UInt64)((Wyve$Int64)key & 0xFFFFFFFF) * 0x9E3779B1) & 0xFFFFFFFF; return h ^ (h >> 16);"
     } else {
@@ -95,6 +96,10 @@ pub fn by_text(ty: &str) -> String {
 
 /// What `[xs sort]` needs for numbers of this type.
 pub fn sort_for(ty: &str) -> String {
+    if ty == "Wyve$UInt32" {
+        // how many there are is a `Wyve$UInteger`, so this name is only that of the elements
+        return sort_for("Wyve$UInt64").replace("Wyve$UInt64", ty);
+    }
     let (first, second) = match ty {
         "int" => (include_str!("sources/sort_int_1.wyv"), include_str!("sources/sort_int_2.wyv")),
         "Wyve$UInt64" => (include_str!("sources/sort_UInt64_1.wyv"), include_str!("sources/sort_UInt64_2.wyv")),

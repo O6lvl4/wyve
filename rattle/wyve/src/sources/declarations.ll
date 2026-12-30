@@ -186,6 +186,10 @@ declare ptr @opendir(ptr)
 declare ptr @readdir(ptr)
 ;;;; @closedir
 declare i32 @closedir(ptr)
+;;;; @exit
+declare void @exit(i32)
+;;;; @getentropy
+declare i32 @getentropy(ptr, i64)
 ;;;; @getenv
 declare ptr @getenv(ptr)
 ;;;; @strlen

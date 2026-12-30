@@ -136,6 +136,7 @@ Packages are kept in `~/.cache/wyve/packages`, or where `WYVE_PACKAGES` says.
 | `UInteger`, `Integer` | Unsigned and signed, as wide as an address. Lengths and subscripts are `UInteger` |
 | `UInt64`, `Int64` | Unsigned and signed, 64 bits on every machine |
 | `int`, `Int32` | Signed, 32 bits on every machine. Two names for one type |
+| `UInt32` | Unsigned, 32 bits on every machine. Beside an `int` both become an `Int64` |
 | `Byte` | 0 to 255. Can be compared, stored and cast, but not added |
 | `float`, `double` | `1.0f` is a `float`, `1.0` a `double` |
 | `BOOL` | `YES` or `NO`, and never a number |
@@ -181,6 +182,8 @@ in hexadecimal or as `'a'`.
   least one, which has no opposite.
 - `M_PI`, `M_E`, `M_SQRT2` and the others of C, `INT_MAX`, `INT_MIN`, `INT64_MAX`, `IntegerMax`, `UIntegerMax`, `DBL_MAX`,
   `FLT_EPSILON`, `INFINITY` and `NAN` are there without an `@import`. A constant of your own with such a name goes before it.
+- `fmod(x, y)` and `fmodf(x, y)` give what is left of `x`, exactly, as in C. `arc4random()` and `arc4random_uniform(n)` give a `UInteger` that nobody
+  can guess, below 2^32 or below `n`. `exit(code);` ends the program after what was printed is out; nothing behind it is reached.
 - `sin`, `cos`, `tan`, `atan`, `atan2(y, x)`, `exp`, `log`, `tanh` and `pow(x, y)` give a `float` for `float`s and else a
   `double`; `sinf(x)` and its like are there for a `float`, too. They are worked out here, not by the system, so they give
   the same on every machine: at most 1 unit in the last place off, for angles of any size, and nearly always the closest
@@ -234,8 +237,8 @@ constant: `ColorBoth = ColorRed | ColorGreen`.
 
 `typedef int Meters;` gives a type another name, as does `typedef BOOL (^Before)(Ball a, Ball b);`.
 
-As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`, so a
-`switch` does not say which of its names are missing.
+As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`. A `switch` whose cases are names of one has to have
+all of them, or a `default`: one that is forgotten is an error. For a number, `case 3:`, nothing is asked.
 
 These stop the program: a subscript past the end, integer overflow, division by zero, a shift
 by the width or more, and a cast whose value does not fit.
@@ -258,7 +261,7 @@ It is zeroed, but for what is given, each time the declaration is reached, and f
 long it is has to be known when the function starts: a number, a constant, or parameters that do not change.
 
 `int cells[rows][columns];` has two lengths, or more, and `cells[i][j]` checks each. In memory it is one array, row after row,
-and that is what a method that takes an `int *` sees. A row is no value by itself. `int cells[][2] = {{1, 2}, {3, 4}};` counts
+and that is what a method that takes an `int *` sees. A row, `cells[i]`, can be passed as an `Array<int> *`, or as a `const int *` with its length. `int cells[][2] = {{1, 2}, {3, 4}};` counts
 its rows.
 
 Memory that lives longer comes from a pool:
@@ -302,6 +305,12 @@ found.firstObject; found.lastObject; [found objectAtIndex:0];
 [found exchangeObjectAtIndex:0 withObjectAtIndex:1];
 [found isEqualToArray:other];                   // as many, and each equal to the one in its place
 Array<int> *part = [found subarrayWithRange:MakeRange(1, 2)];   // a copy, with a name or after `return`
+Array<int> *more = [found arrayByAddingObject:7];               // so are these, and arrayByAddingObjectsFromArray:
+Array<int> *turned = [[found reverseObjectEnumerator] allObjects];
+for (int x in [found reverseObjectEnumerator]) { … }            // from the end, without a copy
+[found removeObjectsInRange:MakeRange(0, 2)];                   // what comes after moves down
+[found removeObjectsInArray:other];                             // all that are equal to one of those
+[found setArray:other];
 ```
 
 An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for or compared. Arrays of arrays do not have these methods yet.
@@ -382,7 +391,10 @@ MutableArray<int> *primes = [@[2, 3, 5] mutableCopy];
 for (String *s in @[@"one", @"two"]) { … }
 ```
 
-The elements are values, so there is no `@1`. Elsewhere in an expression a literal needs a name first.
+The elements are values, so there is no `@1`. A literal can be passed as it is, and so can
+`@{…}` and `[Set setWithArray:…]`: `[T sum:@[1, 2, n]]`, `[xs addObjectsFromArray:@[3, 4]]`, `[@[@"a", @"b"] componentsJoinedByString:@"-"]`. It is made
+in front of the statement. Where that would change what is in it, after a method was called in the same statement, behind `&&`, `||` or `?` or in the
+condition of a loop, it needs a name first; one of constants never does.
 
 Strings go in arrays as well:
 
@@ -428,7 +440,8 @@ MutableArray<int> *row = next[a];                 // the same row, and no copy
 ```
 
 A row whose room is used up moves to the end of the memory, with room for twice as many; its old place is free again when the pool closes. While
-`row` is there, no rows can be taken out of `next` or replaced; that is an error when compiling. The rows can hold numbers or structs, not strings yet.
+`row` is there, no rows can be taken out of `next` or replaced; that is an error when compiling. The rows can hold numbers or structs, not strings yet. `[next[a] sort]` puts
+one in order, and so does `sortUsingComparator:`.
 `[xs mutableCopy]` makes an array of its own from any other.
 
 ## Sets
@@ -446,8 +459,8 @@ A `Set` does not change, and a `MutableSet` does: `removeObject:`, `removeAllObj
 have `count`, `allObjects`, `isSubsetOfSet:`, `isEqualToSet:`, `intersectsSet:` and `mutableCopy`. What is in one stays in the order in which it came, where Foundation
 promises no order.
 
-`MutableSet<int> *` is one of numbers, which can be `int`, `Int64`, `UInteger`, `UInt64` or `Byte`. When something is taken out of one of these, the last one goes to its
-place. There are none of structs, and none in a struct. A set needs a name before it can be passed on.
+`MutableSet<int> *` is one of numbers, which can be `int`, `Int64`, `UInteger`, `UInt64`, `UInt32` or `Byte`. When something is taken out of one of these, the last one goes to its
+place. There are none of structs, and none in a struct.
 
 ## Dictionaries
 
@@ -485,7 +498,7 @@ groups[name].rows++;                                 // starts from a struct wit
 if (groups[@"Tokyo"].rows > 10) { … }                // asking adds nothing
 ```
 
-The keys can be whole numbers, too: `int`, `Int64`, `UInteger`, `UInt64` or `Byte`.
+The keys can be whole numbers, too: `int`, `Int64`, `UInteger`, `UInt64`, `UInt32` or `Byte`.
 
 ```objc
 MutableDictionary<int, int> *seen = [MutableDictionary dictionary];
@@ -509,7 +522,8 @@ Array<String *> *names = d.allKeys;
 for (String *key in d.allKeys) { if (d[key] == 0) { [d removeObjectForKey:key]; } }
 ```
 
-`[d objectForKey:key]` and `[d setObject:value forKey:key];` are `d[key]` and `d[key] = value;`. Like an array that grows, a dictionary takes new keys in an
+`[d objectForKey:key]` and `[d setObject:value forKey:key];` are `d[key]` and `d[key] = value;`. `[d addEntriesFromDictionary:other];` puts all
+of another one with the same types into `d`. Like an array that grows, a dictionary takes new keys in an
 `@autoreleasepool` inside its own as well. The hash is the same
 in every run, so somebody who chooses the keys can make it slow.
 
@@ -691,8 +705,9 @@ player.colours = @{@"Ann": @"red"};
 Player other = player;                         // has a dictionary of its own
 ```
 
-It has what every dictionary has but the sorted indexes. To pass one to a method, or to give it a name, take a copy: `[player.wins mutableCopy]`; and
-`player.wins = d;` copies what is in `d`. Strings that were replaced do not pile up: their room is used again.
+It has what every dictionary has but the sorted indexes. A method that takes a `Dictionary` gets it as it is, `[Words total:player.wins]`, and nothing
+is copied. For one that takes a `MutableDictionary`, or for another name, take a copy: `[player.wins mutableCopy]`. `player.wins = d;` copies
+what is in `d`. Strings that were replaced do not pile up: their room is used again.
 
 An array of strings can be a property in the same way:
 
@@ -716,10 +731,26 @@ The elements can have strings, arrays and dictionaries themselves, as deep as yo
 [team.players addObject:player];               // copies `player`, with what is in it
 team.players[0].name = @"Ann";
 [team.players[0].items addObject:3];
+for (int item in team.players[0].items) { … }   // as they are when the loop begins
 Team other = team;                             // has players of its own
 ```
 
-A struct cannot have an array of its own kind, and an array of arrays cannot be a property yet.
+A struct cannot have an array of its own kind.
+
+An array of arrays can be a property as well, two deep:
+
+```objc
+@property MutableArray<MutableArray<int> *> *rows;
+
+[grid.rows addObject:@[1, 2, 3]];              // copies the row
+grid.rows[0][1] = 5;
+[grid.rows[0] addObject:4];
+for (Array<int> *row in grid.rows) { … }
+grid.rows = @[@[1], @[2, 3]];
+```
+
+All rows at once have no other name and are no argument: pass a row, `[Words sum:grid.rows[0]]`, or the struct. In `grids[i].rows[j][k] = 1` put the
+struct in a variable first, and then back.
 
 ## Devices
 
@@ -934,7 +965,7 @@ int (^scaled)(int) = ^(int x) { return x * factor; };
 As in Objective-C it goes on with the `factor` there was when it was made. The variable cannot be given another block later.
 What takes a block can call it or pass it on, but not return it, so nothing outlives what it refers to. A function that takes a block is compiled once for each it
 gets, with no pointer to a function: LLVM can put the block into the loop. C cannot call such a
-function.
+function. What is made for a block has no name outside of the module, so nothing is left of it where it was put in place.
 
 A `-` method can take one as well, `[shelf each:^(int i) { … }]`. A block in a method reads `self` and `_x`: as a struct is a value, it has a copy
 of what `self` is when the block is made, and cannot change it. It can return a string or a struct, too: `String *(^name)(int) = ^(int i) { … };`.
@@ -1014,8 +1045,8 @@ parameter keeps the string it was passed.
 | | Takes |
 |---|---|
 | `%@` | `String *` |
-| `%d` | `int`, `Int64`, or `BOOL` as 1 or 0 |
-| `%zu` | `UInteger` |
+| `%d` | `int`, `Int64`, `UInt32`, or `BOOL` as 1 or 0 |
+| `%zu`, `%u` | `UInteger`, `UInt32` |
 | `%x`, `%X` | A whole number, in hexadecimal |
 | `%f`, `%.2f` | `float`, `double` |
 | `%c` | `Byte` |
@@ -1112,6 +1143,8 @@ int main(void)
 | `[ProcessInfo argumentCount]`, `[ProcessInfo argumentAtIndex:i]` | The first is the program itself |
 | `[ProcessInfo arguments]` | All of them, as an `Array<String *> *` |
 | `[Environment valueForName:@"HOME"]` | A `Result<String *> *` with the variable, or `NotFound` |
+
+`int main(int argc, const char *argv[])` works, too: `argv` is an `Array<String *> *` with all of them, and `argc` how many there are.
 
 What was printed is written before a file is touched or input is read. In a function that is
 called from another language there are no arguments.

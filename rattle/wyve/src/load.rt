@@ -11,6 +11,7 @@ use crate::packages::*;
 use crate::parse::{fail, Parser, P};
 use crate::enumerate;
 use crate::maps;
+use crate::nested;
 use crate::results;
 use crate::sources::{LIBRARY, LIBRARY_PLACES, LIBRARY_RESULTS};
 use crate::conform::renamed_all;
@@ -310,6 +311,49 @@ fn declared(ts: &[Token]) -> Vec<String> {
     out
 }
 
+/// `int main(int argc, const char *argv[])` is `int main(void)` that asks for them: strings with a length, as an array.
+fn with_arguments(ts: Vec<Token>) -> Vec<Token> {
+    let start = match (0..ts.len()).find(|i| ts[*i].is_word("int") && ts.get(i + 1).map_or(false, |t| t.is_word("main")) && is_symbol(&ts, i + 2, "(")) {
+        Some(i) => i + 3,
+        None => return ts,
+    };
+    let is = |k: usize, w: &str| ts.get(k).map_or(false, |t| t.is_word(w));
+    let count = match (word(&ts, start + 1), is(start, "int") && is_symbol(&ts, start + 2, ",")) {
+        (Some(n), true) => n.clone(),
+        _ => return ts,
+    };
+    // `const char *argv[]`, `const char **argv`, `char *argv[]`, with or without another `const`
+    let mut k = start + 3;
+    let mut stars = 0;
+    let mut has_char = false;
+    while is(k, "const") || is(k, "char") || is_symbol(&ts, k, "*") {
+        has_char = has_char || is(k, "char");
+        stars += is_symbol(&ts, k, "*") as usize;
+        k += 1;
+    }
+    let all = match word(&ts, k) {
+        Some(n) => n.clone(),
+        None => return ts,
+    };
+    k += 1;
+    if is_symbol(&ts, k, "[") && is_symbol(&ts, k + 1, "]") {
+        stars += 1;
+        k += 2;
+    }
+    if !has_char || stars != 2 || !is_symbol(&ts, k, ")") || !is_symbol(&ts, k + 1, "{") {
+        return ts;
+    }
+    let line = ts[start].line;
+    let made = format!("void) {{ Wyve$Array<Wyve$String *> *{all} = [Arguments arguments]; int {count} = (int){all}.count;");
+    let mut out = ts[..start].to_vec();
+    match own_tokens(&made, line) {
+        Ok(made) => out.extend(made.into_iter().filter(|t| t.kind != Kind::End)),
+        Err(_) => return ts,
+    }
+    out.extend_from_slice(&ts[k + 2..]);
+    out
+}
+
 /// `MakeRange(a, b)` is `(Range){a, b}`.
 fn with_ranges(ts: Vec<Token>) -> Vec<Token> {
     if !ts.iter().any(|t| t.is_word("MakeRange")) {
@@ -384,6 +428,46 @@ fn enums_of(ts: &[Token]) -> Vec<(String, u64)> {
             i += 1;
         }
         i += 1;
+    }
+    out
+}
+
+/// Each `switch` without a `default`: its line, and the name that each `case` has, if it is only that.
+fn switches_of(ts: &[Token]) -> Vec<(u64, Vec<Option<String>>)> {
+    let mut out = Vec::new();
+    for i in 0..ts.len() {
+        if !ts[i].is_word("switch") || !is_symbol(ts, i + 1, "(") {
+            continue;
+        }
+        let mut cases = Vec::new();
+        let mut has_default = false;
+        // how many `(`, `[` and `{` are open, and whether the braces of the `switch` itself have begun
+        let mut deep = 0;
+        let mut inside = false;
+        let mut j = i + 1;
+        while j < ts.len() {
+            match &ts[j].kind {
+                Kind::Symbol(s) if matches!(*s, "(" | "[" | "{" | "@[" | "@{") => {
+                    inside = inside || deep == 0 && *s == "{";
+                    deep += 1;
+                }
+                Kind::Symbol(s) if matches!(*s, ")" | "]" | "}") => {
+                    deep -= 1;
+                    if deep == 0 && inside {
+                        break;
+                    }
+                }
+                Kind::Word(w) if inside && deep == 1 && w == "case" => {
+                    cases.push(word(ts, j + 1).filter(|_| is_symbol(ts, j + 2, ":")).cloned());
+                }
+                Kind::Word(w) if inside && deep == 1 && w == "default" => has_default = true,
+                _ => {}
+            }
+            j += 1;
+        }
+        if !has_default {
+            out.push((ts[i].line, cases));
+        }
     }
     out
 }
@@ -702,7 +786,7 @@ impl Files {
                 let before = maps.len();
                 let ts = std::mem::take(&mut self.files[k].tokens);
                 self.files[k].tokens = maps::spelled(ts, &mut maps)?;
-                is_user = maps.len() > before || self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if maps::is_map(w)));
+                is_user = maps.len() > before || self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if maps::is_map(w) || nested::is_row(w)));
             }
             if has_own {
                 if is_user {
@@ -752,6 +836,12 @@ impl Files {
     /// Lets each file see what it uses of the library, as if it imported that. A word that the program declares is its own.
     fn with_library(&mut self) -> L<()> {
         let own: Vec<String> = self.files.iter().flat_map(|f| declared(&f.tokens)).collect();
+        if !own.iter().any(|w| w == "Arguments") {
+            for f in self.files.iter_mut() {
+                let ts = std::mem::take(&mut f.tokens);
+                f.tokens = with_arguments(ts);
+            }
+        }
         for f in self.files.iter_mut() {
             if f.tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if enumerate::ALL.contains(&w.as_str()))) {
                 let ts = std::mem::take(&mut f.tokens);
@@ -1128,10 +1218,51 @@ impl Files {
             }
             views.push(view);
         }
+        self.no_name_forgotten(&module, &seen, &values)?;
         self.with_arrays(&mut module, &views)?;
         values.truncate(own);
         let file_of = module.defs.iter().map(|d| (d.line / FILE_LINES) as usize).collect();
         Ok(Joined { module, constants: values, constants_in: file_of, constants_of: views })
+    }
+
+    /// A `switch` whose cases are names of one enumeration has all of them, or a `default`. `seen` says which constant a name is in
+    /// each file. This looks at the words, as those in a block are not read yet.
+    fn no_name_forgotten(&self, module: &Module, seen: &[HashMap<String, usize>], values: &[(String, Expr)]) -> P<()> {
+        if module.enums.is_empty() {
+            return Ok(());
+        }
+        for (k, f) in self.files.iter().enumerate() {
+            for (line, cases) in switches_of(&f.tokens) {
+                let found: Option<Vec<usize>> = cases.iter().map(|c| c.as_ref().and_then(|c| seen[k].get(c)).copied()).collect();
+                let found = match found {
+                    Some(all) if !all.is_empty() => all,
+                    _ => continue,
+                };
+                let all = match module.enums.iter().find(|e| found.iter().all(|i| e.contains(i))) {
+                    Some(all) => all,
+                    None => continue,
+                };
+                // two names can be the same number
+                let mut lacks: Vec<usize> = Vec::new();
+                for i in all.iter() {
+                    if !found.iter().chain(lacks.iter()).any(|j| values[*j].1 == values[*i].1) {
+                        lacks.push(*i);
+                    }
+                }
+                if !lacks.is_empty() {
+                    let mut names: Vec<String> = lacks.iter().map(|i| format!("`{}`", module.defs[*i].name)).collect();
+                    let more = names.len();
+                    if more > 6 {
+                        names.truncate(5);
+                        names.push(format!("{} more", more - 5));
+                    }
+                    let last = names.pop().unwrap_or_default();
+                    let names = if names.is_empty() { last } else { format!("{} and {last}", names.join(", ")) };
+                    return Err(mistake(line, format!("this `switch` has nothing for {names}: add a `case`, or a `default`")));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Each method gets the constant arrays that it uses. `views` has the numbers and strings that each file sees.

@@ -356,7 +356,7 @@ impl Program {
     /// With what may be left out, or written another way, as the rest of the compiler wants it. The second is the
     /// program with the names and fields that were written.
     pub fn settled(self) -> E<(Program, Program)> {
-        let p = self.without_waits()?.without_objects()?.driven()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.handed()?.rowed()?.boxed();
+        let p = self.without_waits()?.without_objects()?.without_literals()?.driven()?.nested()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.handed()?.rowed()?.boxed();
         let written = p.clone();
         Ok((p.gridded()?.surfaced(&written).owned()?.conform()?.reassociated()?.settle()?, written))
     }
@@ -365,7 +365,7 @@ impl Program {
     pub fn unfolded(self) -> E<(Program, Vec<String>)> {
         let (p, written) = self.settled()?;
         let (p, sorts) = p.unblock()?;
-        Ok((p.no_waits()?.without_objects()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.handed()?.elements()?.rowed()?.boxed().gridded()?.surfaced(&written), sorts))
+        Ok((p.no_waits()?.without_objects()?.without_literals()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.handed()?.elements()?.rowed()?.boxed().gridded()?.surfaced(&written), sorts))
     }
 
     /// As in Objective-C, a string made of bytes is not changed when they are.

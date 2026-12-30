@@ -146,7 +146,7 @@ __attribute__((objc_root_class)) @interface Struct
 /// Sleeps until the next interrupt has been seen to. It may come back earlier, so ask again for what is waited for.
 + (void)waitForInterrupt;
 @end
-@class Array<T>, MutableArray<T>;
+@class Array<T>, MutableArray<T>, Turned<T>, Dictionary<K, V>;
 @interface String : Struct
 @property(readonly) UInteger length;
 - (BOOL)isEqualToString:(String *)other;
@@ -244,9 +244,16 @@ __attribute__((objc_root_class)) @interface Struct
 - (MutableArray<T> *)mutableCopy;
 - (String *)componentsJoinedByString:(String *)separator;
 - (Array<T> *)sortedArrayUsingComparator:(id)comparator;
+- (Array<T> *)arrayByAddingObject:(T)object;
+- (Array<T> *)arrayByAddingObjectsFromArray:(Array<T> *)others;
+- (Turned<T> *)reverseObjectEnumerator;
 - (Array<T> *)sortedArrayUsingSelector:(SEL)comparator;
 - (void)enumerateObjectsUsingBlock:(void (^)(T object, UInteger index, BOOL *stop))block;
 - (T)objectAtIndexedSubscript:(UInteger)index;
+@end
+// an array from its end
+@interface Turned<T> : Array<T>
+@property(readonly) Array<T> *allObjects;
 @end
 @interface MutableArray<T> : Array<T>
 - (instancetype)initWithCapacity:(UInteger)capacity;
@@ -261,6 +268,9 @@ __attribute__((objc_root_class)) @interface Struct
 - (void)removeObject:(T)object;
 - (void)exchangeObjectAtIndex:(UInteger)first withObjectAtIndex:(UInteger)second;
 - (void)addObjectsFromArray:(Array<T> *)others;
+- (void)setArray:(Array<T> *)others;
+- (void)removeObjectsInArray:(Array<T> *)others;
+- (void)removeObjectsInRange:(Range)range;
 - (void)sort;
 - (void)sortUsingComparator:(id)comparator;
 - (void)sortUsingSelector:(SEL)comparator;
@@ -285,6 +295,7 @@ __attribute__((objc_root_class)) @interface Struct
 - (void)setObject:(V)value forKeyedSubscript:(K)key;
 - (void)setObject:(V)value forKey:(K)key;
 - (void)removeObjectForKey:(K)key;
+- (void)addEntriesFromDictionary:(Dictionary<K, V> *)others;
 - (void)removeAllObjects;
 @end
 @class MutableSet<T>;
@@ -371,6 +382,11 @@ double pow(double x, double y);
 float powf(float x, float y);
 double atan2(double y, double x);
 float atan2f(float y, float x);
+double fmod(double x, double y);
+float fmodf(float x, float y);
+void exit(int code) __attribute__((noreturn));
+UInteger arc4random(void);
+UInteger arc4random_uniform(UInteger n);
 double sqrt(double x);
 float sqrtf(float x);
 double floor(double x);
@@ -412,6 +428,8 @@ __attribute__((overloadable)) Int64 abs(Int64 x);
 #define UINT64_MAX __UINT64_MAX__
 #define UIntegerMax __UINT64_MAX__
 #define UINT8_MAX 255
+#define UINT32_MAX 4294967295u
+#define UINT_MAX UINT32_MAX
 #define INFINITY __builtin_huge_valf()
 #define NAN __builtin_nanf("")
 #define FLT_MAX __FLT_MAX__
