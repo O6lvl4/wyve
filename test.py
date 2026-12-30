@@ -2081,6 +2081,49 @@ def blocks():
                          "+ (void)go:(P *)ps count:(UInteger)n with:(int)t { [ps sortUsingComparator:^(P a, P b) { " + order + " }]; }\n@end\n")
             rc, ll = run(WYVEC, "build", f); expect(rc == 0 and ("PKeyed" in ll) == keyed, f"{order}: {ll[:200] if rc else keyed}")
 
+SENT = """@interface Speaker : Struct
+@property (nonatomic) float gain;
+- (float)play:(float)x;
+@end
+@implementation Speaker
+- (float)play:(float)x { return self.gain * x; }
+@end
+@interface Relay
++ (float)forward:(float (^)(Speaker))what to:(Speaker)to;
+@end
+@implementation Relay
++ (float)forward:(float (^)(Speaker))what to:(Speaker)to { return what(to); }
+@end
+@interface Bus
++ (float)both:(float)x left:(Speaker)left right:(Speaker)right;
+@end
+@implementation Bus
++ (float)both:(float)x left:(Speaker)left right:(Speaker)right {
+    float (^what)(Speaker) = ^(Speaker to) { return [to play:x]; };
+    return [Relay forward:what to:left] + [Relay forward:what to:right];
+}
+@end
+"""
+
+def made_for_blocks():
+    """What is made for a block is not seen outside, so nothing of it stays once it is in place; pieces still find it in each other."""
+    clang = os.environ.get("WYVE_CLANG", "clang")
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); f = d / "s.wyv"; f.write_text(SENT); ll = d / "s.ll"
+        rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out)
+        heads = re.findall(r"^define [^\n]*", ll.read_text(), re.M); made = [h for h in heads if "$" in h.split("(")[0]]
+        expect(len(made) >= 2 and all(h.startswith("define internal ") for h in made), made)
+        expect(sum(h.startswith("define internal ") for h in heads) == len(made), heads)
+        rc, out = run(clang, "-O2", "-S", "-emit-llvm", "-Wno-override-module", "-o", "-", ll); expect(rc == 0, out)
+        left = re.findall(r"^define [^@]*@([^(]*)\(", out, re.M); expect(sorted(left) == ["Bus_both_left_right_", "Speaker__play_"], left)
+        # the oracle still calls each of them by itself, and `evidence` tries the very object that it hands out
+        for more in ([], ["--ir", ll]): rc, out = run(WYVEC, "oracle", f, *more); expect(rc == 0, f"{more}: {out}")
+        rc, out = run(WYVEC, "evidence", f, "-o", d / "out"); expect(rc == 0, out)
+        f.write_text(SENT + 'int main(void) { Speaker a = {2.0f}; Speaker b = {3.0f}; Log(@"%.1f", [Bus both:4.0f left:a right:b]); return 0; }\n')
+        for piece in ({}, {"WYVE_PIECE": "1", "WYVE_CACHE": ""}):
+            exe = d / "s"; rc, out = run(WYVEC, "exe", f, "-o", exe, env=piece); expect(rc == 0, f"{piece}: {out}")
+            rc, out = run(exe); expect(rc == 0 and out == "20.0\n", f"{piece}: {rc} {out}")
+
 def passing():
     rc, out = run(WYVEC, "run", HERE / "tests/passing.wyv")
     expect(rc == 0 and out.endswith("the=9 very=3 wall=3 while=3 with=3 | 3 19 19\n66905 958677 4343188 49\n"), out)
@@ -3470,7 +3513,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
