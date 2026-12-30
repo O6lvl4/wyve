@@ -340,6 +340,7 @@ define i32 @B_dot_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
   %.s.i64.i = alloca i64
   %.s.i64..fine = alloca i64
   %.s.i64..until = alloca i64
+  %.s.i64..run = alloca i64
   %.s.i64..cap = alloca i64
   %.s.i64..end = alloca i64
   %.s.i64..was.i = alloca i64
@@ -356,6 +357,7 @@ define i32 @B_dot_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
   store i64 0, ptr %.s.i64.i
   store i64 0, ptr %.s.i64..fine
   store i64 0, ptr %.s.i64..until
+  store i64 0, ptr %.s.i64..run
   store i64 0, ptr %.s.i64..cap
   store i64 0, ptr %.s.i64..end
   store i64 0, ptr %.s.i64..was.i
@@ -392,7 +394,7 @@ define i32 @B_dot_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
   %.r8.0 = load i64, ptr %.s.i64..until
   %.r8.1 = load i64, ptr %.s.i64.i
   %.r8.2 = sub i64 %.r8.0, %.r8.1
-  %.r8.3 = icmp uge i64 %.r8.2, 16
+  %.r8.3 = icmp uge i64 %.r8.2, 8
   br i1 %.r8.3, label %.L10, label %.L11
 .L10:
   %.r10.0 = load i64, ptr %.s.i64..until
@@ -422,492 +424,544 @@ define i32 @B_dot_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
   %.r7.1 = icmp eq i64 %.r7.0, 1
   br i1 %.r7.1, label %.L17, label %.L18, !prof !25
 .L17:
-  store i64 1024, ptr %.s.i64..cap
+  %.r17.0 = load i64, ptr %.s.i64..until
+  %.r17.1 = load i64, ptr %.s.i64.i
+  %.r17.2 = sub i64 %.r17.0, %.r17.1
+  %.r17.3 = icmp uge i64 %.r17.2, 80
+  br i1 %.r17.3, label %.L20, label %.L21
+.L20:
+  br label %.L19
+.L21:
+  %.r21.0 = load i64, ptr %.s.i64.i
+  %.r21.1 = load i64, ptr %.s.i64.i
+  %.r21.2 = load i32, ptr %.s.i32.s
+  %.r21.3 = load i64, ptr %.s.i64..until
+  %.r21.4 = load i64, ptr %.s.i64.i
+  %.r21.5 = sub i64 %.r21.3, %.r21.4
+  %.p21.6.0 = getelementptr inbounds i32, ptr %xs, i64 %.r21.0
+  %.p21.6.1 = getelementptr inbounds i32, ptr %ys, i64 %.r21.1
+  %.y21.6 = call i64 @wyve_packed_dots(ptr %.p21.6.0, ptr %.p21.6.1, i32 %.r21.2, i64 %.r21.5)
+  store i64 %.y21.6, ptr %.s.i64..run
+  br label %.L22
+.L22:
+  %.r22.0 = load i64, ptr %.s.i64..run
+  %.r22.1 = icmp ult i64 %.r22.0, 4294967296
+  br i1 %.r22.1, label %.L23, label %.L24
+.L23:
+  %.r23.0 = load i64, ptr %.s.i64..run
+  %.o23.1 = icmp slt i64 %.r23.0, 0
+  br i1 %.o23.1, label %.trap, label %.go23.1
+.go23.1:
+  %.r23.1 = add i64 %.r23.0, 0
+  %.r23.2 = sub i64 %.r23.1, 2147483648
+  %.t23.3 = trunc i64 %.r23.2 to i32
+  %.x23.3 = sext i32 %.t23.3 to i64
+  %.o23.3 = icmp ne i64 %.x23.3, %.r23.2
+  br i1 %.o23.3, label %.trap, label %.go23.3
+.go23.3:
+  %.r23.3 = add i32 %.t23.3, 0
+  store i32 %.r23.3, ptr %.s.i32.s
+  br label %.L25
+.L25:
+  %.r25.0 = load i64, ptr %.s.i64..until
+  store i64 %.r25.0, ptr %.s.i64.i
+  br label %.L19
+.L24:
   br label %.L19
 .L19:
-  %.r19.0 = load i64, ptr %.s.i64..kind
-  %.r19.1 = icmp eq i64 %.r19.0, 0
-  br i1 %.r19.1, label %.L21, label %.L22
-.L21:
-  %.r21.0 = load i64, ptr %.s.i64..until
-  %.r21.1 = load i64, ptr %.s.i64.i
-  %.r21.2 = sub i64 %.r21.0, %.r21.1
-  %.r21.3 = icmp uge i64 %.r21.2, 256
-  br i1 %.r21.3, label %.L23, label %.L24
-.L23:
-  store i64 64, ptr %.s.i64..cap
-  br label %.L20
-.L24:
-  br label %.L20
-.L22:
-  br label %.L20
-.L20:
-  %.r20.0 = load i64, ptr %.s.i64.i
-  %.r20.1 = load i64, ptr %.s.i64..until
-  %.r20.2 = icmp ult i64 %.r20.0, %.r20.1
-  br i1 %.r20.2, label %.L25, label %.L3
-.L25:
-  %.r25.0 = load i64, ptr %.s.i64.i
-  %.r25.1 = load i64, ptr %.s.i64..until
-  %.r25.2 = load i64, ptr %.s.i64.i
-  %.r25.3 = sub i64 %.r25.1, %.r25.2
-  %.r25.4 = load i64, ptr %.s.i64..cap
-  %.r25.5 = call i64 @llvm.umin.i64(i64 %.r25.3, i64 %.r25.4)
-  %.r25.6 = add i64 %.r25.0, %.r25.5
-  store i64 %.r25.6, ptr %.s.i64..end
-  br label %.L26
+  %.r19.0 = load i64, ptr %.s.i64.i
+  %.r19.1 = load i64, ptr %.s.i64..until
+  %.r19.2 = icmp ult i64 %.r19.0, %.r19.1
+  br i1 %.r19.2, label %.L26, label %.L27
 .L26:
   store i64 1024, ptr %.s.i64..cap
-  br label %.L27
-.L27:
-  %.r27.0 = load i64, ptr %.s.i64.i
-  store i64 %.r27.0, ptr %.s.i64..was.i
   br label %.L28
 .L28:
-  store i32 0, ptr %.s.i32..large
+  %.r28.0 = load i64, ptr %.s.i64..kind
+  %.r28.1 = icmp eq i64 %.r28.0, 0
+  br i1 %.r28.1, label %.L30, label %.L31
+.L30:
+  %.r30.0 = load i64, ptr %.s.i64..until
+  %.r30.1 = load i64, ptr %.s.i64.i
+  %.r30.2 = sub i64 %.r30.0, %.r30.1
+  %.r30.3 = icmp uge i64 %.r30.2, 256
+  br i1 %.r30.3, label %.L32, label %.L33
+.L32:
+  store i64 64, ptr %.s.i64..cap
+  br label %.L29
+.L33:
+  br label %.L29
+.L31:
   br label %.L29
 .L29:
-  store i32 0, ptr %.s.i32..large.factor
-  br label %.L30
-.L30:
-  store i32 0, ptr %.s.i32..large.product
-  br label %.L31
-.L31:
-  %.r31.0 = load i32, ptr %.s.i32.s
-  store i32 %.r31.0, ptr %.s.i32..was.s
-  br label %.L32
-.L32:
-  %.r32.0 = load i32, ptr %.s.i32.s
-  %.r32.1 = add i32 %.r32.0, 1073741824
-  %.r32.2 = or i32 0, %.r32.1
-  %.r32.3 = icmp sge i32 %.r32.2, 0
-  br i1 %.r32.3, label %.L34, label %.L35
+  %.r29.0 = load i64, ptr %.s.i64.i
+  %.r29.1 = load i64, ptr %.s.i64..until
+  %.r29.2 = icmp ult i64 %.r29.0, %.r29.1
+  br i1 %.r29.2, label %.L34, label %.L3
 .L34:
-  %.r34.0 = load i64, ptr %.s.i64..kind
-  %.r34.1 = icmp ult i64 %.r34.0, 3
-  br i1 %.r34.1, label %.L36, label %.L37
+  %.r34.0 = load i64, ptr %.s.i64.i
+  %.r34.1 = load i64, ptr %.s.i64..until
+  %.r34.2 = load i64, ptr %.s.i64.i
+  %.r34.3 = sub i64 %.r34.1, %.r34.2
+  %.r34.4 = load i64, ptr %.s.i64..cap
+  %.r34.5 = call i64 @llvm.umin.i64(i64 %.r34.3, i64 %.r34.4)
+  %.r34.6 = add i64 %.r34.0, %.r34.5
+  store i64 %.r34.6, ptr %.s.i64..end
+  br label %.L35
+.L35:
+  store i64 1024, ptr %.s.i64..cap
+  br label %.L36
 .L36:
-  %.r36.0 = load i64, ptr %.s.i64..kind
-  %.r36.1 = icmp eq i64 %.r36.0, 0
-  br i1 %.r36.1, label %.L38, label %.L39
+  %.r36.0 = load i64, ptr %.s.i64.i
+  store i64 %.r36.0, ptr %.s.i64..was.i
+  br label %.L37
+.L37:
+  store i32 0, ptr %.s.i32..large
+  br label %.L38
 .L38:
-  %.r38.0 = load i64, ptr %.s.i64.i
-  %.r38.1 = load i64, ptr %.s.i64..end
-  %.r38.2 = icmp ult i64 %.r38.0, %.r38.1
-  br i1 %.r38.2, label %.L41, label %.L40
-.L41:
-  %.r41.0 = load i64, ptr %.s.i64.i
-  %.p41.1 = getelementptr inbounds i32, ptr %xs, i64 %.r41.0
-  %.r41.1 = load i32, ptr %.p41.1, align 4, !noundef !{}
-  store i32 %.r41.1, ptr %.s.i32..swept.0
-  br label %.L43
-.L43:
-  %.r43.0 = load i64, ptr %.s.i64.i
-  %.p43.1 = getelementptr inbounds i32, ptr %ys, i64 %.r43.0
-  %.r43.1 = load i32, ptr %.p43.1, align 4, !noundef !{}
-  store i32 %.r43.1, ptr %.s.i32..swept.1
-  br label %.L44
-.L44:
-  %.r44.0 = load i32, ptr %.s.i32..large.factor
-  %.r44.1 = load i32, ptr %.s.i32..swept.0
-  %.r44.2 = or i32 %.r44.0, %.r44.1
-  store i32 %.r44.2, ptr %.s.i32..large.factor
-  br label %.L45
-.L45:
-  %.r45.0 = load i32, ptr %.s.i32..large.factor
-  %.r45.1 = load i32, ptr %.s.i32..swept.1
-  %.r45.2 = or i32 %.r45.0, %.r45.1
-  store i32 %.r45.2, ptr %.s.i32..large.factor
-  br label %.L46
-.L46:
-  %.r46.0 = load i32, ptr %.s.i32..swept.0
-  %.r46.1 = load i32, ptr %.s.i32..swept.1
-  %.r46.2 = mul i32 %.r46.0, %.r46.1
-  store i32 %.r46.2, ptr %.s.i32..swept.2
-  br label %.L47
-.L47:
-  %.r47.0 = load i32, ptr %.s.i32.s
-  %.r47.1 = load i32, ptr %.s.i32..swept.2
-  %.r47.2 = add i32 %.r47.0, %.r47.1
-  store i32 %.r47.2, ptr %.s.i32.s
-  br label %.L42
-.L42:
-  %.r42.0 = load i64, ptr %.s.i64.i
-  %.r42.1 = add i64 %.r42.0, 1
-  store i64 %.r42.1, ptr %.s.i64.i
-  br label %.L38, !llvm.loop !13
+  store i32 0, ptr %.s.i32..large.factor
+  br label %.L39
+.L39:
+  store i32 0, ptr %.s.i32..large.product
+  br label %.L40
 .L40:
-  %.r40.0 = load i32, ptr %.s.i32..large
-  %.r40.1 = and i32 %.r40.0, -1048576
-  %.r40.2 = icmp ne i32 %.r40.1, 0
-  br i1 %.r40.2, label %.L48, label %.L49
-.L48:
-  %.r48.0 = load i64, ptr %.s.i64..was.i
-  store i64 %.r48.0, ptr %.s.i64.i
-  br label %.L51
-.L51:
-  %.r51.0 = load i32, ptr %.s.i32..was.s
-  store i32 %.r51.0, ptr %.s.i32.s
-  br label %.L50
+  %.r40.0 = load i32, ptr %.s.i32.s
+  store i32 %.r40.0, ptr %.s.i32..was.s
+  br label %.L41
+.L41:
+  %.r41.0 = load i32, ptr %.s.i32.s
+  %.r41.1 = add i32 %.r41.0, 1073741824
+  %.r41.2 = or i32 0, %.r41.1
+  %.r41.3 = icmp sge i32 %.r41.2, 0
+  br i1 %.r41.3, label %.L43, label %.L44
+.L43:
+  %.r43.0 = load i64, ptr %.s.i64..kind
+  %.r43.1 = icmp ult i64 %.r43.0, 3
+  br i1 %.r43.1, label %.L45, label %.L46
+.L45:
+  %.r45.0 = load i64, ptr %.s.i64..kind
+  %.r45.1 = icmp eq i64 %.r45.0, 0
+  br i1 %.r45.1, label %.L47, label %.L48
+.L47:
+  %.r47.0 = load i64, ptr %.s.i64.i
+  %.r47.1 = load i64, ptr %.s.i64..end
+  %.r47.2 = icmp ult i64 %.r47.0, %.r47.1
+  br i1 %.r47.2, label %.L50, label %.L49
 .L50:
-  store i64 1, ptr %.s.i64..kind
-  br label %.L33
-.L49:
-  %.r49.0 = load i32, ptr %.s.i32..large.factor
-  %.r49.1 = and i32 %.r49.0, -1024
-  %.r49.2 = icmp ne i32 %.r49.1, 0
-  br i1 %.r49.2, label %.L52, label %.L53
+  %.r50.0 = load i64, ptr %.s.i64.i
+  %.p50.1 = getelementptr inbounds i32, ptr %xs, i64 %.r50.0
+  %.r50.1 = load i32, ptr %.p50.1, align 4, !noundef !{}
+  store i32 %.r50.1, ptr %.s.i32..swept.0
+  br label %.L52
 .L52:
-  %.r52.0 = load i64, ptr %.s.i64..was.i
-  store i64 %.r52.0, ptr %.s.i64.i
-  br label %.L55
-.L55:
-  %.r55.0 = load i32, ptr %.s.i32..was.s
-  store i32 %.r55.0, ptr %.s.i32.s
+  %.r52.0 = load i64, ptr %.s.i64.i
+  %.p52.1 = getelementptr inbounds i32, ptr %ys, i64 %.r52.0
+  %.r52.1 = load i32, ptr %.p52.1, align 4, !noundef !{}
+  store i32 %.r52.1, ptr %.s.i32..swept.1
+  br label %.L53
+.L53:
+  %.r53.0 = load i32, ptr %.s.i32..large.factor
+  %.r53.1 = load i32, ptr %.s.i32..swept.0
+  %.r53.2 = or i32 %.r53.0, %.r53.1
+  store i32 %.r53.2, ptr %.s.i32..large.factor
   br label %.L54
 .L54:
-  store i64 1, ptr %.s.i64..kind
-  br label %.L33
-.L53:
-  %.r53.0 = load i32, ptr %.s.i32..large.product
-  %.r53.1 = and i32 %.r53.0, -1048576
-  %.r53.2 = icmp ne i32 %.r53.1, 0
-  br i1 %.r53.2, label %.L56, label %.L57
+  %.r54.0 = load i32, ptr %.s.i32..large.factor
+  %.r54.1 = load i32, ptr %.s.i32..swept.1
+  %.r54.2 = or i32 %.r54.0, %.r54.1
+  store i32 %.r54.2, ptr %.s.i32..large.factor
+  br label %.L55
+.L55:
+  %.r55.0 = load i32, ptr %.s.i32..swept.0
+  %.r55.1 = load i32, ptr %.s.i32..swept.1
+  %.r55.2 = mul i32 %.r55.0, %.r55.1
+  store i32 %.r55.2, ptr %.s.i32..swept.2
+  br label %.L56
 .L56:
-  %.r56.0 = load i64, ptr %.s.i64..was.i
-  store i64 %.r56.0, ptr %.s.i64.i
+  %.r56.0 = load i32, ptr %.s.i32.s
+  %.r56.1 = load i32, ptr %.s.i32..swept.2
+  %.r56.2 = add i32 %.r56.0, %.r56.1
+  store i32 %.r56.2, ptr %.s.i32.s
+  br label %.L51
+.L51:
+  %.r51.0 = load i64, ptr %.s.i64.i
+  %.r51.1 = add i64 %.r51.0, 1
+  store i64 %.r51.1, ptr %.s.i64.i
+  br label %.L47, !llvm.loop !13
+.L49:
+  %.r49.0 = load i32, ptr %.s.i32..large
+  %.r49.1 = and i32 %.r49.0, -1048576
+  %.r49.2 = icmp ne i32 %.r49.1, 0
+  br i1 %.r49.2, label %.L57, label %.L58
+.L57:
+  %.r57.0 = load i64, ptr %.s.i64..was.i
+  store i64 %.r57.0, ptr %.s.i64.i
+  br label %.L60
+.L60:
+  %.r60.0 = load i32, ptr %.s.i32..was.s
+  store i32 %.r60.0, ptr %.s.i32.s
   br label %.L59
 .L59:
-  %.r59.0 = load i32, ptr %.s.i32..was.s
-  store i32 %.r59.0, ptr %.s.i32.s
-  br label %.L58
-.L58:
   store i64 1, ptr %.s.i64..kind
-  br label %.L33
-.L57:
-  br label %.L33
-.L39:
-  %.r39.0 = load i64, ptr %.s.i64..kind
-  %.r39.1 = icmp ult i64 %.r39.0, 2
-  br i1 %.r39.1, label %.L60, label %.L61
-.L60:
-  %.r60.0 = load i64, ptr %.s.i64.i
-  %.r60.1 = load i64, ptr %.s.i64..end
-  %.r60.2 = icmp ult i64 %.r60.0, %.r60.1
-  br i1 %.r60.2, label %.L63, label %.L62
-.L63:
-  %.r63.0 = load i64, ptr %.s.i64.i
-  %.p63.1 = getelementptr inbounds i32, ptr %xs, i64 %.r63.0
-  %.r63.1 = load i32, ptr %.p63.1, align 4, !noundef !{}
-  store i32 %.r63.1, ptr %.s.i32..swept.0
-  br label %.L65
-.L65:
-  %.r65.0 = load i64, ptr %.s.i64.i
-  %.p65.1 = getelementptr inbounds i32, ptr %ys, i64 %.r65.0
-  %.r65.1 = load i32, ptr %.p65.1, align 4, !noundef !{}
-  store i32 %.r65.1, ptr %.s.i32..swept.1
-  br label %.L66
-.L66:
-  %.r66.0 = load i32, ptr %.s.i32..large.factor
-  %.r66.1 = load i32, ptr %.s.i32..swept.0
-  %.r66.2 = add i32 %.r66.1, 1024
-  %.r66.3 = or i32 %.r66.0, %.r66.2
-  store i32 %.r66.3, ptr %.s.i32..large.factor
-  br label %.L67
-.L67:
-  %.r67.0 = load i32, ptr %.s.i32..large.factor
-  %.r67.1 = load i32, ptr %.s.i32..swept.1
-  %.r67.2 = add i32 %.r67.1, 1024
-  %.r67.3 = or i32 %.r67.0, %.r67.2
-  store i32 %.r67.3, ptr %.s.i32..large.factor
-  br label %.L68
-.L68:
-  %.r68.0 = load i32, ptr %.s.i32..swept.0
-  %.r68.1 = load i32, ptr %.s.i32..swept.1
-  %.r68.2 = mul i32 %.r68.0, %.r68.1
-  store i32 %.r68.2, ptr %.s.i32..swept.2
-  br label %.L69
-.L69:
-  %.r69.0 = load i32, ptr %.s.i32.s
-  %.r69.1 = load i32, ptr %.s.i32..swept.2
-  %.r69.2 = add i32 %.r69.0, %.r69.1
-  store i32 %.r69.2, ptr %.s.i32.s
+  br label %.L42
+.L58:
+  %.r58.0 = load i32, ptr %.s.i32..large.factor
+  %.r58.1 = and i32 %.r58.0, -1024
+  %.r58.2 = icmp ne i32 %.r58.1, 0
+  br i1 %.r58.2, label %.L61, label %.L62
+.L61:
+  %.r61.0 = load i64, ptr %.s.i64..was.i
+  store i64 %.r61.0, ptr %.s.i64.i
   br label %.L64
 .L64:
-  %.r64.0 = load i64, ptr %.s.i64.i
-  %.r64.1 = add i64 %.r64.0, 1
-  store i64 %.r64.1, ptr %.s.i64.i
-  br label %.L60, !llvm.loop !14
+  %.r64.0 = load i32, ptr %.s.i32..was.s
+  store i32 %.r64.0, ptr %.s.i32.s
+  br label %.L63
+.L63:
+  store i64 1, ptr %.s.i64..kind
+  br label %.L42
 .L62:
-  %.r62.0 = load i32, ptr %.s.i32..large
-  %.r62.1 = and i32 %.r62.0, -2097152
+  %.r62.0 = load i32, ptr %.s.i32..large.product
+  %.r62.1 = and i32 %.r62.0, -1048576
   %.r62.2 = icmp ne i32 %.r62.1, 0
-  br i1 %.r62.2, label %.L70, label %.L71
-.L70:
-  %.r70.0 = load i64, ptr %.s.i64..was.i
-  store i64 %.r70.0, ptr %.s.i64.i
-  br label %.L73
-.L73:
-  %.r73.0 = load i32, ptr %.s.i32..was.s
-  store i32 %.r73.0, ptr %.s.i32.s
-  br label %.L72
+  br i1 %.r62.2, label %.L65, label %.L66
+.L65:
+  %.r65.0 = load i64, ptr %.s.i64..was.i
+  store i64 %.r65.0, ptr %.s.i64.i
+  br label %.L68
+.L68:
+  %.r68.0 = load i32, ptr %.s.i32..was.s
+  store i32 %.r68.0, ptr %.s.i32.s
+  br label %.L67
+.L67:
+  store i64 1, ptr %.s.i64..kind
+  br label %.L42
+.L66:
+  br label %.L42
+.L48:
+  %.r48.0 = load i64, ptr %.s.i64..kind
+  %.r48.1 = icmp ult i64 %.r48.0, 2
+  br i1 %.r48.1, label %.L69, label %.L70
+.L69:
+  %.r69.0 = load i64, ptr %.s.i64.i
+  %.r69.1 = load i64, ptr %.s.i64..end
+  %.r69.2 = icmp ult i64 %.r69.0, %.r69.1
+  br i1 %.r69.2, label %.L72, label %.L71
 .L72:
-  store i64 2, ptr %.s.i64..kind
-  br label %.L33
-.L71:
-  %.r71.0 = load i32, ptr %.s.i32..large.factor
-  %.r71.1 = and i32 %.r71.0, -2048
-  %.r71.2 = icmp ne i32 %.r71.1, 0
-  br i1 %.r71.2, label %.L74, label %.L75
+  %.r72.0 = load i64, ptr %.s.i64.i
+  %.p72.1 = getelementptr inbounds i32, ptr %xs, i64 %.r72.0
+  %.r72.1 = load i32, ptr %.p72.1, align 4, !noundef !{}
+  store i32 %.r72.1, ptr %.s.i32..swept.0
+  br label %.L74
 .L74:
-  %.r74.0 = load i64, ptr %.s.i64..was.i
-  store i64 %.r74.0, ptr %.s.i64.i
-  br label %.L77
-.L77:
-  %.r77.0 = load i32, ptr %.s.i32..was.s
-  store i32 %.r77.0, ptr %.s.i32.s
+  %.r74.0 = load i64, ptr %.s.i64.i
+  %.p74.1 = getelementptr inbounds i32, ptr %ys, i64 %.r74.0
+  %.r74.1 = load i32, ptr %.p74.1, align 4, !noundef !{}
+  store i32 %.r74.1, ptr %.s.i32..swept.1
+  br label %.L75
+.L75:
+  %.r75.0 = load i32, ptr %.s.i32..large.factor
+  %.r75.1 = load i32, ptr %.s.i32..swept.0
+  %.r75.2 = add i32 %.r75.1, 1024
+  %.r75.3 = or i32 %.r75.0, %.r75.2
+  store i32 %.r75.3, ptr %.s.i32..large.factor
   br label %.L76
 .L76:
-  store i64 2, ptr %.s.i64..kind
-  br label %.L33
-.L75:
-  %.r75.0 = load i32, ptr %.s.i32..large.product
-  %.r75.1 = and i32 %.r75.0, -2097152
-  %.r75.2 = icmp ne i32 %.r75.1, 0
-  br i1 %.r75.2, label %.L78, label %.L79
+  %.r76.0 = load i32, ptr %.s.i32..large.factor
+  %.r76.1 = load i32, ptr %.s.i32..swept.1
+  %.r76.2 = add i32 %.r76.1, 1024
+  %.r76.3 = or i32 %.r76.0, %.r76.2
+  store i32 %.r76.3, ptr %.s.i32..large.factor
+  br label %.L77
+.L77:
+  %.r77.0 = load i32, ptr %.s.i32..swept.0
+  %.r77.1 = load i32, ptr %.s.i32..swept.1
+  %.r77.2 = mul i32 %.r77.0, %.r77.1
+  store i32 %.r77.2, ptr %.s.i32..swept.2
+  br label %.L78
 .L78:
-  %.r78.0 = load i64, ptr %.s.i64..was.i
-  store i64 %.r78.0, ptr %.s.i64.i
+  %.r78.0 = load i32, ptr %.s.i32.s
+  %.r78.1 = load i32, ptr %.s.i32..swept.2
+  %.r78.2 = add i32 %.r78.0, %.r78.1
+  store i32 %.r78.2, ptr %.s.i32.s
+  br label %.L73
+.L73:
+  %.r73.0 = load i64, ptr %.s.i64.i
+  %.r73.1 = add i64 %.r73.0, 1
+  store i64 %.r73.1, ptr %.s.i64.i
+  br label %.L69, !llvm.loop !14
+.L71:
+  %.r71.0 = load i32, ptr %.s.i32..large
+  %.r71.1 = and i32 %.r71.0, -2097152
+  %.r71.2 = icmp ne i32 %.r71.1, 0
+  br i1 %.r71.2, label %.L79, label %.L80
+.L79:
+  %.r79.0 = load i64, ptr %.s.i64..was.i
+  store i64 %.r79.0, ptr %.s.i64.i
+  br label %.L82
+.L82:
+  %.r82.0 = load i32, ptr %.s.i32..was.s
+  store i32 %.r82.0, ptr %.s.i32.s
   br label %.L81
 .L81:
-  %.r81.0 = load i32, ptr %.s.i32..was.s
-  store i32 %.r81.0, ptr %.s.i32.s
-  br label %.L80
-.L80:
   store i64 2, ptr %.s.i64..kind
-  br label %.L33
-.L79:
-  br label %.L33
-.L61:
-  %.r61.0 = load i64, ptr %.s.i64.i
-  %.r61.1 = load i64, ptr %.s.i64..end
-  %.r61.2 = icmp ult i64 %.r61.0, %.r61.1
-  br i1 %.r61.2, label %.L83, label %.L82
+  br label %.L42
+.L80:
+  %.r80.0 = load i32, ptr %.s.i32..large.factor
+  %.r80.1 = and i32 %.r80.0, -2048
+  %.r80.2 = icmp ne i32 %.r80.1, 0
+  br i1 %.r80.2, label %.L83, label %.L84
 .L83:
-  %.r83.0 = load i64, ptr %.s.i64.i
-  %.p83.1 = getelementptr inbounds i32, ptr %xs, i64 %.r83.0
-  %.r83.1 = load i32, ptr %.p83.1, align 4, !noundef !{}
-  store i32 %.r83.1, ptr %.s.i32..swept.0
-  br label %.L85
-.L85:
-  %.r85.0 = load i64, ptr %.s.i64.i
-  %.p85.1 = getelementptr inbounds i32, ptr %ys, i64 %.r85.0
-  %.r85.1 = load i32, ptr %.p85.1, align 4, !noundef !{}
-  store i32 %.r85.1, ptr %.s.i32..swept.1
+  %.r83.0 = load i64, ptr %.s.i64..was.i
+  store i64 %.r83.0, ptr %.s.i64.i
   br label %.L86
 .L86:
-  %.r86.0 = load i32, ptr %.s.i32..large.factor
-  %.r86.1 = load i32, ptr %.s.i32..swept.0
-  %.r86.2 = add i32 %.r86.1, 32768
-  %.r86.3 = or i32 %.r86.0, %.r86.2
-  store i32 %.r86.3, ptr %.s.i32..large.factor
-  br label %.L87
+  %.r86.0 = load i32, ptr %.s.i32..was.s
+  store i32 %.r86.0, ptr %.s.i32.s
+  br label %.L85
+.L85:
+  store i64 2, ptr %.s.i64..kind
+  br label %.L42
+.L84:
+  %.r84.0 = load i32, ptr %.s.i32..large.product
+  %.r84.1 = and i32 %.r84.0, -2097152
+  %.r84.2 = icmp ne i32 %.r84.1, 0
+  br i1 %.r84.2, label %.L87, label %.L88
 .L87:
-  %.r87.0 = load i32, ptr %.s.i32..large.factor
-  %.r87.1 = load i32, ptr %.s.i32..swept.1
-  %.r87.2 = add i32 %.r87.1, 32768
-  %.r87.3 = or i32 %.r87.0, %.r87.2
-  store i32 %.r87.3, ptr %.s.i32..large.factor
-  br label %.L88
-.L88:
-  %.r88.0 = load i32, ptr %.s.i32..swept.0
-  %.r88.1 = load i32, ptr %.s.i32..swept.1
-  %.r88.2 = mul i32 %.r88.0, %.r88.1
-  store i32 %.r88.2, ptr %.s.i32..swept.2
-  br label %.L89
-.L89:
-  %.r89.0 = load i32, ptr %.s.i32..large.product
-  %.r89.1 = load i32, ptr %.s.i32..swept.2
-  %.r89.2 = add i32 %.r89.1, 1048576
-  %.r89.3 = or i32 %.r89.0, %.r89.2
-  store i32 %.r89.3, ptr %.s.i32..large.product
+  %.r87.0 = load i64, ptr %.s.i64..was.i
+  store i64 %.r87.0, ptr %.s.i64.i
   br label %.L90
 .L90:
-  %.r90.0 = load i32, ptr %.s.i32.s
-  %.r90.1 = load i32, ptr %.s.i32..swept.2
-  %.r90.2 = add i32 %.r90.0, %.r90.1
-  store i32 %.r90.2, ptr %.s.i32.s
-  br label %.L84
-.L84:
-  %.r84.0 = load i64, ptr %.s.i64.i
-  %.r84.1 = add i64 %.r84.0, 1
-  store i64 %.r84.1, ptr %.s.i64.i
-  br label %.L61, !llvm.loop !15
-.L82:
-  %.r82.0 = load i32, ptr %.s.i32..large
-  %.r82.1 = and i32 %.r82.0, -2097152
-  %.r82.2 = icmp ne i32 %.r82.1, 0
-  br i1 %.r82.2, label %.L91, label %.L92
-.L91:
-  %.r91.0 = load i64, ptr %.s.i64..was.i
-  store i64 %.r91.0, ptr %.s.i64.i
+  %.r90.0 = load i32, ptr %.s.i32..was.s
+  store i32 %.r90.0, ptr %.s.i32.s
+  br label %.L89
+.L89:
+  store i64 2, ptr %.s.i64..kind
+  br label %.L42
+.L88:
+  br label %.L42
+.L70:
+  %.r70.0 = load i64, ptr %.s.i64.i
+  %.r70.1 = load i64, ptr %.s.i64..end
+  %.r70.2 = icmp ult i64 %.r70.0, %.r70.1
+  br i1 %.r70.2, label %.L92, label %.L91
+.L92:
+  %.r92.0 = load i64, ptr %.s.i64.i
+  %.p92.1 = getelementptr inbounds i32, ptr %xs, i64 %.r92.0
+  %.r92.1 = load i32, ptr %.p92.1, align 4, !noundef !{}
+  store i32 %.r92.1, ptr %.s.i32..swept.0
   br label %.L94
 .L94:
-  %.r94.0 = load i32, ptr %.s.i32..was.s
-  store i32 %.r94.0, ptr %.s.i32.s
-  br label %.L93
-.L93:
-  store i64 3, ptr %.s.i64..kind
-  br label %.L33
-.L92:
-  %.r92.0 = load i32, ptr %.s.i32..large.factor
-  %.r92.1 = and i32 %.r92.0, -65536
-  %.r92.2 = icmp ne i32 %.r92.1, 0
-  br i1 %.r92.2, label %.L95, label %.L96
+  %.r94.0 = load i64, ptr %.s.i64.i
+  %.p94.1 = getelementptr inbounds i32, ptr %ys, i64 %.r94.0
+  %.r94.1 = load i32, ptr %.p94.1, align 4, !noundef !{}
+  store i32 %.r94.1, ptr %.s.i32..swept.1
+  br label %.L95
 .L95:
-  %.r95.0 = load i64, ptr %.s.i64..was.i
-  store i64 %.r95.0, ptr %.s.i64.i
-  br label %.L98
-.L98:
-  %.r98.0 = load i32, ptr %.s.i32..was.s
-  store i32 %.r98.0, ptr %.s.i32.s
+  %.r95.0 = load i32, ptr %.s.i32..large.factor
+  %.r95.1 = load i32, ptr %.s.i32..swept.0
+  %.r95.2 = add i32 %.r95.1, 32768
+  %.r95.3 = or i32 %.r95.0, %.r95.2
+  store i32 %.r95.3, ptr %.s.i32..large.factor
+  br label %.L96
+.L96:
+  %.r96.0 = load i32, ptr %.s.i32..large.factor
+  %.r96.1 = load i32, ptr %.s.i32..swept.1
+  %.r96.2 = add i32 %.r96.1, 32768
+  %.r96.3 = or i32 %.r96.0, %.r96.2
+  store i32 %.r96.3, ptr %.s.i32..large.factor
   br label %.L97
 .L97:
-  store i64 3, ptr %.s.i64..kind
-  br label %.L33
-.L96:
-  %.r96.0 = load i32, ptr %.s.i32..large.product
-  %.r96.1 = and i32 %.r96.0, -2097152
-  %.r96.2 = icmp ne i32 %.r96.1, 0
-  br i1 %.r96.2, label %.L99, label %.L100
+  %.r97.0 = load i32, ptr %.s.i32..swept.0
+  %.r97.1 = load i32, ptr %.s.i32..swept.1
+  %.r97.2 = mul i32 %.r97.0, %.r97.1
+  store i32 %.r97.2, ptr %.s.i32..swept.2
+  br label %.L98
+.L98:
+  %.r98.0 = load i32, ptr %.s.i32..large.product
+  %.r98.1 = load i32, ptr %.s.i32..swept.2
+  %.r98.2 = add i32 %.r98.1, 1048576
+  %.r98.3 = or i32 %.r98.0, %.r98.2
+  store i32 %.r98.3, ptr %.s.i32..large.product
+  br label %.L99
 .L99:
-  %.r99.0 = load i64, ptr %.s.i64..was.i
-  store i64 %.r99.0, ptr %.s.i64.i
+  %.r99.0 = load i32, ptr %.s.i32.s
+  %.r99.1 = load i32, ptr %.s.i32..swept.2
+  %.r99.2 = add i32 %.r99.0, %.r99.1
+  store i32 %.r99.2, ptr %.s.i32.s
+  br label %.L93
+.L93:
+  %.r93.0 = load i64, ptr %.s.i64.i
+  %.r93.1 = add i64 %.r93.0, 1
+  store i64 %.r93.1, ptr %.s.i64.i
+  br label %.L70, !llvm.loop !15
+.L91:
+  %.r91.0 = load i32, ptr %.s.i32..large
+  %.r91.1 = and i32 %.r91.0, -2097152
+  %.r91.2 = icmp ne i32 %.r91.1, 0
+  br i1 %.r91.2, label %.L100, label %.L101
+.L100:
+  %.r100.0 = load i64, ptr %.s.i64..was.i
+  store i64 %.r100.0, ptr %.s.i64.i
+  br label %.L103
+.L103:
+  %.r103.0 = load i32, ptr %.s.i32..was.s
+  store i32 %.r103.0, ptr %.s.i32.s
   br label %.L102
 .L102:
-  %.r102.0 = load i32, ptr %.s.i32..was.s
-  store i32 %.r102.0, ptr %.s.i32.s
-  br label %.L101
-.L101:
   store i64 3, ptr %.s.i64..kind
-  br label %.L33
-.L100:
-  br label %.L33
-.L37:
-  %.r37.0 = load i64, ptr %.s.i64.i
-  %.r37.1 = load i64, ptr %.s.i64..end
-  %.r37.2 = icmp ult i64 %.r37.0, %.r37.1
-  br i1 %.r37.2, label %.L104, label %.L103
+  br label %.L42
+.L101:
+  %.r101.0 = load i32, ptr %.s.i32..large.factor
+  %.r101.1 = and i32 %.r101.0, -65536
+  %.r101.2 = icmp ne i32 %.r101.1, 0
+  br i1 %.r101.2, label %.L104, label %.L105
 .L104:
-  %.r104.0 = load i32, ptr %.s.i32.s
-  %.r104.1 = load i64, ptr %.s.i64.i
-  %.o104.2 = icmp uge i64 %.r104.1, %n
-  br i1 %.o104.2, label %.trap, label %.go104.2
-.go104.2:
-  %.p104.2 = getelementptr inbounds i32, ptr %xs, i64 %.r104.1
-  %.r104.2 = load i32, ptr %.p104.2, align 4
-  %.r104.3 = load i64, ptr %.s.i64.i
-  %.o104.4 = icmp uge i64 %.r104.3, %n
-  br i1 %.o104.4, label %.trap, label %.go104.4
-.go104.4:
-  %.p104.4 = getelementptr inbounds i32, ptr %ys, i64 %.r104.3
-  %.r104.4 = load i32, ptr %.p104.4, align 4
-  %.w104.5 = call {i32, i1} @llvm.smul.with.overflow.i32(i32 %.r104.2, i32 %.r104.4)
-  %.o104.5 = extractvalue {i32, i1} %.w104.5, 1
-  br i1 %.o104.5, label %.trap, label %.go104.5
-.go104.5:
-  %.r104.5 = extractvalue {i32, i1} %.w104.5, 0
-  %.w104.6 = call {i32, i1} @llvm.sadd.with.overflow.i32(i32 %.r104.0, i32 %.r104.5)
-  %.o104.6 = extractvalue {i32, i1} %.w104.6, 1
-  br i1 %.o104.6, label %.trap, label %.go104.6
-.go104.6:
-  %.r104.6 = extractvalue {i32, i1} %.w104.6, 0
-  store i32 %.r104.6, ptr %.s.i32.s
-  br label %.L105
-.L105:
-  %.r105.0 = load i64, ptr %.s.i64.i
-  %.r105.1 = add i64 %.r105.0, 1
-  store i64 %.r105.1, ptr %.s.i64.i
-  br label %.L37, !llvm.loop !16
-.L103:
-  store i64 2, ptr %.s.i64..kind
-  br label %.L33
-.L35:
-  %.r35.0 = load i64, ptr %.s.i64.i
-  %.r35.1 = load i64, ptr %.s.i64..end
-  %.r35.2 = icmp ult i64 %.r35.0, %.r35.1
-  br i1 %.r35.2, label %.L107, label %.L106
+  %.r104.0 = load i64, ptr %.s.i64..was.i
+  store i64 %.r104.0, ptr %.s.i64.i
+  br label %.L107
 .L107:
-  %.r107.0 = load i32, ptr %.s.i32.s
-  %.r107.1 = load i64, ptr %.s.i64.i
-  %.o107.2 = icmp uge i64 %.r107.1, %n
-  br i1 %.o107.2, label %.trap, label %.go107.2
-.go107.2:
-  %.p107.2 = getelementptr inbounds i32, ptr %xs, i64 %.r107.1
-  %.r107.2 = load i32, ptr %.p107.2, align 4
-  %.r107.3 = load i64, ptr %.s.i64.i
-  %.o107.4 = icmp uge i64 %.r107.3, %n
-  br i1 %.o107.4, label %.trap, label %.go107.4
-.go107.4:
-  %.p107.4 = getelementptr inbounds i32, ptr %ys, i64 %.r107.3
-  %.r107.4 = load i32, ptr %.p107.4, align 4
-  %.w107.5 = call {i32, i1} @llvm.smul.with.overflow.i32(i32 %.r107.2, i32 %.r107.4)
-  %.o107.5 = extractvalue {i32, i1} %.w107.5, 1
-  br i1 %.o107.5, label %.trap, label %.go107.5
-.go107.5:
-  %.r107.5 = extractvalue {i32, i1} %.w107.5, 0
-  %.w107.6 = call {i32, i1} @llvm.sadd.with.overflow.i32(i32 %.r107.0, i32 %.r107.5)
-  %.o107.6 = extractvalue {i32, i1} %.w107.6, 1
-  br i1 %.o107.6, label %.trap, label %.go107.6
-.go107.6:
-  %.r107.6 = extractvalue {i32, i1} %.w107.6, 0
-  store i32 %.r107.6, ptr %.s.i32.s
-  br label %.L108
-.L108:
-  %.r108.0 = load i64, ptr %.s.i64.i
-  %.r108.1 = add i64 %.r108.0, 1
-  store i64 %.r108.1, ptr %.s.i64.i
-  br label %.L35, !llvm.loop !17
+  %.r107.0 = load i32, ptr %.s.i32..was.s
+  store i32 %.r107.0, ptr %.s.i32.s
+  br label %.L106
 .L106:
+  store i64 3, ptr %.s.i64..kind
+  br label %.L42
+.L105:
+  %.r105.0 = load i32, ptr %.s.i32..large.product
+  %.r105.1 = and i32 %.r105.0, -2097152
+  %.r105.2 = icmp ne i32 %.r105.1, 0
+  br i1 %.r105.2, label %.L108, label %.L109
+.L108:
+  %.r108.0 = load i64, ptr %.s.i64..was.i
+  store i64 %.r108.0, ptr %.s.i64.i
+  br label %.L111
+.L111:
+  %.r111.0 = load i32, ptr %.s.i32..was.s
+  store i32 %.r111.0, ptr %.s.i32.s
+  br label %.L110
+.L110:
+  store i64 3, ptr %.s.i64..kind
+  br label %.L42
+.L109:
+  br label %.L42
+.L46:
+  %.r46.0 = load i64, ptr %.s.i64.i
+  %.r46.1 = load i64, ptr %.s.i64..end
+  %.r46.2 = icmp ult i64 %.r46.0, %.r46.1
+  br i1 %.r46.2, label %.L113, label %.L112
+.L113:
+  %.r113.0 = load i32, ptr %.s.i32.s
+  %.r113.1 = load i64, ptr %.s.i64.i
+  %.o113.2 = icmp uge i64 %.r113.1, %n
+  br i1 %.o113.2, label %.trap, label %.go113.2
+.go113.2:
+  %.p113.2 = getelementptr inbounds i32, ptr %xs, i64 %.r113.1
+  %.r113.2 = load i32, ptr %.p113.2, align 4
+  %.r113.3 = load i64, ptr %.s.i64.i
+  %.o113.4 = icmp uge i64 %.r113.3, %n
+  br i1 %.o113.4, label %.trap, label %.go113.4
+.go113.4:
+  %.p113.4 = getelementptr inbounds i32, ptr %ys, i64 %.r113.3
+  %.r113.4 = load i32, ptr %.p113.4, align 4
+  %.w113.5 = call {i32, i1} @llvm.smul.with.overflow.i32(i32 %.r113.2, i32 %.r113.4)
+  %.o113.5 = extractvalue {i32, i1} %.w113.5, 1
+  br i1 %.o113.5, label %.trap, label %.go113.5
+.go113.5:
+  %.r113.5 = extractvalue {i32, i1} %.w113.5, 0
+  %.w113.6 = call {i32, i1} @llvm.sadd.with.overflow.i32(i32 %.r113.0, i32 %.r113.5)
+  %.o113.6 = extractvalue {i32, i1} %.w113.6, 1
+  br i1 %.o113.6, label %.trap, label %.go113.6
+.go113.6:
+  %.r113.6 = extractvalue {i32, i1} %.w113.6, 0
+  store i32 %.r113.6, ptr %.s.i32.s
+  br label %.L114
+.L114:
+  %.r114.0 = load i64, ptr %.s.i64.i
+  %.r114.1 = add i64 %.r114.0, 1
+  store i64 %.r114.1, ptr %.s.i64.i
+  br label %.L46, !llvm.loop !16
+.L112:
   store i64 2, ptr %.s.i64..kind
-  br label %.L33
-.L33:
-  br label %.L20, !llvm.loop !18
+  br label %.L42
+.L44:
+  %.r44.0 = load i64, ptr %.s.i64.i
+  %.r44.1 = load i64, ptr %.s.i64..end
+  %.r44.2 = icmp ult i64 %.r44.0, %.r44.1
+  br i1 %.r44.2, label %.L116, label %.L115
+.L116:
+  %.r116.0 = load i32, ptr %.s.i32.s
+  %.r116.1 = load i64, ptr %.s.i64.i
+  %.o116.2 = icmp uge i64 %.r116.1, %n
+  br i1 %.o116.2, label %.trap, label %.go116.2
+.go116.2:
+  %.p116.2 = getelementptr inbounds i32, ptr %xs, i64 %.r116.1
+  %.r116.2 = load i32, ptr %.p116.2, align 4
+  %.r116.3 = load i64, ptr %.s.i64.i
+  %.o116.4 = icmp uge i64 %.r116.3, %n
+  br i1 %.o116.4, label %.trap, label %.go116.4
+.go116.4:
+  %.p116.4 = getelementptr inbounds i32, ptr %ys, i64 %.r116.3
+  %.r116.4 = load i32, ptr %.p116.4, align 4
+  %.w116.5 = call {i32, i1} @llvm.smul.with.overflow.i32(i32 %.r116.2, i32 %.r116.4)
+  %.o116.5 = extractvalue {i32, i1} %.w116.5, 1
+  br i1 %.o116.5, label %.trap, label %.go116.5
+.go116.5:
+  %.r116.5 = extractvalue {i32, i1} %.w116.5, 0
+  %.w116.6 = call {i32, i1} @llvm.sadd.with.overflow.i32(i32 %.r116.0, i32 %.r116.5)
+  %.o116.6 = extractvalue {i32, i1} %.w116.6, 1
+  br i1 %.o116.6, label %.trap, label %.go116.6
+.go116.6:
+  %.r116.6 = extractvalue {i32, i1} %.w116.6, 0
+  store i32 %.r116.6, ptr %.s.i32.s
+  br label %.L117
+.L117:
+  %.r117.0 = load i64, ptr %.s.i64.i
+  %.r117.1 = add i64 %.r117.0, 1
+  store i64 %.r117.1, ptr %.s.i64.i
+  br label %.L44, !llvm.loop !17
+.L115:
+  store i64 2, ptr %.s.i64..kind
+  br label %.L42
+.L42:
+  br label %.L29, !llvm.loop !18
+.L27:
+  br label %.L3
 .L18:
   %.r18.0 = load i64, ptr %.s.i64.i
   %.r18.1 = load i64, ptr %.s.i64.n
   %.r18.2 = icmp ult i64 %.r18.0, %.r18.1
-  br i1 %.r18.2, label %.L109, label %.L3
-.L109:
-  %.r109.0 = load i32, ptr %.s.i32.s
-  %.r109.1 = load i64, ptr %.s.i64.i
-  %.o109.2 = icmp uge i64 %.r109.1, %n
-  br i1 %.o109.2, label %.trap, label %.go109.2
-.go109.2:
-  %.p109.2 = getelementptr inbounds i32, ptr %xs, i64 %.r109.1
-  %.r109.2 = load i32, ptr %.p109.2, align 4
-  %.r109.3 = load i64, ptr %.s.i64.i
-  %.o109.4 = icmp uge i64 %.r109.3, %n
-  br i1 %.o109.4, label %.trap, label %.go109.4
-.go109.4:
-  %.p109.4 = getelementptr inbounds i32, ptr %ys, i64 %.r109.3
-  %.r109.4 = load i32, ptr %.p109.4, align 4
-  %.w109.5 = call {i32, i1} @llvm.smul.with.overflow.i32(i32 %.r109.2, i32 %.r109.4)
-  %.o109.5 = extractvalue {i32, i1} %.w109.5, 1
-  br i1 %.o109.5, label %.trap, label %.go109.5
-.go109.5:
-  %.r109.5 = extractvalue {i32, i1} %.w109.5, 0
-  %.w109.6 = call {i32, i1} @llvm.sadd.with.overflow.i32(i32 %.r109.0, i32 %.r109.5)
-  %.o109.6 = extractvalue {i32, i1} %.w109.6, 1
-  br i1 %.o109.6, label %.trap, label %.go109.6
-.go109.6:
-  %.r109.6 = extractvalue {i32, i1} %.w109.6, 0
-  store i32 %.r109.6, ptr %.s.i32.s
-  br label %.L110
-.L110:
-  %.r110.0 = load i64, ptr %.s.i64.i
-  %.r110.1 = add i64 %.r110.0, 1
-  store i64 %.r110.1, ptr %.s.i64.i
+  br i1 %.r18.2, label %.L118, label %.L3
+.L118:
+  %.r118.0 = load i32, ptr %.s.i32.s
+  %.r118.1 = load i64, ptr %.s.i64.i
+  %.o118.2 = icmp uge i64 %.r118.1, %n
+  br i1 %.o118.2, label %.trap, label %.go118.2
+.go118.2:
+  %.p118.2 = getelementptr inbounds i32, ptr %xs, i64 %.r118.1
+  %.r118.2 = load i32, ptr %.p118.2, align 4
+  %.r118.3 = load i64, ptr %.s.i64.i
+  %.o118.4 = icmp uge i64 %.r118.3, %n
+  br i1 %.o118.4, label %.trap, label %.go118.4
+.go118.4:
+  %.p118.4 = getelementptr inbounds i32, ptr %ys, i64 %.r118.3
+  %.r118.4 = load i32, ptr %.p118.4, align 4
+  %.w118.5 = call {i32, i1} @llvm.smul.with.overflow.i32(i32 %.r118.2, i32 %.r118.4)
+  %.o118.5 = extractvalue {i32, i1} %.w118.5, 1
+  br i1 %.o118.5, label %.trap, label %.go118.5
+.go118.5:
+  %.r118.5 = extractvalue {i32, i1} %.w118.5, 0
+  %.w118.6 = call {i32, i1} @llvm.sadd.with.overflow.i32(i32 %.r118.0, i32 %.r118.5)
+  %.o118.6 = extractvalue {i32, i1} %.w118.6, 1
+  br i1 %.o118.6, label %.trap, label %.go118.6
+.go118.6:
+  %.r118.6 = extractvalue {i32, i1} %.w118.6, 0
+  store i32 %.r118.6, ptr %.s.i32.s
+  br label %.L119
+.L119:
+  %.r119.0 = load i64, ptr %.s.i64.i
+  %.r119.1 = add i64 %.r119.0, 1
+  store i64 %.r119.1, ptr %.s.i64.i
   br label %.L18, !llvm.loop !19
 .L3:
   %.r3.0 = load i32, ptr %.s.i32.s
@@ -4695,6 +4749,131 @@ define i32 @B_bubble_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
   unreachable
 }
 
+define internal i64 @wyve_packed_dots(ptr nocapture readonly %x0, ptr nocapture readonly %x1, i32 %c0, i64 %n) nounwind alwaysinline {
+start:
+  %large = icmp uge i64 %n, 16
+  br i1 %large, label %loop, label %middle
+loop:
+  %i0 = phi i64 [ 0, %start ], [ %next, %loop ]
+  %o = phi <4 x i32> [ zeroinitializer, %start ], [ %b4, %loop ]
+  %a0 = phi <4 x i32> [ zeroinitializer, %start ], [ %b0, %loop ]
+  %a1 = phi <4 x i32> [ zeroinitializer, %start ], [ %b1, %loop ]
+  %a2 = phi <4 x i32> [ zeroinitializer, %start ], [ %b2, %loop ]
+  %a3 = phi <4 x i32> [ zeroinitializer, %start ], [ %b3, %loop ]
+  %i1 = add nuw i64 %i0, 4
+  %i2 = add nuw i64 %i0, 8
+  %i3 = add nuw i64 %i0, 12
+  %v1 = getelementptr inbounds i32, ptr %x0, i64 %i0
+  %v2 = load <4 x i32>, ptr %v1, align 4
+  %v3 = getelementptr inbounds i32, ptr %x1, i64 %i0
+  %v4 = load <4 x i32>, ptr %v3, align 4
+  %v5 = add <4 x i32> %v2, <i32 2048, i32 2048, i32 2048, i32 2048>
+  %v6 = add <4 x i32> %v4, <i32 2048, i32 2048, i32 2048, i32 2048>
+  %v7 = or <4 x i32> %v5, %v6
+  %v8 = mul <4 x i32> %v2, %v4
+  %b0 = add <4 x i32> %a0, %v8
+  %v9 = getelementptr inbounds i32, ptr %x0, i64 %i1
+  %v10 = load <4 x i32>, ptr %v9, align 4
+  %v11 = getelementptr inbounds i32, ptr %x1, i64 %i1
+  %v12 = load <4 x i32>, ptr %v11, align 4
+  %v13 = add <4 x i32> %v10, <i32 2048, i32 2048, i32 2048, i32 2048>
+  %v14 = add <4 x i32> %v12, <i32 2048, i32 2048, i32 2048, i32 2048>
+  %v15 = or <4 x i32> %v13, %v14
+  %v16 = mul <4 x i32> %v10, %v12
+  %b1 = add <4 x i32> %a1, %v16
+  %v17 = getelementptr inbounds i32, ptr %x0, i64 %i2
+  %v18 = load <4 x i32>, ptr %v17, align 4
+  %v19 = getelementptr inbounds i32, ptr %x1, i64 %i2
+  %v20 = load <4 x i32>, ptr %v19, align 4
+  %v21 = add <4 x i32> %v18, <i32 2048, i32 2048, i32 2048, i32 2048>
+  %v22 = add <4 x i32> %v20, <i32 2048, i32 2048, i32 2048, i32 2048>
+  %v23 = or <4 x i32> %v21, %v22
+  %v24 = mul <4 x i32> %v18, %v20
+  %b2 = add <4 x i32> %a2, %v24
+  %v25 = getelementptr inbounds i32, ptr %x0, i64 %i3
+  %v26 = load <4 x i32>, ptr %v25, align 4
+  %v27 = getelementptr inbounds i32, ptr %x1, i64 %i3
+  %v28 = load <4 x i32>, ptr %v27, align 4
+  %v29 = add <4 x i32> %v26, <i32 2048, i32 2048, i32 2048, i32 2048>
+  %v30 = add <4 x i32> %v28, <i32 2048, i32 2048, i32 2048, i32 2048>
+  %v31 = or <4 x i32> %v29, %v30
+  %v32 = mul <4 x i32> %v26, %v28
+  %b3 = add <4 x i32> %a3, %v32
+  %v33 = or <4 x i32> %v7, %v15
+  %v34 = or <4 x i32> %v23, %v31
+  %v35 = or <4 x i32> %v33, %v34
+  %b4 = or <4 x i32> %o, %v35
+  %next = add nuw i64 %i0, 16
+  %rest = sub i64 %n, %next
+  %more = icmp uge i64 %rest, 16
+  br i1 %more, label %loop, label %join
+join:
+  %v36 = add <4 x i32> %b0, %b1
+  %v37 = add <4 x i32> %b2, %b3
+  %v38 = add <4 x i32> %v36, %v37
+  br label %middle
+middle:
+  %j = phi i64 [ 0, %start ], [ %next, %join ]
+  %mo = phi <4 x i32> [ zeroinitializer, %start ], [ %b4, %join ]
+  %ma = phi <4 x i32> [ zeroinitializer, %start ], [ %v38, %join ]
+  br label %fours
+fours:
+  %i5 = phi i64 [ %j, %middle ], [ %i6, %four ]
+  %fo = phi <4 x i32> [ %mo, %middle ], [ %fo2, %four ]
+  %fa = phi <4 x i32> [ %ma, %middle ], [ %fa2, %four ]
+  %left = sub i64 %n, %i5
+  %is.four = icmp uge i64 %left, 4
+  br i1 %is.four, label %four, label %single
+four:
+  %v39 = getelementptr inbounds i32, ptr %x0, i64 %i5
+  %v40 = load <4 x i32>, ptr %v39, align 4
+  %v41 = getelementptr inbounds i32, ptr %x1, i64 %i5
+  %v42 = load <4 x i32>, ptr %v41, align 4
+  %v43 = add <4 x i32> %v40, <i32 2048, i32 2048, i32 2048, i32 2048>
+  %v44 = add <4 x i32> %v42, <i32 2048, i32 2048, i32 2048, i32 2048>
+  %v45 = or <4 x i32> %v43, %v44
+  %v46 = mul <4 x i32> %v40, %v42
+  %fo2 = or <4 x i32> %fo, %v45
+  %fa2 = add <4 x i32> %fa, %v46
+  %i6 = add nuw i64 %i5, 4
+  br label %fours
+single:
+  %v47 = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> %fo)
+  %v48 = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> %fa)
+  %v49 = add i32 %v48, %c0
+  br label %ones
+ones:
+  %i7 = phi i64 [ %i5, %single ], [ %i8, %one ]
+  %so = phi i32 [ %v47, %single ], [ %so2, %one ]
+  %ss = phi i32 [ %v49, %single ], [ %ss2, %one ]
+  %is.one = icmp ult i64 %i7, %n
+  br i1 %is.one, label %one, label %done
+one:
+  %v50 = getelementptr inbounds i32, ptr %x0, i64 %i7
+  %v51 = load i32, ptr %v50, align 4
+  %v52 = add i32 %v51, 2048
+  %v53 = or i32 %so, %v52
+  %v54 = getelementptr inbounds i32, ptr %x1, i64 %i7
+  %v55 = load i32, ptr %v54, align 4
+  %v56 = add i32 %v55, 2048
+  %v57 = or i32 %v53, %v56
+  %v58 = mul i32 %v51, %v55
+  %so2 = add i32 %v57, 0
+  %ss2 = add i32 %ss, %v58
+  %i8 = add nuw i64 %i7, 1
+  br label %ones
+done:
+  %moved = add i32 %c0, 1073741824
+  %high = and i32 %so, -4096
+  %sign = and i32 %moved, -2147483648
+  %not = or i32 %high, %sign
+  %is.not = icmp ne i32 %not, 0
+  %up = xor i32 %ss, -2147483648
+  %wide = zext i32 %up to i64
+  %said = select i1 %is.not, i64 4294967296, i64 %wide
+  ret i64 %said
+}
+
 declare void @llvm.trap()
 declare i32 @llvm.abs.i32(i32, i1 immarg)
 declare i32 @llvm.smin.i32(i32, i32)
@@ -4706,6 +4885,8 @@ declare {i32, i1} @llvm.ssub.with.overflow.i32(i32, i32)
 declare {i32, i1} @llvm.smul.with.overflow.i32(i32, i32)
 declare {i64, i1} @llvm.smul.with.overflow.i64(i64, i64)
 declare i64 @llvm.umin.i64(i64, i64)
+declare i32 @llvm.vector.reduce.or.v4i32(<4 x i32>)
+declare i32 @llvm.vector.reduce.add.v4i32(<4 x i32>)
 
 !0 = distinct !{!0, !6}
 !1 = distinct !{!1, !6}

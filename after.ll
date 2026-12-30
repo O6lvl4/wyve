@@ -427,7 +427,7 @@ define i32 @B_dot_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
   %.r17.0 = load i64, ptr %.s.i64..until
   %.r17.1 = load i64, ptr %.s.i64.i
   %.r17.2 = sub i64 %.r17.0, %.r17.1
-  %.r17.3 = icmp uge i64 %.r17.2, 80
+  %.r17.3 = icmp uge i64 %.r17.2, 256
   br i1 %.r17.3, label %.L20, label %.L21
 .L20:
   br label %.L19
@@ -4755,67 +4755,47 @@ start:
   br i1 %large, label %loop, label %middle
 loop:
   %i0 = phi i64 [ 0, %start ], [ %next, %loop ]
-  %o = phi <4 x i32> [ zeroinitializer, %start ], [ %b4, %loop ]
-  %a0 = phi <4 x i32> [ zeroinitializer, %start ], [ %b0, %loop ]
-  %a1 = phi <4 x i32> [ zeroinitializer, %start ], [ %b1, %loop ]
-  %a2 = phi <4 x i32> [ zeroinitializer, %start ], [ %b2, %loop ]
-  %a3 = phi <4 x i32> [ zeroinitializer, %start ], [ %b3, %loop ]
-  %i1 = add nuw i64 %i0, 4
-  %i2 = add nuw i64 %i0, 8
-  %i3 = add nuw i64 %i0, 12
+  %o = phi <8 x i32> [ zeroinitializer, %start ], [ %bo, %loop ]
+  %a0 = phi <8 x i32> [ zeroinitializer, %start ], [ %b0, %loop ]
+  %a1 = phi <8 x i32> [ zeroinitializer, %start ], [ %b1, %loop ]
+  %i1 = add nuw i64 %i0, 8
   %v1 = getelementptr inbounds i32, ptr %x0, i64 %i0
-  %v2 = load <4 x i32>, ptr %v1, align 4
+  %v2 = load <8 x i32>, ptr %v1, align 4
   %v3 = getelementptr inbounds i32, ptr %x1, i64 %i0
-  %v4 = load <4 x i32>, ptr %v3, align 4
-  %v5 = add <4 x i32> %v2, <i32 2048, i32 2048, i32 2048, i32 2048>
-  %v6 = add <4 x i32> %v4, <i32 2048, i32 2048, i32 2048, i32 2048>
-  %v7 = or <4 x i32> %v5, %v6
-  %v8 = mul <4 x i32> %v2, %v4
-  %b0 = add <4 x i32> %a0, %v8
+  %v4 = load <8 x i32>, ptr %v3, align 4
+  %v5 = add <8 x i32> %v2, <i32 2048, i32 2048, i32 2048, i32 2048, i32 2048, i32 2048, i32 2048, i32 2048>
+  %v6 = add <8 x i32> %v4, <i32 2048, i32 2048, i32 2048, i32 2048, i32 2048, i32 2048, i32 2048, i32 2048>
+  %v7 = or <8 x i32> %v5, %v6
+  %v8 = mul <8 x i32> %v2, %v4
+  %b0 = add <8 x i32> %a0, %v8
   %v9 = getelementptr inbounds i32, ptr %x0, i64 %i1
-  %v10 = load <4 x i32>, ptr %v9, align 4
+  %v10 = load <8 x i32>, ptr %v9, align 4
   %v11 = getelementptr inbounds i32, ptr %x1, i64 %i1
-  %v12 = load <4 x i32>, ptr %v11, align 4
-  %v13 = add <4 x i32> %v10, <i32 2048, i32 2048, i32 2048, i32 2048>
-  %v14 = add <4 x i32> %v12, <i32 2048, i32 2048, i32 2048, i32 2048>
-  %v15 = or <4 x i32> %v13, %v14
-  %v16 = mul <4 x i32> %v10, %v12
-  %b1 = add <4 x i32> %a1, %v16
-  %v17 = getelementptr inbounds i32, ptr %x0, i64 %i2
-  %v18 = load <4 x i32>, ptr %v17, align 4
-  %v19 = getelementptr inbounds i32, ptr %x1, i64 %i2
-  %v20 = load <4 x i32>, ptr %v19, align 4
-  %v21 = add <4 x i32> %v18, <i32 2048, i32 2048, i32 2048, i32 2048>
-  %v22 = add <4 x i32> %v20, <i32 2048, i32 2048, i32 2048, i32 2048>
-  %v23 = or <4 x i32> %v21, %v22
-  %v24 = mul <4 x i32> %v18, %v20
-  %b2 = add <4 x i32> %a2, %v24
-  %v25 = getelementptr inbounds i32, ptr %x0, i64 %i3
-  %v26 = load <4 x i32>, ptr %v25, align 4
-  %v27 = getelementptr inbounds i32, ptr %x1, i64 %i3
-  %v28 = load <4 x i32>, ptr %v27, align 4
-  %v29 = add <4 x i32> %v26, <i32 2048, i32 2048, i32 2048, i32 2048>
-  %v30 = add <4 x i32> %v28, <i32 2048, i32 2048, i32 2048, i32 2048>
-  %v31 = or <4 x i32> %v29, %v30
-  %v32 = mul <4 x i32> %v26, %v28
-  %b3 = add <4 x i32> %a3, %v32
-  %v33 = or <4 x i32> %v7, %v15
-  %v34 = or <4 x i32> %v23, %v31
-  %v35 = or <4 x i32> %v33, %v34
-  %b4 = or <4 x i32> %o, %v35
+  %v12 = load <8 x i32>, ptr %v11, align 4
+  %v13 = add <8 x i32> %v10, <i32 2048, i32 2048, i32 2048, i32 2048, i32 2048, i32 2048, i32 2048, i32 2048>
+  %v14 = add <8 x i32> %v12, <i32 2048, i32 2048, i32 2048, i32 2048, i32 2048, i32 2048, i32 2048, i32 2048>
+  %v15 = or <8 x i32> %v13, %v14
+  %v16 = mul <8 x i32> %v10, %v12
+  %b1 = add <8 x i32> %a1, %v16
+  %v17 = or <8 x i32> %v7, %v15
+  %bo = or <8 x i32> %o, %v17
   %next = add nuw i64 %i0, 16
   %rest = sub i64 %n, %next
   %more = icmp uge i64 %rest, 16
   br i1 %more, label %loop, label %join
 join:
-  %v36 = add <4 x i32> %b0, %b1
-  %v37 = add <4 x i32> %b2, %b3
-  %v38 = add <4 x i32> %v36, %v37
+  %v18 = add <8 x i32> %b0, %b1
+  %v19 = shufflevector <8 x i32> %v18, <8 x i32> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  %v20 = shufflevector <8 x i32> %v18, <8 x i32> poison, <4 x i32> <i32 4, i32 5, i32 6, i32 7>
+  %v21 = add <4 x i32> %v19, %v20
+  %v22 = shufflevector <8 x i32> %bo, <8 x i32> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  %v23 = shufflevector <8 x i32> %bo, <8 x i32> poison, <4 x i32> <i32 4, i32 5, i32 6, i32 7>
+  %v24 = or <4 x i32> %v22, %v23
   br label %middle
 middle:
   %j = phi i64 [ 0, %start ], [ %next, %join ]
-  %mo = phi <4 x i32> [ zeroinitializer, %start ], [ %b4, %join ]
-  %ma = phi <4 x i32> [ zeroinitializer, %start ], [ %v38, %join ]
+  %mo = phi <4 x i32> [ zeroinitializer, %start ], [ %v24, %join ]
+  %ma = phi <4 x i32> [ zeroinitializer, %start ], [ %v21, %join ]
   br label %fours
 fours:
   %i5 = phi i64 [ %j, %middle ], [ %i6, %four ]
@@ -4825,41 +4805,41 @@ fours:
   %is.four = icmp uge i64 %left, 4
   br i1 %is.four, label %four, label %single
 four:
-  %v39 = getelementptr inbounds i32, ptr %x0, i64 %i5
-  %v40 = load <4 x i32>, ptr %v39, align 4
-  %v41 = getelementptr inbounds i32, ptr %x1, i64 %i5
-  %v42 = load <4 x i32>, ptr %v41, align 4
-  %v43 = add <4 x i32> %v40, <i32 2048, i32 2048, i32 2048, i32 2048>
-  %v44 = add <4 x i32> %v42, <i32 2048, i32 2048, i32 2048, i32 2048>
-  %v45 = or <4 x i32> %v43, %v44
-  %v46 = mul <4 x i32> %v40, %v42
-  %fo2 = or <4 x i32> %fo, %v45
-  %fa2 = add <4 x i32> %fa, %v46
+  %v25 = getelementptr inbounds i32, ptr %x0, i64 %i5
+  %v26 = load <4 x i32>, ptr %v25, align 4
+  %v27 = getelementptr inbounds i32, ptr %x1, i64 %i5
+  %v28 = load <4 x i32>, ptr %v27, align 4
+  %v29 = add <4 x i32> %v26, <i32 2048, i32 2048, i32 2048, i32 2048>
+  %v30 = add <4 x i32> %v28, <i32 2048, i32 2048, i32 2048, i32 2048>
+  %v31 = or <4 x i32> %v29, %v30
+  %v32 = mul <4 x i32> %v26, %v28
+  %fo2 = or <4 x i32> %fo, %v31
+  %fa2 = add <4 x i32> %fa, %v32
   %i6 = add nuw i64 %i5, 4
   br label %fours
 single:
-  %v47 = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> %fo)
-  %v48 = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> %fa)
-  %v49 = add i32 %v48, %c0
+  %v33 = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> %fo)
+  %v34 = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> %fa)
+  %v35 = add i32 %v34, %c0
   br label %ones
 ones:
   %i7 = phi i64 [ %i5, %single ], [ %i8, %one ]
-  %so = phi i32 [ %v47, %single ], [ %so2, %one ]
-  %ss = phi i32 [ %v49, %single ], [ %ss2, %one ]
+  %so = phi i32 [ %v33, %single ], [ %so2, %one ]
+  %ss = phi i32 [ %v35, %single ], [ %ss2, %one ]
   %is.one = icmp ult i64 %i7, %n
   br i1 %is.one, label %one, label %done
 one:
-  %v50 = getelementptr inbounds i32, ptr %x0, i64 %i7
-  %v51 = load i32, ptr %v50, align 4
-  %v52 = add i32 %v51, 2048
-  %v53 = or i32 %so, %v52
-  %v54 = getelementptr inbounds i32, ptr %x1, i64 %i7
-  %v55 = load i32, ptr %v54, align 4
-  %v56 = add i32 %v55, 2048
-  %v57 = or i32 %v53, %v56
-  %v58 = mul i32 %v51, %v55
-  %so2 = add i32 %v57, 0
-  %ss2 = add i32 %ss, %v58
+  %v36 = getelementptr inbounds i32, ptr %x0, i64 %i7
+  %v37 = load i32, ptr %v36, align 4
+  %v38 = add i32 %v37, 2048
+  %v39 = or i32 %so, %v38
+  %v40 = getelementptr inbounds i32, ptr %x1, i64 %i7
+  %v41 = load i32, ptr %v40, align 4
+  %v42 = add i32 %v41, 2048
+  %v43 = or i32 %v39, %v42
+  %v44 = mul i32 %v37, %v41
+  %so2 = add i32 %v43, 0
+  %ss2 = add i32 %ss, %v44
   %i8 = add nuw i64 %i7, 1
   br label %ones
 done:
