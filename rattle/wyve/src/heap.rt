@@ -35,6 +35,8 @@ enum Held {
     Number(Number),
     Strong(String),
     Weak(String),
+    /// Its own copy of a string: where the bytes are, and how many
+    Text,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -110,23 +112,26 @@ fn width(t: Number) -> (&'static str, u64) {
     }
 }
 
-/// The strong ones come first, as `heap.ll` looks for them there. Then the largest.
+/// The strong ones come first, and then the strings, as `heap.ll` looks for them there. Then the largest.
 fn laid_out(c: &Class) -> Kind {
     let mut found: Vec<(u64, Held, String)> = c.fields.iter().map(|(f, t, of)| {
         let of = of.as_ref().map(|s| s.as_str()).unwrap_or("");
         match (of.strip_prefix("strong "), of.strip_prefix("weak ")) {
             (Some(t), _) => (17, Held::Strong(String::from(t)), f.clone()),
             (_, Some(t)) => (16, Held::Weak(String::from(t)), f.clone()),
+            _ if of == "text" => (18, Held::Text, f.clone()),
             _ => (width(*t).1, Held::Number(*t), f.clone()),
         }
     }).collect();
-    found.sort_by(|a, b| b.0.cmp(&a.0));
-    let strong = found.iter().filter(|f| f.0 == 17).count() as u64;
+    let order = |size: u64| match size { 17 => 20, size => size };
+    found.sort_by(|a, b| order(b.0).cmp(&order(a.0)));
+    let many = |kind: u64| found.iter().filter(|f| f.0 == kind).count() as u64;
+    let strong = many(17) + 65536 * many(18);
     let mut at = 8;
     let mut places = Vec::new();
     for (size, held, name) in found.into_iter() {
         places.push(Place { name, held, offset: at });
-        at += if size == 17 { 8 } else { size };
+        at += match size { 17 => 8, 18 => 16, size => size };
     }
     Kind { name: c.name.clone(), places, size: ((at + 7) / 8 * 8).max(16), strong }
 }
@@ -192,7 +197,7 @@ impl Heap {
     fn made(&self, t: &str) -> Expr {
         let (size, strong) = self.kind(t).map_or((16, 0), |k| (k.size, k.strong));
         // where `heap.ll` looks first
-        let start = (size / 8 * 31 + strong) % 256;
+        let start = (size / 8 * 31 + strong + strong / 65536 * 7) % 256;
         let e = ask("make:size:strong:", vec![int(start), int(size), int(strong)]);
         if self.counts { ask("note:", vec![e]) } else { e }
     }
@@ -203,6 +208,7 @@ impl Heap {
             Held::Number(t) => (ask(&format!("read{}:offset:", width(*t).0), at), None),
             Held::Strong(t) => (ask("readUInt64:offset:", at), Some(t.clone())),
             Held::Weak(t) => (ask("seenAt:offset:", at), Some(t.clone())),
+            Held::Text => (Expr::Call(String::from("Wyve$Objects"), String::from("stringAt:offset:"), at), None),
         }
     }
 
@@ -212,6 +218,11 @@ impl Heap {
             Held::Number(t) => ask(&format!("write{}:at:offset:", width(*t).0), all),
             Held::Strong(_) => ask(if self.counts { "own:at:offset:" } else { "writeUInt64:at:offset:" }, all),
             Held::Weak(_) => ask("see:at:offset:", all),
+            Held::Text => {
+                let mut all = all;
+                all.rotate_left(1);
+                ask("giveAt:offset:string:", all)
+            }
         }
     }
 
@@ -253,6 +264,33 @@ impl Heap {
 }
 
 impl Method<'_> {
+    /// What is asked of a string of an object, without a copy where that can be: `[n.name isEqualToString:s]`, or `n.name.length`.
+    fn of_text(&self, from: Expr, p: &Place, selector: &str, mut all: Vec<Expr>) -> Expr {
+        let at = |from: Expr| vec![from, int(p.offset)];
+        match (selector.strip_prefix('.').unwrap_or(selector), all.len()) {
+            ("length", 0) => ask("readUInt64:offset:", vec![from, int(p.offset + 8)]),
+            ("isEqualToString:" | "isEqual:" | "compare:", 1) => {
+                let mut to = at(from);
+                to.append(&mut all);
+                let order = ask("compareAt:offset:string:", to);
+                if selector == "compare:" { order } else { Expr::Binary(Op::Eq, Box::new(order), Box::new(int(0))) }
+            }
+            ("#character:" | "characterAtIndex:", 1) => {
+                all.append(&mut at(from));
+                ask("byte:at:offset:", all)
+            }
+            _ => Expr::Send(Box::new(self.heap.read(from, p).0), String::from(selector), all),
+        }
+    }
+
+    /// The string that a message goes to, if it is one of an object.
+    fn text(&self, env: &Env, to: &str, line: u64) -> E<Option<(Expr, Place)>> {
+        Ok(match self.property(env, to, line)? {
+            Some((from, _, p)) if p.held == Held::Text => Some((from, p)),
+            _ => None,
+        })
+    }
+
     /// The object whose property `path` is, and which one, if it starts at an object. `_key` is `self.key`.
     fn property(&self, env: &Env, path: &str, line: u64) -> E<Option<(Expr, String, Place)>> {
         let head = head_of(path);
@@ -393,6 +431,16 @@ impl Method<'_> {
             if !matches!(whole, Expr::Send(_, _, _)) {
                 given.rotate_right(1);
             }
+            // a message to nothing stops the program, whether or not the method uses `self`. What is made here, and `self`, are there
+            let sure = match &given[0].0 {
+                Expr::Var(x) => x == SELF,
+                Expr::Call(i, s, _) => i == HEAP && (s == "note:" || s == "make:size:strong:"),
+                _ => false,
+            };
+            if !sure {
+                let to = given[0].0.clone();
+                given[0].0 = ask("there:", vec![to]);
+            }
             return Ok((Expr::Call(ty, String::from(selector), given.into_iter().map(|g| g.0).collect()), gives));
         }
         if selector == "init" && all.is_empty() {
@@ -439,6 +487,14 @@ impl Method<'_> {
                 if let Some(Some(t)) = lookup(env, x) {
                     return Ok((Expr::Var(named(x)), Some(t.clone())));
                 }
+                // `n.name.length`
+                if let Some((before, what)) = x.rsplit_once('.') {
+                    if before.contains('.') || before.starts_with('_') {
+                        if let Ok(Some((from, p))) = self.text(env, before, line) {
+                            return Ok((self.of_text(from, &p, what, Vec::new()), None));
+                        }
+                    }
+                }
                 Ok(match self.property(env, x, line)? {
                     Some((from, _, p)) => self.heap.read(from, &p),
                     None => (e.clone(), None),
@@ -475,6 +531,10 @@ impl Method<'_> {
                 if let Some(to) = self.receiver(env, to, line)? {
                     return self.sent(env, e, to, selector, all, line);
                 }
+                if let Some((from, p)) = self.text(env, to, line)? {
+                    let given = self.arguments(env, None, all, line)?;
+                    return Ok((self.of_text(from, &p, selector, given.into_iter().map(|g| g.0).collect()), None));
+                }
                 let is_type = lookup(env, to).is_none() && self.heap.kind(to).is_some();
                 if is_type && selector == "#make" {
                     return if all.is_empty() { Ok((self.heap.made(to), Some(to.clone()))) } else { wrong(line, format!("a `{to}` is an object: `[[{to} alloc] init]` makes one")) };
@@ -493,6 +553,14 @@ impl Method<'_> {
                 self.apart(&all.iter().collect::<Vec<&Expr>>(), &given, line)?;
                 let gives = s.and_then(|s| self.heap.given(&s.gives));
                 Ok((Expr::Call(to.clone(), selector.clone(), given.into_iter().map(|g| g.0).collect()), gives))
+            }
+            // `n.name[i]`
+            Expr::Index(x, i) => {
+                let i = self.plain(env, i, line)?;
+                Ok((match self.text(env, x, line)? {
+                    Some((from, p)) => self.of_text(from, &p, "#character:", vec![i]),
+                    None => Expr::Index(x.clone(), Box::new(i)),
+                }, None))
             }
             Expr::Send(to, selector, all) => {
                 let made = self.typed(env, to, line)?;
@@ -529,6 +597,8 @@ impl Method<'_> {
                 if add { Expr::Binary(Op::Add, Box::new(self.heap.read(from.clone(), &p).0), Box::new(e)) } else { e }
             }
             Held::Strong(t) | Held::Weak(t) => self.of_type(env, t, e, line)?,
+            Held::Text if add => return wrong(line, String::from("a string has no `+=`: `[s stringByAppendingString:t]` makes one of two")),
+            Held::Text => self.plain(env, e, line)?,
         };
         Ok(self.heap.write(from, &p, e))
     }
