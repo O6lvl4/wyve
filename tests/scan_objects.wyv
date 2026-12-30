@@ -1,0 +1,103 @@
+// `for (Fact f in self.facts) { if (…) … }` over an array of an object: a struct has copies of its strings, and only one that is asked for is
+// made. What is seen has to be the same, also where the array is changed on the way.
+
+@interface Fact : Struct
+@property String *who;
+@property String *what;
+@property String *note;
+@property UInteger line;
+@property BOOL yes;
+@end
+
+@interface Facts : Object
+@property (strong) MutableArray<Fact> *facts;
+@property (copy) String *last;
+@property UInteger asked;
+- (void)who:(String *)who what:(String *)what line:(UInteger)line;
+- (BOOL)has:(String *)who what:(String *)what;
+- (String *)noteOf:(String *)who;
+- (UInteger)linesOf:(String *)what;
+- (BOOL)counts:(String *)who;
+- (UInteger)called:(String *)who;
+- (String *)changed:(String *)who;
+- (String *)emptied:(String *)who;
+- (String *)kinds;
+- (String *)within:(String *)who;
+@end
+@implementation Facts
+- (instancetype)init { self.facts = [MutableArray array]; self.last = @""; return self; }
+- (void)who:(String *)who what:(String *)what line:(UInteger)line
+{
+    [self.facts addObject:(Fact){.who = who, .what = what, .note = [String stringWithFormat:@"%@ %@ %zu", who, what, line], .line = line, .yes = line % 2 == 1}];
+}
+- (BOOL)has:(String *)who what:(String *)what { for (Fact f in self.facts) { if ([f.who isEqualToString:who] && [f.what isEqualToString:what]) { return YES; } } return NO; }
+- (String *)noteOf:(String *)who
+{
+    for (Fact f in self.facts) {
+        if (![who isEqualToString:f.who]) { continue; }
+        if (f.note.length < 3 || f.what.length == 0) { continue; }
+        return f.note;
+    }
+    return @"none";
+}
+- (UInteger)linesOf:(String *)what
+{
+    UInteger n = 0;
+    for (Fact f in self.facts) { if ([f.what hasPrefix:what]) { n += f.line; } else if ([f.what hasSuffix:what] && !f.yes) { n += 1000 * f.line; } else { n += 1000000; } }
+    return n;
+}
+- (BOOL)counts:(String *)who { self.asked += 1; return [who hasPrefix:@"a"]; }
+/// What is asked does more than read
+- (UInteger)called:(String *)who { UInteger n = 0; for (Fact f in self.facts) { if ([self counts:f.who] && [f.who isEqualToString:who]) { n += f.line; } } return n; }
+/// `f` is what it was, whatever becomes of the array
+- (String *)changed:(String *)who
+{
+    MutableString *out = [MutableString string];
+    for (Fact f in self.facts) {
+        if ([f.who isEqualToString:who]) { self.facts[0].who = @"nobody"; [self who:who what:@"more" line:7]; self.last = f.who; [out appendFormat:@"%@ %@ %@;", f.who, f.what, f.note]; break; }
+    }
+    return out;
+}
+- (String *)emptied:(String *)who
+{
+    for (Fact f in self.facts) {
+        if ([f.who isEqualToString:who]) { [self.facts removeAllObjects]; self.facts = [MutableArray array]; if ([f.who isEqualToString:who] && f.line > 0) { return [f.who stringByAppendingString:f.note]; } }
+        if (self.facts.count == 0) { return @"lost"; }
+    }
+    return @"none";
+}
+- (String *)kinds
+{
+    MutableString *out = [MutableString string];
+    for (Fact f in self.facts) {
+        if (f.line == 2) { continue; }
+        if (f.yes && f.line > 100) { break; }
+        String *shown = f.yes ? f.who : f.what;
+        [out appendFormat:@"%zu%@,", f.line, shown];
+    }
+    return out;
+}
+- (String *)within:(String *)who
+{
+    for (Fact f in self.facts) { for (Fact g in self.facts) { if ([f.who isEqualToString:who] && [g.what isEqualToString:f.what] && g.line != f.line) { return [String stringWithFormat:@"%@ and %@", f.note, g.note]; } } }
+    return @"alone";
+}
+@end
+
+int main(void)
+{
+    Facts *a = [[Facts alloc] init];
+    Log(@"%d %@ %@", [a has:@"ann" what:@"runs"], [a noteOf:@"ann"], [a within:@"ann"]);
+    [a who:@"ann" what:@"" line:1]; [a who:@"bob" what:@"runs" line:2]; [a who:@"ann" what:@"runs fast" line:3]; [a who:@"añn" what:@"reruns" line:4];
+    [a who:@"cy" what:@"runs" line:5]; [a who:@"dee" what:@"stays" line:101]; [a who:@"eve" what:@"goes" line:6];
+    Log(@"%d %d %d", [a has:@"ann" what:@"runs fast"], [a has:@"ann" what:@"runs"], [a has:@"" what:@""]);
+    Log(@"%@ | %@ | %@", [a noteOf:@"ann"], [a noteOf:@"eve"], [a noteOf:@"zoe"]);
+    Log(@"%zu %zu %zu %zu", [a linesOf:@"runs"], [a linesOf:@"ns"], [a called:@"ann"], a.asked);
+    Log(@"%@", [a kinds]);
+    Log(@"%@ | %@", [a within:@"bob"], [a within:@"eve"]);
+    Log(@"%@ %@ %zu", [a changed:@"ann"], a.last, a.facts.count);
+    Log(@"%@ %@", a.facts[0].who, [a noteOf:@"nobody"]);
+    Log(@"%@ %zu", [a emptied:@"cy"], a.facts.count);
+    Log(@"%@", [a emptied:@"cy"]);
+    return 0;
+}

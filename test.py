@@ -1452,6 +1452,12 @@ def cortex_m():
             rc, out = built(text, *how); expect(rc == 0, out)
             rc, out = run("llvm-irlink", d / "t.ll", d / "start.o", "--target", thumb, "--cpu", "cortex-m4", "--link-arg", f"-T{at / 'mps2.ld'}", "-o", d / "t.elf"); expect(rc == 0, out)
             got = run("timeout", "20", "qemu-system-arm", "-M", "mps2-an386", "-nographic", "-semihosting", "-kernel", d / "t.elf"); expect(got == wanted, (got, wanted))
+        # an object, a dictionary and some strings where there is little: 16 KB to take
+        few = memory[:memory.index("    // far more than there is")] + '    Node *n = [[Node alloc] initWithKey:7];\n    [uart print:[String stringWithFormat:@"%d\\n", n.key]];\n    return 0;\n}\n'
+        script = (at / "mps2.ld").read_text(); expect(script.count("0x40000;") == 1, script); (d / "few.ld").write_text(script.replace("0x40000;", "0x4000;"))
+        rc, out = built(few, "--heap"); expect(rc == 0, out)
+        rc, out = run("llvm-irlink", d / "t.ll", d / "start.o", "--target", thumb, "--cpu", "cortex-m4", "--link-arg", f"-T{d / 'few.ld'}", "-o", d / "t.elf"); expect(rc == 0, out)
+        got = run("timeout", "20", "qemu-system-arm", "-M", "mps2-an386", "-nographic", "-semihosting", "-kernel", d / "t.elf"); expect(got == (0, "4 words, `be` 2 times\n7\n"), got)
 
 def clangd_reads():
     """The files that `wyvec clangd` makes; read by clangd where there is one."""
@@ -2509,6 +2515,34 @@ def named_by_chance(k):
         for seed in range(k, 40, NAMED_PARTS):
             text, want = program(seed); f.write_text(text)
             rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, f"seed {seed}: {out[:600]}")
+
+def strings_passed_on():
+    """A loop that only reads the strings of its elements, and passes them on, takes no memory for them."""
+    src = """typedef struct { int kind; String *text; } Tok;
+@interface T
++ (BOOL)has:(String *)word;
++ (int)uses:(Array<Tok> *)ts;
+@end
+@implementation T
++ (BOOL)has:(String *)word { return [word isEqualToString:@"x"]; }
++ (int)uses:(Array<Tok> *)ts
+{
+    int n = 0;
+    for (Tok t in ts) { n += t.kind; if (t.kind == 1 && [T has:t.text]) { return -1; } }
+    return n;
+}
+@end
+int main(void)
+{
+    MutableArray<Tok> *ts = [MutableArray array]; for (int i = 0; i < 1000; i++) { [ts addObject:(Tok){i % 2, @"some longer text for this"}]; }
+    int n = 0; for (int i = 0; i < 8000; i++) { n += [T uses:ts]; }
+    Log(@"%d", n); return 0;
+}
+"""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text(src); rc, out = run(WYVEC, "exe", f, "-o", f"{d}/a"); expect(rc == 0, out)
+        # a copy of each string would come to 100 MB and more
+        status, most, out = most_of(f"{d}/a"); expect(status == 0 and out == "4000000\n" and most < 20, (status, out, f"{most:.0f} MB"))
 
 def named_uses(k):
     with tempfile.TemporaryDirectory() as d:
@@ -6792,6 +6826,7 @@ for k in range(CHANCE_PARTS):
 for k in range(NAMED_PARTS):
     tests[f"strings in structs, by chance {k}"] = lambda k=k: named_by_chance(k)
     tests[f"strings in structs, uses {k}"] = lambda k=k: named_uses(k)
+tests["strings in structs that are passed on, memory"] = strings_passed_on
 for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
@@ -7395,6 +7430,19 @@ def own_pools():
             most = subprocess.run(["/usr/bin/time", "-l", exe], capture_output=True, text=True).stderr
             expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
 tests["own pools"] = own_pools
+
+SCAN_OBJECTS = '0 none alone\n1 0 0\nann runs fast 3 | eve goes 6 | none\n3004010 5006000 4 7\n1ann,3ann,4reruns,5cy,\nbob runs 2 and cy runs 5 | alone\nann  ann  1; ann 8\nnobody none\ncycy runs 5 0\nnone\n'
+def scan_objects():
+    """A loop over the structs of an object makes only those whose strings are needed, and sees the same as before"""
+    f = HERE / "tests/scan_objects.wyv"
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", f, *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, SCAN_OBJECTS), (rc, out))
+    with tempfile.TemporaryDirectory() as d:
+        ll = Path(d) / "a.ll"; rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out); ir = ll.read_text()
+    for name, copies in (("has_what_", 0), ("linesOf_", 1), ("called_", 1), ("changed_", 1)):
+        body = re.search(rf'^define [^\n]*@"?Facts_{name}"?\(.*?^}}', ir, re.S | re.M); expect(body, f"no Facts_{name}")
+        expect(("Fact_in_at_" in body.group(0)) == bool(copies), f"{name}: whole elements are {'not ' if copies else ''}taken")
+tests["scan objects"] = scan_objects
 
 def own_pools_structs():
     """The same for what the structs of a method have in their arrays and strings: this took 3 GB."""

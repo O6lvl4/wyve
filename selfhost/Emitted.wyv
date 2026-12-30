@@ -724,6 +724,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// A call: the questions about lengths, the call, and its result into its place
 - (void)call:(Calling *)c next:(UInteger)next;
 - (void)checks:(Calling *)c given:(Array<String *> *)given;
+/// What says how long the array `x` is: its place if it is bound along the way, else its length
+- (String *)says:(String *)x length:(String *)n;
 /// What the parameter `x` is given: a number, or what a pointer is moved on by
 - (String *)given:(String *)x number:(BOOL)number of:(Calling *)c in:(Array<String *> *)given;
 /// Where the callee finds an array and puts it back: where this function got it from, if it did, and nothing has to be moved
@@ -738,16 +740,24 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     for (UInteger i = 0; i < MIN(c.names.count, c.args.count); i++) { if (c.args[i].isPointer != number && [c.names[i] isEqualToString:x]) { return given[i]; } }
     return number ? @"; no such length" : @"; no such pointer";
 }
+- (String *)says:(String *)x length:(String *)n { return x.length > 0 && [self.bound of:x] > 0 ? [self.homes base:x] : [self length:n]; }
 - (void)checks:(Calling *)c given:(Array<String *> *)given
 {
+    // what says how long an array is: that is one for all fields of an array of structs
     MutableSet<String *> *asked = [MutableSet set];
     for (UInteger j = 0; j < c.checks.count; j++) {
         Fits k = c.checks[j]; String *tag = [String stringWithFormat:@"%zu.q%zu", self.label, j]; String *off = [self given:k.name number:NO of:c in:given];
         String *passed = [c passed:k.name];
-        // the fields of one array of structs are as many, and are asked about once
-        String *whose = passed.length > 0 && [self.bound of:passed] > 0 ? [self.homes base:passed] : @"";
-        String *key = [String stringWithFormat:@"%@\n%@\n%@\n%@", whose, k.within, k.limit, off];
-        if ([asked containsObject:key]) { continue; }
+        String *whose = [self says:passed length:k.within];
+        // an array with its own length fits
+        BOOL isWhole = NO;
+        for (UInteger i = 0; [off isEqualToString:@"0"] && !isWhole && i < MIN(c.names.count, c.args.count); i++) {
+            Argument *a = c.args[i];
+            if (a.isPointer || a.value.kind != SizeVal || ![c.names[i] isEqualToString:k.limit]) { continue; }
+            isWhole = [[self says:a.value.name length:a.value.limit] isEqualToString:whose];
+        }
+        String *key = [String stringWithFormat:@"%@\n%@\n%@", whose, k.limit, off];
+        if (isWhole || [asked containsObject:key]) { continue; }
         [asked addObject:key];
         // off + n <= length, without overflow
         String *length = [self length:k.within];

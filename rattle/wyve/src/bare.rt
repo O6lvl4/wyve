@@ -19,14 +19,15 @@ const OWN: [(&str, &str); 5] = [("malloc", "wyve_bare_malloc"), ("calloc", "wyve
 /// And by their own
 const MEMORY: [&str; 2] = ["memcmp", "memchr"];
 
-/// Objects are in pieces of 4 KB here, and four of them are taken at once. The least that a pool takes fits between two such fours.
+/// Objects are in pieces of 4 KB here, and one is taken at a time. The last 16 bytes of each are left out, as what the next block
+/// starts with is there: so pieces that are taken one after the other are side by side, with nothing between them.
 const SMALLER: [(&str, &str); 9] = [
     ("@wyve_pool_chunk = weak global i64 65536", "@wyve_pool_chunk = weak global i64 4000"),
-    ("@posix_memalign(ptr %out, i64 65536, i64 1048576)", "@posix_memalign(ptr %out, i64 4096, i64 16384)"),
-    ("%has = phi i64 [ %left, %new ], [ 16, %got ]", "%has = phi i64 [ %left, %new ], [ 4, %got ]"),
+    ("@posix_memalign(ptr %out, i64 65536, i64 1048576)", "@posix_memalign(ptr %out, i64 4096, i64 4080)"),
+    ("%has = phi i64 [ %left, %new ], [ 16, %got ]", "%has = phi i64 [ %left, %new ], [ 1, %got ]"),
     ("%p.after = getelementptr i8, ptr %p, i64 65536", "%p.after = getelementptr i8, ptr %p, i64 4096"),
-    ("(ptr align 65536 %p, i8 0, i64 65536, i1 false)", "(ptr align 4096 %p, i8 0, i64 4096, i1 false)"),
-    ("%many = udiv i64 65472, %size", "%many = udiv i64 4032, %size"),
+    ("(ptr align 65536 %p, i8 0, i64 65536, i1 false)", "(ptr align 4096 %p, i8 0, i64 4080, i1 false)"),
+    ("%many = udiv i64 65472, %size", "%many = udiv i64 4016, %size"),
     ("%a.piece = and i64 %object, -65536", "%a.piece = and i64 %object, -4096"),
     ("%old = atomicrmw xchg ptr @wyve_pool_spare, ptr %c acq_rel", "%old = load ptr, ptr @wyve_pool_spare\n  store ptr %c, ptr @wyve_pool_spare"),
     ("%other = atomicrmw xchg ptr @wyve_pool_spare, ptr %old acq_rel", "%other = load ptr, ptr @wyve_pool_spare\n  store ptr %old, ptr @wyve_pool_spare"),

@@ -1547,9 +1547,86 @@ impl Method<'_> {
         false
     }
 
+    /// `e` with each `x.f` read where it is, in element `i` of `list`, which is named `a`. `None`: it does more than read, or needs all of `x`.
+    fn read_there(&self, x: &str, a: &str, i: &Expr, of: &str, e: &Expr) -> Option<Expr> {
+        let there = |y: &str| -> Option<Option<Expr>> {
+            if head_of(y) != x {
+                return Some(None);
+            }
+            let f = y.strip_prefix(x)?.strip_prefix('.')?;
+            let has = |f: &str| self.heap.spots.iter().any(|s| s.0 == of && s.1.name == f);
+            if has(f) || f.strip_suffix(".length").map_or(false, |f| has(f)) { Some(Some(Expr::Index(format!("{a}.{f}"), Box::new(i.clone())))) } else { None }
+        };
+        let read = |s: &str| ["isEqualToString:", "hasPrefix:", "hasSuffix:"].contains(&s) && self.heap.sigs.named(s).is_empty();
+        let parts = || e.parts().into_iter().map(|p| self.read_there(x, a, i, of, p)).collect::<Option<Vec<Expr>>>();
+        match e {
+            Expr::Var(y) => Some(there(y)?.unwrap_or_else(|| e.clone())),
+            Expr::Call(y, s, _) if read(s) => {
+                let all = parts()?;
+                Some(match there(y)? {
+                    Some(to) => Expr::Send(Box::new(to), s.clone(), all),
+                    None => e.rebuilt(all),
+                })
+            }
+            Expr::Send(_, s, _) if read(s) => Some(e.rebuilt(parts()?)),
+            Expr::Index(y, _) if head_of(y) == x => None,
+            Expr::Call(_, _, _) | Expr::Send(_, _, _) | Expr::Block(_, _, _) => None,
+            _ => Some(e.rebuilt(parts()?)),
+        }
+    }
+
+    /// `for (Pair p in node.pairs) { if ([p.name isEqualToString:s]) { … } }`: `p` has copies of its strings, so what only asks for it reads
+    /// it where it is, and `p` is made where the answer is yes. `None`: `body` stays as it is.
+    fn asked_there(&self, env: &Env, body: &[Stmt]) -> E<Option<Vec<Stmt>>> {
+        let (first, of, x, a, i, l) = match body.first() {
+            Some(s @ Stmt::Record(of, x, es, _, l)) => match es.as_slice() {
+                [Expr::Index(a, i)] if matches!(&**i, Expr::Var(i) if i.starts_with(".each.")) => (s, of, x, a, i, *l),
+                _ => return Ok(None),
+            },
+            _ => return Ok(None),
+        };
+        if !matches!(body.get(1), Some(Stmt::If(..))) || !self.heap.spots.iter().any(|s| s.0 == *of && s.1.held == Held::Text) {
+            return Ok(None);
+        }
+        match self.array_in(env, a, l)? {
+            Some(((_, Some(t)), "")) if has_values(&t) && !is_keyed(&t) && held_in(&t) == Some(of.as_str()) => {}
+            _ => return Ok(None),
+        }
+        let is_used = |b: &[Stmt]| {
+            let mut all = Vec::new();
+            uses(b, &mut all);
+            all.contains(x)
+        };
+        let with = |b: &[Stmt]| -> Vec<Stmt> { if is_used(b) { [&[first.clone()], b].concat() } else { b.to_vec() } };
+        let mut out = Vec::new();
+        let mut k = 1;
+        while let Some(Stmt::If(c, yes, no, l)) = body.get(k) {
+            let Some(c) = self.read_there(x, a, i, of, c) else { break };
+            let goes_on = is_used(&body[k + 1..]);
+            // it is made again after this, so nothing may have changed until then
+            if goes_on && !(no.is_empty() && yes.last().map_or(false, |s| ends_there(s))) {
+                break;
+            }
+            out.push(Stmt::If(c, with(yes), with(no), *l));
+            k += 1;
+            if !goes_on {
+                out.extend_from_slice(&body[k..]);
+                return Ok(Some(out));
+            }
+        }
+        if k == 1 {
+            return Ok(None);
+        }
+        out.push(first.clone());
+        out.extend_from_slice(&body[k..]);
+        Ok(Some(out))
+    }
+
     /// `from`: which of `pools` are in the innermost loop
     /// `after`: the names that are used after this, or in another round of a loop around it
     fn body(&self, env: &Env, pools: &Pools, from: usize, depth: usize, after: &[String], body: &[Stmt]) -> E<Vec<Stmt>> {
+        let made = self.asked_there(env, body)?;
+        let body = made.as_deref().unwrap_or(body);
         let mut env = env.clone();
         let mut out: Vec<Stmt> = Vec::new();
         for (k, s) in body.iter().enumerate() {

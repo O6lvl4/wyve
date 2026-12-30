@@ -1018,7 +1018,7 @@ wyve_heap_end = .;
 - When it is used up, the program stops. What an `@autoreleasepool` has made is there again after it.
 - **What an interrupt calls cannot take memory**, by itself or by way of another method: the program may be in the middle of taking some.
   `wyvec` says which method does. What an interrupt has to tell goes through a `Shared`.
-- An object with all of its properties has at most 4032 bytes. The objects of a kind that are gone leave their room to others of the
+- An object with all of its properties has at most 4008 bytes. The objects of a kind that are gone leave their room to others of the
   same size.
 - It is for one processor.
 
