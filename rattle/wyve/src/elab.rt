@@ -2761,6 +2761,8 @@ impl<'a> Ctx<'a> {
                     ("addObject:", [e]) => c.add_to(x, ty, *level, e)?,
                     ("removeAllObjects", []) => set(&count, u64_of(0)),
                     ("addObjectsFromArray:", [y]) => c.add_all(x, ty, *level, y)?,
+                    // of itself, for the prelude: see `ROOMS`
+                    ("add$part:count:", [start, many]) => c.add_all(x, ty, *level, &crate::rows::part_of(x, start.clone(), many.clone()))?,
                     ("sort", []) => {
                         if Number::named(ty).is_none() {
                             return c.cannot(format!("sorting an array of `{}` by itself; `sortUsingComparator:` takes a block that says how", ty));
