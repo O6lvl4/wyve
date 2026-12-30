@@ -1,0 +1,225 @@
+// Which of the arrays that a function can grow have no other name, wherever it is called from. One of those can be made longer where it is. Another name for it
+// would see what is written to it later. All who call such a function are in the program, as C cannot call it. Does what `alone.rt` does.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Join.wyv"
+#import "Typed.wyv"
+#import "Looping.wyv"
+#import "Linked.wyv"
+
+/// What the calls and the second names in a function say about its arrays, gathered once
+@interface NameUses : Object
+/// How often `x` is a name for `.in.x`, by `x`; and in how many of the second names each array has a part
+@property (strong) NameTable *begins;
+@property (strong) NameTable *parts;
+/// All that is passed; and what is passed to a call that returns an array, or to a task, or receives an array from a call that was given one
+@property (strong) NameTable *passed;
+@property (strong) NameTable *held;
++ (NameUses *)of:(Array<Code *> *)body tasks:(NameTable *)tasks;
+/// Does nothing but the name `x` lead to its memory, but for who calls the function? What a call returns may be a part of what it was given, and a task
+/// goes on with that.
+- (BOOL)hasOneName:(String *)x;
+@end
+
+/// A call that passes some: which of them have another name here, by the parameter, and which are the caller's own parameters. An array is `symbol name`.
+@interface Sent : Object
+@property (copy) String *from;
+@property (strong) Calling *call;
+@property (strong) MutableArray<String *> *others;
+@property (strong) MutableArray<NamePair> *on;
+/// Can it go to another copy of what it calls?
+@property BOOL isTwice;
+@end
+
+@interface Alone
++ (void)run:(Linked *)p;
++ (String *)array:(String *)x of:(String *)symbol;
+/// Which of the arrays that `c` passes are passed once. The fields of a struct lie together. So all that are passed have to go to the same array of
+/// structs, each to the field of its own name.
++ (void)once:(Calling *)c of:(Fun *)f into:(MutableSet<String *> *)out;
+/// The program with other copies of the functions in `beside`, and of what they call, which know of no array that has one name only
++ (void)copies:(Linked *)p beside:(NameTable *)beside;
+/// With the calls of these functions as calls of the other copies
++ (void)copy:(Array<Code *> *)body out:(MutableArray<Code *> *)out;
++ (BOOL)isRooms:(String *)symbol;
+@end
+
+@implementation NameUses
++ (NameUses *)of:(Array<Code *> *)body tasks:(NameTable *)tasks
+{
+    NameUses *u = [[NameUses alloc] init]; u.begins = [[NameTable alloc] init]; u.parts = [[NameTable alloc] init]; u.passed = [[NameTable alloc] init]; u.held = [[NameTable alloc] init];
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:body into:each];
+    for (Code *c in each) {
+        if (c.kind == NameCode) {
+            [u.parts set:c.name to:[u.parts of:c.name] + 1];
+            if (![c.name isEqualToString:c.of]) { [u.parts set:c.of to:[u.parts of:c.of] + 1]; }
+            if ([c.of isEqualToString:[@".in." stringByAppendingString:c.name]]) { [u.begins set:c.name to:[u.begins of:c.name] + 1]; }
+        }
+        if (c.kind != CallCode) { continue; }
+        BOOL holds = c.call.hasArray || [tasks of:c.call.symbol] > 0; BOOL any = NO;
+        for (Argument *a in c.call.args) { if (a.isPointer) { any = YES; [u.passed set:a.name to:1]; if (holds) { [u.held set:a.name to:1]; } } }
+        if (any && c.call.hasArray) { [u.held set:c.call.array[0].name to:1]; }
+    }
+    return u;
+}
+- (BOOL)hasOneName:(String *)x
+{
+    String *first = [@".in." stringByAppendingString:x]; UInteger begins = [self.begins of:x];
+    return begins <= 1 && [self.parts of:x] == begins && [self.parts of:first] == begins && [self.passed of:first] == 0 && [self.held of:x] == 0;
+}
+@end
+@implementation Sent
+@end
+
+@implementation Alone
++ (String *)array:(String *)x of:(String *)symbol { return [String stringWithFormat:@"%@ %@", symbol, x]; }
+/// They make an array longer which lies in a pool with others. All that grows calls them, so one call with two names for a pool would count for the whole
+/// program. They are there once more for such calls.
++ (BOOL)isRooms:(String *)symbol { return [symbol hasPrefix:@"Wyve$Rooms_"]; }
++ (void)once:(Calling *)c of:(Fun *)f into:(MutableSet<String *> *)out
+{
+    NameTable *times = [[NameTable alloc] init]; NameTable *first = [[NameTable alloc] init];
+    for (UInteger i = 0; i < MIN(c.names.count, c.args.count); i++) {
+        Argument *a = c.args[i];
+        if (!a.isPointer) { continue; }
+        UInteger n = [times of:a.name]; [times set:a.name to:n + 1];
+        if (n == 0) { [first set:a.name to:i + 1]; }
+    }
+    for (Argument *a in c.args) { if (a.isPointer) { if ([times of:a.name] == 1) { [out addObject:a.name]; } } }
+    // the first struct that has an array is the one that counts
+    NameTable *seen = [[NameTable alloc] init];
+    for (Fields *r in f.records) {
+        BOOL isWhole = YES; BOOL hasMine = NO; BOOL hasBase = NO; String *base = @"";
+        for (Typed t in r.all) {
+            String *x = [r field:t.name]; String *field = [@"." stringByAppendingString:t.name];
+            if ([times of:x] == 0) { continue; }
+            if ([seen of:x] == 0) { hasMine = YES; }
+            String *n = c.names[[first of:x] - 1];
+            if (![n hasSuffix:field] || [times of:x] > 1) { isWhole = NO; continue; }
+            String *b = [n substringToIndex:n.length - field.length];
+            if (hasBase && ![b isEqualToString:base]) { isWhole = NO; }
+            base = b; hasBase = YES;
+        }
+        if (!hasMine) { continue; }
+        for (Typed t in r.all) {
+            String *x = [r field:t.name];
+            if ([times of:x] == 0 || [seen of:x] > 0) { continue; }
+            if (!isWhole) { [out removeObject:x]; }
+        }
+        for (Typed t in r.all) { String *x = [r field:t.name]; if ([times of:x] > 0) { [seen set:x to:1]; } }
+    }
+}
++ (void)run:(Linked *)p
+{
+    NameTable *tasks = [[NameTable alloc] init]; NameTable *alone = [[NameTable alloc] init]; NameTable *asked = [[NameTable alloc] init]; MutableArray<Sent *> *sent = [MutableArray array];
+    for (Callable *d in p.all) { if (d.made) { if (d.made.isTask) { [tasks set:d.symbol to:1]; } } }
+    BOOL any = NO;
+    for (Callable *d in p.all) {
+        if (!d.made) { continue; }
+        Fun *f = d.made;
+        if (f.hands.count == 0 || f.isTask || f.isHere) { continue; }
+        NameUses *uses = [NameUses of:f.body tasks:tasks]; NameTable *params = [[NameTable alloc] init];
+        for (Param *q in f.params) { [params set:q.name to:1]; }
+        for (NamePair h in f.hands) {
+            if ([params of:[@".in." stringByAppendingString:h.first]] == 0 || ![uses hasOneName:h.first]) { continue; }
+            [alone set:[Alone array:h.first of:d.symbol] to:1]; [asked set:d.symbol to:1]; any = YES;
+        }
+    }
+    if (!any) { return; }
+    // each call that passes one of them
+    for (Callable *d in p.all) {
+        if (!d.made) { continue; }
+        Fun *f = d.made; MutableArray<Calling *> *calls = [MutableArray array]; [Linked calls:f.body into:calls]; BOOL has = NO;
+        for (Calling *c in calls) { if ([asked of:c.symbol] > 0) { has = YES; } }
+        if (!has) { continue; }
+        NameUses *uses = [NameUses of:f.body tasks:tasks]; NameTable *params = [[NameTable alloc] init];
+        for (Param *q in f.params) { [params set:q.name to:1]; }
+        for (Calling *c in calls) {
+            if ([asked of:c.symbol] == 0) { continue; }
+            MutableSet<String *> *once = [MutableSet set]; [Alone once:c of:f into:once];
+            Sent *s = [[Sent alloc] init]; s.from = d.symbol; s.call = c; s.others = [MutableArray array]; s.on = [MutableArray array]; s.isTwice = [Alone isRooms:c.symbol] && ![Alone isRooms:d.symbol];
+            for (UInteger i = 0; i < MIN(c.names.count, c.args.count); i++) {
+                Argument *a = c.args[i]; String *n = c.names[i];
+                if (!a.isPointer) { continue; }
+                String *to = [Alone array:[n hasPrefix:@".in."] ? [n substringFromIndex:4] : @"" of:c.symbol];
+                if ([alone of:to] == 0) { continue; }
+                if (![once containsObject:a.name] || ![uses hasOneName:a.name]) { [s.others addObject:to]; continue; }
+                if ([params of:a.name] > 0 || [params of:[@".in." stringByAppendingString:a.name]] > 0) { [s.on addObject:(NamePair){.first = [Alone array:a.name of:d.symbol], .second = to}]; }
+            }
+            [sent addObject:s];
+        }
+    }
+    // a call from outside to one that is there twice says nothing about it: it can go to the other
+    for (Sent *s in sent) { if (!s.isTwice) { for (String *to in s.others) { [alone set:to to:0]; } } }
+    // one that comes from a parameter is so if that is
+    BOOL more = YES;
+    while (more) {
+        more = NO;
+        for (Sent *s in sent) { if (!s.isTwice) { for (NamePair o in s.on) { if ([alone of:o.first] == 0 && [alone of:o.second] > 0) { [alone set:o.second to:0]; more = YES; } } } }
+    }
+    NameTable *beside = [[NameTable alloc] init]; BOOL hasBeside = NO; MutableArray<Calling *> *moved = [MutableArray array];
+    for (Sent *s in sent) {
+        BOOL has = NO;
+        if (!s.isTwice) { continue; }
+        for (String *to in s.others) { if ([alone of:to] > 0) { has = YES; } }
+        for (NamePair o in s.on) { if ([alone of:o.second] > 0 && [alone of:o.first] == 0) { has = YES; } }
+        if (has) { [beside set:s.call.symbol to:1]; [moved addObject:s.call]; hasBeside = YES; }
+    }
+    // the same call may be there twice, as what a loop asks is
+    for (Calling *c in moved) { if (![c.symbol hasSuffix:@"$beside"]) { c.symbol = [c.symbol stringByAppendingString:@"$beside"]; } }
+    for (Callable *d in p.all) {
+        if (!d.made) { continue; }
+        Fun *f = d.made; f.alone = [MutableArray array];
+        for (NamePair h in f.hands) { if ([alone of:[Alone array:h.first of:d.symbol]] > 0) { [f.alone addObject:h.first]; } }
+    }
+    if (hasBeside) { [Alone copies:p beside:beside]; }
+}
++ (void)copy:(Array<Code *> *)body out:(MutableArray<Code *> *)out
+{
+    for (Code *c in body) {
+        if (c.kind == IfCode || c.kind == WhileCode) {
+            Code *new = [Code make:c.kind]; [new.values addObjectsFromArray:c.values]; [Alone copy:c.body out:new.body]; [Alone copy:c.otherwise out:new.otherwise]; [out addObject:new]; continue;
+        }
+        BOOL isRooms = NO;
+        if (c.kind == CallCode) { isRooms = [Alone isRooms:c.call.symbol]; }
+        if (!isRooms) { [out addObject:c]; continue; }
+        Calling *was = c.call; Calling *k = [[Calling alloc] init]; k.hasResult = was.hasResult; k.hasArray = was.hasArray; k.symbol = [was.symbol stringByAppendingString:@"$beside"]; k.gives = was.gives;
+        [k.result addObjectsFromArray:was.result]; [k.array addObjectsFromArray:was.array]; [k.names addObjectsFromArray:was.names]; [k.args addObjectsFromArray:was.args];
+        [k.checks addObjectsFromArray:was.checks]; [k.takes addObjectsFromArray:was.takes]; [k.also addObjectsFromArray:was.also]; [out addObject:[Code calling:k]];
+    }
+}
++ (void)copies:(Linked *)p beside:(NameTable *)beside
+{
+    BOOL more = YES;
+    while (more) {
+        more = NO;
+        for (Callable *d in p.all) {
+            if (!d.made || [beside of:d.symbol] == 0) { continue; }
+            MutableArray<Calling *> *calls = [MutableArray array]; [Linked calls:d.made.body into:calls];
+            for (Calling *c in calls) { if ([Alone isRooms:c.symbol] && [beside of:c.symbol] == 0) { [beside set:c.symbol to:1]; more = YES; } }
+        }
+    }
+    MutableArray<Callable *> *all = [MutableArray array];
+    for (Callable *d in p.all) {
+        [all addObject:d];
+        if (!d.made || [beside of:d.symbol] == 0) { continue; }
+        Fun *f = d.made; Fun *g = [f copied]; g.symbol = [f.symbol stringByAppendingString:@"$beside"]; g.alone = [MutableArray array]; g.body = [MutableArray array]; [Alone copy:f.body out:g.body];
+        [all addObject:[Callable function:g symbol:[d.symbol stringByAppendingString:@"$beside"]]];
+    }
+    [p take:all];
+    // of the two, those that are still called
+    NameTable *called = [[NameTable alloc] init]; MutableArray<Fun *> *todo = [MutableArray array]; MutableArray<Callable *> *left = [MutableArray array];
+    for (Callable *d in all) { if (d.made && ![Alone isRooms:d.symbol]) { [todo addObject:d.made]; } }
+    for (UInteger i = 0; i < todo.count; i++) {
+        MutableArray<Calling *> *calls = [MutableArray array]; [Linked calls:todo[i].body into:calls];
+        for (Calling *c in calls) {
+            if (![Alone isRooms:c.symbol] || [called of:c.symbol] > 0) { continue; }
+            Callable *to = [p find:c.symbol];
+            if (to) { if (to.made) { [called set:c.symbol to:1]; [todo addObject:to.made]; } }
+        }
+    }
+    for (Callable *d in all) { if (![Alone isRooms:d.symbol] || [called of:d.symbol] > 0) { [left addObject:d]; } }
+    [p take:left];
+}
+@end
