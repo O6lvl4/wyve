@@ -1004,6 +1004,22 @@ the program.
 `wyvec build f.wyv --bare -o f.ll` makes the IR of a program that runs without an operating system, and refuses what would
 need one. [`examples/bare`](../examples/bare/README.md) starts one in QEMU.
 
+Such a program cannot run out of memory, as it takes none: strings, arrays, dictionaries and objects that are made as it runs are
+refused. With `--bare --heap` they are allowed, and come from between two names that the linker script gives:
+
+```ld
+wyve_heap_start = .;
+. += 0x100000;
+wyve_heap_end = .;
+```
+
+- When it is used up, the program stops. What an `@autoreleasepool` has made is there again after it.
+- **What an interrupt calls cannot take memory**, by itself or by way of another method: the program may be in the middle of taking some.
+  `wyvec` says which method does. What an interrupt has to tell goes through a `Shared`.
+- An object with all of its properties has at most 4032 bytes. The objects of a kind that are gone leave their room to others of the
+  same size.
+- It is for one processor.
+
 ### WebAssembly
 
 `wyvec build f.wyv --target wasm32-wasip1 -o f.ll` makes the IR of a program for WebAssembly with WASI, the same on every machine.
