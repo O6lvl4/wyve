@@ -366,6 +366,29 @@ fn test_of(x: &str, labels: &[Expr]) -> Expr {
     test
 }
 
+/// The array `x` of these. It is made, then filled.
+pub fn listed_as(ty: &str, x: &str, changes: bool, es: Vec<Expr>, line: u64) -> Vec<Stmt> {
+    let count = es.len() as u64;
+    let (ty, x) = (String::from(ty), String::from(x));
+    let mut out = Vec::new();
+    if changes || ty == "Wyve$String" || ty.starts_with("[") {
+        out.push(Stmt::Growing(ty, x.clone(), Expr::Int(if count > 8 { count } else { 8 }), line));
+        for e in es {
+            out.push(Stmt::Do(Expr::Call(x.clone(), String::from("addObject:"), vec![e]), line));
+        }
+        if !changes {
+            out.push(Stmt::Growing(String::from("frozen"), x, Expr::Int(0), line));
+        }
+        return out;
+    }
+    out.push(Stmt::Pointer(ty.clone(), x.clone(), Expr::Call(ty, String::from("alloc:"), vec![Expr::Int(count)]), line));
+    for (i, e) in es.into_iter().enumerate() {
+        out.push(Stmt::Assign(x.clone(), Expr::Int(i as u64), false, e, line));
+    }
+    out.push(Stmt::Growing(String::from("fixed"), x, Expr::Int(0), line));
+    out
+}
+
 impl Parser {
     pub fn new(tokens: Vec<Token>) -> Parser {
         Parser { tokens, at: 0, changed: Vec::new(), gives: Gives::Nothing, accessors: Vec::new() }
@@ -1386,7 +1409,7 @@ impl Parser {
                     self.skip();
                     Ok(Expr::Call(String::from("#list"), String::new(), self.listed_exprs("]")?))
                 }
-                "@{" => fail(line, String::from("give this dictionary a name first: `Wyve$Dictionary<int> *d = @{…};`")),
+                "@{" => Ok(Expr::Call(String::from(KEYS), String::new(), self.keyed(false, line)?.into_iter().flat_map(|e| [e.0, e.1]).collect())),
                 "^" => self.block_expr(line),
                 _ => fail(line, format!("expected an expression, found `{}`", s)),
             },
@@ -1758,25 +1781,7 @@ impl Parser {
         self.expect("@[")?;
         let es = self.listed_exprs("]")?;
         self.copied(changes, line, "@[…]")?;
-        let count = es.len() as u64;
-        let (ty, x) = (String::from(ty), String::from(x));
-        let mut out = Vec::new();
-        if changes || ty == "Wyve$String" || ty.starts_with("[") {
-            out.push(Stmt::Growing(ty, x.clone(), Expr::Int(if count > 8 { count } else { 8 }), line));
-            for e in es {
-                out.push(Stmt::Do(Expr::Call(x.clone(), String::from("addObject:"), vec![e]), line));
-            }
-            if !changes {
-                out.push(Stmt::Growing(String::from("frozen"), x, Expr::Int(0), line));
-            }
-            return Ok(out);
-        }
-        out.push(Stmt::Pointer(ty.clone(), x.clone(), Expr::Call(ty, String::from("alloc:"), vec![Expr::Int(count)]), line));
-        for (i, e) in es.into_iter().enumerate() {
-            out.push(Stmt::Assign(x.clone(), Expr::Int(i as u64), false, e, line));
-        }
-        out.push(Stmt::Growing(String::from("fixed"), x, Expr::Int(0), line));
-        Ok(out)
+        Ok(listed_as(ty, x, changes, es, line))
     }
 
     /// `@{@"a": 1}`, or `[@{@"a": 1} mutableCopy]`, as the dictionary `x`.
