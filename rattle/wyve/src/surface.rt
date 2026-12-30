@@ -675,6 +675,10 @@ impl Program {
             }
             Expr::Var(x) => x.rsplit_once('.').and_then(|(of, f)| {
                 let ty = self.seen_as(env, &Expr::Var(String::from(of)))?;
+                // a string or a struct in it has a number there, too, which says nothing
+                if self.part(&ty, f).is_some() {
+                    return None;
+                }
                 self.structs.iter().find(|s| s.0 == ty).and_then(|s| lookup(&s.1, f)).copied()
             }),
             _ => None,
