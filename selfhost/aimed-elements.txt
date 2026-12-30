@@ -1,0 +1,290 @@
+typedef struct { int k; float x; MutableArray<int> *xs; String *s; } P;
+typedef struct { MutableArray<P> *ps; int n; P one; } Q;
+int main(void)
+{
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:(P){.k = 1, .xs = [MutableArray array], .s = @"s"}]; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:(Q){.ps = ps, .n = 2, .one = ps[0]}]; int i = 0;
+    Log(@"%d %d %zu", ps.lastObject.k, ps.firstObject.k, ps.lastObject.xs.count);
+    [ps.lastObject.xs addObject:3]; Log(@"%d %d", ps.lastObject.xs[0], ps.lastObject.xs.lastObject);
+    Log(@"%d %d", ps[i].xs.lastObject, ps[i].xs.firstObject); Log(@"%d", qs.lastObject.ps.lastObject.k); Log(@"%d", qs[0].ps.lastObject.xs.firstObject);
+    Log(@"%@", ps.lastObject.s); Log(@"%zu", ps.firstObject.s.length); Log(@"%d", [ps lastObject].k); Log(@"%d", [ps objectAtIndex:0].k); Log(@"%@", [ps.lastObject.s uppercaseString]);
+    return 0;
+}
+//////// 
+typedef struct { int k; float x; MutableArray<int> *xs; String *s; } P;
+typedef struct { MutableArray<P> *ps; int n; P one; } Q;
+int main(void)
+{
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:(P){.k = 1, .xs = [MutableArray array], .s = @"s"}]; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:(Q){.ps = ps, .n = 2, .one = ps[0]}]; int i = 0;
+    [ps[i].xs addObject:4]; [ps[i].xs addObject:5]; [ps[i].xs removeObjectAtIndex:0]; [ps[i].xs insertObject:7 atIndex:0]; [ps[i].xs removeObject:7];
+    [ps[i + 0].xs insertObject:7 atIndex:(UInteger)i]; [ps[i + 0].xs exchangeObjectAtIndex:0 withObjectAtIndex:1]; [ps[0].xs replaceObjectAtIndex:0 withObject:9];
+    [qs[0].ps[i + 0].xs removeObjectAtIndex:0]; [qs[i].ps[0].xs insertObject:1 atIndex:0]; Log(@"%zu", ps[0].xs.count);
+    return 0;
+}
+//////// 
+typedef struct { int k; float x; MutableArray<int> *xs; String *s; } P;
+typedef struct { MutableArray<P> *ps; int n; P one; } Q;
+int main(void)
+{
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:(P){.k = 1, .xs = [MutableArray array], .s = @"s"}]; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:(Q){.ps = ps, .n = 2, .one = ps[0]}]; int i = 0;
+    [ps insertObject:(P){.k = 3} atIndex:0]; [ps removeObjectAtIndex:1]; [ps exchangeObjectAtIndex:0 withObjectAtIndex:0]; [ps replaceObjectAtIndex:0 withObject:(P){.k = 4}]; Log(@"%d", ps[0].k);
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; [xs addObject:3]; [xs insertObject:3 atIndex:1]; [xs removeObjectAtIndex:0]; [xs exchangeObjectAtIndex:0 withObjectAtIndex:1];
+    [xs replaceObjectAtIndex:0 withObject:3]; int v = 3; Log(@"%d", [xs containsObject:v]); auto at = [xs indexOfObject:v]; if (at.ok) { Log(@"%zu", at.value); } Result<UInteger> *r = [xs indexOfObject:3]; if (r.ok) { Log(@"%zu", r.value); }
+    MutableArray<int> *ys = [xs mutableCopy]; Log(@"%d %d", [xs isEqualToArray:ys], [ys isEqual:xs]); [xs removeObject:3]; [xs addObjectsFromArray:ys]; [xs removeLastObject]; Log(@"%zu", xs.count); [xs removeAllObjects];
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableArray<float> *xs = [MutableArray array]; [xs addObject:1.5f]; [xs addObject:1.5f]; [xs insertObject:1.5f atIndex:1]; [xs removeObjectAtIndex:0]; [xs exchangeObjectAtIndex:0 withObjectAtIndex:1];
+    [xs replaceObjectAtIndex:0 withObject:1.5f]; float v = 1.5f; Log(@"%d", [xs containsObject:v]); auto at = [xs indexOfObject:v]; if (at.ok) { Log(@"%zu", at.value); } Result<UInteger> *r = [xs indexOfObject:1.5f]; if (r.ok) { Log(@"%zu", r.value); }
+    MutableArray<float> *ys = [xs mutableCopy]; Log(@"%d %d", [xs isEqualToArray:ys], [ys isEqual:xs]); [xs removeObject:1.5f]; [xs addObjectsFromArray:ys]; [xs removeLastObject]; Log(@"%zu", xs.count); [xs removeAllObjects];
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableArray<double> *xs = [MutableArray array]; [xs addObject:2.5]; [xs addObject:2.5]; [xs insertObject:2.5 atIndex:1]; [xs removeObjectAtIndex:0]; [xs exchangeObjectAtIndex:0 withObjectAtIndex:1];
+    [xs replaceObjectAtIndex:0 withObject:2.5]; double v = 2.5; Log(@"%d", [xs containsObject:v]); auto at = [xs indexOfObject:v]; if (at.ok) { Log(@"%zu", at.value); } Result<UInteger> *r = [xs indexOfObject:2.5]; if (r.ok) { Log(@"%zu", r.value); }
+    MutableArray<double> *ys = [xs mutableCopy]; Log(@"%d %d", [xs isEqualToArray:ys], [ys isEqual:xs]); [xs removeObject:2.5]; [xs addObjectsFromArray:ys]; [xs removeLastObject]; Log(@"%zu", xs.count); [xs removeAllObjects];
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableArray<UInt64> *xs = [MutableArray array]; [xs addObject:9]; [xs addObject:9]; [xs insertObject:9 atIndex:1]; [xs removeObjectAtIndex:0]; [xs exchangeObjectAtIndex:0 withObjectAtIndex:1];
+    [xs replaceObjectAtIndex:0 withObject:9]; UInt64 v = 9; Log(@"%d", [xs containsObject:v]); auto at = [xs indexOfObject:v]; if (at.ok) { Log(@"%zu", at.value); } Result<UInteger> *r = [xs indexOfObject:9]; if (r.ok) { Log(@"%zu", r.value); }
+    MutableArray<UInt64> *ys = [xs mutableCopy]; Log(@"%d %d", [xs isEqualToArray:ys], [ys isEqual:xs]); [xs removeObject:9]; [xs addObjectsFromArray:ys]; [xs removeLastObject]; Log(@"%zu", xs.count); [xs removeAllObjects];
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableArray<Byte> *xs = [MutableArray array]; [xs addObject:2]; [xs addObject:2]; [xs insertObject:2 atIndex:1]; [xs removeObjectAtIndex:0]; [xs exchangeObjectAtIndex:0 withObjectAtIndex:1];
+    [xs replaceObjectAtIndex:0 withObject:2]; Byte v = 2; Log(@"%d", [xs containsObject:v]); auto at = [xs indexOfObject:v]; if (at.ok) { Log(@"%zu", at.value); } Result<UInteger> *r = [xs indexOfObject:2]; if (r.ok) { Log(@"%zu", r.value); }
+    MutableArray<Byte> *ys = [xs mutableCopy]; Log(@"%d %d", [xs isEqualToArray:ys], [ys isEqual:xs]); [xs removeObject:2]; [xs addObjectsFromArray:ys]; [xs removeLastObject]; Log(@"%zu", xs.count); [xs removeAllObjects];
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableArray<BOOL> *xs = [MutableArray array]; [xs addObject:YES]; [xs addObject:YES]; [xs insertObject:YES atIndex:1]; [xs removeObjectAtIndex:0]; [xs exchangeObjectAtIndex:0 withObjectAtIndex:1];
+    [xs replaceObjectAtIndex:0 withObject:YES]; BOOL v = YES; Log(@"%d", [xs containsObject:v]); auto at = [xs indexOfObject:v]; if (at.ok) { Log(@"%zu", at.value); } Result<UInteger> *r = [xs indexOfObject:YES]; if (r.ok) { Log(@"%zu", r.value); }
+    MutableArray<BOOL> *ys = [xs mutableCopy]; Log(@"%d %d", [xs isEqualToArray:ys], [ys isEqual:xs]); [xs removeObject:YES]; [xs addObjectsFromArray:ys]; [xs removeLastObject]; Log(@"%zu", xs.count); [xs removeAllObjects];
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"b"]; [xs addObject:@"b"]; [xs insertObject:@"b" atIndex:1]; [xs removeObjectAtIndex:0]; [xs exchangeObjectAtIndex:0 withObjectAtIndex:1];
+    [xs replaceObjectAtIndex:0 withObject:@"b"]; String * v = @"b"; Log(@"%d", [xs containsObject:v]); auto at = [xs indexOfObject:v]; if (at.ok) { Log(@"%zu", at.value); } Result<UInteger> *r = [xs indexOfObject:@"b"]; if (r.ok) { Log(@"%zu", r.value); }
+    MutableArray<String *> *ys = [xs mutableCopy]; Log(@"%d %d", [xs isEqualToArray:ys], [ys isEqual:xs]); [xs removeObject:@"b"]; [xs addObjectsFromArray:ys]; [xs removeLastObject]; Log(@"%zu", xs.count); [xs removeAllObjects];
+    return 0;
+}
+//////// 
+int main(void)
+{
+    Array<int> *xs = @[1, 2]; [xs addObject:3];
+    return 0;
+}
+//////// 
+int main(void)
+{
+    Array<int> *xs = @[1, 2]; [xs removeObjectAtIndex:0];
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; Log(@"%d", [xs isEqualToArray:@[1.5, 2.5]]);
+    return 0;
+}
+//////// 
+int main(void)
+{
+    Array<int> *a = @[1]; Array<double> *b = @[1.5]; Log(@"%d", [a isEqualToArray:b]);
+    return 0;
+}
+//////// 
+int main(void)
+{
+    Array<int> *a = @[1]; for (int x in [a subarrayWithRange:MakeRange(0, 1)]) { Log(@"%d", x); } Log(@"%zu", [a subarrayWithRange:MakeRange(0, 1)].count);
+    return 0;
+}
+//////// 
+int main(void)
+{
+    Array<String *> *a = @[@"b"]; Log(@"%@", [[a subarrayWithRange:MakeRange(0, 1)] lastObject]);
+    return 0;
+}
+//////// 
+int main(void)
+{
+    Array<String *> *a = @[@"b"]; [a removeObject:@"b"];
+    return 0;
+}
+//////// 
+typedef struct { int k; float x; MutableArray<int> *xs; String *s; } P;
+typedef struct { MutableArray<P> *ps; int n; P one; } Q;
+int main(void)
+{
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:(P){.k = 1, .xs = [MutableArray array], .s = @"s"}]; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:(Q){.ps = ps, .n = 2, .one = ps[0]}]; int i = 0;
+    Log(@"%d", [ps containsObject:ps[0]]);
+    return 0;
+}
+//////// 
+typedef struct { int k; float x; MutableArray<int> *xs; String *s; } P;
+typedef struct { MutableArray<P> *ps; int n; P one; } Q;
+int main(void)
+{
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:(P){.k = 1, .xs = [MutableArray array], .s = @"s"}]; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:(Q){.ps = ps, .n = 2, .one = ps[0]}]; int i = 0;
+    Log(@"%d", [ps isEqualToArray:ps]);
+    return 0;
+}
+//////// 
+typedef struct { int k; float x; MutableArray<int> *xs; String *s; } P;
+typedef struct { MutableArray<P> *ps; int n; P one; } Q;
+int main(void)
+{
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:(P){.k = 1, .xs = [MutableArray array], .s = @"s"}]; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:(Q){.ps = ps, .n = 2, .one = ps[0]}]; int i = 0;
+    [ps removeObject:ps[0]];
+    return 0;
+}
+//////// 
+typedef struct { int k; float x; MutableArray<int> *xs; String *s; } P;
+typedef struct { MutableArray<P> *ps; int n; P one; } Q;
+int main(void)
+{
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:(P){.k = 1, .xs = [MutableArray array], .s = @"s"}]; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:(Q){.ps = ps, .n = 2, .one = ps[0]}]; int i = 0;
+    auto at = [ps indexOfObject:ps[0]]; Log(@"%d", at.ok);
+    return 0;
+}
+//////// 
+@interface U
++ (void)add:(Array<int> *)xs;
+@end
+@implementation U
++ (void)add:(Array<int> *)xs { [xs addObject:3]; }
+@end
+int main(void)
+{
+    [U add:@[1]];
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; d[@"b"] = 2; MutableDictionary<int, float> *e = [MutableDictionary dictionary]; e[3] = 1.5f; MutableDictionary<String *, String *> *f = [MutableDictionary dictionary]; f[@"k"] = @"v";
+    Array<String *> *ks = d.allKeys; Array<int> *vs = [d allValues]; MutableArray<String *> *ms = [d.allKeys mutableCopy]; MutableArray<int> *mv = [[d allValues] mutableCopy]; Array<int> *ek = e.allKeys; Array<String *> *fv = f.allValues; Array<float> *ev = [e.allValues copy];
+    Log(@"%zu %zu %zu %zu %zu %zu %zu", ks.count, vs.count, ms.count, mv.count, ek.count, fv.count, ev.count); [ms addObjectsFromArray:d.allKeys]; [mv addObjectsFromArray:[d allValues]];
+    Log(@"%zu %zu", d.allKeys.count, [f allValues].count); Log(@"%@", [d.allKeys componentsJoinedByString:@","]); Log(@"%d %d", [d.allKeys containsObject:@"a"], [e.allKeys containsObject:3]);
+    [d setObject:4 forKey:@"c"]; Log(@"%d", [d objectForKey:@"c"]); Array<UInteger> *p = [d indexesSortedByValue]; Log(@"%zu", p[0]);
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; d[@"b"] = 2; MutableDictionary<int, float> *e = [MutableDictionary dictionary]; e[3] = 1.5f; MutableDictionary<String *, String *> *f = [MutableDictionary dictionary]; f[@"k"] = @"v";
+    for (String *k in d.allKeys) { d[k] = 3; [d removeObjectForKey:k]; } for (int v in d.allValues) { Log(@"%d", v); } for (int k in e.allKeys) { Log(@"%d", k); } for (String *v in f.allValues) { Log(@"%@", v); }
+    for (String *k in f) { Log(@"%@", k); } for (int k in e) { Log(@"%d %.1f", k, e[k]); } for (auto k in e) { Log(@"%d", k); } for (String *k in [d allKeys]) { for (int j in e.allKeys) { Log(@"%@ %d", k, j); } }
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; d[@"b"] = 2; MutableDictionary<int, float> *e = [MutableDictionary dictionary]; e[3] = 1.5f; MutableDictionary<String *, String *> *f = [MutableDictionary dictionary]; f[@"k"] = @"v";
+    Array<int> *ks = d.allKeys;
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; d[@"b"] = 2; MutableDictionary<int, float> *e = [MutableDictionary dictionary]; e[3] = 1.5f; MutableDictionary<String *, String *> *f = [MutableDictionary dictionary]; f[@"k"] = @"v";
+    MutableArray<String *> *ks = d.allKeys;
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; d[@"b"] = 2; MutableDictionary<int, float> *e = [MutableDictionary dictionary]; e[3] = 1.5f; MutableDictionary<String *, String *> *f = [MutableDictionary dictionary]; f[@"k"] = @"v";
+    for (float k in e) { Log(@"%.1f", k); }
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; d[@"b"] = 2; MutableDictionary<int, float> *e = [MutableDictionary dictionary]; e[3] = 1.5f; MutableDictionary<String *, String *> *f = [MutableDictionary dictionary]; f[@"k"] = @"v";
+    auto at = [d.allKeys indexOfObject:@"a"]; Log(@"%d", at.ok);
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; d[@"b"] = 2; MutableDictionary<int, float> *e = [MutableDictionary dictionary]; e[3] = 1.5f; MutableDictionary<String *, String *> *f = [MutableDictionary dictionary]; f[@"k"] = @"v";
+    Array<String *> *vs = e.allValues;
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; d[@"b"] = 2; MutableDictionary<int, float> *e = [MutableDictionary dictionary]; e[3] = 1.5f; MutableDictionary<String *, String *> *f = [MutableDictionary dictionary]; f[@"k"] = @"v";
+    for (String *k in e) { }
+    return 0;
+}
+//////// 
+typedef struct { int k; float x; MutableArray<int> *xs; String *s; } P;
+typedef struct { MutableArray<P> *ps; int n; P one; } Q;
+int main(void)
+{
+    MutableDictionary<String *, P> *d = [MutableDictionary dictionary]; String *k = @"a"; d[k] = (P){.k = 1, .xs = [MutableArray array]}; [d[k].xs addObject:1]; [d[k].xs insertObject:2 atIndex:0]; [d[k].xs removeObjectAtIndex:0]; Log(@"%d %d", d[k].xs.lastObject, d[@"a"].xs.firstObject);
+    return 0;
+}
+//////// 
+typedef struct { int k; float x; MutableArray<int> *xs; String *s; } P;
+typedef struct { MutableArray<P> *ps; int n; P one; } Q;
+int main(void)
+{
+    MutableDictionary<String *, P> *d = [MutableDictionary dictionary]; d[@"ab"] = (P){.k = 1, .xs = [MutableArray array]}; [d[[@"a" stringByAppendingString:@"b"]].xs removeObjectAtIndex:0];
+    return 0;
+}
+//////// 
+@interface W : Struct
+@property MutableArray<int> *xs;
+@property int k;
+- (int)go;
+- (int)sum:(Array<int> *)ys;
+@end
+@implementation W
+- (int)go { [self.xs addObject:1]; [_xs insertObject:2 atIndex:0]; [self.xs removeObject:1]; return self.xs.lastObject + _xs.firstObject + [self sum:self.xs]; }
+- (int)sum:(Array<int> *)ys { int s = 0; for (int y in ys) { s += y; } int buffer[3]; buffer[0] = 1; return s + ys.firstObject + buffer[0]; }
+@end
+int main(void)
+{
+    W w = {.xs = [MutableArray array], .k = 1}; Log(@"%d", [w go]); MutableArray<W> *ws = [MutableArray array]; [ws addObject:w]; Log(@"%d", [ws.lastObject go]); Log(@"%d", [ws[0] go]); if (ws.count > 0) { while (w.k < 3) { w.k += ws.lastObject.k; } }
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableArray<MutableArray<int> *> *rows = [MutableArray array]; [rows addObject:[MutableArray array]]; [rows[0] addObject:3]; Log(@"%d %d %zu", rows.lastObject.firstObject, rows[0].lastObject, rows.lastObject.count); int (^f)(Array<int> *) = ^int(Array<int> *xs) { return xs.lastObject + ([xs containsObject:3] ? 1 : 0); }; Log(@"%d", f(@[1, 3]));
+    return 0;
+}
+//////// 
+typedef struct { int k; float x; MutableArray<int> *xs; String *s; } P;
+typedef struct { MutableArray<P> *ps; int n; P one; } Q;
+int main(void)
+{
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:(P){.k = 1, .xs = [MutableArray array], .s = @"s"}]; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:(Q){.ps = ps, .n = 2, .one = ps[0]}]; int i = 0;
+    void (^g)(int) = ^(int n) { MutableArray<P> *rs = [MutableArray array]; [rs addObject:(P){.k = n, .xs = [MutableArray array]}]; [rs.lastObject.xs addObject:n]; Log(@"%d %d", rs.lastObject.xs.lastObject, rs.firstObject.k); [rs removeObjectAtIndex:0]; }; g(2);
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableDictionary<String *, String *> *f = [MutableDictionary dictionary]; f[@"k"] = @"v"; Array<String *> *all = f.allValues; Array<UInteger> *o = [f indexesSortedByValue]; Log(@"%zu %zu", o[0], all.count);
+    return 0;
+}
