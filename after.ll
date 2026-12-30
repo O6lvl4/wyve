@@ -4239,14 +4239,13 @@ define i32 @B_add_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
   %.r21.0 = load i64, ptr %.s.i64..until
   %.r21.1 = load i64, ptr %.s.i64.i
   %.r21.2 = sub i64 %.r21.0, %.r21.1
-  %.r21.3 = icmp ult i64 %.r21.2, 32
+  %.r21.3 = icmp ule i64 %.r21.2, 32
   br i1 %.r21.3, label %.L23, label %.L24
 .L23:
   %.r23.0 = load i64, ptr %.s.i64..until
   %.r23.1 = load i64, ptr %.s.i64.i
   %.r23.2 = sub i64 %.r23.0, %.r23.1
-  %.r23.3 = and i64 %.r23.2, 18446744073709551600
-  store i64 %.r23.3, ptr %.s.i64..row
+  store i64 %.r23.2, ptr %.s.i64..row
   br label %.L25
 .L25:
   %.r25.0 = load i64, ptr %.s.i64.i
@@ -4256,7 +4255,7 @@ define i32 @B_add_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
   %.p25.4.0 = getelementptr inbounds i32, ptr %out, i64 %.r25.0
   %.p25.4.1 = getelementptr inbounds i32, ptr %xs, i64 %.r25.1
   %.p25.4.2 = getelementptr inbounds i32, ptr %ys, i64 %.r25.2
-  %.y25.4 = call i64 @wyve_packed_x0_x1_add(ptr %.p25.4.0, ptr %.p25.4.1, ptr %.p25.4.2, i64 %.r25.3)
+  %.y25.4 = call i64 @wyve_packed_few_x0_x1_add(ptr %.p25.4.0, ptr %.p25.4.1, ptr %.p25.4.2, i64 %.r25.3)
   store i64 %.y25.4, ptr %.s.i64..run
   br label %.L26
 .L26:
@@ -4486,14 +4485,13 @@ define i32 @B_scale_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
   %.r19.0 = load i64, ptr %.s.i64..until
   %.r19.1 = load i64, ptr %.s.i64.i
   %.r19.2 = sub i64 %.r19.0, %.r19.1
-  %.r19.3 = icmp ult i64 %.r19.2, 32
+  %.r19.3 = icmp ule i64 %.r19.2, 32
   br i1 %.r19.3, label %.L21, label %.L22
 .L21:
   %.r21.0 = load i64, ptr %.s.i64..until
   %.r21.1 = load i64, ptr %.s.i64.i
   %.r21.2 = sub i64 %.r21.0, %.r21.1
-  %.r21.3 = and i64 %.r21.2, 18446744073709551600
-  store i64 %.r21.3, ptr %.s.i64..row
+  store i64 %.r21.2, ptr %.s.i64..row
   br label %.L23
 .L23:
   %.r23.0 = load i64, ptr %.s.i64.i
@@ -4501,7 +4499,7 @@ define i32 @B_scale_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
   %.r23.2 = load i64, ptr %.s.i64..row
   %.p23.3.0 = getelementptr inbounds i32, ptr %out, i64 %.r23.0
   %.p23.3.1 = getelementptr inbounds i32, ptr %xs, i64 %.r23.1
-  %.y23.3 = call i64 @wyve_packed_x0_twice_x0_add_k1_add(ptr %.p23.3.0, ptr %.p23.3.1, i64 %.r23.2)
+  %.y23.3 = call i64 @wyve_packed_few_x0_twice_x0_add_k1_add(ptr %.p23.3.0, ptr %.p23.3.1, i64 %.r23.2)
   store i64 %.y23.3, ptr %.s.i64..run
   br label %.L24
 .L24:
@@ -4729,14 +4727,13 @@ define i32 @B_mean2_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
   %.r21.0 = load i64, ptr %.s.i64..until
   %.r21.1 = load i64, ptr %.s.i64.i
   %.r21.2 = sub i64 %.r21.0, %.r21.1
-  %.r21.3 = icmp ult i64 %.r21.2, 32
+  %.r21.3 = icmp ule i64 %.r21.2, 32
   br i1 %.r21.3, label %.L23, label %.L24
 .L23:
   %.r23.0 = load i64, ptr %.s.i64..until
   %.r23.1 = load i64, ptr %.s.i64.i
   %.r23.2 = sub i64 %.r23.0, %.r23.1
-  %.r23.3 = and i64 %.r23.2, 18446744073709551600
-  store i64 %.r23.3, ptr %.s.i64..row
+  store i64 %.r23.2, ptr %.s.i64..row
   br label %.L25
 .L25:
   %.r25.0 = load i64, ptr %.s.i64.i
@@ -4746,7 +4743,7 @@ define i32 @B_mean2_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
   %.p25.4.0 = getelementptr inbounds i32, ptr %out, i64 %.r25.0
   %.p25.4.1 = getelementptr inbounds i32, ptr %xs, i64 %.r25.1
   %.p25.4.2 = getelementptr inbounds i32, ptr %ys, i64 %.r25.2
-  %.y25.4 = call i64 @wyve_packed_x0_x1_add_k2_div(ptr %.p25.4.0, ptr %.p25.4.1, ptr %.p25.4.2, i64 %.r25.3)
+  %.y25.4 = call i64 @wyve_packed_few_x0_x1_add_k2_div(ptr %.p25.4.0, ptr %.p25.4.1, ptr %.p25.4.2, i64 %.r25.3)
   store i64 %.y25.4, ptr %.s.i64..run
   br label %.L26
 .L26:
@@ -5732,6 +5729,338 @@ define i32 @B_bubble_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
   unreachable
 }
 
+define internal i64 @wyve_packed_few_x0_twice_x0_add_k1_add(ptr %o, ptr nocapture readonly %x0, i64 %n) nounwind alwaysinline {
+start:
+  %mark = alloca <8 x i32>, align 32
+  store <8 x i32> zeroinitializer, ptr %mark, align 32
+  %bytes = shl i64 %n, 2
+  %last = sub i64 %bytes, 1
+  %to = ptrtoint ptr %o to i64
+  %v1 = ptrtoint ptr %x0 to i64
+  %v2 = sub i64 %to, %v1
+  %v3 = sub i64 %v2, 1
+  %v4 = icmp uge i64 %v3, %last
+  %v5 = and i1 true, %v4
+  br i1 %v5, label %fine, label %out
+fine:
+  %i0 = add i64 0, 0
+  %v6 = getelementptr inbounds i32, ptr %x0, i64 %i0
+  %v7 = load <8 x i32>, ptr %v6, align 4
+  %v8 = add <8 x i32> %v7, %v7
+  %v9 = xor <8 x i32> %v7, %v8
+  %v10 = xor <8 x i32> %v7, %v8
+  %v11 = and <8 x i32> %v9, %v10
+  %v12 = load <8 x i32>, ptr %mark, align 32
+  %v13 = or <8 x i32> %v12, %v11
+  store <8 x i32> %v13, ptr %mark, align 32
+  %v14 = add <8 x i32> %v8, %v7
+  %v15 = xor <8 x i32> %v8, %v14
+  %v16 = xor <8 x i32> %v7, %v14
+  %v17 = and <8 x i32> %v15, %v16
+  %v18 = load <8 x i32>, ptr %mark, align 32
+  %v19 = or <8 x i32> %v18, %v17
+  store <8 x i32> %v19, ptr %mark, align 32
+  %v20 = add <8 x i32> %v14, <i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1>
+  %v21 = xor <8 x i32> %v14, %v20
+  %v22 = xor <8 x i32> <i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1>, %v20
+  %v23 = and <8 x i32> %v21, %v22
+  %v24 = load <8 x i32>, ptr %mark, align 32
+  %v25 = or <8 x i32> %v24, %v23
+  store <8 x i32> %v25, ptr %mark, align 32
+  %i1 = add i64 0, 8
+  %v26 = getelementptr inbounds i32, ptr %x0, i64 %i1
+  %v27 = load <8 x i32>, ptr %v26, align 4
+  %v28 = add <8 x i32> %v27, %v27
+  %v29 = xor <8 x i32> %v27, %v28
+  %v30 = xor <8 x i32> %v27, %v28
+  %v31 = and <8 x i32> %v29, %v30
+  %v32 = load <8 x i32>, ptr %mark, align 32
+  %v33 = or <8 x i32> %v32, %v31
+  store <8 x i32> %v33, ptr %mark, align 32
+  %v34 = add <8 x i32> %v28, %v27
+  %v35 = xor <8 x i32> %v28, %v34
+  %v36 = xor <8 x i32> %v27, %v34
+  %v37 = and <8 x i32> %v35, %v36
+  %v38 = load <8 x i32>, ptr %mark, align 32
+  %v39 = or <8 x i32> %v38, %v37
+  store <8 x i32> %v39, ptr %mark, align 32
+  %v40 = add <8 x i32> %v34, <i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1>
+  %v41 = xor <8 x i32> %v34, %v40
+  %v42 = xor <8 x i32> <i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1>, %v40
+  %v43 = and <8 x i32> %v41, %v42
+  %v44 = load <8 x i32>, ptr %mark, align 32
+  %v45 = or <8 x i32> %v44, %v43
+  store <8 x i32> %v45, ptr %mark, align 32
+  %is.all = icmp eq i64 %n, 16
+  br i1 %is.all, label %first, label %both
+both:
+  %i2 = sub nuw i64 %n, 16
+  %v46 = getelementptr inbounds i32, ptr %x0, i64 %i2
+  %v47 = load <8 x i32>, ptr %v46, align 4
+  %v48 = add <8 x i32> %v47, %v47
+  %v49 = xor <8 x i32> %v47, %v48
+  %v50 = xor <8 x i32> %v47, %v48
+  %v51 = and <8 x i32> %v49, %v50
+  %v52 = load <8 x i32>, ptr %mark, align 32
+  %v53 = or <8 x i32> %v52, %v51
+  store <8 x i32> %v53, ptr %mark, align 32
+  %v54 = add <8 x i32> %v48, %v47
+  %v55 = xor <8 x i32> %v48, %v54
+  %v56 = xor <8 x i32> %v47, %v54
+  %v57 = and <8 x i32> %v55, %v56
+  %v58 = load <8 x i32>, ptr %mark, align 32
+  %v59 = or <8 x i32> %v58, %v57
+  store <8 x i32> %v59, ptr %mark, align 32
+  %v60 = add <8 x i32> %v54, <i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1>
+  %v61 = xor <8 x i32> %v54, %v60
+  %v62 = xor <8 x i32> <i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1>, %v60
+  %v63 = and <8 x i32> %v61, %v62
+  %v64 = load <8 x i32>, ptr %mark, align 32
+  %v65 = or <8 x i32> %v64, %v63
+  store <8 x i32> %v65, ptr %mark, align 32
+  %i3 = sub nuw i64 %n, 8
+  %v66 = getelementptr inbounds i32, ptr %x0, i64 %i3
+  %v67 = load <8 x i32>, ptr %v66, align 4
+  %v68 = add <8 x i32> %v67, %v67
+  %v69 = xor <8 x i32> %v67, %v68
+  %v70 = xor <8 x i32> %v67, %v68
+  %v71 = and <8 x i32> %v69, %v70
+  %v72 = load <8 x i32>, ptr %mark, align 32
+  %v73 = or <8 x i32> %v72, %v71
+  store <8 x i32> %v73, ptr %mark, align 32
+  %v74 = add <8 x i32> %v68, %v67
+  %v75 = xor <8 x i32> %v68, %v74
+  %v76 = xor <8 x i32> %v67, %v74
+  %v77 = and <8 x i32> %v75, %v76
+  %v78 = load <8 x i32>, ptr %mark, align 32
+  %v79 = or <8 x i32> %v78, %v77
+  store <8 x i32> %v79, ptr %mark, align 32
+  %v80 = add <8 x i32> %v74, <i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1>
+  %v81 = xor <8 x i32> %v74, %v80
+  %v82 = xor <8 x i32> <i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1>, %v80
+  %v83 = and <8 x i32> %v81, %v82
+  %v84 = load <8 x i32>, ptr %mark, align 32
+  %v85 = or <8 x i32> %v84, %v83
+  store <8 x i32> %v85, ptr %mark, align 32
+  %v86 = load <8 x i32>, ptr %mark, align 32
+  %v87 = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> %v86)
+  %v88 = icmp slt i32 %v87, 0
+  br i1 %v88, label %out, label %second
+second:
+  %v89 = getelementptr inbounds i32, ptr %o, i64 %i2
+  store <8 x i32> %v60, ptr %v89, align 4
+  %v90 = getelementptr inbounds i32, ptr %o, i64 %i3
+  store <8 x i32> %v80, ptr %v90, align 4
+  br label %write
+first:
+  %v91 = load <8 x i32>, ptr %mark, align 32
+  %v92 = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> %v91)
+  %v93 = icmp slt i32 %v92, 0
+  br i1 %v93, label %out, label %write
+write:
+  %v94 = getelementptr inbounds i32, ptr %o, i64 %i0
+  store <8 x i32> %v20, ptr %v94, align 4
+  %v95 = getelementptr inbounds i32, ptr %o, i64 %i1
+  store <8 x i32> %v40, ptr %v95, align 4
+  ret i64 0
+out:
+  ret i64 2
+}
+
+define internal i64 @wyve_packed_few_x0_x1_add(ptr %o, ptr nocapture readonly %x0, ptr nocapture readonly %x1, i64 %n) nounwind alwaysinline {
+start:
+  %mark = alloca <8 x i32>, align 32
+  store <8 x i32> zeroinitializer, ptr %mark, align 32
+  %bytes = shl i64 %n, 2
+  %last = sub i64 %bytes, 1
+  %to = ptrtoint ptr %o to i64
+  %v1 = ptrtoint ptr %x0 to i64
+  %v2 = sub i64 %to, %v1
+  %v3 = sub i64 %v2, 1
+  %v4 = icmp uge i64 %v3, %last
+  %v5 = and i1 true, %v4
+  %v6 = ptrtoint ptr %x1 to i64
+  %v7 = sub i64 %to, %v6
+  %v8 = sub i64 %v7, 1
+  %v9 = icmp uge i64 %v8, %last
+  %v10 = and i1 %v5, %v9
+  br i1 %v10, label %fine, label %out
+fine:
+  %i0 = add i64 0, 0
+  %v11 = getelementptr inbounds i32, ptr %x0, i64 %i0
+  %v12 = load <8 x i32>, ptr %v11, align 4
+  %v13 = getelementptr inbounds i32, ptr %x1, i64 %i0
+  %v14 = load <8 x i32>, ptr %v13, align 4
+  %v15 = add <8 x i32> %v12, %v14
+  %v16 = xor <8 x i32> %v12, %v15
+  %v17 = xor <8 x i32> %v14, %v15
+  %v18 = and <8 x i32> %v16, %v17
+  %v19 = load <8 x i32>, ptr %mark, align 32
+  %v20 = or <8 x i32> %v19, %v18
+  store <8 x i32> %v20, ptr %mark, align 32
+  %i1 = add i64 0, 8
+  %v21 = getelementptr inbounds i32, ptr %x0, i64 %i1
+  %v22 = load <8 x i32>, ptr %v21, align 4
+  %v23 = getelementptr inbounds i32, ptr %x1, i64 %i1
+  %v24 = load <8 x i32>, ptr %v23, align 4
+  %v25 = add <8 x i32> %v22, %v24
+  %v26 = xor <8 x i32> %v22, %v25
+  %v27 = xor <8 x i32> %v24, %v25
+  %v28 = and <8 x i32> %v26, %v27
+  %v29 = load <8 x i32>, ptr %mark, align 32
+  %v30 = or <8 x i32> %v29, %v28
+  store <8 x i32> %v30, ptr %mark, align 32
+  %is.all = icmp eq i64 %n, 16
+  br i1 %is.all, label %first, label %both
+both:
+  %i2 = sub nuw i64 %n, 16
+  %v31 = getelementptr inbounds i32, ptr %x0, i64 %i2
+  %v32 = load <8 x i32>, ptr %v31, align 4
+  %v33 = getelementptr inbounds i32, ptr %x1, i64 %i2
+  %v34 = load <8 x i32>, ptr %v33, align 4
+  %v35 = add <8 x i32> %v32, %v34
+  %v36 = xor <8 x i32> %v32, %v35
+  %v37 = xor <8 x i32> %v34, %v35
+  %v38 = and <8 x i32> %v36, %v37
+  %v39 = load <8 x i32>, ptr %mark, align 32
+  %v40 = or <8 x i32> %v39, %v38
+  store <8 x i32> %v40, ptr %mark, align 32
+  %i3 = sub nuw i64 %n, 8
+  %v41 = getelementptr inbounds i32, ptr %x0, i64 %i3
+  %v42 = load <8 x i32>, ptr %v41, align 4
+  %v43 = getelementptr inbounds i32, ptr %x1, i64 %i3
+  %v44 = load <8 x i32>, ptr %v43, align 4
+  %v45 = add <8 x i32> %v42, %v44
+  %v46 = xor <8 x i32> %v42, %v45
+  %v47 = xor <8 x i32> %v44, %v45
+  %v48 = and <8 x i32> %v46, %v47
+  %v49 = load <8 x i32>, ptr %mark, align 32
+  %v50 = or <8 x i32> %v49, %v48
+  store <8 x i32> %v50, ptr %mark, align 32
+  %v51 = load <8 x i32>, ptr %mark, align 32
+  %v52 = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> %v51)
+  %v53 = icmp slt i32 %v52, 0
+  br i1 %v53, label %out, label %second
+second:
+  %v54 = getelementptr inbounds i32, ptr %o, i64 %i2
+  store <8 x i32> %v35, ptr %v54, align 4
+  %v55 = getelementptr inbounds i32, ptr %o, i64 %i3
+  store <8 x i32> %v45, ptr %v55, align 4
+  br label %write
+first:
+  %v56 = load <8 x i32>, ptr %mark, align 32
+  %v57 = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> %v56)
+  %v58 = icmp slt i32 %v57, 0
+  br i1 %v58, label %out, label %write
+write:
+  %v59 = getelementptr inbounds i32, ptr %o, i64 %i0
+  store <8 x i32> %v15, ptr %v59, align 4
+  %v60 = getelementptr inbounds i32, ptr %o, i64 %i1
+  store <8 x i32> %v25, ptr %v60, align 4
+  ret i64 0
+out:
+  ret i64 2
+}
+
+define internal i64 @wyve_packed_few_x0_x1_add_k2_div(ptr %o, ptr nocapture readonly %x0, ptr nocapture readonly %x1, i64 %n) nounwind alwaysinline {
+start:
+  %mark = alloca <8 x i32>, align 32
+  store <8 x i32> zeroinitializer, ptr %mark, align 32
+  %bytes = shl i64 %n, 2
+  %last = sub i64 %bytes, 1
+  %to = ptrtoint ptr %o to i64
+  %v1 = ptrtoint ptr %x0 to i64
+  %v2 = sub i64 %to, %v1
+  %v3 = sub i64 %v2, 1
+  %v4 = icmp uge i64 %v3, %last
+  %v5 = and i1 true, %v4
+  %v6 = ptrtoint ptr %x1 to i64
+  %v7 = sub i64 %to, %v6
+  %v8 = sub i64 %v7, 1
+  %v9 = icmp uge i64 %v8, %last
+  %v10 = and i1 %v5, %v9
+  br i1 %v10, label %fine, label %out
+fine:
+  %i0 = add i64 0, 0
+  %v11 = getelementptr inbounds i32, ptr %x0, i64 %i0
+  %v12 = load <8 x i32>, ptr %v11, align 4
+  %v13 = getelementptr inbounds i32, ptr %x1, i64 %i0
+  %v14 = load <8 x i32>, ptr %v13, align 4
+  %v15 = add <8 x i32> %v12, %v14
+  %v16 = xor <8 x i32> %v12, %v15
+  %v17 = xor <8 x i32> %v14, %v15
+  %v18 = and <8 x i32> %v16, %v17
+  %v19 = load <8 x i32>, ptr %mark, align 32
+  %v20 = or <8 x i32> %v19, %v18
+  store <8 x i32> %v20, ptr %mark, align 32
+  %v21 = sdiv <8 x i32> %v15, <i32 2, i32 2, i32 2, i32 2, i32 2, i32 2, i32 2, i32 2>
+  %i1 = add i64 0, 8
+  %v22 = getelementptr inbounds i32, ptr %x0, i64 %i1
+  %v23 = load <8 x i32>, ptr %v22, align 4
+  %v24 = getelementptr inbounds i32, ptr %x1, i64 %i1
+  %v25 = load <8 x i32>, ptr %v24, align 4
+  %v26 = add <8 x i32> %v23, %v25
+  %v27 = xor <8 x i32> %v23, %v26
+  %v28 = xor <8 x i32> %v25, %v26
+  %v29 = and <8 x i32> %v27, %v28
+  %v30 = load <8 x i32>, ptr %mark, align 32
+  %v31 = or <8 x i32> %v30, %v29
+  store <8 x i32> %v31, ptr %mark, align 32
+  %v32 = sdiv <8 x i32> %v26, <i32 2, i32 2, i32 2, i32 2, i32 2, i32 2, i32 2, i32 2>
+  %is.all = icmp eq i64 %n, 16
+  br i1 %is.all, label %first, label %both
+both:
+  %i2 = sub nuw i64 %n, 16
+  %v33 = getelementptr inbounds i32, ptr %x0, i64 %i2
+  %v34 = load <8 x i32>, ptr %v33, align 4
+  %v35 = getelementptr inbounds i32, ptr %x1, i64 %i2
+  %v36 = load <8 x i32>, ptr %v35, align 4
+  %v37 = add <8 x i32> %v34, %v36
+  %v38 = xor <8 x i32> %v34, %v37
+  %v39 = xor <8 x i32> %v36, %v37
+  %v40 = and <8 x i32> %v38, %v39
+  %v41 = load <8 x i32>, ptr %mark, align 32
+  %v42 = or <8 x i32> %v41, %v40
+  store <8 x i32> %v42, ptr %mark, align 32
+  %v43 = sdiv <8 x i32> %v37, <i32 2, i32 2, i32 2, i32 2, i32 2, i32 2, i32 2, i32 2>
+  %i3 = sub nuw i64 %n, 8
+  %v44 = getelementptr inbounds i32, ptr %x0, i64 %i3
+  %v45 = load <8 x i32>, ptr %v44, align 4
+  %v46 = getelementptr inbounds i32, ptr %x1, i64 %i3
+  %v47 = load <8 x i32>, ptr %v46, align 4
+  %v48 = add <8 x i32> %v45, %v47
+  %v49 = xor <8 x i32> %v45, %v48
+  %v50 = xor <8 x i32> %v47, %v48
+  %v51 = and <8 x i32> %v49, %v50
+  %v52 = load <8 x i32>, ptr %mark, align 32
+  %v53 = or <8 x i32> %v52, %v51
+  store <8 x i32> %v53, ptr %mark, align 32
+  %v54 = sdiv <8 x i32> %v48, <i32 2, i32 2, i32 2, i32 2, i32 2, i32 2, i32 2, i32 2>
+  %v55 = load <8 x i32>, ptr %mark, align 32
+  %v56 = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> %v55)
+  %v57 = icmp slt i32 %v56, 0
+  br i1 %v57, label %out, label %second
+second:
+  %v58 = getelementptr inbounds i32, ptr %o, i64 %i2
+  store <8 x i32> %v43, ptr %v58, align 4
+  %v59 = getelementptr inbounds i32, ptr %o, i64 %i3
+  store <8 x i32> %v54, ptr %v59, align 4
+  br label %write
+first:
+  %v60 = load <8 x i32>, ptr %mark, align 32
+  %v61 = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> %v60)
+  %v62 = icmp slt i32 %v61, 0
+  br i1 %v62, label %out, label %write
+write:
+  %v63 = getelementptr inbounds i32, ptr %o, i64 %i0
+  store <8 x i32> %v21, ptr %v63, align 4
+  %v64 = getelementptr inbounds i32, ptr %o, i64 %i1
+  store <8 x i32> %v32, ptr %v64, align 4
+  ret i64 0
+out:
+  ret i64 2
+}
+
 define internal i64 @wyve_packed_long25_x0_x0_lmul(ptr nocapture readonly %x0, i64 %n) nounwind alwaysinline {
 start:
   %wide.left = sub i64 %n, 0
@@ -6514,255 +6843,6 @@ one.end:
   %v56 = zext i32 %v55 to i64
   %said = select i1 %not, i64 4294967296, i64 %v56
   ret i64 %said
-}
-
-define internal i64 @wyve_packed_x0_twice_x0_add_k1_add(ptr %o, ptr nocapture readonly %x0, i64 %n) nounwind alwaysinline {
-start:
-  %mark = alloca <8 x i32>, align 32
-  store <8 x i32> zeroinitializer, ptr %mark, align 32
-  %bytes = shl i64 %n, 2
-  %last = sub i64 %bytes, 1
-  %to = ptrtoint ptr %o to i64
-  %v1 = ptrtoint ptr %x0 to i64
-  %v2 = sub i64 %to, %v1
-  %v3 = sub i64 %v2, 1
-  %v4 = icmp uge i64 %v3, %last
-  %v5 = and i1 true, %v4
-  %v6 = sub i64 %v1, %to
-  %v7 = icmp ult i64 %v6, %bytes
-  %v8 = or i1 false, %v7
-  br i1 %v5, label %fine, label %out
-fine:
-  br i1 %v8, label %over, label %loop
-over:
-  br label %loop
-loop:
-  %i0 = phi i64 [ 0, %fine ], [ 0, %over ], [ %next, %loop ]
-  %i1 = add nuw i64 %i0, 8
-  %v9 = getelementptr inbounds i32, ptr %x0, i64 %i0
-  %v10 = load <8 x i32>, ptr %v9, align 4
-  %v11 = add <8 x i32> %v10, %v10
-  %v12 = xor <8 x i32> %v10, %v11
-  %v13 = xor <8 x i32> %v10, %v11
-  %v14 = and <8 x i32> %v12, %v13
-  %v15 = load <8 x i32>, ptr %mark, align 32
-  %v16 = or <8 x i32> %v15, %v14
-  store <8 x i32> %v16, ptr %mark, align 32
-  %v17 = add <8 x i32> %v11, %v10
-  %v18 = xor <8 x i32> %v11, %v17
-  %v19 = xor <8 x i32> %v10, %v17
-  %v20 = and <8 x i32> %v18, %v19
-  %v21 = load <8 x i32>, ptr %mark, align 32
-  %v22 = or <8 x i32> %v21, %v20
-  store <8 x i32> %v22, ptr %mark, align 32
-  %v23 = add <8 x i32> %v17, <i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1>
-  %v24 = xor <8 x i32> %v17, %v23
-  %v25 = xor <8 x i32> <i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1>, %v23
-  %v26 = and <8 x i32> %v24, %v25
-  %v27 = load <8 x i32>, ptr %mark, align 32
-  %v28 = or <8 x i32> %v27, %v26
-  store <8 x i32> %v28, ptr %mark, align 32
-  %v29 = getelementptr inbounds i32, ptr %x0, i64 %i1
-  %v30 = load <8 x i32>, ptr %v29, align 4
-  %v31 = add <8 x i32> %v30, %v30
-  %v32 = xor <8 x i32> %v30, %v31
-  %v33 = xor <8 x i32> %v30, %v31
-  %v34 = and <8 x i32> %v32, %v33
-  %v35 = load <8 x i32>, ptr %mark, align 32
-  %v36 = or <8 x i32> %v35, %v34
-  store <8 x i32> %v36, ptr %mark, align 32
-  %v37 = add <8 x i32> %v31, %v30
-  %v38 = xor <8 x i32> %v31, %v37
-  %v39 = xor <8 x i32> %v30, %v37
-  %v40 = and <8 x i32> %v38, %v39
-  %v41 = load <8 x i32>, ptr %mark, align 32
-  %v42 = or <8 x i32> %v41, %v40
-  store <8 x i32> %v42, ptr %mark, align 32
-  %v43 = add <8 x i32> %v37, <i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1>
-  %v44 = xor <8 x i32> %v37, %v43
-  %v45 = xor <8 x i32> <i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1>, %v43
-  %v46 = and <8 x i32> %v44, %v45
-  %v47 = load <8 x i32>, ptr %mark, align 32
-  %v48 = or <8 x i32> %v47, %v46
-  store <8 x i32> %v48, ptr %mark, align 32
-  %v49 = getelementptr inbounds i32, ptr %o, i64 %i0
-  store <8 x i32> %v23, ptr %v49, align 4
-  %v50 = getelementptr inbounds i32, ptr %o, i64 %i1
-  store <8 x i32> %v43, ptr %v50, align 4
-  %next = add nuw i64 %i0, 16
-  %more = icmp ult i64 %next, %n
-  br i1 %more, label %loop, label %done
-done:
-  %v51 = load <8 x i32>, ptr %mark, align 32
-  %v52 = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> %v51)
-  %v53 = icmp slt i32 %v52, 0
-  br i1 %v53, label %odd, label %fits
-fits:
-  ret i64 0
-odd:
-  br i1 %v8, label %stop, label %again
-stop:
-  ret i64 1
-again:
-  br label %out
-out:
-  ret i64 2
-}
-
-define internal i64 @wyve_packed_x0_x1_add(ptr %o, ptr nocapture readonly %x0, ptr nocapture readonly %x1, i64 %n) nounwind alwaysinline {
-start:
-  %mark = alloca <8 x i32>, align 32
-  store <8 x i32> zeroinitializer, ptr %mark, align 32
-  %bytes = shl i64 %n, 2
-  %last = sub i64 %bytes, 1
-  %to = ptrtoint ptr %o to i64
-  %v1 = ptrtoint ptr %x0 to i64
-  %v2 = sub i64 %to, %v1
-  %v3 = sub i64 %v2, 1
-  %v4 = icmp uge i64 %v3, %last
-  %v5 = and i1 true, %v4
-  %v6 = sub i64 %v1, %to
-  %v7 = icmp ult i64 %v6, %bytes
-  %v8 = or i1 false, %v7
-  %v9 = ptrtoint ptr %x1 to i64
-  %v10 = sub i64 %to, %v9
-  %v11 = sub i64 %v10, 1
-  %v12 = icmp uge i64 %v11, %last
-  %v13 = and i1 %v5, %v12
-  %v14 = sub i64 %v9, %to
-  %v15 = icmp ult i64 %v14, %bytes
-  %v16 = or i1 %v8, %v15
-  br i1 %v13, label %fine, label %out
-fine:
-  br i1 %v16, label %over, label %loop
-over:
-  br label %loop
-loop:
-  %i0 = phi i64 [ 0, %fine ], [ 0, %over ], [ %next, %loop ]
-  %i1 = add nuw i64 %i0, 8
-  %v17 = getelementptr inbounds i32, ptr %x0, i64 %i0
-  %v18 = load <8 x i32>, ptr %v17, align 4
-  %v19 = getelementptr inbounds i32, ptr %x1, i64 %i0
-  %v20 = load <8 x i32>, ptr %v19, align 4
-  %v21 = add <8 x i32> %v18, %v20
-  %v22 = xor <8 x i32> %v18, %v21
-  %v23 = xor <8 x i32> %v20, %v21
-  %v24 = and <8 x i32> %v22, %v23
-  %v25 = load <8 x i32>, ptr %mark, align 32
-  %v26 = or <8 x i32> %v25, %v24
-  store <8 x i32> %v26, ptr %mark, align 32
-  %v27 = getelementptr inbounds i32, ptr %x0, i64 %i1
-  %v28 = load <8 x i32>, ptr %v27, align 4
-  %v29 = getelementptr inbounds i32, ptr %x1, i64 %i1
-  %v30 = load <8 x i32>, ptr %v29, align 4
-  %v31 = add <8 x i32> %v28, %v30
-  %v32 = xor <8 x i32> %v28, %v31
-  %v33 = xor <8 x i32> %v30, %v31
-  %v34 = and <8 x i32> %v32, %v33
-  %v35 = load <8 x i32>, ptr %mark, align 32
-  %v36 = or <8 x i32> %v35, %v34
-  store <8 x i32> %v36, ptr %mark, align 32
-  %v37 = getelementptr inbounds i32, ptr %o, i64 %i0
-  store <8 x i32> %v21, ptr %v37, align 4
-  %v38 = getelementptr inbounds i32, ptr %o, i64 %i1
-  store <8 x i32> %v31, ptr %v38, align 4
-  %next = add nuw i64 %i0, 16
-  %more = icmp ult i64 %next, %n
-  br i1 %more, label %loop, label %done
-done:
-  %v39 = load <8 x i32>, ptr %mark, align 32
-  %v40 = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> %v39)
-  %v41 = icmp slt i32 %v40, 0
-  br i1 %v41, label %odd, label %fits
-fits:
-  ret i64 0
-odd:
-  br i1 %v16, label %stop, label %again
-stop:
-  ret i64 1
-again:
-  br label %out
-out:
-  ret i64 2
-}
-
-define internal i64 @wyve_packed_x0_x1_add_k2_div(ptr %o, ptr nocapture readonly %x0, ptr nocapture readonly %x1, i64 %n) nounwind alwaysinline {
-start:
-  %mark = alloca <8 x i32>, align 32
-  store <8 x i32> zeroinitializer, ptr %mark, align 32
-  %bytes = shl i64 %n, 2
-  %last = sub i64 %bytes, 1
-  %to = ptrtoint ptr %o to i64
-  %v1 = ptrtoint ptr %x0 to i64
-  %v2 = sub i64 %to, %v1
-  %v3 = sub i64 %v2, 1
-  %v4 = icmp uge i64 %v3, %last
-  %v5 = and i1 true, %v4
-  %v6 = sub i64 %v1, %to
-  %v7 = icmp ult i64 %v6, %bytes
-  %v8 = or i1 false, %v7
-  %v9 = ptrtoint ptr %x1 to i64
-  %v10 = sub i64 %to, %v9
-  %v11 = sub i64 %v10, 1
-  %v12 = icmp uge i64 %v11, %last
-  %v13 = and i1 %v5, %v12
-  %v14 = sub i64 %v9, %to
-  %v15 = icmp ult i64 %v14, %bytes
-  %v16 = or i1 %v8, %v15
-  br i1 %v13, label %fine, label %out
-fine:
-  br i1 %v16, label %over, label %loop
-over:
-  br label %loop
-loop:
-  %i0 = phi i64 [ 0, %fine ], [ 0, %over ], [ %next, %loop ]
-  %i1 = add nuw i64 %i0, 8
-  %v17 = getelementptr inbounds i32, ptr %x0, i64 %i0
-  %v18 = load <8 x i32>, ptr %v17, align 4
-  %v19 = getelementptr inbounds i32, ptr %x1, i64 %i0
-  %v20 = load <8 x i32>, ptr %v19, align 4
-  %v21 = add <8 x i32> %v18, %v20
-  %v22 = xor <8 x i32> %v18, %v21
-  %v23 = xor <8 x i32> %v20, %v21
-  %v24 = and <8 x i32> %v22, %v23
-  %v25 = load <8 x i32>, ptr %mark, align 32
-  %v26 = or <8 x i32> %v25, %v24
-  store <8 x i32> %v26, ptr %mark, align 32
-  %v27 = sdiv <8 x i32> %v21, <i32 2, i32 2, i32 2, i32 2, i32 2, i32 2, i32 2, i32 2>
-  %v28 = getelementptr inbounds i32, ptr %x0, i64 %i1
-  %v29 = load <8 x i32>, ptr %v28, align 4
-  %v30 = getelementptr inbounds i32, ptr %x1, i64 %i1
-  %v31 = load <8 x i32>, ptr %v30, align 4
-  %v32 = add <8 x i32> %v29, %v31
-  %v33 = xor <8 x i32> %v29, %v32
-  %v34 = xor <8 x i32> %v31, %v32
-  %v35 = and <8 x i32> %v33, %v34
-  %v36 = load <8 x i32>, ptr %mark, align 32
-  %v37 = or <8 x i32> %v36, %v35
-  store <8 x i32> %v37, ptr %mark, align 32
-  %v38 = sdiv <8 x i32> %v32, <i32 2, i32 2, i32 2, i32 2, i32 2, i32 2, i32 2, i32 2>
-  %v39 = getelementptr inbounds i32, ptr %o, i64 %i0
-  store <8 x i32> %v27, ptr %v39, align 4
-  %v40 = getelementptr inbounds i32, ptr %o, i64 %i1
-  store <8 x i32> %v38, ptr %v40, align 4
-  %next = add nuw i64 %i0, 16
-  %more = icmp ult i64 %next, %n
-  br i1 %more, label %loop, label %done
-done:
-  %v41 = load <8 x i32>, ptr %mark, align 32
-  %v42 = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> %v41)
-  %v43 = icmp slt i32 %v42, 0
-  br i1 %v43, label %odd, label %fits
-fits:
-  ret i64 0
-odd:
-  br i1 %v16, label %stop, label %again
-stop:
-  ret i64 1
-again:
-  br label %out
-out:
-  ret i64 2
 }
 
 declare void @llvm.trap()
