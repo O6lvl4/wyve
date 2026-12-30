@@ -24,6 +24,7 @@
 #import "passes/Listed.wyv"
 #import "passes/Mapped.wyv"
 #import "passes/Nested.wyv"
+#import "passes/Unblock.wyv"
 
 @interface Stage
 + (BOOL)run:(String *)pass on:(Flat *)p;
@@ -56,6 +57,7 @@
     if ([pass isEqualToString:@"nested"]) { [Nested run:p]; return YES; }
     if ([pass isEqualToString:@"reassociated"]) { [Lanes run:p]; return YES; }
     if ([pass isEqualToString:@"results"]) { [Checked run:p]; return YES; }
+    if ([pass isEqualToString:@"unblock"]) { [Unblock run:p]; return YES; }
     if ([pass isEqualToString:@"without_dots"]) { [Dots run:p]; return YES; }
     if ([pass isEqualToString:@"without_heap"]) { [Heap run:p]; return YES; }
     return NO;
