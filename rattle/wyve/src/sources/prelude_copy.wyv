@@ -7,6 +7,8 @@
 @bounds(from: count, to: count)
 + (void)uint64:(const Wyve$UInt64 *)from to:(Wyve$UInt64 *)to count:(Wyve$UInteger)count;
 @bounds(from: count, to: count)
++ (void)uint32:(const Wyve$UInt32 *)from to:(Wyve$UInt32 *)to count:(Wyve$UInteger)count;
+@bounds(from: count, to: count)
 + (void)float:(const float *)from to:(float *)to count:(Wyve$UInteger)count;
 @bounds(from: count, to: count)
 + (void)double:(const double *)from to:(double *)to count:(Wyve$UInteger)count;
@@ -20,6 +22,7 @@
 + (void)int:(const int *)from to:(int *)to count:(Wyve$UInteger)count { for (Wyve$UInteger i = 0; i < count; i++) { to[i] = from[i]; } }
 + (void)int64:(const Wyve$Int64 *)from to:(Wyve$Int64 *)to count:(Wyve$UInteger)count { for (Wyve$UInteger i = 0; i < count; i++) { to[i] = from[i]; } }
 + (void)uint64:(const Wyve$UInt64 *)from to:(Wyve$UInt64 *)to count:(Wyve$UInteger)count { for (Wyve$UInteger i = 0; i < count; i++) { to[i] = from[i]; } }
++ (void)uint32:(const Wyve$UInt32 *)from to:(Wyve$UInt32 *)to count:(Wyve$UInteger)count { for (Wyve$UInteger i = 0; i < count; i++) { to[i] = from[i]; } }
 + (void)float:(const float *)from to:(float *)to count:(Wyve$UInteger)count { for (Wyve$UInteger i = 0; i < count; i++) { to[i] = from[i]; } }
 + (void)double:(const double *)from to:(double *)to count:(Wyve$UInteger)count { for (Wyve$UInteger i = 0; i < count; i++) { to[i] = from[i]; } }
 + (void)byte:(const Wyve$Byte *)from to:(Wyve$Byte *)to count:(Wyve$UInteger)count { for (Wyve$UInteger i = 0; i < count; i++) { to[i] = from[i]; } }

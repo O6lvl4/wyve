@@ -239,7 +239,7 @@ fn body_of(toks: &[Token]) -> Result<Vec<Stmt>, Mistake> {
 /// Whether a block puts whole numbers in order, upwards or downwards. Those that it calls equal are then
 /// the same number, so any sort will do.
 fn plain_order(ps: &[(String, String)], body: &[Token]) -> Option<bool> {
-    let whole = matches!(ps[0].0.as_str(), "int" | "Wyve$Int64" | "Wyve$UInt64" | "Wyve$Byte");
+    let whole = matches!(ps[0].0.as_str(), "int" | "Wyve$Int64" | "Wyve$UInt64" | "Wyve$UInt32" | "Wyve$Byte");
     if !whole || ps[0].1 == ps[1].1 {
         return None;
     }
@@ -549,7 +549,7 @@ impl Rewriting {
     /// About how many bytes one is.
     fn size_of(&self, ty: &str) -> u64 {
         let one = |t: Number| match t {
-            Number::Int | Number::Float => 4,
+            Number::Int | Number::UInt32 | Number::Float => 4,
             Number::Byte | Number::Bool => 1,
             _ => 8,
         };

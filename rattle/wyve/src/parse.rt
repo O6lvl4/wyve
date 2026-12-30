@@ -1230,7 +1230,7 @@ impl Parser {
                 let held = ["Wyve$String", "Wyve$Array", "Wyve$MutableArray"].iter().any(|t| self.is_word(t));
                 // an object, in Objective-C. Here it is a value, so either word says what is so anyway
                 let is_struct = match &self.peek().kind {
-                    Kind::Word(n) => may_be_struct(n) && !is_keyword(n) && !is_other_bool(n) && Number::named(n).is_none() && !n.starts_with("Wyve$") && n != "UInt32",
+                    Kind::Word(n) => may_be_struct(n) && !is_keyword(n) && !is_other_bool(n) && Number::named(n).is_none() && !n.starts_with("Wyve$"),
                     _ => false,
                 };
                 if !held && !is_struct {
@@ -3482,7 +3482,9 @@ impl Parser {
             }
             "enum" => {
                 self.enum_head()?;
+                let first = m.defs.len();
                 self.enumeration(m, line)?;
+                m.enums.push((first..m.defs.len()).collect());
                 if self.is(";") {
                     return fail(line, String::from("this enumeration has no name after its `}`"));
                 }
@@ -3881,7 +3883,7 @@ impl Parser {
             for (f, ty, of) in fields {
                 let bits = match (ty, of.as_ref().map(|s| s.as_str())) {
                     (Number::Byte, None) => 8,
-                    (_, Some("UInt32")) => 32,
+                    (Number::UInt32, None) => 32,
                     (Number::UInt64, None) => 64,
                     _ if shared => return fail(t.line, format!("`{f}` is shared, so it is a `Byte`, a `UInt32` or a `UInt64`: a processor changes these in one step")),
                     _ => return fail(t.line, format!("the register `{f}` is a `Byte`, a `UInt32` or a `UInt64`: other types say nothing of its bits")),

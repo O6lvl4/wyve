@@ -4,9 +4,9 @@ use crate::devices::{Device, Interrupt};
 use crate::lex::Token;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Number { Int, UInt64, Float, Double, Byte, Int64, Bool }
+pub enum Number { Int, UInt64, Float, Double, Byte, Int64, Bool, UInt32 }
 
-pub const NUMBERS: [(&str, Number); 7] = [
+pub const NUMBERS: [(&str, Number); 8] = [
     ("int", Number::Int),
     ("Wyve$UInt64", Number::UInt64),
     ("float", Number::Float),
@@ -14,6 +14,7 @@ pub const NUMBERS: [(&str, Number); 7] = [
     ("Wyve$Byte", Number::Byte),
     ("Wyve$Int64", Number::Int64),
     ("BOOL", Number::Bool),
+    ("Wyve$UInt32", Number::UInt32),
 ];
 
 impl Number {
@@ -37,7 +38,7 @@ impl Number {
 }
 
 /// The numbers that can be the keys of a dictionary.
-pub const KEY_TYPES: [Number; 4] = [Number::Int, Number::Int64, Number::UInt64, Number::Byte];
+pub const KEY_TYPES: [Number; 5] = [Number::Int, Number::Int64, Number::UInt64, Number::Byte, Number::UInt32];
 
 /// Of what follows `dictionary `, what the keys are, if that is not strings, and what it holds: `int, Ball`.
 pub fn keys_of(held: &str) -> (Option<Number>, &str) {
@@ -365,6 +366,8 @@ pub struct Module {
     pub defs: Vec<Constant>,
     /// The arrays outside of methods, `const int days[] = {31, 28};`: the name, its line, and what declares it in a method that uses it
     pub arrays: Vec<(String, u64, Vec<Stmt>)>,
+    /// Which of `defs` belong together, for each enumeration that is a type
+    pub enums: Vec<Vec<usize>>,
     pub structs: Vec<(String, Vec<Field>)>,
     /// The properties that are `readonly`: of which struct, and which
     pub readonly: Vec<(String, String)>,
@@ -382,7 +385,7 @@ pub struct Module {
 impl Module {
     pub fn empty() -> Module {
         Module {
-            ifaces: Vec::new(), impls: Vec::new(), extensions: Vec::new(), defs: Vec::new(), arrays: Vec::new(),
+            ifaces: Vec::new(), impls: Vec::new(), extensions: Vec::new(), defs: Vec::new(), arrays: Vec::new(), enums: Vec::new(),
             structs: Vec::new(), readonly: Vec::new(), shared: Vec::new(), columnar: Vec::new(), devices: Vec::new(), interrupts: Vec::new(), objects: Vec::new(),
         }
     }

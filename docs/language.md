@@ -136,6 +136,7 @@ Packages are kept in `~/.cache/wyve/packages`, or where `WYVE_PACKAGES` says.
 | `UInteger`, `Integer` | Unsigned and signed, as wide as an address. Lengths and subscripts are `UInteger` |
 | `UInt64`, `Int64` | Unsigned and signed, 64 bits on every machine |
 | `int`, `Int32` | Signed, 32 bits on every machine. Two names for one type |
+| `UInt32` | Unsigned, 32 bits on every machine. Beside an `int` both become an `Int64` |
 | `Byte` | 0 to 255. Can be compared, stored and cast, but not added |
 | `float`, `double` | `1.0f` is a `float`, `1.0` a `double` |
 | `BOOL` | `YES` or `NO`, and never a number |
@@ -234,8 +235,8 @@ constant: `ColorBoth = ColorRed | ColorGreen`.
 
 `typedef int Meters;` gives a type another name, as does `typedef BOOL (^Before)(Ball a, Ball b);`.
 
-As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`, so a
-`switch` does not say which of its names are missing.
+As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`. A `switch` whose cases are names of one has to have
+all of them, or a `default`: one that is forgotten is an error. For a number, `case 3:`, nothing is asked.
 
 These stop the program: a subscript past the end, integer overflow, division by zero, a shift
 by the width or more, and a cast whose value does not fit.
@@ -450,7 +451,7 @@ A `Set` does not change, and a `MutableSet` does: `removeObject:`, `removeAllObj
 have `count`, `allObjects`, `isSubsetOfSet:`, `isEqualToSet:`, `intersectsSet:` and `mutableCopy`. What is in one stays in the order in which it came, where Foundation
 promises no order.
 
-`MutableSet<int> *` is one of numbers, which can be `int`, `Int64`, `UInteger`, `UInt64` or `Byte`. When something is taken out of one of these, the last one goes to its
+`MutableSet<int> *` is one of numbers, which can be `int`, `Int64`, `UInteger`, `UInt64`, `UInt32` or `Byte`. When something is taken out of one of these, the last one goes to its
 place. There are none of structs, and none in a struct.
 
 ## Dictionaries
@@ -489,7 +490,7 @@ groups[name].rows++;                                 // starts from a struct wit
 if (groups[@"Tokyo"].rows > 10) { … }                // asking adds nothing
 ```
 
-The keys can be whole numbers, too: `int`, `Int64`, `UInteger`, `UInt64` or `Byte`.
+The keys can be whole numbers, too: `int`, `Int64`, `UInteger`, `UInt64`, `UInt32` or `Byte`.
 
 ```objc
 MutableDictionary<int, int> *seen = [MutableDictionary dictionary];
@@ -1019,8 +1020,8 @@ parameter keeps the string it was passed.
 | | Takes |
 |---|---|
 | `%@` | `String *` |
-| `%d` | `int`, `Int64`, or `BOOL` as 1 or 0 |
-| `%zu` | `UInteger` |
+| `%d` | `int`, `Int64`, `UInt32`, or `BOOL` as 1 or 0 |
+| `%zu`, `%u` | `UInteger`, `UInt32` |
 | `%x`, `%X` | A whole number, in hexadecimal |
 | `%f`, `%.2f` | `float`, `double` |
 | `%c` | `Byte` |

@@ -143,7 +143,7 @@ pub fn source(found: &[(String, String)]) -> String {
         let held = if is_text { "UInteger" } else { of.as_str() };
         let none = match held {
             "BOOL" => String::from("BOOL none = NO;"),
-            "int" | "Integer" | "UInteger" | "Int32" | "Int64" | "UInt64" | "Byte" | "float" | "double" => format!("{held} none = 0;"),
+            "int" | "Integer" | "UInteger" | "Int32" | "Int64" | "UInt64" | "UInt32" | "Byte" | "float" | "double" => format!("{held} none = 0;"),
             _ => format!("{held} none;"),
         };
         let mut text = String::from(include_str!("sources/map.wyv"));

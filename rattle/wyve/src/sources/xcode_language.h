@@ -401,6 +401,8 @@ __attribute__((overloadable)) Int64 abs(Int64 x);
 #define UINT64_MAX __UINT64_MAX__
 #define UIntegerMax __UINT64_MAX__
 #define UINT8_MAX 255
+#define UINT32_MAX 4294967295u
+#define UINT_MAX UINT32_MAX
 #define INFINITY __builtin_huge_valf()
 #define NAN __builtin_nanf("")
 #define FLT_MAX __FLT_MAX__
