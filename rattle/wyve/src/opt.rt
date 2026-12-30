@@ -1028,6 +1028,64 @@ pub fn told_facts(s: &Code) -> Code {
     opt(s, &Vec::new(), false)
 }
 
+/// The variable that `s` adds a known number to, if that is all it does: of which type, and the number.
+fn added(s: &Code) -> Option<(Number, &String, &Val)> {
+    match s {
+        Code::Seq(a, b) if **b == Code::Skip => added(a),
+        Code::Seq(a, b) if **a == Code::Skip => added(b),
+        Code::Set(t, x, Val::Bin(_, Op::Add, a, k)) if matches!(t, Number::Int | Number::UInt32 | Number::Int64 | Number::UInt64) && is_var(a, x) && matches!(**k, Val::Lit(_, _)) => Some((*t, x, &**k)),
+        _ => None,
+    }
+}
+
+/// Is `e` about `answer` alone: the variable, or how it compares with a known number?
+fn asks(e: &Val, answer: &Option<String>) -> bool {
+    let is_it = |e: &Val| matches!((e, answer), (Val::Var(_, x), Some(y)) if x == y);
+    match e {
+        Val::Cmp(_, _, a, b) => is_it(a) && matches!(**b, Val::Lit(_, _)) || is_it(b) && matches!(**a, Val::Lit(_, _)),
+        e => is_it(e),
+    }
+}
+
+/// `if ([all has:x]) { n += 1; }` as `n += [all has:x] ? 1 : 0`, which LLVM does without a jump: what a call answers is hard for the
+/// processor to guess. Adding 0 changes nothing and always fits. `answer` is the variable that has just got one.
+fn counted(s: &Code, answer: &mut Option<String>) -> Code {
+    match s {
+        Code::Skip => Code::Skip,
+        Code::Seq(a, b) => {
+            let a = counted(a, answer);
+            seq(a, counted(b, answer))
+        }
+        Code::Call(k) => {
+            *answer = k.dst.as_ref().map(|d| d.1.clone());
+            s.clone()
+        }
+        Code::Set(Number::Bool, x, e) if asks(e, answer) => {
+            *answer = Some(x.clone());
+            s.clone()
+        }
+        Code::If(c, a, b) => {
+            let is_answer = asks(c, answer);
+            *answer = None;
+            if let (true, Some((t, x, k)), Code::Skip) = (is_answer, added(a), &**b) {
+                let one = String::from(".counts");
+                let picks = branch(c.clone(), Code::Set(t, one.clone(), k.clone()), Code::Set(t, one.clone(), Val::Lit(t, 0)));
+                return seq(picks, Code::Set(t, x.clone(), Val::Bin(t, Op::Add, Box::new(Val::Var(t, x.clone())), Box::new(Val::Var(t, one)))));
+            }
+            let a = counted(a, &mut None);
+            branch(c.clone(), a, counted(b, &mut None))
+        }
+        Code::While(c, b) => {
+            *answer = None;
+            repeat(c.clone(), counted(b, &mut None))
+        }
+        s => {
+            *answer = None;
+            s.clone()
+        }
+    }
+}
+
 /// What is compiled.
 pub fn best(p: &Prog, how: Asking) -> Prog {
     let mut out = p.clone();
@@ -1036,6 +1094,7 @@ pub fn best(p: &Prog, how: Asking) -> Prog {
             // the matrix unit's functions are known by their shape
             if f.accel.is_none() {
                 f.body = briefs(&rounds(f, how, &opt(&f.body, &Vec::new(), false), &Vec::new()));
+                f.body = counted(&f.body, &mut None);
             }
         }
     }
