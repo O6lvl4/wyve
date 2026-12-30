@@ -4,6 +4,8 @@
 @property (copy) String *name;
 @end
 
+@class Square;
+
 @protocol Shape <Named>
 @property int times;
 - (int)area;
