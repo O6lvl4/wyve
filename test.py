@@ -5848,6 +5848,26 @@ def in_braces():
 
 
 tests["arrays of strings in braces"] = in_braces
+
+
+def set_properties():
+    """sets as properties, and what they do not have"""
+    want = '2 1 0 1\n1 0 1\n2 3\na b\nb 2\n7\n2 1 5\n2 1\n1 2 3\n22 12\n1 0\n1 2 0\n0 3\n50 1 0\n1 0 1 7\n0 1\n2 1\n'
+    for how in ("--quick", "--release"):
+        rc, out = run(*([WYVEC, "run", HERE / "tests/set_properties.wyv"] if how == "--release" else ["env", WYVEC, "run", HERE / "tests/set_properties.wyv"]))
+        expect((rc, out) == (0, want), (how, rc, out))
+    head = "@interface R : Struct\n@property MutableSet<String *> *names;\n@property MutableSet<int> *nums;\n@property Set<int> *few;\n@property MutableDictionary<String *, BOOL> *d;\n@end\nint main(void)\n{\n    R r = [R new];\n    LINE\n    return 0;\n}\n"
+    wrong = [("[r.few addObject:1];", "make the property a `MutableSet`"), ("[r.names unionSet:r.names];", "a set of a struct as an argument"), ('r.names[@"a"] = YES;', "`addObject:` puts something into it"),
+             ('Log(@"%@", r.names);', "`MutableSet<String *>`"), ("[r.names addObject:3];", "must be a string"), ("[r.nums sort];", "there is no `sort`"), ('[r.d addObject:@"a"];', "there is no `addObject:`"),
+             ("MutableSet<int> *s = r.nums; [s addObject:1];", "take a copy")]
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for line, says in wrong:
+            f.write_text(head.replace("LINE", line)); rc, out = run(WYVEC, "check", f)
+            expect(rc != 0 and says in out and "$" not in out and "Member_" not in out, (line, rc, out))
+
+
+tests["sets as properties"] = set_properties
 tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_wholes.wyv": lambda: oracle(HERE / "tests/property_wholes.wyv")}
 
 took = {}

@@ -791,6 +791,10 @@ pub fn as_written(text: &str) -> String {
                 None => (String::new(), rest),
             };
             let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(rest.len());
+            if rest.starts_with(crate::maps::MEMBER_OF) {
+                let of = if key.is_empty() { "String *" } else { key.trim_end_matches(", ") };
+                return as_written(&format!("{before}{}<{of}>{}", if name == MAP { "MutableSet" } else { "Set" }, &rest[end..]));
+            }
             return as_written(&format!("{before}{kind}<{key}{}>{}", &rest[..end], &rest[end..]));
         }
     }

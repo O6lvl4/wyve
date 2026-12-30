@@ -21,6 +21,10 @@ pub const KEPT: &str = "Wyve$KeptMap_";
 pub const TEXTS: &str = "Wyve$Texts_";
 pub const KEPT_TEXTS: &str = "Wyve$KeptTexts_";
 
+/// What the dictionary for a set holds
+const MEMBERS: &str = "BOOL";
+/// What is before that in the name of its struct: a dictionary of `BOOL` is something else
+pub const MEMBER_OF: &str = "Member_";
 /// The field of the struct for a dictionary that has all values, the first of which is for no key
 const VALUES: &str = "kValues";
 /// `@{…}` where a property gets it: keys and values, one after the other
@@ -36,6 +40,11 @@ pub fn is_map(ty: &str) -> bool {
 
 fn is_texts(ty: &str) -> bool {
     ty.starts_with(TEXTS) || ty.starts_with(KEPT_TEXTS)
+}
+
+/// Is it what a set becomes?
+fn is_member(ty: &str) -> bool {
+    (ty.starts_with(MAP) || ty.starts_with(KEPT)) && ty.contains(&format!("_{MEMBER_OF}"))
 }
 
 fn is(ts: &[Token], i: usize, s: &str) -> bool {
@@ -104,6 +113,30 @@ pub fn spelled(ts: Vec<Token>, lines: bool, found: &mut Vec<(String, String)>) -
             }
             out.push(Token { kind: Kind::Word(name), line });
             i += 6;
+            continue;
+        }
+        // a set is a dictionary in which only the keys count
+        if (has(i, "MutableSet") || has(i, "Set")) && is(&ts, i + 1, "<") {
+            let changes = has(i, "MutableSet");
+            let kind = if changes { "MutableSet" } else { "Set" };
+            if changes && told.iter().any(|t| t.is_word("strong")) {
+                return Err(mistake(line, String::from("`strong` would be one set in two structs, and a struct is a value: leave it out, and each has its own")));
+            }
+            let (by, end) = match ts.get(i + 2) {
+                Some(Token { kind: Kind::Word(n), .. }) if n == "String" && is(&ts, i + 3, "*") => (String::new(), i + 4),
+                Some(Token { kind: Kind::Word(n), .. }) if numbered(n).is_some() => (format!("${n}_"), i + 3),
+                _ => return Err(mistake(line, format!("a `{kind}` can hold strings and whole numbers: `{kind}<String *> *`"))),
+            };
+            if !is(&ts, end, ">") || !is(&ts, end + 1, "*") {
+                return Err(mistake(line, format!("a set is written `{kind}<String *> *` or `{kind}<int> *`")));
+            }
+            out.append(&mut without_copy(told, line));
+            let name = format!("{}{by}{MEMBER_OF}{MEMBERS}", if changes { MAP } else { KEPT });
+            if !found.iter().any(|f| f.0 == name) {
+                found.push((name.clone(), String::from(MEMBERS)));
+            }
+            out.push(Token { kind: Kind::Word(name), line });
+            i = end + 2;
             continue;
         }
         if let Some((mut ty, end)) = nested::spelled(&ts, i, found)? {
@@ -210,8 +243,14 @@ pub fn source(found: &[(String, String)]) -> String {
         // `d[key] += v` looks for the key once
         let adds = !is_text && of != "BOOL" && none.ends_with("= 0;");
         text = text
-            .replace("ADDS", if adds { "- (void)add:(HELD)v forKey:(TYPE)key;\n" } else { "" })
-            .replace("ADDING", if adds { "- (void)add:(HELD)v forKey:(TYPE)key { UInteger k = [self place:key]; self.kValues[k] += v; }\n" } else { "" });
+            .replace("ADDS", if adds { "- (void)add:(HELD)v forKey:(TYPE)key;\n" } else if is_member(name) { "- (void)join:(TYPE)key;\n- (void)joinAll:(Array<TYPE> *)all;\n" } else { "" })
+            .replace("ADDING", if adds {
+                "- (void)add:(HELD)v forKey:(TYPE)key { UInteger k = [self place:key]; self.kValues[k] += v; }\n"
+            } else if is_member(name) {
+                "- (void)join:(TYPE)key { UInteger k = [self place:key]; self.kValues[k] = YES; }\n- (void)joinAll:(Array<TYPE> *)all { for (UInteger i = 0; i < all.count; i++) { [self join:all[i]]; } }\n"
+            } else {
+                ""
+            });
         let hash = match key.and_then(numbered) {
             Some(Number::Int | Number::Byte | Number::UInt32) => "UInt64 h = ((UInt64)((Int64)key & 0xFFFFFFFF) * 0x9E3779B1) & 0xFFFFFFFF; h = h ^ (h >> 16);",
             _ => "UInt64 h = ((UInt64)(key & 0xFFFFFFFF) * 0x9E3779B1) ^ ((UInt64)((key >> 32) & 0xFFFFFFFF) * 0x85EBCA77); h = (h ^ (h >> 32)) & 0xFFFFFFFF;",
@@ -264,6 +303,18 @@ fn renamed(s: &str) -> Option<&'static str> {
         "allKeys" => "allKeys",
         "allValues" => "allValues",
         _ => return None,
+    })
+}
+
+/// What those of a set are called there.
+fn renamed_member(s: &str) -> Option<&'static str> {
+    Some(match s {
+        "addObject:" => "join:",
+        "addObjectsFromArray:" => "joinAll:",
+        "removeObject:" => "drop:",
+        "containsObject:" => "containsKey:",
+        "allObjects" => "allKeys",
+        _ => return ["join:", "joinAll:"].iter().find(|m| **m == s).copied(),
     })
 }
 
@@ -417,10 +468,30 @@ impl<'a> Maps<'a> {
         if self.whole(env, &var(a)).map_or(false, |t| is_texts(&t)) { Some((String::from(a), String::from(x))) } else { None }
     }
 
+    /// `p.set.allObjects` as `p.set.allKeys`, which is what a dictionary calls that.
+    fn asking_keys(&self, env: &Holds, s: &Stmt) -> Option<Stmt> {
+        let path = |x: &str| -> Option<String> {
+            let (a, more) = x.split_once(".allObjects").filter(|p| p.1.is_empty() || p.1.starts_with('.'))?;
+            self.whole(env, &var(a)).filter(|t| is_member(t)).map(|_| format!("{a}.allKeys{more}"))
+        };
+        let one = |e: Expr| match &e {
+            Expr::Var(x) => path(x).map(|y| var(&y)).unwrap_or(e),
+            Expr::Index(x, i) => path(x).map(|y| Expr::Index(y, i.clone())).unwrap_or(e),
+            Expr::Call(x, f, all) => path(x).map(|y| Expr::Call(y, f.clone(), all.clone())).unwrap_or(e),
+            _ => e,
+        };
+        if !s.exprs().iter().any(|e| crate::surface::mapped(&one, e) != **e) {
+            return None;
+        }
+        Some(s.with(&|e| crate::surface::mapped(&one, e), &|b| b.to_vec()))
+    }
+
     /// `for (String *k in p.sums)` as `for (String *k in p.sums.allKeys)`
     fn through_keys(&self, env: &Holds, s: &Stmt) -> Option<Stmt> {
         let Stmt::Loop(i, lo, sub, _, b, line) = s else { return None };
         let (a, x) = i.strip_prefix(".each.")?.rsplit_once('.')?;
+        // `p.set.allObjects` as well
+        let a = a.strip_suffix(".allObjects").filter(|a| self.whole(env, &var(a)).map_or(false, |t| is_member(&t))).unwrap_or(a);
         self.whole(env, &var(a)).filter(|t| !is_texts(t))?;
         let all = format!("{a}.allKeys");
         let to = format!(".each.{all}.{x}");
@@ -650,6 +721,9 @@ impl<'a> Maps<'a> {
                 if let Some(e) = self.passing(env, &e) {
                     return Ok(e);
                 }
+                if args.iter().any(|a| self.whole(env, a).map_or(false, |t| is_member(&t))) {
+                    return unsupported(line, String::from("a set of a struct as an argument, but for a `Wyve$Set`: give the method a copy, `Wyve$MutableSet<…> *s = [… mutableCopy];`"));
+                }
                 return unsupported(line, String::from("a dictionary of a struct as an argument: give the method a copy, `Wyve$MutableDictionary<…> *d = [… mutableCopy];`"));
             }
         }
@@ -675,7 +749,7 @@ impl<'a> Maps<'a> {
                 }
             }
             Expr::Call(x, s, args) => match self.whole(env, &var(x)) {
-                Some(_) => self.message(var(x), self.known(line, s)?, args.clone()),
+                Some(ty) => self.message(var(x), self.known(line, &ty, s)?, args.clone()),
                 None => e,
             },
             Expr::Send(to, s, args) if self.whole(env, to).is_some() => {
@@ -684,7 +758,8 @@ impl<'a> Maps<'a> {
                 } else if s.starts_with('.') || s.starts_with('#') {
                     e
                 } else {
-                    self.message((**to).clone(), self.known(line, s)?, args.clone())
+                    let ty = self.whole(env, to).unwrap_or(String::new());
+                    self.message((**to).clone(), self.known(line, &ty, s)?, args.clone())
                 }
             }
             _ => e,
@@ -718,6 +793,8 @@ impl<'a> Maps<'a> {
             };
             match &p.ty {
                 Type::Record(t, true, true) if !is_texts(&ty) && t.strip_prefix("dictionary ") == Some(self.whole_type(&ty).as_str()) => given.push((k, ty)),
+                // a `Set`, which does not change
+                Type::Record(t, true, _) if t.contains(crate::sets::FIXED) && t.strip_prefix("dictionary ").map(|t| t.replace(crate::sets::FIXED, MEMBERS)) == Some(self.whole_type(&ty)) => given.push((k, ty)),
                 _ => return None,
             }
         }
@@ -795,7 +872,21 @@ impl<'a> Maps<'a> {
         })
     }
 
-    fn known(&self, line: u64, s: &str) -> E<&'static str> {
+    fn known(&self, line: u64, ty: &str, s: &str) -> E<&'static str> {
+        if is_member(ty) {
+            if ty.starts_with(KEPT) && ["addObject:", "addObjectsFromArray:", "removeObject:", "removeAllObjects"].contains(&s) {
+                return wrong(line, String::from("this set does not change; make the property a `Wyve$MutableSet`"));
+            }
+            if let Some(m) = renamed_member(s) {
+                return Ok(m);
+            }
+            if ["unionSet:", "minusSet:", "intersectSet:", "isSubsetOfSet:", "isEqualToSet:", "intersectsSet:"].contains(&s) {
+                return unsupported(line, format!("`{s}` on a set that is a property: take a copy, `[… mutableCopy]`, and put it back"));
+            }
+            if !["allKeys", "removeAllObjects", "count", "containsKey:", "drop:", "clear", "many", "keyAtIndex:", "valueAtIndex:", "put:forKey:", "place:", "kFind:"].contains(&s) && !s.starts_with("allKeys") {
+                return wrong(line, format!("a set in a struct has `addObject:`, `addObjectsFromArray:`, `removeObject:`, `removeAllObjects`, `containsObject:`, `count` and `allObjects`; there is no `{s}`"));
+            }
+        }
         // the second time these are what they are to be
         if s == format!("allKeys{INTO}") {
             return Ok("allKeys__into:");
@@ -811,6 +902,9 @@ impl<'a> Maps<'a> {
 
     /// `d[key] = e`, `d[key] += e`, or `d[key].x = e`.
     fn put(&mut self, to: Expr, ty: &str, rest: &str, key: Expr, add: bool, e: Expr, line: u64) -> E<Vec<Stmt>> {
+        if is_member(ty) {
+            return wrong(line, String::from("this is a set: `addObject:` puts something into it"));
+        }
         if ty.starts_with(KEPT_TEXTS) {
             return wrong(line, String::from("this array does not change; make the property a `Wyve$MutableArray<Wyve$String *>`"));
         }
@@ -913,7 +1007,20 @@ impl<'a> Maps<'a> {
             }
             Expr::Var(d) => d.clone(),
             Expr::Call(d, f, _) if (f == "mutableCopy" || f == "copy") && lookup(env, d).is_some() => d.clone(),
-            Expr::Call(d, f, _) if d == "Wyve$MutableDictionary" && (f == "dictionary" || f == "new") => {
+            // of a set as well
+            Expr::Call(d, f, all) if d.ends_with("Set") && d.starts_with("Wyve$") && f == "setWithArray:" && all.len() == 1 => {
+                out.push(Stmt::Do(self.message(to.clone(), "clear", Vec::new()), line));
+                match &all[0] {
+                    Expr::Call(l, _, es) if l == "#list" => {
+                        for one in es.iter() {
+                            out.push(Stmt::Do(self.message(to.clone(), "join:", vec![self.expr(env, line, one)?]), line));
+                        }
+                    }
+                    e => out.push(Stmt::Do(self.message(to.clone(), "joinAll:", vec![self.expr(env, line, e)?]), line)),
+                }
+                return Ok(());
+            }
+            Expr::Call(d, f, _) if d == "Wyve$MutableDictionary" && (f == "dictionary" || f == "new") || (d == "Wyve$MutableSet" || d == "Wyve$Set") && (f == "set" || f == "new") => {
                 out.push(Stmt::Do(self.message(to.clone(), "clear", Vec::new()), line));
                 return Ok(());
             }
@@ -940,6 +1047,8 @@ impl<'a> Maps<'a> {
         let mut out = Vec::new();
         for s in body.iter() {
             let line = s.line();
+            let asked = self.asking_keys(&env, s);
+            let s = asked.as_ref().unwrap_or(s);
             let keys = self.through_keys(&env, s);
             let s = keys.as_ref().unwrap_or(s);
             if let Some(all) = self.changed_in(&env, s) {
@@ -1026,7 +1135,7 @@ impl<'a> Maps<'a> {
                             out.append(&mut self.put(place, t, "", i, false, v, line)?);
                             continue;
                         }
-                        if let (true, "addObjectsFromArray:", [Expr::Call(list, _, all)]) = (t.starts_with(TEXTS), f.as_str(), args.as_slice()) {
+                        if let (true, "addObjectsFromArray:", [Expr::Call(list, _, all)]) = (t.starts_with(TEXTS) || is_member(t), f.as_str(), args.as_slice()) {
                             if list == "#list" {
                                 for one in all.iter() {
                                     let add = match e {

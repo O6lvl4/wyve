@@ -492,6 +492,10 @@ Set<String *> *words = [Set setWithArray:@[@"if", @"else"]];
 
 `[Set setWithObject:x]` and `[Set setWithObjects:x, y, nil]` are there too.
 
+A set can be a property of a struct, and then each struct has its own: `@property MutableSet<int> *seen;`, `[self.seen addObject:n]`. It has `addObject:`,
+`addObjectsFromArray:`, `removeObject:`, `removeAllObjects`, `containsObject:`, `count` and `allObjects`, and `for (int n in self.seen)` goes through it. It can be passed where a
+`Set` is taken. For the rest there is `[self.seen mutableCopy]`.
+
 A `Set` does not change, and a `MutableSet` does: `removeObject:`, `removeAllObjects`, `addObjectsFromArray:`, `unionSet:`, `minusSet:` and `intersectSet:`. Both
 have `count`, `allObjects`, `isSubsetOfSet:`, `isEqualToSet:`, `intersectsSet:` and `mutableCopy`. What is in one stays in the order in which it came, where Foundation
 promises no order.

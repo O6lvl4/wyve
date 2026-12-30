@@ -1,0 +1,166 @@
+// Sets as properties: each struct has its own.
+@interface R : Struct
+@property MutableSet<String *> *names;
+@property MutableSet<int> *nums;
+@property int k;
+@end
+@interface Fx : Struct
+@property Set<String *> *words;
+@end
+@interface H : Struct
+@property MutableArray<R> *rs;
+@property R one;
+@end
+@interface G : Struct
+@property MutableSet<int> *seen;
+@property MutableDictionary<String *, BOOL> *flags;
+- (BOOL)first:(int)n;
+- (int)total;
+@end
+@implementation G
+- (BOOL)first:(int)n { if ([self.seen containsObject:n]) { return NO; } [self.seen addObject:n]; return YES; }
+- (int)total { int t = 0; for (int n in self.seen) { t += n; } return t; }
+@end
+@interface V
++ (int)many:(Set<String *> *)s;
++ (int)sum:(Set<int> *)s;
+@end
+@implementation V
++ (int)many:(Set<String *> *)s { int n = 0; for (String *k in s) { n += [s containsObject:k] ? 1 : 0; } return n * 10 + (int)s.count; }
++ (int)sum:(Set<int> *)s { int n = 0; for (int k in s) { n += k; } return n; }
+@end
+
+@interface T
++ (void)t0;
++ (void)t1;
++ (void)t2;
++ (void)t3;
++ (void)t4;
++ (void)t5;
++ (void)t6;
++ (void)t7;
++ (void)t8;
++ (void)t9;
++ (void)t10;
++ (void)t11;
++ (void)t12;
++ (void)t13;
++ (void)t14;
++ (void)t15;
++ (void)t16;
+@end
+
+@implementation T
++ (void)t0
+{
+    R r = [R new]; [r.names addObject:@"a"]; [r.names addObject:@"a"]; [r.names addObject:@"b"];
+    Log(@"%d %d %d %d", (int)r.names.count, [r.names containsObject:@"a"], [r.names containsObject:@"z"], [r.names containsObject:@"b"]);
+}
++ (void)t1
+{
+    R r = [R new]; [r.nums addObject:3]; [r.nums addObject:4]; [r.nums removeObject:3]; [r.nums removeObject:9];
+    Log(@"%d %d %d", (int)r.nums.count, [r.nums containsObject:3], [r.nums containsObject:4]);
+}
++ (void)t2
+{
+    R r = [R new]; [r.nums addObject:3]; [r.nums addObject:4];
+    R q = r; [q.nums addObject:5];
+    Log(@"%d %d", (int)r.nums.count, (int)q.nums.count);
+}
++ (void)t3
+{
+    R r = [R new]; [r.names addObject:@"a"]; [r.names addObject:@"b"];
+    MutableString *m = [MutableString string]; for (String *s in r.names) { if (m.length > 0) { [m appendString:@" "]; } [m appendString:s]; } Log(@"%@", m);
+}
++ (void)t4
+{
+    R r = [R new]; [r.names addObject:@"a"]; [r.names addObject:@"b"];
+    Array<String *> *all = r.names.allObjects;
+    Log(@"%@ %d", all[1], (int)r.names.allObjects.count);
+}
++ (void)t5
+{
+    R r = [R new]; r.nums = [MutableSet setWithArray:@[3, 4, 3]]; int n = 0; for (int x in r.nums.allObjects) { n += x; } Log(@"%d", n);
+}
++ (void)t6
+{
+    R r = {[MutableSet set], [MutableSet setWithObjects:1, 2, nil], 5}; [r.names addObject:@"q"];
+    Log(@"%d %d %d", (int)r.nums.count, (int)r.names.count, r.k);
+}
++ (void)t7
+{
+    MutableSet<String *> *s = [MutableSet setWithObject:@"a"];
+    R r = [R new]; r.names = s; [r.names addObject:@"b"];
+    Log(@"%d %d", (int)r.names.count, (int)s.count);
+}
++ (void)t8
+{
+    R r = [R new]; [r.names addObject:@"a"];
+    MutableSet<String *> *s = [r.names mutableCopy]; [s addObject:@"b"]; [s addObject:@"c"];
+    Log(@"%d %d %d", (int)r.names.count, [s containsObject:@"a"] ? 2 : 0, (int)s.count);
+}
++ (void)t9
+{
+    R r = [R new]; [r.names addObject:@"a"]; [r.names addObject:@"b"]; [r.nums addObject:5]; [r.nums addObject:7];
+    Log(@"%d %d", [V many:r.names], [V sum:r.nums]);
+}
++ (void)t10
+{
+    Fx f = {[Set setWithObject:@"if"]};
+    Log(@"%d %d", [f.words containsObject:@"if"], [f.words containsObject:@"of"]);
+}
++ (void)t11
+{
+    H h = [H new];
+    R r = [R new]; [r.nums addObject:1]; [h.rs addObject:r]; [h.rs addObject:r]; [h.rs[1].nums addObject:2]; [h.one.nums addObject:4];
+    Log(@"%d %d %d", (int)h.rs[0].nums.count, (int)h.rs[1].nums.count, (int)h.one.nums.count - 1);
+}
++ (void)t12
+{
+    R r = [R new]; [r.nums addObjectsFromArray:@[1, 2, 3]]; int n = (int)r.nums.count; [r.nums removeAllObjects];
+    Log(@"%d %d", (int)r.nums.count, n);
+}
++ (void)t13
+{
+    R r = [R new]; for (int i = 0; i < 100; i++) { [r.nums addObject:i % 50]; [r.names addObject:[String stringWithFormat:@"n%d", i]]; } for (int i = 0; i < 99; i++) { [r.names removeObject:[String stringWithFormat:@"n%d", i]]; } Log(@"%d %d %d", (int)r.nums.count, (int)r.names.count, [r.names containsObject:@"n98"]);
+}
++ (void)t14
+{
+    G g = [G new];
+    BOOL a = [g first:3], b = [g first:3], c = [g first:4];
+    Log(@"%d %d %d %d", a, b, c, [g total]);
+}
++ (void)t15
+{
+    R r = [R new]; [r.nums addObject:1]; r.nums = [MutableSet set]; r.names = [MutableSet setWithObject:@"k"];
+    Log(@"%d %d", (int)r.nums.count, (int)r.names.count);
+}
++ (void)t16
+{
+    R r = [R new];
+    R q = [R new]; [r.nums addObject:1]; [r.nums addObject:2]; q.nums = r.nums; [r.nums removeObject:1];
+    Log(@"%d %d", (int)q.nums.count, (int)r.nums.count);
+}
+@end
+
+int main(void)
+{
+    [T t0];
+    [T t1];
+    [T t2];
+    [T t3];
+    [T t4];
+    [T t5];
+    [T t6];
+    [T t7];
+    [T t8];
+    [T t9];
+    [T t10];
+    [T t11];
+    [T t12];
+    [T t13];
+    [T t14];
+    [T t15];
+    [T t16];
+    return 0;
+}

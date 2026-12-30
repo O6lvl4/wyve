@@ -181,6 +181,7 @@ fn is_nothing_yet(e: &Expr) -> bool {
     matches!(e, Expr::Call(a, f, all) if all.is_empty() && match a.as_str() {
         "Wyve$MutableArray" => f == "array" || f == "new",
         "Wyve$MutableDictionary" => f == "dictionary" || f == "new",
+        "Wyve$MutableSet" | "Wyve$Set" => f == "set" || f == "new",
         _ => false,
     })
 }
