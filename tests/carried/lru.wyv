@@ -1,0 +1,73 @@
+@interface Entry : Object
+@property (nonatomic) int key;
+@property (nonatomic) int value;
+@property (nonatomic, strong) Entry *next;
+@property (nonatomic, weak) Entry *previous;
+- (instancetype)initWithKey:(int)key value:(int)value;
+@end
+@implementation Entry
+- (instancetype)initWithKey:(int)key value:(int)value { self = [super init]; if (self) { _key = key; _value = value; } return self; }
+@end
+@interface Cache : Object
+@property (nonatomic, strong) Entry *head;
+@property (nonatomic, weak) Entry *tail;
+@property (nonatomic) int count;
+@property (nonatomic) int capacity;
+- (instancetype)initWithCapacity:(int)capacity;
+- (int)valueForKey:(int)key;
+- (void)setValue:(int)value forKey:(int)key;
+- (void)show;
+@end
+@implementation Cache
+- (instancetype)initWithCapacity:(int)capacity { self = [super init]; if (self) { _capacity = capacity; } return self; }
+- (Entry *)find:(int)key {
+    for (Entry *e = self.head; e != nil; e = e.next) { if (e.key == key) { return e; } }
+    return nil;
+}
+- (void)unlink:(Entry *)e {
+    Entry *before = e.previous;
+    Entry *after = e.next;
+    if (before) { before.next = after; } else { self.head = after; }
+    if (after) { after.previous = before; } else { self.tail = before; }
+    e.next = nil;
+    e.previous = nil;
+    self.count -= 1;
+}
+- (void)putFirst:(Entry *)e {
+    e.next = self.head;
+    if (self.head) { self.head.previous = e; } else { self.tail = e; }
+    self.head = e;
+    self.count += 1;
+}
+- (int)valueForKey:(int)key {
+    Entry *e = [self find:key];
+    if (!e) { return -1; }
+    [self unlink:e];
+    [self putFirst:e];
+    return e.value;
+}
+- (void)setValue:(int)value forKey:(int)key {
+    Entry *e = [self find:key];
+    if (e) { e.value = value; [self unlink:e]; [self putFirst:e]; return; }
+    if (self.count == self.capacity) { [self unlink:self.tail]; }
+    [self putFirst:[[Entry alloc] initWithKey:key value:value]];
+}
+- (void)show {
+    MutableString *s = [MutableString string];
+    for (Entry *e = self.head; e; e = e.next) { [s appendFormat:@" %d=%d", e.key, e.value]; }
+    Log(@"%d:%@ (last %d)", self.count, s, self.tail ? self.tail.key : 0);
+}
+@end
+int main(void) { @autoreleasepool {
+    Cache *cache = [[Cache alloc] initWithCapacity:3];
+    [cache show];
+    for (int i = 1; i <= 5; i++) { [cache setValue:i * i forKey:i]; [cache show]; }
+    Log(@"%d %d", [cache valueForKey:3], [cache valueForKey:1]);
+    [cache show];
+    [cache setValue:7 forKey:4]; [cache setValue:8 forKey:9];
+    [cache show];
+    int hits = 0;
+    for (int i = 0; i < 2000; i++) { int k = (i * i + 3 * i) % 7; if ([cache valueForKey:k] >= 0) { hits++; } else { [cache setValue:i forKey:k]; } }
+    Log(@"%d", hits);
+    [cache show];
+} return 0; }

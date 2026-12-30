@@ -1,0 +1,58 @@
+@interface Tree : Object
+@property (nonatomic) int key;
+@property (nonatomic, strong) Tree *left, *right;
+@property (nonatomic, weak) Tree *parent;
+- (instancetype)initWithKey:(int)key;
+@end
+@implementation Tree
+- (instancetype)initWithKey:(int)key { if ((self = [super init])) { _key = key; } return self; }
+@end
+@interface Search
++ (Tree *)insert:(int)key into:(Tree *)root;
++ (Tree *)remove:(int)key from:(Tree *)root;
++ (int)depth:(Tree *)t;
++ (void)walk:(Tree *)t into:(MutableString *)out;
+@end
+@implementation Search
++ (Tree *)insert:(int)key into:(Tree *)root {
+    if (root == nil) return [[Tree alloc] initWithKey:key];
+    if (key < root.key) { root.left = [self insert:key into:root.left]; root.left.parent = root; }
+    else if (key > root.key) { root.right = [self insert:key into:root.right]; root.right.parent = root; }
+    return root;
+}
++ (Tree *)remove:(int)key from:(Tree *)root {
+    if (!root) return nil;
+    if (key < root.key) { root.left = [self remove:key from:root.left]; return root; }
+    if (key > root.key) { root.right = [self remove:key from:root.right]; return root; }
+    if (!root.left) { if (root.right) root.right.parent = root.parent; return root.right; }
+    if (!root.right) { root.left.parent = root.parent; return root.left; }
+    Tree *next = root.right;
+    while (next.left) next = next.left;
+    root.key = next.key;
+    root.right = [self remove:next.key from:root.right];
+    return root;
+}
++ (int)depth:(Tree *)t { return t ? 1 + MAX([self depth:t.left], [self depth:t.right]) : 0; }
++ (void)walk:(Tree *)t into:(MutableString *)out {
+    if (!t) return;
+    [self walk:t.left into:out];
+    [out appendFormat:@" %d", t.key];
+    [self walk:t.right into:out];
+}
+@end
+int main(void) { @autoreleasepool {
+    Tree *root = nil;
+    for (int i = 0; i < 40; i++) { root = [Search insert:(i * 37 + 11) % 101 into:root]; }
+    MutableString *all = [MutableString string];
+    [Search walk:root into:all];
+    Log(@"%d:%@", [Search depth:root], all);
+    for (int i = 0; i < 40; i += 3) { root = [Search remove:(i * 37 + 11) % 101 from:root]; }
+    [all setString:@""];
+    [Search walk:root into:all];
+    Log(@"%d:%@", [Search depth:root], all);
+    Tree *t = root;
+    while (t.right) t = t.right;
+    int up = 0;
+    for (Tree *p = t; p; p = p.parent) up++;
+    Log(@"%d %d %d", t.key, up, root.parent == nil);
+} return 0; }

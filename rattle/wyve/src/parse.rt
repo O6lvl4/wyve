@@ -2358,7 +2358,8 @@ impl Parser {
         }
         let mut start = if self.took(";") {
             Vec::new()
-        } else if value.is_some() || is_auto(&ty) {
+        } else if value.is_some() || is_auto(&ty) || (may_be_struct(&ty) && !is_keyword(&ty) && self.symbol_at(1, "*") && !self.word_at(3, "in")) {
+            // also `Node *n = list.first`, of an object
             self.stmt()?
         } else {
             let s = self.steps(line)?;
@@ -2707,12 +2708,21 @@ impl Parser {
         Some(out)
     }
 
+    /// `*a = x, *b, *c = y;`, after the type
+    fn pointers(&mut self, ty: &str, line: u64) -> P<Vec<Stmt>> {
+        let mut all = vec![self.pointer(ty, line)?];
+        while self.took(",") {
+            all.push(self.pointer(ty, line)?);
+        }
+        Ok(all)
+    }
+
     fn pointer(&mut self, ty: &str, line: u64) -> P<Stmt> {
         self.expect("*")?;
         let x = self.name("a name for the array")?;
-        if self.is(";") && may_be_struct(ty) && ty != "Wyve$String" {
+        if (self.is(";") || (self.is(",") && self.symbol_at(1, "*"))) && may_be_struct(ty) && ty != "Wyve$String" {
             // `Database *db;` has nothing in it yet; for any other type `without_objects` refuses it
-            self.skip();
+            self.declared()?;
             return Ok(Stmt::Pointer(String::from(ty), x, Expr::Call(String::from(NOTHING), String::new(), Vec::new()), line));
         }
         if !self.took("=") {
@@ -3225,7 +3235,7 @@ impl Parser {
         if let Some(ty) = Number::named(n) {
             self.skip();
             if self.is("*") {
-                return Ok(vec![self.pointer(n, line)?]);
+                return self.pointers(n, line);
             }
             if self.is("(") {
                 return fail(line, String::from("a block cannot be kept in a variable: write it where it is passed"));
@@ -3293,7 +3303,7 @@ impl Parser {
         }
         if self.symbol_at(1, "*") {
             self.skip();
-            return Ok(vec![self.pointer(n, line)?]);
+            return self.pointers(n, line);
         }
         if self.some_word_at(1) {
             self.skip();

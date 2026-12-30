@@ -2881,7 +2881,7 @@ fn element_of(t: &str) -> &str {
 //
 // The number of an array says where it is, how much room it has and how much is in it. `addT:to:into:` takes it apart for each
 // element and puts it together again, and LLVM cannot see that the first two stay the same. So a loop that does nothing else
-// with `p.xs` than to add to it has the three in variables, and `p.xs` gets its number when the loop is over.
+// with `p.xs` than to add to it has the three in variables, and `p.xs` gets its number when the loop is over, or before it returns.
 
 /// What is said in them, a subscript as `xs[]`, but for the additions to numbers of `ty` arrays: those are in `adds`, by
 /// what they add to and into what.
@@ -2893,8 +2893,10 @@ fn said_in(ty: &str, body: &[Stmt], said: &mut Vec<String>, adds: &mut Vec<(Stri
             continue;
         }
         match s {
+            // the array is made whole before that, so what it returns may say anything
+            Stmt::Return(..) => continue,
             // the array has to be whole there
-            Stmt::Return(..) | Stmt::Pool(..) => return false,
+            Stmt::Pool(..) => return false,
             Stmt::Set(x, _, _, _) => said.push(x.clone()),
             Stmt::Assign(a, _, _, _, _) => said.push(format!("{a}[]")),
             _ => {}
@@ -2983,6 +2985,7 @@ impl Apart {
                 };
                 block(vec![first, Stmt::If(both(Op::Lt, var(&self.many), var(&self.room)), there, longer, l)], l)
             }
+            _ if matches!(s, Stmt::Return(..)) => block(vec![Stmt::Set(self.x.clone(), false, self.whole(), s.line()), s.clone()], s.line()),
             _ => s.with(&|e| e.clone(), &|b| self.body(ty, b)),
         }).collect()
     }
