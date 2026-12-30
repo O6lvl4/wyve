@@ -1691,7 +1691,7 @@ It runs on 64, 16 or 8 bytes at a time, on any CPU, and never reads past the arr
 compare and search with it. `indexOfString:` looks for the first and last byte of a word
 together; on text made to defeat that, its time grows with both lengths multiplied.
 `@scan(require, near)` is for what mostly ends within the first bytes, such as ordering two texts:
-it goes 16 bytes at a time at most, and starts sooner.
+it goes 16 bytes at a time at most, and starts sooner. It is also put in place wherever it is called.
 
 ## Another way for some CPUs
 
