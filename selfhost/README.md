@@ -45,16 +45,19 @@ CI does so for each pull request, so what changes `lex.rt`, `load.rt`, `constant
 After the parser about forty passes make a program simpler, one after the other (`settled` and `unfolded` in `flatten.rt`). Each is written and compared by itself, so
 they can be written in any order, and by several people: `dump stage PASS,PASS… FOLDER FILE…` writes down each program as it was before and after a pass, the pass in Wyve
 is run on what was before, and has to make of it what is after, down to the mistakes. [`stages.py`](stages.py) does that with all programs, with the small ones in
-`small.txt`, which `test.py` once gave to the compiler, those in `aimed*.txt`, which were written for a pass, and with those with a word changed. A pass that none of them is changed by has not been compared, and that is an error.
+`small.txt`, which `test.py` once gave to the compiler ([`collect.py`](collect.py)), with those in `aimed.txt` and other files `aimed-….txt`, which are written for the passes, and with those with a word changed. A pass that none of them is changed by has not been compared, and that is an error.
 
 To write one:
 
 1. Say on #512 which one you take. Its name is the one in [`stages.rt`](../rattle/dump/stages.rt).
-2. Write `passes/Name.wyv`, with `+ (void)run:(Flat *)p`, and add it to `Stage` in [`stage.wyv`](stage.wyv).
+2. Write `passes/Name.wyv`, with `+ (void)run:(Flat *)p`, and add it to `Stage` in [`stage.wyv`](stage.wyv), in the order of the names, so that two of these do not conflict.
    [`Computed.wyv`](passes/Computed.wyv) is one that works on declarations, [`Called.wyv`](passes/Called.wyv) one on statements, and
    [`Aliased.wyv`](passes/Aliased.wyv) one that has to know the variables.
 3. An `Expr` or a `Stmt` is in several places at once: make a new one instead of changing it (`[Walk copy:s]`, `[Ways rebuilt:e parts:parts]`).
    A mistake is told by `[p wrong:… line:…]`, and the first one counts.
-4. `wyvec exe selfhost/stage.wyv -o stage && python3 selfhost/stages.py stage dump 1 3000 name`
+4. Put programs that the pass changes into `aimed-name.txt`, and one for each mistake that it tells of.
+5. `wyvec exe selfhost/stage.wyv -o stage && python3 selfhost/stages.py stage dump 1 3000 name`
+
+Shared by several passes are [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv) and [`Holds.wyv`](Holds.wyv), and `Subscripts` in [`Gridded.wyv`](passes/Gridded.wyv).
 
 What changes a pass in Rattle changes the one here, too, if there is one. What changes their order changes `stages.rt`.

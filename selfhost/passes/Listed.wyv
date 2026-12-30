@@ -1,0 +1,212 @@
+// `Result<Array<String *> *> *`: a result with an array in it. As with other arrays that are returned (`given.rt`), who calls gives an array that
+// is empty, and the method fills it. What comes back is only whether there is one, so `names.value` is the array of the caller, by a name that no
+// program can write. Does what `listed.rt` does. It is done twice, as the bodies of blocks are read later.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Program.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+#import "../Holds.wyv"
+
+/// In `kinds` and `methods` each is a method with such a result: its name in `a`, the struct of the result in `b`, what the array holds in `c`,
+/// and in `yes` whether it can change.
+@interface Listed : Object
+@property (strong) Flat *program;
+@property (strong) MutableArray<Four> *kinds;
+@property (strong) MutableArray<Four> *methods;
+- (instancetype)init;
++ (void)run:(Flat *)p;
+- (void)noName:(UInteger)line;
+/// Where it is in `methods` or `kinds`, or their count
+- (UInteger)target:(Expr *)e;
+- (BOOL)isTarget:(Expr *)e;
+- (UInteger)kind:(String *)type;
+- (UInteger)kindOf:(Sig *)s;
+- (void)noCalls:(Expr *)e line:(UInteger)line;
+- (Expr *)put:(Four)k from:(Expr *)e into:(String *)x line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (void)record:(Stmt *)s kind:(Four)k out:(MutableArray<Stmt *> *)out;
+- (void)statements:(Array<Stmt *> *)body from:(UInteger)from gives:(UInteger)gives out:(MutableArray<Stmt *> *)out;
+- (void)returns:(Expr *)e gives:(UInteger)gives line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (void)change:(Sig *)s;
+- (void)collect:(Array<Sig *> *)sigs;
+@end
+@implementation Listed
+- (instancetype)init { self.kinds = [MutableArray array]; self.methods = [MutableArray array]; return self; }
+- (void)noName:(UInteger)line { [self.program unsupported:@"a result with an array that has no name: give it to a variable of its own first" line:line]; }
+- (UInteger)target:(Expr *)e
+{
+    UInteger many = self.methods.count;
+    if (e.kind != CallExpr && e.kind != SendExpr) { return many; }
+    for (UInteger i = 0; i < many; i++) { if ([self.methods[i].a isEqualToString:e.selector]) { return i; } }
+    return many;
+}
+- (BOOL)isTarget:(Expr *)e { return [self target:e] < self.methods.count; }
+- (UInteger)kind:(String *)type
+{
+    UInteger many = self.kinds.count;
+    for (UInteger i = 0; i < many; i++) { if ([self.kinds[i].b isEqualToString:type]) { return i; } }
+    return many;
+}
+/// What the method returns, if that is not done yet
+- (UInteger)kindOf:(Sig *)s { return s.gift != StructGiven || [s.selector hasSuffix:@"__into:"] ? self.kinds.count : [self kind:s.of]; }
+/// There is no such call in it.
+- (void)noCalls:(Expr *)e line:(UInteger)line
+{
+    if ([self isTarget:e]) { [self noName:line]; }
+    for (Expr *p in e.parts) { [self noCalls:p line:line]; }
+}
+/// `e` as a result that has its array in `x`: `out` gets what is done before, and the struct comes back.
+- (Expr *)put:(Four)k from:(Expr *)e into:(String *)x line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    if (e.kind == CallExpr && [e.selector isEqualToString:@"#make"] && [e.name isEqualToString:k.b]) {
+        if (e.parts.count != 2) { return e; }
+        [self noCalls:e.parts[1] line:line];
+        [out addObject:[Holds fill:x with:e.parts[1] kind:@"array" of:k.c line:line]];
+        return [[Expr call:e.name selector:e.selector] with:[Expr make:IntExpr number:0]];
+    }
+    if (e.kind == VarExpr && ![e.name containsString:@"."]) {
+        [out addObject:[Holds fill:x with:[Ways variable:[e.name stringByAppendingString:@"$value"]] kind:@"array" of:k.c line:line]];
+        return e;
+    }
+    UInteger t = [self target:e];
+    if (t == self.methods.count) { [self noName:line]; return e; }
+    Four m = self.methods[t];
+    if (![m.b isEqualToString:k.b]) { [self.program wrong:[String stringWithFormat:@"what `%@` returns is a `%@`, and not a `%@`", m.a, m.b, k.b] line:line]; return e; }
+    for (Expr *p in e.parts) { [self noCalls:p line:line]; }
+    // the call puts what there is into `x`
+    Expr *new = [Ways rebuilt:e parts:e.parts];
+    if (e.parts.count == 0) { new = [Expr call:e.name selector:e.selector]; }
+    new.selector = [e.selector stringByAppendingString:@"__into:"]; [new.parts addObject:[Ways variable:x]];
+    return new;
+}
+- (void)record:(Stmt *)s kind:(Four)k out:(MutableArray<Stmt *> *)out
+{
+    String *list = [s.name stringByAppendingString:@"$value"];
+    [out addObject:[Stmt make:GrowingStmt type:k.c name:list of:[Expr make:IntExpr number:8] line:s.line]];
+    // `= [Result value:xs]` comes as the values of the fields
+    Expr *e = [Expr call:k.b selector:@"#make"];
+    for (Expr *p in s.exprs) { [e.parts addObject:p]; }
+    if (s.exprs.count == 1) { Expr *one = s.exprs[0]; if (one.kind != IntExpr) { e = one; } }
+    Expr *made = [self put:k from:e into:list line:s.line out:out];
+    [out addObject:[Stmt make:RecordStmt type:k.b name:s.name of:made line:s.line]];
+    if (!k.yes) {
+        BOOL isPlain = ![k.c isEqualToString:@"Wyve$String"] && ![k.c hasPrefix:@"["];
+        [out addObject:[Stmt make:GrowingStmt type:isPlain ? @"fixed" : @"frozen" name:list of:[Expr make:IntExpr number:0] line:s.line]];
+    }
+}
+- (void)returns:(Expr *)e gives:(UInteger)gives line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    if (e.kind == CondExpr) {
+        [self noCalls:e.parts[0] line:line];
+        Stmt *new = [Stmt when:e.parts[0] line:line]; [self returns:e.parts[1] gives:gives line:line out:new.body]; [self returns:e.parts[2] gives:gives line:line out:new.other];
+        [out addObject:new];
+        return;
+    }
+    Expr *made = [self put:self.kinds[gives] from:e into:@"list$" line:line out:out];
+    [out addObject:[[Stmt make:ReturnStmt name:@"" line:line] with:made]];
+}
+- (void)statements:(Array<Stmt *> *)body from:(UInteger)from gives:(UInteger)gives out:(MutableArray<Stmt *> *)out
+{
+    UInteger none = self.kinds.count;
+    for (UInteger i = from; i < body.count; i++) {
+        Stmt *s = body[i];
+        if (self.program.mistakes.count > 0) { return; }
+        if (s.kind == RecordStmt) {
+            UInteger k = [self kind:s.type];
+            if (k == none && s.exprs.count == 1 && [s.type isEqualToString:@"#auto"]) { UInteger t = [self target:s.exprs[0]]; if (t < self.methods.count) { k = [self kind:self.methods[t].b]; } }
+            String *list = [s.name stringByAppendingString:@"$value"];
+            // the second time it is done already
+            for (Stmt *o in out) { if (o.kind == GrowingStmt && [o.name isEqualToString:list]) { k = none; } }
+            if (k < none) {
+                [self record:s kind:self.kinds[k] out:out];
+                String *own = [s.name stringByAppendingString:@".value"]; String *each = [String stringWithFormat:@".each.%@.value.", s.name];
+                MutableArray<Stmt *> *rest = [MutableArray array]; MutableArray<Stmt *> *made = [MutableArray array];
+                [Bodies rename:body from:i + 1 by:^String *(String *y) {
+                    if ([Ways is:y in:own]) { return [list stringByAppendingString:[y substringFromIndex:own.length]]; }
+                    if ([y hasPrefix:each]) { return [String stringWithFormat:@".each.%@.%@", list, [y substringFromIndex:each.length]]; }
+                    return y;
+                } loops:YES out:rest];
+                [self statements:rest from:0 gives:gives out:made];
+                for (Stmt *m in made) { [out addObject:m]; }
+                return;
+            }
+        }
+        if (s.kind == SetStmt) { if ([self isTarget:s.exprs[0]]) { [self noName:s.line]; return; } }
+        if (s.kind == ReturnStmt && s.exprs.count > 0 && gives < none) { [self returns:s.exprs[0] gives:gives line:s.line out:out]; continue; }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { [self noCalls:e line:s.line]; [new.exprs addObject:e]; }
+        [self statements:s.body from:0 gives:gives out:new.body]; [self statements:s.other from:0 gives:gives out:new.other];
+        [out addObject:new];
+    }
+}
+- (void)change:(Sig *)s
+{
+    UInteger k = [self kindOf:s];
+    if (k == self.kinds.count) { return; }
+    s.selector = [s.selector stringByAppendingString:@"__into:"];
+    Type t = (Type){.number = NoNumber, .name = [@"growing " stringByAppendingString:self.kinds[k].c], .isPointer = YES};
+    Param *p = [Param of:t]; p.name = @"list$"; [s.params addObject:p];
+}
+/// Finds the methods with such a result. One name is for such methods only, and for one kind of them.
+- (void)collect:(Array<Sig *> *)sigs
+{
+    MutableArray<Sig *> *others = [MutableArray array];
+    for (Sig *s in sigs) {
+        UInteger k = [self kindOf:s];
+        if (k == self.kinds.count) { [others addObject:s]; continue; }
+        Four kind = self.kinds[k]; BOOL known = NO;
+        for (Four m in self.methods) { if ([m.a isEqualToString:s.selector] && [m.b isEqualToString:kind.b]) { known = YES; } }
+        if (!known) { [self.methods addObject:(Four){.a = s.selector, .b = kind.b, .c = kind.c, .yes = kind.yes}]; }
+    }
+    for (Four m in self.methods) {
+        UInteger times = 0;
+        for (Four o in self.methods) { if ([o.a isEqualToString:m.a]) { times += 1; } }
+        for (Sig *o in others) {
+            if (![o.selector isEqualToString:m.a] && times < 2) { continue; }
+            [self.program unsupported:[String stringWithFormat:@"two methods `%@`, one of which returns a result with an array and one something else", m.a] line:o.line];
+            return;
+        }
+    }
+}
++ (void)run:(Flat *)p
+{
+    // what the array holds is said by the one method of the struct, which nobody can call
+    for (Named *i in p.interfaces) {
+        if (![i.name hasPrefix:@"Wyve$Result_"]) { continue; }
+        for (UInteger k = 0; k < i.sigs.count; k++) {
+            Sig *s = i.sigs[k]; BOOL isFixed = [s.selector isEqualToString:@"list:"];
+            if (!isFixed && ![s.selector isEqualToString:@"listThatChanges:"]) { continue; }
+            [i.sigs removeObjectAtIndex:k];
+            if (s.params.count > 0) {
+                String *t = s.params[0].typeName;
+                if (t.length > 0) { [p.listings addObject:(Four){.a = @"", .b = i.name, .c = [t hasPrefix:@"growing "] ? [t substringFromIndex:8] : t, .yes = !isFixed}]; }
+            }
+            break;
+        }
+    }
+    if (p.listings.count == 0) { return; }
+    Listed *l = [[Listed alloc] init]; l.program = p; MutableArray<Sig *> *sigs = [MutableArray array];
+    for (Four k in p.listings) { if (k.a.length == 0) { [l.kinds addObject:k]; } else { [l.methods addObject:k]; } }
+    for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { [sigs addObject:s]; } }
+    for (Named *i in p.extensions) { for (Sig *s in i.sigs) { [sigs addObject:s]; } }
+    for (Named *i in p.implementations) { for (Method *m in i.methods) { Sig *s = m.sig; [sigs addObject:s]; } }
+    [l collect:sigs];
+    if (p.mistakes.count > 0) { return; }
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            Sig *s = m.sig;
+            for (Param *q in s.params) {
+                if (q.typeName.length > 0 && [l kind:q.typeName] < l.kinds.count) { [p unsupported:[String stringWithFormat:@"a parameter that is a result with an array, like `%@`: pass the array", q.name] line:s.line]; return; }
+            }
+            MutableArray<Stmt *> *made = [MutableArray array]; [l statements:m.body from:0 gives:[l kindOf:s] out:made]; m.body = made;
+            if (p.mistakes.count > 0) { return; }
+        }
+    }
+    for (Sig *s in sigs) { [l change:s]; }
+    [p.listings removeAllObjects];
+    for (Four k in l.kinds) { [p.listings addObject:k]; }
+    for (Four k in l.methods) { [p.listings addObject:k]; }
+}
+@end

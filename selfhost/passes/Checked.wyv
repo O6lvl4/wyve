@@ -1,0 +1,257 @@
+// `x.ok` of a result as what it stands for, if every value of a result is only read where there is one. Does what `Program::results` in
+// `results.rt` does.
+
+#import "../Lexer.wyv"
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Program.wyv"
+#import "../Ways.wyv"
+
+/// The variables that hold a result, and those of them that are known to hold a value
+@interface Proven : Object
+@property (strong) MutableArray<String *> *all;
+@property (strong) MutableArray<String *> *ok;
+- (instancetype)init;
+- (Proven *)copied;
+- (Proven *)with:(Expr *)test so:(BOOL)so;
+- (void)forget:(Array<Stmt *> *)changed;
+- (void)drop:(String *)x;
+- (void)remove:(String *)x;
+/// What of it still holds outside, where these were there
+- (Proven *)outside:(Proven *)before;
+@end
+
+@interface Checked : Object
+@property (strong) Flat *program;
+/// The interface and the selector of each method, and whether it returns a result
+@property (strong) MutableArray<Four> *methods;
+- (instancetype)init;
++ (void)run:(Flat *)p;
++ (BOOL)gives:(Sig *)s;
+/// `x` of `x.error`, or `@""`
++ (String *)of:(Expr *)e asks:(String *)field;
+/// Those that hold a value where this is true, or where it is false
++ (void)told:(Expr *)e so:(BOOL)so into:(MutableArray<String *> *)out;
++ (Expr *)none:(Expr *)error;
+- (void)collect:(Array<Named *> *)all;
+- (void)read:(String *)x known:(Proven *)k line:(UInteger)line;
+- (BOOL)makes:(Expr *)e sure:(BOOL)sure;
+- (void)block:(Expr *)e known:(Proven *)k line:(UInteger)line;
+- (Expr *)expression:(Expr *)e known:(Proven *)k line:(UInteger)line;
+- (BOOL)give:(Stmt *)s known:(Proven *)k;
+- (Proven *)statements:(Array<Stmt *> *)body known:(Proven *)before out:(MutableArray<Stmt *> *)out;
+@end
+
+@implementation Proven
+- (instancetype)init { self.all = [MutableArray array]; self.ok = [MutableArray array]; return self; }
+- (Proven *)copied
+{
+    Proven *k = [[Proven alloc] init];
+    for (String *x in self.all) { [k.all addObject:x]; }
+    for (String *x in self.ok) { [k.ok addObject:x]; }
+    return k;
+}
+- (Proven *)with:(Expr *)test so:(BOOL)so
+{
+    Proven *k = [self copied]; MutableArray<String *> *more = [MutableArray array]; [Checked told:test so:so into:more];
+    for (String *x in more) { if ([self.all containsObject:x]) { [k.ok addObject:x]; } }
+    return k;
+}
+/// What these give another value to may have none.
+- (void)forget:(Array<Stmt *> *)changed
+{
+    for (Stmt *s in changed) {
+        if (s.kind == SetStmt) { [self drop:[Walk head:s.name]]; }
+        [self forget:s.body]; [self forget:s.other];
+    }
+}
+- (void)drop:(String *)x { UInteger i = 0; while (i < self.ok.count) { if ([self.ok[i] isEqualToString:x]) { [self.ok removeObjectAtIndex:i]; } else { i += 1; } } }
+- (void)remove:(String *)x { UInteger i = 0; while (i < self.all.count) { if ([self.all[i] isEqualToString:x]) { [self.all removeObjectAtIndex:i]; } else { i += 1; } } [self drop:x]; }
+- (Proven *)outside:(Proven *)before
+{
+    Proven *k = [[Proven alloc] init];
+    for (String *x in before.all) { [k.all addObject:x]; }
+    for (String *x in self.ok) { if ([before.all containsObject:x]) { [k.ok addObject:x]; } }
+    return k;
+}
+@end
+
+@implementation Checked
+- (instancetype)init { self.methods = [MutableArray array]; return self; }
++ (BOOL)gives:(Sig *)s { return s.gift == StructGiven && [s.of hasPrefix:@"Wyve$Result_"]; }
++ (String *)of:(Expr *)e asks:(String *)field
+{
+    if (e.kind == CallExpr && e.parts.count == 0 && [e.selector isEqualToString:field]) { return e.name; }
+    if (e.kind != VarExpr || ![e.name hasSuffix:[@"." stringByAppendingString:field]]) { return @""; }
+    return [e.name substringToIndex:e.name.length - field.length - 1];
+}
++ (void)told:(Expr *)e so:(BOOL)so into:(MutableArray<String *> *)out
+{
+    String *x = [Checked of:e asks:@"ok"];
+    if (x.length > 0) { if (so) { [out addObject:x]; } return; }
+    x = [Checked of:e asks:@"error"];
+    if (x.length > 0) { if (!so) { [out addObject:x]; } return; }
+    if (e.kind == NotExpr) { [Checked told:e.parts[0] so:!so into:out]; return; }
+    if (e.kind != BinaryExpr) { return; }
+    Expr *b = e.parts[1];
+    if ((e.op == Equal || e.op == NotEqual) && b.kind == IntExpr && b.number == 0) { [Checked told:e.parts[0] so:(e.op == Equal) != so into:out]; return; }
+    if (e.op != And && e.op != Or) { return; }
+    MutableArray<String *> *first = [MutableArray array]; MutableArray<String *> *second = [MutableArray array];
+    [Checked told:e.parts[0] so:so into:first]; [Checked told:b so:so into:second];
+    BOOL either = (e.op == And) == so;
+    for (String *y in first) { if (either || [second containsObject:y]) { [out addObject:y]; } }
+    if (either) { for (String *y in second) { [out addObject:y]; } }
+}
+/// There is no error.
++ (Expr *)none:(Expr *)error { return [Expr make:Equal of:error and:[Expr make:IntExpr number:0]]; }
+- (void)collect:(Array<Named *> *)all
+{
+    for (Named *i in all) {
+        for (Sig *s in i.sigs) { [self.methods addObject:(Four){.a = i.name, .b = s.selector, .yes = [Checked gives:s]}]; }
+        for (Method *m in i.methods) { Sig *s = m.sig; [self.methods addObject:(Four){.a = i.name, .b = s.selector, .yes = [Checked gives:s]}]; }
+    }
+}
+/// A name with fields after it, where it is read
+- (void)read:(String *)x known:(Proven *)k line:(UInteger)line
+{
+    String *head = [Walk head:x];
+    if (![Ways is:[x substringFromIndex:head.length] in:@".value"]) { return; }
+    if (![k.all containsObject:head]) { return; }
+    if ([k.ok containsObject:head]) { return; }
+    [self.program wrong:[String stringWithFormat:@"`%@` may have no value here", head] line:line
+        note:[String stringWithFormat:@"ask first: `if (!%@.ok) { return; }`, or `if (%@.ok) { … }`, or take `[%@ valueOr:…]`", head, head, head]];
+}
+/// Does this call return a result? If it cannot be told which method it calls: does every one of that name (`sure`), or does any?
+- (BOOL)makes:(Expr *)e sure:(BOOL)sure
+{
+    if (e.kind != CallExpr && e.kind != SendExpr) { return NO; }
+    UInteger count = 0; UInteger yes = 0;
+    for (Four m in self.methods) {
+        if (![m.b isEqualToString:e.selector]) { continue; }
+        if (e.kind == CallExpr && [m.a isEqualToString:e.name]) { return m.yes; }
+        count += 1; if (m.yes) { yes += 1; }
+    }
+    return yes > 0 && (!sure || yes == count);
+}
+- (void)block:(Expr *)e known:(Proven *)k line:(UInteger)line
+{
+    for (UInteger i = 0; i + 2 < e.body.count; i++) {
+        Token x = e.body[i]; Token dot = e.body[i + 1]; Token f = e.body[i + 2];
+        if (x.kind != WordToken || dot.kind != SymbolToken || f.kind != WordToken) { continue; }
+        if (![dot.text isEqualToString:@"."] || ![f.text isEqualToString:@"value"]) { continue; }
+        if ([k.all containsObject:x.text]) { [self.program wrong:[String stringWithFormat:@"`%@.value` in a block: give it a name of its own type before that", x.text] line:line]; return; }
+    }
+}
+- (Expr *)expression:(Expr *)e known:(Proven *)k line:(UInteger)line
+{
+    // that an object stays meanwhile is asked of every result with one. Where there is none, it is 0
+    if (e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Heap"] && ([e.selector isEqualToString:@"hold:"] || [e.selector isEqualToString:@"release:"] || [e.selector hasPrefix:@"drain:"])) { return e; }
+    String *x = [Checked of:e asks:@"ok"];
+    if (x.length > 0) { if ([k.all containsObject:x]) { return [Checked none:[Ways variable:[x stringByAppendingString:@".error"]]]; } }
+    if (e.kind == CallExpr && e.parts.count == 0 && ([e.selector isEqualToString:@"value"] || [e.selector isEqualToString:@"error"])) {
+        if ([k.all containsObject:e.name]) { return [self expression:[Ways variable:[String stringWithFormat:@"%@.%@", e.name, e.selector]] known:k line:line]; }
+    }
+    // a field right behind a call
+    if (e.kind == SendExpr && e.parts.count == 1 && [e.selector hasPrefix:@"."]) {
+        if ([self makes:e.parts[0] sure:NO]) {
+            if ([Ways is:e.selector in:@".value"]) {
+                [self.program wrong:@"what this returns may have no value" line:line note:@"give it to a variable and ask that: `if (!x.ok) { return; }`, or take `[… valueOr:…]`"]; return e;
+            }
+            Expr *to = [self expression:e.parts[0] known:k line:line];
+            return [e.selector isEqualToString:@".ok"] ? [Checked none:[Expr send:@".error" to:to]] : [Expr send:e.selector to:to];
+        }
+    }
+    if (e.kind == VarExpr || e.kind == IndexExpr || e.kind == CallExpr) { [self read:e.name known:k line:line]; }
+    if (e.kind == BlockExpr) { [self block:e known:k line:line]; }
+    if (e.parts.count == 0) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array]; BOOL joins = e.kind == BinaryExpr && (e.op == And || e.op == Or);
+    for (UInteger i = 0; i < e.parts.count; i++) {
+        Proven *here = k;
+        if (joins && i == 1) { here = [k with:e.parts[0] so:e.op == And]; }
+        if (e.kind == CondExpr && i > 0) { here = [k with:e.parts[0] so:i == 1]; }
+        Expr *made = [self expression:e.parts[i] known:here line:line]; [parts addObject:made];
+    }
+    return [Ways rebuilt:e parts:parts];
+}
+/// `x = …`, and `x.value[i] = …`
+- (BOOL)give:(Stmt *)s known:(Proven *)k
+{
+    String *head = [Walk head:s.name];
+    if (![k.all containsObject:head]) { return YES; }
+    // an element of the array in it
+    if (s.kind == AssignStmt && [[s.name substringFromIndex:head.length] hasPrefix:@".value"]) { [self read:s.name known:k line:s.line]; return YES; }
+    if (s.name.length > head.length) { [self.program wrong:[String stringWithFormat:@"a result does not change: give `%@` another one", head] line:s.line]; return NO; }
+    [k drop:head];
+    return YES;
+}
+/// What is known after them, or nil if nothing comes after them
+- (Proven *)statements:(Array<Stmt *> *)body known:(Proven *)before out:(MutableArray<Stmt *> *)out
+{
+    Proven *k = [before copied]; BOOL ends = NO; Flat *p = self.program;
+    for (Stmt *s in body) {
+        if (p.mistakes.count > 0) { return nil; }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { Expr *made = [self expression:e known:k line:s.line]; [new.exprs addObject:made]; }
+        [out addObject:new];
+        switch (s.kind) {
+            case DoStmt: if ([self makes:s.exprs[0] sure:YES]) { [p wrong:@"this gives a result that nobody looks at: it may be an error" line:s.line]; return nil; } break;
+            case IfStmt: {
+                Proven *x = [self statements:s.body known:[k with:s.exprs[0] so:YES] out:new.body]; Proven *y = [self statements:s.other known:[k with:s.exprs[0] so:NO] out:new.other];
+                if (!x && !y) { ends = YES; break; }
+                MutableArray<String *> *ok = [MutableArray array];
+                if (x) { for (String *z in x.ok) { BOOL both = YES; if (y) { both = [y.ok containsObject:z]; } if (both) { [ok addObject:z]; } } }
+                else { for (String *z in y.ok) { [ok addObject:z]; } }
+                k.ok = ok;
+                break;
+            }
+            case WhileStmt:
+                [k forget:s.body]; [k forget:s.other];
+                // what is asked each time may have been known only before the first
+                [self expression:s.exprs[0] known:k line:s.line];
+                [self statements:s.body known:[k with:s.exprs[0] so:YES] out:new.body]; [self statements:s.other known:k out:new.other];
+                break;
+            case LoopStmt: [k forget:s.body]; [self statements:s.body known:k out:new.body]; break;
+            case PoolStmt: { Proven *after = [self statements:s.body known:k out:new.body]; if (after) { k = after; } else { ends = YES; } break; }
+            case ReturnStmt: case LeaveStmt: ends = YES; break;
+            case SetStmt: case AssignStmt: if (![self give:s known:k]) { return nil; } break;
+            case RecordStmt: {
+                [k remove:s.name]; BOOL is = [s.type hasPrefix:@"Wyve$Result_"];
+                if (([s.type isEqualToString:@"#same"] || [s.type isEqualToString:@"#auto"]) && s.exprs.count > 0) {
+                    Expr *e = s.exprs[0]; is = [self makes:e sure:NO];
+                    if (e.kind == VarExpr) { is = [before.all containsObject:e.name]; }
+                }
+                if (is) { [k.all addObject:s.name]; }
+                break;
+            }
+            case DeclareStmt: case RecordsStmt: case PointerStmt: case GrowingStmt: case BufferStmt: [k remove:s.name]; break;
+            case LogStmt: break;
+        }
+    }
+    return ends ? nil : [k outside:before];
+}
++ (void)run:(Flat *)p
+{
+    BOOL has = NO;
+    for (Named *i in p.interfaces) { if ([i.name hasPrefix:@"Wyve$Result_"]) { has = YES; } }
+    if (!has) { return; }
+    for (Four f in p.parts) {
+        if (![f.c hasPrefix:@"Wyve$Result_"]) { continue; }
+        Named *i = [p interfaceNamed:f.a]; UInteger line = 1;
+        if (i) { line = i.line; }
+        [p wrong:[String stringWithFormat:@"`%@` of `%@` is a result: keep the value, or the error", f.b, f.a] line:line]; return;
+    }
+    Checked *c = [[Checked alloc] init]; c.program = p; [c collect:p.interfaces]; [c collect:p.extensions]; [c collect:p.implementations];
+    // it is made for each type of element that is asked for, and only later
+    [c.methods addObject:(Four){.a = @"Wyve$Find", .b = @"indexOfObject:", .yes = YES}];
+    for (Named *i in p.implementations) {
+        if ([i.name hasPrefix:@"Wyve$Result_"]) { continue; }
+        for (Method *m in i.methods) {
+            Proven *k = [[Proven alloc] init]; Sig *s = m.sig;
+            for (Param *q in s.params) { if ([q.typeName hasPrefix:@"Wyve$Result_"]) { [k.all addObject:q.name]; } }
+            MutableArray<Stmt *> *made = [MutableArray array]; [c statements:m.body known:k out:made]; m.body = made;
+            if (p.mistakes.count > 0) { return; }
+        }
+    }
+}
+@end

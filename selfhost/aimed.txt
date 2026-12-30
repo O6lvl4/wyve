@@ -1,0 +1,364 @@
+int main(void) { MutableString *m = [MutableString string]; m = @"x"; Log(@"%@", m); return 0; }
+//////// 
+@interface S
+@fp(reassoc) + (float)sum:(const float *)a count:(int)n;
+@end
+@implementation S
++ (float)sum:(const float *)a count:(int)n { float s = 0; s = a[0]; return s; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface P : Struct
+@property int x;
+@property int average;
+- (int)average;
+@end
+@implementation P
+- (int)average { return self.x + 1; }
+@end
+int main(void) { P p = {.x = 1}; Log(@"%d", p.average); return 0; }
+//////// 
+@interface Row : Struct
+@property MutableArray<int> *xs;
+@end
+@implementation Row
+@end
+int main(void)
+{
+    MutableArray<Row> *ps = [MutableArray array];
+    [ps addObject:(Row){.xs = [MutableArray array]}];
+    MutableArray<int> *r = ps[0].xs;
+    [r addObject:1];
+    MutableArray<int> *q = [MutableArray array];
+    r = q;
+    Log(@"%d", (int)r.count);
+    return 0;
+}
+//////// 
+@interface Row : Struct
+@property MutableArray<int> *xs;
+@end
+@implementation Row
+@end
+int main(void)
+{
+    MutableArray<Row> *ps = [MutableArray array];
+    [ps addObject:(Row){.xs = [MutableArray array]}];
+    MutableArray<int> *r = ps[0].xs;
+    [r addObject:1];
+    MutableArray<int> *q = [MutableArray array];
+    [ps removeLastObject]; [r addObject:2];
+    Log(@"%d", (int)r.count);
+    return 0;
+}
+//////// 
+@interface Row : Struct
+@property MutableArray<int> *xs;
+@property int k;
+@end
+@implementation Row
+@end
+int main(void)
+{
+    MutableArray<Row> *ps = [MutableArray array]; int j = 0;
+    for (int i = 0; i < 3; i++) { [ps addObject:(Row){.xs = [MutableArray array], .k = i}]; }
+    MutableArray<int> *r = ps[j + 1].xs; [r addObject:4]; r[0] = 5; r[0] += 2; for (int x in r) { j += x; } Log(@"%d %d", (int)r.count, r[0]);
+    Log(@"%d", j);
+    return 0;
+}
+//////// 
+@interface Row : Struct
+@property MutableArray<int> *xs;
+@property int k;
+@end
+@implementation Row
+@end
+int main(void)
+{
+    MutableArray<Row> *ps = [MutableArray array]; int j = 0;
+    for (int i = 0; i < 3; i++) { [ps addObject:(Row){.xs = [MutableArray array], .k = i}]; }
+    for (int i = 0; i < 3; i++) { MutableArray<int> *r = ps[i].xs; [r addObject:i]; if (r.count > 0) { j += r[0]; [r removeLastObject]; } while (r.count < 2) { [r addObject:7]; } }
+    Log(@"%d", j);
+    return 0;
+}
+//////// 
+@interface Row : Struct
+@property MutableArray<int> *xs;
+@property int k;
+@end
+@implementation Row
+@end
+int main(void)
+{
+    MutableArray<Row> *ps = [MutableArray array]; int j = 0;
+    for (int i = 0; i < 3; i++) { [ps addObject:(Row){.xs = [MutableArray array], .k = i}]; }
+    MutableArray<int> *r = ps[0].xs; MutableArray<int> *q = ps[1].xs; [r addObject:1]; [q addObjectsFromArray:r]; j = q[0];
+    Log(@"%d", j);
+    return 0;
+}
+//////// 
+@interface Row : Struct
+@property MutableArray<int> *xs;
+@property int k;
+@end
+@implementation Row
+@end
+int main(void)
+{
+    MutableArray<Row> *ps = [MutableArray array]; int j = 0;
+    for (int i = 0; i < 3; i++) { [ps addObject:(Row){.xs = [MutableArray array], .k = i}]; }
+    MutableArray<int> *r = ps[0].xs; [r addObject:1]; ps[0].k = 3; j = ps[0].k; [ps addObject:ps[1]];
+    Log(@"%d", j);
+    return 0;
+}
+//////// 
+@interface Row : Struct
+@property MutableArray<int> *xs;
+@property int k;
+@end
+@implementation Row
+@end
+int main(void)
+{
+    MutableArray<Row> *ps = [MutableArray array]; int j = 0;
+    for (int i = 0; i < 3; i++) { [ps addObject:(Row){.xs = [MutableArray array], .k = i}]; }
+    MutableArray<int> *r = ps[0].xs; ps[0] = ps[1]; [r addObject:1];
+    Log(@"%d", j);
+    return 0;
+}
+//////// 
+@interface Row : Struct
+@property MutableArray<int> *xs;
+@property int k;
+@end
+@implementation Row
+@end
+int main(void)
+{
+    MutableArray<Row> *ps = [MutableArray array]; int j = 0;
+    for (int i = 0; i < 3; i++) { [ps addObject:(Row){.xs = [MutableArray array], .k = i}]; }
+    MutableArray<int> *r = ps[0].xs; { [ps removeAllObjects]; } [r addObject:1];
+    Log(@"%d", j);
+    return 0;
+}
+//////// 
+@interface Row : Struct
+@property MutableArray<int> *xs;
+@property int k;
+@end
+@implementation Row
+@end
+int main(void)
+{
+    MutableArray<Row> *ps = [MutableArray array]; int j = 0;
+    for (int i = 0; i < 3; i++) { [ps addObject:(Row){.xs = [MutableArray array], .k = i}]; }
+    MutableArray<int> *r = ps[0].xs; for (int x in r) { r = ps[1].xs; }
+    Log(@"%d", j);
+    return 0;
+}
+//////// 
+@interface Row : Struct
+@property MutableArray<int> *xs;
+@property int k;
+@end
+@implementation Row
+@end
+int main(void)
+{
+    MutableArray<Row> *ps = [MutableArray array]; int j = 0;
+    for (int i = 0; i < 3; i++) { [ps addObject:(Row){.xs = [MutableArray array], .k = i}]; }
+    Array<int> *a = @[1, 2, 3]; Array<int> *b = a; j = b[1] + (int)b.count; for (int x in b) { j += x; }
+    Log(@"%d", j);
+    return 0;
+}
+//////// 
+@interface Row : Struct
+@property MutableArray<int> *xs;
+@property int k;
+@end
+@implementation Row
+@end
+int main(void)
+{
+    MutableArray<Row> *ps = [MutableArray array]; int j = 0;
+    for (int i = 0; i < 3; i++) { [ps addObject:(Row){.xs = [MutableArray array], .k = i}]; }
+    MutableArray<int> *a = [MutableArray array]; Array<int> *b = a; [a addObject:2]; j = b[0]; MutableArray<int> *c = a; [c addObject:3]; j += a[1];
+    Log(@"%d", j);
+    return 0;
+}
+//////// 
+@interface Row : Struct
+@property MutableArray<int> *xs;
+@property int k;
+@end
+@implementation Row
+@end
+int main(void)
+{
+    MutableArray<Row> *ps = [MutableArray array]; int j = 0;
+    for (int i = 0; i < 3; i++) { [ps addObject:(Row){.xs = [MutableArray array], .k = i}]; }
+    MutableArray<int> *a = [MutableArray array]; Array<int> *b = a; { int c = b[0]; j = c; } j += (int)b.count;
+    Log(@"%d", j);
+    return 0;
+}
+//////// 
+@interface Row : Struct
+@property MutableArray<int> *xs;
+@property int k;
+@end
+@implementation Row
+@end
+int main(void)
+{
+    MutableArray<Row> *ps = [MutableArray array]; int j = 0;
+    for (int i = 0; i < 3; i++) { [ps addObject:(Row){.xs = [MutableArray array], .k = i}]; }
+    MutableArray<String *> *a = [MutableArray array]; MutableArray<String *> *b = a; [b addObject:@"x"]; Log(@"%@", a[0]); for (String *s in b) { Log(@"%@", s); }
+    Log(@"%d", j);
+    return 0;
+}
+//////// 
+@interface Row : Struct
+@property MutableArray<int> *xs;
+@property int k;
+@end
+@implementation Row
+@end
+int main(void)
+{
+    MutableArray<Row> *ps = [MutableArray array]; int j = 0;
+    for (int i = 0; i < 3; i++) { [ps addObject:(Row){.xs = [MutableArray array], .k = i}]; }
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, int> *e = d; e[@"a"] = 3; j = d[@"a"];
+    Log(@"%d", j);
+    return 0;
+}
+//////// 
+@interface Row : Struct
+@property MutableArray<int> *xs;
+@property int k;
+@end
+@implementation Row
+@end
+int main(void)
+{
+    MutableArray<Row> *ps = [MutableArray array]; int j = 0;
+    for (int i = 0; i < 3; i++) { [ps addObject:(Row){.xs = [MutableArray array], .k = i}]; }
+    MutableArray<int> *a = [MutableArray array]; Array<int> *b = a; void (^f)(int) = ^(int x) { [a addObject:x + (int)b.count]; }; f(3); j = a[0];
+    Log(@"%d", j);
+    return 0;
+}
+//////// 
+@interface S
+@fp(reassoc) + (float)sum:(const float *)a of:(const float *)b count:(UInteger)n;
+@end
+@implementation S
++ (float)sum:(const float *)a of:(const float *)b count:(UInteger)n
+{
+    float s = 0; for (UInteger i = 0; i < n; i++) { s += a[i] * b[i]; } return s;
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface S
+@fp(reassoc) @vectorize(require, width: 4, interleave: 2) + (double)sum:(const double *)a of:(const double *)b count:(UInteger)n;
+@end
+@implementation S
++ (double)sum:(const double *)a of:(const double *)b count:(UInteger)n
+{
+    double s = 0; double t = 1; for (UInteger i = 0; i < n; i++) { s += a[i]; t += b[i] * b[i]; } return s + t;
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface S
+@fp(reassoc) @vectorize(require, width: 2, interleave: 1) + (double)sum:(const double *)a of:(const double *)b count:(UInteger)n;
+@end
+@implementation S
++ (double)sum:(const double *)a of:(const double *)b count:(UInteger)n
+{
+    double s = 0; for (UInteger k = 0; k < 3; k++) { for (UInteger i = 0; i < n; i++) { s += a[i]; } if (n > 4) { for (UInteger i = 0; i < n; i++) { s += b[i]; } } } return s;
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface S
+@fp(reassoc) + (float)sum:(const float *)a of:(const float *)b count:(UInteger)n;
+@end
+@implementation S
++ (float)sum:(const float *)a of:(const float *)b count:(UInteger)n
+{
+    float s = 0; for (UInteger i = 1; i < n; i++) { s += a[i]; } return s;
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface S
+@fp(reassoc) + (float)sum:(const float *)a of:(const float *)b count:(UInteger)n;
+@end
+@implementation S
++ (float)sum:(const float *)a of:(const float *)b count:(UInteger)n
+{
+    float s = 0; for (UInteger i = 0; i < n; i++) { s += a[i] * s; } return s;
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface S
+@fp(reassoc) + (float)sum:(const float *)a of:(const float *)b count:(UInteger)n;
+@end
+@implementation S
++ (float)sum:(const float *)a of:(const float *)b count:(UInteger)n
+{
+    float s = 0; int m = 0; for (UInteger i = 0; i < n; i++) { m += 1; } for (UInteger i = 0; i < n; i++) { s += a[i]; } return s;
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface S
+@fp(reassoc) @vectorize(require, width: 1024, interleave: 2) + (float)sum:(const float *)a of:(const float *)b count:(UInteger)n;
+@end
+@implementation S
++ (float)sum:(const float *)a of:(const float *)b count:(UInteger)n
+{
+    float s = 0; for (UInteger i = 0; i < n; i++) { s += a[i]; } return s;
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface S
+@fp(reassoc) + (float)sum:(const float *)a of:(const float *)b count:(UInteger)n;
+@end
+@implementation S
++ (float)sum:(const float *)a of:(const float *)b count:(UInteger)n
+{
+    float s = 0; for (UInteger i = 0; i < n; i++) { s += sqrtf(a[i]) + fabsf(b[i]); } return s;
+}
+@end
+int main(void) { return 0; }
+//////// 
+int main(void)
+{
+    MutableString *m = [MutableString string];
+    [m appendString:@"ab"]; [m appendString:[m copy]]; [m insertString:@"x" atIndex:1]; [m deleteCharactersInRange:MakeRange(0, 1)]; [m replaceCharactersInRange:MakeRange(0, 1) withString:m]; Log(@"%@ %d", m, (int)m.length);
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableString *m = [MutableString string];
+    [m setString:@"a b"]; if ([m isEqualToString:@"a b"]) { MutableString *n = [MutableString string]; [n appendString:m]; [n appendString:m.uppercaseString]; Log(@"%@", n); } Log(@"%d", (int)[m characterAtIndex:0]);
+    return 0;
+}
+//////// 
+int main(void)
+{
+    MutableString *m = [MutableString string];
+    for (int i = 0; i < 3; i++) { [m appendString:@"x"]; } String *s = [m copy]; [m appendString:s]; Log(@"%@ %@", s, m); { String *q = m; Log(@"%@", q); }
+    return 0;
+}
+//////// 
+int main(void)
+{
+    void (^f)(int) = ^(int x) { MutableArray<int> *a = [MutableArray array]; [a addObject:x]; MutableArray<int> *b = a; [b addObject:x + 1]; for (int y in b) { Log(@"%d", y); } Log(@"%d", (int)a.count); };
+    f(3);
+    return 0;
+}

@@ -1,0 +1,36 @@
+// The compiler's own texts that a pass adds to a program, for one type at a time: `sources.rt`, and `parsed` in `blocks.rt`.
+
+#import "Lexer.wyv"
+#import "Names.wyv"
+#import "Module.wyv"
+#import "Parser.wyv"
+#import "Declarations.wyv"
+#import "Flat.wyv"
+
+@interface Templates
+/// The file `name`, with `type` for `TYPE`
++ (String *)file:(String *)name type:(String *)type in:(Flat *)p;
+/// Adds what is declared and written in a text to the program.
++ (void)add:(String *)text to:(Flat *)p;
+@end
+@implementation Templates
++ (String *)file:(String *)name type:(String *)type in:(Flat *)p
+{
+    Result<String *> *text = [String stringWithContentsOfFile:[String stringWithFormat:@"%@/%@", p.sources, name]];
+    if (!text.ok) { [p wrong:[String stringWithFormat:@"the compiler's file `%@` cannot be read", name] line:0]; return @""; }
+    String *all = text.value;
+    return [all stringByReplacingOccurrencesOfString:@"TYPE" withString:type];
+}
++ (void)add:(String *)text to:(Flat *)p
+{
+    Lexer lexer = [Lexer new]; lexer.text = text; lexer.line = 1; lexer.inside = YES;
+    if (![lexer readAll]) { [p wrong:[@"in the prelude: " stringByAppendingString:lexer.why] line:lexer.whyLine]; return; }
+    Namer n = [Namer new]; [n readOwn:lexer.tokens];
+    Parser parser = [Parser new];
+    for (Token t in n.tokens) { [parser.tokens addObject:t]; }
+    Module *m = [Module empty]; [parser moduleInto:m];
+    if (parser.why.length > 0) { [p wrong:[@"in the prelude: " stringByAppendingString:parser.why] line:parser.whyLine]; return; }
+    for (Named *i in m.interfaces) { [p.interfaces addObject:i]; }
+    for (Named *i in m.implementations) { [p.implementations addObject:i]; }
+}
+@end
