@@ -420,7 +420,7 @@
             }
             if (!sure) {
                 Flat *p = self.program;
-                [p unsupported:@"all of an array in a dictionary in a struct, where it may not be asked for: give it a name first, as in `Wyve$Array<int> *xs = p.d[key].xs;`" line:line];
+                [p unsupported:@"all of an array in a dictionary in a struct, where it may not be asked for: give it a name first, as in `Wyve$Array<int> *xs = p.d[key];`" line:line];
                 return e;
             }
             self.count += 1;
