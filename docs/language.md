@@ -1124,7 +1124,35 @@ for (Node *n = root; n != nil; n = n.left) { Log(@"%d", n.key); }
 Only the `strong` properties are counted, no variable is, and in a program without an `@autoreleasepool` nothing is. An object takes 8
 bytes more than its properties, and a `weak` property takes 16.
 
-Not yet: arrays, dictionaries and structs in an object, objects in an array or a struct, and in an `@async` method.
+An array of objects is an object itself, as in Objective-C:
+
+```objc
+@interface Node : Object
+@property int key;
+@property (strong) MutableArray<Node *> *children;
+@end
+
+node.children = [MutableArray array];
+[node.children addObject:child];
+for (Node *n in node.children) { sum += n.key; }
+```
+
+It is passed as what it is and not as a copy, can be `strong` or `weak`, and is `nil` at first. It has its elements as a `strong` property has its object: they stay
+as long as it has them. `MutableArray<id<Shape>> *` holds objects of several types. There are `count`, `xs[i]`, `firstObject`, `lastObject`, `addObject:`,
+`insertObject:atIndex:`, `removeObjectAtIndex:`, `removeLastObject`, `removeAllObjects`, `removeObject:`, `containsObject:`, `addObjectsFromArray:`, `copy`, `mutableCopy` and
+`@[a, b]`. An `Array<Node *> *` is one that is not changed through this name. A subscript that is out of range, and `nil` as an element, stop the program. To sort them, or
+to search with a block, is not there yet.
+
+Arrays of numbers, of strings, and of structs of those can be properties as well: `@property (strong) MutableArray<int> *lines;`. The object has the array: `lexer.lines[i]`,
+`[lexer.lines addObject:3]` and `for (int x in lexer.lines)` are about that one, and two objects can have the same. A variable of such a type is an array of its own as
+everywhere, so it gets a copy: `Array<int> *xs = lexer.lines;`, or `[lexer.lines mutableCopy]` for one that changes. A method that takes an `Array<int> *` gets a copy too. What
+would change a copy unnoticed is an error.
+
+A dictionary of objects is an object in the same way, `MutableDictionary<String *, Node *> *`, as a variable and as a property. `d[@"a"]` is `nil` where there is no such key.
+There are `d[key] = n`, `objectForKey:`, `setObject:forKey:`, `removeObjectForKey:`, `removeAllObjects`, `addEntriesFromDictionary:`, `count`, `allKeys`, `allValues`, `copy`,
+`mutableCopy`, `@{@"a": n}` and `for (String *key in d)`. The keys stay in the order in which they came, so to take one out looks at all of them.
+
+Not yet: dictionaries of numbers and structs in an object, whole numbers as the keys of objects, structs in an object, objects in a struct, and in an `@async` method.
 
 A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
 `@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once
@@ -1156,6 +1184,9 @@ is worked out once for each element instead of once for each comparison; such an
 A block sees the variables around it. As in Objective-C it gets copies of numbers, strings and structs,
 and cannot change those. A `__block` variable is for the blocks that walk, further down. Arrays and dictionaries are the ones outside, and what
 it finds can go there. What a block returns follows from where it is passed.
+
+A block can get objects and return them: `- (void)each:(void (^)(Node *n))body;`, `Node *(^way)(Node *)` as a parameter. It has to be the same
+type of object as is passed.
 
 A block is written where it is passed, or given to a variable:
 
@@ -1292,7 +1323,18 @@ there, one without the method, the program stops.
 
 An optional method is not passed on by `forwardingTargetForSelector:`.
 
-Not there yet: an array of `id<Player>`, `id<Player>` in a struct, `+` methods in a protocol, and properties that are `@optional`.
+Not there yet: `id<Player>` in a struct, `+` methods in a protocol, and properties that are `@optional`.
+
+Which type is behind an `id<Expr>` can be asked, for a tree with a type for each kind of node:
+
+```objc
+if ([e isKindOfClass:[Add class]]) {
+    Add *sum = (Add *)e;
+    …
+}
+```
+
+`(Add *)e` stops the program where `e` is another type; Objective-C goes on with the wrong one. `nil` is of no type, and stays `nil`.
 
 ## Results
 
@@ -1319,8 +1361,9 @@ String *name = [[Table cityIn:line] valueOr:@"Tokyo"];
 - `error` is an `Error`: `NotFound`, `NotReadable` or `NotANumber`. A `switch` over it that forgets one, and has no `default`, does not
   compile.
 
-It is as fast as a struct with the two in it, which is what it becomes. `T` is a type for a number, a string or a struct. A result is
-kept in a variable: not in a struct, an array or a dictionary yet.
+It is as fast as a struct with the two in it, which is what it becomes. `T` is a type for a number, a string or a struct, or an
+object: `Result<Node *> *`. That object stays as long as the variable with the result is used. A result is kept in a variable: not in a struct,
+an array or a dictionary yet.
 
 There can be an array in it, `Result<Array<String *> *> *`, and `names.value` is that array. Such a result needs a variable of its own, and cannot be
 passed on: pass the array.

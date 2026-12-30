@@ -162,6 +162,10 @@ fn is_other_bool(n: &str) -> bool {
 }
 
 pub const RESPONDS: &str = "respondsToSelector:";
+/// `[e isKindOfClass:[Add class]]`. There is no inheritance, so the two are the same
+pub const IS_KIND: [&str; 2] = ["isKindOfClass:", "isMemberOfClass:"];
+/// The interface that `(Add *)e` is a call of, with the type as the selector
+pub const AS_CLASS: &str = "#as";
 const FORWARDING: &str = "forwardingTargetForSelector";
 
 /// Not a type of the language: a struct, if there is one of that name.
@@ -996,10 +1000,12 @@ impl Parser {
             }
             count += 1;
             name.push('|');
-            name.push_str(&self.type_word()?);
-            if self.is("*") {
-                return unsupported(line, "a pointer as the parameter of a block");
+            let ty = self.type_word()?;
+            // an object, which `heap.rt` sees to
+            if self.took("*") {
+                name.push_str("* ");
             }
+            name.push_str(&ty);
             if self.some_word_at(0) {
                 self.skip();
             }
@@ -1059,6 +1065,11 @@ impl Parser {
         if may_be_struct(&n) {
             if self.is("(") && self.symbol_at(1, "^") {
                 return self.block_type(&n, false);
+            }
+            // `Node *(^)(int)`
+            if self.is("*") && self.symbol_at(1, "(") && self.symbol_at(2, "^") {
+                self.skip();
+                return self.block_type(&format!("* {n}"), false);
             }
             // a struct, if it is anything; that is settled once the whole file is read
             let pointer = self.took("*");
@@ -1301,8 +1312,28 @@ impl Parser {
                     let fields = names.into_iter().map(|x| (x, Number::UInt64, Some(String::from("text")))).collect();
                     return Ok((fields, locked, false));
                 }
+                if self.is_word("Wyve$Array") || self.is_word("Wyve$MutableArray") {
+                    let start = if self.is_word("Wyve$Array") { crate::lists::FIXED } else { crate::lists::VALUES };
+                    self.skip();
+                    let of = self.holds()?;
+                    if of.starts_with('[') {
+                        return unsupported(line, "an array of arrays in an `Object`");
+                    }
+                    let mut fields = Vec::new();
+                    loop {
+                        self.expect("*")?;
+                        let x = self.name("a name for the property")?;
+                        // `copy` is what is done anyway with an array that comes from a variable
+                        fields.push((x, Number::UInt64, Some(format!("{} {start}{of}", if how == Some("weak") { "weak" } else { "strong" }))));
+                        if !self.took(",") {
+                            break;
+                        }
+                    }
+                    self.expect(";")?;
+                    return Ok((fields, locked, false));
+                }
                 if self.symbol_at(1, "*") || self.symbol_at(1, "<") {
-                    return unsupported(line, "an array or a dictionary in an `Object`");
+                    return unsupported(line, "a dictionary in an `Object`");
                 }
                 if how.is_some() {
                     return fail(line, String::from("`strong` and `weak` are for objects, and this is a value"));
@@ -1678,6 +1709,11 @@ impl Parser {
         self.skip();
         let t = self.peek();
         if let Kind::Word(n) = &t.kind {
+            // `(Add *)e`: `heap.rt` knows whether that is an object
+            if may_be_struct(n) && self.symbol_at(1, "*") && self.symbol_at(2, ")") {
+                self.at += 3;
+                return Ok(Expr::Call(String::from(AS_CLASS), n.clone(), vec![self.unary()?]));
+            }
             if !may_be_struct(n) {
                 let ty = type_named(t.line, n, "type")?;
                 self.skip();
@@ -1687,8 +1723,8 @@ impl Parser {
         }
         let e = self.expr()?;
         self.expect(")")?;
-        // `(await user).id`
-        if self.symbol_at(0, ".") && matches!(&e, Expr::Call(a, _, _) if a == AWAIT) {
+        // `(await user).id`, and `((Add *)e).a`
+        if self.symbol_at(0, ".") && matches!(&e, Expr::Call(a, _, _) if a == AWAIT || a == AS_CLASS) {
             let f = self.field(String::new())?;
             return Ok(Expr::Send(boxed(e), f, Vec::new()));
         }
@@ -1700,6 +1736,7 @@ impl Parser {
         self.skip();
         if self.some_word_at(0) {
             self.skip();
+            self.took("*");
         }
         let mut params = Vec::new();
         if self.took("(") {
@@ -1708,6 +1745,7 @@ impl Parser {
             }
             while self.listed(")", params.len())? {
                 let ty = self.type_word()?;
+                let ty = if self.took("*") { format!("* {ty}") } else { ty };
                 params.push((ty, self.name("a name for what the block gets")?));
                 // the second that a predicate gets in Objective-C, `Dictionary *bindings`, has nothing in it
                 if self.is(",") && self.word_at(1, "Wyve$Dictionary") && self.symbol_at(2, "*") && self.symbol_at(4, ")") {
@@ -2361,6 +2399,20 @@ impl Parser {
             Kind::Word(n) => n.clone(),
             _ => String::new(),
         };
+        // `for (Node *n in self.children)`, of objects: what they are in is looked at once
+        if self.symbol_at(1, "*") && self.word_at(3, "in") && may_be_struct(&ty) && !is_keyword(&ty) && !ty.starts_with("Wyve$") {
+            self.skip();
+            self.skip();
+            let x = self.name("a loop variable")?;
+            self.skip();
+            let all = self.expr()?;
+            self.expect(")")?;
+            let (these, i) = (format!("these${x}${}", self.at), format!(".each.{x}{}", self.at));
+            let mut body = vec![Stmt::Pointer(ty, x, Expr::Index(these.clone(), boxed(var(&i))), line)];
+            body.append(&mut self.body()?);
+            let round = Stmt::Loop(i, 0, 0, Expr::Var(format!("{these}.#")), body, line);
+            return Ok(block(vec![Stmt::Record(String::from("#auto"), these, vec![all], false, line), round], line));
+        }
         // `for (Wyve$Array<int> *row in rows)`, and `for (Wyve$Dictionary<int> *one in all)`
         let keyed = ty == "Wyve$Dictionary" || ty == "Wyve$MutableDictionary";
         if ty == "Wyve$Array" || ty == "Wyve$MutableArray" || keyed {

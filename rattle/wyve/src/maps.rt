@@ -74,7 +74,14 @@ pub fn spelled(ts: Vec<Token>, lines: bool, found: &mut Vec<(String, String)>) -
     let mut out: Vec<Token> = Vec::new();
     let mut i = 0;
     let mut own: Option<usize> = None;
+    // an object has its arrays another way: see `lists.rt`
+    let mut in_object = false;
     while i < ts.len() {
+        match &ts[i].kind {
+            Kind::At(n) if n == "interface" => in_object = is(&ts, i + 2, ":") && ts.get(i + 3).is_some_and(|t| t.is_word("Object")),
+            Kind::At(n) if n == "end" => in_object = false,
+            _ => {}
+        }
         // in `@implementation Settings { MutableDictionary<…> *_all; }` each variable is like a property
         if matches!(&ts[i].kind, Kind::At(n) if n == "implementation" || n == "interface") {
             let more = |t: &Token| matches!(t.kind, Kind::Word(_)) || [":", "<", ">", ",", "(", ")"].iter().any(|s| t.is_symbol(s));
@@ -90,7 +97,7 @@ pub fn spelled(ts: Vec<Token>, lines: bool, found: &mut Vec<(String, String)>) -
         let line = ts[i].line;
         out.push(ts[i].clone());
         i += 1;
-        if !is_property {
+        if !is_property || in_object {
             continue;
         }
         let mut told: Vec<Token> = Vec::new();

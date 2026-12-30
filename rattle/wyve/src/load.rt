@@ -933,7 +933,18 @@ impl Files {
         if found.is_empty() && maps.is_empty() && fixed.is_empty() {
             return Ok(None);
         }
-        let text = format!("{}{}{}", results::source(&found), maps::source(&maps), fixed::source(&fixed));
+        // `@interface Node : Object`
+        let mut objects: Vec<String> = Vec::new();
+        for f in self.files.iter() {
+            for w in f.tokens.windows(4) {
+                if let (Kind::At(at), Kind::Word(n), true, Kind::Word(on)) = (&w[0].kind, &w[1].kind, w[2].is_symbol(":"), &w[3].kind) {
+                    if at == "interface" && (on == "Object" || on == "Wyve$Object") {
+                        objects.push(n.clone());
+                    }
+                }
+            }
+        }
+        let text = format!("{}{}{}", results::source(&found, &objects), maps::source(&maps), fixed::source(&fixed));
         let shown = format!("{LIBRARY_FOLDER}Results.wyv");
         let tokens = own_tokens(&text, (count as u64) * FILE_LINES + 1)?;
         self.files.push(Source {
@@ -1249,7 +1260,8 @@ impl Files {
                     return fail(*line, format!("`{}` is already defined", n));
                 }
             }
-            let ts = crate::protocols::at_places(self.renamed(f, &find, &spell, &everywhere)?, &mut m.anys);
+            let ts = crate::lists::at_places(self.renamed(f, &find, &spell, &everywhere)?, &mut m.rows, &mut m.anys);
+            let ts = crate::protocols::at_places(ts, &mut m.anys);
             if let Some((line, n)) = crate::protocols::misplaced(&ts) {
                 return fail(line, format!("an `id<{n}>` can be a parameter, `(id<{n}>)x`, or an object: a property of an `Object`, a variable, or what a method returns"));
             }

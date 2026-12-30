@@ -1,0 +1,117 @@
+// Blocks that get objects, and return them.
+
+@interface Node : Object
+@property int key;
+@property (copy) String *name;
+@property (strong) Node *left, *right;
+- (void)each:(void (^)(Node *n))body;
+- (Node *)first:(BOOL (^)(Node *n))is;
+@end
+@implementation Node
+- (void)each:(void (^)(Node *n))body { if (self.left) { [self.left each:body]; } body(self); if (self.right) { [self.right each:body]; } }
+- (Node *)first:(BOOL (^)(Node *n))is { if (is(self)) { return self; } if (self.left) { Node *f = [self.left first:is]; if (f) { return f; } } if (self.right) { return [self.right first:is]; } return nil; }
+@end
+@interface Other : Object
+@property int k;
+@end
+@implementation Other
+@end
+typedef struct { int a; } Ball;
+typedef BOOL (^Test)(Node *n);
+@interface U
++ (Node *)tree:(int)lo to:(int)hi;
++ (void)walk:(Node *)n do:(void (^)(Node *x, int depth))body depth:(int)d;
++ (Node *)turn:(Node *)n by:(Node *(^)(Node *x))way;
++ (int)count:(Node *)n where:(Test)t;
++ (int)drain:(Node *)n do:(int (^)(Node *x))f;
+@end
+@implementation U
++ (Node *)tree:(int)lo to:(int)hi { if (lo > hi) { return nil; } int m = (lo + hi) / 2; Node *n = [[Node alloc] init]; n.key = m; n.left = [U tree:lo to:m - 1]; n.right = [U tree:m + 1 to:hi]; return n; }
++ (void)walk:(Node *)n do:(void (^)(Node *x, int depth))body depth:(int)d { if (!n) { return; } body(n, d); [U walk:n.left do:body depth:d + 1]; [U walk:n.right do:body depth:d + 1]; }
++ (Node *)turn:(Node *)n by:(Node *(^)(Node *x))way { if (!n) { return nil; } n.left = [U turn:n.left by:way]; n.right = [U turn:n.right by:way]; return way(n); }
++ (int)count:(Node *)n where:(Test)t { if (!n) { return 0; } return (t(n) ? 1 : 0) + [U count:n.left where:t] + [U count:n.right where:t]; }
++ (int)drain:(Node *)n do:(int (^)(Node *x))f { int s = 0; @autoreleasepool { Node *k = [[Node alloc] init]; k.key = 100; s = f(k) + f(n); } return s + f(n); }
+@end
+@interface A : Struct
+@property int m;
+- (int)take:(Node *)n;
+- (int)give:(int (^)(Node *))f;
+@end
+@implementation A
+- (int)take:(Node *)n { return n.key; }
+- (int)give:(int (^)(Node *))f { Node *n = [[Node alloc] init]; n.key = 3; return f(n); }
+@end
+@interface C : Struct
+@property int m;
+- (int)take:(Other *)n;
+- (int)give:(int (^)(Other *))f;
+@end
+@implementation C
+- (int)take:(Other *)n { return n.k; }
+- (int)give:(int (^)(Other *))f { Other *n = [[Other alloc] init]; n.k = 4; return f(n); }
+@end
+
+int main(void)
+{
+    {
+        // walk by a method of the object
+        Node *t = [U tree:1 to:7]; MutableArray<int> *s = [MutableArray array]; [t each:^(Node *n) { [s addObject:n.key]; }]; for (int k in s) { Print(@"%d ", k); } Log(@"");
+    }
+    {
+        // found by a block
+        Node *t = [U tree:1 to:7]; Node *f = [t first:^(Node *n) { return n.key == 6; }]; Log(@"%d %d", f.key, [t first:^(Node *n) { return n.key > 9; }] == nil);
+    }
+    {
+        // two parameters
+        Node *t = [U tree:1 to:7]; MutableArray<int> *s = [MutableArray array]; [U walk:t do:^(Node *x, int depth) { [s addObject:x.key * depth]; } depth:1]; for (int k in s) { Print(@"%d ", k); } Log(@"");
+    }
+    {
+        // returns another object
+        Node *t = [U tree:1 to:7]; Node *r = [U turn:t by:^(Node *x) { if (x.key % 2 == 1) { return x; } Node *k = [[Node alloc] init]; k.key = -x.key; k.left = x.left; k.right = x.right; return k; }]; MutableArray<int> *s = [MutableArray array]; [r each:^(Node *n) { [s addObject:n.key]; }]; for (int k in s) { Print(@"%d ", k); } Log(@"");
+    }
+    {
+        // returns nil
+        Node *t = [U tree:1 to:7]; Node *r = [U turn:t by:^Node *(Node *x) { if (x.key == 1) { return nil; } return x; }]; MutableArray<int> *s = [MutableArray array]; [r each:^(Node *n) { [s addObject:n.key]; }]; for (int k in s) { Print(@"%d ", k); } Log(@"");
+    }
+    {
+        // typedef
+        Node *t = [U tree:1 to:20]; int k = 5; Log(@"%d", [U count:t where:^(Node *n) { return n.key > k; }]);
+    }
+    {
+        // a variable
+        Node *t = [U tree:1 to:7]; int (^twice)(Node *) = ^(Node *n) { return n.key * 2; }; Log(@"%d %d", twice(t), twice(t.left));
+    }
+    {
+        // sees another object
+        Node *t = [U tree:1 to:7]; Node *best = [[Node alloc] init]; [t each:^(Node *n) { if (n.key > best.key) { best.key = n.key; best.left = n; } }]; Log(@"%d %d", best.key, best.left.key);
+    }
+    {
+        // a pool in who calls it
+        Node *t = [U tree:1 to:7]; int k = [U drain:t do:^(Node *x) { return x.key; }]; Node *y = [[Node alloc] init]; Log(@"%d %d %d", k, t.key, y.key);
+    }
+    {
+        // a name in it
+        Node *t = [U tree:1 to:3]; [t each:^(Node *n) { n.name = [String stringWithFormat:@"n%d", n.key]; }]; [t each:^(Node *n) { Log(@"%@", n.name); }];
+    }
+    {
+        // nil passed
+        int (^there)(Node *) = ^(Node *n) { return n ? 1 : 0; }; Log(@"%d", there(nil));
+    }
+    {
+        // an array of objects
+        MutableArray<Node *> *all = [MutableArray array]; Node *t = [U tree:1 to:7]; [t each:^(Node *n) { [all addObject:n]; }]; Log(@"%zu %d", all.count, all[6].key);
+    }
+    {
+        // enumerate an array of objects
+        MutableArray<Node *> *all = [MutableArray array]; [all addObject:[U tree:1 to:3]]; [all addObject:[U tree:4 to:6]]; [all enumerateObjectsUsingBlock:^(Node *n, UInteger i, BOOL *stop) { Log(@"%zu %d", i, n.key); }];
+    }
+    {
+        // a variable passed
+        Node *t = [U tree:1 to:3]; void (^f)(Node *) = ^(Node *n) { Log(@"%d", n.key); }; [t each:f];
+    }
+    {
+        // same name, right
+        A a = [A new]; C c = [C new]; Node *n = [[Node alloc] init]; n.key = 1; Other *o = [[Other alloc] init]; o.k = 2; Log(@"%d %d %d %d", [a take:n], [c take:o], [a give:^(Node *x) { return x.key; }], [c give:^(Other *x) { return x.k; }]);
+    }
+    return 0;
+}
