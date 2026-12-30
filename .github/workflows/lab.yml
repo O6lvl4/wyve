@@ -6,11 +6,11 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2]}}
-    runs-on: ubuntu-24.04-arm
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6]}}
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: |
-          lscpu | grep -m1 'Model name' | sed 's/^/row /'; clang --version | head -1 | sed 's/^/row /'
-          for v in before after; do clang -O3 -mcpu=native -w -c $v.ll -o w.o; clang -O3 -mcpu=native -w c.c m.c w.o -lm -o m && echo "row == $v" && ./m | sed 's/^/row /'; done
+          grep -m1 'model name' /proc/cpuinfo; clang --version | head -1
+          for v in before after; do clang -O3 -mllvm -inlinehint-threshold=700 -march=native -w -c $v.ll -o w.o; clang -O3 -march=native -w c.c m.c w.o -lm -o m && echo "row == $v" && ./m | grep -E ' 31 |dot|fdot|sum ' | sed 's/^/row /'; done
