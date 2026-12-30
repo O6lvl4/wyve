@@ -1,0 +1,37 @@
+@interface Student : Struct
+@property (nonatomic, copy) String *name;
+@property (nonatomic, copy) Array<int> *scores;
+@property (nonatomic, readonly) double average;
++ (instancetype)studentFromLine:(String *)line;
+@end
+@implementation Student
++ (instancetype)studentFromLine:(String *)line {
+    Array<String *> *parts = [line componentsSeparatedByString:@","];
+    Student s = [[Student alloc] init];
+    s.name = [parts[0] stringByTrimmingCharactersInSet:[CharacterSet whitespaceCharacterSet]];
+    MutableArray<int> *scores = [MutableArray array];
+    for (UInteger i = 1; i < parts.count; i++) { [scores addObject:@([parts[i] intValue])]; }
+    s.scores = scores;
+    return s;
+}
+- (double)average {
+    int sum = 0;
+    for (int n in self.scores) { sum += n.intValue; }
+    return (double)sum / (double)self.scores.count;
+}
+@end
+int main(void) { @autoreleasepool {
+    String *csv = @"Ann, 90, 85, 77\nBob, 60\n\nCho, 100, 98\nbroken";
+    MutableArray<Student> *students = [MutableArray array];
+    for (String *line in [csv componentsSeparatedByString:@"\n"]) {
+        if ([line componentsSeparatedByString:@","].count < 2) { Log(@"skipped \"%@\"", line); continue; }
+        Student s = [Student studentFromLine:line];
+        [students addObject:s];
+    }
+    [students sortUsingComparator:^ComparisonResult(Student a, Student b) { return a.average < b.average ? OrderedDescending : OrderedAscending; }];
+    [students enumerateObjectsUsingBlock:^(Student s, UInteger i, BOOL *stop) {
+        Log(@"%lu. %-5@ %.1f %@", i + 1, s.name, s.average, [s.name hasPrefix:@"A"] ? @"*" : @"");
+    }];
+    Student best = students.firstObject;
+    Log(@"Best: %@ (%@)", best.name, [best.scores componentsJoinedByString:@"/"]);
+} return 0; }

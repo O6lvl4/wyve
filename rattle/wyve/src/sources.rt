@@ -3,7 +3,9 @@
 use crate::tree::Number;
 
 pub const PRELUDE: &str = include_str!("sources/prelude.wyv");
+/// Its end is a file of its own, as no proof can be made for a string of more than 64 KB
 pub const MATH_METHODS: &str = include_str!("sources/math.wyv");
+pub const MATH_TABLES: &str = include_str!("sources/math_tables.wyv");
 /// The way of longer strings to their order on x86, and that of up to 32 bytes by masked loads
 pub const LONG_ORDER: &str = include_str!("sources/long_order.wyv");
 pub const SHORT_FIRST: &str = include_str!("sources/short_first.wyv");
@@ -145,6 +147,8 @@ pub const CORES: &str = include_str!("sources/cores.ll");
 
 /// What starts, ends and goes on with work that waits
 pub const ASYNC: &str = include_str!("sources/async.ll");
+/// The pool that a task has for itself
+pub const ASYNC_POOL: &str = include_str!("sources/async_pool.ll");
 
 pub const C: &str = include_str!("sources/c.ll");
 

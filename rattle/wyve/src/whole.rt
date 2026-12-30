@@ -11,7 +11,7 @@ use crate::surface::mapped_all;
 use crate::tree::*;
 use crate::typed::*;
 use crate::verify::verify;
-use crate::waits::HERE;
+use crate::waits::{HERE, TEXT_OF_TASK};
 use crate::walk::*;
 use std::collections::BTreeMap;
 
@@ -379,6 +379,9 @@ pub fn calls_of(d: &Def) -> Vec<String> {
             let mut all: Vec<String> = f.body.calls().into_iter().map(|c| c.fun).collect();
             // what waits at once may have to start a task after all
             let tasks: Vec<String> = all.iter().filter_map(|c| c.strip_suffix(HERE).map(|t| String::from(t))).collect();
+            if !tasks.is_empty() {
+                all.push(String::from(TEXT_OF_TASK));
+            }
             all.extend(tasks);
             all
         }

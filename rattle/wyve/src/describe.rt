@@ -16,6 +16,10 @@ const TEXT: &str = "Wyve$String";
 /// The first time, and for what is in blocks
 const HOW: [&str; 2] = ["Wyve$Describe", "Wyve$DescribeInside"];
 const SAY: &str = "description";
+/// In front of the type of an array of numbers that are joined
+const JOIN: &str = ",";
+/// And in front of that of a number by itself
+const ALONE: &str = "=";
 
 struct Describe<'a> {
     program: &'a Program,
@@ -30,12 +34,107 @@ impl<'a> Describe<'a> {
     }
 
     fn type_of(&self, names: &Names, x: &str) -> Option<String> {
+        let x = in_self(names, x);
         let mut parts = x.split('.');
         let mut ty = lookup(names, parts.next()?)?.clone();
         for f in parts {
-            ty = self.program.part(&ty, f)?.clone();
+            ty = String::from(self.program.part(&ty, f)?.trim_end_matches(']'));
         }
         Some(ty)
+    }
+
+    /// The number in this field, if it has one. The second time, the strings and arrays are in lists of their own.
+    fn field(&self, ty: &str, f: &str) -> Option<Number> {
+        let p = self.program;
+        if p.part(ty, f).is_some() || p.texts.iter().any(|t| t.0 == ty && t.1 == f) || p.lists.iter().any(|l| l.0 == ty && l.1 == f) {
+            return None;
+        }
+        lookup(p.fields(ty)?, f).copied()
+    }
+
+    /// The number that `ps[i].k` is, which is written `ps.k[i]` here.
+    fn field_of_one(&self, names: &Names, x: &str) -> Option<Number> {
+        let x = in_self(names, x);
+        let mut parts = x.split('.');
+        let mut ty = lookup(names, parts.next()?)?.clone();
+        let mut number = None;
+        for f in parts {
+            let at = String::from(ty.strip_prefix("[").map_or(ty.as_str(), |t| t.trim_start_matches('+')));
+            let part = self.program.part(&at, f);
+            number = self.field(&at, f);
+            ty = part.map_or(String::new(), |t| String::from(t.trim_end_matches(']')));
+        }
+        number
+    }
+
+    /// The type of a number, if this is one.
+    fn number(&self, names: &Names, e: &Expr) -> Option<Number> {
+        let of = |ty: &String| Number::named(ty.strip_prefix("{").map_or(ty.trim_start_matches(|c| c == '[' || c == '+'), |held| keys_of(held).1));
+        match e {
+            Expr::Var(x) => {
+                if let Some(ty) = self.type_of(names, x) {
+                    return Number::named(&ty);
+                }
+                let (to, f) = x.rsplit_once('.')?;
+                let ty = self.type_of(names, to)?;
+                match f {
+                    "firstObject" | "lastObject" if ty.starts_with('[') => of(&ty),
+                    f => self.field(&ty, f),
+                }
+            }
+            Expr::Index(a, _) => match self.type_of(names, a).filter(|t| t.starts_with('[') || t.starts_with('{')) {
+                Some(t) => of(&t),
+                None => self.field_of_one(names, a),
+            },
+            Expr::Call(a, s, _) => {
+                let ty = self.type_of(names, a);
+                if let (Some(ty), "firstObject" | "lastObject" | "objectAtIndex:" | "objectForKey:") = (&ty, s.as_str()) {
+                    if ty.starts_with('[') || ty.starts_with('{') {
+                        return of(ty);
+                    }
+                }
+                let to = ty.unwrap_or(a.clone());
+                let all = self.program.ifaces.iter().chain(self.program.extensions.iter()).filter(|i| i.0 == to).flat_map(|i| i.1.iter());
+                match all.filter(|m| m.selector == *s).map(|m| &m.gives).next() {
+                    Some(Gives::Value(t)) => Some(*t),
+                    _ => None,
+                }
+            }
+            Expr::Int(_) => Some(Number::Int),
+            Expr::Double(_) => Some(Number::Double),
+            Expr::Bool(_) => Some(Number::Bool),
+            Expr::Cast(t, _) => Some(*t),
+            _ => None,
+        }
+    }
+
+    /// `[n intValue]` and `n.intValue`, where `n` is a number: Objective-C has it in an object, and here it is one already.
+    fn unboxed(&self, names: &Names, e: &Expr) -> Option<Expr> {
+        let (of, how) = match e {
+            Expr::Call(x, s, all) if all.is_empty() => (Expr::Var(x.clone()), s.as_str()),
+            Expr::Send(to, s, all) if all.is_empty() => ((**to).clone(), s.strip_prefix(".").unwrap_or(s)),
+            Expr::Var(x) => x.rsplit_once('.').map(|(x, s)| (Expr::Var(String::from(x)), s))?,
+            Expr::Index(x, i) => x.rsplit_once('.').map(|(x, s)| (Expr::Index(String::from(x), i.clone()), s))?,
+            _ => return None,
+        };
+        let to = match how {
+            "intValue" => Number::Int,
+            "integerValue" | "longLongValue" | "longValue" => Number::Int64,
+            "unsignedIntegerValue" | "unsignedLongLongValue" => Number::UInt64,
+            "unsignedIntValue" => Number::UInt32,
+            "doubleValue" => Number::Double,
+            "floatValue" => Number::Float,
+            "boolValue" => Number::Bool,
+            _ => return None,
+        };
+        let is = self.number(names, &of)?;
+        Some(if is == to {
+            of
+        } else if to == Number::Bool {
+            Expr::Binary(Op::Ne, Box::new(of), Box::new(Expr::Int(0)))
+        } else {
+            Expr::Cast(to, Box::new(of))
+        })
     }
 
     /// Can a value of this type be shown? If not, why.
@@ -49,8 +148,24 @@ impl<'a> Describe<'a> {
         wrong(line, format!("`%@` shows a `{ty}` by its `- (String *)description`, and it has none"))
     }
 
+    /// The number of the method for this.
+    fn ask(&mut self, ty: String) -> usize {
+        match self.asked.iter().position(|a| *a == ty) {
+            Some(k) => k,
+            None => {
+                self.asked.push(ty);
+                self.asked.len() - 1
+            }
+        }
+    }
+
     /// What `%@` shows of `e`, if that is no string.
     fn shown(&mut self, names: &Names, e: &Expr, line: u64) -> E<Option<Expr>> {
+        // a number, which Objective-C has in an object
+        if let Some(t) = self.number(names, e) {
+            let k = self.ask(format!("{ALONE}{}", t.name()));
+            return Ok(Some(Expr::Call(String::from(self.how), format!("the{k}:"), vec![e.clone()])));
+        }
         let ty = match e {
             Expr::Var(x) => self.type_of(names, x),
             Expr::Index(a, _) if !a.contains('.') => {
@@ -83,13 +198,7 @@ impl<'a> Describe<'a> {
             if of != MEMBER {
                 self.check(of, line)?;
             }
-            let k = match self.asked.iter().position(|a| *a == ty) {
-                Some(k) => k,
-                None => {
-                    self.asked.push(ty);
-                    self.asked.len() - 1
-                }
-            };
+            let k = self.ask(ty);
             return Ok(Some(Expr::Call(String::from(self.how), format!("the{k}:"), vec![e.clone()])));
         }
         if ty == TEXT || ty == "?" || self.program.iface(&ty).is_none() {
@@ -108,6 +217,20 @@ impl<'a> Describe<'a> {
             es.push(self.expr(names, a, line)?);
         }
         let e = e.rebuilt(es);
+        if let Some(e) = self.unboxed(names, &e) {
+            return Ok(e);
+        }
+        // `[xs componentsJoinedByString:@", "]` of numbers
+        if let Expr::Call(x, s, all) = &e {
+            let ty = if s == "componentsJoinedByString:" { self.type_of(names, x) } else { None };
+            let of = ty.as_ref().and_then(|t| t.strip_prefix("[")).map(|t| t.trim_start_matches('+'));
+            if let (Some(t), [by]) = (of.and_then(|t| Number::named(t)), all.as_slice()) {
+                if !(t == Number::Byte && self.program.has_letters) {
+                    let k = self.ask(format!("{JOIN}[{}", t.name()));
+                    return Ok(Expr::Call(String::from(self.how), format!("the{k}:by:"), vec![Expr::Var(x.clone()), by.clone()]));
+                }
+            }
+        }
         // `[xs description]` and `xs.description`
         let whole = match &e {
             Expr::Call(x, s, all) if s == SAY && all.is_empty() => Some(x.clone()),
@@ -156,23 +279,44 @@ impl<'a> Describe<'a> {
             }
             out.push(s.rebuilt(es, new));
             declare(&mut names, s);
+            let number = match s {
+                Stmt::Declare(t, x, _, _) => Some((x, *t)),
+                Stmt::Record(auto, x, all, _, _) if auto == "#auto" => all.first().and_then(|e| self.number(&names, e)).map(|t| (x, t)),
+                _ => None,
+            };
+            if let Some((x, t)) = number {
+                names.insert(0, (x.clone(), String::from(t.name())));
+            }
         }
         Ok(out)
     }
 }
 
+/// `_k` in a method as `self.k`, which it is
+fn in_self(names: &Names, x: &str) -> String {
+    match x.strip_prefix("_") {
+        Some(f) if lookup(names, x.split('.').next().unwrap_or(x)).is_none() && lookup(names, "self").is_some() => format!("self.{f}"),
+        _ => String::from(x),
+    }
+}
+
 /// What a value of this type is in an array: an expression of the string for `x`.
 fn one(ty: &str, x: &str) -> String {
-    let text = match Number::named(ty) {
-        Some(Number::Bool) => return format!("({x} ? @\"1\" : @\"0\")"),
+    let text = plain(ty, x);
+    if ty == Number::Bool.name() { text } else { format!("[Wyve$Shown quoted:{text}]") }
+}
+
+/// The same without quotes.
+fn plain(ty: &str, x: &str) -> String {
+    match Number::named(ty) {
+        Some(Number::Bool) => format!("({x} ? @\"1\" : @\"0\")"),
         Some(Number::Double) => format!("[Wyve$String stringWithFormat:@\"%.16g\", {x}]"),
         Some(Number::Float) => format!("[Wyve$String stringWithFormat:@\"%.7g\", {x}]"),
         Some(Number::UInt64) => format!("[Wyve$String stringWithFormat:@\"%zu\", {x}]"),
         Some(_) => format!("[Wyve$String stringWithFormat:@\"%lld\", (Wyve$Int64){x}]"),
         None if ty == TEXT => String::from(x),
         None => format!("[{x} description]"),
-    };
-    format!("[Wyve$Shown quoted:{text}]")
+    }
 }
 
 fn starred(ty: &str) -> String {
@@ -184,6 +328,19 @@ fn source(asked: &[String], how: &str, shown: &str) -> String {
     let mut heads = String::new();
     let mut bodies = String::new();
     for (k, ty) in asked.iter().enumerate() {
+        if let Some(of) = ty.strip_prefix(ALONE) {
+            let head = format!("+ (Wyve$String *)the{k}:({of})x");
+            heads.push_str(&format!("{head};\n"));
+            bodies.push_str(&format!("{head}\n{{\nreturn {};\n}}\n", plain(of, "x")));
+            continue;
+        }
+        if let Some(of) = ty.strip_prefix(JOIN) {
+            let of = &of[1..];
+            let head = format!("+ (Wyve$String *)the{k}:(Wyve$Array<{of}> *)all by:(Wyve$String *)by");
+            heads.push_str(&format!("{head};\n"));
+            bodies.push_str(&format!("{head}\n{{\nWyve$MutableArray<Wyve$String *> *parts = [Wyve$MutableArray array];\nfor ({of} x in all) {{ [parts addObject:{}]; }}\nreturn [parts componentsJoinedByString:by];\n}}\n", plain(of, "x")));
+            continue;
+        }
         let (held, by, open, shut) = match ty.strip_prefix("{") {
             Some(held) => match keys_of(held) {
                 (by, MEMBER) => (format!("Wyve$Set<{}> *", starred(by.map_or(TEXT, |t| t.name()))), None, "{(\\n", ")}"),
@@ -227,12 +384,22 @@ impl Program {
     pub fn described(mut self) -> E<Program> {
         let how = if self.iface(HOW[0]).is_some() { HOW[1] } else { HOW[0] };
         let shown = if self.iface("Wyve$Shown").is_some() { "" } else { sources::SHOWN };
+        // as in Objective-C, where every object has one, it need not be declared
+        for (n, defs, _) in self.impls.iter() {
+            let is_it = |m: &Sig| m.method && m.selector == SAY;
+            let told = self.extensions.iter().any(|i| i.0 == *n && i.1.iter().any(|m| is_it(m)));
+            if let (Some(own), Some(i), false) = (defs.iter().find(|d| is_it(&d.0)), self.ifaces.iter_mut().find(|i| i.0 == *n), told) {
+                if !i.1.iter().any(|m| is_it(m)) {
+                    i.1.push(own.0.clone());
+                }
+            }
+        }
         let mut d = Describe { program: &self, asked: Vec::new(), how };
         let mut all = Vec::new();
         for (n, defs, line) in self.impls.iter() {
             let mut new = Vec::new();
             for (s, b) in defs.iter() {
-                let mut names: Names = s.params.iter().filter_map(|p| held(&p.ty).map(|t| (p.name.clone(), t))).collect();
+                let mut names: Names = s.params.iter().filter_map(|p| held(&p.ty).or(p.ty.scalar().map(|t| String::from(t.name()))).map(|t| (p.name.clone(), t))).collect();
                 if s.method {
                     names.push((String::from("self"), n.clone()));
                 }

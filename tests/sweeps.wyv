@@ -1,0 +1,106 @@
+// Loops over arrays of `int` that ask at the end what a plain one asks in each round: see sweeps.c, which has the plain ones.
+@interface S
+@bounds(xs: n)
++ (int)sum:(const int *)xs count:(UInteger)n from:(int)s;
+@bounds(xs: n, ys: n)
++ (int)both:(const int *)xs and:(const int *)ys count:(UInteger)n;
+@bounds(xs: n, ys: n)
++ (int)apart:(const int *)xs from:(const int *)ys count:(UInteger)n;
+@bounds(xs: n)
++ (void)add:(int *)xs by:(int)k count:(UInteger)n;
+@bounds(xs: n)
++ (void)less:(int *)xs by:(int)k count:(UInteger)n;
+@bounds(xs: n)
++ (void)turn:(int *)xs in:(int)k count:(UInteger)n;
+@bounds(xs: n)
++ (void)next:(int *)xs count:(UInteger)n;
+@bounds(xs: n, ys: n, zs: n)
++ (void)put:(const int *)xs and:(const int *)ys into:(int *)zs count:(UInteger)n;
+@bounds(xs: size, zs: size)
++ (void)grid:(const int *)xs into:(int *)zs size:(UInteger)size rows:(UInteger)rows cols:(UInteger)cols by:(int)k;
+@bounds(xs: size, out: rows)
++ (void)rows:(const int *)xs into:(int *)out size:(UInteger)size rows:(UInteger)rows cols:(UInteger)cols;
+@bounds(xs: size)
++ (void)scale:(double *)xs size:(UInteger)size rows:(UInteger)rows cols:(UInteger)cols by:(double)k;
+@bounds(xs: n)
++ (int)bytes:(const Byte *)xs count:(UInteger)n from:(int)s;
+@bounds(xs: n)
++ (int)many:(const int *)xs over:(int)k count:(UInteger)n;
+@bounds(xs: n)
++ (int)some:(const int *)xs over:(int)k count:(UInteger)n;
+@bounds(xs: n, ys: n)
++ (int)dot:(const int *)xs with:(const int *)ys count:(UInteger)n;
+@bounds(xs: n)
++ (int)steps:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (int)means:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (void)times:(int *)xs by:(int)k count:(UInteger)n;
+@bounds(xs: n, ys: n, zs: n)
++ (void)products:(const int *)xs and:(const int *)ys into:(int *)zs count:(UInteger)n;
+@bounds(xs: n)
++ (Int64)long:(const int *)xs over:(int)k count:(UInteger)n from:(Int64)s;
+@bounds(xs: n)
++ (void)turned:(int *)xs over:(int)k count:(UInteger)n;
+@bounds(xs: n)
++ (double)mixed:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (UInteger)counts:(const int *)xs over:(int)k count:(UInteger)n from:(UInteger)s;
+@end
+@implementation S
++ (int)sum:(const int *)xs count:(UInteger)n from:(int)s { for (UInteger i = 0; i < n; i++) { s += xs[i]; } return s; }
++ (int)both:(const int *)xs and:(const int *)ys count:(UInteger)n
+{
+    int a = 0; int b = 5;
+    for (UInteger i = 0; i < n; i++) { a += xs[i]; b += ys[i]; }
+    return a ^ b;
+}
++ (int)apart:(const int *)xs from:(const int *)ys count:(UInteger)n
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) { s += xs[i] - ys[i]; }
+    return s;
+}
++ (void)add:(int *)xs by:(int)k count:(UInteger)n { for (UInteger i = 0; i < n; i++) { xs[i] += k; } }
++ (void)less:(int *)xs by:(int)k count:(UInteger)n { for (UInteger i = 0; i < n; i++) { xs[i] -= k; } }
++ (void)turn:(int *)xs in:(int)k count:(UInteger)n { for (UInteger i = 0; i < n; i++) { xs[i] = k - xs[i]; } }
++ (void)next:(int *)xs count:(UInteger)n { for (UInteger i = 0; i < n; i++) { int x = xs[i]; xs[i] = x + 1 - 3; } }
++ (void)put:(const int *)xs and:(const int *)ys into:(int *)zs count:(UInteger)n { for (UInteger i = 0; i < n; i++) { zs[i] = xs[i] + ys[i] - 7; } }
++ (void)grid:(const int *)xs into:(int *)zs size:(UInteger)size rows:(UInteger)rows cols:(UInteger)cols by:(int)k
+{
+    for (UInteger r = 0; r < rows; r++) { for (UInteger c = 0; c < cols; c++) { zs[r * cols + c] = xs[r * cols + c] + k; } }
+}
++ (void)rows:(const int *)xs into:(int *)out size:(UInteger)size rows:(UInteger)rows cols:(UInteger)cols
+{
+    for (UInteger r = 0; r < rows; r++) { int s = 0; for (UInteger c = 0; c < cols; c++) { s += xs[r * cols + c]; } out[r] = s; }
+}
++ (void)scale:(double *)xs size:(UInteger)size rows:(UInteger)rows cols:(UInteger)cols by:(double)k
+{
+    for (UInteger r = 0; r < rows; r++) { for (UInteger c = 0; c < cols; c++) { xs[r * cols + c] *= k; } }
+}
++ (int)bytes:(const Byte *)xs count:(UInteger)n from:(int)s { for (UInteger i = 0; i < n; i++) { s += (int)xs[i]; } return s; }
++ (int)many:(const int *)xs over:(int)k count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] > k) { s += 1; } } return s; }
++ (int)some:(const int *)xs over:(int)k count:(UInteger)n { int s = 0; for (int x in xs) { if (x > k) { s += x; } else { s += 1; } } return s; }
++ (int)dot:(const int *)xs with:(const int *)ys count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s += xs[i] * ys[i]; } return s; }
++ (int)steps:(const int *)xs count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n - 1; i++) { s += xs[i + 1] - xs[i]; } return s; }
++ (int)means:(const int *)xs count:(UInteger)n { int s = 0; for (UInteger i = 1; i + 1 < n; i++) { s += (xs[i - 1] + xs[i] + xs[i + 1]) / 3; } return s; }
++ (void)times:(int *)xs by:(int)k count:(UInteger)n { for (UInteger i = 0; i < n; i++) { xs[i] = xs[i] * k; } }
++ (void)products:(const int *)xs and:(const int *)ys into:(int *)zs count:(UInteger)n { for (UInteger i = 0; i < n; i++) { zs[i] = xs[i] * ys[i] + 1; } }
++ (Int64)long:(const int *)xs over:(int)k count:(UInteger)n from:(Int64)s { for (UInteger i = 0; i < n; i++) { if (xs[i] > k) { s += (Int64)(xs[i] - 1); } } return s; }
+// stops only where the branch is taken
++ (void)turned:(int *)xs over:(int)k count:(UInteger)n { for (UInteger i = 0; i < n; i++) { if (xs[i] > k) { xs[i] += 5; } else { xs[i] = 0 - xs[i]; } } }
+// counts by one or by two, and another by the way
++ (UInteger)counts:(const int *)xs over:(int)k count:(UInteger)n from:(UInteger)s
+{
+    Int64 low = -5;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] > k) { s += 1; } else { s += 2; low += 1; } }
+    return s + (UInteger)(low + 5) * 10;
+}
+// some of these rounds are taken again, and what else they did must not be there twice
++ (double)mixed:(const int *)xs count:(UInteger)n
+{
+    int s = 0; double d = 0.0; int last = 7;
+    for (UInteger i = 0; i < n; i++) { s += xs[i]; d += (double)last; last = xs[i]; }
+    return d + (double)s;
+}
+@end

@@ -21,9 +21,9 @@ use crate::walk::*;
 use std::collections::HashMap;
 use std::fs;
 
-pub const PRELUDE_NAMES: [&str; 25] = [
+pub const PRELUDE_NAMES: [&str; 26] = [
     "Wyve$String", "Wyve$Bytes", "Wyve$Output", "Wyve$System", "Wyve$Table", "Wyve$Sort", "Wyve$Lists", "Wyve$Rooms", "Wyve$Names", "Wyve$Find", "Wyve$Copy", "Wyve$Order", "Wyve$File",
-    "Wyve$Input", "Wyve$ProcessInfo", "Wyve$Bits", "Wyve$Math", "Wyve$Format", "Wyve$Registers", "Wyve$Memory", "Wyve$Processor", "Wyve$FromC", "Wyve$Parallel", "Wyve$Async",
+    "Wyve$Input", "Wyve$ProcessInfo", "Wyve$Bits", "Wyve$Math", "Wyve$Format", "Wyve$Registers", "Wyve$Memory", "Wyve$Processor", "Wyve$FromC", "Wyve$Parallel", "Wyve$Async", "Wyve$Tasks",
     "Wyve$Short",
 ];
 
@@ -913,6 +913,23 @@ impl Files {
                     }
                 }
                 f.tokens = out;
+            }
+        }
+        // a number in an object is the number: `Number *n = xs[0];` and `for (Number *n in xs)`
+        if !own.iter().any(|w| w == "Number") {
+            for f in self.files.iter_mut() {
+                let ts = &mut f.tokens;
+                let mut i = 0;
+                while i < ts.len() {
+                    if ts[i].is_word("Number") && is_symbol(ts, i + 1, "*") {
+                        if !(is_symbol(ts, i + 3, "=") || ts.get(i + 3).map_or(false, |t| t.is_word("in"))) {
+                            fail(ts[i].line, String::from("there is no `Number`: a number needs no object here, so write its type, as in `Array<int> *`, `Dictionary<String *, double> *` or `(int)n`"))?;
+                        }
+                        ts[i].kind = Kind::Word(String::from("auto"));
+                        ts.remove(i + 1);
+                    }
+                    i += 1;
+                }
             }
         }
         if !own.iter().any(|w| w == "Arguments") {

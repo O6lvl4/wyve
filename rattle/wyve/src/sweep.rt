@@ -1,0 +1,636 @@
+//! Loops over arrays that ask nothing in their rounds, so that LLVM can take several at once.
+//!
+//! `for (UInteger i = 0; i < n; i++) { s += xs[i]; }` asks in each round whether `i` is within and whether the sum fits, and
+//! with a jump for each LLVM takes one round after the other: such loops took 4 to 20 times as long as in C.
+//!
+//! **Subscripts** are `i` and something that stays as it is. Whether all are within is asked once, before.
+//!
+//! **What does not fit an `int`** goes round, and leaves a note. At the end it stops if there is one. Nothing that it does before
+//! can be seen from outside, as it neither prints nor calls anything, and how many rounds there are does not depend on the
+//! numbers. Of `e + k` and `e * k`, with a `k` that stays as it is, the largest and the least `e` tell.
+//!
+//! **A sum** is another matter, as what does not fit there depends on the order. So the rounds are taken some at a time, with a
+//! note of how large the numbers are. If they are small, no order of them could overflow. If not, everything goes back to
+//! where it was, and these rounds are taken one after the other. It is taken first that none is below 0, as one step less
+//! tells that. Then nothing may be stored, as that could not go back.
+
+use crate::parallel::WITHIN;
+use crate::range::range;
+use crate::typed::*;
+use crate::tree::{Number, Op};
+
+const WORD: Number = Number::UInt64;
+const T: Number = Number::Int;
+const L: Number = Number::Int64;
+
+/// How many rounds are taken before it is asked whether their numbers were small: 1024 from -2^20 to 2^20 on a sum from -2^30
+/// to 2^30 fit in any order.
+const SWEEP: u64 = 1024;
+/// With how many to go it is worth it.
+const SOME: u64 = 16;
+
+const NOTE: &str = ".note";
+/// The same for products, which are worked out in 64 bits for it
+const NOTE_WIDE: &str = ".note.wide";
+const LARGE: &str = ".large";
+/// The same for what is multiplied
+const LARGE_FACTOR: &str = ".large.factor";
+const END: &str = ".end";
+const FINE: &str = ".fine";
+const KIND: &str = ".kind";
+const UNTIL: &str = ".until";
+
+/// What stands beside `i` in a subscript: nothing, a value that stays, or a number that is taken away.
+#[derive(Clone, PartialEq)]
+enum Beside {
+    Nothing,
+    More(usize),
+    Less(u64),
+}
+
+struct Sweep<'a> {
+    i: &'a str,
+    /// What its body sets
+    set: Vec<(Number, String)>,
+    /// The sums of `int`s
+    totals: Vec<String>,
+    beside: Vec<Val>,
+    /// The arrays that it goes through, each with its length
+    ways: Vec<(String, String, Beside)>,
+    /// What comes before the statement at hand
+    before: Vec<Code>,
+    names: usize,
+    /// Is it in a branch?
+    inside: bool,
+    /// How many notes it takes, and which
+    notes: usize,
+    note: bool,
+    wide: bool,
+    factors: bool,
+    /// What the notes start with, and what is asked of them at the end
+    starts: Vec<Code>,
+    ends: Vec<Code>,
+}
+
+fn uv(x: &str) -> Val {
+    var(WORD, x)
+}
+
+fn of(t: Number, op: Op, a: Val, b: Val) -> Val {
+    Val::Bin(t, op, Box::new(a), Box::new(b))
+}
+
+fn int(op: Op, a: Val, b: Val) -> Val {
+    of(T, op, a, b)
+}
+
+fn lit(t: Number, k: u64) -> Val {
+    Val::Lit(t, k)
+}
+
+fn put(t: Number, x: &str, e: Val) -> Code {
+    Code::Set(t, String::from(x), e)
+}
+
+fn repeat(c: Val, b: Code) -> Code {
+    Code::While(c, Box::new(b))
+}
+
+fn is_var(e: &Val, x: &str) -> bool {
+    matches!(e, Val::Var(WORD, y) if y == x)
+}
+
+fn beside_name(k: usize) -> String {
+    format!(".beside.{k}")
+}
+
+/// One after the other, without what does nothing: a copy with lines for `wyvec why` has to come out as the program itself.
+fn joined(a: Code, b: Code) -> Code {
+    match (a, b) {
+        (Code::Skip, b) => b,
+        (a, Code::Skip) => a,
+        (a, b) => seq(a, b),
+    }
+}
+
+/// Assignments and branches, and nothing else.
+fn is_simple(s: &Code, count: &mut usize) -> bool {
+    match s {
+        Code::Skip | Code::Assume(_, _) => true,
+        Code::Set(_, _, _) | Code::Store(_, _, _, _, _) => {
+            *count += 1;
+            true
+        }
+        Code::Seq(a, b) | Code::If(_, a, b) => is_simple(a, count) && is_simple(b, count),
+        _ => false,
+    }
+}
+
+fn each_set(s: &Code, f: &mut dyn FnMut(Number, &String, &Val)) {
+    s.each(&mut |s| if let Code::Set(t, x, e) = s {
+        f(*t, x, e);
+    });
+}
+
+fn reads(e: &Val, x: &str) -> bool {
+    matches!(e, Val::Var(_, y) if y == x) || e.parts().into_iter().any(|a| reads(a, x))
+}
+
+/// The body without its last statement, if that is `i++`.
+fn without_step(b: &Code, i: &str) -> Option<Code> {
+    match b {
+        Code::Seq(a, last) => match &**last {
+            Code::Skip | Code::Assume(_, _) => without_step(a, i),
+            last => Some(joined((**a).clone(), without_step(last, i)?)),
+        },
+        Code::Set(WORD, x, Val::Bin(WORD, Op::Add | Op::Wrap, a, k)) if x == i && is_var(a, i) && **k == u64_of(1) => Some(Code::Skip),
+        _ => None,
+    }
+}
+
+/// `x = x + e`: the `e`.
+fn added<'a>(x: &str, e: &'a Val) -> Option<&'a Val> {
+    match e {
+        Val::Bin(_, Op::Add | Op::Wrap, a, e) if matches!(&**a, Val::Var(_, y) if y == x) && !reads(e, x) => Some(&**e),
+        Val::Bin(_, Op::Add | Op::Wrap, e, a) if matches!(&**a, Val::Var(_, y) if y == x) && !reads(e, x) => Some(&**e),
+        _ => None,
+    }
+}
+
+/// The most times that `x` is set on any way through `s`.
+fn times(s: &Code, x: &str) -> u64 {
+    match s {
+        Code::Set(_, y, _) => if y == x { 1 } else { 0 },
+        Code::Seq(a, b) => times(a, x) + times(b, x),
+        Code::If(_, a, b) => times(a, x).max(times(b, x)),
+        _ => 0,
+    }
+}
+
+/// Is `x` read other than where something is added to it?
+fn is_used(s: &Code, x: &str) -> bool {
+    let mut used = false;
+    s.each(&mut |s| match s {
+        Code::Set(_, y, e) => used = used || (if y == x { added(x, e).is_none() } else { reads(e, x) }),
+        Code::Store(_, _, _, i, e) => used = used || reads(i, x) || reads(e, x),
+        Code::If(c, _, _) => used = used || reads(c, x),
+        _ => {}
+    });
+    used
+}
+
+/// Those that are read before the round has set them. `known` has been set for sure.
+fn brought(s: &Code, known: &mut Vec<String>, set: &[(Number, String)], out: &mut Vec<String>) {
+    let look = |e: &Val, known: &[String], out: &mut Vec<String>| for (_, x) in set.iter() {
+        if reads(e, x) && !known.contains(x) && !out.contains(x) {
+            out.push(x.clone());
+        }
+    };
+    match s {
+        Code::Set(_, x, e) => {
+            look(e, known, out);
+            known.push(x.clone());
+        }
+        Code::Store(_, _, _, i, e) => {
+            look(i, known, out);
+            look(e, known, out);
+        }
+        Code::Seq(a, b) => {
+            brought(a, known, set, out);
+            brought(b, known, set, out);
+        }
+        Code::If(c, a, b) => {
+            look(c, known, out);
+            let mut then = known.clone();
+            brought(a, &mut then, set, out);
+            let mut or = known.clone();
+            brought(b, &mut or, set, out);
+            // what only one of them sets may still be from the round before
+            known.extend(then.into_iter().filter(|x| or.contains(x)));
+        }
+        _ => {}
+    }
+}
+
+impl<'a> Sweep<'a> {
+    fn is_set(&self, x: &str) -> bool {
+        self.set.iter().any(|v| v.1 == x)
+    }
+
+    /// Is it a number that is the same in all rounds?
+    fn rests(&self, e: &Val) -> bool {
+        match e {
+            Val::Var(_, x) => x != self.i && !self.is_set(x),
+            Val::Lit(_, _) => true,
+            Val::Bin(WORD, Op::Add | Op::Sub | Op::Mul | Op::Wrap | Op::WrapSub | Op::WrapMul, a, b) => self.rests(a) && self.rests(b),
+            _ => false,
+        }
+    }
+
+    /// The same for an `int`, without working it out.
+    fn stays(&self, e: &Val) -> bool {
+        matches!(e, Val::Var(T, _) | Val::Lit(T, _)) && self.rests(e)
+    }
+
+    /// `i`, or `i` and what stays: the same without a check, for when it is known that all of it is within.
+    fn place(&mut self, arr: &str, len: &str, at: &Val) -> Option<Val> {
+        let (beside, to) = match at {
+            e if is_var(e, self.i) => (Beside::Nothing, uv(self.i)),
+            Val::Bin(WORD, Op::Sub | Op::WrapSub, a, k) if is_var(a, self.i) => match &**k {
+                Val::Lit(WORD, k) => (Beside::Less(*k), bin(Op::WrapSub, uv(self.i), u64_of(*k))),
+                _ => return None,
+            },
+            Val::Bin(WORD, Op::Add | Op::Wrap, a, b) => {
+                let e = if is_var(b, self.i) && self.rests(a) {
+                    &**a
+                } else if is_var(a, self.i) && self.rests(b) {
+                    &**b
+                } else {
+                    return None;
+                };
+                let k = match self.beside.iter().position(|b| b == e) {
+                    Some(k) => k,
+                    None => {
+                        self.beside.push(e.clone());
+                        self.beside.len() - 1
+                    }
+                };
+                (Beside::More(k), bin(Op::Wrap, uv(&beside_name(k)), uv(self.i)))
+            }
+            _ => return None,
+        };
+        let way = (String::from(arr), String::from(len), beside);
+        if !self.ways.contains(&way) {
+            self.ways.push(way);
+        }
+        Some(to)
+    }
+
+    fn named(&mut self, t: Number, e: Val) -> Val {
+        if matches!(e, Val::Var(_, _) | Val::Lit(_, _)) {
+            return e;
+        }
+        let x = format!(".swept.{}", self.names);
+        self.names += 1;
+        self.before.push(put(t, &x, e));
+        var(t, &x)
+    }
+
+    /// Notes how large it is, for a sum.
+    fn sized(&mut self, to: &str, e: &Val) {
+        self.notes += 1;
+        if !matches!(e, Val::Lit(T, k) if *k < 1 << 15) {
+            self.before.push(put(T, to, int(Op::BitOr, var(T, to), e.clone())));
+        }
+    }
+
+    /// The largest and the least `e`, of which `ends` asks at the end whether `op` with `k` fits.
+    fn most_and_least(&mut self, e: &Val, op: Op, k: &Val, first: bool) {
+        self.notes += 1;
+        let n = self.names;
+        self.names += 1;
+        let (most, least) = (format!(".most.{n}"), format!(".least.{n}"));
+        // with a number that is known, one of them does
+        let sign = match k {
+            Val::Lit(_, k) => (*k as u32 as i32).signum(),
+            _ => 0,
+        };
+        let sign = if op == Op::Sub { -sign } else { sign };
+        let one = !self.inside && !first && matches!(op, Op::Add | Op::Sub);
+        let mut asks = Code::Skip;
+        for (x, from, to, needed) in [(&most, i32::MIN, Op::Max, !one || sign >= 0), (&least, i32::MAX, Op::Min, !one || sign <= 0)] {
+            if needed {
+                self.starts.push(put(T, x, lit(T, from as u32 as u64)));
+                self.before.push(put(T, x, int(to, var(T, x), e.clone())));
+                let (a, b) = if first { (k.clone(), var(T, x)) } else { (var(T, x), k.clone()) };
+                asks = seq(put(T, ".swept", int(op, a, b)), asks);
+            }
+        }
+        // in a branch there may have been none
+        self.ends.push(if self.inside { branch(cmp(T, Op::Le, var(T, &least), var(T, &most)), asks, Code::Skip) } else { asks });
+    }
+
+    /// `e` without anything that could stop. `None`: something could that is not known here.
+    fn calm(&mut self, e: &Val) -> Option<Val> {
+        let goes_back = !self.totals.is_empty();
+        Some(match e {
+            Val::Var(_, _) | Val::Lit(_, _) => e.clone(),
+            Val::Load(t, a, n, i) => {
+                let at = self.place(a, n, i)?;
+                Val::Load(*t, a.clone(), String::from(WITHIN), Box::new(at))
+            }
+            Val::Bin(T, op @ (Op::Add | Op::Sub | Op::Mul), a, b) => {
+                let to = match op {
+                    Op::Add => Op::Wrap,
+                    Op::Sub => Op::WrapSub,
+                    _ => Op::WrapMul,
+                };
+                if !goes_back && (self.stays(a) || self.stays(b)) {
+                    let first = self.stays(a);
+                    let e = self.calm(if first { b } else { a })?;
+                    let e = self.named(T, e);
+                    let k = if first { &**a } else { &**b };
+                    self.most_and_least(&e, *op, k, first);
+                    return Some(if first { int(to, k.clone(), e) } else { int(to, e, k.clone()) });
+                }
+                let a = self.calm(a)?;
+                let a = self.named(T, a);
+                let b = self.calm(b)?;
+                let b = self.named(T, b);
+                let r = int(to, a.clone(), b.clone());
+                if goes_back {
+                    let size = if *op == Op::Mul { LARGE_FACTOR } else { LARGE };
+                    self.factors = self.factors || *op == Op::Mul;
+                    self.sized(size, &a);
+                    self.sized(size, &b);
+                    return Some(r);
+                }
+                self.notes += 1;
+                if *op == Op::Mul {
+                    self.wide = true;
+                    let long = |e: &Val| Val::Conv(T, L, Box::new(e.clone()));
+                    // from 0 to 2^32 if it fits
+                    let moved = of(L, Op::Wrap, of(L, Op::WrapMul, long(&a), long(&b)), lit(L, 1 << 31));
+                    self.before.push(put(L, NOTE_WIDE, of(L, Op::BitOr, var(L, NOTE_WIDE), moved)));
+                    return Some(r);
+                }
+                self.note = true;
+                let r = self.named(T, r);
+                // the highest bit says whether the sign is one that cannot be
+                let differ = |a: &Val, b: &Val| int(Op::BitXor, a.clone(), b.clone());
+                let odd = if *op == Op::Add { int(Op::BitAnd, differ(&r, &a), differ(&r, &b)) } else { int(Op::BitAnd, differ(&a, &b), differ(&a, &r)) };
+                self.before.push(put(T, NOTE, int(Op::BitOr, var(T, NOTE), odd)));
+                r
+            }
+            // by a number that is known, and neither 0 nor -1
+            Val::Bin(T, op @ (Op::Div | Op::Rem), a, k) if matches!(&**k, Val::Lit(T, k) if !matches!(*k as u32, 0 | u32::MAX)) => {
+                int(*op, self.calm(a)?, (**k).clone())
+            }
+            Val::Bin(t, op, a, b) => {
+                let fine = match t {
+                    Number::Float | Number::Double => true,
+                    _ => matches!(op, Op::Wrap | Op::WrapSub | Op::WrapMul | Op::BitAnd | Op::BitOr | Op::BitXor | Op::Min | Op::Max),
+                };
+                if !fine {
+                    return None;
+                }
+                let a = self.calm(a)?;
+                of(*t, *op, a, self.calm(b)?)
+            }
+            Val::Cmp(t, op, a, b) => {
+                let a = self.calm(a)?;
+                cmp(*t, *op, a, self.calm(b)?)
+            }
+            Val::Neg(t @ (Number::Float | Number::Double), a) => Val::Neg(*t, Box::new(self.calm(a)?)),
+            Val::Fma(t, a, b, c) => {
+                let a = self.calm(a)?;
+                let b = self.calm(b)?;
+                Val::Fma(*t, Box::new(a), Box::new(b), Box::new(self.calm(c)?))
+            }
+            Val::Math(t @ (Number::Float | Number::Double), f, a) => Val::Math(*t, *f, Box::new(self.calm(a)?)),
+            Val::Conv(f @ (Number::Byte | T), t @ (T | L | Number::Float | Number::Double), a)
+            | Val::Conv(f @ Number::Float, t @ Number::Double, a) => Val::Conv(*f, *t, Box::new(self.calm(a)?)),
+            _ => return None,
+        })
+    }
+
+    fn body(&mut self, s: &Code, brought: &[String]) -> Option<Code> {
+        let around = std::mem::replace(&mut self.before, Vec::new());
+        let last = match s {
+            Code::Skip | Code::Assume(_, _) => Code::Skip,
+            Code::Seq(a, b) => {
+                let a = self.body(a, brought)?;
+                joined(a, self.body(b, brought)?)
+            }
+            Code::If(c, a, b) => {
+                let c = self.calm(c)?;
+                let was = std::mem::replace(&mut self.inside, true);
+                let a = self.body(a, brought)?;
+                let b = self.body(b, brought)?;
+                self.inside = was;
+                branch(c, a, b)
+            }
+            Code::Set(T, x, e) if self.totals.contains(x) => {
+                let e = self.calm(added(x, e)?)?;
+                let e = self.named(T, e);
+                self.sized(LARGE, &e);
+                put(T, x, int(Op::Wrap, var(T, x), e))
+            }
+            // it has been asked whether these fit
+            // There are less than 2^29 rounds, so to count fits an `int`, of which twice as many go into a vector. LLVM does not know
+            // that, and C is as slow as it would be here
+            Code::Set(t @ (L | WORD), x, e) if self.totals.is_empty() && is_long_sum(self, x, *t, e) && matches!(added(x, e), Some(Val::Lit(_, 1 | 2 | 3))) => {
+                let k = match added(x, e) {
+                    Some(Val::Lit(_, k)) => *k,
+                    _ => return None,
+                };
+                let few = format!(".few.{x}");
+                let start = put(T, &few, lit(T, 0));
+                // both ways of a branch may count
+                if !self.starts.contains(&start) {
+                    self.starts.push(start);
+                    self.ends.push(put(*t, x, of(*t, Op::Wrap, var(*t, x), Val::Conv(T, *t, Box::new(var(T, &few))))));
+                }
+                put(T, &few, int(Op::Wrap, var(T, &few), lit(T, k)))
+            }
+            Code::Set(t @ (L | WORD), x, e) if is_long_sum(self, x, *t, e) => {
+                let e = self.calm(added(x, e)?)?;
+                put(*t, x, of(*t, Op::Wrap, var(*t, x), e))
+            }
+            Code::Set(t, x, e) => {
+                let notes = self.notes;
+                let e = self.calm(e)?;
+                // LLVM would have to take one round after the other
+                if brought.contains(x) && self.notes > notes {
+                    return None;
+                }
+                put(*t, x, e)
+            }
+            Code::Store(t, a, n, at, e) => {
+                if !self.totals.is_empty() {
+                    return None;
+                }
+                let e = self.calm(e)?;
+                let at = self.place(a, n, at)?;
+                Code::Store(*t, a.clone(), String::from(WITHIN), at, e)
+            }
+            _ => return None,
+        };
+        let before = std::mem::replace(&mut self.before, around);
+        Some(if before.is_empty() { last } else { all_then(before, last) })
+    }
+}
+
+/// `s += e` in 64 bits, with an `e` that is an `int` or less.
+fn is_long_sum(w: &Sweep, x: &str, t: Number, e: &Val) -> bool {
+    let small = |e: &Val| {
+        let r = range(e, &Vec::new());
+        r.0 >= -(1i128 << 32) && r.1 <= 1i128 << 32
+    };
+    // `Wrap` is what is left of `Add` where it is known not to go over. For a count there is still something to win; the rest
+    // would be what this pass made itself
+    let one = |op: Op, e: &Val| match e {
+        Val::Lit(_, k) => op == Op::Add || matches!(k, 1 | 2 | 3),
+        Val::Conv(_, _, _) => op == Op::Add,
+        _ => false,
+    };
+    w.is_set(x) && matches!(e, Val::Bin(u, op @ (Op::Add | Op::Wrap), _, _) if *u == t && added(x, e).map_or(false, |e| small(e) && one(*op, e)))
+}
+
+/// The same with the notes of numbers that may be below 0.
+fn signed_sizes(s: &Code) -> Code {
+    match s {
+        Code::Seq(a, b) => seq(signed_sizes(a), signed_sizes(b)),
+        Code::If(c, a, b) => branch(c.clone(), signed_sizes(a), signed_sizes(b)),
+        Code::Set(T, x, Val::Bin(T, Op::BitOr, a, e)) if x == LARGE || x == LARGE_FACTOR => {
+            let moved = int(Op::Wrap, (**e).clone(), lit(T, if x == LARGE { 1 << 20 } else { 1 << 15 }));
+            put(T, x, int(Op::BitOr, (**a).clone(), moved))
+        }
+        s => s.clone(),
+    }
+}
+
+/// `while (i + k < e) b`: how far `i` goes, and what works that out before. `None`: it is another kind of loop.
+fn until<'a>(c: &'a Val) -> Option<(&'a String, u64, &'a Val)> {
+    let Val::Cmp(WORD, Op::Lt, a, h) = c else { return None };
+    match &**a {
+        Val::Var(WORD, i) => Some((i, 0, &**h)),
+        Val::Bin(WORD, Op::Add | Op::Wrap, a, k) => match (&**a, &**k) {
+            (Val::Var(WORD, i), Val::Lit(WORD, k)) if *k < 1 << 32 => Some((i, *k, &**h)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// `while (c) b` as a loop that asks nothing in its rounds, and next to it as it is, for when that cannot be.
+pub fn swept(c: &Val, b: &Code) -> Option<Code> {
+    let (i, less, h) = until(c)?;
+    let all = without_step(b, i)?;
+    let mut count = 0;
+    if !is_simple(&all, &mut count) || count == 0 || count > 12 {
+        return None;
+    }
+    let mut set: Vec<(Number, String)> = Vec::new();
+    each_set(&all, &mut |t, x, _| if !set.iter().any(|v| v.1 == *x) {
+        set.push((t, x.clone()));
+    });
+    if set.iter().any(|v| v.1 == *i) {
+        return None;
+    }
+    let mut from = Vec::new();
+    brought(&all, &mut Vec::new(), &set, &mut from);
+    let totals: Vec<String> = set.iter().filter(|(t, x)| {
+        let mut sums = true;
+        each_set(&all, &mut |_, y, e| if y == x {
+            sums = sums && matches!(e, Val::Bin(T, Op::Add, _, _)) && added(x, e).is_some();
+        });
+        *t == T && from.contains(x) && sums && !is_used(&all, x)
+    }).map(|v| v.1.clone()).collect();
+    let most = totals.iter().map(|x| times(&all, x)).max().unwrap_or(1);
+    let mut w = Sweep {
+        i, set, totals, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, inside: false, notes: 0, note: false, wide: false,
+        factors: false, starts: Vec::new(), ends: Vec::new(),
+    };
+    if !w.rests(h) || most > 4 {
+        return None;
+    }
+    // sums in 64 bits, which are used for nothing else
+    let mut long: Vec<(Number, String)> = Vec::new();
+    let mut odd = false;
+    each_set(&all, &mut |t, x, e| if matches!(t, L | WORD) && is_long_sum(&w, x, t, e) {
+        odd = odd || is_used(&all, x) || times(&all, x) > 1;
+        long.push((t, x.clone()));
+    });
+    if odd {
+        return None;
+    }
+    let body = w.body(&all, &from)?;
+    let mut forks = false;
+    all.each(&mut |s| forks = forks || matches!(s, Code::If(_, _, _)));
+    let asks = w.note || w.wide || !w.ends.is_empty() || !w.totals.is_empty() || !long.is_empty();
+    if w.ways.is_empty() || !(asks || forks || !w.beside.is_empty() || !matches!(h, Val::Var(_, _)) || less > 0) {
+        return None;
+    }
+    let body = seq(body, set_word(i, bin(Op::Wrap, uv(i), u64_of(1))));
+    let below = |x: &str| cmp(WORD, Op::Lt, uv(i), uv(x));
+    let quick = if w.totals.is_empty() {
+        let too_much = put(T, NOTE, int(Op::Add, lit(T, i32::MAX as u64), lit(T, 1)));
+        let mut ends = std::mem::replace(&mut w.ends, Vec::new());
+        if w.note {
+            ends.push(branch(cmp(T, Op::Lt, var(T, NOTE), lit(T, 0)), too_much.clone(), Code::Skip));
+        }
+        if w.wide {
+            ends.push(branch(cmp(L, Op::Ne, of(L, Op::BitAnd, var(L, NOTE_WIDE), lit(L, 0xffff_ffff_0000_0000)), lit(L, 0)), too_much, Code::Skip));
+        }
+        let turns = seq(repeat(below(UNTIL), body), all_then(ends, Code::Skip));
+        seq(put(T, NOTE, lit(T, 0)), seq(put(L, NOTE_WIDE, lit(L, 0)), all_then(std::mem::replace(&mut w.starts, Vec::new()), turns)))
+    } else {
+        in_parts(&w, i, &from, &body, b, most)
+    };
+    // all are within if the last one is
+    let mut asked = set_word(FINE, u64_of(1));
+    for (a, n, beside) in w.ways.iter() {
+        let size = Val::Size(a.clone(), n.clone());
+        let fits = |rest: Val, then: Code| branch(cmp(WORD, Op::Le, uv(UNTIL), rest), then, Code::Skip);
+        asked = match beside {
+            Beside::Nothing => fits(size, asked),
+            Beside::More(k) => {
+                let k = uv(&beside_name(*k));
+                branch(cmp(WORD, Op::Le, k.clone(), size.clone()), fits(bin(Op::WrapSub, size, k), asked), Code::Skip)
+            }
+            // `i` is no less than `k` from the start, and so is where it ends
+            Beside::Less(k) => branch(cmp(WORD, Op::Ge, uv(i), u64_of(*k)), branch(cmp(WORD, Op::Le, bin(Op::WrapSub, uv(UNTIL), u64_of(*k)), size), asked, Code::Skip), Code::Skip),
+        };
+    }
+    if !long.is_empty() {
+        // 2^29 numbers below 2^32 on one below 2^62
+        asked = branch(cmp(WORD, Op::Lt, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(1 << 29)), asked, Code::Skip);
+        for (t, x) in long.iter() {
+            let (low, high) = if *t == L { (cmp(L, Op::Ge, var(L, x), lit(L, (-(1i64 << 62)) as u64)), cmp(L, Op::Le, var(L, x), lit(L, 1 << 62))) } else { (cmp(WORD, Op::Ge, uv(x), u64_of(0)), cmp(WORD, Op::Le, uv(x), u64_of(1 << 62))) };
+            asked = branch(low, branch(high, asked, Code::Skip), Code::Skip);
+        }
+    }
+    let slow = repeat(c.clone(), b.clone());
+    // they would be worked out in the first round, and stop there if they cannot be
+    let mut first: Vec<Code> = w.beside.iter().enumerate().map(|(k, e)| set_word(&beside_name(k), e.clone())).collect();
+    first.push(asked);
+    let many = all_then(first, Code::Skip);
+    let enough = cmp(WORD, Op::Ge, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SOME));
+    let look = branch(below(UNTIL), branch(enough, many, Code::Skip), Code::Skip);
+    // what `i + k < e` works out once in any case
+    let to = set_word(UNTIL, h.clone());
+    let to = if less > 0 { seq(to, branch(cmp(WORD, Op::Gt, uv(UNTIL), u64_of(less)), set_word(UNTIL, bin(Op::WrapSub, uv(UNTIL), u64_of(less))), set_word(UNTIL, u64_of(0)))) } else { to };
+    Some(seq(set_word(FINE, u64_of(0)), seq(to, seq(look, branch(cmp(WORD, Op::Eq, uv(FINE), u64_of(1)), quick, slow)))))
+}
+
+fn set_word(x: &str, e: Val) -> Code {
+    put(WORD, x, e)
+}
+
+/// The rounds of a loop with sums, some at a time. `body` is what they are if the numbers are small, and `b` what they are.
+fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u64) -> Code {
+    let was = |x: &str| format!(".was.{x}");
+    let below = |x: &str| cmp(WORD, Op::Lt, uv(i), uv(x));
+    let end = bin(Op::Wrap, uv(i), bin(Op::Min, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SWEEP / most)));
+    let mut first = vec![set_word(END, end), set_word(&was(i), uv(i)), put(T, LARGE, lit(T, 0)), put(T, LARGE_FACTOR, lit(T, 0))];
+    let mut back = set_word(i, uv(&was(i)));
+    for (t, x) in w.set.iter().filter(|v| from.contains(&v.1)) {
+        first.push(put(*t, &was(x), var(*t, x)));
+        back = seq(back, put(*t, x, var(*t, &was(x))));
+    }
+    // from 0 to 2^31 if it is from -2^30 to 2^30
+    let size = w.totals.iter().fold(lit(T, 0), |e, x| int(Op::BitOr, e, int(Op::Wrap, var(T, x), lit(T, 1 << 30))));
+    let is_large = |x: &str, bits: u64| cmp(T, Op::Ne, int(Op::BitAnd, var(T, x), lit(T, bits)), lit(T, 0));
+    // 0: none is below 0, 1: some are, and 2: some are large
+    let next = |k: u64| set_word(KIND, u64_of(k));
+    let turns = |b: Code, bits: u64, factor: u64, k: u64| {
+        let again = seq(back.clone(), next(k));
+        let ask = branch(is_large(LARGE, bits), again.clone(), if w.factors { branch(is_large(LARGE_FACTOR, factor), again, Code::Skip) } else { Code::Skip });
+        seq(repeat(below(END), b), ask)
+    };
+    let few = branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), turns(body.clone(), 0xfff0_0000, 0xffff_8000, 1), turns(signed_sizes(body), 0xffe0_0000, 0xffff_0000, 2));
+    let slowly = seq(repeat(below(END), b.clone()), next(1));
+    first.push(branch(cmp(T, Op::Ge, size, lit(T, 0)), branch(cmp(WORD, Op::Lt, uv(KIND), u64_of(2)), few, slowly.clone()), slowly));
+    seq(next(0), repeat(below(UNTIL), all_then(first, Code::Skip)))
+}
