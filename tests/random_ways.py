@@ -22,6 +22,9 @@ HEAD = """@interface Leaf : Struct
 @interface Tell
 + (void)leaf:(Leaf)p;
 + (void)all:(Array<Top> *)v;
++ (int)add:(int)x to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
 @end
 @implementation Tell
 + (void)leaf:(Leaf)p {
@@ -32,6 +35,9 @@ HEAD = """@interface Leaf : Struct
     for (Top t in v) { for (Mid m in t.mids) { [Tell leaf:m.own]; Print(@":"); for (Leaf p in m.leaves) { [Tell leaf:p]; } Print(@";"); } Print(@"/"); }
     Log(@"%zu", v.count);
 }
++ (int)add:(int)x to:(MutableArray<int> *)xs { [xs addObject:x]; xs[0] += 1; if (x % 7 == 0) { return [Tell add:x + 1 to:xs]; } return xs.lastObject; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } [a removeAllObjects]; [a addObject:(int)b.count]; }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
 @end
 """
 
@@ -99,7 +105,7 @@ def program(seed):
         got = a_leaf()
         if not got:
             continue
-        p, way, mid = got; s = None; what = r.randrange(20); x = r.randrange(50); reads = ".lastObject" in way
+        p, way, mid = got; s = None; what = r.randrange(24); x = r.randrange(50); reads = ".lastObject" in way
         if r.random() < 0.4 and p["rows"]:
             i, t = sub(p["rows"]); xs, ys = p["rows"][i], f"{way}.rows[{t}]"
         else:
@@ -143,6 +149,18 @@ def program(seed):
             s = f"{{ Leaf c = {way}; [c.xs addObject:{x}]; c.k = 7; Log(@\"%zu %zu\", c.xs.count, {way}.xs.count); }}"; out.append(f"{len(p['xs']) + 1} {len(p['xs'])}")
         elif what == 19:
             i = r.randrange(len(v)); s = f'v[{i}] = d[@"a"];'; v[i] = copy.deepcopy(d["a"])
+        elif what in (20, 21):
+            s = f'Log(@"%d", [Tell add:{x} to:{ys}]);'
+            while True:
+                xs.append(x); xs[0] += 1
+                if x % 7:
+                    break
+                x += 1
+            out.append(str(xs[-1]))
+        elif what == 22 and xs is not p["xs"]:
+            s = f"[Tell from:{way}.xs to:{ys}];"; xs.extend(p["xs"]); p["xs"][:] = [len(xs)]
+        elif what == 23:
+            s = f"[Tell order:{ys}];"; xs.sort()
         if s:
             body.append("@autoreleasepool { %s }" % s if r.random() < 0.3 else s)
         if step % 9 == 8:
