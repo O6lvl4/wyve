@@ -4403,6 +4403,30 @@ def objects_by_chance():
     sys.path.insert(0, str(HERE / "tests")); from random_objects import check
     for seed in (1, 2): same, says = check(WYVEC, seed, 25); expect(same, says)
 tests["objects by chance"] = objects_by_chance
+def chosen_keys():
+    """`d[c ? a : b]`, wherever a dictionary or a set takes a key."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(CHOSEN_TOP + CHOSEN[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want, says), (rc, out) in zip(CHOSEN, pool.map(one, range(len(CHOSEN)))): expect(rc == want and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
+CHOSEN_TOP = """@interface S : Struct
+@property int n;
+@property MutableDictionary<String *, int> *in;
+@end
+@implementation S
+@end
+int main(void) { @autoreleasepool { int i = 1; String *a = @"a", *z = @"z"; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; d[@"b"] = 2; """
+CHOSEN = [('Log(@"%d", d[i > 0 ? @"a" : @"b"]);', 0, '1\n'),
+          ('d[i > 0 ? @"a" : z] = 5; Log(@"%d %zu", d[a], d.count);', 0, '5 2\n'),
+          ('d[i > 3 ? a : z] += 5; Log(@"%d %zu", d[z], d.count);', 0, '5 3\n'),
+          ('if (d[i > 0 ? a : z] == 1) Log(@"y"); String *k = i > 0 ? a : z; Log(@"%d %d", d[k], [d containsKey:i > 0 ? z : a]);', 0, 'y\n1 0\n'),
+          ('[d removeObjectForKey:i > 0 ? a : z]; Log(@"%zu", d.count); [d setObject:4 forKey:i > 0 ? a : z]; Log(@"%d", [d[i > 0 ? a : z] intValue]);', 0, '1\n4\n'),
+          ('S s = [S new]; s.in[i > 0 ? a : z] = 4; Log(@"%d", s.in[i > 0 ? a : z]); MutableDictionary<String *, S> *q = [MutableDictionary dictionary]; q[a] = s; q[i > 0 ? a : z].n = 6; Log(@"%d", q[i > 0 ? a : z].n);', 0, '4\n6\n'),
+          ('MutableDictionary<String *, MutableArray<int> *> *m = [MutableDictionary dictionary]; m[i > 1 ? a : z] = [MutableArray array]; [m[i > 1 ? a : z] addObject:3]; Log(@"%zu %d", m[z].count, m[i > 1 ? a : z][0]);', 0, '1 3\n'),
+          ('MutableSet<String *> *m = [MutableSet set]; [m addObject:i > 1 ? a : z]; Log(@"%d %d", [m containsObject:i > 1 ? a : z], [m containsObject:a]); int xs[] = {4, 5}; Log(@"%d", xs[i > 1 ? 0 : 1]);', 0, '1 0\n5\n'),
+          ('if (i > 5) { } else if (d[i > 0 ? @"b" : @"a"] == 2) { Log(@"y"); } int (^f)(int) = ^(int k) { return d[k > 0 ? @"a" : @"b"]; }; Log(@"%d %d", f(0), f(1)); for (int k = 0; k < 2; k++) { d[k == 0 ? @"q" : @"r"] = k; } Log(@"%@", d.allKeys);', 0, 'y\n2 1\n(\n    a,\n    b,\n    q,\n    r\n)\n'),
+          ('while (d[i > 0 ? a : z] > 0) { i--; }', 1, 'give this a name first')]
+tests["keys by choice"] = chosen_keys
 def foundation_lines():
     """Each of the lines in `tests/foundation.py`. What is missing there must not work by now, or it belongs with the others."""
     sys.path.insert(0, str(HERE / "tests")); from foundation import DONE, MISSING
