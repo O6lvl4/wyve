@@ -25,7 +25,8 @@ fn selves(e: &Expr) -> Expr {
         Expr::Var(x) if is_self(x) => first(x),
         Expr::Call(i, s, args) => {
             let args = args.iter().map(arg).collect();
-            if i == "self" { Expr::Send(Box::new(first(i)), s.clone(), args) } else { Expr::Call(i.clone(), s.clone(), args) }
+            // or a struct in it
+            if is_self(i) { Expr::Send(Box::new(first(i)), s.clone(), args) } else { Expr::Call(i.clone(), s.clone(), args) }
         }
         Expr::Send(x, s, args) => Expr::Send(Box::new(selves(x)), s.clone(), args.iter().map(arg).collect()),
         e => e.with_parts(&selves),
@@ -40,41 +41,56 @@ pub fn selves_in(body: &[Stmt]) -> Vec<Stmt> {
     body.iter().map(one).collect()
 }
 
-/// Is `self` passed on as a pointer in it, or does it get a message that changes it?
-fn changes_it(changes: &dyn Fn(&str) -> bool, e: &Expr) -> bool {
+/// Is `self` passed on as a pointer in it, or does it, or a struct in it, get a message that changes it? `changes` is asked with the
+/// path to what gets the message, and the selector; `copied` with a selector and which argument, if that is a struct by its value.
+fn changes_it(changes: &dyn Fn(&str, &str) -> bool, copied: &dyn Fn(&str, usize) -> bool, e: &Expr) -> bool {
+    let passed = |s: &str, args: &[Expr]| args.iter().enumerate().any(|(k, a)| is_the_self(a) && !copied(s, k) || changes_it(changes, copied, a));
     match e {
         // what a message is sent to is not looked into
         Expr::Send(x, s, args) => {
-            let to_self = match &**x {
-                Expr::Index(a, _) => a == "self",
+            let changed = match &**x {
+                Expr::Index(a, _) => is_self(a) && changes(a, s),
                 _ => false,
             };
-            (to_self && changes(s)) || args.iter().any(|a| is_the_self(a) || changes_it(changes, a))
+            changed || passed(s, args)
         }
-        Expr::Call(_, _, args) => args.iter().any(|a| is_the_self(a) || changes_it(changes, a)),
-        e => e.parts().iter().any(|a| changes_it(changes, a)),
+        Expr::Call(_, s, args) => passed(s, args),
+        e => e.parts().iter().any(|a| changes_it(changes, copied, a)),
     }
 }
 
 /// Does the method write to `self`, given which selectors of its struct do?
-pub fn changes_self(changes: &dyn Fn(&str) -> bool, body: &[Stmt]) -> bool {
+pub fn changes_self(changes: &dyn Fn(&str, &str) -> bool, copied: &dyn Fn(&str, usize) -> bool, body: &[Stmt]) -> bool {
     body.iter().any(|s| match s {
         Stmt::Assign(a, _, _, _, _) if is_self(a) => true,
         Stmt::Records(_, _, _, _) | Stmt::Buffer(_, _, _, _) => false,
-        s => s.exprs().iter().any(|e| changes_it(changes, e)) || s.bodies().iter().any(|b| changes_self(changes, b)),
+        s => s.exprs().iter().any(|e| changes_it(changes, copied, e)) || s.bodies().iter().any(|b| changes_self(changes, copied, b)),
     })
 }
 
 /// The methods that write to `self`: those that do so themselves, then those that call these. As interface
-/// and selector.
-pub fn changing_in(impls: &[(String, Vec<(Sig, Vec<Stmt>)>, u64)]) -> Vec<(String, String)> {
+/// and selector. `parts` are the structs in structs.
+pub fn changing_in(impls: &[(String, Vec<(Sig, Vec<Stmt>)>, u64)], parts: &[(String, String, String)]) -> Vec<(String, String)> {
     let mut changing: Vec<(String, String)> = Vec::new();
+    let copied = |s: &str, k: usize| {
+        let mut all = impls.iter().flat_map(|i| i.1.iter()).filter(|d| d.0.selector == s).peekable();
+        all.peek().is_some() && all.all(|d| matches!(d.0.params.get(k), Some(Param { ty: Type::Record(_, false, _), .. })))
+    };
     loop {
         let mut next = Vec::new();
         for (n, defs, _) in impls.iter() {
             for (d, b) in defs.iter() {
-                let calls = |s: &str| changing.iter().any(|c| c.0 == *n && c.1 == s);
-                if d.method && changes_self(&calls, b) {
+                let calls = |x: &str, s: &str| {
+                    let mut ty = n;
+                    for f in x.split('.').skip(1) {
+                        match parts.iter().find(|p| p.0 == *ty && p.1 == f) {
+                            Some(p) => ty = &p.2,
+                            None => return false,
+                        }
+                    }
+                    changing.iter().any(|c| c.0 == *ty && c.1 == s)
+                };
+                if d.method && changes_self(&calls, &copied, b) {
                     next.push((n.clone(), d.selector.clone()));
                 }
             }

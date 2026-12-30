@@ -4,6 +4,7 @@
 use crate::tree::*;
 use crate::typed::*;
 use crate::walk::lookup;
+use std::collections::{HashMap, HashSet};
 
 type Pairs = Vec<(String, String)>;
 
@@ -12,6 +13,7 @@ impl Def {
         match self {
             Def::Fun(f) => f.params.clone(),
             Def::Kernel(k) => k.params.clone(),
+            Def::C(f) => f.params.clone(),
             Def::Sys(op) => op.params(),
         }
     }
@@ -20,6 +22,7 @@ impl Def {
         match self {
             Def::Fun(f) => f.bounds.clone(),
             Def::Kernel(k) => k.bounds.clone(),
+            Def::C(f) => f.bounds.clone(),
             Def::Sys(op) => op.bounds(),
         }
     }
@@ -29,7 +32,7 @@ impl Def {
             Def::Fun(f) => f.effect.as_ref(),
             Def::Kernel(k) => k.effect.as_ref(),
             // none, so that nothing with an `@effect` can ask for anything
-            Def::Sys(_) => None,
+            Def::Sys(_) | Def::C(_) => None,
         }
     }
 
@@ -37,6 +40,7 @@ impl Def {
         match self {
             Def::Fun(f) => f.ret,
             Def::Kernel(_) => None,
+            Def::C(f) => f.ret,
             Def::Sys(op) => op.ret(),
         }
     }
@@ -45,6 +49,7 @@ impl Def {
         match self {
             Def::Fun(f) => f.line,
             Def::Kernel(k) => k.line,
+            Def::C(f) => f.line,
             Def::Sys(_) => 1,
         }
     }
@@ -157,7 +162,7 @@ impl Fun {
     /// same struct.
     pub fn together(&self, p: &Prog) -> bool {
         // no field goes anywhere by itself, unless it is an array of its own
-        let is_field = |x: &String| self.records.iter().any(|r| !r.columns && r.names().contains(x));
+        let is_field = |x: &String| self.records.iter().any(|r| !r.columns && r.has(x));
         self.body.calls().iter().all(|c| {
             let d = match find(p, &c.fun) {
                 Some(Def::Fun(d)) => d,
@@ -165,10 +170,9 @@ impl Fun {
             };
             let passes = |q: &Record| self.records.iter().any(|r| r.ty == q.ty && r.columns == q.columns && r.fields == q.fields
                 && q.fields.iter().all(|f| c.passed(&q.field(&f.0)) == Some(&r.field(&f.0))));
-            let in_struct = |a: &String| d.records.iter().any(|q| q.names().contains(a));
+            let in_struct = |a: &String| d.records.iter().any(|q| q.has(a));
             d.records.iter().all(|q| {
-                let names = q.names();
-                d.params.iter().all(|a| !names.contains(&a.name)) || passes(q)
+                d.params.iter().all(|a| !q.has(&a.name)) || passes(q)
             }) && d.params.iter().all(|a| in_struct(&a.name) || c.passed(&a.name).map_or(true, |x| !is_field(x)))
         })
     }
@@ -177,16 +181,13 @@ impl Fun {
     /// machine's addresses depend on it.
     pub fn typed(&self, p: &Prog) -> bool {
         let u = Used::of(&self.body);
-        let binds = self.body.binds();
-        let elem = |x: &str| match self.bufs.iter().find(|b| b.name == x) {
-            Some(b) => Some(b.elem),
-            None => match binds.iter().find(|b| b.0 == x) {
-                Some(b) => Some(b.1),
-                None => self.params.iter().find(|q| q.name == x).and_then(|q| q.ty.elem()),
-            },
-        };
+        let elems = self.elems();
+        let elem = |x: &str| elems.get(x).copied();
+        // what the functions that are called hand back
+        let mut handed: HashMap<&str, Vec<Option<Number>>> = HashMap::new();
+        let constants: HashSet<&String> = u.constants.iter().collect();
         u.touches.iter().all(|t| elem(&t.0) == Some(t.1))
-            && u.writes.iter().all(|w| !u.constants.contains(&w.0) && self.bufs.iter().all(|b| b.name != w.0 || b.data.is_empty()))
+            && u.writes.iter().all(|w| !constants.contains(&w.0) && self.bufs.iter().all(|b| b.name != w.0 || b.data.is_empty()))
             && (!self.hands.is_empty() || self.body.returns().iter().all(|x| elem(x) == self.gives))
             && self.hands_ok()
             // copied whole, from arrays that were passed, which cannot be gone
@@ -206,7 +207,8 @@ impl Fun {
                     && c.takes.len() == hands.len()
                     && c.also.len() == also.len() && c.also.iter().zip(also.iter()).all(|(a, t)| a.0 == *t)
                     && match d {
-                        Def::Fun(g) => c.takes.iter().zip(hands.iter()).all(|(t, h)| g.elem(&h.0) == Some(t.0.1)),
+                        Def::Fun(g) => hands.is_empty() || handed.entry(c.fun.as_str()).or_insert_with(|| hands.iter().map(|h| g.elem(&h.0)).collect())
+                            .iter().zip(c.takes.iter()).all(|(h, t)| *h == Some(t.0.1)),
                         _ => true,
                     }
             })
@@ -214,7 +216,7 @@ impl Fun {
 
     /// May it make this call? Every length the callee relies on is checked against one the caller relies on, and the
     /// callee's effects fall under the caller's.
-    fn call_ok(&self, p: &Prog, arrays: &Pairs, c: &Call) -> bool {
+    fn call_ok(&self, p: &Prog, arrays: &HashMap<String, String>, c: &Call) -> bool {
         let d = match find(p, &c.fun) {
             Some(d) => d,
             None => return false,
@@ -230,7 +232,7 @@ impl Fun {
             && c.dst.as_ref().map_or(true, |t| d.ret() == Some(t.0))
             && c.bind.as_ref().map_or(true, |b| gives == Some(b.1))
             && (c.takes.is_empty() || hands)
-            && d.bounds().iter().all(|b| match c.passed(&b.0).and_then(|a| lookup(arrays, a)) {
+            && d.bounds().iter().all(|b| match c.passed(&b.0).and_then(|a| arrays.get(a)) {
                 Some(len) => c.checks.iter().any(|k| k.0 == b.0 && k.1 == b.1 && k.2 == *len),
                 None => false,
             })
@@ -262,8 +264,9 @@ impl Fun {
 
     pub fn verify(&self, p: &Prog) -> bool {
         let u = Used::of(&self.body);
-        let arrays = self.arrays();
-        let known = |all: &Pairs| all.iter().all(|q| lookup(&arrays, &q.0) == Some(&q.1));
+        // the first of a name is the one that counts
+        let arrays: HashMap<String, String> = self.arrays().into_iter().rev().collect();
+        let known = |all: &Pairs| all.iter().all(|q| arrays.get(&q.0) == Some(&q.1));
         let within = |all: &Pairs, own: &[String]| all.iter().all(|q| own.contains(&q.0) || self.is_buf(&q.0));
         known(&u.reads) && known(&u.writes)
             && self.effect.as_ref().map_or(true, |(rs, ws)| within(&u.reads, rs) && within(&u.writes, ws))

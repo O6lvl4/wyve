@@ -1,0 +1,15 @@
+// Parts of a text by where they start and how long they are.
+typedef struct { UInteger location; UInteger length; } Range;
+
+@interface String (Ranges)
+- (String *)substringWithRange:(Range)range;
+- (String *)stringByReplacingCharactersInRange:(Range)range withString:(String *)other;
+@end
+@implementation String (Ranges)
+- (String *)substringWithRange:(Range)range { return [self substringFrom:range.location length:range.length]; }
+- (String *)stringByReplacingCharactersInRange:(Range)range withString:(String *)other
+{
+    String *start = [[self substringToIndex:range.location] stringByAppendingString:other];
+    return [start stringByAppendingString:[self substringFromIndex:range.location + range.length]];
+}
+@end

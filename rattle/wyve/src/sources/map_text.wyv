@@ -1,0 +1,36 @@
+// The characters of the values, one after the other. A value is where they begin, and how many there are.
+- (String *)textAt:(UInteger)k {
+    UInteger v = self.kValues[k];
+    return [String stringWithBytes:self.kText + (v >> 28) length:v & 268435455];
+}
+- (void)keep:(String *)s at:(UInteger)k {
+    UInteger v = self.kValues[k];
+    UInteger start = v >> 28;
+    if (s.length <= (v & 268435455)) {
+        for (UInteger i = 0; i < s.length; i++) { self.kText[start + i] = s[i]; }
+    } else {
+        start = self.kText.count;
+        [self.kText add$text:s];
+    }
+    self.kValues[k] = (start << 28) | s.length;
+    if (self.kText.count > self.kLimit) { [self tidy]; }
+}
+// Without the characters of values that are gone. There are twice as many again before the next time.
+- (void)tidy {
+    UInteger used = 0;
+    for (UInteger k = 0; k < self.kValues.count; k++) { used += self.kValues[k] & 268435455; }
+    // where little is gone, as with values that were only added, it is not worth it
+    if (used >= self.kText.count - self.kText.count / 4) { self.kLimit = self.kText.count * 2 + 64; return; }
+    @autoreleasepool {
+        MutableArray<Byte> *all = [MutableArray array];
+        for (UInteger k = 0; k < self.kValues.count; k++) {
+            UInteger v = self.kValues[k];
+            UInteger start = v >> 28;
+            UInteger n = v & 268435455;
+            self.kValues[k] = (all.count << 28) | n;
+            for (UInteger i = 0; i < n; i++) { [all addObject:self.kText[start + i]]; }
+        }
+        self.kText = all;
+        self.kLimit = all.count * 2 + 64;
+    }
+}

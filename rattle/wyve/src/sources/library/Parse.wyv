@@ -1,0 +1,69 @@
+// The number that a text is, and not only starts with. Spaces and line breaks around it do not count.
+@interface String (Parse)
+- (Result<Integer> *)parseInteger;
+- (Result<double> *)parseDouble;
+- (UInteger)endWithoutSpaces;
+- (UInteger)endOfDigitsFrom:(UInteger)start;
+@end
+@implementation String (Parse)
+- (UInteger)endWithoutSpaces
+{
+    UInteger end = self.length;
+    while (end > 0 && (self[end - 1] == ' ' || self[end - 1] >= 9 && self[end - 1] <= 13)) { end--; }
+    return end;
+}
+- (UInteger)endOfDigitsFrom:(UInteger)start
+{
+    UInteger i = start;
+    while (i < self.length && self[i] >= '0' && self[i] <= '9') { i++; }
+    return i;
+}
+- (Result<Integer> *)parseInteger
+{
+    UInteger end = [self endWithoutSpaces];
+    UInteger i = 0;
+    while (i < end && (self[i] == ' ' || self[i] >= 9 && self[i] <= 13)) { i++; }
+    BOOL minus = i < end && self[i] == '-';
+    if (i < end && (self[i] == '-' || self[i] == '+')) { i++; }
+    if (i == end || [self endOfDigitsFrom:i] != end) { return [Result error:NotANumber]; }
+    // below 0 there is one number more
+    Int64 least = -(Int64)(~(UInteger)0 >> 1) - 1;
+    Int64 n = 0;
+    for (; i < end; i++) {
+        Int64 d = self[i] - '0';
+        if (n < (least + d) / 10) { return [Result error:NotANumber]; }
+        n = n * 10 - d;
+    }
+    if (minus) { return [Result value:(Integer)n]; }
+    if (n == least) { return [Result error:NotANumber]; }
+    return [Result value:(Integer)-n];
+}
+- (Result<double> *)parseDouble
+{
+    UInteger end = [self endWithoutSpaces];
+    UInteger i = 0;
+    while (i < end && (self[i] == ' ' || self[i] >= 9 && self[i] <= 13)) { i++; }
+    if (i < end && (self[i] == '-' || self[i] == '+')) { i++; }
+    UInteger after = [self endOfDigitsFrom:i];
+    UInteger digits = after - i;
+    i = after;
+    if (i < end && self[i] == '.') {
+        after = [self endOfDigitsFrom:i + 1];
+        digits += after - i - 1;
+        i = after;
+    }
+    if (digits == 0) { return [Result error:NotANumber]; }
+    if (i < end && (self[i] == 'e' || self[i] == 'E')) {
+        i++;
+        if (i < end && (self[i] == '-' || self[i] == '+')) { i++; }
+        after = [self endOfDigitsFrom:i];
+        if (after == i) { return [Result error:NotANumber]; }
+        i = after;
+    }
+    if (i != end) { return [Result error:NotANumber]; }
+    double x = [self doubleValue];
+    // one that is too large for a `double`
+    if (x - x != 0.0) { return [Result error:NotANumber]; }
+    return [Result value:x];
+}
+@end

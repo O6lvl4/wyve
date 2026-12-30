@@ -1,0 +1,30 @@
+const int N = 3;
+typedef struct { double m[9]; } Matrix;
+
+
+
+@interface F
++ (Matrix)make:(double (^)(int row, int column))e;
++ (Matrix)multiply:(Matrix)a by:(Matrix)b;
++ (String *)text:(Matrix)a;
+@end
+@implementation F
++ (Matrix)make:(double (^)(int row, int column))e { Matrix r; for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) r.m[N * i + j] = e(i, j); return r; }
++ (Matrix)multiply:(Matrix)a by:(Matrix)b {
+    return [F make:^double(int i, int j) { double s = 0; for (int k = 0; k < N; k++) s += a.m[N * i + k] * b.m[N * k + j]; return s; }];
+}
++ (String *)text:(Matrix)a {
+    MutableString *s = [MutableString string];
+    for (int i = 0; i < N; i++) { for (int j = 0; j < N; j++) [s appendFormat:@"%6.1f", a.m[N * i + j]]; [s appendString:@"\n"]; }
+    return s;
+}
+@end
+int main(void) { @autoreleasepool {
+    Matrix one = [F make:^double(int i, int j) { return i == j ? 1 : 0; }];
+    Matrix a = [F make:^double(int i, int j) { return i * 3 + j + 1; }];
+    Matrix p = one;
+    for (int k = 0; k < 3; k++) p = [F multiply:p by:a];
+    Log(@"%@", [F text:p]);
+    double trace = 0; for (int i = 0; i < N; i++) trace += p.m[N * i + i];
+    Log(@"%g", trace);
+} return 0; }

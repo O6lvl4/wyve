@@ -1,0 +1,332 @@
+//! `s.uppercaseString` is `[s uppercaseString]`, as in Objective-C, wherever a method without arguments is meant and not a field:
+//! also behind another one, as in `p.name.uppercaseString.length`, and of an interface, as in `Clock.now`.
+//! It comes before results are looked at, so that nobody gets around asking by writing a dot.
+
+use crate::conform::struct_in;
+use crate::program::*;
+use crate::surface::{mapped, Holds};
+use crate::tree::*;
+use crate::walk::*;
+
+const TEXT: &str = "Wyve$String";
+/// Before the type of what an array holds
+const MANY: &str = "[]";
+/// The type of a dictionary
+const TABLE: &str = "{}";
+
+/// What has been read of a path: a name with fields, maybe of an element, or any other value.
+enum Read {
+    Path(String, Option<Expr>),
+    Value(Expr),
+}
+
+impl Read {
+    fn expr(self) -> Expr {
+        match self {
+            Read::Path(p, None) => Expr::Var(p),
+            Read::Path(p, Some(i)) => Expr::Index(p, Box::new(i)),
+            Read::Value(e) => e,
+        }
+    }
+
+    fn field(self, f: &str) -> Read {
+        match self {
+            Read::Path(p, i) => Read::Path(format!("{p}.{f}"), i),
+            Read::Value(Expr::Send(to, g, all)) if g.starts_with('.') => Read::Value(Expr::Send(to, format!("{g}.{f}"), all)),
+            Read::Value(e) => Read::Value(Expr::Send(Box::new(e), format!(".{f}"), Vec::new())),
+        }
+    }
+
+    fn call(self, f: &str) -> Read {
+        Read::Value(match self {
+            Read::Path(p, None) => Expr::Call(p, String::from(f), Vec::new()),
+            r => Expr::Send(Box::new(r.expr()), String::from(f), Vec::new()),
+        })
+    }
+}
+
+/// Of the strings' own methods, those that return a string.
+fn gives_text(selector: &str) -> bool {
+    ["stringBy", "stringWith", "substring", "uppercaseString", "lowercaseString"].iter().any(|s| selector.starts_with(s))
+}
+
+impl Program {
+    fn sig(&self, ty: &str, method: bool, selector: &str) -> Option<&Sig> {
+        let is = |s: &&Sig| s.method == method && s.selector == selector;
+        let told = self.ifaces.iter().chain(self.extensions.iter()).filter(|i| i.0 == ty).flat_map(|i| i.1.iter()).find(is);
+        told.or(self.impls.iter().filter(|i| i.0 == ty).flat_map(|i| i.1.iter().map(|d| &d.0)).find(is))
+    }
+
+    /// Can `f` be sent to a `ty`, or to the interface itself?
+    fn takes(&self, ty: &str, method: bool, f: &str) -> bool {
+        let own = match (ty, method) {
+            (TEXT, true) => ["uppercaseString", "lowercaseString", "intValue", "doubleValue", "stringByTrimmingWhitespace"].contains(&f),
+            ("Wyve$ProcessInfo", false) => f == "argumentCount",
+            _ => false,
+        };
+        own || self.sig(ty, method, f).is_some()
+    }
+
+    /// The string or struct that comes back.
+    fn given(&self, ty: &str, method: bool, selector: &str) -> Option<String> {
+        match self.sig(ty, method, selector) {
+            Some(s) => match &s.gives {
+                Gives::String => Some(String::from(TEXT)),
+                Gives::Struct(n) => Some(n.clone()),
+                _ => None,
+            },
+            None if ty == TEXT && gives_text(selector) => Some(String::from(TEXT)),
+            None => None,
+        }
+    }
+
+    /// What is reached from `r`, a `ty`, by these names, its type, and whether any of them is a method.
+    fn along(&self, r: Read, ty: Option<String>, names: &[&str]) -> (Read, Option<String>, bool) {
+        let (mut r, mut ty, mut calls) = (r, ty, false);
+        for f in names.iter() {
+            let t = match &ty {
+                Some(t) if !(*t == TEXT && *f == "length") => t.clone(),
+                _ => {
+                    r = r.field(f);
+                    ty = None;
+                    continue;
+                }
+            };
+            if !self.fields(&t).map_or(false, |fs| fs.iter().any(|g| g.0 == **f)) && self.takes(&t, true, f) {
+                r = r.call(f);
+                ty = self.given(&t, true, f);
+                calls = true;
+            } else {
+                r = r.field(f);
+                ty = self.part(&t, f).cloned();
+            }
+        }
+        (r, ty, calls)
+    }
+
+    /// The type of what is in the array that comes back, if one does: empty for numbers.
+    fn held_by_call(&self, ty: &str, method: bool, selector: &str) -> Option<String> {
+        match &self.sig(ty, method, selector)?.gives {
+            Gives::Held(kind, of) if !kind.contains("dictionary") && kind != "keys" => Some(of.clone()),
+            Gives::Array(_) => Some(String::new()),
+            _ => None,
+        }
+    }
+
+    /// `x.a.names[i].b`, where `names` is a method that returns an array: the `[i]` is behind that. `None`: there is none.
+    fn element(&self, r: Read, ty: &str, method: bool, names: &[&str], i: &Expr) -> Option<(Read, Option<String>, bool)> {
+        let (mut r, mut ty, mut method) = (r, String::from(ty), method);
+        for (k, f) in names.iter().enumerate() {
+            let is_field = method && self.fields(&ty).map_or(false, |fs| fs.iter().any(|g| g.0 == **f));
+            if is_field || !self.takes(&ty, method, f) {
+                r = r.field(f);
+                ty = self.part(&ty, f).filter(|_| is_field)?.clone();
+                continue;
+            }
+            if let Some(of) = self.held_by_call(&ty, method, f) {
+                let one = Expr::Send(Box::new(r.call(f).expr()), String::from("#character:"), vec![i.clone()]);
+                let (r, t, _) = self.along(Read::Value(one), Some(of).filter(|t| !t.is_empty()), &names[k + 1..]);
+                return Some((r, t, true));
+            }
+            r = r.call(f);
+            ty = self.given(&ty, method, f)?;
+            method = true;
+        }
+        None
+    }
+
+    /// `x.balls.a.b[i]` for `x.balls[i].a.b`, where `balls` is a property with structs in it. `None`: there is none.
+    fn in_property(&self, x: &str, ty: &str, names: &[&str], i: &Expr) -> Option<(Read, Option<String>, bool)> {
+        let (mut r, mut ty) = (Read::Path(String::from(x), Some(i.clone())), String::from(ty));
+        for (k, f) in names.iter().enumerate() {
+            r = r.field(f);
+            ty = self.part(&ty, f)?.clone();
+            if let Some(of) = ty.strip_prefix('[') {
+                let of = String::from(of.trim_start_matches('+').trim_end_matches(']'));
+                return if self.fields(&of).is_some() { Some(self.along(r, Some(of), &names[k + 1..])) } else { None };
+            }
+        }
+        None
+    }
+
+    /// `x.a.b`, or `x[i].a.b`, which is written `x.a.b[i]` here.
+    fn path(&self, env: &Holds, x: &str, i: Option<&Expr>) -> (Read, Option<String>, bool) {
+        let names: Vec<&str> = x.split('.').collect();
+        let rest = &names[1..];
+        let start = Read::Path(String::from(names[0]), i.cloned());
+        // `d.allKeys[i]`
+        if let (Some(i), Some(&"allKeys"), Some(TABLE)) = (i, rest.first(), lookup(env, names[0]).map(|t| t.as_str())) {
+            let one = Expr::Call(String::from(names[0]), String::from("keyAtIndex:"), vec![i.clone()]);
+            let (r, t, _) = self.along(Read::Value(one), Some(String::from(TEXT)), &rest[1..]);
+            return (r, t, true);
+        }
+        if let (Some(i), true) = (i, !rest.is_empty()) {
+            let (ty, method) = match lookup(env, names[0]) {
+                Some(t) => (t.as_str(), true),
+                None => (names[0], false),
+            };
+            if !ty.starts_with(MANY) {
+                if let Some(found) = self.element(Read::Path(String::from(names[0]), None), ty, method, rest, i) {
+                    return found;
+                }
+            }
+        }
+        match lookup(env, names[0]) {
+            Some(t) => match (t.strip_prefix(MANY), i) {
+                (Some(t), Some(_)) => self.along(start, Some(String::from(t)), rest),
+                // of an array these are about all of it
+                (Some(t), None) if t != TEXT && !rest.first().map_or(true, |f| ["count", "length", "firstObject", "lastObject"].contains(f)) => {
+                    self.along(start, Some(String::from(t)), rest)
+                }
+                (None, None) => self.along(start, Some(t.clone()), rest),
+                (None, Some(i)) => self.in_property(names[0], t, rest, i).unwrap_or_else(|| self.along(start, None, rest)),
+                _ => self.along(start, None, rest),
+            },
+            None => match (rest.first(), i) {
+                (Some(f), None) if self.takes(names[0], false, f) => {
+                    let (r, t, _) = self.along(start.call(f), self.given(names[0], false, f), &rest[1..]);
+                    (r, t, true)
+                }
+                _ => self.along(start, None, rest),
+            },
+        }
+    }
+
+    /// The type of a value, if it is a string or a struct.
+    fn type_at(&self, env: &Holds, e: &Expr) -> Option<String> {
+        match e {
+            Expr::Text(_) => Some(String::from(TEXT)),
+            Expr::Var(x) => self.path(env, x, None).1,
+            Expr::Index(x, i) => self.path(env, x, Some(&**i)).1,
+            Expr::Call(t, s, _) if s == "#make" || s == "new" && lookup(env, t).is_none() => Some(t.clone()),
+            Expr::Call(x, s, _) => match self.path(env, x, None).1 {
+                Some(t) => self.given(&t, true, s),
+                None => self.given(x, false, s),
+            },
+            Expr::Send(to, s, _) => {
+                let t = self.type_at(env, to)?;
+                match s.strip_prefix(".") {
+                    Some(path) => self.along(Read::Path(String::new(), None), Some(t), &path.split('.').collect::<Vec<&str>>()).1,
+                    None => self.given(&t, true, s),
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn undotted(&self, env: &Holds, e: Expr) -> Expr {
+        let found = match &e {
+            Expr::Var(x) if x.contains('.') => self.path(env, x, None),
+            Expr::Index(x, i) if x.contains('.') => self.path(env, x, Some(&**i)),
+            Expr::Call(x, s, all) if x.contains('.') && !s.starts_with('#') => {
+                let (r, _, calls) = self.path(env, x, None);
+                return if calls { Expr::Send(Box::new(r.expr()), s.clone(), all.clone()) } else { e };
+            }
+            Expr::Send(to, s, all) if s.starts_with('.') && all.is_empty() => {
+                self.along(Read::Value((**to).clone()), self.type_at(env, to), &s[1..].split('.').collect::<Vec<&str>>())
+            }
+            _ => return e,
+        };
+        if found.2 { found.0.expr() } else { e }
+    }
+
+    /// `for (String *s in t.names)`, where `names` is a method: what it returns gets a name first.
+    fn gone_through(&self, env: &Holds, s: &Stmt) -> Option<Vec<Stmt>> {
+        let Stmt::Loop(i, lo, sub, _, body, line) = s else { return None };
+        let (a, x) = i.strip_prefix(".each.")?.rsplit_once('.')?;
+        if !a.contains('.') {
+            return None;
+        }
+        let (r, _, calls) = self.path(env, a, None);
+        if !calls {
+            return None;
+        }
+        let these = format!("these${x}");
+        let to = format!(".each.{these}.{x}");
+        let first = body.first()?;
+        let ty = match first {
+            Stmt::Declare(t, _, _, _) => String::from(t.name()),
+            Stmt::Record(t, _, _, _, _) if t == TEXT => format!("mutable {TEXT}"),
+            Stmt::Record(t, _, _, _, _) if !t.starts_with('#') => t.clone(),
+            Stmt::Pointer(t, _, _, _) => match t.strip_prefix("mutable ") {
+                Some(t) => format!("[+{t}]"),
+                None => format!("[{t}]"),
+            },
+            _ => return None,
+        };
+        let place = || vec![Expr::Var(to.clone())];
+        let one = match first.exprs().first()? {
+            Expr::Call(_, at, _) => Expr::Call(these.clone(), at.clone(), place()),
+            Expr::Index(_, _) => Expr::Index(these.clone(), Box::new(Expr::Var(to.clone()))),
+            _ => return None,
+        };
+        let mut body = body.clone();
+        body[0] = first.rebuilt(vec![one], Vec::new());
+        Some(vec![
+            Stmt::Pointer(ty, these.clone(), r.expr(), *line),
+            Stmt::Loop(to, *lo, *sub, Expr::Var(many_of(&these)), body, *line),
+        ])
+    }
+
+    fn undotted_in(&self, env: &Holds, body: &[Stmt]) -> Vec<Stmt> {
+        let mut env = env.clone();
+        let mut out = Vec::new();
+        for s in body.iter() {
+            let here = match s {
+                Stmt::Record(t, x, es, _, _) if t == "#auto" || t == "#same" => {
+                    Some((x.clone(), es.first().and_then(|e| self.type_at(&env, e)).unwrap_or(String::new())))
+                }
+                Stmt::Record(t, x, _, _, _) => Some((x.clone(), held(t, false))),
+                // the array of that name does not change from here on
+                Stmt::Growing(t, _, _, _) if t == "frozen" || t == "fixed" => None,
+                Stmt::Records(t, x, _, _) | Stmt::Pointer(t, x, _, _) | Stmt::Growing(t, x, _, _) => Some((x.clone(), held(t, true))),
+                Stmt::Declare(_, x, _, _) | Stmt::Buffer(_, x, _, _) => Some((x.clone(), String::new())),
+                _ => None,
+            };
+            if let Some(mut all) = self.gone_through(&env, s) {
+                let round = all.pop().unwrap();
+                all.push(round.with(&|e| mapped(&|e| self.undotted(&env, e), e), &|b| self.undotted_in(&env, b)));
+                out.push(Stmt::If(Expr::Bool(true), all, Vec::new(), s.line()));
+                continue;
+            }
+            out.push(s.with(&|e| mapped(&|e| self.undotted(&env, e), e), &|b| self.undotted_in(&env, b)));
+            if let Some(h) = here {
+                env.insert(0, h);
+            }
+        }
+        out
+    }
+
+    /// The program without methods that are called by a dot.
+    pub fn without_dots(mut self) -> Program {
+        let mut all = Vec::new();
+        for (n, defs, line) in self.impls.iter() {
+            let mut new = Vec::new();
+            for (s, b) in defs.iter() {
+                let mut env: Holds = Vec::new();
+                for p in s.params.iter() {
+                    env.push((p.name.clone(), match &p.ty {
+                        Type::Record(t, many, _) => held(t, *many),
+                        _ => String::new(),
+                    }));
+                }
+                if s.method {
+                    env.push((String::from("self"), n.clone()));
+                }
+                new.push((s.clone(), self.undotted_in(&env, b)));
+            }
+            all.push((n.clone(), new, *line));
+        }
+        self.impls = all;
+        self
+    }
+}
+
+/// What a variable of this type holds, for `env`. Of a dictionary nothing is known here.
+fn held(t: &str, many: bool) -> String {
+    if t.contains("dictionary") {
+        return String::from(TABLE);
+    }
+    let ty = struct_in(t);
+    if many || t.contains(' ') { format!("{MANY}{ty}") } else { ty }
+}

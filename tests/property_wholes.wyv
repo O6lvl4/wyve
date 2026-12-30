@@ -1,0 +1,45 @@
+// Arrays that are properties, changed as a whole: a range taken out, another put in, all of some taken out.
+@interface Bag : Struct
+@property MutableArray<int> *numbers;
+@property MutableArray<String *> *names;
+@property MutableArray<Range> *ranges;
+- (void)trim;
+- (void)show;
+@end
+
+@implementation Bag
+- (void)trim { [self.numbers removeObjectsInRange:MakeRange(1, 2)]; [_names removeObjectsInRange:MakeRange(0, 1)]; }
+- (void)show
+{
+    for (int n in self.numbers) { Print(@"%d ", n); }
+    for (String *s in self.names) { Print(@"%@ ", s); }
+    for (Range r in self.ranges) { Print(@"%zu ", r.location); }
+    Log(@"");
+}
+@end
+
+int main(void)
+{
+    Bag b = [Bag new];
+    for (int i = 1; i < 6; i++) { [b.numbers addObject:i]; [b.names addObject:[String stringWithFormat:@"n%d", i]]; [b.ranges addObject:MakeRange((UInteger)i, 1)]; }
+    Bag before = b;
+    [b trim];
+    [b.ranges removeObjectsInRange:MakeRange(3, 2)];
+    [b show];
+    [before show];
+    Array<int> *some = @[4, 9];
+    Array<String *> *others = @[@"n3", @"n5"];
+    [b.numbers removeObjectsInArray:some];
+    [b.names removeObjectsInArray:others];
+    [b show];
+    [b.numbers setArray:some];
+    [b.names setArray:@[@"x", @"y"]];
+    [b.numbers addObject:7];
+    [b show];
+    [b.numbers setArray:b.numbers];
+    [b.numbers removeObjectsInRange:MakeRange(0, b.numbers.count)];
+    [b.names removeObjectsInRange:MakeRange(2, 0)];
+    [b show];
+    [before show];
+    return 0;
+}

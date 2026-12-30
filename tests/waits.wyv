@@ -1,0 +1,126 @@
+// Work that waits: what goes on meanwhile, and in what order.
+@interface Point : Struct
+@property int x;
+@property double y;
+@end
+
+@interface User : Struct
+@property int id;
+@property Point at;
+@property BOOL active;
+@end
+
+@interface Page : Struct
+@property User user;
+@property Byte tag;
+@end
+
+@interface Net
+@async
++ (int)number:(int)n after:(double)seconds;
+@async
++ (User)userFor:(int)n;
+@async
++ (Page)pageFor:(int)n;
+@async
++ (void)say:(int)n;
+@async
++ (int)sum:(int)n;
+@async
++ (int)fibonacci:(int)n;
+@async
++ (double)first:(int)n;
+@async
++ (Int64)many:(Int64)a and:(float)b at:(Point)p yes:(BOOL)yes;
+@async
++ (UInt32)small:(UInt32)n;
++ (int)twice:(int)n;
+@end
+
+@implementation Net
++ (int)twice:(int)n { return 2 * n; }
++ (int)number:(int)n after:(double)seconds
+{
+    await [Async sleepForTimeInterval:seconds];
+    Log(@"%d after %.2f", n, seconds);
+    return n;
+}
++ (User)userFor:(int)n
+{
+    if (n < 0) { return (User){n, (Point){0, 0.0}, NO}; }
+    await [Async sleepForTimeInterval:0.02 * (double)n];
+    User u = {n, (Point){n * 10, 0.5}, YES};
+    return u;
+}
++ (Page)pageFor:(int)n
+{
+    auto user = [Net userFor:n];
+    Async<int> *tag = [Net number:n + 1 after:0.01];
+    return (Page){await user, (Byte)await tag};
+}
++ (void)say:(int)n
+{
+    if (n == 0) { return; }
+    Log(@"say %d", n);
+    await [Net say:n - 1];
+    Log(@"said %d", n);
+}
+// a loop that waits, with an array of its own, and one that is left early
++ (int)sum:(int)n
+{
+    int all[4];
+    for (int i = 0; i < n; i++) {
+        auto one = [Net number:i after:0.0];
+        if (i == 5) { Log(@"%d is enough", await one); break; }
+        if (i == 1) { continue; }
+        all[(UInteger)i % 4] += await one;
+    }
+    return all[0] + all[1] + all[2] + all[3];
+}
++ (int)fibonacci:(int)n
+{
+    if (n < 2) { return n; }
+    auto a = [Net fibonacci:n - 1];
+    auto b = [Net fibonacci:n - 2];
+    return await a + await b;
+}
+// what is not needed any more is stopped, with what it waits for
++ (double)first:(int)n
+{
+    auto slow = [Net pageFor:1000];
+    auto fast = [Net number:n after:0.01];
+    int got = await fast;
+    if (got == n) { return (double)got + 0.5; }
+    Page p = await slow;
+    return p.user.at.y;
+}
++ (Int64)many:(Int64)a and:(float)b at:(Point)p yes:(BOOL)yes
+{
+    await [Async sleepForTimeInterval:-1.0];
+    return yes ? a + (Int64)b + (Int64)p.x + (Int64)p.y : 0;
+}
++ (UInt32)small:(UInt32)n { await [Async sleepForTimeInterval:0.0]; return n + 1; }
+@end
+
+int main(void)
+{
+    auto a = [Net number:1 after:0.06];
+    auto b = [Net number:2 after:0.02];
+    auto c = [Net number:3 after:0.04];
+    Log(@"started");
+    Log(@"%d %d %d %d", await a, await b, await c, await a);
+    Page p = await [Net pageFor:2];
+    Log(@"%d %.1f", (await [Net pageFor:1]).user.at.x, (await [Net userFor:1]).at.y);
+    Log(@"%d %d %.1f %d %d", p.user.id, p.user.at.x, p.user.at.y, p.user.active ? 1 : 0, (int)p.tag);
+    User none = await [Net userFor:-3];
+    Log(@"%d", none.id);
+    await [Net say:3];
+    Log(@"sum %d", await [Net sum:9]);
+    Log(@"%d", await [Net fibonacci:15]);
+    Log(@"%.1f", await [Net first:7]);
+    Log(@"%d", (int)await [Net many:4000000000 - 3999999990 and:2.5f at:(Point){3, 4.0} yes:YES]);
+    auto small = [Net small:4000000000];
+    Log(@"%zu", (UInteger)await small);
+    if (await [Net number:[Net twice:4] after:0.0] == 8) { Log(@"eight"); }
+    return 0;
+}

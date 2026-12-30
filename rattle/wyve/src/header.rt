@@ -1,7 +1,8 @@
 //! What other languages see of a module: a C header, which Swift reads as well.
 
-use crate::load::is_prelude;
+use crate::given::INTO;
 use crate::program::Program;
+use crate::results::RESULT;
 use crate::tree::*;
 use crate::typed::*;
 
@@ -9,6 +10,7 @@ pub fn c_name(t: Number) -> &'static str {
     match t {
         Number::Float => "float",
         Number::Int => "int",
+        Number::UInt32 => "uint32_t",
         Number::UInt64 => "size_t",
         Number::Byte => "unsigned char",
         Number::Int64 => "int64_t",
@@ -35,7 +37,7 @@ const C_WORDS: [&str; 56] = [
 ];
 
 fn clean(x: &str) -> String {
-    x.replace(".", "_").replace("$", "_")
+    x.replace(RESULT, "WYVResult_").replace(".", "_").replace("$", "_")
 }
 
 /// `text.bytes` is a name in the IR, but not in C.
@@ -82,7 +84,9 @@ fn notes_of(base: &dyn Fn(&str) -> String, bounds: &[(String, String)], params: 
 /// Why C cannot call it: what it returns, or takes to let it grow, has no form that C knows.
 fn not_from_c(d: &Def) -> Option<&'static str> {
     match d {
+        Def::Fun(f) if f.selector.ends_with(INTO) => Some("C has no form for what it returns"),
         Def::Fun(f) if !f.hands.is_empty() => Some("it can make an array grow"),
+        Def::Fun(f) if f.task.is_some() => Some("it is `@async`"),
         Def::Fun(f) if !f.also.is_empty() => Some("it returns a struct"),
         _ => None,
     }
@@ -90,7 +94,7 @@ fn not_from_c(d: &Def) -> Option<&'static str> {
 
 fn seen(d: &Def) -> Option<Seen> {
     match d {
-        Def::Sys(_) => None,
+        Def::Sys(_) | Def::C(_) => None,
         Def::Kernel(k) => {
             let mut notes = notes_of(&|x| String::from(x), &k.bounds, &k.params);
             notes.extend(k.limits.iter().map(|(n, most)| format!("`{}` may be at most {most}.", c_ident(n))));
@@ -122,15 +126,15 @@ fn seen(d: &Def) -> Option<Seen> {
     }
 }
 
-/// Is it the module's own: not of the language or of other packages, nor `main`?
+/// Is it the module's own: not of the language or of other packages, nor `main`, nor what is added to strings?
 fn is_ours(symbol: &str) -> bool {
-    !symbol.contains('$') && !symbol.split_once('_').map_or(false, |(n, _)| n == "WYVProgram" || is_prelude(n))
+    !symbol.contains('$') && !["WYVProgram_", "WYVString_1added_"].iter().any(|n| symbol.starts_with(n))
 }
 
 /// Without the methods that are not in an `@interface`: those are for their own file. `m` is the program as it was read.
 pub fn declared(p: &Prog, m: Program) -> Prog {
     let mut hidden = Vec::new();
-    if let Ok(m) = m.conform() {
+    if let Ok(m) = m.answered().and_then(|m| m.conform()) {
         for (n, sigs, _) in m.ifaces.iter() {
             hidden.extend(sigs.iter().filter(|s| s.is_private).map(|s| symbol_of(n, s.method, &s.selector)));
         }
@@ -146,6 +150,7 @@ fn slice_name(t: Number) -> String {
     format!("WYVArray_{}", match t {
         Number::Float => "float",
         Number::Int => "int",
+        Number::UInt32 => "uint32",
         Number::UInt64 => "uint64",
         Number::Byte => "byte",
         Number::Int64 => "int64",
@@ -178,7 +183,7 @@ fn function(f: &Seen) -> String {
 fn size_of(t: Number) -> u64 {
     match t {
         Number::Byte | Number::Bool => 1,
-        Number::Int | Number::Float => 4,
+        Number::Int | Number::UInt32 | Number::Float => 4,
         _ => 8,
     }
 }
@@ -249,7 +254,7 @@ pub fn header(file: &str, p: &Prog) -> String {
     let mut left = String::new();
     for (symbol, d) in p.iter() {
         if let (true, Def::Fun(f), Some(why)) = (is_ours(symbol), d, not_from_c(d)) {
-            left.push_str(&format!("// `{} {}` is not here: {why}.\n", f.iface, f.selector));
+            left.push_str(&format!("// `{} {}` is not here: {why}.\n", f.iface, f.selector.trim_end_matches(INTO)));
         }
     }
     if !left.is_empty() {

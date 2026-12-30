@@ -3,12 +3,14 @@
 
 use crate::blocks::parsed;
 use crate::format;
+use crate::later::{outlined, owned, words_in};
 use crate::load::{is_prelude, Joined};
 use crate::parse::line_text;
+use crate::maps::is_map;
 use crate::program::*;
 use crate::sources;
 use crate::surface::mapped_all;
-use crate::tables::has_copy;
+use crate::tables::{has_copy, numbers_of};
 use crate::texts::{lists_source, on_strings, with_selves};
 use crate::tree::*;
 use crate::selves::changing_in;
@@ -27,10 +29,10 @@ pub fn filled_of(x: &str) -> String {
     format!(".had.{}", x)
 }
 
-/// The functions of `WYVFormat` that are called in it.
+/// The functions of `Wyve$Format` that are called in it.
 fn formats(e: &Expr, out: &mut Vec<String>) {
     if let Expr::Call(x, s, _) = e {
-        if x == "WYVFormat" && !out.contains(s) {
+        if x == "Wyve$Format" && !out.contains(s) {
             out.push(s.clone());
         }
     }
@@ -48,6 +50,17 @@ fn formats_in(body: &[Stmt], out: &mut Vec<String>) {
             formats_in(b, out);
         }
     }
+}
+
+/// Is there a `%g`, or a `%@` in so many places?
+fn has_short(body: &[Stmt]) -> bool {
+    body.iter().any(|s| {
+        let here = match s {
+            Stmt::Log(parts, _) => parts.iter().any(|p| matches!((p.0.plain(), &p.0), (Piece::Short(_), _) | (Piece::String, Piece::Wide(_, _, _)))),
+            _ => false,
+        };
+        here || s.bodies().into_iter().any(|b| has_short(b))
+    })
 }
 
 /// An array of so many numbers, or of so many structs.
@@ -79,9 +92,9 @@ fn record_of(structs: &[(String, Fields)], line: u64, base: &str, ty: &Type) -> 
         Type::Record(n, pointer, _) => (n, *pointer),
         _ => return Ok(None),
     };
-    if n == "WYVString" {
+    if n == "Wyve$String" {
         if pointer {
-            return wrong(line, String::from("a pointer to a `WYVString *` is not there; an array of them is a `WYVArray<WYVString *> *`"));
+            return wrong(line, String::from("a pointer to a `Wyve$String *` is not there; an array of them is a `Wyve$Array<Wyve$String *> *`"));
         }
         return Ok(None);
     }
@@ -101,12 +114,12 @@ fn flatten(structs: &[(String, Fields)], iface: &str, changes: bool, s: &Sig) ->
     }
     let on_string = on_strings(iface);
     if s.method && !on_string && lookup(structs, iface).is_none() {
-        return wrong(line, format!("a `-` method belongs to a struct: `@interface {} : WYVStruct`, or use `+`", iface));
+        return wrong(line, format!("a `-` method belongs to a struct: `@interface {} : Wyve$Struct`, or use `+`", iface));
     }
     if s.method {
         let this = String::from("self");
         let ty = if on_string {
-            Type::Record(String::from("WYVString"), false, false)
+            Type::Record(String::from("Wyve$String"), false, false)
         } else {
             s.contracts.bounds.insert(0, (this.clone(), String::from("1")));
             Type::Record(String::from(iface), true, !changes)
@@ -206,7 +219,7 @@ fn flatten(structs: &[(String, Fields)], iface: &str, changes: bool, s: &Sig) ->
                 flat.ret = Some(fields[0].1);
                 flat.also = fields[1..].iter().map(|f| f.1).collect();
             }
-            _ => return wrong(line, format!("`{}` is not a type: what `{}` returns is `void`, a number, `WYVString`, `WYVArray<…> *`, or a struct", n, s.selector)),
+            _ => return wrong(line, format!("`{}` is not a type: what `{}` returns is `void`, a number, `Wyve$String`, `Wyve$Array<…> *`, or a struct", n, s.selector)),
         },
         _ => {}
     }
@@ -239,14 +252,85 @@ fn flatten(structs: &[(String, Fields)], iface: &str, changes: bool, s: &Sig) ->
     Ok(s)
 }
 
+/// Does it call `sin` or its like, whose methods are read only then?
+fn has_math(body: &[Stmt]) -> bool {
+    any_expr(body, &|e| match e {
+        Expr::Call(x, _, _) => x == LIB || x == "Wyve$Math" || x.starts_with('^'),
+        Expr::Send(_, s, _) => s == "^exp",
+        _ => false,
+    })
+}
+
+/// The words of what `Log` calls for this.
+fn printed(p: &Piece) -> &'static [&'static str] {
+    match (p, p.plain()) {
+        (Piece::Wide(_, _, _), Piece::Real(_)) => &["number", "places", "width", "flags"],
+        (Piece::Wide(_, _, _), Piece::Hex(_)) => &["hex", "upper", "width", "flags"],
+        (Piece::Wide(_, _, _), _) => &["integer", "size", "byte", "width", "flags"],
+        (_, Piece::Real(_)) => &["number", "places"],
+        (_, Piece::Hex(_)) => &["hex", "upper"],
+        (_, Piece::Integer) => &["integer"],
+        (_, Piece::Size) => &["size"],
+        (_, Piece::Byte) => &["byte"],
+        _ => &["print"],
+    }
+}
+
 impl Program {
-    fn join(&mut self, m: Module) {
+    pub fn join(&mut self, m: Module) {
         for i in m.ifaces {
-            self.ifaces.push(i);
+            // what is made for arrays in structs comes in two parts
+            match self.ifaces.iter_mut().find(|j| j.0 == i.0 && (i.0 == "Wyve$Rooms" || i.0 == "Wyve$Lists")) {
+                Some(j) => j.1.extend_from_slice(&i.1),
+                None => self.ifaces.push(i),
+            }
         }
         for i in m.impls {
             self.impls.push(i);
         }
+    }
+
+    /// The words in the names of the methods that are called or declared, and those that the compiler calls by itself.
+    fn words(&self) -> Vec<String> {
+        let mut all: Vec<String> = Vec::new();
+        fn go(body: &[Stmt], all: &mut Vec<String>) {
+            for s in body.iter() {
+                if let Stmt::Log(parts, _) = s {
+                    all.extend(parts.iter().flat_map(|p| printed(&p.0).iter()).map(|w| String::from(*w)));
+                }
+                for e in s.exprs() {
+                    called(e, all);
+                }
+                for b in s.bodies() {
+                    go(b, all);
+                }
+            }
+        }
+        fn called(e: &Expr, all: &mut Vec<String>) {
+            if let Expr::Call(x, s, _) = e {
+                all.push(x.clone());
+                all.extend(s.split(':').map(|l| String::from(l)));
+            }
+            // `exp` is a method of its own for each of the two types
+            if matches!(e, Expr::Call(x, s, _) if x == "^exp" || s.starts_with("exp") || s == "^exp") || matches!(e, Expr::Send(_, s, _) if s == "^exp") {
+                all.extend([String::from("expOne"), String::from("expdOne")]);
+            }
+            if let Expr::Send(_, s, _) = e {
+                all.extend(s.split(':').map(|l| String::from(l)));
+            }
+            for a in e.parts() {
+                called(a, all);
+            }
+        }
+        for (_, defs, _) in self.impls.iter() {
+            for (_, b) in defs.iter() {
+                go(b, &mut all);
+            }
+        }
+        for i in self.ifaces.iter().chain(self.extensions.iter()) {
+            all.extend(i.1.iter().flat_map(|m| m.selector.split(':')).map(|l| String::from(l)));
+        }
+        all
     }
 
     /// The parts of the language's own methods that are used, and `[xs sort]` for these types.
@@ -258,13 +342,17 @@ impl Program {
             }
         }
         let mut text = String::from(sources::PRELUDE);
+        if self.has(&has_math) {
+            text.push_str(sources::MATH_METHODS);
+            text.push_str(sources::MATH_TABLES);
+        }
         if self.x86 {
             // whether two long strings differ: the bits that do are gathered in the vectors, and one question is asked at the
             // end. The flag of the text gives a mask for each vector there, and putting those together is slow on Intel. Arm
             // has one instruction that gathers the flag
             for (a, b) in [
-                ("BOOL differ = NO;", "WYVByte other = 0;"),
-                ("{ if (a[i] != b[i]) { differ = YES; } }", "{ other = (WYVByte)(other | (a[i] ^ b[i])); }"),
+                ("BOOL differ = NO;", "Wyve$Byte other = 0;"),
+                ("{ if (a[i] != b[i]) { differ = YES; } }", "{ other = (Wyve$Byte)(other | (a[i] ^ b[i])); }"),
                 ("if (differ)", "if (other != 0)"),
                 ("!differ;", "other == 0;"),
             ] {
@@ -278,33 +366,55 @@ impl Program {
                 text = text.replace(&format!("    if (n > 16{}", more), &format!("    if (n >= 8{}", more));
             }
         }
-        // comparing the order goes one way for all up to 32 bytes instead of asking for the length, or on x86 without masked
-        // loads for 8 to 32
-        let first = if self.masked {
-            Some(sources::SHORT_FIRST)
-        } else if self.x86 {
-            Some("    if (n >= 8 && n <= 32) { return [self orderShort:other]; }\n")
-        } else {
-            None
-        };
-        if let Some(first) = first {
-            let long = "    if (n > 16) {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n];";
-            text = text.replace(long, &format!("{}{}", first, sources::LONG_ORDER));
-        }
+        // comparing the order goes one way for all up to 32 bytes instead of asking for the length, or without masked loads
+        // for 8 to 32
+        let first = if self.masked { sources::SHORT_FIRST } else { "    if (n >= 8 && n <= 32) { return [self orderShort:other]; }\n" };
+        let long = "    if (n > 16) {\n        Wyve$UInteger i = [Wyve$Bytes orderDifferenceOf:self.bytes and:other.bytes count:n];";
+        let rest = if self.masked || self.x86 { sources::LONG_ORDER } else { long };
+        text = text.replace(long, &format!("{first}{rest}"));
+        let base = text.len();
+        let whole = std::mem::replace(&mut text, String::with_capacity(base / 4));
         text.push_str(&format::source(&used));
+        if self.has(&has_short) || used.iter().any(|s| format::pieces_of(s).iter().any(|p| matches!(p.plain(), Piece::Short(_)))) {
+            text.push_str(sources::SHORT);
+        }
         if tables {
             text.push_str(sources::PRELUDE_TABLES);
+        }
+        for t in KEY_TYPES.iter() {
+            let name = numbers_of(*t);
+            if self.has(&|b| any_expr(b, &|e| matches!(e, Expr::Call(x, _, _) if *x == name))) {
+                text.push_str(&sources::numbers_for(*t));
+            }
         }
         if tables || !self.lists.is_empty() || self.has(&has_copy) {
             text.push_str(sources::PRELUDE_COPY);
         }
-        text.push_str(&lists_source(&self.lists));
-        let q = parsed(&text)?;
+        text.push_str(&lists_source(&self.lists, &self.early));
+        if self.owns_strings {
+            text.push_str(sources::NAMES);
+        }
+        let words = if self.reads_all {
+            None
+        } else {
+            let mut words = self.words();
+            words_in(&text, &mut words);
+            for t in sorts.iter() {
+                words_in(&sources::sort_for(t), &mut words);
+            }
+            Some(words)
+        };
+        let (outline, cut) = outlined(&whole, words);
+        let mut q = parsed(&format!("{outline}{text}"))?;
+        match owned(&q.impls, cut) {
+            Some(later) => self.later = later,
+            None => q = parsed(&format!("{whole}{text}"))?,
+        }
         let added = self.iface("WYVString_added").map_or(Vec::new(), |i| i.1.clone());
-        if let Some(own) = q.ifaces.iter().find(|i| i.0 == "WYVString") {
+        if let Some(own) = q.ifaces.iter().find(|i| i.0 == "Wyve$String") {
             for s in added.iter() {
                 if own.1.iter().any(|o| o.is_same(s)) {
-                    return wrong(s.line, format!("`{}` is a method that every `WYVString` has already", s.shown()));
+                    return wrong(s.line, format!("`{}` is a method that every `Wyve$String` has already", s.shown()));
                 }
             }
         }
@@ -314,7 +424,7 @@ impl Program {
             let q = Program::of(Joined { module, constants: Vec::new(), constants_in: Vec::new(), constants_of: Vec::new() });
             let (mut q, _) = q.unblock()?;
             // one interface, whatever the types
-            match self.ifaces.iter_mut().find(|i| i.0 == "WYVSort") {
+            match self.ifaces.iter_mut().find(|i| i.0 == "Wyve$Sort") {
                 Some(i) => {
                     for j in q.ifaces.iter() {
                         i.1.extend_from_slice(&j.1);
@@ -330,7 +440,7 @@ impl Program {
     /// With what may be left out, or written another way, as the rest of the compiler wants it. The second is the
     /// program with the names and fields that were written.
     pub fn settled(self) -> E<(Program, Program)> {
-        let p = self.rowed()?.boxed();
+        let p = self.computed()?.answered()?.without_waits()?.without_objects()?.asked_of()?.recorded()?.grouped()?.without_literals()?.described()?.driven()?.fixed()?.ends_on_the_way()?.nested()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.aliased().handed()?.rowed()?.boxed();
         let written = p.clone();
         Ok((p.gridded()?.surfaced(&written).owned()?.conform()?.reassociated()?.settle()?, written))
     }
@@ -339,13 +449,13 @@ impl Program {
     pub fn unfolded(self) -> E<(Program, Vec<String>)> {
         let (p, written) = self.settled()?;
         let (p, sorts) = p.unblock()?;
-        Ok((p.rowed()?.boxed().gridded()?.surfaced(&written), sorts))
+        Ok((p.no_waits()?.without_objects()?.asked_of()?.recorded()?.grouped()?.without_literals()?.described()?.fixed()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.aliased().handed()?.elements()?.rowed()?.boxed().gridded()?.surfaced(&written), sorts))
     }
 
     /// As in Objective-C, a string made of bytes is not changed when they are.
     fn copied(mut self) -> Program {
         let one = |e: Expr| match &e {
-            Expr::Call(i, s, _) if i == "WYVString" && s == "stringWithBytes:length:" => {
+            Expr::Call(i, s, _) if i == "Wyve$String" && s == "stringWithBytes:length:" => {
                 Expr::Send(Box::new(e), String::from("stringByAppendingString:"), vec![Expr::Text(Vec::new())])
             }
             _ => e,
@@ -371,6 +481,8 @@ impl Program {
         let (p, tables) = p.mutated()?.measured().tabled()?;
         let mut p = p.listed()?.texted()?.copied();
         let mine = p.impls.len();
+        // a dictionary in a struct uses the same functions
+        let tables = tables || p.ifaces.iter().any(|i| is_map(&i.0));
         p.with_prelude(tables, &sorts)?;
         for (i, (n, _)) in p.structs.iter().enumerate() {
             if p.structs[..i].iter().any(|s| s.0 == *n) {
@@ -378,7 +490,7 @@ impl Program {
             }
         }
         p.impls = with_selves(&p.impls);
-        let changing = changing_in(&p.impls);
+        let changing = changing_in(&p.impls, &p.parts);
         let changes = |n: &str, s: &Sig| s.method && changing.iter().any(|c| c.0 == n && c.1 == s.selector);
         for (n, sigs, _) in p.ifaces.iter_mut() {
             for s in sigs.iter_mut() {

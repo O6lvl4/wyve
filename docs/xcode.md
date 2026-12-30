@@ -22,17 +22,20 @@ has a second target, `WyveEditor`, that is never built and leads Xcode's index t
 They must be in no other target, or the editor asks that one how to read them and learns nothing.
 What is not Objective-C it reads less well:
 
-- the fields and methods of an element, as in `balls[i].speed` of an `Array` or `[balls[i] moveBy:dt]`;
-  in `for (Ball ball in balls)` those of `ball` are found
-- a variable that is an array of numbers, `Array<int> *xs`, where it is used
-- a property by its name with a `_`, as `_balance`; `self.balance` works
+- a method that returns a struct where it is called, `faster` in `[ball faster]`; what is around it is found
+- a field or method of what a dictionary holds, `ages[@"ann"].years`, and of an element of an array of a `typedef struct`.
+  Of an array it works if the struct has an `@interface`: `balls[i].speed`, `[balls[i] moveBy:dt]`
+- an array of numbers written in place and used at once, `[@[1, 2] mutableCopy]`
 
 Xcode shows no errors while you type. They come with a build.
 
 So new syntax has to be something clang can parse as Objective-C. A test has clang read the examples
 and the tests, and fails on a syntax error.
 
-Not there yet: breakpoints in `.wyv` files.
+## Breakpoints
+
+In the Debug configuration, which ⌘R uses, the debugger stops in `.wyv` files and shows variables: [Debugging](debugging.md).
+Nothing is optimized there, so measure times in Release. A project made by an older `wyvec` has to be made again for this.
 
 To use Wyve in a project of your own, copy the build phase "Compile Wyve" from one made like this,
 link the object it makes, and set `WYVEC`, `ENABLE_USER_SCRIPT_SANDBOXING = NO` and, for Swift, `SWIFT_OBJC_BRIDGING_HEADER`.

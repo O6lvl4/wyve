@@ -1,0 +1,12 @@
+// `[ProcessInfo arguments]`, the first of which is the program itself.
+@interface Arguments
++ (Array<String *> *)arguments;
+@end
+@implementation Arguments
++ (Array<String *> *)arguments
+{
+    MutableArray<String *> *all = [MutableArray array];
+    for (UInteger i = 0; i < [ProcessInfo argumentCount]; i++) { [all addObject:[ProcessInfo argumentAtIndex:i]]; }
+    return all;
+}
+@end

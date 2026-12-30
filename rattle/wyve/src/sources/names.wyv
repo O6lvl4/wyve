@@ -1,0 +1,64 @@
+
+@interface Wyve$Names
++ (Wyve$UInteger)put:(Wyve$String *)s into:(Wyve$MutableArray<Wyve$Byte> *)text;
++ (Wyve$UInteger)wide:(Wyve$String *)s into:(Wyve$MutableArray<Wyve$Byte> *)text;
++ (Wyve$UInteger)set:(Wyve$String *)s over:(Wyve$UInteger)v into:(Wyve$MutableArray<Wyve$Byte> *)text;
+@bounds(text: n)
++ (Wyve$String *)text:(Wyve$UInteger)v of:(const Wyve$Byte *)text count:(Wyve$UInteger)n;
+@bounds(text: n)
++ (Wyve$Byte)byte:(Wyve$UInteger)i in:(Wyve$UInteger)v of:(const Wyve$Byte *)text count:(Wyve$UInteger)n;
+@end
+@implementation Wyve$Names
+// a string that a struct has for itself, as a number: where its place begins, by twos, in 32 bits; how much room it has, `2 << k`, as
+// `k` in 5; and how long it is, in 27. The first one has a place that just fits, and 0 for `k`
++ (Wyve$UInteger)put:(Wyve$String *)s into:(Wyve$MutableArray<Wyve$Byte> *)text
+{
+    Wyve$UInteger n = s.length;
+    if (n == 0) { return 0; }
+    // these stop a program with a string, or a text, that is too long
+    Wyve$UInteger a = 134217727 - n;
+    Wyve$UInteger at = text.count;
+    Wyve$UInteger b = 8589934588 - at;
+    [text addObjectsFromArray:s];
+    if (n & 1) { [text addObject:0]; }
+    return ((at >> 1) << 32) | n;
+}
+// with as much room again, more or less: what was replaced once will be again
++ (Wyve$UInteger)wide:(Wyve$String *)s into:(Wyve$MutableArray<Wyve$Byte> *)text
+{
+    Wyve$UInteger n = s.length;
+    Wyve$UInteger a = 134217727 - n;
+    Wyve$UInteger k = 1;
+    while (((Wyve$UInteger)2 << k) < n) { k += 1; }
+    Wyve$UInteger at = text.count;
+    Wyve$UInteger b = 8589934588 - at;
+    [text addObjectsFromArray:s];
+    // whatever is in the rest of the room
+    Wyve$UInteger rest = ((Wyve$UInteger)2 << k) - n;
+    if (rest <= n) { Wyve$String *more = [s substringToIndex:rest]; [text addObjectsFromArray:more]; } else { for (Wyve$UInteger i = 0; i < rest; i++) { [text addObject:0]; } }
+    return ((at >> 1) << 32) | (k << 27) | n;
+}
+// where the old one was, if it fits. `s` may be a part of that: never one that begins before it
++ (Wyve$UInteger)set:(Wyve$String *)s over:(Wyve$UInteger)v into:(Wyve$MutableArray<Wyve$Byte> *)text
+{
+    Wyve$UInteger k = (v >> 27) & 31;
+    Wyve$UInteger n = s.length;
+    Wyve$UInteger room = k > 0 ? (Wyve$UInteger)2 << k : (((v & 134217727) + 1) >> 1) << 1;
+    if (n <= room) {
+        Wyve$UInteger start = (v >> 32) << 1;
+        [Wyve$Copy byte:s.bytes to:text + start count:n];
+        return ((v >> 27) << 27) | n;
+    }
+    if (v == 0) { return [Wyve$Names put:s into:text]; }
+    return [Wyve$Names wide:s into:text];
+}
++ (Wyve$String *)text:(Wyve$UInteger)v of:(const Wyve$Byte *)text count:(Wyve$UInteger)n
+{
+    return [Wyve$String stringWithBytes:text + ((v >> 32) << 1) length:v & 134217727];
+}
++ (Wyve$Byte)byte:(Wyve$UInteger)i in:(Wyve$UInteger)v of:(const Wyve$Byte *)text count:(Wyve$UInteger)n
+{
+    Wyve$UInteger left = (v & 134217727) - 1 - i;
+    return text[((v >> 32) << 1) + i];
+}
+@end

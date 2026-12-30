@@ -203,6 +203,8 @@ pub struct Cpu {
     family: u64,
     model: u64,
     flags: Vec<String>,
+    /// Is the program for any x86?
+    any: bool,
 }
 
 fn is_set(name: &str, value: &str) -> bool {
@@ -222,6 +224,7 @@ impl Cpu {
         Cpu {
             vendor: field("vendor_id"), family: field("cpu family").parse().unwrap_or(0), model: field("model").parse().unwrap_or(0),
             flags: field("flags").split(' ').map(|f| String::from(f)).collect(),
+            any: x86 && std::env::var("WYVE_CPU").unwrap_or(String::new()).is_empty(),
         }
     }
 
@@ -256,11 +259,28 @@ impl Cpu {
         self.masks()
     }
 
+    /// Does a vector of 64 bytes take less than two of 32? One of family 25 makes two of it: there comparing 1000 bytes that
+    /// are the same took 1.06 times as long with them (9V74), and 0.81 times on a Xeon 6975P.
+    pub fn is_full(&self) -> bool {
+        self.vendor != "AuthenticAMD" || self.family != 25
+    }
+
+    /// Is it worth reading several places of a table with one instruction? An 8370C may only do that slowly since the fix for a
+    /// hole in it (Downfall): without, `exp` of an array takes 0.27 times as long there and `log` 0.24. On a 9V74 and a 9V45 it
+    /// is 0.76 to 0.88, on an 8573C and a 6973P 1.06 to 1.19, on a 7763 the same. `WYVE_GATHER` is for tests.
+    pub fn gathers(&self) -> bool {
+        if is_set("WYVE_GATHER", "no") {
+            return false;
+        }
+        !matches!((self.vendor.as_str(), self.family, self.model), ("GenuineIntel", 6, 106 | 108) | ("AuthenticAMD", 25, 16..=31 | 96..=255) | ("AuthenticAMD", 26, _))
+    }
+
     /// `WYVE_ASK` has another one taken, for tests. Measured on EPYC 7763 (family 25, model 1), 9V74 (25, 17) and 9V45
     /// (26), and on Xeon 8370C (6, 106), 8573C (6, 207), and 6973P and 6975P (6, 173).
     pub fn asking(&self) -> Asking {
         match std::env::var("WYVE_ASK").unwrap_or(String::new()).as_str() {
             "small" => return Asking::Small,
+            "plain" => return Asking::Plain,
             "under" => return Asking::Under,
             "many" => return Asking::Many,
             _ => {}
@@ -269,7 +289,7 @@ impl Cpu {
             // by its model, as some hosts hide that a 9V74 has AVX-512
             ("AuthenticAMD", 25, 0..=15 | 32..=95) => Asking::Under,
             ("AuthenticAMD", 25 | 26, _) | ("GenuineIntel", 6, 106 | 173 | 207) => Asking::Many,
-            _ => Asking::Small,
+            _ => if self.any { Asking::Plain } else { Asking::Small },
         }
     }
 
@@ -383,11 +403,27 @@ fn oldest(apple: bool) -> u64 {
     if apple { 17 } else { 18 }
 }
 
-/// Is the clang behind `cmd` too old? Then what to say of it.
-fn too_old(cmd: &str) -> Option<String> {
+/// The major version of the clang behind `cmd`, and the line that says it.
+fn version_of(cmd: &str) -> Option<(u64, String)> {
     let o = output(cmd, &["--version"]).ok()??;
     let line = o.out.split('\n').next()?;
     let major: u64 = line.split("clang version ").nth(1)?.split('.').next()?.parse().ok()?;
+    Some((major, String::from(line)))
+}
+
+/// The forms of loops were measured with clang 20 to 22, which make the same of them; 18 makes other code, up to 1.5 times
+/// as slow. `wyvec peak` says so: to ask at each build took a twentieth of its time.
+pub fn slower_clang() -> Option<String> {
+    let (major, line) = version_of(&clang_path())?;
+    if major >= 20 || line.starts_with("Apple") {
+        return None;
+    }
+    Some(format!("clang {major} works, but clang 20 or later makes faster programs. WYVE_CLANG names another one"))
+}
+
+/// Is the clang behind `cmd` too old? Then what to say of it.
+fn too_old(cmd: &str) -> Option<String> {
+    let (major, line) = version_of(cmd)?;
     if major >= oldest(line.starts_with("Apple")) {
         return None;
     }

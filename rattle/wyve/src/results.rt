@@ -1,0 +1,438 @@
+//! `Result<T> *`: a value, or an `Error` that says why there is none. It is a struct with a number and the value, one for each
+//! `T` that a program asks for, so it costs what the two cost. What this file sees to is that nobody reads the value without
+//! having asked whether it is there, and that nobody drops a result.
+
+use crate::lex::{mistake, Kind, Token};
+use crate::parse::P;
+use crate::program::*;
+use crate::tree::*;
+use crate::walk::*;
+
+/// What the struct of `Result<T> *` is called: this and the `T`.
+pub const RESULT: &str = "Wyve$Result_";
+pub const ERRORS: [&str; 3] = ["NotFound", "NotReadable", "NotANumber"];
+
+fn sym(s: &'static str, line: u64) -> Token {
+    Token { kind: Kind::Symbol(s), line }
+}
+
+fn word(t: Option<&Token>) -> Option<&String> {
+    match t {
+        Some(Token { kind: Kind::Word(n), .. }) => Some(n),
+        _ => None,
+    }
+}
+
+fn is(ts: &[Token], i: usize, s: &str) -> bool {
+    ts.get(i).map_or(false, |t| t.is_symbol(s))
+}
+
+/// The tokens of a file with the name of the struct for each `Result<T> *`, and with that struct for `[Result value:x]` and
+/// `[Result error:e]`. Each `T`, and whether it has a `*`, comes after `found`.
+pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, bool)>) -> P<Vec<Token>> {
+    let mut out: Vec<Token> = Vec::new();
+    // what the method that is being read returns, and what the variable is that is being declared
+    let mut returned = String::new();
+    let mut declared = String::new();
+    // how deep each `[Result …]` lies that is open, and how deep it is now
+    let mut open: Vec<usize> = Vec::new();
+    let mut deep = 0;
+    let mut i = 0;
+    while i < ts.len() {
+        let line = ts[i].line;
+        if is(&ts, i, ";") {
+            declared = String::new();
+        }
+        let starts = (is(&ts, i, "-") || is(&ts, i, "+")) && is(&ts, i + 1, "(") && (i == 0 || is(&ts, i - 1, ";") || is(&ts, i - 1, "}") || !matches!(ts[i - 1].kind, Kind::Symbol(_)));
+        if starts && deep == 0 {
+            returned = String::new();
+        }
+        if ts[i].is_word("Result") && is(&ts, i + 1, "<") {
+            if i > 0 && is(&ts, i - 1, "<") {
+                return Err(mistake(line, String::from("a `Result` is what a method returns, and is kept in a variable: not in an array or a dictionary")));
+            }
+            let name = match word(ts.get(i + 2)) {
+                Some(n) => n.clone(),
+                None => return Err(mistake(line, String::from("expected a type after `Result<`"))),
+            };
+            // `Result<Array<String *> *> *`
+            if (name == "Array" || name == "MutableArray") && is(&ts, i + 3, "<") {
+                let of = word(ts.get(i + 4)).cloned();
+                let star = is(&ts, i + 5, "*");
+                let end = if star { i + 6 } else { i + 5 };
+                let ends = is(&ts, end, ">") && is(&ts, end + 1, "*") && is(&ts, end + 2, ">") && is(&ts, end + 3, "*");
+                if let (Some(of), true) = (of, ends) {
+                    let name = format!("{name}_{of}");
+                    if !found.iter().any(|f| f.0 == name) {
+                        found.push((name.clone(), star));
+                    }
+                    let made = format!("{RESULT}{name}");
+                    if i >= 2 && is(&ts, i - 1, "(") && (is(&ts, i - 2, "-") || is(&ts, i - 2, "+")) {
+                        returned = made.clone();
+                    } else {
+                        declared = made.clone();
+                    }
+                    out.push(Token { kind: Kind::Word(made), line });
+                    i = end + 4;
+                    continue;
+                }
+            }
+            let star = is(&ts, i + 3, "*");
+            let end = if star { i + 4 } else { i + 3 };
+            if is(&ts, i + 3, "<") {
+                let mut m = mistake(line, format!("a `Result` with a `{name}<…>` in it"));
+                m.unsupported = true;
+                return Err(m);
+            }
+            if !is(&ts, end, ">") || !is(&ts, end + 1, "*") {
+                return Err(mistake(line, format!("a result is written `Result<{name}{}> *`", if star || name == "String" { " *" } else { "" })));
+            }
+            if !found.iter().any(|f| f.0 == name) {
+                found.push((name.clone(), star));
+            }
+            let made = format!("{RESULT}{name}");
+            // `- (Result<T> *)name`
+            if i >= 2 && is(&ts, i - 1, "(") && (is(&ts, i - 2, "-") || is(&ts, i - 2, "+")) {
+                returned = made.clone();
+            } else {
+                declared = made.clone();
+            }
+            out.push(Token { kind: Kind::Word(made), line });
+            i = end + 2;
+            continue;
+        }
+        if is(&ts, i, "[") && ts.get(i + 1).map_or(false, |t| t.is_word("Result")) && is(&ts, i + 3, ":") {
+            let which = word(ts.get(i + 2)).map_or("", |w| w.as_str());
+            if which != "value" && which != "error" {
+                return Err(mistake(line, String::from("a result is made by `[Result value:…]` or `[Result error:…]`")));
+            }
+            let made = if declared.is_empty() { &returned } else { &declared };
+            if made.is_empty() {
+                return Err(mistake(line, String::from("what kind of result this is, is not known here: return it from a method that returns a `Result<…> *`, or give it to a variable of that type")));
+            }
+            out.extend([sym("(", line), Token { kind: Kind::Word(made.clone()), line }, sym(")", line), sym("{", line)]);
+            if which == "value" {
+                out.extend([Token { kind: Kind::Int(0), line }, sym(",", line)]);
+            }
+            open.push(deep);
+            deep += 1;
+            i += 4;
+            continue;
+        }
+        if is(&ts, i, "[") {
+            deep += 1;
+        }
+        if is(&ts, i, "]") && deep > 0 {
+            deep -= 1;
+            if open.last() == Some(&deep) {
+                open.pop();
+                out.push(sym("}", line));
+                i += 1;
+                continue;
+            }
+        }
+        out.push(ts[i].clone());
+        i += 1;
+    }
+    Ok(out)
+}
+
+/// The structs for these.
+pub fn source(found: &[(String, bool)]) -> String {
+    let mut out = String::new();
+    for (name, star) in found.iter() {
+        let ty = if *star { format!("{name} *") } else { format!("{name} ") };
+        let of = format!("{RESULT}{name}");
+        let list = name.strip_prefix("Array_").map(|t| (t, "list")).or(name.strip_prefix("MutableArray_").map(|t| (t, "listThatChanges")));
+        if let Some((t, how)) = list {
+            // see `listed.rt`
+            let ty = if *star { format!("{t} *") } else { String::from(t) };
+            out.push_str(&format!("@interface {of} : Struct\n@property int error;\n- (void){how}:(MutableArray<{ty}> *)list;\n@end\n@implementation {of}\n@end\n"));
+            continue;
+        }
+        out.push_str(&format!("@interface {of} : Struct\n@property int error;\n@property {ty}value;\n- ({ty})valueOr:({ty})other;\n@end\n"));
+        out.push_str(&format!("@implementation {of}\n- ({ty})valueOr:({ty})other\n{{\n    if (self.error == 0) {{ return self.value; }}\n    return other;\n}}\n@end\n"));
+    }
+    out
+}
+
+/// The variables that hold a result, and those of them that are known to hold a value.
+#[derive(Clone)]
+struct Known {
+    all: Vec<String>,
+    ok: Vec<String>,
+}
+
+impl Known {
+    fn with(&self, more: Vec<String>) -> Known {
+        let mut k = self.clone();
+        k.ok.extend(more.into_iter().filter(|x| self.all.contains(x)));
+        k
+    }
+
+    fn without(&self, some: &[String]) -> Known {
+        Known { all: self.all.clone(), ok: self.ok.iter().filter(|x| !some.contains(x)).cloned().collect() }
+    }
+
+    /// What of it still holds outside, where these were there.
+    fn outside(self, before: &Known) -> Known {
+        Known { all: before.all.clone(), ok: self.ok.into_iter().filter(|x| before.all.contains(x)).collect() }
+    }
+
+    fn drop(&mut self, x: &str) {
+        self.ok.retain(|y| y != x);
+    }
+}
+
+fn both(a: Vec<String>, b: Vec<String>) -> Vec<String> {
+    a.into_iter().filter(|x| b.contains(x)).collect()
+}
+
+/// `x` of `x.error`.
+fn asks<'a>(e: &'a Expr, field: &str) -> Option<&'a str> {
+    match e {
+        Expr::Var(x) => x.strip_suffix(field)?.strip_suffix("."),
+        Expr::Call(x, f, args) if f == field && args.is_empty() => Some(x.as_str()),
+        _ => None,
+    }
+}
+
+/// Those that hold a value where this is true, or where it is false.
+fn told(e: &Expr, so: bool) -> Vec<String> {
+    if let Some(x) = asks(e, "ok") {
+        return if so { vec![String::from(x)] } else { Vec::new() };
+    }
+    if let Some(x) = asks(e, "error") {
+        return if so { Vec::new() } else { vec![String::from(x)] };
+    }
+    match e {
+        Expr::Not(a) => told(a, !so),
+        Expr::Binary(Op::Eq, a, b) if **b == Expr::Int(0) => told(a, !so),
+        Expr::Binary(Op::Ne, a, b) if **b == Expr::Int(0) => told(a, so),
+        Expr::Binary(op, a, b) if *op == Op::And || *op == Op::Or => {
+            let (mut a, b) = (told(a, so), told(b, so));
+            if (*op == Op::And) == so {
+                a.extend(b);
+                a
+            } else {
+                both(a, b)
+            }
+        }
+        _ => Vec::new(),
+    }
+}
+
+struct Results {
+    /// The interface and the selector of each method, and whether it returns a result
+    methods: Vec<(String, String, bool)>,
+}
+
+impl Results {
+    /// A name with fields after it, where it is read.
+    fn read(&self, k: &Known, x: &str, line: u64) -> E<()> {
+        let head = head_of(x);
+        let rest = &x[head.len()..];
+        if k.all.contains(&head) && (rest == ".value" || rest.starts_with(".value.")) && !k.ok.contains(&head) {
+            let mut m = mistake(line, format!("`{head}` may have no value here"));
+            m.notes.push(format!("ask first: `if (!{head}.ok) {{ return; }}`, or `if ({head}.ok) {{ … }}`, or take `[{head} valueOr:…]`"));
+            return Err(vec![m]);
+        }
+        Ok(())
+    }
+
+    /// Does this call return a result? If it cannot be told which method it calls: does every one of that name (`sure`), or
+    /// does any?
+    fn makes(&self, e: &Expr, sure: bool) -> bool {
+        let (x, s) = match e {
+            Expr::Call(x, s, _) => (Some(x), s),
+            Expr::Send(_, s, _) => (None, s),
+            _ => return false,
+        };
+        if let Some(m) = self.methods.iter().find(|m| Some(&m.0) == x && m.1 == *s) {
+            return m.2;
+        }
+        let mut all = self.methods.iter().filter(|m| m.1 == *s).peekable();
+        if sure { all.peek().is_some() && all.all(|m| m.2) } else { all.any(|m| m.2) }
+    }
+
+    fn expr(&self, k: &Known, e: &Expr, line: u64) -> E<Expr> {
+        if let Some(x) = asks(e, "ok") {
+            if k.all.iter().any(|y| y == x) {
+                return Ok(Expr::Binary(Op::Eq, Box::new(Expr::Var(format!("{x}.error"))), Box::new(Expr::Int(0))));
+            }
+        }
+        for f in ["value", "error"] {
+            if let (Expr::Call(_, _, _), Some(x)) = (e, asks(e, f)) {
+                if k.all.iter().any(|y| y == x) {
+                    return self.expr(k, &Expr::Var(format!("{x}.{f}")), line);
+                }
+            }
+        }
+        // a field right behind a call
+        if let Expr::Send(x, f, args) = e {
+            if args.is_empty() && f.starts_with('.') && self.makes(x, false) {
+                if f == ".value" || f.starts_with(".value.") {
+                    let mut m = mistake(line, String::from("what this returns may have no value"));
+                    m.notes.push(String::from("give it to a variable and ask that: `if (!x.ok) { return; }`, or take `[… valueOr:…]`"));
+                    return Err(vec![m]);
+                }
+                let of = |f: &str, x: Expr| Expr::Send(Box::new(x), String::from(f), Vec::new());
+                let x = self.expr(k, x, line)?;
+                return Ok(if f == ".ok" { Expr::Binary(Op::Eq, Box::new(of(".error", x)), Box::new(Expr::Int(0))) } else { of(f, x) });
+            }
+        }
+        let one = |k: &Known, e: &Expr| self.expr(k, e, line).map(|e| Box::new(e));
+        match e {
+            Expr::Var(x) | Expr::Index(x, _) | Expr::Call(x, _, _) => self.read(k, x, line)?,
+            Expr::Block(_, body, _) => {
+                for i in 0..body.len() {
+                    if let (Some(x), true, Some(f)) = (word(body.get(i)), is(body, i + 1, "."), word(body.get(i + 2))) {
+                        if f == "value" && k.all.contains(x) {
+                            return wrong(line, format!("`{x}.value` in a block: give it a name of its own type before that"));
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        match e {
+            Expr::Binary(op, a, b) if *op == Op::And || *op == Op::Or => {
+                let first = one(k, a)?;
+                Ok(Expr::Binary(*op, first, one(&k.with(told(a, *op == Op::And)), b)?))
+            }
+            Expr::Cond(c, a, b) => {
+                let asked = one(k, c)?;
+                let first = one(&k.with(told(c, true)), a)?;
+                Ok(Expr::Cond(asked, first, one(&k.with(told(c, false)), b)?))
+            }
+            e => {
+                let mut new = Vec::new();
+                for p in e.parts() {
+                    new.push(self.expr(k, p, line)?);
+                }
+                Ok(e.rebuilt(new))
+            }
+        }
+    }
+
+    /// The statements, and what is known after them, if anything comes after them.
+    fn body(&self, before: &Known, body: &[Stmt]) -> E<(Vec<Stmt>, Option<Known>)> {
+        let mut k = before.clone();
+        let mut out = Vec::new();
+        let mut ends = false;
+        for s in body.iter() {
+            let line = s.line();
+            let mut es = Vec::new();
+            for e in s.exprs() {
+                es.push(self.expr(&k, e, line)?);
+            }
+            let mut new = Vec::new();
+            match s {
+                Stmt::Do(e, _) if self.makes(e, true) => {
+                    return wrong(line, String::from("this gives a result that nobody looks at: it may be an error"));
+                }
+                Stmt::If(c, a, b, _) => {
+                    let (a, x) = self.body(&k.with(told(c, true)), a)?;
+                    let (b, y) = self.body(&k.with(told(c, false)), b)?;
+                    new.extend([a, b]);
+                    match (x, y) {
+                        (Some(x), Some(y)) => k.ok = both(x.ok, y.ok),
+                        (Some(x), None) | (None, Some(x)) => k.ok = x.ok,
+                        (None, None) => ends = true,
+                    }
+                }
+                Stmt::While(c, a, b, _) => {
+                    let mut changed = Vec::new();
+                    sets(a, &mut changed);
+                    sets(b, &mut changed);
+                    k = k.without(&changed);
+                    // what is asked each time may have been known only before the first
+                    self.expr(&k, c, line)?;
+                    new.push(self.body(&k.with(told(c, true)), a)?.0);
+                    new.push(self.body(&k, b)?.0);
+                }
+                Stmt::Loop(_, _, _, _, b, _) => {
+                    let mut changed = Vec::new();
+                    sets(b, &mut changed);
+                    k = k.without(&changed);
+                    new.push(self.body(&k, b)?.0);
+                }
+                Stmt::Pool(b, _) => {
+                    let (b, after) = self.body(&k, b)?;
+                    new.push(b);
+                    match after {
+                        Some(after) => k = after,
+                        None => ends = true,
+                    }
+                }
+                Stmt::Return(_, _) | Stmt::Leave(_, _) => ends = true,
+                Stmt::Set(x, _, _, _) | Stmt::Assign(x, _, _, _, _) => {
+                    let head = head_of(x);
+                    if k.all.contains(&head) {
+                        // an element of the array in it
+                        if matches!(s, Stmt::Assign(_, _, _, _, _)) && x[head.len()..].starts_with(".value") {
+                            self.read(&k, x, line)?;
+                            out.push(s.rebuilt(es, new));
+                            continue;
+                        }
+                        if *x != head {
+                            return wrong(line, format!("a result does not change: give `{head}` another one"));
+                        }
+                        k.drop(x);
+                    }
+                }
+                Stmt::Record(ty, x, from, _, _) => {
+                    k.all.retain(|y| y != x);
+                    k.drop(x);
+                    let same = (ty == "#same" || ty == "#auto") && from.first().map_or(false, |e| self.makes(e, false) || matches!(e, Expr::Var(y) if before.all.contains(y)));
+                    if ty.starts_with(RESULT) || same {
+                        k.all.push(x.clone());
+                    }
+                }
+                Stmt::Declare(_, x, _, _) | Stmt::Records(_, x, _, _) | Stmt::Pointer(_, x, _, _) | Stmt::Growing(_, x, _, _) | Stmt::Buffer(_, x, _, _) => {
+                    k.all.retain(|y| y != x);
+                    k.drop(x);
+                }
+                _ => {}
+            }
+            out.push(s.rebuilt(es, new));
+        }
+        Ok((out, if ends { None } else { Some(k.outside(before)) }))
+    }
+}
+
+impl Program {
+    /// With `x.ok` as what it stands for, if every value of a result is only read where there is one.
+    pub fn results(mut self) -> E<Program> {
+        if !self.ifaces.iter().any(|i| i.0.starts_with(RESULT)) {
+            return Ok(self);
+        }
+        if let Some(p) = self.parts.iter().find(|p| p.2.starts_with(RESULT)) {
+            let line = self.iface(&p.0).map_or(1, |i| i.2);
+            return wrong(line, format!("`{}` of `{}` is a result: keep the value, or the error", p.1, p.0));
+        }
+        let gives = |s: &Sig| matches!(&s.gives, Gives::Struct(n) if n.starts_with(RESULT));
+        let mut methods: Vec<(String, String, bool)> = self.ifaces.iter().flat_map(|i| i.1.iter().map(|s| (i.0.clone(), s.selector.clone(), gives(s)))).collect();
+        methods.extend(self.extensions.iter().flat_map(|i| i.1.iter().map(|s| (i.0.clone(), s.selector.clone(), gives(s)))));
+        methods.extend(self.impls.iter().flat_map(|i| i.1.iter().map(|d| (i.0.clone(), d.0.selector.clone(), gives(&d.0)))));
+        // it is made for each type of element that is asked for, and only later
+        methods.push((String::from("Wyve$Find"), String::from("indexOfObject:"), true));
+        let r = Results { methods };
+        let mut all = Vec::new();
+        for (n, defs, line) in self.impls.iter() {
+            let mut new = Vec::new();
+            for (s, b) in defs.iter() {
+                if n.starts_with(RESULT) {
+                    new.push((s.clone(), b.clone()));
+                    continue;
+                }
+                let held = s.params.iter().filter(|p| matches!(&p.ty, Type::Record(n, _, _) if n.starts_with(RESULT)));
+                let k = Known { all: held.map(|p| p.name.clone()).collect(), ok: Vec::new() };
+                new.push((s.clone(), r.body(&k, b)?.0));
+            }
+            all.push((n.clone(), new, *line));
+        }
+        self.impls = all;
+        Ok(self)
+    }
+}

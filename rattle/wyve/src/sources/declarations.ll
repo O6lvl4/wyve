@@ -2,14 +2,64 @@
 declare void @llvm.trap()
 ;;;; @llvm.assume
 declare void @llvm.assume(i1)
-;;;; @llvm.threadlocal.address.p0
-declare nonnull ptr @llvm.threadlocal.address.p0(ptr nonnull)
 ;;;; @llvm.memset.p0.i64
 declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)
 ;;;; @llvm.memcpy.p0.p0.i64
 declare void @llvm.memcpy.p0.p0.i64(ptr noalias nocapture writeonly, ptr noalias nocapture readonly, i64, i1 immarg)
 ;;;; @llvm.fma.f32
 declare float @llvm.fma.f32(float, float, float)
+;;;; @llvm.fma.f64
+declare double @llvm.fma.f64(double, double, double)
+;;;; @llvm.sqrt.f32
+declare float @llvm.sqrt.f32(float)
+;;;; @llvm.sqrt.f64
+declare double @llvm.sqrt.f64(double)
+;;;; @llvm.floor.f32
+declare float @llvm.floor.f32(float)
+;;;; @llvm.floor.f64
+declare double @llvm.floor.f64(double)
+;;;; @llvm.ceil.f32
+declare float @llvm.ceil.f32(float)
+;;;; @llvm.ceil.f64
+declare double @llvm.ceil.f64(double)
+;;;; @llvm.trunc.f32
+declare float @llvm.trunc.f32(float)
+;;;; @llvm.trunc.f64
+declare double @llvm.trunc.f64(double)
+;;;; @llvm.round.f32
+declare float @llvm.round.f32(float)
+;;;; @llvm.round.f64
+declare double @llvm.round.f64(double)
+;;;; @llvm.fabs.f32
+declare float @llvm.fabs.f32(float)
+;;;; @llvm.fabs.f64
+declare double @llvm.fabs.f64(double)
+;;;; @llvm.copysign.f32
+declare float @llvm.copysign.f32(float, float)
+;;;; @llvm.copysign.f64
+declare double @llvm.copysign.f64(double, double)
+;;;; @llvm.abs.i32
+declare i32 @llvm.abs.i32(i32, i1 immarg)
+;;;; @llvm.abs.i64
+declare i64 @llvm.abs.i64(i64, i1 immarg)
+;;;; @llvm.smin.i32
+declare i32 @llvm.smin.i32(i32, i32)
+;;;; @llvm.smin.i64
+declare i64 @llvm.smin.i64(i64, i64)
+;;;; @llvm.smax.i32
+declare i32 @llvm.smax.i32(i32, i32)
+;;;; @llvm.smax.i64
+declare i64 @llvm.smax.i64(i64, i64)
+;;;; @llvm.umin.i8
+declare i8 @llvm.umin.i8(i8, i8)
+;;;; @llvm.umax.i8
+declare i8 @llvm.umax.i8(i8, i8)
+;;;; @llvm.threadlocal.address.p0
+declare nonnull ptr @llvm.threadlocal.address.p0(ptr nonnull)
+;;;; @posix_memalign
+declare i32 @posix_memalign(ptr, i64, i64)
+;;;; @llvm.umax.i64
+declare i64 @llvm.umax.i64(i64, i64)
 ;;;; @llvm.bswap.i32
 declare i32 @llvm.bswap.i32(i32)
 ;;;; @llvm.bswap.i64
@@ -18,6 +68,10 @@ declare i64 @llvm.bswap.i64(i64)
 declare noalias ptr @calloc(i64, i64)
 ;;;; @malloc
 declare noalias ptr @malloc(i64)
+;;;; @memcmp
+declare i32 @memcmp(ptr nocapture, ptr nocapture, i64) nounwind readonly
+;;;; @signal
+declare ptr @signal(i32, ptr) nounwind
 ;;;; @free
 declare void @free(ptr)
 ;;;; @write
@@ -86,6 +140,10 @@ declare <32 x i8> @llvm.masked.load.v32i8.p0(ptr, i32 immarg, <32 x i1>, <32 x i
 declare void @llvm.aarch64.isb(i32)
 ;;;; @pthread_mutex_init
 declare i32 @pthread_mutex_init(ptr, ptr)
+;;;; @os_unfair_lock_lock
+declare void @os_unfair_lock_lock(ptr)
+;;;; @os_unfair_lock_unlock
+declare void @os_unfair_lock_unlock(ptr)
 ;;;; @pthread_mutex_lock
 declare i32 @pthread_mutex_lock(ptr)
 ;;;; @pthread_mutex_unlock
@@ -122,7 +180,63 @@ declare i64 @lseek(i32, i64, i32)
 declare i64 @read(i32, ptr, i64)
 ;;;; @close
 declare i32 @close(i32)
+;;;; @access
+declare i32 @access(ptr, i32)
+;;;; @remove
+declare i32 @remove(ptr)
+;;;; @mkdir
+declare i32 @mkdir(ptr, i32)
+;;;; @opendir
+declare ptr @opendir(ptr)
+;;;; @readdir
+declare ptr @readdir(ptr)
+;;;; @closedir
+declare i32 @closedir(ptr)
+;;;; @exit
+declare void @exit(i32)
+;;;; @getentropy
+declare i32 @getentropy(ptr, i64)
+;;;; @getenv
+declare ptr @getenv(ptr)
 ;;;; @strlen
 declare i64 @strlen(ptr)
 ;;;; @wyve_append
 @wyve_append = private unnamed_addr constant [3 x i8] c"ab\00"
+;;;; @__cpu_model
+@__cpu_model = external hidden global { i32, i32, i32, [1 x i32] }
+;;;; @strtol
+declare i64 @strtol(ptr, ptr, i32)
+;;;; @sysconf
+declare i64 @sysconf(i32)
+;;;; @clock_gettime
+declare i32 @clock_gettime(i32, ptr)
+;;;; @sysctlbyname
+declare i32 @sysctlbyname(ptr, ptr, ptr, ptr, i64)
+;;;; @pthread_cond_broadcast
+declare i32 @pthread_cond_broadcast(ptr)
+;;;; @llvm.coro.id
+declare token @llvm.coro.id(i32, ptr, ptr, ptr)
+;;;; @llvm.coro.size.i64
+declare i64 @llvm.coro.size.i64()
+;;;; @llvm.coro.begin
+declare ptr @llvm.coro.begin(token, ptr)
+;;;; @llvm.coro.save
+declare token @llvm.coro.save(ptr)
+;;;; @llvm.coro.suspend
+declare i8 @llvm.coro.suspend(token, i1)
+;;;; @llvm.coro.free
+declare ptr @llvm.coro.free(token, ptr)
+;;;; @llvm.coro.end
+declare i1 @llvm.coro.end(ptr, i1, token)
+;;;; @llvm.coro.resume
+declare void @llvm.coro.resume(ptr)
+;;;; @llvm.coro.destroy
+declare void @llvm.coro.destroy(ptr)
+;;;; @llvm.fptoui.sat.i64.f64
+declare i64 @llvm.fptoui.sat.i64.f64(double)
+;;;; @llvm.uadd.sat.i64
+declare i64 @llvm.uadd.sat.i64(i64, i64)
+;;;; @realloc
+declare ptr @realloc(ptr, i64)
+;;;; @nanosleep
+declare i32 @nanosleep(ptr, ptr)

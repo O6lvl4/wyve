@@ -1,0 +1,18 @@
+// What the program was started with, besides its arguments.
+@interface Environment
++ (Result<String *> *)valueForName:(String *)name;
+@end
+@implementation Environment
++ (Result<String *> *)valueForName:(String *)name
+{
+    Byte *some = [MutableArray<Byte> arrayWithLength:256];
+    Int64 length = [Wyve$System environment:name into:some count:some.length];
+    if (length < 0) { return [Result error:NotFound]; }
+    if ((UInteger)length <= some.length) { return [Result value:[String stringWithBytes:some length:(UInteger)length]]; }
+    Byte *all = [MutableArray<Byte> arrayWithLength:(UInteger)length];
+    Int64 again = [Wyve$System environment:name into:all count:all.length];
+    // nothing here changes the environment
+    if (again != length) { return [Result error:NotFound]; }
+    return [Result value:[String stringWithBytes:all length:all.length]];
+}
+@end

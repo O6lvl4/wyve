@@ -1,0 +1,38 @@
+@interface Report
++ (Dictionary<String *, int> *)countWords:(String *)text;
++ (String *)bar:(Integer)n;
+@end
+@implementation Report
++ (Dictionary<String *, int> *)countWords:(String *)text {
+    MutableDictionary<String *, int> *counts = [MutableDictionary dictionary];
+    Array<String *> *words = [[text lowercaseString] componentsSeparatedByCharactersInSet:[CharacterSet characterSetWithCharactersInString:@" ,.\n"]];
+    for (String *word in words) {
+        if (word.length == 0) continue;
+        counts[word] = @([counts[word] intValue] + 1);
+    }
+    return counts;
+}
++ (String *)bar:(Integer)n {
+    MutableString *s = [MutableString string];
+    for (Integer i = 0; i < n; i++) { [s appendString:@"#"]; }
+    return s;
+}
+@end
+int main(void) { @autoreleasepool {
+    String *text = @"The cat and the dog. The bird,\nthe cat and a fish.";
+    Dictionary<String *, int> *counts = [Report countWords:text];
+    Array<String *> *words = [counts.allKeys sortedArrayUsingComparator:^ComparisonResult(String *a, String *b) {
+        int x = [counts[a] intValue], y = [counts[b] intValue];
+        if (x != y) return x > y ? OrderedAscending : OrderedDescending;
+        return [a compare:b];
+    }];
+    Integer longest = 0;
+    for (String *word in words) { longest = MAX(longest, (Integer)word.length); }
+    for (String *word in words) {
+        String *padded = [word stringByPaddingToLength:(UInteger)longest withString:@" " startingAtIndex:0];
+        Log(@"%@ %2d %@", padded, [counts[word] intValue], [Report bar:[counts[word] intValue]]);
+    }
+    __block int total = 0;
+    [counts enumerateKeysAndObjectsUsingBlock:^(String *key, int value, BOOL *stop) { total += [value intValue]; }];
+    Log(@"%lu words, %d in all", counts.count, total);
+} return 0; }

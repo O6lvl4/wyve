@@ -1,0 +1,49 @@
+static const int kWidth = 10;
+static const int kHeight = 6;
+@interface Life : Struct
+@property MutableArray<BOOL> *cells;
+- (void)setAliveAtX:(int)x y:(int)y;
+- (BOOL)isAliveAtX:(int)x y:(int)y;
+- (int)neighborsOfX:(int)x y:(int)y;
+- (void)step;
+- (String *)picture;
+@end
+@implementation Life
+- (instancetype)init { self = [super init]; if (self) { for (int i = 0; i < 60; i++) { [self.cells addObject:NO]; } } return self; }
+- (void)setAliveAtX:(int)x y:(int)y { self.cells[y * kWidth + x] = YES; }
+- (BOOL)isAliveAtX:(int)x y:(int)y {
+    if (x < 0 || y < 0 || x >= kWidth || y >= kHeight) return NO;
+    return self.cells[y * kWidth + x];
+}
+- (int)neighborsOfX:(int)x y:(int)y {
+    int n = 0;
+    for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++)
+            if ((dx != 0 || dy != 0) && [self isAliveAtX:x + dx y:y + dy]) n++;
+    return n;
+}
+- (void)step {
+    BOOL next[60];
+    for (int y = 0; y < kHeight; y++) {
+        for (int x = 0; x < kWidth; x++) {
+            int n = [self neighborsOfX:x y:y];
+            next[y * kWidth + x] = n == 3 || (n == 2 && [self isAliveAtX:x y:y]);
+        }
+    }
+    for (int i = 0; i < kWidth * kHeight; i++) self.cells[i] = next[i];
+}
+- (String *)picture {
+    MutableArray<String *> *rows = [MutableArray array];
+    for (int y = 0; y < kHeight; y++) {
+        MutableString *row = [MutableString stringWithCapacity:kWidth];
+        for (int x = 0; x < kWidth; x++) [row appendString:[self isAliveAtX:x y:y] ? @"*" : @"."];
+        [rows addObject:row];
+    }
+    return [rows componentsJoinedByString:@"\n"];
+}
+@end
+int main(void) { @autoreleasepool {
+    Life life = [Life new];
+    [life setAliveAtX:1 y:0]; [life setAliveAtX:2 y:1]; [life setAliveAtX:0 y:2]; [life setAliveAtX:1 y:2]; [life setAliveAtX:2 y:2];
+    for (int i = 0; i < 3; i++) { Log(@"%d\n%@", i, [life picture]); [life step]; }
+} return 0; }

@@ -36,6 +36,11 @@ fn quick(xs: &mut [i32]) {
     for &c in of(s, n) { if c == b',' { sum += value; value = 0; } else { value = value * 10 + c as i64 - 48; } }
     sum + value
 }
+#[no_mangle] pub unsafe extern "C" fn r_largest(s: *const u8, n: usize) -> i32 {
+    let (mut most, mut value) = (0i32, 0i32);
+    for &c in of(s, n) { if c == b',' { most = most.max(value); value = 0; } else { value = value * 10 + c as i32 - 48; } }
+    most.max(value)
+}
 #[no_mangle] pub unsafe extern "C" fn r_find(part: *const u8, m: usize, text: *const u8, n: usize) -> u64 {
     let (part, text) = (std::str::from_utf8_unchecked(of(part, m)), std::str::from_utf8_unchecked(of(text, n)));
     text.find(part).unwrap_or(n) as u64
@@ -69,3 +74,37 @@ unsafe fn pairs<'a>(a: *const u8, b: *const u8, starts: *const u64, lengths: *co
 #[no_mangle] pub unsafe extern "C" fn r_order(a: *const u8, b: *const u8, starts: *const u64, lengths: *const u64, n: usize) -> i64 {
     pairs(a, b, starts, lengths, n).map(|(x, y)| x.cmp(y) as i64).sum()
 }
+// numbers.wyv: the standard library, which asks the system
+macro_rules! one { ($all:ident, $chain:ident, $t:ty, $small:expr, $f:expr) => {
+    #[no_mangle] pub unsafe extern "C" fn $all(x: *const $t, y: *const $t, out: *mut $t, n: usize) {
+        let (x, y, out) = (std::slice::from_raw_parts(x, n), std::slice::from_raw_parts(y, n), std::slice::from_raw_parts_mut(out, n));
+        for ((o, a), b) in out.iter_mut().zip(x).zip(y) { *o = $f(*a, *b); }
+    }
+    #[no_mangle] pub unsafe extern "C" fn $chain(x: *const $t, y: *const $t, n: usize) -> $t {
+        let mut last: $t = 0.0;
+        for (a, b) in std::slice::from_raw_parts(x, n).iter().zip(std::slice::from_raw_parts(y, n)) { last = $f(*a + last * $small, *b); }
+        last
+    }
+} }
+one!(r_sin, r_sin_chain, f64, 1e-30, |a: f64, _b: f64| a.sin());
+one!(r_cos, r_cos_chain, f64, 1e-30, |a: f64, _b: f64| a.cos());
+one!(r_tan, r_tan_chain, f64, 1e-30, |a: f64, _b: f64| a.tan());
+one!(r_exp, r_exp_chain, f64, 1e-30, |a: f64, _b: f64| a.exp());
+one!(r_log, r_log_chain, f64, 1e-30, |a: f64, _b: f64| a.ln());
+one!(r_atan, r_atan_chain, f64, 1e-30, |a: f64, _b: f64| a.atan());
+one!(r_tanh, r_tanh_chain, f64, 1e-30, |a: f64, _b: f64| a.tanh());
+one!(r_pow, r_pow_chain, f64, 1e-30, |a: f64, b: f64| a.powf(b));
+one!(r_atan2, r_atan2_chain, f64, 1e-30, |a: f64, b: f64| a.atan2(b));
+one!(r_sinf, r_sinf_chain, f32, 1e-30, |a: f32, _b: f32| a.sin());
+one!(r_expf, r_expf_chain, f32, 1e-30, |a: f32, _b: f32| a.exp());
+one!(r_powf, r_powf_chain, f32, 1e-30, |a: f32, b: f32| a.powf(b));
+one!(r_asin, r_asin_chain, f64, 1e-30, |a: f64, _b: f64| a.asin());
+one!(r_acos, r_acos_chain, f64, 1e-30, |a: f64, _b: f64| a.acos());
+one!(r_sinh, r_sinh_chain, f64, 1e-30, |a: f64, _b: f64| a.sinh());
+one!(r_cosh, r_cosh_chain, f64, 1e-30, |a: f64, _b: f64| a.cosh());
+one!(r_log2, r_log2_chain, f64, 1e-30, |a: f64, _b: f64| a.log2());
+one!(r_log10, r_log10_chain, f64, 1e-30, |a: f64, _b: f64| a.log10());
+one!(r_exp2, r_exp2_chain, f64, 1e-30, |a: f64, _b: f64| a.exp2());
+one!(r_cbrt, r_cbrt_chain, f64, 1e-30, |a: f64, _b: f64| a.cbrt());
+one!(r_hypot, r_hypot_chain, f64, 1e-30, |a: f64, b: f64| a.hypot(b));
+one!(r_fmod, r_fmod_chain, f64, 1e-30, |a: f64, b: f64| a % b);

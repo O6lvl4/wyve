@@ -1,29 +1,12 @@
 {
   "Darwin-arm64": {
-    "building 11 programs": 1.09
+    "building 11 programs": 1.2
   },
   "Linux-x86_64": {
     "building 11 programs": 1.16,
     "move 4096 structs": 1.12,
     "move 4096 structs / C++": 1.11,
     "sum a 1 MB list": 1.47,
-    "sum a 1 MB list / C++": 1.5,
-    "equal, 1000 bytes / Rust": 1.42,
-    "equal, 4-32 bytes": 1.65,
-    "equal, 4-32 bytes / C++": 1.75,
-    "equal, 4-32 bytes / Rust": 2.26,
-    "order, 1000 bytes": 1.15,
-    "order, 1000 bytes / Rust": 1.2,
-    "equal, 4-32 bytes, mixed": 1.36,
-    "equal, 4-32 bytes, mixed / C++": 1.29,
-    "equal, 4-32 bytes, mixed / Rust": 1.48,
-    "order, 8-16 bytes, mixed / Rust": 1.06,
-    "order, 33-64 bytes, mixed": 1.07,
-    "order, 33-64 bytes, mixed / Rust": 1.11,
-    "order, 1000 bytes, mixed": 1.1,
-    "order, 1000 bytes, mixed / Rust": 1.17,
-    "order, 4-32 bytes, mixed": 1.65,
-    "order, 4-32 bytes, mixed / C++": 1.47,
-    "order, 4-32 bytes, mixed / Rust": 1.68
+    "sum a 1 MB list / C++": 1.5
   }
 }

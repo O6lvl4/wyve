@@ -15,12 +15,13 @@ int main(void)
     UInteger count = [ProcessInfo argumentCount];
     if (count < 2) { Log(@"usage: trees [--count | --statements | --module] <file.wyv>"); return 2; }
     String *path = [ProcessInfo argumentAtIndex:count - 1];
-    if (![File isReadableFileAtPath:path]) { Log(@"cannot read %@", path); return 2; }
+    Result<String *> *file = [String stringWithContentsOfFile:path];
+    if (!file.ok) { Log(@"cannot read %@", path); return 2; }
     String *how = [ProcessInfo argumentAtIndex:1];
     BOOL counts = [how isEqualToString:@"--count"];
     BOOL bodies = [how isEqualToString:@"--statements"];
     BOOL files = [how isEqualToString:@"--module"];
-    String *text = [String stringWithContentsOfFile:path];
+    String *text = file.value;
 
     MutableArray<Token> *tokens = [MutableArray<Token> array];
     MutableArray<Byte> *strings = [MutableArray<Byte> array];

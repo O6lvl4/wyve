@@ -77,9 +77,13 @@ def program(seed):
         n = r.randint(1, 30); stop = r.randint(0, 30); names[0] += 1; j = f"j{names[0]}"
         env[x].extend(range(min(n, stop + 1))); v["xs"].extend(range(min(n, stop)))
         return f"for (int {j} = 0; {j} < {n}; {j}++) {{ @autoreleasepool {{ [{x} addObject:{j}]; if ({j} == {stop}) {{ break; }} [{k}.xs addObject:{j}]; }} }}"
+    left = [70]
     def block(depth):
         lines = []
         for _ in range(r.randint(2, 7)):
+            # it is all one function, and clang takes more than twice as long for one that is twice as long
+            if left[0] == 0: break
+            left[0] -= 1
             if depth < 4 and r.random() < .35: lines += [pad(depth) + "@autoreleasepool {", *block(depth + 1), pad(depth) + "}"]
             else: lines.append(pad(depth) + one(depth))
             if r.random() < .3: show(lines, depth)
@@ -88,4 +92,5 @@ def program(seed):
     for _ in range(4): show(body, 0)
     first = "MutableArray<int> *a = [MutableArray array]; MutableArray<int> *b = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; P p = [P new]; P q = [P new];\n" \
             "    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];\n    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary];"
-    return HEAD + "int main(void)\n{\n    " + first + "\n" + "\n".join(body) + "\n    return 0;\n}\n", "\n".join(out) + "\n"
+    head = HEAD.replace("@property Array<int> *ys", "@property (strong) Array<int> *ys") if seed % 3 == 0 else HEAD
+    return head + "int main(void)\n{\n    " + first + "\n" + "\n".join(body) + "\n    return 0;\n}\n", "\n".join(out) + "\n"

@@ -1352,6 +1352,7 @@ const UInteger TEAM_MOST = 8;
     switch (nodes[one].kind) {
         case NodeDeclare: case NodeRecord: case NodeAuto: case NodeHeld: case NodeRecords: case NodeBuffer: case NodePointer: case NodeStrings: case NodeGrowing: case NodeDictionary:
             [self fail:FaultGone what:0 found:0 line:line of:tokens];
+        default: break;
     }
     return one;
 }
@@ -2127,6 +2128,7 @@ const UInteger TEAM_MOST = 8;
                     break;
                 }
                 case NodeGrowing: case NodeDictionary: case NodeFrozen: case NodeFixed: fine = NO;
+                default: break;
             }
         }
         if (marks == 0 || !fine) { [self fail:FaultConst what:0 found:0 line:line of:tokens]; return 0; }

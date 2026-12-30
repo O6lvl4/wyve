@@ -1,0 +1,72 @@
+// Strings that change. `mutable.txt` is what Apple's Foundation printed for the same program.
+@interface T : Struct
+@property int k;
++ (void)sign:(MutableString *)m with:(String *)name;
++ (UInteger)count:(String *)s;
++ (String *)twice:(String *)s;
+@end
+@implementation T
++ (void)sign:(MutableString *)m with:(String *)name { [m appendFormat:@"-- %@ (%d)", name, (int)m.length]; }
++ (UInteger)count:(String *)s { return s.length; }
++ (String *)twice:(String *)s { return [s stringByAppendingString:s]; }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableString *m = [MutableString string];
+        [m appendString:@"a"];
+        [m appendFormat:@"%d", 1];
+        Log(@"%@ %zu %c", m, m.length, [m characterAtIndex:1]);
+        String *before = [m copy];
+        [m appendString:m];
+        [m appendString:[T twice:@"xy"]];
+        Log(@"%@ %@ %zu", before, m, [T count:m]);
+        [m insertString:@"<>" atIndex:0];
+        [m insertString:@"!" atIndex:m.length];
+        [m insertString:@"" atIndex:3];
+        Log(@"%@", m);
+        [m deleteCharactersInRange:MakeRange(1, 3)];
+        Log(@"%@", m);
+        [m replaceCharactersInRange:MakeRange(0, 2) withString:@"12345"];
+        Log(@"%@", m);
+        [m replaceCharactersInRange:MakeRange(2, 3) withString:m];
+        Log(@"%@", m);
+        [m setString:@"new one"];
+        Log(@"%@|%@|%@|%d %d", m.uppercaseString, [m capitalizedString], [m substringToIndex:3], [m isEqualToString:@"new one"], [m hasPrefix:@"x"]);
+        [T sign:m with:@"me"];
+        Log(@"%@", m);
+        MutableString *n = [@"ac" mutableCopy];
+        [n insertString:@"b" atIndex:1];
+        MutableString *o = [n mutableCopy];
+        [o appendString:@"d"];
+        Log(@"%@ %@", n, o);
+        MutableString *p = [[MutableString alloc] init];
+        MutableString *q = [MutableString stringWithString:@"q"];
+        MutableString *r = [MutableString stringWithFormat:@"%d-%@", 5, q];
+        MutableString *c = [MutableString stringWithCapacity:3];
+        for (int i = 0; i < 100; i++) { @autoreleasepool { [p appendFormat:@"%d,", i]; } if (i % 10 == 0) { [c appendString:[r uppercaseString]]; } }
+        Log(@"%zu %@ %@ %@", p.length, [p substringFromIndex:280], r, c);
+        for (String *part in [@"a b c" componentsSeparatedByString:@" "]) { [q appendString:part]; [q appendString:@"/"]; }
+        Log(@"%@", q);
+        void (^add)(int) = ^void(int x) { [q appendFormat:@"%d", x]; };
+        add(7); add(8);
+        int (^seen)(int) = ^int(int x) { Log(@"in %@ %d %@", q, (int)q.length, [q uppercaseString]); return x + (int)q.length; };
+        Log(@"%d", seen(1));
+        Log(@"%@ %d", q, [q compare:@"z"] < 0);
+        if (q.length > 5 && [q containsString:@"78"]) { Log(@"%@", [[q stringByAppendingString:@"+"] stringByAppendingString:n]); }
+        UInteger seed = 1;
+        for (int i = 0; i < 400; i++) {
+            @autoreleasepool {
+                seed = (seed * 1103515245 + 12345) & 0xFFFFFFFF;
+                UInteger a = (seed >> 8) % (n.length + 1);
+                UInteger b = (seed >> 18) % (n.length - a + 1);
+                if (i % 3 == 0) { [n insertString:[@"0123456789" substringToIndex:(seed >> 3) % 11] atIndex:a]; }
+                else if (i % 3 == 1) { [n deleteCharactersInRange:MakeRange(a, b / 2)]; }
+                else { [n replaceCharactersInRange:MakeRange(a, b / 3) withString:@"wxyz"]; }
+                if (i % 40 == 0) { Log(@"%zu %@", n.length, n); }
+            }
+        }
+        Log(@"%@", n);
+    }
+    return 0;
+}

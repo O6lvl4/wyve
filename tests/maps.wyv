@@ -1,0 +1,45 @@
+// Dictionaries, and arrays of strings, as properties.
+@interface Team : Struct
+@property (nonatomic, copy) MutableDictionary<String *, int> *wins;
+@property MutableDictionary<String *> *colours;
+@property Dictionary<double> *odds;
+@property MutableArray<String *> *players;
+- (void)won:(String *)who;
+- (int)total;
+@end
+
+@implementation Team
+- (void)won:(String *)who { self.wins[who] += 1; }
+- (int)total {
+    int all = 0;
+    for (int n in self.wins.allValues) { all += n; }
+    return all;
+}
+@end
+
+int main(void) {
+    Team a = [Team new];
+    a.wins[@"Ann"] = 2;
+    [a won:@"Ann"]; [a won:@"Bob"];
+    Team b = a;
+    b.wins[@"Ann"] = 9;
+    MutableArray<Team> *teams = [MutableArray array];
+    [teams addObject:a]; [teams addObject:b];
+    for (Team t in teams) {
+        for (String *who in t.wins.allKeys) { Print(@"%@ %d ", who, t.wins[who]); }
+        Log(@"total %d", [t total]);
+    }
+    a.colours = @{@"Ann": @"red", @"Bob": @"green"};
+    a.colours[@"Bob"] = @"blue";
+    Log(@"Ann=%@ Bob=%@", a.colours[@"Ann"], a.colours[@"Bob"]);
+    [teams[1].wins removeObjectForKey:@"Bob"];
+    Log(@"%lu %lu", teams[0].wins.count, teams[1].wins.count);
+    a.odds = @{@"Ann": 0.5};
+    Log(@"%.2f %d", a.odds[@"Ann"], [a.odds containsKey:@"Ann"]);
+    a.players = @[@"Bob", @"Ann"];
+    [a.players sort];
+    Team c = a;
+    [c.players addObject:@"Cy"];
+    Log(@"%@ %lu %@", [c.players componentsJoinedByString:@","], a.players.count, c.players.lastObject);
+    return 0;
+}

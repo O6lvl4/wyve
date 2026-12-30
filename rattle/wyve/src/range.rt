@@ -19,13 +19,14 @@ pub fn span_of(t: Number) -> Span {
         Number::Int64 => (i64::MIN as i128, i64::MAX as i128),
         Number::UInt64 => (0, u64::MAX as i128),
         Number::Byte => (0, 255),
+        Number::UInt32 => (0, u32::MAX as i128),
         _ => (0, 0),
     }
 }
 
 /// Is there arithmetic on it that may trap?
 fn counts(t: Number) -> bool {
-    matches!(t, Number::Int | Number::Int64 | Number::UInt64)
+    matches!(t, Number::Int | Number::Int64 | Number::UInt64 | Number::UInt32)
 }
 
 fn is_whole(t: Number) -> bool {
@@ -95,13 +96,13 @@ pub fn range(e: &Val, known: &Ranges) -> Span {
             let v = *v as i64 as i128;
             (v, v)
         }
-        Val::Lit(Number::UInt64 | Number::Byte, v) => (*v as i128, *v as i128),
+        Val::Lit(Number::UInt64 | Number::UInt32 | Number::Byte, v) => (*v as i128, *v as i128),
         Val::Bin(t, op, a, b) => {
             let from = range(a, known);
             match fitting(*t, *op, from, range(b, known)) {
                 Some(s) => s,
                 // without a sign, these give no more than what they start from
-                None if *t == Number::UInt64 && matches!(op, Op::Sub | Op::Div | Op::Rem | Op::Shr) => (0, from.1),
+                None if matches!(*t, Number::UInt64 | Number::UInt32) && matches!(op, Op::Sub | Op::Div | Op::Rem | Op::Shr) => (0, from.1),
                 None => span_of(*t),
             }
         }
@@ -109,9 +110,9 @@ pub fn range(e: &Val, known: &Ranges) -> Span {
             let s = range(a, known);
             if is_whole(*from) && is_whole(*to) && within(s, *to) { s } else { span_of(*to) }
         }
-        Val::Lit(t, _) | Val::Neg(t, _) | Val::Bits(_, t, _) | Val::Load(t, _, _, _) => span_of(*t),
+        Val::Lit(t, _) | Val::Neg(t, _) | Val::Fma(t, _, _, _) | Val::Math(t, _, _) | Val::Bits(_, t, _) | Val::Load(t, _, _, _) => span_of(*t),
         Val::Size(_, _) => span_of(Number::UInt64),
-        Val::Fma(_, _, _) | Val::Cmp(_, _, _, _) => (0, 0),
+        Val::Cmp(_, _, _, _) => (0, 0),
     }
 }
 
@@ -130,7 +131,8 @@ pub fn bare(e: &Val, known: &Ranges) -> Val {
             Val::Bin(*t, op, of(a), of(b))
         }
         Val::Neg(t, a) => Val::Neg(*t, of(a)),
-        Val::Fma(a, b, c) => Val::Fma(of(a), of(b), of(c)),
+        Val::Math(t, f, a) => Val::Math(*t, *f, of(a)),
+        Val::Fma(t, a, b, c) => Val::Fma(*t, of(a), of(b), of(c)),
         Val::Cmp(t, op, a, b) => Val::Cmp(*t, *op, of(a), of(b)),
         Val::Conv(from, to, a) => Val::Conv(*from, *to, of(a)),
         Val::Bits(from, to, a) => Val::Bits(*from, *to, of(a)),
@@ -184,7 +186,9 @@ pub fn is_clear(e: &Val) -> bool {
         Val::Bin(_, op, a, b) => {
             matches!(op, Op::Wrap | Op::WrapSub | Op::WrapMul | Op::BitAnd | Op::BitOr | Op::BitXor) && is_clear(a) && is_clear(b)
         }
-        Val::Conv(Number::Byte | Number::Int, Number::Int64, a) => is_clear(a),
+        Val::Conv(Number::Byte | Number::Int, Number::Int64, a) | Val::Conv(Number::Byte, Number::Int, a) => is_clear(a),
+        // whether it is within the array is another matter, which LLVM mostly knows from the loop
+        Val::Load(t, _, _, i) => is_whole(*t) && is_clear(i),
         _ => false,
     }
 }

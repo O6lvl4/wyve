@@ -2,13 +2,17 @@
 //! checked by itself: the check of the whole would let `xs[0][4]` through. The parser writes `#grid` and `#at` for them.
 
 use crate::lex::mistake;
-use crate::parse::{AT, GRID};
+use crate::parse::{AT, GRID, MANY};
 use crate::program::*;
+use crate::rows::{is_pure, part_of};
 use crate::tree::*;
 use crate::walk::*;
 
-/// The arrays that have more than one length, and the lengths.
+/// The arrays that have more than one length, and the lengths. An array of strings is there as `names[]`, with none.
 type Grids = Vec<(String, Vec<Expr>)>;
+
+/// What `fact` says of such an array: its lengths.
+const LENGTHS: &str = "#lengths";
 
 pub fn both(op: Op, a: Expr, b: Expr) -> Expr {
     Expr::Binary(op, Box::new(a), Box::new(b))
@@ -47,7 +51,7 @@ fn flat(g: &Grids, line: u64, a: &str, i: &Expr) -> E<Expr> {
         (None, Some(_)) => {
             let mut m = mistake(line, format!("`{a}` takes one subscript here"));
             m.notes = vec![
-                String::from("in a block, and in a method that it is passed to, `int xs[2][3]` is one array of 6"),
+                String::from("in a method that it is passed to, `int xs[2][3]` is one array of 6"),
                 String::from(NOTE),
             ];
             return Err(vec![m]);
@@ -82,6 +86,15 @@ pub fn try_parts(e: &Expr, f: &mut dyn FnMut(&Expr) -> E<Expr>) -> E<Expr> {
     Ok(e.rebuilt(es))
 }
 
+fn strings_named(x: &str) -> String {
+    format!("{x}[]")
+}
+
+/// Does `growing Wyve$String` and the like say that it is an array of strings?
+fn holds_strings(t: &str) -> bool {
+    ["", "mutable ", "growing ", "reading "].iter().any(|how| t.strip_prefix(how) == Some("Wyve$String"))
+}
+
 fn expr(g: &Grids, line: u64, e: &Expr) -> E<Expr> {
     let several = |x: &str, what: &str| -> E<Expr> {
         wrong(line, format!("`{x}` has {} lengths, so it has no `{what}`", lookup(g, x).map_or(0, |s| s.len())))
@@ -89,12 +102,58 @@ fn expr(g: &Grids, line: u64, e: &Expr) -> E<Expr> {
     match e {
         Expr::Index(a, i) => {
             let i = expr(g, line, i)?;
+            // `names[0][1]` is a byte of a string
+            if let Expr::Call(at, _, is) = &i {
+                if at == AT && is.len() == 2 && lookup(g, &strings_named(a)).is_some() {
+                    return Ok(Expr::Send(Box::new(Expr::Index(a.clone(), Box::new(is[0].clone()))), String::from("characterAtIndex:"), vec![wide(&is[1])]));
+                }
+            }
             Ok(Expr::Index(a.clone(), Box::new(flat(g, line, a, &i)?)))
         }
         Expr::Call(x, s, _) if lookup(g, x).is_some() && (s == "count" || s == "length") => several(x, s),
         Expr::Var(x) if lookup(g, &head_of(x)).is_some() && *x == format!("{}.count", head_of(x)) => several(&head_of(x), "count"),
+        // `sizeof(xs) / sizeof(xs[0])` of `int xs[2][3]` is 2
+        Expr::Var(x) if x.ends_with(MANY) => {
+            let x = x.strip_suffix(MANY).unwrap_or(x);
+            Ok(match lookup(g, x) {
+                Some(sizes) if !sizes.is_empty() => wide(&sizes[0]),
+                _ => Expr::Var(many_of(x)),
+            })
+        }
+        Expr::Block(ps, body, l) => {
+            let mut facts = Vec::new();
+            for (i, (x, sizes)) in g.iter().enumerate() {
+                let name = x.strip_suffix("[]").unwrap_or(x);
+                if says(body, name) && !ps.iter().any(|p| p.1 == name) && !g[..i].iter().any(|o| o.0 == *x) {
+                    facts.push(fact(LENGTHS, x, sizes.clone(), *l));
+                }
+            }
+            Ok(if facts.is_empty() { e.clone() } else { Expr::Block(ps.clone(), with_facts(body, &facts, *l), *l) })
+        }
+        Expr::Call(..) | Expr::Send(..) => try_parts(e, &mut |a| match row(g, line, a)? {
+            Some(row) => Ok(row),
+            None => expr(g, line, a),
+        }),
         e => try_parts(e, &mut |a| expr(g, line, a)),
     }
+}
+
+/// `cells[i]` of `int cells[2][3]`, as an argument: a part of it, like a row of an array of arrays.
+fn row(g: &Grids, line: u64, e: &Expr) -> E<Option<Expr>> {
+    let (a, i) = match e {
+        Expr::Index(a, i) if !a.contains('.') => (a, &**i),
+        _ => return Ok(None),
+    };
+    let sizes = match lookup(g, a) {
+        Some(sizes) if sizes.len() == 2 && !matches!(i, Expr::Call(at, _, _) if at == AT) => sizes,
+        _ => return Ok(None),
+    };
+    let i = expr(g, line, i)?;
+    if !is_pure(&i) {
+        return unsupported(line, format!("a call in the subscript of a row of `{a}`: put its result in a variable first"));
+    }
+    let start = both(Op::Mul, within(line, &sizes[0], &i)?, wide(&sizes[1]));
+    Ok(Some(part_of(a, start, wide(&sizes[1]))))
 }
 
 /// `sizes`, multiplied.
@@ -124,12 +183,21 @@ fn stmts(g: &Grids, body: &[Stmt]) -> E<Vec<Stmt>> {
                 }
                 n => {
                     let n = expr(&g, *l, n)?;
-                    g.retain(|o| o.0 != *x);
+                    g.retain(|o| o.0 != *x && o.0 != strings_named(x));
+                    if matches!(s, Stmt::Records(t, _, _, _) if holds_strings(t)) {
+                        g.insert(0, (strings_named(x), Vec::new()));
+                    }
                     n
                 }
             };
             out.push(s.rebuilt(vec![n], Vec::new()));
             continue;
+        }
+        if let Stmt::Do(Expr::Call(what, x, sizes), _) = s {
+            if what == LENGTHS {
+                g.insert(0, (x.clone(), sizes.clone()));
+                continue;
+            }
         }
         let l = s.line();
         let mut es = Vec::new();
@@ -144,6 +212,17 @@ fn stmts(g: &Grids, body: &[Stmt]) -> E<Vec<Stmt>> {
             bodies.push(stmts(&g, b)?);
         }
         out.push(s.rebuilt(es, bodies));
+        match s {
+            Stmt::Growing(t, _, _, _) if t == "fixed" || t == "frozen" => {}
+            Stmt::Pointer(t, x, _, _) | Stmt::Growing(t, x, _, _) => {
+                g.retain(|o| o.0 != strings_named(x));
+                if holds_strings(t) {
+                    g.insert(0, (strings_named(x), Vec::new()));
+                }
+            }
+            Stmt::Declare(_, x, _, _) | Stmt::Record(_, x, _, _, _) => g.retain(|o| o.0 != strings_named(x)),
+            _ => {}
+        }
     }
     Ok(out)
 }
@@ -151,8 +230,14 @@ fn stmts(g: &Grids, body: &[Stmt]) -> E<Vec<Stmt>> {
 impl Program {
     pub fn gridded(mut self) -> E<Program> {
         for (_, defs, _) in self.impls.iter_mut() {
-            for (_, b) in defs.iter_mut() {
-                *b = stmts(&Vec::new(), b)?;
+            for (d, b) in defs.iter_mut() {
+                let mut g = Grids::new();
+                for p in d.params.iter() {
+                    if matches!(&p.ty, Type::Record(t, _, _) if t.contains(' ') && holds_strings(t)) {
+                        g.push((strings_named(&p.name), Vec::new()));
+                    }
+                }
+                *b = stmts(&g, b)?;
             }
         }
         Ok(self)

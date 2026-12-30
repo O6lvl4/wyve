@@ -1,0 +1,90 @@
+// Strings that go to tasks and come from them, and those that a task makes while others make theirs.
+@interface Page : Struct
+@property int number;
+@property String *title;
+@property String *text;
+@end
+
+@interface Net
+@async
++ (String *)get:(String *)path after:(double)seconds;
+@async
++ (Page)pageFor:(int)n;
+@async
++ (int)lengthOf:(String *)text;
+@async
++ (String *)nested:(int)n;
+@async
++ (String *)lines:(int)n;
+@async
++ (int)stopped:(int)n;
+@end
+
+@implementation Net
++ (String *)get:(String *)path after:(double)seconds
+{
+    String *whole = [String stringWithFormat:@"<%@>", path];
+    await [Async sleepForTimeInterval:seconds];
+    return [whole stringByAppendingString:path];
+}
++ (Page)pageFor:(int)n
+{
+    auto title = [Net get:[String stringWithFormat:@"title %d", n] after:0.003];
+    auto text = [Net get:@"text" after:0.001];
+    return (Page){n, await title, await text};
+}
++ (int)lengthOf:(String *)text
+{
+    await [Async sleepForTimeInterval:0.002];
+    return (int)text.length;
+}
+// calls itself: more than is written in place
++ (String *)nested:(int)n
+{
+    if (n == 0) { await [Async sleepForTimeInterval:0.0]; return @"."; }
+    String *inner = await [Net nested:n - 1];
+    return [String stringWithFormat:@"%d%@", n, inner];
+}
+// more than fits the first piece of its memory, in a pool that opens and closes while it waits
++ (String *)lines:(int)n
+{
+    String *all = @"";
+    for (int i = 0; i < n; i++) {
+        @autoreleasepool {
+            String *line = await [Net get:[String stringWithFormat:@"line %d", i] after:0.0];
+            if (i % 100 == 99) { Log(@"%@", line); }
+        }
+        all = [all stringByAppendingString:@"0123456789"];
+    }
+    return all;
+}
++ (int)stopped:(int)n
+{
+    auto slow = [Net get:@"never" after:1000.0];
+    if (n > 0) { return n; }
+    return (int)(await slow).length;
+}
+@end
+
+int main(void)
+{
+    auto a = [Net get:@"a" after:0.004];
+    auto b = [Net get:@"bb" after:0.002];
+    auto page = [Net pageFor:7];
+    String *made = [String stringWithFormat:@"%d-%d", 12, 34];
+    auto length = [Net lengthOf:made];
+    made = [String stringWithFormat:@"%d", 5];
+    Log(@"%@ %@ %@ %d", await a, await b, made, await length);
+    Page p = await page;
+    Log(@"%d %@ %@", p.number, p.title, p.text);
+    Log(@"%@", await [Net nested:9]);
+    auto lines = [Net lines:300];
+    auto other = [Net lines:200];
+    String *l = await lines;
+    Log(@"%zu %zu %@", l.length, (await other).length, [l substringFromIndex:l.length - 12]);
+    int sum = 0;
+    for (int i = 1; i <= 1000; i++) { sum += await [Net stopped:i]; }
+    Log(@"%d", sum);
+    @autoreleasepool { Log(@"%@", await [Net get:@"last" after:0.0]); }
+    return 0;
+}

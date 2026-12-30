@@ -1,0 +1,16 @@
+// Files, folders and the environment. Tested by `system_calls` in test.py, in an empty folder but for a file `here`.
+int main(void)
+{
+    @autoreleasepool {
+        Print(@"%d%d", [File fileExistsAtPath:@"here"], [File fileExistsAtPath:@"."]);
+        Log(@"%d%d", [File fileExistsAtPath:@"none"], [File fileExistsAtPath:@""]);
+        Log(@"%d%d%d", [File createDirectoryAtPath:@"new"], [File createDirectoryAtPath:@"new"], [File createDirectoryAtPath:@"no/new"]);
+        Log(@"%d", [@"x" writeToFile:@"new/x"]);
+        Log(@"%d%d%d%d", [File removeItemAtPath:@"new"], [File removeItemAtPath:@"new/x"], [File removeItemAtPath:@"new"], [File removeItemAtPath:@"new"]);
+        for (String *n in @[@"SHORT", @"EMPTY", @"LONG", @"NONE", @"", @"A=B"]) {
+            Result<String *> *v = [Environment valueForName:n];
+            if (v.ok) { Log(@"%@ %zu %d", n, v.value.length, [v.value hasSuffix:@"z"]); } else { Log(@"%@ no %d", n, v.error == NotFound); }
+        }
+    }
+    return 0;
+}

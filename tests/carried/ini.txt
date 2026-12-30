@@ -1,0 +1,7 @@
+5 1
+user.admin -> "yes"
+user.name -> "Ann"
+window.height -> "480"
+window.title -> "Hello = World"
+window.width -> "640"
+307200 1 none

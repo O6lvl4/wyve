@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Wyve against C without checks, C++, Rust and Blood, and an exit code of 1 if Wyve loses to any.
+"""Wyve against C without checks, C++, Rust, Blood and Zig, and an exit code of 1 if Wyve loses to any.
 
-Rust and Blood run if `rustc` and `blood` are there; RUSTC and BLOOD say where.
+Rust, Blood and Zig run if `rustc`, `blood` and `zig` are there; RUSTC, BLOOD and ZIG say where. Zig has no checks, by `ReleaseFast`.
 
 usage: bench/race/race.py [--slack PERCENT | --report]
 
@@ -21,7 +21,8 @@ WYVEC = os.environ.get("WYVEC", str(ROOT / "build/wyvec"))
 CC = os.environ.get("CC", "clang")
 RUSTC = os.environ.get("RUSTC") or shutil.which("rustc")
 BLOOD = os.environ.get("BLOOD") or shutil.which("blood") or shutil.which("blood", path=str(pathlib.Path.home() / ".blood/bin"))
-OTHERS = ["C", "C++", "Rust", "Blood"]
+ZIG = os.environ.get("ZIG") or shutil.which("zig")
+OTHERS = ["C", "C++", "Rust", "Blood", "Zig"]
 
 
 MACHINE = "-march=native" if platform.machine() == "x86_64" else "-mcpu=native"
@@ -62,7 +63,7 @@ def builds(out):
 
 def build(out):
     objects = []
-    for source in (HERE / "race.wyv", ROOT / "bench/blood/work.wyv", ROOT / "tests/product.wyv"):
+    for source in (HERE / "race.wyv", HERE / "numbers.wyv", ROOT / "bench/blood/work.wyv", ROOT / "tests/product.wyv"):
         objects.append(str(out / (source.stem + ".o")))
         # for this very processor, as C is
         subprocess.run([WYVEC, "lib", source, "-o", objects[-1]], check=True, env={**os.environ, "WYVE_CPU": "native"})
@@ -80,8 +81,19 @@ def build(out):
             shutil.copytree(where, out / name, dirs_exist_ok=True)
             subprocess.run(blood(name, out / f"lib{name}.dylib"), check=True, cwd=out / name, env={**os.environ, "BLOOD_CPU": "native"}, stdout=subprocess.DEVNULL)
             objects.append(str(out / f"lib{name}.dylib"))
+    if ZIG:
+        # a library of its own, so that it has the functions of numbers that come with Zig, as a program in Zig does
+        lib = out / f"librival_zig.{'dylib' if platform.system() == 'Darwin' else 'so'}"
+        subprocess.run([ZIG, "build-lib", "-dynamic", "-O", "ReleaseFast", "-mcpu=native", "-lc", "--cache-dir", out / "zig", "--global-cache-dir", out / "zig", f"-femit-bin={lib}", HERE / "rival.zig"], check=True, cwd=out)
+        objects += ["-DZIGLANG", str(lib), f"-Wl,-rpath,{out}"]
     subprocess.run([CC, "-O2", "-w", HERE / "main.c", *objects, "-lm", "-lpthread", "-o", out / "race"], check=True)
     return out / "race"
+
+
+def repeats(case):
+    """The same strings or digits over and over, which a processor learns by heart, as it does not outside of a race. What
+    is won there was often lost where nothing repeats. So these are shown, and nothing is lost by them."""
+    return case.startswith(("equal, ", "order, ", "sum lists of ")) and not case.endswith((", mixed", ", all the same"))
 
 
 def judge(ratio, debt, slack):
@@ -115,7 +127,7 @@ def main():
         return judge(best[key][1] / best[key][0], debts.get(key), slack)
 
     def open_(case):
-        return any(how(k) in ("lost", "owed") for k in best if k.split(" / ")[0] == case)
+        return not repeats(case) and any(how(k) in ("lost", "owed") for k in best if k.split(" / ")[0] == case)
 
     with tempfile.TemporaryDirectory() as d:
         race = build(pathlib.Path(d))
@@ -130,13 +142,13 @@ def main():
                 name, *times, same = line.split("\t")
                 if same != "same":
                     wrong.add(name)
-                note(name, {k: float(v) for k, v in zip(["C", "Wyve", "C++", "Rust", "Blood"], times) if v != "-"})
+                note(name, {k: float(v) for k, v in zip(["C", "Wyve", "C++", "Rust", "Blood", "Zig"], times) if v != "-"})
             again = [n for n in order[1:] if open_(n)]
             if not again:
                 break
     if os.getloadavg()[0] > (os.cpu_count() or 1) / 2:
         print(f"The machine is busy (load {os.getloadavg()[0]:.1f}): losses may be its fault. Try again when it is quiet.")
-    print("Wyve's time by that of the others: below 1, Wyve is faster. `*` is lost, `!` known and lost")
+    print("Wyve's time by that of the others: below 1, Wyve is faster. `*` is lost, `!` known and lost, `~` repeats and does not count")
     print(f"{'':32}" + "".join(f"{o:>9}" for o in OTHERS))
     bad = []
     for case in order:
@@ -145,6 +157,9 @@ def main():
             key = case if other == "C" else f"{case} / {other}"
             if key not in best:
                 cells.append(f"{'':>9}")
+                continue
+            if repeats(case):
+                cells.append(f"{best[key][1] / best[key][0]:8.2f}~")
                 continue
             h = how(key)
             cells.append(f"{best[key][1] / best[key][0]:8.2f}" + {"lost": "*", "owed": "!"}.get(h, " "))

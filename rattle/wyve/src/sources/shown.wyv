@@ -1,0 +1,27 @@
+// What `%@` shows of numbers and strings in an array or a dictionary, as in Foundation.
+@interface Wyve$Shown
++ (Wyve$String *)quoted:(Wyve$String *)s;
+@end
+@implementation Wyve$Shown
+// Only what is letters and digits goes without quotes. Other letters than those of ASCII stay readable, which they do not in Foundation.
++ (Wyve$String *)quoted:(Wyve$String *)s
+{
+    BOOL plain = s.length > 0;
+    for (Wyve$UInteger i = 0; i < s.length; i++) {
+        Wyve$Byte c = s[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) { plain = NO; }
+    }
+    if (plain) { return s; }
+    Wyve$MutableArray<Wyve$Byte> *all = [Wyve$MutableArray arrayWithCapacity:s.length + 2];
+    [all addObject:'"'];
+    for (Wyve$UInteger i = 0; i < s.length; i++) {
+        Wyve$Byte c = s[i];
+        if (c == '"' || c == '\\') { [all addObject:'\\']; }
+        if (c == '\n') { [all addObject:'\\']; c = 'n'; }
+        if (c == '\t') { [all addObject:'\\']; c = 't'; }
+        [all addObject:c];
+    }
+    [all addObject:'"'];
+    return [Wyve$String stringWithBytes:all length:all.count];
+}
+@end

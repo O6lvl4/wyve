@@ -4,7 +4,7 @@
 
 use crate::elab::shown;
 use crate::flow::{Instr, Opnd};
-use crate::tree::{Number, Op};
+use crate::tree::{MathOp, Number, Op};
 use crate::typed::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -63,7 +63,7 @@ fn operand(k: &Known, v: &Opnd) -> String {
         Opnd::Reg(_, n) => k.iter().rev().find(|x| x.0 == *n).map_or(String::from("…"), |x| x.1.clone()),
         Opnd::Lit(Number::Int, v) => format!("{}", *v as u32 as i32),
         Opnd::Lit(Number::Int64, v) => format!("{}", *v as i64),
-        Opnd::Lit(Number::UInt64, v) | Opnd::Lit(Number::Byte, v) => format!("{}", v),
+        Opnd::Lit(Number::UInt64 | Number::UInt32 | Number::Byte, v) => format!("{}", v),
         _ => String::from("…"),
     }
 }
@@ -82,7 +82,10 @@ fn tell(k: &mut Known, i: &Instr) -> Option<String> {
         }
         Instr::Bin(t, op, d, a, b) => {
             let sign = op.sign().trim_start_matches('?');
-            let whole = format!("{} {} {}", inner(&operand(k, a)), sign, inner(&operand(k, b)));
+            let whole = match op {
+                Op::Min | Op::Max | Op::Like => format!("{}({}, {})", sign, operand(k, a), operand(k, b)),
+                _ => format!("{} {} {}", inner(&operand(k, a)), sign, inner(&operand(k, b))),
+            };
             let s = shorter(&whole);
             k.push((*d, whole));
             if matches!(t, Number::Float | Number::Double) {
@@ -101,7 +104,18 @@ fn tell(k: &mut Known, i: &Instr) -> Option<String> {
             k.push((*d, v));
             None
         }
-        Instr::Fma(d, _, _, _) => {
+        Instr::Math(_, f, d, a) if f.is_hint() => {
+            let v = operand(k, a);
+            k.push((*d, v));
+            None
+        }
+        Instr::Math(t, f, d, a) => {
+            let v = format!("{}({})", f.name(), operand(k, a));
+            let s = shorter(&v);
+            k.push((*d, v));
+            if *f == MathOp::Abs { Some(format!("`{}` fits `{}`", s, shown(*t))) } else { None }
+        }
+        Instr::Fma(_, d, _, _, _) => {
             k.push((*d, String::from("fma(…)")));
             None
         }
@@ -109,7 +123,7 @@ fn tell(k: &mut Known, i: &Instr) -> Option<String> {
             let v = operand(k, v);
             let s = shorter(&v);
             k.push((*d, v));
-            let always = matches!(b, Number::Float | Number::Double) || *a == Number::Byte || (*a == Number::Int && *b == Number::Int64);
+            let always = matches!(b, Number::Float | Number::Double) || *a == Number::Byte || (*a == Number::UInt32 && matches!(*b, Number::Int64 | Number::UInt64)) || (*a == Number::Int && *b == Number::Int64);
             if always { None } else { Some(format!("`{}` fits `{}`", s, shown(*b))) }
         }
         Instr::Bits(_, b, d, v) => {
@@ -164,9 +178,9 @@ fn block_in(line: &str) -> Option<&str> {
     line.strip_suffix(":").filter(|l| l.starts_with(".L"))
 }
 
-/// Give every check a trap of its own. A block without a mark is on the line of the first one that goes to it.
-pub fn separate(ir: &str) -> (String, Vec<Check>) {
-    // the lines on which blocks start, found by following the branches until nothing is new
+/// The lines on which blocks start, found by following the branches until nothing is new. A block without a mark is on the
+/// line of the first one that goes to it.
+pub fn starts(ir: &str) -> BTreeMap<String, String> {
     let mut starts: BTreeMap<String, String> = BTreeMap::new();
     for _ in 0..50 {
         let mut again = false;
@@ -183,7 +197,7 @@ pub fn separate(ir: &str) -> (String, Vec<Check>) {
                 continue;
             }
             let t = l.trim();
-            if let Some(line) = t.strip_prefix("; @") {
+            if let Some(line) = t.strip_prefix("; @").filter(|l| !l.starts_with("=") && !l.starts_with(":")) {
                 now = String::from(line);
             } else if t.starts_with("br ") && !now.is_empty() {
                 for x in l.split("label %.").skip(1) {
@@ -203,6 +217,12 @@ pub fn separate(ir: &str) -> (String, Vec<Check>) {
             break;
         }
     }
+    starts
+}
+
+/// Give every check a trap of its own.
+pub fn separate(ir: &str) -> (String, Vec<Check>) {
+    let starts = starts(ir);
     let mut out: Vec<String> = Vec::new();
     let mut checks: Vec<Check> = Vec::new();
     let mut own: Vec<String> = Vec::new();

@@ -1,6 +1,6 @@
 //! A whole program, from what `flat` gives to what is checked.
 
-use crate::elab::{elab_fn, factors, has_call, reads_array, Callee, Shared};
+use crate::elab::{elab_fn, factors, has_call, reads_array, Callee, Marks, Shared};
 use crate::flatten::first_at;
 use crate::kernel::elab_step;
 use crate::lex::{mistake, Mistake, FILE_LINES};
@@ -11,6 +11,7 @@ use crate::surface::mapped_all;
 use crate::tree::*;
 use crate::typed::*;
 use crate::verify::verify;
+use crate::waits::{HERE, TEXT_OF_TASK};
 use crate::walk::*;
 use std::collections::BTreeMap;
 
@@ -81,7 +82,7 @@ fn arrays_in(body: &[Stmt], out: &mut Vec<String>) {
 /// In a function `exp(x)` is a call.
 fn math_called(body: &[Stmt]) -> Vec<Stmt> {
     let one = |e: Expr| match e {
-        Expr::Send(a, s, args) if s == "^exp" && args.is_empty() => Expr::Call(String::from("WYVMath"), String::from("exp:"), vec![*a]),
+        Expr::Send(a, s, args) if s == "^exp" && args.is_empty() => Expr::Call(String::from(LIB), String::from("exp"), vec![*a]),
         e => e,
     };
     mapped_all(&one, body)
@@ -156,7 +157,7 @@ fn needs_fn(columnar: &[String], s: &Sig, body: &[Stmt]) -> bool {
         Type::Pointer(Number::Float, _) => false,
         Type::Pointer(_, _) => !fields.contains(&p.name) || used.contains(&p.name),
         _ => false,
-    }) || !body.iter().all(|s| is_plain_stmt(false, s))
+    }) || s.selector.contains('$') || !body.iter().all(|s| is_plain_stmt(false, s))
 }
 
 /// `int xs[4];` may be declared anywhere, and its place is made when the function starts: all come to stand first.
@@ -290,10 +291,14 @@ fn placed_first(structs: &[(String, Fields)], consts: &[(String, Expr)], s: &Sig
 }
 
 /// What the contracts of one interface name has to be there.
-fn check_contracts(s: &Sig) -> E<()> {
+/// `is_known`: it is one that an interrupt calls
+fn check_contracts(s: &Sig, is_known: bool) -> E<()> {
     let is_pointer = |p: &str| s.params.iter().any(|q| q.name == p && q.ty.elem().is_some());
     let is_size = |n: &str| s.params.iter().any(|q| q.name == n && q.ty == Type::Value(Number::UInt64));
     let k = &s.contracts;
+    if k.interrupt.is_some() && !is_known {
+        return wrong(s.line, String::from("@interrupt is for a method in the @interface of a `Device`, the one that sends it"));
+    }
     if let Some((reads, writes)) = &k.effect {
         for p in reads.iter().chain(writes.iter()) {
             if !is_pointer(p) {
@@ -310,12 +315,12 @@ fn check_contracts(s: &Sig) -> E<()> {
             Some((a, b)) => is_size(a) && is_size(b),
         };
         if !ok {
-            return coded("WVN070", s.line, format!("@bounds length `{}` must be a WYVUInteger parameter", n), Vec::new());
+            return coded("WVN070", s.line, format!("@bounds length `{}` must be a Wyve$UInteger parameter", n), Vec::new());
         }
     }
     for (n, _) in k.limits.iter() {
         if !is_size(n) {
-            return wrong(s.line, format!("@limit names `{}`, which is not a WYVUInteger parameter", n));
+            return wrong(s.line, format!("@limit names `{}`, which is not a Wyve$UInteger parameter", n));
         }
     }
     Ok(())
@@ -356,17 +361,30 @@ fn elab_kernel(iface: &str, symbol: &str, s: &Sig, body: &[Stmt], line: u64) -> 
     Ok(k)
 }
 
-/// Is it a part of the prelude?
+/// Is it the program's own, and not of a package, nor made from a method by the compiler?
 fn is_own(symbol: &str) -> bool {
-    match symbol.split_once('_') {
-        Some((n, rest)) => !is_prelude(n) || rest.starts_with('1'),
-        None => true,
-    }
+    !symbol.contains('$')
 }
 
 pub fn calls_of(d: &Def) -> Vec<String> {
+    if let Def::Fun(f) = d {
+        if !f.within.is_empty() {
+            let mut all: Vec<String> = f.body.calls().iter().map(|c| c.fun.clone()).collect();
+            all.push(format!("{}{}", f.symbol, crate::parallel::INSIDE));
+            return all;
+        }
+    }
     match d {
-        Def::Fun(f) => f.body.calls().into_iter().map(|c| c.fun).collect(),
+        Def::Fun(f) => {
+            let mut all: Vec<String> = f.body.calls().into_iter().map(|c| c.fun).collect();
+            // what waits at once may have to start a task after all
+            let tasks: Vec<String> = all.iter().filter_map(|c| c.strip_suffix(HERE).map(|t| String::from(t))).collect();
+            if !tasks.is_empty() {
+                all.push(String::from(TEXT_OF_TASK));
+            }
+            all.extend(tasks);
+            all
+        }
         _ => Vec::new(),
     }
 }
@@ -376,9 +394,9 @@ pub fn reach(p: &Prog, mut seen: Vec<String>) -> Vec<String> {
     let mut at = 0;
     while at < seen.len() {
         if let Some(Def::Fun(f)) = lookup(p, &seen[at]) {
-            for c in f.body.calls().into_iter() {
-                if !seen.contains(&c.fun) {
-                    seen.push(c.fun);
+            for c in calls_of(&Def::Fun(f.clone())).into_iter() {
+                if !seen.contains(&c) {
+                    seen.push(c);
                 }
             }
         }
@@ -387,9 +405,51 @@ pub fn reach(p: &Prog, mut seen: Vec<String>) -> Vec<String> {
     seen
 }
 
+/// `if (c) { a; continue; } b` at the end of a loop's body is `if (c) { a; } else { b }`, and says so to the passes that know a
+/// loop by its shape. With `continue` there was a variable for whether it was left, and a sum of numbers in a list
+/// took 2.3 times as long as in C.
+fn falling(body: &[Stmt]) -> Vec<Stmt> {
+    let mut out: Vec<Stmt> = Vec::new();
+    for (i, s) in body.iter().enumerate() {
+        let last = i + 1 == body.len();
+        match s {
+            Stmt::Leave(true, _) => return out,
+            Stmt::If(c, a, b, l) if b.is_empty() && matches!(a.last(), Some(Stmt::Leave(true, _))) => {
+                out.push(Stmt::If(c.clone(), falling(a), falling(&body[i + 1..]), *l));
+                return out;
+            }
+            Stmt::If(c, a, b, l) if last => out.push(Stmt::If(c.clone(), falling(a), falling(b), *l)),
+            s => out.push(s.clone()),
+        }
+    }
+    out
+}
+
+/// The same for all loops in it, the inner ones first.
+fn falling_all(body: &[Stmt]) -> Vec<Stmt> {
+    let inside = |s: &Stmt| s.with(&|e| e.clone(), &|b| falling_all(b));
+    body.iter().map(|s| match inside(s) {
+        Stmt::While(c, b, step, l) => Stmt::While(c, falling(&b), step, l),
+        Stmt::Loop(i, lo, sub, hi, b, l) => Stmt::Loop(i, lo, sub, hi, falling(&b), l),
+        s => s,
+    }).collect()
+}
+
 impl Program {
     /// The program before the check. With `marks`, a copy for `why` that would not pass it.
-    pub fn elab(self, marks: bool) -> E<Prog> {
+    /// With what the program names of the prelude. If that is not enough, or there is a mistake to tell of, with all of it.
+    pub fn elab(self, marks: Marks) -> E<Prog> {
+        let mut all = self.clone();
+        match self.elab_in(marks) {
+            Err(_) if !all.reads_all => {
+                all.reads_all = true;
+                all.elab_in(marks)
+            }
+            done => done,
+        }
+    }
+
+    fn elab_in(self, marks: Marks) -> E<Prog> {
         let here = self.here.clone();
         let (m, mine) = self.on(&here).flat()?;
         let mut callees = Vec::new();
@@ -407,9 +467,24 @@ impl Program {
                     e.notes.push(String::from("types are not part of a method's name: another method needs other labels"));
                     return Err(vec![e]);
                 }
-                check_contracts(s)?;
+                check_contracts(s, m.interrupts.iter().any(|i| i.iface == *iface && i.selector == s.selector))?;
                 if let Some(op) = SYSTEM.iter().find(|o| o.1 == iface && o.2 == s.selector) {
                     out.push((op.0.symbol(), Def::Sys(op.0)));
+                    continue;
+                }
+                if let Some(name) = &s.contracts.symbol {
+                    if let Some(j) = m.impls.iter().find(|j| j.0 == *iface) {
+                        return wrong(j.2, format!("what `{}` does is up to C, so it has no @implementation", iface));
+                    }
+                    let ret = match s.gives {
+                        Gives::Value(t) => Some(t),
+                        _ => None,
+                    };
+                    let f = Foreign {
+                        iface: iface.clone(), selector: s.selector.clone(), name: name.clone(), params: s.params.clone(), ret,
+                        bounds: s.contracts.bounds.clone(), objects: s.contracts.objects.clone(), gives_place: s.contracts.gives_place, line: s.line,
+                    };
+                    out.push((symbol_of(iface, false, &s.selector), Def::C(f)));
                     continue;
                 }
                 if !m.impls.iter().any(|j| j.0 == *iface && j.1.iter().any(|d| d.0.is_same(s))) {
@@ -426,7 +501,7 @@ impl Program {
             // the prelude does not see the program's constants, and a file sees its own and those of what it imports
             let none = Vec::new();
             let consts = if is_prelude(iface) { &none } else { m.constants_of.get((line / FILE_LINES) as usize).unwrap_or(&none) };
-            let mut body = subst_all(body, consts);
+            let mut body = falling_all(&subst_all(body, consts));
             for p in d.params.iter() {
                 if lookup(consts, &p.name).is_some() {
                     return wrong(d.line, format!("`{}` is already defined as a constant", p.name));
@@ -446,7 +521,7 @@ impl Program {
             if s.contracts.vectorize.is_some() || s.contracts.airborne || !s.contracts.limits.is_empty() {
                 body = body.into_iter().map(without_locals).collect();
             }
-            let def = if needs_fn(&m.columnar, s, &body) || s.contracts.accel.is_some() {
+            let def = if needs_fn(&m.columnar, s, &body) || s.contracts.accel.is_some() || s.contracts.task.is_some() || s.contracts.here {
                 let body = placed_first(&m.structs, consts, s, math_called(&body))?;
                 Def::Fun(elab_fn(&shared, consts, iface, &symbol, s, &body, d.line, marks)?)
             } else {
@@ -488,7 +563,10 @@ impl Program {
                 continue;
             }
             let (_, iface, line, d, body) = &places[at];
-            let (_, def) = define(iface, *line, d, body)?;
+            let (_, def) = match m.later.iter().find(|l| l.iface == **iface && l.selector == d.selector && l.method == d.method) {
+                Some(l) => define(iface, *line, d, &l.read()?)?,
+                None => define(iface, *line, d, body)?,
+            };
             todo.extend(calls_of(&def));
             done.insert(at, def);
         }
@@ -496,19 +574,20 @@ impl Program {
         for (at, def) in done.into_iter() {
             out.push((places[at].0.clone(), def));
         }
-        let own: Vec<String> = out.iter().map(|d| d.0.clone()).filter(|x| !x.contains('$') && is_own(x)).collect();
+        let own: Vec<String> = out.iter().map(|d| d.0.clone()).filter(|x| is_own(x)).collect();
         if own.is_empty() {
             return wrong(1, String::from("no kernels"));
         }
         // of the prelude and of other packages, what is used
         let used = reach(&out, own);
         out.retain(|d| used.contains(&d.0));
-        Ok(out)
+        // here, so that `why` and a debugger are shown the same program
+        Ok(crate::alone::told(out))
     }
 
     /// From what was read to a program that may be compiled.
     pub fn checked_here(self) -> E<Prog> {
-        let p = self.elab(false)?;
+        let p = crate::parallel::shared_out(self.elab(Marks::None)?)?;
         if verify(&p) {
             return Ok(p);
         }
@@ -518,7 +597,7 @@ impl Program {
                 if !f.verify(&p) {
                     let mut m = mistake(f.line, String::from("a call here is to a kernel that cannot be called yet"));
                     m.unsupported = true;
-                    m.notes.push(String::from("a callable kernel has @bounds on every array, and takes no other `WYVUInteger`"));
+                    m.notes.push(String::from("a callable kernel has @bounds on every array, and takes no other `Wyve$UInteger`"));
                     refused.push(m);
                 }
             }

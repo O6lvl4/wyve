@@ -1,0 +1,108 @@
+// Loops whose rounds are shared out among threads: see parallel.c, which holds them to the plain loops.
+@interface Dot : Struct
+@property float x;
+@property float y;
+@property int hits;
+@end
+
+@interface Seen : Shared
+@property (atomic) UInteger count;
+@end
+
+@interface Rounds
+@bounds(xs: n, ys: n, zs: n)
++ (void)add:(const float *)xs to:(const float *)ys into:(float *)zs count:(UInteger)n;
+@bounds(pixels: size)
++ (void)fill:(Byte *)pixels size:(UInteger)size width:(UInteger)width height:(UInteger)height;
+@bounds(rgba: size)
++ (void)gray:(Byte *)rgba size:(UInteger)size count:(UInteger)n;
+@bounds(out: n)
++ (void)waves:(double *)out count:(UInteger)n;
+@bounds(dots: n)
++ (void)move:(Dot *)dots count:(UInteger)n by:(float)dt;
+@bounds(xs: n)
++ (UInteger)odd:(const int *)xs count:(UInteger)n;
+@bounds(out: n)
++ (void)within:(int *)out count:(UInteger)n;
+@bounds(xs: n)
++ (void)check:(int *)xs count:(UInteger)n;
++ (double)wave:(double)x;
+@bounds(xs: n, ys: n)
++ (double)dot:(const double *)xs with:(const double *)ys count:(UInteger)n;
+@bounds(xs: n)
++ (Int64)total:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (Int64)large:(const Int64 *)xs count:(UInteger)n;
+@bounds(xs: size)
++ (Int64)outside:(const int *)xs size:(UInteger)size count:(UInteger)n;
++ (double)waves:(UInteger)n;
+@end
+
+@implementation Rounds
++ (void)add:(const float *)xs to:(const float *)ys into:(float *)zs count:(UInteger)n
+{
+    [Parallel forCount:n body:^(UInteger i) { zs[i] = xs[i] + ys[i]; }];
+}
++ (void)fill:(Byte *)pixels size:(UInteger)size width:(UInteger)width height:(UInteger)height
+{
+    [Parallel forCount:height body:^(UInteger y) {
+        for (UInteger x = 0; x < width; x++) { pixels[y * width + x] = (Byte)((x * 7 + y * 13) % 251); }
+    }];
+}
+// four places in each round, and what is written to is also read
++ (void)gray:(Byte *)rgba size:(UInteger)size count:(UInteger)n
+{
+    [Parallel forCount:n body:^(UInteger i) {
+        int sum = (int)rgba[4 * i] + (int)rgba[4 * i + 1] + (int)rgba[4 * i + 2];
+        Byte mean = (Byte)(sum / 3);
+        rgba[4 * i] = mean;
+        rgba[4 * i + 1] = mean;
+        rgba[4 * i + 2] = mean;
+        rgba[4 * i + 3] = 255;
+    }];
+}
++ (double)wave:(double)x { return sin(x) * exp(-x * 0.001); }
++ (void)waves:(double *)out count:(UInteger)n
+{
+    [Parallel forCount:n body:^(UInteger i) { out[i] = [Rounds wave:(double)i]; }];
+}
++ (void)move:(Dot *)dots count:(UInteger)n by:(float)dt
+{
+    [Parallel forCount:n body:^(UInteger i) {
+        if (dots[i].y > 0.5f) { dots[i].x += dots[i].y * dt; dots[i].hits += 1; }
+    }];
+}
++ (UInteger)odd:(const int *)xs count:(UInteger)n
+{
+    Seen *seen = [Seen shared];
+    UInteger before = seen.count;
+    [Parallel forCount:n body:^(UInteger i) { if ((xs[i] & 1) == 1) { [Seen shared].count += 1; } }];
+    return seen.count - before;
+}
+// a place of its own in each round, in memory that only the round has
++ (void)within:(int *)out count:(UInteger)n
+{
+    [Parallel forCount:n body:^(UInteger i) {
+        int last[8];
+        for (UInteger j = 0; j < 8; j++) { last[j] = (int)((i * (j + 1)) % 1000); }
+        int most = 0;
+        for (UInteger j = 0; j < 8; j++) { most = MAX(most, last[j]); }
+        out[i] = most;
+    }];
+}
+// one round of many does not fit an `int`
++ (void)check:(int *)xs count:(UInteger)n
+{
+    [Parallel forCount:n body:^(UInteger i) { xs[i] = xs[i] + 1; }];
+}
++ (double)dot:(const double *)xs with:(const double *)ys count:(UInteger)n
+{
+    return [Parallel sumFloat64Count:n body:^double(UInteger i) { return xs[i] * ys[i]; }];
+}
++ (Int64)total:(const int *)xs count:(UInteger)n { return [Parallel sumInt64Count:n body:^Int64(UInteger i) { return (Int64)xs[i]; }]; }
+// these may not fit, and then it stops
++ (Int64)large:(const Int64 *)xs count:(UInteger)n { return [Parallel sumInt64Count:n body:^Int64(UInteger i) { return xs[i]; }]; }
+// `n` may be more than there is
++ (Int64)outside:(const int *)xs size:(UInteger)size count:(UInteger)n { return [Parallel sumInt64Count:n body:^Int64(UInteger i) { return (Int64)xs[i]; }]; }
++ (double)waves:(UInteger)n { return [Parallel sumFloat64Count:n body:^double(UInteger i) { return [Rounds wave:(double)i]; }]; }
+@end

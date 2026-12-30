@@ -14,10 +14,28 @@
 }
 @end
 
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property (nonatomic) float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return _gain * x; }
+@end
+
+@interface Box : Struct
+@property (nonatomic) MutableArray<int> *items;
+@end
+@implementation Box
+@end
+
 @interface Help
++ (float)send:(float)x to:(id<Player>)to;
 + (int)each:(Array<int> *)xs most:(int)most by:(int (^)(int, int))pick;
 @end
 @implementation Help
++ (float)send:(float)x to:(id<Player>)to { return [to play:x]; }
 + (int)each:(Array<int> *)xs most:(int)most by:(int (^)(int, int))pick { for (int x in xs) most = pick(most, x); return most; }
 @end
 
@@ -40,6 +58,20 @@
 + (int)plainInit:(int)n;
 @bounds(balls: n) + (void)newAccess:(Ball *)balls count:(UInteger)n;
 @bounds(balls: n) + (void)plainAccess:(Ball *)balls count:(UInteger)n;
++ (int)newReversed:(Array<int> *)xs;
++ (int)plainReversed:(Array<int> *)xs;
++ (int)newEnumerated:(Array<int> *)xs;
++ (int)plainEnumerated:(Array<int> *)xs;
++ (float)newProtocol:(Array<Speaker> *)all;
++ (float)plainProtocol:(Array<Speaker> *)all;
++ (int)newLiteral:(int)k;
++ (int)plainLiteral:(int)k;
++ (int)newProperty:(Array<int> *)xs;
++ (int)plainProperty:(Array<int> *)xs;
++ (int)newKeys:(Array<int> *)xs in:(Dictionary<int, int> *)d;
++ (int)plainKeys:(Array<int> *)xs in:(Dictionary<int, int> *)d;
++ (int)newMembers:(Array<int> *)xs of:(Set<int> *)all;
++ (int)plainMembers:(Array<int> *)xs of:(Set<int> *)all;
 @end
 
 @implementation F
@@ -89,5 +121,26 @@
 
 + (void)newAccess:(Ball *)balls count:(UInteger)n { for (UInteger i = 0; i < n; i++) { [balls[i] setX:[balls[i] y]]; } }
 + (void)plainAccess:(Ball *)balls count:(UInteger)n { for (UInteger i = 0; i < n; i++) { balls[i].x = balls[i].y; } }
+
++ (int)newReversed:(Array<int> *)xs { int s; for (int x in [xs reverseObjectEnumerator]) s ^= x; return s; }
++ (int)plainReversed:(Array<int> *)xs { int s = 0; for (UInteger i = xs.count; i > 0; i--) { s ^= xs[i - 1]; } return s; }
+
++ (int)newEnumerated:(Array<int> *)xs { MutableArray<int> *most = [@[0] mutableCopy]; [xs enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { if (x > most[0]) most[0] = x; }]; return most[0]; }
++ (int)plainEnumerated:(Array<int> *)xs { MutableArray<int> *most = [@[0] mutableCopy]; for (UInteger i = 0; i < xs.count; i++) { if (xs[i] > most[0]) { most[0] = xs[i]; } } return most[0]; }
+
++ (float)newProtocol:(Array<Speaker> *)all { float s; for (Speaker one in all) s = MAX(s, [Help send:2.0f to:one]); return s; }
++ (float)plainProtocol:(Array<Speaker> *)all { float s = 0; for (UInteger i = 0; i < all.count; i++) { s = MAX(s, all[i].gain * 2.0f); } return s; }
+
++ (int)newLiteral:(int)k { return [Help each:@[k, 3, 5, 7] most:0 by:^(int a, int b) { return a ^ b; }]; }
++ (int)plainLiteral:(int)k { Array<int> *xs = @[k, 3, 5, 7]; int s = 0; for (UInteger i = 0; i < xs.count; i++) { s = s ^ xs[i]; } return s; }
+
++ (int)newProperty:(Array<int> *)xs { Box b; for (int x in xs) [b.items addObject:x]; int s; for (int x in b.items) s ^= x; return s; }
++ (int)plainProperty:(Array<int> *)xs { MutableArray<int> *ys = [MutableArray array]; for (UInteger i = 0; i < xs.count; i++) { [ys addObject:xs[i]]; } int s = 0; for (UInteger i = 0; i < ys.count; i++) { s ^= ys[i]; } return s; }
+
++ (int)newKeys:(Array<int> *)xs in:(Dictionary<int, int> *)d { int s; for (int x in xs) s ^= d[x]; return s; }
++ (int)plainKeys:(Array<int> *)xs in:(Dictionary<int, int> *)d { int s = 0; for (UInteger i = 0; i < xs.count; i++) { s ^= [d objectForKey:xs[i]]; } return s; }
+
++ (int)newMembers:(Array<int> *)xs of:(Set<int> *)all { int s; for (int x in xs) if ([all containsObject:x]) s++; return s; }
++ (int)plainMembers:(Array<int> *)xs of:(Set<int> *)all { int s = 0; for (UInteger i = 0; i < xs.count; i++) { s += [all containsObject:xs[i]] ? 1 : 0; } return s; }
 
 @end

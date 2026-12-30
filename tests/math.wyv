@@ -1,0 +1,92 @@
+// What is worked out of one or two numbers and is the same on every machine. Held against C by `math.c`.
+
+const double TAU = 2 * M_PI;
+const int MOST = MAX(3, 5) * 2;
+const int TOP = INT_MAX;
+
+@interface Exact
++ (double)root:(double)x;
++ (double)down:(double)x;
++ (double)up:(double)x;
++ (double)cut:(double)x;
++ (double)near:(double)x;
++ (double)size:(double)x;
++ (float)rootOf:(float)x;
++ (float)downOf:(float)x;
++ (float)upOf:(float)x;
++ (float)cutOf:(float)x;
++ (float)nearOf:(float)x;
++ (float)sizeOf:(float)x;
++ (double)less:(double)a or:(double)b;
++ (double)more:(double)a or:(double)b;
++ (float)lessOf:(float)a or:(float)b;
++ (float)moreOf:(float)a or:(float)b;
++ (int)lessInt:(int)a or:(int)b;
++ (int)moreInt:(int)a or:(int)b;
++ (Int64)lessLong:(Int64)a or:(Int64)b;
++ (Int64)moreLong:(Int64)a or:(Int64)b;
++ (UInt64)lessSize:(UInt64)a or:(UInt64)b;
++ (UInt64)moreSize:(UInt64)a or:(UInt64)b;
++ (Byte)lessByte:(Byte)a or:(Byte)b;
++ (Byte)moreByte:(Byte)a or:(Byte)b;
++ (int)sizeInt:(int)x;
++ (Int64)sizeLong:(Int64)x;
++ (double)wide:(float)x;
++ (double)ofInt:(int)x;
+@bounds(xs: n)
++ (int)largest:(const int *)xs count:(UInteger)n;
+@bounds(xs: n, ys: n)
++ (void)roots:(const float *)xs into:(float *)ys count:(UInteger)n;
++ (double)turn:(double)part;
++ (int)most;
++ (int)top;
++ (int)bottom;
++ (int)twice:(int)x;
+@end
+
+@implementation Exact
++ (double)root:(double)x { return sqrt(x); }
++ (double)down:(double)x { return floor(x); }
++ (double)up:(double)x { return ceil(x); }
++ (double)cut:(double)x { return trunc(x); }
++ (double)near:(double)x { return round(x); }
++ (double)size:(double)x { return fabs(x); }
++ (float)rootOf:(float)x { return sqrt(x); }
++ (float)downOf:(float)x { return floorf(x); }
++ (float)upOf:(float)x { return ceil(x); }
++ (float)cutOf:(float)x { return truncf(x); }
++ (float)nearOf:(float)x { return round(x); }
++ (float)sizeOf:(float)x { return fabsf(x); }
++ (double)less:(double)a or:(double)b { return MIN(a, b); }
++ (double)more:(double)a or:(double)b { return MAX(a, b); }
++ (float)lessOf:(float)a or:(float)b { return MIN(a, b); }
++ (float)moreOf:(float)a or:(float)b { return MAX(a, b); }
++ (int)lessInt:(int)a or:(int)b { return MIN(a, b); }
++ (int)moreInt:(int)a or:(int)b { return MAX(a, b); }
++ (Int64)lessLong:(Int64)a or:(Int64)b { return MIN(a, b); }
++ (Int64)moreLong:(Int64)a or:(Int64)b { return MAX(a, b); }
++ (UInt64)lessSize:(UInt64)a or:(UInt64)b { return MIN(a, b); }
++ (UInt64)moreSize:(UInt64)a or:(UInt64)b { return MAX(a, b); }
++ (Byte)lessByte:(Byte)a or:(Byte)b { return MIN(a, b); }
++ (Byte)moreByte:(Byte)a or:(Byte)b { return MAX(a, b); }
++ (int)sizeInt:(int)x { return abs(x); }
++ (Int64)sizeLong:(Int64)x { return abs(x); }
++ (double)wide:(float)x { return sqrt(x); }
++ (double)ofInt:(int)x { return sqrt(x); }
++ (int)largest:(const int *)xs count:(UInteger)n
+{
+    int m = INT_MIN;
+    for (UInteger i = 0; i < n; i++) { m = MAX(m, xs[i]); }
+    return m;
+}
++ (void)roots:(const float *)xs into:(float *)ys count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { ys[i] = sqrt(fabs(xs[i])) + floor(xs[i]); }
+}
++ (double)turn:(double)part { return part * TAU; }
++ (int)most { return MOST; }
++ (int)top { return TOP; }
++ (int)bottom { return INT_MIN; }
+// what is called inside is called once, and before
++ (int)twice:(int)x { return MAX([Exact sizeInt:x], MIN([Exact lessInt:x or:3], 10)) + abs([Exact moreInt:x or:-7]); }
+@end

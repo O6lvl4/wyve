@@ -13,9 +13,10 @@ use crate::sources;
 use crate::tell::{shown_name, tell_all};
 use crate::tree::*;
 use crate::typed::*;
+use crate::waits::{HERE, TASK, TEXT_OF_TASK, WAITS};
 use crate::walk::{length_name, lookup};
 use crate::whole::calls_of;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Lines, all but labels set in.
 pub fn lines_of(lines: &[String]) -> String {
@@ -40,9 +41,9 @@ fn float_text(b: u32) -> String {
     hex64(if v.is_nan() { 0x7ff8_0000_0000_0000 } else { (v as f64).to_bits() })
 }
 
-fn text_of(t: Number) -> &'static str {
+pub fn text_of(t: Number) -> &'static str {
     match t {
-        Number::Int => "i32",
+        Number::Int | Number::UInt32 => "i32",
         Number::UInt64 | Number::Int64 => "i64",
         Number::Float => "float",
         Number::Double => "double",
@@ -55,7 +56,7 @@ fn text_of(t: Number) -> &'static str {
 fn bytes_of(t: Number) -> u64 {
     match t {
         Number::Byte | Number::Bool => 1,
-        Number::Int | Number::Float => 4,
+        Number::Int | Number::UInt32 | Number::Float => 4,
         _ => 8,
     }
 }
@@ -69,7 +70,7 @@ fn is_small(t: Number) -> bool {
     matches!(t, Number::Byte | Number::Bool)
 }
 
-/// How a value crosses a call: C leaves widening a `WYVByte` or a `BOOL` to whoever passes it, and to whoever returns it.
+/// How a value crosses a call: C leaves widening a `Wyve$Byte` or a `BOOL` to whoever passes it, and to whoever returns it.
 fn passed(t: Number) -> String {
     if is_small(t) { format!("{} zeroext", text_of(t)) } else { String::from(text_of(t)) }
 }
@@ -95,7 +96,12 @@ fn aggregate(first: Number, more: &[Number]) -> String {
 
 /// A variable's stack slot. Scopes may use one name for different types.
 fn slot(t: Number, x: &str) -> String {
-    format!("%.s.{}.{}", if t == Number::Int64 { "long" } else { text_of(t) }, x)
+    let kind = match t {
+        Number::Int64 => "long",
+        Number::UInt32 => "uint",
+        t => text_of(t),
+    };
+    format!("%.s.{}.{}", kind, x)
 }
 
 fn word_slot(x: &str) -> String {
@@ -107,7 +113,7 @@ fn opnd(l: usize, v: &Opnd) -> String {
     match v {
         Opnd::Reg(_, n) => format!("%.r{l}.{n}"),
         Opnd::Lit(t, v) => match t {
-            Number::Int => format!("{}", *v as u32 as i32),
+            Number::Int | Number::UInt32 => format!("{}", *v as u32 as i32),
             Number::Int64 => format!("{}", *v as i64),
             Number::Float => float_text(*v as u32),
             Number::Double => hex64(*v),
@@ -142,6 +148,9 @@ fn name_of(op: Op) -> &'static str {
         Op::Ge => "ge",
         Op::Eq => "eq",
         Op::Ne => "ne",
+        Op::Min => "min",
+        Op::Max => "max",
+        Op::Like => "copysign",
     }
 }
 
@@ -186,10 +195,62 @@ const HANDED: &str = "{ptr, i64, i64}";
 /// The first that is too many elements.
 const TOO_MANY: &str = "4611686018427387904";
 
+/// From how many arrays that it can grow on, a function gets for each only the place where the caller keeps it. Three values in and three
+/// back for each are more than there are registers, and a method hands on what `self` has to the next one.
+const ONE_PLACE: usize = 3;
+
+/// The arrays that `f` gets by their places: the how manieth of those it hands back, and what it is called.
+fn in_places(f: &Fun) -> Vec<(usize, String)> {
+    if f.hands.len() < ONE_PLACE || f.task.is_some() || f.here || f.accel.is_some() || f.apart.is_some() || !f.within.is_empty() || is_twice(f) {
+        return Vec::new();
+    }
+    let firsts: Vec<String> = f.hands.iter().filter(|x| home_in(f, &x.0).map_or(true, |h| h.1 == 0)).map(|x| base_in(f, &x.0)).collect();
+    let there = |x: String| f.params.iter().any(|p| base_in(f, &p.name) == x);
+    let out: Vec<(usize, String)> = firsts.into_iter().enumerate().filter(|x| ["in", "room", "had"].iter().all(|w| there(format!(".{w}.{}", x.1)))).collect();
+    if out.len() < ONE_PLACE { Vec::new() } else { out }
+}
+
+/// Is the parameter `x` a part of what a place holds: of which array, and which part?
+fn part_of_place(places: &[(usize, String)], x: &str) -> Option<(usize, usize)> {
+    for (j, b) in places.iter() {
+        for (k, w) in [".in.", ".room.", ".had."].iter().enumerate() {
+            if x.strip_prefix(w) == Some(b.as_str()) {
+                return Some((*j, k));
+            }
+        }
+    }
+    None
+}
+
+/// Where a field's array really is, as in `Text::home`.
+fn home_in<'a>(f: &'a Fun, x: &str) -> Option<(&'a Record, usize)> {
+    for r in f.records.iter() {
+        if r.columns {
+            continue;
+        }
+        if let Some(field) = x.strip_prefix(r.base.as_str()).and_then(|x| x.strip_prefix(".")) {
+            if let Some(k) = r.fields.iter().position(|f| f.0 == field) {
+                return Some((r, k));
+            }
+        }
+    }
+    None
+}
+
+fn base_in(f: &Fun, x: &str) -> String {
+    home_in(f, x).map_or(String::from(x), |h| h.0.base.clone())
+}
+
 /// The text of one function.
 struct Text<'a> {
     f: &'a Fun,
+    /// What it gets by its place.
+    places: Vec<(usize, String)>,
+    /// Which functions that it calls get arrays so: which of the arrays they hand back, and what each parameter that is a part of one is.
+    placed: HashMap<String, (Vec<usize>, Vec<(String, usize, usize)>)>,
     binds: Vec<Bind>,
+    bound: HashSet<String>,
+    elems: HashMap<String, Number>,
     calls: Vec<Call>,
     named: Vec<(String, String)>,
     literals: Vec<(String, Vec<u8>)>,
@@ -197,14 +258,31 @@ struct Text<'a> {
 }
 
 impl<'a> Text<'a> {
-    fn new(f: &'a Fun) -> Text<'a> {
+    fn new(f: &'a Fun, near: Near) -> Text<'a> {
         let mut literals: Vec<(String, Vec<u8>)> = Vec::new();
         f.body.each(&mut |c| if let Code::Lit(_, x, d) = c {
             if !literals.iter().any(|l| l.0 == *x && l.1 == *d) {
                 literals.push((x.clone(), d.clone()));
             }
         });
-        Text { f, binds: f.body.binds(), calls: f.body.calls(), named: f.body.named(), literals, out: Vec::new() }
+        let binds = f.body.binds();
+        let mut placed = HashMap::new();
+        for c in f.body.calls().iter() {
+            if placed.contains_key(&c.fun) {
+                continue;
+            }
+            let g = match near(&c.fun) {
+                Some(g) => g,
+                None => continue,
+            };
+            let places = in_places(g);
+            if !places.is_empty() {
+                let parts = g.params.iter().filter_map(|p| part_of_place(&places, &base_in(g, &p.name)).map(|q| (p.name.clone(), q.0, q.1))).collect();
+                placed.insert(c.fun.clone(), (places.iter().map(|q| q.0).collect(), parts));
+            }
+        }
+        let bound = binds.iter().map(|b| b.0.clone()).collect();
+        Text { f, places: in_places(f), placed, binds, bound, elems: f.elems(), calls: f.body.calls(), named: f.body.named(), literals, out: Vec::new() }
     }
 
     fn line(&mut self, s: String) {
@@ -220,17 +298,7 @@ impl<'a> Text<'a> {
     /// Where a field's array really is: in which array of structs, and which field. In columns it is an array like any
     /// other.
     fn home(&self, x: &str) -> Option<(&'a Record, usize)> {
-        for r in self.f.records.iter() {
-            if r.columns {
-                continue;
-            }
-            if let Some(field) = x.strip_prefix(r.base.as_str()).and_then(|x| x.strip_prefix(".")) {
-                if let Some(k) = r.fields.iter().position(|f| f.0 == field) {
-                    return Some((r, k));
-                }
-            }
-        }
-        None
+        home_in(self.f, x)
     }
 
     /// The one pointer behind an array: its own, or that of the structs it is a field of.
@@ -254,7 +322,7 @@ impl<'a> Text<'a> {
     /// Where an array starts and how long it is. One bound along the way is in slots, which this loads.
     fn fetch(&mut self, arr: &str, len: &str, tag: &str) -> (String, String) {
         let base = self.base(arr);
-        if !self.binds.iter().any(|b| b.0 == arr) {
+        if !self.bound.contains(arr) {
             return (format!("%{base}"), len_text(len));
         }
         self.line(format!("%.d{tag} = load ptr, ptr %.ptr.{base}"));
@@ -277,13 +345,16 @@ impl<'a> Text<'a> {
     }
 
     fn elem_of(&self, x: &str) -> &'static str {
-        self.f.elem(x).map_or("; no such array", |t| stored(t))
+        self.elems.get(x).map_or("; no such array", |t| stored(*t))
     }
 
     fn index(&mut self, t: Number, arr: &str, len: &str, i: &str, tag: &str) {
+        let known = len == crate::parallel::WITHIN;
         let (start, len) = self.fetch(arr, len, tag);
-        self.line(format!("%.o{tag} = icmp uge i64 {i}, {len}"));
-        self.guard(&format!("%.o{tag}"), tag);
+        if !known {
+            self.line(format!("%.o{tag} = icmp uge i64 {i}, {len}"));
+            self.guard(&format!("%.o{tag}"), tag);
+        }
         let at = self.address(stored(t), arr, &start, i);
         self.line(format!("%.p{tag} = {at}"));
     }
@@ -306,7 +377,20 @@ impl<'a> Text<'a> {
     fn calculating(&mut self, t: Number, op: Op, d: &str, a: &str, b: &str, tag: &str) {
         let ty = text_of(t);
         let name = name_of(op);
-        let sign = if t == Number::UInt64 { "u" } else { "s" };
+        let sign = if is_signed(t) { "s" } else { "u" };
+        if op == Op::Like {
+            return self.line(format!("{d} = call {ty} @llvm.copysign.{}({ty} {a}, {ty} {b})", if t == Number::Float { "f32" } else { "f64" }));
+        }
+        if matches!(op, Op::Min | Op::Max) {
+            if !is_float(t) {
+                let sign = if is_signed(t) { "s" } else { "u" };
+                return self.line(format!("{d} = call {ty} @llvm.{sign}{name}.{ty}({ty} {a}, {ty} {b})"));
+            }
+            // as in Foundation: `a < b ? a : b`, and `a < b ? b : a`
+            let (yes, no) = if op == Op::Min { (a, b) } else { (b, a) };
+            self.line(format!("%.o{tag} = fcmp olt {ty} {a}, {b}"));
+            return self.line(format!("{d} = select i1 %.o{tag}, {ty} {yes}, {ty} {no}"));
+        }
         if is_float(t) {
             return self.line(format!("{d} = f{name} {ty} {a}, {b}"));
         }
@@ -315,7 +399,7 @@ impl<'a> Text<'a> {
             Op::Div | Op::Rem => {
                 self.line(format!("%.z{tag} = icmp eq {ty} {b}, 0"));
                 self.guard(&format!("%.z{tag}"), tag);
-                if t != Number::UInt64 {
+                if is_signed(t) {
                     let least = if ty == "i32" { "-2147483648" } else { "-9223372036854775808" };
                     self.line(format!("%.m{tag} = icmp eq {ty} {a}, {least}"));
                     self.line(format!("%.n{tag} = icmp eq {ty} {b}, -1"));
@@ -325,13 +409,34 @@ impl<'a> Text<'a> {
                 self.line(format!("{d} = {sign}{name} {ty} {a}, {b}"));
             }
             Op::Shl | Op::Shr => {
-                let how = if op == Op::Shl { "shl" } else if t == Number::UInt64 { "lshr" } else { "ashr" };
+                let how = if op == Op::Shl { "shl" } else if is_signed(t) { "ashr" } else { "lshr" };
                 self.line(format!("%.o{tag} = icmp uge {ty} {b}, {}", 8 * bytes_of(t)));
                 self.guard(&format!("%.o{tag}"), tag);
                 self.line(format!("{d} = {how} {ty} {a}, {b}"));
             }
             _ => self.line(format!("{d} = {name} {ty} {a}, {b}")),
         }
+    }
+
+    /// `sqrt(x)` and its like. The least whole number has no `abs`.
+    fn worked(&mut self, t: Number, f: MathOp, d: &str, a: &str, tag: &str) {
+        let ty = text_of(t);
+        let name = f.name();
+        if f == MathOp::Ahead {
+            // LLVM puts sums in an order of its own, but not through this. It is no instruction
+            return self.line(format!("{d} = call {ty} asm \"\", \"=r,0\"({ty} {a})"));
+        }
+        if f.is_hint() {
+            // what it says stands at the jump: see `said_of`
+            return self.line(format!("{d} = or i1 {a}, false"));
+        }
+        if f == MathOp::Abs {
+            let least = if ty == "i32" { "-2147483648" } else { "-9223372036854775808" };
+            self.line(format!("%.o{tag} = icmp eq {ty} {a}, {least}"));
+            self.guard(&format!("%.o{tag}"), tag);
+            return self.line(format!("{d} = call {ty} @llvm.abs.{ty}({ty} {a}, i1 true)"));
+        }
+        self.line(format!("{d} = call {ty} @llvm.{name}.{}({ty} {a})", if t == Number::Float { "f32" } else { "f64" }));
     }
 
     /// The test that a value fits, then LLVM's instruction, which is only defined if it does.
@@ -354,6 +459,7 @@ impl<'a> Text<'a> {
                 Number::Int => (format!("ogt double {v}, -2147483649.0"), "2147483648.0"),
                 Number::Int64 => (format!("oge {from} {v}, -9223372036854775808.0"), "9223372036854775808.0"),
                 Number::UInt64 => (format!("ogt {from} {v}, -1.0"), "18446744073709551616.0"),
+                Number::UInt32 => (format!("ogt {from} {v}, -1.0"), "4294967296.0"),
                 _ => (format!("ogt {from} {v}, -1.0"), "256.0"),
             };
             self.line(format!("%.lo{tag} = fcmp {low}"));
@@ -366,6 +472,15 @@ impl<'a> Text<'a> {
         let last = match (a, b) {
             (Number::Byte, _) => return self.line(format!("{d} = zext i8 {v} to {to}")),
             (Number::Int, Number::Int64) => return self.line(format!("{d} = sext i32 {v} to i64")),
+            (Number::UInt32, Number::Int64 | Number::UInt64) => return self.line(format!("{d} = zext i32 {v} to i64")),
+            (Number::UInt32, Number::Int) | (Number::Int, Number::UInt32) => {
+                self.line(format!("{bad} = icmp slt i32 {v}, 0"));
+                format!("{d} = add i32 {v}, 0")
+            }
+            (Number::Int64 | Number::UInt64, Number::UInt32) => {
+                self.line(format!("{bad} = icmp ugt i64 {v}, 4294967295"));
+                format!("{d} = trunc i64 {v} to i32")
+            }
             (Number::Int, Number::UInt64) => {
                 self.line(format!("{bad} = icmp slt i32 {v}, 0"));
                 format!("{d} = zext i32 {v} to i64")
@@ -411,16 +526,21 @@ impl<'a> Text<'a> {
                 return self.line(format!("{d} = freeze {} poison", text_of(b)));
             }
         };
-        self.line(format!("%.q{tag} = fcmp oeq {t} {v}, {v}"));
         self.line(format!("%.b{tag} = bitcast {t} {v} to {int}"));
-        self.line(format!("%.s{tag} = select i1 %.q{tag}, {int} %.b{tag}, {int} {nan}"));
+        if self.f.iface == "Wyve$Math" {
+            // a NaN comes out as one there, whatever its bits are used for on the way, and asking takes time on it
+            self.line(format!("%.s{tag} = add {int} %.b{tag}, 0"));
+        } else {
+            self.line(format!("%.q{tag} = fcmp oeq {t} {v}, {v}"));
+            self.line(format!("%.s{tag} = select i1 %.q{tag}, {int} %.b{tag}, {int} {nan}"));
+        }
         self.line(if int == "i64" { format!("{d} = add i64 %.s{tag}, 0") } else { format!("{d} = zext i32 %.s{tag} to i64") });
     }
 
     /// Does nothing but the name `x` lead to its memory? An array gets a second name from a call that is passed it and
     /// returns one, and from a string variable that is pointed at it.
     fn is_alone(&self, x: &str) -> bool {
-        !self.f.params.iter().any(|p| p.name == x) && self.named.iter().all(|q| q.0 != x && q.1 != x)
+        self.f.alone.iter().any(|a| a == x) || !self.f.params.iter().any(|p| p.name == x) && self.named.iter().all(|q| q.0 != x && q.1 != x)
             && self.calls.iter().all(|c| c.bind.is_none() || c.args.iter().all(|a| !matches!(a, Arg::Ptr(y, _) if y == x)))
     }
 
@@ -466,9 +586,11 @@ impl<'a> Text<'a> {
             Instr::Set(t, x, v) => self.line(format!("store {} {}, ptr {}", text_of(*t), opnd(l, v), slot(*t, x))),
             Instr::Bin(t, op, d, a, b) => self.calculating(*t, *op, &r(d), &opnd(l, a), &opnd(l, b), tag),
             Instr::Neg(t, d, a) => self.line(format!("{} = fneg {} {}", r(d), text_of(*t), opnd(l, a))),
-            Instr::Fma(d, a, b, c) => {
-                self.line(format!("{} = call float @llvm.fma.f32(float {}, float {}, float {})", r(d), opnd(l, a), opnd(l, b), opnd(l, c)));
+            Instr::Fma(t, d, a, b, c) => {
+                let (ty, how) = (text_of(*t), if *t == Number::Float { "f32" } else { "f64" });
+                self.line(format!("{} = call {ty} @llvm.fma.{how}({ty} {}, {ty} {}, {ty} {})", r(d), opnd(l, a), opnd(l, b), opnd(l, c)));
             }
+            Instr::Math(t, f, d, a) => self.worked(*t, *f, &r(d), &opnd(l, a), tag),
             Instr::Conv(a, b, d, v) => self.converting(*a, *b, &r(d), &opnd(l, v), tag),
             Instr::Bits(a, b, d, v) => self.rebitting(*a, *b, &r(d), &opnd(l, v), tag),
             Instr::Cmp(t, c, d, a, b) => {
@@ -637,14 +759,15 @@ impl<'a> Text<'a> {
 
     /// A call: the length checks, the call, and its result into its slot.
     fn call(&mut self, l: usize, c: &Call, args: &[Given], next: usize) {
-        let given = |x: &str| c.names.iter().zip(args.iter()).find(|a| a.0 == x).map(|a| a.1);
-        let size = |x: &str| match given(x) {
+        // `xs.count` may be how many there are, and the fields `count` of what is in `xs`
+        let given = |x: &str, many: bool| c.names.iter().zip(args.iter()).find(|a| a.0 == x && many == matches!(a.1, Given::Val(_, _))).map(|a| a.1);
+        let size = |x: &str| match given(x, true) {
             Some(Given::Val(Number::UInt64, v)) => opnd(l, v),
             _ => String::from("; no such length"),
         };
         for (j, (x, n, len)) in c.checks.iter().enumerate() {
             let tag = format!("{l}.q{j}");
-            let off = match given(x) {
+            let off = match given(x, false) {
                 Some(Given::Ptr(_, v)) => opnd(l, v),
                 _ => String::from("; no such pointer"),
             };
@@ -668,15 +791,34 @@ impl<'a> Text<'a> {
             self.guard(&format!("%.g{tag}"), &format!("{tag}b"));
         }
         // fields of one array of structs go together, as the pointer to its first
+        let (places, parts) = self.placed.get(&c.fun).cloned().unwrap_or((Vec::new(), Vec::new()));
+        let part = |j: usize| c.names.get(j).and_then(|n| parts.iter().find(|q| q.0 == *n)).map(|q| (q.1, q.2));
+        // where the callee finds an array and puts it back: where this function got it from, if it did, and nothing has to be moved
+        let backs: Vec<(Bind, String)> = c.takes.iter().filter(|t| self.is_first(&t.0.0)).cloned().collect();
+        let place = |t: &Text, j: usize| {
+            // only if it is this array that is passed there
+            let is_passed = |x: &str| args.iter().enumerate().any(|(i, a)| part(i) == Some((j, 0)) && matches!(a, Given::Ptr(y, _) if t.base(y) == x));
+            let own = backs.get(j).filter(|_| places.contains(&j)).and_then(|b| { let x = t.base(&b.0.0); t.places.iter().find(|q| q.1 == x && is_passed(&x)) });
+            own.map_or(format!("%.back.{j}"), |q| format!("%.hand.{}", q.0))
+        };
         let mut texts: Vec<String> = Vec::new();
         for (j, a) in args.iter().enumerate() {
             match a {
+                Given::Val(t, v) if part(j).is_some() => {
+                    let (h, k) = part(j).unwrap_or((0, 0));
+                    let at = place(self, h);
+                    self.line(format!("%.z{l}.{j}.p = getelementptr {HANDED}, ptr {at}, i64 0, i32 {k}"));
+                    self.line(format!("store {} {}, ptr %.z{l}.{j}.p", text_of(*t), opnd(l, v)));
+                }
                 Given::Val(t, v) => texts.push(format!("{} {}", passed(*t), opnd(l, v))),
                 Given::Ptr(x, v) if self.is_first(x) => {
                     let (start, _) = self.fetch(x, "", &format!("{l}.p{j}"));
                     let at = self.address(self.elem_of(x), x, &start, &opnd(l, v));
                     self.line(format!("%.a{l}.{j} = {at}"));
-                    texts.push(format!("ptr %.a{l}.{j}"));
+                    match part(j) {
+                        Some((h, _)) => self.line(format!("store ptr %.a{l}.{j}, ptr {}", place(self, h))),
+                        None => texts.push(format!("ptr %.a{l}.{j}")),
+                    }
                 }
                 _ => {}
             }
@@ -688,11 +830,10 @@ impl<'a> Text<'a> {
             _ => returned(c.ret),
         };
         // where the callee puts what it hands back
-        let backs: Vec<&(Bind, String)> = c.takes.iter().filter(|t| self.is_first(&t.0.0)).collect();
         for j in 0..backs.len() {
-            texts.push(format!("ptr %.back.{j}"));
+            texts.push(format!("ptr {}", place(self, j)));
         }
-        let call = format!("call {ty} @{}({})", c.fun, texts.join(", "));
+        let call = format!("call {}{ty} @{}({})", keeping(&c.fun), c.fun, texts.join(", "));
         match (&c.bind, &c.dst) {
             (Some((x, _, _)), _) => {
                 self.line(format!("%.v{l} = {call}"));
@@ -716,11 +857,12 @@ impl<'a> Text<'a> {
             }
             _ => self.line(call),
         }
-        for (j, ((x, _, _), n)) in backs.into_iter().enumerate() {
-            self.line(format!("%.tp{l}.{j} = load ptr, ptr %.back.{j}"));
-            self.line(format!("%.tn{l}.{j}.p = getelementptr {HANDED}, ptr %.back.{j}, i64 0, i32 1"));
+        for (j, ((x, _, _), n)) in backs.iter().enumerate() {
+            let at = place(self, j);
+            self.line(format!("%.tp{l}.{j} = load ptr, ptr {at}"));
+            self.line(format!("%.tn{l}.{j}.p = getelementptr {HANDED}, ptr {at}, i64 0, i32 1"));
             self.line(format!("%.tn{l}.{j} = load i64, ptr %.tn{l}.{j}.p"));
-            self.line(format!("%.tc{l}.{j}.p = getelementptr {HANDED}, ptr %.back.{j}, i64 0, i32 2"));
+            self.line(format!("%.tc{l}.{j}.p = getelementptr {HANDED}, ptr {at}, i64 0, i32 2"));
             self.line(format!("%.tc{l}.{j} = load i64, ptr %.tc{l}.{j}.p"));
             let base = self.base(x);
             self.put_array(&base, &format!("%.tp{l}.{j}"), &format!("%.tn{l}.{j}"));
@@ -837,7 +979,7 @@ impl<'a> Text<'a> {
     fn buffer(&mut self, l: usize, b: &Buf) {
         let size = size_name(&b.name);
         if !b.data.is_empty() {
-            self.line(format!("%{size} = add i64 {}, 0", b.data.len()));
+            self.line(format!("%{size} = add i64 {}, 0", b.data.len() as u64 / bytes_of(b.elem)));
             return self.line(format!("%{} = getelementptr i8, ptr @{}{}, i64 0", b.name, self.f.symbol, b.name));
         }
         let (name, bytes) = match self.home(&b.name) {
@@ -883,9 +1025,10 @@ impl<'a> Text<'a> {
     }
 
     /// Constant bytes, outside the function.
-    fn constant(&self, name: &str, data: &[u8]) -> String {
+    fn constant(&self, name: &str, data: &[u8], size: u64) -> String {
+        let align = if size > 1 { format!(", align {size}") } else { String::new() };
         let bytes: String = data.iter().map(|b| format!("\\{:02X}", b)).collect();
-        format!("@{}{name} = private unnamed_addr constant [{} x i8] c\"{bytes}\"\n", self.f.symbol, data.len())
+        format!("@{}{name} = private unnamed_addr constant [{} x i8] c\"{bytes}\"{align}\n", self.f.symbol, data.len())
     }
 }
 
@@ -963,8 +1106,14 @@ pub struct Machine {
     pub x86: bool,
     /// Does it load only the bytes that it is told to, as fast as any?
     pub masked: bool,
+    /// Does a vector of 64 bytes take less than two of 32?
+    pub full: bool,
     pub asking: Asking,
     pub scatter: Scatter,
+    /// Is it a Mac? The entries of a folder are laid out another way there.
+    pub mac: bool,
+    /// Is there no system?
+    pub bare: bool,
 }
 
 /// The loop that ends with the block at `q`, if one does: from where on.
@@ -1022,6 +1171,68 @@ fn asks_many(b: &Block) -> bool {
     asks_under(b, 31) || asks_under(b, 23)
 }
 
+/// Is what `o` holds read from somewhere, and not worked out here?
+fn is_read(code: &[Instr], o: &Opnd) -> bool {
+    let read = |k: usize| code.iter().any(|i| match i {
+        Instr::Get(_, d, _) | Instr::Load(_, d, _, _, _) => *d == k,
+        _ => false,
+    });
+    match o {
+        Opnd::Reg(_, k) => read(*k) || code.iter().any(|i| match i {
+            Instr::Conv(_, _, d, Opnd::Reg(_, from)) => *d == *k && read(*from),
+            _ => false,
+        }),
+        Opnd::Lit(_, _) => false,
+    }
+}
+
+/// `if (c == ',')`: that something is the very number that is asked for is rare, and LLVM would take both ways for as
+/// likely. Then the digits of a list jumped over what a comma does, each of them: up to 1.4 times the time on lists of
+/// 12 bytes. Not so for what is worked out, as `n % 2 == 1`, nor for 0. `Some(true)` if it is rare, `Some(false)` for
+/// `!=`.
+fn asks_rare(b: &Block) -> Option<bool> {
+    match (&b.end, b.code.last()) {
+        (End::Branch(Opnd::Reg(_, c), _, _), Some(Instr::Cmp(t, op, d, a, Opnd::Lit(_, k)))) => {
+            if d != c || *k == 0 || *t == Number::Bool || !is_read(&b.code, a) {
+                return None;
+            }
+            match op {
+                Op::Eq => Some(true),
+                Op::Ne => Some(false),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// What the program says of the condition of this jump. The weights are those that clang takes.
+fn said_of(b: &Block) -> Option<&'static str> {
+    match (&b.end, b.code.last()) {
+        (End::Branch(Opnd::Reg(_, c), _, _), Some(Instr::Math(_, f, d, _))) if c == d => match f {
+            MathOp::Unforeseen => Some(", !unpredictable !{}"),
+            MathOp::Mostly => Some(", !prof !{!\"branch_weights\", i32 2000, i32 1}"),
+            MathOp::Seldom => Some(", !prof !{!\"branch_weights\", i32 1, i32 2000}"),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// `c ? a : b`, or an `if` that goes on either way. In `orderShort:` and `orderBefore:` it is where two strings differ, and in `sinf(x)` and
+/// its like that depends on the number, half of the time
+/// one and half of the time the other, and LLVM may make a jump of it, which then is foreseen wrongly as often.
+fn is_choice(b: &Block, blocks: &[Block]) -> bool {
+    let next = |l: usize| blocks.iter().find(|x| x.label == l).and_then(|x| match x.end {
+        End::Jump(to) => Some(to),
+        _ => None,
+    });
+    match b.end {
+        End::Branch(_, yes, no) => next(yes).is_some() && next(yes) == next(no),
+        _ => false,
+    }
+}
+
 /// What LLVM is told of a function's loops and branches: for some blocks something at their end, and the metadata itself.
 struct Told {
     ends: Vec<(usize, String)>,
@@ -1068,13 +1279,21 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
     for b in blocks.iter().filter(|b| asks_small(b)) {
         told.ends.push((b.label, format!(", !prof !{}", knobs + 4)));
     }
+    if !is_prelude(&t.f.iface) {
+        for b in blocks.iter() {
+            if let Some(rare) = asks_rare(b) {
+                told.ends.push((b.label, format!(", !prof !{}", knobs + if rare { 5 } else { 6 })));
+            }
+        }
+    }
     if !told.ends.is_empty() {
         let align = if on.x86 && blocks.iter().any(asks_many) { 64 } else { 32 };
         told.marks.push(format!("!{{!\"llvm.loop.align\", i32 {align}}}"));
         let beside = if on.scatter == Scatter::Four { 4 } else { 1 };
         told.marks.push(String::from("!{!\"llvm.loop.vectorize.width\", i32 1}"));
         told.marks.push(format!("!{{!\"llvm.loop.interleave.count\", i32 {beside}}}"));
-        for m in ["!{!\"llvm.loop.unroll.count\", i32 2}", "!{!\"branch_weights\", i32 1000, i32 1}"] {
+        for m in ["!{!\"llvm.loop.unroll.count\", i32 2}", "!{!\"branch_weights\", i32 1000, i32 1}",
+            "!{!\"branch_weights\", i32 1, i32 8}", "!{!\"branch_weights\", i32 8, i32 1}"] {
             told.marks.push(String::from(m));
         }
     }
@@ -1083,11 +1302,36 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
 
 /// Functions of the prelude that are always put in place, or never. LLVM takes the reading of eight bytes for eight
 /// times the work it turns out to be, and so would call the first; the last are seldom needed, and would make their
-/// caller save registers each time.
+/// caller save registers each time. So would `restSame:` have to if it called its scan, and all of them: it is one that
+/// saves what it uses. A call of `compare:` took up to a quarter longer than the same in place, on six kinds of x86 and on
+/// Apple's, for strings of nearly any length: all that the caller has in registers waits in memory meanwhile.
 fn in_place(symbol: &str) -> &'static str {
     match symbol {
-        "WYVString__isEqualToString_" | "WYVString__orderBefore_" | "WYVString__orderShort_" | "WYVBytes_manySame_and_count_" => "alwaysinline ",
-        "WYVString__orderUneven_" | "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" => "noinline ",
+        "Wyve$String__isEqualToString_" | "Wyve$String__compare_" | "Wyve$String__orderBefore_" | "Wyve$String__orderShort_" | "Wyve$String__orderOfFew_" | "Wyve$Bytes_manySame_and_count_"
+        | "Wyve$Bytes_nearDifferenceOf_and_count_" => "alwaysinline ",
+        "Wyve$String__orderUneven_" | "Wyve$Bytes_same_and_count_" | "Wyve$Bytes_restSame_and_count_" => "noinline ",
+        s if s.starts_with("Wyve$Math_") => math_in_place(&s["Wyve$Math_".len()..]),
+        _ => "",
+    }
+}
+
+/// The same for `sin(x)` and its like. In place they go on vectors with the loop that they are in, or at least find what
+/// they need in its registers. What is seldom needed, or long, stays outside.
+fn math_in_place(name: &str) -> &'static str {
+    if name.starts_with("table") {
+        "alwaysinline "
+    } else if name.starts_with("far") || name.starts_with("odd") {
+        "noinline "
+    } else {
+        "inlinehint "
+    }
+}
+
+/// Functions that keep the registers of who calls them. They are seldom needed, and their callers, which are loops over
+/// strings, would keep all in memory and load it again for each string, whether it comes to the call or not.
+fn keeping(symbol: &str) -> &'static str {
+    match symbol {
+        "Wyve$Bytes_same_and_count_" | "Wyve$Bytes_restSame_and_count_" => "preserve_mostcc ",
         _ => "",
     }
 }
@@ -1098,9 +1342,9 @@ fn in_place(symbol: &str) -> &'static str {
 /// trusted, and tested.
 fn whole_load(symbol: &str) -> Option<(u64, bool)> {
     match symbol {
-        "WYVString__eight" => Some((8, false)),
-        "WYVString__eightInOrder" => Some((8, true)),
-        "WYVString__fourInOrder" => Some((4, true)),
+        "Wyve$String__eight" => Some((8, false)),
+        "Wyve$String__eightInOrder" => Some((8, true)),
+        "Wyve$String__fourInOrder" => Some((4, true)),
         _ => None,
     }
 }
@@ -1118,10 +1362,277 @@ fn whole_load_text(f: &Fun, bytes: u64, turned: bool) -> String {
     s
 }
 
+/// `orderOfFew:` with masked loads. The bits of what differs, and the lowest alone: that is the first. Then whether it is one
+/// of those that are less. Which strings differ, and where, nobody foresees: with a jump on that, 4 to 32 bytes took about
+/// twice as long on four kinds of AMD and Intel.
+fn few_text() -> String {
+    let mut s = String::from("  %.alike = icmp eq i64 %self.length, %other.length\n  %.few = icmp ule i64 %self.length, 32\n  %.fits = and i1 %.alike, %.few\n");
+    s.push_str("  br i1 %.fits, label %.there, label %.none\n.there:\n  %.not = shl i64 -1, %self.length\n  %.these = xor i64 %.not, -1\n");
+    s.push_str("  %.low = trunc i64 %.these to i32\n  %.k = bitcast i32 %.low to <32 x i1>\n");
+    for x in ["self", "other"] {
+        s.push_str(&format!("  %.{x} = call <32 x i8> @llvm.masked.load.v32i8.p0(ptr %{x}.bytes, i32 1, <32 x i1> %.k, <32 x i8> zeroinitializer)\n"));
+    }
+    for (x, op) in [("differ", "ne"), ("less", "ult")] {
+        s.push_str(&format!("  %.{x} = icmp {op} <32 x i8> %.self, %.other\n  %.{x}.bits = bitcast <32 x i1> %.{x} to i32\n"));
+    }
+    s.push_str("  %.minus = sub i32 0, %.differ.bits\n  %.first = and i32 %.differ.bits, %.minus\n  %.at = and i32 %.first, %.less.bits\n");
+    s.push_str("  %.any = icmp ne i32 %.differ.bits, 0\n  %.one = zext i1 %.any to i32\n  %.is = icmp ne i32 %.at, 0\n  %.two = select i1 %.is, i32 2, i32 0, !unpredictable !{}\n");
+    s.push_str("  %.r = sub i32 %.one, %.two\n  ret i32 %.r\n.none:\n  ret i32 0\n}\n");
+    s
+}
+
+/// `orderShort:` for a program that any x86 may run: with masked loads where there are some, which `__cpu_model` knows from the start
+/// of the program, as for `__builtin_cpu_supports` of C. The bits are those of `avx512vl` and `avx512bw`. Of other lengths than 8 to 32
+/// `orderShort:` says something else.
+fn at_start(own: &str, plain: &str, params: &str) -> String {
+    format!("
+define weak_odr hidden preserve_mostcc i32 {own}.masked({params}) nounwind noinline \"target-features\"=\"+avx512f,+avx512vl,+avx512bw,+bmi,+bmi2,+avx2\" {{
+.entry:
+{}
+define weak_odr hidden i32 {own}({params}) nounwind alwaysinline {{
+.entry:
+  %.cpu = load i32, ptr getelementptr inbounds (i8, ptr @__cpu_model, i64 12), align 4
+  %.both = and i32 %.cpu, 3145728
+  %.has = icmp eq i32 %.both, 3145728
+  %.over = sub i64 %self.length, 8
+  %.few = icmp ult i64 %.over, 25
+  %.can = and i1 %.has, %.few
+  br i1 %.can, label %.masked, label %.plain
+.masked:
+  %.r = call preserve_mostcc i32 {own}.masked({params})
+  ret i32 %.r
+.plain:
+  %.s = call i32 {plain}({params})
+  ret i32 %.s
+}}
+", few_text())
+}
+
+/// An `@async` method is a coroutine of LLVM, which cuts it into pieces where it waits. All that it has lives in its frame.
+/// It has one from the start, as who calls it goes on when this waits. The promise is what `async.ll` says it is.
+fn task_begins(f: &Fun) -> String {
+    let n = 2 + f.task.unwrap_or(0);
+    format!("  %.promise = alloca [{n} x i64], align 16
+  %.id = call token @llvm.coro.id(i32 16, ptr %.promise, ptr null, ptr null)
+  %.size = call i64 @llvm.coro.size.i64()
+  %.mem = call ptr @wyve_async_memory(i64 %.size)
+  %.self = call ptr @llvm.coro.begin(token %.id, ptr %.mem)
+  call void @llvm.memset.p0.i64(ptr align 16 %.promise, i8 0, i64 {}, i1 false)
+", 8 * n)
+}
+
+/// The lines of its body, where to wait is to be cut there, and to return is to tell who waits. `places` has the numbers of
+/// what it started: if it is stopped while it waits, so are those.
+/// A pool belongs to a thread, and others would open and close theirs while this one waits. So it has one of its own, which
+/// takes the place of the thread's while it runs.
+fn task_text(lines: &[String], places: &[String], pooled: bool) -> String {
+    let swap = if pooled { "  call void @wyve_async_pool_swap(ptr %.pool)\n" } else { "" };
+    let wait = format!("call void @{}(i64 ", Sys::TaskWait.symbol());
+    let give = format!("call void @{WAITS}_give");
+    let mut s = String::new();
+    let mut k = 0;
+    for l in lines.iter() {
+        if let Some(h) = l.strip_prefix(&wait).and_then(|r| r.strip_suffix(")")) {
+            k += 1;
+            s.push_str(&format!("  %.is{k} = call i1 @wyve_async_is_done(i64 {h})
+  br i1 %.is{k}, label %.on{k}, label %.wait{k}
+.wait{k}:
+  %.save{k} = call token @llvm.coro.save(ptr %.self)
+  call void @wyve_async_await(i64 {h}, ptr %.self)
+{swap}  %.cut{k} = call i8 @llvm.coro.suspend(token %.save{k}, i1 false)
+  switch i8 %.cut{k}, label %.out [i8 0, label %.again{k}
+                                   i8 1, label %.clean]
+.again{k}:
+{swap}  br label %.on{k}
+.on{k}:
+"));
+        } else if l.starts_with("ret ") {
+            s.push_str("  br label %.done\n");
+        } else if l.starts_with(&give) {
+            s.push_str(&format!("  {}\n", l.replacen('(', "(ptr %.promise, ", 1)));
+        } else {
+            s.push_str(&lines_of(std::slice::from_ref(l)));
+        }
+    }
+    s.push_str(".done:\n");
+    s.push_str(swap);
+    s.push_str("  %.last = call token @llvm.coro.save(ptr %.self)
+  call void @wyve_async_done(ptr %.promise)
+  %.over = call i8 @llvm.coro.suspend(token %.last, i1 true)
+  switch i8 %.over, label %.out [i8 0, label %.trap
+                                 i8 1, label %.clean]
+.clean:
+");
+    for (i, x) in places.iter().enumerate() {
+        s.push_str(&format!("  %.left{i} = load i64, ptr %{x}\n  call void @{}(i64 %.left{i})\n", Sys::TaskDrop.symbol()));
+    }
+    if pooled {
+        s.push_str("  call void @wyve_async_pool_end(ptr %.pool)\n");
+    }
+    s.push_str("  %.frame = call ptr @llvm.coro.free(token %.id, ptr %.self)
+  %.bytes = call i64 @llvm.coro.size.i64()
+  call void @wyve_async_free(ptr %.frame, i64 %.bytes)
+  br label %.out
+.out:
+  %.end = call i1 @llvm.coro.end(ptr %.self, i1 false, token none)
+  %.task = ptrtoint ptr %.self to i64
+  ret i64 %.task
+");
+    s
+}
+
+/// The functions that a piece knows.
+type Near<'a> = &'a dyn Fn(&str) -> Option<&'a Fun>;
+
+fn places_of(f: &Fun, before: &str) -> Vec<String> {
+    f.bufs.iter().filter(|b| b.name.starts_with(TASK)).map(|b| format!("{before}{}", b.name)).collect()
+}
+
+/// A line with every `%x` in it as `as_is` says.
+fn with_names(l: &str, as_is: &dyn Fn(&str) -> String) -> String {
+    let mut out = String::new();
+    let mut rest = l;
+    while let Some(i) = rest.find('%') {
+        out.push_str(&rest[..i]);
+        let name = &rest[i + 1..];
+        let end = name.bytes().position(|c| !(c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'$')).unwrap_or(name.len());
+        out.push_str(&as_is(&name[..end]));
+        rest = &name[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// What waits at once, written into the coroutine that calls it: LLVM can put no function in place that is cut where it waits.
+/// So all of them are one, with one frame, and what comes between two waits is in one piece.
+struct Inlined<'a> {
+    on: Machine,
+    near: Near<'a>,
+    /// What is written here now, from the outside in. One that calls itself is there three times, and then starts a task
+    inside: Vec<String>,
+    count: usize,
+    lines: usize,
+    /// What has to be at the top
+    room: Vec<String>,
+    places: Vec<String>,
+}
+
+impl<'a> Inlined<'a> {
+    fn all(&mut self, lines: &[String]) -> Vec<String> {
+        let mut out = Vec::new();
+        for l in lines.iter() {
+            match self.called(l) {
+                Some(mut more) => out.append(&mut more),
+                None => out.push(l.clone()),
+            }
+        }
+        out
+    }
+
+    /// `%v = call T @f$here(…)`, or without `%v`.
+    fn called(&mut self, l: &str) -> Option<Vec<String>> {
+        let at = l.find("call ")?;
+        let (ty, rest) = l[at + 5..].split_once(" @")?;
+        let (name, args) = rest.strip_suffix(')')?.split_once('(')?;
+        let task = name.strip_suffix(HERE)?;
+        let ty = ty.strip_prefix("zeroext ").unwrap_or(ty);
+        let f = (self.near)(name).filter(|f| f.here)?;
+        self.count += 1;
+        let own = format!(".in{}.", self.count);
+        let args: Vec<&str> = if args.is_empty() { Vec::new() } else { args.split(", ").collect() };
+        if ty != "void" {
+            self.room.push(format!("%{own}ret = alloca {ty}"));
+        }
+        let again = self.inside.iter().filter(|x| *x == name).count();
+        let mut out = if again > 2 || self.lines > if again > 0 { 500 } else { 1500 } {
+            self.started(f, task, ty, &own, &args)
+        } else {
+            self.written(f, &own, &args)
+        };
+        if ty != "void" {
+            out.push(format!("{}load {ty}, ptr %{own}ret", &l[..at]));
+        }
+        Some(out)
+    }
+
+    /// Its text, with names of its own.
+    fn written(&mut self, f: &Fun, own: &str, args: &[&str]) -> Vec<String> {
+        let text = emit_fn(f, self.on, None, self.near).0;
+        let body = text.split_once(" {\n.entry:\n").map_or("", |t| t.1);
+        let body = body.split("\n}\n").next().unwrap_or("");
+        // what it hands back goes to places that come after what it is given
+        let names = f.params.iter().map(|p| p.name.clone()).chain((0..args.len().saturating_sub(f.params.len())).map(|j| format!(".hand.{j}")));
+        let given: Vec<(String, String)> = names.zip(args.iter()).map(|(p, a)| (p, String::from(a.rsplit(' ').next().unwrap_or("")))).collect();
+        let name = |x: &str| lookup(&given, x).cloned().unwrap_or(format!("%{own}{x}"));
+        let mut lines = Vec::new();
+        for l in body.lines() {
+            let l = l.trim_start();
+            if let Some(x) = l.strip_suffix(':') {
+                lines.push(format!("{own}{x}:"));
+            } else if l == "ret void" {
+                lines.push(format!("br label %{own}back"));
+            } else if let Some(v) = l.strip_prefix("ret ") {
+                lines.push(format!("store {}, ptr %{own}ret", with_names(v, &name)));
+                lines.push(format!("br label %{own}back"));
+            } else if l.contains(" = alloca ") {
+                self.room.push(with_names(l, &name));
+            } else {
+                lines.push(with_names(l, &name));
+            }
+        }
+        lines.push(format!("{own}back:"));
+        self.lines += lines.len();
+        // where it is stopped before it comes here, there is nothing to stop yet
+        for x in places_of(f, own) {
+            self.room.push(format!("store i64 0, ptr %{x}"));
+            self.places.push(x);
+        }
+        self.inside.push(f.symbol.clone());
+        let lines = self.all(&lines);
+        self.inside.pop();
+        lines
+    }
+
+    /// A task for it, that is waited for.
+    fn started(&mut self, f: &Fun, task: &str, ty: &str, own: &str, args: &[&str]) -> Vec<String> {
+        let place = format!("{own}task");
+        self.room.push(format!("%{place} = alloca i64"));
+        self.room.push(format!("store i64 0, ptr %{place}"));
+        self.places.push(place.clone());
+        let mut out = vec![
+            format!("%{own}h = call i64 @{task}({})", args.join(", ")),
+            format!("store i64 %{own}h, ptr %{place}"),
+            format!("call void @{}(i64 %{own}h)", Sys::TaskWait.symbol()),
+        ];
+        if f.gives.is_some() {
+            out.push(format!("%{own}s = call {ty} @{TEXT_OF_TASK}(i64 0, i64 %{own}h)"));
+            out.push(format!("store {ty} %{own}s, ptr %{own}ret"));
+        }
+        let fields: Vec<Number> = f.ret.iter().chain(f.also.iter()).copied().collect();
+        if !fields.is_empty() {
+            out.push(format!("%{own}hp = inttoptr i64 %{own}h to ptr"));
+        }
+        for (k, t) in fields.iter().enumerate() {
+            let t = text_of(*t);
+            out.push(format!("%{own}f{k} = getelementptr i64, ptr %{own}hp, i64 {}", k + 4));
+            out.push(format!("%{own}v{k} = load {t}, ptr %{own}f{k}"));
+            if f.also.is_empty() {
+                out.push(format!("store {t} %{own}v{k}, ptr %{own}ret"));
+            } else {
+                out.push(format!("%{own}r{k} = getelementptr {ty}, ptr %{own}ret, i64 0, i32 {k}"));
+                out.push(format!("store {t} %{own}v{k}, ptr %{own}r{k}"));
+            }
+        }
+        out.push(format!("call void @{}(i64 %{own}h)", Sys::TaskDrop.symbol()));
+        out.push(format!("store i64 0, ptr %{place}"));
+        out
+    }
+}
+
 /// Locals start at zero, as in the model; every use follows an assignment. With `md`, also the metadata, numbered from
 /// there on.
-fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
-    let mut t = Text::new(f);
+fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<String>) {
+    let mut t = Text::new(f, near);
     let args: Vec<(Number, &String)> = f.params.iter().filter_map(|p| p.ty.scalar().map(|t| (t, &p.name))).collect();
     // a parameter that is assigned to has its place already
     let mut locals = locals_of(&f.body);
@@ -1134,7 +1645,8 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
     };
     let unit = if on.sme { sme_of(f) } else { None };
     let plain = if unit.is_none() && f.accel == Some(Accel::Product) { matrix::product(f) } else { None };
-    let mut params: Vec<String> = f.params.iter().filter_map(|p| t.param(p)).collect();
+    let places = t.places.clone();
+    let mut params: Vec<String> = f.params.iter().filter(|p| part_of_place(&places, &t.base(&p.name)).is_none()).filter_map(|p| t.param(p)).collect();
     let hands = f.hands.iter().filter(|x| t.is_first(&x.0)).count();
     params.extend((0..hands).map(|j| format!("ptr noalias %.hand.{j}")));
     let params = params.join(", ");
@@ -1143,10 +1655,10 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
 
     let mut s = format!("\n; function {} [{}]\n", f.iface, f.selector);
     for b in f.bufs.iter().filter(|b| !b.data.is_empty()) {
-        s.push_str(&t.constant(&b.name, &b.data));
+        s.push_str(&t.constant(&b.name, &b.data, bytes_of(b.elem)));
     }
     for (x, d) in t.literals.iter() {
-        s.push_str(&t.constant(&t.literal_name(x, d), d));
+        s.push_str(&t.constant(&t.literal_name(x, d), d, 1));
     }
     let gives = match (f.gives, f.ret) {
         (Some(_), _) => String::from("{ptr, i64}"),
@@ -1155,19 +1667,43 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
     };
     // one for all objects of a program or library, and not to be seen outside: then a call goes there directly. What prints
     // may be asked for by C as well.
-    let shared = if f.iface == "WYVOutput" { "weak_odr " } else if is_prelude(&f.iface) { "weak_odr hidden " } else { "" };
-    s.push_str(&format!("define {shared}{gives} @{}({params}) nounwind {}{}{}{}{{\n.entry:\n", f.symbol,
-        if matches!(f.accel, Some(Accel::Near | Accel::Order)) { "inlinehint " } else { "" }, in_place(&f.symbol), if unit.is_some() { "\"target-features\"=\"+sme\" " } else { "" },
+    let shared = if f.iface == "Wyve$Output" { "weak_odr " } else if is_prelude(&f.iface) || f.here { "weak_odr hidden " } else { "" };
+    s.push_str(&format!("define {shared}{}{gives} @{}({params}) nounwind {}{}{}{}{{\n.entry:\n", keeping(&f.symbol), f.symbol,
+        if matches!(f.accel, Some(Accel::Near | Accel::Order)) { "inlinehint " } else { "" }, in_place(&f.symbol), match &unit {
+            Some(_) => "\"target-features\"=\"+sme\" ",
+            // a constant made in five steps, where it is needed once, takes longer than one that is read
+            None if f.iface == "Wyve$Math" && !on.x86 => "\"target-features\"=\"-fuse-literals\" ",
+            None => "",
+        },
         // x86 keeps what it has decoded by blocks of 64 bytes: a loop took up to 15% longer, or not, by what stood before
         if on.x86 { "align 64 " } else { "" }));
+    if f.task.is_some() {
+        s = s.replacen(" nounwind ", " presplitcoroutine nounwind ", 1);
+        s.push_str(&task_begins(f));
+    }
     if let Some(u) = matrix::scan(f) {
         s.push_str(&emit_scan::text(&u, f.accel == Some(Accel::Scan), f.accel == Some(Accel::Order), on));
         s.push_str("}\n");
+        if let Some(rest) = emit_scan::rest(&u, f.accel == Some(Accel::Scan), f.accel == Some(Accel::Order), on) {
+            s.push_str(&rest);
+        }
+        return (s, told.marks);
+    }
+    if on.x86 && f.symbol == "Wyve$Bytes_manySame_and_count_" {
+        s.push_str(&emit_scan::many_same(on));
+        s.push_str("}\n");
+        return (s, told.marks);
+    }
+    if on.masked && f.symbol == "Wyve$String__orderOfFew_" {
+        s.push_str(&few_text());
         return (s, told.marks);
     }
     if let Some((bytes, turned)) = whole_load(&f.symbol) {
         s.push_str(&whole_load_text(f, bytes, turned));
         return (s, told.marks);
+    }
+    for (j, x) in places.iter() {
+        s.push_str(&format!("  %.in.{x} = load ptr, ptr %.hand.{j}\n  %.room.{x}.p = getelementptr {HANDED}, ptr %.hand.{j}, i64 0, i32 1\n  %.room.{x} = load i64, ptr %.room.{x}.p\n  %.had.{x}.p = getelementptr {HANDED}, ptr %.hand.{j}, i64 0, i32 2\n  %.had.{x} = load i64, ptr %.had.{x}.p\n"));
     }
     let on_stack: Vec<(String, u64, String)> = f.bufs.iter().filter(|b| t.is_first(&b.name))
         .filter_map(|b| t.on_stack(b).map(|(n, ty)| (t.base(&b.name), n, ty))).collect();
@@ -1177,13 +1713,25 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
     for (t, x) in args.iter() {
         s.push_str(&format!("  {} = alloca {}\n", slot(*t, x), text_of(*t)));
     }
-    for (t, x) in locals.iter() {
+    // what it got by its place stays there, so nothing has to be moved for a call that gets it as well
+    let stays: Vec<(usize, String, String)> = places.iter().filter_map(|(j, x)| {
+        let (_, n) = f.hands.iter().filter(|h| t.is_first(&h.0)).nth(*j)?;
+        let bound = t.binds.iter().any(|b| t.base(&b.0) == *x) && locals.iter().any(|v| *v == (Number::UInt64, n.clone()));
+        if bound { Some((*j, x.clone(), n.clone())) } else { None }
+    }).collect();
+    let is_kept = |v: &(Number, String)| v.0 == Number::UInt64 && stays.iter().any(|q| q.2 == v.1);
+    for (j, x, n) in stays.iter() {
+        for (k, to) in [format!("%.ptr.{x}"), format!("%.len.{x}"), slot(Number::UInt64, n)].iter().enumerate() {
+            s.push_str(&format!("  {to} = getelementptr {HANDED}, ptr %.hand.{j}, i64 0, i32 {k}\n"));
+        }
+    }
+    for (t, x) in locals.iter().filter(|v| !is_kept(v)) {
         s.push_str(&format!("  {} = alloca {}\n", slot(*t, x), text_of(*t)));
     }
     for (t, x) in args.iter() {
         s.push_str(&format!("  store {} %{x}, ptr {}\n", text_of(*t), slot(*t, x)));
     }
-    for (t, x) in locals.iter() {
+    for (t, x) in locals.iter().filter(|v| !is_kept(v)) {
         let zero = match t {
             Number::Float | Number::Double => "0.0",
             Number::Bool => "false",
@@ -1191,7 +1739,7 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
         };
         s.push_str(&format!("  store {} {zero}, ptr {}\n", text_of(*t), slot(*t, x)));
     }
-    let mut bound: Vec<String> = Vec::new();
+    let mut bound: Vec<String> = stays.iter().map(|q| q.1.clone()).collect();
     for b in t.binds.iter() {
         let x = t.base(&b.0);
         if !bound.contains(&x) {
@@ -1241,8 +1789,25 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
         if let (Some((_, end)), Some(last)) = (told.ends.iter().find(|e| e.0 == b.label), t.out.last_mut()) {
             last.push_str(end);
         }
+        if let (Some(said), Some(last)) = (said_of(b), t.out.last_mut()) {
+            last.push_str(said);
+        } else if let (true, Some(last)) = ((f.iface == "Wyve$Math" || matches!(f.symbol.as_str(), "Wyve$String__orderShort_" | "Wyve$String__orderBefore_")) && is_choice(b, &blocks), t.out.last_mut()) {
+            last.push_str(", !unpredictable !{}");
+        }
     }
-    s.push_str(&lines_of(&t.out));
+    if f.task.is_some() {
+        let mut c = Inlined { on, near, inside: vec![f.symbol.clone()], count: 0, lines: 0, room: Vec::new(), places: places_of(f, "") };
+        let lines = c.all(&t.out);
+        // does it make strings or arrays, or get some?
+        let pooled = lines.iter().any(|l| l.contains("@wyve_pool_") || l.contains("{ptr, i64}") || l.contains("%.back."));
+        if pooled {
+            s.push_str("  %.pool = alloca [4 x ptr], align 16\n  call void @wyve_async_pool_begin(ptr %.pool)\n  call void @wyve_async_pool_swap(ptr %.pool)\n");
+        }
+        s.push_str(&lines_of(&c.room));
+        s.push_str(&task_text(&lines, &c.places, pooled));
+    } else {
+        s.push_str(&lines_of(&t.out));
+    }
     s.push_str(".trap:\n  call void @llvm.trap()\n  unreachable\n}\n");
     if let Some(u) = &unit {
         s.push_str(&u.units_text(&params, &all));
@@ -1444,6 +2009,8 @@ pub struct Part {
     pub copied: Prog,
     /// Defined elsewhere
     pub declared: Prog,
+    /// Those that were made for a block and that another piece asks for: they have to be seen there
+    pub reached: BTreeSet<String>,
     /// Does the whole module print? Then what was printed has to come out before a trap.
     pub prints: bool,
     /// Does the whole module look at the program's arguments?
@@ -1463,7 +2030,7 @@ fn declaration(text: &str) -> String {
 fn weight(e: &Val) -> usize {
     let own = match e {
         Val::Bin(_, _, _, _) | Val::Cmp(_, _, _, _) => 3,
-        Val::Neg(_, _) | Val::Conv(_, _, _) | Val::Bits(_, _, _) => 2,
+        Val::Neg(_, _) | Val::Math(_, _, _) | Val::Conv(_, _, _) | Val::Bits(_, _, _) => 2,
         Val::Load(_, _, _, _) => 5,
         _ => 1,
     };
@@ -1471,7 +2038,7 @@ fn weight(e: &Val) -> usize {
 }
 
 /// About how much there is to compile.
-fn code_weight(c: &Code) -> usize {
+pub fn code_weight(c: &Code) -> usize {
     let mut n = 0;
     c.each(&mut |c| n += match c {
         Code::If(e, _, _) | Code::While(e, _) => weight(e) + 3,
@@ -1495,7 +2062,7 @@ fn is_twice(f: &Fun) -> bool {
     let mut literals = false;
     f.body.each(&mut |c| literals = literals || matches!(c, Code::Lit(_, _, _)));
     f.body.calls().iter().any(|c| c.fun == f.symbol) && code_weight(&f.body) <= 80 && f.bufs.is_empty() && pools_of(&f.body) == 0
-        && !literals && f.accel.is_none() && !f.marked
+        && !literals && f.accel.is_none() && f.task.is_none() && !f.marked
 }
 
 fn twice(f: &Fun, text: String, on: Machine) -> String {
@@ -1531,17 +2098,207 @@ fn twice(f: &Fun, text: String, on: Machine) -> String {
     s
 }
 
+/// What C gets for each parameter, and how: a type and a value. Two are one for a string, of which C gets a copy that ends in 0.
+/// `before` and `after` stand around the call.
+fn for_c(f: &Foreign, before: &mut String, after: &mut String) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for p in f.params.iter() {
+        if let (Some(x), true) = (p.name.strip_suffix(".bytes"), p.ty.scalar().is_none()) {
+            before.push_str(&format!("  %.c.{x} = call ptr @wyve_c_text(ptr %{x}.bytes, i64 %{x}.length)\n"));
+            after.push_str(&format!("  call void @free(ptr %.c.{x})\n"));
+            out.push((String::from("ptr"), format!("%.c.{x}")));
+        } else if f.objects.contains(&p.name) {
+            before.push_str(&format!("  %.c.{0} = call ptr @wyve_c_there(i64 %{0})\n", p.name));
+            out.push((String::from("ptr"), format!("%.c.{}", p.name)));
+        } else if !p.name.ends_with(".length") {
+            out.push((p.ty.scalar().map_or(String::from("ptr"), |t| passed(t)), format!("%{}", p.name)));
+        }
+    }
+    out
+}
+
+fn returned_by_c(f: &Foreign) -> String {
+    if f.gives_place { String::from("ptr") } else { returned(f.ret) }
+}
+
+/// A function of C, called by the name that the rest of a program knows it by. What C leaves to who calls it, as the
+/// widening of a `BOOL`, is done here, and `in place` it costs nothing.
+fn foreign_text(d: &Def, f: &Foreign) -> String {
+    let type_of = |p: &Param| p.ty.scalar().map_or(String::from("ptr"), |t| passed(t));
+    let list: Vec<String> = f.params.iter().map(|p| format!("{} %{}", type_of(p), p.name)).collect();
+    let (mut before, mut after) = (String::new(), String::new());
+    let args: Vec<String> = for_c(f, &mut before, &mut after).into_iter().map(|a| format!("{} {}", a.0, a.1)).collect();
+    let (list, args, ret) = (list.join(", "), args.join(", "), returned(d.ret()));
+    let end = match f.ret {
+        None => format!("  call void @{}({args})\n{after}  ret void", f.name),
+        Some(_) if f.gives_place => format!("  %.p = call ptr @{}({args})\n{after}  %.r = ptrtoint ptr %.p to i64\n  ret i64 %.r", f.name),
+        Some(t) => format!("  %.r = call {ret} @{}({args})\n{after}  ret {} %.r", f.name, text_of(t)),
+    };
+    format!("\n; C's `{}`\ndefine weak_odr hidden {ret} @{}({list}) nounwind alwaysinline {{\n.entry:\n{before}{end}\n}}\n", f.name, symbol_of(&f.iface, false, &f.selector))
+}
+
+/// `text` of a function that goes from one number to another, and in front of it, as `name`, the question whether all that its block
+/// touches is within the arrays: then the copy is called that does not ask any more. A sum over an array is made of vectors
+/// only so, and took a third of the time.
+fn asked_once(f: &Fun, name: &str, part: &str, params: &str) -> String {
+    let list: Vec<&str> = params.split(", ").collect();
+    let to = list[1].rsplit(' ').next().unwrap_or("");
+    let ret = returned(f.ret);
+    let give = |fun: &str| match f.ret {
+        None => format!("  call void {fun}({params})\n  ret void\n"),
+        Some(t) => format!("  %.r.{0} = call {ret} {fun}({params})\n  ret {1} %.r.{0}\n", if fun == part { "a" } else { "b" }, text_of(t)),
+    };
+    let mut ask = String::new();
+    let mut ok = String::from("true");
+    for (k, (x, h)) in f.within.iter().enumerate() {
+        let Some(n) = lookup(&f.bounds, x) else { return String::new() };
+        let long = match factors(n) {
+            Some((a, b)) => {
+                ask.push_str(&format!("  %.long{k} = mul i64 %{a}, %{b}\n"));
+                format!("%.long{k}")
+            }
+            None => format!("%{n}"),
+        };
+        ask.push_str(&format!("  %.has{k} = icmp uge i64 {long}, {h}\n  %.most{k} = sub i64 {long}, {h}\n  %.in{k} = icmp ule i64 {to}, %.most{k}\n  %.a{k} = and i1 %.has{k}, %.in{k}\n  %.ok{k} = and i1 {ok}, %.a{k}\n"));
+        ok = format!("%.ok{k}");
+    }
+    format!("\ndefine weak_odr hidden {ret} {name}({params}) nounwind alwaysinline {{\n.entry:\n{ask}  br i1 {ok}, label %within, label %not\nwithin:\n{}not:\n{}}}\n",
+        give(&format!("@{}{}", f.symbol, crate::parallel::INSIDE)), give(part))
+}
+
+/// The parameters of the function that `text` defines, and `text` with `name` for it.
+fn renamed(f: &Fun, text: &str, name: &str) -> Option<(String, String)> {
+    let own = format!("@{}(", f.symbol);
+    let (before, rest) = text.split_once("\ndefine ")?;
+    let params = String::from(rest.split_once(&own)?.1.split_once(") nounwind ")?.0);
+    Some((params, format!("{before}\ndefine {}", rest.replacen(&own, &format!("{name}("), 1))))
+}
+
+/// A loop whose rounds do not meet, `text`, and in front of it what decides who does them. A small one is done right here, after one
+/// question about how many rounds there are. So is one where something that is written overlaps something else: the
+/// order of the rounds would show then.
+fn shared_out(f: &Fun, a: &Apart, text: &str) -> String {
+    let own = format!("@{}(", f.symbol);
+    let Some((before, rest)) = text.split_once("\ndefine ") else { return String::from(text) };
+    let Some((params, _)) = rest.split_once(&own).and_then(|r| r.1.split_once(") nounwind ")) else { return String::from(text) };
+    let (part, thunk, many) = (format!("@{}.part", f.symbol), format!("@{}.some", f.symbol), format!("@{}.many", f.symbol));
+    let list: Vec<&str> = params.split(", ").collect();
+    let name = |p: &str| String::from(p.rsplit(' ').next().unwrap_or(""));
+    let kind = |p: &str| String::from(p.split(' ').next().unwrap_or(""));
+    // the first two are from where to where
+    let more = &list[2..];
+    let types: Vec<String> = more.iter().map(|p| kind(p)).collect();
+    let job = format!("{{{}}}", if types.is_empty() { String::from("i64") } else { types.join(", ") });
+    let t = Text::new(f, &|_| None);
+    // where each array starts and ends; the fields of a struct are in one
+    let mut spans: Vec<(String, bool)> = Vec::new();
+    let mut ask = String::new();
+    for (x, n) in f.bounds.iter() {
+        let base = t.base(x);
+        let writes = a.written.contains(x);
+        if let Some(s) = spans.iter_mut().find(|s| s.0 == base) {
+            s.1 = s.1 || writes;
+            continue;
+        }
+        let k = spans.len();
+        let long = match factors(n) {
+            Some((a, b)) => {
+                ask.push_str(&format!("  %.long{k} = mul i64 %{a}, %{b}\n"));
+                format!("%.long{k}")
+            }
+            None => format!("%{n}"),
+        };
+        ask.push_str(&format!("  %.end{k} = {}\n", match t.home(x) {
+            None => format!("getelementptr {}, ptr %{base}, i64 {long}", t.elem_of(x)),
+            Some((r, _)) => format!("getelementptr {}, ptr %{base}, i64 {long}", record_text(r)),
+        }));
+        spans.push((base, writes));
+    }
+    let mut ok = String::from("true");
+    let mut m = 0;
+    for i in 0..spans.len() {
+        for j in 0..i {
+            if spans[i].1 || spans[j].1 {
+                let (x, y) = (&spans[i].0, &spans[j].0);
+                ask.push_str(&format!("  %.a{m} = icmp ule ptr %.end{i}, %{y}\n  %.b{m} = icmp ule ptr %.end{j}, %{x}\n  %.c{m} = or i1 %.a{m}, %.b{m}\n  %.ok{m} = and i1 {ok}, %.c{m}\n"));
+                ok = format!("%.ok{m}");
+                m += 1;
+            }
+        }
+    }
+    let (mut put, mut take) = (String::new(), String::new());
+    for (i, p) in more.iter().enumerate() {
+        put.push_str(&format!("  %.p{i} = getelementptr {job}, ptr %.job, i64 0, i32 {i}\n  store {} {}, ptr %.p{i}\n", kind(p), name(p)));
+        take.push_str(&format!("  %.p{i} = getelementptr {job}, ptr %.job, i64 0, i32 {i}\n  {} = load {}, ptr %.p{i}\n", name(p), kind(p)));
+    }
+    let (from, to) = (name(list[0]), name(list[1]));
+    // a loop over numbers does about ten of these in a nanosecond, on vectors
+    let first = (40000 / a.weight.max(1)).max(1);
+    let mut text = format!("{before}\ndefine {}", rest.replacen(&own, &format!("{part}("), 1));
+    let go = if f.within.is_empty() { part.clone() } else { format!("@{}.go", f.symbol) };
+    if go != part {
+        text.push_str(&asked_once(f, &go, &part, params));
+    }
+    format!("\n; {}: by several threads if there is enough to do
+define weak_odr hidden void {own}{params}) nounwind alwaysinline {{
+.entry:
+  %.few = icmp ult i64 {to}, {}
+  br i1 %.few, label %one, label %more
+one:
+  call void {go}({params})
+  ret void
+more:
+  call void {many}({params})
+  ret void
+}}
+
+define weak_odr hidden void {many}({params}) nounwind noinline {{
+.entry:
+  %.job = alloca {job}
+{ask}  br i1 {ok}, label %share, label %one
+share:
+{put}  call void @wyve_loop_run(ptr {thunk}, ptr %.job, i64 {to}, i64 {first})
+  ret void
+one:
+  call void {go}({params})
+  ret void
+}}
+
+define weak_odr hidden void {thunk}(ptr %.job, i64 {from}, i64 {to}) nounwind {{
+.entry:
+{take}  call void {go}({params})
+  ret void
+}}
+{text}", f.selector, (640000 / a.weight.max(1)).max(2))
+}
+
 /// The text of a definition, with metadata from number `md` on. `whole` is for the one place where it is defined, and
 /// not for a copy that is only there to be put in place.
-fn def_text(d: &Def, on: Machine, md: usize, whole: bool) -> (String, Vec<String>) {
+fn def_text(d: &Def, on: Machine, md: usize, whole: bool, near: Near) -> (String, Vec<String>) {
     match d {
         Def::Kernel(k) => emit_kernel(k, md),
         Def::Fun(f) => {
-            if whole && is_twice(f) {
-                return (twice(f, emit_fn(f, on, None).0, on), Vec::new());
+            if let (Some(a), false) = (&f.apart, on.bare) {
+                return (shared_out(f, a, &emit_fn(f, on, None, near).0), Vec::new());
             }
-            emit_fn(f, on, if whole { Some(md) } else { None })
+            if !f.within.is_empty() && f.apart.is_none() {
+                let part = format!("@{}.part", f.symbol);
+                if let Some((params, text)) = renamed(f, &emit_fn(f, on, None, near).0, &part) {
+                    return (format!("{}{text}", asked_once(f, &format!("@{}", f.symbol), &part, &params)), Vec::new());
+                }
+            }
+            if f.symbol == "Wyve$String__orderShort_" && on.x86 && !on.masked && !on.bare {
+                let part = format!("@{}.plain", f.symbol);
+                if let Some((params, text)) = renamed(f, &emit_fn(f, on, None, near).0, &part) {
+                    return (format!("{}{text}", at_start(&format!("@{}", f.symbol), &part, &params)), Vec::new());
+                }
+            }
+            if whole && is_twice(f) {
+                return (twice(f, emit_fn(f, on, None, near).0, on), Vec::new());
+            }
+            emit_fn(f, on, if whole { Some(md) } else { None }, near)
         }
+        Def::C(f) => (foreign_text(d, f), Vec::new()),
         Def::Sys(_) => (String::new(), Vec::new()),
     }
 }
@@ -1556,24 +2313,61 @@ fn globals(seen: &mut BTreeSet<String>, text: &str) {
     }
 }
 
+/// Was it made by wyvec from a function of the program, for one block or one way to pass something? No name that is
+/// written has a `$`, so nobody outside can call it.
+pub fn is_made(d: &Def) -> bool {
+    match d {
+        Def::Fun(f) => is_own(d) && f.selector.contains('$'),
+        _ => false,
+    }
+}
+
+/// The text of a definition that nothing outside of this text calls. LLVM leaves it out once it is in place wherever it
+/// is called.
+fn kept_inside(text: &str, symbol: &str) -> String {
+    let own = format!("@{symbol}(");
+    let mut parts = text.split("\ndefine ");
+    let mut s = String::from(parts.next().unwrap_or(""));
+    for p in parts {
+        let head = p.split('\n').next().unwrap_or("");
+        s.push_str(if head.contains(&own) && !head.starts_with("weak_odr ") { "\ndefine internal " } else { "\ndefine " });
+        s.push_str(p);
+    }
+    s
+}
+
+/// The same module, with what `kept_inside` hides to be seen again: the oracle calls each function by itself.
+pub fn opened(ir: &str) -> String {
+    let mut parts = ir.split("\ndefine internal ");
+    let mut s = String::from(parts.next().unwrap_or(""));
+    for p in parts {
+        let symbol = p.split('@').nth(1).and_then(|r| r.split('(').next()).unwrap_or("");
+        s.push_str(if symbol.contains('$') && !symbol.contains('.') { "\ndefine " } else { "\ndefine internal " });
+        s.push_str(p);
+    }
+    s
+}
+
 pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     let plain = Machine { sme: false, ..on };
     let file: String = file.chars().map(|c| if c == '\n' || c == '\r' { ' ' } else { c }).collect();
+    let near: Near = &|x| [&q.own, &q.copied, &q.declared].into_iter().find_map(|p| lookup(p, x)).and_then(|d| if let Def::Fun(f) = d { Some(f) } else { None });
     let mut texts = vec![format!("; generated by wyvec\n; source: {file}\n")];
     let mut mds: Vec<String> = Vec::new();
-    for (_, d) in q.own.iter() {
-        let (t, m) = def_text(d, on, mds.len(), true);
+    for (f, d) in q.own.iter() {
+        let (t, m) = def_text(d, on, mds.len(), true, near);
+        let t = if is_made(d) && !q.reached.contains(f) { kept_inside(&t, f) } else { t };
         // once it is in place wherever it is called, nobody needs the function itself
         texts.push(if q.linked { t.replace("\ndefine weak_odr hidden ", "\ndefine linkonce_odr hidden ") } else { t });
         mds.extend(m);
     }
     for (_, d) in q.copied.iter() {
-        let (t, m) = def_text(d, plain, mds.len(), false);
+        let (t, m) = def_text(d, plain, mds.len(), false, near);
         texts.push(t.replace("\ndefine ", "\ndefine available_externally "));
         mds.extend(m);
     }
     for (_, d) in q.declared.iter() {
-        texts.push(declaration(&def_text(d, plain, 0, false).0));
+        texts.push(declaration(&def_text(d, plain, 0, false, near).0));
     }
     let mut names = BTreeSet::new();
     for t in texts.iter() {
@@ -1584,6 +2378,13 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         globals(names, text);
         more.push(String::from(text));
     };
+    if names.iter().any(|n| n.starts_with("wyve_async_") || n.starts_with("Wyve$Async_")) {
+        let flush = if q.prints { "call void @wyve_out_flush()" } else { "" };
+        add(&sources::ASYNC.replace("CLOCK", if on.mac { "6" } else { "1" }).replace("FLUSH", flush), &mut names, &mut more);
+    }
+    if names.contains("wyve_async_pool_swap") {
+        add(sources::ASYNC_POOL, &mut names, &mut more);
+    }
     if names.iter().any(|n| n.starts_with("wyve_pool_")) {
         let keeps = names.contains("wyve_pool_aside");
         let (raw, moves) = (names.contains("wyve_pool_alloc_raw"), keeps || names.contains("wyve_pool_stretch"));
@@ -1601,12 +2402,39 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     if names.iter().any(|n| n.starts_with("wyve_team_")) {
         add(sources::TEAM, &mut names, &mut more);
     }
+    if names.contains("wyve_loop_run") {
+        let cores = if on.mac {
+            // the slower ones would be waited for
+            "call i64 @wyve_loop_cores()"
+        } else {
+            "call i64 @sysconf(i32 84)"
+        };
+        let pause = if on.x86 { "call void asm sideeffect \"pause\", \"\"()" } else { "call void @llvm.aarch64.isb(i32 15)" };
+        if on.mac {
+            add(sources::CORES, &mut names, &mut more);
+        }
+        add(&sources::LOOP.replace("CORES", cores).replace("PAUSE", pause).replace("CLOCK", if on.mac { "6" } else { "1" }), &mut names, &mut more);
+    }
+    if names.iter().any(|n| n.starts_with("Wyve$Heap_")) {
+        add(&sources::heap(on.bare), &mut names, &mut more);
+        if q.main && q.prints && !on.bare {
+            add(&sources::HEAP_STOP.replace("BUS", if on.mac { "10" } else { "7" }), &mut names, &mut more);
+        }
+    }
     if names.contains("wyve_expf") {
         add(sources::EXP, &mut names, &mut more);
     }
-    let asked: Vec<&str> = sources::system(q.prints).into_iter().filter(|s| names.contains(s.0)).map(|s| s.1).collect();
+    if names.iter().any(|n| n.starts_with("wyve_c_")) {
+        add(sources::C, &mut names, &mut more);
+    }
+    let asked: Vec<&str> = sources::system(q.prints, on.bare).into_iter().filter(|s| names.contains(s.0)).map(|s| s.1).collect();
     for t in asked.into_iter() {
-        add(t, &mut names, &mut more);
+        let (lock, unlock) = if on.mac {
+            ("call void @os_unfair_lock_lock(ptr @wyve_shared_lock)", "call void @os_unfair_lock_unlock(ptr @wyve_shared_lock)")
+        } else {
+            ("%taken = call i32 @pthread_mutex_lock(ptr @wyve_shared_lock)", "%given = call i32 @pthread_mutex_unlock(ptr @wyve_shared_lock)")
+        };
+        add(&t.replace("NAME_AT", if on.mac { "21" } else { "19" }).replace("UPTIME", if on.mac { "8" } else { "1" }).replace("UNLOCK", unlock).replace("LOCK", lock), &mut names, &mut more);
     }
     if names.contains("wyve_argc") || (q.main && q.args) {
         more.push(String::from(sources::ARGUMENTS));
@@ -1627,7 +2455,20 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         }
     }
     if q.main {
-        more.push(String::from(sources::main_for(q.prints, q.args)));
+        let main = sources::main_for(q.prints, q.args);
+        let call = "  %r = call i32 @WYVProgram_main()\n";
+        more.push(if names.contains("signal") { main.replace(call, &format!("  call void @wyve_heap_watch()\n{call}")) } else { String::from(main) });
+    }
+    // the functions of C, unless wyvec calls the same one: then it is declared already, and a call says its own types
+    let mut declared: Vec<&str> = Vec::new();
+    for (_, d) in q.own.iter().chain(q.copied.iter()) {
+        if let Def::C(f) = d {
+            if !declared.contains(&f.name.as_str()) && !sources::declarations().iter().any(|d| d.0[1..] == *f.name) {
+                declared.push(&f.name);
+                let types: Vec<String> = for_c(f, &mut String::new(), &mut String::new()).into_iter().map(|a| a.0).collect();
+                more.push(format!("\ndeclare {} @{}({})\n", returned_by_c(f), f.name, types.join(", ")));
+            }
+        }
     }
     let used: Vec<&str> = sources::declarations().into_iter().filter(|d| names.contains(&d.0[1..])).map(|d| d.1).collect();
     if !used.is_empty() {
@@ -1654,7 +2495,7 @@ pub fn uses_args(p: &Prog) -> bool {
 
 /// All of a module at once. `best` is what `opt::best` made of `p`.
 pub fn emit(file: &str, p: &Prog, best: Prog, on: Machine) -> String {
-    let q = Part { linked: false, own: best, copied: Vec::new(), declared: Vec::new(), prints: prints(p), args: uses_args(p), main: false };
+    let q = Part { linked: false, own: best, copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints: prints(p), args: uses_args(p), main: false };
     emit_part(file, &q, on)
 }
 
@@ -1662,7 +2503,7 @@ pub fn def_weight(d: &Def) -> usize {
     match d {
         Def::Fun(f) => code_weight(&f.body) + 10 * f.bufs.len() + 10,
         Def::Kernel(_) => 40,
-        Def::Sys(_) => 0,
+        Def::Sys(_) | Def::C(_) => 0,
     }
 }
 
@@ -1670,7 +2511,7 @@ fn is_own(d: &Def) -> bool {
     match d {
         Def::Fun(f) => !is_prelude(&f.iface),
         Def::Kernel(k) => !is_prelude(&k.iface),
-        Def::Sys(_) => false,
+        Def::Sys(_) | Def::C(_) => false,
     }
 }
 
@@ -1724,7 +2565,7 @@ fn surround(all: &Prog, prints: bool, own: Prog) -> Part {
     let mut seen: Vec<String> = own.iter().map(|d| d.0.clone()).collect();
     let mut todo: Vec<String> = own.iter().flat_map(|d| calls_of(&d.1)).collect();
     todo.reverse();
-    let mut q = Part { linked: true, own, copied: Vec::new(), declared: Vec::new(), prints, args: false, main: false };
+    let mut q = Part { linked: true, own, copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints, args: false, main: false };
     while let Some(f) = todo.pop() {
         if seen.contains(&f) {
             continue;
@@ -1735,9 +2576,9 @@ fn surround(all: &Prog, prints: bool, own: Prog) -> Part {
             None => continue,
         };
         let on_unit = matches!(d, Def::Fun(f) if matches!(f.accel, Some(Accel::Outer) | Some(Accel::Product) | Some(Accel::Transpose)));
-        let to = if !is_own(d) {
+        let to = if !is_own(d) || matches!(d, Def::Fun(f) if f.here) {
             &mut q.own
-        } else if def_weight(d) <= 150 && !on_unit {
+        } else if def_weight(d) <= 150 && !on_unit && !matches!(d, Def::Fun(f) if f.task.is_some()) {
             &mut q.copied
         } else {
             q.declared.push((f, d.clone()));
@@ -1891,5 +2732,15 @@ pub fn pieces(p: &Prog, best: &Prog, full: usize, main: bool, many: usize) -> Ve
     if cuts.len() == 1 && many > 1 {
         cuts = share(best, many, cuts.remove(0));
     }
-    cuts.into_iter().map(one).collect()
+    let mut parts: Vec<Part> = cuts.into_iter().map(one).collect();
+    let mut reached = BTreeSet::new();
+    for (f, d) in parts.iter().flat_map(|q| q.copied.iter().chain(q.declared.iter())) {
+        if is_made(d) {
+            reached.insert(f.clone());
+        }
+    }
+    for q in parts.iter_mut() {
+        q.reached = reached.clone();
+    }
+    parts
 }

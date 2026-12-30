@@ -1,0 +1,46 @@
+// The type follows from the value.
+@interface Ball : Struct
+@property int x;
+@property float weight;
+@end
+
+@interface Made
++ (Ball)ball:(int)x;
++ (String *)name;
++ (Int64)big;
+@end
+
+@implementation Made
++ (Ball)ball:(int)x { return (Ball){x, 0.5f}; }
++ (String *)name { return @"wyve"; }
++ (Int64)big { return 5000000000; }
+@end
+
+int main(void)
+{
+    auto n = 3;
+    const auto half = 0.5;
+    auto big = [Made big];
+    auto ball = [Made ball:7];
+    auto name = [Made name];
+    ball.x += n;
+    big += 1;
+    Log(@"%d %.1f %lld %d %.2f %@", n, half, big, ball.x, ball.weight, name);
+
+    int xs[3] = {4, 5, 6};
+    auto sum = 0;
+    for (auto x in xs) { sum += x; }
+    for (const auto x in xs) { sum += x; }
+    for (const int x in xs) { sum -= x; }
+    auto const last = xs[2];
+    sum += last - 6;
+    for (auto i = 0; i < 3; i++) { sum += xs[i] * i; }
+    Log(@"%d", sum);
+
+    Ball balls[2] = {[Made ball:1], [Made ball:2]};
+    for (auto b in balls) { Log(@"%d", b.x); }
+    Array<String *> *names = @[@"a", @"bc"];
+    for (const auto s in names) { Log(@"%@", s); }
+    for (auto s in names) { Log(@"%@ %zu", s, s.length); }
+    return 0;
+}

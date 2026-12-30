@@ -5,21 +5,73 @@
 //! own imports: those of an imported file do not count. Outside the package that `wyvec` was asked to
 //! compile, the interface `World` of `Physics` is called `Physics$World`, so names in two packages never meet.
 
-use crate::constants::Constants;
-use crate::lex::{as_written, is_language_name, mistake, program_tokens, raw_tokens, Kind, Mistake, Token, FILE_LINES};
+use crate::constants::{given_in, Constants};
+use crate::lex::{as_written, is_language_name, mistake, own_tokens, program_tokens, raw_tokens, Kind, Mistake, Token, FILE_LINES, PACKAGE};
 use crate::packages::*;
 use crate::parse::{fail, Parser, P};
+use crate::closed;
+use crate::enumerate;
+use crate::fixed;
+use crate::maps;
+use crate::nested;
+use crate::results;
+use crate::sources::{LIBRARY, LIBRARY_PLACES, LIBRARY_RESULTS, LIBRARY_VALUES};
+use crate::conform::renamed_all;
 use crate::tree::*;
+use crate::walk::*;
 use std::collections::HashMap;
 use std::fs;
 
-pub const PRELUDE_NAMES: [&str; 16] = [
-    "WYVString", "WYVBytes", "WYVOutput", "WYVSystem", "WYVTable", "WYVSort", "WYVLists", "WYVRooms", "WYVCopy", "WYVOrder", "WYVFile",
-    "WYVInput", "WYVProcessInfo", "WYVBits", "WYVMath", "WYVFormat",
+pub const PRELUDE_NAMES: [&str; 28] = [
+    "Wyve$String", "Wyve$Bytes", "Wyve$Output", "Wyve$System", "Wyve$Table", "Wyve$Sort", "Wyve$Lists", "Wyve$Rooms", "Wyve$Names", "Wyve$Find", "Wyve$Copy", "Wyve$Order", "Wyve$File",
+    "Wyve$Input", "Wyve$ProcessInfo", "Wyve$Bits", "Wyve$Math", "Wyve$Format", "Wyve$Registers", "Wyve$Memory", "Wyve$Heap", "Wyve$Objects", "Wyve$Processor", "Wyve$FromC", "Wyve$Parallel", "Wyve$Async", "Wyve$Tasks",
+    "Wyve$Short",
 ];
 
 pub fn is_prelude(n: &str) -> bool {
     PRELUDE_NAMES.iter().any(|p| *p == n)
+}
+
+/// `[FileManager defaultManager]`, by what is written for it here
+const ONLY_ONE: [(&str, &str, &str); 2] = [("FileManager", "defaultManager", "File"), ("ProcessInfo", "processInfo", "ProcessInfo")];
+
+/// The tokens with the interface in place of the only one of it, and of a variable that has that.
+fn without_one(ts: Vec<Token>, of: &str, one: &str, to: &str) -> Vec<Token> {
+    let is_of = |t: &Token| t.is_word(of) || t.is_word(to);
+    let name = |line: u64| Token { kind: Kind::Word(String::from(to)), line };
+    let mut out: Vec<Token> = Vec::new();
+    // the variables, and how deep in the brackets each is
+    let mut known: Vec<(String, u64)> = Vec::new();
+    let mut deep = 0;
+    let mut i = 0;
+    while i < ts.len() {
+        if is_symbol(&ts, i, "{") {
+            deep += 1;
+        }
+        if is_symbol(&ts, i, "}") {
+            known.retain(|k| k.1 < deep);
+            deep = deep.max(1) - 1;
+        }
+        let is_one = |i: usize| is_symbol(&ts, i, "[") && ts.get(i + 1).map_or(false, |t| is_of(t)) && ts.get(i + 2).map_or(false, |t| t.is_word(one)) && is_symbol(&ts, i + 3, "]");
+        // `FileManager *files = [FileManager defaultManager];`
+        if is_of(&ts[i]) && is_symbol(&ts, i + 1, "*") && is_symbol(&ts, i + 3, "=") && is_one(i + 4) && is_symbol(&ts, i + 8, ";") {
+            if let Kind::Word(x) = &ts[i + 2].kind {
+                known.push((x.clone(), deep));
+                i += 9;
+                continue;
+            }
+        }
+        if is_one(i) {
+            out.push(name(ts[i].line));
+            i += 4;
+            continue;
+        }
+        let field = i > 0 && is_symbol(&ts, i - 1, ".");
+        let is_known = matches!(&ts[i].kind, Kind::Word(x) if !field && known.iter().any(|k| k.0 == *x));
+        out.push(if is_known { name(ts[i].line) } else { ts[i].clone() });
+        i += 1;
+    }
+    out
 }
 
 /// Why nothing came of it: a mistake in the program, or something that the system said.
@@ -257,9 +309,11 @@ fn interfaces_of(ts: &[Token]) -> Vec<(String, u64)> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < ts.len() {
-        if is_interface(&ts[i]) {
+        let is_protocol = matches!(&ts[i].kind, Kind::At(n) if n == "protocol");
+        if is_interface(&ts[i]) || is_protocol {
             if let Some(n) = word(ts, i + 1) {
-                if !is_symbol(ts, i + 2, "(") {
+                // `@protocol Player;` says that there will be one
+                if !is_symbol(ts, i + 2, "(") && !(is_protocol && (is_symbol(ts, i + 2, ";") || is_symbol(ts, i + 2, ","))) {
                     out.push((n.clone(), ts[i + 1].line));
                 }
                 i += 2;
@@ -272,6 +326,114 @@ fn interfaces_of(ts: &[Token]) -> Vec<(String, u64)> {
             }
             i += 1;
         }
+        i += 1;
+    }
+    out
+}
+
+/// Where the files of the library are said to be.
+const LIBRARY_FOLDER: &str = "<wyvec>/";
+
+/// The types, constants and methods that are declared in it: of a method the first word of its name.
+fn declared(ts: &[Token]) -> Vec<String> {
+    let mut out: Vec<String> = interfaces_of(ts).into_iter().map(|x| x.0).collect();
+    out.extend(enums_of(ts).into_iter().map(|x| x.0));
+    out.extend(aliases_of(ts).into_iter().map(|x| x.0));
+    for i in 0..ts.len() {
+        // `- (Type)name`
+        if (is_symbol(ts, i, "-") || is_symbol(ts, i, "+")) && is_symbol(ts, i + 1, "(") {
+            let mut j = i + 2;
+            while j < ts.len() && !ts[j].is_symbol(")") {
+                j += 1;
+            }
+            if let (Some(n), true) = (word(ts, j + 1), is_symbol(ts, j + 2, ":") || is_symbol(ts, j + 2, ";") || is_symbol(ts, j + 2, "{")) {
+                out.push(n.clone());
+            }
+        }
+        // `Type NAME = …`, and the names of an enumeration
+        if let (Some(n), true) = (word(ts, i), is_symbol(ts, i + 1, "=")) {
+            out.push(n.clone());
+        }
+    }
+    out
+}
+
+/// `int main(int argc, const char *argv[])` is `int main(void)` that asks for them: strings with a length, as an array.
+fn with_arguments(ts: Vec<Token>) -> Vec<Token> {
+    let start = match (0..ts.len()).find(|i| ts[*i].is_word("int") && ts.get(i + 1).map_or(false, |t| t.is_word("main")) && is_symbol(&ts, i + 2, "(")) {
+        Some(i) => i + 3,
+        None => return ts,
+    };
+    let is = |k: usize, w: &str| ts.get(k).map_or(false, |t| t.is_word(w));
+    let count = match (word(&ts, start + 1), is(start, "int") && is_symbol(&ts, start + 2, ",")) {
+        (Some(n), true) => n.clone(),
+        _ => return ts,
+    };
+    // `const char *argv[]`, `const char **argv`, `char *argv[]`, with or without another `const`
+    let mut k = start + 3;
+    let mut stars = 0;
+    let mut has_char = false;
+    while is(k, "const") || is(k, "char") || is_symbol(&ts, k, "*") {
+        has_char = has_char || is(k, "char");
+        stars += is_symbol(&ts, k, "*") as usize;
+        k += 1;
+    }
+    let all = match word(&ts, k) {
+        Some(n) => n.clone(),
+        None => return ts,
+    };
+    k += 1;
+    if is_symbol(&ts, k, "[") && is_symbol(&ts, k + 1, "]") {
+        stars += 1;
+        k += 2;
+    }
+    if !has_char || stars != 2 || !is_symbol(&ts, k, ")") || !is_symbol(&ts, k + 1, "{") {
+        return ts;
+    }
+    let line = ts[start].line;
+    let made = format!("void) {{ Wyve$Array<Wyve$String *> *{all} = [Arguments arguments]; int {count} = (int){all}.count;");
+    let mut out = ts[..start].to_vec();
+    match own_tokens(&made, line) {
+        Ok(made) => out.extend(made.into_iter().filter(|t| t.kind != Kind::End)),
+        Err(_) => return ts,
+    }
+    out.extend_from_slice(&ts[k + 2..]);
+    out
+}
+
+/// `MakeRange(a, b)` is `(Range){a, b}`.
+fn with_ranges(ts: Vec<Token>) -> Vec<Token> {
+    if !ts.iter().any(|t| t.is_word("MakeRange")) {
+        return ts;
+    }
+    let mut out: Vec<Token> = Vec::new();
+    // how deep each that is open lies, and how deep it is now
+    let mut open: Vec<usize> = Vec::new();
+    let mut deep = 0;
+    let mut i = 0;
+    while i < ts.len() {
+        let line = ts[i].line;
+        let one = |s: &'static str| Token { kind: Kind::Symbol(s), line };
+        if ts[i].is_word("MakeRange") && is_symbol(&ts, i + 1, "(") {
+            out.extend([one("("), Token { kind: Kind::Word(String::from("Range")), line }, one(")"), one("{")]);
+            open.push(deep);
+            deep += 1;
+            i += 2;
+            continue;
+        }
+        if ts[i].is_symbol("(") {
+            deep += 1;
+        }
+        if ts[i].is_symbol(")") && deep > 0 {
+            deep -= 1;
+            if open.last() == Some(&deep) {
+                open.pop();
+                out.push(one("}"));
+                i += 1;
+                continue;
+            }
+        }
+        out.push(ts[i].clone());
         i += 1;
     }
     out
@@ -317,6 +479,102 @@ fn enums_of(ts: &[Token]) -> Vec<(String, u64)> {
     out
 }
 
+/// Each `switch` without a `default`: its line, and the name that each `case` has, if it is only that.
+fn switches_of(ts: &[Token]) -> Vec<(u64, Vec<Option<String>>)> {
+    let mut out = Vec::new();
+    for i in 0..ts.len() {
+        if !ts[i].is_word("switch") || !is_symbol(ts, i + 1, "(") {
+            continue;
+        }
+        let mut cases = Vec::new();
+        let mut has_default = false;
+        // how many `(`, `[` and `{` are open, and whether the braces of the `switch` itself have begun
+        let mut deep = 0;
+        let mut inside = false;
+        let mut j = i + 1;
+        while j < ts.len() {
+            match &ts[j].kind {
+                Kind::Symbol(s) if matches!(*s, "(" | "[" | "{" | "@[" | "@{") => {
+                    inside = inside || deep == 0 && *s == "{";
+                    deep += 1;
+                }
+                Kind::Symbol(s) if matches!(*s, ")" | "]" | "}") => {
+                    deep -= 1;
+                    if deep == 0 && inside {
+                        break;
+                    }
+                }
+                Kind::Word(w) if inside && deep == 1 && w == "case" => {
+                    cases.push(word(ts, j + 1).filter(|_| is_symbol(ts, j + 2, ":")).cloned());
+                }
+                Kind::Word(w) if inside && deep == 1 && w == "default" => has_default = true,
+                _ => {}
+            }
+            j += 1;
+        }
+        if !has_default {
+            out.push((ts[i].line, cases));
+        }
+    }
+    out
+}
+
+/// The type, if it is one word, and the name of each property.
+fn properties_of(ts: &[Token]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for i in 0..ts.len() {
+        if !matches!(&ts[i].kind, Kind::At(n) if n == "property") {
+            continue;
+        }
+        let mut j = i + 1;
+        if is_symbol(ts, j, "(") {
+            while j < ts.len() && !ts[j].is_symbol(")") {
+                j += 1;
+            }
+            j += 1;
+        }
+        // the first word is the type, and each one in front of a `,` or the `;` a name
+        let of = match word(ts, j) {
+            Some(of) => of.clone(),
+            None => continue,
+        };
+        while j < ts.len() && !ts[j].is_symbol(";") {
+            j += 1;
+            if let Some(x) = word(ts, j).filter(|_| is_symbol(ts, j + 1, ";") || is_symbol(ts, j + 1, ",")) {
+                out.push((of.clone(), x.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// Where a variable that is declared at `at` can be used: up to the end of its block, or in the body that follows if it is a
+/// parameter.
+fn scope_of(ts: &[Token], at: usize, is_param: bool) -> std::ops::Range<usize> {
+    let mut from = at;
+    if is_param {
+        while from < ts.len() && !ts[from].is_symbol("{") {
+            if ts[from].is_symbol(";") {
+                return at..at;
+            }
+            from += 1;
+        }
+        from += 1;
+    }
+    let mut deep = 0;
+    for j in from..ts.len() {
+        if ts[j].is_symbol("{") || ts[j].is_symbol("@{") {
+            deep += 1;
+        } else if ts[j].is_symbol("}") {
+            if deep == 0 {
+                return from..j;
+            }
+            deep -= 1;
+        }
+    }
+    from..ts.len()
+}
+
 /// Another word for a type: the word, what it stands for, and its line.
 type Alias = (String, Vec<Token>, u64);
 
@@ -357,7 +615,7 @@ fn is_struct_word(n: &str) -> bool {
 fn names_type(before: Option<&Token>, after: Option<&Token>) -> bool {
     let starts = match before {
         Some(t) => match &t.kind {
-            Kind::Symbol(s) => matches!(s.as_str(), "[" | "(" | ";" | "{" | "}"),
+            Kind::Symbol(s) => matches!(*s, "[" | "(" | ";" | "{" | "}"),
             _ => false,
         },
         None => false,
@@ -617,6 +875,178 @@ impl Files {
         Ok(())
     }
 
+    /// One more file with the structs of all results, which sees the types of all others: its number, if there are any.
+    /// Those of the dictionaries that are properties are there, too.
+    fn with_results(&mut self, own: &[String]) -> L<Option<usize>> {
+        let mut found = Vec::new();
+        let mut maps = Vec::new();
+        let mut fixed = Vec::new();
+        let has_own = own.iter().any(|w| w == "Result");
+        let count = self.files.len();
+        let mut users = Vec::new();
+        let lines = self.files.iter().any(|f| crate::records::has_lines(&f.tokens));
+        for k in 0..count {
+            let mut is_user = false;
+            if self.files[k].tokens.iter().any(|t| t.is_word("struct") || matches!(&t.kind, Kind::At(n) if n == "property")) {
+                let new = fixed::spelled(&self.files[k].tokens, &mut fixed)?;
+                is_user = new.iter().any(|t| matches!(&t.kind, Kind::Word(w) if fixed::length_of(w).is_some()));
+                self.files[k].tokens = new;
+            }
+            if self.files[k].tokens.iter().any(|t| ["MutableDictionary", "Dictionary", "MutableArray", "Array"].iter().any(|w| t.is_word(w))) {
+                let before = maps.len();
+                let ts = std::mem::take(&mut self.files[k].tokens);
+                self.files[k].tokens = maps::spelled(ts, lines, &mut maps)?;
+                is_user = is_user || maps.len() > before || self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if maps::is_map(w) || nested::is_row(w) || crate::groups::is_group(w) || crate::records::is_record(w)));
+            }
+            if has_own {
+                if is_user {
+                    users.push(k);
+                }
+                continue;
+            }
+            for (method, of, star) in LIBRARY_RESULTS.iter() {
+                if !own.iter().any(|w| w == method) && self.files[k].tokens.iter().any(|t| t.is_word(method)) {
+                    is_user = true;
+                    if !found.iter().any(|f: &(String, bool)| f.0 == *of) {
+                        found.push((String::from(*of), *star));
+                    }
+                }
+            }
+            // a file of the library comes as a whole, with the results of methods that nobody here calls
+            for (_, text, words) in LIBRARY.iter() {
+                let is_used = self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if words.contains(&w.as_str()) && !own.contains(w)));
+                if is_used && text.contains("Result<") {
+                    results::spelled(own_tokens(text, 1)?, &mut found)?;
+                }
+            }
+            if self.files[k].tokens.iter().any(|t| t.is_word("Result")) {
+                is_user = true;
+                let ts = std::mem::take(&mut self.files[k].tokens);
+                self.files[k].tokens = results::spelled(ts, &mut found)?;
+            }
+            if is_user {
+                users.push(k);
+            }
+        }
+        if found.is_empty() && maps.is_empty() && fixed.is_empty() {
+            return Ok(None);
+        }
+        let text = format!("{}{}{}", results::source(&found), maps::source(&maps), fixed::source(&fixed));
+        let shown = format!("{LIBRARY_FOLDER}Results.wyv");
+        let tokens = own_tokens(&text, (count as u64) * FILE_LINES + 1)?;
+        self.files.push(Source {
+            shown: shown.clone(), real: shown, text, package: None, sees: (0..count).collect(), packages: Vec::new(), tokens,
+        });
+        for k in users {
+            self.files[k].sees.push(count);
+        }
+        Ok(Some(count))
+    }
+
+    /// Lets each file see what it uses of the library, as if it imported that. A word that the program declares is its own.
+    fn with_library(&mut self) -> L<()> {
+        let own: Vec<String> = self.files.iter().flat_map(|f| declared(&f.tokens)).collect();
+        // these never change, so where one is and the value itself are the same: `Date *d` is `Date d`
+        for of in LIBRARY_VALUES.iter().filter(|v| !own.iter().any(|w| w == *v)) {
+            for f in self.files.iter_mut().filter(|f| f.tokens.iter().any(|t| t.is_word(of))) {
+                let ts = std::mem::take(&mut f.tokens);
+                let mut out: Vec<Token> = Vec::new();
+                for t in ts {
+                    if !(t.is_symbol("*") && out.last().map_or(false, |l| l.is_word(of))) {
+                        out.push(t);
+                    }
+                }
+                f.tokens = out;
+            }
+        }
+        if self.files.iter().any(|f| f.tokens.iter().any(|t| t.is_word("switch"))) {
+            let mut enums = Vec::new();
+            for f in self.files.iter() {
+                closed::names_of(&f.tokens, &mut enums);
+            }
+            for f in self.files.iter_mut() {
+                f.tokens = closed::with_ends(std::mem::take(&mut f.tokens), &enums);
+            }
+        }
+        // there is one of each of these in Objective-C, and here their methods belong to the interface
+        for (of, one, to) in ONLY_ONE.iter().filter(|o| !own.iter().any(|w| w == o.0)) {
+            for f in self.files.iter_mut().filter(|f| f.tokens.iter().any(|t| t.is_word(one))) {
+                f.tokens = without_one(std::mem::take(&mut f.tokens), of, one, to);
+            }
+        }
+        // a number in an object is the number: `Number *n = xs[0];` and `for (Number *n in xs)`
+        if !own.iter().any(|w| w == "Number") {
+            for f in self.files.iter_mut() {
+                let ts = &mut f.tokens;
+                let mut i = 0;
+                while i < ts.len() {
+                    if ts[i].is_word("Number") && is_symbol(ts, i + 1, "*") {
+                        if !(is_symbol(ts, i + 3, "=") || ts.get(i + 3).map_or(false, |t| t.is_word("in"))) {
+                            fail(ts[i].line, String::from("there is no `Number`: a number needs no object here, so write its type, as in `Array<int> *`, `Dictionary<String *, double> *` or `(int)n`"))?;
+                        }
+                        ts[i].kind = Kind::Word(String::from("auto"));
+                        ts.remove(i + 1);
+                    }
+                    i += 1;
+                }
+            }
+        }
+        if !own.iter().any(|w| w == "Arguments") {
+            for f in self.files.iter_mut() {
+                let ts = std::mem::take(&mut f.tokens);
+                f.tokens = with_arguments(ts);
+            }
+        }
+        for f in self.files.iter_mut() {
+            if f.tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if enumerate::ALL.contains(&w.as_str()))) {
+                let ts = std::mem::take(&mut f.tokens);
+                f.tokens = enumerate::looped(ts, &|w| !own.iter().any(|o| o == w))?;
+            }
+        }
+        for (of, method, place) in LIBRARY_PLACES.iter().filter(|p| !own.iter().any(|w| w == p.0 || w == p.2)) {
+            for f in self.files.iter_mut() {
+                // `[File contentsOfDirectoryAtPath:…]` and `ProcessInfo.arguments`
+                for i in 0..f.tokens.len() {
+                    let is_it = |k: usize| f.tokens.get(k).map_or(false, |t| t.is_word(method));
+                    if f.tokens[i].is_word(of) && (is_it(i + 1) || is_symbol(&f.tokens, i + 1, ".") && is_it(i + 2)) {
+                        f.tokens[i].kind = Kind::Word(String::from(*place));
+                    }
+                }
+            }
+        }
+        let results = self.with_results(&own)?;
+        let mut k = 0;
+        while k < self.files.len() {
+            for (name, text, words) in LIBRARY.iter() {
+                let shown = format!("{LIBRARY_FOLDER}{name}");
+                let is_used = self.files[k].tokens.iter().any(|t| match &t.kind {
+                    Kind::Word(w) => words.contains(&w.as_str()) && !own.contains(w),
+                    _ => false,
+                });
+                if !is_used || self.files[k].shown == shown {
+                    continue;
+                }
+                let j = match self.files.iter().position(|f| f.real == shown) {
+                    Some(j) => j,
+                    None => {
+                        let j = self.files.len();
+                        self.files.push(Source {
+                            shown: shown.clone(), real: shown, text: String::from(*text), package: None,
+                            sees: results.into_iter().collect(), packages: Vec::new(),
+                            tokens: results::spelled(own_tokens(text, (j as u64) * FILE_LINES + 1)?, &mut Vec::new())?,
+                        });
+                        j
+                    }
+                };
+                self.files[k].sees.push(j);
+            }
+            let ts = std::mem::take(&mut self.files[k].tokens);
+            self.files[k].tokens = if own.iter().any(|w| w == "MakeRange") { ts } else { with_ranges(ts) };
+            k += 1;
+        }
+        Ok(())
+    }
+
     /// Reads `file` and all it imports, each once. What was read stays known also when something is wrong.
     pub fn load(&mut self, file: &str) -> L<()> {
         let real = real_path(file)?;
@@ -641,6 +1071,7 @@ impl Files {
             }
             k += 1;
         }
+        self.with_library()?;
         // only now is it known which types a file sees
         let types: Vec<Vec<(String, ())>> = self.files.iter().map(|f| {
             let mut all: Vec<(String, ())> = interfaces_of(&f.tokens).into_iter().map(|x| (x.0, ())).collect();
@@ -816,7 +1247,11 @@ impl Files {
                     return fail(*line, format!("`{}` is already defined", n));
                 }
             }
-            let mut p = Parser::new(self.renamed(f, &find, &spell, &everywhere)?);
+            let ts = self.renamed(f, &find, &spell, &everywhere)?;
+            if let Some((line, n)) = crate::protocols::misplaced(&ts) {
+                return fail(line, format!("`id<{n}>` is only the type of a parameter, `(id<{n}>)x`: which type it stands for is known where the method is called"));
+            }
+            let mut p = Parser::new(ts);
             p.module_onto(&mut m)?;
         }
         Ok(m)
@@ -889,13 +1324,22 @@ impl Files {
 
     /// The same, with its constants worked out.
     pub fn join(&self) -> P<Joined> {
-        let module = self.parsed()?;
+        let mut module = self.parsed()?;
         let count = self.files.len();
         // constants have no place in the program but where they are used
         let mut places: Vec<Vec<(String, usize)>> = vec![Vec::new(); count];
         for (i, d) in module.defs.iter().enumerate() {
             places[(d.line / FILE_LINES) as usize].push((d.name.clone(), i));
         }
+        // those that every file has are there where a file says their name, and has no other of it
+        let mut all = module.defs.clone();
+        let words: Vec<Vec<&str>> = self.files.iter().map(|f| f.tokens.iter().filter_map(|t| match &t.kind {
+            Kind::Word(w) => Some(w.as_str()),
+            _ => None,
+        }).collect()).collect();
+        let more = given_in(&words.concat());
+        let own = all.len();
+        all.extend(more.iter().cloned());
         let mut seen: Vec<HashMap<String, usize>> = Vec::new();
         for k in 0..count {
             let mut h = HashMap::new();
@@ -904,9 +1348,14 @@ impl Files {
                     h.insert(s.name, s.is);
                 }
             }
+            for (i, c) in more.iter().enumerate() {
+                if !h.contains_key(&c.name) {
+                    h.insert(c.name.clone(), own + i);
+                }
+            }
             seen.push(h);
         }
-        let values = Constants::new(&module.defs, |f: u64, x: &str| seen[f as usize].get(x).copied()).literals()?;
+        let mut values = Constants::new(&all, |f: u64, x: &str| seen[f as usize].get(x).copied()).literals()?;
         let mut views = Vec::new();
         for k in 0..count {
             let view = self.view(k, &places);
@@ -920,10 +1369,198 @@ impl Files {
                     }
                 }
             }
-            views.push(view.into_iter().map(|s| (s.name, values[s.is].1.clone())).collect());
+            let mut view: Vec<(String, Expr)> = view.into_iter().map(|s| (s.name, values[s.is].1.clone())).collect();
+            for (i, c) in more.iter().enumerate() {
+                if words[k].contains(&c.name.as_str()) && !view.iter().any(|v| v.0 == c.name) {
+                    view.push(values[own + i].clone());
+                }
+            }
+            views.push(view);
         }
+        self.no_name_forgotten(&module, &seen, &values)?;
+        self.no_name_of_another(&module, &seen)?;
+        self.with_arrays(&mut module, &views)?;
+        values.truncate(own);
         let file_of = module.defs.iter().map(|d| (d.line / FILE_LINES) as usize).collect();
         Ok(Joined { module, constants: values, constants_in: file_of, constants_of: views })
+    }
+
+    /// A `switch` whose cases are names of one enumeration has all of them, or a `default`. `seen` says which constant a name is in
+    /// each file. This looks at the words, as those in a block are not read yet.
+    fn no_name_forgotten(&self, module: &Module, seen: &[HashMap<String, usize>], values: &[(String, Expr)]) -> P<()> {
+        if module.enums.is_empty() {
+            return Ok(());
+        }
+        for (k, f) in self.files.iter().enumerate() {
+            for (line, cases) in switches_of(&f.tokens) {
+                let found: Option<Vec<usize>> = cases.iter().map(|c| c.as_ref().and_then(|c| seen[k].get(c)).copied()).collect();
+                let found = match found {
+                    Some(all) if !all.is_empty() => all,
+                    _ => continue,
+                };
+                let all = match module.enums.iter().find(|e| found.iter().all(|i| e.contains(i))) {
+                    Some(all) => all,
+                    None => continue,
+                };
+                // two names can be the same number
+                let mut lacks: Vec<usize> = Vec::new();
+                for i in all.iter() {
+                    if !found.iter().chain(lacks.iter()).any(|j| values[*j].1 == values[*i].1) {
+                        lacks.push(*i);
+                    }
+                }
+                if !lacks.is_empty() {
+                    let mut names: Vec<String> = lacks.iter().map(|i| format!("`{}`", module.defs[*i].name)).collect();
+                    let more = names.len();
+                    if more > 6 {
+                        names.truncate(5);
+                        names.push(format!("{} more", more - 5));
+                    }
+                    let last = names.pop().unwrap_or_default();
+                    let names = if names.is_empty() { last } else { format!("{} and {last}", names.join(", ")) };
+                    return Err(mistake(line, format!("this `switch` has nothing for {names}: add a `case`, or a `default`")));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// `Kind k = ColorBlue;`: a variable, a parameter or a property whose type is one enumeration gets, or is compared with, a name of
+    /// another. An enumeration is an `int` once the file is parsed, so this looks at the words, too.
+    fn no_name_of_another(&self, module: &Module, seen: &[HashMap<String, usize>]) -> P<()> {
+        if module.enums.len() < 2 {
+            return Ok(());
+        }
+        // they were numbered as they were read
+        let mut types: Vec<Vec<(String, usize)>> = Vec::new();
+        let mut n = 0;
+        for f in self.files.iter() {
+            let mine: Vec<(String, usize)> = enums_of(&f.tokens).into_iter().enumerate().map(|(i, e)| (e.0, n + i)).collect();
+            n += mine.len();
+            types.push(mine);
+        }
+        if n != module.enums.len() {
+            return Ok(());
+        }
+        let views: Vec<Vec<(String, usize)>> = (0..self.files.len()).map(|k| self.view(k, &types).into_iter().map(|s| (s.name, s.is)).collect()).collect();
+        // the enumeration that each property is of, or none if that is not the same for all with its name
+        let mut fields: HashMap<String, Option<usize>> = HashMap::new();
+        for (k, f) in self.files.iter().enumerate() {
+            for (of, x) in properties_of(&f.tokens) {
+                let e = lookup(&views[k], &of).copied();
+                let is = match fields.get(&x) {
+                    Some(old) if *old != e => None,
+                    _ => e,
+                };
+                fields.insert(x, is);
+            }
+        }
+        for (k, f) in self.files.iter().enumerate() {
+            let ts = &f.tokens;
+            let check = |e: usize, at: usize| -> P<()> {
+                let x = match word(ts, at) {
+                    Some(x) if [";", ",", ")", "&&", "||", "?", "]", "}"].iter().any(|s| is_symbol(ts, at + 1, s)) => x,
+                    _ => return Ok(()),
+                };
+                let i = match seen[k].get(x) {
+                    Some(i) if !module.enums[e].contains(i) => i,
+                    _ => return Ok(()),
+                };
+                let named = |e: usize| types.iter().flatten().find(|t| t.1 == e).map_or("", |t| t.0.as_str());
+                match module.enums.iter().position(|o| o.contains(i)) {
+                    Some(o) => Err(mistake(ts[at].line, format!("`{x}` is a `{}`, and a `{}` is needed here; `(int){x}` is its number", named(o), named(e)))),
+                    None => Ok(()),
+                }
+            };
+            for i in 0..ts.len() {
+                // `p.kind = …`
+                if ts[i].is_symbol(".") {
+                    if let Some(Some(e)) = word(ts, i + 1).and_then(|x| fields.get(x)) {
+                        if ["=", "==", "!="].iter().any(|s| is_symbol(ts, i + 2, s)) {
+                            check(*e, i + 3)?;
+                        }
+                    }
+                }
+                let e = match word(ts, i).and_then(|t| lookup(&views[k], t)) {
+                    Some(e) => *e,
+                    None => continue,
+                };
+                // `Kind k`, or `(Kind)k` in front of what follows a method's name
+                let is_param = is_symbol(ts, i + 1, ")") && i > 1 && ts[i - 1].is_symbol("(") && ts[i - 2].is_symbol(":");
+                let at = if is_param { i + 2 } else { i + 1 };
+                let x = match word(ts, at) {
+                    Some(x) => x,
+                    None => continue,
+                };
+                if is_symbol(ts, at + 1, "=") {
+                    check(e, at + 2)?;
+                }
+                for j in scope_of(ts, at + 1, is_param) {
+                    if !ts[j].is_word(x) || ts[j - 1].is_symbol(".") || ts[j - 1].is_symbol("->") {
+                        continue;
+                    }
+                    // another by this name
+                    if matches!(&ts[j - 1].kind, Kind::Word(w) if w != "return" && w != "case" && w != "else" && w != "in") || ts[j - 1].is_symbol("*") && matches!(&ts[j - 2].kind, Kind::Word(_)) && ts[j - 3].is_symbol(";") {
+                        break;
+                    }
+                    if ["=", "==", "!="].iter().any(|s| is_symbol(ts, j + 1, s)) {
+                        check(e, j + 2)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Each method gets the constant arrays that it uses. `views` has the numbers and strings that each file sees.
+    fn with_arrays(&self, module: &mut Module, views: &[Vec<(String, Expr)>]) -> P<()> {
+        if module.arrays.is_empty() {
+            return Ok(());
+        }
+        let mut places: Vec<Vec<(String, usize)>> = vec![Vec::new(); self.files.len()];
+        let mut arrays = Vec::new();
+        for (i, (x, line, body)) in module.arrays.iter().enumerate() {
+            let k = (*line / FILE_LINES) as usize;
+            places[k].push((x.clone(), i));
+            let made = subst_all(body, &views[k]);
+            for s in made.iter() {
+                if let Stmt::Pointer(_, _, Expr::Call(_, _, all), l) = s {
+                    let n = match &all[0] {
+                        Expr::Int(n) if *n > 0 && *n >= all.len() as u64 - 1 => *n,
+                        Expr::Int(n) => return Err(mistake(*l, format!("`{}` has room for {}, and this gives {}", x, n, all.len() - 1))),
+                        _ => return Err(mistake(*l, format!("the length of `{}` is a number, or a constant", x))),
+                    };
+                    if n > 1 << 16 || !all[1..].iter().all(|e| matches!(e, Expr::Text(_))) {
+                        return Err(mistake(*l, format!("`{}` has strings that are written out, `@\"…\"`, or constants", x)));
+                    }
+                }
+            }
+            arrays.push(made);
+        }
+        let views: Vec<Vec<Seen<usize>>> = (0..self.files.len()).map(|k| self.view(k, &places)).collect();
+        for (_, defs, _) in module.impls.iter_mut() {
+            for (d, body) in defs.iter_mut() {
+                let view = match views.get((d.line / FILE_LINES) as usize) {
+                    Some(v) if !v.is_empty() => v,
+                    _ => continue,
+                };
+                let mut used = Vec::new();
+                uses(body, &mut used);
+                let mut own: Vec<String> = d.params.iter().map(|p| p.name.clone()).collect();
+                declares(body, &mut own);
+                let mut first: Vec<Stmt> = Vec::new();
+                for s in view.iter() {
+                    if used.iter().any(|x| head_of(x) == s.name) && !own.contains(&s.name) {
+                        own.push(s.name.clone());
+                        let was = &module.arrays[s.is].0;
+                        first.append(&mut renamed_all(&|x| if head_of(x) == *was { format!("{}{}", s.name, &x[was.len()..]) } else { String::from(x) }, &arrays[s.is]));
+                    }
+                }
+                first.append(body);
+                *body = first;
+            }
+        }
+        Ok(())
     }
 
     /// Puts the names of the files into a text with places, and names as the files have them.
@@ -934,6 +1571,7 @@ impl Files {
             text = text.replace(&format!("{}/", d), "");
         }
         text = text.replace("WYVString_added", "String");
+        text = text.replace(PACKAGE, "");
         for p in self.packages.iter() {
             text = text.replace(&format!("{}$", p.unique), "");
         }
@@ -953,6 +1591,11 @@ impl Files {
         out
     }
 
+    /// Is this line in a file of the library?
+    pub fn is_library(&self, line: u64) -> bool {
+        self.files.get((line / FILE_LINES) as usize).map_or(false, |f| f.real.starts_with(LIBRARY_FOLDER))
+    }
+
     fn place(&self, place: &str) -> String {
         let parts: Vec<&str> = place.split(':').collect();
         if parts.len() == 2 {
@@ -968,7 +1611,8 @@ impl Files {
     /// The mistake as it is said to the user, or in the way that clang does.
     pub fn rendered(&self, m: &Mistake, file: &str, clang: bool) -> String {
         let code = m.code;
-        let message = as_written(&m.message);
+        // what a block calls the `self` around it
+        let message = as_written(&m.message).replace("this$", "self");
         let notes: Vec<String> = m.notes.iter().map(|n| as_written(n)).collect();
         let k = (m.line / FILE_LINES) as usize;
         let shown = if k > 0 && k < self.files.len() { self.files[k].shown.as_str() } else { file };

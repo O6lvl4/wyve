@@ -1,0 +1,323 @@
+//! `MutableSet<String *> *` and `Set<String *> *`: a dictionary in which only the keys count. So a set can go wherever a
+//! dictionary can, and what is in it stays in the order in which it came.
+
+use crate::blocks::parsed;
+use crate::program::*;
+use crate::sources;
+use crate::tree::*;
+use crate::walk::*;
+
+/// What the parser says that the dictionary holds: of a set that can change, and of one that cannot
+pub const MEMBER: &str = "$member";
+pub const FIXED: &str = "$fixed";
+const HELD: &str = "BOOL";
+/// What puts something into a set where that is made
+pub const PUT: &str = "#put:";
+/// Where `sources/library/Sets.wyv` has what is about two sets
+const SETS: &str = "Sets";
+
+/// A set: whether it can change, and what is in it, if that is numbers
+type Kind = (bool, Option<Number>);
+
+/// The variables, the innermost first, and of each that is a set what kind of one
+type Known = Vec<(String, Option<Kind>)>;
+
+fn set_in(t: &str) -> Option<Kind> {
+    let (of, held) = keys_of(t.strip_prefix("dictionary ")?);
+    if held == MEMBER || held == FIXED { Some((held == MEMBER, of)) } else { None }
+}
+
+/// What a dictionary for such a set holds.
+fn plain_held(of: Option<Number>) -> String {
+    match of {
+        Some(t) => format!("{}, {HELD}", t.name()),
+        None => String::from(HELD),
+    }
+}
+
+/// What has the functions about two such sets.
+fn about(of: Option<Number>) -> String {
+    match of {
+        Some(t) => format!("Wyve$Sets{}", t.name()),
+        None => String::from(SETS),
+    }
+}
+
+fn set_type(ty: &Type) -> Option<Kind> {
+    match ty {
+        Type::Record(n, _, _) => set_in(n),
+        _ => None,
+    }
+}
+
+fn var(x: &str) -> Expr {
+    Expr::Var(String::from(x))
+}
+
+struct Sets {
+    /// The methods that take a set to change it, and as which argument
+    changing: Vec<(String, usize)>,
+    /// The second time, `s[x] = YES;` is what the first has made of `addObject:`
+    again: bool,
+}
+
+impl Sets {
+    fn kind(&self, known: &Known, x: &str) -> Option<Kind> {
+        lookup(known, x).copied().flatten()
+    }
+
+    fn is(&self, known: &Known, x: &str) -> Option<bool> {
+        self.kind(known, x).map(|k| k.0)
+    }
+
+    /// Two sets that go together are of the same.
+    fn alike(&self, known: &Known, x: &str, e: &Expr, line: u64) -> E<()> {
+        let name = |of: Option<Number>| of.map_or("Wyve$String *", |t| t.name());
+        if let (Expr::Var(y), Some((_, of))) = (e, self.kind(known, x)) {
+            if let Some((_, other)) = self.kind(known, y) {
+                if other != of {
+                    return wrong(line, format!("`{x}` is a set of `{}`, and `{y}` one of `{}`", name(of), name(other)));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// `s.allObjects` as what a dictionary calls that, also with something behind it.
+    fn path(&self, known: &Known, p: &str) -> String {
+        // the counter of a loop has what it goes through in its name
+        if let Some(q) = p.strip_prefix(".each.") {
+            return format!(".each.{}", self.path(known, q));
+        }
+        let (x, rest) = p.split_once('.').unwrap_or((p, ""));
+        match rest.strip_prefix("allObjects") {
+            Some(more) if self.is(known, x).is_some() && (more.is_empty() || more.starts_with('.')) => format!("{x}.allKeys{more}"),
+            _ => String::from(p),
+        }
+    }
+
+    fn value(&self, known: &Known, e: &Expr, line: u64) -> E<Expr> {
+        if let Expr::Var(p) = e {
+            return Ok(Expr::Var(self.path(known, p)));
+        }
+        let mut all = Vec::new();
+        for a in e.parts() {
+            all.push(self.value(known, a, line)?);
+        }
+        match e {
+            Expr::Call(n, _, _) if n == "Wyve$Set" || n == "Wyve$MutableSet" => {
+                return unsupported(line, String::from("a set that has no name: give it to a variable first"));
+            }
+            Expr::Call(_, s, args) | Expr::Send(_, s, args) => {
+                for (k, a) in args.iter().enumerate() {
+                    if let (Expr::Var(y), true) = (a, self.changing.iter().any(|c| c.0 == *s && c.1 == k)) {
+                        if self.is(known, y) == Some(false) {
+                            return wrong(line, format!("`{y}` does not change, and `{s}` may change what it is passed: `[{y} mutableCopy]` makes a set that can"));
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        if let Expr::Call(x, s, _) = e {
+            if self.is(known, x).is_some() {
+                let call = |s: &str, all: Vec<Expr>| Ok(Expr::Call(x.clone(), String::from(s), all));
+                let of = self.kind(known, x).and_then(|k| k.1);
+                if let Some(other) = all.first() {
+                    self.alike(known, x, other, line)?;
+                }
+                let ask = |s: &str, all: Vec<Expr>| Ok(Expr::Call(about(of), String::from(s), all));
+                return match (s.as_str(), all.len()) {
+                    ("containsObject:", 1) => call("containsKey:", all),
+                    ("allObjects", 0) => call("allKeys", all),
+                    ("isSubsetOfSet:", 1) => ask("is:within:", vec![var(x), all.remove(0)]),
+                    ("isEqualToSet:", 1) => ask("is:sameAs:", vec![var(x), all.remove(0)]),
+                    ("intersectsSet:", 1) => ask("does:meet:", vec![var(x), all.remove(0)]),
+                    _ => Ok(e.rebuilt(all)),
+                };
+            }
+        }
+        Ok(match e.rebuilt(all) {
+            Expr::Call(x, s, all) => Expr::Call(self.path(known, &x), s, all),
+            Expr::Index(x, i) => Expr::Index(self.path(known, &x), i),
+            e => e,
+        })
+    }
+
+    /// What changes the set `x`.
+    fn change(&self, known: &Known, x: &str, s: &str, args: &[Expr], line: u64) -> E<Option<Stmt>> {
+        let of = self.kind(known, x).and_then(|k| k.1);
+        let two = |s: &str, e: Expr| Stmt::Do(Expr::Call(about(of), String::from(s), vec![e, var(x)]), line);
+        let own = |s: &str, all: Vec<Expr>| Stmt::Do(Expr::Call(String::from(x), String::from(s), all), line);
+        if let [e] = args {
+            self.alike(known, x, e, line)?;
+        }
+        let e = match args {
+            [e] => self.value(known, e, line)?,
+            [] if s == "removeAllObjects" => Expr::Int(0),
+            _ => return Ok(None),
+        };
+        let new = match s {
+            "addObject:" | PUT => Stmt::Assign(String::from(x), e, false, Expr::Bool(true), line),
+            "removeObject:" => own("removeObjectForKey:", vec![e]),
+            "removeAllObjects" => own("removeAllObjects", Vec::new()),
+            "addObjectsFromArray:" | "#all:" => two("add:to:", e),
+            "unionSet:" => two("unite:with:", e),
+            "minusSet:" => two("take:from:", e),
+            "intersectSet:" => two("keep:in:", e),
+            _ => return Ok(None),
+        };
+        if !s.starts_with('#') && self.is(known, x) == Some(false) {
+            return wrong(line, format!("`{x}` does not change; make it a `Wyve$MutableSet<{}>`", of.map_or("Wyve$String *", |t| t.name())));
+        }
+        Ok(Some(new))
+    }
+
+    fn body(&self, known: &Known, body: &[Stmt]) -> E<Vec<Stmt>> {
+        let mut known = known.clone();
+        let mut out = Vec::new();
+        for s in body.iter() {
+            let line = s.line();
+            if let Stmt::Do(Expr::Call(x, m, all), _) = s {
+                if self.is(&known, x).is_some() {
+                    if let Some(new) = self.change(&known, x, m, all, line)? {
+                        out.push(new);
+                        continue;
+                    }
+                }
+            }
+            if let Stmt::Assign(x, _, _, _, _) = s {
+                if self.is(&known, x).is_some() && !self.again {
+                    return wrong(line, format!("`{x}` is a set: `[{x} addObject:…]` puts something into it"));
+                }
+            }
+            let mut es = Vec::new();
+            for e in s.exprs() {
+                es.push(self.value(&known, e, line)?);
+            }
+            let mut new = Vec::new();
+            for b in s.bodies() {
+                new.push(self.body(&known, b)?);
+            }
+            let named = |t: &String| match set_in(t) {
+                Some((_, of)) => format!("dictionary {}", plain_held(of)),
+                None => t.clone(),
+            };
+            out.push(match s.rebuilt(es, new) {
+                Stmt::Growing(t, x, e, l) => Stmt::Growing(named(&t), x, e, l),
+                Stmt::Pointer(t, x, e, l) => Stmt::Pointer(named(&t), x, e, l),
+                Stmt::Loop(i, a, b, hi, body, l) => Stmt::Loop(self.path(&known, &i), a, b, hi, body, l),
+                s => s,
+            });
+            let here = match s {
+                Stmt::Growing(t, _, _, _) if t == "frozen" || t == "fixed" => None,
+                Stmt::Growing(t, x, _, _) | Stmt::Pointer(t, x, _, _) => Some((x, set_in(t))),
+                Stmt::Record(_, x, _, _, _) | Stmt::Records(_, x, _, _) | Stmt::Declare(_, x, _, _) | Stmt::Buffer(_, x, _, _) => Some((x, None)),
+                _ => None,
+            };
+            if let Some((x, h)) = here {
+                known.insert(0, (x.clone(), h));
+            }
+        }
+        Ok(out)
+    }
+}
+
+fn plain(s: &mut Sig) {
+    for p in s.params.iter_mut() {
+        if let Some((_, of)) = set_type(&p.ty) {
+            p.ty = Type::Record(format!("dictionary {}", plain_held(of)), true, false);
+        }
+    }
+    if let Gives::Held(_, of) = &mut s.gives {
+        let (by, held) = keys_of(of);
+        if held == MEMBER || held == FIXED {
+            *of = plain_held(by);
+        }
+    }
+}
+
+/// The sets that are declared in here, and whether they can change.
+fn declared(body: &[Stmt], out: &mut Vec<(String, bool)>) {
+    for s in body.iter() {
+        if let Stmt::Growing(t, x, _, _) | Stmt::Pointer(t, x, _, _) = s {
+            out.extend(set_in(t).map(|k| (x.clone(), k.0)));
+        }
+        for b in s.bodies() {
+            declared(b, out);
+        }
+    }
+}
+
+impl Program {
+    /// The program without sets. In a block they are only seen once it is a function, and by then those from outside are
+    /// dictionaries: the second time these are known by their names.
+    pub fn gathered(mut self) -> E<Program> {
+        let mut changing = Vec::new();
+        let mut any = !self.sets.is_empty();
+        let mut found = Vec::new();
+        for s in self.ifaces.iter().chain(self.extensions.iter()).flat_map(|i| i.1.iter()).chain(self.impls.iter().flat_map(|i| i.1.iter().map(|d| &d.0))) {
+            for (k, p) in s.params.iter().enumerate() {
+                if let Some((changes, _)) = set_type(&p.ty) {
+                    any = true;
+                    found.push((p.name.clone(), changes));
+                    if changes {
+                        changing.push((s.selector.clone(), k));
+                    }
+                }
+            }
+            any = any || matches!(&s.gives, Gives::Held(_, of) if keys_of(of).1 == MEMBER || keys_of(of).1 == FIXED);
+        }
+        for d in self.impls.iter().flat_map(|i| i.1.iter()) {
+            declared(&d.1, &mut found);
+        }
+        if !any && found.is_empty() {
+            return Ok(self);
+        }
+        let before = std::mem::replace(&mut self.sets, Vec::new());
+        let sets = Sets { changing, again: !before.is_empty() };
+        let mut all = Vec::new();
+        for (n, defs, line) in self.impls.iter() {
+            let mut new = Vec::new();
+            for (s, b) in defs.iter() {
+                let known: Known = s.params.iter().map(|p| {
+                    let from_before = match &p.ty {
+                        Type::Record(t, _, _) => match t.strip_prefix("dictionary ").map(|h| keys_of(h)) {
+                            Some((of, HELD)) => before.iter().find(|b| b.0 == p.name).map(|b| (b.1, of)),
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    (p.name.clone(), set_type(&p.ty).or(from_before))
+                }).collect();
+                let mut sig = s.clone();
+                plain(&mut sig);
+                new.push((sig, sets.body(&known, b)?));
+            }
+            all.push((n.clone(), new, *line));
+        }
+        self.impls = all;
+        for i in self.ifaces.iter_mut().chain(self.extensions.iter_mut()) {
+            for s in i.1.iter_mut() {
+                plain(s);
+            }
+        }
+        for t in KEY_TYPES.iter() {
+            let name = about(Some(*t));
+            let asks = |e: &Expr| matches!(e, Expr::Call(x, _, _) if *x == name);
+            if self.iface(&name).is_none() && self.impls.iter().any(|i| i.1.iter().any(|d| any_expr(&d.1, &asks))) {
+                let made = parsed(&sources::sets_for(*t))?;
+                self.ifaces.extend(made.ifaces);
+                self.impls.extend(made.impls);
+            }
+        }
+        // one that cannot change somewhere is taken for that wherever a block has it
+        found.sort_by_key(|f| f.1);
+        self.sets = found;
+        self.sets.extend(before);
+        if self.sets.is_empty() {
+            self.sets.push((String::new(), true));
+        }
+        Ok(self)
+    }
+}

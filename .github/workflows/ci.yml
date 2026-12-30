@@ -64,6 +64,21 @@ jobs:
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: python3 test.py quick ${{ matrix.part }}
 
+  # Programs without an operating system, started in QEMU.
+  bare:
+    needs: rattle
+    if: needs.rattle.outputs.passed != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rattle-bin
+      - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends qemu-system-arm lld
+      - run: python3 test.py boots
+
   # Would the tests notice code that is broken? It is about them and not about wyvec, so it runs when asked for:
   #   gh workflow run ci.yml --ref BRANCH
   catches:
@@ -85,7 +100,7 @@ jobs:
   race:
     needs: rattle
     if: needs.rattle.outputs.passed != 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04 # clang 20 or later, the versions that speed is measured with
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -96,13 +111,13 @@ jobs:
 
   # One name for all of them. The name is an old one: passed.py looks for it.
   lean-core:
-    needs: [rattle, part, race]
+    needs: [rattle, part, race, bare]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - run: |
-          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }}" in
-            "success false success success") ;;
-            "success true skipped skipped") echo "The same files have passed before." ;;
+          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }} ${{ needs.bare.result }}" in
+            "success false success success success") ;;
+            "success true skipped skipped skipped") echo "The same files have passed before." ;;
             *) exit 1 ;;
           esac

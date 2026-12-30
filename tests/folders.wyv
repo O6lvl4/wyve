@@ -1,0 +1,17 @@
+// The arguments of the program as an array, and what is in the folders that they name. Tested by `folders` in test.py.
+int main(void)
+{
+    @autoreleasepool {
+        Print(@"[");
+        for (String *path in [ProcessInfo arguments]) { Print(@"%@ ", path.lastPathComponent); }
+        Log(@"] %zu %@", ProcessInfo.arguments.count, ProcessInfo.arguments[1]);
+        for (UInteger i = 1; i < [ProcessInfo argumentCount]; i++) {
+            Result<Array<String *> *> *names = [File contentsOfDirectoryAtPath:[ProcessInfo argumentAtIndex:i]];
+            if (!names.ok) { Log(@"no %d", names.error == NotReadable); continue; }
+            UInteger bytes = 0;
+            for (String *n in names.value) { bytes += n.length; if (names.value.count < 9) { Print(@"%@,", n); } }
+            Log(@"%zu %zu", names.value.count, bytes);
+        }
+    }
+    return 0;
+}

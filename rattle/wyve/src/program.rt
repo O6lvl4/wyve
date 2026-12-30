@@ -1,5 +1,8 @@
 //! A whole program between the parser and the check: its files are one, and its constants literals.
 
+use crate::listed::Listing;
+use crate::devices::{Device, Interrupt};
+use crate::later::Later;
 use crate::lex::{mistake, Mistake};
 use crate::load::Joined;
 use crate::tree::*;
@@ -39,7 +42,23 @@ pub struct Program {
     /// Of the structs that have some inside: where each field starts, and the size
     pub layouts: Vec<(String, Vec<u64>, u64)>,
     pub readonly: Vec<(String, String)>,
+    pub shared: Vec<(String, String)>,
+    /// Are there strings that each struct has for itself?
+    pub owns_strings: bool,
+    /// The names of variables that are sets, and whether those can change
+    pub sets: Vec<(String, bool)>,
+    /// Are there any `MutableString`s?
+    pub has_letters: bool,
+    /// The results with an array in them, and the methods that return one
+    pub listings: Vec<Listing>,
     pub columnar: Vec<String>,
+    /// Until `driven`, which leaves none
+    pub devices: Vec<Device>,
+    pub interrupts: Vec<Interrupt>,
+    pub heap: Vec<crate::heap::Class>,
+    pub objects: Vec<String>,
+    /// The devices, and what is `Shared`, when `driven` is through: a block is read later, and may use them too
+    pub driven: Vec<Device>,
     /// What the CPU has that is compiled for, by the names of `@available`
     pub here: Vec<String>,
     /// The constants that each file sees
@@ -47,6 +66,19 @@ pub struct Program {
     /// Is it for a machine that is `Machine::x86`, or `Machine::masked`? Then a part of the prelude is written another way.
     pub x86: bool,
     pub masked: bool,
+    /// The bodies of the prelude's methods that are not read yet: in `impls` those have none
+    pub later: Vec<Later>,
+    /// Is all of the prelude to be read, and not only the methods whose names are written somewhere? See `outlined`
+    pub reads_all: bool,
+    /// The methods that return an array which they are given: see `given.rt`
+    pub giving: Vec<crate::given::Giving>,
+    /// The arrays in structs, by their elements, whose library is in the program already: see `unlisted`
+    pub early: Vec<String>,
+    /// As in `Module`, and what `answered` makes of them for the blocks
+    pub protocols: Vec<(String, Vec<Sig>, u64)>,
+    pub keeps: Vec<(String, String, u64)>,
+    pub asked: Vec<(String, String, bool)>,
+    pub answers: Option<crate::protocols::Answers>,
 }
 
 impl Program {
@@ -64,7 +96,11 @@ impl Program {
         }
         Program {
             ifaces: m.ifaces, impls: m.impls, extensions: m.extensions, structs, parts, texts: Vec::new(), lists: Vec::new(),
-            layouts: Vec::new(), readonly: m.readonly, columnar: m.columnar, here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false,
+            layouts: Vec::new(), readonly: m.readonly, shared: m.shared, owns_strings: false, has_letters: false, sets: Vec::new(), listings: Vec::new(), columnar: m.columnar, devices: m.devices, interrupts: m.interrupts, objects: m.objects, driven: Vec::new(), here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false,
+            later: Vec::new(), reads_all: false, giving: Vec::new(),
+ early: Vec::new(),
+            heap: m.heap,
+            protocols: m.protocols, keeps: m.keeps, asked: m.asked, answers: None,
         }
     }
 

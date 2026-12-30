@@ -10,6 +10,8 @@
 //!     + (void)each$…:(int *)xs … low$1:(int)low$1                        `each:do:`, for this block
 //!       { … body(xs[i]); … }    →    { … [T f$block1:xs[i] low:low$1]; … }
 
+use crate::conform::ADDED_TO_STRINGS;
+use crate::constants::{common, worked, written};
 use crate::lex::{tokens, Kind, Mistake, Token};
 use crate::parse::Parser;
 use crate::program::*;
@@ -97,7 +99,8 @@ fn grows(x: &str, e: &Expr) -> bool {
     };
     match e {
         Expr::Call(y, s, args) => {
-            let changes = matches!(s.as_str(), "addObject:" | "addObjectsFromArray:" | "removeLastObject" | "removeAllObjects");
+            let changes = matches!(s.as_str(), "addObject:" | "addObjectsFromArray:" | "removeLastObject" | "removeAllObjects"
+                | "appendString:" | "insertString:atIndex:" | "deleteCharactersInRange:" | "replaceCharactersInRange:withString:" | "setString:");
             (y == x && changes) || args.iter().any(|a| is_it(a) || grows(x, a))
         }
         Expr::Send(y, _, args) => grows(x, y) || args.iter().any(|a| is_it(a) || grows(x, a)),
@@ -136,6 +139,20 @@ fn bounds_of(held: &Held, x: &str) -> Vec<(String, String)> {
         Held::Array(_, _) => vec![(String::from(x), format!("{}$n", x))],
         _ => Vec::new(),
     }
+}
+
+/// What a block calls the `self` of the method around it: a struct like any other from there, so it gets a copy.
+const THIS: &str = "this$";
+
+/// What a method, or a block in one, has under that name.
+fn this_of(iface: &str, method: bool) -> Scope {
+    let iface = if iface == ADDED_TO_STRINGS { "Wyve$String" } else { iface };
+    if method { vec![(String::from(THIS), Held::Value(Type::Record(String::from(iface), false, false)))] } else { Vec::new() }
+}
+
+/// In the method itself that is `self`.
+fn with_self(method: bool, body: Vec<Stmt>) -> Vec<Stmt> {
+    if method { subst_all(&body, &[(String::from(THIS), Expr::Var(String::from("self")))]) } else { body }
 }
 
 /// What is passed for them where it is called `x`.
@@ -222,15 +239,15 @@ fn body_of(toks: &[Token]) -> Result<Vec<Stmt>, Mistake> {
 /// Whether a block puts whole numbers in order, upwards or downwards. Those that it calls equal are then
 /// the same number, so any sort will do.
 fn plain_order(ps: &[(String, String)], body: &[Token]) -> Option<bool> {
-    let whole = matches!(ps[0].0.as_str(), "int" | "WYVInt64" | "WYVUInt64" | "WYVByte");
+    let whole = matches!(ps[0].0.as_str(), "int" | "Wyve$Int64" | "Wyve$UInt64" | "Wyve$UInt32" | "Wyve$Byte");
     if !whole || ps[0].1 == ps[1].1 {
         return None;
     }
     direction(&ps[0].1, &ps[1].1, &body_of(body).ok()?)
 }
 
-fn sym(s: &str, line: u64) -> Token {
-    Token { kind: Kind::Symbol(String::from(s)), line }
+fn sym(s: &'static str, line: u64) -> Token {
+    Token { kind: Kind::Symbol(s), line }
 }
 
 fn name(s: &str, line: u64) -> Token {
@@ -286,9 +303,9 @@ fn as_int(ty: &dyn Fn(&str) -> Option<Number>, line: u64, e: &Expr) -> Option<Ve
     Some(out)
 }
 
-/// Is it no comparison, nor `&&` or `||`?
+/// Does it stand between its two sides, and is it no comparison, nor `&&` or `||`?
 fn is_worked_out(op: Op) -> bool {
-    !matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::And | Op::Or)
+    !matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::And | Op::Or | Op::Min | Op::Max | Op::Like)
 }
 
 fn is_comparison(op: Op) -> bool {
@@ -460,7 +477,7 @@ fn text_order(structs: &[(String, Fields)], ps: &[(String, String)], body: &[Tok
     let mut start = vec![name("commonStart", line), sym(":", line)];
     start.append(&mut path(y, line));
     Some(vec![
-        ask(vec![one.clone(), (String::from("WYVUInt64"), from.clone())], vec![name("firstEightFrom", line), sym(":", line), name(&from, line)]),
+        ask(vec![one.clone(), (String::from("Wyve$UInt64"), from.clone())], vec![name("firstEightFrom", line), sym(":", line), name(&from, line)]),
         ask(vec![one.clone(), (t.clone(), String::from(b))], start),
         ask(vec![one], vec![name("length", line)]),
     ])
@@ -495,6 +512,11 @@ struct Rewriting {
     structs: Vec<(String, Fields)>,
     /// How many blocks the function at hand has had
     count: usize,
+    /// The `auto` variables whose type is only known later
+    unknown: Vec<String>,
+    /// For the blocks, which are read only now
+    devices: Vec<crate::devices::Device>,
+    answers: Option<crate::protocols::Answers>,
 }
 
 /// The start of a label for what is made from a method. A `$` follows, which is not in it, so no method's
@@ -528,7 +550,7 @@ impl Rewriting {
     /// About how many bytes one is.
     fn size_of(&self, ty: &str) -> u64 {
         let one = |t: Number| match t {
-            Number::Int | Number::Float => 4,
+            Number::Int | Number::UInt32 | Number::Float => 4,
             Number::Byte | Number::Bool => 1,
             _ => 8,
         };
@@ -545,7 +567,7 @@ impl Rewriting {
         }
         let mut m = parsed(&text)?;
         self.orders.push(name);
-        match self.ifaces.iter_mut().find(|i| i.0 == "WYVOrder") {
+        match self.ifaces.iter_mut().find(|i| i.0 == "Wyve$Order") {
             Some(i) => {
                 for j in m.ifaces.iter() {
                     i.1.extend_from_slice(&j.1);
@@ -557,15 +579,75 @@ impl Rewriting {
         Ok(())
     }
 
+    /// The body of a block with a name of its own for `self`, and for `_x`.
+    fn about_this(&self, env: &Scope, ps: &[(String, String)], toks: &[Token]) -> Vec<Token> {
+        let ty = match lookup(env, THIS) {
+            Some(Held::Value(Type::Record(n, _, _))) => n,
+            _ => return toks.to_vec(),
+        };
+        let fields = lookup(&self.structs, ty);
+        let mut out: Vec<Token> = Vec::new();
+        for t in toks.iter() {
+            let is_name = !out.last().is_some_and(|l| l.is_symbol("."));
+            match &t.kind {
+                Kind::Word(w) if w == "self" && is_name => out.push(name(THIS, t.line)),
+                Kind::Word(w) if is_name && w.starts_with('_') && !ps.iter().any(|p| p.1 == *w) && lookup(env, w).is_none()
+                    && fields.is_some_and(|fs| fs.iter().any(|f| head_of(&f.0) == w[1..])) => {
+                    out.push(name(THIS, t.line));
+                    out.push(sym(".", t.line));
+                    out.push(name(&w[1..], t.line));
+                }
+                _ => out.push(t.clone()),
+            }
+        }
+        out
+    }
+
+    /// The interface with the `-` method `s` that takes a block, for what it is sent to.
+    fn sent_to(&self, env: &Scope, line: u64, to: &Expr, s: &str) -> E<String> {
+        let known = match to {
+            Expr::Var(x) if x == "self" => lookup(env, THIS),
+            Expr::Var(x) | Expr::Index(x, _) => lookup(env, x),
+            _ => None,
+        };
+        let known = match known {
+            Some(Held::Value(Type::Record(t, _, _))) => Some(t.clone()),
+            Some(Held::Array(t, _) | Held::Growing(t)) if matches!(to, Expr::Index(..)) => Some(t.clone()),
+            _ => None,
+        };
+        // the methods that a program has added to strings are elsewhere
+        let known = known.map(|t| if t == "Wyve$String" { String::from(ADDED_TO_STRINGS) } else { t });
+        let all: Vec<&String> = self.ifaces.iter().filter(|i| i.1.iter().any(|d| d.method && d.selector == s && takes_block(d))).map(|i| &i.0).collect();
+        match (known, all.as_slice()) {
+            (Some(t), all) if all.contains(&&t) => Ok(t),
+            (Some(t), _) if t == ADDED_TO_STRINGS => wrong(line, format!("`{}` of `Wyve$String` takes no block", s)),
+            (Some(t), _) => wrong(line, format!("`{}` of `{}` takes no block", s, t)),
+            (None, [one]) => Ok((*one).clone()),
+            (None, []) => wrong(line, format!("no `-` method `{}` takes a block", s)),
+            (None, _) => wrong(line, format!("more than one type has a `{}` that takes a block: give what it is sent to a name first", s)),
+        }
+    }
+
     /// The function that a block becomes, in the interface and the @implementation around it.
     fn block_as(&mut self, place: &Place, env: &Scope, ret: &str, types: &[String], ps: &[(String, String)], toks: &[Token], line: u64) -> E<(Ran, Vec<Capture>)> {
+        let toks = &self.about_this(env, ps, toks);
         self.count += 1;
         let n = self.count;
         let has: Vec<String> = ps.iter().map(|p| p.0.clone()).collect();
         if has != types {
             return wrong(line, format!("this block is a `^({})`, and is passed where a `^({})` is expected", has.join(", "), types.join(", ")));
         }
-        let body = body_of(toks).map_err(|m| vec![m])?;
+        let mut body = body_of(toks).map_err(|m| vec![m])?;
+        if let Some(a) = &self.answers {
+            let mut around: Vec<(String, Type)> = ps.iter().map(|p| (p.1.clone(), named_type(&p.0))).collect();
+            around.extend(env.iter().map(|(x, h)| (x.clone(), match h {
+                Held::Value(t) => t.clone(),
+                Held::Array(t, _) | Held::Growing(t) => Type::Record(t.clone(), true, false),
+                Held::Block(_) => Type::Value(Number::Int),
+            })));
+            body = a.block(&around, body)?;
+        }
+        let body = crate::devices::driven_block(&self.devices, body)?;
         let mut own: Vec<String> = ps.iter().map(|p| p.1.clone()).collect();
         declares(&body, &mut own);
         let mut used = Vec::new();
@@ -580,15 +662,23 @@ impl Rewriting {
                 around.push(c);
             }
         }
+        if let Some(x) = self.unknown.iter().find(|x| used.contains(*x) && !own.contains(*x) && lookup(env, x).is_none()) {
+            return unsupported(line, format!("`{x}` in a block, where `auto` stands for the type: write that instead. This"));
+        }
         let mut changed = Vec::new();
         sets(&body, &mut changed);
         if let Some(x) = changed.iter().find(|x| around.iter().any(|c| c.0 == **x)) {
+            let x = if x == THIS { "self" } else { x.as_str() };
             return wrong(line, format!("a block gets a copy of `{}`, so it cannot change it; what it finds can go in an array that grows", x));
         }
         let mut captures: Vec<Capture> = Vec::new();
         for (x, h) in around.iter() {
             match h {
                 Held::Block(_) => {}
+                // strings lie elsewhere: a function that only reads an array of them takes it as `Wyve$Array<Wyve$String *> *`
+                Held::Growing(t) if t == "Wyve$String" && !grows_in(x, &body) => {
+                    captures.push((x.clone(), Held::Value(Type::Record(String::from("reading Wyve$String"), true, true))));
+                }
                 Held::Growing(t) if !grows_in(x, &body) => captures.push((x.clone(), Held::Array(t.clone(), false))),
                 h => captures.push((x.clone(), h.clone())),
             }
@@ -615,6 +705,8 @@ impl Rewriting {
         } else {
             match Number::named(ret) {
                 Some(t) => Gives::Value(t),
+                None if ret == "Wyve$String" => Gives::String,
+                None if lookup(&self.structs, ret).is_some() => Gives::Struct(String::from(ret)),
                 None => return unsupported(line, format!("a block that returns a `{}`", ret)),
             }
         };
@@ -647,14 +739,16 @@ impl Rewriting {
     /// The call `[x s args]` with a block among its arguments, to a version of what it calls for just that
     /// block.
     fn version(&mut self, place: &Place, env: &Scope, line: u64, x: &str, s: &str, args: &[Expr]) -> E<Expr> {
-        let callee = self.ifaces.iter().find(|i| i.0 == x).and_then(|i| i.1.iter().find(|d| d.selector == s && takes_block(d))).cloned();
+        self.version_for(place, env, line, x, None, s, args)
+    }
+
+    /// The same for a `-` method, which is sent to `to`.
+    fn version_for(&mut self, place: &Place, env: &Scope, line: u64, x: &str, to: Option<&Expr>, s: &str, args: &[Expr]) -> E<Expr> {
+        let callee = self.ifaces.iter().find(|i| i.0 == x).and_then(|i| i.1.iter().find(|d| d.selector == s && d.method == to.is_some() && takes_block(d))).cloned();
         let callee = match callee {
             Some(c) => c,
             None => return wrong(line, format!("`{}` of `{}` takes no block", s, x)),
         };
-        if callee.method {
-            return unsupported(line, String::from("a `-` method that takes a block"));
-        }
         if callee.params.len() != args.len() {
             return wrong(line, format!("`{}` takes {} arguments", s, callee.params.len()));
         }
@@ -711,7 +805,11 @@ impl Rewriting {
         let which: Vec<String> = blocks.iter().map(|b| format!("{}_{}", b.1.iface, b.1.selector)).collect();
         let first = format!("{}${}", stem(&callee), which.join("_"));
         out.append(&mut brought);
-        let call = Expr::Call(String::from(x), first.clone(), out);
+        let call = match to {
+            None => Expr::Call(String::from(x), first.clone(), out),
+            Some(Expr::Var(y)) => Expr::Call(y.clone(), first.clone(), out),
+            Some(e) => Expr::Send(Box::new(self.expr(place, env, line, e)?), first.clone(), out),
+        };
         let version = (String::from(x), first.clone());
         if self.versions.contains(&version) {
             return Ok(call);
@@ -741,6 +839,7 @@ impl Rewriting {
             inside.push((f.clone(), Held::Block(ran)));
         }
         inside.append(&mut scope_of(&kept));
+        inside.append(&mut this_of(x, callee.method));
         let mut sig = callee.clone();
         sig.selector = first.clone();
         sig.first = first.clone();
@@ -756,6 +855,7 @@ impl Rewriting {
         self.count = 0;
         let body = self.stmts(&Place { at, iface: String::from(x), first }, inside, &body)?;
         self.count = saved;
+        let body = with_self(callee.method, body);
         self.made.push(Made { place: at, iface: String::from(x), sig, body });
         Ok(call)
     }
@@ -772,8 +872,9 @@ impl Rewriting {
         match e {
             Expr::Block(_, _, _) => wrong(line, String::from("a block can only be passed, or given to a variable of its type: it cannot be returned, or put in an array")),
             Expr::Send(x, s, args) => {
-                if args.iter().any(is_block) {
-                    return unsupported(line, String::from("a `-` method that takes a block"));
+                if args.iter().any(is_block) || self.ifaces.iter().any(|i| i.1.iter().any(|d| d.method && d.selector == *s && takes_block(d))) {
+                    let of = self.sent_to(env, line, x, s)?;
+                    return self.version_for(place, env, line, &of, Some(x), s, args);
                 }
                 let x = self.expr(place, env, line, x)?;
                 Ok(Expr::Send(Box::new(x), s.clone(), self.exprs(place, env, line, args)?))
@@ -797,11 +898,61 @@ impl Rewriting {
                 }
                 return Ok(Expr::Send(Box::new(self.expr(place, env, line, &args[0])?), String::from("^exp"), Vec::new()));
             }
-            let known = ["max", "min", "abs", "log", "sqrt", "sin", "cos", "tanh", "pow", "floor", "ceil"];
-            let ran = match lookup(env, f) {
-                None if known.iter().any(|k| *k == f) => {
-                    return unsupported(line, format!("calling `{}` is not implemented yet", f))
+            // C's `sqrtf` is `sqrt` of a `float`
+            let is_short = f.ends_with('f') && f != "abs" && MathOp::named(&f[..f.len() - 1]).is_some_and(|f| f != MathOp::Abs);
+            let plain = if is_short { &f[..f.len() - 1] } else { f };
+            if lookup(env, f).is_none() && MathOp::named(plain).is_some() {
+                if args.len() != 1 {
+                    return wrong(line, format!("`{}` takes one number, not {}", f, args.len()));
                 }
+                let of = self.expr(place, env, line, &args[0])?;
+                let of = if is_short { Expr::Cast(Number::Float, Box::new(of)) } else { of };
+                return Ok(Expr::Call(String::from(MATH), String::from(plain), vec![of]));
+            }
+            if lookup(env, f).is_none() && ["MIN", "MAX", "copysign", "copysignf"].contains(&f) {
+                if args.len() != 2 {
+                    return wrong(line, format!("`{}` takes two numbers, not {}", f, args.len()));
+                }
+                let a = self.expr(place, env, line, &args[0])?;
+                let b = self.expr(place, env, line, &args[1])?;
+                if f == "copysignf" {
+                    let single = |e: Expr| Box::new(Expr::Cast(Number::Float, Box::new(e)));
+                    return Ok(Expr::Binary(Op::Like, single(a), single(b)));
+                }
+                let op = if f == "MIN" { Op::Min } else if f == "MAX" { Op::Max } else { Op::Like };
+                return Ok(Expr::Binary(op, Box::new(a), Box::new(b)));
+            }
+            if lookup(env, f).is_none() && f == "__builtin_expect" {
+                let how = match args {
+                    [_, Expr::Bool(true) | Expr::Int(1)] => MathOp::Mostly,
+                    [_, Expr::Bool(false) | Expr::Int(0)] => MathOp::Seldom,
+                    _ => return wrong(line, String::from("`__builtin_expect` takes a condition, and `YES` or `NO` for what it mostly is")),
+                };
+                return Ok(Expr::Call(String::from(MATH), String::from(how.name()), vec![self.expr(place, env, line, &args[0])?]));
+            }
+            if lookup(env, f).is_none() && (f == "min" || f == "max") {
+                return wrong(line, format!("write `{}`, as in Objective-C", if f == "min" { "MIN" } else { "MAX" }));
+            }
+            let of_lib = |f: &str| match f {
+                "sin" | "cos" | "tan" | "atan" | "log" | "tanh" | "exp" => 1,
+                "asin" | "acos" | "sinh" | "cosh" | "log2" | "log10" | "exp2" | "cbrt" => 1,
+                "pow" | "atan2" | "fmod" | "hypot" | "fmin" | "fmax" => 2,
+                _ => 0,
+            };
+            let is_short = f.ends_with('f') && of_lib(&f[..f.len() - 1]) > 0;
+            let plain = if is_short { &f[..f.len() - 1] } else { f };
+            if lookup(env, f).is_none() && of_lib(plain) > 0 {
+                if args.len() != of_lib(plain) {
+                    return wrong(line, format!("`{}` takes {}, not {}", f, if of_lib(plain) == 1 { "one number" } else { "two numbers" }, args.len()));
+                }
+                let mut given = Vec::new();
+                for a in args.iter() {
+                    let a = self.expr(place, env, line, a)?;
+                    given.push(if is_short { Expr::Cast(Number::Float, Box::new(a)) } else { a });
+                }
+                return Ok(Expr::Call(String::from(LIB), String::from(plain), given));
+            }
+            let ran = match lookup(env, f) {
                 Some(Held::Block(ran)) => ran.clone(),
                 _ => return wrong(line, format!("`{}` is not a block, and there are no functions but in an @interface: `[Name {}:…]`", f, f)),
             };
@@ -822,10 +973,22 @@ impl Rewriting {
                 }
             }
         }
+        if x == crate::parallel::PARALLEL && !self.ifaces.iter().any(|i| i.0 == x) {
+            let mut m = parsed(sources::PARALLEL)?;
+            self.ifaces.append(&mut m.ifaces);
+            self.impls.append(&mut m.impls);
+        }
         let takes = match self.ifaces.iter().find(|i| i.0 == x) {
             Some(i) => i.1.iter().any(|d| d.selector == s && takes_block(d)),
             None => false,
         };
+        if lookup(env, x).is_some() || x == "self" || x.contains('.') {
+            if args.iter().any(is_block) || self.ifaces.iter().any(|i| i.1.iter().any(|d| d.method && d.selector == s && takes_block(d))) {
+                let to = Expr::Var(String::from(x));
+                let of = self.sent_to(env, line, &to, s)?;
+                return self.version_for(place, env, line, &of, Some(&to), s, args);
+            }
+        }
         if takes || args.iter().any(is_block) {
             return self.version(place, env, line, x, s, args);
         }
@@ -851,11 +1014,12 @@ impl Rewriting {
         if let Some((ps, body, _)) = written {
             if let Some(up) = plain_order(ps, body) {
                 self.sorted(&ty);
-                return Ok(Expr::Call(String::from("WYVSort"), format!("{}{}:count:", ty, if up { "" } else { "Down" }), all(Vec::new())));
+                return Ok(Expr::Call(String::from("Wyve$Sort"), format!("{}{}:count:", ty, if up { "" } else { "Down" }), all(Vec::new())));
             }
         }
-        if ty == "WYVString" {
-            return unsupported(line, String::from("sorting strings by a block; `[names sort]` puts them in order by bytes"));
+        if ty == "Wyve$String" {
+            self.add(ty, String::from(sources::ORDER_STRINGS))?;
+            return self.version(place, env, line, "Wyve$Order", "strings:by:", &[Expr::Var(String::from(x)), by.clone()]);
         }
         let size = self.size_of(&ty);
         self.add(ty.clone(), sources::order_for(&ty, size))?;
@@ -863,17 +1027,17 @@ impl Rewriting {
             // by a number that each has: that is worked out once
             if let Some(key) = key_order(&self.structs, ps, body, l) {
                 self.add(format!("{} by number", ty), sources::keyed(&ty, size))?;
-                self.sorted("WYVUInt64");
-                return self.version(place, env, line, "WYVOrder", &format!("{}Keyed:count:by:key:", ty), &all(vec![by.clone(), key]));
+                self.sorted("Wyve$UInt64");
+                return self.version(place, env, line, "Wyve$Order", &format!("{}Keyed:count:by:key:", ty), &all(vec![by.clone(), key]));
             }
             if let Some(mut asked) = text_order(&self.structs, ps, body, l) {
-                self.add(String::from("WYVStart"), sources::order_for("WYVStart", 16))?;
+                self.add(String::from("Wyve$Start"), sources::order_for("Wyve$Start", 16))?;
                 self.add(format!("{} by text", ty), sources::by_text(&ty))?;
                 asked.insert(0, by.clone());
-                return self.version(place, env, line, "WYVOrder", &format!("{}ByText:count:by:start:common:size:", ty), &all(asked));
+                return self.version(place, env, line, "Wyve$Order", &format!("{}ByText:count:by:start:common:size:", ty), &all(asked));
             }
         }
-        self.version(place, env, line, "WYVOrder", &format!("{}:count:by:", ty), &all(vec![by.clone()]))
+        self.version(place, env, line, "Wyve$Order", &format!("{}:count:by:", ty), &all(vec![by.clone()]))
     }
 
     /// `int (^more)(int) = …;` gives the block a name. As in Objective-C it keeps what the numbers, strings
@@ -894,10 +1058,14 @@ impl Rewriting {
                         Held::Value(Type::Value(t)) => Some(Stmt::Declare(*t, own.clone(), Expr::Var(c.clone()), l)),
                         _ => None,
                     };
-                    let name = if copy.is_some() { own } else { c };
+                    let is_copy = copy.is_some();
+                    let name = if is_copy { own } else { c };
                     copies.extend(copy);
                     ran.more.append(&mut args_of(&h, &name));
-                    kept.push((name, h));
+                    // an array stays what it is, also if this block only reads it
+                    if is_copy || lookup(env, &name).is_none() {
+                        kept.push((name, h));
+                    }
                 }
                 kept.insert(0, (String::from(x), Held::Block(ran)));
                 kept.append(env);
@@ -913,6 +1081,55 @@ impl Rewriting {
             _ => return wrong(l, format!("`{}` needs a block, `^(…) {{ … }}`", x)),
         }
         Ok(copies)
+    }
+
+    /// The type of a number, where that is plain to see: it is worked out for all only when there are no blocks any more.
+    fn number_of(&self, env: &Scope, e: &Expr) -> Option<Number> {
+        let gives = |iface: &str, method: bool, s: &str| {
+            let mut all = self.ifaces.iter().filter(|i| i.0 == iface).flat_map(|i| i.1.iter());
+            match all.find(|d| d.method == method && d.selector == s)?.gives {
+                Gives::Value(t) => Some(t),
+                _ => None,
+            }
+        };
+        match e {
+            Expr::Int(_) => written(&Expr::Binary(Op::Add, Box::new(e.clone()), Box::new(Expr::Int(0)))),
+            Expr::Float(_) => Some(Number::Float),
+            Expr::Double(_) => Some(Number::Double),
+            Expr::Bool(_) | Expr::Not(_) => Some(Number::Bool),
+            Expr::Cast(t, _) => Some(*t),
+            Expr::Neg(a) => self.number_of(env, a),
+            Expr::Var(x) if x.ends_with(".count") || x.ends_with(".length") || x.ends_with(".#") => Some(Number::UInt64),
+            Expr::Var(x) => match (x.split_once('.'), lookup(env, if x == "self" || x.starts_with("self.") { THIS } else { x.split('.').next().unwrap_or(x) })?) {
+                (None, Held::Value(Type::Value(t))) => Some(*t),
+                (Some((_, f)), Held::Value(Type::Record(t, false, _))) => lookup(lookup(&self.structs, t)?, f).copied(),
+                _ => None,
+            },
+            Expr::Index(a, _) => match lookup(env, a)? {
+                Held::Array(t, _) | Held::Growing(t) => Number::named(t),
+                Held::Value(Type::Record(t, false, _)) if t == "Wyve$String" => Some(Number::Byte),
+                _ => None,
+            },
+            Expr::Binary(op, a, b) => match op {
+                Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::And | Op::Or => Some(Number::Bool),
+                Op::Shl | Op::Shr => worked(self.number_of(env, a), None),
+                _ => {
+                    let own = |e: &Expr| if matches!(e, Expr::Int(_)) { Some(None) } else { self.number_of(env, e).map(|t| Some(t)) };
+                    let (a, b) = (own(a)?, own(b)?);
+                    if a.is_none() && b.is_none() { written(e) } else if matches!(op, Op::Min | Op::Max) { common(a, b) } else { worked(a, b) }
+                }
+            },
+            Expr::Call(x, s, _) => match lookup(env, x) {
+                Some(Held::Value(Type::Record(t, false, _))) => gives(t, true, s),
+                Some(_) => None,
+                None if x == "self" => match lookup(env, THIS)? {
+                    Held::Value(Type::Record(t, _, _)) => gives(t, true, s),
+                    _ => None,
+                },
+                None => gives(x, false, s),
+            },
+            _ => None,
+        }
     }
 
     fn stmts(&mut self, place: &Place, env: Scope, body: &[Stmt]) -> E<Vec<Stmt>> {
@@ -947,17 +1164,23 @@ impl Rewriting {
             let array = |t: &String| Held::Array(t.clone(), false);
             let here = match s {
                 Stmt::Declare(t, x, _, _) => Some((x, Held::Value(Type::Value(*t)))),
-                Stmt::Record(t, x, _, _, _) if t != "#same" && t != "#auto" => Some((x, Held::Value(Type::Record(t.clone(), false, false)))),
+                Stmt::Record(t, x, _, _, _) if !t.starts_with('#') => Some((x, Held::Value(Type::Record(t.clone(), false, false)))),
+                Stmt::Record(t, x, es, _, _) if t == "#auto" => es.first().and_then(|e| self.number_of(&env, e)).map(|t| (x, Held::Value(Type::Value(t)))),
                 Stmt::Records(t, x, _, _) => Some((x, array(t))),
                 Stmt::Buffer(t, x, _, _) => Some((x, array(&String::from(t.name())))),
-                Stmt::Pointer(t, x, _, _) if t == "WYVString" || t == "mutable WYVString" => Some((x, Held::Growing(String::from("WYVString")))),
+                Stmt::Pointer(t, x, _, _) if t == "Wyve$String" || t == "mutable Wyve$String" => Some((x, Held::Growing(String::from("Wyve$String")))),
                 Stmt::Pointer(t, x, _, _) => Some((x, array(t))),
                 // a block may read it
                 Stmt::Growing(t, x, _, _) if t == "fixed" => match lookup(&env, x) {
                     Some(Held::Array(t, _)) => Some((x, Held::Array(t.clone(), true))),
                     _ => None,
                 },
-                Stmt::Growing(t, x, _, _) if t != "frozen" => {
+                // a dictionary, too
+                Stmt::Growing(t, x, _, _) if t == "frozen" => match lookup(&env, x) {
+                    Some(Held::Value(Type::Record(t, true, false))) if t.starts_with("dictionary ") => Some((x, Held::Value(Type::Record(t.clone(), true, true)))),
+                    _ => None,
+                },
+                Stmt::Growing(t, x, _, _) => {
                     let is_table = t.starts_with("dictionary ");
                     Some((x, if is_table { Held::Value(Type::Record(t.clone(), true, false)) } else { Held::Growing(t.clone()) }))
                 }
@@ -965,6 +1188,10 @@ impl Rewriting {
             };
             if let Some((x, h)) = here {
                 env.insert(0, (x.clone(), h));
+            } else if let Stmt::Record(t, x, _, _, _) = s {
+                if t == "#auto" {
+                    self.unknown.push(x.clone());
+                }
             }
         }
         Ok(out)
@@ -1008,7 +1235,7 @@ impl Program {
         }
         let mut r = Rewriting {
             ifaces: self.ifaces.clone(), impls: self.impls.clone(), made: Vec::new(), versions: Vec::new(),
-            orders: Vec::new(), sorts: Vec::new(), structs: self.structs.clone(), count: 0,
+            orders: Vec::new(), sorts: Vec::new(), structs: self.structs.clone(), count: 0, unknown: Vec::new(), devices: self.driven.clone(), answers: self.answers.clone(),
         };
         let mut impls: Vec<(String, Vec<Def>, u64)> = Vec::new();
         for (at, (n, defs, l)) in self.impls.iter().enumerate() {
@@ -1023,7 +1250,9 @@ impl Program {
                 }
                 r.count = 0;
                 let place = Place { at, iface: n.clone(), first: stem(d) };
-                out.push((d.clone(), r.stmts(&place, scope_of(&d.params), b)?));
+                let mut env = scope_of(&d.params);
+                env.append(&mut this_of(n, d.method));
+                out.push((d.clone(), with_self(d.method, r.stmts(&place, env, b)?)));
             }
             impls.push((n.clone(), out, *l));
         }
@@ -1045,6 +1274,8 @@ impl Program {
                             let text = match ret.as_str() {
                                 "void" => String::from("}"),
                                 "BOOL" => String::from("return NO; }"),
+                                "Wyve$String" => String::from("return @\"\"; }"),
+                                t if Number::named(t).is_none() => format!("return ({}){{0}}; }}", t),
                                 _ => format!("return ({})0; }}", ret),
                             };
                             let mut ts = tokens(&text, d.line).map_err(|m| vec![m])?;
@@ -1056,7 +1287,10 @@ impl Program {
                 }
                 r.count = 0;
                 let place = Place { at, iface: n.clone(), first: format!("{}$unused", stem(d)) };
-                r.version(&place, &scope_of(&d.params), d.line, n, &d.selector, &args)?;
+                let mut env = scope_of(&d.params);
+                env.append(&mut this_of(n, d.method));
+                let this = Expr::Var(String::from("self"));
+                r.version_for(&place, &env, d.line, n, if d.method { Some(&this) } else { None }, &d.selector, &args)?;
             }
         }
         // the versions of what is in the prelude have an @implementation of their own

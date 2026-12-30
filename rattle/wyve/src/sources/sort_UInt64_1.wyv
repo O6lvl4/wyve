@@ -1,0 +1,820 @@
+@interface Wyve$Sort
+@bounds(xs: n)
++ (void)Wyve$UInt64:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n)
++ (void)Wyve$UInt64Few:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n)
++ (void)Wyve$UInt64Ten:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Join:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Plain:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(left: h, right: h, tail: h, low: h, high: h)
++ (Wyve$UInteger)Wyve$UInt64Meet:(const Wyve$UInt64 *)left right:(const Wyve$UInt64 *)right tail:(const Wyve$UInt64 *)tail low:(Wyve$UInt64 *)low high:(Wyve$UInt64 *)high count:(Wyve$UInteger)h by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n)
++ (BOOL)Wyve$UInt64Falls:(const Wyve$UInt64 *)xs count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n)
++ (void)Wyve$UInt64Small:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n done:(Wyve$UInteger)done by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(from: n, to: n)
++ (void)Wyve$UInt64Move:(const Wyve$UInt64 *)from to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+@bounds(xs: n)
++ (Wyve$UInteger)Wyve$UInt64Middle:(const Wyve$UInt64 *)xs count:(Wyve$UInteger)n a:(Wyve$UInteger)a b:(Wyve$UInteger)b c:(Wyve$UInteger)c by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n, ys: n)
++ (void)Wyve$UInt64Mirror:(Wyve$UInt64 *)xs with:(Wyve$UInt64 *)ys count:(Wyve$UInteger)n;
+@bounds(xs: n)
++ (Wyve$UInteger)Wyve$UInt64Run:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n, ys: n)
++ (Wyve$UInteger)Wyve$UInt64On:(const Wyve$UInt64 *)xs next:(const Wyve$UInt64 *)ys count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n, ys: n)
++ (int)Wyve$UInt64Turns:(const Wyve$UInt64 *)xs next:(const Wyve$UInt64 *)ys count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n, other: room)
++ (void)Wyve$UInt64Merge:(Wyve$UInt64 *)xs other:(Wyve$UInt64 *)other room:(Wyve$UInteger)room count:(Wyve$UInteger)n mid:(Wyve$UInteger)mid by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n)
++ (BOOL)Wyve$UInt64Nearly:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n)
++ (BOOL)Wyve$UInt64Nudged:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n done:(Wyve$UInteger)done by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n)
++ (BOOL)Wyve$UInt64Lifted:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n loose:(Wyve$UInteger)most by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n, places: m, at: m)
++ (void)Wyve$UInt64PutBack:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n places:(const Wyve$UInteger *)places at:(Wyve$UInteger *)at loose:(Wyve$UInteger)m by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: m, at: m, other: m)
++ (void)Wyve$UInt64Line:(Wyve$UInteger *)at with:(Wyve$UInteger *)other of:(const Wyve$UInt64 *)xs loose:(Wyve$UInteger)m by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n, other: mid)
++ (void)Wyve$UInt64Zip:(Wyve$UInt64 *)xs with:(Wyve$UInt64 *)other count:(Wyve$UInteger)n mid:(Wyve$UInteger)mid by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n, other: room)
++ (void)Wyve$UInt64Halves:(Wyve$UInt64 *)xs other:(Wyve$UInt64 *)other room:(Wyve$UInteger)room count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+
+@bounds(xs: n)
++ (void)Wyve$UInt64Some:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n)
++ (void)Wyve$UInt64Many:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(from: n, xs: n, other: n)
++ (void)Wyve$UInt64Part:(const Wyve$UInt64 *)from to:(Wyve$UInt64 *)xs other:(Wyve$UInt64 *)other count:(Wyve$UInteger)n rounds:(int)rounds here:(BOOL)here least:(Wyve$UInt64)least known:(BOOL)known by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(from: n, xs: n, other: n)
++ (Wyve$UInteger)Wyve$UInt64Less:(const Wyve$UInt64 *)from to:(Wyve$UInt64 *)xs other:(Wyve$UInt64 *)other count:(Wyve$UInteger)n than:(Wyve$UInt64)pivot by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(from: n, xs: n, other: n)
++ (Wyve$UInteger)Wyve$UInt64Most:(const Wyve$UInt64 *)from to:(Wyve$UInt64 *)xs other:(Wyve$UInt64 *)other count:(Wyve$UInteger)n than:(Wyve$UInt64)pivot by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Fixed:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+@bounds(from: n, xs: n, other: n)
++ (void)Wyve$UInt64Into:(const Wyve$UInt64 *)from to:(Wyve$UInt64 *)xs via:(Wyve$UInt64 *)other count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order;
+@bounds(xs: n)
++ (void)Wyve$UInt64Halved:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n;
+@bounds(xs: n)
++ (void)Wyve$UInt64HalvedMore:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Fixed1:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Fixed2:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Fixed3:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Fixed4:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Fixed5:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Fixed6:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Fixed7:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Fixed8:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Fixed9:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Fixed10:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Fixed11:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Fixed12:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Fixed13:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Fixed14:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Fixed15:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+@bounds(xs: n, to: n)
++ (void)Wyve$UInt64Fixed16:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n;
+
+@bounds(xs: n)
++ (void)Wyve$UInt64:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n;
+@bounds(xs: n)
++ (void)Wyve$UInt64Down:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n;
+@bounds(xs: n)
++ (void)Wyve$UInt64DownFew:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n;
+
+@bounds(xs: n)
++ (void)Wyve$UInt64Digits:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n;
+@bounds(from: n, to: n, counts: m)
++ (void)Wyve$UInt64Digit:(const Wyve$UInt64 *)from to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n by:(Wyve$UInt64)shift flip:(Wyve$UInt64)flip counts:(Wyve$UInteger *)counts size:(Wyve$UInteger)m;
+@bounds(xs: n)
++ (void)Wyve$UInt64Boxes:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n;
+@bounds(xs: n)
++ (void)Wyve$UInt64Fill:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n by:(Wyve$UInt64)shift low:(Wyve$UInt64)least high:(Wyve$UInt64)greatest;
+@bounds(xs: n)
++ (void)Wyve$UInt64Rest:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n;
+@bounds(from: n, to: n, counts: m)
++ (void)Wyve$UInt64Spread:(const Wyve$UInt64 *)from to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n by:(Wyve$UInt64)shift low:(Wyve$UInt64)low counts:(Wyve$UInteger *)counts size:(Wyve$UInteger)m;
+@bounds(xs: n)
++ (void)Wyve$UInt64Near:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n;
+@bounds(xs: n)
++ (void)Wyve$UInt64Set:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n to:(Wyve$UInt64)value;
+@end
+@implementation Wyve$Sort
++ (void)Wyve$UInt64:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    if (n < 2) { return; }
+    
+    Wyve$UInteger run = [Wyve$Sort Wyve$UInt64Run:xs count:n by:order];
+    if (run == n) { return; }
+    if (n > 24 && n <= 64 && run < n / 4) {
+        // eight pairs of neighbours tell whether it is nearly in order
+        Wyve$UInteger step = (n - 1) / 8;
+        Wyve$UInteger turned = 0;
+        for (Wyve$UInteger k = 0; k < 8; k++) {
+            Wyve$UInt64 x = xs[k * step];
+            Wyve$UInt64 y = xs[k * step + 1];
+            int which = order(y, x);
+            if (which < 0) { turned += 1; }
+        }
+        if (turned <= 1) { run = n; }
+    }
+    if (n <= 256 && run >= (n <= 24 ? 4 : n / 4)) {
+        if (run == n) { run = 1; }
+        BOOL done = [Wyve$Sort Wyve$UInt64Nudged:xs count:n done:run by:order];
+        if (done) { return; }
+    }
+    
+    if (n <= 10) { [Wyve$Sort Wyve$UInt64Ten:xs count:n by:order]; return; }
+    if (n <= 24) { [Wyve$Sort Wyve$UInt64Few:xs count:n by:order]; return; }
+    if (n <= 64) { [Wyve$Sort Wyve$UInt64Some:xs count:n by:order]; return; }
+    BOOL near = [Wyve$Sort Wyve$UInt64Nearly:xs count:n by:order];
+    if (!near) { [Wyve$Sort Wyve$UInt64Many:xs count:n by:order]; }
+}
++ (void)Wyve$UInt64Few:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    Wyve$UInt64 other[24];
+    [Wyve$Sort Wyve$UInt64Into:xs to:xs via:other count:n by:order];
+}
++ (void)Wyve$UInt64Ten:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    Wyve$UInt64 other[10];
+    [Wyve$Sort Wyve$UInt64Into:xs to:xs via:other count:n by:order];
+}
+// two halves in order, the right one with one more if n is odd
++ (void)Wyve$UInt64Join:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    Wyve$UInteger h = n / 2;
+    Wyve$UInteger odd = n - h - h;
+    Wyve$UInteger r = [Wyve$Sort Wyve$UInt64Meet:xs right:xs + h tail:xs + (h + odd) low:to high:to + (h + odd) count:h by:order];
+    if (r <= h) { if (odd == 0) { return; } Wyve$UInt64 x = xs[h + r]; to[h] = x; return; }
+    Wyve$UInteger t = r - h - 1;
+    if (odd == 1 && t <= h) { Wyve$UInt64 x = xs[h - t]; to[h] = x; return; }
+    // the order contradicts itself, and the two ends met in the wrong place
+    [Wyve$Sort Wyve$UInt64Plain:xs to:to count:n by:order];
+}
++ (void)Wyve$UInt64Plain:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    Wyve$UInteger h = n / 2;
+    Wyve$UInteger a = 0;
+    Wyve$UInteger b = h;
+    for (Wyve$UInteger k = 0; k < n; k++) {
+        BOOL left = b >= n;
+        if (a < h && b < n) {
+            Wyve$UInt64 x = xs[a];
+            Wyve$UInt64 y = xs[b];
+            int which = order(x, y);
+            left = which <= 0;
+        }
+        if (left) { Wyve$UInt64 z = xs[a]; to[k] = z; a += 1; } else { Wyve$UInt64 z = xs[b]; to[k] = z; b += 1; }
+    }
+}
+// r of the least h are from the right, and s of the greatest h from the left. If they fit, that is
+// r, or h + 1 + r if the one between them is on the left
++ (Wyve$UInteger)Wyve$UInt64Meet:(const Wyve$UInt64 *)left right:(const Wyve$UInt64 *)right tail:(const Wyve$UInt64 *)tail low:(Wyve$UInt64 *)low high:(Wyve$UInt64 *)high count:(Wyve$UInteger)h by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    Wyve$UInteger r = 0;
+    Wyve$UInteger s = 0;
+    for (Wyve$UInteger k = 0; k < h; k++) {
+        Wyve$UInt64 x = left[k - r];
+        Wyve$UInt64 y = right[r];
+        int front = order(y, x);
+        Wyve$UInt64 u = x;
+        if (front < 0) { u = y; }
+        low[k] = u;
+        if (front < 0) { r += 1; }
+        Wyve$UInt64 z = left[h - 1 - s];
+        Wyve$UInt64 w = tail[h - 1 - (k - s)];
+        int back = order(w, z);
+        Wyve$UInt64 v = w;
+        if (back < 0) { v = z; }
+        high[h - 1 - k] = v;
+        if (back < 0) { s += 1; }
+    }
+    if (r == s) { return r; }
+    if (r == s + 1) { return h + 1 + r; }
+    return h + h + 2;
+}
+// Does each come before the one ahead of it?
++ (BOOL)Wyve$UInt64Falls:(const Wyve$UInt64 *)xs count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    Wyve$UInteger i = 1;
+    while (n - i >= 16) {
+        int stays = 0;
+        for (Wyve$UInteger k = 0; k < 16; k += 1) {
+            Wyve$UInt64 x = xs[i + k];
+            Wyve$UInt64 y = xs[i + k - 1];
+            int which = order(x, y);
+            stays |= which >= 0 ? 1 : 0;
+        }
+        if (stays != 0) { return NO; }
+        i += 16;
+    }
+    while (i < n) {
+        Wyve$UInt64 x = xs[i];
+        Wyve$UInt64 y = xs[i - 1];
+        int which = order(x, y);
+        if (which >= 0) { return NO; }
+        i += 1;
+    }
+    return YES;
+}
++ (void)Wyve$UInt64Small:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n done:(Wyve$UInteger)done by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    for (Wyve$UInteger i = done; i < n; i += 1) {
+        Wyve$UInt64 x = xs[i];
+        Wyve$UInt64 before = xs[i - 1];
+        int turned = order(before, x);
+        if (turned <= 0) { continue; }
+        xs[i] = before;
+        Wyve$UInteger j = i - 1;
+        while (j > 0) {
+            Wyve$UInt64 y = xs[j - 1];
+            int which = order(y, x);
+            if (which <= 0) { break; }
+            xs[j] = y;
+            j -= 1;
+        }
+        xs[j] = x;
+    }
+}
++ (void)Wyve$UInt64Move:(const Wyve$UInt64 *)from to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n { for (Wyve$UInteger i = 0; i < n; i++) { Wyve$UInt64 x = from[i]; to[i] = x; } }
++ (Wyve$UInteger)Wyve$UInt64Middle:(const Wyve$UInt64 *)xs count:(Wyve$UInteger)n a:(Wyve$UInteger)a b:(Wyve$UInteger)b c:(Wyve$UInteger)c by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    Wyve$UInt64 x = xs[a];
+    Wyve$UInt64 y = xs[b];
+    Wyve$UInt64 z = xs[c];
+    int xy = order(x, y);
+    int yz = order(y, z);
+    int xz = order(x, z);
+    if (xy < 0) { if (yz < 0) { return b; } if (xz < 0) { return c; } return a; }
+    if (xz < 0) { return a; }
+    if (yz < 0) { return c; }
+    return b;
+}
+// how many are in order from the start; if all are the other way round, they are turned
++ (void)Wyve$UInt64Mirror:(Wyve$UInt64 *)xs with:(Wyve$UInt64 *)ys count:(Wyve$UInteger)n
+{
+    for (Wyve$UInteger k = 0; k < n; k += 1) { Wyve$UInt64 x = xs[k]; Wyve$UInt64 y = ys[n - 1 - k]; xs[k] = y; ys[n - 1 - k] = x; }
+}
++ (Wyve$UInteger)Wyve$UInt64Run:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    Wyve$UInt64 a = xs[0];
+    Wyve$UInt64 b = xs[1];
+    int first = order(b, a);
+    Wyve$UInteger i = 2;
+    Wyve$UInt64 last = b;
+    if (first < 0) {
+        // it returns at once: with a `break`, LLVM would let each round wait for the comparison before
+        Wyve$UInteger some = n < 8 ? n : 8;
+        while (i < some) { Wyve$UInt64 x = xs[i]; int which = order(x, last); if (which >= 0) { return 1; } last = x; i += 1; }
+        if (n > 8) {
+            BOOL falls = [Wyve$Sort Wyve$UInt64Falls:xs + 7 count:n - 7 by:order];
+            if (!falls) { return 1; }
+        }
+        for (Wyve$UInteger k = 0; k < n / 2; k++) { Wyve$UInt64 x = xs[k]; Wyve$UInt64 y = xs[n - 1 - k]; xs[k] = y; xs[n - 1 - k] = x; }
+        return n;
+    }
+    Wyve$UInteger near = n < 16 ? n : 16;
+    while (i < near) { Wyve$UInt64 x = xs[i]; int which = order(x, last); if (which < 0) { return i; } last = x; i += 1; }
+    if (i == n) { return n; }
+    return i + [Wyve$Sort Wyve$UInt64On:xs + (i - 1) next:xs + i count:n - i by:order];
+}
+// how many more follow in order: 32 at a time, with no branch for each
++ (Wyve$UInteger)Wyve$UInt64On:(const Wyve$UInt64 *)xs next:(const Wyve$UInt64 *)ys count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    Wyve$UInteger i = 0;
+    while (n - i >= 32) {
+        int turns = [Wyve$Sort Wyve$UInt64Turns:xs + i next:ys + i count:32 by:order];
+        if (turns != 0) { return i; }
+        i += 32;
+    }
+    while (i < n) {
+        Wyve$UInt64 x = xs[i];
+        Wyve$UInt64 y = ys[i];
+        int which = order(y, x);
+        if (which < 0) { return i; }
+        i += 1;
+    }
+    return n;
+}
++ (int)Wyve$UInt64Turns:(const Wyve$UInt64 *)xs next:(const Wyve$UInt64 *)ys count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    int turns = 0;
+    for (Wyve$UInteger i = 0; i < n; i++) {
+        Wyve$UInt64 x = xs[i];
+        Wyve$UInt64 y = ys[i];
+        int which = order(y, x);
+        turns |= which < 0 ? 1 : 0;
+    }
+    return turns;
+}
++ (void)Wyve$UInt64Merge:(Wyve$UInt64 *)xs other:(Wyve$UInt64 *)other room:(Wyve$UInteger)room count:(Wyve$UInteger)n mid:(Wyve$UInteger)mid by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    // what is in its place at both ends stays there
+    Wyve$UInt64 first = xs[mid];
+    Wyve$UInteger from = 0;
+    Wyve$UInteger till = mid;
+    while (from < till) {
+        Wyve$UInteger k = from + (till - from) / 2;
+        Wyve$UInt64 x = xs[k];
+        int which = order(x, first);
+        from = which <= 0 ? k + 1 : from;
+        till = which <= 0 ? till : k;
+    }
+    if (from >= mid) { return; }
+    Wyve$UInt64 last = xs[mid - 1];
+    Wyve$UInteger end = mid;
+    till = n;
+    while (end < till) {
+        Wyve$UInteger k = end + (till - end) / 2;
+        Wyve$UInt64 x = xs[k];
+        int which = order(last, x);
+        end = which > 0 ? k + 1 : end;
+        till = which > 0 ? till : k;
+    }
+    [Wyve$Sort Wyve$UInt64Zip:xs + from with:other count:end - from mid:mid - from by:order];
+}
++ (BOOL)Wyve$UInt64Nearly:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    // a look at pairs of neighbours: is it nearly in order?
+    Wyve$UInteger step = (n - 1) / 32;
+    Wyve$UInteger turned = 0;
+    for (Wyve$UInteger k = 0; k < 32; k++) {
+        Wyve$UInt64 x = xs[k * step];
+        Wyve$UInt64 y = xs[k * step + 1];
+        int which = order(y, x);
+        if (which < 0) { turned += 1; }
+    }
+    if (turned >= 4) { return NO; }
+    BOOL done = NO;
+    if (n <= 256) { done = [Wyve$Sort Wyve$UInt64Nudged:xs count:n done:1 by:order]; }
+    if (!done) { done = [Wyve$Sort Wyve$UInt64Lifted:xs count:n loose:n / 8 + 2 by:order]; }
+    // short runs one after the other look the same from close by, and are not
+    return done;
+}
+// Puts one after the other into its place, as long as that costs little.
++ (BOOL)Wyve$UInt64Nudged:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n done:(Wyve$UInteger)done by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    Wyve$UInteger work = 0;
+    for (Wyve$UInteger i = done; i < n; i += 1) {
+        // only what is compared is read, unless it has to move
+        Wyve$UInt64 x = xs[i];
+        Wyve$UInt64 last = xs[i - 1];
+        int turned = order(last, x);
+        if (turned <= 0) { continue; }
+        if (work > n * 2) { return NO; }
+        xs[i] = last;
+        Wyve$UInteger j = i - 1;
+        while (j > 0) {
+            Wyve$UInt64 y = xs[j - 1];
+            int which = order(y, x);
+            if (which <= 0) { break; }
+            xs[j] = y;
+            j -= 1;
+        }
+        xs[j] = x;
+        work += i - j;
+    }
+    return YES;
+}
+// Lifts out what is out of order, sorts only that, and puts it back between the
+// rest. Changes nothing, and says NO, if more than `most` are out of order.
++ (BOOL)Wyve$UInt64Lifted:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n loose:(Wyve$UInteger)most by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    Wyve$UInteger places[most];
+    Wyve$UInteger at[most];
+    Wyve$UInteger m = 0;
+    Wyve$UInteger work = 0;
+    Wyve$UInteger last = 0;
+    BOOL any = YES;
+    Wyve$UInt64 top = xs[0];
+    for (Wyve$UInteger i = 1; i < n; i += 1) {
+        Wyve$UInt64 x = xs[i];
+        int which = order(top, x);
+        if (which <= 0 || !any) { top = x; last = i; any = YES; continue; }
+        // both go: the one before, which may be the wrong one, and this one
+        if (m + 2 > most) { return NO; }
+        Wyve$UInteger p = m;
+        while (p > 0) {
+            if (places[p - 1] < last) { break; }
+            places[p] = places[p - 1]; p -= 1; work += 1;
+        }
+        places[p] = last;
+        places[m + 1] = i; m += 2;
+        if (work > n) { return NO; }
+        // the last one that is still there
+        any = NO;
+        while (last > 0) {
+            last -= 1;
+            BOOL gone = NO;
+            if (p > 0) { gone = places[p - 1] == last; }
+            if (!gone) { any = YES; break; }
+            p -= 1; work += 1;
+        }
+        if (any) { top = xs[last]; }
+    }
+    if (m == 0) { return YES; }
+    for (Wyve$UInteger j = 0; j < m; j += 1) { at[j] = j; }
+    [Wyve$Sort Wyve$UInt64PutBack:xs count:n places:places at:at loose:m by:order];
+    return YES;
+}
++ (void)Wyve$UInt64PutBack:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n places:(const Wyve$UInteger *)places at:(Wyve$UInteger *)at loose:(Wyve$UInteger)m by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    Wyve$UInt64 loose[m];
+    Wyve$UInteger other[m];
+    for (Wyve$UInteger j = 0; j < m; j += 1) { Wyve$UInt64 x = xs[places[j]]; loose[j] = x; }
+    [Wyve$Sort Wyve$UInt64Line:at with:other of:loose loose:m by:order];
+    // those that stay move together, to the front
+    Wyve$UInteger k = places[0];
+    for (Wyve$UInteger j = 0; j < m; j += 1) {
+        Wyve$UInteger end = j + 1 < m ? places[j + 1] : n;
+        for (Wyve$UInteger i = places[j] + 1; i < end; i += 1) {
+            Wyve$UInt64 x = xs[i];
+            xs[k] = x; k += 1;
+        }
+    }
+    // and from the back, everything goes where it belongs
+    Wyve$UInteger put = n;
+    for (Wyve$UInteger j = m; j > 0; j -= 1) {
+        Wyve$UInteger which = at[j - 1];
+        Wyve$UInt64 x = loose[which];
+        // how many of those that stayed came before it: equals keep their order
+        Wyve$UInteger earlier = places[which] - which;
+        while (k > 0) {
+            Wyve$UInt64 y = xs[k - 1];
+            int turned = order(y, x);
+            int tie = k <= earlier ? 0 : -1;
+            if (turned <= tie) { break; }
+            put -= 1; k -= 1;
+            xs[put] = y;
+        }
+        put -= 1;
+        xs[put] = x;
+    }
+}
+// Sorts places by what stands there: merging, from pieces of one upwards.
++ (void)Wyve$UInt64Line:(Wyve$UInteger *)at with:(Wyve$UInteger *)other of:(const Wyve$UInt64 *)xs loose:(Wyve$UInteger)m by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    for (Wyve$UInteger wide = 1; wide < m; wide = wide * 2) {
+        for (Wyve$UInteger start = 0; start < m; start += wide * 2) {
+            Wyve$UInteger mid = start + wide < m ? start + wide : m;
+            Wyve$UInteger end = mid + wide < m ? mid + wide : m;
+            Wyve$UInteger a = start;
+            Wyve$UInteger b = mid;
+            Wyve$UInteger k = start;
+            while (a < mid && b < end) {
+                Wyve$UInteger p = at[a];
+                Wyve$UInteger q = at[b];
+                Wyve$UInt64 x = xs[p];
+                Wyve$UInt64 y = xs[q];
+                int which = order(x, y);
+                BOOL left = which <= 0;
+                other[k] = left ? p : q;
+                k += 1;
+                if (left) { a += 1; }
+                if (!left) { b += 1; }
+            }
+            while (a < mid) { other[k] = at[a]; a += 1; k += 1; }
+            while (b < end) { other[k] = at[b]; b += 1; k += 1; }
+        }
+        for (Wyve$UInteger i = 0; i < m; i += 1) { at[i] = other[i]; }
+    }
+}
++ (void)Wyve$UInt64Zip:(Wyve$UInt64 *)xs with:(Wyve$UInt64 *)other count:(Wyve$UInteger)n mid:(Wyve$UInteger)mid by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    if (mid == 0 || mid >= n) { return; }
+    [Wyve$Sort Wyve$UInt64Move:xs to:other count:mid];
+    Wyve$UInteger a = 0;
+    Wyve$UInteger b = mid;
+    Wyve$UInteger k = 0;
+    Wyve$UInt64 x = other[0];
+    Wyve$UInt64 y = xs[mid];
+    while (YES) {
+        int which = order(x, y);
+        if (which <= 0) {
+            xs[k] = x; k += 1; a += 1;
+            if (a >= mid) { return; }
+            x = other[a];
+        } else {
+            xs[k] = y; k += 1; b += 1;
+            if (b >= n) { break; }
+            y = xs[b];
+        }
+    }
+    [Wyve$Sort Wyve$UInt64Move:other + a to:xs + k count:mid - a];
+}
++ (void)Wyve$UInt64Halves:(Wyve$UInt64 *)xs other:(Wyve$UInt64 *)other room:(Wyve$UInteger)room count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    if (n <= 128) { [Wyve$Sort Wyve$UInt64Small:xs count:n done:1 by:order]; return; }
+    [Wyve$Sort Wyve$UInt64Halves:xs other:other room:room count:n / 2 by:order];
+    [Wyve$Sort Wyve$UInt64Halves:xs + n / 2 other:other room:room count:n - n / 2 by:order];
+    Wyve$UInt64 x = xs[n / 2 - 1];
+    Wyve$UInt64 y = xs[n / 2];
+    int which = order(x, y);
+    if (which > 0) { [Wyve$Sort Wyve$UInt64Merge:xs other:other room:room count:n mid:n / 2 by:order]; }
+}
+
++ (void)Wyve$UInt64Some:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    Wyve$UInt64 other[64];
+    Wyve$UInt64 x = xs[0];
+    [Wyve$Sort Wyve$UInt64Part:xs to:xs other:other count:n rounds:16 here:YES least:x known:NO by:order];
+}
++ (void)Wyve$UInt64Many:(Wyve$UInt64 *)xs count:(Wyve$UInteger)n by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    Wyve$UInt64 other[n];
+    int rounds = 16;
+    Wyve$UInteger rest = n;
+    while (rest > 1) { rest = rest / 2; rounds += 1; }
+    Wyve$UInt64 x = xs[0];
+    [Wyve$Sort Wyve$UInt64Part:xs to:xs other:other count:n rounds:rounds here:YES least:x known:NO by:order];
+}
+// what is in `from`, which is xs or other, in order to xs
++ (void)Wyve$UInt64Part:(const Wyve$UInt64 *)from to:(Wyve$UInt64 *)xs other:(Wyve$UInt64 *)other count:(Wyve$UInteger)n rounds:(int)rounds here:(BOOL)here least:(Wyve$UInt64)least known:(BOOL)known by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    if (n <= 32) { [Wyve$Sort Wyve$UInt64Into:from to:xs via:other count:n by:order]; return; }
+    // bad luck, or bad intent: from here on in halves, which is never slow
+    if (rounds == 0) {
+        if (!here) { [Wyve$Sort Wyve$UInt64Move:from to:xs count:n]; }
+        [Wyve$Sort Wyve$UInt64Halves:xs other:other room:n count:n by:order];
+        return;
+    }
+    Wyve$UInteger e = n / 8;
+    Wyve$UInteger m = [Wyve$Sort Wyve$UInt64Middle:from count:n a:e b:e * 4 c:e * 7 by:order];
+    if (n > 128) {
+        Wyve$UInteger p = [Wyve$Sort Wyve$UInt64Middle:from count:n a:e / 2 b:e * 2 c:e * 3 by:order];
+        Wyve$UInteger q = [Wyve$Sort Wyve$UInt64Middle:from count:n a:e * 5 b:e * 6 c:n - 1 by:order];
+        m = [Wyve$Sort Wyve$UInt64Middle:from count:n a:p b:m c:q by:order];
+    }
+    Wyve$UInt64 pivot = from[m];
+    // nothing here is less than `least`. If the pivot is equal to it, so is all that is not greater
+    if (known) {
+        int above = order(least, pivot);
+        if (above >= 0) {
+            Wyve$UInteger t = [Wyve$Sort Wyve$UInt64Most:from to:xs other:other count:n than:pivot by:order];
+            [Wyve$Sort Wyve$UInt64Part:other to:xs + t other:other count:n - t rounds:rounds - 1 here:NO least:pivot known:YES by:order];
+            return;
+        }
+    }
+    Wyve$UInteger l = [Wyve$Sort Wyve$UInt64Less:from to:xs other:other count:n than:pivot by:order];
+    Wyve$UInteger g = n - l;
+    if (l < n / 16) {
+        // few are less than the pivot: perhaps many are equal to it, and those are done
+        Wyve$UInteger t = [Wyve$Sort Wyve$UInt64Most:other to:xs + l other:other count:g than:pivot by:order];
+        [Wyve$Sort Wyve$UInt64Part:other to:xs + (l + t) other:other count:g - t rounds:rounds - 1 here:NO least:pivot known:YES by:order];
+        [Wyve$Sort Wyve$UInt64Part:xs to:xs other:other count:l rounds:rounds - 1 here:YES least:least known:known by:order];
+        return;
+    }
+    [Wyve$Sort Wyve$UInt64Part:other to:xs + l other:other count:g rounds:rounds - 1 here:NO least:pivot known:YES by:order];
+    [Wyve$Sort Wyve$UInt64Part:xs to:xs other:other count:l rounds:rounds - 1 here:YES least:least known:known by:order];
+}
++ (Wyve$UInteger)Wyve$UInt64Less:(const Wyve$UInt64 *)from to:(Wyve$UInt64 *)xs other:(Wyve$UInt64 *)other count:(Wyve$UInteger)n than:(Wyve$UInt64)pivot by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    Wyve$UInteger l = 0;
+    for (Wyve$UInteger i = 0; i < n; i++) {
+        Wyve$UInt64 x = from[i];
+        int which = order(x, pivot);
+        xs[l] = x;
+        other[i - l] = x;
+        if (which < 0) { l += 1; }
+    }
+    return l;
+}
++ (Wyve$UInteger)Wyve$UInt64Most:(const Wyve$UInt64 *)from to:(Wyve$UInt64 *)xs other:(Wyve$UInt64 *)other count:(Wyve$UInteger)n than:(Wyve$UInt64)pivot by:(int (^)(Wyve$UInt64, Wyve$UInt64))order
+{
+    Wyve$UInteger l = 0;
+    for (Wyve$UInteger i = 0; i < n; i++) {
+        Wyve$UInt64 x = from[i];
+        int which = order(x, pivot);
+        xs[l] = x;
+        other[i - l] = x;
+        if (which <= 0) { l += 1; }
+    }
+    return l;
+}
+
++ (void)Wyve$UInt64Fixed:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n
+{
+    if (n == 1) { [Wyve$Sort Wyve$UInt64Fixed1:xs to:to count:1]; return; }
+    if (n == 2) { [Wyve$Sort Wyve$UInt64Fixed2:xs to:to count:2]; return; }
+    if (n == 3) { [Wyve$Sort Wyve$UInt64Fixed3:xs to:to count:3]; return; }
+    if (n == 4) { [Wyve$Sort Wyve$UInt64Fixed4:xs to:to count:4]; return; }
+    if (n == 5) { [Wyve$Sort Wyve$UInt64Fixed5:xs to:to count:5]; return; }
+    if (n == 6) { [Wyve$Sort Wyve$UInt64Fixed6:xs to:to count:6]; return; }
+    if (n == 7) { [Wyve$Sort Wyve$UInt64Fixed7:xs to:to count:7]; return; }
+    if (n == 8) { [Wyve$Sort Wyve$UInt64Fixed8:xs to:to count:8]; return; }
+    if (n == 9) { [Wyve$Sort Wyve$UInt64Fixed9:xs to:to count:9]; return; }
+    if (n == 10) { [Wyve$Sort Wyve$UInt64Fixed10:xs to:to count:10]; return; }
+    if (n == 11) { [Wyve$Sort Wyve$UInt64Fixed11:xs to:to count:11]; return; }
+    if (n == 12) { [Wyve$Sort Wyve$UInt64Fixed12:xs to:to count:12]; return; }
+    if (n == 13) { [Wyve$Sort Wyve$UInt64Fixed13:xs to:to count:13]; return; }
+    if (n == 14) { [Wyve$Sort Wyve$UInt64Fixed14:xs to:to count:14]; return; }
+    if (n == 15) { [Wyve$Sort Wyve$UInt64Fixed15:xs to:to count:15]; return; }
+    if (n == 16) { [Wyve$Sort Wyve$UInt64Fixed16:xs to:to count:16]; return; }
+}
++ (void)Wyve$UInt64Fixed1:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n
+{
+    if (n != 1) { return; }
+    Wyve$UInt64 v0 = xs[0];
+    to[0] = v0;
+}
++ (void)Wyve$UInt64Fixed2:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n
+{
+    if (n != 2) { return; }
+    Wyve$UInt64 v0 = xs[0];
+    Wyve$UInt64 v1 = xs[1];
+    if (v1 < v0) { Wyve$UInt64 t = v0; v0 = v1; v1 = t; }
+    to[0] = v0;
+    to[1] = v1;
+}
++ (void)Wyve$UInt64Fixed3:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n
+{
+    if (n != 3) { return; }
+    Wyve$UInt64 v0 = xs[0];
+    Wyve$UInt64 v1 = xs[1];
+    Wyve$UInt64 v2 = xs[2];
+    if (v1 < v0) { Wyve$UInt64 t = v0; v0 = v1; v1 = t; }
+    if (v2 < v0) { Wyve$UInt64 t = v0; v0 = v2; v2 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+}
++ (void)Wyve$UInt64Fixed4:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n
+{
+    if (n != 4) { return; }
+    Wyve$UInt64 v0 = xs[0];
+    Wyve$UInt64 v1 = xs[1];
+    Wyve$UInt64 v2 = xs[2];
+    Wyve$UInt64 v3 = xs[3];
+    if (v1 < v0) { Wyve$UInt64 t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { Wyve$UInt64 t = v2; v2 = v3; v3 = t; }
+    if (v2 < v0) { Wyve$UInt64 t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { Wyve$UInt64 t = v1; v1 = v3; v3 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+}
++ (void)Wyve$UInt64Fixed5:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n
+{
+    if (n != 5) { return; }
+    Wyve$UInt64 v0 = xs[0];
+    Wyve$UInt64 v1 = xs[1];
+    Wyve$UInt64 v2 = xs[2];
+    Wyve$UInt64 v3 = xs[3];
+    Wyve$UInt64 v4 = xs[4];
+    if (v1 < v0) { Wyve$UInt64 t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { Wyve$UInt64 t = v2; v2 = v3; v3 = t; }
+    if (v2 < v0) { Wyve$UInt64 t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { Wyve$UInt64 t = v1; v1 = v3; v3 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v0) { Wyve$UInt64 t = v0; v0 = v4; v4 = t; }
+    if (v4 < v2) { Wyve$UInt64 t = v2; v2 = v4; v4 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$UInt64 t = v3; v3 = v4; v4 = t; }
+    if (v4 < v2) { Wyve$UInt64 t = v2; v2 = v4; v4 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$UInt64 t = v3; v3 = v4; v4 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+}
++ (void)Wyve$UInt64Fixed6:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n
+{
+    if (n != 6) { return; }
+    Wyve$UInt64 v0 = xs[0];
+    Wyve$UInt64 v1 = xs[1];
+    Wyve$UInt64 v2 = xs[2];
+    Wyve$UInt64 v3 = xs[3];
+    Wyve$UInt64 v4 = xs[4];
+    Wyve$UInt64 v5 = xs[5];
+    if (v1 < v0) { Wyve$UInt64 t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { Wyve$UInt64 t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { Wyve$UInt64 t = v4; v4 = v5; v5 = t; }
+    if (v2 < v0) { Wyve$UInt64 t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { Wyve$UInt64 t = v1; v1 = v3; v3 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v0) { Wyve$UInt64 t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { Wyve$UInt64 t = v1; v1 = v5; v5 = t; }
+    if (v4 < v2) { Wyve$UInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$UInt64 t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$UInt64 t = v3; v3 = v4; v4 = t; }
+    if (v4 < v2) { Wyve$UInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$UInt64 t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$UInt64 t = v3; v3 = v4; v4 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+}
++ (void)Wyve$UInt64Fixed7:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n
+{
+    if (n != 7) { return; }
+    Wyve$UInt64 v0 = xs[0];
+    Wyve$UInt64 v1 = xs[1];
+    Wyve$UInt64 v2 = xs[2];
+    Wyve$UInt64 v3 = xs[3];
+    Wyve$UInt64 v4 = xs[4];
+    Wyve$UInt64 v5 = xs[5];
+    Wyve$UInt64 v6 = xs[6];
+    if (v1 < v0) { Wyve$UInt64 t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { Wyve$UInt64 t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { Wyve$UInt64 t = v4; v4 = v5; v5 = t; }
+    if (v2 < v0) { Wyve$UInt64 t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { Wyve$UInt64 t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { Wyve$UInt64 t = v4; v4 = v6; v6 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { Wyve$UInt64 t = v5; v5 = v6; v6 = t; }
+    if (v4 < v0) { Wyve$UInt64 t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { Wyve$UInt64 t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { Wyve$UInt64 t = v2; v2 = v6; v6 = t; }
+    if (v4 < v2) { Wyve$UInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$UInt64 t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$UInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$UInt64 t = v5; v5 = v6; v6 = t; }
+    if (v4 < v2) { Wyve$UInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$UInt64 t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$UInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$UInt64 t = v5; v5 = v6; v6 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+}
++ (void)Wyve$UInt64Fixed8:(const Wyve$UInt64 *)xs to:(Wyve$UInt64 *)to count:(Wyve$UInteger)n
+{
+    if (n != 8) { return; }
+    Wyve$UInt64 v0 = xs[0];
+    Wyve$UInt64 v1 = xs[1];
+    Wyve$UInt64 v2 = xs[2];
+    Wyve$UInt64 v3 = xs[3];
+    Wyve$UInt64 v4 = xs[4];
+    Wyve$UInt64 v5 = xs[5];
+    Wyve$UInt64 v6 = xs[6];
+    Wyve$UInt64 v7 = xs[7];
+    if (v1 < v0) { Wyve$UInt64 t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { Wyve$UInt64 t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { Wyve$UInt64 t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { Wyve$UInt64 t = v6; v6 = v7; v7 = t; }
+    if (v2 < v0) { Wyve$UInt64 t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { Wyve$UInt64 t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { Wyve$UInt64 t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { Wyve$UInt64 t = v5; v5 = v7; v7 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { Wyve$UInt64 t = v5; v5 = v6; v6 = t; }
+    if (v4 < v0) { Wyve$UInt64 t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { Wyve$UInt64 t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { Wyve$UInt64 t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { Wyve$UInt64 t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { Wyve$UInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$UInt64 t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$UInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$UInt64 t = v5; v5 = v6; v6 = t; }
+    if (v4 < v2) { Wyve$UInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$UInt64 t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { Wyve$UInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$UInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$UInt64 t = v5; v5 = v6; v6 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;

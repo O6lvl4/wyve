@@ -1,0 +1,2 @@
+// What comes of comparing two.
+typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending = 1 } ComparisonResult;

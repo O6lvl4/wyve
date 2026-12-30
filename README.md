@@ -104,8 +104,10 @@ How to build it is in [`rattle/`](rattle/README.md).
 |---|---|
 | `wyvec check f.wyv` | Checks the contracts |
 | `wyvec build f.wyv -o f.ll` | Writes LLVM IR |
-| `wyvec run f.wyv` | Runs the program, or its kernels on sample data |
-| `wyvec exe f.wyv -o f` | Makes an executable |
+| `wyvec build f.wyv --bare -o f.ll` | The same for a machine without an operating system: [an example](examples/bare/README.md) |
+| `wyvec run f.wyv` | Runs the program, or its kernels on sample data. It is built quickly; `--release` builds it as `exe` does |
+| `wyvec exe f.wyv -o f` | Makes an executable that is as fast as can be; `--quick` builds it as `run` does |
+| `wyvec exe f.wyv --debug -o f` | The same for a debugger, and slower: [Debugging](docs/debugging.md) |
 | `wyvec lib f.wyv -o f.dylib` | Makes a shared library, or an object file if the name ends in `.o` |
 | `wyvec header f.wyv -o f.h` | Writes the header for C, C++, Objective-C and Swift |
 | `wyvec xcode f.wyv -o Name.xcodeproj` | Makes an Xcode project: [Xcode](docs/xcode.md) |
@@ -121,7 +123,8 @@ How to build it is in [`rattle/`](rattle/README.md).
 
 `run`, `exe` and `lib` cut a large file in pieces and compile them at the same time. Pieces are
 kept in `~/.cache/wyve`, and used again for the very same text, compiler and flags. `WYVE_CACHE`
-names another place, or none if it is empty. `WYVE_CPU=native` compiles for this machine only.
+names another place, or none if it is empty. `WYVE_CPU=native` compiles for this machine only; use clang
+20 or later for speed.
 
 From C, a method is a plain function: `Mix_add_scaledBy_to_count_(input, gain, output, n)`. `wyvec header` writes its
 declaration. `wyvec --diagnostics=clang …` writes errors as clang does, which editors can read.
@@ -157,11 +160,13 @@ contracts that the present ones do not have yet, such as `@tile`, `@parallel`, `
 
 ## Documentation
 
+- [A first program](docs/start.md): from an empty file to a class, an array and a dictionary, for those who know Objective-C
 - [The language](docs/language.md): types, functions, structs, strings and contracts
 - [Next to Objective-C](docs/objc.md): what is the same, and what is different on purpose
 - [Proofs and trust](docs/proofs.md): theorems, trusted parts, `oracle`, `evidence` and `peak`
 - [The compiler](rattle/README.md): how it is built, and what is proven of it
 - [Xcode](docs/xcode.md): a project to open and run, and what works in it
+- [Debugging](docs/debugging.md): breakpoints and variables in LLDB and Xcode
 - [Other editors](docs/editors.md): completion, definitions and renaming through clangd
 - [Diagnostics](docs/diagnostics.md): every `WVN` code
 - [Benchmarks](bench/README.md)

@@ -1,0 +1,26 @@
+// What is there without an import: ranges, orders, numbers and paths. All of it is as in Foundation.
+@interface Show
++ (Range)from:(UInteger)start to:(UInteger)end;
+@end
+@implementation Show
++ (Range)from:(UInteger)start to:(UInteger)end { return MakeRange(start, end - start); }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        String *s = @"Hello, World";
+        Range r = MakeRange(7, (2 + 3));
+        Log(@"%zu %zu [%@] [%@]", r.location, r.length, [s substringWithRange:r], [s substringWithRange:[Show from:0 to:s.length - 7]]);
+        Log(@"%@", [s stringByReplacingCharactersInRange:MakeRange(0, 5) withString:@"Bye"]);
+        ComparisonResult order = [s compare:@"Z"];
+        if (order == OrderedAscending && [s compare:s] == OrderedSame && [s compare:@"A"] == OrderedDescending) { Log(@"in order"); }
+        for (String *n in @[@"-9223372036854775808", @"9223372036854775807", @"9223372036854775808", @"-99999999999999999999", @" -42x", @"+7", @"", @"x"]) {
+            Log(@"%d %d", [n longLongValue], [n integerValue]);
+        }
+        Log(@"%.2f %d%d%d%d%d%d", [@"2.5" floatValue], [@"YES" boolValue], [@"0" boolValue], [@"07" boolValue], [@" +t" boolValue], [@"no" boolValue], [@"" boolValue]);
+        for (String *p in @[@"/a/b.txt", @"/a/b/", @"/", @"", @".x", @"a.", @"b.tar.gz", @"a/.b/c"]) {
+            Log(@"%@: [%@] [%@] [%@] [%@] [%@]", p, [p lastPathComponent], [p pathExtension], [p stringByDeletingPathExtension], [p stringByDeletingLastPathComponent], [p stringByAppendingPathComponent:@"q"]);
+        }
+    }
+    return 0;
+}

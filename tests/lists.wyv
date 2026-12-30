@@ -1,0 +1,54 @@
+// Methods of arrays: what is first, last, or where something is, and putting in and taking out anywhere.
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@end
+@implementation P
+- (void)drop { [self.xs removeObjectAtIndex:0]; }
+@end
+int main(void) {
+    MutableArray<int> *a = [@[3, 1, 4, 1, 5] mutableCopy];
+    [a removeObjectAtIndex:1];
+    [a insertObject:9 atIndex:0];
+    [a insertObject:7 atIndex:a.count];
+    [a replaceObjectAtIndex:1 withObject:[a objectAtIndex:2]];
+    for (int x in a) { Log(@"%d", x); }
+    Log(@"first %d last %d has %d none %d", a.firstObject, [a lastObject], [a containsObject:5], [a containsObject:100]);
+    MutableArray<int> *u = [@[1, 2] mutableCopy];
+    MutableArray<int> *v = [@[5] mutableCopy];
+    MutableArray<P> *ps = [MutableArray<P> array];
+    [ps addObject:(P){1, @"one", u}];
+    [ps addObject:(P){2, @"two", u}];
+    [ps insertObject:(P){3, @"three", v} atIndex:1];
+    [ps removeObjectAtIndex:0];
+    for (P p in ps) { Log(@"%d %@ %lu", p.k, p.name, p.xs.count); }
+    Log(@"%d %@", ps.lastObject.k, ps.firstObject.name);
+    P q = ps[1];
+    [q drop];
+    [q.xs insertObject:8 atIndex:0];
+    Log(@"%d %d %lu", q.xs.firstObject, q.xs.lastObject, ps[1].xs.count);
+    Array<String *> *n = @[@"a", @"bc"];
+    Log(@"%@ %@ %d", n.firstObject, n.lastObject, [n containsObject:@"bc"]);
+    MutableArray<String *> *m = [MutableArray<String *> array];
+    for (int i = 0; i < 5; i++) { [m addObject:[String stringWithFormat:@"s%d", i]]; }
+    String *was = m[1];
+    [m removeObjectAtIndex:1];
+    m[0] = m[1];
+    [m insertObject:m.lastObject atIndex:0];
+    [m insertObject:@"end" atIndex:m.count];
+    [m replaceObjectAtIndex:2 withObject:@"two"];
+    Log(@"%@ %@ %d %lu", [m componentsJoinedByString:@","], was, [m containsObject:@"two"], m.count);
+    [m removeObjectAtIndex:m.count - 1];
+    [m sort];
+    Log(@"%@", [m componentsJoinedByString:@","]);
+    Result<UInteger> *at = [m indexOfObject:@"s4"];
+    if (!at.ok) { return 1; }
+    auto first = [u indexOfObject:2];
+    Log(@"%lu %lu %lu %@", at.value, first.ok ? first.value : 9, [[a indexOfObject:-3] valueOr:7], [n indexOfObject:@"a"].ok ? @"yes" : @"no");
+    switch ([m indexOfObject:@"nobody"].error) {
+        case NotFound: Log(@"none %lu", [[ps[0].xs indexOfObject:ps[0].xs.lastObject] valueOr:9]); break;
+        default: Log(@"?");
+    }
+    return 0;
+}

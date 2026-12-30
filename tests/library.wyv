@@ -1,0 +1,116 @@
+// `sin(x)` and its like, which are worked out in Wyve and give the same on every machine. Held to exact values, and to
+// what one machine gave, by `library.c`.
+
+@interface Library
++ (double)sin:(double)x;
++ (double)cos:(double)x;
++ (double)tan:(double)x;
++ (double)exp:(double)x;
++ (double)log:(double)x;
++ (double)atan:(double)x;
++ (double)tanh:(double)x;
++ (double)pow:(double)x to:(double)y;
++ (double)atan2:(double)y x:(double)x;
++ (double)fma:(double)a times:(double)b plus:(double)c;
++ (float)sinf:(float)x;
++ (float)cosf:(float)x;
++ (float)tanf:(float)x;
++ (float)expf:(float)x;
++ (float)logf:(float)x;
++ (float)atanf:(float)x;
++ (float)tanhf:(float)x;
++ (float)powf:(float)x to:(float)y;
++ (float)atan2f:(float)y x:(float)x;
++ (float)fmaf:(float)a times:(float)b plus:(float)c;
++ (double)copysign:(double)a like:(double)b;
++ (float)copysignf:(float)a like:(float)b;
+@bounds(xs: n, ys: n, zs: n)
++ (void)turns:(const double *)xs into:(double *restrict)ys and:(double *restrict)zs count:(UInteger)n;
+@bounds(xs: n, ys: n)
++ (void)turnsf:(const float *)xs into:(float *restrict)ys count:(UInteger)n;
+@bounds(xs: n, ys: n, zs: n)
++ (void)powers:(const double *)xs to:(const double *)ys into:(double *restrict)zs count:(UInteger)n;
+@bounds(xs: n, ys: n, zs: n)
++ (void)powersf:(const float *)xs to:(const float *)ys into:(float *restrict)zs count:(UInteger)n;
+@bounds(xs: n, ys: n, zs: n)
++ (void)both:(const double *)xs and:(const double *)ys into:(double *)zs count:(UInteger)n;
+@bounds(xs: n, zs: n)
++ (void)bothf:(const float *)xs into:(float *)zs count:(UInteger)n;
+@bounds(xs: n)
++ (void)turnsIn:(double *)xs count:(UInteger)n;
++ (double)row:(UInteger)i;
+@bounds(xs: n, ys: n)
++ (void)all:(const double *)xs into:(double *)ys count:(UInteger)n;
+@end
+
+@implementation Library
++ (double)sin:(double)x { return sin(x); }
++ (double)cos:(double)x { return cos(x); }
++ (double)tan:(double)x { return tan(x); }
++ (double)exp:(double)x { return exp(x); }
++ (double)log:(double)x { return log(x); }
++ (double)atan:(double)x { return atan(x); }
++ (double)tanh:(double)x { return tanh(x); }
++ (double)pow:(double)x to:(double)y { return pow(x, y); }
++ (double)atan2:(double)y x:(double)x { return atan2(y, x); }
++ (double)fma:(double)a times:(double)b plus:(double)c { return fma(a, b, c); }
++ (float)sinf:(float)x { return sin(x); }
++ (float)cosf:(float)x { return cos(x); }
++ (float)tanf:(float)x { return tan(x); }
++ (float)expf:(float)x { return exp(x); }
++ (float)logf:(float)x { return log(x); }
++ (float)atanf:(float)x { return atan(x); }
++ (float)tanhf:(float)x { return tanh(x); }
++ (float)powf:(float)x to:(float)y { return pow(x, y); }
++ (float)atan2f:(float)y x:(float)x { return atan2(y, x); }
++ (float)fmaf:(float)a times:(float)b plus:(float)c { return fma(a, b, c); }
++ (double)copysign:(double)a like:(double)b { return copysign(a, b); }
++ (float)copysignf:(float)a like:(float)b { return copysign(a, b); }
+// loops that go the short way first, and again if an angle was beyond it
++ (void)turns:(const double *)xs into:(double *restrict)ys and:(double *restrict)zs count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) {
+        ys[i] = sin(xs[i]) * 2.0 + tan(cos(xs[i]));
+        zs[i] = cos(xs[i] + 1.0);
+    }
+}
++ (void)turnsf:(const float *)xs into:(float *restrict)ys count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { ys[i] = sin(xs[i]) + tan(xs[i]) * cos(xs[i]); }
+}
++ (void)powers:(const double *)xs to:(const double *)ys into:(double *restrict)zs count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { zs[i] = pow(xs[i], ys[i]) + log(xs[i]); }
+}
++ (void)powersf:(const float *)xs to:(const float *)ys into:(float *restrict)zs count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { zs[i] = pow(xs[i], ys[i]) + log(xs[i]); }
+}
+// these two have one way for loops that fill, and another
++ (void)both:(const double *)xs and:(const double *)ys into:(double *)zs count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { zs[i] = exp(xs[i]) + atan2(ys[i], xs[i]); }
+}
++ (void)bothf:(const float *)xs into:(float *)zs count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { zs[i] = exp(xs[i]); }
+}
+// this reads what it fills, so it does not
++ (void)turnsIn:(double *)xs count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { xs[i] = sin(xs[i]); }
+}
+// a table that is in the program
++ (double)row:(UInteger)i
+{
+    const double all[] = {1.5, -2.25, 0x1.8p-3, 4, -5};
+    const int more[] = {1, -2, 3, INT_MAX, 5};
+    const Byte bytes[] = {1, 2, 3, 255, 5};
+    const BOOL yes[] = {YES, NO, YES, NO, YES};
+    return yes[i] ? all[i] * more[i] : all[i] + bytes[i];
+}
++ (void)all:(const double *)xs into:(double *)ys count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { ys[i] = exp(xs[i]) + atan(xs[i]) + log(fabs(xs[i])) + tanh(xs[i]); }
+}
+@end
