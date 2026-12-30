@@ -362,6 +362,95 @@ pub fn text(u: &Product, symbol: &str, params: &str) -> String {
     s
 }
 
+/// With fewer multiplications than this the matrix unit takes longer to get ready than the rest does.
+pub const WORTH_A_UNIT: u64 = 800;
+
+/// The product for so few rows and columns that nothing is worth a copy: four columns of a row at once, each sum in the order of the
+/// loops, and then the columns that are left one by one. That all is within is known from the lengths.
+pub fn small_text(u: &Product, symbol: &str, params: &str) -> String {
+    format!("
+; the same for a few rows and columns
+define internal void @{symbol}.small({params}) nounwind {{
+.entry:
+  %.by.four = and i64 %{n}, -4
+  %.no.rows = icmp eq i64 %{m}, 0
+  br i1 %.no.rows, label %.end, label %.row
+.row:
+  %.i = phi i64 [ 0, %.entry ], [ %.i.next, %.row.end ]
+  %.a.off = mul i64 %.i, %{k}
+  %.a.row = getelementptr inbounds float, ptr %{a}, i64 %.a.off
+  %.c.off = mul i64 %.i, %{n}
+  %.c.row = getelementptr inbounds float, ptr %{c}, i64 %.c.off
+  %.no.four = icmp eq i64 %.by.four, 0
+  br i1 %.no.four, label %.rest, label %.four
+.four:
+  %.j = phi i64 [ 0, %.row ], [ %.j.next, %.four.end ]
+  %.b.four = getelementptr inbounds float, ptr %{b}, i64 %.j
+  br label %.four.ask
+.four.ask:
+  %.p = phi i64 [ 0, %.four ], [ %.p.next, %.four.add ]
+  %.v = phi <4 x float> [ zeroinitializer, %.four ], [ %.v.next, %.four.add ]
+  %.p.more = icmp ult i64 %.p, %{k}
+  br i1 %.p.more, label %.four.add, label %.four.end
+.four.add:
+  %.x.at = getelementptr inbounds float, ptr %.a.row, i64 %.p
+  %.x = load float, ptr %.x.at, align 4
+  %.x.one = insertelement <4 x float> poison, float %.x, i64 0
+  %.x.four = shufflevector <4 x float> %.x.one, <4 x float> poison, <4 x i32> zeroinitializer
+  %.b.off = mul i64 %.p, %{n}
+  %.b.at = getelementptr inbounds float, ptr %.b.four, i64 %.b.off
+  %.y = load <4 x float>, ptr %.b.at, align 4
+  %.v.next = call <4 x float> @llvm.fma.v4f32(<4 x float> %.x.four, <4 x float> %.y, <4 x float> %.v)
+  %.p.next = add nuw i64 %.p, 1
+  br label %.four.ask
+.four.end:
+  %.c.four = getelementptr inbounds float, ptr %.c.row, i64 %.j
+  store <4 x float> %.v, ptr %.c.four, align 4
+  %.j.next = add nuw i64 %.j, 4
+  %.j.more = icmp ult i64 %.j.next, %.by.four
+  br i1 %.j.more, label %.four, label %.rest
+.rest:
+  %.h = phi i64 [ %.by.four, %.row ], [ %.by.four, %.four.end ], [ %.h.next, %.one.end ]
+  %.h.more = icmp ult i64 %.h, %{n}
+  br i1 %.h.more, label %.one, label %.row.end
+.one:
+  %.b.one = getelementptr inbounds float, ptr %{b}, i64 %.h
+  br label %.one.ask
+.one.ask:
+  %.q = phi i64 [ 0, %.one ], [ %.q.next, %.one.add ]
+  %.s = phi float [ 0.0, %.one ], [ %.s.next, %.one.add ]
+  %.q.more = icmp ult i64 %.q, %{k}
+  br i1 %.q.more, label %.one.add, label %.one.end
+.one.add:
+  %.w.at = getelementptr inbounds float, ptr %.a.row, i64 %.q
+  %.w = load float, ptr %.w.at, align 4
+  %.d.off = mul i64 %.q, %{n}
+  %.d.at = getelementptr inbounds float, ptr %.b.one, i64 %.d.off
+  %.d = load float, ptr %.d.at, align 4
+  %.s.next = call float @llvm.fma.f32(float %.w, float %.d, float %.s)
+  %.q.next = add nuw i64 %.q, 1
+  br label %.one.ask
+.one.end:
+  %.c.one = getelementptr inbounds float, ptr %.c.row, i64 %.h
+  store float %.s, ptr %.c.one, align 4
+  %.h.next = add nuw i64 %.h, 1
+  br label %.rest
+.row.end:
+  %.i.next = add nuw i64 %.i, 1
+  %.i.more = icmp ult i64 %.i.next, %{m}
+  br i1 %.i.more, label %.row, label %.end
+.end:
+  ret void
+}}
+", a = u.a, b = u.b, c = u.c, m = u.rows, k = u.inner, n = u.cols)
+}
+
+/// Take that if there are fewer multiplications than `most`, or go on.
+pub fn small_guard(u: &Product, symbol: &str, args: &str, most: Option<u64>) -> String {
+    let most = most.unwrap_or(WORTH);
+    format!("  %.few.a = mul i64 %{}, %{}\n  %.few.b = mul i64 %.few.a, %{}\n  %.few = icmp ult i64 %.few.b, {most}\n  br i1 %.few, label %.few.go, label %.not.few\n.few.go:\n  call void @{symbol}.small({args})\n  ret void\n.not.few:\n", u.rows, u.inner, u.cols)
+}
+
 /// Take it if there is enough to do, or go on to the loops.
 pub fn guard_text(u: &Product, symbol: &str, args: &str) -> String {
     let mut t = Text::new();
