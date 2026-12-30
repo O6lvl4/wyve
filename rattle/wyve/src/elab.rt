@@ -110,11 +110,13 @@ pub fn shown(t: Number) -> &'static str {
 }
 
 /// The type in the names of the prelude's functions that there are one of for each type.
-/// The length of an array without room for `.all`: twice as long, or as long as that if it is more. All of it is cleared, so
-/// more than that costs time.
+/// The length of an array without room for `.all`: twice as long, or as long as that if it is more. Memory that was in use before
+/// is cleared, so more than that costs time for a short one.
 fn longer(length: &str, room: &Val) -> Code {
-    let twice = set(length, bin(Op::Add, bin(Op::Mul, room.clone(), u64_of(2)), u64_of(8)));
-    seq(twice, branch(cmp(Number::UInt64, Op::Lt, uv(length), uv(".all")), set(length, uv(".all")), Code::Skip))
+    let times = |n: u64| set(length, bin(Op::Add, bin(Op::Mul, room.clone(), u64_of(n)), u64_of(8)));
+    // a long one moves less often so. Memory that nothing was written to is only an address.
+    let more = branch(cmp(Number::UInt64, Op::Lt, room.clone(), u64_of(1 << 16)), times(2), times(4));
+    seq(more, branch(cmp(Number::UInt64, Op::Lt, uv(length), uv(".all")), set(length, uv(".all")), Code::Skip))
 }
 
 pub fn word(t: Number) -> &'static str {
