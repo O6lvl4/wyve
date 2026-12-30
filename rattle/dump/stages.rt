@@ -489,6 +489,20 @@ pub fn mistakes(ms: &[Mistake]) -> String {
     ms.iter().map(|m| format!("wrong {} {} {} | {}\n", m.line, m.unsupported as u8, m.message, m.notes.join(" "))).collect()
 }
 
+/// The bodies that are only read when something calls them.
+fn later(p: &Program) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    all(&p.later, &mut lines, &|l, o| {
+        text(&l.iface, o);
+        text(&l.selector, o);
+        yes(l.method, o);
+        number(l.line, o);
+        bytes(l.text.as_bytes(), o);
+    });
+    lines.push(String::new());
+    lines.join("\n")
+}
+
 /// One pass after the other, of which some are written down.
 struct Chain<'a> {
     /// Their names, with commas between them
@@ -506,13 +520,19 @@ impl<'a> Chain<'a> {
 
     /// For a pass that looks things up in a second program: that one is written down behind the first.
     fn step_with(&mut self, name: &str, p: Program, other: Option<&Program>, f: &dyn Fn(Program) -> E<Program>) -> E<Program> {
+        self.step_told(name, p, &|| other.map(program).unwrap_or_default(), f)
+    }
+
+    /// For one that is told more than a program: that is written down behind it, too. What is read later is behind what `with_prelude` made.
+    fn step_told(&mut self, name: &str, p: Program, told: &dyn Fn() -> String, f: &dyn Fn(Program) -> E<Program>) -> E<Program> {
         self.names.push(String::from(name));
         if !self.wanted.split(',').any(|w| w == name) {
             return f(p);
         }
-        let before = format!("{}{}", program(&p), other.map(program).unwrap_or_default());
+        let before = format!("{}{}", program(&p), told());
         let made = f(p);
         let after = match &made {
+            Ok(p) if name == "with_prelude" => format!("{}{}", program(p), later(p)),
             Ok(p) => program(p),
             Err(ms) => mistakes(ms),
         };
@@ -630,9 +650,20 @@ impl<'a> Chain<'a> {
         }))?;
         let p = self.step("listed", p, &|p| p.listed())?;
         let p = self.step("texted", p, &|p| p.texted())?;
-        let mut p = self.step("copied", p, &|p| Ok(p.copied()))?;
-        // that asks for more than a program: which sorts there are, and whether there are tables
-        p.with_prelude(has_tables.get(), &sorts)?;
+        let p = self.step("copied", p, &|p| Ok(p.copied()))?;
+        let tables = has_tables.get();
+        // which sorts there are, and whether there are tables
+        let said = || {
+            let mut lines: Vec<String> = Vec::new();
+            yes(tables, &mut lines);
+            names(&sorts, &mut lines);
+            lines.push(String::new());
+            lines.join("\n")
+        };
+        let p = self.step_told("with_prelude", p, &said, &|mut p| {
+            p.with_prelude(tables, &sorts)?;
+            Ok(p)
+        })?;
         self.step("flattened", p, &|p| p.flattened())
     }
 }
@@ -649,6 +680,8 @@ pub fn stage(wanted: &str, folder: &str, at: usize, path: &str, out: &mut String
         Ok(j) => Program::of(j),
         Err(_) => return,
     };
+    // for Arm, for an x86 without masked loads and for one with them, and some with all of the language's own methods
+    let p = Program { x86: at % 3 > 0, masked: at % 3 == 2, reads_all: at % 11 == 0, ..p };
     let mut chain = Chain { wanted, kept: Vec::new(), names: Vec::new() };
     if wanted == "-" {
         let said = |r: E<Program>| match r {

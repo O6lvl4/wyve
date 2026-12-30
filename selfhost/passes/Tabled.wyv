@@ -983,6 +983,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
     BOOL has = p.texts.count > 0;
     for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!has) { has = [Tabled hasTable:m.body]; } } }
     for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { for (Param *q in s.params) { if ([Tabled kind:q].length > 0) { has = YES; } } } }
+    p.hasTables = has;
     if (!has) { return; }
     Tabled *t = [[Tabled alloc] init]; t.program = p; t.shapes = [Shapes of:p];
     for (Named *n in p.implementations) {

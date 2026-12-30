@@ -2,6 +2,7 @@
 // that wrote after it. With `-` for the pass it is only read and printed.
 
 #import "Flat.wyv"
+#import "Format.wyv"
 #import "passes/Aliased.wyv"
 #import "passes/Answered.wyv"
 #import "passes/Apart.wyv"
@@ -32,6 +33,7 @@
 #import "passes/Mutated.wyv"
 #import "passes/Nested.wyv"
 #import "passes/Owned.wyv"
+#import "passes/Prelude.wyv"
 #import "passes/Recorded.wyv"
 #import "passes/Rowed.wyv"
 #import "passes/Settled.wyv"
@@ -97,6 +99,7 @@
     if ([pass isEqualToString:@"texted"]) { [Texts texted:p]; return YES; }
     if ([pass isEqualToString:@"unblock"]) { [Unblock run:p]; return YES; }
     if ([pass isEqualToString:@"with_mine"]) { [Mine run:p]; return YES; }
+    if ([pass isEqualToString:@"with_prelude"]) { [Prelude run:p]; return YES; }
     if ([pass isEqualToString:@"without_dots"]) { [Dots run:p]; return YES; }
     if ([pass isEqualToString:@"without_heap"]) { [Heap run:p]; return YES; }
     if ([pass isEqualToString:@"without_literals"]) { [Literals run:p]; return YES; }
@@ -111,8 +114,12 @@
     Reading *r = [[Reading alloc] init]; [r take:text.value];
     Flat *p = [r program]; p.sources = sources;
     if ([pass hasPrefix:@"surfaced"]) { p.written = [r program]; }
+    if ([pass isEqualToString:@"with_prelude"]) { p.hasTables = [r yes]; [r names:p.sorts]; }
     if (![Stage run:pass on:p]) { Log(@"there is no pass `%@` here yet", pass); return; }
     [Writer program:p];
+    if (![pass isEqualToString:@"with_prelude"] || p.mistakes.count > 0) { return; }
+    [Writer number:p.later.count];
+    for (Later l in p.later) { [Writer text:l.type]; [Writer text:l.selector]; [Writer number:l.isMethod ? 1 : 0]; [Writer number:l.line]; [Writer text:[Format hexadecimal:l.text]]; }
 }
 @end
 
