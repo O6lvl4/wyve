@@ -127,7 +127,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 - (Expr *)call:(Expr *)e line:(UInteger)line;
 - (Expr *)expression:(Expr *)e line:(UInteger)line;
 // statements
-- (Stmt *)give:(Expr *)e to:(Table *)t path:(String *)path shape:(Shape)shape key:(Expr *)key add:(BOOL)add line:(UInteger)line;
+- (Stmt *)give:(Expr *)e to:(Table *)t path:(String *)path shape:(FieldShape)shape key:(Expr *)key add:(BOOL)add line:(UInteger)line;
 - (Stmt *)item:(Within *)w key:(Expr *)key inner:(Array<Expr *> *)inner of:(Expr *)given add:(BOOL)add line:(UInteger)line;
 - (Stmt *)assign:(Stmt *)s;
 - (Stmt *)placed:(Expr *)text in:(Table *)t at:(Expr *)i line:(UInteger)line;
@@ -345,7 +345,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
     if (t) { if (t.kind == StructsTable) { new.table = t; new.type = t.type; return new; } }
     Within *w = [self inside:e.name];
     if (!w) { return nil; }
-    Shape s = [self.shapes field:w.field of:w.table.type];
+    FieldShape s = [self.shapes field:w.field of:w.table.type];
     if (s.kind != StructShape) { return nil; }
     new.table = w.table; new.type = s.name;
     return new;
@@ -451,7 +451,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
     }
     Within *w = [self inside:a];
     if (w) {
-        String *f = w.field; BOOL isLength = [f hasSuffix:@".length"] || [f hasSuffix:@".#"] || [f hasSuffix:@".count"]; Shape s = [self.shapes field:f of:w.table.type];
+        String *f = w.field; BOOL isLength = [f hasSuffix:@".length"] || [f hasSuffix:@".#"] || [f hasSuffix:@".count"]; FieldShape s = [self.shapes field:f of:w.table.type];
         if (!isLength && s.kind == NoShape) { return [self wrong:[Tabled lacks:f in:w.table.type] line:line of:e]; }
         return [Tabled index:[String stringWithFormat:@"%@.%@", [w.table values], f] at:[self find:i in:w.table]];
     }
@@ -535,7 +535,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 }
 
 /// `d[key] = e;` for a struct, or `d[key].hits += e;`, where `path` is `.hits`
-- (Stmt *)give:(Expr *)e to:(Table *)t path:(String *)path shape:(Shape)shape key:(Expr *)key add:(BOOL)add line:(UInteger)line
+- (Stmt *)give:(Expr *)e to:(Table *)t path:(String *)path shape:(FieldShape)shape key:(Expr *)key add:(BOOL)add line:(UInteger)line
 {
     Stmt *first = nil; Flat *p = self.program;
     if (shape.kind == NumberShape) { first = [Stmt declare:shape.number name:@"$v" of:[Tabled fit:e to:shape.number] line:line]; }
@@ -589,7 +589,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
             Stmt *last = [Tabled put:[Tabled var:@".v"] in:[t values] at:[Tabled var:@".at"] line:line]; last.flag = s.flag;
             return [self with:t key:key first:[Stmt declare:t.number name:@".v" of:e line:line] last:last line:line];
         }
-        if (t.kind == StructsTable) { return [self give:e to:t path:@"" shape:(Shape){.kind = StructShape, .number = NoNumber, .name = t.type} key:key add:s.flag line:line]; }
+        if (t.kind == StructsTable) { return [self give:e to:t path:@"" shape:(FieldShape){.kind = StructShape, .number = NoNumber, .name = t.type} key:key add:s.flag line:line]; }
         if (s.flag) { [self.program wrong:@"a string has no `+`; join them with `stringByAppendingString:`" line:line]; return s; }
         return [self tidied:t of:[self placed:e in:t at:key line:line].body line:line];
     }
