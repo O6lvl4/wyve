@@ -140,6 +140,8 @@ pub struct Files {
     pub asked: bool,
     /// Is it for a machine whose addresses have 32 bits?
     pub narrow: bool,
+    /// Texts by the names that they import each other by, in place of the disk, which is then not looked at
+    pub given: Vec<(String, String)>,
 }
 
 // Paths, spelled as they were given
@@ -659,7 +661,7 @@ fn spelled(deep: u32, t: &Token, words: &HashMap<String, Vec<Token>>, known: &Ha
 
 impl Files {
     pub fn none() -> Files {
-        Files { files: Vec::new(), packages: Vec::new(), store: None, locked: Vec::new(), asked: false, narrow: false }
+        Files { files: Vec::new(), packages: Vec::new(), store: None, locked: Vec::new(), asked: false, narrow: false, given: Vec::new() }
     }
 
     /// Takes in a file, and says its number.
@@ -667,7 +669,10 @@ impl Files {
         if let Some(j) = self.files.iter().position(|f| f.real == real) {
             return Ok(j);
         }
-        let text = read_text(shown)?;
+        let text = match self.given.iter().find(|g| g.0 == shown) {
+            Some(g) => g.1.clone(),
+            None => read_text(shown)?,
+        };
         self.files.push(Source {
             shown: String::from(shown), real: String::from(real), text, package,
             sees: Vec::new(), packages: Vec::new(), tokens: Vec::new(),
@@ -728,6 +733,12 @@ impl Files {
         let name = file_name(&shown).unwrap_or(String::new());
         if name == MANIFEST {
             return wrong(line, String::from("`Package.wyv` is not a part of the program; `@import` names a package"));
+        }
+        if !self.given.is_empty() {
+            if !self.given.iter().any(|g| g.0 == shown) {
+                return wrong(line, format!("there is no file `{}`", shown));
+            }
+            return self.add(&shown, &shown, None);
         }
         if !exists(&shown) {
             return wrong(line, format!("there is no file `{}`", shown));
@@ -1077,6 +1088,17 @@ impl Files {
             }
         }
         self.files[0].package = package;
+        self.read()
+    }
+
+    /// The same for what is in `given`, of which `file` is the name of one.
+    pub fn load_given(&mut self, file: &str) -> L<()> {
+        self.add(file, file, None)?;
+        self.read()
+    }
+
+    /// All that the first file imports.
+    fn read(&mut self) -> L<()> {
         let mut k = 0;
         while k < self.files.len() {
             if file_name(&self.files[k].shown) != Some(String::from(MANIFEST)) {
@@ -1622,14 +1644,19 @@ impl Files {
         String::from(place)
     }
 
+    /// In which file it is, and in which line of it.
+    pub fn found_at<'a>(&'a self, m: &Mistake, file: &'a str) -> (&'a str, u64) {
+        let k = (m.line / FILE_LINES) as usize;
+        (if k > 0 && k < self.files.len() { self.files[k].shown.as_str() } else { file }, m.line % FILE_LINES)
+    }
+
     /// The mistake as it is said to the user, or in the way that clang does.
     pub fn rendered(&self, m: &Mistake, file: &str, clang: bool) -> String {
         let code = m.code;
         // what a block calls the `self` around it
         let message = as_written(&m.message).replace("this$", "self");
         let notes: Vec<String> = m.notes.iter().map(|n| as_written(n)).collect();
-        let k = (m.line / FILE_LINES) as usize;
-        let shown = if k > 0 && k < self.files.len() { self.files[k].shown.as_str() } else { file };
+        let shown = self.found_at(m, file).0;
         let line = m.line % FILE_LINES;
         let mut s;
         if clang {

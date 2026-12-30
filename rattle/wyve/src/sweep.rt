@@ -15,7 +15,7 @@
 //! tells that. Then nothing may be stored, as that could not go back.
 
 use crate::emit::home_in;
-use crate::packed::{is_known_division, Words, DOT, ENOUGH};
+use crate::packed::{enough, is_known_division, Words, DOT, FIRST};
 use crate::parallel::WITHIN;
 use crate::range::range;
 use crate::typed::*;
@@ -1124,7 +1124,7 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
     let i = String::from(w.i);
     let left = bin(Op::WrapSub, uv(UNTIL), uv(&i));
     let sixteens = |n: Val| bin(Op::BitAnd, n, u64_of(!15));
-    let enough = |then: Code| branch(cmp(WORD, Op::Ge, left.clone(), u64_of(ENOUGH)), then, Code::Skip);
+    let from = |how: &str, then: Code| branch(cmp(WORD, Op::Ge, left.clone(), u64_of(enough(how))), then, Code::Skip);
     let on = set_word(&i, bin(Op::Wrap, uv(&i), uv(ROW)));
     match only_one(body)? {
         Code::Store(T, a, n, at, e) if w.totals.is_empty() => {
@@ -1135,18 +1135,18 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             if words.from.is_empty() {
                 return None;
             }
-            let said = Packed { said: String::from(RUN), to: Some(to), from: words.from, with: words.with, count: uv(ROW), how };
-            // 0: they are done, 1: something does not fit, and 2: nothing is done yet
+            let said = Packed { said: String::from(RUN), to: Some(to), from: words.from, with: words.with, count: uv(ROW), how: how.clone() };
+            // 0: they are done, 1: something does not fit, and 2: they have to be taken as before
             let stop = put(T, NOTE, int(Op::Add, lit(T, i32::MAX as u64), lit(T, 1)));
             let below = |k: u64| cmp(WORD, Op::Lt, uv(RUN), u64_of(k));
             let then = branch(below(1), on, branch(below(2), stop, Code::Skip));
-            Some(enough(seq(set_word(ROW, sixteens(left.clone())), seq(Code::Packed(said), then))))
+            Some(from(&how, seq(set_word(ROW, sixteens(left.clone())), seq(Code::Packed(said), then))))
         }
         Code::Set(T, s, e) if w.totals.as_slice() == [s.clone()] => {
             let Val::Bin(T, Op::Mul, a, b) = added(s, e)? else { return None };
             let (Val::Load(T, a, n, at), Val::Load(T, b, m, to)) = (&**a, &**b) else { return None };
-            let from = vec![element_of(f, w, a, n, at)?, element_of(f, w, b, m, to)?];
-            let said = Packed { said: String::from(RUN), to: None, from, with: vec![var(T, s)], count: uv(ROW), how: String::from(DOT) };
+            let both = vec![element_of(f, w, a, n, at)?, element_of(f, w, b, m, to)?];
+            let said = Packed { said: String::from(RUN), to: None, from: both, with: vec![var(T, s)], count: uv(ROW), how: String::from(DOT) };
             // 2^31 more than the sum, or 2^32 if the numbers are not small
             let sum = of(L, Op::WrapSub, Val::Conv(WORD, L, Box::new(uv(RUN))), lit(L, 1 << 31));
             let done = seq(put(T, s, Val::Conv(L, T, Box::new(sum))), on);
@@ -1154,8 +1154,8 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             // if the first ones are not small, it is likely that others are not either: then these are all that was for nothing
             let row = set_word(ROW, bin(Op::Min, bin(Op::WrapSub, uv(PACKED), uv(&i)), uv(CAP)));
             let turn = seq(row, seq(Code::Packed(said), seq(branch(fits, done, set_word(PACKED, uv(&i))), set_word(CAP, u64_of(4096)))));
-            let start = seq(set_word(PACKED, bin(Op::Wrap, uv(&i), sixteens(left.clone()))), set_word(CAP, u64_of(ENOUGH)));
-            Some(enough(seq(start, repeat(cmp(WORD, Op::Lt, uv(&i), uv(PACKED)), turn))))
+            let start = seq(set_word(PACKED, bin(Op::Wrap, uv(&i), sixteens(left.clone()))), set_word(CAP, u64_of(FIRST)));
+            Some(from(DOT, seq(start, repeat(cmp(WORD, Op::Lt, uv(&i), uv(PACKED)), turn))))
         }
         _ => None,
     }

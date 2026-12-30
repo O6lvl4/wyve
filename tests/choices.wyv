@@ -1,0 +1,26 @@
+// A `? :` between written numbers is of the type of what it is used with, as the numbers alone would be.
+@interface Pair : Struct
+@property UInt64 u;
+@property double d;
+@end
+
+int main(void) {
+    UInt64 n = 4096;
+    BOOL one = YES;
+    int i = 1;
+    double d = 2;
+    Byte b = 7;
+    Pair p = {one ? 4 : 5, one ? 1 : 2};
+    Log(@"%llu %llu %llu", n >> (one ? 4 : 5), n + (one ? 4 : 5), (one ? 4 : 5) + n);
+    Log(@"%llu %llu", n >> (one ? (i > 5 ? 1 : 2) : 5), n >> (one ? 4 : (i > 5 ? 1 : 2)));
+    Log(@"%llu %llu", n * (one ? 2 + 1 : 5), n * (one ? (2 + 1) * 2 - 1 : 5));
+    Log(@"%llu %llu", MIN(n, (one ? 4 : 5)), MAX((one ? 4 : 5), n));
+    Log(@"%llu %llu %llu", n & (one ? 4096 : 5), n | (one ? 1 : 2), n % (one ? 5 : 3));
+    Log(@"%.1f %d %d", d * (one ? 4 : 5), i + (one ? 4 : 5), b + (one ? 4 : 5));
+    n += one ? 4 : 5;
+    p.u += (one ? 4 : 5) * 2;
+    Log(@"%llu %llu %.0f", n, p.u, p.d);
+    n >>= one ? 2 : 5;
+    Log(@"%llu", n);
+    return 0;
+}

@@ -1,0 +1,71 @@
+#![dialect(Rust)]
+//! What a part of the compiler makes of a file, for `selfhost/` to be held against: `dump tokens [--inside] [--names [--narrow] [--own <type>]…] <file>…`.
+
+use std::env;
+use std::fs;
+use std::io::{self, Write};
+use wyve::lex::{own_tokens, program_tokens, raw_tokens, Kind};
+
+fn main() {
+    let mut out = String::new();
+    let mut inside = false;
+    let mut names = false;
+    let mut narrow = false;
+    let mut own: Vec<String> = Vec::new();
+    let mut args = env::args().skip(2);
+    while let Some(path) = args.next() {
+        match path.as_str() {
+            "--inside" => {
+                inside = true;
+                continue;
+            }
+            // as the parser gets them
+            "--names" => {
+                names = true;
+                continue;
+            }
+            "--narrow" => {
+                narrow = true;
+                continue;
+            }
+            // a type that the program has itself
+            "--own" => {
+                own.extend(args.next());
+                continue;
+            }
+            _ => {}
+        }
+        let text = match fs::read_to_string(&path) {
+            Ok(t) => t,
+            Err(_) => {
+                out.push_str(&format!("{path}: cannot be read\n"));
+                continue;
+            }
+        };
+        out.push_str(&format!("== {path}\n"));
+        let read = if inside { own_tokens(&text, 1) } else { raw_tokens(&text, 1) };
+        let tokens = match read.and_then(|ts| if names { program_tokens(&own, &ts, narrow) } else { Ok(ts) }) {
+            Ok(ts) => ts,
+            Err(m) => {
+                out.push_str(&format!("{} wrong {}\n", m.line, m.message));
+                continue;
+            }
+        };
+        for t in tokens.iter() {
+            let shown = match &t.kind {
+                Kind::At(n) => format!("at {n}"),
+                Kind::Word(n) => format!("word {n}"),
+                Kind::Symbol(n) => format!("symbol {n}"),
+                Kind::Import(n) => format!("import {n}"),
+                Kind::Int(n) => format!("int {n}"),
+                Kind::Float(n) => format!("float {n}"),
+                Kind::Double(n) => format!("double {n}"),
+                Kind::End => String::from("end"),
+                Kind::Text(b) => b.iter().fold(String::from("text"), |all, b| format!("{all} {b}")),
+                Kind::Said(_) => String::from("said"),
+            };
+            out.push_str(&format!("{} {shown}\n", t.line));
+        }
+    }
+    let _ = io::stdout().write_all(out.as_bytes());
+}

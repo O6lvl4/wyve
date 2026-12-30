@@ -6221,6 +6221,9 @@ PROGRAMS = {
     'program_routes': 'tokyo 0\nnagoya 350\nosaka 530\nkanazawa 450\nhiroshima 860\n860\n',
     'program_orders': '<Cid: 3 lines, 1220> #big #new\n<Ann: 2 lines, 1160>\n<Bob: 1 lines, 1100>\n<Cid: 3 lines, 610> discount=50% #big #new / 1220\ncup 2\npen 14\n',
     'returns_and_grows': '1 2 4 3\n1 2\n0.5\n1.0\n2 2 2\na!3 b!4 b!\n4 7\n9 8 7 1\n9\n',
+    'choices': '256 4100 4100\n1024 256\n12288 20480\n4 4096\n4096 4097 1\n8.0 5 11\n4100 12 1\n1025\n',
+    'zero_first': '1 0 1\n2 0 0\n0\n',
+    'program_copies': '1: 6 7 1\n2: b 2 a 1\n3: 2 1 given a\n4: 2 9 2\n5: 3 2 2\n6: 2 0\n7: 2 3 9 18\n8: 12 2\n9: 5 11 -31\n10: 0 9\n11: 1 45 45 4\n12: 1\n13: 1 77 b copy\n14: 9 3\n15: 1 y 2\n16: b zzzzzz\n',
     'program_bank': '1 0 0\nann has 45 left\ncid: error 1\nbob has 5 left\nfrom ann +30\ntaken -25\n50 in 2 accounts\n',
     'program_words': ' 1|the quick brown.|\n 2|fox jumps over..|\n 3|the lazy dog and|\n 4|runs away.......|\nthe: 2\nand: 1\naway: 1\n1 0 THE slow BROWN\n',
     'program_maze': '7 -1\n  1  2 -1  8\n  2 -1  6  7\n  3  4  5  6\n',
@@ -6918,6 +6921,43 @@ def own_pools():
             most = subprocess.run(["/usr/bin/time", "-l", exe], capture_output=True, text=True).stderr
             expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
 tests["own pools"] = own_pools
+
+def choices_of_numbers():
+    # a number that does not fit is told of as it is without the choice
+    top = "int main(void) { UInt64 n = 4096; BOOL one = YES; Log(@\"%llu\", "
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for x in ["n >> (one ? -1 : 5)", "n + (one ? 4 : -1)", "n >> -1"]:
+            f.write_text(top + x + "); return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc != 0 and "`-1` does not fit" in out, (x, rc, out))
+tests["choices between numbers"] = choices_of_numbers
+
+def says_nil():
+    """A program that stops at `nil` says so, after what it has printed. One that stops for another reason does not."""
+    top = "@interface M : Object\n@property (strong) MutableArray<int> *kinds;\n- (int)go;\n@end\n@implementation M\n- (int)go { return 1; }\n@end\nint main(void)\n{\n    M *m = [[M alloc] init]; Log(@\"before\"); "
+    ways = [('Log(@"%zu", m.kinds.count);', True), ("[m.kinds addObject:3];", True), ('M *n = nil; Log(@"%d", [n go]);', True), ('m.kinds = [MutableArray array]; Log(@"%d", m.kinds[2]);', False), ('int k = (int)m.go - 1; Log(@"%d", 3 / k);', False)]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            f = Path(d) / f"{k}.wyv"; f.write_text(top + ways[k][0] + "\n    return 0;\n}\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (line, nil), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect(rc in (132, 133) and out.startswith("before\nwyve: a property of `nil`" if nil else "before\nwyvec: the program was stopped"), (line, rc, out))
+tests["a stop at nil says so"] = says_nil
+
+def asks_a_literal():
+    """`return [@[…] containsObject:x];` gives what the message does. A copy that is returned is still an array."""
+    text = """@interface T
++ (BOOL)has:(String *)n;
++ (MutableArray<int> *)made;
+@end
+@implementation T
++ (BOOL)has:(String *)n { return [@[@"a", @"b"] containsObject:n]; }
++ (MutableArray<int> *)made { return [@[4, 5] mutableCopy]; }
+@end
+int main(void) { Log(@"%d %d %zu", [T has:@"b"], [T has:@"c"], [T made].count); return 0; }
+"""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "1 0 2\n"), (rc, out))
+        f.write_text(text.replace("containsObject:n]", "mutableCopy]")); rc, out = run(WYVEC, "check", f); expect(rc != 0 and "does not return an array" in out, (rc, out))
+tests["return what a literal is asked"] = asks_a_literal
 
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on

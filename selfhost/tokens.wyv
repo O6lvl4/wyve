@@ -1,0 +1,47 @@
+// Prints the tokens of each file, with `--names` as the parser gets them, as `rattle/dump` does: the two have to print the same.
+
+#import "Lexer.wyv"
+#import "Names.wyv"
+
+int main(void)
+{
+    BOOL inside = NO; BOOL names = NO; BOOL narrow = NO; BOOL isOwn = NO; MutableArray<String *> *own = [MutableArray array];
+    Array<String *> *given = ProcessInfo.arguments;
+    for (UInteger k = 1; k < given.count; k++) {
+        String *path = given[k];
+        if (isOwn) { isOwn = NO; [own addObject:path]; continue; }
+        if ([path isEqualToString:@"--inside"]) { inside = YES; continue; }
+        if ([path isEqualToString:@"--names"]) { names = YES; continue; }
+        if ([path isEqualToString:@"--narrow"]) { narrow = YES; continue; }
+        if ([path isEqualToString:@"--own"]) { isOwn = YES; continue; }
+        Result<String *> *text = [String stringWithContentsOfFile:path];
+        if (!text.ok) { Log(@"%@: cannot be read", path); continue; }
+        Log(@"== %@", path);
+        Lexer lexer = [Lexer new]; lexer.text = text.value; lexer.line = 1; lexer.inside = inside;
+        if (![lexer readAll]) { Log(@"%zu wrong %@", lexer.whyLine, lexer.why); continue; }
+        MutableArray<Token> *tokens = [MutableArray array];
+        if (names) {
+            Namer n = [Namer new]; n.narrow = narrow; [n.own addObjectsFromArray:own];
+            if (![n read:lexer.tokens]) { Log(@"%zu wrong %@", n.whyLine, n.why); continue; }
+            for (Token t in n.tokens) { [tokens addObject:t]; }
+        } else { for (Token t in lexer.tokens) { [tokens addObject:t]; } }
+        for (Token t in tokens) {
+            switch (t.kind) {
+                case AtToken: Log(@"%zu at %@", t.line, t.text); break;
+                case WordToken: Log(@"%zu word %@", t.line, t.text); break;
+                case SymbolToken: Log(@"%zu symbol %@", t.line, t.text); break;
+                case ImportToken: Log(@"%zu import %@", t.line, t.text); break;
+                case IntToken: Log(@"%zu int %llu", t.line, t.number); break;
+                case FloatToken: Log(@"%zu float %llu", t.line, t.number); break;
+                case DoubleToken: Log(@"%zu double %llu", t.line, t.number); break;
+                case EndToken: Log(@"%zu end", t.line); break;
+                case TextToken:
+                    Print(@"%zu text", t.line);
+                    for (UInteger i = 0; i < t.text.length; i++) { Print(@" %d", (int)t.text[i]); }
+                    Log(@"");
+                    break;
+            }
+        }
+    }
+    return 0;
+}

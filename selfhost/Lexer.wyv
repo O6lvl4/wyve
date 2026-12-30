@@ -1,0 +1,417 @@
+// The text of a file as tokens. Does what `lex.rt` does, down to the words and lines of its messages.
+
+typedef enum { AtToken, WordToken, IntToken, FloatToken, DoubleToken, TextToken, ImportToken, SymbolToken, EndToken } TokenKind;
+
+@interface Token : Struct
+@property TokenKind kind;
+/// The name, the symbol, the path, or the bytes of a string
+@property String *text;
+/// The number, or the bits of one with a point
+@property UInt64 number;
+@property UInteger line;
+- (BOOL)isWord:(String *)word;
+- (BOOL)isSymbol:(String *)symbol;
+- (String *)shown;
+@end
+@implementation Token
+- (BOOL)isWord:(String *)word { return self.kind == WordToken && [self.text isEqualToString:word]; }
+- (BOOL)isSymbol:(String *)symbol { return self.kind == SymbolToken && [self.text isEqualToString:symbol]; }
+/// As messages name it
+- (String *)shown
+{
+    switch (self.kind) {
+        case AtToken: return [String stringWithFormat:@"`@%@`", self.text];
+        case WordToken: case SymbolToken: return [String stringWithFormat:@"`%@`", self.text];
+        case IntToken: return [String stringWithFormat:@"`%llu`", self.number];
+        case FloatToken: return @"float literal";
+        case DoubleToken: return @"double literal";
+        case TextToken: return @"a string";
+        case ImportToken: return @"`#import`";
+        case EndToken: return @"end of file";
+    }
+}
+@end
+
+@interface Mistake : Struct
+@property String *message;
+@property UInteger line;
+@end
+
+@interface Letters
++ (BOOL)isDigit:(Byte)c;
++ (BOOL)startsWord:(Byte)c;
++ (BOOL)isInWord:(Byte)c;
++ (int)valueOfHexadecimal:(Byte)c;
++ (int)escaped:(Byte)c;
++ (UInteger)widthAt:(UInteger)i of:(String *)text;
+@end
+@implementation Letters
++ (BOOL)isDigit:(Byte)c { return c >= '0' && c <= '9'; }
++ (BOOL)startsWord:(Byte)c { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
++ (BOOL)isInWord:(Byte)c { return [Letters startsWord:c] || [Letters isDigit:c]; }
+/// -1 if it is none
++ (int)valueOfHexadecimal:(Byte)c
+{
+    if ([Letters isDigit:c]) { return c - '0'; }
+    if (c >= 'a' && c <= 'f') { return c - 'a' + 10; }
+    if (c >= 'A' && c <= 'F') { return c - 'A' + 10; }
+    return -1;
+}
+/// What `\c` stands for, or -1
++ (int)escaped:(Byte)c
+{
+    switch (c) {
+        case 'n': return 10;
+        case 't': return 9;
+        case 'r': return 13;
+        case '0': return 0;
+        case '\\': return 92;
+        case '\'': return 39;
+        case '"': return 34;
+        default: return -1;
+    }
+}
+/// How many bytes the character has that begins here
++ (UInteger)widthAt:(UInteger)i of:(String *)text
+{
+    Byte c = text[i]; UInteger width = c < 0xc0 ? 1 : c < 0xe0 ? 2 : c < 0xf0 ? 3 : 4;
+    return MIN(width, text.length - i);
+}
+@end
+
+@interface Lexer : Struct
+@property String *text;
+/// Is it the compiler's own text, in which names have a `$`?
+@property BOOL inside;
+@property UInteger at;
+@property UInteger line;
+@property MutableArray<Token> *tokens;
+@property String *why;
+@property UInteger whyLine;
+- (BOOL)readAll;
+- (BOOL)step;
+- (BOOL)has:(Byte)c on:(UInteger)on;
+- (BOOL)hasDigitOn:(UInteger)on;
+- (BOOL)wrong:(String *)why;
+- (String *)word;
+- (String *)digits;
+- (String *)since:(UInteger)from;
+- (void)skipSize;
+- (void)skipSpaces;
+- (void)skipLine;
+- (void)push:(TokenKind)kind text:(String *)text;
+- (void)push:(TokenKind)kind number:(UInt64)number;
+- (BOOL)comment;
+- (BOOL)directive;
+- (BOOL)string;
+- (BOOL)atWord;
+- (BOOL)character;
+- (BOOL)hexadecimal;
+- (BOOL)hexadecimalReal:(String *)whole;
+- (BOOL)number;
+- (BOOL)endsNumber;
+- (BOOL)isTwoSymbols;
+@end
+@implementation Lexer
+/// Every token, and an `EndToken` after them. If it gives NO, `why` says what is wrong, and `whyLine` where.
+- (BOOL)readAll
+{
+    while (self.at < self.text.length) { if (![self step]) { return NO; } }
+    [self push:EndToken text:@""];
+    return YES;
+}
+- (BOOL)has:(Byte)c on:(UInteger)on { return self.at + on < self.text.length && self.text[self.at + on] == c; }
+- (BOOL)hasDigitOn:(UInteger)on { return self.at + on < self.text.length && [Letters isDigit:self.text[self.at + on]]; }
+- (BOOL)wrong:(String *)why { self.why = why; self.whyLine = self.line; return NO; }
+- (String *)since:(UInteger)from { return [self.text substringFrom:from length:self.at - from]; }
+- (String *)word
+{
+    UInteger from = self.at;
+    while (self.at < self.text.length && ([Letters isInWord:self.text[self.at]] || (self.inside && self.text[self.at] == '$'))) { self.at += 1; }
+    return [self since:from];
+}
+- (String *)digits
+{
+    UInteger from = self.at;
+    while (self.at < self.text.length && [Letters isDigit:self.text[self.at]]) { self.at += 1; }
+    return [self since:from];
+}
+/// What may follow a whole number in C, `u`, `L`, `UL` or `ULL`, says how large it is there. Here the place it is used in does, so
+/// it is passed over.
+- (void)skipSize
+{
+    UInteger from = self.at; String *word = [[self word] lowercaseString];
+    if (![@[@"u", @"l", @"ul", @"lu", @"ll", @"ull", @"llu"] containsObject:word]) { self.at = from; }
+}
+- (void)skipSpaces { while ([self has:' ' on:0]) { self.at += 1; } }
+- (void)skipLine { while (self.at < self.text.length && self.text[self.at] != '\n') { self.at += 1; } }
+- (void)push:(TokenKind)kind text:(String *)text
+{
+    Token t = [Token new]; t.kind = kind; t.text = text; t.line = self.line;
+    [self.tokens addObject:t];
+}
+- (void)push:(TokenKind)kind number:(UInt64)number
+{
+    Token t = [Token new]; t.kind = kind; t.text = @""; t.number = number; t.line = self.line;
+    [self.tokens addObject:t];
+}
+- (BOOL)comment
+{
+    self.at += 2;
+    while (self.at < self.text.length) {
+        if ([self has:'*' on:0] && [self has:'/' on:1]) { self.at += 2; return YES; }
+        if ([self has:'\n' on:0]) { self.line += 1; }
+        self.at += 1;
+    }
+    return [self wrong:@"this comment does not end"];
+}
+- (BOOL)directive
+{
+    self.at += 1;
+    String *word = [self word]; String *noFile = @"`#import` needs a file: `#import \"file.wyv\"`";
+    if ([word isEqualToString:@"pragma"]) {
+        // `#pragma mark - Drawing` is for an editor
+        [self skipSpaces];
+        if ([[self word] isEqualToString:@"mark"]) { [self skipLine]; return YES; }
+    }
+    if ([word isEqualToString:@"define"]) { return [self wrong:@"there is no `#define`: a number or a text with a name is `const int N = 3;`, and what takes arguments is a method"]; }
+    if ([@[@"if", @"ifdef", @"ifndef", @"else", @"elif", @"endif"] containsObject:word]) {
+        return [self wrong:[String stringWithFormat:@"there is no `#%@`: all of a file is compiled, on every machine", word]];
+    }
+    if (![word isEqualToString:@"import"]) { return [self wrong:[String stringWithFormat:@"unknown directive `#%@`; there is only `#import \"file.wyv\"`", word]]; }
+    [self skipSpaces];
+    if (![self has:'"' on:0]) { return [self wrong:noFile]; }
+    self.at += 1;
+    UInteger from = self.at;
+    while (self.at < self.text.length && self.text[self.at] != '"' && self.text[self.at] != '\n') { self.at += 1; }
+    if (![self has:'"' on:0] || self.at == from) { return [self wrong:noFile]; }
+    String *path = [self since:from];
+    self.at += 1;
+    [self push:ImportToken text:path];
+    return YES;
+}
+- (BOOL)string
+{
+    self.at += 2;
+    UInteger from = self.at; String *all = @"";
+    while (YES) {
+        if (self.at >= self.text.length || self.text[self.at] == '\n') { return [self wrong:@"this string does not end on its line"]; }
+        Byte c = self.text[self.at];
+        if (c == '"') { break; }
+        if (c != '\\' || self.at + 1 >= self.text.length) { self.at += 1; continue; }
+        int stands = [Letters escaped:self.text[self.at + 1]];
+        if (stands < 0) {
+            return [self wrong:[String stringWithFormat:@"unknown escape `\\%@`", [self.text substringFrom:self.at + 1 length:[Letters widthAt:self.at + 1 of:self.text]]]];
+        }
+        all = [String stringWithFormat:@"%@%@%c", all, [self since:from], (Byte)stands];
+        self.at += 2; from = self.at;
+    }
+    String *rest = [self since:from];
+    all = all.length == 0 ? rest : [all stringByAppendingString:rest];
+    self.at += 1;
+    // `@"a" @"b"` is `@"ab"`
+    if (self.tokens.count > 0 && self.tokens[self.tokens.count - 1].kind == TextToken) {
+        UInteger last = self.tokens.count - 1;
+        self.tokens[last].text = [self.tokens[last].text stringByAppendingString:all];
+        return YES;
+    }
+    [self push:TextToken text:all];
+    return YES;
+}
+- (BOOL)atWord
+{
+    self.at += 1;
+    UInteger from = self.at; String *word = [self word];
+    // numbers are no objects, so `@1` and `@(n + 1)` are `1` and `(n + 1)`
+    if ([word isEqualToString:@"YES"] || [word isEqualToString:@"NO"] || (word.length > 0 && [Letters isDigit:word[0]])
+        || (word.length == 0 && ([self has:'(' on:0] || [self has:'\'' on:0]))) {
+        self.at = from; return YES;
+    }
+    if (word.length == 0) { return [self wrong:@"expected directive name after `@`"]; }
+    BOOL named = ([word isEqualToString:@"symbol"] || [word isEqualToString:@"link"]) && [self has:'(' on:0] && [self has:'"' on:1];
+    [self push:AtToken text:word];
+    if (!named) { return YES; }
+    // a name of C, which is no string: `@symbol("write")`, `@link("sqlite3")`
+    self.at += 2; from = self.at;
+    while (self.at < self.text.length && self.text[self.at] != '"' && self.text[self.at] != '\n') { self.at += 1; }
+    if (![self has:'"' on:0]) { return [self wrong:@"this name does not end on its line"]; }
+    String *name = [self since:from];
+    self.at += 1;
+    [self push:SymbolToken text:@"("]; [self push:TextToken text:name];
+    return YES;
+}
+/// What begins with `'`. If it is no character it is not read, and `at` stays.
+- (BOOL)character
+{
+    if ([self has:'\\' on:1] && self.at + 2 < self.text.length) {
+        UInteger width = [Letters widthAt:self.at + 2 of:self.text];
+        if ([self has:'\'' on:2 + width]) {
+            int stands = [Letters escaped:self.text[self.at + 2]];
+            if (stands < 0) { return [self wrong:[String stringWithFormat:@"unknown escape `\\%@`", [self.text substringFrom:self.at + 2 length:width]]]; }
+            self.at += 4;
+            [self push:IntToken number:(UInt64)stands];
+            return YES;
+        }
+    }
+    if (self.at + 1 >= self.text.length) { return YES; }
+    UInteger width = [Letters widthAt:self.at + 1 of:self.text]; Byte c = self.text[self.at + 1];
+    if (![self has:'\'' on:1 + width]) { return YES; }
+    if (width > 1 || c == '\'' || c == '\n') { return [self wrong:@"a character literal is one ASCII character"]; }
+    self.at += 3;
+    [self push:IntToken number:c];
+    return YES;
+}
+- (BOOL)hexadecimal
+{
+    self.at += 2;
+    UInteger from = self.at;
+    while (self.at < self.text.length && [Letters valueOfHexadecimal:self.text[self.at]] >= 0) { self.at += 1; }
+    String *digits = [self since:from];
+    if ([self has:'.' on:0] || [self has:'p' on:0] || [self has:'P' on:0]) { return [self hexadecimalReal:digits]; }
+    [self skipSize];
+    if ([self word].length > 0 || digits.length == 0) { return [self wrong:@"malformed number"]; }
+    UInt64 n = 0; BOOL fits = YES;
+    for (UInteger i = 0; i < digits.length; i++) {
+        if (n >> 60 != 0) { fits = NO; }
+        n = n << 4 | (UInt64)[Letters valueOfHexadecimal:digits[i]];
+    }
+    if (!fits) { return [self wrong:@"hexadecimal literal does not fit a 64-bit value"]; }
+    [self push:IntToken number:n];
+    return YES;
+}
+/// `0x1.8p1`, which is 3: each digit is four bits, and the power is one of 2. It says every bit, so none may be lost.
+- (BOOL)hexadecimalReal:(String *)whole
+{
+    String *digits = whole; int power = 0;
+    if ([self has:'.' on:0]) {
+        self.at += 1;
+        UInteger from = self.at;
+        while (self.at < self.text.length && [Letters valueOfHexadecimal:self.text[self.at]] >= 0) { self.at += 1; }
+        digits = [whole stringByAppendingString:[self since:from]];
+        // more places than this are refused below, as no `double` has them
+        power = -4 * (int)MIN(self.at - from, (UInteger)100000);
+    }
+    if (digits.length == 0 || !([self has:'p' on:0] || [self has:'P' on:0])) { return [self wrong:@"a hexadecimal number with a point ends in a power of 2: `0x1.8p1`"]; }
+    self.at += 1;
+    BOOL minus = [self has:'-' on:0];
+    if (minus || [self has:'+' on:0]) { self.at += 1; }
+    String *up = [self digits];
+    if (up.length == 0) { return [self wrong:@"expected digits in exponent"]; }
+    int by = 0;
+    for (UInteger i = 0; i < up.length; i++) { if (by < 100000) { by = by * 10 + up[i] - '0'; } }
+    power += minus ? -by : by;
+    UInt64 n = 0;
+    for (UInteger i = 0; i < digits.length; i++) {
+        if (n >> 60 != 0) { return [self wrong:@"this number has more digits than a `double`"]; }
+        n = n << 4 | (UInt64)[Letters valueOfHexadecimal:digits[i]];
+    }
+    while (n > 0 && n % 2 == 0) { n = n / 2; power += 1; }
+    BOOL single = [self has:'f' on:0] || [self has:'F' on:0]; String *type = single ? @"float" : @"double";
+    UInteger places = single ? 24 : 53;
+    if (n >> places != 0) { return [self wrong:[String stringWithFormat:@"this number has more digits than a `%@`", type]]; }
+    double v = (double)n; double most = 1.7976931348623157e308;
+    while (power != 0 && v != 0.0 && v <= most) { v = v * (power > 0 ? 2.0 : 0.5); power += power > 0 ? -1 : 1; }
+    if (n > 0 && (v == 0.0 || v > most || (single && (double)(float)v != v))) { return [self wrong:[String stringWithFormat:@"literal does not fit a `%@`", type]]; }
+    if (single) { self.at += 1; }
+    if (![self endsNumber]) { return NO; }
+    if (single) { [self push:FloatToken number:[Bits ofFloat:(float)v]]; } else { [self push:DoubleToken number:[Bits ofDouble:v]]; }
+    return YES;
+}
+- (BOOL)endsNumber
+{
+    if (self.at < self.text.length && [Letters isInWord:self.text[self.at]]) { return [self wrong:@"malformed number"]; }
+    return YES;
+}
+- (BOOL)number
+{
+    UInteger from = self.at; String *whole = [self digits]; BOOL real = NO;
+    if ([self has:'.' on:0]) { self.at += 1; real = YES; String *after = [self digits]; }
+    if ([self has:'e' on:0] || [self has:'E' on:0]) {
+        self.at += 1; real = YES;
+        if ([self has:'-' on:0] || [self has:'+' on:0]) { self.at += 1; }
+        if ([self digits].length == 0) { return [self wrong:@"expected digits in exponent"]; }
+    }
+    String *all = [self since:from];
+    BOOL single = [self has:'f' on:0] || [self has:'F' on:0];
+    if (single) { self.at += 1; } else if (!real) { [self skipSize]; }
+    if (![self endsNumber]) { return NO; }
+    if (single) {
+        UInt64 bits = [Bits ofFloat:[all floatValue]];
+        if (bits >= (UInt64)255 << 23) { return [self wrong:@"float literal does not fit a 32-bit float"]; }
+        [self push:FloatToken number:bits]; return YES;
+    }
+    if (real) {
+        UInt64 bits = [Bits ofDouble:[all doubleValue]];
+        if (bits >= (UInt64)2047 << 52) { return [self wrong:@"literal does not fit a `double`"]; }
+        [self push:DoubleToken number:bits]; return YES;
+    }
+    BOOL octal = whole.length > 1 && whole[0] == '0'; UInt64 base = octal ? 8 : 10; UInt64 n = 0; UInt64 most = 0xffffffffffffffff;
+    for (UInteger i = 0; i < whole.length && octal; i++) {
+        if (whole[i] > '7') { return [self wrong:[String stringWithFormat:@"`%@` begins with 0, so it is an octal number, and those have no 8 and no 9", whole]]; }
+    }
+    for (UInteger i = 0; i < whole.length; i++) {
+        UInt64 d = whole[i] - '0';
+        if (n > (most - d) / base) {
+            return [self wrong:octal ? @"octal literal does not fit a 64-bit value" : [String stringWithFormat:@"integer literal `%@` does not fit a 64-bit value", whole]];
+        }
+        n = n * base + d;
+    }
+    [self push:IntToken number:n];
+    return YES;
+}
+/// Do the next two characters make one symbol?
+- (BOOL)isTwoSymbols
+{
+    if (self.at + 1 >= self.text.length) { return NO; }
+    Byte a = self.text[self.at]; Byte b = self.text[self.at + 1];
+    switch (a) {
+        case '+': case '-': case '&': case '|': case '<': case '>': return b == a || b == '=';
+        case '*': case '/': case '%': case '^': case '!': case '=': return b == '=';
+        default: return NO;
+    }
+}
+/// Reads one token, or what stands between two.
+- (BOOL)step
+{
+    Byte c = self.text[self.at];
+    switch (c) {
+        case '\n': self.at += 1; self.line += 1; return YES;
+        case ' ': case '\t': case '\r': self.at += 1; return YES;
+        case '#': return [self directive];
+        case '/':
+            if ([self has:'/' on:1]) { [self skipLine]; return YES; }
+            if ([self has:'*' on:1]) { return [self comment]; }
+            break;
+        case '@':
+            if ([self has:'"' on:1]) { return [self string]; }
+            if ([self has:'[' on:1] || [self has:'{' on:1]) {
+                String *both = [self.text substringFrom:self.at length:2];
+                self.at += 2; [self push:SymbolToken text:both]; return YES;
+            }
+            return [self atWord];
+        case '\'': {
+            UInteger from = self.at;
+            if (![self character]) { return NO; }
+            if (self.at != from) { return YES; }
+            break;
+        }
+        default: break;
+    }
+    if ([Letters startsWord:c]) {
+        String *word = [self word];
+        if ([word isEqualToString:@"usize"]) { return [self wrong:@"write `Wyve$UInteger` for `usize`"]; }
+        [self push:WordToken text:word]; return YES;
+    }
+    if (c == '0' && ([self has:'x' on:1] || [self has:'X' on:1])) { return [self hexadecimal]; }
+    if ([Letters isDigit:c] || (c == '.' && [self hasDigitOn:1])) { return [self number]; }
+    UInteger width = 1;
+    if ([self isTwoSymbols]) { width = 2; }
+    String *symbol = [self.text substringFrom:self.at length:width];
+    if (width == 1 && ![@"+-*/%<>=(){}[];,:&|^!~.?" containsString:symbol]) {
+        return [self wrong:[String stringWithFormat:@"unexpected character `%@`", [self.text substringFrom:self.at length:[Letters widthAt:self.at of:self.text]]]];
+    }
+    self.at += width;
+    [self push:SymbolToken text:symbol];
+    return YES;
+}
+@end
