@@ -11,6 +11,9 @@ use crate::walk::*;
 /// The arrays that have more than one length, and the lengths. An array of strings is there as `names[]`, with none.
 type Grids = Vec<(String, Vec<Expr>)>;
 
+/// What `fact` says of such an array: its lengths.
+const LENGTHS: &str = "#lengths";
+
 pub fn both(op: Op, a: Expr, b: Expr) -> Expr {
     Expr::Binary(op, Box::new(a), Box::new(b))
 }
@@ -48,7 +51,7 @@ fn flat(g: &Grids, line: u64, a: &str, i: &Expr) -> E<Expr> {
         (None, Some(_)) => {
             let mut m = mistake(line, format!("`{a}` takes one subscript here"));
             m.notes = vec![
-                String::from("in a block, and in a method that it is passed to, `int xs[2][3]` is one array of 6"),
+                String::from("in a method that it is passed to, `int xs[2][3]` is one array of 6"),
                 String::from(NOTE),
             ];
             return Err(vec![m]);
@@ -109,6 +112,16 @@ fn expr(g: &Grids, line: u64, e: &Expr) -> E<Expr> {
         }
         Expr::Call(x, s, _) if lookup(g, x).is_some() && (s == "count" || s == "length") => several(x, s),
         Expr::Var(x) if lookup(g, &head_of(x)).is_some() && *x == format!("{}.count", head_of(x)) => several(&head_of(x), "count"),
+        Expr::Block(ps, body, l) => {
+            let mut facts = Vec::new();
+            for (i, (x, sizes)) in g.iter().enumerate() {
+                let name = x.strip_suffix("[]").unwrap_or(x);
+                if says(body, name) && !ps.iter().any(|p| p.1 == name) && !g[..i].iter().any(|o| o.0 == *x) {
+                    facts.push(fact(LENGTHS, x, sizes.clone(), *l));
+                }
+            }
+            Ok(if facts.is_empty() { e.clone() } else { Expr::Block(ps.clone(), with_facts(body, &facts, *l), *l) })
+        }
         Expr::Call(..) | Expr::Send(..) => try_parts(e, &mut |a| match row(g, line, a)? {
             Some(row) => Ok(row),
             None => expr(g, line, a),
@@ -171,6 +184,12 @@ fn stmts(g: &Grids, body: &[Stmt]) -> E<Vec<Stmt>> {
             };
             out.push(s.rebuilt(vec![n], Vec::new()));
             continue;
+        }
+        if let Stmt::Do(Expr::Call(what, x, sizes), _) = s {
+            if what == LENGTHS {
+                g.insert(0, (x.clone(), sizes.clone()));
+                continue;
+            }
         }
         let l = s.line();
         let mut es = Vec::new();

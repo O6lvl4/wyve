@@ -206,3 +206,29 @@ declare i32 @clock_gettime(i32, ptr)
 declare i32 @sysctlbyname(ptr, ptr, ptr, ptr, i64)
 ;;;; @pthread_cond_broadcast
 declare i32 @pthread_cond_broadcast(ptr)
+;;;; @llvm.coro.id
+declare token @llvm.coro.id(i32, ptr, ptr, ptr)
+;;;; @llvm.coro.size.i64
+declare i64 @llvm.coro.size.i64()
+;;;; @llvm.coro.begin
+declare ptr @llvm.coro.begin(token, ptr)
+;;;; @llvm.coro.save
+declare token @llvm.coro.save(ptr)
+;;;; @llvm.coro.suspend
+declare i8 @llvm.coro.suspend(token, i1)
+;;;; @llvm.coro.free
+declare ptr @llvm.coro.free(token, ptr)
+;;;; @llvm.coro.end
+declare i1 @llvm.coro.end(ptr, i1, token)
+;;;; @llvm.coro.resume
+declare void @llvm.coro.resume(ptr)
+;;;; @llvm.coro.destroy
+declare void @llvm.coro.destroy(ptr)
+;;;; @llvm.fptoui.sat.i64.f64
+declare i64 @llvm.fptoui.sat.i64.f64(double)
+;;;; @llvm.uadd.sat.i64
+declare i64 @llvm.uadd.sat.i64(i64, i64)
+;;;; @realloc
+declare ptr @realloc(ptr, i64)
+;;;; @nanosleep
+declare i32 @nanosleep(ptr, ptr)

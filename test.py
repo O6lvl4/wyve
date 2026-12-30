@@ -831,6 +831,33 @@ def parallel_loops():
         for body, note in cannot: f.write_text(head.replace("BODY", body)); rc, out = run(WYVEC, "check", f); expect(rc != 0 and note in out, f"{body}: {out}")
 
 
+def waits():
+    """Tasks that wait at the same time, that are stopped, and what is refused."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        rc, out = run(WYVEC, "run", HERE / "tests/waits.wyv"); expect((rc, out) == (0, (HERE / "tests/waits.txt").read_text()), out)
+        rc, out = run(WYVEC, "lib", HERE / "tests/waits_many.wyv", "-o", d / "m.o"); expect(rc == 0, out)
+        subprocess.run(["clang", "-O1", "-w", HERE / "tests/waits_many.c", d / "m.o", "-lm", "-o", d / "m"], check=True)
+        rc, out = run(d / "m"); expect((rc, out) == (0, "same\n"), f"{rc} {out}")
+        f = d / "t.wyv"
+        head = ("@interface P : Struct\n@property int x;\n@end\n@interface T\n@async\n+ (int)f:(int)n;\n@async\n+ (P)p:(int)n;\n@async\n+ (void)v;\nMORE+ (int)plain:(int)n;\n@end\n@implementation T\n"
+                "+ (int)f:(int)n { return n; }\n+ (P)p:(int)n { return (P){n}; }\n+ (void)v { }\nDONE+ (int)plain:(int)n { PLAIN }\n@end\nint main(void) { BODY return 0; }\n")
+        def seen(body="", plain="return n;", more="", done=""):
+            f.write_text(head.replace("BODY", body).replace("PLAIN", plain).replace("MORE", more).replace("DONE", done)); return run(WYVEC, "check", f)
+        for body in ["auto a = [T f:1]; if (await a == 1) { return await a; }", "int xs[3]; xs[0] = await [T f:2]; xs[(UInteger)await [T f:1]] += await [T f:3];", "P q = await [T p:3]; q.x = await [T f:3];",
+                     "Async<P> *q = [T p:1]; await q;", "Async<void> *a = [T v]; await a;", "do { await [T v]; } while (NO);", "int x = (await [T p:1]).x;"]:
+            rc, out = seen(body); expect(rc == 0, f"{body}: {out}")
+        for body, note in [("int a = [T f:1];", "only starts here"), ("[T f:1];", "only starts here"), ("auto a = [T f:1];", "nobody waits for `a`"), ("auto a = [T f:1]; int b = a + await a;", "may still be on its way"),
+                           ("auto q = [T p:1]; int x = q.x + (await q).x;", "may still be on its way"), ("int x = await 3;", "is there already"), ("Async<P> *q = [T f:1]; await q;", "this gives an `Async<int> *`"),
+                           ("BOOL c = YES; if (c && await [T f:1] == 1) { }", "after `&&`"), ("while (await [T f:1] == 1) { }", "condition of a loop"), ("@autoreleasepool { await [T v]; }", "@autoreleasepool"),
+                           ("int x = await [T v];", "gives nothing"), ("[Parallel forCount:3 body:^(UInteger i) { await [T v]; }];", "in a block"), ("[Parallel forCount:3 body:^(UInteger i) { [T v]; }];", "in a block"), ("int await = 3;", "reserved")]:
+            rc, out = seen(body); expect(rc != 0 and note in out, f"{body}: {out}")
+        for plain in ("return await [T f:n];", "auto a = [T f:n]; return n;"): rc, out = seen(plain=plain); expect(rc == 1 and "only an `@async` method and `main`" in out, out)
+        for sig, body, note in [("+ (String *)s:(int)n", "return @\"a\";", "returning"), ("+ (int)s:(String *)n", "return 1;", "passing `n`"), ("- (int)s:(int)n", "return 1;", "with `-`"), ("+ (int)s:(int)n", "if (n > 1) { return 1; }", "not every path"),
+                                ("+ (int)s:(int)n", "String *a = [String stringWithFormat:@\"%d\", n]; Log(@\"%@\", a); return 1;", "making strings"), ("+ (int)s:(int)n", "int xs[2000]; xs[3] = await [T f:n]; return xs[3];", "4096 bytes")]:
+            rc, out = seen(more=f"@async\n{sig};\n", done=f"{sig} {{ {body} }}\n"); expect(rc != 0 and note in out, f"{sig} {body}: {out}")
+
+
 def without_gather():
     """How a table is read differs with the CPU, and what comes out never."""
     with tempfile.TemporaryDirectory() as d:
@@ -2500,7 +2527,7 @@ GRIDS = "15 7 4 5 6 0\n<1><2>7 25\n3.0 4 18 2\n1 1 z z 5 7 16\n98 97 195\n4 5 11
 IN_GRID = [("g[0][n + 1] = 1;", None), ("g[n][0] = 1;", None), ("g[1][n - 3] = 1;", None), ("n = g[0][n + 2];", None), ("g[0][3] = 1;", "past the end: there are 3"), ("n = g[2][0];", "past the end: there are 2"),
     ("n = g[1];", "takes 2 subscripts"), ("g[1] = 3;", "takes 2 subscripts"), ("g[0][1][0] = 3;", "takes 2 subscripts, not 3"), ("n = (int)g.count;", "no `count`"), ("n = v[1][1];", "takes one subscript"),
     ("int k[2][2] = {{1, 2, 3}};", "past the end: there are 2"), ("int k[2][2] = {1, 2, 3, 4};", "braces of its own"), ("int k[][2];", "all of its lengths"), ("int k[2][0];", "is 0"),
-    ("int (^f)(int) = ^(int i) { return g[i][0]; };", "takes one subscript"), ("int (^f)(int);", "needs its block here"), ("int (^f)(int) = 3;", "needs a block"), ("int (^f)(int) = n;", "needs a block"),
+    ("int (^f)(int) = ^(int i) { return g[i][n + 1]; }; n = f(0);", None), ("int (^f)(int) = ^(int i) { return g[i]; };", "takes 2 subscripts"), ("int (^f)(int);", "needs its block here"), ("int (^f)(int) = 3;", "needs a block"), ("int (^f)(int) = n;", "needs a block"),
     ("int (^f)(int) = ^(int i) { return i; }; f = ^(int i) { return 2; };", "keeps the block"), ("int (^f)(int) = ^(int i, int j) { return i; };", "where a `^(int)` is expected"),
     ("int (^f)(int) = ^(int i) { n = i; return i; };", "gets a copy of `n`"), ("int (^n)(int) = ^(int i) { return i; };", "already defined"), ("int (^f)(int) = ^(int i) { return f(i); };", "`f` is not a block"),
     ("__auto_type q = gone;", "type of `q` is not clear")]
@@ -2517,7 +2544,7 @@ IN_ROWS = [("n = rows[1][0];", None), ("n = rows[0][n + 1];", None), ("n = rows[
     ("[rows removeAllObjects]; n = rows[0][0];", None), ("rows[0][0] = 3;", "does not change"), ("n = rows[0];", "cannot be used like this"), ("n = rows;", "cannot be used like this"), ("[rows addObject:3];", "a row is an array"),
     ("[rows addObject:rows[0][0]];", "a row is an array"), ("[rows addObject:@[1.5]];", "is not int"), ("[rows sort];", "there is no `sort`"), ("n = rows[0][0][0];", "two subscripts at most"),
     ("for (Array<int> *row in rows) { [rows addObject:row]; }", "`rows` cannot change"),
-    ("Array<Array<int> *> *r = @[@[1]]; [r addObject:xs];", "`r` does not change"), ("Array<double> *row = rows[0];", "is to hold `double`"), ("int (^f)(int) = ^(int i) { return rows[0][i]; };", "inside of a block"),
+    ("Array<Array<int> *> *r = @[@[1]]; [r addObject:xs];", "`r` does not change"), ("Array<double> *row = rows[0];", "is to hold `double`"), ("int (^f)(int) = ^(int i) { return rows[0][i]; }; n = f(2);", None), ("int (^f)(int) = ^(int i) { [rows addObject:@[1]]; return i; };", "in a block"), ("int (^f)(int) = ^(int i) { rows[0] = @[1]; return i; };", "in a block"),
     ("Array<Array<Array<int> *> *> *m = @[];", "an array of arrays of arrays"), ("n = [T f:@[1, 2]];", "give this array a name first"),
     ("n = [T raw:rows[0] n:3];", None), ("[T put:rows[0] n:2];", "takes no row"), ("MutableDictionary<String *, Array<int> *> *d = [MutableDictionary dictionary];", "a dictionary of arrays")]
 GROWN = "14/0/39 13/1/37 13/2/38 780\n21 21 22 50 10 8\n4 4 1 2 0 1 2 14 14 9\n6 3 1 2 138\n7 7 1\n3 4 5 7\n5 5 50 new s7 10\n"
@@ -2536,6 +2563,10 @@ def grown_rows():
                                  "MutableArray<MutableArray<int> *> *m = [MutableArray array]; [m addObject:xs]; " + body, head)); rc, out = run(WYVEC, "run", f)
             expect((rc in (1, 3) and says in out) if says else rc not in (0, 1, 3), f"{body}: {rc} {out}")
 
+def around():
+    """What a block sees of arrays with several lengths, of arrays of arrays, and of their rows."""
+    rc, out = run(WYVEC, "run", HERE / "tests/around.wyv"); expect(rc == 0 and out == "12 24\n7 9 10\n3.5\n45 55 6\n46 3437\n180\n129\n3 4\n64\n", out)
+
 def rows():
     rc, out = run(WYVEC, "run", HERE / "tests/rows.wyv"); expect(rc == 0 and out == ROWS, out)
     with tempfile.TemporaryDirectory() as d:
@@ -2546,7 +2577,7 @@ def rows():
             expect((rc in (1, 3) and says in out) if says else rc not in (0, 1, 3), f"{body}: {rc} {out}")
 
 # forms that are worse than what they stand for, and the issue that says so
-BEHIND = {}
+BEHIND = {"Property": 391}
 def forms_cost():
     """What Objective-C lets one write costs no more than the plain loop: no call, no memory and no vectors lost. This looks at what LLVM has made of the two."""
     with tempfile.TemporaryDirectory() as d:
@@ -2556,7 +2587,7 @@ def forms_cost():
         level = re.findall(r'"([^"]+)"', re.search(r"const LEVEL: .*? = \[(.*?)\];", (HERE / "rattle/wyvec/main.rt").read_text()).group(1))
         rc, out = run(os.environ.get("WYVE_CLANG", "clang"), *level, "-S", "-emit-llvm", "-Wno-override-module", "-o", opt, ll); expect(rc == 0, out)
         made = {n: b for n, b in re.findall(r'^define [^\n]*@"?F_(\w+?)_(?:count_)?"?\(.*?\{\n(.*?)^\}', opt.read_text(), re.S | re.M)}
-    names = [n[3:] for n in made if n.startswith("new")]; expect(len(names) == 9 and all("plain" + n in made for n in names), sorted(made))
+    names = [n[3:] for n in made if n.startswith("new")]; expect(len(names) == 16 and all("plain" + n in made for n in names), sorted(made))
     calls = lambda b: {c for c in re.findall(r'\bcall [^\n]*?([@%][\w."$]+)\(', b) if not c.startswith("@llvm.")}
     vectors = lambda b: bool(re.search(r"<\d+ x (?:i\d+|float|double)>", b))
     for n in names:
@@ -3594,7 +3625,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
@@ -3621,6 +3652,7 @@ tests["said otherwise"] = said_otherwise
 tests["without gather"] = without_gather
 tests["shared by threads"] = shared_by_threads
 tests["parallel loops"] = parallel_loops
+tests["work that waits"] = waits
 tests |= {"functions of C": foreign, "objects of C": objects_of_c, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}
@@ -4542,6 +4574,35 @@ def exchanged():
                 "MutableArray<E> *v = [MutableArray array]; for (int i = 0; i < 3; i++) { @autoreleasepool { E e; e.k = i; " + put + " [v addObject:e]; } } "
                 "[v exchangeObjectAtIndex:0 withObjectAtIndex:2]; [v insertObject:v[1] atIndex:0]; for (E e in v) { Print(@\"%d\", e.k); " + show + " }"))
             rc, out = run(WYVEC, "run", f); want = "".join(f"{k}{said[k]}" for k in (1, 2, 1, 0)); expect(rc == 0 and out == want, f"{field}: {rc} {out[:300]}, not {want}")
+
+def reused(part):
+    """Strings that are gone make room for others, and one that was taken out before stays what it was: against Python."""
+    sys.path.insert(0, str(HERE / "tests")); from random_reuse import program
+    with tempfile.TemporaryDirectory() as d:
+        for seed in range(part, 48, 4):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+
+REUSED = ['names[0] = [String stringWithFormat:@"a name that is number %d", i];', '[names addObject:[String stringWithFormat:@"a name that is number %d", i]]; [names removeObjectAtIndex:0];',
+          '[names insertObject:[String stringWithFormat:@"number %d", i] atIndex:0]; [names removeAllObjects]; [names addObject:@"one"];', 'String *s = names[0]; n += s.length; names[0] = [s isEqualToString:@"some text"] ? @"some more text" : @"some text";',
+          'd[@"a key"] = i; [d removeObjectForKey:@"a key"]; d[@"another"] = 2; [d removeAllObjects];']
+def reused_memory():
+    """Two million strings that come and go need no more memory than a thousand."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            most = []
+            for n in ("1000", "2000000"):
+                f, e = Path(d) / f"a{k}_{n}.wyv", Path(d) / f"a{k}_{n}"
+                f.write_text('int main(void) { MutableArray<String *> *names = [MutableArray array]; [names addObject:@"first"]; MutableDictionary<int> *d = [MutableDictionary dictionary]; UInteger n = 0; '
+                             f"for (int i = 0; i < {n}; i++) {{ @autoreleasepool {{ " + REUSED[k] + ' } } Log(@"%zu %zu", names.count, d.count); return 0; }')
+                rc, out = run(WYVEC, "exe", f, "-o", e); expect(rc == 0, (REUSED[k], out))
+                p = subprocess.Popen([str(e)], stdout=subprocess.PIPE, text=True); out = p.stdout.read(); _, status, used = os.wait4(p.pid, 0); p.returncode = status
+                expect(status == 0 and out == "1 0\n", (REUSED[k], status, out)); most.append(used.ru_maxrss / (1 if sys.platform == "darwin" else 1 / 1024) / 1e6)
+            # on Linux both count what Python had when it started them, so only the difference says something
+            expect(most[1] - most[0] < 20, (REUSED[k], f"{most[0]:.0f} and {most[1]:.0f} MB"))
+        with concurrent.futures.ThreadPoolExecutor(2) as pool: list(pool.map(one, range(len(REUSED))))
+tests["strings that make room"] = reused_memory
+for k in range(4): tests[f"strings that make room, by chance {k}"] = lambda k=k: reused(k)
 
 def nested_memory():
     """Taking elements out and putting others in needs no more memory the longer it goes on."""

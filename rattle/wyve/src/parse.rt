@@ -9,6 +9,7 @@ use crate::objects::{ADDRESS, NOTHING};
 use crate::maps::KEYS;
 use crate::lex::{mistake, own_tokens, Kind, Mistake, Token, FILE_LINES};
 use crate::results::ERRORS;
+use crate::waits::{ASYNC, AWAIT};
 use crate::tree::*;
 use crate::walk::subst;
 
@@ -46,7 +47,8 @@ fn not_needed(word: &str) -> Option<&'static str> {
     })
 }
 
-const KEYWORDS: [&str; 23] = [
+const KEYWORDS: [&str; 24] = [
+    "await",
     "auto", "for", "return", "const", "void", "float", "double", "char", "long", "Wyve$Byte", "Wyve$Int64", "Wyve$UInt64", "int",
     "BOOL", "YES", "NO", "if", "else", "while", "shuffle", "break", "continue", "goto",
 ];
@@ -705,6 +707,7 @@ impl Parser {
                     c.interrupt = Some((number, self.number("where the device is that sends it")?));
                     self.expect(")")?;
                 }
+                "async" => c.task = Some(0),
                 "symbol" => {
                     self.expect("(")?;
                     let name = match self.next().kind {
@@ -1389,6 +1392,10 @@ impl Parser {
     }
 
     fn unary(&mut self) -> P<Expr> {
+        if self.is_word("await") {
+            self.skip();
+            return Ok(Expr::Call(String::from(AWAIT), String::new(), vec![self.unary()?]));
+        }
         if self.is("++") || self.is("--") {
             return self.step_inside();
         }
@@ -1545,6 +1552,11 @@ impl Parser {
         }
         let e = self.expr()?;
         self.expect(")")?;
+        // `(await user).id`
+        if self.symbol_at(0, ".") && matches!(&e, Expr::Call(a, _, _) if a == AWAIT) {
+            let f = self.field(String::new())?;
+            return Ok(Expr::Send(boxed(e), f, Vec::new()));
+        }
         Ok(e)
     }
 
@@ -2574,6 +2586,11 @@ impl Parser {
                 let t = self.peek();
                 return fail(t.line, format!("{} outside a `switch`", t.kind.shown()));
             }
+            if let Kind::Said(mut facts) = self.peek().kind {
+                self.skip();
+                all.append(&mut facts);
+                continue;
+            }
             all.append(&mut self.stmt()?);
         }
     }
@@ -2978,6 +2995,21 @@ impl Parser {
                     }
                 }
                 return Ok(vec![Stmt::Return(e, line)]);
+            }
+            "await" => {
+                let e = self.expr()?;
+                self.expect(";")?;
+                return Ok(vec![Stmt::Do(e, line)]);
+            }
+            "Wyve$Async" if self.symbol_at(1, "<") => {
+                self.skip();
+                let of = self.held(false)?;
+                self.expect("*")?;
+                let x = self.name("a variable name")?;
+                self.expect("=")?;
+                let e = self.expr()?;
+                self.expect(";")?;
+                return Ok(vec![Stmt::Record(format!("{ASYNC}{of}"), x, vec![e], false, line)]);
             }
             "auto" | "__auto_type" => {
                 self.skip();

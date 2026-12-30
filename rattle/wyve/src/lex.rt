@@ -6,6 +6,7 @@ use crate::maps::{HELD, KEPT, KEPT_TEXTS, MAP, TEXTS};
 use crate::nested::{KEPT_ROW, ROW};
 use crate::number::literal_bits;
 use crate::results::RESULT;
+use crate::tree::Stmt;
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Kind {
@@ -20,6 +21,8 @@ pub enum Kind {
     Import(String),
     /// One of those of `one_symbol` and `two_symbols`, or `@[` or `@{`
     Symbol(&'static str),
+    /// What the compiler says of the names around a block, at the start of its body: see `with_facts`
+    Said(Vec<Stmt>),
     End,
 }
 
@@ -59,6 +62,7 @@ impl Kind {
             Kind::Text(_) => String::from("a string"),
             Kind::Double(_) => String::from("double literal"),
             Kind::Float(_) => String::from("float literal"),
+            Kind::Said(_) => String::from("nothing"),
             Kind::End => String::from("end of file"),
         }
     }
@@ -720,7 +724,7 @@ const CORE_WORDS: [&str; 15] = [
 ];
 
 /// Interfaces that come with the language. A type of the program by the same name goes before them.
-const HELPER_WORDS: [&str; 14] = ["File", "Input", "ProcessInfo", "Bits", "Math", "Device", "Shared", "Processor", "Parallel", "MutableString", "CLibrary", "CObject", "Set", "MutableSet"];
+const HELPER_WORDS: [&str; 15] = ["Async", "File", "Input", "ProcessInfo", "Bits", "Math", "Device", "Shared", "Processor", "Parallel", "MutableString", "CLibrary", "CObject", "Set", "MutableSet"];
 
 /// Is it the language's own name, or that of its package?
 pub fn is_language_name(name: &str) -> bool {
@@ -731,7 +735,7 @@ use crate::protocols::VERSION;
 
 /// Without the names that the compiler gives to what a call returns: see `given.rt`.
 fn unhidden(text: &str) -> String {
-    let mut text = text.replace(INTO, "").replace("$value", ".value");
+    let mut text = text.replace(INTO, "").replace(crate::waits::HERE, "").replace("$value", ".value");
     // the version of a method for the types that keep a protocol goes by the name of the method
     while let Some(i) = text.find(VERSION) {
         let rest = text[i + VERSION.len()..].trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');

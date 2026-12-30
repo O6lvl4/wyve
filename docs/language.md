@@ -410,8 +410,9 @@ Their bytes are copied, into one piece of memory for the whole array. `names[0] 
 `names[0][1]` is a `Byte` of it.
 
 A string that was taken out, `String *first = names[0];`, stays as it is when the array is sorted, emptied or filled again, and so
-does the key of a dictionary. For that, the bytes of what is removed stay in memory until the pool closes: a program that adds and removes
-strings for long does so in an `@autoreleasepool` of its own. `[String stringWithBytes:bytes length:n]` is a copy.
+does the key of a dictionary. The bytes of what is removed or replaced are used again, unless a string that was taken out may still be in
+use when another goes in: then they stay in memory until the pool closes. So `String *s = names[0];` belongs into the block that needs it,
+and not in front of a loop that adds and removes for long and uses `s`. They stay, too, in an array that a method changes for its caller. `[String stringWithBytes:bytes length:n]` is a copy.
 
 Arrays can hold arrays:
 
@@ -426,7 +427,8 @@ rows[1] = @[4];                                      // a row can be replaced, b
 
 A row can hold numbers, structs or strings. All rows lie in one piece of memory, one after the other, so `Array<int> *row = rows[i];` costs
 nothing, and `row` stays as it is whatever happens to `rows`. For that, a row that was removed or replaced takes up its memory until the pool closes.
-Methods can take and return such an array. A block cannot see one from outside yet.
+Methods can take and return such an array. A block sees one from outside, its rows, and an array like `int cells[2][3]`. It can write to an element where a
+method could, but not yet add to such an array, take from it or sort a row.
 
 Where the rows are to change as well, both are a `MutableArray`:
 
@@ -1247,6 +1249,47 @@ cannot write to arrays.
 There is one thread for each fast core on a Mac, and for each core on Linux; `WYVE_THREADS=4` sets another number. They start with the
 first loop that needs them and wait for the next one. With `--bare` it is a plain loop.
 
+## Work that waits
+
+```objc
+@interface Network
+@async
++ (User)userFor:(int)number;
+@end
+
+@implementation Network
++ (User)userFor:(int)number
+{
+    await [Async sleepForTimeInterval:0.1];
+    return (User){number};
+}
+@end
+
+int main(void)
+{
+    auto user = [Network userFor:1];          // starts
+    auto other = [Network userFor:2];         // starts, at the same time
+    User third = await [Network userFor:3];   // starts, and waits
+    Log(@"%d %d %d", (await user).id, (await other).id, third.id);
+    return 0;
+}
+```
+
+`@async` goes over the declaration. A call runs until it has to wait, and then its caller goes on. What it gives is an `Async<User> *`,
+which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await` is a wrong type, as any other.
+
+- **What a scope starts ends with the scope.** Where one is left early, what still waits is stopped, with all that it started itself. A task
+  that nobody waits for is an error, and it cannot be returned.
+- Only an `@async` method and `main` can start something and wait. While `main` waits, the others go on.
+- `await` may stand anywhere in a statement, and what it waits for is done before the rest of that statement. In the condition of a loop,
+  after `&&`, `||` and `?`, in a block and within `@autoreleasepool`, it is refused.
+
+All of it runs on one thread, so between two `await`s nothing else changes what a method sees. For work on many cores there are
+[parallel loops](#parallel-loops), which an `@async` method can use.
+
+**Not yet:** strings and arrays as parameters and results, making strings within an `@async` method, arrays of tasks, methods with `-`,
+several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
+
 ## Contracts
 
 Contracts go before a declaration in the `@interface`, except `restrict`, which is part of a
@@ -1268,6 +1311,7 @@ parameter's type as in C, `(float *restrict)x`, and `@layout`, which goes before
 | `@scan(require)` | function | Looks through bytes a vector at a time |
 | `@peak(90%, at: 4096)` | both | `wyvec peak` fails if it does not reach 90% of what the machine can do. For a kernel of one loop, or with `@product` |
 | `@layout(columns)` | struct | One array per field |
+| `@async` | method with `+` | A call only starts it, and `await` gives what it returns: see [Work that waits](#work-that-waits) |
 
 `@product`, `@outer` and `@transpose` take exact loop shapes, shown in
 [`product.wyv`](../tests/product.wyv) and [`matrix.wyv`](../tests/matrix.wyv). The
