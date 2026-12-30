@@ -713,8 +713,8 @@ fn plainer(tokens: Vec<Token>) -> Vec<Token> {
 pub const PACKAGE: &str = "Wyve$";
 
 /// The words of that package that every program has. None can have a type of its own by one of these.
-const CORE_WORDS: [&str; 14] = [
-    "String", "Array", "MutableArray", "Dictionary", "MutableDictionary", "Integer", "UInteger", "Int32", "Int64", "UInt64", "Byte", "Struct",
+const CORE_WORDS: [&str; 15] = [
+    "String", "Array", "MutableArray", "Dictionary", "MutableDictionary", "Integer", "UInteger", "Int32", "Int64", "UInt64", "UInt32", "Byte", "Struct",
     "Log", "Print",
 ];
 

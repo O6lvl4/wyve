@@ -4,9 +4,9 @@ use crate::devices::{Device, Interrupt};
 use crate::lex::Token;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Number { Int, UInt64, Float, Double, Byte, Int64, Bool }
+pub enum Number { Int, UInt64, Float, Double, Byte, Int64, Bool, UInt32 }
 
-pub const NUMBERS: [(&str, Number); 7] = [
+pub const NUMBERS: [(&str, Number); 8] = [
     ("int", Number::Int),
     ("Wyve$UInt64", Number::UInt64),
     ("float", Number::Float),
@@ -14,6 +14,7 @@ pub const NUMBERS: [(&str, Number); 7] = [
     ("Wyve$Byte", Number::Byte),
     ("Wyve$Int64", Number::Int64),
     ("BOOL", Number::Bool),
+    ("Wyve$UInt32", Number::UInt32),
 ];
 
 impl Number {

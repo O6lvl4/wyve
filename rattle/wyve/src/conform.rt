@@ -266,7 +266,7 @@ impl Program {
                 None => {
                     let k = match t {
                         Number::Byte | Number::Bool => 1,
-                        Number::Int | Number::Float => 4,
+                        Number::Int | Number::UInt32 | Number::Float => 4,
                         _ => 8,
                     };
                     at = up(at, k);

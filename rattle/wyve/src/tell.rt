@@ -63,7 +63,7 @@ fn operand(k: &Known, v: &Opnd) -> String {
         Opnd::Reg(_, n) => k.iter().rev().find(|x| x.0 == *n).map_or(String::from("…"), |x| x.1.clone()),
         Opnd::Lit(Number::Int, v) => format!("{}", *v as u32 as i32),
         Opnd::Lit(Number::Int64, v) => format!("{}", *v as i64),
-        Opnd::Lit(Number::UInt64, v) | Opnd::Lit(Number::Byte, v) => format!("{}", v),
+        Opnd::Lit(Number::UInt64 | Number::UInt32 | Number::Byte, v) => format!("{}", v),
         _ => String::from("…"),
     }
 }
@@ -123,7 +123,7 @@ fn tell(k: &mut Known, i: &Instr) -> Option<String> {
             let v = operand(k, v);
             let s = shorter(&v);
             k.push((*d, v));
-            let always = matches!(b, Number::Float | Number::Double) || *a == Number::Byte || (*a == Number::Int && *b == Number::Int64);
+            let always = matches!(b, Number::Float | Number::Double) || *a == Number::Byte || (*a == Number::UInt32 && matches!(*b, Number::Int64 | Number::UInt64)) || (*a == Number::Int && *b == Number::Int64);
             if always { None } else { Some(format!("`{}` fits `{}`", s, shown(*b))) }
         }
         Instr::Bits(_, b, d, v) => {

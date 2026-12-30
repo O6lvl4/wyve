@@ -113,6 +113,7 @@ fn word(t: Number) -> &'static str {
         Number::Int => "int",
         Number::Int64 => "int64",
         Number::UInt64 => "uint64",
+        Number::UInt32 => "uint32",
         Number::Float => "float",
         Number::Double => "double",
         Number::Byte => "byte",
@@ -125,7 +126,7 @@ fn is_float(t: Number) -> bool {
 }
 
 fn has_bits(t: Number) -> bool {
-    matches!(t, Number::Int | Number::Int64 | Number::UInt64)
+    matches!(t, Number::Int | Number::Int64 | Number::UInt64 | Number::UInt32)
 }
 
 /// `m*k` names the product of two lengths.
@@ -861,7 +862,7 @@ impl<'a> Ctx<'a> {
             return ev(x);
         }
         match self.ty_of(i) {
-            Some(Number::Int) | Some(Number::Int64) | Some(Number::Byte) => Expr::Cast(Number::UInt64, Box::new(i.clone())),
+            Some(Number::Int | Number::Int64 | Number::Byte | Number::UInt32) => Expr::Cast(Number::UInt64, Box::new(i.clone())),
             _ => i.clone(),
         }
     }
@@ -894,6 +895,7 @@ impl<'a> Ctx<'a> {
             Number::Int => (1 << 31) - 1,
             Number::Int64 => (1 << 63) - 1,
             Number::Byte => 255,
+            Number::UInt32 => u32::MAX as u64,
             Number::UInt64 => u64::MAX,
             Number::Float | Number::Double => {
                 let v = if minus { -(n as i128) } else { n as i128 };
@@ -917,8 +919,9 @@ impl<'a> Ctx<'a> {
         match e {
             Expr::Int(n) => self.whole(t, false, *n),
             Expr::Neg(a) => {
-                if let (Number::UInt64, Expr::Int(n)) = (t, &**a) {
-                    return self.err(format!("`-{}` does not fit `Wyve$UInteger`, which is never below 0", n));
+                if let (Number::UInt64 | Number::UInt32, Expr::Int(n)) = (t, &**a) {
+                    let ty = if t == Number::UInt64 { "Wyve$UInteger" } else { "Wyve$UInt32" };
+                    return self.err(format!("`-{}` does not fit `{}`, which is never below 0", n, ty));
                 }
                 if !matches!(t, Number::Int | Number::Int64 | Number::Float | Number::Double) {
                     return self.not_one(t);
@@ -992,7 +995,7 @@ impl<'a> Ctx<'a> {
         if f == MathOp::Abs {
             match own {
                 Some(Number::Float | Number::Double) => return self.err(String::from("`abs` takes a whole number, and drops the fraction in C: `fabs` is for these")),
-                Some(Number::UInt64) => return self.err(String::from("a `Wyve$UInteger` is never below 0, so it needs no `abs`")),
+                Some(t @ (Number::UInt64 | Number::UInt32)) => return self.err(format!("a `{}` is never below 0, so it needs no `abs`", if t == Number::UInt64 { "Wyve$UInteger" } else { "Wyve$UInt32" })),
                 Some(Number::Bool) => return self.err(String::from("a `BOOL` has no `abs`")),
                 _ => {}
             }
@@ -1128,11 +1131,11 @@ impl<'a> Ctx<'a> {
         let has = self.ty_of(e);
         let (types, needs): (&[Number], &str) = match piece.plain() {
             Piece::String | Piece::Text => (&[], "a string: a name, or `@\"…\"`"),
-            Piece::Integer => (&[Number::Int, Number::Int64, Number::Bool], "an `int` or a `Wyve$Int64`"),
-            Piece::Size => (&[Number::UInt64], "a `Wyve$UInteger`"),
+            Piece::Integer => (&[Number::Int, Number::Int64, Number::UInt32, Number::Bool], "an `int` or a `Wyve$Int64`"),
+            Piece::Size => (&[Number::UInt64, Number::UInt32], "a `Wyve$UInteger`"),
             Piece::Byte => (&[Number::Byte], "a `Wyve$Byte`"),
             Piece::Real(_) => (&[Number::Float, Number::Double], "a `float` or a `double`"),
-            Piece::Hex(_) => (&[Number::Int, Number::Int64, Number::UInt64, Number::Byte], "a whole number"),
+            Piece::Hex(_) => (&[Number::Int, Number::Int64, Number::UInt64, Number::UInt32, Number::Byte], "a whole number"),
             Piece::Wide(_, _, _) => (&[], ""),
         };
         // what has no type of its own is made of literals alone, or is a string
@@ -1168,7 +1171,7 @@ impl<'a> Ctx<'a> {
             let v = ev(&part);
             let low = |mask: u64| cast(Number::UInt64, &eb(Op::BitAnd, v.clone(), ei(mask)));
             let bits = match own {
-                Some(Number::UInt64) | Some(Number::Byte) => {
+                Some(Number::UInt64 | Number::UInt32 | Number::Byte) => {
                     return Ok((set(x, self.expr(Number::UInt64, &cast(Number::UInt64, e))?), whole));
                 }
                 Some(Number::Int64) => {
@@ -3326,6 +3329,7 @@ fn element_of(t: Number, e: &Expr) -> Option<Vec<u8>> {
         let (most, size) = match t {
             Number::Byte => (255, 1),
             Number::Int => ((1 << 31) - 1, 4),
+            Number::UInt32 => (u32::MAX as u64, 4),
             Number::Int64 => ((1 << 63) - 1, 8),
             Number::UInt64 => (u64::MAX, 8),
             _ => return None,

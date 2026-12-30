@@ -1,0 +1,37 @@
+// Whole numbers of 32 bits without a sign. Tested by `UInt32` in test.py.
+@interface P : Struct
+@property Byte tag;
+@property UInt32 id;
+@property Array<UInt32> *all;
+@property MutableDictionary<UInt32> *by;
+@end
+const UInt32 MOST = UINT32_MAX;
+static const UInt32 table[] = {1, 4294967295, 3};
+@interface T
++ (UInt32)add:(UInt32)a to:(UInt32)b;
++ (UInt32)hash:(String *)s;
++ (double)mean:(Array<UInt32> *)xs;
+@bounds(xs: n, ys: n)
++ (void)twice:(const UInt32 *)xs to:(UInt32 *restrict)ys count:(UInteger)n;
+@end
+@implementation T
++ (UInt32)add:(UInt32)a to:(UInt32)b { return a + b; }
++ (UInt32)hash:(String *)s { UInt64 h = 2166136261; for (Byte c in s) { h = (h ^ c) * 16777619 & 0xffffffff; } return (UInt32)h; }
++ (double)mean:(Array<UInt32> *)xs { UInt64 sum = 0; for (UInt32 x in xs) { sum += x; } return (double)sum / (double)xs.count; }
++ (void)twice:(const UInt32 *)xs to:(UInt32 *restrict)ys count:(UInteger)n { for (UInteger i = 0; i < n; i++) { ys[i] = xs[i] * 2; } }
+@end
+int main(void) {
+    UInt32 a = 4000000000; UInt32 b = 3; int i = -1; Byte c = 200; Int64 w = a; UInteger u = a; double d = a; float f = (float)a;
+    Log(@"%u %d %zu %x %d %zu %.1f %.1f", a, a, a, a, w, u, d, f);
+    Log(@"%u %u %u %u %u %u", a - b, a / b, a % b, a >> 4, a & 0xff, a | 1); Log(@"%u %u %u", b << 30 >> 1, a ^ a, b * 7 + c);
+    Log(@"%d%d%d%d %d%d", a > i, i < a, a == a, b < 3, a > w, a > 0); Log(@"%d %d", a + i, MAX(b, 9)); Log(@"%u %u", MAX(a, b), MIN(a, b));
+    Log(@"%u %d %u %u", (UInt32)3.9, (int)b, (UInt32)w, (UInt32)c); Log(@"%u %u", MOST, table[1]); Log(@"%u %x", [T add:a to:b], [T hash:@"hello"]);
+    MutableArray<UInt32> *xs = [@[7, 4000000000, 2, 4294967295, 0] mutableCopy]; [xs addObject:5]; [xs sort]; for (UInt32 x in xs) { Print(@"%u ", x); } Log(@"%.1f", [T mean:xs]);
+    [xs sortUsingComparator:^(UInt32 x, UInt32 y) { return x < y ? 1 : x > y ? -1 : 0; }]; Log(@"%u %d %zu", xs[0], [xs containsObject:7], [[xs indexOfObject:7] valueOr:9]);
+    MutableDictionary<UInt32> *m = [MutableDictionary dictionary]; m[@"a"] = 4000000000; m[@"b"] += 2; Array<UInteger> *o = [m indexesSortedByValue]; Log(@"%u %zu %@", m[@"a"], o[0], [m keyAtIndex:o[0]]);
+    P p; p.id = a; p.tag = 1; p.all = @[1, 4000000000]; p.by[@"k"] = 4; p.by[@"k"] += 4000000000; P q = p; q.id -= 1; Log(@"%u %u %u %u", p.id, q.id, q.all[1], q.by[@"k"]);
+    UInt32 raw[4]; for (int k = 0; k < 4; k++) { raw[k] = (UInt32)k * 1000000000; } raw[3] += 1; Log(@"%u", raw[3]); UInt32 out[4]; raw[3] = 1; [T twice:raw to:out count:4]; Log(@"%u %u", out[2], out[3]);
+    UInt32 (^inc)(UInt32) = ^(UInt32 x) { return x + b; }; Log(@"%u", inc(a)); auto t = a; t++; t -= 2; Log(@"%u", t); switch (b) { case 3: Log(@"three"); break; default: break; } if (b) { Log(@"yes"); }
+    Array<Array<UInt32> *> *rows = @[@[1], @[a, b]]; Log(@"%u %@", rows[1][0], [String stringWithFormat:@"%08x|%12u|%-4u|", a, a, b]); while (b > 0) { b--; } Log(@"%u", b);
+    return 0;
+}

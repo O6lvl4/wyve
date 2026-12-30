@@ -136,6 +136,7 @@ Packages are kept in `~/.cache/wyve/packages`, or where `WYVE_PACKAGES` says.
 | `UInteger`, `Integer` | Unsigned and signed, as wide as an address. Lengths and subscripts are `UInteger` |
 | `UInt64`, `Int64` | Unsigned and signed, 64 bits on every machine |
 | `int`, `Int32` | Signed, 32 bits on every machine. Two names for one type |
+| `UInt32` | Unsigned, 32 bits on every machine. Beside an `int` both become an `Int64` |
 | `Byte` | 0 to 255. Can be compared, stored and cast, but not added |
 | `float`, `double` | `1.0f` is a `float`, `1.0` a `double` |
 | `BOOL` | `YES` or `NO`, and never a number |
@@ -1003,8 +1004,8 @@ parameter keeps the string it was passed.
 | | Takes |
 |---|---|
 | `%@` | `String *` |
-| `%d` | `int`, `Int64`, or `BOOL` as 1 or 0 |
-| `%zu` | `UInteger` |
+| `%d` | `int`, `Int64`, `UInt32`, or `BOOL` as 1 or 0 |
+| `%zu`, `%u` | `UInteger`, `UInt32` |
 | `%x`, `%X` | A whole number, in hexadecimal |
 | `%f`, `%.2f` | `float`, `double` |
 | `%c` | `Byte` |

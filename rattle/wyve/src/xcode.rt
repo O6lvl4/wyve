@@ -23,6 +23,7 @@ fn swift_type(t: Number) -> &'static str {
         Number::Float => "Float",
         Number::Double => "Double",
         Number::Int => "Int32",
+        Number::UInt32 => "UInt32",
         Number::Int64 => "Int64",
         Number::Byte => "UInt8",
         Number::UInt64 => "Int",

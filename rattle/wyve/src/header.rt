@@ -10,6 +10,7 @@ pub fn c_name(t: Number) -> &'static str {
     match t {
         Number::Float => "float",
         Number::Int => "int",
+        Number::UInt32 => "uint32_t",
         Number::UInt64 => "size_t",
         Number::Byte => "unsigned char",
         Number::Int64 => "int64_t",
@@ -148,6 +149,7 @@ fn slice_name(t: Number) -> String {
     format!("WYVArray_{}", match t {
         Number::Float => "float",
         Number::Int => "int",
+        Number::UInt32 => "uint32",
         Number::UInt64 => "uint64",
         Number::Byte => "byte",
         Number::Int64 => "int64",
@@ -180,7 +182,7 @@ fn function(f: &Seen) -> String {
 fn size_of(t: Number) -> u64 {
     match t {
         Number::Byte | Number::Bool => 1,
-        Number::Int | Number::Float => 4,
+        Number::Int | Number::UInt32 | Number::Float => 4,
         _ => 8,
     }
 }
