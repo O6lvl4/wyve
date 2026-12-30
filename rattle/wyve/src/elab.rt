@@ -204,6 +204,32 @@ fn mentions(e: &Expr, x: &str) -> bool {
     }
 }
 
+/// Made of nothing but whole numbers that are written: `4`, `-1`, `2 + 1`.
+fn only_numbers(e: &Expr) -> bool {
+    match e {
+        Expr::Int(_) => true,
+        Expr::Neg(n) => matches!(&**n, Expr::Int(_)),
+        Expr::Binary(op, a, b) => matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div) && only_numbers(a) && only_numbers(b),
+        _ => false,
+    }
+}
+
+/// Such numbers, each of them of type `t`.
+fn all_of(e: &Expr, t: Number) -> Expr {
+    match e {
+        Expr::Binary(op, a, b) => eb(*op, all_of(a, t), all_of(b, t)),
+        e => Expr::Cast(t, Box::new(e.clone())),
+    }
+}
+
+/// A `? :` that gives one of some written numbers, so it has no type of its own.
+fn picks_number(e: &Expr) -> bool {
+    match e {
+        Expr::Cond(_, a, b) => [a, b].iter().all(|x| only_numbers(x) || picks_number(x)),
+        _ => false,
+    }
+}
+
 /// In a `? :` of plain numbers these are of the type that is needed.
 fn fit(e: &Expr, t: Number) -> Expr {
     if is_float(t) || t == Number::Bool {
@@ -212,6 +238,7 @@ fn fit(e: &Expr, t: Number) -> Expr {
     let arm = |a: &Expr| match a {
         Expr::Int(_) => Box::new(Expr::Cast(t, Box::new(a.clone()))),
         Expr::Neg(n) if matches!(&**n, Expr::Int(_)) => Box::new(Expr::Cast(t, Box::new(a.clone()))),
+        a if only_numbers(a) => Box::new(all_of(a, t)),
         a => Box::new(fit(a, t)),
     };
     match e {
@@ -2045,6 +2072,15 @@ impl<'a> Ctx<'a> {
                     }
                 }
                 eb(*op, a, b)
+            }
+            // `n >> (big ? 4 : 5)` is as `n >> 4`: the number is of the type of what it is used with
+            Expr::Binary(op, a, b) if picks_number(a) != picks_number(b) => {
+                let (a, b) = (self.fitted(a), self.fitted(b));
+                let other = if picks_number(&a) { &b } else { &a };
+                match self.ty_of(other) {
+                    Some(t) if t != Number::Int && self.ty_of(&eb(*op, other.clone(), Expr::Int(1))) == Some(t) => eb(*op, fit(&a, t), fit(&b, t)),
+                    _ => eb(*op, a, b),
+                }
             }
             e => e.with_parts(&|a| self.fitted(a)),
         }
