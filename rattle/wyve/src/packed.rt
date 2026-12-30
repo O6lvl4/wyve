@@ -339,7 +339,7 @@ fn fours(k: i32) -> String {
 /// The function with these words. It gives 0 if all is done, and 1 if something does not fit. If it gives 2, the rounds have to be
 /// taken in another way, and all that they read is as it was: something may not fit, or the array that is written lies in one that is
 /// read, and not at its beginning, so that one round may need what one before it wrote.
-pub fn function(how: &str, arm: bool) -> String {
+pub fn function(how: &str, arm: bool, x86: bool) -> String {
     let mut w = Lines { out: String::new(), arm, n: 0 };
     let words: Vec<&str> = how.split('_').collect();
     let count = |c: u8| words.iter().filter(|w| w.as_bytes()[0] == c && w.as_bytes().get(1).map_or(false, |d| d.is_ascii_digit())).map(|w| w[1..].parse::<usize>().unwrap_or(0) + 1).max().unwrap_or(0);
@@ -350,7 +350,7 @@ pub fn function(how: &str, arm: bool) -> String {
     let cs: String = (0..held).map(|k| format!("i32 %c{k}, ")).collect();
     w.out.push_str(&format!("\ndefine internal i64 @wyve_packed_{how}({to}{xs}{cs}i64 %n) nounwind alwaysinline {{\nstart:\n"));
     if how == SHORT_DOT {
-        short_dot(&mut w);
+        short_dot(&mut w, x86);
         w.out.push_str("}\n");
         return w.out;
     }
@@ -541,42 +541,47 @@ fn dot_rounds(w: &mut Lines) {
     w.line(&format!("ret i64 {NOT_SMALL}"));
 }
 
-/// Sixteen, four and then one at a time. Whether all were small is joined in one number, and asked at the end.
-fn short_dot(w: &mut Lines) {
-    let zeros = |k: usize| format!("[ {NONE}, %start ], [ %b{k}, %loop ]");
+/// Sixteen, four and then one at a time. Whether all were small is joined in one number, and asked at the end. x86 may take eight at
+/// once, and if it does not, LLVM makes two fours of them.
+fn short_dot(w: &mut Lines, x86: bool) {
+    let (v, each) = if x86 { ("<8 x i32>", 8) } else { (V, 4) };
+    let parts = 16 / each;
+    let zeros = |x: &str| format!("[ {NONE}, %start ], [ %b{x}, %loop ]");
     w.line("%large = icmp uge i64 %n, 16");
     w.line("br i1 %large, label %loop, label %middle");
     w.label("loop");
     w.line("%i0 = phi i64 [ 0, %start ], [ %next, %loop ]");
-    w.line(&format!("%o = phi {V} {}", zeros(4)));
-    for k in 0..4 {
-        w.line(&format!("%a{k} = phi {V} {}", zeros(k)));
+    w.line(&format!("%o = phi {v} {}", zeros("o")));
+    for k in 0..parts {
+        w.line(&format!("%a{k} = phi {v} {}", zeros(&format!("{k}"))));
     }
-    for k in 1..4 {
-        w.line(&format!("%i{k} = add nuw i64 %i0, {}", 4 * k));
+    for k in 1..parts {
+        w.line(&format!("%i{k} = add nuw i64 %i0, {}", each * k));
     }
     let mut odd = Vec::new();
-    for k in 0..4 {
-        let (o, p) = small_product(w, k);
+    for k in 0..parts {
+        let (o, p) = small_product(w, k, each);
         odd.push(o);
-        w.line(&format!("%b{k} = add {V} %a{k}, {p}"));
+        w.line(&format!("%b{k} = add {v} %a{k}, {p}"));
     }
-    let one = w.set(&format!("or {V} {}, {}", odd[0], odd[1]));
-    let two = w.set(&format!("or {V} {}, {}", odd[2], odd[3]));
-    let both = w.set(&format!("or {V} {one}, {two}"));
-    w.line(&format!("%b4 = or {V} %o, {both}"));
+    let both = joined(w, "or", v, &odd);
+    w.line(&format!("%bo = or {v} %o, {both}"));
     w.line("%next = add nuw i64 %i0, 16");
     w.line("%rest = sub i64 %n, %next");
     w.line("%more = icmp uge i64 %rest, 16");
     w.line("br i1 %more, label %loop, label %join");
     w.label("join");
-    let one = w.set(&format!("add {V} %b0, %b1"));
-    let two = w.set(&format!("add {V} %b2, %b3"));
-    let all = w.set(&format!("add {V} {one}, {two}"));
+    let sums: Vec<String> = (0..parts).map(|k| format!("%b{k}")).collect();
+    let mut all = joined(w, "add", v, &sums);
+    let mut odd = String::from("%bo");
+    if x86 {
+        all = halved(w, "add", &all);
+        odd = halved(w, "or", &odd);
+    }
     w.line("br label %middle");
     w.label("middle");
     w.line("%j = phi i64 [ 0, %start ], [ %next, %join ]");
-    w.line(&format!("%mo = phi {V} [ {NONE}, %start ], [ %b4, %join ]"));
+    w.line(&format!("%mo = phi {V} [ {NONE}, %start ], [ {odd}, %join ]"));
     w.line(&format!("%ma = phi {V} [ {NONE}, %start ], [ {all}, %join ]"));
     w.line("br label %fours");
     w.label("fours");
@@ -587,7 +592,7 @@ fn short_dot(w: &mut Lines) {
     w.line("%is.four = icmp uge i64 %left, 4");
     w.line("br i1 %is.four, label %four, label %single");
     w.label("four");
-    let (o, p) = small_product(w, 5);
+    let (o, p) = small_product(w, 5, 4);
     w.line(&format!("%fo2 = or {V} %fo, {o}"));
     w.line(&format!("%fa2 = add {V} %fa, {p}"));
     w.line("%i6 = add nuw i64 %i5, 4");
@@ -631,12 +636,36 @@ fn short_dot(w: &mut Lines) {
     w.line("ret i64 %said");
 }
 
-/// The four factors at `%i + k` with 2^11 more, joined, and their products.
-fn small_product(w: &mut Lines, k: usize) -> (String, String) {
-    let x = w.loaded("%x0", k);
-    let y = w.loaded("%x1", k);
-    let one = w.set(&format!("add {V} {x}, {}", fours(2048)));
-    let two = w.set(&format!("add {V} {y}, {}", fours(2048)));
-    let odd = w.set(&format!("or {V} {one}, {two}"));
-    (odd, w.set(&format!("mul {V} {x}, {y}")))
+/// All of them with `op`, two and two, so that none waits for long.
+fn joined(w: &mut Lines, op: &str, v: &str, all: &[String]) -> String {
+    if all.len() == 1 {
+        return all[0].clone();
+    }
+    let (a, b) = all.split_at(all.len() / 2);
+    let a = joined(w, op, v, a);
+    let b = joined(w, op, v, b);
+    w.set(&format!("{op} {v} {a}, {b}"))
+}
+
+/// Eight numbers as four: the first and the last four with `op`.
+fn halved(w: &mut Lines, op: &str, e: &str) -> String {
+    let low = w.set(&format!("shufflevector <8 x i32> {e}, <8 x i32> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>"));
+    let high = w.set(&format!("shufflevector <8 x i32> {e}, <8 x i32> poison, <4 x i32> <i32 4, i32 5, i32 6, i32 7>"));
+    w.set(&format!("{op} {V} {low}, {high}"))
+}
+
+/// The factors at `%i + k` with 2^11 more, joined, and their products: `n` at once.
+fn small_product(w: &mut Lines, k: usize, n: usize) -> (String, String) {
+    let v = format!("<{n} x i32>");
+    let more = format!("<{}>", vec!["i32 2048"; n].join(", "));
+    let mut load = |x: &str| {
+        let at = w.set(&format!("getelementptr inbounds i32, ptr {x}, i64 %i{k}"));
+        w.set(&format!("load {v}, ptr {at}, align 4"))
+    };
+    let x = load("%x0");
+    let y = load("%x1");
+    let one = w.set(&format!("add {v} {x}, {more}"));
+    let two = w.set(&format!("add {v} {y}, {more}"));
+    let odd = w.set(&format!("or {v} {one}, {two}"));
+    (odd, w.set(&format!("mul {v} {x}, {y}")))
 }
