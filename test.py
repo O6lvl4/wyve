@@ -3872,7 +3872,7 @@ def one_step(name, runs):
             p = subprocess.run([d / "s"], capture_output=True, text=True, timeout=120); expect(p.stdout == "0 wrong, enough of both\n", p.stdout + p.stderr)
         rc, out = run(WYVEC, "oracle", HERE / f"tests/{name}.wyv", env={"WYVE_ASK": how, "WYVE_OWN": "1"}); expect(rc == 0 and out.count("bit-exact") == 3, out)
 
-tests |= {"loops over arrays": sweeps, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
+tests |= {"loops over arrays": sweeps, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "loops over rows": lambda: one_step("nests", True), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
 NODES = """8 nodes, 4 deep, 60 is there
 no 65
 80 over 50, 50 below 80

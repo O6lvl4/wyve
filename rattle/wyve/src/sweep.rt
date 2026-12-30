@@ -161,7 +161,7 @@ fn each_set(s: &Code, f: &mut dyn FnMut(Number, &String, &Val)) {
     });
 }
 
-fn reads(e: &Val, x: &str) -> bool {
+pub fn reads(e: &Val, x: &str) -> bool {
     matches!(e, Val::Var(_, y) if y == x) || e.parts().into_iter().any(|a| reads(a, x))
 }
 
@@ -226,7 +226,7 @@ fn holds(all: &[Val]) -> Vec<Code> {
 }
 
 /// The body without its last statement, if that is `i++`.
-fn without_step(b: &Code, i: &str) -> Option<Code> {
+pub fn without_step(b: &Code, i: &str) -> Option<Code> {
     match b {
         Code::Seq(a, last) => match &**last {
             Code::Skip | Code::Assume(_, _) => without_step(a, i),
@@ -238,7 +238,7 @@ fn without_step(b: &Code, i: &str) -> Option<Code> {
 }
 
 /// `x = x + e`: the `e`.
-fn added<'a>(x: &str, e: &'a Val) -> Option<&'a Val> {
+pub fn added<'a>(x: &str, e: &'a Val) -> Option<&'a Val> {
     match e {
         Val::Bin(_, Op::Add | Op::Wrap, a, e) if matches!(&**a, Val::Var(_, y) if y == x) && !reads(e, x) => Some(&**e),
         Val::Bin(_, Op::Add | Op::Wrap, e, a) if matches!(&**a, Val::Var(_, y) if y == x) && !reads(e, x) => Some(&**e),
@@ -269,7 +269,7 @@ fn is_used(s: &Code, x: &str) -> bool {
 }
 
 /// Those that are read before the round has set them. `known` has been set for sure.
-fn brought(s: &Code, known: &mut Vec<String>, set: &[(Number, String)], out: &mut Vec<String>) {
+pub fn brought(s: &Code, known: &mut Vec<String>, set: &[(Number, String)], out: &mut Vec<String>) {
     let look = |e: &Val, known: &[String], out: &mut Vec<String>| for (_, x) in set.iter() {
         if reads(e, x) && !known.contains(x) && !out.contains(x) {
             out.push(x.clone());
@@ -295,7 +295,8 @@ fn brought(s: &Code, known: &mut Vec<String>, set: &[(Number, String)], out: &mu
             let mut or = known.clone();
             brought(b, &mut or, set, out);
             // what only one of them sets may still be from the round before
-            known.extend(then.into_iter().filter(|x| or.contains(x)));
+            let both: Vec<String> = then.into_iter().filter(|x| or.contains(x) && !known.contains(x)).collect();
+            known.extend(both);
         }
         _ => {}
     }
@@ -767,7 +768,7 @@ fn signed_sizes(s: &Code, factor: u32) -> Code {
 }
 
 /// `while (i + k < e) b`: how far `i` goes, and what works that out before. `None`: it is another kind of loop.
-fn until<'a>(c: &'a Val) -> Option<(&'a String, u64, &'a Val)> {
+pub fn until<'a>(c: &'a Val) -> Option<(&'a String, u64, &'a Val)> {
     let Val::Cmp(WORD, Op::Lt, a, h) = c else { return None };
     match &**a {
         Val::Var(WORD, i) => Some((i, 0, &**h)),
@@ -1185,7 +1186,7 @@ const FOUND: &str = ".found";
 const AT: &str = ".at";
 
 /// The statements of `s`, one after the other.
-fn listed<'a>(s: &'a Code, out: &mut Vec<&'a Code>) {
+pub fn listed<'a>(s: &'a Code, out: &mut Vec<&'a Code>) {
     match s {
         Code::Skip | Code::Assume(_, _) => {}
         Code::Seq(a, b) => {
