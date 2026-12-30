@@ -3,6 +3,7 @@
 
 #import "Flat.wyv"
 #import "passes/Aliased.wyv"
+#import "passes/Answered.wyv"
 #import "passes/Asked.wyv"
 #import "passes/Called.wyv"
 #import "passes/Checked.wyv"
@@ -42,6 +43,7 @@
     if ([pass isEqualToString:@"owned2"]) { return [Owned again:p]; }
     if ([pass hasSuffix:@"2"]) { return [Stage run:[pass substringToIndex:pass.length - 1] on:p]; }
     if ([pass isEqualToString:@"aliased"]) { [Aliased run:p]; return YES; }
+    if ([pass isEqualToString:@"answered"]) { [Answered run:p]; return YES; }
     if ([pass isEqualToString:@"asked_of"]) { [Asked run:p]; return YES; }
     if ([pass isEqualToString:@"called"]) { [Called run:p]; return YES; }
     if ([pass isEqualToString:@"closed"]) { [Closed run:p]; return YES; }

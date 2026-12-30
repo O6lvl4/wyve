@@ -970,6 +970,13 @@ def scan_catches(what, a, b, name="scan", env={}):
         (d / "w.ll").write_text(broken(ir, a, b))
         rc, out = run("clang", "-O1", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc != 0, "not caught")
+def scan_in_place():
+    """Of a program's own scans, those with `near` are put where they are called, and the others are not."""
+    rc, ir = run(WYVEC, "build", HERE / "tests/scan.wyv"); expect(rc == 0, ir)
+    heads = [l for l in ir.splitlines() if l.startswith("define ") and re.search(r"@\w+_near\w*\(", l) and "Wyve$" not in l]
+    others = [l for l in ir.splitlines() if l.startswith("define ") and re.search(r"@\w+_(stopIn|differenceOf)\w*\(", l) and "Wyve$" not in l]
+    expect(heads and all(" alwaysinline " in l for l in heads), heads)
+    expect(others and not any("alwaysinline" in l for l in others), others)
 def packages():
     """Three packages that use the same names for different things."""
     f = HERE / "tests/packages/game/main.wyv"
@@ -2047,6 +2054,19 @@ def nearest_floats():
         d = Path(d); f = d / "f.wyv"; f.write_text("@interface F\n+ (float)number:(String *)text;\n@end\n@implementation F\n+ (float)number:(String *)text { return [text floatValue]; }\n@end\n")
         lib = d / ("f.dylib" if sys.platform == "darwin" else "f.so"); rc, out = run(WYVEC, "lib", f, "-o", lib); expect(rc == 0, out)
         rc, out = run(sys.executable, HERE / "tests/floats.py", lib, 60000); expect(rc == 0, out)
+
+def rounded_once():
+    """`%g` and `%.16g` round the number itself: not one that was rounded before, and to no fewer digits below a power of ten. Against C's."""
+    r = random.Random(612); v = [float(m + f"e{e}") for e in range(-20, 24) for m in ("9.999999999999999", "9.99999999999999", "9.9999995", "9.9999999999999991", "1.0000000000000002", "9.5", "4.9999999999999996")]
+    v += [9474.66966, 94717250.232, 650.03571675, 999.9996, 0.99996, 1e-5, 1e22, 1e23]
+    v += [float(f"{r.randrange(10 ** (k - 1), 10 ** k)}e{r.randrange(-25, 25) - k}") for k in range(1, 18) for _ in range(120)]
+    v += [-x for x in v[:400]]; forms = "%.17g %.16g %.15g %g %.3g %.1g %.3f"
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "g.wyv"; f.write_text("static const double v[] = {" + ", ".join(map(repr, v)) + "};\nint main(void)\n{\n    for (int i = 0; i < "
+            + f"{len(v)}; i++) {{ double x = v[i]; Log(@\"{forms}\", x, x, x, x, x, x, x); }}\n    return 0;\n}}\n")
+        rc, out = run(WYVEC, "run", f); expect(rc == 0, out[:600])
+    lines = out.splitlines(); expect(len(lines) == len(v), len(lines))
+    wrong = [(x, a, forms % ((x,) * 7)) for x, a in zip(v, lines) if a != forms % ((x,) * 7)]; expect(not wrong, wrong[:5])
 
 def together():
     """`self` can be in the array that a method changes, with a `strong` string and through several calls; and elsewhere, in another pool."""
@@ -3996,7 +4016,7 @@ def room_to_spare():
                 expect(rc != 0 if w is None else (rc == 0 and out == w), f"{how} {c}: {rc} {out!r}, not {w!r}")
             expect(80 < stops < 250, f"{stops} stops")
 
-tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", False), "loops by other steps": lambda: one_step("other_steps", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
+tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", False), "loops by other steps": lambda: one_step("other_steps", False), "side by side": lambda: one_step("side_by_side", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
 NODES = """8 nodes, 4 deep, 60 is there
 no 65
 80 over 50, 50 below 80
@@ -4179,6 +4199,7 @@ def objects_refused():
 tests |= {"objects": objects, "links of objects": links, "memory of objects": queue_memory, "objects refused": objects_refused, "strings of objects": strings_of_objects, "had at once": had_at_once}
 tests |= {"functions of C": foreign, "objects of C": objects_of_c, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
+tests["scans put in place"] = scan_in_place
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}
 tests |= {"as in C: math.wyv": lambda: as_in_c("math"), "oracle: math.wyv": lambda: oracle(HERE / "tests/math.wyv"), "names of math": math_names}
 tests["starts at once"] = starts_at_once
@@ -4515,6 +4536,11 @@ def class_extras():
         f.write_text('#import "c.wyv"\n@interface C ()\n@property int m;\n@end\n' + in_main("")); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "in the file with its first @interface" in out, out)
 tests |= {"class extensions with properties": class_extras, "oracle: class_extras.wyv": lambda: oracle(HERE / "tests/class_extras.wyv")}
 tests |= {"lines of Objective-C": objc_lines, "oracle: objc_lines.wyv": lambda: oracle(HERE / "tests/objc_lines.wyv")}
+def fields_before_a_choice():
+    """What is chosen gets a name in front of the statement, and so do the fields before it: a string is no number."""
+    rc, out = run(WYVEC, "run", HERE / "tests/fields_before_a_choice.wyv"); expect(rc == 0 and out == "ab-\nab 0 7 AB\ncd-CD\ncd 1 8 none\ncd-AB\n1 AB\n", out)
+
+tests["fields before a choice"] = fields_before_a_choice
 tests |= {"a first program": first_program, "a choice between strings as an argument": chosen_strings, "oracle: chosen_strings.wyv": lambda: oracle(HERE / "tests/chosen_strings.wyv")}
 def made_arrays():
     """Arrays that are made of others, and what changes more than one element."""
@@ -5197,7 +5223,7 @@ tests["files, folders, environment"] = system_calls
 tests["foundation"] = foundation
 tests["results"] = results
 tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
-tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["reading dictionaries"] = reading_dictionaries; tests["oracle: reading_dictionaries.wyv"] = lambda: oracle(HERE / "tests/reading_dictionaries.wyv"); tests["constant arrays"] = constant_arrays; tests["oracle: constant_arrays.wyv"] = lambda: oracle(HERE / "tests/constant_arrays.wyv"); tests["rows everywhere"] = rows_everywhere; tests["oracle: rows_everywhere.wyv"] = lambda: oracle(HERE / "tests/rows_everywhere.wyv"); tests["UInt32"] = uint32s; tests["oracle: uint32.wyv"] = lambda: oracle(HERE / "tests/uint32.wyv"); tests["forgotten cases"] = forgotten_cases; tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
+tests["numbers rounded once"] = rounded_once; tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["reading dictionaries"] = reading_dictionaries; tests["oracle: reading_dictionaries.wyv"] = lambda: oracle(HERE / "tests/reading_dictionaries.wyv"); tests["constant arrays"] = constant_arrays; tests["oracle: constant_arrays.wyv"] = lambda: oracle(HERE / "tests/constant_arrays.wyv"); tests["rows everywhere"] = rows_everywhere; tests["oracle: rows_everywhere.wyv"] = lambda: oracle(HERE / "tests/rows_everywhere.wyv"); tests["UInt32"] = uint32s; tests["oracle: uint32.wyv"] = lambda: oracle(HERE / "tests/uint32.wyv"); tests["forgotten cases"] = forgotten_cases; tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
 tests["oracle: foundation.wyv"] = lambda: oracle(HERE / "tests/foundation.wyv")
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'

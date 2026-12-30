@@ -14,6 +14,7 @@
 #import "../Ways.wyv"
 #import "../Kinds.wyv"
 #import "../Written.wyv"
+#import "../Blocks.wyv"
 #import "Closed.wyv"
 
 /// A value, and its type if it is an object, or an empty one
@@ -104,7 +105,6 @@
 + (void)uses:(Array<Stmt *> *)body from:(UInteger)from to:(UInteger)to into:(MutableArray<String *> *)out;
 + (String *)returnedBy:(String *)block;
 + (BOOL)takesString:(String *)key;
-+ (Sig *)copy:(Sig *)s;
 + (Sig *)named:(String *)selector takes:(Array<String *> *)names gives:(Number)number;
 + (Param *)word:(String *)name;
 @end
@@ -404,14 +404,6 @@
 + (String *)returnedBy:(String *)block { String *t = [[block substringFromIndex:1] componentsSeparatedByString:@"|"][0]; return [t hasPrefix:@"* "] ? t : @""; }
 /// Does that part of a format show a string?
 + (BOOL)takesString:(String *)key { return [key isEqualToString:@"s"] || ([key hasPrefix:@"w"] && [key hasSuffix:@"s"]); }
-+ (Sig *)copy:(Sig *)s
-{
-    Sig *new = [Sig named:s.selector line:s.line]; new.first = s.first; new.contracts = s.contracts; new.isMethod = s.isMethod; new.isPrivate = s.isPrivate;
-    [new give:[s gives]];
-    for (Param *p in s.params) { Param *q = [Param of:[p type]]; q.name = p.name; q.noalias = p.noalias; [new.params addObject:q]; }
-    for (String *f in s.fixed) { [new.fixed addObject:f]; }
-    return new;
-}
 + (Param *)word:(String *)name { Param *p = [Param of:(Type){.number = UInt64Number, .name = @"", .isPointer = NO, .isConst = NO}]; p.name = name; return p; }
 + (Sig *)named:(String *)selector takes:(Array<String *> *)names gives:(Number)number
 {
@@ -1417,29 +1409,22 @@
     for (Kind *k in self.kinds) { if ([Bodies block:e says:k.name]) { known = YES; } }
     for (Token t in e.body) { if (t.kind == WordToken && [self isOwn:t.text]) { known = YES; } }
     for (BlockParam p in e.params) { if ([p.type hasPrefix:@"* "]) { known = YES; } }
-    MutableArray<Stmt *> *b = [MutableArray array]; Parser p = [Parser new]; BOOL begins = YES;
-    for (Token t in e.body) {
-        if (begins && t.kind == AtToken && [t.text isEqualToString:@"#said"]) { Stmt *s = e.said[t.number]; [b addObjectsFromArray:s.body]; continue; }
-        begins = NO; [p.tokens addObject:t];
-    }
-    [p statements:NO into:b];
-    if (!known && self.of.length > 0 && p.why.length == 0) { MutableArray<String *> *names = [MutableArray array]; [Bodies usesAll:b into:names]; for (String *x in names) { if ([self isOwn:x]) { known = YES; } } }
+    Stmt *read = [Blocks read:e];
+    if (!known && self.of.length > 0 && read.name.length == 0) { MutableArray<String *> *names = [MutableArray array]; [Bodies usesAll:read.body into:names]; for (String *x in names) { if ([self isOwn:x]) { known = YES; } } }
     if (!known) { return e; }
-    if (p.why.length > 0) { if (![self failed]) { [self.program.mistakes addObject:(Four){.a = [Written message:p.why], .b = p.note, .line = p.whyLine, .yes = [p.why hasSuffix:@" is not implemented yet"]}]; } return e; }
+    if (read.name.length > 0) { if (![self failed]) { [self.program.mistakes addObject:(Four){.a = [Written message:read.name], .b = read.type, .line = read.line, .yes = [read.name hasSuffix:@" is not implemented yet"]}]; } return e; }
     if (self.isParallel) { [self unsupported:@"an object in a block, in a program with `Wyve$Parallel`: what is counted on several cores would be counted wrong. This" line:line]; return e; }
-    if (self.counts && ([Things hasPool:b] || [Things anyCalling:b one:self.drains])) { [self unsupported:@"an `@autoreleasepool`, or the call of a method with one, in a block with objects" line:line]; return e; }
-    Expr *new = [Expr make:BlockExpr number:0]; new.line = e.line; UInteger before = self.env.count;
+    if (self.counts && ([Things hasPool:read.body] || [Things anyCalling:read.body one:self.drains])) { [self unsupported:@"an `@autoreleasepool`, or the call of a method with one, in a block with objects" line:line]; return e; }
+    MutableArray<BlockParam> *params = [MutableArray array]; UInteger before = self.env.count;
     for (UInteger i = e.params.count; i > 0; i--) { BlockParam q = e.params[i - 1]; String *t = [q.type hasPrefix:@"* "] ? [self object:q.type] : @""; [self see:q.name type:t]; }
-    for (BlockParam q in e.params) { [new.params addObject:(BlockParam){.type = [[self numbers:[@"^" stringByAppendingString:q.type]] substringFromIndex:1], .name = q.name}]; }
+    for (BlockParam q in e.params) { [params addObject:(BlockParam){.type = [[self numbers:[@"^" stringByAppendingString:q.type]] substringFromIndex:1], .name = q.name}]; }
     Sig *method = self.method; Sig *own = [Sig named:@"" line:line];
     if (gives.length > 0) { own.gift = StructGiven; own.of = gives; }
     self.method = own;
-    Stmt *all = [Stmt make:PoolStmt name:@"" line:0]; MutableArray<OpenPool *> *pools = [MutableArray array]; MutableArray<String *> *after = [MutableArray array];
-    [self body:b pools:pools from:0 depth:0 after:after out:all.body];
+    MutableArray<Stmt *> *made = [MutableArray array]; MutableArray<OpenPool *> *pools = [MutableArray array]; MutableArray<String *> *after = [MutableArray array];
+    [self body:read.body pools:pools from:0 depth:0 after:after out:made];
     self.method = method; [self forget:before];
-    [new.said addObject:all];
-    [new.body addObject:(Token){.kind = AtToken, .text = @"#said", .number = 0, .line = e.line}]; [new.body addObject:(Token){.kind = SymbolToken, .text = @"}", .number = 0, .line = e.line}];
-    return new;
+    return [Blocks made:params body:made line:e.line];
 }
 
 /// Does a `strong` property get the object in `x`, whatever way `body` goes?
@@ -1948,7 +1933,7 @@
     Type t = (Type){.number = NoNumber, .name = @"", .isPointer = NO, .isConst = NO};
     if (s.gift == NumberGiven) { t.number = s.number; } else if (s.gift == StringGiven) { t.name = @"Wyve$String"; }
     else if (s.gift == StructGiven) { t.isPointer = [s.of hasPrefix:@"* "]; t.name = t.isPointer ? [s.of substringFromIndex:2] : s.of; } else { return nil; }
-    Sig *to = [Things copy:s]; to.selector = [Things setterOf:s.selector]; to.first = [to.selector substringToIndex:to.selector.length - 1];
+    Sig *to = [s copied]; to.selector = [Things setterOf:s.selector]; to.first = [to.selector substringToIndex:to.selector.length - 1];
     Param *p = [Param of:t]; p.name = @"to"; [to.params removeAllObjects]; [to.params addObject:p]; [to give:(Gives){.kind = NothingGiven, .number = NoNumber, .how = @"", .name = @""}];
     return to;
 }
@@ -1965,7 +1950,7 @@
     for (Named *q in f.protocols) {
         if (![q.name isEqualToString:p]) { continue; }
         for (Sig *s in q.sigs) {
-            [sigs addObject:[Things copy:s]];
+            [sigs addObject:[s copied]];
             Seat *seat = s.params.count == 0 ? [Heap seatOf:s] : nil;
             if (!seat) { continue; }
             [kind.seats addObject:[seat by:any]]; BOOL can = NO; String *set = [Things setterOf:s.selector]; BOOL there = NO;
@@ -1992,12 +1977,12 @@
             Stmt *is = [Stmt when:[Heap isKind:of[i - 1]] line:s.line]; [is.body addObject:[Heap pass:s to:self.kinds[of[i - 1]].name]]; [is.other addObjectsFromArray:body];
             [body removeAllObjects]; [body addObject:is];
         }
-        Method *m = [Method with:[Things copy:s]];
+        Method *m = [Method with:[s copied]];
         if (optional) {
             Expr *isOne = [Heap isKind:of[0]];
             for (UInteger i = 1; i < of.count; i++) { isOne = [Expr make:Or of:isOne and:[Heap isKind:of[i]]]; }
             MutableArray<String *> *none = [MutableArray array]; Sig *answer = [Things named:[Heap responding:s.selector] takes:none gives:BoolNumber]; answer.isMethod = YES;
-            Method *says = [Method with:[Things copy:answer]];
+            Method *says = [Method with:[answer copied]];
             [says.body addObject:[[Stmt make:ReturnStmt name:@"" line:s.line] with:[Expr make:And of:[Things isThere:[Things address:[Ways variable:@"self$"] type:@"any$"]] and:isOne]]];
             [does.methods addObject:says]; [answering addObject:answer];
             // it was asked, but may be another by now: that stops the program, as `nil` does
@@ -2029,7 +2014,7 @@
     Method *as = [Method with:[Things named:@"as$:" takes:@[@"e", @"kind"] gives:UInt64Number]]; Stmt *other = [Stmt when:[Expr make:And of:there and:[Expr make:NotExpr of:isOne]] line:1];
     [other.body addObject:[Stmt doing:[Things ask:@"stop:" with:@[[Things number:0]]] line:1]]; [as.body addObject:other]; [as.body addObject:[[Stmt make:ReturnStmt name:@"" line:1] with:[Things address:e type:@"any$"]]]; [does.methods addObject:as];
     Named *face = [Named called:@"any$" line:1];
-    for (Method *m in does.methods) { [face.sigs addObject:[Things copy:m.sig]]; }
+    for (Method *m in does.methods) { [face.sigs addObject:[m.sig copied]]; }
     [self.program.interfaces addObject:face]; [self.program.implementations addObject:does];
 }
 /// What is written in Wyve goes to the end of the program.
@@ -2080,10 +2065,10 @@
         Wanting v = self.wanted[at]; Method *found = nil; Flat *p = self.program;
         for (Named *n in written) { if ([n.name isEqualToString:v.of]) { for (Method *m in n.methods) { if (!found && m.sig.isMethod == v.isMethod && [m.sig.selector isEqualToString:v.selector]) { found = m; } } } }
         if (!found) { Named *in = [p interfaceNamed:v.of]; [self wrong:[String stringWithFormat:@"`%@` of `%@` gets the array of an object to change, and is not written here", v.selector, v.of] line:in ? in.line : 1]; return; }
-        Method *one = [Method with:[Things copy:found.sig]]; [one.body addObjectsFromArray:found.body]; Sig *s = one.sig; s.selector = [Heap own:v.selector which:v.which];
+        Method *one = [Method with:[found.sig copied]]; [one.body addObjectsFromArray:found.body]; Sig *s = one.sig; s.selector = [Heap own:v.selector which:v.which];
         if (s.params.count == 1) { s.first = [s.selector substringToIndex:s.selector.length - 1]; }
         for (String *i in [v.which componentsSeparatedByString:@"_"]) { Param *q = s.params[(UInteger)i.intValue]; if (q.typeName.length > 0) { q.typeName = [@"vals$" stringByAppendingString:[Things last:q.typeName]]; } }
-        for (Named *n in p.interfaces) { if ([n.name isEqualToString:v.of]) { [n.sigs addObject:[Things copy:s]]; break; } }
+        for (Named *n in p.interfaces) { if ([n.name isEqualToString:v.of]) { [n.sigs addObject:[s copied]]; break; } }
         [self settle:one of:v.of];
         if ([self failed]) { return; }
         for (Named *n in p.implementations) { if ([n.name isEqualToString:v.of]) { [n.methods addObject:one]; break; } }
@@ -2121,12 +2106,12 @@
     for (Four f in p.parts) {
         for (Kind *k in self.kinds) { if ([Closed says:f.c name:k.name]) { Named *in = [p interfaceNamed:f.a]; [self unsupported:[String stringWithFormat:@"`%@`, an object in a struct: `%@`", f.b, f.c] line:in ? in.line : 1]; return; } }
     }
-    for (Named *n in p.interfaces) { Named *c = [Named called:n.name line:n.line]; for (Sig *s in n.sigs) { [c.sigs addObject:[Things copy:s]]; } [self.sigs addObject:c]; }
-    for (Named *n in p.extensions) { Named *c = [Named called:n.name line:n.line]; for (Sig *s in n.sigs) { [c.sigs addObject:[Things copy:s]]; } [self.sigs addObject:c]; }
+    for (Named *n in p.interfaces) { Named *c = [Named called:n.name line:n.line]; for (Sig *s in n.sigs) { [c.sigs addObject:[s copied]]; } [self.sigs addObject:c]; }
+    for (Named *n in p.extensions) { Named *c = [Named called:n.name line:n.line]; for (Sig *s in n.sigs) { [c.sigs addObject:[s copied]]; } [self.sigs addObject:c]; }
     MutableArray<Named *> *written = [MutableArray array];
     for (Named *n in p.implementations) {
         Named *c = [Named called:n.name line:n.line]; Named *w = [Named called:n.name line:n.line]; [self.sigs addObject:c]; [written addObject:w];
-        for (Method *m in n.methods) { Sig *s = [Things copy:m.sig]; [c.sigs addObject:s]; Method *was = [Method with:s]; [was.body addObjectsFromArray:m.body]; if (self.elements.count > 0) { [w.methods addObject:was]; } }
+        for (Method *m in n.methods) { Sig *s = [m.sig copied]; [c.sigs addObject:s]; Method *was = [Method with:s]; [was.body addObjectsFromArray:m.body]; if (self.elements.count > 0) { [w.methods addObject:was]; } }
     }
     [self findDrains];
     for (Named *n in p.implementations) { for (Method *m in n.methods) { [self settle:m of:n.name]; if ([self failed]) { return; } } }
