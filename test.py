@@ -858,6 +858,14 @@ def waits():
             rc, out = seen(more=f"@async\n{sig};\n", done=f"{sig} {{ {body} }}\n"); expect(rc != 0 and note in out, f"{sig} {body}: {out}")
 
 
+def sweeps():
+    """Loops over arrays give what the plain ones give, and stop where those do."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); rc, out = run(WYVEC, "lib", HERE / "tests/sweeps.wyv", "-o", d / "s.o"); expect(rc == 0, out)
+        subprocess.run(["clang", "-O1", "-w", HERE / "tests/sweeps.c", d / "s.o", "-lm", "-o", d / "s"], check=True)
+        rc, out = run(d / "s"); expect((rc, out) == (0, "same, and stopped\n"), f"{rc} {out}")
+
+
 def without_gather():
     """How a table is read differs with the CPU, and what comes out never."""
     with tempfile.TemporaryDirectory() as d:
@@ -3671,6 +3679,7 @@ tests["without gather"] = without_gather
 tests["shared by threads"] = shared_by_threads
 tests["parallel loops"] = parallel_loops
 tests["work that waits"] = waits
+tests |= {"loops over arrays": sweeps, "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
 tests |= {"functions of C": foreign, "objects of C": objects_of_c, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}
