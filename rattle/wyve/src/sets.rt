@@ -186,8 +186,10 @@ impl Sets {
                     }
                 }
             }
-            if let Stmt::Assign(x, _, _, _, _) = s {
-                if self.is(&known, x).is_some() && !self.again {
+            if let Stmt::Assign(x, i, _, _, _) = s {
+                // a copy of one that is a property is filled so
+                let filled = i.parts().into_iter().any(|e| matches!(e, Expr::Var(n) if n == ".nth"));
+                if self.is(&known, x).is_some() && !self.again && !filled {
                     return wrong(line, format!("`{x}` is a set: `[{x} addObject:…]` puts something into it"));
                 }
             }

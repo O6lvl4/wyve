@@ -102,6 +102,18 @@ impl<'a> Given<'a> {
     fn type_at(&self, names: &Names, e: &Expr) -> Option<String> {
         match e {
             Expr::Text(_) => Some(String::from("Wyve$String")),
+            // `v[i].leaves[j].names`, so many arrays down
+            Expr::Send(to, f, none) if f.starts_with('.') && none.is_empty() => {
+                let mut ty = self.type_at(names, to)?;
+                for f in f[1..].split('.') {
+                    ty = self.program.part(&ty, f)?.clone();
+                }
+                Some(ty)
+            }
+            Expr::Send(to, s, _) if s == "#character:" => {
+                let ty = self.type_at(names, to)?;
+                Some(String::from(ty.strip_prefix('[')?.trim_start_matches('+').trim_end_matches(']')))
+            }
             // of an element of an array
             Expr::Index(x, _) => {
                 let mut parts = x.split('.');
@@ -111,6 +123,10 @@ impl<'a> Given<'a> {
                 loop {
                     if let (false, Some(held)) = (inside, ty.clone().strip_prefix('[')) {
                         ty = String::from(held.trim_start_matches("+").trim_end_matches(']'));
+                        // `d[key].names`
+                        if let Some(of) = ty.clone().strip_prefix("dictionary ") {
+                            ty = String::from(keys_of(of).1);
+                        }
                         inside = true;
                     }
                     match parts.next() {

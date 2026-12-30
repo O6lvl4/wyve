@@ -1096,12 +1096,14 @@ impl<'a> Texts<'a> {
         }
     }
 
-    /// What `[p.xs mutableCopy]` is a copy of: to put it anywhere makes one.
+    /// What `[p.xs mutableCopy]` or `[xs mutableCopy]` is a copy of: to put it anywhere makes one.
     fn uncopied(&self, e: &Expr) -> Expr {
         let copies = |f: &str| f == "mutableCopy" || f == "copy";
         match e {
             Expr::Call(x, f, all) if all.is_empty() && copies(f) && self.is_list(&var(x)) => var(x),
             Expr::Send(x, f, all) if all.is_empty() && copies(f) && self.is_list(x) => (**x).clone(),
+            // an array in a variable as well
+            Expr::Call(x, f, all) if all.is_empty() && copies(f) && self.of_lists() && self.at(x).is_none() && self.target(e).is_none() => var(x),
             e => e.clone(),
         }
     }
@@ -1201,6 +1203,11 @@ impl<'a> Texts<'a> {
                 Ok(Expr::Call(i.clone(), s.clone(), args))
             }
             Expr::Send(to, s, args) => {
+                // a message that changes one of these is written to where they all are
+                if let Some((h, _)) = self.through(to).filter(|t| self.shapes.is_changing(&t.1, s)) {
+                    let home = self.home(&h);
+                    self.writes(&home);
+                }
                 if self.boxed(to) && !s.starts_with(in_box().as_str()) {
                     return self.expr(&if s.starts_with('.') {
                         Expr::Send(to.clone(), format!("{}{}", in_box(), s), args.clone())
@@ -1455,6 +1462,33 @@ impl<'a> Texts<'a> {
             }
         }
         Ok(Some(all))
+    }
+
+    /// Of `v[i].balls[j]`, or `p.balls[j].place`, where the balls are the arrays that are seen to: where these are, and what it is.
+    fn through(&self, e: &Expr) -> Option<(String, String)> {
+        let elem = self.shapes.elem.clone().filter(|t| self.shapes.has(t))?;
+        match e {
+            Expr::Send(there, at, _) if at == "#character:" && self.is_list(there) => match &**there {
+                Expr::Index(a, _) => Some((self.head(a), elem)),
+                _ => None,
+            },
+            Expr::Index(a, _) => match self.at_one(a)? {
+                (h, d, Got::Text) if d.single => Some((h, elem)),
+                (h, d, Got::Item(f)) if d.single => match self.shapes.walk(&elem, &path_of(&f)) {
+                    Got::Struct(t) => Some((h, t)),
+                    _ => None,
+                },
+                _ => None,
+            },
+            Expr::Send(to, f, none) if f.starts_with('.') && none.is_empty() => {
+                let (h, t) = self.through(to)?;
+                match self.shapes.walk(&t, &path_of(&f[1..])) {
+                    Got::Struct(t) => Some((h, t)),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
     }
 
     /// A call, with the texts that go along.
@@ -2101,16 +2135,21 @@ fn declared_as<'b>(s: &'b Stmt, is_shape: &dyn Fn(&str) -> bool) -> Option<(&'b 
 /// `body` with another name for a variable whose name stood for another kind first. `now` says what the names mean where it begins, the
 /// innermost first.
 fn by_kind(kinds: &Kinds, now: Vec<(String, String)>, body: &[Stmt]) -> Vec<Stmt> {
+    let is_shape = |t: &str| kinds.iter().any(|k| k.1.iter().any(|w| w.strip_prefix('*').unwrap_or(w) == t));
+    by_kinds(kinds, &|s, _| declared_as(s, &is_shape).map(|(x, k)| (x.clone(), k)), 0, now, body)
+}
+
+/// The same with `kind`, which says what a statement declares, and as what, in so many pools.
+fn by_kinds(kinds: &Kinds, kind_of: &dyn Fn(&Stmt, usize) -> Option<(String, String)>, level: usize, now: Vec<(String, String)>, body: &[Stmt]) -> Vec<Stmt> {
     let mut now = now;
     let mut here: Vec<(String, String)> = Vec::new();
-    let is_shape = |t: &str| kinds.iter().any(|k| k.1.iter().any(|w| w.strip_prefix('*').unwrap_or(w) == t));
     let mut out = Vec::new();
     for s in body.iter() {
-        let new = declared_as(s, &is_shape).and_then(|(x, kind)| {
-            if let Some(y) = lookup(&here, x) {
+        let new = kind_of(s, level).and_then(|(x, kind)| {
+            if let Some(y) = lookup(&here, &x) {
                 return Some((x.clone(), y.clone()));
             }
-            let k = lookup(kinds, x)?.iter().position(|w| *w == kind)?;
+            let k = lookup(kinds, &x)?.iter().position(|w| *w == kind)?;
             Some((x.clone(), if k == 0 { x.clone() } else { format!("{x}$as{k}") }))
         });
         let mut inside = now.clone();
@@ -2121,12 +2160,15 @@ fn by_kind(kinds: &Kinds, now: Vec<(String, String)>, body: &[Stmt]) -> Vec<Stmt
             let is_it = |m: &str| x.strip_prefix(m).map_or(false, |rest| rest.is_empty() || rest.starts_with('.') || rest.starts_with('$'));
             now.iter().find(|m| is_it(&m.0)).map_or(String::from(x), |m| format!("{}{}", m.1, &x[m.0.len()..]))
         };
-        let bodies = s.bodies().iter().map(|b| by_kind(kinds, inside.clone(), b)).collect();
+        let deeper = if let Stmt::Pool(_, _) = s { level + 1 } else { level };
+        let bodies = s.bodies().iter().map(|b| by_kinds(kinds, kind_of, deeper, inside.clone(), b)).collect();
         let s = s.rebuilt(s.exprs().into_iter().map(|e| renamed(&name, e)).collect(), bodies);
         let to = new.as_ref().map_or(String::new(), |n| n.1.clone());
         out.push(match s {
             Stmt::Assign(a, i, add, e, l) => Stmt::Assign(name(&a), i, add, e, l),
             Stmt::Set(x, add, e, l) => Stmt::Set(name(&x), add, e, l),
+            // `fixed` says something of an array, and is no new one
+            Stmt::Growing(t, x, e, l) if new.is_none() => Stmt::Growing(t, name(&x), e, l),
             s if new.is_none() => s,
             Stmt::Record(t, _, es, list, l) => Stmt::Record(t, to, es, list, l),
             Stmt::Records(t, _, e, l) => Stmt::Records(t, to, e, l),
@@ -2143,6 +2185,57 @@ fn by_kind(kinds: &Kinds, now: Vec<(String, String)>, body: &[Stmt]) -> Vec<Stmt
         }
     }
     out
+}
+
+/// The variable that `s` declares, and as what: an array, a string or a struct in another pool is another one. What says that an array
+/// does not change any more declares nothing.
+fn declared_in(s: &Stmt, level: usize) -> Option<(String, String)> {
+    Some(match s {
+        Stmt::Growing(t, _, _, _) if t == "fixed" || t == "frozen" => return None,
+        Stmt::Declare(_, x, _, _) | Stmt::Loop(x, _, _, _, _, _) => (x.clone(), String::new()),
+        Stmt::Record(t, x, _, _, _) => (x.clone(), format!("{level} {t}")),
+        Stmt::Records(t, x, _, _) => (x.clone(), format!("{level} {t}[]")),
+        Stmt::Pointer(t, x, _, _) => (x.clone(), format!("{level} {t} *")),
+        Stmt::Growing(t, x, _, _) => (x.clone(), format!("{level} {t} +")),
+        Stmt::Buffer(t, x, _, _) => (x.clone(), format!("{level} {}[]", t.name())),
+        _ => return None,
+    })
+}
+
+fn kinds_in(level: usize, body: &[Stmt], out: &mut Kinds) {
+    for s in body.iter() {
+        if let Some((x, kind)) = declared_in(s, level) {
+            match out.iter_mut().find(|k| k.0 == x) {
+                Some(k) => if !k.1.contains(&kind) {
+                    k.1.push(kind);
+                },
+                None => out.push((x, vec![kind])),
+            }
+        }
+        let deeper = if let Stmt::Pool(_, _) = s { level + 1 } else { level };
+        for b in s.bodies() {
+            kinds_in(deeper, b, out);
+        }
+    }
+}
+
+impl Program {
+    /// With a name of its own for each variable that shares one with another kind of variable, so that no pass after this one can take
+    /// one for the other.
+    pub fn apart(mut self) -> Program {
+        for (_, defs, _) in self.impls.iter_mut() {
+            for (_, b) in defs.iter_mut() {
+                let mut kinds: Kinds = Vec::new();
+                kinds_in(0, b, &mut kinds);
+                // the names of the compiler's own are made for one variable each
+                kinds.retain(|k| k.1.len() > 1 && !k.0.starts_with('.'));
+                if !kinds.is_empty() {
+                    *b = by_kinds(&kinds, &|s, level| declared_in(s, level), 0, Vec::new(), b);
+                }
+            }
+        }
+        self
+    }
 }
 
 /// The names for arrays of `of`, and how many pools each is in.
@@ -2930,7 +3023,7 @@ pub fn with_selves(impls: &[(String, Vec<Def>, u64)]) -> Vec<(String, Vec<Def>, 
 impl Program {
     /// The methods that write to `self`.
     pub fn changing(&self) -> Vec<(String, String)> {
-        changing_in(&with_selves(&self.impls), &self.parts)
+        changing_in(&with_selves(&self.impls), &self.parts, &self.lists)
     }
 
     /// The program without strings in structs.
