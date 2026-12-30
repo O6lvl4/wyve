@@ -434,13 +434,13 @@ impl Alike {
     }
 }
 
-/// `all` with these names, and the first of those that have the same.
-fn alike<T>(all: Vec<T>, name: &dyn Fn(&mut T) -> String) -> Vec<T> {
+/// `all` with these names, and of those with `to` in it only the first of each. Others may be in there in parts, as `Wyve$String` is.
+fn alike<T>(all: Vec<T>, to: &str, name: &dyn Fn(&mut T) -> String) -> Vec<T> {
     let mut names: Vec<String> = Vec::new();
     let mut out = Vec::new();
     for mut x in all {
         let n = name(&mut x);
-        if !names.contains(&n) {
+        if !n.contains(to) || !names.contains(&n) {
             names.push(n);
             out.push(x);
         }
@@ -479,11 +479,11 @@ impl Program {
                 d.1 = a.stmts(&d.1);
             }
         }
-        self.ifaces = alike(self.ifaces, &|i| of(&mut i.0));
-        self.impls = alike(self.impls, &|i| of(&mut i.0));
-        self.structs = alike(self.structs, &|s| of(&mut s.0));
-        self.parts = alike(self.parts, &|p| { of(&mut p.2); format!("{}.{}", of(&mut p.0), p.1) });
-        self.lists = alike(self.lists, &|p| { of(&mut p.2); format!("{}.{}", of(&mut p.0), p.1) });
+        self.ifaces = alike(self.ifaces, to, &|i| of(&mut i.0));
+        self.impls = alike(self.impls, to, &|i| of(&mut i.0));
+        self.structs = alike(self.structs, to, &|s| of(&mut s.0));
+        self.parts = alike(self.parts, to, &|p| { of(&mut p.2); format!("{}.{}", of(&mut p.0), p.1) });
+        self.lists = alike(self.lists, to, &|p| { of(&mut p.2); format!("{}.{}", of(&mut p.0), p.1) });
         self
     }
 }

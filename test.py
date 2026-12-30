@@ -4935,6 +4935,7 @@ ARRAYS_BY_KEY = '@interface Q : Struct\n@property int k;\n@end\n@implementation 
 ARRAYS_BY_KEY_IN = {"B b;": '@interface B : Struct\n@property int n;\n@property MutableDictionary<MutableArray<int> *> *d;\n- (void)put:(int)x under:(String *)k;\n@end\n@implementation B\n- (void)put:(int)x under:(String *)k { [self.d[k] addObject:x]; }\n@end\n', "S s;": '@interface S : Struct\n@property MutableDictionary<String *, MutableArray<String *> *> *d;\n@end\n@implementation S\n@end\n'}
 ARRAYS_BY_KEY_MAIN = 'int main(void) { MutableDictionary<String *, MutableArray<int> *> *d = [MutableDictionary dictionary]; '
 WITH_ARRAYS_BY_KEY = [
+    ('[d[@"a"] addObject:3]; Log(@"%zu %d %@", [[@"Hello, World" rangeOfString:@"World"] valueOr:MakeRange(0, 0)].location, [@"ab" hasPrefix:@"a"], [NSString_ stringWithFormat:@"%d", d[@"a"][0]]);'.replace("NSString_", "String"), '7 1 3'),
     ('Log(@"%@", d);', '!`%@` of a dictionary of arrays'),
     ('[d[@"a"] addObject:3]; [d[@"a"] addObject:4]; Log(@"%lu %d %lu", d[@"a"].count, d[@"a"][1], d.count);', '2 4 1'),
     ('MutableArray<int> *xs = [MutableArray array]; [xs addObject:5]; d[@"a"] = xs; [xs addObject:6]; Log(@"%lu", d[@"a"].count);', '1'),
