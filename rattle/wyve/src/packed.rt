@@ -26,6 +26,9 @@ pub const FIRST: u64 = 256;
 pub const DOT: &str = "dot";
 /// Before the words for 16 to 32 rounds, which are taken without the mark
 pub const BRIEF: &str = "few_";
+/// Where the largest number is, or the least, if it is more than that is: not of one element either
+pub const MOST: &str = "most";
+pub const LEAST: &str = "least";
 /// After so many products it is asked whether what they were added to is still from -2^30 to 2^30.
 const ROW: usize = 256;
 /// What says that it could not be done
@@ -98,6 +101,53 @@ pub fn dotted(s: i32, x: &[i32], y: &[i32]) -> u64 {
         s += x.iter().zip(y.iter()).map(|(x, y)| *x as i64 * *y as i64).sum::<i64>();
     }
     (s + (1 << 31)) as u64
+}
+
+/// Where the first of the largest `xs` is, times 2^32, and that number, or 2^64 - 1 if none is larger than `than`. The same for the least.
+pub fn placed(how: &str, xs: &[i32], than: i32) -> u64 {
+    let more = |a: i32, b: i32| if how == MOST { a > b } else { a < b };
+    let (mut best, mut said) = (than, u64::MAX);
+    for (k, x) in xs.iter().enumerate() {
+        if more(*x, best) {
+            best = *x;
+            said = (k as u64) << 32 | *x as u32 as u64;
+        }
+    }
+    said
+}
+
+/// The same with sixteen at a time, for 32 and more: the last ones are taken once more if they are no sixteen.
+fn place_of(how: &str) -> String {
+    let (name, far) = if how == MOST { ("smax", "sgt") } else { ("smin", "slt") };
+    let v = "<16 x i32>";
+    let mut s = format!("\ndefine internal i64 @wyve_packed_{how}(ptr nocapture readonly %x0, i32 %c0, i64 %n) nounwind alwaysinline {{\nstart:\n");
+    for l in [
+        "%one = insertelement <16 x i32> poison, i32 %c0, i64 0",
+        "%than = shufflevector <16 x i32> %one, <16 x i32> poison, <16 x i32> zeroinitializer",
+        "%end = sub i64 %n, 32",
+        "br label %loop",
+    ] {
+        s.push_str(&format!("  {l}\n"));
+    }
+    s.push_str("loop:\n  %i = phi i64 [ 0, %start ], [ %next, %loop ]\n");
+    for k in 0..2 {
+        s.push_str(&format!("  %a{k} = phi {v} [ %than, %start ], [ %b{k}, %loop ]\n"));
+    }
+    for k in 0..2 {
+        s.push_str(&format!("  %i{k} = add nuw i64 %i, {}\n  %p{k} = getelementptr inbounds i32, ptr %x0, i64 %i{k}\n  %e{k} = load {v}, ptr %p{k}, align 4\n", 16 * k));
+        s.push_str(&format!("  %b{k} = call {v} @llvm.{name}.v16i32({v} %a{k}, {v} %e{k})\n"));
+    }
+    // the last turn begins 32 before the end
+    s.push_str("  %is.last = icmp eq i64 %i, %end\n  %on = add nuw i64 %i, 32\n  %next = call i64 @llvm.umin.i64(i64 %on, i64 %end)\n  br i1 %is.last, label %all, label %loop\n");
+    s.push_str(&format!("all:\n  %b = call {v} @llvm.{name}.v16i32({v} %b0, {v} %b1)\n  %best = call i32 @llvm.vector.reduce.{name}.v16i32({v} %b)\n"));
+    s.push_str(&format!("  %is.more = icmp {far} i32 %best, %c0\n  br i1 %is.more, label %find, label %none\n"));
+    s.push_str("none:\n  ret i64 -1\n");
+    s.push_str(&format!("find:\n  %two = insertelement {v} poison, i32 %best, i64 0\n  %same = shufflevector {v} %two, {v} poison, {v} zeroinitializer\n  %close = sub i64 %n, 16\n  br label %look\n"));
+    s.push_str(&format!("look:\n  %j = phi i64 [ 0, %find ], [ %then, %look ]\n  %q = getelementptr inbounds i32, ptr %x0, i64 %j\n  %f = load {v}, ptr %q, align 4\n"));
+    s.push_str(&format!("  %is = icmp eq {v} %f, %same\n  %any = call i1 @llvm.vector.reduce.or.v16i1(<16 x i1> %is)\n  %far = add nuw i64 %j, 16\n  %then = call i64 @llvm.umin.i64(i64 %far, i64 %close)\n  br i1 %any, label %found, label %look\n"));
+    s.push_str("found:\n  %bits = bitcast <16 x i1> %is to i16\n  %k = call i16 @llvm.cttz.i16(i16 %bits, i1 true)\n  %k64 = zext i16 %k to i64\n  %at = add i64 %j, %k64\n");
+    s.push_str("  %high = shl i64 %at, 32\n  %low = zext i32 %best to i64\n  %said = or i64 %high, %low\n  ret i64 %said\n}\n");
+    s
 }
 
 /// The words of an expression, while they are found.
@@ -366,6 +416,9 @@ fn fours(k: i32) -> String {
 /// taken in another way, and all that they read is as it was: something may not fit, or the array that is written lies in one that is
 /// read, and not at its beginning, so that one round may need what one before it wrote.
 pub fn function(how: &str, arm: bool, x86: bool) -> String {
+    if how == MOST || how == LEAST {
+        return place_of(how);
+    }
     let few = how.strip_prefix(BRIEF);
     let arm = arm && few.is_none();
     let mut w = Lines { out: String::new(), arm, n: 0, each: if x86 && how != DOT { 8 } else { 4 } };
