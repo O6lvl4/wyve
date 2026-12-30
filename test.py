@@ -1528,6 +1528,15 @@ def kept_pieces():
         for p in cache.glob("*.o"): p.unlink()
         expect(result(9) == 31, "objects gone")
         expect(not list(cache.glob("*.tmp")), "left something behind")
+        # more than 2 GB of them, though they take no room on the disk: the oldest go until 1.5 GB are left, and nothing else does
+        now = time.time(); own = set(cache.iterdir()); (cache / "packages").mkdir(); (cache / "packages" / "P").write_text("x")
+        for i in range(600):
+            p = cache / f"old{i:03}.o"
+            with open(p, "wb") as o: o.truncate(4 << 20)
+            os.utime(p, (now - 100 - i, now - 100 - i))
+        expect(result(7) == 29); left = sorted(cache.glob("old*.o"))
+        expect(370 < len(left) <= 384 and left[-1].name == f"old{len(left) - 1:03}.o", f"{len(left)} {left[-1:]}")
+        expect(all(p.exists() for p in own) and (cache / "packages" / "P").exists(), "took too much")
 def optimized():
     """The optimizer finds what it is there for, and nothing where there is nothing."""
     rc, ir = run(WYVEC, "build", HERE / "tests/fast.wyv"); expect(rc == 0, ir)
