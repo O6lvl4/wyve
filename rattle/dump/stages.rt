@@ -427,8 +427,31 @@ pub fn program(p: &Program) -> String {
     named("forwards", out);
     lined(&p.forwards, out);
     named("flags", out);
-    // `answers` is what `answered` keeps for the blocks: only whether it is there
     [p.owns_strings, p.has_letters, p.x86, p.masked, p.narrow, p.reads_all, p.answers.is_some()].iter().for_each(|b| yes(*b, out));
+    // what `answered` keeps for the blocks, as it was then
+    if let Some(a) = &p.answers {
+        named("answering", out);
+        interfaces(&a.protocols, out);
+        named("keeping", out);
+        lined(&a.keeps, out);
+        named("methods", out);
+        all(&a.methods, out, &|m, o| {
+            text(&m.0, o);
+            sig(&m.1, o);
+        });
+        named("properties", out);
+        threes(&a.parts, out);
+        named("classes", out);
+        names(&a.objects, out);
+        named("settable", out);
+        pairs(&a.settable, out);
+        named("any", out);
+        single(&a.anys, out);
+        named("not needed", out);
+        single(&a.optional, out);
+        named("fields", out);
+        pairs(&a.names, out);
+    }
     text("== end", out);
     lines.push(String::new());
     lines.join("\n")
