@@ -1,5 +1,8 @@
 //! An array of dictionaries is an array of structs, each with one dictionary, `items`. Here `v[i]` becomes `v[i].items`, in a
 //! variable, a parameter or a struct. `maps.rt` has what there is for a dictionary in a struct.
+//!
+//! So is an array of arrays of strings where one of these can grow. If a program has such, all its arrays of arrays of strings are
+//! this, so that one can be passed for the other. Without it `rows.rt` has them.
 
 use crate::conform::renamed_all;
 use crate::lex::{Kind, Token};
@@ -16,13 +19,53 @@ use crate::walk::*;
 pub const RECORD: &str = "Wyve$Entry_";
 pub const KEPT_RECORD: &str = "Wyve$KeptEntry_";
 
+/// The same for an array of strings.
+pub const LINE: &str = "Wyve$Line_";
+pub const KEPT_LINE: &str = "Wyve$KeptLine_";
+
 pub fn is_record(ty: &str) -> bool {
-    ty.starts_with(RECORD) || ty.starts_with(KEPT_RECORD)
+    ty.starts_with(RECORD) || ty.starts_with(KEPT_RECORD) || is_line(ty)
+}
+
+pub fn is_line(ty: &str) -> bool {
+    ty.starts_with(LINE) || ty.starts_with(KEPT_LINE)
+}
+
+fn is_kept(ty: &str) -> bool {
+    ty.starts_with(KEPT_RECORD) || ty.starts_with(KEPT_LINE)
+}
+
+/// `Array<MutableArray<String *> *>` from `i` on: whether the inner ones change.
+fn line_at(ts: &[Token], i: usize) -> Option<bool> {
+    let has = |k: usize, w: &str| ts.get(k).map_or(false, |t| t.is_word(w));
+    let is = |k: usize, s: &str| ts.get(k).map_or(false, |t| t.is_symbol(s));
+    let is_array = |k: usize| has(k, "MutableArray") || has(k, "Array");
+    let found = is_array(i) && is(i + 1, "<") && is_array(i + 2) && is(i + 3, "<") && has(i + 4, "String") && is(i + 5, "*") && is(i + 6, ">") && is(i + 7, "*") && is(i + 8, ">");
+    if found { Some(has(i + 2, "MutableArray")) } else { None }
+}
+
+/// Is there such an array whose inner ones grow, and that is no property? For those there is `nested.rt`.
+pub fn has_lines(ts: &[Token]) -> bool {
+    let mut from = 0;
+    for (i, t) in ts.iter().enumerate() {
+        if matches!(&t.kind, Kind::At(n) if n == "property") {
+            from = i + 1;
+            // past `(nonatomic, copy)`
+            if ts.get(from).map_or(false, |t| t.is_symbol("(")) {
+                from += ts[from..].iter().position(|t| t.is_symbol(")")).unwrap_or(0) + 1;
+            }
+            from += 1;
+        }
+        if i >= from && line_at(ts, i) == Some(true) {
+            return true;
+        }
+    }
+    false
 }
 
 /// The tokens of a file with that struct for each dictionary that an array holds. `groups::spelled` was here before. The struct, and
 /// what the dictionary holds, come after `found`.
-pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token>> {
+pub fn spelled(ts: Vec<Token>, lines: bool, found: &mut Vec<(String, String)>) -> P<Vec<Token>> {
     let has = |k: usize, w: &str| ts.get(k).map_or(false, |t| t.is_word(w));
     let is = |k: usize, s: &str| ts.get(k).map_or(false, |t| t.is_symbol(s));
     let word = |k: usize| match ts.get(k) {
@@ -34,6 +77,16 @@ pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token
     while i < ts.len() {
         out.push(ts[i].clone());
         i += 1;
+        if let (true, Some(changes)) = (lines, line_at(&ts, i - 1)) {
+            let name = format!("{}String", if changes { LINE } else { KEPT_LINE });
+            if !found.iter().any(|f| f.0 == name) {
+                found.push((name.clone(), String::from("String")));
+            }
+            out.push(ts[i].clone());
+            out.push(Token { kind: Kind::Word(name), line: ts[i].line });
+            i += 7;
+            continue;
+        }
         if !(has(i - 1, "MutableArray") || has(i - 1, "Array")) || !is(i, "<") || !(has(i + 1, "MutableDictionary") || has(i + 1, "Dictionary")) || !is(i + 2, "<") {
             continue;
         }
@@ -66,6 +119,10 @@ pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token
 
 /// The struct with this name. The one for the dictionary comes after `found`.
 pub fn source(name: &str, of: &str, found: &mut Vec<(String, String)>) -> String {
+    if is_line(name) {
+        let ty = crate::maps::spelled_texts(true, found);
+        return format!("@interface {name} : Struct\n@property {ty} {ITEMS};\n@end\n@implementation {name}\n@end\n");
+    }
     let map = format!("{MAP}{}", name.trim_start_matches(RECORD).trim_start_matches(KEPT_RECORD));
     if !found.iter().any(|f| f.0 == map) {
         found.push((map.clone(), String::from(of)));
@@ -92,12 +149,34 @@ fn with_loops(name: &dyn Fn(&str) -> String, b: &[Stmt]) -> Vec<Stmt> {
     }).collect()
 }
 
+/// Is a variable of this type a name for what such a struct has?
+fn is_name(ty: &str, held: &str) -> bool {
+    if is_line(held) { ty == "Wyve$String" || ty == "mutable Wyve$String" } else { ty.starts_with("keys ") || ty.starts_with("dictionary ") }
+}
+
+fn can_change(ty: &str) -> bool {
+    ty.starts_with("dictionary ") || ty.starts_with("mutable ")
+}
+
 /// What changes a dictionary where it is.
 pub const CHANGING: [&str; 4] = ["setObject:forKey:", "removeObjectForKey:", "removeAllObjects", "addEntriesFromDictionary:"];
 
 /// The type of a field. From some pass on the arrays are apart from the other parts.
 pub fn typed_in(p: &Program, ty: &str, f: &str) -> Option<String> {
     p.part(ty, f).cloned().or(p.lists.iter().find(|l| l.0 == ty && l.1 == f).map(|l| format!("[{}", l.2)))
+}
+
+/// And an array of strings.
+fn changes_one(f: &str) -> bool {
+    CHANGING.contains(&f) || crate::groups::CHANGING.contains(&f) || f.starts_with("sort")
+}
+
+/// What a dictionary, or an array, is made of: a copy need not be copied.
+fn uncopied(e: &Expr) -> Expr {
+    match e {
+        Expr::Send(l, f, all) if all.is_empty() && (f == "mutableCopy" || f == "copy") => (**l).clone(),
+        e => e.clone(),
+    }
 }
 
 struct Records<'a> {
@@ -131,6 +210,18 @@ impl<'a> Records<'a> {
         if rest == ITEMS || rest.starts_with("row$items.") { None } else { Some((format!("{path}.{ITEMS}"), rest, held)) }
     }
 
+    /// Of `v.lastObject.count`: where the dictionaries are, what comes after, and which one it is.
+    fn end(&self, env: &Holds, x: &str) -> Option<(String, String, Expr)> {
+        let (path, rest, _) = self.behind(env, x)?;
+        let (f, more) = rest.split_once('.').unwrap_or((rest.as_str(), ""));
+        let at = match f {
+            "firstObject" => Expr::Int(0),
+            "lastObject" => Expr::Binary(Op::Sub, Box::new(var(&format!("{}count", path.trim_end_matches(ITEMS)))), Box::new(Expr::Int(1))),
+            _ => return None,
+        };
+        Some((path, String::from(more), at))
+    }
+
     /// One of the dictionaries as it is in the array: `v[i]`, before anything is made of it.
     fn whole(&self, env: &Holds, e: &Expr) -> Option<String> {
         match e {
@@ -141,6 +232,13 @@ impl<'a> Records<'a> {
 
     fn expr(&self, env: &Holds, e: &Expr) -> Expr {
         let e = e.rebuilt(e.parts().into_iter().map(|a| self.expr(env, a)).collect());
+        if let Expr::Var(x) = &e {
+            // `v.lastObject.count`
+            return match self.end(env, x) {
+                Some((path, more, at)) if !more.is_empty() => index(&format!("{path}.{more}"), at),
+                _ => e,
+            };
+        }
         let (x, i) = match &e {
             Expr::Index(x, i) => (x, &**i),
             _ => return e,
@@ -150,11 +248,9 @@ impl<'a> Records<'a> {
             None => return e,
         };
         // `v.lastObject[key]`
-        for (f, last) in [("firstObject", false), ("lastObject", true)] {
-            if rest == f {
-                let at = if last { Expr::Binary(Op::Sub, Box::new(var(&format!("{}count", path.trim_end_matches(ITEMS)))), Box::new(Expr::Int(1))) } else { Expr::Int(0) };
-                return Expr::Send(Box::new(index(&path, at)), String::from("#character:"), vec![i.clone()]);
-            }
+        if let Some((path, more, at)) = self.end(env, x) {
+            let one = Expr::Send(Box::new(index(&path, at)), String::from("#character:"), vec![i.clone()]);
+            return if more.is_empty() { one } else { Expr::Send(Box::new(one), format!(".{more}"), Vec::new()) };
         }
         match i {
             // `v[i][key]`, and `v[i][key].x`
@@ -180,7 +276,7 @@ impl<'a> Records<'a> {
 
     /// The struct with the dictionary `e` in it, as an element for an array.
     fn made(&mut self, env: &Holds, held: &str, e: &Expr, line: u64, first: &mut Vec<Stmt>) -> Expr {
-        if self.whole(env, e).map_or(false, |t| t.trim_start_matches(KEPT_RECORD).trim_start_matches(RECORD) == held.trim_start_matches(KEPT_RECORD).trim_start_matches(RECORD)) {
+        if self.whole(env, e).map_or(false, |t| t.replace("$Kept", "$") == held.replace("$Kept", "$")) {
             return match e {
                 Expr::Index(x, i) => index(x, self.expr(env, i)),
                 e => e.clone(),
@@ -193,19 +289,19 @@ impl<'a> Records<'a> {
         self.count += 1;
         let x = format!("row${}", self.count);
         first.push(Stmt::Record(String::from(held), x.clone(), Vec::new(), true, line));
-        first.push(Stmt::Set(format!("{x}.{ITEMS}"), false, self.expr(env, e), line));
+        first.push(Stmt::Set(format!("{x}.{ITEMS}"), false, self.expr(env, &uncopied(e)), line));
         var(&x)
     }
 
     fn kept<T>(&self, line: u64) -> E<T> {
-        wrong(line, String::from("the dictionaries in this array do not change: give the place another one, or make them `Wyve$MutableDictionary`"))
+        wrong(line, String::from("what is in this array does not change: give the place another one, or make them `Wyve$MutableDictionary` or `Wyve$MutableArray`"))
     }
 
     /// Is something put into `x`, or taken out of it?
     fn changes(x: &str, body: &[Stmt]) -> bool {
         body.iter().any(|s| match s {
             Stmt::Assign(y, _, _, _, _) => head_of(y) == x,
-            Stmt::Do(Expr::Call(y, f, _), _) => y == x && CHANGING.contains(&f.as_str()) || s.bodies().iter().any(|b| Self::changes(x, b)),
+            Stmt::Do(Expr::Call(y, f, _), _) => y == x && changes_one(f) || s.bodies().iter().any(|b| Self::changes(x, b)),
             // `[r[key] addObject:e]`
             Stmt::Do(Expr::Send(to, _, _), _) => matches!(&**to, Expr::Index(y, _) if head_of(y) == x),
             s => s.bodies().iter().any(|b| Self::changes(x, b)),
@@ -241,6 +337,24 @@ impl<'a> Records<'a> {
                     }
                     None => s,
                 },
+                // `for (String *x in r)`: that goes through what is there when it begins
+                Stmt::Loop(n, lo, sub, _, b, l) if n.starts_with(&format!(".each.{r}.")) => {
+                    let last = &n[format!(".each.{r}.").len()..];
+                    let these = format!("these$r{last}");
+                    let to = format!(".each.{these}.{last}");
+                    let mut b = b.clone();
+                    let ty = match b.first() {
+                        Some(Stmt::Declare(t, _, _, _)) => String::from(t.name()),
+                        Some(Stmt::Record(t, _, _, _, _)) => t.clone(),
+                        _ => return s,
+                    };
+                    let one = if ty == "Wyve$String" { Expr::Call(these.clone(), String::from("#at:"), vec![var(&to)]) } else { index(&these, var(&to)) };
+                    b[0] = b[0].rebuilt(vec![one], Vec::new());
+                    Stmt::If(Expr::Bool(true), vec![
+                        Stmt::Pointer(ty, these.clone(), index(v, i.clone()), *l),
+                        Stmt::Loop(to, *lo, *sub, var(&format!("{these}.#")), b, *l),
+                    ], Vec::new(), *l)
+                }
                 _ => s,
             }
         }).collect()
@@ -255,17 +369,17 @@ impl<'a> Records<'a> {
             let line = s.line();
             match s {
                 // `Dictionary<int> *r = v[i];`
-                Stmt::Pointer(ty, r, e, _) if (ty.starts_with("keys ") || ty.starts_with("dictionary ")) && self.whole(&env, e).is_some() => {
+                Stmt::Pointer(ty, r, e, _) if self.whole(&env, e).map_or(false, |t| is_name(ty, &t)) => {
                     let held = self.whole(&env, e).unwrap_or(String::new());
                     let (v, i) = match e {
                         Expr::Index(v, i) => (v.clone(), (**i).clone()),
                         _ => continue,
                     };
-                    if ty.starts_with("dictionary ") && Self::changes(r, &rest) {
-                        if held.starts_with(KEPT_RECORD) {
+                    if can_change(ty) && Self::changes(r, &rest) {
+                        if is_kept(&held) {
                             return self.kept(line);
                         }
-                        return unsupported(line, format!("another name for a dictionary in `{v}` that then changes: write it out, or take a copy with `mutableCopy`"));
+                        return unsupported(line, format!("another name for what is in `{v}` that then changes: write it out, or take a copy with `mutableCopy`"));
                     }
                     self.count += 1;
                     let one = format!("one$r{}", self.count);
@@ -284,8 +398,8 @@ impl<'a> Records<'a> {
                     continue;
                 }
                 // `for (MutableDictionary<int> *r in v)`, where `r` changes: that is the one in the array
-                Stmt::Loop(n, lo, sub, _, b, _) if matches!(b.first(), Some(Stmt::Pointer(ty, r, e, _)) if ty.starts_with("dictionary ")
-                    && self.whole(&env, e).is_some() && matches!(e, Expr::Index(_, i) if **i == var(n)) && Self::changes(r, &b[1..])) => {
+                Stmt::Loop(n, lo, sub, _, b, _) if matches!(b.first(), Some(Stmt::Pointer(ty, r, e, _)) if can_change(ty)
+                    && self.whole(&env, e).map_or(false, |t| is_name(ty, &t)) && matches!(e, Expr::Index(_, i) if **i == var(n)) && Self::changes(r, &b[1..])) => {
                     if let Some(Stmt::Pointer(_, r, Expr::Index(v, _), _)) = b.first() {
                         self.count += 1;
                         let nth = format!("nth$r{}", self.count);
@@ -341,13 +455,23 @@ impl<'a> Records<'a> {
                     out.push(if first.len() == 1 { first.remove(0) } else { Stmt::If(Expr::Bool(true), first, Vec::new(), line) });
                     continue;
                 }
-                Stmt::Do(Expr::Send(to, f, _), _) if CHANGING.contains(&f.as_str()) && self.whole(&env, to).map_or(false, |t| t.starts_with(KEPT_RECORD)) => return self.kept(line),
+                Stmt::Do(Expr::Send(to, f, _), _) if changes_one(f) && self.whole(&env, to).map_or(false, |t| is_kept(&t)) => return self.kept(line),
+                // `[v.lastObject addObject:e]`
+                Stmt::Do(Expr::Call(x, f, all), _) if self.end(&env, x).map_or(false, |e| e.1.is_empty()) => {
+                    if let (Some((path, _, at)), Some((_, _, held))) = (self.end(&env, x), self.split(&env, x)) {
+                        if changes_one(f) && is_kept(&held) {
+                            return self.kept(line);
+                        }
+                        out.push(Stmt::Do(Expr::Send(Box::new(index(&path, at)), f.clone(), all.iter().map(|a| self.expr(&env, a)).collect()), line));
+                    }
+                    continue;
+                }
                 Stmt::Assign(x, i, add, e, _) => if let Some((path, more, held)) = self.behind(&env, x) {
                     let i = self.expr(&env, i);
                     let y = if more.is_empty() { path.clone() } else { format!("{path}.{more}") };
                     match &i {
                         Expr::Call(at, no, two) if (at == AT || at == INSIDE) && two.len() == 2 => {
-                            if held.starts_with(KEPT_RECORD) {
+                            if is_kept(&held) {
                                 return self.kept(line);
                             }
                             out.push(Stmt::Assign(y, Expr::Call(String::from(INSIDE), no.clone(), two.clone()), *add, self.expr(&env, e), line));
@@ -360,7 +484,7 @@ impl<'a> Records<'a> {
                             Expr::Index(z, j) => index(z, self.expr(&env, j)),
                             e => e.clone(),
                         }, line)),
-                        _ => out.push(Stmt::Assign(y, i, *add, self.expr(&env, e), line)),
+                        _ => out.push(Stmt::Assign(y, i, *add, self.expr(&env, &uncopied(e)), line)),
                     }
                     continue;
                 },
@@ -396,6 +520,6 @@ impl Program {
             all.push((n.clone(), new, *line));
         }
         self.impls = all;
-        Ok(self.without_kept(KEPT_RECORD, RECORD))
+        Ok(self.without_kept(KEPT_RECORD, RECORD).without_kept(KEPT_LINE, LINE))
     }
 }
