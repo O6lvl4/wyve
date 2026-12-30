@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WHOLE, DUMP, *BOTH = (str(Path(p).resolve()) for p in sys.argv[1:])
 RUN = [ROOT / "examples" / f"{n}.wyv" for n in ("account", "life", "route")] + [ROOT / "tests" / f"{n}.wyv" for n in (
-    "lists", "blocks", "cores", "rows", "movable", "held", "program_bank", "program_events", "program_shelves")]
+    "lists", "blocks", "cores", "rows", "movable", "held", "program_bank", "program_events", "program_shelves", "waits", "waits_texts", "waits_deep")]
 SOURCES = ROOT / "rattle/wyve/src/sources"
 EACH = 24
 

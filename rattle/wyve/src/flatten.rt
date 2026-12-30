@@ -13,6 +13,7 @@ use crate::surface::mapped_all;
 use crate::tables::{has_copy, numbers_of};
 use crate::texts::{lists_source, on_strings, with_selves};
 use crate::tree::*;
+use crate::waits::HERE;
 use crate::selves::changing_in;
 use crate::walk::*;
 
@@ -337,6 +338,10 @@ impl Program {
             if let Expr::Call(x, s, _) = e {
                 all.push(x.clone());
                 all.extend(s.split(':').map(|l| String::from(l)));
+                // what waits at once may have to start a task after all, and copies the string that it gives: see `calls_of`
+                if s.ends_with(HERE) {
+                    all.extend([String::from("stringAt"), String::from("of")]);
+                }
             }
             // `exp` is a method of its own for each of the two types
             if matches!(e, Expr::Call(x, s, _) if x == "^exp" || s.starts_with("exp") || s == "^exp") || matches!(e, Expr::Send(_, s, _) if s == "^exp") {

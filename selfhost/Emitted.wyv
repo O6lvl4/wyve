@@ -13,6 +13,7 @@
 #import "Functions.wyv"
 #import "Matrix.wyv"
 #import "EmittedScan.wyv"
+#import "Waiting.wyv"
 
 /// A field of an array of structs
 @interface FieldHome : Object
@@ -1429,8 +1430,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 - (String *)text:(Fun *)f tells:(BOOL)tells
 {
     self.marks = [MutableArray array];
-    // tasks, products of matrices, and what `wyvec why` tells
-    if (f.accel == 3 || f.isTask || f.isHere || f.isMarked) { return @""; }
+    // products of matrices, and what `wyvec why` tells
+    if (f.accel == 3 || f.isMarked) { return @""; }
     [self look:f]; MutableArray<String *> *params = [MutableArray array]; UInteger hands = 0;
     for (Param *p in f.params) { if ([Spelled part:[self.homes base:p.name] of:self.places] == 0) { String *x = [self parameter:p]; if (x.length > 0) { [params addObject:x]; } } }
     for (NamePair h in f.hands) { if ([self.homes isFirst:h.first]) { [params addObject:[String stringWithFormat:@"ptr noalias %%.hand.%zu", hands]]; hands += 1; } }
@@ -1440,14 +1441,15 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     String *gives = f.givesArray != NoNumber ? @"{ptr, i64}" : [Spelled returned:f.gives];
     if (f.gives != NoNumber && f.also.count > 0) { gives = [Spelled all:f.gives more:f.also]; }
     // one for all objects of a program or library, and not to be seen outside: then a call goes there directly. What prints may be asked for by C as well.
-    String *seen = [f.interface isEqualToString:@"Wyve$Output"] ? @"weak_odr " : [Bare isPrelude:f.interface] ? @"weak_odr hidden " : @""; BOOL isMath = [f.interface isEqualToString:@"Wyve$Math"];
-    [s appendFormat:@"define %@%@%@ @%@(%@) nounwind %@%@%@%@{\n.entry:\n", seen, [Spelled keeping:f.symbol], gives, f.symbol, [params componentsJoinedByString:@", "],
+    String *seen = [f.interface isEqualToString:@"Wyve$Output"] ? @"weak_odr " : [Bare isPrelude:f.interface] || f.isHere ? @"weak_odr hidden " : @""; BOOL isMath = [f.interface isEqualToString:@"Wyve$Math"];
+    [s appendFormat:@"define %@%@%@ @%@(%@) %@nounwind %@%@%@%@{\n.entry:\n", seen, [Spelled keeping:f.symbol], gives, f.symbol, [params componentsJoinedByString:@", "], f.isTask ? @"presplitcoroutine " : @"",
         // a program's own search that mostly ends soon is always put in place, for the same reason as `compare:`
         f.accel == 5 && ![Bare isPrelude:f.interface] ? @"alwaysinline " : f.accel == 5 || f.accel == 6 ? @"inlinehint " : @"", [Spelled inPlace:f.symbol],
         // a constant made in five steps, where it is needed once, takes longer than one that is read
         isMath && !self.isX86 ? @"\"target-features\"=\"-fuse-literals\" " : @"",
         // x86 keeps what it has decoded by blocks of 64 bytes: a loop took up to 15% longer, or not, by what stood before
         self.isX86 ? @"align 64 " : @""];
+    if (f.isTask) { String *b = [Waiting begins:f]; [s appendString:b]; }
     String *load = [Spelled wholeLoad:f.symbol]; if (load.length > 0) { [s appendString:load]; return [s copy]; }
     if (self.isMasked && [f.symbol isEqualToString:@"Wyve$String__orderOfFew_"]) { String *few = [Copied few]; [s appendString:few]; return [s copy]; }
     for (ArrayPlace p in self.places) {
@@ -1497,7 +1499,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     UInteger most = 0;
     for (Code *c in self.each) { if (c.kind == CallCode) { UInteger n = 0; for (Taken t in c.call.takes) { if ([self.homes isFirst:t.name]) { n += 1; } } most = MAX(most, n); } }
     for (UInteger j = 0; j < most; j++) { [self line:[String stringWithFormat:@"%%.back.%zu = alloca {ptr, i64, i64}", j]]; }
-    MutableSet<String *> *sizes = [MutableSet set];
+    // up to here it is where things are, and from here on what is done
+    UInteger start = self.lines.count; MutableSet<String *> *sizes = [MutableSet set];
     for (NamePair b in f.bounds) {
         UInteger star = [Spelled product:b.second]; if (star == 0 || [sizes containsObject:b.second]) { continue; }
         [sizes addObject:b.second]; [self product:[Spelled length:b.second] of:[@"%" stringByAppendingString:[b.second substringToIndex:star]] and:[@"%" stringByAppendingString:[b.second substringFromIndex:star + 1]]];
@@ -1516,7 +1519,13 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     if (self.isX86 && [f.symbol isEqualToString:@"Wyve$Bytes_manySame_and_count_"]) {
         Scanned *u = [Scanned differenceBy:self]; String *body = [u manySame]; [s appendString:body]; [s appendString:@"}\n"]; return [s copy];
     }
-    for (String *l in self.lines) { if (![l hasSuffix:@":"]) { [s appendString:@"  "]; } [s appendString:l]; [s appendString:@"\n"]; }
+    UInteger plain = f.isTask ? start : self.lines.count;
+    for (UInteger i = 0; i < plain; i++) { String *l = self.lines[i]; if (![l hasSuffix:@":"]) { [s appendString:@"  "]; } [s appendString:l]; [s appendString:@"\n"]; }
+    if (f.isTask) {
+        MutableArray<String *> *body = [MutableArray array]; for (UInteger i = start; i < self.lines.count; i++) { [body addObject:self.lines[i]]; }
+        String *task = [Waiting task:f lines:body writer:self]; if (task.length == 0) { return @""; }
+        [s appendString:task];
+    }
     [s appendString:@".trap:\n  call void @llvm.trap()\n  unreachable\n}\n"];
     return [s copy];
 }

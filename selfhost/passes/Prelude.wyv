@@ -116,6 +116,8 @@
 + (void)called:(Expr *)e into:(MutableArray<String *> *)out
 {
     if (e.kind == CallExpr) { [out addObject:e.name]; }
+    // what waits at once may have to start a task after all, and copies the string that it gives
+    if (e.kind == CallExpr && [e.selector hasSuffix:@"$here"]) { [out addObject:@"stringAt"]; [out addObject:@"of"]; }
     if (e.kind == CallExpr || e.kind == SendExpr) {
         [out addObjectsFromArray:[e.selector componentsSeparatedByString:@":"]];
         // `exp` is a method of its own for each of the two types
