@@ -227,6 +227,8 @@ __attribute__((objc_root_class)) @interface Struct
 - (T)objectAtIndex:(UInteger)index;
 - (BOOL)containsObject:(T)object;
 - (Result<UInteger> *)indexOfObject:(T)object;
+- (BOOL)isEqualToArray:(Array<T> *)other;
+- (Array<T> *)subarrayWithRange:(Range)range;
 @property(readonly) UInteger count;
 - (MutableArray<T> *)mutableCopy;
 - (String *)componentsJoinedByString:(String *)separator;

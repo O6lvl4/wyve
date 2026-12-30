@@ -18,7 +18,7 @@ pub const LIBRARY: [(&str, &str, &[&str]); 16] = [
     ("Errors.wyv", include_str!("sources/library/Errors.wyv"), &["Error", "NotFound", "NotReadable", "NotANumber"]),
     ("Orders.wyv", include_str!("sources/library/Orders.wyv"), &["ComparisonResult", "OrderedAscending", "OrderedSame", "OrderedDescending"]),
     ("Ranges.wyv", include_str!("sources/library/Ranges.wyv"),
-        &["Range", "MakeRange", "substringWithRange", "stringByReplacingCharactersInRange"]),
+        &["Range", "MakeRange", "substringWithRange", "subarrayWithRange", "stringByReplacingCharactersInRange"]),
     ("Search.wyv", include_str!("sources/library/Search.wyv"), &["rangeOfString"]),
     ("Environment.wyv", include_str!("sources/library/Environment.wyv"), &["Environment"]),
     ("Folders.wyv", include_str!("sources/library/Folders.wyv"), &["Folders"]),
