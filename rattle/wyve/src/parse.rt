@@ -2134,13 +2134,10 @@ impl Parser {
             1 => Some(ways[0].clone()),
             _ => Some(Expr::Call(String::from(INSIDE), String::new(), ways.clone())),
         };
-        let now = match &index {
-            Some(Expr::Call(inside, _, both)) if inside == INSIDE => match deep {
-                Some(e) if both.len() > 2 => e,
-                _ => Expr::Send(boxed(Expr::Index(n.clone(), boxed(both[0].clone()))), String::from("#character:"), vec![both[1].clone()]),
-            },
-            Some(i) => Expr::Index(n.clone(), boxed(i.clone())),
-            None => var(&n),
+        let now = match (&index, deep) {
+            (Some(_), Some(e)) if ways.len() > 1 => e,
+            (Some(i), _) => Expr::Index(n.clone(), boxed(i.clone())),
+            (None, _) => var(&n),
         };
         let sign = match self.next().kind {
             Kind::Symbol(s) => s,
