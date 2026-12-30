@@ -264,6 +264,23 @@ const MUTATORS: [&str; 5] = ["addObject:", "addObjectsFromArray:", "add$text:", 
 /// `[p.xs addObject:e]` as `p.xs = #change e`, so that all who look for what changes `p` see it.
 pub const CHANGE: &str = "#change";
 
+/// So many of the last elements are taken out at once.
+const FEWER: &str = "less$by:";
+
+/// `for (i < n) { [p.xs removeLastObject]; }`, which is what `removeObjectsInRange:` ends with, as one change.
+fn fewer(s: &Stmt) -> Option<Stmt> {
+    let Stmt::Loop(_, 0, 0, n @ Expr::Var(_), b, _) = s else { return None };
+    let by = |e: &Expr| match e {
+        Expr::Call(how, f, all) if how == CHANGE && f == "removeLastObject" && all.is_empty() => Some(Expr::Call(how.clone(), String::from(FEWER), vec![n.clone()])),
+        _ => None,
+    };
+    match b.as_slice() {
+        [Stmt::Set(x, add, e, l)] => by(e).map(|e| Stmt::Set(x.clone(), *add, e, *l)),
+        [Stmt::Assign(a, i @ (Expr::Var(_) | Expr::Int(_)), add, e, l)] => by(e).map(|e| Stmt::Assign(a.clone(), i.clone(), *add, e, *l)),
+        _ => None,
+    }
+}
+
 /// A struct that is only read while the copy of it is there, so that both can have one array.
 const LENT: &str = "#lent";
 
@@ -1761,6 +1778,7 @@ impl<'a> Texts<'a> {
             // the characters of a string, for `sources/map_text.wyv`
             ("add$text:", [s]) => rooms(String::from("text:to:into:"), vec![self.expr(s)?, v, text]),
             ("removeLastObject", []) => rooms(String::from("less:"), vec![v]),
+            (FEWER, [n]) => rooms(String::from("less:by:"), vec![v, self.expr(n)?]),
             ("removeAllObjects", []) => both(Op::Shl, both(Op::Shr, v, Expr::Int(28)), Expr::Int(28)),
             _ => return self.not_there("xs", f),
         })
@@ -1768,6 +1786,9 @@ impl<'a> Texts<'a> {
 
     /// `[p.xs addObject:e]` and the like, or `None`.
     fn change_of(&mut self, s: &Stmt, l: u64) -> E<Option<Vec<Stmt>>> {
+        if let Some(one) = fewer(s) {
+            return self.change_of(&one, l);
+        }
         // the same to an array in an element of `p.balls`: another pass sees to it, once it is known where the element is
         if let Stmt::Assign(a, i, add, e, _) = s {
             let ways: Vec<Expr> = match i {
@@ -3504,7 +3525,7 @@ fn rooms_source(types: &[String], less: bool) -> String {
     let of = |text: &str, t: &str| text.replace("T", element_of(t));
     let mut s = String::from("\n@interface Wyve$Rooms\n");
     if less {
-        s.push_str("+ (Wyve$UInteger)less:(Wyve$UInteger)v;\n");
+        s.push_str("+ (Wyve$UInteger)less:(Wyve$UInteger)v;\n+ (Wyve$UInteger)less:(Wyve$UInteger)v by:(Wyve$UInteger)n;\n");
     }
     for t in types.iter() {
         for (sig, _) in ROOMS.iter() {
@@ -3526,6 +3547,7 @@ fn rooms_source(types: &[String], less: bool) -> String {
         s.push_str("+ (Wyve$UInteger)less:(Wyve$UInteger)v\n{\n");
         s.push_str("    // stops a program that takes something out of an empty one\n    Wyve$UInteger left = (v & 268435455) - 1;\n");
         s.push_str("    return ((v >> 28) << 28) | left;\n}\n");
+        s.push_str("+ (Wyve$UInteger)less:(Wyve$UInteger)v by:(Wyve$UInteger)n\n{\n    Wyve$UInteger left = (v & 268435455) - n;\n    return ((v >> 28) << 28) | left;\n}\n");
     }
     for t in types.iter() {
         for (sig, body) in ROOMS.iter() {
