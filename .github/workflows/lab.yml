@@ -13,4 +13,4 @@ jobs:
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1
           f="-O3 -march=native -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w"
-          for o in old new; do clang $f -c $o.ll -o w.o; clang -O3 -march=native -ffp-contract=off -w m.c w.o -lm -o m && echo "row $o" && ./m; done
+          for o in heap; do clang $f -c $o.ll -o w.o; clang -O3 -march=native -ffp-contract=off -w m.c w.o -lm -o m && echo "row $o" && ./m; done
