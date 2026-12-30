@@ -3424,7 +3424,7 @@ def data():
 def why():
     """`why` names the checks that LLVM left in, and only those."""
     rc, out = run(WYVEC, "why", HERE / "tests/fast.wyv")
-    expect(rc == 0 and "+[Fast sum:count:from:]: a function. 3 checks written, 2 shown to be idle and gone, 1 left; 1 loop on vectors\n  stays  line 31: `sum + xs[i]` fits `Int64`" in out, out)
+    expect(rc == 0 and "+[Fast sum:count:from:]: a function. 3 checks written, 2 shown to be idle and gone, 1 left; 2 loops on vectors\n  stays  line 31: `sum + xs[i]` fits `Int64`" in out, out)
     expect("gone " not in out, out)
     rc, one = run(WYVEC, "why", HERE / "tests/fast.wyv", "partition")
     expect(rc == 0 and one.count("  gone   ") == 4 and "stays" not in one and "[Fast sum:" not in one, one)

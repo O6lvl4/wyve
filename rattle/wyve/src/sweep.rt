@@ -104,6 +104,15 @@ fn beside_name(k: usize) -> String {
     format!(".beside.{k}")
 }
 
+/// One after the other, without what does nothing: a copy with lines for `wyvec why` has to come out as the program itself.
+fn joined(a: Code, b: Code) -> Code {
+    match (a, b) {
+        (Code::Skip, b) => b,
+        (a, Code::Skip) => a,
+        (a, b) => seq(a, b),
+    }
+}
+
 /// Assignments and branches, and nothing else.
 fn is_simple(s: &Code, count: &mut usize) -> bool {
     match s {
@@ -132,7 +141,7 @@ fn without_step(b: &Code, i: &str) -> Option<Code> {
     match b {
         Code::Seq(a, last) => match &**last {
             Code::Skip | Code::Assume(_, _) => without_step(a, i),
-            last => Some(seq((**a).clone(), without_step(last, i)?)),
+            last => Some(joined((**a).clone(), without_step(last, i)?)),
         },
         Code::Set(WORD, x, Val::Bin(WORD, Op::Add | Op::Wrap, a, k)) if x == i && is_var(a, i) && **k == u64_of(1) => Some(Code::Skip),
         _ => None,
@@ -391,7 +400,7 @@ impl<'a> Sweep<'a> {
             Code::Skip | Code::Assume(_, _) => Code::Skip,
             Code::Seq(a, b) => {
                 let a = self.body(a, brought)?;
-                seq(a, self.body(b, brought)?)
+                joined(a, self.body(b, brought)?)
             }
             Code::If(c, a, b) => {
                 let c = self.calm(c)?;
@@ -432,7 +441,7 @@ impl<'a> Sweep<'a> {
             _ => return None,
         };
         let before = std::mem::replace(&mut self.before, around);
-        Some(all_then(before, last))
+        Some(if before.is_empty() { last } else { all_then(before, last) })
     }
 }
 
