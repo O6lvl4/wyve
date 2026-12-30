@@ -1765,6 +1765,10 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
     for j in 0..backs {
         s.push_str(&format!("  %.back.{j} = alloca {HANDED}\n"));
     }
+    let whole = if f.accel == Some(Accel::Product) { matrix::product(f) } else { None };
+    if let Some(u) = &whole {
+        s.push_str(&emit_vec::small_guard(u, &f.symbol, &all, unit.as_ref().map(|_| emit_vec::WORTH_A_UNIT)));
+    }
     if let Some(u) = &unit {
         s.push_str(&u.guard_text(&all));
     }
@@ -1809,6 +1813,9 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
         s.push_str(&lines_of(&t.out));
     }
     s.push_str(".trap:\n  call void @llvm.trap()\n  unreachable\n}\n");
+    if let Some(u) = &whole {
+        s.push_str(&emit_vec::small_text(u, &f.symbol, &params));
+    }
     if let Some(u) = &unit {
         s.push_str(&u.units_text(&params, &all));
     }
