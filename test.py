@@ -3847,6 +3847,24 @@ MADE_ARRAYS = [
     ("[m removeObjectsInRange:MakeRange(2, 2)];", 133, "run-time checks"), ("for (int x in [m reverseObjectEnumerator]) { [m addObject:x]; }", 1, "cannot change while"),
     ("Array<int> *b = [a arrayByAddingObject:9]; [b addObject:3];", 1, "`b` does not change"), ("[a setArray:m];", 1, ""), ('Array<int> *b = [a arrayByAddingObject:@"x"];', 1, "")]
 tests["arrays made of others"] = made_arrays
+def dates():
+    """Moments. `tests/dates.txt` is what Foundation says of the same ones."""
+    rc, out = run(WYVEC, "run", HERE / "tests/dates.wyv"); expect(rc == 0 and out == (HERE / "tests/dates.txt").read_text(), out[:2000])
+    with tempfile.TemporaryDirectory() as t:
+        f = Path(t) / "now.wyv"
+        f.write_text('int main(void)\n{\n    Date t = [Date date]; double u = [ProcessInfo systemUptime];\n    Log(@"%.0f %@", t.timeIntervalSince1970 - 0.5, t.description);\n'
+                     '    Date a = [t earlierDate:[t dateByAddingTimeInterval:5.0]]; Date b = [t laterDate:[Date dateWithTimeIntervalSinceNow:60.0]];\n'
+                     '    Log(@"%d %d %d %d", [a isEqualToDate:t], [t timeIntervalSinceNow] <= 0.0, [b timeIntervalSinceDate:t] >= 60.0, ProcessInfo.systemUptime >= u && u > 0.0);\n    return 0;\n}\n')
+        before = time.time(); rc, out = run(WYVEC, "run", f); after = time.time(); expect(rc == 0, out)
+        first, last = out.splitlines(); seconds, text = first.split(" ", 1); expect(last == "1 1 1 1" and before - 2 < int(seconds) < after + 2, out)
+        expect(abs(time.mktime(time.strptime(text, "%Y-%m-%d %H:%M:%S +0000")) - time.timezone - int(seconds)) < 3 or time.daylight, out)
+        f.write_text("typedef struct { int day; } Date;\nint main(void) { Date d = {4}; Log(@\"%d\", d.day); return 0; }\n"); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "4\n", out)
+# as in Objective-C, too, and in what holds others
+        f.write_text('@interface T\n+ (Date *)first;\n+ (double)of:(Date *)d;\n+ (Result<Date *> *)found;\n@end\n@implementation T\n+ (Date *)first { return [Date dateWithTimeIntervalSince1970:5.0]; }\n'
+                     '+ (double)of:(Date *)d { return d.timeIntervalSince1970; }\n+ (Result<Date *> *)found { return [Result value:[T first]]; }\n@end\nint main(void)\n{\n    Date *d = [T first]; CharacterSet *c = [CharacterSet decimalDigitCharacterSet];\n'
+                     '    Array<Date *> *all = @[d, [d dateByAddingTimeInterval:2.0]]; Result<Date *> *r = [T found];\n    if (r.ok) { Log(@"%.1f %.1f %.1f %@", [T of:d], [T of:all[1]], [T of:r.value], [@"1a2" stringByTrimmingCharactersInSet:c]); }\n    return 0;\n}\n')
+        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "5.0 7.0 5.0 a\n", out)
+tests["dates"] = dates
 def passed_literals():
     """`@[…]`, `@{…}` and `[Set setWithArray:…]` as an argument, without a name."""
     top = ('typedef struct { int k; String *name; } P;\n@interface T\n+ (int)sum:(Array<int> *)a;\n+ (UInteger)many:(Array<String *> *)a;\n+ (int)first:(Array<P> *)a;\n+ (int)of:(Dictionary<int> *)d;\n'

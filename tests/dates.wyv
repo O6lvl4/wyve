@@ -1,0 +1,14 @@
+int main(void)
+{
+    // moments from the year 1612 to 2328 or so
+    UInt64 seed = 3;
+    for (int i = 0; i < 400; i++) {
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+        double t = ((double)seed - 1073741824.0) * 10.5 + 0.5;
+        if (i < 6) { t = (double)(i * 86400 - 172800) - (i % 2 == 0 ? 0.25 : 0.0); }
+        Date d = [Date dateWithTimeIntervalSince1970:t];
+        Date e = [d dateByAddingTimeInterval:-86400.0 * 59.0];
+        Log(@"%@ %.2f %d %.1f", [d description], [d timeIntervalSinceReferenceDate], [e compare:d] == OrderedAscending, [d timeIntervalSinceDate:e]);
+    }
+    return 0;
+}

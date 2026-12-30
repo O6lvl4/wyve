@@ -13,7 +13,7 @@ use crate::enumerate;
 use crate::maps;
 use crate::nested;
 use crate::results;
-use crate::sources::{LIBRARY, LIBRARY_PLACES, LIBRARY_RESULTS};
+use crate::sources::{LIBRARY, LIBRARY_PLACES, LIBRARY_RESULTS, LIBRARY_VALUES};
 use crate::conform::renamed_all;
 use crate::tree::*;
 use crate::walk::*;
@@ -836,6 +836,19 @@ impl Files {
     /// Lets each file see what it uses of the library, as if it imported that. A word that the program declares is its own.
     fn with_library(&mut self) -> L<()> {
         let own: Vec<String> = self.files.iter().flat_map(|f| declared(&f.tokens)).collect();
+        // these never change, so where one is and the value itself are the same: `Date *d` is `Date d`
+        for of in LIBRARY_VALUES.iter().filter(|v| !own.iter().any(|w| w == *v)) {
+            for f in self.files.iter_mut().filter(|f| f.tokens.iter().any(|t| t.is_word(of))) {
+                let ts = std::mem::take(&mut f.tokens);
+                let mut out: Vec<Token> = Vec::new();
+                for t in ts {
+                    if !(t.is_symbol("*") && out.last().map_or(false, |l| l.is_word(of))) {
+                        out.push(t);
+                    }
+                }
+                f.tokens = out;
+            }
+        }
         if !own.iter().any(|w| w == "Arguments") {
             for f in self.files.iter_mut() {
                 let ts = std::mem::take(&mut f.tokens);
