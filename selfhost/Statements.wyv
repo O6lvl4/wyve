@@ -643,32 +643,35 @@
     Stmt *start = [Stmt make:RecordStmt type:@"#same" name:x of:e line:line];
     [out addObject:start];
     // a `break` at the end of a case says no more than that the next one does not follow
-    BOOL simple = YES;
+    BOOL apart = YES, early = NO;
     for (UInteger i = 0; i < count; i++) {
         MutableArray<Stmt *> *b = all[i].body; UInteger many = b.count;
         if (many > 0 && b[many - 1].kind == LeaveStmt && !b[many - 1].flag) { many -= 1; }
         MutableArray<Stmt *> *cut = [MutableArray array];
         for (UInteger k = 0; k < many; k++) { [cut addObject:b[k]]; }
-        if ([Flow leaves:NO in:cut] || (i + 1 != count && ![Flow ends:b])) { simple = NO; }
+        if ([Flow leaves:NO in:cut]) { early = YES; }
+        if (i + 1 != count && ![Flow ends:b]) { apart = NO; }
     }
-    if (simple) {
+    String *once = [Flow hidden:@".once" in:bodies]; String *on = [Flow hidden:@".on" in:bodies]; BOOL stays = [Flow leaves:YES in:bodies];
+    if (apart) {
         for (Case *c in all) {
             UInteger many = c.body.count;
             if (many > 0 && c.body[many - 1].kind == LeaveStmt && !c.body[many - 1].flag) { [c.body removeLastObject]; }
         }
-        Stmt *chain = nil;
+        MutableArray<Stmt *> *run = [MutableArray array]; Stmt *chain = nil;
         for (UInteger i = count; i > 0; i--) {
             if (all[i - 1].isDefault) { continue; }
             Stmt *s = [Stmt when:[Flow test:x labels:all[i - 1].labels] line:line];
-            [self add:all[i - 1].body to:s.body];
-            if (chain != nil) { [s.other addObject:chain]; } else if (defaults > 0) { [self add:all[other - 1].body to:s.other]; }
+            [self add:all[i - 1].body to:s.body staying:early on:on];
+            if (chain != nil) { [s.other addObject:chain]; } else if (defaults > 0) { [self add:all[other - 1].body to:s.other staying:early on:on]; }
             chain = s;
         }
-        if (chain != nil) { [out addObject:chain]; } else if (defaults > 0) { [self add:all[other - 1].body to:out]; }
+        if (chain != nil) { [run addObject:chain]; } else if (defaults > 0) { [self add:all[other - 1].body to:run staying:early on:on]; }
+        if (early) { [self once:run name:once on:on stays:stays line:line into:out]; } else { [self add:run to:out]; }
         return [Flow block:out line:line];
     }
     // else: at which case it starts, and if there is a `break` to leave it by, a loop that runs once
-    String *go = [Flow hidden:@".go" in:bodies]; String *once = [Flow hidden:@".once" in:bodies]; String *on = [Flow hidden:@".on" in:bodies];
+    String *go = [Flow hidden:@".go" in:bodies];
     Stmt *find = [Stmt set:go to:[Flow number:other] line:line];
     for (UInteger i = count; i > 0; i--) {
         if (all[i - 1].isDefault) { continue; }
@@ -685,18 +688,30 @@
         }
         return [Flow block:out line:line];
     }
-    BOOL stays = [Flow leaves:YES in:bodies]; Stmt *run = [[Stmt make:WhileStmt name:@"" line:line] with:[Flow var:once]];
-    [run.body addObject:[Stmt set:once to:[Expr make:BoolExpr number:0] line:line]];
+    MutableArray<Stmt *> *run = [MutableArray array];
     for (UInteger i = 1; i <= count; i++) {
         Stmt *s = [Stmt when:[Expr make:LessEqual of:[Flow var:go] and:[Flow number:i]] line:line];
         [Flow stay:on in:all[i - 1].body into:s.body];
-        [run.body addObject:s];
+        [run addObject:s];
     }
+    [self once:run name:once on:on stays:stays line:line into:out];
+    return [Flow block:out line:line];
+}
+
+/// `body` behind what is in `out`, in a loop that runs once, so that a `break` leaves it. `on` says whether a `continue` of the loop around
+/// it did.
+- (void)once:(MutableArray<Stmt *> *)body name:(String *)once on:(String *)on stays:(BOOL)stays line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    Stmt *run = [[Stmt make:WhileStmt name:@"" line:line] with:[Flow var:once]];
+    [run.body addObject:[Stmt set:once to:[Expr make:BoolExpr number:0] line:line]]; [self add:body to:run.body];
     [out addObject:[Stmt declare:BoolNumber name:once of:[Expr make:BoolExpr number:1] line:line]];
     if (stays) { [out addObject:[Stmt declare:BoolNumber name:on of:[Expr make:BoolExpr number:0] line:line]]; }
     [out addObject:run];
     if (stays) { Stmt *s = [Stmt when:[Flow var:on] line:line]; [s.body addObject:[Stmt leave:YES line:line]]; [out addObject:s]; }
-    return [Flow block:out line:line];
+}
+- (void)add:(MutableArray<Stmt *> *)from to:(MutableArray<Stmt *> *)to staying:(BOOL)staying on:(String *)on
+{
+    if (staying) { [Flow stay:on in:from into:to]; } else { [self add:from to:to]; }
 }
 
 /// What follows `Wyve$Log` or `Wyve$Print`. The first ends the line.

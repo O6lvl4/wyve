@@ -2068,6 +2068,37 @@ def rounded_once():
     lines = out.splitlines(); expect(len(lines) == len(v), len(lines))
     wrong = [(x, a, forms % ((x,) * 7)) for x, a in zip(v, lines) if a != forms % ((x,) * 7)]; expect(not wrong, wrong[:5])
 
+def switches_as_in_c():
+    """Made up at random: a `break`, a `continue` or a `return` anywhere in a case, cases that go on in the next one, one in another, and loops in one."""
+    r = random.Random(25)
+    def stmts(d, loop):
+        out = []
+        for _ in range(r.randrange(1, 4)):
+            k = r.random()
+            if k < .4: out.append(f"x = (x * {r.randrange(2, 9)} + {r.randrange(99)}) % 1009;")
+            elif k < .65: out.append(f"if (x % {r.randrange(2, 6)} == {r.randrange(2)}) {{ {' '.join(stmts(d + 1, loop))} {r.choice(['break;', 'break;', 'continue;', 'return x;', ''])} }}")
+            elif k < .75: out.append(f"if (x > {r.randrange(1000)}) {{ {r.choice(['break;', 'x += 7;'])} }} else {{ {r.choice(['continue;', 'break;', 'x += 1;'])} }}")
+            elif k < .85 and d < 2: out.append(a_switch(d + 1))
+            elif d < 2: out.append(f"for (int k{d} = 0; k{d} < 3; k{d}++) {{ {' '.join(stmts(d + 1, True))} }}")
+        return out or ["x += 1;"]
+    def a_switch(d):
+        labels = r.sample(range(12), r.randrange(2, 9)); cases = []; falls = r.random() < .3
+        while labels:
+            here = [labels.pop() for _ in range(min(len(labels), r.choice([1, 1, 1, 2, 3])))]
+            cases.append((" ".join(f"case {n}:" for n in here), stmts(d, True)))
+        if r.random() < .8: cases.insert(r.randrange(len(cases) + 1), ("default:", stmts(d, True)))
+        return f"switch (x % 12) {{ " + " ".join(f"{c} {' '.join(b)} {'' if falls and r.random() < .5 else r.choice(['break;', 'break;', 'break;', 'continue;'])}" for c, b in cases) + " }"
+    bodies = [f"for (int i = 0; i < 40; i++) {{ x = (x + i) % 1009; {a_switch(0)} x += 1; }} return x;" for _ in range(60)]
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); (d / "s.c").write_text("#include <stdio.h>\n" + "".join(f"static int f{i}(int x) {{ {b} }}\n" for i, b in enumerate(bodies))
+            + "int main(void) {\n" + "".join(f"for (int s = 0; s < 30; s++) printf(\"{i} %d\\n\", f{i}(s));\n" for i in range(len(bodies))) + "}\n")
+        (d / "s.wyv").write_text("@interface S\n" + "".join(f"+ (int)f{i}:(int)x;\n" for i in range(len(bodies))) + "@end\n@implementation S\n" + "".join(f"+ (int)f{i}:(int)x\n{{ {b} }}\n" for i, b in enumerate(bodies))
+            + "@end\nint main(void)\n{\n" + "".join(f"for (int s = 0; s < 30; s++) {{ Log(@\"{i} %d\", [S f{i}:s]); }}\n" for i in range(len(bodies))) + "return 0;\n}\n")
+        rc, out = run("clang", "-O1", "-w", "-o", d / "c", d / "s.c"); expect(rc == 0, out[:400]); rc, right = run(d / "c"); expect(rc == 0, rc)
+        for how in [], ["--release"]:
+            rc, out = run(WYVEC, "exe", d / "s.wyv", *([] if how else ["--quick"]), "-o", d / "w"); expect(rc == 0, out[:600])
+            rc, out = run(d / "w"); expect(rc == 0 and out == right, next(((a, b) for a, b in zip(out.splitlines(), right.splitlines()) if a != b), rc))
+
 def together():
     """`self` can be in the array that a method changes, with a `strong` string and through several calls; and elsewhere, in another pool."""
     rc, out = run(WYVEC, "run", HERE / "tests/together.wyv"); expect(rc == 0 and out == TOGETHER, out)
@@ -5235,7 +5266,7 @@ tests["files, folders, environment"] = system_calls
 tests["foundation"] = foundation
 tests["results"] = results
 tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
-tests["numbers rounded once"] = rounded_once; tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["reading dictionaries"] = reading_dictionaries; tests["oracle: reading_dictionaries.wyv"] = lambda: oracle(HERE / "tests/reading_dictionaries.wyv"); tests["constant arrays"] = constant_arrays; tests["oracle: constant_arrays.wyv"] = lambda: oracle(HERE / "tests/constant_arrays.wyv"); tests["rows everywhere"] = rows_everywhere; tests["oracle: rows_everywhere.wyv"] = lambda: oracle(HERE / "tests/rows_everywhere.wyv"); tests["UInt32"] = uint32s; tests["oracle: uint32.wyv"] = lambda: oracle(HERE / "tests/uint32.wyv"); tests["forgotten cases"] = forgotten_cases; tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
+tests["numbers rounded once"] = rounded_once; tests["switches as in C"] = switches_as_in_c; tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["reading dictionaries"] = reading_dictionaries; tests["oracle: reading_dictionaries.wyv"] = lambda: oracle(HERE / "tests/reading_dictionaries.wyv"); tests["constant arrays"] = constant_arrays; tests["oracle: constant_arrays.wyv"] = lambda: oracle(HERE / "tests/constant_arrays.wyv"); tests["rows everywhere"] = rows_everywhere; tests["oracle: rows_everywhere.wyv"] = lambda: oracle(HERE / "tests/rows_everywhere.wyv"); tests["UInt32"] = uint32s; tests["oracle: uint32.wyv"] = lambda: oracle(HERE / "tests/uint32.wyv"); tests["forgotten cases"] = forgotten_cases; tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
 tests["oracle: foundation.wyv"] = lambda: oracle(HERE / "tests/foundation.wyv")
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'
