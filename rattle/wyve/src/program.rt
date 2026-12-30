@@ -56,6 +56,8 @@ pub struct Program {
     pub devices: Vec<Device>,
     pub interrupts: Vec<Interrupt>,
     pub objects: Vec<String>,
+    /// The devices, and what is `Shared`, when `driven` is through: a block is read later, and may use them too
+    pub driven: Vec<Device>,
     /// What the CPU has that is compiled for, by the names of `@available`
     pub here: Vec<String>,
     /// The constants that each file sees
@@ -86,7 +88,7 @@ impl Program {
         }
         Program {
             ifaces: m.ifaces, impls: m.impls, extensions: m.extensions, structs, parts, texts: Vec::new(), lists: Vec::new(),
-            layouts: Vec::new(), readonly: m.readonly, shared: m.shared, owns_strings: false, has_letters: false, sets: Vec::new(), listings: Vec::new(), columnar: m.columnar, devices: m.devices, interrupts: m.interrupts, objects: m.objects, here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false,
+            layouts: Vec::new(), readonly: m.readonly, shared: m.shared, owns_strings: false, has_letters: false, sets: Vec::new(), listings: Vec::new(), columnar: m.columnar, devices: m.devices, interrupts: m.interrupts, objects: m.objects, driven: Vec::new(), here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false,
             later: Vec::new(), giving: Vec::new(),
  early: Vec::new(),
         }

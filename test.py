@@ -802,6 +802,30 @@ def shared_by_threads():
         f.write_text("@interface Pair : Shared\n@property (atomic) UInt32 a;\n@property (nonatomic) UInteger b;\n@end\nint main(void) { return (int)[Pair shared].b; }\n"); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "is `nonatomic`" in out, out)
 
 
+def parallel_loops():
+    """What several threads do together is what one does, and a loop where that is not shown does not compile."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        for piece in ("", "1"):
+            rc, out = run(WYVEC, "lib", HERE / "tests/parallel.wyv", "-o", d / "p.o", env={"WYVE_PIECE": piece} if piece else {}); expect(rc == 0, out)
+            subprocess.run(["clang", "-O1", "-ffp-contract=off", HERE / "tests/parallel.c", d / "p.o", "-lm", "-lpthread", "-o", d / "p"], check=True)
+            for threads in ("", "1", "3", "16"):
+                rc, out = run(d / "p", env={"WYVE_THREADS": threads} if threads else {}); expect((rc, out) == (0, "same\n"), f"{piece} {threads}: {rc} {out}")
+            rc, out = run(d / "p", "overflow"); expect(rc != 0 and "went on" not in out, f"a round that does not fit has to stop all: {rc} {out}")
+        f = d / "t.wyv"
+        head = ("@interface T\n@bounds(xs: n, ys: n)\n+ (void)f:(int *)xs and:(const int *)ys count:(UInteger)n by:(UInteger)w;\n@bounds(xs: n)\n+ (void)set:(int *)xs count:(UInteger)n;\n@bounds(xs: n)\n+ (int)sum:(const int *)xs count:(UInteger)n;\n+ (int)say:(int)x;\n@end\n"
+                "@interface P : CLibrary\n@symbol(\"getpid\")\n+ (int)processID;\n@end\n@implementation T\n+ (void)set:(int *)xs count:(UInteger)n { xs[0] = 1; }\n+ (int)sum:(const int *)xs count:(UInteger)n { return xs[0]; }\n+ (int)say:(int)x { Log(@\"%d\", x); return x; }\n"
+                "+ (void)f:(int *)xs and:(const int *)ys count:(UInteger)n by:(UInteger)w\n{\n    [Parallel forCount:n body:^(UInteger i) { BODY }];\n}\n@end\n")
+        fine = ["xs[i] = ys[i];", "xs[i] += 1;", "xs[2 * i] = 1; xs[2 * i + 1] = 2;", "xs[i + 5] = ys[n - 1 - i];", "for (UInteger j = 0; j < w; j++) { xs[i * w + j] = 1; }", "UInteger k = i * 4; xs[k + 3] = xs[k];",
+                "xs[i] = [T sum:ys count:n];", "for (UInteger j = 0; j < 4; j++) { xs[i * 4 + j] = 1; }", "if (ys[i] > 0) { xs[i] = 1; } else { xs[i] = 2; }"]
+        meets = ["xs[0] = 1;", "xs[i + 1] = xs[i];", "xs[(UInteger)ys[i]] = 1;", "xs[i / 2] = 1;", "xs[2 * i] = 1; xs[i] = 2;", "for (UInteger j = 0; j <= w; j++) { xs[i * w + j] = 1; }", "for (UInteger j = 0; j < 5; j++) { xs[i * 4 + j] = 1; }", "xs[i * w] = 1;",
+                 "xs[i] = [T sum:xs count:n];", "UInteger k = i; if (ys[i] > 0) { k = 3; } xs[k] = 1;", "UInteger j = 0; while (j < w) { j += 1; xs[i * w + j] = 1; }", "xs[n - i] = 1; xs[i] = 2;", "xs[4 * i] = xs[4 * i + 4];"]
+        cannot = [("[T set:xs count:n];", "writes to an array"), ("xs[i] = [T say:1];", "at the same time"), ("Log(@\"x\");", "at the same time"), ("xs[i] = [P processID];", "function of C"), ("n = 2;", "copy of `n`"), ("[Parallel forCount:3 body:^(UInteger j) { }];", "")]
+        for body in fine: f.write_text(head.replace("BODY", body)); rc, out = run(WYVEC, "check", f); expect(rc == 0, f"{body}: {out}")
+        for body in meets: f.write_text(head.replace("BODY", body)); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "may meet in `xs`" in out, f"{body}: {out}")
+        for body, note in cannot: f.write_text(head.replace("BODY", body)); rc, out = run(WYVEC, "check", f); expect(rc != 0 and note in out, f"{body}: {out}")
+
+
 def without_gather():
     """How a table is read differs with the CPU, and what comes out never."""
     with tempfile.TemporaryDirectory() as d:
@@ -3430,6 +3454,7 @@ tests["hints about jumps"] = hints
 tests["said otherwise"] = said_otherwise
 tests["without gather"] = without_gather
 tests["shared by threads"] = shared_by_threads
+tests["parallel loops"] = parallel_loops
 tests |= {"functions of C": foreign, "objects of C": objects_of_c, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}

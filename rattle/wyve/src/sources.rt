@@ -113,6 +113,11 @@ pub const TEAM: &str = include_str!("sources/team.ll");
 pub const PRINT: &str = include_str!("sources/print.ll");
 pub const EXP: &str = include_str!("sources/exp.ll");
 
+/// The methods that take the block of a parallel loop
+pub const PARALLEL: &str = include_str!("sources/parallel.wyv");
+pub const LOOP: &str = include_str!("sources/loop.ll");
+pub const CORES: &str = include_str!("sources/cores.ll");
+
 pub const C: &str = include_str!("sources/c.ll");
 
 pub const ARGUMENTS: &str = include_str!("sources/arguments.ll");
