@@ -1247,9 +1247,9 @@ impl Files {
                     return fail(*line, format!("`{}` is already defined", n));
                 }
             }
-            let ts = self.renamed(f, &find, &spell, &everywhere)?;
+            let ts = crate::protocols::at_places(self.renamed(f, &find, &spell, &everywhere)?, &mut m.anys);
             if let Some((line, n)) = crate::protocols::misplaced(&ts) {
-                return fail(line, format!("`id<{n}>` is only the type of a parameter, `(id<{n}>)x`: which type it stands for is known where the method is called"));
+                return fail(line, format!("an `id<{n}>` can be a parameter, `(id<{n}>)x`, or an object: a property of an `Object`, a variable, or what a method returns"));
             }
             let mut p = Parser::new(ts);
             p.module_onto(&mut m)?;

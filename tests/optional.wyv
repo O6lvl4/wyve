@@ -1,0 +1,120 @@
+// A listener that need not have every method: it is asked first.
+
+@protocol Listener
+- (int)began:(int)n;
+@optional
+- (void)moved:(int)by;
+- (int)ended;
+- (String *)name;
+@required
+- (int)seen;
+@end
+
+@interface Loud : Object <Listener>
+@property int seen;
+@end
+
+@interface Quiet : Object <Listener>
+@property int seen;
+@end
+
+@interface Half : Object <Listener>
+@property int seen;
+@end
+
+@interface Dot : Struct <Listener>
+@property int k;
+@end
+
+@implementation Loud
+- (int)began:(int)n { self.seen += n; return self.seen; }
+- (void)moved:(int)by { self.seen += by; }
+- (int)ended { return self.seen * 100; }
+@end
+
+@implementation Quiet
+- (int)began:(int)n { return n; }
+@end
+
+@implementation Half
+- (int)began:(int)n { return -n; }
+- (int)ended { return -5; }
+@end
+
+@implementation Dot
+- (int)began:(int)n { return _k; }
+- (int)seen { return _k; }
+- (void)moved:(int)by { Log(@"dot %d", by); }
+@end
+
+@interface View : Object
+@property (weak) id<Listener> listener;
+- (int)drag:(int)by;
+- (void)tell:(Quiet *)other;
+@end
+
+@implementation View
+- (void)tell:(Quiet *)other { self.listener = other; }
+- (int)drag:(int)by
+{
+    if ([self.listener respondsToSelector:@selector(moved:)]) {
+        [self.listener moved:by];
+    }
+    if (![self.listener respondsToSelector:@selector(ended)]) { return -1; }
+    return [self.listener ended];
+}
+@end
+
+@interface Test
++ (int)tell:(id<Listener>)one;
++ (int)last:(id<Listener>)one;
+@end
+
+@implementation Test
++ (int)tell:(id<Listener>)one
+{
+    int sum = [one began:1];
+    if ([one respondsToSelector:@selector(moved:)] && sum > 0) { [one moved:10]; }
+    sum += [one respondsToSelector:@selector(ended)] ? [one ended] : 7;
+    if ([one respondsToSelector:@selector(name)]) { Log(@"%@", [one name]); }
+    if ([one respondsToSelector:@selector(seen)]) { sum += 1000; }
+    return sum;
+}
++ (int)last:(id<Listener>)one
+{
+    if (![one respondsToSelector:@selector(ended)]) { return 0; }
+    int e = [one ended];
+    return e + one.ended;
+}
+@end
+
+int main(void)
+{
+    Loud *loud = [[Loud alloc] init];
+    Quiet *quiet = [[Quiet alloc] init];
+    Half *half = [[Half alloc] init];
+    Dot dot = {4};
+    Log(@"%d %d %d %d", [Test tell:loud], [Test tell:quiet], [Test tell:half], [Test tell:dot]);
+    Log(@"%d %d %d %d", [Test last:loud], [Test last:quiet], [Test last:half], [Test last:dot]);
+    View *view = [[View alloc] init];
+    int none = [view drag:1];
+    view.listener = loud;
+    int a = [view drag:2];
+    view.listener = quiet;
+    int b = [view drag:3];
+    view.listener = half;
+    int c = [view drag:4];
+    Log(@"%d %d %d %d %d", none, a, b, c, loud.seen);
+    Log(@"%d %d", [loud respondsToSelector:@selector(moved:)], [quiet respondsToSelector:@selector(moved:)]);
+    id<Listener> any = quiet;
+    Log(@"%d", [Test tell:any]);
+    any = loud;
+    Log(@"%d %d", [Test tell:any], [any respondsToSelector:@selector(name)]);
+    // it was asked, and is another by then
+    if ([view.listener respondsToSelector:@selector(ended)]) {
+        [view tell:quiet];
+        Log(@"stops");
+        return [view.listener ended];
+    }
+    return 0;
+}
