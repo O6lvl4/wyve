@@ -2826,9 +2826,29 @@ fn shared<T: Sync, R: Send>(all: &[T], shares: &[(usize, Vec<usize>)], f: &(dyn 
     a
 }
 
-/// Is there a message by one of these names?
-fn says_one_of(body: &[Stmt], names: &HashSet<String>) -> bool {
-    any_expr(body, &|e| matches!(e, Expr::Call(_, s, _) | Expr::Send(_, s, _) if names.contains(s)))
+/// The names of all messages in it.
+fn said_to(body: &[Stmt]) -> HashSet<&str> {
+    fn of<'a>(e: &'a Expr, out: &mut HashSet<&'a str>) {
+        if let Expr::Call(_, s, _) | Expr::Send(_, s, _) = e {
+            out.insert(s.as_str());
+        }
+        for a in e.parts() {
+            of(a, out);
+        }
+    }
+    fn all<'a>(body: &'a [Stmt], out: &mut HashSet<&'a str>) {
+        for s in body.iter() {
+            for e in s.exprs() {
+                of(e, out);
+            }
+            for b in s.bodies() {
+                all(b, out);
+            }
+        }
+    }
+    let mut out = HashSet::new();
+    all(body, &mut out);
+    out
 }
 
 /// Of a function at hand.
@@ -3285,18 +3305,13 @@ impl Program {
         let mut sigs = sigs_with(&grows);
         // after the first round, only what calls a method of which something was found in the last one can find more
         let mut news: Option<HashSet<String>> = None;
+        let every: Vec<(&String, &Def)> = self.impls.iter().flat_map(|i| i.1.iter().map(move |d| (&i.0, d))).collect();
+        let all_of: Vec<(Method, &Def, HashSet<&str>)> = at_once(&every, &|a| weight(&a.1 .1), &|a| (method(a.0, &a.1 .0), a.1, said_to(&a.1 .1)));
         loop {
             let mut more = grows.clone();
             let mut met = together.clone();
-            let mut asked: Vec<(Method, &Def)> = Vec::new();
-            for (n, defs, _) in self.impls.iter() {
-                for d in defs.iter() {
-                    let own = method(n, &d.0);
-                    if news.as_ref().map_or(true, |all| all.contains(&own.2) || says_one_of(&d.1, all)) {
-                        asked.push((own, d));
-                    }
-                }
-            }
+            let asked: Vec<(Method, &Def)> = all_of.iter().filter(|a| news.as_ref().map_or(true, |all| all.contains(&a.0 .2) || a.2.iter().any(|s| all.contains(*s))))
+                .map(|a| (a.0.clone(), a.1)).collect();
             let one = |a: &(Method, &Def)| {
                 let mut t = at_hand(shapes, &sigs, (&grows, &together), a.0.clone(), a.1 .0.line);
                 let needs = t.function(&a.1 .0, &a.1 .1).map(|f| f.1);
@@ -3317,7 +3332,10 @@ impl Program {
             news = Some(all);
             grows = more;
             together = met;
-            sigs = sigs_with(&grows);
+            // of arrays, no method is passed anything else for what was found
+            if shapes.elem.is_none() && !shapes.changes {
+                sigs = sigs_with(&grows);
+            }
         }
         Ok((grows, together))
     }
