@@ -5769,6 +5769,23 @@ def choices_in_order():
 
 
 tests["choices as arguments, in order"] = choices_in_order
+
+
+def one_name():
+    """variables of different kinds with one name"""
+    want = f"20 3\n2 {(3 << 6 | 1) << 6 | 2} 4 5\n{3 + 50 + 300 + 1500} {3 + 60 + 700 + 8000} 34\n"
+    for how in ("--quick", "--release"):
+        rc, out = run(*([WYVEC, "run", HERE / "tests/one_name.wyv"] if how == "--release" else ["env", WYVEC, "run", HERE / "tests/one_name.wyv"]))
+        expect((rc, out) == (0, want), (how, rc, out))
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        f.write_text("typedef struct { int a; } V;\n@interface T\n+ (int)f:(int)n;\n@end\n@implementation T\n"
+                     "+ (int)f:(int)n { { int x = 1; n += x; } { V x = {1}; n += x.b; } return n; }\n@end\nint main(void) { return [T f:1]; }\n")
+        rc, out = run(WYVEC, "check", f)
+        expect(rc != 0 and "`x.b`" in out and "$" not in out, (rc, out))
+
+
+tests["one name for variables of different kinds"] = one_name
 tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_wholes.wyv": lambda: oracle(HERE / "tests/property_wholes.wyv")}
 
 took = {}

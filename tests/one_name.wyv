@@ -1,0 +1,59 @@
+// One name for variables of different kinds, in different places of a method: each keeps its own.
+typedef struct { int kind; int len; } Value;
+typedef struct { double d; String *s; } Two;
+@interface M : Struct
+@property MutableArray<Byte> *bytes;
+@property MutableArray<Value> *found;
+@property MutableArray<Two> *twos;
+- (int)number:(int)f;
+- (int)letters:(int)f;
+- (int)loops;
+- (int)arrays;
+- (int)deep:(Value)x;
+@end
+@implementation M
+- (int)number:(int)f
+{
+    if (f == 1) { Value x = self.found[0]; return x.len; }
+    int y = 0;
+    { int x = 1; x += (int)self.bytes[1]; y = x; }
+    return y;
+}
+- (int)letters:(int)f
+{
+    switch (f) {
+        case 1: { Value x = {1, 2}; return x.len; }
+        case 2: { int x = 3; for (int j = 0; j < 2; j++) { x = x << 6 | ((int)self.bytes[j] & 63); } return x; }
+        case 3: { Two x = {1.5, @"abc"}; x.s = @"abcd"; return (int)x.s.length; }
+        default: { String *x = @"ab"; x = @"abcde"; return (int)x.length; }
+    }
+}
+- (int)loops
+{
+    int y = 0;
+    for (int x = 0; x < 3; x++) { y += x; }
+    for (Value x in self.found) { y += x.len; }
+    { Value x = {1, 5}; x = self.found[1]; y += x.len * 10; }
+    for (int x in @[7, 8]) { y += x * 100; }
+    return y;
+}
+- (int)arrays
+{
+    int y = 0;
+    { MutableArray<Two> *x = [MutableArray array]; [x addObject:(Two){1, @"abc"}]; y += (int)x[0].s.length; }
+    { Value x = {1, 5}; x.len += 1; y += x.len * 10; }
+    { MutableArray<Value> *x = [MutableArray array]; [x addObject:(Value){1, 7}]; y += x[0].len * 100; }
+    { MutableArray<int> *x = [MutableArray array]; [x addObject:8]; y += x[0] * 1000; }
+    return y;
+}
+- (int)deep:(Value)x { [self.found addObject:x]; return (int)self.found.count * 10 + x.len; }
+@end
+int main(void)
+{
+    M m = [M new];
+    [m.bytes addObject:1]; [m.bytes addObject:2]; [m.found addObject:(Value){1, 20}]; [m.found addObject:(Value){1, 30}];
+    Log(@"%d %d", [m number:1], [m number:2]);
+    Log(@"%d %d %d %d", [m letters:1], [m letters:2], [m letters:3], [m letters:4]);
+    Log(@"%d %d %d", [m loops], [m arrays], [m deep:(Value){1, 4}]);
+    return 0;
+}

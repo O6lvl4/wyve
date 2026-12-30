@@ -11,7 +11,7 @@ use crate::walk::*;
 pub const ADDED_TO_STRINGS: &str = "WYVString_added";
 
 /// With `f` for every name of a variable, also in front of its fields.
-fn renamed(f: &dyn Fn(&str) -> String, e: &Expr) -> Expr {
+pub fn renamed(f: &dyn Fn(&str) -> String, e: &Expr) -> Expr {
     match e {
         Expr::Var(x) => Expr::Var(f(x)),
         Expr::Block(params, body, l) => {
