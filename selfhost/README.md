@@ -45,7 +45,7 @@ CI does so for each pull request, so what changes `lex.rt`, `load.rt`, `constant
 After the parser about forty passes make a program simpler, one after the other (`settled` and `unfolded` in `flatten.rt`). Each is written and compared by itself, so
 they can be written in any order, and by several people: `dump stage PASS,PASS… FOLDER FILE…` writes down each program as it was before and after a pass, the pass in Wyve
 is run on what was before, and has to make of it what is after, down to the mistakes. [`stages.py`](stages.py) does that with all programs, with the small ones in
-`small.txt`, which `test.py` once gave to the compiler, and with those with a word changed. A pass that none of them is changed by has not been compared, and that is an error.
+`small.txt`, which `test.py` once gave to the compiler, with those in `aimed.txt`, which are written for the passes, and with those with a word changed. A pass that none of them is changed by has not been compared, and that is an error.
 
 To write one:
 
@@ -55,6 +55,7 @@ To write one:
    [`Aliased.wyv`](passes/Aliased.wyv) one that has to know the variables.
 3. An `Expr` or a `Stmt` is in several places at once: make a new one instead of changing it (`[Walk copy:s]`, `[Ways rebuilt:e parts:parts]`).
    A mistake is told by `[p wrong:… line:…]`, and the first one counts.
-4. `wyvec exe selfhost/stage.wyv -o stage && python3 selfhost/stages.py stage dump 1 3000 name`
+4. Put programs that the pass changes into `aimed.txt`, and one for each mistake that it tells of.
+5. `wyvec exe selfhost/stage.wyv -o stage && python3 selfhost/stages.py stage dump 1 3000 name`
 
 What changes a pass in Rattle changes the one here, too, if there is one. What changes their order changes `stages.rt`.

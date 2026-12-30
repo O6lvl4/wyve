@@ -20,7 +20,7 @@ EACH = 250
 def written():
     """The programs in tests, examples and bench, and small ones that test.py makes: those have what is rare, and the mistakes."""
     files = sorted(p for d in ("tests", "examples", "bench") for p in (ROOT / d).rglob("*.wyv") if not {"invalid", "planned"} & set(p.parts))
-    small = (ROOT / "selfhost/small.txt").read_text().split("\n//////// \n")
+    small = [t for f in ("aimed.txt", "small.txt") for t in (ROOT / "selfhost" / f).read_text().split("\n//////// \n")]
     return files, small
 
 def altered(texts):

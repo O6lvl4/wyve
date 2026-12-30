@@ -22,10 +22,13 @@
 + (Expr *)text:(String *)s;
 /// Is `x` the name `r`, or something in it, as `r.count`?
 + (BOOL)is:(String *)x in:(String *)r;
+/// Is a function of this interface worked out like an operator?
++ (BOOL)isWorked:(String *)name;
 @end
 @implementation Ways
 + (Expr *)variable:(String *)x { return [Expr make:VarExpr name:x]; }
 + (Expr *)text:(String *)s { return [Expr make:TextExpr name:s]; }
++ (BOOL)isWorked:(String *)name { return [name isEqualToString:@"Wyve$Bits"] || [name isEqualToString:@"Wyve$Eight"] || [name isEqualToString:@"#math"]; }
 + (BOOL)is:(String *)x in:(String *)r { return [x hasPrefix:r] && (x.length == r.length || x[r.length] == '.'); }
 + (Way *)of:(Expr *)e
 {
