@@ -1,0 +1,931 @@
+// The statements that give names to strings, arrays and structs, change them, print them and return them. Does what `string_named` to `give`, `add_to`
+// to `add_all` and `taken_apart` in `elab.rt` do.
+//
+// Where Rattle goes on with the context from before a call, there is a `back:` here, and `leave:` where an array that something else may lead to now
+// stays known as one.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Program.wyv"
+#import "Ways.wyv"
+#import "Constants.wyv"
+#import "Typed.wyv"
+#import "Context.wyv"
+#import "Valued.wyv"
+#import "Functions.wyv"
+
+/// How a format shows a value, from its key: `d`, `f2`, `w8p1s`
+@interface Shown : Struct
+/// `x` for a string that is printed as it is
+@property Byte letter;
+@property UInt64 digits;
+@property BOOL isWide;
+@property UInt64 width;
+@property UInt64 flags;
++ (Shown)of:(String *)key;
+/// As `Wyve$Output pad:` has them: 16 is for what has no sign, whatever it begins with
+- (UInt64)given;
+/// As it is written: `%-5d`
+- (String *)written;
+@end
+
+@interface Given
++ (void)resets:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
++ (Code *)size:(String *)x to:(Val *)v;
++ (Val *)size:(String *)x;
++ (Expr *)number:(UInt64)n;
++ (Expr *)index:(String *)a at:(Expr *)i;
+/// The name in `a + i`, or `@""`, and what is added in `off`, if there is something
++ (String *)pointer:(Expr *)e offset:(MutableArray<Expr *> *)off;
+/// The type in the names of the prelude's functions that there are one of for each type
++ (String *)word:(Number)t;
++ (String *)library:(String *)type;
+/// The length of an array without room for `.all`: twice as long, or as long as that if it is more. Memory that was in use before is cleared, so
+/// more than that costs time for a short one.
++ (void)longer:(String *)length room:(Val *)room into:(MutableArray<Code *> *)out;
+@end
+
+@interface Context (Giving)
+/// Is something wrong, or not written yet?
+- (BOOL)stops;
+/// What was passed to a call that returned an array may be reached through that now.
+- (void)share:(Array<Code *> *)all;
+/// The function that a call or a message goes to: which of `callees`, and 1; or 0, and it says why
+- (UInteger)target:(Expr *)e;
+/// `x` as a name for another string, for a part of one, or for what is in an array. No characters are copied. NO if `e` is none of these.
+- (BOOL)part:(Expr *)e as:(String *)x into:(MutableArray<Code *> *)out;
+/// As `back:`, but what something else may lead to by now stays so.
+- (void)leave:(Extent)e;
+/// `e` in the variable `x`, and nothing of it stays in reach: `assigned`
+- (void)settle:(Expr *)e as:(Number)t in:(String *)x into:(MutableArray<Code *> *)out;
+/// The calls among the arguments of the call `e`, and what is left of it
+- (Expr *)before:(Expr *)e into:(MutableArray<Code *> *)out;
+
+- (void)name:(String *)x string:(Array<Expr *> *)es into:(MutableArray<Code *> *)out;
+/// Points the string variable `x` at `v`. The characters stay where they are; but what a function that returns a string calls so may be returned,
+/// and then a literal has to be in the caller's pool.
+- (void)point:(String *)x at:(Stretch *)v into:(MutableArray<Code *> *)out;
+- (void)namePart:(String *)x in:(String *)bytes moved:(BOOL)moved;
+- (String *)ownBytes:(String *)x;
+- (void)name:(String *)x array:(Expr *)e of:(String *)type into:(MutableArray<Code *> *)out;
+- (void)name:(String *)x join:(Expr *)e into:(MutableArray<Code *> *)out;
+- (void)name:(String *)x struct:(Stmt *)s into:(MutableArray<Code *> *)out;
+- (void)record:(Stmt *)s into:(MutableArray<Code *> *)out;
+- (void)grow:(Stmt *)s into:(MutableArray<Code *> *)out;
+
+/// `x = …` for a string or a struct
+- (void)setText:(Stmt *)s into:(MutableArray<Code *> *)out;
+- (void)setStruct:(Stmt *)s of:(Fields *)r into:(MutableArray<Code *> *)out;
+- (void)assign:(Stmt *)s into:(MutableArray<Code *> *)out;
+- (void)assign:(Stmt *)s struct:(Fields *)r into:(MutableArray<Code *> *)out;
+
+- (void)log:(Stmt *)s into:(MutableArray<Code *> *)out;
+/// Refuses `e` where a format has the piece, if it is not one.
+- (BOOL)wants:(Shown)p of:(Expr *)e;
+/// `e`, for the piece of a format, in the variable `x`. A `BOOL` is 1 or 0, as in C.
+- (void)spell:(Shown)p of:(Expr *)e in:(String *)x into:(MutableArray<Code *> *)out;
+
+/// A call that stands alone
+- (void)called:(Stmt *)s into:(MutableArray<Code *> *)out;
+- (void)called:(Expr *)e growing:(Growth)g into:(MutableArray<Code *> *)out;
+- (void)sort:(Expr *)e into:(MutableArray<Code *> *)out;
+/// `[x addObject:e]`. If there is no room, twice as much is taken from the pool, and what is in the array moves there. The room it had is free again
+/// when the pool closes. In a pool inside its own it grows there, and moves out when that closes.
+- (void)add:(Expr *)e to:(Growth)g into:(MutableArray<Code *> *)out;
+/// So many elements more at the end, for the prelude. What is in them is whatever is there.
+- (void)addRoom:(Expr *)many to:(Growth)g into:(MutableArray<Code *> *)out;
+/// `[x addObjectsFromArray:y]`: room for all of them at once, then a copy. `y` may be a string.
+- (void)addAll:(Expr *)y to:(Growth)g into:(MutableArray<Code *> *)out;
+
+- (void)give:(Expr *)e into:(MutableArray<Code *> *)out;
+- (void)giveString:(Expr *)e into:(MutableArray<Code *> *)out;
+- (void)giveArray:(Expr *)e of:(Number)t into:(MutableArray<Code *> *)out;
+- (void)giveStruct:(Expr *)e into:(MutableArray<Code *> *)out;
+/// The array must outlive the call: it was passed in, or is from the caller's pool.
+- (BOOL)lives:(String *)x;
+/// How many pools were open when `x` was bound, and 1; or 0
+- (UInteger)levelOf:(String *)x;
+- (void)close:(MutableArray<Code *> *)out;
+- (void)givePart:(String *)x length:(String *)length into:(MutableArray<Code *> *)out;
+
+/// A statement with a call where its parts are used more than once, as in `Ball b = balls[[T f]];`: the call goes first, into a variable of its own.
+/// An assignment works out its right side first, as clang does, unless it is a struct. Gives NO if there is none.
+- (BOOL)apart:(Stmt *)s into:(MutableArray<Stmt *> *)out;
+- (BOOL)runs:(Expr *)e;
+- (BOOL)isStruct:(Expr *)e;
+@end
+
+@implementation Shown
++ (Shown)of:(String *)key
+{
+    Shown p = [Shown new]; UInteger i = 0;
+    if (key[0] == 'w') {
+        p.isWide = YES; i = 1;
+        while (key[i] != 'p') { p.width = p.width * 10 + (UInt64)(key[i] - '0'); i += 1; }
+        i += 1;
+        while (key[i] >= '0' && key[i] <= '9') { p.flags = p.flags * 10 + (UInt64)(key[i] - '0'); i += 1; }
+    }
+    p.letter = key[i]; i += 1;
+    while (i < key.length) { p.digits = p.digits * 10 + (UInt64)(key[i] - '0'); i += 1; }
+    return p;
+}
+- (UInt64)given
+{
+    if (!self.isWide) { return 0; }
+    if (self.letter == 'u') { return self.flags % 4; }
+    return self.letter == 'h' || self.letter == 'H' || self.letter == 'c' || self.letter == 's' ? self.flags % 4 + 16 : self.flags;
+}
+- (String *)written
+{
+    MutableString *s = [MutableString stringWithString:@"%"];
+    if ((self.flags & 1) != 0) { [s appendString:@"-"]; }
+    if ((self.flags & 4) != 0) { [s appendString:@"+"]; }
+    if ((self.flags & 8) != 0) { [s appendString:@" "]; }
+    if ((self.flags & 2) != 0) { [s appendString:@"0"]; }
+    if (self.width != 0) { [s appendFormat:@"%llu", self.width]; }
+    switch (self.letter) {
+        case 's': [s appendString:@"@"]; break;
+        case 'd': [s appendString:@"d"]; break;
+        case 'u': [s appendString:@"zu"]; break;
+        case 'c': [s appendString:@"c"]; break;
+        case 'h': [s appendString:@"x"]; break;
+        case 'H': [s appendString:@"X"]; break;
+        case 'f': [s appendFormat:@".%lluf", self.digits]; break;
+        case 'g': [s appendFormat:@".%llug", self.digits]; break;
+        default: return @"text";
+    }
+    return [s copy];
+}
+@end
+
+@implementation Given
++ (void)resets:(Array<Stmt *> *)body into:(MutableArray<String *> *)out
+{
+    for (Stmt *s in body) { if (s.kind == SetStmt) { [out addObject:s.name]; } [Given resets:s.body into:out]; [Given resets:s.other into:out]; }
+}
++ (Code *)size:(String *)x to:(Val *)v { return [Code set:UInt64Number name:x to:v]; }
++ (Val *)size:(String *)x { return [Val var:UInt64Number name:x]; }
++ (Expr *)number:(UInt64)n { return [Expr make:IntExpr number:n]; }
++ (Expr *)index:(String *)a at:(Expr *)i { Expr *e = [Expr make:IndexExpr of:i]; e.name = a; return e; }
++ (String *)pointer:(Expr *)e offset:(MutableArray<Expr *> *)off
+{
+    if (e.kind == VarExpr) { return e.name; }
+    if (e.kind != BinaryExpr || e.op != Add) { return @""; }
+    String *x = [Given pointer:e.parts[0] offset:off];
+    if (x.length == 0) { return x; }
+    Expr *more = e.parts[1];
+    if (off.count > 0) { more = [Expr make:Add of:off[0] and:more]; [off removeAllObjects]; }
+    [off addObject:more];
+    return x;
+}
++ (String *)word:(Number)t
+{
+    switch (t) {
+        case IntNumber: return @"int"; case Int64Number: return @"int64"; case UInt64Number: case WideNumber: return @"uint64"; case UInt32Number: return @"uint32";
+        case FloatNumber: return @"float"; case DoubleNumber: return @"double"; case ByteNumber: return @"byte"; case BoolNumber: case NoNumber: return @"bool";
+    }
+}
++ (String *)library:(String *)type { return [type isEqualToString:@"Wyve$Wide"] ? @"Wyve$UInt64" : type; }
++ (void)longer:(String *)length room:(Val *)room into:(MutableArray<Code *> *)out
+{
+    // a long one moves less often so. Memory that nothing was written to is only an address.
+    Code *more = [Code when:[Val compare:UInt64Number with:Less of:room and:[Val count:65536]]];
+    [more.body addObject:[Given size:length to:[Val make:Add of:[Val make:Mul of:room and:[Val count:2]] and:[Val count:8]]]];
+    [more.otherwise addObject:[Given size:length to:[Val make:Add of:[Val make:Mul of:room and:[Val count:4]] and:[Val count:8]]]];
+    Code *all = [Code when:[Val compare:UInt64Number with:Less of:[Given size:length] and:[Given size:@".all"]]]; [all.body addObject:[Given size:length to:[Given size:@".all"]]];
+    [out addObject:more]; [out addObject:all];
+}
+@end
+
+@implementation Context (Giving)
+- (BOOL)stops { return self.later || [self failed]; }
+- (void)leave:(Extent)e
+{
+    MutableArray<UInteger> *lost = [MutableArray array];
+    for (UInteger i = e.changes; i < self.changes.count; i++) {
+        Change c = self.changes[i];
+        if (c.isArray && c.other && c.at < e.arrays && !self.arrays[c.at].isAlone) { [lost addObject:c.at]; }
+    }
+    [self back:e];
+    for (UInteger at in lost) {
+        if (!self.arrays[at].isAlone) { continue; }
+        [self.changes addObject:(Change){.isArray = YES, .at = at, .one = self.arrays[at].isConst, .other = YES}]; self.arrays[at].isAlone = NO;
+    }
+}
+- (void)settle:(Expr *)e as:(Number)t in:(String *)x into:(MutableArray<Code *> *)out { Extent m = [self mark]; [self put:e as:t in:x into:out]; [self back:m]; }
+- (Expr *)before:(Expr *)e into:(MutableArray<Code *> *)out
+{
+    Expr *all = [self fitted:e]; Pulled *p = [Pulled named:self.temp]; MutableArray<Expr *> *parts = [MutableArray array];
+    if (all.kind == SendExpr) { Expr *to = [p pull:all.parts[0]]; [parts addObject:to]; [p pull:all.parts from:1 into:parts]; } else { [p pull:all.parts from:0 into:parts]; }
+    [self run:p into:out];
+    return [Ways rebuilt:all parts:parts];
+}
+- (void)share:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == CallCode && c.call.hasArray) { for (Argument *a in c.call.args) { if (a.isPointer) { [self lose:a.name]; } } }
+        [self share:c.body]; [self share:c.otherwise];
+    }
+}
+- (UInteger)target:(Expr *)e
+{
+    if (e.kind == CallExpr) { return [self callee:e.selector of:[self typeNamed:e.name] method:[self isValue:e.name]]; }
+    if (e.kind == SendExpr) {
+        Expr *to = e.parts[0];
+        if (to.kind == IndexExpr || to.kind == VarExpr) { return [self callee:e.selector of:[self typeNamed:to.name] method:YES]; }
+        if (to.kind == TextExpr) { return [self callee:e.selector of:@"Wyve$String" method:YES]; }
+    }
+    [self wrong:@"expected a call"];
+    return 0;
+}
+
+// Names for strings
+
+- (String *)ownBytes:(String *)x { return [String stringWithFormat:@"%@.%zu.own", x, self.pools]; }
+- (void)namePart:(String *)x in:(String *)bytes moved:(BOOL)moved
+{
+    String *length = [x stringByAppendingString:@".length"]; String *start = [x stringByAppendingString:@".start"]; Expr *from = nil;
+    if (moved) { from = [Ways variable:start]; }
+    [self declare:length type:UInt64Number free:NO]; [self declare:start type:UInt64Number free:NO];
+    [self.strings addObject:[Stretch named:x in:bytes from:from length:[Ways variable:length]]];
+}
+- (BOOL)part:(Expr *)e as:(String *)x into:(MutableArray<Code *> *)out
+{
+    String *start = [x stringByAppendingString:@".start"]; String *length = [x stringByAppendingString:@".length"];
+    Stretch *v = [self view:e];
+    if (v != nil) {
+        [out addObject:[Given size:length to:[self value:v.length as:UInt64Number]]];
+        if (v.start != nil) { [out addObject:[Given size:start to:[self value:v.start as:UInt64Number]]]; }
+        [self namePart:x in:v.bytes moved:v.start != nil];
+        return YES;
+    }
+    if (![Fit isCall:e]) { return NO; }
+    UInteger from = e.kind == SendExpr ? 1 : 0;
+    if (e.parts.count != from + 2) { return NO; }
+    Expr *a = e.parts[from]; Expr *n = e.parts[from + 1];
+    if (e.kind == CallExpr && [e.name isEqualToString:@"Wyve$String"] && [e.selector isEqualToString:@"stringWithBytes:length:"]) {
+        MutableArray<Expr *> *off = [MutableArray array]; String *bytes = [Given pointer:a offset:off];
+        if (bytes.length == 0) { [self wrong:@"what `stringWithBytes:length:` needs is an array of `Wyve$Byte`"]; return YES; }
+        UInteger k = [self array:bytes]; BOOL isBytes = NO;
+        if (k > 0) { isBytes = self.arrays[k - 1].type == ByteNumber; }
+        if (!isBytes) { [self wrong:[String stringWithFormat:@"`%@` is not an array of `Wyve$Byte`", bytes]]; return YES; }
+        BOOL runs = [Fit hasCall:n];
+        if (off.count > 0) { runs = runs || [Fit hasCall:off[0]]; } else { [off addObject:[Given number:0]]; }
+        if (runs) { [self cannot:@"a call in the bounds of a string: put its result in a variable first"]; return YES; }
+        if ([self grown:bytes].length > 0) {
+            Expr *left = [Expr make:Sub of:[Expr make:Sub of:[Ways variable:[bytes stringByAppendingString:@".count"]] and:off[0]] and:n];
+            [out addObject:[Given size:@".fits" to:[self value:left as:UInt64Number]]];
+        }
+        [out addObject:[Given size:length to:[self value:n as:UInt64Number]]]; [out addObject:[Given size:start to:[self value:off[0] as:UInt64Number]]];
+        [self namePart:x in:bytes moved:YES];
+        return YES;
+    }
+    if (![e.selector isEqualToString:@"substringFrom:length:"]) { return NO; }
+    if (e.kind == CallExpr) { v = [self string:e.name]; } else { v = [self view:e.parts[0]]; }
+    if (v == nil) { return NO; }
+    if ([Fit hasCall:n] || [Fit hasCall:a]) { [self cannot:@"a call in the bounds of a string: put its result in a variable first"]; return YES; }
+    // `length - i - n` traps when the part does not fit
+    [out addObject:[Given size:@".rest" to:[self value:[Expr make:Sub of:[Expr make:Sub of:v.length and:a] and:n] as:UInt64Number]]];
+    [out addObject:[Given size:length to:[self value:n as:UInt64Number]]];
+    Expr *at = a;
+    if (v.start != nil) { at = [Expr make:Add of:v.start and:a]; }
+    [out addObject:[Given size:start to:[self value:at as:UInt64Number]]];
+    [self namePart:x in:v.bytes moved:YES];
+    return YES;
+}
+- (void)point:(String *)x at:(Stretch *)v into:(MutableArray<Code *> *)out
+{
+    String *own = [self ownBytes:x]; Expr *from = [Given number:0];
+    if (v.start != nil) { from = v.start; }
+    Val *start = [self value:from as:UInt64Number]; Val *length = [self value:v.length as:UInt64Number];
+    if ([self failed]) { return; }
+    [out addObject:[Given size:[x stringByAppendingString:@".start"] to:start]]; [out addObject:[Given size:[x stringByAppendingString:@".length"] to:length]];
+    if ([v.bytes isEqualToString:own]) { return; }
+    if (self.sig.gift == StringGiven) {
+        for (NamePair l in self.literals) {
+            if (![l.second isEqualToString:v.bytes]) { continue; }
+            Code *c = [Code make:BytesCode]; c.level = self.pools; c.name = own; String *t = l.first;
+            for (UInteger i = 0; i < t.length; i++) { [c.bytes addObject:t[i]]; }
+            [out addObject:c];
+            return;
+        }
+    }
+    String *n = [self lengthOf:v.bytes];
+    if (n.length == 0) { [self wrong:@"this string has no known length"]; return; }
+    if ([Plainly star:n] > 0) { [self cannot:@"a string from an array whose length is a product"]; return; }
+    [self lose:v.bytes];
+    Code *c = [Code make:NameCode]; c.level = self.pools; c.type = ByteNumber; c.name = own; c.of = v.bytes; c.limit = n; [out addObject:c];
+}
+- (void)name:(String *)x string:(Array<Expr *> *)es into:(MutableArray<Code *> *)out
+{
+    if (![self isFresh:x]) { return; }
+    // a name for (a part of) a variable that may move on stays with what that has now
+    BOOL ofOther = NO; String *length = [x stringByAppendingString:@".length"]; String *start = [x stringByAppendingString:@".start"];
+    if (![x hasPrefix:@"."] && ![x hasSuffix:@".new"] && es.count == 1) {
+        Extent m = [self mark]; MutableArray<Code *> *unused = [MutableArray array]; BOOL isPart = [self part:es[0] as:x into:unused];
+        if ([self stops]) { return; }
+        if (isPart) { Stretch *v = [self string:x]; ofOther = [v.bytes hasSuffix:@".own"]; }
+        [self back:m];
+    }
+    if (!ofOther) { for (String *r in self.resets) { if ([r isEqualToString:x]) { ofOther = YES; } } }
+    if (ofOther) {
+        String *new = [x stringByAppendingString:@".new"]; Extent m = [self mark]; [self name:new string:es into:out];
+        if ([self stops]) { return; }
+        Stretch *v = [self string:new];
+        if (v == nil) { [self wrong:@"a string is needed here"]; return; }
+        [self point:x at:v into:out];
+        if ([self stops]) { return; }
+        [self leave:m];
+        String *own = [self ownBytes:x]; [self bind:own type:ByteNumber fixed:YES alone:NO];
+        [self declare:length type:UInt64Number free:NO]; [self declare:start type:UInt64Number free:NO];
+        [self.strings addObject:[Stretch named:x in:own from:[Ways variable:start] length:[Ways variable:length]]];
+        return;
+    }
+    String *refuse = @"a string here is a name, `@\"…\"`, `[name substringFrom:i length:n]` or `[Wyve$String stringWithBytes:array length:n]`";
+    if (es.count != 1) { [self wrong:refuse]; return; }
+    Expr *e = es[0];
+    if ([self part:e as:x into:out] || [self stops]) { return; }
+    if (e.kind == SendExpr && e.parts.count == 3 && [e.selector isEqualToString:@"substringFrom:length:"]) {
+        // a part of something without a name: that gets one
+        String *whole = [x stringByAppendingString:@".whole"]; MutableArray<Expr *> *of = [MutableArray array]; [of addObject:e.parts[0]]; [self name:whole string:of into:out];
+        if ([self stops]) { return; }
+        Expr *part = [Expr call:whole selector:e.selector]; [part.parts addObject:e.parts[1]]; [part.parts addObject:e.parts[2]];
+        MutableArray<Expr *> *rest = [MutableArray array]; [rest addObject:part]; [self name:x string:rest into:out];
+        return;
+    }
+    if (![Fit isCall:e]) { [self wrong:refuse]; return; }
+    MutableArray<Code *> *made = [MutableArray array]; Extent m = [self mark]; String *b = [String stringWithFormat:@"%@.%zu.bytes", x, self.pools];
+    Expr *call = [self before:e into:made];
+    if ([self stops]) { return; }
+    UInteger k = [self target:call];
+    if (k == 0) { return; }
+    Sig *s = self.callees.sigs[k - 1];
+    if (s.gift != StringGiven) { [self wrong:[String stringWithFormat:@"`%@` does not return a string", s.selector]]; return; }
+    [self invoke:call array:b of:ByteNumber into:made];
+    if ([self stops]) { return; }
+    [self back:m]; [self share:made]; [self bind:b type:ByteNumber fixed:YES alone:NO]; [self declare:length type:UInt64Number free:NO];
+    [self.strings addObject:[Stretch named:x in:b from:nil length:[Ways variable:length]]];
+    [out addObjectsFromArray:made]; [out addObject:[Given size:length to:[Given size:[b stringByAppendingString:@".length"]]]];
+}
+
+// Names for arrays and structs
+
+- (void)name:(String *)x join:(Expr *)e into:(MutableArray<Code *> *)out
+{
+    MutableArray<String *> *names = [MutableArray array];
+    for (Expr *p in e.parts) {
+        Stretch *v = [self string:p.name];
+        if (v == nil) { [self wrong:[String stringWithFormat:@"`%@` is not a string", p.name]]; return; }
+        if (v.start != nil || v.length.kind != VarExpr) { [self cannot:@"joining a part of a string"]; return; }
+        BOOL isPassed = NO;
+        for (String *s in self.shape.strings) { if ([s isEqualToString:p.name]) { isPassed = YES; } }
+        if (!isPassed) { [self cannot:@"joining strings that were not passed"]; return; }
+        [names addObject:v.bytes]; [names addObject:v.length.name];
+    }
+    [out addObject:[Given size:[x stringByAppendingString:@".length"] to:[Val make:Add of:[Given size:names[1]] and:[Given size:names[3]]]]];
+    [self bind:x type:ByteNumber fixed:NO alone:YES];
+    Code *c = [Code make:JoinCode]; c.level = self.pools; c.name = x; c.of = names[0]; c.limit = names[1]; c.with = names[2]; c.other = names[3]; [out addObject:c];
+}
+- (void)name:(String *)x array:(Expr *)e of:(String *)type into:(MutableArray<Code *> *)out
+{
+    if (![self isFresh:x]) { return; }
+    if (self.sig.contracts.hasEffect) { [self cannot:@"a function with an @effect cannot name new arrays yet"]; return; }
+    String *length = [x stringByAppendingString:@".length"]; Number t = [Numbers named:type];
+    if (t == NoNumber && ![self hasFields:type]) { [self wrong:[String stringWithFormat:@"`%@` is not a type", type]]; return; }
+    if (e.kind == CallExpr && e.parts.count == 1 && [e.selector isEqualToString:@"alloc:"]) {
+        if (![e.name isEqualToString:type]) { [self wrong:[String stringWithFormat:@"`%@` is an array of `%@`, and this allocates `%@`", x, type, e.name]]; return; }
+        [self settle:e.parts[0] as:UInt64Number in:length into:out];
+        if ([self stops]) { return; }
+        if (t != NoNumber) {
+            [self bind:x type:t fixed:NO alone:YES];
+            Code *c = [Code make:AllocCode]; c.level = self.pools; c.type = t; c.name = x; [c.values addObject:[Given size:length]]; [out addObject:c];
+            return;
+        }
+        Fields *r = [[Fields alloc] init]; r.name = x; r.type = type; [r.all addObjectsFromArray:[self fieldsOf:type]];
+        for (Typed f in r.all) {
+            String *a = [r field:f.name]; [self bind:a type:f.type fixed:NO alone:YES];
+            Code *c = [Code make:AllocCode]; c.level = self.pools; c.type = f.type; c.name = a; [c.values addObject:[Given size:length]]; [out addObject:c];
+        }
+        [self.records addObject:r]; [self declare:length type:UInt64Number free:NO];
+        return;
+    }
+    if (e.kind == CallExpr && e.parts.count == 2 && [e.selector isEqualToString:@"join:and:"] && e.parts[0].kind == VarExpr && e.parts[1].kind == VarExpr) {
+        if (![e.name isEqualToString:type] || t != ByteNumber) { [self wrong:@"only strings can be joined, to an array of `Wyve$Byte`"]; return; }
+        [self name:x join:e into:out];
+        return;
+    }
+    if (![Fit isCall:e]) { [self wrong:[String stringWithFormat:@"an array gets its name from `[Wyve$MutableArray<%@> arrayWithLength:n]` or from a call that returns one", type]]; return; }
+    if (t == NoNumber) { [self cannot:@"a returned array of structs"]; return; }
+    MutableArray<Code *> *made = [MutableArray array]; Extent m = [self mark]; Expr *call = [self before:e into:made];
+    if ([self stops]) { return; }
+    UInteger k = [self target:call];
+    if (k == 0) { return; }
+    Sig *s = self.callees.sigs[k - 1];
+    if (s.gift != NumberArray || (s.number != t && !(self.narrow && t == WideNumber && s.number == UInt64Number))) {
+        [self wrong:[String stringWithFormat:@"`%@` does not return a `%@ *`", s.selector, type]];
+        return;
+    }
+    [self invoke:call array:x of:t into:made];
+    if ([self stops]) { return; }
+    [self back:m]; [self share:made]; [self bind:x type:t fixed:NO alone:NO]; [out addObjectsFromArray:made];
+}
+- (void)name:(String *)x struct:(Stmt *)s into:(MutableArray<Code *> *)out
+{
+    if (![self isFresh:x]) { return; }
+    if (![self hasFields:s.type]) { [self wrong:[String stringWithFormat:@"`%@` is not a struct", s.type]]; return; }
+    MutableArray<Typed> *all = [self fieldsOf:s.type];
+    if (!s.flag) {
+        if (s.exprs.count != 1) { [self wrong:@"expected one value"]; return; }
+        Extent m = [self mark]; MutableArray<Expr *> *es = [self fields:s.type of:s.exprs[0] into:out];
+        if ([self stops]) { return; }
+        for (UInteger i = 0; i < MIN(all.count, es.count); i++) {
+            [self settle:[Fit fit:es[i] to:all[i].type] as:all[i].type in:[String stringWithFormat:@"%@.%@", x, all[i].name] into:out];
+            if ([self stops]) { return; }
+        }
+        [self back:m]; [self hold:x type:s.type fields:all];
+        return;
+    }
+    MutableArray<Top> *tops = [self written:s.type];
+    if (s.exprs.count != tops.count) { [self wrong:[String stringWithFormat:@"`%@` has %zu fields, and this gives %zu", s.type, tops.count, s.exprs.count]]; return; }
+    for (UInteger i = 0; i < tops.count; i++) {
+        Top f = tops[i]; String *own = [String stringWithFormat:@"%@.%@", x, f.name];
+        if (f.inside.length == 0) { [self settle:[Fit fit:s.exprs[i] to:f.type] as:f.type in:own into:out]; if ([self stops]) { return; } continue; }
+        Extent m = [self mark]; MutableArray<Expr *> *es = [self fields:f.inside of:s.exprs[i] into:out]; MutableArray<Typed> *parts = [self fieldsOf:f.inside];
+        if ([self stops]) { return; }
+        for (UInteger k = 0; k < MIN(parts.count, es.count); k++) {
+            [out addObject:[Code set:parts[k].type name:[String stringWithFormat:@"%@.%@", own, parts[k].name] to:[self value:es[k] as:parts[k].type]]];
+            if ([self stops]) { return; }
+        }
+        [self back:m];
+    }
+    [self hold:x type:s.type fields:all];
+}
+- (void)record:(Stmt *)s into:(MutableArray<Code *> *)out
+{
+    String *type = s.type; Expr *e = [Given number:0];
+    if (s.exprs.count > 0) { e = s.exprs[0]; }
+    if ([type isEqualToString:@"Wyve$String"]) { [self name:s.name string:s.exprs into:out]; return; }
+    if ([type isEqualToString:@"#place"]) { [self statement:[Stmt declare:UInt64Number name:s.name of:[self place:e] line:s.line] into:out]; return; }
+    if ([type isEqualToString:@"#same"]) {
+        // of the type that the value has: what a `switch` is about
+        Number t = [self typeOf:e];
+        if ([Plainly isFloat:t]) { [self wrong:@"a `switch` takes a whole number"]; return; }
+        [self statement:[Stmt declare:t == NoNumber ? IntNumber : t name:s.name of:e line:s.line] into:out];
+        return;
+    }
+    if ([type isEqualToString:@"#auto"]) {
+        Number t = [self typeOf:e];
+        if (t == NoNumber) { t = [Constants written:e]; }
+        if (t == NoNumber) { t = [Constants written:[Expr make:Add of:e and:[Given number:0]]]; }
+        if (t == NoNumber) { [self wrong:[String stringWithFormat:@"the type of `%@` is not clear here: write it", s.name]]; return; }
+        [self statement:[Stmt declare:t name:s.name of:e line:s.line] into:out];
+        return;
+    }
+    if ([type isEqualToString:@"#slot"]) {
+        // what an array of numbers that grows has where the next one goes, or 0 if there is no room
+        if (e.kind != VarExpr) { [self wrong:@"the name of an array is needed here"]; return; }
+        String *g = [self grown:e.name];
+        if (g.length == 0) { [self wrong:[String stringWithFormat:@"`%@` does not grow", e.name]]; return; }
+        Val *count = [Given size:[g stringByAppendingString:@".count"]]; [self declare:s.name type:UInt64Number free:NO];
+        Code *c = [Code when:[Val compare:UInt64Number with:Less of:count and:[self room:e.name]]];
+        [c.body addObject:[Given size:s.name to:[Val load:UInt64Number from:e.name length:[Code size:e.name] at:count]]]; [c.otherwise addObject:[Given size:s.name to:[Val count:0]]];
+        [out addObject:c];
+        return;
+    }
+    [self name:s.name struct:s into:out];
+}
+- (void)grow:(Stmt *)s into:(MutableArray<Code *> *)out
+{
+    if ([s.type isEqualToString:@"fixed"]) { [self fix:s.name]; return; }
+    Expr *room = s.exprs[0]; BOOL isFull = room.kind == CallExpr && room.parts.count == 1 && [room.name isEqualToString:@"#zeros"];
+    if (isFull) { room = room.parts[0]; }
+    String *x = s.name; Expr *made = [Expr call:s.type selector:@"alloc:"]; [made.parts addObject:room]; [self name:x array:made of:s.type into:out];
+    if ([self stops]) { return; }
+    String *count = [x stringByAppendingString:@".count"]; Val *many = [Val count:0];
+    if (isFull) { many = [Given size:[x stringByAppendingString:@".length"]]; }
+    [self.growing addObject:(Growth){.name = x, .type = s.type, .level = self.pools}]; [self declare:count type:UInt64Number free:NO]; [out addObject:[Given size:count to:many]];
+}
+
+// Other values for what has a name
+
+- (void)setText:(Stmt *)s into:(MutableArray<Code *> *)out
+{
+    String *x = s.name; Stretch *old = [self string:x];
+    if (s.flag) { [self wrong:@"a string has no `+`; join them with `stringByAppendingString:`"]; return; }
+    for (String *p in self.shape.strings) { if ([p isEqualToString:x]) { [self wrong:[String stringWithFormat:@"cannot assign to parameter `%@`", x]]; return; } }
+    if (![old.bytes isEqualToString:[self ownBytes:x]]) {
+        [self cannot:[String stringWithFormat:@"another string for `%@` from inside this @autoreleasepool", x] note:@"what it is given here could be gone when the pool closes"];
+        return;
+    }
+    Extent m = [self mark]; String *new = [x stringByAppendingString:@".new"]; [self name:new string:s.exprs into:out];
+    if ([self stops]) { return; }
+    Stretch *v = [self string:new];
+    if (v == nil) { [self wrong:@"a string is needed here"]; return; }
+    [self point:x at:v into:out];
+    if (![self stops]) { [self leave:m]; }
+}
+- (void)setStruct:(Stmt *)s of:(Fields *)r into:(MutableArray<Code *> *)out
+{
+    if (s.flag) { [self wrong:[String stringWithFormat:@"a `%@` has no `+`", r.type]]; return; }
+    Extent m = [self mark]; MutableArray<Expr *> *es = [self fields:r.type of:s.exprs[0] into:out];
+    if ([self stops]) { return; }
+    for (UInteger i = 0; i < MIN(r.all.count, es.count); i++) {
+        [out addObject:[Code set:r.all[i].type name:[r field:r.all[i].name] to:[self value:es[i] as:r.all[i].type]]];
+        if ([self stops]) { return; }
+    }
+    [self back:m];
+}
+- (void)assign:(Stmt *)s struct:(Fields *)r into:(MutableArray<Code *> *)out
+{
+    if (s.flag) { [self wrong:[String stringWithFormat:@"a `%@` has no `+`", r.type]]; return; }
+    if ([Fit hasCall:s.exprs[0]]) { [self cannot:@"a call in the index of a struct: put its result in a variable first"]; return; }
+    Extent m = [self mark]; MutableArray<Expr *> *es = [self fields:r.type of:s.exprs[1] into:out]; MutableArray<Code *> *stores = [MutableArray array];
+    if ([self stops]) { return; }
+    for (UInteger i = 0; i < MIN(r.all.count, es.count); i++) {
+        String *a = [r field:r.all[i].name]; Number t = r.all[i].type; String *n = [self use:a as:t write:YES];
+        if ([self stops]) { return; }
+        [stores addObject:[Code store:t into:a length:n at:[Given size:@".to"] value:[self value:es[i] as:t]]];
+        if ([self stops]) { return; }
+    }
+    [self back:m]; [out addObject:[Given size:@".to" to:[self value:[self inside:s.name at:[self place:s.exprs[0]]] as:UInt64Number]]]; [out addObjectsFromArray:stores];
+}
+- (void)assign:(Stmt *)s into:(MutableArray<Code *> *)out
+{
+    String *a = s.name; Expr *i = s.exprs[0]; Expr *e = s.exprs[1];
+    if ([self string:a] != nil) { [self wrong:@"a string does not change; write to an array of `Wyve$Byte`"]; return; }
+    Fields *r = [self record:a];
+    if (r != nil) { [self assign:s struct:r into:out]; return; }
+    UInteger k = [self array:a];
+    if (k == 0) { [self wrong:[String stringWithFormat:@"`%@` is not a pointer", a]]; return; }
+    Number t = self.arrays[k - 1].type; String *n = [self use:a as:t write:YES];
+    if ([self failed]) { return; }
+    if ([Fit hasCall:i] || (s.flag && [Fit hasCall:e])) { [self cannot:@"a call beside an array access: put its result in a variable first"]; return; }
+    Extent m = [self mark]; Expr *left = [self ahead:[Fit fit:e to:t] into:out];
+    if ([self stops]) { return; }
+    Val *at = [self value:[self inside:a at:[self place:i]] as:UInt64Number];
+    if (s.flag) { left = [Expr make:Add of:[Given index:a at:i] and:left]; }
+    [out addObject:[Code store:t into:a length:n at:at value:[self value:left as:t]]]; [self back:m];
+}
+
+// Printing
+
+- (BOOL)wants:(Shown)p of:(Expr *)e
+{
+    Number has = [self typeOf:e]; BOOL isWhole = has == IntNumber || has == Int64Number || has == UInt32Number; String *needs = @""; BOOL known = NO;
+    BOOL isPlain = has == NoNumber && e.kind != TextExpr && e.kind != VarExpr;
+    // what has no type of its own is made of literals alone, or is a string
+    switch (p.letter) {
+        case 'd': needs = @"an `int` or a `Wyve$Int64`"; known = isPlain || isWhole || has == BoolNumber; break;
+        case 'u': needs = @"a `Wyve$UInteger`"; known = isPlain || has == UInt64Number || has == UInt32Number || has == WideNumber; break;
+        case 'c': needs = @"a `Wyve$Byte`"; known = isPlain || has == ByteNumber; break;
+        case 'f': case 'g': needs = @"a `float` or a `double`"; known = [Plainly isFloat:has]; break;
+        case 'h': case 'H': needs = @"a whole number"; known = isPlain || isWhole || has == UInt64Number || has == WideNumber || has == ByteNumber; break;
+        default: needs = @"a string: a name, or `@\"…\"`"; known = [self view:e] != nil; break;
+    }
+    if (known) { return YES; }
+    String *said = [String stringWithFormat:@"`%@` needs %@", [p written], needs];
+    if (e.kind == TextExpr) { [self wrong:[said stringByAppendingString:@", not a string"]]; }
+    else if (has != NoNumber) { [self wrong:[String stringWithFormat:@"%@, not %@", said, [Plainly shown:has]]]; }
+    else if (e.kind != VarExpr) { [self wrong:said]; }
+    else if ([self string:e.name] != nil) { [self wrong:[String stringWithFormat:@"%@, but `%@` is a string; for that there is `%%@`", said, e.name]]; }
+    else if ([e.name hasPrefix:@"."]) { [self wrong:[said stringByAppendingString:@", and what the call gives is not one"]]; }
+    else { [self wrong:[String stringWithFormat:@"%@, and `%@` is not one", said, e.name]]; }
+    return NO;
+}
+- (void)spell:(Shown)p of:(Expr *)e in:(String *)x into:(MutableArray<Code *> *)out
+{
+    if (![self wants:p of:e]) { return; }
+    String *part = [x stringByAppendingString:@".b"]; Number own = [self typeOf:e]; Number most = self.narrow ? WideNumber : UInt64Number;
+    if (p.letter == 'h' || p.letter == 'H') {
+        // its bits: 32 of an `int`
+        BOOL isPlain = own == UInt64Number || own == UInt32Number || own == ByteNumber || own == WideNumber;
+        if (isPlain) { [out addObject:[Given size:x to:[self value:[Fit cast:e to:most] as:most]]]; } else { [out addObject:[Code set:Int64Number name:part to:[self value:[Fit cast:e to:Int64Number] as:Int64Number]]]; }
+        [self declare:part type:Int64Number free:NO]; [self declare:x type:most free:NO];
+        if (isPlain || [self failed]) { return; }
+        Expr *v = [Ways variable:part]; Expr *bits = [Fit cast:[Expr make:BitAnd of:v and:[Given number:own == Int64Number ? 0x7fffffffffffffff : 0xffffffff]] to:most];
+        if (own == Int64Number) {
+            Expr *top = [Expr make:BitAnd of:[Expr make:ShiftRight of:v and:[Given number:63]] and:[Given number:1]];
+            bits = [Expr make:BitOr of:bits and:[Expr make:ShiftLeft of:[Fit cast:top to:most] and:[Given number:63]]];
+        }
+        [out addObject:[Given size:x to:[self value:bits as:most]]];
+        return;
+    }
+    Number t = p.letter == 'u' ? most : p.letter == 'c' ? ByteNumber : p.letter == 'f' || p.letter == 'g' ? DoubleNumber : Int64Number;
+    if (own == BoolNumber) {
+        [out addObject:[Code set:BoolNumber name:part to:[self value:e as:BoolNumber]]]; Code *c = [Code when:[Val var:BoolNumber name:part]];
+        [c.body addObject:[Code set:Int64Number name:x to:[Val lit:Int64Number bits:1]]]; [c.otherwise addObject:[Code set:Int64Number name:x to:[Val lit:Int64Number bits:0]]]; [out addObject:c];
+    } else { [out addObject:[Code set:t name:x to:[self value:[Fit cast:e to:t] as:t]]]; }
+    [self declare:x type:t free:NO];
+}
+- (void)log:(Stmt *)s into:(MutableArray<Code *> *)out
+{
+    if (self.sig.contracts.hasEffect) { [self wrong:@"printing changes the world outside, so a function that prints has no @effect"]; return; }
+    MutableArray<Expr *> *given = [MutableArray array]; MutableArray<Expr *> *es = [MutableArray array]; Extent m = [self mark]; Pulled *p = [Pulled named:self.temp];
+    for (Expr *e in s.exprs) { Expr *f = [self fitted:e]; [given addObject:f]; }
+    [p pull:given from:0 into:es]; [self run:p into:out];
+    if ([self stops]) { return; }
+    // every value is worked out before anything is printed
+    MutableArray<Code *> *prints = [MutableArray array];
+    for (UInteger i = 0; i < es.count; i++) {
+        Shown q = [Shown of:s.pieces[i]]; Expr *e = es[i]; MutableArray<Expr *> *args = [MutableArray array];
+        if (q.letter == 'x' || q.letter == 's') {
+            if (q.letter == 's' && ![self wants:q of:e]) { return; }
+            [args addObject:e];
+            if (q.isWide) { [args addObject:[Given number:q.width]]; [args addObject:[Given number:[q given]]]; }
+            [self call:q.isWide ? @"text:width:flags:" : @"print:" of:q.isWide ? @"Wyve$Short" : @"Wyve$Output" args:args method:NO to:@"" as:NoNumber into:prints];
+            if ([self stops]) { return; }
+            continue;
+        }
+        String *x = [String stringWithFormat:@".p%zu", i]; [self spell:q of:e in:x into:out];
+        if ([self stops]) { return; }
+        [args addObject:[Ways variable:x]];
+        if (q.letter == 'g') {
+            [args addObject:[Given number:q.digits]]; [args addObject:[Given number:q.width]]; [args addObject:[Given number:[q given]]];
+            [self call:@"number:digits:width:flags:" of:@"Wyve$Short" args:args method:NO to:@"" as:NoNumber into:prints];
+            if ([self stops]) { return; }
+            continue;
+        }
+        String *how = @"integer:";
+        switch (q.letter) {
+            case 'u': how = @"size:"; break;
+            case 'c': how = @"byte:"; break;
+            case 'f': how = @"number:places:"; [args addObject:[Given number:q.digits]]; break;
+            case 'h': case 'H': how = @"hex:upper:"; [args addObject:[Expr make:BoolExpr number:q.letter == 'H' ? 1 : 0]]; break;
+            default: break;
+        }
+        if (q.isWide) { how = [how stringByAppendingString:@"width:flags:"]; [args addObject:[Given number:q.width]]; [args addObject:[Given number:[q given]]]; }
+        [self call:how of:@"Wyve$Output" args:args method:NO to:@"" as:NoNumber into:prints];
+        if ([self stops]) { return; }
+    }
+    [self back:m]; [out addObjectsFromArray:prints];
+}
+
+// Calls that stand alone
+
+- (void)sort:(Expr *)e into:(MutableArray<Code *> *)out
+{
+    String *x = e.name; Bound a = self.arrays[[self array:x] - 1];
+    if (![self isStill:x]) { return; }
+    if (a.isConst) {
+        if ([self isOwnArray:x]) { [self wrong:[String stringWithFormat:@"`%@` is an `Wyve$Array`, which does not change: make it a `Wyve$MutableArray<…>`, or take a sorted copy", x]]; }
+        else { [self wrong:[String stringWithFormat:@"`%@` is `const`, so it cannot be sorted", x]]; }
+        return;
+    }
+    String *n = [self isBound:x] ? [x stringByAppendingString:@".length"] : [self lengthOf:x];
+    if (n.length == 0) { [self wrong:[String stringWithFormat:@"sorting `%@` needs its length: add @bounds(%@: <length parameter>)", x, x]]; return; }
+    if ([Plainly star:n] > 0) { [self cannot:@"sorting an array whose length is a product"]; return; }
+    if ([n hasPrefix:@".n."]) { n = [x stringByAppendingString:@".#"]; }
+    MutableArray<Expr *> *args = [MutableArray array]; [args addObject:[Ways variable:x]]; [args addObject:[Ways variable:n]];
+    [self call:[[Given library:[Numbers nameOf:a.type]] stringByAppendingString:@":count:"] of:@"Wyve$Sort" args:args method:NO to:@"" as:NoNumber into:out];
+}
+- (void)called:(Expr *)e growing:(Growth)g into:(MutableArray<Code *> *)out
+{
+    if (![self isStill:g.name]) { return; }
+    String *count = [g.name stringByAppendingString:@".count"]; String *s = e.selector; UInteger n = e.parts.count;
+    if (n == 1 && [s isEqualToString:@"addObject:"]) { [self add:e.parts[0] to:g into:out]; return; }
+    if (n == 0 && [s isEqualToString:@"removeAllObjects"]) { [out addObject:[Given size:count to:[Val count:0]]]; return; }
+    if (n == 1 && [s isEqualToString:@"addObjectsFromArray:"]) { [self addAll:e.parts[0] to:g into:out]; return; }
+    // of itself, for the prelude
+    if (n == 2 && [s isEqualToString:@"add$part:count:"]) {
+        [self addAll:[Expr make:Add of:[Ways variable:g.name] and:[Expr make:WrapAdd of:e.parts[0] and:e.parts[1]]] to:g into:out];
+        return;
+    }
+    if (n == 1 && [s isEqualToString:@"add$room:"]) { [self addRoom:e.parts[0] to:g into:out]; return; }
+    if (n == 0 && [s isEqualToString:@"removeLastObject"]) { [out addObject:[Given size:count to:[Val make:Sub of:[Given size:count] and:[Val count:1]]]]; return; }
+    if (n == 0 && [s isEqualToString:@"sort"]) {
+        if ([Numbers named:g.type] == NoNumber) { [self cannot:[String stringWithFormat:@"sorting an array of `%@` by itself; `sortUsingComparator:` takes a block that says how", g.type]]; return; }
+        MutableArray<Expr *> *args = [MutableArray array]; [args addObject:[Ways variable:g.name]]; [args addObject:[Ways variable:count]];
+        [self call:[[Given library:g.type] stringByAppendingString:@":count:"] of:@"Wyve$Sort" args:args method:NO to:@"" as:NoNumber into:out];
+        return;
+    }
+    [self wrong:[String stringWithFormat:@"an array has `addObject:`, `insertObject:atIndex:`, `removeObjectAtIndex:`, `removeLastObject`, `removeAllObjects` and `sort`, and `%@`, and `addObjectsFromArray:`; there is no `%@`", count, s]];
+}
+- (void)called:(Stmt *)s into:(MutableArray<Code *> *)out
+{
+    Expr *e = s.exprs[0]; Extent m = [self mark];
+    if (e.kind == CallExpr) {
+        for (UInteger i = self.growing.count; i > 0; i--) {
+            Growth g = self.growing[i - 1];
+            if ([g.name isEqualToString:e.name]) { [self called:e growing:g into:out]; [self back:m]; return; }
+        }
+        if (e.parts.count == 0 && [e.selector isEqualToString:@"sort"] && [self array:e.name] > 0) { [self sort:e into:out]; return; }
+    }
+    Expr *call = [self before:e into:out];
+    if ([self stops]) { return; }
+    [self invoke:call to:@"" as:NoNumber into:out]; [self back:m];
+}
+- (void)add:(Expr *)e to:(Growth)g into:(MutableArray<Code *> *)out
+{
+    String *x = g.name; String *count = [x stringByAppendingString:@".count"]; String *length = [x stringByAppendingString:@".length"]; Val *room = [self room:x];
+    // the elements' parts: the array, and a variable for the new value
+    MutableArray<Typed> *arrays = [MutableArray array]; MutableArray<String *> *values = [MutableArray array]; Fields *q = [self arrayOfStructs:x];
+    if (q != nil) {
+        Extent m = [self mark]; MutableArray<Expr *> *es = [self fields:g.type of:e into:out];
+        if ([self stops]) { return; }
+        for (UInteger i = 0; i < q.all.count; i++) {
+            Typed f = q.all[i]; String *v = [@".new." stringByAppendingString:f.name]; [arrays addObject:(Typed){.type = f.type, .name = [q field:f.name]}]; [values addObject:v];
+            if (i >= es.count) { continue; }
+            [out addObject:[Code set:f.type name:v to:[self value:es[i] as:f.type]]];
+            if ([self stops]) { return; }
+        }
+        [self back:m];
+    } else {
+        Number t = [Numbers named:g.type];
+        if (t == NoNumber) { [self wrong:[String stringWithFormat:@"`%@` is not a type", g.type]]; return; }
+        String *v = [@".new." stringByAppendingString:[Plainly shown:t]]; [self settle:[Fit fit:e to:t] as:t in:v into:out];
+        if ([self stops]) { return; }
+        [arrays addObject:(Typed){.type = t, .name = x}]; [values addObject:v];
+    }
+    // in each branch by itself: where there was room, it need not be checked again
+    Code *c = [Code when:[Val compare:UInt64Number with:GreaterEqual of:[Given size:count] and:room]];
+    [c.body addObject:[Given size:length to:[Val make:Add of:[Val make:Mul of:room and:[Val count:2]] and:[Val count:8]]]];
+    for (Typed a in arrays) { Code *more = [Code make:GrowCode]; more.level = g.level; more.type = a.type; more.name = a.name; more.amount = length; [c.body addObject:more]; }
+    for (UInteger i = 0; i < arrays.count; i++) {
+        Typed a = arrays[i]; Code *put = [Code store:a.type into:a.name length:[Code size:a.name] at:[Given size:count] value:[Val var:a.type name:values[i]]];
+        [c.body addObject:put]; [c.otherwise addObject:put];
+    }
+    [out addObject:c]; [out addObject:[Given size:count to:[Val make:Add of:[Given size:count] and:[Val count:1]]]];
+}
+- (void)addRoom:(Expr *)many to:(Growth)g into:(MutableArray<Code *> *)out
+{
+    String *x = g.name; String *count = [x stringByAppendingString:@".count"]; String *length = [x stringByAppendingString:@".length"]; Val *room = [self room:x];
+    MutableArray<Typed> *arrays = [MutableArray array]; Fields *q = [self arrayOfStructs:x]; Number t = [Numbers named:g.type];
+    if (q != nil) { for (Typed f in q.all) { [arrays addObject:(Typed){.type = f.type, .name = [q field:f.name]}]; } }
+    else if (t != NoNumber) { [arrays addObject:(Typed){.type = t, .name = x}]; }
+    else { [self wrong:[String stringWithFormat:@"`%@` is not a type", g.type]]; return; }
+    [out addObject:[Given size:@".all" to:[Val make:Add of:[Given size:count] and:[self value:many as:UInt64Number]]]];
+    Code *c = [Code when:[Val compare:UInt64Number with:Greater of:[Given size:@".all"] and:room]]; [Given longer:length room:room into:c.body];
+    for (Typed a in arrays) { Code *more = [Code make:GrowCode]; more.level = g.level; more.type = a.type; more.name = a.name; more.amount = length; [c.body addObject:more]; }
+    [out addObject:c]; [out addObject:[Given size:count to:[Given size:@".all"]]];
+}
+- (void)addAll:(Expr *)y to:(Growth)g into:(MutableArray<Code *> *)out
+{
+    String *x = g.name; Number t = [Numbers named:g.type];
+    if (t == NoNumber) { [self cannot:[String stringWithFormat:@"adding many `%@` at once", g.type]]; return; }
+    Stretch *v = [self view:y]; Expr *from = y; Expr *many = y;
+    if (v != nil) { from = [Ways variable:v.bytes]; if (v.start != nil) { from = [Expr make:Add of:from and:v.start]; } many = v.length; }
+    else if (y.kind == VarExpr) { many = [Ways variable:[y.name stringByAppendingString:@".#"]]; }
+    else {
+        // a part of another array
+        BOOL isPart = y.kind == BinaryExpr && y.op == Add && y.parts[0].kind == VarExpr && y.parts[1].kind == BinaryExpr && y.parts[1].op == WrapAdd;
+        if (!isPart) { [self wrong:@"the name of an array is needed here"]; return; }
+        Expr *part = y.parts[1]; from = [Expr make:Add of:y.parts[0] and:part.parts[0]]; many = part.parts[1];
+    }
+    String *count = [x stringByAppendingString:@".count"]; String *length = [x stringByAppendingString:@".length"]; Val *room = [self room:x];
+    [out addObject:[Given size:@".many" to:[self value:many as:UInt64Number]]];
+    if ([self failed]) { return; }
+    [out addObject:[Given size:@".was" to:[Given size:count]]]; [out addObject:[Given size:@".all" to:[Val make:Add of:[Given size:count] and:[Given size:@".many"]]]];
+    Code *c = [Code when:[Val compare:UInt64Number with:Greater of:[Given size:@".all"] and:room]]; [Given longer:length room:room into:c.body];
+    Code *more = [Code make:GrowCode]; more.level = g.level; more.type = t; more.name = x; more.amount = length; [c.body addObject:more];
+    [out addObject:c]; [out addObject:[Given size:count to:[Given size:@".all"]]];
+    [self declare:@".many" type:UInt64Number free:NO]; [self declare:@".was" type:UInt64Number free:NO];
+    MutableArray<Expr *> *args = [MutableArray array]; [args addObject:from]; [args addObject:[Expr make:Add of:[Ways variable:x] and:[Ways variable:@".was"]]]; [args addObject:[Ways variable:@".many"]];
+    [self call:[[Given word:t] stringByAppendingString:@":to:count:"] of:@"Wyve$Copy" args:args method:NO to:@"" as:NoNumber into:out];
+}
+
+// What is returned
+
+- (UInteger)levelOf:(String *)x { for (UInteger i = self.levels.count; i > 0; i--) { if ([self.levels[i - 1].name isEqualToString:x]) { return self.levels[i - 1].count + 1; } } return 0; }
+- (BOOL)lives:(String *)x
+{
+    if ([self isParam:x]) { return YES; }
+    UInteger k = [self levelOf:x];
+    if (k == 1) { return YES; }
+    if (k > 1) { [self wrong:@"what a pool holds is gone when it closes: allocate outside it what is to be returned"]; }
+    else { [self wrong:[String stringWithFormat:@"`%@` is a buffer, which is freed on return; use `arrayWithLength:`", x]]; }
+    return NO;
+}
+- (void)close:(MutableArray<Code *> *)out { for (UInteger k = self.pools; k > 0; k--) { Code *c = [Code make:CloseCode]; c.level = k - 1; [out addObject:c]; } }
+- (void)givePart:(String *)x length:(String *)length into:(MutableArray<Code *> *)out { Code *c = [Code make:PartCode]; c.name = x; c.limit = length; c.of = @".ret.off"; c.amount = @".ret.n"; [out addObject:c]; }
+- (void)giveString:(Expr *)e into:(MutableArray<Code *> *)out
+{
+    Stretch *v = [self view:e];
+    if (v == nil) {
+        MutableArray<Expr *> *es = [MutableArray array]; [es addObject:e]; [self name:@".out" string:es into:out];
+        if ([self stops]) { return; }
+        v = [self string:@".out"];
+        if (v == nil) { [self wrong:@"a string is needed here"]; return; }
+    }
+    Expr *from = [Given number:0];
+    if (v.start != nil) { from = v.start; }
+    [out addObject:[Given size:@".ret.off" to:[self value:from as:UInt64Number]]]; [out addObject:[Given size:@".ret.n" to:[self value:v.length as:UInt64Number]]];
+    if ([self failed]) { return; }
+    [self close:out];
+    for (NamePair l in self.literals) {
+        if (![l.second isEqualToString:v.bytes]) { continue; }
+        // a literal is always there, and gets a name that says so
+        Code *c = [Code make:BytesCode]; c.name = [@".out" stringByAppendingString:l.second]; String *t = l.first;
+        for (UInteger i = 0; i < t.length; i++) { [c.bytes addObject:t[i]]; }
+        [out addObject:c]; [self givePart:c.name length:[Code size:c.name] into:out];
+        return;
+    }
+    if ([self levelOf:v.bytes] > 1) { [self wrong:@"what a pool holds is gone when it closes: make outside it the string that is to be returned"]; return; }
+    if (![self lives:v.bytes]) { return; }
+    String *n = [self lengthOf:v.bytes];
+    if (n.length == 0) { [self wrong:@"this string has no known length"]; return; }
+    [self givePart:v.bytes length:n into:out];
+}
+- (void)giveArray:(Expr *)e of:(Number)t into:(MutableArray<Code *> *)out
+{
+    if ([Fit isCall:e]) {
+        if (self.pools > 0) { [self wrong:@"what a pool holds is gone when it closes: allocate outside it what is to be returned"]; return; }
+        [self name:@".out" array:e of:[Numbers nameOf:t] into:out];
+        if ([self stops]) { return; }
+        [out addObject:[Given size:@".ret.off" to:[Val count:0]]]; [out addObject:[Given size:@".ret.n" to:[Given size:@".out.length"]]]; [self givePart:@".out" length:[Code size:@".out"] into:out];
+        return;
+    }
+    MutableArray<Expr *> *off = [MutableArray array]; String *x = [Given pointer:e offset:off];
+    if (x.length == 0) { [self wrong:@"an array is needed here: its name, that plus an offset, or `[Wyve$MutableArray<…> arrayWithLength:n]`"]; return; }
+    UInteger k = [self array:x];
+    if (k == 0) { [self wrong:[String stringWithFormat:@"`%@` is not an array", x]]; return; }
+    Bound a = self.arrays[k - 1];
+    if (a.type != t) { [self wrong:[String stringWithFormat:@"`%@` does not hold %@", x, [Plainly shown:t]]]; return; }
+    // one of its own has no other name once this returns
+    if (a.isConst && ![self isOwnArray:x]) { [self wrong:[String stringWithFormat:@"`%@` is `const`, and what is returned may be written to", x]]; return; }
+    for (Fields *r in self.records) { if ([r has:x]) { [self cannot:@"returning a field of an array of structs"]; return; } }
+    if (![self lives:x]) { return; }
+    String *n = [self lengthOf:x];
+    if (n.length == 0) { [self wrong:[String stringWithFormat:@"returning `%@` needs its length: add @bounds(%@: <length parameter>)", x, x]]; return; }
+    if ([Plainly star:n] > 0) { [self cannot:@"returning an array whose length is a product"]; return; }
+    String *whole = n;
+    if ([self grown:x].length > 0) { whole = [x stringByAppendingString:@".count"]; } else if ([self isBound:x]) { whole = [x stringByAppendingString:@".length"]; }
+    if (off.count == 0) { [off addObject:[Given number:0]]; }
+    if ([Fit hasCall:off[0]]) { [self cannot:@"a call in the offset: put its result in a variable first"]; return; }
+    [out addObject:[Given size:@".ret.off" to:[self value:off[0] as:UInt64Number]]];
+    [out addObject:[Given size:@".ret.n" to:[self value:[Expr make:Sub of:[Ways variable:whole] and:off[0]] as:UInt64Number]]];
+    [self close:out]; [self givePart:x length:n into:out];
+}
+- (void)giveStruct:(Expr *)e into:(MutableArray<Code *> *)out
+{
+    MutableArray<Typed> *all = [self fieldsOf:self.sig.of]; MutableArray<Expr *> *es = [self fields:self.sig.of of:e into:out];
+    if ([self stops]) { return; }
+    Code *last = [Code make:HandCode];
+    for (UInteger i = 0; i < all.count; i++) {
+        String *x = [@".value." stringByAppendingString:all[i].name]; [last.kept addObject:(Typed){.type = all[i].type, .name = x}];
+        if (i < es.count) { [out addObject:[Code set:all[i].type name:x to:[self value:es[i] as:all[i].type]]]; }
+        if ([self stops]) { return; }
+    }
+    [self close:out]; last.gives = all.count > 0;
+    if (all.count == 1) { last = [Code make:GiveCode]; last.type = all[0].type; [last.values addObject:[Val var:all[0].type name:[@".value." stringByAppendingString:all[0].name]]]; }
+    [out addObject:last];
+}
+- (void)give:(Expr *)e into:(MutableArray<Code *> *)out
+{
+    Extent m = [self mark];
+    if (self.sig.gift == StringGiven) { [self giveString:e into:out]; [self back:m]; return; }
+    if (self.sig.gift == NumberArray) { [self giveArray:e of:self.sig.number into:out]; [self back:m]; return; }
+    if (self.sig.gift == StructGiven) { [self giveStruct:e into:out]; [self back:m]; return; }
+    Number t = self.shape.gives;
+    if (t == NoNumber) { [self wrong:@"a `void` function returns no value"]; return; }
+    Code *c = [Code make:GiveCode]; c.type = t; Expr *fit = [Fit fit:e to:t];
+    if (self.pools == 0) {
+        Expr *left = [self ahead:fit into:out];
+        if ([self stops]) { return; }
+        [c.values addObject:[self value:left as:t]]; [self back:m]; [out addObject:c];
+        return;
+    }
+    // the value first, as it may come from what the pools hold
+    [self settle:fit as:t in:@".value" into:out]; [self close:out]; [c.values addObject:[Val var:t name:@".value"]]; [out addObject:c];
+}
+
+// What is worked out first
+
+- (BOOL)runs:(Expr *)e { Pulled *p = [Pulled named:self.temp]; [p pull:e]; return p.names.count > 0; }
+- (BOOL)isStruct:(Expr *)e
+{
+    if (e.kind != IndexExpr) { return NO; }
+    return [self record:e.name] != nil && [self runs:e.parts[0]];
+}
+- (BOOL)apart:(Stmt *)s into:(MutableArray<Stmt *> *)out
+{
+    String *x = [String stringWithFormat:@".one%zu", self.locals.count]; String *y = [String stringWithFormat:@".two%zu", self.locals.count];
+    if (s.kind == AssignStmt) {
+        Expr *i = s.exprs[0]; Stmt *new = [Stmt make:AssignStmt name:s.name line:s.line]; new.flag = s.flag;
+        if ([self record:s.name] != nil) {
+            if (![self runs:i]) { return NO; }
+            [out addObject:[Stmt declare:UInt64Number name:x of:[self place:i] line:s.line]]; [new.exprs addObject:[Ways variable:x]]; [new.exprs addObject:s.exprs[1]]; [out addObject:new];
+            return YES;
+        }
+        UInteger k = [self array:s.name];
+        if (k == 0 || !([self runs:i] || (s.flag && [Fit hasCall:s.exprs[1]]))) { return NO; }
+        Number t = self.arrays[k - 1].type; [out addObject:[Stmt declare:t name:x of:[Fit fit:s.exprs[1] to:t] line:s.line]]; [out addObject:[Stmt declare:UInt64Number name:y of:[self place:i] line:s.line]];
+        [new.exprs addObject:[Ways variable:y]]; [new.exprs addObject:[Ways variable:x]]; [out addObject:new];
+        return YES;
+    }
+    if (s.exprs.count != 1 || (s.kind != RecordStmt && s.kind != SetStmt && s.kind != ReturnStmt)) { return NO; }
+    Expr *e = s.exprs[0]; Stmt *new = [Stmt make:s.kind name:s.name line:s.line]; new.type = s.type; new.flag = s.flag;
+    if ([self isStruct:e]) {
+        [out addObject:[Stmt declare:UInt64Number name:x of:e.parts[0] line:s.line]]; [new.exprs addObject:[Given index:e.name at:[Ways variable:x]]]; [out addObject:new];
+        return YES;
+    }
+    if (s.kind != RecordStmt || ![s.type isEqualToString:@"Wyve$String"] || e.kind != CallExpr || e.parts.count != 2) { return NO; }
+    if (![Fit hasCall:e.parts[0]] && ![Fit hasCall:e.parts[1]]) { return NO; }
+    Expr *part = [Expr call:e.name selector:e.selector];
+    if ([e.selector isEqualToString:@"substringFrom:length:"]) { [out addObject:[Stmt declare:UInt64Number name:x of:e.parts[0] line:s.line]]; [part.parts addObject:[Ways variable:x]]; }
+    else if ([e.selector isEqualToString:@"stringWithBytes:length:"] && ![Fit hasCall:e.parts[0]]) { [part.parts addObject:e.parts[0]]; }
+    else { return NO; }
+    [out addObject:[Stmt declare:UInt64Number name:y of:e.parts[1] line:s.line]]; [part.parts addObject:[Ways variable:y]]; [new.exprs addObject:part]; [out addObject:new];
+    return YES;
+}
+@end
