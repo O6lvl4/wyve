@@ -1,0 +1,73 @@
+// Which files of the library a program has as if it imported them: those that have one of the words it uses and does not declare itself.
+// Does what the tables in `sources.rt` do.
+
+#import "Lexer.wyv"
+#import "Results.wyv"
+
+@interface Library
++ (Array<String *> *)files;
++ (BOOL)file:(String *)name hasWord:(String *)word;
++ (Array<String *> *)resultMethods;
++ (ResultType)resultOf:(String *)method;
++ (BOOL)uses:(Array<Token> *)ts file:(String *)name own:(Array<String *> *)own;
++ (String *)placeOf:(String *)type method:(String *)method;
+@end
+@implementation Library
++ (Array<String *> *)files
+{
+    return @[@"Errors.wyv", @"Orders.wyv", @"Ranges.wyv", @"Search.wyv", @"Environment.wyv", @"Dates.wyv", @"Uptime.wyv", @"Random.wyv", @"Folders.wyv", @"Arguments.wyv", @"Files.wyv", @"Letters.wyv", @"Characters.wyv", @"Copies.wyv", @"Equal.wyv", @"Options.wyv", @"Lines.wyv", @"Sets.wyv", @"Mutable.wyv", @"Numbers.wyv", @"Parse.wyv", @"Paths.wyv"];
+}
++ (BOOL)file:(String *)name hasWord:(String *)word
+{
+    if ([name isEqualToString:@"Errors.wyv"]) { return [@[@"Error", @"NotFound", @"NotReadable", @"NotANumber"] containsObject:word]; }
+    if ([name isEqualToString:@"Orders.wyv"]) { return [@[@"ComparisonResult", @"OrderedAscending", @"OrderedSame", @"OrderedDescending"] containsObject:word]; }
+    if ([name isEqualToString:@"Ranges.wyv"]) { return [@[@"Range", @"MakeRange", @"substringWithRange", @"subarrayWithRange", @"stringByReplacingCharactersInRange"] containsObject:word]; }
+    if ([name isEqualToString:@"Search.wyv"]) { return [@[@"rangeOfString"] containsObject:word]; }
+    if ([name isEqualToString:@"Environment.wyv"]) { return [@[@"Environment"] containsObject:word]; }
+    if ([name isEqualToString:@"Dates.wyv"]) { return [@[@"Date", @"TimeInterval"] containsObject:word]; }
+    if ([name isEqualToString:@"Uptime.wyv"]) { return [@[@"systemUptime"] containsObject:word]; }
+    if ([name isEqualToString:@"Random.wyv"]) { return [@[@"arc4random", @"arc4random_uniform"] containsObject:word]; }
+    if ([name isEqualToString:@"Folders.wyv"]) { return [@[@"Folders"] containsObject:word]; }
+    if ([name isEqualToString:@"Arguments.wyv"]) { return [@[@"Arguments"] containsObject:word]; }
+    if ([name isEqualToString:@"Files.wyv"]) { return [@[@"stringWithContentsOfFile"] containsObject:word]; }
+    if ([name isEqualToString:@"Letters.wyv"]) { return [@[@"capitalizedString", @"caseInsensitiveCompare", @"stringByPaddingToLength"] containsObject:word]; }
+    if ([name isEqualToString:@"Characters.wyv"]) { return [@[@"CharacterSet", @"stringByTrimmingCharactersInSet", @"componentsSeparatedByCharactersInSet"] containsObject:word]; }
+    if ([name isEqualToString:@"Copies.wyv"]) { return [@[@"copy"] containsObject:word]; }
+    if ([name isEqualToString:@"Equal.wyv"]) { return [@[@"isEqual"] containsObject:word]; }
+    if ([name isEqualToString:@"Options.wyv"]) { return [@[@"NumericSearch", @"CaseInsensitiveSearch", @"LiteralSearch"] containsObject:word]; }
+    if ([name isEqualToString:@"Lines.wyv"]) { return [@[@"linesOfText"] containsObject:word]; }
+    if ([name isEqualToString:@"Sets.wyv"]) { return [@[@"Set", @"MutableSet"] containsObject:word]; }
+    if ([name isEqualToString:@"Mutable.wyv"]) { return [@[@"insertString", @"deleteCharactersInRange", @"replaceCharactersInRange", @"setString"] containsObject:word]; }
+    if ([name isEqualToString:@"Numbers.wyv"]) { return [@[@"longLongValue", @"integerValue", @"floatValue", @"boolValue"] containsObject:word]; }
+    if ([name isEqualToString:@"Parse.wyv"]) { return [@[@"parseInteger", @"parseDouble"] containsObject:word]; }
+    if ([name isEqualToString:@"Paths.wyv"]) { return [@[@"lastPathComponent", @"pathExtension", @"stringByAppendingPathComponent", @"stringByDeletingPathExtension", @"stringByDeletingLastPathComponent"] containsObject:word]; }
+    return NO;
+}
++ (BOOL)uses:(Array<Token> *)ts file:(String *)name own:(Array<String *> *)own
+{
+    for (Token t in ts) { if (t.kind == WordToken && [Library file:name hasWord:t.text] && ![own containsObject:t.text]) { return YES; } }
+    return NO;
+}
+/// The methods of the library that return a result, by the first word of their names
++ (Array<String *> *)resultMethods
+{
+    return @[@"rangeOfString", @"stringWithContentsOfFile", @"parseInteger", @"parseDouble", @"valueForName", @"contentsOfDirectoryAtPath", @"indexOfObject"];
+}
+/// What is in the result of one of these, and whether that has a `*`
++ (ResultType)resultOf:(String *)method
+{
+    if ([method isEqualToString:@"rangeOfString"]) { return (ResultType){@"Range", NO}; }
+    if ([method isEqualToString:@"parseInteger"]) { return (ResultType){@"Integer", NO}; }
+    if ([method isEqualToString:@"parseDouble"]) { return (ResultType){@"double", NO}; }
+    if ([method isEqualToString:@"contentsOfDirectoryAtPath"]) { return (ResultType){@"Array_String", YES}; }
+    if ([method isEqualToString:@"indexOfObject"]) { return (ResultType){@"UInteger", NO}; }
+    return (ResultType){@"String", YES};
+}
+/// Which interface of the library has this method of one of the language's, or `@""`
++ (String *)placeOf:(String *)type method:(String *)method
+{
+    if ([type isEqualToString:@"File"]) { return [method isEqualToString:@"contentsOfDirectoryAtPath"] ? @"Folders" : @""; }
+    if (![type isEqualToString:@"ProcessInfo"]) { return @""; }
+    return [method isEqualToString:@"arguments"] ? @"Arguments" : [method isEqualToString:@"systemUptime"] ? @"Wyve$Uptime" : @"";
+}
+@end

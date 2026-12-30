@@ -1,0 +1,680 @@
+// The files of a program: what it imports, the packages it has, and what it uses of the library, each read once. Does what `Files` in `load.rt`
+// does up to `read`. How they become one module comes later.
+
+#import "Lexer.wyv"
+#import "Names.wyv"
+#import "Tree.wyv"
+#import "Parser.wyv"
+#import "Paths.wyv"
+#import "Hash.wyv"
+#import "Manifest.wyv"
+#import "Scan.wyv"
+#import "Loops.wyv"
+#import "Results.wyv"
+#import "Held.wyv"
+#import "Library.wyv"
+
+@interface CPaths : CLibrary
+/// C has only the first two and does not look at `count`. No path that a system takes is longer than 4096.
+@symbol("realpath")
+@bounds(room: count)
++ (String *)real:(String *)path into:(Byte *)room count:(UInteger)count;
+@end
+
+/// `@import Physics (World as PhysicsWorld);`
+@interface Import : Object
+@property (copy) String *package;
+/// The names there, and here
+@property (strong) MutableArray<String *> *from;
+@property (strong) MutableArray<String *> *as;
+@property UInteger line;
+/// The number of the package
+@property UInteger to;
+- (instancetype)init;
+@end
+@implementation Import
+- (instancetype)init
+{
+    self.package = @""; self.from = [MutableArray array]; self.as = [MutableArray array];
+    return self;
+}
+@end
+
+/// A file as it was read. The first is the one `wyvec` was given.
+@interface Source : Object
+/// As the messages call it
+@property (copy) String *shown;
+/// Without links and `..`: the same file is read once, whatever it is called
+@property (copy) String *real;
+@property (copy) String *text;
+@property BOOL hasPackage;
+@property UInteger package;
+/// The numbers of the files it imports
+@property (strong) MutableArray<UInteger> *sees;
+@property (strong) MutableArray<Import *> *packages;
+@property (strong) MutableArray<Token> *tokens;
+/// The types it declares
+@property (strong) MutableArray<String *> *types;
+- (instancetype)init;
+- (void)take:(Array<Token> *)ts;
+- (BOOL)uses:(String *)word;
+- (void)findTypes;
+@end
+@implementation Source
+- (instancetype)init
+{
+    self.shown = @""; self.real = @""; self.text = @""; self.sees = [MutableArray array]; self.packages = [MutableArray array]; self.tokens = [MutableArray array]; self.types = [MutableArray array];
+    return self;
+}
+- (void)take:(Array<Token> *)ts
+{
+    [self.tokens removeAllObjects];
+    for (Token t in ts) { [self.tokens addObject:t]; }
+}
+- (BOOL)uses:(String *)word { return [Holder has:word in:self.tokens]; }
+- (void)findTypes
+{
+    MutableArray<UInteger> *at = [MutableArray array]; [Scan interfaces:self.tokens into:at]; [Scan enums:self.tokens into:at];
+    for (UInteger i in at) { [self.types addObject:self.tokens[i].text]; }
+    MutableArray<Alias> *all = [MutableArray array]; [Scan aliases:self.tokens into:all];
+    for (Alias a in all) { [self.types addObject:self.tokens[a.name].text]; }
+}
+@end
+
+/// What `Package.wyv` says
+@interface Package : Object
+@property (copy) String *name;
+/// What it goes by in the program: the name, with a number if two have the same
+@property (copy) String *unique;
+@property (copy) String *shown;
+@property (copy) String *real;
+/// Was it fetched, and is not in a folder of the user's own?
+@property BOOL fetched;
+@property (strong) MutableArray<Need> *needs;
+/// The files in its folder itself, which is what others see of it. Read when one asks.
+@property (strong) MutableArray<UInteger> *face;
+@property BOOL opened;
+- (instancetype)init;
+@end
+@implementation Package
+- (instancetype)init
+{
+    self.name = @""; self.unique = @""; self.shown = @""; self.real = @""; self.needs = [MutableArray array]; self.face = [MutableArray array];
+    return self;
+}
+@end
+
+@interface Files : Object
+@property (strong) MutableArray<Source *> *files;
+@property (strong) MutableArray<Package *> *packages;
+/// The folder with what the compiler has in Wyve, `rattle/wyve/src/sources`
+@property (copy) String *sources;
+/// Where fetched packages are kept, if there is such a place, and what `Package.lock` says of them
+@property (copy) String *store;
+@property BOOL hasStore;
+@property (strong) MutableArray<Locked> *locked;
+/// Is it for a machine whose addresses have 32 bits?
+@property BOOL narrow;
+/// Texts by the names that they import each other by, in place of the disk, which is then not looked at
+@property (strong) MutableArray<String *> *givenNames;
+@property (strong) MutableArray<String *> *givenTexts;
+/// The words that the program declares itself
+@property (strong) MutableArray<String *> *own;
+@property (copy) String *why;
+@property UInteger whyLine;
+@property (copy) String *note;
+/// Is it something that the system said?
+@property BOOL bySystem;
+- (instancetype)init;
+- (BOOL)failed;
+- (UInteger)wrong:(String *)why line:(UInteger)line;
+- (UInteger)wrong:(String *)why line:(UInteger)line note:(String *)note;
+- (UInteger)system:(String *)path;
+- (String *)textOf:(String *)path;
+- (String *)realOf:(String *)path;
+- (void)namesIn:(String *)folder into:(MutableArray<String *> *)out;
++ (BOOL)isFolder:(String *)path;
++ (UInteger)firstLine:(UInteger)k;
+- (UInteger)add:(String *)shown real:(String *)real package:(UInteger)package has:(BOOL)has;
+- (UInteger)open:(String *)shown real:(String *)real fetched:(BOOL)fetched;
+- (UInteger)packageOf:(String *)shown real:(String *)real;
+- (UInteger)importFile:(UInteger)k path:(String *)path line:(UInteger)line;
+- (UInteger)importPackage:(UInteger)k name:(String *)name line:(UInteger)line;
+- (String *)folderOf:(Need)need for:(Package *)here;
+- (void)filesUnder:(String *)folder path:(String *)path into:(MutableArray<String *> *)lines;
+- (void)imports:(UInteger)k;
+- (void)simplify;
+- (void)numbers:(Source *)f;
+- (void)place:(Source *)f;
+- (UInteger)withResults;
+- (void)withLibrary;
+- (void)load:(String *)path;
+- (void)loadGiven:(String *)name;
+- (void)readAll;
+- (void)typesSeenBy:(UInteger)k into:(MutableArray<String *> *)out;
+- (void)circles;
++ (String *)storeFolder;
+@end
+@implementation Files
+- (instancetype)init
+{
+    self.sources = @""; self.store = @""; self.why = @""; self.note = @""; self.files = [MutableArray array]; self.packages = [MutableArray array]; self.locked = [MutableArray array]; self.givenNames = [MutableArray array]; self.givenTexts = [MutableArray array]; self.own = [MutableArray array];
+    return self;
+}
+- (BOOL)failed { return self.why.length > 0; }
+- (UInteger)wrong:(String *)why line:(UInteger)line { return [self wrong:why line:line note:@""]; }
+- (UInteger)wrong:(String *)why line:(UInteger)line note:(String *)note
+{
+    if (self.why.length == 0) { self.why = why; self.whyLine = line; self.note = note; }
+    return 0;
+}
+- (UInteger)system:(String *)path
+{
+    if (self.why.length == 0) { self.why = [path stringByAppendingString:@": the system says no"]; self.bySystem = YES; }
+    return 0;
+}
+/// Lines of the first file are numbered from 1, those of the next from here on, and so on
++ (UInteger)firstLine:(UInteger)k { return (k << 32) + 1; }
+
+// the disk
+- (String *)textOf:(String *)path
+{
+    Result<String *> *r = [String stringWithContentsOfFile:path];
+    if (!r.ok) { [self system:path]; return @""; }
+    if (![Manifest isText:r.value]) { [self system:path]; return @""; }
+    return r.value;
+}
+- (String *)realOf:(String *)path
+{
+    Byte *room = [MutableArray<Byte> arrayWithLength:4096]; String *real = [CPaths real:path into:room count:4096];
+    if (real.length == 0) { [self system:path]; }
+    return real;
+}
+- (void)namesIn:(String *)folder into:(MutableArray<String *> *)out
+{
+    Result<Array<String *> *> *r = [File contentsOfDirectoryAtPath:folder];
+    if (!r.ok) { [self system:folder]; return; }
+    for (String *n in r.value) { [out addObject:n]; }
+}
++ (BOOL)isFolder:(String *)path
+{
+    Result<Array<String *> *> *r = [File contentsOfDirectoryAtPath:path];
+    return r.ok;
+}
+/// The hash and the path of everything in a folder
+- (void)filesUnder:(String *)folder path:(String *)path into:(MutableArray<String *> *)lines
+{
+    MutableArray<String *> *names = [MutableArray array]; [self namesIn:folder into:names];
+    for (String *n in names) {
+        if ([self failed]) { return; }
+        String *full = [Path join:folder with:n]; String *here = [path stringByAppendingString:n];
+        if ([Files isFolder:full]) { [self filesUnder:full path:[here stringByAppendingString:@"/"] into:lines]; continue; }
+        String *text = [self textOf:full];
+        [lines addObject:[String stringWithFormat:@"%@\n%@", here, [Hash of:text]]];
+    }
+}
+/// `WYVE_PACKAGES`, or `packages` in the cache, or `@""`
++ (String *)storeFolder
+{
+    Array<String *> *names = @[@"WYVE_PACKAGES", @"WYVE_CACHE", @"XDG_CACHE_HOME"]; Array<String *> *rest = @[@"", @"/packages", @"/wyve/packages"];
+    for (UInteger i = 0; i < names.count; i++) {
+        String *d = [[Environment valueForName:names[i]] valueOr:@""];
+        if (d.length > 0) { return [d stringByAppendingString:rest[i]]; }
+    }
+    Result<String *> *home = [Environment valueForName:@"HOME"];
+    return home.ok ? [home.value stringByAppendingString:@"/.cache/wyve/packages"] : @"";
+}
+
+/// Takes in a file, and gives its number
+- (UInteger)add:(String *)shown real:(String *)real package:(UInteger)package has:(BOOL)has
+{
+    for (UInteger j = 0; j < self.files.count; j++) { if ([self.files[j].real isEqualToString:real]) { return j; } }
+    String *text = @""; BOOL isGiven = NO;
+    for (UInteger j = 0; j < self.givenNames.count; j++) { if (!isGiven && [self.givenNames[j] isEqualToString:shown]) { text = self.givenTexts[j]; isGiven = YES; } }
+    if (!isGiven) { text = [self textOf:shown]; }
+    if ([self failed]) { return 0; }
+    Source *f = [[Source alloc] init]; f.shown = shown; f.real = real; f.text = text; f.package = package; f.hasPackage = has;
+    [self.files addObject:f];
+    return self.files.count - 1;
+}
+/// The package whose folder this is
+- (UInteger)open:(String *)shown real:(String *)real fetched:(BOOL)fetched
+{
+    for (UInteger k = 0; k < self.packages.count; k++) { if ([self.packages[k].real isEqualToString:real]) { return k; } }
+    UInteger j = [self add:[Path join:shown with:@"Package.wyv"] real:[Path join:real with:@"Package.wyv"] package:0 has:NO];
+    if ([self failed]) { return 0; }
+    UInteger line = [Files firstLine:j]; Manifest m = [Manifests read:self.files[j].text line:line];
+    if (m.why.length > 0) { return [self wrong:m.why line:m.whyLine note:m.note]; }
+    if ([Names isCore:m.name] || [Names isHelper:m.name] || [m.name isEqualToString:@"Wyve"]) { return [self wrong:[String stringWithFormat:@"`%@` is the language's own name", m.name] line:line]; }
+    UInteger same = 0;
+    for (Package *p in self.packages) { if ([p.name isEqualToString:m.name]) { same += 1; } }
+    Package *p = [[Package alloc] init]; p.name = m.name; p.shown = shown; p.real = real; p.fetched = fetched;
+    p.unique = m.name;
+    if (same > 0) { p.unique = [String stringWithFormat:@"%@$%zu", m.name, same + 1]; }
+    for (Need n in m.needs) { [p.needs addObject:n]; }
+    [self.packages addObject:p];
+    return self.packages.count - 1;
+}
+/// The package a folder belongs to, which is the nearest `Package.wyv`, upwards: its number and 1, or 0
+- (UInteger)packageOf:(String *)shown real:(String *)real
+{
+    String *s = shown; String *r = real;
+    while (YES) {
+        if ([File fileExistsAtPath:[Path join:r with:@"Package.wyv"]]) { return [self open:s real:r fetched:NO] + 1; }
+        String *up = [Path parent:r or:@""];
+        if (up.length == 0) { return 0; }
+        s = [Path join:s with:@".."]; r = up;
+    }
+}
+/// A file that `#import` names, from file `k`
+- (UInteger)importFile:(UInteger)k path:(String *)path line:(UInteger)line
+{
+    if ([path hasPrefix:@"/"]) { return [self wrong:@"an import is a path from the file it is in, not from the root of the disk" line:line]; }
+    String *last = [Path name:path];
+    if (last.length <= 4 || ![last hasSuffix:@".wyv"]) { return [self wrong:[String stringWithFormat:@"`%@` is not a `.wyv` file", path] line:line]; }
+    Source *f = self.files[k];
+    String *shown = [Path tidy:[Path join:[Path parent:f.shown or:@"."] with:path]]; String *name = [Path name:shown];
+    if ([name isEqualToString:@"Package.wyv"]) { return [self wrong:@"`Package.wyv` is not a part of the program; `@import` names a package" line:line]; }
+    String *none = [String stringWithFormat:@"there is no file `%@`", shown];
+    if (self.givenNames.count > 0) {
+        if (![self.givenNames containsObject:shown]) { return [self wrong:none line:line]; }
+        return [self add:shown real:shown package:0 has:NO];
+    }
+    if (![File fileExistsAtPath:shown]) { return [self wrong:none line:line]; }
+    if ([Files isFolder:shown]) { return [self wrong:[String stringWithFormat:@"`%@` is a folder", shown] line:line]; }
+    // some systems find it by another spelling, and others do not
+    String *real = [self realOf:shown]; String *folder = [Path parent:shown or:@"."];
+    MutableArray<String *> *there = [MutableArray array]; [self namesIn:folder into:there];
+    if ([self failed]) { return 0; }
+    if (![there containsObject:name]) {
+        MutableArray<String *> *notes = [MutableArray array]; String *small = [name lowercaseString];
+        for (String *n in there) { if ([[n lowercaseString] isEqualToString:small]) { [notes addObject:[String stringWithFormat:@"there is one called `%@`", n]]; } }
+        return [self wrong:none line:line note:[notes componentsJoinedByString:@" "]];
+    }
+    UInteger p = [self packageOf:folder real:[Path parent:real or:@"/"]];
+    if ([self failed]) { return 0; }
+    if ((p > 0) != f.hasPackage || (p > 0 && p - 1 != f.package)) {
+        String *whose = @"no package";
+        if (p > 0) { whose = [String stringWithFormat:@"the package `%@`", self.packages[p - 1].name]; }
+        return [self wrong:[String stringWithFormat:@"`%@` belongs to %@, and `#import` stays in its own", shown, whose] line:line note:@"`@import` brings in another package"];
+    }
+    return [self add:shown real:real package:p > 0 ? p - 1 : 0 has:p > 0];
+}
+/// Where a package is that another needs
+- (String *)folderOf:(Need)need for:(Package *)here
+{
+    UInteger at = need.line; String *ask = @"`wyvec fetch` gets what is missing";
+    if (need.isFolder) {
+        if (here.fetched) { [self wrong:[String stringWithFormat:@"`%@` was fetched, and cannot name a folder", here.name] line:at]; return @""; }
+        String *shown = [Path tidy:[Path join:here.shown with:need.folder]];
+        if (![File fileExistsAtPath:[Path join:shown with:@"Package.wyv"]]) { [self wrong:[String stringWithFormat:@"there is no package in `%@`: it has no `Package.wyv`", shown] line:at]; }
+        return shown;
+    }
+    String *a = need.address; Locked l = [Locked new]; BOOL has = NO;
+    for (Locked x in self.locked) { if (!has && [x.address isEqualToString:a] && x.version.major == need.version.major) { l = x; has = YES; } }
+    if (!has) { [self wrong:[String stringWithFormat:@"`Package.lock` does not have `%@`", a] line:at note:ask]; return @""; }
+    String *is = [l.version shown];
+    if (![need.version atMost:l.version]) { [self wrong:[String stringWithFormat:@"`Package.lock` has `%@` %@, and %@ is required", a, is, [need.version shown]] line:at note:ask]; return @""; }
+    if (!self.hasStore) { [self wrong:@"there is no place for fetched packages" line:at note:@"WYVE_PACKAGES can name one"]; return @""; }
+    String *shown = [Path join:self.store with:[String stringWithFormat:@"%@@%@", l.address, is]];
+    if (![File fileExistsAtPath:[Path join:shown with:@"Package.wyv"]]) { [self wrong:[String stringWithFormat:@"`%@` %@ is not on this machine", a, is] line:at note:ask]; return @""; }
+    // once for each build: nobody has touched it since it was fetched
+    for (Package *p in self.packages) { if ([p.shown isEqualToString:shown]) { return shown; } }
+    MutableArray<String *> *lines = [MutableArray array]; [self filesUnder:shown path:@"" into:lines];
+    if ([self failed]) { return @""; }
+    [lines sortUsingSelector:@selector(compare:)];
+    MutableString *all = [MutableString string];
+    for (String *one in lines) { Array<String *> *two = [one componentsSeparatedByString:@"\n"]; [all appendFormat:@"%@  %@\n", two[1], two[0]]; }
+    if (![[Hash of:[all copy]] isEqualToString:l.hash]) {
+        [self wrong:[String stringWithFormat:@"`%@` %@ is not what `Package.lock` says it is", a, is] line:at note:[String stringWithFormat:@"its files are in %@", shown]];
+    }
+    return shown;
+}
+/// A package that `@import` names, from file `k`, with the files that make its face
+- (UInteger)importPackage:(UInteger)k name:(String *)name line:(UInteger)line
+{
+    Source *f = self.files[k];
+    if (!f.hasPackage) { return [self wrong:[String stringWithFormat:@"`@import` needs a `Package.wyv` in this folder or one above it, to say where `%@` is", name] line:line]; }
+    Package *here = self.packages[f.package];
+    if ([name isEqualToString:here.name]) { return [self wrong:[String stringWithFormat:@"this file is a part of `%@` itself", name] line:line note:@"`#import` brings in a file of the same package"]; }
+    Need need = [Need new]; BOOL has = NO;
+    for (Need n in here.needs) { if (!has && [n.name isEqualToString:name]) { need = n; has = YES; } }
+    if (!has) { return [self wrong:[String stringWithFormat:@"`%@` does not require `%@`", [Path tidy:[Path join:here.shown with:@"Package.wyv"]], name] line:line]; }
+    String *shown = [self folderOf:need for:here];
+    if ([self failed]) { return 0; }
+    String *real = [self realOf:shown];
+    if ([self failed]) { return 0; }
+    UInteger q = [self open:shown real:real fetched:!need.isFolder];
+    if ([self failed]) { return 0; }
+    Package *p = self.packages[q];
+    if (![p.name isEqualToString:name]) { return [self wrong:[String stringWithFormat:@"the package in `%@` calls itself `%@`, not `%@`", shown, p.name, name] line:need.line]; }
+    if (p.opened) { return q; }
+    MutableArray<String *> *names = [MutableArray array]; [self namesIn:shown into:names];
+    for (String *n in names) {
+        if (![n hasSuffix:@".wyv"] || [n isEqualToString:@"Package.wyv"]) { continue; }
+        String *path = [Path join:shown with:n]; String *there = [self realOf:path];
+        if ([self failed]) { return 0; }
+        UInteger j = [self add:path real:there package:q has:YES];
+        if ([self failed]) { return 0; }
+        [p.face addObject:j];
+    }
+    if ([self failed]) { return 0; }
+    if (p.face.count == 0) { return [self wrong:[String stringWithFormat:@"the package `%@` has no `.wyv` files in `%@`", name, shown] line:need.line]; }
+    p.opened = YES;
+    return q;
+}
+/// The imports file `k` starts with
+- (void)imports:(UInteger)k
+{
+    Source *f = self.files[k];
+    Lexer lexer = [Lexer new]; lexer.text = f.text; lexer.line = [Files firstLine:k];
+    if (![lexer readAll]) { [self wrong:lexer.why line:lexer.whyLine]; return; }
+    Parser p = [Parser new];
+    for (Token t in lexer.tokens) { [p.tokens addObject:t]; }
+    while (YES) {
+        Token t = [p ahead:0];
+        if (t.kind == ImportToken) {
+            [p skip:1];
+            UInteger j = [self importFile:k path:t.text line:t.line];
+            if ([self failed]) { return; }
+            if (j == k) { [self wrong:@"a file cannot import itself" line:t.line]; return; }
+            if ([f.sees containsObject:j]) { [self wrong:[String stringWithFormat:@"`%@` is imported twice", t.text] line:t.line]; return; }
+            [f.sees addObject:j];
+            continue;
+        }
+        if (t.kind != AtToken || ![t.text isEqualToString:@"import"]) { break; }
+        [p skip:1];
+        Import *i = [[Import alloc] init]; i.line = t.line; i.package = [p name:@"the name of a package"];
+        // `(World as PhysicsWorld, …)`, if there is one, and `;`
+        if (p.why.length == 0 && [p took:@"("]) {
+            while (p.why.length == 0) {
+                String *a = [p name:@"a name of the package"];
+                if (p.why.length > 0) { break; }
+                Token as = [p next];
+                if (![as isWord:@"as"]) { [p wrong:[String stringWithFormat:@"expected `as` and the name to use here, found %@", [as shown]] line:as.line]; break; }
+                String *b = [p name:@"the name to use here"];
+                [i.from addObject:a]; [i.as addObject:b];
+                if (![p took:@","]) { break; }
+            }
+            [p expect:@")"];
+        }
+        [p expect:@";"];
+        if (p.why.length > 0) { [self wrong:p.why line:p.whyLine note:p.note]; return; }
+        i.to = [self importPackage:k name:i.package line:t.line];
+        if ([self failed]) { return; }
+        for (Import *x in f.packages) { if (x.to == i.to) { [self wrong:[String stringWithFormat:@"`%@` is imported twice", i.package] line:t.line]; return; } }
+        [f.packages addObject:i];
+    }
+    for (UInteger n = p.at; n < p.tokens.count; n++) { [f.tokens addObject:p.tokens[n]]; }
+}
+
+/// A number in an object is the number: `Number *n = xs[0];` and `for (Number *n in xs)`
+- (void)numbers:(Source *)f
+{
+    Array<Token> *ts = f.tokens;
+    MutableArray<Token> *out = [MutableArray array]; UInteger i = 0;
+    while (i < ts.count) {
+        Token t = ts[i]; i += 1;
+        if ([t isWord:@"Number"] && [Scan is:@"*" in:ts at:i]) {
+            if (![Scan is:@"=" in:ts at:i + 2] && ![Scan isWord:@"in" in:ts at:i + 2]) {
+                [self wrong:@"there is no `Number`: a number needs no object here, so write its type, as in `Array<int> *`, `Dictionary<String *, double> *` or `(int)n`" line:t.line]; return;
+            }
+            t.text = @"auto"; i += 1;
+        }
+        [out addObject:t];
+    }
+    [f take:out];
+}
+/// `[File contentsOfDirectoryAtPath:…]` and `ProcessInfo.arguments` are in the library, by another name
+- (void)place:(Source *)f
+{
+    Array<Token> *ts = f.tokens;
+    for (UInteger i = 0; i + 1 < ts.count; i++) {
+        Token t = ts[i];
+        if (![t isWord:@"File"] && ![t isWord:@"ProcessInfo"]) { continue; }
+        if ([self.own containsObject:t.text]) { continue; }
+        UInteger k = [ts[i + 1] isSymbol:@"."] ? i + 2 : i + 1;
+        if (![Scan hasWord:ts at:k]) { continue; }
+        String *place = [Library placeOf:t.text method:ts[k].text];
+        if (place.length == 0 || [self.own containsObject:place]) { continue; }
+        t.text = place; f.tokens[i] = t;
+    }
+}
+/// What a file uses is made simpler before it is known what of the library that takes. A word that the program declares is its own.
+- (void)simplify
+{
+    Array<String *> *values = @[@"Date", @"CharacterSet"]; BOOL switches = NO;
+    for (Source *f in self.files) {
+        // these never change, so where one is and the value itself are the same: `Date *d` is `Date d`
+        for (String *of in values) {
+            if ([self.own containsObject:of] || ![f uses:of]) { continue; }
+            MutableArray<Token> *out = [MutableArray array];
+            for (Token t in f.tokens) { if (!([t isSymbol:@"*"] && out.count > 0 && [out[out.count - 1] isWord:of])) { [out addObject:t]; } }
+            [f take:out];
+        }
+        if ([f uses:@"switch"]) { switches = YES; }
+    }
+    if (switches) {
+        MutableArray<String *> *names = [MutableArray array]; MutableArray<UInteger> *ends = [MutableArray array];
+        for (Source *f in self.files) { [Scan enumNames:f.tokens into:names ends:ends]; }
+        for (Source *f in self.files) { MutableArray<Token> *out = [MutableArray array]; [Scan withEnds:f.tokens names:names ends:ends into:out]; [f take:out]; }
+    }
+    // there is one of each of these in Objective-C, and here their methods belong to the interface
+    BOOL files = ![self.own containsObject:@"FileManager"]; BOOL processes = ![self.own containsObject:@"ProcessInfo"];
+    for (Source *f in self.files) {
+        if (files && [f uses:@"defaultManager"]) { MutableArray<Token> *out = [MutableArray array]; [Scan withoutOne:f.tokens of:@"FileManager" one:@"defaultManager" to:@"File" into:out]; [f take:out]; }
+        if (processes && [f uses:@"processInfo"]) { MutableArray<Token> *out = [MutableArray array]; [Scan withoutOne:f.tokens of:@"ProcessInfo" one:@"processInfo" to:@"ProcessInfo" into:out]; [f take:out]; }
+    }
+    if (![self.own containsObject:@"Number"]) {
+        for (Source *f in self.files) { [self numbers:f]; if ([self failed]) { return; } }
+    }
+    if (![self.own containsObject:@"Arguments"]) {
+        for (Source *f in self.files) { MutableArray<Token> *out = [MutableArray array]; [Scan withArguments:f.tokens into:out]; [f take:out]; }
+    }
+    for (Source *f in self.files) {
+        BOOL loops = NO;
+        for (Token t in f.tokens) { if (t.kind == WordToken && [t.text hasPrefix:@"enumerate"] && [Looper isEach:t.text]) { loops = YES; } }
+        if (!loops) { continue; }
+        Looper l = [Looper new];
+        for (String *n in self.own) { [l.own addObject:n]; }
+        if (![l read:f.tokens]) { [self wrong:l.why line:l.whyLine]; return; }
+        [f take:l.out];
+    }
+    for (Source *f in self.files) { [self place:f]; }
+}
+/// One more file with the structs of all results and of what properties hold, which sees the types of all others: its number and 1, or 0 if
+/// there are none.
+- (UInteger)withResults
+{
+    Holder h = [Holder new]; Resulter r = [Resulter new]; BOOL ownResult = [self.own containsObject:@"Result"]; BOOL lines = NO;
+    MutableArray<UInteger> *users = [MutableArray array]; UInteger count = self.files.count;
+    for (Source *f in self.files) { if ([Holder hasLines:f.tokens]) { lines = YES; } }
+    for (UInteger k = 0; k < count; k++) {
+        Source *f = self.files[k]; BOOL isUser = NO; BOOL has = NO; BOOL holds = NO;
+        Array<String *> *kinds = @[@"MutableDictionary", @"Dictionary", @"MutableArray", @"Array", @"MutableSet", @"Set"];
+        for (Token t in f.tokens) {
+            if ([t isWord:@"struct"] || (t.kind == AtToken && [t.text isEqualToString:@"property"])) { has = YES; }
+            if (t.kind == WordToken && [kinds containsObject:t.text]) { holds = YES; }
+        }
+        if (has) {
+            [h.out removeAllObjects];
+            if (![h fixed:f.tokens]) { return [self wrong:h.why line:h.whyLine]; }
+            [f take:h.out];
+        }
+        if (holds) {
+            [h.out removeAllObjects];
+            if (![h read:f.tokens lines:lines]) { return [self wrong:h.why line:h.whyLine]; }
+            [f take:h.out];
+        }
+        if (has || holds) {
+            // these are the only names with a `$` by now, but for one of the library's
+            for (Token t in f.tokens) { if (t.kind == WordToken && [t.text hasPrefix:@"Wyve$"] && ![t.text isEqualToString:@"Wyve$Uptime"]) { isUser = YES; } }
+        }
+        if (!ownResult) {
+            for (String *m in [Library resultMethods]) {
+                if (![self.own containsObject:m] && [f uses:m]) { ResultType of = [Library resultOf:m]; isUser = YES; [r find:of.name star:of.star]; }
+            }
+            // a file of the library comes as a whole, with the results of methods that nobody here calls
+            for (String *name in [Library files]) {
+                if (![Library uses:f.tokens file:name own:self.own]) { continue; }
+                String *text = [self textOf:[self.sources stringByAppendingFormat:@"/library/%@", name]];
+                if ([self failed]) { return 0; }
+                if (![text containsString:@"Result<"]) { continue; }
+                Lexer lexer = [Lexer new]; lexer.text = text; lexer.line = 1; lexer.inside = YES;
+                [r.out removeAllObjects];
+                if (![lexer readAll] || ![r read:lexer.tokens]) { return [self wrong:r.why line:r.whyLine]; }
+            }
+            if ([f uses:@"Result"]) {
+                isUser = YES; [r.out removeAllObjects];
+                if (![r read:f.tokens]) { return [self wrong:r.why line:r.whyLine]; }
+                [f take:r.out];
+            }
+        }
+        if (isUser) { [users addObject:k]; }
+    }
+    if (r.found.count == 0 && h.found.count == 0 && h.fixed.count == 0) { return 0; }
+    // `@interface Node : Object`
+    MutableArray<String *> *objects = [MutableArray array];
+    for (Source *f in self.files) {
+        Array<Token> *ts = f.tokens;
+        for (UInteger i = 0; i + 3 < ts.count; i++) {
+            if (![Scan isAt:@"interface" in:ts at:i] || ![Scan hasWord:ts at:i + 1] || ![ts[i + 2] isSymbol:@":"]) { continue; }
+            if ([ts[i + 3] isWord:@"Object"] || [ts[i + 3] isWord:@"Wyve$Object"]) { [objects addObject:ts[i + 1].text]; }
+        }
+    }
+    HeldTexts texts = [HeldTexts new];
+    texts.map = [self textOf:[Path join:self.sources with:@"map.wyv"]]; texts.mapNumbers = [self textOf:[Path join:self.sources with:@"map_numbers.wyv"]];
+    texts.mapText = [self textOf:[Path join:self.sources with:@"map_text.wyv"]]; texts.texts = [self textOf:[Path join:self.sources with:@"texts.wyv"]];
+    String *made = [Resulter source:r.found objects:objects]; String *held = [h source:texts]; String *fixed = [Holder fixedSource:h.fixed];
+    Source *f = [[Source alloc] init]; f.shown = @"<wyvec>/Results.wyv"; f.real = @"<wyvec>/Results.wyv"; f.text = [String stringWithFormat:@"%@%@%@", made, held, fixed];
+    for (UInteger k = 0; k < count; k++) { [f.sees addObject:k]; }
+    Lexer lexer = [Lexer new]; lexer.text = f.text; lexer.line = [Files firstLine:count]; lexer.inside = YES;
+    if (![lexer readAll]) { return [self wrong:lexer.why line:lexer.whyLine]; }
+    [f take:lexer.tokens];
+    [self.files addObject:f];
+    for (UInteger k in users) { [self.files[k].sees addObject:count]; }
+    return count + 1;
+}
+/// Lets each file see what it uses of the library, as if it imported that
+- (void)withLibrary
+{
+    for (Source *f in self.files) { [Scan declared:f.tokens into:self.own]; }
+    [self simplify];
+    if ([self failed]) { return; }
+    UInteger results = [self withResults]; BOOL ranges = ![self.own containsObject:@"MakeRange"];
+    UInteger k = 0;
+    while (k < self.files.count && ![self failed]) {
+        Source *f = self.files[k];
+        for (String *name in [Library files]) {
+            String *shown = [@"<wyvec>/" stringByAppendingString:name];
+            if ([f.shown isEqualToString:shown]) { continue; }
+            if (![Library uses:f.tokens file:name own:self.own]) { continue; }
+            UInteger j = 0;
+            while (j < self.files.count && ![self.files[j].real isEqualToString:shown]) { j += 1; }
+            if (j == self.files.count) {
+                Source *more = [[Source alloc] init]; more.shown = shown; more.real = shown; more.text = [self textOf:[self.sources stringByAppendingFormat:@"/library/%@", name]];
+                if (results > 0) { [more.sees addObject:results - 1]; }
+                Lexer lexer = [Lexer new]; lexer.text = more.text; lexer.line = [Files firstLine:j]; lexer.inside = YES;
+                if (![lexer readAll]) { [self wrong:lexer.why line:lexer.whyLine]; return; }
+                Resulter r = [Resulter new];
+                if (![r read:lexer.tokens]) { [self wrong:r.why line:r.whyLine]; return; }
+                [more take:r.out];
+                [self.files addObject:more];
+            }
+            [f.sees addObject:j];
+        }
+        if (ranges) { MutableArray<Token> *out = [MutableArray array]; [Scan withRanges:f.tokens into:out]; [f take:out]; }
+        k += 1;
+    }
+}
+/// The types that file `k` sees. Its own package comes first, so that a name new in another package cannot get in the way of one here.
+- (void)typesSeenBy:(UInteger)k into:(MutableArray<String *> *)out
+{
+    Source *f = self.files[k];
+    for (String *n in f.types) { [out addObject:n]; }
+    for (UInteger j in f.sees) { Source *g = self.files[j]; for (String *n in g.types) { [out addObject:n]; } }
+    UInteger near = out.count;
+    for (Import *i in f.packages) {
+        Package *p = self.packages[i.to]; Array<String *> *from = i.from; Array<String *> *as = i.as;
+        for (UInteger j in p.face) {
+            Source *g = self.files[j];
+            for (String *n in g.types) {
+                String *name = n; BOOL known = NO;
+                for (UInteger x = 0; x < from.count; x++) { if (!known && [from[x] isEqualToString:n]) { name = as[x]; known = YES; } }
+                BOOL here = NO;
+                for (UInteger x = 0; x < near; x++) { if ([out[x] isEqualToString:name]) { here = YES; } }
+                if (!here) { [out addObject:name]; }
+            }
+        }
+    }
+}
+/// Packages in a circle could not be told apart from one package
+- (void)circles
+{
+    MutableArray<UInteger> *a = [MutableArray array]; MutableArray<UInteger> *b = [MutableArray array]; MutableArray<UInteger> *lines = [MutableArray array];
+    for (Source *f in self.files) {
+        if (!f.hasPackage) { continue; }
+        for (Import *i in f.packages) { [a addObject:f.package]; [b addObject:i.to]; [lines addObject:i.line]; }
+    }
+    for (UInteger e = 0; e < a.count; e++) {
+        MutableArray<UInteger> *reached = [MutableArray array]; [reached addObject:b[e]];
+        UInteger i = 0;
+        while (i < reached.count) {
+            for (UInteger x = 0; x < a.count; x++) { if (a[x] == reached[i] && ![reached containsObject:b[x]]) { [reached addObject:b[x]]; } }
+            i += 1;
+        }
+        if ([reached containsObject:a[e]]) {
+            [self wrong:[String stringWithFormat:@"`%@` itself needs `%@`: packages cannot import each other", self.packages[b[e]].name, self.packages[a[e]].name] line:lines[e]]; return;
+        }
+    }
+}
+/// All that the first file imports
+- (void)readAll
+{
+    UInteger k = 0;
+    while (k < self.files.count) {
+        if (![[Path name:self.files[k].shown] isEqualToString:@"Package.wyv"]) { [self imports:k]; }
+        if ([self failed]) { return; }
+        k += 1;
+    }
+    [self withLibrary];
+    if ([self failed]) { return; }
+    // only now is it known which types a file sees
+    for (Source *f in self.files) { [f findTypes]; }
+    for (UInteger i = 0; i < self.files.count; i++) {
+        Source *f = self.files[i]; Namer n = [Namer new]; n.narrow = self.narrow;
+        [self typesSeenBy:i into:n.own];
+        if (![n read:f.tokens]) { [self wrong:n.why line:n.whyLine]; return; }
+        [f take:n.tokens];
+    }
+    [self circles];
+}
+/// Reads the file and all it imports, each once
+- (void)load:(String *)path
+{
+    String *real = [self realOf:path];
+    if ([self failed]) { return; }
+    [self add:path real:real package:0 has:NO];
+    if ([self failed]) { return; }
+    self.store = [Files storeFolder]; self.hasStore = self.store.length > 0;
+    UInteger p = [self packageOf:[Path tidy:[Path parent:path or:@"."]] real:[Path parent:real or:@"/"]];
+    if ([self failed]) { return; }
+    if (p > 0) {
+        // only the lock of the package that is compiled counts, not those of others
+        String *lock = [Path join:self.packages[p - 1].shown with:@"Package.lock"];
+        if ([File fileExistsAtPath:lock]) {
+            String *text = [self textOf:lock]; MutableArray<Locked> *all = [MutableArray array]; String *why = [Manifest lock:text into:all];
+            if (why.length > 0) { [self wrong:why line:1]; return; }
+            for (Locked l in all) { [self.locked addObject:l]; }
+        }
+        self.files[0].package = p - 1; self.files[0].hasPackage = YES;
+    }
+    [self readAll];
+}
+/// The same for what is in `givenNames`, of which this is one
+- (void)loadGiven:(String *)name
+{
+    [self add:name real:name package:0 has:NO];
+    if (![self failed]) { [self readAll]; }
+}
+@end

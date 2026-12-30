@@ -5,6 +5,7 @@
 //! Here each function is asked which of them it reads, itself or through what it calls, and the rest is no longer passed. That is for
 //! programs only. A library's methods are called from C, by what its header says: that is not to change with what a method does inside.
 
+use crate::texts::at_once;
 use crate::typed::*;
 use std::collections::{HashMap, HashSet};
 
@@ -154,12 +155,14 @@ pub fn left_out(mut p: Prog) -> Prog {
     }
     // all of it could go, until somebody is found who asks for it
     let mut open: HashMap<String, Vec<Group>> = HashMap::new();
-    for (s, d) in p.iter() {
-        if let Def::Fun(f) = d {
-            let g = groups(f);
-            if !g.is_empty() {
-                open.insert(s.clone(), g);
-            }
+    let heavy = |d: &(String, Def)| crate::emit::def_weight(&d.1);
+    let of = |d: &(String, Def)| match &d.1 {
+        Def::Fun(f) => groups(f),
+        _ => Vec::new(),
+    };
+    for ((s, _), g) in p.iter().zip(at_once(&p, &heavy, &of)) {
+        if !g.is_empty() {
+            open.insert(s.clone(), g);
         }
     }
     if open.is_empty() {
@@ -168,27 +171,38 @@ pub fn left_out(mut p: Prog) -> Prog {
     let gone = |open: &HashMap<String, Vec<Group>>| -> HashMap<String, HashSet<String>> {
         open.iter().map(|(s, gs)| (s.clone(), gs.iter().flatten().cloned().collect())).collect()
     };
-    let asked: Vec<(String, HashSet<String>, Vec<Call>)> = p.iter().filter_map(|(s, d)| match d {
+    let said = |(s, d): &(String, Def)| match d {
         Def::Fun(f) if open.contains_key(s) => Some((s.clone(), named_in(&f.body), f.body.calls())),
         _ => None,
-    }).collect();
+    };
+    let asked: Vec<(String, HashSet<String>, Vec<Call>)> = at_once(&p, &heavy, &said).into_iter().flatten().collect();
+    let mut now = gone(&open);
+    // first what each says itself, and then only the calls of those of which less can go than was thought
+    let mut news: Option<HashSet<String>> = None;
     loop {
-        let now = gone(&open);
-        let mut fewer = false;
+        let mut less: HashSet<String> = HashSet::new();
         for (s, own, calls) in asked.iter() {
-            let mut all = own.clone();
-            for c in calls.iter() {
+            let mut all: HashSet<String> = HashSet::new();
+            for c in calls.iter().filter(|c| news.as_ref().map_or(true, |n| n.contains(&c.fun))) {
                 handed_on(c, now.get(&c.fun), &mut all);
             }
             if let Some(gs) = open.get_mut(s) {
                 let had = gs.len();
-                gs.retain(|g| !g.iter().any(|x| all.contains(x)));
-                fewer = fewer || gs.len() < had;
+                gs.retain(|g| !g.iter().any(|x| all.contains(x) || news.is_none() && own.contains(x)));
+                if gs.len() < had {
+                    less.insert(s.clone());
+                }
             }
         }
-        if !fewer {
+        if less.is_empty() {
             break;
         }
+        for s in less.iter() {
+            if let Some(gs) = open.get(s) {
+                now.insert(s.clone(), gs.iter().flatten().cloned().collect());
+            }
+        }
+        news = Some(less);
     }
     let gone = gone(&open);
     for (s, d) in p.iter_mut() {

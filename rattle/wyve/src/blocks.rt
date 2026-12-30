@@ -249,6 +249,97 @@ fn body_of(toks: &[Token]) -> Result<Vec<Stmt>, Mistake> {
     Parser::new(toks.to_vec()).stmts()
 }
 
+/// Every name that a body declares, also in the blocks inside of it.
+fn declared_deep(body: &[Stmt], out: &mut Vec<String>) {
+    fn inside(e: &Expr, out: &mut Vec<String>) {
+        if let Expr::Block(ps, toks, _) = e {
+            out.extend(ps.iter().map(|p| p.1.clone()));
+            if let Ok(b) = body_of(toks) {
+                declared_deep(&b, out);
+            }
+        }
+        for a in e.parts() {
+            inside(a, out);
+        }
+    }
+    declares(body, out);
+    for s in body.iter() {
+        for e in s.exprs() {
+            inside(e, out);
+        }
+        for b in s.bodies() {
+            declared_deep(b, out);
+        }
+    }
+}
+
+/// Brackets that are open while the words of a block are gone through.
+struct Open {
+    /// `[a b:c]` and not `a[b]`
+    is_message: bool,
+    /// Where in the tokens it is
+    at: usize,
+    /// How many `?` wait for their `:`
+    asks: usize,
+}
+
+/// The body of a block with `name` for each variable in it. It is still words, so what is no variable has to be told from its place: a
+/// field, a label, and the name of a message. A block that declares one of the names itself stays as it is, and `meant` sees to it.
+pub fn renamed_inside(name: &dyn Fn(&str) -> String, ps: &[(String, String)], toks: &[Token]) -> Vec<Token> {
+    let is_new = |t: &Token| matches!(&t.kind, Kind::Word(w) if name(w) != *w);
+    if !toks.iter().any(is_new) {
+        return toks.to_vec();
+    }
+    let mut own: Vec<String> = ps.iter().map(|p| p.1.clone()).collect();
+    match body_of(toks) {
+        Ok(b) => declared_deep(&b, &mut own),
+        Err(_) => return toks.to_vec(),
+    }
+    if own.iter().any(|x| name(x) != *x) {
+        return toks.to_vec();
+    }
+    let mut open: Vec<Open> = Vec::new();
+    // is there a value right before this, so that a word is the name of a message?
+    let mut value = false;
+    let mut out: Vec<Token> = Vec::new();
+    for (k, t) in toks.iter().enumerate() {
+        let mut new = t.clone();
+        let mut is_value = false;
+        match &t.kind {
+            Kind::Word(w) => {
+                let after_dot = k > 0 && toks[k - 1].is_symbol(".");
+                let in_message = open.last().is_some_and(|o| o.is_message);
+                let is_label = toks.get(k + 1).is_some_and(|n| n.is_symbol(":")) && open.last().map_or(true, |o| o.asks == 0);
+                if !after_dot && !(in_message && (value || is_label)) {
+                    new.kind = Kind::Word(name(w));
+                }
+                is_value = !["return", "in", "else", "case", "do"].contains(&w.as_str());
+            }
+            Kind::Symbol(s) => match *s {
+                "[" | "(" | "{" | "@[" | "@{" => open.push(Open { is_message: *s == "[" && !value, at: k, asks: 0 }),
+                "]" | ")" | "}" => {
+                    let closed = open.pop();
+                    // `[(a) b]`: what is in the parentheses is what it is sent to, and `(int)b` is no value yet
+                    let is_receiver = |c: &Open| open.last().is_some_and(|o| o.is_message && o.at + 1 == c.at);
+                    is_value = *s == "]" || *s == ")" && closed.as_ref().is_some_and(is_receiver);
+                }
+                "?" => if let Some(o) = open.last_mut() {
+                    o.asks += 1;
+                },
+                ":" => if let Some(o) = open.last_mut() {
+                    o.asks = o.asks.saturating_sub(1);
+                },
+                _ => {}
+            },
+            Kind::Text(_) | Kind::Int(_) | Kind::Float(_) | Kind::Double(_) => is_value = true,
+            _ => {}
+        }
+        value = is_value;
+        out.push(new);
+    }
+    out
+}
+
 /// Whether a block puts whole numbers in order, upwards or downwards. Those that it calls equal are then
 /// the same number, so any sort will do.
 fn plain_order(ps: &[(String, String)], body: &[Token]) -> Option<bool> {
