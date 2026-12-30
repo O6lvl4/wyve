@@ -1,0 +1,37 @@
+// `{0}` makes all of a struct zero, whatever its first property is.
+@interface Names : Struct
+@property MutableArray<String *> *all;
+@property int n;
+@end
+
+@interface Book : Struct
+@property MutableDictionary<int> *pages;
+@property Names names;
+@end
+
+@interface Shelf : Struct
+@property MutableDictionary<Book> *books;
++ (Shelf)empty;
+@end
+
+@implementation Shelf
++ (Shelf)empty { return (Shelf){0}; }
+@end
+
+int main(void) {
+    Names names = {0};
+    [names.all addObject:@"a"];
+    Book b = {0};
+    b.pages[@"x"] = 3;
+    b.names = names;
+    Book inner = {{0}, {0}};
+    Shelf s = {0};
+    s.books[@"one"] = b;
+    s.books[@"two"] = inner;
+    Shelf t = [Shelf empty];
+    Log(@"%zu %d %zu", names.all.count, names.n, b.pages.count);
+    Log(@"%zu %zu %zu", s.books.count, t.books.count, s.books[@"two"].names.all.count);
+    s = (Shelf){0};
+    Log(@"%zu", s.books.count);
+    return 0;
+}
