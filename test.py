@@ -6227,6 +6227,10 @@ PROGRAMS = {
     'program_events': '2 first late\n1.0 first\n1.0 start\n3.0 stop\n3 run, 1 left, now 3.0\n[] 0\n',
     'sent_into_dictionaries': '15 15\n12 12\n12 12\nx! x\n1 7 7\n2 2\n0 1\n3 2\n13 1 2\n13 10\n3 2 1\n1\n1\n3\n1\n11 22\n0\n11\n11\n679 k3 8\n1\n1\n11\nlong 1\n10 15\n',
     'sent_in_blocks': '6 6 9\n1\n2\n',
+    'program_shelves': '1 0\nbolt 2\nnut 8\n2 A B 1 2\nnut+3@A bolt+2@A nut+4@A nut+1@B 0\n',
+    'program_trie': '1 0 0\ncar cart cat; do dog; 0\n5 9\n',
+    'program_stats': '9.375 9.375\n 0 ##\n 5 #\n10 ##\n15 #\n3 4.92 18.0\n',
+    'program_shapes': 'circle 12.0, box 6.0, square 16.0 = 34.0\n4 12 26\n',
 }
 def whole_programs():
     """Programs as one would write them in Objective-C, and what they print."""
@@ -6271,6 +6275,53 @@ int main(void) {
                  ("", 'Log(@"%@ %d %d", [ps.lastObject.xs.firstObject uppercaseString], [ps.firstObject.as.lastObject put:2], p.as[0].m);', "B 6 4"), ("", 'Log(@"%d", [ps[0].as.firstObject put:3]);', "7")]
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(CASES))))
 
+ANY_NAME = """@interface In : Struct
+@property int WORD;
+@property String *s;
+@end
+@interface Mid : Struct
+@property int WORD;
+@property MutableArray<In> *ins;
+@property MutableDictionary<String *, int> *ns;
+@property In one;
+@end
+@interface Top : Struct
+@property MutableArray<Mid> *mids;
+@property MutableDictionary<String *, Mid> *by;
+@property MutableArray<String *> *names;
+- (int)sum;
+- (void)bump:(int)k;
+@end
+@implementation Top
+- (int)sum { int n = 0; for (Mid m in self.mids) { n += m.WORD; for (In i in m.ins) { n += i.WORD; } n += m.one.WORD; } for (String *k in self.by) { n += self.by[k].WORD + self.by[k].one.WORD; } return n; }
+- (void)bump:(int)k { for (UInteger i = 0; i < self.mids.count; i++) { self.mids[i].WORD += k; self.mids[i].one.WORD = k; self.mids[i].ins[0].WORD -= k; } }
+@end
+int main(void) {
+    In a = {1, @"a"}; Mid m = [Mid new]; m.WORD = 10; m.one = a; [m.ins addObject:a]; m.ns[@"x"] = 5;
+    Top t = [Top new]; [t.mids addObject:m]; [t.mids addObject:m]; t.by[@"k"] = m; [t.names addObject:@"n"];
+    Log(@"%d %d %d %d", t.sum, m.WORD, m.ns[@"x"], m.WORD + m.ns[@"x"]);
+    [t bump:3]; Log(@"%d %d %d", [t sum], t.mids[1].WORD, t.mids[1].ins[0].WORD);
+    t.by[@"k"].WORD = 7; t.by[@"k"].WORD++; t.by[@"k"].one.WORD = 2; t.by[@"k"].ins[0].WORD += 4;
+    Log(@"%d %d %d %zu", t.by[@"k"].WORD, t.by[@"k"].one.WORD, t.by[@"k"].ins[0].WORD, t.by[@"k"].ins.count);
+    MutableArray<Mid> *ms = [t.mids mutableCopy]; ms[0].WORD = 1; ms[0].ins[0].WORD = 2; ms[1].one.WORD += 5;
+    [ms sortUsingComparator:^ComparisonResult(Mid x, Mid y) { return x.WORD > y.WORD ? OrderedAscending : x.WORD < y.WORD ? OrderedDescending : OrderedSame; }];
+    Log(@"%d %d %d %zu", ms[0].WORD, ms[1].WORD, ms[1].ins[0].WORD, ms.count);
+    int WORD = 4; m.WORD = WORD; Mid c = {.WORD = WORD + 1}; void (^f)(Mid) = ^(Mid q) { Log(@"%d %d", q.WORD, c.WORD); }; f(m);
+    Log(@"%d %d %@ %d", m.WORD, m.ins.firstObject.WORD, m.one.s, [t.names[0] length] > 0 ? t.mids.lastObject.WORD : 0);
+    return 0;
+}
+"""
+def named_anyhow():
+    """A property may have a name that means something elsewhere, as `count`; and `-=`, `*=` and `--` work as deep as `=` does."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(w): f = Path(d) / f"{w}.wyv"; f.write_text(ANY_NAME.replace("WORD", w)); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == '35 10 5 15\n39 13 -2\n8 2 5 1\n13 1 2 2\n4 5\n4 1 a 13\n', (w, rc, out[:400]))
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, ["amount", "count", "length", "value", "items", "at", "bytes", "first", "last", "description", "error", "index"]))
+        f = Path(d) / "o.wyv"
+        f.write_text("@interface In : Struct\n@property int w;\n@property String *s;\n@end\n@interface Mid : Struct\n@property MutableArray<In> *ins;\n@property MutableArray<int> *ns;\n@end\n" + in_main(
+            'In a = {9, @"a"}; Mid m = [Mid new]; [m.ins addObject:a]; [m.ns addObject:9]; MutableArray<Mid> *ms = [MutableArray array]; [ms addObject:m]; '
+            'ms[0].ins[0].w -= 2; ms[0].ins[0].w *= 3; ms[0].ins[0].w--; ms[0].ins[0].w |= 8; ms[0].ins[0].w <<= 1; ms[0].ns[0] -= 2; ms[0].ns[0] *= 3; ms[0].ns[0]--; Log(@"%d %d %d", ms[0].ins[0].w, ms[0].ns[0], m.ins[0].w);'))
+        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "56 20 9\n", out)
+
 def copies_into_properties():
     """`c.ts = [m mutableCopy];` for arrays of numbers and of structs, with and without arrays and strings in them, and a block that reads an array that a call returned."""
     types = ["typedef struct { int a; int b; } T;", "@interface T : Struct\n@property String *s;\n@end", "@interface T : Struct\n@property MutableArray<int> *ys;\n@property String *s;\n@end"]
@@ -6306,7 +6357,7 @@ int main(void) { CALLS return 0; }
         def one(k): f = Path(d) / f"c{k}.wyv"; f.write_text(text.replace("TYPE", types[k])); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, (types[k], out[:500]))
         with concurrent.futures.ThreadPoolExecutor(3) as pool: list(pool.map(one, range(3)))
 
-tests |= {"whole programs": whole_programs, "messages into dictionaries": sent_there, "copies into properties": copies_into_properties} | {f"oracle: {p}.wyv": (lambda p=p: oracle(HERE / f"tests/{p}.wyv")) for p in PROGRAMS}
+tests |= {"whole programs": whole_programs, "messages into dictionaries": sent_there, "properties of any name": named_anyhow, "copies into properties": copies_into_properties} | {f"oracle: {p}.wyv": (lambda p=p: oracle(HERE / f"tests/{p}.wyv")) for p in PROGRAMS}
 tests |= {"structs that are passed": passed_structs, "oracle: passed_structs.wyv": lambda: oracle(HERE / "tests/passed_structs.wyv")}
 tests |= {"methods of arrays": lists, "oracle: lists.wyv": lambda: oracle(HERE / "tests/lists.wyv")}
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}

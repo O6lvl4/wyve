@@ -1840,6 +1840,8 @@ impl<'a> Texts<'a> {
         match got {
             Got::Text => Some((h, String::new())),
             Got::Item(f) => Some((h, f)),
+            // the field `count` of an element, as in `at_one`: how many there are is given to nobody
+            Got::Length if self.of_lists() && !a.ends_with('#') => Some((h, String::from(a.rsplit('.').next()?))),
             _ => None,
         }
     }
