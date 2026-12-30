@@ -1,0 +1,177 @@
+// Sums and stores of numbers that are no `int`: see other_numbers.c.
+@interface OtherNumbers
+@bounds(xs: n, ys: n)
++ (Int64)longSum:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n from:(Int64)start;
+@bounds(xs: n, ys: n)
++ (Int64)longSome:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n from:(Int64)start;
+@bounds(xs: n, ys: n)
++ (Int64)longCount:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n from:(Int64)start;
+@bounds(xs: n, ys: n)
++ (Int64)longBoth:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n from:(Int64)start;
+@bounds(xs: n, ys: n, out: n)
++ (void)longAdd:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)longTake:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)longThree:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)longFrom:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n;
+@bounds(xs: n, ys: n)
++ (UInt32)plainSum:(const UInt32 *)xs with:(const UInt32 *)ys count:(UInteger)n from:(UInt32)start;
+@bounds(xs: n, ys: n)
++ (UInt32)plainSome:(const UInt32 *)xs with:(const UInt32 *)ys count:(UInteger)n from:(UInt32)start;
+@bounds(xs: n, ys: n)
++ (UInt32)plainCount:(const UInt32 *)xs with:(const UInt32 *)ys count:(UInteger)n from:(UInt32)start;
+@bounds(xs: n, ys: n)
++ (UInt32)plainBoth:(const UInt32 *)xs with:(const UInt32 *)ys count:(UInteger)n from:(UInt32)start;
+@bounds(xs: n, ys: n, out: n)
++ (void)plainAdd:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)plainTake:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)plainThree:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)plainFrom:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n;
+@bounds(xs: n, ys: n)
++ (UInteger)wordSum:(const UInteger *)xs with:(const UInteger *)ys count:(UInteger)n from:(UInteger)start;
+@bounds(xs: n, ys: n)
++ (UInteger)wordSome:(const UInteger *)xs with:(const UInteger *)ys count:(UInteger)n from:(UInteger)start;
+@bounds(xs: n, ys: n)
++ (UInteger)wordCount:(const UInteger *)xs with:(const UInteger *)ys count:(UInteger)n from:(UInteger)start;
+@bounds(xs: n, ys: n)
++ (UInteger)wordBoth:(const UInteger *)xs with:(const UInteger *)ys count:(UInteger)n from:(UInteger)start;
+@bounds(xs: n, ys: n, out: n)
++ (void)wordAdd:(const UInteger *)xs with:(const UInteger *)ys into:(UInteger *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)wordTake:(const UInteger *)xs with:(const UInteger *)ys into:(UInteger *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)wordThree:(const UInteger *)xs with:(const UInteger *)ys into:(UInteger *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)wordFrom:(const UInteger *)xs with:(const UInteger *)ys into:(UInteger *)out count:(UInteger)n;
+@end
+
+@implementation OtherNumbers
++ (Int64)longSum:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n from:(Int64)start
+{
+    Int64 s = start;
+    for (UInteger i = 0; i < n; i++) { s += xs[i]; }
+    return s;
+}
++ (Int64)longSome:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n from:(Int64)start
+{
+    Int64 s = start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] > ys[i]) { s += xs[i]; } }
+    return s;
+}
++ (Int64)longCount:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n from:(Int64)start
+{
+    Int64 s = start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] == ys[i]) { s += 5; } }
+    return s;
+}
++ (Int64)longBoth:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n from:(Int64)start
+{
+    Int64 s = start;
+    Int64 most = 0;
+    for (UInteger i = 0; i < n; i++) { s += xs[i]; most = xs[i] > most ? xs[i] : most; }
+    return s > 5 ? s : s + (most > 9 ? 1 : 0);
+}
++ (void)longAdd:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + ys[i]; }
+}
++ (void)longTake:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] - ys[i]; }
+}
++ (void)longThree:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + ys[i] - 7; }
+}
++ (void)longFrom:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = 100 - xs[i]; }
+}
++ (UInt32)plainSum:(const UInt32 *)xs with:(const UInt32 *)ys count:(UInteger)n from:(UInt32)start
+{
+    UInt32 s = start;
+    for (UInteger i = 0; i < n; i++) { s += xs[i]; }
+    return s;
+}
++ (UInt32)plainSome:(const UInt32 *)xs with:(const UInt32 *)ys count:(UInteger)n from:(UInt32)start
+{
+    UInt32 s = start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] > ys[i]) { s += xs[i]; } }
+    return s;
+}
++ (UInt32)plainCount:(const UInt32 *)xs with:(const UInt32 *)ys count:(UInteger)n from:(UInt32)start
+{
+    UInt32 s = start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] == ys[i]) { s += 5; } }
+    return s;
+}
++ (UInt32)plainBoth:(const UInt32 *)xs with:(const UInt32 *)ys count:(UInteger)n from:(UInt32)start
+{
+    UInt32 s = start;
+    UInt32 most = 0;
+    for (UInteger i = 0; i < n; i++) { s += xs[i]; most = xs[i] > most ? xs[i] : most; }
+    return s > 5 ? s : s + (most > 9 ? 1 : 0);
+}
++ (void)plainAdd:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + ys[i]; }
+}
++ (void)plainTake:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] - ys[i]; }
+}
++ (void)plainThree:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + ys[i] - 7; }
+}
++ (void)plainFrom:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = 100 - xs[i]; }
+}
++ (UInteger)wordSum:(const UInteger *)xs with:(const UInteger *)ys count:(UInteger)n from:(UInteger)start
+{
+    UInteger s = start;
+    for (UInteger i = 0; i < n; i++) { s += xs[i]; }
+    return s;
+}
++ (UInteger)wordSome:(const UInteger *)xs with:(const UInteger *)ys count:(UInteger)n from:(UInteger)start
+{
+    UInteger s = start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] > ys[i]) { s += xs[i]; } }
+    return s;
+}
++ (UInteger)wordCount:(const UInteger *)xs with:(const UInteger *)ys count:(UInteger)n from:(UInteger)start
+{
+    UInteger s = start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] == ys[i]) { s += 5; } }
+    return s;
+}
++ (UInteger)wordBoth:(const UInteger *)xs with:(const UInteger *)ys count:(UInteger)n from:(UInteger)start
+{
+    UInteger s = start;
+    UInteger most = 0;
+    for (UInteger i = 0; i < n; i++) { s += xs[i]; most = xs[i] > most ? xs[i] : most; }
+    return s > 5 ? s : s + (most > 9 ? 1 : 0);
+}
++ (void)wordAdd:(const UInteger *)xs with:(const UInteger *)ys into:(UInteger *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + ys[i]; }
+}
++ (void)wordTake:(const UInteger *)xs with:(const UInteger *)ys into:(UInteger *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] - ys[i]; }
+}
++ (void)wordThree:(const UInteger *)xs with:(const UInteger *)ys into:(UInteger *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + ys[i] - 7; }
+}
++ (void)wordFrom:(const UInteger *)xs with:(const UInteger *)ys into:(UInteger *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = 100 - xs[i]; }
+}
+@end
