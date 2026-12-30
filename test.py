@@ -3029,15 +3029,18 @@ def movable_by_chance(k):
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(random_one, range(k, 40, CHANCE_PARTS)))
 
 OUTER_POOLS = '1 1\n100 4950\n4951 9900\n3 12\n100 2450\n8 36\n21 21 210\n9 36\n9 8 0.5\nb\nn7 1 4\np29 30 435\n2 x 9 6\n-0-0 -1-1\n2 2\n50 4\n60 v0 v59\no other\n3\n4 8\n2 3\n'
+def random_pools(part):
+    """A quarter of the programs by chance, one after another: each has a `main` of up to 90,000 lines of IR, and four at a time ran out of time in CI."""
+    sys.path.insert(0, str(HERE / "tests")); from random_pools import program
+    with tempfile.TemporaryDirectory() as d:
+        for seed in range(part, 30, 4):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+
 def outer_pools():
     """What grows in a pool inside the one it is from moves out when that closes, however it is left."""
     rc, out = run(WYVEC, "run", HERE / "tests/outer_pools.wyv"); expect(rc == 0 and out == OUTER_POOLS, out)
-    sys.path.insert(0, str(HERE / "tests")); from random_pools import program
     with tempfile.TemporaryDirectory() as d:
-        def one(seed):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(30)))
         f = Path(d) / "a.wyv"; f.write_text(in_main("String *s = @\"\"; @autoreleasepool { s = [@\"a\" stringByAppendingString:@\"b\"]; }")); rc, out = run(WYVEC, "check", f)
         expect(rc == UNSUPPORTED and "from inside this @autoreleasepool" in out, out)
         # a pool in which nothing from outside grows is as before
@@ -3886,7 +3889,7 @@ tests["results"] = results
 tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
 tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["reading dictionaries"] = reading_dictionaries; tests["oracle: reading_dictionaries.wyv"] = lambda: oracle(HERE / "tests/reading_dictionaries.wyv"); tests["constant arrays"] = constant_arrays; tests["oracle: constant_arrays.wyv"] = lambda: oracle(HERE / "tests/constant_arrays.wyv"); tests["rows everywhere"] = rows_everywhere; tests["oracle: rows_everywhere.wyv"] = lambda: oracle(HERE / "tests/rows_everywhere.wyv"); tests["UInt32"] = uint32s; tests["oracle: uint32.wyv"] = lambda: oracle(HERE / "tests/uint32.wyv"); tests["forgotten cases"] = forgotten_cases; tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
 tests["oracle: foundation.wyv"] = lambda: oracle(HERE / "tests/foundation.wyv")
-tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
+tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, **{f"growing in an inner pool, by chance {k}": lambda k=k: random_pools(k) for k in range(4)}, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'
 IN_LISTS = [("[a removeObjectAtIndex:2];", None), ("[a insertObject:1 atIndex:3];", None), ("[a removeAllObjects]; [a removeObjectAtIndex:0];", None), ("[n removeObjectAtIndex:1];", None),
             ("[n insertObject:@\"b\" atIndex:2];", None), ("n[1] = @\"b\";", None), ("[a removeAllObjects]; Log(@\"%d\", a.lastObject);", None), ("[a removeAllObjects]; Log(@\"%d\", a.firstObject);", None),
