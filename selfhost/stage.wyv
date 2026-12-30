@@ -20,6 +20,7 @@
 #import "passes/Lending.wyv"
 #import "passes/Lettered.wyv"
 #import "passes/Listed.wyv"
+#import "passes/Mapped.wyv"
 #import "passes/Nested.wyv"
 
 @interface Stage
@@ -48,6 +49,7 @@
     if ([pass isEqualToString:@"lending"]) { [Lending run:p]; return YES; }
     if ([pass isEqualToString:@"lettered"]) { [Lettered run:p]; return YES; }
     if ([pass isEqualToString:@"listed_results"]) { [Listed run:p]; return YES; }
+    if ([pass isEqualToString:@"mapped"]) { [Mapped run:p]; return YES; }
     if ([pass isEqualToString:@"nested"]) { [Nested run:p]; return YES; }
     if ([pass isEqualToString:@"reassociated"]) { [Lanes run:p]; return YES; }
     if ([pass isEqualToString:@"results"]) { [Checked run:p]; return YES; }
