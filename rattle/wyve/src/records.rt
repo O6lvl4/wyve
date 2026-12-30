@@ -1,0 +1,401 @@
+//! An array of dictionaries is an array of structs, each with one dictionary, `items`. Here `v[i]` becomes `v[i].items`, in a
+//! variable, a parameter or a struct. `maps.rt` has what there is for a dictionary in a struct.
+
+use crate::conform::renamed_all;
+use crate::lex::{Kind, Token};
+use crate::maps::{after, passed, Holds, MANY, MAP};
+use crate::nested::ITEMS;
+use crate::parse::{AT, INSIDE, P};
+use crate::program::*;
+use crate::texts::CHANGE;
+use crate::tree::*;
+use crate::walk::*;
+
+/// What the struct is called, before the types of the keys and the values as in the name of a dictionary's, and where the
+/// dictionaries do not change. After this pass there is only the first, as for `groups.rt`.
+pub const RECORD: &str = "Wyve$Entry_";
+pub const KEPT_RECORD: &str = "Wyve$KeptEntry_";
+
+pub fn is_record(ty: &str) -> bool {
+    ty.starts_with(RECORD) || ty.starts_with(KEPT_RECORD)
+}
+
+/// The tokens of a file with that struct for each dictionary that an array holds. `groups::spelled` was here before. The struct, and
+/// what the dictionary holds, come after `found`.
+pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token>> {
+    let has = |k: usize, w: &str| ts.get(k).map_or(false, |t| t.is_word(w));
+    let is = |k: usize, s: &str| ts.get(k).map_or(false, |t| t.is_symbol(s));
+    let word = |k: usize| match ts.get(k) {
+        Some(Token { kind: Kind::Word(n), .. }) => Some(n.clone()),
+        _ => None,
+    };
+    let mut out: Vec<Token> = Vec::new();
+    let mut i = 0;
+    while i < ts.len() {
+        out.push(ts[i].clone());
+        i += 1;
+        if !(has(i - 1, "MutableArray") || has(i - 1, "Array")) || !is(i, "<") || !(has(i + 1, "MutableDictionary") || has(i + 1, "Dictionary")) || !is(i + 2, "<") {
+            continue;
+        }
+        let mut at = i + 3;
+        let mut by = String::new();
+        if has(at, "String") && is(at + 1, "*") && is(at + 2, ",") {
+            at += 3;
+        } else if is(at + 1, ",") {
+            by = format!("${}_", word(at).unwrap_or(String::new()));
+            at += 2;
+        }
+        let of = match word(at) {
+            Some(n) if !is(at + 1, "<") => n,
+            _ => continue,
+        };
+        let end = if is(at + 1, "*") { at + 2 } else { at + 1 };
+        if !is(end, ">") || !is(end + 1, "*") || !is(end + 2, ">") {
+            continue;
+        }
+        let name = format!("{}{by}{of}", if has(i + 1, "MutableDictionary") { RECORD } else { KEPT_RECORD });
+        if !found.iter().any(|f| f.0 == name) {
+            found.push((name.clone(), of));
+        }
+        out.push(ts[i].clone());
+        out.push(Token { kind: Kind::Word(name), line: ts[i].line });
+        i = end + 2;
+    }
+    Ok(out)
+}
+
+/// The struct with this name. The one for the dictionary comes after `found`.
+pub fn source(name: &str, of: &str, found: &mut Vec<(String, String)>) -> String {
+    let map = format!("{MAP}{}", name.trim_start_matches(RECORD).trim_start_matches(KEPT_RECORD));
+    if !found.iter().any(|f| f.0 == map) {
+        found.push((map.clone(), String::from(of)));
+    }
+    format!("@interface {name} : Struct\n@property {map} {ITEMS};\n@end\n@implementation {name}\n@end\n")
+}
+
+fn index(x: &str, i: Expr) -> Expr {
+    Expr::Index(String::from(x), Box::new(i))
+}
+
+fn var(x: &str) -> Expr {
+    Expr::Var(String::from(x))
+}
+
+/// With `name` for the names of loops, too, which say what they go through.
+fn with_loops(name: &dyn Fn(&str) -> String, b: &[Stmt]) -> Vec<Stmt> {
+    b.iter().map(|s| {
+        let s = s.rebuilt(s.exprs().into_iter().cloned().collect(), s.bodies().into_iter().map(|b| with_loops(name, b)).collect());
+        match s {
+            Stmt::Loop(i, lo, sub, hi, b, l) => Stmt::Loop(name(&i), lo, sub, hi, b, l),
+            s => s,
+        }
+    }).collect()
+}
+
+/// What changes a dictionary where it is.
+pub const CHANGING: [&str; 4] = ["setObject:forKey:", "removeObjectForKey:", "removeAllObjects", "addEntriesFromDictionary:"];
+
+/// The type of a field. From some pass on the arrays are apart from the other parts.
+pub fn typed_in(p: &Program, ty: &str, f: &str) -> Option<String> {
+    p.part(ty, f).cloned().or(p.lists.iter().find(|l| l.0 == ty && l.1 == f).map(|l| format!("[{}", l.2)))
+}
+
+struct Records<'a> {
+    program: &'a Program,
+    count: u64,
+}
+
+impl<'a> Records<'a> {
+    /// Of a path to an array of dictionaries: up to that, what comes after, and the struct.
+    fn split(&self, env: &Holds, x: &str) -> Option<(String, String, String)> {
+        let mut parts = x.split('.');
+        let head = parts.next()?;
+        let mut ty = lookup(env, head)?.clone();
+        let mut path = String::from(head);
+        loop {
+            if let Some(t) = ty.strip_prefix(MANY).or(ty.strip_prefix('[')) {
+                let t = t.trim_start_matches('+').trim_end_matches(']');
+                let rest: Vec<&str> = parts.collect();
+                return if is_record(t) { Some((path, rest.join("."), String::from(t))) } else { None };
+            }
+            let f = parts.next()?;
+            ty = typed_in(self.program, &ty, f)?;
+            path = format!("{path}.{f}");
+        }
+    }
+
+    /// `v.items.count` for `v.count`, where a subscript comes behind.
+    fn behind(&self, env: &Holds, x: &str) -> Option<(String, String, String)> {
+        let (path, rest, held) = self.split(env, x)?;
+        // this comes here twice
+        if rest == ITEMS || rest.starts_with("row$items.") { None } else { Some((format!("{path}.{ITEMS}"), rest, held)) }
+    }
+
+    /// One of the dictionaries as it is in the array: `v[i]`, before anything is made of it.
+    fn whole(&self, env: &Holds, e: &Expr) -> Option<String> {
+        match e {
+            Expr::Index(x, i) if !matches!(&**i, Expr::Call(at, _, _) if at == AT) => self.split(env, x).filter(|f| f.1.is_empty()).map(|f| f.2),
+            _ => None,
+        }
+    }
+
+    fn expr(&self, env: &Holds, e: &Expr) -> Expr {
+        let e = e.rebuilt(e.parts().into_iter().map(|a| self.expr(env, a)).collect());
+        let (x, i) = match &e {
+            Expr::Index(x, i) => (x, &**i),
+            _ => return e,
+        };
+        let (path, rest, _) = match self.behind(env, x) {
+            Some(f) => f,
+            None => return e,
+        };
+        // `v.lastObject[key]`
+        for (f, last) in [("firstObject", false), ("lastObject", true)] {
+            if rest == f {
+                let at = if last { Expr::Binary(Op::Sub, Box::new(var(&format!("{}count", path.trim_end_matches(ITEMS)))), Box::new(Expr::Int(1))) } else { Expr::Int(0) };
+                return Expr::Send(Box::new(index(&path, at)), String::from("#character:"), vec![i.clone()]);
+            }
+        }
+        match i {
+            // `v[i][key]`, and `v[i][key].x`
+            // and `v[i][key][j]`, where there are arrays by key
+            Expr::Call(at, _, all) if at == AT && all.len() >= 2 => {
+                let mut one = index(&path, all[0].clone());
+                for k in all[1..].iter() {
+                    one = Expr::Send(Box::new(one), String::from("#character:"), vec![k.clone()]);
+                }
+                if rest.is_empty() { one } else { Expr::Send(Box::new(one), format!(".{rest}"), Vec::new()) }
+            }
+            i => index(&if rest.is_empty() { path } else { format!("{path}.{rest}") }, i.clone()),
+        }
+    }
+
+    /// `e`, which may be one of the structs, and not the dictionary in it.
+    fn raw(&self, env: &Holds, e: &Expr) -> Expr {
+        match e {
+            Expr::Index(v, i) if self.whole(env, e).is_some() => index(v, self.expr(env, i)),
+            e => self.expr(env, e),
+        }
+    }
+
+    /// The struct with the dictionary `e` in it, as an element for an array.
+    fn made(&mut self, env: &Holds, held: &str, e: &Expr, line: u64, first: &mut Vec<Stmt>) -> Expr {
+        if self.whole(env, e).map_or(false, |t| t.trim_start_matches(KEPT_RECORD).trim_start_matches(RECORD) == held.trim_start_matches(KEPT_RECORD).trim_start_matches(RECORD)) {
+            return match e {
+                Expr::Index(x, i) => index(x, self.expr(env, i)),
+                e => e.clone(),
+            };
+        }
+        // this comes here twice
+        if matches!(e, Expr::Var(x) if lookup(env, x).map_or(false, |t| is_record(t))) {
+            return e.clone();
+        }
+        self.count += 1;
+        let x = format!("row${}", self.count);
+        first.push(Stmt::Record(String::from(held), x.clone(), Vec::new(), true, line));
+        first.push(Stmt::Set(format!("{x}.{ITEMS}"), false, self.expr(env, e), line));
+        var(&x)
+    }
+
+    fn kept<T>(&self, line: u64) -> E<T> {
+        wrong(line, String::from("the dictionaries in this array do not change: give the place another one, or make them `Wyve$MutableDictionary`"))
+    }
+
+    /// Is something put into `x`, or taken out of it?
+    fn changes(x: &str, body: &[Stmt]) -> bool {
+        body.iter().any(|s| match s {
+            Stmt::Assign(y, _, _, _, _) => head_of(y) == x,
+            Stmt::Do(Expr::Call(y, f, _), _) => y == x && CHANGING.contains(&f.as_str()) || s.bodies().iter().any(|b| Self::changes(x, b)),
+            // `[r[key] addObject:e]`
+            Stmt::Do(Expr::Send(to, _, _), _) => matches!(&**to, Expr::Index(y, _) if head_of(y) == x),
+            s => s.bodies().iter().any(|b| Self::changes(x, b)),
+        })
+    }
+
+    /// `r` in `b` as what it stands for, the element `i` of `v`.
+    fn stands(&self, r: &str, v: &str, i: &Expr, b: &[Stmt]) -> Vec<Stmt> {
+        let path = |x: &str| match x.strip_prefix(r) {
+            Some(more) if more.is_empty() || more.starts_with('.') => Some(format!("{v}{more}")),
+            _ => None,
+        };
+        fn one(path: &dyn Fn(&str) -> Option<String>, i: &Expr, e: &Expr) -> Expr {
+            let e = e.rebuilt(e.parts().into_iter().map(|a| one(path, i, a)).collect());
+            match &e {
+                Expr::Var(x) => path(x).map(|y| index(&y, i.clone())),
+                Expr::Index(x, k) => path(x).map(|y| index(&y, Expr::Call(String::from(AT), String::new(), vec![i.clone(), (**k).clone()]))),
+                Expr::Call(x, f, all) => path(x).map(|y| Expr::Send(Box::new(index(&y, i.clone())), f.clone(), all.clone())),
+                _ => None,
+            }.unwrap_or(e)
+        }
+        b.iter().map(|s| {
+            let s = s.rebuilt(s.exprs().into_iter().map(|e| one(&path, i, e)).collect(), s.bodies().into_iter().map(|b| self.stands(r, v, i, b)).collect());
+            match &s {
+                Stmt::Assign(x, k, add, e, l) => match path(x) {
+                    Some(y) => {
+                        let mut all = vec![i.clone()];
+                        match k {
+                            Expr::Call(inside, _, two) if inside == INSIDE || inside == AT => all.extend(two.iter().cloned()),
+                            k => all.push(k.clone()),
+                        }
+                        Stmt::Assign(y, Expr::Call(String::from(INSIDE), String::new(), all), *add, e.clone(), *l)
+                    }
+                    None => s,
+                },
+                _ => s,
+            }
+        }).collect()
+    }
+
+    fn stmts(&mut self, env: &Holds, body: &[Stmt]) -> E<Vec<Stmt>> {
+        let mut env = env.clone();
+        let mut out = Vec::new();
+        let mut rest = body.to_vec();
+        while !rest.is_empty() {
+            let s = &rest.remove(0);
+            let line = s.line();
+            match s {
+                // `Dictionary<int> *r = v[i];`
+                Stmt::Pointer(ty, r, e, _) if (ty.starts_with("keys ") || ty.starts_with("dictionary ")) && self.whole(&env, e).is_some() => {
+                    let held = self.whole(&env, e).unwrap_or(String::new());
+                    let (v, i) = match e {
+                        Expr::Index(v, i) => (v.clone(), (**i).clone()),
+                        _ => continue,
+                    };
+                    if ty.starts_with("dictionary ") && Self::changes(r, &rest) {
+                        if held.starts_with(KEPT_RECORD) {
+                            return self.kept(line);
+                        }
+                        return unsupported(line, format!("another name for a dictionary in `{v}` that then changes: write it out, or take a copy with `mutableCopy`"));
+                    }
+                    self.count += 1;
+                    let one = format!("one$r{}", self.count);
+                    out.push(Stmt::Record(held.clone(), one.clone(), vec![index(&v, self.expr(&env, &i))], false, line));
+                    env.insert(0, (one.clone(), held));
+                    let name = |x: &str| {
+                        let y = x.strip_prefix(".each.").unwrap_or(x);
+                        match y.strip_prefix(r.as_str()) {
+                            Some(more) if more.is_empty() || more.starts_with('.') => format!("{}{one}.{ITEMS}{more}", &x[..x.len() - y.len()]),
+                            _ => String::from(x),
+                        }
+                    };
+                    // what says that it does not change is about a variable
+                    rest.retain(|s| !matches!(s, Stmt::Growing(t, y, _, _) if (t == "frozen" || t == "fixed") && y == r));
+                    rest = with_loops(&name, &renamed_all(&name, &rest));
+                    continue;
+                }
+                // `for (MutableDictionary<int> *r in v)`, where `r` changes: that is the one in the array
+                Stmt::Loop(n, lo, sub, _, b, _) if matches!(b.first(), Some(Stmt::Pointer(ty, r, e, _)) if ty.starts_with("dictionary ")
+                    && self.whole(&env, e).is_some() && matches!(e, Expr::Index(_, i) if **i == var(n)) && Self::changes(r, &b[1..])) => {
+                    if let Some(Stmt::Pointer(_, r, Expr::Index(v, _), _)) = b.first() {
+                        self.count += 1;
+                        let nth = format!("nth$r{}", self.count);
+                        let body = self.stands(r, v, &var(&nth), &b[1..]);
+                        let body = self.stmts(&env, &body)?;
+                        out.push(Stmt::Loop(nth, *lo, *sub, var(&format!("{v}.count")), body, line));
+                    }
+                    continue;
+                }
+                // `[b.v addObject:v[i]]`, the second time
+                Stmt::Set(_, _, Expr::Call(how, _, _), _) | Stmt::Assign(_, _, _, Expr::Call(how, _, _), _) if how == CHANGE => {
+                    let es = s.exprs().into_iter().map(|e| match e {
+                        Expr::Call(how, f, all) if how == CHANGE => Expr::Call(how.clone(), f.clone(), all.iter().map(|a| self.raw(&env, a)).collect()),
+                        e => self.expr(&env, e),
+                    }).collect();
+                    out.push(s.rebuilt(es, Vec::new()));
+                    continue;
+                }
+                // the second time, `one` from below
+                Stmt::Record(ty, x, es, zero, _) if is_record(ty) => {
+                    let es = es.iter().map(|e| self.raw(&env, e)).collect();
+                    out.push(Stmt::Record(ty.clone(), x.clone(), es, *zero, line));
+                    env.insert(0, (x.clone(), ty.clone()));
+                    continue;
+                }
+                // `b.v = @[@{…}, …];`
+                Stmt::Set(x, false, Expr::Call(l, _, all), _) if l == "#list" && self.split(&env, x).map_or(false, |f| f.1.is_empty()) => {
+                    let held = self.split(&env, x).map_or(String::new(), |f| f.2);
+                    self.count += 1;
+                    let rows = format!("rows${}", self.count);
+                    let mut first = vec![Stmt::Growing(held.clone(), rows.clone(), Expr::Int(all.len() as u64), line)];
+                    for a in all.iter() {
+                        let one = self.made(&env, &held, a, line, &mut first);
+                        first.push(Stmt::Do(Expr::Call(rows.clone(), String::from("addObject:"), vec![one]), line));
+                    }
+                    first.push(Stmt::Set(x.clone(), false, var(&rows), line));
+                    out.push(Stmt::If(Expr::Bool(true), first, Vec::new(), line));
+                    continue;
+                }
+                Stmt::Do(Expr::Call(x, f, all), _) if self.split(&env, x).map_or(false, |f| f.1.is_empty()) => {
+                    let held = self.split(&env, x).map_or(String::new(), |f| f.2);
+                    let place = match f.as_str() {
+                        "addObject:" | "insertObject:atIndex:" => Some(0),
+                        "replaceObjectAtIndex:withObject:" => Some(1),
+                        _ => None,
+                    };
+                    let mut first = Vec::new();
+                    let mut new = Vec::new();
+                    for (k, a) in all.iter().enumerate() {
+                        new.push(if Some(k) == place { self.made(&env, &held, a, line, &mut first) } else { self.expr(&env, a) });
+                    }
+                    first.push(Stmt::Do(Expr::Call(x.clone(), f.clone(), new), line));
+                    out.push(if first.len() == 1 { first.remove(0) } else { Stmt::If(Expr::Bool(true), first, Vec::new(), line) });
+                    continue;
+                }
+                Stmt::Do(Expr::Send(to, f, _), _) if CHANGING.contains(&f.as_str()) && self.whole(&env, to).map_or(false, |t| t.starts_with(KEPT_RECORD)) => return self.kept(line),
+                Stmt::Assign(x, i, add, e, _) => if let Some((path, more, held)) = self.behind(&env, x) {
+                    let i = self.expr(&env, i);
+                    let y = if more.is_empty() { path.clone() } else { format!("{path}.{more}") };
+                    match &i {
+                        Expr::Call(at, no, two) if (at == AT || at == INSIDE) && two.len() == 2 => {
+                            if held.starts_with(KEPT_RECORD) {
+                                return self.kept(line);
+                            }
+                            out.push(Stmt::Assign(y, Expr::Call(String::from(INSIDE), no.clone(), two.clone()), *add, self.expr(&env, e), line));
+                        }
+                        Expr::Call(at, _, _) if at == AT || at == INSIDE => {
+                            return unsupported(line, String::from("a change three deep in an array of dictionaries: put the array for the key in a variable first, and then back"));
+                        }
+                        // `v[i] = v[j]`
+                        _ if self.whole(&env, e).is_some() => out.push(Stmt::Assign(x.clone(), i, *add, match e {
+                            Expr::Index(z, j) => index(z, self.expr(&env, j)),
+                            e => e.clone(),
+                        }, line)),
+                        _ => out.push(Stmt::Assign(y, i, *add, self.expr(&env, e), line)),
+                    }
+                    continue;
+                },
+                _ => {}
+            }
+            let es = s.exprs().into_iter().map(|e| self.expr(&env, e)).collect();
+            let mut bodies = Vec::new();
+            for b in s.bodies() {
+                bodies.push(self.stmts(&env, b)?);
+            }
+            out.push(s.rebuilt(es, bodies));
+            if let Some(h) = after(&env, s) {
+                env.insert(0, h);
+            }
+        }
+        Ok(out)
+    }
+}
+
+impl Program {
+    /// The program without arrays of dictionaries.
+    pub fn recorded(mut self) -> E<Program> {
+        if !self.parts.iter().any(|p| is_record(&p.0)) {
+            return Ok(self);
+        }
+        let mut all = Vec::new();
+        let mut g = Records { program: &self, count: 0 };
+        for (n, defs, line) in self.impls.iter() {
+            let mut new = Vec::new();
+            for (d, b) in defs.iter() {
+                new.push((d.clone(), g.stmts(&passed(n, d), b)?));
+            }
+            all.push((n.clone(), new, *line));
+        }
+        self.impls = all;
+        Ok(self.without_kept(KEPT_RECORD, RECORD))
+    }
+}

@@ -83,6 +83,8 @@ DONE = [  # what of, which, the lines, what they print, and what comes before `m
     ('Dictionary', 'method that only reads: Dictionary *', 'MutableDictionary<int> *d = [@{@"b": 2, @"a": 1} mutableCopy]; Log(@"%d", [T a:d]);', '1', '@interface T\n+ (int)a:(Dictionary<int> *)d;\n@end\n@implementation T\n+ (int)a:(Dictionary<int> *)d { return d[@"a"]; }\n@end\n'),
     ('Dictionary', 'as a property', 'P p = [P new]; p.d[@"a"] = 1; Log(@"%zu", p.d.count);', '1', '@interface P : Struct\n@property MutableDictionary<int> *d;\n@end\n'),
     ('Dictionary', 'print with %@', 'Dictionary<int> *d = @{@"a": 1}; Log(@"%@", d);', '{\n    a = 1;\n}', ''),
+    ('Dictionary', 'of arrays', 'MutableDictionary<String *, MutableArray<int> *> *m = [MutableDictionary dictionary]; m[@"a"] = [MutableArray array]; [m[@"a"] addObject:1]; Log(@"%zu", m[@"a"].count);', '1', ''),
+    ('Array', 'of dictionaries', 'Array<Dictionary<String *, int> *> *v = @[@{@"a": 1}, @{@"b": 2}]; Log(@"%d %zu", v[1][@"b"], v.count);', '2 2', ''),
     ('Set', 'MutableSet: add / contains / count', 'MutableSet<String *> *t = [MutableSet set]; [t addObject:@"a"]; [t addObject:@"a"]; Log(@"%zu %d", t.count, [t containsObject:@"a"]);', '1 1', ''),
     ('Set', 'of numbers', 'MutableSet<int> *t = [MutableSet set]; [t addObject:1]; Log(@"%zu", t.count);', '1', ''),
     ('Set', 'unionSet: / intersectSet:', 'MutableSet<int> *t = [MutableSet setWithArray:@[1, 2]]; [t intersectSet:[Set setWithArray:@[2]]]; Log(@"%zu", t.count);', '1', ''),
@@ -110,7 +112,6 @@ DONE = [  # what of, which, the lines, what they print, and what comes before `m
 ]
 # What is not there, or on purpose is not, and where that stands
 MISSING = [
-    ('Dictionary', 'of arrays', 'MutableDictionary<String *, MutableArray<int> *> *m = [MutableDictionary dictionary]; m[@"a"] = [MutableArray array]; [m[@"a"] addObject:1]; Log(@"%zu", m[@"a"].count);', '1', '', '#147'),
     ('Data', 'MutableData: bytes', 'MutableData *m = [MutableData data]; [m appendBytes:"ab" length:2]; Log(@"%zu", m.length);', '2', '', 'MutableArray<Byte>'),
     ('Date', 'DateFormatter', 'DateFormatter *f = [DateFormatter new]; f.dateFormat = @"yyyy"; Log(@"%zu", [f stringFromDate:[Date date]].length);', '4', '', 'after 0.5'),
     ('JSON', 'JSONSerialization', 'Data *x = [@"[1]" dataUsingEncoding:UTF8StringEncoding]; Array *y = [JSONSerialization JSONObjectWithData:x options:0 error:nil]; Log(@"%zu", y.count);', '1', '', 'after 0.5'),
