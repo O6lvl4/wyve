@@ -457,7 +457,9 @@ impl Program {
             let takes_choice = matches!(&s, Stmt::Do(Expr::Call(_, sel, all), _) if chosen(sel, all).is_some());
             if !takes_choice && !matches!(s, Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _)) {
                 let mut named = Vec::new();
-                let es = self.unchosen(&env, false, &s.exprs(), s.line(), &mut named);
+                // `P p = {b ? [T name:1] : [T name:2], 1};`
+                let in_braces = matches!(&s, Stmt::Record(_, _, _, true, _));
+                let es = self.unchosen(&env, in_braces, &s.exprs(), s.line(), &mut named);
                 if !named.is_empty() {
                     let bodies: Vec<Vec<Stmt>> = s.bodies().into_iter().cloned().collect();
                     s = s.rebuilt(es, bodies);
@@ -478,6 +480,8 @@ impl Program {
     /// The string or the struct that it is, as far as that is plain to see.
     fn seen_as(&self, env: &Holds, e: &Expr) -> Option<String> {
         match e {
+            // a name of the compiler's own starts with a dot
+            Expr::Var(x) if lookup(env, x).is_some() => lookup(env, x).cloned(),
             Expr::Var(x) => {
                 let mut parts = x.split('.');
                 let mut ty = lookup(env, parts.next()?)?;
@@ -569,7 +573,8 @@ impl Program {
                 out.append(&mut self.plainly(gives, &inner, &[choose(c, set(a), set(b), *l)]));
                 return;
             },
-            Stmt::Set(x, false, Expr::Cond(c, a, b), l) if lookup(env, x).map_or(false, |t| self.is_held(t)) => {
+            // a variable, or a property as in `p.name = b ? [T name:1] : [T name:2];`
+            Stmt::Set(x, false, Expr::Cond(c, a, b), l) if self.seen_as(env, &Expr::Var(x.clone())).is_some() => {
                 let set = |e: &Expr| Stmt::Set(x.clone(), false, e.clone(), *l);
                 out.append(&mut go(&[choose(c, set(a), set(b), *l)]));
                 return;

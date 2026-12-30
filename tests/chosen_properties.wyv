@@ -1,0 +1,61 @@
+// A `? :` between two strings, put into a property or into the braces of a struct: only the one that is chosen is made.
+@interface Why : Struct
+@property String *text;
+@property int code;
+@end
+
+@interface Said : Object
+@property (copy) String *text;
+@end
+@implementation Said
+@end
+
+@interface Maker : Struct
+@property int made;
+@property String *last;
+@property Why why;
+- (String *)name:(int)k;
+- (int)next;
+- (void)choose:(BOOL)first;
+@end
+
+@implementation Maker
+- (String *)name:(int)k {
+    self.made += 1;
+    return [String stringWithFormat:@"k%d.%d", k, self.made];
+}
+- (int)next {
+    self.made += 10;
+    return self.made;
+}
+- (void)choose:(BOOL)first {
+    self.last = first ? [self name:1] : [self name:2];
+    self.why.text = first ? self.last : @"none";
+}
+@end
+
+int main(void) {
+    Maker m = {0};
+    [m choose:YES];
+    Log(@"%@ %@ %d", m.last, m.why.text, m.made);
+    [m choose:NO];
+    Log(@"%@ %@ %d", m.last, m.why.text, m.made);
+    BOOL yes = YES;
+    m.last = yes ? m.last : @"other";
+    m.why.text = !yes ? @"a" : m.made > 5 ? @"b" : [String stringWithFormat:@"%@!", m.last];
+    Log(@"%@ %@", m.last, m.why.text);
+    Why a = {yes ? [m name:3] : [m name:4], [m next]};
+    Why b = {.code = [m next], .text = yes ? [m name:5] : @"none"};
+    Log(@"%@ %d, %@ %d", a.text, a.code, b.text, b.code);
+    MutableArray<Why> *all = [MutableArray array];
+    [all addObject:a];
+    [all addObject:b];
+    all[1].text = yes ? all[0].text : all[1].text;
+    all[0].text = yes ? [m name:6] : @"none";
+    Log(@"%@ %@ %@", all[0].text, all[1].text, a.text);
+    Said *s = [[Said alloc] init];
+    s.text = yes ? [m name:7] : [m name:8];
+    s.text = yes ? s.text : @"none";
+    Log(@"%@ %d", s.text, m.made);
+    return 0;
+}
