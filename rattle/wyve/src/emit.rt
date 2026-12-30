@@ -1767,7 +1767,7 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
     }
     let whole = if f.accel == Some(Accel::Product) { matrix::product(f) } else { None };
     if let Some(u) = &whole {
-        s.push_str(&emit_vec::small_guard(u, &f.symbol, &all, unit.as_ref().map(|_| emit_vec::WORTH_A_UNIT)));
+        s.push_str(&emit_vec::small_guard(u, &f.symbol, &all));
     }
     if let Some(u) = &unit {
         s.push_str(&u.guard_text(&all));
