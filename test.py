@@ -7470,6 +7470,19 @@ def text_among():
         expect("literal$" not in body.group(0) and "wyve_pool" not in body.group(0), f"{name} makes an array, or a copy")
 tests["text among"] = text_among
 
+def seen_arrays():
+    """The array of an object as an argument is a copy as far as anybody can tell, and none is made where nobody can"""
+    f = HERE / "tests/seen_arrays.wyv"
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", f, *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, '0 0 nothing 99\n25 1 0 1\n2 99 1 0\nTHREE 50 12 138\none/three/two/one//\n10 10\n10 10\n10 three\n120 50\n15 0\n5021 0\n5062 0\n51\n0\n'), (rc, out))
+    with tempfile.TemporaryDirectory() as d:
+        ll = Path(d) / "a.ll"; rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out); ir = ll.read_text()
+    made = set(re.findall(r"^define [^(\n]*@T_(\w+)\$own", ir, re.M))
+    for name in ("kinds", "has_in", "find_in_from", "longest", "twice_of", "pairs", "count_and"): expect(name in made, f"{name} gets a copy: {sorted(made)}")
+    # these change an array of an object, return the array, or go through it with a block or a pool
+    for name in ("clear_seeing", "cut_seeing", "through_seeing", "same", "sum_by", "pooled"): expect(name not in made, f"{name} gets no copy")
+tests["seen arrays"] = seen_arrays
+
 def own_pools_structs():
     """The same for what the structs of a method have in their arrays and strings: this took 3 GB."""
     t = 0
