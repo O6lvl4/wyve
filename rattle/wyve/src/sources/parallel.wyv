@@ -104,11 +104,11 @@
     return parts[0];
 }
 
-// Half of it and the other half, down to 1024 at a time: so what is lost in rounding hardly grows with the length.
+// Half of it and the other half, down to 4096 at a time: nothing is lost in rounding here, and `opened` relies on the 4096.
 + (Wyve$Int64)partInt64:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(Wyve$Int64 (^)(Wyve$UInteger i))body
 {
-    if (to - from <= 1024) { return [Wyve$Parallel leafInt64:from to:to body:body]; }
-    Wyve$UInteger half = 1024;
+    if (to - from <= 4096) { return [Wyve$Parallel leafInt64:from to:to body:body]; }
+    Wyve$UInteger half = 4096;
     while (half * 2 < to - from) { half *= 2; }
     return [Wyve$Parallel partInt64:from to:from + half body:body] + [Wyve$Parallel partInt64:from + half to:to body:body];
 }
