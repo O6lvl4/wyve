@@ -500,6 +500,7 @@ impl<'a> Chain<'a> {
         let p = self.step("apart", p, &|p| p.apart())?;
         let p = self.step("computed", p, &|p| p.computed())?;
         let p = self.step("answered", p, &|p| p.answered())?;
+        let p = self.step("finite", p, &|p| p.finite())?;
         let p = self.step("without_waits", p, &|p| p.without_waits())?;
         let p = self.step("without_heap", p, &|p| p.without_heap())?;
         let p = self.step("closed", p, &|p| p.closed())?;

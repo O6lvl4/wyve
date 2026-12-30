@@ -1,6 +1,7 @@
 // What Objective-C lets one leave out where a value is written: a struct gets a value for every field, and `c ? a : b` of two strings or structs is
 // an `if`. And before that dictionaries of strings, which are dictionaries of structs that have a string and nothing else, so that what is known of
-// strings in structs holds here as well. Does what `braced`, `boxed` and `surfaced` in `surface.rt` do.
+// strings in structs holds here as well. Does what `finite`, `braced`, `boxed` and
+// `surfaced` in `surface.rt` do.
 
 #import "../Lexer.wyv"
 #import "../Tree.wyv"
@@ -34,6 +35,13 @@
 + (BOOL)canGrow:(Sig *)s;
 @end
 
+/// A struct that is in itself is refused before the first pass that looks inside of them: all of it would have no end.
+@interface Finite : Object
+@property (strong) Flat *program;
++ (void)run:(Flat *)p;
+- (void)check:(String *)n seen:(Array<String *> *)seen;
+@end
+
 /// An array of strings or a dictionary in the braces of a struct: `P p = {[MutableArray array], names};` is `P p = {{}, {}}; p.names = names;`, as a
 /// struct has one of these by itself, and it can be told what is in it.
 @interface Braced : Object
@@ -51,7 +59,6 @@
 - (void)empty:(String *)type of:(Array<Expr *> *)es path:(String *)path later:(MutableArray<Stmt *> *)later line:(UInteger)line out:(MutableArray<Expr *> *)out;
 - (Expr *)expression:(Expr *)e;
 - (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
-- (void)check:(String *)n seen:(Array<String *> *)seen;
 @end
 
 /// A statement in front of another one, which gives `name` a value: `type` is empty for a number.
@@ -222,6 +229,32 @@
 }
 @end
 
+@implementation Finite
+/// `spread` says the same of the structs that nobody makes one of.
+- (void)check:(String *)n seen:(Array<String *> *)seen
+{
+    Flat *p = self.program; Named *all = [p structNamed:n];
+    if (!all) { return; }
+    for (Field f in all.fields) {
+        String *s = [p partOf:n field:f.name];
+        if (s.length == 0 || ![p structNamed:s]) { continue; }
+        if ([s isEqualToString:n] || [Boxed is:s among:seen]) {
+            Named *face = [p interfaceNamed:n];
+            [p wrong:[String stringWithFormat:@"a `%@` cannot be inside itself: `%@` has one as `%@`", s, n, f.name] line:face ? face.line : 1];
+            return;
+        }
+        MutableArray<String *> *deeper = [seen mutableCopy]; [deeper addObject:n];
+        [self check:s seen:deeper];
+        if (p.mistakes.count > 0) { return; }
+    }
+}
++ (void)run:(Flat *)p
+{
+    Finite *f = [[Finite alloc] init]; f.program = p; MutableArray<String *> *none = [MutableArray array];
+    for (Named *n in p.structs) { [f check:n.name seen:none]; if (p.mistakes.count > 0) { return; } }
+}
+@end
+
 @implementation Braced
 + (BOOL)isMade:(Expr *)e { return e.kind == CallExpr && [e.selector isEqualToString:@"#make"]; }
 + (BOOL)isBraces:(Expr *)e { return [Braced isMade:e] && [e.name isEqualToString:@"#braces"]; }
@@ -300,29 +333,9 @@
         for (Stmt *l in later) { [out addObject:[Stmt set:l.name to:[self expression:l.exprs[0]] line:l.line]]; }
     }
 }
-/// `spread` says the same of the structs that nobody makes one of.
-- (void)check:(String *)n seen:(Array<String *> *)seen
-{
-    Flat *p = self.program; Named *all = [p structNamed:n];
-    if (!all) { return; }
-    for (Field f in all.fields) {
-        String *s = [p partOf:n field:f.name];
-        if (s.length == 0 || ![p structNamed:s]) { continue; }
-        if ([s isEqualToString:n] || [Boxed is:s among:seen]) {
-            Named *face = [p interfaceNamed:n];
-            [p wrong:[String stringWithFormat:@"a `%@` cannot be inside itself: `%@` has one as `%@`", s, n, f.name] line:face ? face.line : 1];
-            return;
-        }
-        MutableArray<String *> *deeper = [seen mutableCopy]; [deeper addObject:n];
-        [self check:s seen:deeper];
-        if (p.mistakes.count > 0) { return; }
-    }
-}
 + (void)run:(Flat *)p
 {
-    Braced *b = [[Braced alloc] init]; b.program = p; MutableArray<String *> *none = [MutableArray array];
-    // all of one that is in itself would have no end
-    for (Named *n in p.structs) { [b check:n.name seen:none]; if (p.mistakes.count > 0) { return; } }
+    Braced *b = [[Braced alloc] init]; b.program = p;
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) { MutableArray<Stmt *> *body = [MutableArray array]; [b statements:m.body out:body]; m.body = body; }
     }

@@ -4598,3 +4598,15 @@ int main(void) { MutableDictionary<String *, String *> *d = [MutableDictionary d
 + (String *)plain:(int)k { return k > 0 ? @"a" : @"b"; }
 @end
 int main(void) { Log(@"%@", [T plain:1]); return 0; }
+//////// 
+@interface A : Struct
+@property A a;
+@end
+@interface T
+@async
++ (A)of:(int)n;
+@end
+@implementation T
++ (A)of:(int)n { A a; return a; }
+@end
+int main(void) { return 0; }

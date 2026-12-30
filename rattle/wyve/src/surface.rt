@@ -337,13 +337,17 @@ impl Program {
         Ok(())
     }
 
-    /// `P p = {[Wyve$MutableArray array], names};` is `P p = {{}, {}}; p.names = names;` for an array of strings or a dictionary: a struct
-    /// has one of these by itself, and it can be told what is in it.
-    pub fn braced(mut self) -> E<Program> {
-        // all of one that is in itself would have no end
+    /// All of a struct that is in itself would have no end, so this comes before the first pass that looks inside of them.
+    pub fn finite(self) -> E<Program> {
         for (n, _) in self.structs.iter() {
             self.not_in_itself(&[], n)?;
         }
+        Ok(self)
+    }
+
+    /// `P p = {[Wyve$MutableArray array], names};` is `P p = {{}, {}}; p.names = names;` for an array of strings or a dictionary: a struct
+    /// has one of these by itself, and it can be told what is in it.
+    pub fn braced(mut self) -> E<Program> {
         let mut all = Vec::new();
         for (n, defs, line) in self.impls.iter() {
             all.push((n.clone(), defs.iter().map(|(d, b)| (d.clone(), self.put_later(b))).collect(), *line));
