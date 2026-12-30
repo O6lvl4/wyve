@@ -1,0 +1,69 @@
+// Loops in loops, of which it is asked once how large the numbers are: see sized_once.c.
+@interface Sized
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)product:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)grid:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)blur:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)total:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)columns:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)halves:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)far:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@end
+
+@implementation Sized
++ (Int64)product:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger a = 0; a < from; a++) { for (UInteger b = 0; b < from; b++) { int t = 0; for (UInteger q = 0; q < from; q++) { t += xs[a * from + q] * xs[q * from + b]; } ys[a * from + b] = t; } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)grid:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger a = 1; a + 1 < to; a++) { for (UInteger b = 1; b + 1 < from; b++) { ys[a * from + b] = xs[a * from + b - 1] + xs[a * from + b + 1] + xs[a * from + b - from] + xs[a * from + b + from] - 4 * xs[a * from + b]; } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)blur:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger a = 0; a + 5 <= n; a++) { int t = 0; for (UInteger q = 0; q < 5; q++) { t += xs[a + q]; } ys[a] = t; }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)total:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    s = 7; for (UInteger a = 0; a < to; a++) { for (UInteger b = 0; b < from; b++) { s += xs[a * from + b] * xs[b]; } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)columns:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger b = 0; b < from; b++) { int t = 0; for (UInteger a = 0; a < to; a++) { if (xs[a * from + b] > 0) { t += xs[a * from + b] * 3; } else { t -= xs[a * from + b]; } } ys[b] = t; }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)halves:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger a = 0; a < to; a++) { int most = 0; for (UInteger b = 0; b + 1 < from; b++) { int e = (xs[a * from + b] + xs[a * from + b + 1]) / 2 - xs[b]; if (e > most) { most = e; } } ys[a] = most; s += most; }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)far:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger a = 0; a < to; a++) { for (UInteger b = 0; b < from; b++) { s += abs(xs[a * from + b] - xs[b]); } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
+@end

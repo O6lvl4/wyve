@@ -5,6 +5,7 @@
 use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know, Ranges, Span};
 use crate::freed::known_nest;
 use crate::halved::halved;
+use crate::small::{small_nest, SMALL};
 use crate::most::placed;
 use crate::nest::nested;
 use crate::sweep::{written_out, alone, bounded, sought, swept, turned, unsigned, up_to};
@@ -973,9 +974,13 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
             if let Some(all) = halved(c, b) {
                 return all;
             }
-            if let Some((asks, all)) = known_nest(c, b) {
-                let quick = rounds(f, how, &all, &Vec::new());
-                let quick = asks.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
+            if let Some(n) = known_nest(c, b) {
+                let quick = rounds(f, how, &n.all, &Vec::new());
+                let quick = match small_nest(&n) {
+                    Some((first, calm)) => seq(first, branch(cmp(WORD, Op::Eq, uv(SMALL), u64_of(1)), calm, quick)),
+                    None => quick,
+                };
+                let quick = n.asks.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
                 // it is over then, if all that was so
                 return seq(branch(c.clone(), quick, Code::Skip), looked(f, how, c, b, &Vec::new()));
             }
