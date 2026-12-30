@@ -3768,6 +3768,32 @@ def objects():
     """Trees, lists, what is weak, and what goes when."""
     rc, out = run(WYVEC, "run", HERE / "tests/nodes.wyv"); expect((rc, out) == (0, NODES), out)
 
+WORDS_OF_TREE = """and 1
+brown 1
+dog 1
+fox 2
+jumps 1
+lazy 1
+over 1
+quick 1
+runs 1
+the 3
+3 o 1 0
+fox foxes <foxes!> 1
+foxes 3 FOXES
+1 0 -1
+14588890
+"""
+
+def strings_of_objects():
+    """Each object has its own strings, and they go with it."""
+    with tempfile.TemporaryDirectory() as d:
+        exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/words.wyv", "-o", exe); expect(rc == 0, out)
+        rc, out = run(exe); expect((rc, out) == (0, WORDS_OF_TREE), out)
+        if sys.platform == "darwin":
+            most = subprocess.run(["/usr/bin/time", "-l", exe], capture_output=True, text=True).stderr
+            expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
+
 def links_model():
     """What `links.wyv` prints, with a count of owners for each."""
     class Item:
@@ -3877,8 +3903,15 @@ def objects_refused():
         # empty at first, and it stops where a property of nothing is asked for
         src.write_text(head + "int main(void) { Node *n; if (n) { return 2; } n = [[Node alloc] init]; Log(@\"%d\", n.key); return n.left.key; }\n")
         rc, out = run(WYVEC, "run", src); expect(rc not in (0, 2) and out.startswith("0\n"), f"{rc} {out}")
+        # a message to nothing stops, even if the method asks nothing of `self`
+        seven = head.replace("@property int key;\n", "@property int key;\n- (int)seven;\n").replace("@implementation Node\n", "@implementation Node\n- (int)seven { return 7; }\n")
+        src.write_text(seven + "int main(void) { Node *n = [[Node alloc] init]; Log(@\"%d\", [n seven]); Log(@\"%d\", [n.left seven]); return 0; }\n")
+        rc, out = run(WYVEC, "run", src); expect(rc != 0 and out.startswith("7\n") and out.count("7\n") == 1, f"{rc} {out}")
+        # what was printed before comes out, into a file too, and nothing after it
+        src.write_text(head + "int main(void) { Node *n = [[Node alloc] init]; Log(@\"before\"); n.left.key = 3; Log(@\"after\"); return 0; }\n")
+        rc, out = run(WYVEC, "run", src); expect(rc != 0 and "before" in out and "after" not in out, f"{rc} {out}")
 
-tests |= {"objects": objects, "links of objects": links, "memory of objects": queue_memory, "objects refused": objects_refused}
+tests |= {"objects": objects, "links of objects": links, "memory of objects": queue_memory, "objects refused": objects_refused, "strings of objects": strings_of_objects}
 tests |= {"functions of C": foreign, "objects of C": objects_of_c, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}

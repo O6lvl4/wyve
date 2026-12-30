@@ -151,7 +151,21 @@ pub const ASYNC: &str = include_str!("sources/async.ll");
 pub const ASYNC_POOL: &str = include_str!("sources/async_pool.ll");
 
 /// The objects of a program: see `heap.rt`.
-pub const HEAP: &str = include_str!("sources/heap.ll");
+///
+/// With a system below, nobody has to ask whether an object is there before a property of it is read or written: nothing is ever
+/// at the first addresses, so the machine stops the program. LLVM is told that such an address may be used, and so does not take
+/// what follows for impossible. Without a system there may be something, and it is asked.
+pub fn heap(bare: bool) -> String {
+    let text = include_str!("sources/heap.ll");
+    if bare {
+        return String::from(text);
+    }
+    text.replace(" nounwind alwaysinline {\n  %none = icmp eq i64 %place, 0\n  br i1 %none, label %trap, label %fine\nfine:\n",
+        " nounwind alwaysinline null_pointer_is_valid {\n  br label %fine\nfine:\n")
+}
+
+/// What was printed before the machine stops the program has to come out. `BUS` is what a Mac may call it.
+pub const HEAP_STOP: &str = include_str!("sources/heap_stop.ll");
 
 pub const C: &str = include_str!("sources/c.ll");
 

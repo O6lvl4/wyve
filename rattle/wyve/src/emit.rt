@@ -2322,7 +2322,10 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         add(&sources::LOOP.replace("CORES", cores).replace("PAUSE", pause).replace("CLOCK", if on.mac { "6" } else { "1" }), &mut names, &mut more);
     }
     if names.iter().any(|n| n.starts_with("Wyve$Heap_")) {
-        add(sources::HEAP, &mut names, &mut more);
+        add(&sources::heap(on.bare), &mut names, &mut more);
+        if q.main && q.prints && !on.bare {
+            add(&sources::HEAP_STOP.replace("BUS", if on.mac { "10" } else { "7" }), &mut names, &mut more);
+        }
     }
     if names.contains("wyve_expf") {
         add(sources::EXP, &mut names, &mut more);
@@ -2358,7 +2361,9 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         }
     }
     if q.main {
-        more.push(String::from(sources::main_for(q.prints, q.args)));
+        let main = sources::main_for(q.prints, q.args);
+        let call = "  %r = call i32 @WYVProgram_main()\n";
+        more.push(if names.contains("signal") { main.replace(call, &format!("  call void @wyve_heap_watch()\n{call}")) } else { String::from(main) });
     }
     // the functions of C, unless wyvec calls the same one: then it is declared already, and a call says its own types
     let mut declared: Vec<&str> = Vec::new();
