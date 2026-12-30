@@ -670,11 +670,11 @@ impl<'a> Text<'a> {
                 let mut args = Vec::new();
                 for (k, x) in places.iter().enumerate() {
                     let tag = format!("{tag}.{k}");
-                    self.index(Number::Int, &x.0, &x.1, &opnd(l, &all[k]), &tag);
+                    self.index(packed::kind_of(&p.how), &x.0, &x.1, &opnd(l, &all[k]), &tag);
                     args.push(format!("ptr %.p{tag}"));
                 }
                 for v in all[places.len()..all.len() - 1].iter() {
-                    args.push(format!("i32 {}", opnd(l, v)));
+                    args.push(format!("{} {}", text_of(packed::kind_of(&p.how)), opnd(l, v)));
                 }
                 args.push(format!("i64 {}", opnd(l, &all[all.len() - 1])));
                 self.line(format!("%.y{tag} = call i64 @wyve_packed_{}({})", p.how, args.join(", ")));

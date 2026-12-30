@@ -278,3 +278,7 @@ declare i16 @llvm.cttz.i16(i16, i1 immarg)
 declare <4 x i32> @llvm.umax.v4i32(<4 x i32>, <4 x i32>)
 ;;;; @llvm.umax.v8i32
 declare <8 x i32> @llvm.umax.v8i32(<8 x i32>, <8 x i32>)
+;;;; @llvm.vector.reduce.or.v8i1
+declare i1 @llvm.vector.reduce.or.v8i1(<8 x i1>)
+;;;; @llvm.cttz.i8
+declare i8 @llvm.cttz.i8(i8, i1 immarg)
