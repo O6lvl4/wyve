@@ -382,7 +382,7 @@
             [self plain:s];
             if (self.program.mistakes.count > 0) { return; }
         }
-        for (Sig *s in own) { [i.sigs addObject:s]; }
+        for (Sig *s in own) { [i.sigs addObject:[s copied]]; }
     }
 }
 + (void)run:(Flat *)p

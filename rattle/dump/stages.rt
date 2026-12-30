@@ -668,20 +668,37 @@ impl<'a> Chain<'a> {
     }
 }
 
-/// With `-` for the pass: is the chain here that of the compiler?
+/// With `-` for the pass: is the chain here that of the compiler? With `+`: what all of them make of a program, with the bodies that are read later.
 pub fn stage(wanted: &str, folder: &str, at: usize, path: &str, out: &mut String) {
     let mut files = Files::none();
     let read = files.load(path);
+    if wanted == "+" {
+        out.push_str(&format!("@@ {path}\n"));
+    }
     let joined = match read {
         Ok(()) => files.join(),
-        Err(_) => return,
+        Err(_) => {
+            out.push_str(if wanted == "+" { "not read\n" } else { "" });
+            return;
+        }
     };
     let p = match joined {
         Ok(j) => Program::of(j),
-        Err(_) => return,
+        Err(_) => {
+            out.push_str(if wanted == "+" { "not read\n" } else { "" });
+            return;
+        }
     };
     // for Arm, for an x86 without masked loads and for one with them, and some with all of the language's own methods
     let p = Program { x86: at % 3 > 0, masked: at % 3 == 2, reads_all: at % 11 == 0, ..p };
+    if wanted == "+" {
+        let mut chain = Chain { wanted: "", kept: Vec::new(), names: Vec::new() };
+        out.push_str(&match chain.run(p) {
+            Ok(p) => format!("{}{}", program(&p), later(&p)),
+            Err(ms) => mistakes(&ms),
+        });
+        return;
+    }
     let mut chain = Chain { wanted, kept: Vec::new(), names: Vec::new() };
     if wanted == "-" {
         let said = |r: E<Program>| match r {
