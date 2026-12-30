@@ -1,0 +1,74 @@
+// Structs that hold arrays, strings and dictionaries, copied in sixteen ways: each copy has what it holds for itself.
+@interface In : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property String *s;
+@end
+@interface Out : Struct
+@property In a;
+@property In b;
+@property MutableArray<In> *all;
+@property MutableDictionary<In> *by;
+- (int)next;
+- (In)give;
+- (void)swap;
+@end
+@implementation Out
+- (int)next { self.a.k += 1; return self.a.k; }
+- (In)give { In r = self.b; [r.xs addObject:100]; r.s = @"given"; return r; }
+- (void)swap { In t = self.a; self.a = self.b; self.b = t; }
+@end
+@interface T
++ (int)sumOf:(In)x adding:(int)n;
++ (In)twice:(In)x;
+@end
+@implementation T
++ (int)sumOf:(In)x adding:(int)n { [x.xs addObject:n]; int s = 0; for (int v in x.xs) { s += v; } return s; }
++ (In)twice:(In)x { for (UInteger i = 0; i < x.xs.count; i++) { x.xs[i] *= 2; } return x; }
+@end
+int main(void) {
+    Out o = {0};
+    [o.a.xs addObject:1]; [o.b.xs addObject:2]; o.a.s = @"a"; o.b.s = @"b";
+    Log(@"1: %d %d %zu", [T sumOf:o.a adding:5], [T sumOf:o.a adding:6], o.a.xs.count);
+    [o swap];
+    Log(@"2: %@ %d %@ %d", o.a.s, o.a.xs[0], o.b.s, o.b.xs[0]);
+    In g = [o give];
+    Log(@"3: %zu %zu %@ %@", g.xs.count, o.b.xs.count, g.s, o.b.s);
+    [o.all addObject:o.a]; [o.all addObject:[o give]]; [o.all addObject:g];
+    o.all[0].xs[0] = 9;
+    Log(@"4: %d %d %zu", o.a.xs[0], o.all[0].xs[0], o.all[1].xs.count);
+    In last = o.all.lastObject;
+    [o.all removeLastObject];
+    [last.xs addObject:7];
+    Log(@"5: %zu %zu %zu", last.xs.count, o.all.count, g.xs.count);
+    o.by[@"x"] = o.all[1];
+    [o.all[1].xs removeAllObjects];
+    Log(@"6: %zu %zu", o.by[@"x"].xs.count, o.all[1].xs.count);
+    Out p = o;
+    [p.by[@"x"].xs addObject:1];
+    p.all[0] = [T twice:o.all[0]];
+    Log(@"7: %zu %zu %d %d", o.by[@"x"].xs.count, p.by[@"x"].xs.count, o.all[0].xs[0], p.all[0].xs[0]);
+    int k = [o next] * 10 + [o next];
+    Log(@"8: %d %d", k, o.a.k);
+    int arr[4] = {0, 1, 2, 3};
+    int i = 0;
+    arr[i] = i + 5; i += 1; arr[i] += arr[i - 1] * 2;
+    Log(@"9: %d %d %d", arr[0], arr[1], -7 / 2 * 10 + -7 % 3);
+    o.a = o.all[0]; o.all[0].k = 44; o.all[0].xs[0] = 45;
+    Log(@"10: %d %d", o.a.k, o.a.xs[0]);
+    [o.all addObject:o.all[0]]; [o.all insertObject:o.all[0] atIndex:1];
+    o.all[0].xs[0] = 1;
+    Log(@"11: %d %d %d %zu", o.all[0].xs[0], o.all[1].xs[0], o.all.lastObject.xs[0], o.all.count);
+    for (In x in o.all) { [x.xs addObject:3]; }
+    Log(@"12: %zu", o.all[0].xs.count);
+    MutableArray<In> *copy = [o.all mutableCopy];
+    copy[0].xs[0] = 77; copy[0].s = @"copy";
+    Log(@"13: %d %d %@ %@", o.all[0].xs[0], copy[0].xs[0], o.all[0].s, copy[0].s);
+    o.b = o.a; o.b.xs[0] = 3; o.a = o.a;
+    Log(@"14: %d %d", o.a.xs[0], o.b.xs[0]);
+    o.by[@"y"] = o.by[@"x"]; o.by[@"y"].s = @"y"; [o.by removeObjectForKey:@"x"];
+    Log(@"15: %zu %@ %zu", o.by.count, o.by[@"y"].s, o.by[@"y"].xs.count);
+    String *kept = o.all[0].s; [o.all removeAllObjects]; In fresh = {0}; fresh.s = @"zzzzzz"; [o.all addObject:fresh];
+    Log(@"16: %@ %@", kept, o.all[0].s);
+    return 0;
+}
