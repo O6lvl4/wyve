@@ -7378,7 +7378,7 @@ def structs_in_structs_of_objects():
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"; rest = "@interface O : Object\n@property (strong) MutableArray<A> *as;\n@end\n@implementation O\n@end\nint main(void) { O *o = [[O alloc] init]; Log(@\"%d\", o.as == nil); return 0; }\n"
         for top in ("typedef struct { B b; } A;\ntypedef struct { int k; A a; } B;\n", "typedef struct { int k; A a; } A;\n", "@interface W : Struct\n@property MutableArray<int> *xs;\n@end\n@interface A : Struct\n@property W w;\n@end\n"):
-            f.write_text(top + rest); rc, out = run(WYVEC, "check", f); expect(rc in (1, 3) and "no number, no string and no struct" in out, (top, rc, out))
+            f.write_text(top + rest); rc, out = run(WYVEC, "check", f); why = "no number, no string and no struct" if top.startswith("@interface W") else "cannot be inside itself"; expect(rc in (1, 3) and why in out, (top, rc, out))
 tests["structs in structs of objects"] = structs_in_structs_of_objects
 
 def choices_of_numbers():
