@@ -220,7 +220,7 @@ fn one(c: &Code, out: &mut Out) {
     }
 }
 
-fn fun(f: &Fun, out: &mut Out) {
+pub fn fun(f: &Fun, out: &mut Out) {
     [&f.iface, &f.selector, &f.symbol].iter().for_each(|s| text(s, out));
     all(&f.params, out, &param);
     text(f.ret.map_or("none", |t| t.name()), out);
@@ -302,6 +302,7 @@ fn term(t: &Term, out: &mut Out) {
 /// Its loops. What is said of it above them is in the program.
 fn kernel(k: &Kernel, out: &mut Out) {
     number(k.line, out);
+    yes(k.is_callable(), out);
     all(&k.body, out, &|s, o| {
         yes(matches!(s, Step::Loop(..)), o);
         if let Step::Loop(i, lo, hi, _, line) = s {

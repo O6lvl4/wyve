@@ -109,6 +109,8 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
 /// Does no round touch what another one writes?
 - (BOOL)isApart:(Turn *)s;
 - (BOOL)mayRun;
+/// It can be called when all that it touches has a length, and its loops go over nothing else.
+- (BOOL)isCallable;
 - (void)explain;
 - (void)explainBounds;
 - (void)explainEffect;
@@ -185,7 +187,7 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
 }
 - (void)write
 {
-    [Writer number:self.line]; [Writer number:self.turns.count];
+    [Writer number:self.line]; [Writer number:[self isCallable] ? 1 : 0]; [Writer number:self.turns.count];
     for (Turn *s in self.turns) {
         [Writer number:s.isLoop ? 1 : 0];
         if (s.isLoop) { [Writer text:s.counter]; [Writer number:s.low]; [Writer text:s.limit]; [Writer number:s.limit.length > 0 ? s.sub : s.end]; [Writer number:s.line]; }
@@ -352,6 +354,16 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
         }
     }
     return (!k.airborne || k.hasEffect) && (!k.vectorizes || hasLoop);
+}
+- (BOOL)isCallable
+{
+    for (Turn *s in self.turns) { for (Put *p in s.puts) { for (Term *t in [p touches]) { if ([self lengthOf:t.name].length == 0 || ![self isInside:t of:s]) { return NO; } } } }
+    for (Param *q in self.sig.params) {
+        BOOL isLength = q.isPointer || q.number != UInt64Number;
+        for (NamePair b in self.sig.contracts.bounds) { if ([b.second isEqualToString:q.name]) { isLength = YES; } }
+        if (!isLength) { return NO; }
+    }
+    return YES;
 }
 - (void)explain
 {
