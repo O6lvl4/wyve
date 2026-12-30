@@ -2,7 +2,7 @@
 ; source: board/b.wyv
 
 ; function B [sum:and:bytes:floats:with:into:count:]
-define i32 @B_sum_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @B_sum_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.s = alloca i32
@@ -385,7 +385,7 @@ define i32 @B_sum_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
 }
 
 ; function B [dot:and:bytes:floats:with:into:count:]
-define i32 @B_dot_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @B_dot_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.s = alloca i32
@@ -1024,7 +1024,7 @@ define i32 @B_dot_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
 }
 
 ; function B [sumsq64:and:bytes:floats:with:into:count:]
-define i64 @B_sumsq64_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i64 @B_sumsq64_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.long.s = alloca i64
@@ -1736,7 +1736,7 @@ define i64 @B_sumsq64_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %b
 }
 
 ; function B [sum64:and:bytes:floats:with:into:count:]
-define i64 @B_sum64_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i64 @B_sum64_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.long.s = alloca i64
@@ -1948,7 +1948,7 @@ define i64 @B_sum64_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
 }
 
 ; function B [sumabs:and:bytes:floats:with:into:count:]
-define i32 @B_sumabs_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @B_sumabs_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.s = alloca i32
@@ -2372,7 +2372,7 @@ define i32 @B_sumabs_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
 }
 
 ; function B [sumdiff:and:bytes:floats:with:into:count:]
-define i32 @B_sumdiff_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @B_sumdiff_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.s = alloca i32
@@ -2892,7 +2892,7 @@ define i32 @B_sumdiff_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %b
 }
 
 ; function B [sumbytes:and:bytes:floats:with:into:count:]
-define i32 @B_sumbytes_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @B_sumbytes_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.s = alloca i32
@@ -3228,7 +3228,7 @@ define i32 @B_sumbytes_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %
 }
 
 ; function B [countif:and:bytes:floats:with:into:count:]
-define i32 @B_countif_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @B_countif_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.s = alloca i32
@@ -3561,7 +3561,7 @@ define i32 @B_countif_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %b
 }
 
 ; function B [sumif:and:bytes:floats:with:into:count:]
-define i32 @B_sumif_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @B_sumif_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.s = alloca i32
@@ -3993,7 +3993,7 @@ define i32 @B_sumif_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
 }
 
 ; function B [max:and:bytes:floats:with:into:count:]
-define i32 @B_max_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @B_max_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.m = alloca i32
@@ -4134,7 +4134,7 @@ define i32 @B_max_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
 }
 
 ; function B [argmax:and:bytes:floats:with:into:count:]
-define i32 @B_argmax_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @B_argmax_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.m = alloca i32
@@ -4368,7 +4368,7 @@ define i32 @B_argmax_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
 }
 
 ; function B [add:and:bytes:floats:with:into:count:]
-define i32 @B_add_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @B_add_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.i = alloca i64
@@ -4672,7 +4672,7 @@ define i32 @B_add_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
 }
 
 ; function B [scale:and:bytes:floats:with:into:count:]
-define i32 @B_scale_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @B_scale_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.i = alloca i64
@@ -4948,7 +4948,7 @@ define i32 @B_scale_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
 }
 
 ; function B [mean2:and:bytes:floats:with:into:count:]
-define i32 @B_mean2_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @B_mean2_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.i = alloca i64
@@ -5270,7 +5270,7 @@ define i32 @B_mean2_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
 }
 
 ; function B [prefix:and:bytes:floats:with:into:count:]
-define i32 @B_prefix_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @B_prefix_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.s = alloca i32
@@ -5330,7 +5330,7 @@ define i32 @B_prefix_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
 }
 
 ; function B [fdot:and:bytes:floats:with:into:count:]
-define float @B_fdot_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define float @B_fdot_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.float.s = alloca float
@@ -5384,7 +5384,7 @@ define float @B_fdot_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
 }
 
 ; function B [clamp:and:bytes:floats:with:into:count:]
-define i32 @B_clamp_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @B_clamp_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.i = alloca i64
@@ -5430,7 +5430,7 @@ define i32 @B_clamp_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
 }
 
 ; function B [reverse:and:bytes:floats:with:into:count:]
-define i32 @B_reverse_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @B_reverse_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.i = alloca i64
@@ -5581,7 +5581,7 @@ define i32 @B_reverse_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %b
 }
 
 ; function B [same:and:bytes:floats:with:into:count:]
-define i32 @B_same_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @B_same_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.i = alloca i64
@@ -5803,7 +5803,7 @@ define i32 @B_same_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, 
 }
 
 ; function B [bubble:and:bytes:floats:with:into:count:]
-define i32 @B_bubble_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @B_bubble_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, ptr %fs, ptr %gs, ptr %out, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.s = alloca i32
@@ -6557,7 +6557,7 @@ out:
   ret i64 2
 }
 
-define internal i64 @wyve_packed_long25_x0_x0_lmul(ptr nocapture readonly %x0, i64 %n) nounwind "min-legal-vector-width"="0" alwaysinline {
+define internal i64 @wyve_packed_long25_x0_x0_lmul(ptr nocapture readonly %x0, i64 %n) nounwind alwaysinline {
 start:
   %wide.left = sub i64 %n, 0
   %wide.some = icmp uge i64 %wide.left, 32
@@ -6707,7 +6707,7 @@ one.end:
   ret i64 %said
 }
 
-define internal i64 @wyve_packed_most(ptr nocapture readonly %x0, i32 %c0, i64 %n) nounwind "min-legal-vector-width"="0" alwaysinline {
+define internal i64 @wyve_packed_most(ptr nocapture readonly %x0, i32 %c0, i64 %n) nounwind alwaysinline {
 start:
   %one = insertelement <16 x i32> poison, i32 %c0, i64 0
   %than = shufflevector <16 x i32> %one, <16 x i32> poison, <16 x i32> zeroinitializer
@@ -7853,7 +7853,7 @@ one.end:
   ret i64 %said
 }
 
-define internal i64 @wyve_packed_sum22_x0_x0_k100_qgt_wand(ptr nocapture readonly %x0, i32 %c0, i64 %n) nounwind "min-legal-vector-width"="0" alwaysinline {
+define internal i64 @wyve_packed_sum22_x0_x0_k100_qgt_wand(ptr nocapture readonly %x0, i32 %c0, i64 %n) nounwind alwaysinline {
 start:
   %wide.left = sub i64 %n, 0
   %wide.some = icmp uge i64 %wide.left, 32

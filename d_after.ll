@@ -333,7 +333,7 @@ define i32 @D_fieldsum_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %
 }
 
 ; function D [fieldxor:with:points:bytes:count:]
-define i32 @D_fieldxor_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_fieldxor_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.i = alloca i64
@@ -384,7 +384,7 @@ define i32 @D_fieldxor_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %
 }
 
 ; function D [fieldmove:with:points:bytes:count:]
-define i32 @D_fieldmove_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_fieldmove_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.i = alloca i64
@@ -720,7 +720,7 @@ define i32 @D_fieldmax_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %
 }
 
 ; function D [histogram:with:points:bytes:count:]
-define i32 @D_histogram_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_histogram_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.i = alloca i64
@@ -953,7 +953,7 @@ define i32 @D_histogram_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr 
 }
 
 ; function D [search:with:points:bytes:count:]
-define i32 @D_search_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_search_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.s = alloca i32
@@ -1133,7 +1133,7 @@ define i32 @D_search_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs
 }
 
 ; function D [reverse:with:points:bytes:count:]
-define i32 @D_reverse_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_reverse_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.i = alloca i64
@@ -1225,7 +1225,7 @@ define i32 @D_reverse_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %b
 }
 
 ; function D [reverse2:with:points:bytes:count:]
-define i32 @D_reverse2_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_reverse2_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.i = alloca i64
@@ -1432,7 +1432,7 @@ define i32 @D_reverse2_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %
 }
 
 ; function D [keep:with:points:bytes:count:]
-define i32 @D_keep_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_keep_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.j = alloca i64
@@ -1508,7 +1508,7 @@ define i32 @D_keep_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, 
 }
 
 ; function D [dedup:with:points:bytes:count:]
-define i32 @D_dedup_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_dedup_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.j = alloca i64
@@ -1706,7 +1706,7 @@ define i32 @D_dedup_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs,
 }
 
 ; function D [sieve:with:points:bytes:count:]
-define i32 @D_sieve_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_sieve_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.i = alloca i64
@@ -2179,7 +2179,7 @@ define i32 @D_sieve_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs,
 }
 
 ; function D [gcd:with:points:bytes:count:]
-define i32 @D_gcd_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_gcd_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.s = alloca i32
@@ -2274,7 +2274,7 @@ define i32 @D_gcd_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i
 }
 
 ; function D [digits:with:points:bytes:count:]
-define i32 @D_digits_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_digits_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.s = alloca i32
@@ -2357,7 +2357,7 @@ define i32 @D_digits_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs
 }
 
 ; function D [hash:with:points:bytes:count:]
-define i32 @D_hash_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_hash_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.h = alloca i64
@@ -2422,7 +2422,7 @@ define i32 @D_hash_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, 
 }
 
 ; function D [insert:with:points:bytes:count:]
-define i32 @D_insert_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_insert_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.i = alloca i64
@@ -2645,7 +2645,7 @@ define i32 @D_insert_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs
 }
 
 ; function D [window:with:points:bytes:count:]
-define i32 @D_window_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_window_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.s = alloca i32
@@ -2737,7 +2737,7 @@ define i32 @D_window_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs
 }
 
 ; function D [matrix:with:points:bytes:count:]
-define i32 @D_matrix_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_matrix_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.w = alloca i64
@@ -3337,7 +3337,7 @@ define i32 @D_matrix_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs
 }
 
 ; function D [columns:with:points:bytes:count:]
-define i32 @D_columns_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_columns_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.w = alloca i64
@@ -3555,7 +3555,7 @@ define i32 @D_columns_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %b
 }
 
 ; function D [upper:with:points:bytes:count:]
-define i32 @D_upper_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_upper_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.s = alloca i32
@@ -3937,7 +3937,7 @@ define i32 @D_upper_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs,
 }
 
 ; function D [equal:with:points:bytes:count:]
-define i32 @D_equal_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_equal_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64.i = alloca i64
@@ -4180,7 +4180,7 @@ define i32 @D_equal_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs,
 }
 
 ; function D [runs:with:points:bytes:count:]
-define i32 @D_runs_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
+define i32 @D_runs_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.best = alloca i32
