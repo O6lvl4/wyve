@@ -2055,6 +2055,19 @@ def nearest_floats():
         lib = d / ("f.dylib" if sys.platform == "darwin" else "f.so"); rc, out = run(WYVEC, "lib", f, "-o", lib); expect(rc == 0, out)
         rc, out = run(sys.executable, HERE / "tests/floats.py", lib, 60000); expect(rc == 0, out)
 
+def rounded_once():
+    """`%g` and `%.16g` round the number itself: not one that was rounded before, and to no fewer digits below a power of ten. Against C's."""
+    r = random.Random(612); v = [float(m + f"e{e}") for e in range(-20, 24) for m in ("9.999999999999999", "9.99999999999999", "9.9999995", "9.9999999999999991", "1.0000000000000002", "9.5", "4.9999999999999996")]
+    v += [9474.66966, 94717250.232, 650.03571675, 999.9996, 0.99996, 1e-5, 1e22, 1e23]
+    v += [float(f"{r.randrange(10 ** (k - 1), 10 ** k)}e{r.randrange(-25, 25) - k}") for k in range(1, 18) for _ in range(120)]
+    v += [-x for x in v[:400]]; forms = "%.17g %.16g %.15g %g %.3g %.1g %.3f"
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "g.wyv"; f.write_text("static const double v[] = {" + ", ".join(map(repr, v)) + "};\nint main(void)\n{\n    for (int i = 0; i < "
+            + f"{len(v)}; i++) {{ double x = v[i]; Log(@\"{forms}\", x, x, x, x, x, x, x); }}\n    return 0;\n}}\n")
+        rc, out = run(WYVEC, "run", f); expect(rc == 0, out[:600])
+    lines = out.splitlines(); expect(len(lines) == len(v), len(lines))
+    wrong = [(x, a, forms % ((x,) * 7)) for x, a in zip(v, lines) if a != forms % ((x,) * 7)]; expect(not wrong, wrong[:5])
+
 def together():
     """`self` can be in the array that a method changes, with a `strong` string and through several calls; and elsewhere, in another pool."""
     rc, out = run(WYVEC, "run", HERE / "tests/together.wyv"); expect(rc == 0 and out == TOGETHER, out)
@@ -5210,7 +5223,7 @@ tests["files, folders, environment"] = system_calls
 tests["foundation"] = foundation
 tests["results"] = results
 tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
-tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["reading dictionaries"] = reading_dictionaries; tests["oracle: reading_dictionaries.wyv"] = lambda: oracle(HERE / "tests/reading_dictionaries.wyv"); tests["constant arrays"] = constant_arrays; tests["oracle: constant_arrays.wyv"] = lambda: oracle(HERE / "tests/constant_arrays.wyv"); tests["rows everywhere"] = rows_everywhere; tests["oracle: rows_everywhere.wyv"] = lambda: oracle(HERE / "tests/rows_everywhere.wyv"); tests["UInt32"] = uint32s; tests["oracle: uint32.wyv"] = lambda: oracle(HERE / "tests/uint32.wyv"); tests["forgotten cases"] = forgotten_cases; tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
+tests["numbers rounded once"] = rounded_once; tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["reading dictionaries"] = reading_dictionaries; tests["oracle: reading_dictionaries.wyv"] = lambda: oracle(HERE / "tests/reading_dictionaries.wyv"); tests["constant arrays"] = constant_arrays; tests["oracle: constant_arrays.wyv"] = lambda: oracle(HERE / "tests/constant_arrays.wyv"); tests["rows everywhere"] = rows_everywhere; tests["oracle: rows_everywhere.wyv"] = lambda: oracle(HERE / "tests/rows_everywhere.wyv"); tests["UInt32"] = uint32s; tests["oracle: uint32.wyv"] = lambda: oracle(HERE / "tests/uint32.wyv"); tests["forgotten cases"] = forgotten_cases; tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
 tests["oracle: foundation.wyv"] = lambda: oracle(HERE / "tests/foundation.wyv")
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'
