@@ -138,6 +138,8 @@ pub fn sort_for(ty: &str) -> String {
 /// The strings that each struct has for itself.
 pub const NAMES: &str = include_str!("sources/names.wyv");
 pub const POOL: &str = include_str!("sources/pool.ll");
+/// What `POOL` does with a large piece of memory on Linux
+pub const POOL_LARGE: &str = include_str!("sources/pool_large.ll");
 pub const POOL_RAW: &str = include_str!("sources/pool_raw.ll");
 pub const POOL_MOVE: &str = include_str!("sources/pool_move.ll");
 pub const POOL_KEEP: &str = include_str!("sources/pool_keep.ll");

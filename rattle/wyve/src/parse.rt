@@ -3091,7 +3091,7 @@ impl Parser {
     }
 
     /// One statement. It may become several, or none.
-    fn stmt(&mut self) -> P<Vec<Stmt>> {
+    pub fn stmt(&mut self) -> P<Vec<Stmt>> {
         let t = self.peek();
         let line = t.line;
         match t.kind {

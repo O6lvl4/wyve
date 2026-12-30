@@ -11,6 +11,7 @@ typedef enum { IntExpr, FloatExpr, DoubleExpr, TextExpr, BoolExpr, VarExpr, Inde
 @interface Numbers
 + (Number)named:(String *)name;
 + (BOOL)isKey:(Number)n;
++ (String *)nameOf:(Number)n;
 + (String *)signOf:(Op)op;
 @end
 @implementation Numbers
@@ -30,6 +31,13 @@ typedef enum { IntExpr, FloatExpr, DoubleExpr, TextExpr, BoolExpr, VarExpr, Inde
 }
 /// The whole numbers that a dictionary can have for keys
 + (BOOL)isKey:(Number)n { return n != NoNumber && n != FloatNumber && n != DoubleNumber && n != BoolNumber; }
++ (String *)nameOf:(Number)n
+{
+    switch (n) {
+        case NoNumber: return @"none"; case IntNumber: return @"int"; case UInt64Number: return @"Wyve$UInt64"; case FloatNumber: return @"float"; case DoubleNumber: return @"double";
+        case ByteNumber: return @"Wyve$Byte"; case Int64Number: return @"Wyve$Int64"; case BoolNumber: return @"BOOL"; case UInt32Number: return @"Wyve$UInt32"; case WideNumber: return @"Wyve$Wide";
+    }
+}
 + (String *)signOf:(Op)op
 {
     switch (op) {
@@ -49,6 +57,17 @@ typedef enum { IntExpr, FloatExpr, DoubleExpr, TextExpr, BoolExpr, VarExpr, Inde
 @property String *name;
 @property BOOL isPointer;
 @property BOOL isConst;
+@end
+
+/// What a method returns. `NumberArray` is one of numbers as it is. For `HeldGift`, `how` is `reading`, `growing`, `dictionary` or `keys`,
+/// and `name` what is in it.
+typedef enum { NothingGiven, NumberGiven, NumberArray, StringGiven, StructGiven, HeldGift } GiftKind;
+
+@interface Gives : Struct
+@property GiftKind kind;
+@property Number number;
+@property String *how;
+@property String *name;
 @end
 
 /// What a block gets: `int a`
@@ -83,6 +102,14 @@ typedef enum { IntExpr, FloatExpr, DoubleExpr, TextExpr, BoolExpr, VarExpr, Inde
 + (Expr *)call:(String *)name selector:(String *)selector;
 + (Expr *)send:(String *)selector to:(Expr *)to;
 - (Expr *)with:(Expr *)part;
+- (BOOL)isSame:(Expr *)other;
+- (BOOL)isName:(String *)name;
+/// Is nothing called in it?
+- (BOOL)isSteady;
+/// Can it be worked out twice?
+- (BOOL)isSimple;
+/// A new one, with `e` where the variable `x` is
+- (Expr *)with:(Expr *)e for:(String *)x;
 @end
 @implementation Expr
 - (instancetype)init
@@ -102,4 +129,102 @@ typedef enum { IntExpr, FloatExpr, DoubleExpr, TextExpr, BoolExpr, VarExpr, Inde
 + (Expr *)send:(String *)selector to:(Expr *)to { Expr *e = [[Expr alloc] init]; e.kind = SendExpr; e.selector = selector; [e.parts addObject:to]; return e; }
 /// The same one, with one more part
 - (Expr *)with:(Expr *)part { [self.parts addObject:part]; return self; }
+- (BOOL)isName:(String *)name { return self.kind == VarExpr && [self.name isEqualToString:name]; }
+- (BOOL)isSame:(Expr *)other
+{
+    if (self.kind != other.kind || self.number != other.number || self.op != other.op || self.type != other.type || self.line != other.line) { return NO; }
+    if (self.parts.count != other.parts.count || self.params.count != other.params.count || self.body.count != other.body.count) { return NO; }
+    if (![self.name isEqualToString:other.name] || ![self.selector isEqualToString:other.selector]) { return NO; }
+    for (UInteger i = 0; i < self.parts.count; i++) { if (![self.parts[i] isSame:other.parts[i]]) { return NO; } }
+    for (UInteger i = 0; i < self.params.count; i++) {
+        BlockParam a = self.params[i]; BlockParam b = other.params[i];
+        if (![a.type isEqualToString:b.type] || ![a.name isEqualToString:b.name]) { return NO; }
+    }
+    for (UInteger i = 0; i < self.body.count; i++) {
+        Token a = self.body[i]; Token b = other.body[i];
+        if (a.kind != b.kind || a.number != b.number || a.line != b.line || ![a.text isEqualToString:b.text]) { return NO; }
+    }
+    return YES;
+}
+- (BOOL)isSteady
+{
+    if (self.kind == CallExpr || self.kind == BlockExpr) { return NO; }
+    if (self.kind == SendExpr && ![self.selector isEqualToString:@"#character:"] && ![self.selector hasPrefix:@"."]) { return NO; }
+    for (Expr *p in self.parts) { if (![p isSteady]) { return NO; } }
+    return YES;
+}
+- (BOOL)isSimple
+{
+    if (self.kind == IntExpr || self.kind == VarExpr) { return YES; }
+    BOOL plain = self.kind == BinaryExpr && (self.op == Add || self.op == Sub || self.op == Mul || self.op == Div);
+    if (!plain && !(self.kind == CallExpr && [self.name isEqualToString:@"#at"] && self.parts.count == 2)) { return NO; }
+    for (Expr *p in self.parts) { if (![p isSimple]) { return NO; } }
+    return YES;
+}
+- (Expr *)with:(Expr *)e for:(String *)x
+{
+    if ([self isName:x]) { return e; }
+    if (self.parts.count == 0) { return self; }
+    Expr *new = [Expr make:self.kind number:self.number];
+    new.name = self.name; new.selector = self.selector; new.op = self.op; new.type = self.type; new.line = self.line;
+    for (Expr *p in self.parts) { [new.parts addObject:[p with:e for:x]]; }
+    return new;
+}
+@end
+
+typedef enum { LogStmt, AssignStmt, SetStmt, DeclareStmt, IfStmt, WhileStmt, ReturnStmt, DoStmt, LeaveStmt, RecordStmt, RecordsStmt, PointerStmt, GrowingStmt,
+               PoolStmt, BufferStmt, LoopStmt } StmtKind;
+
+/// A statement. What is in which property depends on the kind:
+///
+/// - `LogStmt`: `pieces`, how each of the `exprs` is shown
+/// - `AssignStmt`: `name[exprs[0]] = exprs[1]`, or `+=` if `flag`. `SetStmt`: `name = exprs[0]`, the same
+/// - `DeclareStmt`: `number name = exprs[0]`. `BufferStmt`: `number name[exprs[0]]`
+/// - `IfStmt`: `exprs[0]`, `body`, and `other` for the `else`. `WhileStmt`: `exprs[0]`, `body`, and `other` after each round
+/// - `ReturnStmt`: one of `exprs`, or none. `DoStmt`: `exprs[0]`. `LeaveStmt`: a `continue` if `flag`, or else a `break`
+/// - `RecordStmt`: `type name = {exprs…}`, by its fields if `flag`. `RecordsStmt`: `type name[exprs[0]]`
+/// - `PointerStmt`: `type *name = exprs[0]`. `GrowingStmt`: an array `name` of `type` with room for `exprs[0]`
+/// - `PoolStmt`: `body`. `LoopStmt`: `name` from `low` on, while `name + sub < exprs[0]`
+@interface Stmt : Object
+@property StmtKind kind;
+@property (copy) String *name;
+@property (copy) String *type;
+@property Number number;
+@property BOOL flag;
+@property UInt64 low;
+@property UInt64 sub;
+@property (strong) MutableArray<Expr *> *exprs;
+@property (strong) MutableArray<Stmt *> *body;
+@property (strong) MutableArray<Stmt *> *other;
+/// For each of `exprs` of a `LogStmt`: `d`, `f2`, or `x` for a text
+@property (strong) MutableArray<String *> *pieces;
+@property UInteger line;
++ (Stmt *)make:(StmtKind)kind name:(String *)name line:(UInteger)line;
++ (Stmt *)make:(StmtKind)kind type:(String *)type name:(String *)name of:(Expr *)e line:(UInteger)line;
++ (Stmt *)set:(String *)name to:(Expr *)e line:(UInteger)line;
++ (Stmt *)declare:(Number)number name:(String *)name of:(Expr *)e line:(UInteger)line;
++ (Stmt *)when:(Expr *)test line:(UInteger)line;
++ (Stmt *)doing:(Expr *)e line:(UInteger)line;
++ (Stmt *)leave:(BOOL)stay line:(UInteger)line;
+- (Stmt *)with:(Expr *)e;
+@end
+@implementation Stmt
+- (instancetype)init
+{
+    self.name = @""; self.type = @""; self.exprs = [MutableArray array]; self.body = [MutableArray array]; self.other = [MutableArray array]; self.pieces = [MutableArray array];
+    return self;
+}
++ (Stmt *)make:(StmtKind)kind name:(String *)name line:(UInteger)line { Stmt *s = [[Stmt alloc] init]; s.kind = kind; s.name = name; s.line = line; return s; }
++ (Stmt *)make:(StmtKind)kind type:(String *)type name:(String *)name of:(Expr *)e line:(UInteger)line
+{
+    Stmt *s = [Stmt make:kind name:name line:line]; s.type = type; [s.exprs addObject:e];
+    return s;
+}
++ (Stmt *)set:(String *)name to:(Expr *)e line:(UInteger)line { return [[Stmt make:SetStmt name:name line:line] with:e]; }
++ (Stmt *)declare:(Number)number name:(String *)name of:(Expr *)e line:(UInteger)line { Stmt *s = [[Stmt make:DeclareStmt name:name line:line] with:e]; s.number = number; return s; }
++ (Stmt *)when:(Expr *)test line:(UInteger)line { return [[Stmt make:IfStmt name:@"" line:line] with:test]; }
++ (Stmt *)doing:(Expr *)e line:(UInteger)line { return [[Stmt make:DoStmt name:@"" line:line] with:e]; }
++ (Stmt *)leave:(BOOL)stay line:(UInteger)line { Stmt *s = [Stmt make:LeaveStmt name:@"" line:line]; s.flag = stay; return s; }
+/// The same one, with one more expression
+- (Stmt *)with:(Expr *)e { [self.exprs addObject:e]; return self; }
 @end
