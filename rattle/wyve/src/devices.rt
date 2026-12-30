@@ -305,7 +305,7 @@ fn in_body(around: &Around, held: &[String], env: &[(String, String)], body: &[S
                 continue;
             }
         }
-        if s.exprs().iter().any(|e| e.any(&|e| matches!(e, Expr::Block(_, b, _) if b.iter().any(|t| env.iter().any(|v| lookup(ds, &v.1).is_some() && t.is_word(&v.0)))))) {
+        if s.exprs().iter().any(|e| e.any(&|e| matches!(e, Expr::Block(_, b, _) if env.iter().any(|v| lookup(ds, &v.1).is_some() && says(b, &v.0))))) {
             return unsupported(l, String::from("a device in a block"));
         }
         let es = s.exprs().into_iter().map(|e| in_expr(ds, &env, e)).collect();

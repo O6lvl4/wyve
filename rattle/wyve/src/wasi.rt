@@ -7,7 +7,25 @@
 use crate::sources;
 
 /// What WASI's library has as it is elsewhere
-const ALIKE: [&str; 6] = ["free", "exit", "isatty", "getenv", "pthread_mutex_lock", "pthread_mutex_unlock"];
+const ALIKE: [&str; 16] = ["free", "exit", "isatty", "getenv", "pthread_mutex_lock", "pthread_mutex_unlock",
+    "open", "creat", "close", "lseek", "access", "remove", "mkdir", "opendir", "readdir", "closedir"];
+
+/// A call of the system, for WASI. How a file is to be opened is said by other numbers there. And there is no `dup`, with which
+/// the number that the system has for a file is taken out of what `fopen` gives; so a file to append to is opened by its number.
+/// A path of no letters is the folder that the program is in to WASI, and nothing elsewhere: nothing it is.
+pub fn asked(text: &str) -> String {
+    let text = text.replace("  %short = icmp ult i64 %text.length, 4096\n", "  %less = sub i64 %text.length, 1\n  %short = icmp ult i64 %less, 4095\n");
+    text.replace("@open(ptr %path, i32 0)", "@open(ptr %path, i32 67108864)").replace(
+        "  %file = call ptr @fopen(ptr %path, ptr @wyve_append)
+  %opened = icmp ne ptr %file, null
+  br i1 %opened, label %keep, label %none
+keep:
+  %its = call i32 @fileno(ptr %file)
+  %fd = call i32 @dup(i32 %its)
+  %closed = call i32 @fclose(ptr %file)
+", "  %fd = call i32 (ptr, i32, ...) @open(ptr %path, i32 268439553, i32 438)
+")
+}
 
 /// The name of the function that the line `l` declares.
 fn declared(l: &str) -> Option<&str> {

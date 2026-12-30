@@ -15,7 +15,7 @@
 use crate::conform::struct_in;
 use crate::format::pieces_of;
 use crate::objects::NOTHING;
-use crate::parse::ends_there;
+use crate::parse::{ends_there, Parser};
 use crate::protocols::OBJECT;
 use crate::program::*;
 use crate::surface::starting_self;
@@ -31,6 +31,8 @@ pub struct Class {
 }
 
 const HEAP: &str = "Wyve$Heap";
+/// `diesel$in$f`: what `diesel` was when the block `f` was made
+const IN: &str = "$in$";
 const DESCRIPTION: &str = "description";
 /// `self`, by a name that no program can write
 const SELF: &str = "self$";
@@ -90,6 +92,8 @@ struct Heap {
     x86: bool,
     /// Which type, or protocol, is which protocol
     keeps: Vec<(String, String, u64)>,
+    /// Does it use several cores?
+    is_parallel: bool,
 }
 
 /// What holds in one method.
@@ -251,7 +255,9 @@ fn seen(env: &Env, later: &[String]) -> Vec<Expr> {
     for (x, t) in env.iter() {
         if !names.contains(x) {
             names.push(x.clone());
-            if let Some(t) = t.as_ref().filter(|_| later.contains(x) || x == "self") {
+            // what a block has got is used where the block is
+            let by_block = || x.rsplit_once(IN).is_some_and(|(_, f)| later.iter().any(|l| l == f));
+            if let Some(t) = t.as_ref().filter(|_| later.contains(x) || x == "self" || by_block()) {
                 out.push(address(Expr::Var(named(x)), t));
             }
         }
@@ -751,12 +757,30 @@ impl Method<'_> {
                 }
                 Ok((Expr::Cond(boxed(c), boxed(a.0), boxed(b.0)), a.1))
             }
-            Expr::Block(_, body, _) => {
-                let known = |t: &crate::lex::Token| env.iter().any(|v| v.1.is_some() && t.is_word(&v.0)) || self.heap.kinds.iter().any(|k| t.is_word(&k.name));
-                if body.iter().any(|t| known(t)) {
-                    return unsupported(line, String::from("an object in a block"));
+            Expr::Block(ps, body, l) => {
+                let is_own = |x: &str| self.of.as_ref().is_some_and(|t| x == "self" || x.strip_prefix('_').is_some_and(|f| self.place(t, f).is_some()));
+                let named = |t: &crate::lex::Token| matches!(&t.kind, crate::lex::Kind::Word(x) if is_own(x));
+                let known = env.iter().any(|v| v.1.is_some() && says(body, &v.0)) || self.heap.kinds.iter().any(|k| says(body, &k.name)) || body.iter().any(|t| named(t));
+                let read = Parser::new(body.clone()).stmts();
+                let known = known || self.of.is_some() && read.as_ref().is_ok_and(|b| {
+                    let mut names = Vec::new();
+                    uses(b, &mut names);
+                    names.iter().any(|x| is_own(x))
+                });
+                if !known {
+                    return Ok((e.clone(), None));
                 }
-                Ok((e.clone(), None))
+                let b = read.map_err(|m| vec![m])?;
+                if self.heap.is_parallel {
+                    return unsupported(line, String::from("an object in a block, in a program with `Wyve$Parallel`: what is counted on several cores would be counted wrong. This"));
+                }
+                if self.heap.counts && (has_pool(&b) || any_calling(&b, &self.heap.drains)) {
+                    return unsupported(line, String::from("an `@autoreleasepool`, or the call of a method with one, in a block with objects"));
+                }
+                let mut inside: Env = ps.iter().map(|p| (p.1.clone(), None)).collect();
+                inside.extend_from_slice(env);
+                let m = Method { heap: self.heap, of: self.of.clone(), gives: &Gives::Nothing, is_task: self.is_task };
+                Ok((read_block(ps, m.body(&inside, &Vec::new(), 0, 0, &[], &b)?, *l), None))
             }
             Expr::Call(to, selector, _) if to == ANYS && selector.starts_with(AS) => {
                 let t = &selector[AS.len()..];
@@ -1053,6 +1077,30 @@ impl Method<'_> {
                 }
                 _ => {}
             }
+            if let Stmt::Record(_, f, es, _, _) = s {
+                // `void (^g)(int) = f;`
+                if let Some(Expr::Var(from)) = es.first() {
+                    for (x, t) in env.clone().into_iter() {
+                        if let Some((x, _)) = x.rsplit_once(IN).filter(|(_, g)| g == from) {
+                            let (had, copy) = (format!("{x}{IN}{from}"), format!("{x}{IN}{f}"));
+                            out.push(Stmt::Declare(Number::UInt64, copy.clone(), Expr::Var(had), l));
+                            env.insert(0, (copy, t));
+                        }
+                    }
+                }
+                if let Some(Expr::Block(_, body, _)) = es.first() {
+                    let mut seen: Vec<String> = Vec::new();
+                    for (x, t) in env.clone().into_iter() {
+                        let is_there = !seen.contains(&x) && says(body, &x);
+                        seen.push(x.clone());
+                        if let Some(t) = t.filter(|_| is_there) {
+                            let copy = format!("{x}{IN}{f}");
+                            out.push(Stmt::Declare(Number::UInt64, copy.clone(), Expr::Var(named(&x)), l));
+                            env.insert(0, (copy, Some(t)));
+                        }
+                    }
+                }
+            }
             let es: E<Vec<Expr>> = s.exprs().into_iter().map(|e| self.plain(&env, e, l)).collect();
             match s {
                 Stmt::Record(t, x, _, _, _) | Stmt::Records(t, x, _, _) | Stmt::Pointer(t, x, _, _) | Stmt::Growing(t, x, _, _) => {
@@ -1295,7 +1343,13 @@ impl Program {
             }
             drains.extend(more);
         }
-        let heap = Heap { kinds, sigs, readonly: self.readonly.clone(), counts, drains, x86: self.x86, keeps: self.keeps.clone() };
+        let cores = |e: &Expr| match e {
+            Expr::Call(to, _, _) => to == "Wyve$Parallel",
+            Expr::Block(_, b, _) => says(b, "Wyve$Parallel"),
+            _ => false,
+        };
+        let is_parallel = self.impls.iter().any(|i| !i.0.starts_with("Wyve$") && i.1.iter().any(|d| any_expr(&d.1, &cores)));
+        let heap = Heap { kinds, sigs, readonly: self.readonly.clone(), counts, drains, x86: self.x86, keeps: self.keeps.clone(), is_parallel };
         for (n, defs, _) in self.impls.iter_mut() {
             for (d, b) in defs.iter_mut() {
                 let of = if d.method && heap.kind(n).is_some() { Some(n.clone()) } else { None };
