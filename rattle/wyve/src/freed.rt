@@ -384,8 +384,19 @@ impl Freed {
 pub fn known_nest(c: &Val, b: &Code) -> Option<Nest> {
     let mut nested = false;
     b.each(&mut |s| nested = nested || matches!(s, Code::While(_, _)));
+    if nested { known(c, b) } else { None }
+}
+
+/// The same for a loop with none in it.
+pub fn known_loop(c: &Val, b: &Code) -> Option<Nest> {
+    let mut nested = false;
+    b.each(&mut |s| nested = nested || matches!(s, Code::While(_, _)));
+    if nested { None } else { known(c, b) }
+}
+
+fn known(c: &Val, b: &Code) -> Option<Nest> {
     let mut count = 0;
-    if !nested || !is_plain(b, &mut count) || count > MOST {
+    if !is_plain(b, &mut count) || count > MOST {
         return None;
     }
     let (i, _, _) = until(c)?;

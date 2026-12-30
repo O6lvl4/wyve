@@ -1,0 +1,69 @@
+// Loops with numbers of which it is known what they can be: see known_ranges.c.
+@interface Ranges
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)gray:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)edge:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)low:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)rest:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)ones:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)shifts:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)asked:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@end
+
+@implementation Ranges
++ (Int64)gray:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    UInteger w = n / 3; for (UInteger i = 0; i < w; i++) { int g = (int)bs[i * 3] * 77 + (int)bs[i * 3 + 1] * 150 + (int)bs[i * 3 + 2] * 29; ys[i] = (int)(Byte)(g / 256); }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)edge:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger i = 0; i < n; i++) { ys[i] = (int)(Byte)((int)bs[i] + 1); }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)low:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger i = 0; i < n; i++) { ys[i] = (int)(Byte)((int)bs[i] * 2 - 1) / 2; }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)rest:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger i = 0; i < n; i++) { int e = xs[i] % 7; s += e * e; ys[i] = (int)(Byte)(e + 6); }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)ones:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    s = 2147483647 - (int)to * 8; for (UInteger i = 0; i < n; i++) { UInt32 v = (UInt32)bs[i] * 65537; while (v != 0) { v = v & (v - 1); s += 1; } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)shifts:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    s = 2147483647 - (int)to * 8; for (UInteger i = 0; i < n; i++) { UInt32 v = (UInt32)bs[i] * 65537; while (v > 0) { s += (int)(v & 1); v = v >> 1; } r += (UInteger)v; }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)asked:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger i = 0; i < n; i++) { UInteger v = (UInteger)bs[i] * 72340172838076673; int k = 0; while (v != 0) { if (v % 2 == 1) { k += 1; } v = v / 2; } ys[i] = k; }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
+@end
