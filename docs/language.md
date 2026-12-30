@@ -1137,7 +1137,12 @@ as long as it has them. `MutableArray<id<Shape>> *` holds objects of several typ
 `@[a, b]`. An `Array<Node *> *` is one that is not changed through this name. A subscript that is out of range, and `nil` as an element, stop the program. To sort them, or
 to search with a block, is not there yet.
 
-Not yet: arrays of numbers and structs, dictionaries and structs in an object, objects in a dictionary or a struct, and in an `@async` method.
+Arrays of numbers, of strings, and of structs of those can be properties as well: `@property (strong) MutableArray<int> *lines;`. The object has the array: `lexer.lines[i]`,
+`[lexer.lines addObject:3]` and `for (int x in lexer.lines)` are about that one, and two objects can have the same. A variable of such a type is an array of its own as
+everywhere, so it gets a copy: `Array<int> *xs = lexer.lines;`, or `[lexer.lines mutableCopy]` for one that changes. A method that takes an `Array<int> *` gets a copy too. What
+would change a copy unnoticed is an error.
+
+Not yet: dictionaries and structs in an object, objects in a dictionary or a struct, and in an `@async` method.
 
 A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
 `@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once

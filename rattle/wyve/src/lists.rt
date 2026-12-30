@@ -17,9 +17,39 @@ pub const LISTS: &str = "Wyve$List";
 pub const SIZE: u64 = 32;
 pub const STRONG: u64 = 65535 * 65536;
 
+/// The same of numbers and structs, `MutableArray<int> *` and `Array<int> *`. Only a property of an object is one: a variable of that
+/// type is an array as everywhere, and gets a copy.
+pub const VALUES: &str = "vals$";
+pub const FIXED: &str = "fixv$";
+
 /// The type of the elements, if `t` is such an array
 pub fn held_by(t: &str) -> Option<&str> {
-    t.strip_prefix(CHANGING).or(t.strip_prefix(KEPT))
+    [CHANGING, KEPT, VALUES, FIXED].iter().find_map(|s| t.strip_prefix(*s))
+}
+
+/// Does it hold numbers or structs?
+pub fn has_values(t: &str) -> bool {
+    t.starts_with(VALUES) || t.starts_with(FIXED)
+}
+
+pub fn does_change(t: &str) -> bool {
+    t.starts_with(CHANGING) || t.starts_with(VALUES)
+}
+
+/// The type of one with the same elements that does not change, or does
+pub fn as_kind(t: &str, changes: bool) -> String {
+    let start = match (has_values(t), changes) {
+        (true, true) => VALUES,
+        (true, false) => FIXED,
+        (false, true) => CHANGING,
+        (false, false) => KEPT,
+    };
+    format!("{start}{}", held_by(t).unwrap_or(""))
+}
+
+/// The interface with the methods for it
+pub fn methods_for(t: &str) -> String {
+    if has_values(t) { format!("{LISTS}${}", held_by(t).unwrap_or("").replace('$', "_")) } else { String::from(LISTS) }
 }
 
 /// `MutableArray<Node *> *` as the parser wants it. `found` gets the types of those that there are.
@@ -106,7 +136,7 @@ pub fn methods(counts: bool) -> String {
 {
     [Wyve$Heap there:e & MASK];
     Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16];
-    if (count == [Wyve$Heap readUInt64:list offset:24]) { [Wyve$Heap grow:list]; }
+    if (count == [Wyve$Heap readUInt64:list offset:24]) { [Wyve$Heap grow:list size:8]; }
     HOLD
     [Wyve$Heap writeUInt64:e at:[Wyve$Heap readUInt64:list offset:8] offset:count << 3];
     [Wyve$Heap writeUInt64:count + 1 at:list offset:16];
@@ -187,4 +217,107 @@ pub fn methods(counts: bool) -> String {
 @end
 "#;
     text.replace("HOLD", hold).replace("LOSE", lose).replace("MASK", "72057594037927935")
+}
+
+/// What a number or a struct in an array is made of: the name of each field, its type, how `Wyve$Heap` calls that, and where it is.
+/// A number has one, without a name.
+pub struct Element {
+    pub name: String,
+    pub parts: Vec<(String, String, String, u64)>,
+    pub size: u64,
+}
+
+impl Element {
+    pub fn has_texts(&self) -> bool {
+        self.parts.iter().any(|p| p.2 == "Text")
+    }
+
+    /// The size of the array, which is an object, and what tells `heap.ll` how to free it
+    pub fn kind(&self) -> (u64, u64) {
+        if self.has_texts() { (SIZE + 16, 65534 * 65536) } else { (SIZE, 65536) }
+    }
+}
+
+/// The same methods for an array of numbers, strings or structs. The strings are copies that the array has.
+pub fn methods_of_values(t: &Element) -> String {
+    let has_texts = t.has_texts();
+    let of = if t.name == "Wyve$String" { String::from("Wyve$String *") } else { t.name.clone() };
+    let at = |i: &str| format!("{i} * {}", t.size);
+    let is_one = t.parts.len() == 1 && t.parts[0].0.is_empty();
+    let read = |i: &str| {
+        let all: Vec<String> = t.parts.iter().map(|p| if p.2 == "Text" {
+            format!("[Wyve$Objects stringAt:all offset:{} + {}]", at(i), p.3)
+        } else {
+            format!("[Wyve$Heap read{}:all offset:{} + {}]", p.2, at(i), p.3)
+        }).collect();
+        if is_one { format!("return {};", all[0]) } else { format!("{of} e = {{{}}}; return e;", all.join(", ")) }
+    };
+    let put = |p: &(String, String, String, u64), i: &str, e: &str| if p.2 == "Text" {
+        format!("[Wyve$Heap giveAt:all offset:{} + {} string:{e}];", at(i), p.3)
+    } else {
+        format!("[Wyve$Heap write{}:{e} at:all offset:{} + {}];", p.2, at(i), p.3)
+    };
+    let write = |i: &str| t.parts.iter().map(|p| put(p, i, &if is_one { String::from("e") } else { format!("e.{}", p.0) })).collect::<Vec<String>>().join(" ");
+    // what a new place has in it are no strings yet, and those of one that goes are freed
+    let texts = |i: &str, how: &str| t.parts.iter().filter(|p| p.2 == "Text").map(|p| match how {
+        "new" => format!("[Wyve$Heap writeUInt64:0 at:all offset:{} + {}];", at(i), p.3),
+        _ => format!("[Wyve$Heap giveAt:all offset:{} + {} string:@\"\"];", at(i), p.3),
+    }).collect::<Vec<String>>().join(" ");
+    let mut heads = String::new();
+    let mut bodies = String::new();
+    let mut one = |head: &str, body: &str| {
+        heads.push_str(&format!("+ {head};\n"));
+        bodies.push_str(&format!("+ {head} {{ {body} }}\n"));
+    };
+    let count = "[Wyve$Heap readUInt64:list offset:16]";
+    let all = "Wyve$UInt64 all = [Wyve$Heap readUInt64:list offset:8];";
+    let there = format!("if (i >= {count}) {{ [Wyve$Heap there:0]; }} {all}");
+    let whose = format!("{LISTS}${}", t.name.replace('$', "_"));
+    let words = t.size / 8;
+    let said = if has_texts {
+        let bits: u64 = t.parts.iter().filter(|p| p.2 == "Text").map(|p| 1 << (p.3 / 8)).sum();
+        format!("[Wyve$Heap writeUInt64:{words} at:list offset:32]; [Wyve$Heap writeUInt64:{bits} at:list offset:40];")
+    } else {
+        String::new()
+    };
+    one(&format!("({of})in:(Wyve$UInt64)list at:(Wyve$UInt64)i"), &format!("{there} {}", read("i")));
+    one(&format!("({of})last:(Wyve$UInt64)list"), &format!("Wyve$UInt64 n = {count}; if (n == 0) {{ [Wyve$Heap there:0]; }} return [{whose} in:list at:n - 1];"));
+    one(&format!("({of})first:(Wyve$UInt64)list"), &format!("return [{whose} in:list at:0];"));
+    one(&format!("(Wyve$UInt64)in:(Wyve$UInt64)list add:({of})e"), &format!(
+        "Wyve$UInt64 n = {count}; if (n == [Wyve$Heap readUInt64:list offset:24]) {{ [Wyve$Heap grow:list size:{}]; {said} }} {all} {} {} [Wyve$Heap writeUInt64:n + 1 at:list offset:16]; return list;", t.size, texts("n", "new"), write("n")));
+    one(&format!("(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i put:({of})e"), &format!("{there} {}", write("i")));
+    // strings go along as they are, word by word
+    if has_texts {
+        one(&format!("(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i insert:({of})e"), &format!(
+            "Wyve$UInt64 n = {count}; if (i > n) {{ [Wyve$Heap there:0]; }} if (n == [Wyve$Heap readUInt64:list offset:24]) {{ [Wyve$Heap grow:list size:{}]; {said} }} {all} \
+             Wyve$UInt64 k = n * {words}; Wyve$UInt64 end = i * {words}; while (k > end) {{ k -= 1; [Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:all offset:k * 8] at:all offset:(k + {words}) * 8]; }} \
+             {} {} [Wyve$Heap writeUInt64:n + 1 at:list offset:16];", t.size, texts("i", "new"), write("i")));
+        one("(void)in:(Wyve$UInt64)list removeAt:(Wyve$UInt64)i", &format!(
+            "{there} {} Wyve$UInt64 last = {count} - 1; Wyve$UInt64 k = i * {words}; while (k < last * {words}) {{ [Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:all offset:(k + {words}) * 8] at:all offset:k * 8]; k += 1; }} \
+             [Wyve$Heap writeUInt64:last at:list offset:16];", texts("i", "gone")));
+        one("(void)removeLast:(Wyve$UInt64)list", &format!("Wyve$UInt64 n = {count}; if (n == 0) {{ [Wyve$Heap there:0]; }} [{whose} in:list removeAt:n - 1];"));
+        one("(void)removeAll:(Wyve$UInt64)list", &format!("while ({count} > 0) {{ [{whose} removeLast:list]; }}"));
+    } else {
+        one(&format!("(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i insert:({of})e"), &format!(
+            "Wyve$UInt64 k = {count}; if (i > k) {{ [Wyve$Heap there:0]; }} [{whose} in:list add:e]; while (k > i) {{ [{whose} in:list at:k put:[{whose} in:list at:k - 1]]; k -= 1; }} [{whose} in:list at:i put:e];"));
+        one("(void)in:(Wyve$UInt64)list removeAt:(Wyve$UInt64)i", &format!(
+            "if (i >= {count}) {{ [Wyve$Heap there:0]; }} Wyve$UInt64 last = {count} - 1; Wyve$UInt64 k = i; while (k < last) {{ [{whose} in:list at:k put:[{whose} in:list at:k + 1]]; k += 1; }} [Wyve$Heap writeUInt64:last at:list offset:16];"));
+        one("(void)removeLast:(Wyve$UInt64)list", &format!("Wyve$UInt64 n = {count}; if (n == 0) {{ [Wyve$Heap there:0]; }} [Wyve$Heap writeUInt64:n - 1 at:list offset:16];"));
+        one("(void)removeAll:(Wyve$UInt64)list", "[Wyve$Heap writeUInt64:0 at:list offset:16];");
+    }
+    one("(Wyve$UInt64)in:(Wyve$UInt64)list addAll:(Wyve$UInt64)other", &format!(
+        "Wyve$UInt64 n = [Wyve$Heap readUInt64:other offset:16]; for (Wyve$UInt64 i = 0; i < n; i++) {{ [{whose} in:list add:[{whose} in:other at:i]]; }} return list;"));
+    one(&format!("(Wyve$UInt64)in:(Wyve$UInt64)list from:(Wyve$Array<{of}> *)xs"), &format!("for (Wyve$UInt64 i = 0; i < xs.count; i++) {{ [{whose} in:list add:xs[i]]; }} return list;"));
+    one(&format!("(Wyve$MutableArray<{of}> *)copied:(Wyve$UInt64)list"), &format!(
+        "Wyve$MutableArray<{of}> *made = [Wyve$MutableArray array]; Wyve$UInt64 n = {count}; for (Wyve$UInt64 i = 0; i < n; i++) {{ [made addObject:[{whose} in:list at:i]]; }} return made;"));
+    if is_one {
+        let same = if has_texts { format!("[[{whose} in:list at:PLACE] isEqualToString:e]") } else { format!("[{whose} in:list at:PLACE] == e") };
+        one(&format!("(BOOL)in:(Wyve$UInt64)list has:({of})e"), &format!("Wyve$UInt64 n = {count}; for (Wyve$UInt64 i = 0; i < n; i++) {{ if ({}) {{ return YES; }} }} return NO;", same.replace("PLACE", "i")));
+        one(&format!("(void)in:(Wyve$UInt64)list remove:({of})e"), &format!("Wyve$UInt64 k = {count}; while (k > 0) {{ k -= 1; if ({}) {{ [{whose} in:list removeAt:k]; }} }}", same.replace("PLACE", "k")));
+    } else {
+        for p in t.parts.iter() {
+            one(&format!("(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i put{}:({})e", p.0, p.1), &format!("{there} {}", put(p, "i", "e")));
+        }
+    }
+    format!("@interface {whose}\n{heads}@end\n@implementation {whose}\n{bodies}@end\n")
 }
