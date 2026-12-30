@@ -1421,22 +1421,31 @@ def bare_heap():
                            (deep + clock.replace(up, up + " ticks.count += [Deep of:3];"), "`clockDidFire` is called by an interrupt and takes memory by way of `below:`")]:
             rc, out = built(text, "--heap"); expect(rc == REFUSED and says in out, out)
 def cortex_m():
-    """A Cortex-M4: interrupts, and memory to take. In QEMU where there is one."""
+    """A Cortex-M0, M3 and M4: interrupts, and memory to take. In QEMU where there is one."""
     at, thumb = EX / "cortex-m", "thumbv7em-none-eabihf"
-    clock = (at / "clock.wyv").read_text(); up = "    ticks.count += 1;\n"; expect(up in clock, clock)
-    head = clock[:clock.index("@interface Ticks")]; memory = (EX / "bare/memory.wyv").read_text(); rest = memory[memory.index("@interface Node"):]
-    port = "    UART *uart = [UART at:0x09000000];\n"; expect(port in rest, rest); memory = head + rest.replace(port, "    UART *uart = [UART at:0x40004000];\n    [uart start];\n")
+    # one file, so that what a board has can be changed, too
+    def on(name, board): text = (at / f"{name}.wyv").read_text(); line = '#import "mps2.wyv"\n'; expect(line in text, text); return text.replace(line, (at / f"{board}.wyv").read_text())
+    clock = on("clock", "mps2"); up = "    ticks.count += 1;\n"; expect(up in clock, clock)
+    head = (at / "mps2.wyv").read_text() + "\n"; memory = (EX / "bare/memory.wyv").read_text(); rest = memory[memory.index("@interface Node"):]
+    port = "    UART *uart = [UART at:0x09000000];\n"; expect(port in rest, rest); memory = head + rest.replace(port, "    [Port open];\n").replace("[uart print:", "[Port print:")
     # the other types of what is shared, and what waits
-    steps = clock.replace(up, up + "    ticks.few += 2; ticks.few -= 1; ticks.count += 5; ticks.count -= 5; ticks.wide += 4294967296; ticks.wide -= 1;\n    @synchronized (ticks) { ticks.both += 1; }\n").replace(
+    def with_steps(clock): return clock.replace(up, up + "    ticks.few += 2; ticks.few -= 1; ticks.count += 5; ticks.count -= 5; ticks.wide += 4294967296; ticks.wide -= 1;\n    @synchronized (ticks) { ticks.both += 1; }\n").replace(
         "@property (atomic) UInteger count;\n", "@property (atomic) UInteger count;\n@property (atomic) UInt32 few;\n@property (atomic) UInt64 wide;\n@property (nonatomic) UInt32 both;\n").replace(
-        '    [uart print:@"done\\n"];\n', '    UInteger both = 0;\n    @synchronized (ticks) { both = ticks.both; }\n    if (ticks.few == 3 && ticks.wide == 12884901885 && both == 3) { [uart print:@"done\\n"]; }\n')
-    expect(steps.count("both") > 4, steps)
+        '    [Port print:@"done\\n"];\n', '    UInteger both = 0;\n    @synchronized (ticks) { both = ticks.both; }\n    if (ticks.few == 3 && ticks.wide == 12884901885 && both == 3) { [Port print:@"done\\n"]; }\n')
+    steps = with_steps(clock); expect(steps.count("both") > 4, steps)
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         def built(text, *how): (d / "t.wyv").write_text(text); return run(WYVEC, "build", d / "t.wyv", "--bare", *how, "--target", thumb, "-o", d / "t.ll")
         for text, how in [(clock, []), (steps, []), (memory, ["--heap"])]:
             rc, out = built(text, *how); expect(rc == 0, out); ir = (d / "t.ll").read_text()
             expect(ir.startswith(f'target triple = "{thumb}"\n') and "aarch64" not in ir and "daif" not in ir and "atomic i64" not in ir and not re.search(r"atomicrmw \w+ ptr \S+ i64", ir), "not for this processor")
+        # a Cortex-M3 has the same steps, and a Cortex-M0 none that both reads and writes: LLVM would call a library for what is atomic
+        for other in ("thumbv7m-none-eabi", "thumbv6m-none-eabi"):
+            for text, how in [(clock, []), (steps, []), (memory, ["--heap"])]:
+                rc, out = built(text, *how); expect(rc == 0, out); same = (d / "t.ll").read_text().split("\n", 1)[1]
+                rc, out = run(WYVEC, "build", d / "t.wyv", "--bare", *how, "--target", other, "-o", d / "o.ll"); expect(rc == 0, out); first, ir = (d / "o.ll").read_text().split("\n", 1)
+                expect(first == f'target triple = "{other}"' and (ir == same) == (other == "thumbv7m-none-eabi" or "atomic" not in same) and (other != "thumbv6m-none-eabi" or "atomic" not in ir), (other, first))
+        rc, out = run(WYVEC, "build", d / "t.wyv", "--bare", "--target", "thumbv5-none-eabi", "-o", d / "o.ll"); expect(rc == 2, out)
         rc, out = built(memory); expect(rc == REFUSED and "memory from a pool" in out, out)
         rc, out = built(clock.replace(up, up + "        MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; ticks.count += xs.count;\n"), "--heap"); expect(rc == REFUSED and "takes memory" in out, out)
         wide = clock.replace("UInteger seen = 0;", "UInteger seen = 0; UInt64 w = 5; seen = w;")
@@ -1445,13 +1454,25 @@ def cortex_m():
         lacks = [t for t in ("qemu-system-arm", "llvm-irlink", "clang") if not shutil.which(t)]
         expect(not lacks or "boots" not in sys.argv, f"not here: {lacks}")
         if lacks: return
-        rc, out = run("clang", f"--target={thumb}", "-mcpu=cortex-m4", "-c", at / "start.S", "-o", d / "start.o"); expect(rc == 0, out)
-        kept = memory.replace("        @autoreleasepool {", "        {"); ticks = "tick\ntick\ntick\ndone\n"
-        for text, how, wanted in [(clock, [], (0, ticks)), (steps, [], (0, ticks)), (clock.replace("@interrupt(8", "@interrupt(9"), [], (133, "")),
-                                  (memory, ["--heap"], (0, "4 words, `be` 2 times\n20700 after 200 turns\n")), (many_kinds(memory), ["--heap"], (0, "4 words, `be` 2 times\n20700 after 200 turns\n")), (kept, ["--heap"], (133, "4 words, `be` 2 times\n"))]:
-            rc, out = built(text, *how); expect(rc == 0, out)
-            rc, out = run("llvm-irlink", d / "t.ll", d / "start.o", "--target", thumb, "--cpu", "cortex-m4", "--link-arg", f"-T{at / 'mps2.ld'}", "-o", d / "t.elf"); expect(rc == 0, out)
-            got = run("timeout", "20", "qemu-system-arm", "-M", "mps2-an386", "-nographic", "-semihosting", "-kernel", d / "t.elf"); expect(got == wanted, (got, wanted))
+        def boots(text, how, board, target, cpu, ram=None, machine=None, stack=None):
+            """`text` on such a board, with as much memory as the linker script says, or `ram`: what it says, and what QEMU ends with."""
+            (d / "t.wyv").write_text(text); rc, out = run(WYVEC, "build", d / "t.wyv", "--bare", *how, "--target", target, "-o", d / "t.ll"); expect(rc == 0, out)
+            script = (at / f"{board}.ld").read_text(); line = next(l for l in script.splitlines() if "ram :" in l); (d / "b.ld").write_text(script.replace(line, line[:line.index("LENGTH")] + f"LENGTH = {ram}") if ram else script)
+            rc, out = run("clang", f"--target={target}", f"-mcpu={cpu}", "-c", at / "start.S", "-o", d / "start.o"); expect(rc == 0, out)
+            rc, out = run("llvm-irlink", d / "t.ll", d / "start.o", "--target", target, "--cpu", cpu, "--link-arg", f"-T{d / 'b.ld'}", "--link-arg", f"-T{at / 'sections.ld'}", *(["--link-arg", f"--defsym=stack_size={stack}"] if stack else []), "-o", d / "t.elf"); expect(rc == 0, out)
+            return run("timeout", "20", "qemu-system-arm", "-M", machine, "-nographic", "-semihosting", "-kernel", d / "t.elf")
+        ticks = "tick\ntick\ntick\ndone\n"; heap = ["--heap"]
+        # 20 KB of memory for the variables, the stack and what `--heap` takes, and 16 KB on the Cortex-M0
+        for board, *cpu, machine in [("mps2", "thumbv7m-none-eabi", "cortex-m3", "mps2-an385"), ("microbit", "thumbv6m-none-eabi", "cortex-m0", "microbit"), ("mps2", thumb, "cortex-m4", "mps2-an386")]:
+            clock, words, full = (on(n, board) for n in ("clock", "words", "full")); expect("i < 1000000" in full and "@interrupt(8" in clock, board)
+            for text, how, wanted in [(clock, [], (0, ticks)), (with_steps(clock), [], (0, ticks)), (clock.replace("@interrupt(8", "@interrupt(9"), [], (133, "")),
+                                      (words, heap, (0, "4 words, `be` 2 times\n1225000 after 1000 turns\n")), (full, heap, (133, "filling\n")), (full.replace("i < 1000000", "i < 500"), heap, (0, "filling\nnever here\n"))]:
+                got = boots(text, how, board, *cpu, machine=machine); expect(got == wanted, (cpu, got, wanted))
+            # the stack is as long as it is asked to be, and what needs more stops, but on a board that takes what is written before its memory
+            for stack, wanted in [(2048, (0, ticks))] + [(32, (133, ""))] * (board == "microbit"): got = boots(clock, [], board, *cpu, machine=machine, stack=stack); expect(got == wanted, (cpu, stack, got))
+        kept = memory.replace("        @autoreleasepool {", "        {"); all_of_it = "4 words, `be` 2 times\n20700 after 200 turns\n"
+        for text, wanted in [(memory, (0, all_of_it)), (many_kinds(memory), (0, all_of_it)), (kept, (133, "4 words, `be` 2 times\n"))]:
+            got = boots(text, heap, "mps2", thumb, "cortex-m4", ram="300K", machine="mps2-an386"); expect(got == wanted, (got, wanted))
 
 def clangd_reads():
     """The files that `wyvec clangd` makes; read by clangd where there is one."""
@@ -2509,6 +2530,34 @@ def named_by_chance(k):
         for seed in range(k, 40, NAMED_PARTS):
             text, want = program(seed); f.write_text(text)
             rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, f"seed {seed}: {out[:600]}")
+
+def strings_passed_on():
+    """A loop that only reads the strings of its elements, and passes them on, takes no memory for them."""
+    src = """typedef struct { int kind; String *text; } Tok;
+@interface T
++ (BOOL)has:(String *)word;
++ (int)uses:(Array<Tok> *)ts;
+@end
+@implementation T
++ (BOOL)has:(String *)word { return [word isEqualToString:@"x"]; }
++ (int)uses:(Array<Tok> *)ts
+{
+    int n = 0;
+    for (Tok t in ts) { n += t.kind; if (t.kind == 1 && [T has:t.text]) { return -1; } }
+    return n;
+}
+@end
+int main(void)
+{
+    MutableArray<Tok> *ts = [MutableArray array]; for (int i = 0; i < 1000; i++) { [ts addObject:(Tok){i % 2, @"some longer text for this"}]; }
+    int n = 0; for (int i = 0; i < 8000; i++) { n += [T uses:ts]; }
+    Log(@"%d", n); return 0;
+}
+"""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text(src); rc, out = run(WYVEC, "exe", f, "-o", f"{d}/a"); expect(rc == 0, out)
+        # a copy of each string would come to 100 MB and more
+        status, most, out = most_of(f"{d}/a"); expect(status == 0 and out == "4000000\n" and most < 20, (status, out, f"{most:.0f} MB"))
 
 def named_uses(k):
     with tempfile.TemporaryDirectory() as d:
@@ -4840,6 +4889,17 @@ def objects_by_protocol():
             for (more, code, call, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))):
                 expect(rc not in (0, 1) and out.startswith(says) if want is None else rc == want and (out == says if rc == 0 else says in out), f"{code} {call}: {rc} {out}")
 tests["objects by protocol"] = objects_by_protocol
+def many_objects():
+    """255 types of objects: a number in a byte tells them apart, and one more is refused."""
+    def text(n):
+        types = "".join(f"@interface A{k} : Object <Named>\n@property int x;\n@property (strong) id<Named> next;\n@end\n@implementation A{k}\n- (int)number {{ return {k} + self.x; }}\n@end\n" for k in range(n))
+        links = "".join(f"A{k} *a{k} = [[A{k} alloc] init]; a{k}.x = {k * 1000}; a{k}.next = all; all = a{k};\n" for k in range(n))
+        return ("@protocol Named\n- (int)number;\n@property (strong) id<Named> next;\n@end\n" + types +
+                "int main(void) {\nid<Named> all = nil;\n" + links + "Int64 sum = 0; int many = 0;\nfor (id<Named> a = all; a; a = a.next) { sum += [a number]; many += 1; }\nLog(@\"%d %lld\", many, sum); return 0; }\n")
+    with tempfile.TemporaryDirectory() as d:
+        src = Path(d) / "a.wyv"; src.write_text(text(255)); rc, out = run(WYVEC, "run", src); expect(rc == 0 and out == f"255 {sum(k * 1001 for k in range(255))}\n", f"{rc} {out[:600]}")
+        src.write_text(text(256)); rc, out = run(WYVEC, "check", src); expect(rc == 3 and "more than 255 types of objects" in out, f"{rc} {out[:600]}")
+tests["objects of 255 types"] = many_objects
 def any_object():
     """`id<Engine>` as a property, a variable and a result: which type it is, is known as it runs, and no table is asked."""
     rc, out = run(WYVEC, "run", HERE / "tests/protocols_any.wyv")
@@ -6781,6 +6841,7 @@ for k in range(CHANCE_PARTS):
 for k in range(NAMED_PARTS):
     tests[f"strings in structs, by chance {k}"] = lambda k=k: named_by_chance(k)
     tests[f"strings in structs, uses {k}"] = lambda k=k: named_uses(k)
+tests["strings in structs that are passed on, memory"] = strings_passed_on
 for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
@@ -6788,7 +6849,7 @@ for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "ever
 tests |= {"init": init, "oracle: init.wyv": lambda: oracle(HERE / "tests/init.wyv"), "dictionaries of strings": worded, "oracle: worded.wyv": lambda: oracle(HERE / "tests/worded.wyv"), "counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
 tests |= {"strings from what grows": handing, "oracle: handing.wyv": lambda: oracle(HERE / "tests/handing.wyv")}
 tests |= {"strings stay": staying, "oracle: staying.wyv": lambda: oracle(HERE / "tests/staying.wyv")}
-tests |= {"memory without a system": bare_heap, "a Cortex-M4": cortex_m}
+tests |= {"memory without a system": bare_heap, "a Cortex-M": cortex_m}
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "debugger": debugger, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for how, broken_ones in ("steps", SCAN_SABOTAGE), ("masked", MASKED_SABOTAGE):
     for s in broken_ones: tests[f"C catches: {s[0]}"] = lambda s=s, how=how: scan_catches(*s, env={"WYVE_SCAN": how})
@@ -7385,6 +7446,30 @@ def own_pools():
             expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
 tests["own pools"] = own_pools
 
+SCAN_OBJECTS = '0 none alone\n1 0 0\nann runs fast 3 | eve goes 6 | none\n3004010 5006000 4 7\n1ann,3ann,4reruns,5cy,\nbob runs 2 and cy runs 5 | alone\nann  ann  1; ann 8\nnobody none\ncycy runs 5 0\nnone\n'
+def scan_objects():
+    """A loop over the structs of an object makes only those whose strings are needed, and sees the same as before"""
+    f = HERE / "tests/scan_objects.wyv"
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", f, *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, SCAN_OBJECTS), (rc, out))
+    with tempfile.TemporaryDirectory() as d:
+        ll = Path(d) / "a.ll"; rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out); ir = ll.read_text()
+    for name, copies in (("has_what_", 0), ("linesOf_", 1), ("called_", 1), ("changed_", 1)):
+        body = re.search(rf'^define [^\n]*@"?Facts_{name}"?\(.*?^}}', ir, re.S | re.M); expect(body, f"no Facts_{name}")
+        expect(("Fact_in_at_" in body.group(0)) == bool(copies), f"{name}: whole elements are {'not ' if copies else ''}taken")
+tests["scan objects"] = scan_objects
+
+def text_among():
+    """`[@[@"a", @"b"] containsObject:x]` makes no array, for a string of an object neither"""
+    f = HERE / "tests/text_among.wyv"
+    for how in ([], ["--quick"]): rc, out = run(WYVEC, "run", f, *how); expect((rc, out) == (0, '1 1 1 0 0\n1 2 22 3\n0\n1\n0\n10 3 5\n1 0\nmade\n'), (rc, out))
+    with tempfile.TemporaryDirectory() as d:
+        ll = Path(d) / "a.ll"; rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out); ir = ll.read_text()
+    for name in ("Reader_isKey", "Reader_keys", "Reader_from_", "T_isVowel_", "T_kind_"):
+        body = re.search(rf'^define [^\n]*@{name}\(.*?^}}', ir, re.S | re.M); expect(body, f"no {name}")
+        expect("literal$" not in body.group(0) and "wyve_pool" not in body.group(0), f"{name} makes an array, or a copy")
+tests["text among"] = text_among
+
 def own_pools_structs():
     """The same for what the structs of a method have in their arrays and strings: this took 3 GB."""
     t = 0
@@ -7622,7 +7707,7 @@ words_given = sys.argv[1:]
 catches = lambda n: n.startswith(("oracle catches", "C catches"))
 if "quick" in words_given: tests = {n: t for n, t in tests.items() if not catches(n)}
 # `boots`: the programs without a system, and it is an error if there is no QEMU to start them in
-if "boots" in words_given: tests = {"devices": devices, "a Cortex-M4": cortex_m}
+if "boots" in words_given: tests = {"devices": devices, "a Cortex-M": cortex_m}
 if "catches" in words_given: tests = {n: t for n, t in tests.items() if catches(n)}
 # How many seconds the longest took on a machine of GitHub's, with three others beside them. They begin first, and the
 # parts are made as long as each other by it. It need not be exact: a test that is not here counts as a short one.

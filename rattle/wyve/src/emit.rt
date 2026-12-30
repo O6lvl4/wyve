@@ -347,6 +347,14 @@ impl<'a> Text<'a> {
         self.sizes.get(len).map_or_else(|| len_text(len), |n| n.to_string())
     }
 
+    /// What says how long the array is: its place if it is bound along the way, else its length.
+    fn said_by(&self, arr: Option<&String>, len: &str) -> String {
+        match arr {
+            Some(a) if self.bound.contains(a) => self.base(a),
+            _ => self.length(len),
+        }
+    }
+
     /// Where an array starts and how long it is. One bound along the way is in slots, which this loads.
     fn fetch(&mut self, arr: &str, len: &str, tag: &str) -> (String, String) {
         let base = self.base(arr);
@@ -877,16 +885,18 @@ impl<'a> Text<'a> {
             Some(Given::Val(Number::UInt64, v)) => opnd(l, v),
             _ => String::from("; no such length"),
         };
-        let mut asked: BTreeSet<(String, String, String, String)> = BTreeSet::new();
+        // what says how long an array is: that is one for all fields of an array of structs
+        let mut asked: BTreeSet<(String, String, String)> = BTreeSet::new();
         for (j, (x, n, len)) in c.checks.iter().enumerate() {
             let tag = format!("{l}.q{j}");
             let off = match given(x, false) {
                 Some(Given::Ptr(_, v)) => opnd(l, v),
                 _ => String::from("; no such pointer"),
             };
-            // the fields of one array of structs are as many, and are asked about once
-            let whose = c.passed(x).map_or(String::new(), |a| if self.bound.contains(a) { self.base(a) } else { String::new() });
-            if !asked.insert((whose, len.clone(), n.clone(), off.clone())) {
+            let whose = self.said_by(c.passed(x), len);
+            // an array with its own length fits
+            let is_whole = off == "0" && c.names.iter().zip(c.args.iter()).any(|a| a.0 == n && matches!(a.1, Arg::Val(_, Val::Size(b, m)) if self.said_by(Some(b), m) == whose));
+            if is_whole || !asked.insert((whose, n.clone(), off.clone())) {
                 continue;
             }
             // off + n <= len, without overflow
