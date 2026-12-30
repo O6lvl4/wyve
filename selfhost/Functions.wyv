@@ -10,6 +10,7 @@
 #import "Typed.wyv"
 #import "Context.wyv"
 #import "Valued.wyv"
+#import "Calls.wyv"
 
 /// What is checked, besides what is in the `Context`
 @interface Asked : Object
@@ -28,17 +29,6 @@
 - (void)set:(Stmt *)s into:(MutableArray<Code *> *)out;
 /// `e` in the variable `x`
 - (void)put:(Expr *)e as:(Number)t in:(String *)x into:(MutableArray<Code *> *)out;
-/// Runs the calls and the conditions in `e`, and gives back the rest, in which their results are variables: `with_calls`. They are known until the
-/// caller goes `back:`. What the four below do is not written yet: they set `later`.
-- (Expr *)ahead:(Expr *)e into:(MutableArray<Code *> *)out;
-/// `[type selector args…]`, with what a message is sent to as the first of `args`: `call`. The result goes to `x` of `t`; there is none if `x` is empty.
-- (void)call:(String *)selector of:(String *)type args:(Array<Expr *> *)args method:(BOOL)isMethod to:(String *)x as:(Number)t into:(MutableArray<Code *> *)out;
-/// A `CallExpr` or a `SendExpr`, whose own calls have run: `invoke`
-- (void)invoke:(Expr *)e to:(String *)x as:(Number)t into:(MutableArray<Code *> *)out;
-/// The same for a call that returns an array of `t`, which gets the name `x`: `invoke_into`
-- (void)invoke:(Expr *)e array:(String *)x of:(Number)t into:(MutableArray<Code *> *)out;
-/// The fields of a struct of `type`: a variable, an element of an array, what a call returns, or one that is made in place: `fields_of`
-- (MutableArray<Expr *> *)fields:(String *)type of:(Expr *)e into:(MutableArray<Code *> *)out;
 @end
 
 @interface Bare
@@ -47,6 +37,10 @@
 + (void)literals:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
 + (void)literalsOf:(Expr *)e into:(MutableArray<String *> *)out;
 + (BOOL)isPrelude:(String *)type;
+/// Is the array `x` passed to a call?
++ (BOOL)passes:(String *)x in:(Array<Code *> *)all;
+/// Is there a call that returns an array, or can grow one?
++ (BOOL)hasArray:(Array<Code *> *)all;
 /// `sin(x)` and its like, which find their type later
 + (BOOL)asksLibrary:(Expr *)e;
 @end
@@ -79,6 +73,22 @@
 {
     if (e.kind == CallExpr && [e.name isEqualToString:@"#lib"]) { return YES; }
     for (Expr *p in e.parts) { if ([Bare asksLibrary:p]) { return YES; } }
+    return NO;
+}
++ (BOOL)passes:(String *)x in:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == CallCode) { for (Argument *a in c.call.args) { if (a.isPointer && [a.name isEqualToString:x]) { return YES; } } }
+        if ([Bare passes:x in:c.body] || [Bare passes:x in:c.otherwise]) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)hasArray:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == CallCode && (c.call.hasArray || c.call.takes.count > 0)) { return YES; }
+        if ([Bare hasArray:c.body] || [Bare hasArray:c.otherwise]) { return YES; }
+    }
     return NO;
 }
 + (BOOL)isPrelude:(String *)type
@@ -147,7 +157,18 @@
     if (self.later || [self failed]) { return nil; }
     BOOL gives = shape.gives != NoNumber || self.sig.gift == NumberArray || self.sig.gift == StringGiven;
     if (gives && ![Code ends:f.body]) { self.later = YES; return nil; }
-    for (UInteger i = 0; i < ofCaller; i++) { [f.records addObject:self.records[i]]; }
+    // what memory it takes is looked at next: see `leaves_memory` in `typed.rt`
+    if ([Bare hasArray:f.body]) { self.later = YES; return nil; }
+    for (UInteger i = 0; i < self.records.count; i++) {
+        Fields *r = self.records[i];
+        if (i >= ofCaller) {
+            BOOL isPassed = NO;
+            for (Typed t in r.all) { if ([Bare passes:[r field:t.name] in:f.body]) { isPassed = YES; } }
+            if (!isPassed) { continue; }
+            for (Typed t in r.all) { Buffer *b = [[Buffer alloc] init]; b.name = [r field:t.name]; b.type = t.type; b.count = [Val count:1]; [f.buffers addObject:b]; }
+        }
+        [f.records addObject:r];
+    }
     for (Fields *r in f.records) {
         r.isColumns = NO; r.hasLayout = NO;
         for (String *c in self.program.columnar) { if ([c isEqualToString:r.type]) { r.isColumns = YES; } }
@@ -159,20 +180,9 @@
     [f.bounds addObjectsFromArray:k.bounds]; f.threads = k.threads; f.line = a.line;
     return f;
 }
-- (Expr *)ahead:(Expr *)e into:(MutableArray<Code *> *)out
-{
-    Pulled *p = [Pulled named:self.temp]; Expr *left = [p pull:[self fitted:e]];
-    if (p.names.count > 0) { self.later = YES; }
-    return left;
-}
-- (void)call:(String *)selector of:(String *)type args:(Array<Expr *> *)args method:(BOOL)isMethod to:(String *)x as:(Number)t into:(MutableArray<Code *> *)out { self.later = YES; }
-- (void)invoke:(Expr *)e to:(String *)x as:(Number)t into:(MutableArray<Code *> *)out { self.later = YES; }
-- (void)invoke:(Expr *)e array:(String *)x of:(Number)t into:(MutableArray<Code *> *)out { self.later = YES; }
-- (MutableArray<Expr *> *)fields:(String *)type of:(Expr *)e into:(MutableArray<Code *> *)out { self.later = YES; return [MutableArray array]; }
 - (void)put:(Expr *)e as:(Number)t in:(String *)x into:(MutableArray<Code *> *)out
 {
-    Expr *left = [self ahead:e into:out];
-    if (!self.later) { [out addObject:[Code set:t name:x to:[self value:left as:t]]]; }
+    [self work:e as:t in:x temp:self.temp into:out];
 }
 - (void)statements:(Array<Stmt *> *)all from:(UInteger)from into:(MutableArray<Code *> *)out
 {
@@ -204,11 +214,11 @@
             BOOL isBlock = s.exprs[0].kind == BoolExpr && s.exprs[0].number != 0 && s.other.count == 0;
             BOOL isBoth = s.exprs[0].kind == BinaryExpr && (s.exprs[0].op == And || s.exprs[0].op == Or);
             if (isBlock || isBoth) { self.later = YES; return; }
-            Expr *q = [self ahead:s.exprs[0] into:out];
-            if (self.later) { return; }
-            Code *c = [Code when:[self asked:q]];
+            Extent e = [self mark]; Expr *q = [self ahead:s.exprs[0] into:out];
+            if (self.later || [self failed]) { return; }
+            Code *c = [Code when:[self asked:q]]; [self back:e];
             if ([self failed]) { return; }
-            Extent e = [self mark]; [self statements:s.body from:0 into:c.body]; [self back:e];
+            [self statements:s.body from:0 into:c.body]; [self back:e];
             if (self.later || [self failed]) { return; }
             [self statements:s.other from:0 into:c.otherwise]; [self back:e]; [out addObject:c];
             return;
@@ -225,9 +235,9 @@
             if (self.sig.gift == StringGiven || self.sig.gift == NumberArray || self.sig.gift == StructGiven || self.pools > 0) { self.later = YES; return; }
             Number t = self.shape.gives;
             if (t == NoNumber) { [self wrong:@"a `void` function returns no value"]; return; }
-            Expr *left = [self ahead:[Fit fit:s.exprs[0] to:t] into:out];
-            if (self.later) { return; }
-            Code *c = [Code make:GiveCode]; c.type = t; Val *v = [self value:left as:t]; [c.values addObject:v]; [out addObject:c];
+            Extent e = [self mark]; Expr *left = [self ahead:[Fit fit:s.exprs[0] to:t] into:out];
+            if (self.later || [self failed]) { return; }
+            Code *c = [Code make:GiveCode]; c.type = t; Val *v = [self value:left as:t]; [c.values addObject:v]; [out addObject:c]; [self back:e];
             return;
         }
         default: self.later = YES; return;
@@ -246,9 +256,9 @@
         [self wrong:[String stringWithFormat:@"cannot assign to loop variable `%@`: induction variables are immutable", x] code:@"WVN072"];
         return;
     }
-    Expr *left = [self ahead:[Fit fit:s.exprs[0] to:v.type] into:out];
-    if (self.later) { return; }
+    Extent e = [self mark]; Expr *left = [self ahead:[Fit fit:s.exprs[0] to:v.type] into:out];
+    if (self.later || [self failed]) { return; }
     if (s.flag) { left = [Expr make:Add of:[Ways variable:x] and:left]; }
-    [out addObject:[Code set:v.type name:x to:[self value:left as:v.type]]];
+    [out addObject:[Code set:v.type name:x to:[self value:left as:v.type]]]; [self back:e];
 }
 @end
