@@ -594,6 +594,7 @@ impl<'a> Chain<'a> {
         let p = self.step("surfaced2", p, &|p| Ok(p.surfaced(&written)))?;
         let mut sorts = found.borrow().clone();
         p.sorts_in_blocks(&mut sorts);
+        let p = self.step("with_counts", p, &|p| Ok(p.with_counts()))?;
         let p = self.step("mutated", p, &|p| p.mutated())?;
         let p = self.step("with_mine", p, &|p| p.with_mine())?;
         let p = self.step("measured", p, &|p| Ok(p.measured()))?;
