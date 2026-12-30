@@ -1,0 +1,56 @@
+// The front half of the compiler in Wyve, from the files to the checked functions: `wyvec SOURCES FILE…`, with the folder of the texts that the one in
+// Rattle has inside. Prints for each file what comes out, as `dump checked` does.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Files.wyv"
+#import "Join.wyv"
+#import "Program.wyv"
+#import "Flat.wyv"
+#import "Copies.wyv"
+#import "Parsed.wyv"
+#import "Chain.wyv"
+#import "Typed.wyv"
+#import "Overall.wyv"
+#import "Available.wyv"
+
+@interface Compiler
++ (void)complain:(String *)why line:(UInteger)line note:(String *)note;
++ (void)file:(String *)path sources:(String *)sources;
+/// With what the program names of the prelude, or with all of it
++ (Overall *)check:(Flat *)p all:(BOOL)all;
+@end
+@implementation Compiler
++ (void)complain:(String *)why line:(UInteger)line note:(String *)note { Log(@"not read %zu %@ | %@", line, why, note); }
++ (Overall *)check:(Flat *)p all:(BOOL)all { p.readsAll = all; [Available settle:p]; [Chain allPassesOn:p]; return [Overall ofProgram:p]; }
++ (void)file:(String *)path sources:(String *)sources
+{
+    Loader *files = [[Loader alloc] init]; files.sources = sources; [files load:path];
+    Log(@"@@ %@", path);
+    if (files.bySystem) { Log(@"system %@", files.why); return; }
+    if ([files failed]) { [Compiler complain:files.why line:files.whyLine note:files.note]; return; }
+    Whole *w = [[Whole alloc] init]; w.files = files;
+    if (![w join]) { Joiner *j = w.joiner; [Compiler complain:j.why line:j.whyLine note:j.note]; return; }
+    Flat *p = [Parsed from:w sources:sources];
+    Flat *again = [Copies program:p bodies:YES]; Overall *o = [Compiler check:p all:NO];
+    if ([o failed]) { o = [Compiler check:again all:YES]; }
+    if ([o failed]) { [Writer program:o.program]; return; }
+    for (Definition *d in o.all) {
+        Log(@"== %@", d.symbol);
+        switch (d.kind) {
+            case FunMade: Log(@"function"); [Writer function:d.made]; break;
+            case KernelMade: Log(@"kernel"); [d.kernel write]; break;
+            case SystemMade: Log(@"system"); break;
+            case ForeignMade: Log(@"foreign"); break;
+            case LaterMade: Log(@"later"); break;
+        }
+    }
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments;
+    for (UInteger k = 2; k < given.count; k++) { @autoreleasepool { [Compiler file:given[k] sources:given[1]]; } }
+    return 0;
+}
