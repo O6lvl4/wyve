@@ -3078,10 +3078,10 @@ def movable_by_chance(k):
 
 OUTER_POOLS = '1 1\n100 4950\n4951 9900\n3 12\n100 2450\n8 36\n21 21 210\n9 36\n9 8 0.5\nb\nn7 1 4\np29 30 435\n2 x 9 6\n-0-0 -1-1\n2 2\n50 4\n60 v0 v59\no other\n3\n4 8\n2 3\n'
 def pools_by_chance(k):
-    """These take up to ten seconds each to compile, so they are not run beside each other."""
+    """These take a second or two each to compile, so they are not run beside each other."""
     sys.path.insert(0, str(HERE / "tests")); from random_pools import program
     with tempfile.TemporaryDirectory() as d:
-        for seed in range(k, 30, CHANCE_PARTS):
+        for seed in range(k, 60, CHANCE_PARTS):
             text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
             expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
 
