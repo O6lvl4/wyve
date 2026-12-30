@@ -802,7 +802,9 @@ pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Cod
         each_set(&all, &mut |_, y, e| if y == x {
             sums = sums && matches!(e, Val::Bin(L, Op::Add, _, _)) && added(x, e).map_or(false, |e| long_factors(e).is_some());
         });
-        *t == L && from.contains(x) && sums && !is_used(&all, x)
+        // Not on x86, which has no instruction that multiplies and adds in 64 bits: up to 100 numbers took twice as long there as one
+        // after the other, and more of them about the same
+        pairs && *t == L && from.contains(x) && sums && !is_used(&all, x)
     }).map(|v| v.1.clone()).collect();
     let mut totals: Vec<String> = set.iter().filter(|(t, x)| {
         let mut sums = true;
