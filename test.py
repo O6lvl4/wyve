@@ -4713,6 +4713,13 @@ def objects_in_blocks():
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             for (code, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect(rc == want and (says in out if rc else out == says) and "$" not in out, f"{code}: {rc} {out}")
 tests["objects in blocks"] = objects_in_blocks
+
+def only_pool_in_a_block():
+    """Where the only pool of a program is in a block, objects are counted all the same: this printed 0, and no object went."""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text('@interface N : Object\n@property (strong) N *next;\n@property (weak) N *back;\n@end\n@implementation N\n@end\n\nint main(void) {\n    void (^f)(int) = ^(int n) {\n        N *a = [[N alloc] init];\n        a.next = [[N alloc] init];\n        N *b = [[N alloc] init];\n        b.back = a.next;\n        @autoreleasepool { a.next = nil; }\n        Log(@"%d", b.back == nil);\n    };\n    f(1);\n    return 0;\n}\n'); rc, out = run(WYVEC, "run", f); expect(rc == 3 and "in a block with objects" in out and "a.wyv:9" in out, (rc, out))
+        f.write_text('@interface N : Object\n@property int k;\n@end\n@implementation N\n@end\nint main(void) {\n    N *a = [[N alloc] init]; a.k = 3; int s = 0;\n    int (^f)(int) = ^int(int n) { int t = 0; @autoreleasepool { String *x = [String stringWithFormat:@"%d", n]; t = (int)x.length; } return t; };\n    for (int i = 0; i < 100; i++) { s += f(i); }\n    Log(@"%d %d", s, a.k);\n    return 0;\n}\n'); rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "190 3\n"), (rc, out))
+tests["the only pool in a block"] = only_pool_in_a_block
 def object_arrays():
     """`MutableArray<Node *> *` is an object that has its elements; as a list of Python has them."""
     rc, out = run(WYVEC, "run", HERE / "tests/object_arrays.wyv")
