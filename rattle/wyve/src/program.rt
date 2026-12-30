@@ -66,6 +66,8 @@ pub struct Program {
     /// Is it for a machine that is `Machine::x86`, or `Machine::masked`? Then a part of the prelude is written another way.
     pub x86: bool,
     pub masked: bool,
+    /// Is it for a machine whose addresses have 32 bits?
+    pub narrow: bool,
     /// The bodies of the prelude's methods that are not read yet: in `impls` those have none
     pub later: Vec<Later>,
     /// Is all of the prelude to be read, and not only the methods whose names are written somewhere? See `outlined`
@@ -99,7 +101,7 @@ impl Program {
         }
         Program {
             ifaces: m.ifaces, impls: m.impls, extensions: m.extensions, structs, parts, texts: Vec::new(), lists: Vec::new(),
-            layouts: Vec::new(), readonly: m.readonly, shared: m.shared, owns_strings: false, has_letters: false, sets: Vec::new(), listings: Vec::new(), columnar: m.columnar, devices: m.devices, interrupts: m.interrupts, objects: m.objects, driven: Vec::new(), here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false,
+            layouts: Vec::new(), readonly: m.readonly, shared: m.shared, owns_strings: false, has_letters: false, sets: Vec::new(), listings: Vec::new(), columnar: m.columnar, devices: m.devices, interrupts: m.interrupts, objects: m.objects, driven: Vec::new(), here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false, narrow: false,
             later: Vec::new(), reads_all: false, giving: Vec::new(),
  early: Vec::new(),
             heap: m.heap,

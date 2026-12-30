@@ -107,6 +107,10 @@ impl Round<'_> {
             Val::Lit(Number::Int, n) => Some(exactly(*n as u32 as i32 as i128)),
             Val::Lit(Number::Int64, n) => Some(exactly(*n as i64 as i128)),
             // it stops where the value does not fit
+            Val::Conv(Number::UInt32, Number::UInt64, a) if matches!(&**a, Val::Conv(Number::UInt64, Number::UInt32, _)) => match &**a {
+                Val::Conv(_, _, a) => self.spot(a, known),
+                _ => None,
+            },
             Val::Conv(Number::Byte | Number::Int | Number::Int64 | Number::UInt32 | Number::UInt64, Number::UInt64, a) => self.spot(a, known),
             Val::Bin(Number::UInt64, Op::Add, a, b) => {
                 let (a, b) = (self.spot(a, known)?, self.spot(b, known)?);

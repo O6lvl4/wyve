@@ -492,7 +492,7 @@ impl Program {
                 }
             }
         }
-        let shared = Shared { columnar: &m.columnar, structs: &m.structs, parts: &m.parts, layouts: &m.layouts, callees: &callees };
+        let shared = Shared { columnar: &m.columnar, structs: &m.structs, parts: &m.parts, layouts: &m.layouts, callees: &callees, narrow: m.narrow };
         let define = |iface: &String, line: u64, d: &Sig, body: &[Stmt]| -> E<(String, Def)> {
             let sigs = match m.iface(iface) {
                 Some(i) => &i.1,
@@ -523,7 +523,10 @@ impl Program {
             }
             let def = if needs_fn(&m.columnar, s, &body) || s.contracts.accel.is_some() || s.contracts.task.is_some() || s.contracts.here {
                 let body = placed_first(&m.structs, consts, s, math_called(&body))?;
-                Def::Fun(elab_fn(&shared, consts, iface, &symbol, s, &body, d.line, marks)?)
+                {
+                    let f = elab_fn(&shared, consts, iface, &symbol, s, &body, d.line, marks)?;
+                    Def::Fun(if m.narrow { crate::wide::plain(f) } else { f })
+                }
             } else {
                 Def::Kernel(elab_kernel(iface, &symbol, s, &body, d.line)?)
             };

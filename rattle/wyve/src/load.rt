@@ -138,6 +138,8 @@ pub struct Files {
     pub locked: Vec<Locked>,
     /// Is that lock another package's?
     pub asked: bool,
+    /// Is it for a machine whose addresses have 32 bits?
+    pub narrow: bool,
 }
 
 // Paths, spelled as they were given
@@ -657,7 +659,7 @@ fn spelled(deep: u32, t: &Token, words: &HashMap<String, Vec<Token>>, known: &Ha
 
 impl Files {
     pub fn none() -> Files {
-        Files { files: Vec::new(), packages: Vec::new(), store: None, locked: Vec::new(), asked: false }
+        Files { files: Vec::new(), packages: Vec::new(), store: None, locked: Vec::new(), asked: false, narrow: false }
     }
 
     /// Takes in a file, and says its number.
@@ -1081,7 +1083,7 @@ impl Files {
         }).collect();
         for k in 0..self.files.len() {
             let own: Vec<String> = self.view(k, &types).into_iter().map(|s| s.name).collect();
-            self.files[k].tokens = program_tokens(&own, &self.files[k].tokens)?;
+            self.files[k].tokens = program_tokens(&own, &self.files[k].tokens, self.narrow)?;
         }
         // packages in a circle could not be told apart from one package
         let mut edges: Vec<(usize, usize, u64)> = Vec::new();

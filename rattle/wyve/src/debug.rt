@@ -66,7 +66,7 @@ impl<'a> Book<'a> {
     fn number(&mut self, t: Number) -> usize {
         let (name, kind) = match t {
             Number::Int => ("int", "signed"),
-            Number::UInt64 => ("UInt64", "unsigned"),
+            Number::UInt64 | Number::Wide => ("UInt64", "unsigned"),
             Number::Int64 => ("Int64", "signed"),
             Number::Float => ("float", "float"),
             Number::Double => ("double", "float"),

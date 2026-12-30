@@ -151,11 +151,17 @@ with `WYV`. `python3 tools/drop_prefix.py <folder>` rewrites older sources.
 What comes with the language is a package, `Wyve`, to the compiler. A program sees the names above and those this text tells of; what
 they are made of has names that cannot be written in a program. So any other name is free, and no package can be called `Wyve`.
 
-`UInteger` is to Wyve what `NSUInteger` is to Objective-C: another name for `UInt64` where an
-address has 64 bits, which is every machine that Wyve runs on so far. There the two mix without
-a cast. Where an address has 32 bits they would be two types, so code that is to run there as well
-casts between them. Take `UInt64` for what may outgrow 32 bits whatever the machine: hashes, the
-bits of a `double`, large sums. Messages say `UInteger` for both.
+`Integer` and `UInteger` are to Wyve what `NSInteger` and `NSUInteger` are to Objective-C: the whole numbers that are natural to
+the machine, as wide as an address. On a Mac and on Linux that is 64 bits, and in [WebAssembly](#webassembly) 32. On both, a result
+that does not fit stops the program.
+
+- Take `UInteger` to count and to point: how many, how long, which one.
+- Take a type that says its width for what is kept or sent: `Int64` or `UInt64` for the size of a file, a time, an id, a hash or a
+  large sum, and `UInt32` or `Byte` for many in an array, or for the format of a file.
+
+Where an address has 64 bits, `UInteger` is another name for `UInt64`, and the two mix without a cast. Messages say `UInteger` for
+both. Where it has 32, a `UInt64` becomes a `UInteger` only by a cast, `(UInteger)size`, which stops the program if the value does
+not fit; the other way goes by itself. `wyvec check f.wyv --target wasm32-wasip1` finds the places on any machine.
 
 C's `char` and `long` differ between machines, and are refused. Whole numbers may be written
 in hexadecimal or as `'a'`.
@@ -1009,8 +1015,8 @@ $ llvm-irlink hello.ll --target wasm32-wasip1 -o hello.wasm
 $ wasmtime hello.wasm
 ```
 
-An address has 32 bits there, and `UInteger` still has 64, so a program does the same as elsewhere. One that asks for more memory than
-there can be is stopped. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
+An address has 32 bits there, and so have [`Integer` and `UInteger`](#types). One that asks for more memory than there can be is
+stopped. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
 wait are not there yet, and `wyvec` refuses a program that needs them.
 A function of C that takes a `size_t` takes a `UInt32` there.
 
