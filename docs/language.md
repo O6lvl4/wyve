@@ -388,8 +388,7 @@ for (String *name in names) { Log(@"%@", name); }
 String *all = [names componentsJoinedByString:@", "];
 ```
 
-Their bytes are copied, into one piece of memory for the whole array. A string in it can be read
-but not replaced.
+Their bytes are copied, into one piece of memory for the whole array. `names[0] = @"Osaka";` puts another in the place of one.
 
 A string that was taken out, `String *first = names[0];`, stays as it is when the array is sorted, emptied or filled again, and so
 does the key of a dictionary. For that, the bytes of what is removed stay in memory until the pool closes: a program that adds and removes
@@ -408,7 +407,7 @@ rows[1] = @[4];                                      // a row can be replaced, b
 
 A row can hold numbers, structs or strings. All rows lie in one piece of memory, one after the other, so `Array<int> *row = rows[i];` costs
 nothing, and `row` stays as it is whatever happens to `rows`. For that, a row that was removed or replaced takes up its memory until the pool closes.
-Methods can take such an array, but not return one yet, and a block cannot see one from outside.
+Methods can take and return such an array. A block cannot see one from outside yet.
 
 Where the rows are to change as well, both are a `MutableArray`:
 

@@ -74,8 +74,8 @@ pub struct Shapes {
     changing: Vec<(String, String)>,
 }
 
-fn without_twice(all: Vec<String>) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
+fn without_twice<T: PartialEq>(all: Vec<T>) -> Vec<T> {
+    let mut out: Vec<T> = Vec::new();
     for x in all {
         if !out.contains(&x) {
             out.push(x);
@@ -351,6 +351,10 @@ struct Texts<'a> {
     sigs: &'a [(Method, Sig)],
     /// The methods that take a `.chars`
     grows: &'a [Method],
+    /// Parameters that are only read, but lie where the method puts strings
+    together: &'a [(Method, String)],
+    /// More of these, found in calls here
+    met: Vec<(Method, String)>,
     // the function at hand
     own: Method,
     holders: Vec<(String, Holder)>,
@@ -527,6 +531,22 @@ impl<'a> Texts<'a> {
         out
     }
 
+    /// Can what is passed here be an element of an array that changes in the call? A struct in a variable is a copy.
+    fn may_be_part(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Var(x) | Expr::Index(x, _) => {
+                let x = head_of(x);
+                match lookup(&self.holders, &x) {
+                    Some(h) if h.param == Some(false) => self.together.iter().any(|t| t.0 == self.own && t.1 == x),
+                    Some(h) => !h.single || h.param.is_some(),
+                    None => false,
+                }
+            }
+            Expr::Call(x, _, _) if x.starts_with('#') => false,
+            e => e.parts().iter().any(|a| self.may_be_part(a)),
+        }
+    }
+
     /// Does the method change a struct that it is passed, or its own?
     fn changes_any(&self, m: &Method) -> bool {
         self.sig_of(&m.0, m.1, &m.2).map_or(true, |s| self.params(m, s).iter().any(|p| p.1.param == Some(true) && self.shapes.has_text(&p.1.ty)))
@@ -538,6 +558,8 @@ impl<'a> Texts<'a> {
             self.param_text("all")
         // a struct that is only read may be one of those that are changed, if any are, and then its arrays get to where theirs do
         } else if self.does_grow(m) && (h.param == Some(true) || (self.of_lists() || self.change()) && (!h.single || x == "self") && (!self.change() || self.changes_any(m))) {
+            self.caller()
+        } else if self.does_grow(m) && self.together.iter().any(|t| t.0 == *m && t.1 == x) {
             self.caller()
         } else {
             self.param_text(x)
@@ -1390,7 +1412,13 @@ impl<'a> Texts<'a> {
         // each text the callee takes is one of ours
         let mut result = String::from(want);
         for x in self.extra(&t.method, &t.sig) {
-            let ours = without_twice(homes.iter().filter(|h| h.0 == x).map(|h| h.1.clone()).collect());
+            let mut ours = without_twice(homes.iter().filter(|h| h.0 == x).map(|h| h.1.clone()).collect());
+            if ours.len() > 1 && !self.of_lists() && !self.change() && self.does_grow(&self.own) {
+                // `[self f:ps]`, where `self` and `ps` of `f:` are with one text: then they are here, too
+                let read: Vec<String> = self.holders.iter().filter(|h| h.1.param == Some(false) && (!h.1.single || h.0 == "self")).map(|h| h.0.clone()).filter(|p| ours.contains(&self.param_text(p))).collect();
+                ours.retain(|h| !read.iter().any(|p| *h == self.param_text(p)));
+                self.met.extend(read.into_iter().map(|p| (self.own.clone(), p)));
+            }
             if ours.len() > 1 {
                 return self.cannot(format!("what `{}` puts strings into comes from different places here", t.method.2), Some("make them in the same @autoreleasepool"));
             }
@@ -1402,6 +1430,11 @@ impl<'a> Texts<'a> {
                 }
                 out.push(self.longer(&result)?);
             } else if let Some(h) = ours.first() {
+                // as `ps[0]` in `[ps[0] f:ps]`: what `f:` puts into `ps` is in the text that its `self` has
+                if !self.of_lists() && !self.change() && homes.iter().any(|o| o.0 == self.caller() && o.1 == *h) {
+                    let read: Vec<(Method, String)> = holders.iter().filter(|d| (!d.1.single || d.0 == "self") && self.home_of(&t.method, &d.0, &d.1) == x && lookup(&given, &d.0).map_or(false, |a| self.may_be_part(a))).map(|d| (t.method.clone(), d.0.clone())).collect();
+                    self.met.extend(read);
+                }
                 self.uses(h);
                 out.push(Expr::Binary(Op::Add, Box::new(var(h)), Box::new(Expr::Int(0))));
             } else {
@@ -2215,8 +2248,8 @@ fn path_to(x: &str, field: &str) -> String {
 }
 
 /// Of a function at hand.
-fn at_hand<'a>(shapes: &'a Shapes, sigs: &'a [(Method, Sig)], grows: &'a [Method], own: Method, line: u64) -> Texts<'a> {
-    Texts { shapes, sigs, grows, own, holders: Vec::new(), homes: Vec::new(), level: 0, line, used: Vec::new(), passing: Vec::new() }
+fn at_hand<'a>(shapes: &'a Shapes, sigs: &'a [(Method, Sig)], (grows, together): (&'a [Method], &'a [(Method, String)]), own: Method, line: u64) -> Texts<'a> {
+    Texts { shapes, sigs, grows, together, met: Vec::new(), own, holders: Vec::new(), homes: Vec::new(), level: 0, line, used: Vec::new(), passing: Vec::new() }
 }
 
 impl<'a> Texts<'a> {
@@ -2615,27 +2648,34 @@ impl Program {
             sigs
         };
         let mut grows: Vec<Method> = Vec::new();
+        // the parameters that are only read, and in some call are with the text that the method makes longer
+        let mut together: Vec<(Method, String)> = Vec::new();
         let mut sigs = sigs_with(&grows);
-        for _ in 0..sigs.len() + 1 {
+        loop {
             let mut more = grows.clone();
+            let mut met = together.clone();
             for (n, defs, _) in self.impls.iter() {
                 for (d, b) in defs.iter() {
                     let own = method(n, d);
-                    let needs = at_hand(shapes, &sigs, &grows, own.clone(), d.line).function(d, b)?.1;
+                    let mut t = at_hand(shapes, &sigs, (&grows, &together), own.clone(), d.line);
+                    let needs = t.function(d, b)?.1;
+                    met.append(&mut t.met);
                     if needs && !more.contains(&own) {
                         more.push(own);
                     }
                 }
             }
-            if more.len() == grows.len() {
+            let met = without_twice(met);
+            if more.len() == grows.len() && met.len() == together.len() {
                 break;
             }
             grows = more;
+            together = met;
             sigs = sigs_with(&grows);
         }
         for (n, defs, _) in self.impls.iter_mut() {
             for (d, b) in defs.iter_mut() {
-                let mut t = at_hand(shapes, &sigs, &grows, method(n, d), d.line);
+                let mut t = at_hand(shapes, &sigs, (&grows, &together), method(n, d), d.line);
                 let sig = t.sig(&boxed(&grows, n, d))?;
                 *b = t.function(d, b)?.0;
                 *d = sig;
@@ -2643,7 +2683,7 @@ impl Program {
         }
         for (n, all, _) in self.ifaces.iter_mut() {
             for s in all.iter_mut() {
-                *s = at_hand(shapes, &sigs, &grows, method(n, s), s.line).sig(&boxed(&grows, n, s))?;
+                *s = at_hand(shapes, &sigs, (&grows, &together), method(n, s), s.line).sig(&boxed(&grows, n, s))?;
             }
         }
         Ok(self)
