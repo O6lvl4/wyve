@@ -1,0 +1,188 @@
+// Which arrays of strings, and dictionaries, may use the bytes of strings again that are gone from them. A string that was taken from one is no copy: it
+// lies in the bytes of the array, so those can only be moved about where no such string is in use any more. What is asked here is for a variable of the
+// function: is there a place that takes a string out, or makes something with one, which is still used after another string is put into the array? Does
+// what `reuse.rt` does.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Program.wyv"
+
+@interface Reuse : Object
+/// The array or the dictionary that is asked about
+@property (copy) String *name;
+/// All of the function
+@property (strong) MutableArray<Stmt *> *whole;
+/// `name`, and what may hold strings of it
+@property (strong) MutableArray<String *> *names;
+/// Those whose elements are numbers, or copies: nothing of it stays in them
+@property (strong) MutableArray<String *> *copies;
+/// The variables of the function whose bytes may be put in order after something was put into them
++ (void)find:(Array<Stmt *> *)body params:(Array<Param *> *)params into:(MutableArray<String *> *)out;
++ (BOOL)does:(Expr *)e mention:(Array<String *> *)names;
++ (BOOL)do:(Array<Stmt *> *)body from:(UInteger)from mention:(Array<String *> *)names;
++ (BOOL)does:(Stmt *)s putInto:(String *)x;
++ (void)holders:(Array<Stmt *> *)body names:(MutableArray<String *> *)names;
++ (void)allHolders:(Array<Stmt *> *)body names:(MutableArray<String *> *)names;
++ (BOOL)isHolding:(Stmt *)s;
++ (BOOL)isTable:(String *)type;
++ (void)copying:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
++ (void)made:(Array<Stmt *> *)body into:(MutableArray<NamePair> *)out;
++ (void)others:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
++ (BOOL)putsInLoop:(String *)x in:(Array<Stmt *> *)body;
++ (BOOL)loses:(String *)x keyed:(BOOL)keyed in:(Array<Stmt *> *)body;
+- (BOOL)outlives:(Array<String *> *)held in:(Array<Stmt *> *)body from:(UInteger)from;
+- (BOOL)isFine:(Stmt *)s in:(Array<Stmt *> *)body at:(UInteger)k;
+- (BOOL)isFree:(Array<Stmt *> *)body;
+@end
+@implementation Reuse
+/// Is something of one of these used in `e`? How many there are does not count.
++ (BOOL)does:(Expr *)e mention:(Array<String *> *)names
+{
+    if (e.kind == VarExpr || e.kind == IndexExpr || e.kind == CallExpr) {
+        if (!(e.kind == VarExpr && [e.name hasSuffix:@".#"]) && [names containsObject:[Walk head:e.name]]) { return YES; }
+    }
+    for (Expr *a in e.parts) { if ([Reuse does:a mention:names]) { return YES; } }
+    return NO;
+}
++ (BOOL)do:(Array<Stmt *> *)body from:(UInteger)from mention:(Array<String *> *)names
+{
+    for (UInteger k = from; k < body.count; k++) {
+        Stmt *s = body[k];
+        for (Expr *e in s.exprs) { if ([Reuse does:e mention:names]) { return YES; } }
+        if ([Reuse do:s.body from:0 mention:names] || [Reuse do:s.other from:0 mention:names]) { return YES; }
+    }
+    return NO;
+}
+/// So that the bytes may be moved after it?
++ (BOOL)does:(Stmt *)s putInto:(String *)x
+{
+    if (s.kind == AssignStmt && [[Walk head:s.name] isEqualToString:x]) { return YES; }
+    if (s.kind == DoStmt) {
+        Expr *e = s.exprs[0]; String *f = e.selector;
+        if (e.kind == CallExpr && [[Walk head:e.name] isEqualToString:x] && ![f hasPrefix:@"remove"] && ![f isEqualToString:@"sort"] && ![f isEqualToString:@"exchangeObjectAtIndex:withObjectAtIndex:"]) { return YES; }
+        if (e.kind == SendExpr) { Expr *to = e.parts[0]; if (to.kind == IndexExpr && [[Walk head:to.name] isEqualToString:x]) { return YES; } }
+    }
+    for (Stmt *b in s.body) { if ([Reuse does:b putInto:x]) { return YES; } }
+    for (Stmt *b in s.other) { if ([Reuse does:b putInto:x]) { return YES; } }
+    return NO;
+}
++ (BOOL)isHolding:(Stmt *)s { return s.kind == RecordStmt || s.kind == RecordsStmt || s.kind == PointerStmt || s.kind == GrowingStmt; }
+/// The variables that may hold a string of one of `names`, or a part of one, after `names`
++ (void)holders:(Array<Stmt *> *)body names:(MutableArray<String *> *)names
+{
+    for (Stmt *s in body) {
+        if ([Reuse isHolding:s] && ![names containsObject:s.name]) {
+            BOOL has = NO;
+            for (Expr *e in s.exprs) { if (!has) { has = [Reuse does:e mention:names]; } }
+            if (has) { [names addObject:s.name]; }
+        }
+        [Reuse holders:s.body names:names]; [Reuse holders:s.other names:names];
+    }
+}
++ (void)allHolders:(Array<Stmt *> *)body names:(MutableArray<String *> *)names
+{
+    while (YES) { UInteger n = names.count; [Reuse holders:body names:names]; if (names.count == n) { return; } }
+}
++ (BOOL)isTable:(String *)type { return [type isEqualToString:@"Wyve$String"] || [type hasPrefix:@"dictionary "]; }
+/// Numbers, arrays of numbers, and arrays and dictionaries that copy what they are given
++ (void)copying:(Array<Stmt *> *)body into:(MutableArray<String *> *)out
+{
+    for (Stmt *s in body) {
+        if (s.kind == DeclareStmt || s.kind == BufferStmt || s.kind == LoopStmt) { [out addObject:s.name]; }
+        if (s.kind == GrowingStmt && ([Reuse isTable:s.type] || [Numbers named:s.type] != NoNumber)) { [out addObject:s.name]; }
+        [Reuse copying:s.body into:out]; [Reuse copying:s.other into:out];
+    }
+}
+/// The arrays of strings, and the dictionaries, that the statements make: `second` says something for a dictionary.
++ (void)made:(Array<Stmt *> *)body into:(MutableArray<NamePair> *)out
+{
+    for (Stmt *s in body) {
+        if (s.kind == GrowingStmt && [Reuse isTable:s.type]) { [out addObject:(NamePair){.first = s.name, .second = [s.type isEqualToString:@"Wyve$String"] ? @"" : @"keyed"}]; }
+        if (s.kind == PointerStmt && [s.type isEqualToString:@"mutable Wyve$String"]) { [out addObject:(NamePair){.first = s.name, .second = @""}]; }
+        [Reuse made:s.body into:out]; [Reuse made:s.other into:out];
+    }
+}
+/// What is declared and does not copy
++ (void)others:(Array<Stmt *> *)body into:(MutableArray<String *> *)out
+{
+    for (Stmt *s in body) {
+        if ([Reuse isHolding:s] && s.kind != GrowingStmt) { [out addObject:s.name]; }
+        [Reuse others:s.body into:out]; [Reuse others:s.other into:out];
+    }
+}
+/// Is it put into where that may happen again and again? Otherwise there is nothing to gain.
++ (BOOL)putsInLoop:(String *)x in:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        if (s.kind == LoopStmt || s.kind == WhileStmt) { if ([Reuse does:s putInto:x]) { return YES; } continue; }
+        if ([Reuse putsInLoop:x in:s.body] || [Reuse putsInLoop:x in:s.other]) { return YES; }
+    }
+    return NO;
+}
+/// Does something go from it, or get another string? What only grows has no bytes to use again.
++ (BOOL)loses:(String *)x keyed:(BOOL)keyed in:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        if (s.kind == AssignStmt && !keyed && [s.name isEqualToString:x]) { return YES; }
+        if (s.kind == DoStmt) { Expr *e = s.exprs[0]; if (e.kind == CallExpr && [e.name isEqualToString:x] && ([e.selector hasPrefix:@"remove"] || [e.selector hasPrefix:@"replace"])) { return YES; } }
+        if ([Reuse loses:x keyed:keyed in:s.body] || [Reuse loses:x keyed:keyed in:s.other]) { return YES; }
+    }
+    return NO;
+}
+/// Is one of `held` used after something was put in? A loop comes back to what is before that.
+- (BOOL)outlives:(Array<String *> *)held in:(Array<Stmt *> *)body from:(UInteger)from
+{
+    UInteger at = from;
+    while (at < body.count) { if ([Reuse does:body[at] putInto:self.name]) { break; } at += 1; }
+    if (at == body.count) { return NO; }
+    Stmt *s = body[at];
+    // all of the loop, and what comes after it
+    if (s.kind == LoopStmt || s.kind == WhileStmt) { return [Reuse do:body from:at mention:held]; }
+    return [self outlives:held in:s.body from:0] || [self outlives:held in:s.other from:0] || [Reuse do:body from:at + 1 mention:held];
+}
+- (BOOL)isFine:(Stmt *)s in:(Array<Stmt *> *)body at:(UInteger)k
+{
+    BOOL takes = NO;
+    for (Expr *e in s.exprs) { if (!takes) { takes = [Reuse does:e mention:self.names]; } }
+    if (!takes) { return YES; }
+    // it is there up to the end of this block
+    if ([Reuse isHolding:s]) { MutableArray<String *> *held = [MutableArray array]; [held addObject:s.name]; [Reuse allHolders:self.whole names:held]; return ![self outlives:held in:body from:k + 1]; }
+    // another variable, which may have been there before
+    if (s.kind == SetStmt) { return [self.copies containsObject:s.name]; }
+    if (s.kind == AssignStmt) { return [s.name isEqualToString:self.name] || [self.copies containsObject:s.name]; }
+    if (s.kind != DoStmt) { return YES; }
+    Expr *e = s.exprs[0]; String *a = e.name;
+    // a struct might keep what it is sent
+    if (e.kind == SendExpr) { return NO; }
+    if (e.kind != CallExpr || [a isEqualToString:self.name] || [self.copies containsObject:a]) { return YES; }
+    BOOL isLow = a.length > 0 && a[0] >= 'a' && a[0] <= 'z';
+    return ![self.names containsObject:[Walk head:a]] && !isLow;
+}
+/// Is there no string in use where one is put in?
+- (BOOL)isFree:(Array<Stmt *> *)body
+{
+    for (UInteger k = 0; k < body.count; k++) {
+        Stmt *s = body[k];
+        if (![self isFine:s in:body at:k] || ![self isFree:s.body] || ![self isFree:s.other]) { return NO; }
+    }
+    return YES;
+}
++ (void)find:(Array<Stmt *> *)body params:(Array<Param *> *)params into:(MutableArray<String *> *)out
+{
+    MutableArray<NamePair> *all = [MutableArray array]; [Reuse made:body into:all];
+    if (all.count == 0) { return; }
+    MutableArray<String *> *some = [MutableArray array]; [Reuse copying:body into:some];
+    // one name may be declared twice, as something else
+    MutableArray<String *> *others = [MutableArray array]; [Reuse others:body into:others];
+    for (Param *p in params) { if (p.typeName.length == 0 && !p.isPointer) { [some addObject:p.name]; } }
+    MutableArray<String *> *copies = [MutableArray array];
+    for (String *y in some) { if (![others containsObject:y]) { [copies addObject:y]; } }
+    for (NamePair m in all) {
+        String *x = m.first; BOOL isParam = NO; BOOL keyed = m.second.length > 0;
+        for (Param *p in params) { if ([p.name isEqualToString:x]) { isParam = YES; } }
+        if (isParam || [out containsObject:x] || ![Reuse loses:x keyed:keyed in:body] || ![Reuse putsInLoop:x in:body]) { continue; }
+        Reuse *r = [[Reuse alloc] init]; r.name = x; r.whole = [body mutableCopy]; r.copies = copies; r.names = [MutableArray array]; [r.names addObject:x]; [Reuse allHolders:body names:r.names];
+        if ([r isFree:body]) { [out addObject:x]; }
+    }
+}
+@end
