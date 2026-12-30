@@ -1,0 +1,318 @@
+// The parts of the language's own methods that a program uses join it, with what is made for its formats, its arrays in structs and what it sorts. Does what
+// `with_prelude` in `flatten.rt` does.
+
+#import "../Lexer.wyv"
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Program.wyv"
+#import "../Scope.wyv"
+#import "../Templates.wyv"
+#import "../Outline.wyv"
+#import "../Formats.wyv"
+#import "Unblock.wyv"
+
+@interface Prelude : Object
+@property (strong) Flat *program;
++ (void)run:(Flat *)p;
+- (BOOL)any:(BOOL (^)(Expr *))test;
+- (BOOL)hasMath;
++ (BOOL)hasShort:(Array<Stmt *> *)body;
++ (BOOL)hasCopy:(Array<Stmt *> *)body;
+- (String *)file:(String *)name;
+/// The language's own, for this CPU
+- (String *)own;
++ (String *)word:(Number)t;
++ (void)formats:(Expr *)e into:(MutableArray<String *> *)out;
++ (void)formatsIn:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
++ (String *)wordsOf:(String *)piece;
++ (void)called:(Expr *)e into:(MutableArray<String *> *)out;
++ (void)calledIn:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
+- (void)words:(MutableArray<String *> *)out;
+- (String *)numbers:(Number)t;
+- (String *)sort:(String *)type;
+- (String *)rooms:(Array<String *> *)types less:(BOOL)less;
+- (String *)lists;
+- (void)join:(Module *)m;
+- (void)sorts;
+- (BOOL)own:(Module *)m cut:(Outline *)o;
+- (void)work;
+@end
+@implementation Prelude
+- (BOOL)any:(BOOL (^)(Expr *))test
+{
+    for (Named *n in self.program.implementations) { for (Method *m in n.methods) { if ([Bodies any:m.body from:0 is:test]) { return YES; } } }
+    return NO;
+}
+/// Does it call `sin` or its like, whose methods are read only then?
+- (BOOL)hasMath
+{
+    return [self any:^BOOL(Expr *e) {
+        if (e.kind == CallExpr) { return [e.name isEqualToString:@"#lib"] || [e.name isEqualToString:@"Wyve$Math"] || [e.name hasPrefix:@"^"]; }
+        return e.kind == SendExpr && [e.selector isEqualToString:@"^exp"];
+    }];
+}
+/// Is there a `%g`, or a `%@` in so many places?
++ (BOOL)hasShort:(Array<Stmt *> *)body
+{
+    return [Bodies anyStatement:body from:0 is:^BOOL(Stmt *s) {
+        if (s.kind != LogStmt) { return NO; }
+        for (String *k in s.pieces) { if (![k hasPrefix:@"x"]) { Shown p = [Formats piece:k]; if (p.kind == 'g' || (p.kind == 's' && p.isWide)) { return YES; } } }
+        return NO;
+    }];
+}
++ (BOOL)hasCopy:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        if (s.kind == DoStmt) { Expr *e = s.exprs[0]; if (e.kind == CallExpr && [e.selector isEqualToString:@"addObjectsFromArray:"]) { return YES; } }
+        if ([Prelude hasCopy:s.body] || (s.kind != WhileStmt && [Prelude hasCopy:s.other])) { return YES; }
+    }
+    return NO;
+}
+- (String *)file:(String *)name { return [Templates file:name type:@"TYPE" in:self.program]; }
+- (String *)own
+{
+    Flat *p = self.program; String *text = [self file:@"prelude.wyv"];
+    if ([self hasMath]) { text = [text stringByAppendingString:[self file:@"math.wyv"]]; text = [text stringByAppendingString:[self file:@"math_tables.wyv"]]; }
+    if (p.x86) {
+        // whether two long strings differ: the bits that do are gathered in the vectors, and one question is asked at the end. The flag of the text gives a
+        // mask for each vector there, and putting those together is slow on Intel. Arm has one instruction that gathers the flag
+        text = [text stringByReplacingOccurrencesOfString:@"BOOL differ = NO;" withString:@"Wyve$Byte other = 0;"];
+        text = [text stringByReplacingOccurrencesOfString:@"{ if (a[i] != b[i]) { differ = YES; } }" withString:@"{ other = (Wyve$Byte)(other | (a[i] ^ b[i])); }"];
+        text = [text stringByReplacingOccurrencesOfString:@"if (differ)" withString:@"if (other != 0)"];
+        text = [text stringByReplacingOccurrencesOfString:@"!differ;" withString:@"other == 0;"];
+        if (p.masked) { text = [text stringByReplacingOccurrencesOfString:@"    if (n != other.length) { return NO; }\n" withString:[self file:@"short_same.wyv"]]; }
+        // telling whether two are the same goes one way for all of 8 to 32 bytes
+        else { text = [text stringByReplacingOccurrencesOfString:@"    if (n > 16) {\n        if (n > 32)" withString:@"    if (n >= 8) {\n        if (n > 32)"]; }
+    }
+    // comparing the order goes one way for all up to 32 bytes instead of asking for the length, or without masked loads for 8 to 32
+    String *first = p.masked ? [self file:@"short_first.wyv"] : @"    if (n >= 8 && n <= 32) { return [self orderShort:other]; }\n";
+    String *plain = @"    if (n > 16) {\n        Wyve$UInteger i = [Wyve$Bytes orderDifferenceOf:self.bytes and:other.bytes count:n];"; String *rest = p.masked || p.x86 ? [self file:@"long_order.wyv"] : plain;
+    return [text stringByReplacingOccurrencesOfString:plain withString:[first stringByAppendingString:rest]];
+}
+/// The functions of `Format` that are called
++ (void)formats:(Expr *)e into:(MutableArray<String *> *)out
+{
+    if (e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Format"] && ![out containsObject:e.selector]) { [out addObject:e.selector]; }
+    for (Expr *a in e.parts) { [Prelude formats:a into:out]; }
+}
++ (void)formatsIn:(Array<Stmt *> *)body into:(MutableArray<String *> *)out
+{
+    for (Stmt *s in body) {
+        for (Expr *e in s.exprs) { [Prelude formats:e into:out]; }
+        [Prelude formatsIn:s.body into:out]; [Prelude formatsIn:s.other into:out];
+    }
+}
+/// The words of what `Log` calls for this
++ (String *)wordsOf:(String *)piece
+{
+    if ([piece hasPrefix:@"x"]) { return @"print"; }
+    Shown p = [Formats piece:piece];
+    if (p.isWide) { return p.kind == 'f' ? @"number places width flags" : p.kind == 'h' || p.kind == 'H' ? @"hex upper width flags" : @"integer size byte width flags"; }
+    switch (p.kind) {
+        case 'f': return @"number places"; case 'h': case 'H': return @"hex upper"; case 'd': return @"integer"; case 'u': return @"size"; case 'c': return @"byte"; default: return @"print";
+    }
+}
++ (void)called:(Expr *)e into:(MutableArray<String *> *)out
+{
+    if (e.kind == CallExpr) { [out addObject:e.name]; }
+    if (e.kind == CallExpr || e.kind == SendExpr) {
+        [out addObjectsFromArray:[e.selector componentsSeparatedByString:@":"]];
+        // `exp` is a method of its own for each of the two types
+        BOOL isExp = [e.selector isEqualToString:@"^exp"] || (e.kind == CallExpr && ([e.name isEqualToString:@"^exp"] || [e.selector hasPrefix:@"exp"]));
+        if (isExp) { [out addObject:@"expOne"]; [out addObject:@"expdOne"]; }
+    }
+    for (Expr *a in e.parts) { [Prelude called:a into:out]; }
+}
++ (void)calledIn:(Array<Stmt *> *)body into:(MutableArray<String *> *)out
+{
+    for (Stmt *s in body) {
+        for (String *p in s.pieces) { [out addObjectsFromArray:[[Prelude wordsOf:p] componentsSeparatedByString:@" "]]; }
+        for (Expr *e in s.exprs) { [Prelude called:e into:out]; }
+        [Prelude calledIn:s.body into:out]; [Prelude calledIn:s.other into:out];
+    }
+}
+/// The words in the names of the methods that are called or declared, and those that the compiler calls by itself
+- (void)words:(MutableArray<String *> *)out
+{
+    Flat *p = self.program;
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { [Prelude calledIn:m.body into:out]; } }
+    for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { [out addObjectsFromArray:[s.selector componentsSeparatedByString:@":"]]; } }
+    for (Named *n in p.extensions) { for (Sig *s in n.sigs) { [out addObjectsFromArray:[s.selector componentsSeparatedByString:@":"]]; } }
+}
+/// What a dictionary needs whose keys are numbers of this type. Two that are no longer than the hash never have the same.
+- (String *)numbers:(Number)t
+{
+    BOOL small = t == IntNumber || t == UInt32Number || t == ByteNumber; String *text = [self file:@"numbers.wyv"];
+    String *nearly = @"if (k == 0) { return 0; }\n    if (k >= count || keys[k] != key) { return [Wyve$NumbersTYPE one:key in:keys count:count slots:slots room:room]; }\n    ";
+    String *hash = small ? @"Wyve$UInt64 h = ((Wyve$UInt64)((Wyve$Int64)key & 0xFFFFFFFF) * 0x9E3779B1) & 0xFFFFFFFF; return h ^ (h >> 16);"
+        : @"Wyve$UInt64 h = ((Wyve$UInt64)(key & 0xFFFFFFFF) * 0x9E3779B1) ^ ((Wyve$UInt64)((key >> 32) & 0xFFFFFFFF) * 0x85EBCA77); return (h ^ (h >> 32)) & 0xFFFFFFFF;";
+    text = [text stringByReplacingOccurrencesOfString:@"FIND" withString:small ? @"" : nearly]; text = [text stringByReplacingOccurrencesOfString:@"TYPE" withString:[Numbers nameOf:t]];
+    text = [text stringByReplacingOccurrencesOfString:@"HASH" withString:hash]; text = [text stringByReplacingOccurrencesOfString:@"SAME" withString:small ? @"" : @" && keys[k] == key"];
+    return [text stringByReplacingOccurrencesOfString:@"FOUND" withString:small ? @"" : @" && keys[here] == key"];
+}
+/// What `[xs sort]` needs for numbers of this type
+- (String *)sort:(String *)type
+{
+    // how many there are is a `UInteger`, so this name is only that of the elements
+    if ([type isEqualToString:@"Wyve$UInt32"]) { return [[self sort:@"Wyve$UInt64"] stringByReplacingOccurrencesOfString:@"Wyve$UInt64" withString:type]; }
+    BOOL isKnown = [@[@"int", @"Wyve$UInt64", @"float", @"double", @"Wyve$Byte", @"Wyve$Int64"] containsObject:type]; String *word = !isKnown ? @"BOOL" : [type hasPrefix:@"Wyve$"] ? [type substringFromIndex:5] : type;
+    String *first = [self file:[String stringWithFormat:@"sort_%@_1.wyv", word]];
+    return [first stringByAppendingString:[self file:[String stringWithFormat:@"sort_%@_2.wyv", word]]];
+}
+/// What puts an array that changes into a text, for each type of element. The number of one is where its place begins, by fours, in 31 bits; how much room it
+/// has, `2 << k`, as `k` in 5, where 0 is none; and how much is in it, up to 2^27, in 28. One without room left gets a place with twice as much at the end.
+- (String *)rooms:(Array<String *> *)types less:(BOOL)less
+{
+    if (types.count == 0 && !less) { return @""; }
+    Array<String *> *all = [[self file:@"rooms.wyv"] componentsSeparatedByString:@"////\n"]; MutableString *heads = [MutableString string]; MutableString *bodies = [MutableString string]; BOOL hasBytes = NO;
+    MutableArray<String *> *sigs = [MutableArray array]; MutableArray<String *> *texts = [MutableArray array];
+    for (String *one in all) {
+        UInteger at = 0;
+        while (at < one.length && one[at] != '\n') { at += 1; }
+        [sigs addObject:[one substringToIndex:at]]; [texts addObject:[one substringFromIndex:at]];
+    }
+    if (texts.count < 8) { return @""; }
+    String *more = texts[6]; String *every = texts[7];
+    if (less) { [heads appendString:@"+ (Wyve$UInteger)less:(Wyve$UInteger)v;\n+ (Wyve$UInteger)less:(Wyve$UInteger)v by:(Wyve$UInteger)n;\n"]; }
+    for (String *t in types) {
+        String *of = [t substringFromIndex:1];
+        if ([of isEqualToString:@"Wyve$Byte"]) { hasBytes = YES; }
+        for (UInteger k = 0; k < 6; k++) { [heads appendString:[sigs[k] stringByReplacingOccurrencesOfString:@"T" withString:of]]; [heads appendString:@";\n"]; }
+    }
+    if (hasBytes) {
+        // as `allT:to:into:`, for the characters of a string
+        String *sig = @"+ (Wyve$UInteger)text:(Wyve$String *)s to:(Wyve$UInteger)v into:(Wyve$MutableArray<Wyve$Byte> *)text"; [heads appendString:sig]; [heads appendString:@";\n"]; [bodies appendString:sig];
+        String *body = [every stringByReplacingOccurrencesOfString:@"T" withString:@"Wyve$Byte"]; body = [body stringByReplacingOccurrencesOfString:@"WORD:xs" withString:@"byte:s.bytes"];
+        body = [body stringByReplacingOccurrencesOfString:@"xs.count" withString:@"s.length"]; [bodies appendString:[body stringByReplacingOccurrencesOfString:@"xs[i]" withString:@"s[i]"]];
+    }
+    if (less) {
+        [bodies appendString:@"+ (Wyve$UInteger)less:(Wyve$UInteger)v\n{\n"];
+        [bodies appendString:@"    // stops a program that takes something out of an empty one\n    Wyve$UInteger left = (v & 268435455) - 1;\n"]; [bodies appendString:@"    return ((v >> 28) << 28) | left;\n}\n"];
+        [bodies appendString:@"+ (Wyve$UInteger)less:(Wyve$UInteger)v by:(Wyve$UInteger)n\n{\n    Wyve$UInteger left = (v & 268435455) - n;\n    return ((v >> 28) << 28) | left;\n}\n"];
+    }
+    for (String *t in types) {
+        String *of = [t substringFromIndex:1]; Number n = [Numbers named:of];
+        for (UInteger k = 0; k < 6; k++) {
+            // a contract is said once, where it is declared
+            String *sig = sigs[k]; UInteger at = 0;
+            while (at < sig.length && ![[sig substringFromIndex:at] hasPrefix:@"+ ("]) { at += 1; }
+            [bodies appendString:[(at < sig.length ? [sig substringFromIndex:at] : sig) stringByReplacingOccurrencesOfString:@"T" withString:of]];
+            BOOL isNumber = n != NoNumber && n != BoolNumber; BOOL isAll = isNumber && [sig containsString:@"allT:"]; String *body = isNumber && [sig containsString:@"moreT:"] ? more : isAll ? every : texts[k];
+            body = [body stringByReplacingOccurrencesOfString:@"T" withString:of];
+            [bodies appendString:isAll ? [body stringByReplacingOccurrencesOfString:@"WORD" withString:[Prelude word:n]] : body];
+        }
+    }
+    return [String stringWithFormat:@"\n@interface Wyve$Rooms\n%@@end\n@implementation Wyve$Rooms\n%@@end\n", [heads copy], [bodies copy]];
+}
+/// The type in the names of the prelude's functions that there are one of for each type
++ (String *)word:(Number)t
+{
+    switch (t) {
+        case Int64Number: return @"int64"; case UInt64Number: case WideNumber: return @"uint64"; case UInt32Number: return @"uint32"; case FloatNumber: return @"float"; case DoubleNumber: return @"double";
+        case ByteNumber: return @"byte"; case BoolNumber: return @"bool"; default: return @"int";
+    }
+}
+/// What puts an array into a text, for each type of element. As for a string, the program stops if there is too much. Those in `early` are there already.
+- (String *)lists
+{
+    Flat *p = self.program; MutableArray<String *> *rooms = [MutableArray array]; MutableArray<String *> *types = [MutableArray array]; BOOL less = NO;
+    for (Four l in p.lists) {
+        BOOL changes = [l.c hasPrefix:@"+"];
+        if (changes) { less = YES; }
+        if ([p.early containsObject:l.c]) { continue; }
+        if (changes && ![rooms containsObject:l.c]) { [rooms addObject:l.c]; }
+        if (!changes && ![types containsObject:l.c]) { [types addObject:l.c]; }
+    }
+    MutableString *text = [MutableString string]; [text appendString:[self rooms:rooms less:less]];
+    if (types.count == 0) { return [text copy]; }
+    MutableString *bodies = [MutableString string]; [text appendString:@"\n@interface Wyve$Lists\n"];
+    for (String *t in types) {
+        BOOL atOnce = [Numbers named:t] != NoNumber && ![t isEqualToString:@"BOOL"]; String *add = atOnce ? @"[text addObjectsFromArray:xs];" : [String stringWithFormat:@"for (%@ one in xs) { [text addObject:one]; }", t];
+        String *sig = [String stringWithFormat:@"+ (Wyve$UInteger)put%@:(Wyve$Array<%@> *)xs into:(Wyve$MutableArray<%@> *)text", t, t, t]; [text appendString:sig]; [text appendString:@";\n"]; [bodies appendString:sig];
+        [bodies appendString:@"\n{\n    Wyve$UInteger n = xs.count;\n    if (n == 0) { return 0; }\n    Wyve$UInteger at = text.count;\n"];
+        [bodies appendString:@"    Wyve$UInteger a = 268435455 - n;\n    Wyve$UInteger b = 68719476735 - at;\n    "]; [bodies appendString:add]; [bodies appendString:@"\n    return (at << 28) | n;\n}\n"];
+    }
+    [text appendString:@"@end\n@implementation Wyve$Lists\n"]; [text appendString:[bodies copy]]; [text appendString:@"@end\n"];
+    return [text copy];
+}
+/// What is made for arrays in structs comes in two parts.
+- (void)join:(Module *)m
+{
+    Flat *p = self.program;
+    for (Named *i in m.interfaces) {
+        Named *there = [i.name isEqualToString:@"Wyve$Rooms"] || [i.name isEqualToString:@"Wyve$Lists"] ? [p interfaceNamed:i.name] : nil;
+        if (there) { [there.sigs addObjectsFromArray:i.sigs]; } else { [p.interfaces addObject:i]; }
+    }
+    for (Named *i in m.implementations) { [p.implementations addObject:i]; }
+}
+- (void)sorts
+{
+    Flat *p = self.program;
+    for (String *t in p.sorts) {
+        Module *m = [Templates read:[self sort:t] in:p];
+        if (p.mistakes.count > 0) { return; }
+        Flat *q = [[Flat alloc] init]; q.sources = p.sources; q.interfaces = m.interfaces; q.implementations = m.implementations; [Unblock run:q];
+        if (q.mistakes.count > 0) { [p.mistakes addObject:q.mistakes[0]]; return; }
+        // one interface, whatever the types
+        Named *there = [p interfaceNamed:@"Wyve$Sort"];
+        for (Named *i in q.interfaces) { if (there) { [there.sigs addObjectsFromArray:i.sigs]; } else { [p.interfaces addObject:i]; } }
+        for (Named *i in q.implementations) { [p.implementations addObject:i]; }
+    }
+}
+/// Whose the bodies are. NO: one has no method on the line before it.
+- (BOOL)own:(Module *)m cut:(Outline *)o
+{
+    MutableArray<Later> *all = [MutableArray array];
+    for (UInteger k = 0; k < o.bodies.count; k++) {
+        UInteger line = o.lines[k]; BOOL isFound = NO; Later one = {.line = line, .text = o.bodies[k]};
+        for (Named *n in m.implementations) {
+            for (Method *d in n.methods) { Sig *s = d.sig; if (s.line + 1 == line) { one.type = n.name; one.selector = s.selector; one.isMethod = s.isMethod; isFound = YES; break; } }
+        }
+        if (!isFound) { return NO; }
+        [all addObject:one];
+    }
+    self.program.later = all;
+    return YES;
+}
+- (void)work
+{
+    Flat *p = self.program; MutableArray<String *> *used = [MutableArray array]; BOOL tables = p.hasTables; BOOL hasShort = NO; BOOL copies = p.lists.count > 0;
+    // a dictionary in a struct uses the same functions
+    for (Named *n in p.interfaces) { for (String *m in @[@"Wyve$Map_", @"Wyve$KeptMap_", @"Wyve$Texts_", @"Wyve$KeptTexts_"]) { if ([n.name hasPrefix:m]) { tables = YES; } } }
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) { [Prelude formatsIn:m.body into:used]; if (!hasShort) { hasShort = [Prelude hasShort:m.body]; } if (!copies) { copies = [Prelude hasCopy:m.body]; } }
+    }
+    for (String *s in used) { if ([Formats isShort:s]) { hasShort = YES; } }
+    String *whole = [self own]; MutableString *text = [MutableString string]; [text appendString:[Formats source:used]];
+    if (hasShort) { [text appendString:[self file:@"short.wyv"]]; }
+    if (tables) { [text appendString:[self file:@"prelude_tables.wyv"]]; }
+    Array<Number> *keys = @[IntNumber, Int64Number, UInt64Number, ByteNumber, UInt32Number, WideNumber];
+    for (Number t in keys) {
+        String *name = [@"Wyve$Numbers" stringByAppendingString:[Numbers nameOf:t]];
+        if ([self any:^BOOL(Expr *e) { return e.kind == CallExpr && [e.name isEqualToString:name]; }]) { [text appendString:[self numbers:t]]; }
+    }
+    if (tables || copies) { [text appendString:[self file:@"prelude_copy.wyv"]]; }
+    [text appendString:[self lists]];
+    if (p.ownsStrings) { [text appendString:[self file:@"names.wyv"]]; }
+    String *made = [text copy]; MutableArray<String *> *words = [MutableArray array];
+    if (!p.readsAll) { [self words:words]; [Outline words:made into:words]; for (String *t in p.sorts) { [Outline words:[self sort:t] into:words]; } }
+    if (p.mistakes.count > 0) { return; }
+    Outline *o = [Outline of:whole words:words all:p.readsAll]; Module *m = [Templates read:[o.text stringByAppendingString:made] in:p];
+    if (p.mistakes.count > 0) { return; }
+    if (![self own:m cut:o]) { m = [Templates read:[whole stringByAppendingString:made] in:p]; }
+    Named *added = [p interfaceNamed:@"WYVString_added"]; Named *own = nil;
+    for (Named *i in m.interfaces) { if (!own && [i.name isEqualToString:@"Wyve$String"]) { own = i; } }
+    if (added && own) {
+        for (Sig *s in added.sigs) {
+            for (Sig *q in own.sigs) {
+                if (q.isMethod != s.isMethod || ![q.selector isEqualToString:s.selector]) { continue; }
+                [p wrong:[String stringWithFormat:@"`%@ %@` is a method that every `Wyve$String` has already", s.isMethod ? @"-" : @"+", s.selector] line:s.line];
+                return;
+            }
+        }
+    }
+    [self join:m]; [self sorts];
+}
++ (void)run:(Flat *)p { Prelude *all = [[Prelude alloc] init]; all.program = p; [all work]; }
+@end
