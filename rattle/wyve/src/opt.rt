@@ -966,9 +966,9 @@ fn rounds(how: Asking, s: &Code, known: &Ranges) -> Code {
             if let Some(all) = swept(c, b) {
                 return all;
             }
-            if let Some((first, b)) = sought(c, b) {
+            if let Some(first) = sought(c, b) {
                 // `i` may be anywhere after that
-                return seq(first, looked(how, c, &b, &Vec::new()));
+                return seq(first, looked(how, c, b, &Vec::new()));
             }
             looked(how, c, b, known)
         }

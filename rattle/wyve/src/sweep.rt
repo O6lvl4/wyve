@@ -692,13 +692,11 @@ fn renamed(e: &Val, names: &[(String, Val)]) -> Val {
 /// not, sixteen at a time. The loop then finds it, and does the rest.
 ///
 /// C reads one element after the other, as there may be none after the one that is looked for. Here it is known how many there are.
-///
-/// Next to it, what the loop itself does in a round.
-pub fn sought(c: &Val, b: &Code) -> Option<(Code, Code)> {
+pub fn sought(c: &Val, b: &Code) -> Option<Code> {
     let mut all = Vec::new();
     listed(b, &mut all);
     // with `break` the condition is in a variable, and is asked at the end of each round
-    let (go, jump, cond, i, less, h, find) = match c {
+    let (go, jump, i, less, h, find) = match c {
         Val::Var(Number::Bool, go) => {
             let Some((Code::If(Val::Cmp(T, Op::Eq, j, one), _, next), rest)) = all.split_last() else { return None };
             let (Val::Var(T, j), Val::Lit(T, 1)) = (&**j, &**one) else { return None };
@@ -713,7 +711,7 @@ pub fn sought(c: &Val, b: &Code) -> Option<(Code, Code)> {
             if k != j {
                 return None;
             }
-            (Some(go), Some(j), cond, i, less, h, rest.to_vec())
+            (Some(go), Some(j), i, less, h, rest.to_vec())
         }
         c => {
             let (i, less, h) = until(c)?;
@@ -721,7 +719,7 @@ pub fn sought(c: &Val, b: &Code) -> Option<(Code, Code)> {
             if x != i || !is_next(up, i) {
                 return None;
             }
-            (None, None, c, i, less, h, rest.to_vec())
+            (None, None, i, less, h, rest.to_vec())
         }
     };
     let Some((Code::If(ends, then, or), first)) = find.split_last() else { return None };
@@ -764,20 +762,19 @@ pub fn sought(c: &Val, b: &Code) -> Option<(Code, Code)> {
     let pass = seq(set_word(LAST, bin(Op::WrapSub, uv(UNTIL), u64_of(LOOK))), seq(repeat(cmp(WORD, Op::Lt, uv(i), uv(LAST)), turn), branch(is_found(), set_word(i, bin(Op::WrapSub, uv(i), u64_of(LOOK))), Code::Skip)));
     // the first rounds, as they are but for where they end
     let close = cmp(WORD, Op::Lt, uv(i), uv(END));
-    // where it ends with `break`, that is a jump of its own: with all in variables each round waited for what the one before it found
-    let round = |end: Val| match (go, jump) {
-        (Some(go), Some(j)) => {
-            let next = seq(set_word(i, bin(Op::Wrap, uv(i), u64_of(1))), Code::Set(Number::Bool, go.clone(), end));
-            let here = Val::Math(Number::Bool, MathOp::Seldom, Box::new(ends.clone()));
-            let mut all: Vec<Code> = vec![put(T, j, lit(T, 0))];
-            all.extend(first.iter().map(|s| (*s).clone()));
-            all_then(all, branch(here, seq((**then).clone(), Code::Set(Number::Bool, go.clone(), truth(false))), next))
-        }
-        _ => b.clone(),
-    };
     let early = match (go, jump) {
-        // it goes on if it was not found, as there are more
-        (Some(go), Some(j)) => seq(repeat(c.clone(), round(close)), branch(cmp(T, Op::Ne, var(T, j), lit(T, 1)), Code::Set(Number::Bool, go.clone(), truth(true)), Code::Skip)),
+        // `break` is a jump of its own here: with all in variables each round waits for what the one before it found. In the loop
+        // itself that stays, as in a short array it is no jump that the processor foresees
+        (Some(go), Some(j)) => {
+            let is_on = |e: Val| Code::Set(Number::Bool, go.clone(), e);
+            let next = seq(set_word(i, bin(Op::Wrap, uv(i), u64_of(1))), is_on(close));
+            let here = Val::Math(Number::Bool, MathOp::Seldom, Box::new(ends.clone()));
+            let mut round: Vec<Code> = vec![put(T, j, lit(T, 0))];
+            round.extend(first.iter().map(|s| (*s).clone()));
+            let round = all_then(round, branch(here, seq((**then).clone(), is_on(truth(false))), next));
+            // it goes on if it was not found, as there are more
+            seq(repeat(c.clone(), round), branch(cmp(T, Op::Ne, var(T, j), lit(T, 1)), is_on(truth(true)), Code::Skip))
+        }
         _ => repeat(close, b.clone()),
     };
     // one round is left for the loop itself, so that its condition is as true as before
@@ -791,11 +788,10 @@ pub fn sought(c: &Val, b: &Code) -> Option<(Code, Code)> {
     let to = set_word(UNTIL, h.clone());
     let to = if less > 0 { seq(to, branch(cmp(WORD, Op::Gt, uv(UNTIL), u64_of(less)), set_word(UNTIL, bin(Op::WrapSub, uv(UNTIL), u64_of(less))), set_word(UNTIL, u64_of(0)))) } else { to };
     let all = seq(to, more);
-    let all = match go {
+    Some(match go {
         Some(go) => branch(var(Number::Bool, go), all, Code::Skip),
         None => all,
-    };
-    Some((all, round(cond.clone())))
+    })
 }
 
 /// What stands beside `i` in the subscripts is worked out first. The first round would do that too, and stop there if it cannot be.
