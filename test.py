@@ -478,9 +478,12 @@ SABOTAGE = [
 FN_SABOTAGE = [
   ("no index check", "icmp uge i64 %.r4.0, %n", "icmp uge i64 0, 1"),
   ("index check off by one", "icmp uge i64 %.r4.0, %n", "icmp ugt i64 %.r4.0, %n"),
-  ("wrong result", "ret i64 %.r6.0", "ret i64 0"),
-  ("wrong comparison", "icmp eq i32 %.r4.1, %.r4.2", "icmp sle i32 %.r4.1, %.r4.2"),
-  ("endless loop", "add i64 %.r5.0, 1", "add i64 %.r5.0, 0"),
+  ("wrong result", re.compile(r"ret i64 %\.r\d+\.0"), "ret i64 0"),
+  ("wrong comparison", re.compile(r"icmp eq i32 (%\.r\d+\.1, %\.r\d+\.2)"), r"icmp sle i32 \1"),
+  ("endless loop", re.compile(r"(add i64 %\.r\d+\.0), 1\n(  store i64 \S+ ptr %\.s\.i64\.i\n)"), r"\1, 0\n\2"),
+  # the part that looks at sixteen together
+  ("a find among sixteen forgotten", "store i32 1, ptr %.s.i32..found", "store i32 0, ptr %.s.i32..found"),
+  ("back to the wrong one of sixteen", re.compile(r"(sub i64 %\.r\d+\.0), 16\n(  store i64 \S+ ptr %\.s\.i64\.i\n)"), r"\1, 8\n\2"),
   ("reads past the end", re.compile(r"(= sub i64 %\S+), 16\n(  store i64 \S+, ptr \S*\.\.last\n)"), r"\1, 0\n\2"),
 ]
 ARITH_SABOTAGE = [
@@ -2636,6 +2639,19 @@ def seeking_sums():
     rc, ll = run(WYVEC, "build", HERE / "tests/seeking_sums.wyv"); expect(rc == 0 and ll.count(".found = alloca") == 9, "not every search is seen as one")
     expect(".found" not in ll.split("@Until_copy_count_what_(", 1)[1].split("\n}\n")[0], "it looks past what it writes")
 
+def still():
+    """Loops in loops over `int`s take several at once also with what the outer one counts. What only a branch works out stays there."""
+    rc, out = run(WYVEC, "run", HERE / "tests/still.wyv"); expect(rc != 0 and out.startswith('452814\n915985\n490054 0 2\n158\n') and "stopped by one of its run-time checks" in out, out)
+    rc, ll = run(WYVEC, "build", HERE / "tests/still.wyv"); expect(rc == 0)
+    ways = {f: ".fine = alloca" in ll.split(f"@Still_{f}(", 1)[1].split("\n}\n")[0] for f in ("more_count_rounds_", "scaled_count_by_and_", "rows_count_by_", "weighted_count_rounds_", "now_count_big_")}
+    expect(all(ways.pop(f) for f in list(ways)[:4]) and not any(ways.values()), str(ways))
+
+def signs():
+    """Whether a number that is known fits on top of others is asked of their signs on x86, and of the largest elsewhere. Both, on any machine."""
+    for ask in ("plain", "small"):
+        rc, out = run(WYVEC, "oracle", HERE / "tests/signs.wyv", env={"WYVE_ASK": ask}); expect(rc == 0, f"{ask}: {out}")
+        rc, ll = run(WYVEC, "build", HERE / "tests/signs.wyv", env={"WYVE_ASK": ask}); expect(rc == 0 and bool(re.search(r"\.most\.\d+ = alloca", ll.split("@D_a_count_(", 1)[1].split("\n}\n")[0])) == (ask == "small"), ask)
+
 def adding_until():
     """Loops that add to an array that is a property and may return: the array is whole by then."""
     rc, out = run(WYVEC, "run", HERE / "tests/adding_until.wyv"); expect(rc == 0 and out == '-1 785055 785055\n-1 868009 100\n111651 111651\n0\n303 722182\n1304\n2322 968398 275 23\n0 974881\n51 of 50\nnone 151\n', out)
@@ -3735,7 +3751,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "keeping strings": keeping, "adding structs in loops": adding_structs, "adding until it returns": adding_until, "seeking": seeking, "seeking, and adding up": seeking_sums, "oracle: seeking_sums.wyv": lambda: oracle(HERE / "tests/seeking_sums.wyv"), "oracle: seeking.wyv": lambda: oracle(HERE / "tests/seeking.wyv"), "oracle: adding_until.wyv": lambda: oracle(HERE / "tests/adding_until.wyv"), "oracle: adding_structs.wyv": lambda: oracle(HERE / "tests/adding_structs.wyv"), "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "keeping strings": keeping, "adding structs in loops": adding_structs, "adding until it returns": adding_until, "seeking": seeking, "signs": signs, "what stays the same": still, "oracle: still.wyv": lambda: oracle(HERE / "tests/still.wyv"), "seeking, and adding up": seeking_sums, "oracle: seeking_sums.wyv": lambda: oracle(HERE / "tests/seeking_sums.wyv"), "oracle: seeking.wyv": lambda: oracle(HERE / "tests/seeking.wyv"), "oracle: adding_until.wyv": lambda: oracle(HERE / "tests/adding_until.wyv"), "oracle: adding_structs.wyv": lambda: oracle(HERE / "tests/adding_structs.wyv"), "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
@@ -5066,7 +5082,7 @@ WITH_ROWS_IN = [
     ('[p.r addObject:x]; [p.r addObject:@[7, 8, 9]]; Log(@"%d %d", [T first:p.r[1]], [p.r[0] containsObject:4]);', '7 1'),
     ('[p.w addObject:@[@"a", @"bb"]]; [p.w addObject:[@"x,y,z" componentsSeparatedByString:@","]]; Log(@"%@ %lu %@ %lu", p.w[0][1], p.w[1].count, p.w[1][2], p.w[0][1].length);', 'bb 3 z 2'),
     ('[p.w addObject:@[@"a", @"bb"]]; P q = p; q.w[0] = @[@"n"]; for (String *s in p.w[0]) { Print(@"%@,", s); } Log(@"%@ %@", q.w[0][0], [p.w[0] componentsJoinedByString:@"-"]);', 'a,bb,n a-bb'),
-    ('[p.r addObject:x]; [p.r addObject:@[7, 8, 9]]; [ps addObject:p]; [ps addObject:p]; ps[1].r[0][0] = 5; Log(@"%d", ps[1].r[0][0]);', '!three subscripts'),
+    ('[p.r addObject:x]; [p.r addObject:@[7, 8, 9]]; [ps addObject:p]; [ps addObject:p]; ps[1].r[0][0] = 5; Log(@"%d", ps[1].r[0][0]);', '5'),
     ('[p.r addObject:x]; [p.r addObject:@[7, 8, 9]]; [ps addObject:p]; [ps[0].r addObject:@[1, 2, 3, 4]]; Log(@"%lu %lu %d", ps[0].r.count, p.r.count, ps[0].r[2][3]);', '3 2 4'),
     ('[p.r addObject:x]; [p.r addObject:@[7, 8, 9]]; [ps addObject:p]; P q = ps[0]; q.r[0][0] = 1; ps[0] = q; for (P y in ps) { Log(@"%d %d", y.r[0][0], [y sum]); }', '1 29'),
     ('[p.r addObject:x]; [p.r addObject:@[7, 8, 9]]; [ps addObject:p]; ps[0].r = @[@[2]]; Log(@"%lu %d", ps[0].r.count, ps[0].r[0][0]);', '1 2'),
@@ -5441,6 +5457,77 @@ def lines_that_grow(k):
             expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_LINES_THAT_GROW), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
 
+WAYS_DOWN = """@interface R : Struct
+@property MutableArray<int> *i;
+@end
+@implementation R
+@end
+@interface P : Struct
+@property MutableArray<R> *r;
+@end
+@implementation P
+@end
+@interface N : Struct
+@property MutableArray<MutableArray<int> *> *r;
+@end
+@implementation N
+@end
+"""
+WAYS_DOWN_MAIN = """int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; """
+WAYS_BY_KEY = """MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; """
+WITH_WAYS_DOWN = [
+    ('Log(@"%d %zu %zu", n[0].r[0][1], n[0].r.count, n[0].r[0].count);', "2 1 2"),
+    ('n[0].r[0][1] = 5; n[0].r[0][0] += 3; n[0].r[0][0] *= 2; Log(@"%d %d", n[0].r[0][1], n[0].r[0][0]);', "5 8"),
+    ('n[0].r[0] = @[7, 8, 9]; Log(@"%zu %d", n[0].r[0].count, n[0].r[0][2]);', "3 9"),
+    ('[n[0].r addObject:@[7]]; for (Array<int> *s in n[0].r) { Print(@"%d %zu,", s[0], s.count); } Log(@"");', "1 2,7 1,"),
+    ('for (int x in n[0].r[0]) { Print(@"%d,", x); } Log(@"");', "1,2,"),
+    ('[n[0].r[0] addObject:4]; [n[0].r[0] removeLastObject]; [n[0].r[0] removeLastObject]; Log(@"%zu %d", n[0].r[0].count, n[0].r[0].lastObject);', "1 1"),
+    ('v[0].r[0].i = @[7, 8, 9]; Log(@"%zu", v[0].r[0].i.count);', "3"),
+    ('for (int x in v[0].r[0].i) { Print(@"%d,", x); } Log(@"");', "1,2,"),
+    ('Array<int> *a = v[0].r[0].i; Log(@"%d %zu", a[1], a.count);', "2 2"),
+    ('v[0].r[0].i[0] += 4; v[0].r[0].i[0]++; Log(@"%d", v[0].r[0].i[0]);', "6"),
+    (WAYS_BY_KEY + '[d[@"a"].r[0].i addObject:9]; d[@"a"].r[0].i[0] = 3; Log(@"%d %d", d[@"a"].r[0].i[2], d[@"a"].r[0].i[0]);', "9 3"),
+    ('int k = 0; for (int a = 0; a < 3; a++) { @autoreleasepool { [v[k].r addObject:r]; [v[k].r[a + 1].i addObject:a]; } } Log(@"%zu %d", v[0].r.count, v[0].r[3].i[2]);', "4 2"),
+    ('P w = v[0]; w.r[0].i[0] = 50; Log(@"%d %d", v[0].r[0].i[0], w.r[0].i[0]);', "1 50"),
+    ('Log(@"%d", v[0].r[0].i[7]);', "!stopped by one of its run-time checks"),
+    ('Log(@"%d", [v[0].r[0].i containsObject:2]);', "1"),
+    ('[v[0].r[0].i removeObjectAtIndex:0]; [v[0].r[0].i insertObject:6 atIndex:0]; Log(@"%d %d", v[0].r[0].i[0], v[0].r[0].i[1]);', "6 2"),
+    (WAYS_BY_KEY + '[d[@"a"].r[0].i removeLastObject]; Log(@"%zu", d[@"a"].r[0].i.count);', "1"),
+    (WAYS_BY_KEY + 'd[@"a"].r[0].i = @[4, 5, 6]; Log(@"%zu %d", d[@"a"].r[0].i.count, d[@"a"].r[0].i.lastObject);', "3 6"),
+    (WAYS_BY_KEY + '[d[@"a"].r removeObjectAtIndex:0]; Log(@"%zu", d[@"a"].r.count);', "0"),
+    (WAYS_BY_KEY + '[d[@"a"].r[0].i removeObjectAtIndex:0]; Log(@"%d", d[@"a"].r[0].i[0]);', "2"),
+    (WAYS_BY_KEY + 'for (int x in d[@"a"].r[0].i) { Print(@"%d,", x); } Log(@"");', "1,2,"),
+    (WAYS_BY_KEY + 'String *k = @"a"; int j = 0; [d[k].r[j].i insertObject:7 atIndex:1]; Log(@"%d %d %zu", d[k].r[j].i[1], d[k].r[j].i[2], d[k].r[j].i.count);', "7 2 3"),
+    (WAYS_BY_KEY + '[d[@"a"].r[0].i addObject:d[@"a"].r[0].i[0]]; Log(@"%d", d[@"a"].r[0].i[2]);', "1"),
+    (WAYS_BY_KEY + 'd[@"a"].r[0].i[1] += d[@"a"].r[0].i[1]; Log(@"%d", d[@"a"].r[0].i[1]);', "4"),
+    ('int j = 0; [v[j].r[j].i removeObject:1]; Log(@"%zu %d", v[0].r[0].i.count, v[0].r[0].i.firstObject);', "1 2"),
+    ('[v[0].r[0].i exchangeObjectAtIndex:0 withObjectAtIndex:1]; [v[0].r[0].i replaceObjectAtIndex:1 withObject:9]; Log(@"%d %d", v[0].r[0].i[0], v[0].r[0].i[1]);', "2 9"),
+    ('[v[0].r removeObjectAtIndex:0]; Log(@"%zu", v[0].r.count);', "0"),
+    ('[v[0].r insertObject:v[0].r[0] atIndex:0]; [v[0].r[0].i addObject:8]; Log(@"%zu %zu %zu", v[0].r.count, v[0].r[0].i.count, v[0].r[1].i.count);', "2 3 2"),
+    ('[n[0].r removeObjectAtIndex:0]; Log(@"%zu", n[0].r.count);', "0"),
+    ('[n[0].r[0] removeObjectAtIndex:0]; [n[0].r[0] insertObject:5 atIndex:0]; Log(@"%d %d", n[0].r[0][0], n[0].r[0][1]);', "5 2"),
+    ('Log(@"%d", v[0].r.lastObject.i.lastObject);', "2"),
+    ('Log(@"%d", v.lastObject.r.lastObject.i[1]);', "2"),
+    ('[v[0].r[0].i removeObjectAtIndex:2];', "!stopped by one of its run-time checks"),
+    ('[v[0].r[0].i insertObject:4 atIndex:3];', "!stopped by one of its run-time checks"),
+    ('Log(@"%d %d", n[0].r.lastObject[0], n[0].r[0].lastObject);', "1 2"),
+    ('int i = 0; [v[i].r[i].i removeObjectAtIndex:i]; Log(@"%d", v[0].r[0].i[0]);', "2"),
+    ('@autoreleasepool { Array<int> *a = v[0].r[0].i; Print(@"%d", a[0]); } @autoreleasepool { v[0] = p; } Array<int> *a = v[0].r[0].i; Log(@"%d", a[1]);', "12"),
+    ('double x = 0.5; [v[0].r[0].i removeObjectAtIndex:x];', "!`x` is double"),
+    ('Log(@"%d", v[0].r[0].zz[1]);', "!zz"),
+]
+def ways_down(k):
+    """What is several arrays down, as in `v[0].rows[1].items[2]`: read, changed, gone through, by key, and random programs."""
+    sys.path.insert(0, str(HERE / "tests")); from random_ways import program
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (body, want), f = WITH_WAYS_DOWN[j], Path(d) / f"g{j}.wyv"; f.write_text(WAYS_DOWN + WAYS_DOWN_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
+        def by_chance(seed):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_WAYS_DOWN), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
+
 def exchanged():
     """Two elements of an array of structs change places, and one of the array itself is inserted; and a name in a pool and outside."""
     with tempfile.TemporaryDirectory() as d:
@@ -5584,6 +5671,7 @@ for k in range(CHANCE_PARTS):
     tests[f"dictionaries of arrays {k}"] = lambda k=k: arrays_by_key(k)
     tests[f"arrays of dictionaries {k}"] = lambda k=k: by_key_in_arrays(k)
     tests[f"rows of strings that grow {k}"] = lambda k=k: lines_that_grow(k)
+    tests[f"ways down {k}"] = lambda k=k: ways_down(k)
     tests[f"number keys as properties {k}"] = lambda k=k: numbers_in(k)
     tests[f"arrays of arrays as properties, uses {k}"] = lambda k=k: rows_in(k)
     tests[f"arrays of arrays as properties, by chance {k}"] = lambda k=k: rows_by_chance(k)
@@ -5688,6 +5776,23 @@ def choices_in_order():
 
 
 tests["choices as arguments, in order"] = choices_in_order
+
+
+def one_name():
+    """variables of different kinds with one name"""
+    want = f"20 3\n2 {(3 << 6 | 1) << 6 | 2} 4 5\n{3 + 50 + 300 + 1500} {3 + 60 + 700 + 8000} 34\n"
+    for how in ("--quick", "--release"):
+        rc, out = run(*([WYVEC, "run", HERE / "tests/one_name.wyv"] if how == "--release" else ["env", WYVEC, "run", HERE / "tests/one_name.wyv"]))
+        expect((rc, out) == (0, want), (how, rc, out))
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        f.write_text("typedef struct { int a; } V;\n@interface T\n+ (int)f:(int)n;\n@end\n@implementation T\n"
+                     "+ (int)f:(int)n { { int x = 1; n += x; } { V x = {1}; n += x.b; } return n; }\n@end\nint main(void) { return [T f:1]; }\n")
+        rc, out = run(WYVEC, "check", f)
+        expect(rc != 0 and "`x.b`" in out and "$" not in out, (rc, out))
+
+
+tests["one name for variables of different kinds"] = one_name
 tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_wholes.wyv": lambda: oracle(HERE / "tests/property_wholes.wyv")}
 
 took = {}

@@ -356,7 +356,7 @@ impl Program {
             }
             let here = match &s {
                 Stmt::Record(t, x, _, _, _) | Stmt::Records(t, x, _, _) | Stmt::Pointer(t, x, _, _) | Stmt::Growing(t, x, _, _) => {
-                    if t == "frozen" || t == "fixed" || t == "#same" { None } else { Some((x.clone(), struct_in(t))) }
+                    if t == "frozen" || t == "fixed" || t.starts_with('#') { None } else { Some((x.clone(), struct_in(t))) }
                 }
                 Stmt::Declare(_, x, _, _) | Stmt::Buffer(_, x, _, _) => Some((x.clone(), String::new())),
                 _ => None,

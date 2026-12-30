@@ -46,8 +46,25 @@ pub struct Mistake {
     pub unsupported: bool,
 }
 
+/// Without what `by_kind` in `texts.rt` puts behind the name of a variable that shares it with one of another kind: `x$as1` is `x`.
+fn unnumbered(message: String) -> String {
+    if !message.contains("$as") {
+        return message;
+    }
+    let mut parts = message.split("$as");
+    let mut out = String::from(parts.next().unwrap_or(""));
+    for p in parts {
+        let rest = p.trim_start_matches(|c: char| c.is_ascii_digit());
+        if rest.len() == p.len() {
+            out.push_str("$as");
+        }
+        out.push_str(rest);
+    }
+    out
+}
+
 pub fn mistake(line: u64, message: String) -> Mistake {
-    Mistake { message, line, notes: Vec::new(), code: None, unsupported: false }
+    Mistake { message: unnumbered(message), line, notes: Vec::new(), code: None, unsupported: false }
 }
 
 /// Lines of the first file are numbered from 1, those of the next from here on, and so on.
