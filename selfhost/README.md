@@ -86,6 +86,7 @@ bare processor yet, and a piece with something that `Emitted.wyv` leaves out is 
     python3 selfhost/funs.py funs dump            holds the check in Wyve against that, for all programs and some made at random
     rattle/dump module <folder> <file>…           whole programs before the optimizer, and the text of their pieces
     python3 selfhost/whole.py whole dump          holds that text in Wyve against the one in Rattle
+    python3 selfhost/whole.py whole dump wyvec by-rattle     and that of `wyvec.wyv`, from the files on; some programs are made by both and run
 
 [`Proved.wyv`](Proved.wyv) is the last check, of a whole program: every access is checked against the length that the caller vouches for, and every call is allowed. A program that has come so far has nothing
 wrong in it, so `dump proved` changes one thing in some of its functions, and [`last.py`](last.py) asks both about these, too.
@@ -103,4 +104,5 @@ A method with an `@autoreleasepool` needs a name that no other method has: whoev
 
     rattle/dump checked <file>…                   what comes of each function, or the mistakes
     wyvec rattle/wyve/src/sources <file>…         the same, from `wyvec.wyv`
+    wyvec rattle/wyve/src/sources --ir=mac-arm <file>     the text for LLVM, of which `clang` makes a program; also mac-x86, linux-arm, linux-x86
     python3 selfhost/funs.py funs dump wyvec      holds them against each other as well

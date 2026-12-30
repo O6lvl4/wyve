@@ -146,7 +146,7 @@ jobs:
       - run: python3 selfhost/compare.py tokens packages loads joined passes exprs modules out/dump 1 1500
       - run: python3 selfhost/stages.py stage out/dump 1 1000
       - run: python3 selfhost/funs.py funs out/dump wyvec
-      - run: python3 selfhost/whole.py whole out/dump
+      - run: python3 selfhost/whole.py whole out/dump wyvec bin/wyvec
       - run: python3 selfhost/last.py last out/dump
 
   # Would the tests notice code that is broken? It is about them and not about wyvec, so it runs when asked for:
