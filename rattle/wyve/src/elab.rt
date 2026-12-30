@@ -1134,7 +1134,7 @@ impl<'a> Ctx<'a> {
             Piece::Integer => (&[Number::Int, Number::Int64, Number::UInt32, Number::Bool], "an `int` or a `Wyve$Int64`"),
             Piece::Size => (&[Number::UInt64, Number::UInt32], "a `Wyve$UInteger`"),
             Piece::Byte => (&[Number::Byte], "a `Wyve$Byte`"),
-            Piece::Real(_) => (&[Number::Float, Number::Double], "a `float` or a `double`"),
+            Piece::Real(_) | Piece::Short(_) => (&[Number::Float, Number::Double], "a `float` or a `double`"),
             Piece::Hex(_) => (&[Number::Int, Number::Int64, Number::UInt64, Number::UInt32, Number::Byte], "a whole number"),
             Piece::Wide(_, _, _) => (&[], ""),
         };
@@ -1142,7 +1142,7 @@ impl<'a> Ctx<'a> {
         let known = match (piece.plain(), has) {
             (Piece::String, _) | (Piece::Text, _) => self.view(e).is_some(),
             (_, Some(t)) => types.contains(&t),
-            (p, None) => !matches!(e, Expr::Text(_) | Expr::Var(_)) && !matches!(p, Piece::Real(_)),
+            (p, None) => !matches!(e, Expr::Text(_) | Expr::Var(_)) && !matches!(p, Piece::Real(_) | Piece::Short(_)),
         };
         if known {
             return Ok(());
@@ -1187,7 +1187,7 @@ impl<'a> Ctx<'a> {
         let t = match piece.plain() {
             Piece::Size => Number::UInt64,
             Piece::Byte => Number::Byte,
-            Piece::Real(_) => Number::Double,
+            Piece::Real(_) | Piece::Short(_) => Number::Double,
             _ => Number::Int64,
         };
         let inner = self.with_var(x, t);
@@ -2721,11 +2721,22 @@ impl<'a> Ctx<'a> {
                     prints.push(c.call(None, "Wyve$Output", "print:", &[e.clone()], false)?);
                     continue;
                 }
+                if let (true, Piece::Wide(_, w, _)) = (p.takes_string(), p) {
+                    c.wants(p, e)?;
+                    prints.push(c.call(None, "Wyve$Short", "text:width:flags:", &[e.clone(), ei(*w), ei(p.flags())], false)?);
+                    continue;
+                }
                 let x = format!(".p{}", i);
                 let (code, next) = c.spelled(p, e, &x)?;
                 c = next;
                 sets.push(code);
                 let mut args = vec![Expr::Var(x)];
+                if let Piece::Short(n) = p.plain() {
+                    let width = if let Piece::Wide(_, w, _) = p { *w } else { 0 };
+                    args.extend([ei(*n), ei(width), ei(p.flags())]);
+                    prints.push(c.call(None, "Wyve$Short", "number:digits:width:flags:", &args, false)?);
+                    continue;
+                }
                 let mut s = String::from(match p.plain() {
                     Piece::Size => "size:",
                     Piece::Byte => "byte:",
@@ -2934,6 +2945,7 @@ impl<'a> Ctx<'a> {
             Some(t) => t,
             None => return c.err(String::from("a `void` function returns no value")),
         };
+        let e = &fit(e, t);
         if c.pools == 0 {
             let code = c.with_calls(e, &|c, e| Ok(Code::RetVal(t, c.expr(t, e)?)))?;
             return Ok((code, c));

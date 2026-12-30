@@ -161,6 +161,8 @@ pub enum Piece {
     Integer,
     Size,
     Real(u64),
+    /// `%.6g`: so many digits at most, and `e+20` where that is shorter
+    Short(u64),
     Byte,
     Hex(bool),
     /// `%-5d`: in so many places. The flags are 1 for `-`, 2 for `0`, 4 for `+` and 8 for a space.

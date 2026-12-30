@@ -73,6 +73,9 @@ pub fn order_for(ty: &str, size: u64) -> String {
     )
 }
 
+/// `%g`, and `%@` in so many places
+pub const SHORT: &str = include_str!("sources/short.wyv");
+
 /// What `%@` shows of numbers and strings in an array
 pub const SHOWN: &str = include_str!("sources/shown.wyv");
 
