@@ -16,7 +16,7 @@ use crate::typed::*;
 use crate::waits::{HERE, TASK, TEXT_OF_TASK, WAITS};
 use crate::walk::{length_name, lookup};
 use crate::whole::calls_of;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Lines, all but labels set in.
 pub fn lines_of(lines: &[String]) -> String {
@@ -199,6 +199,8 @@ const TOO_MANY: &str = "4611686018427387904";
 struct Text<'a> {
     f: &'a Fun,
     binds: Vec<Bind>,
+    bound: HashSet<String>,
+    elems: HashMap<String, Number>,
     calls: Vec<Call>,
     named: Vec<(String, String)>,
     literals: Vec<(String, Vec<u8>)>,
@@ -213,7 +215,9 @@ impl<'a> Text<'a> {
                 literals.push((x.clone(), d.clone()));
             }
         });
-        Text { f, binds: f.body.binds(), calls: f.body.calls(), named: f.body.named(), literals, out: Vec::new() }
+        let binds = f.body.binds();
+        let bound = binds.iter().map(|b| b.0.clone()).collect();
+        Text { f, binds, bound, elems: f.elems(), calls: f.body.calls(), named: f.body.named(), literals, out: Vec::new() }
     }
 
     fn line(&mut self, s: String) {
@@ -263,7 +267,7 @@ impl<'a> Text<'a> {
     /// Where an array starts and how long it is. One bound along the way is in slots, which this loads.
     fn fetch(&mut self, arr: &str, len: &str, tag: &str) -> (String, String) {
         let base = self.base(arr);
-        if !self.binds.iter().any(|b| b.0 == arr) {
+        if !self.bound.contains(arr) {
             return (format!("%{base}"), len_text(len));
         }
         self.line(format!("%.d{tag} = load ptr, ptr %.ptr.{base}"));
@@ -286,7 +290,7 @@ impl<'a> Text<'a> {
     }
 
     fn elem_of(&self, x: &str) -> &'static str {
-        self.f.elem(x).map_or("; no such array", |t| stored(t))
+        self.elems.get(x).map_or("; no such array", |t| stored(*t))
     }
 
     fn index(&mut self, t: Number, arr: &str, len: &str, i: &str, tag: &str) {

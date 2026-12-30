@@ -22,7 +22,7 @@ fn has_one_name(p: &Prog, f: &Fun, calls: &[Call], named: &[Pair], x: &str) -> b
     let made_of = |c: &Call| c.args.iter().any(|a| matches!(a, Arg::Ptr(..)));
     let first = given(x);
     let is_first = |n: &Pair| n.0 == x && n.1 == first;
-    f.records.iter().all(|r| !r.names().iter().any(|n| *n == x)) && named.iter().filter(|n| is_first(n)).count() <= 1
+    f.records.iter().all(|r| !r.has(x)) && named.iter().filter(|n| is_first(n)).count() <= 1
         && named.iter().all(|n| is_first(n) || (n.0 != x && n.1 != x && n.0 != first && n.1 != first))
         && calls.iter().all(|c| c.args.iter().all(|a| !matches!(a, Arg::Ptr(y, _) if *y == first)))
         && calls.iter().all(|c| !(is_given(c) && (c.bind.is_some() || is_task(c))) && !(made_of(c) && c.bind.as_ref().is_some_and(|b| b.0 == x)))

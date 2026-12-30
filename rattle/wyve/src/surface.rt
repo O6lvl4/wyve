@@ -366,14 +366,13 @@ impl Program {
             let takes_choice = matches!(&s, Stmt::Do(Expr::Call(_, sel, all), _) if chosen(sel, all).is_some());
             if !takes_choice && !matches!(s, Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _)) {
                 let mut named = Vec::new();
-                let es: Vec<Expr> = s.exprs().into_iter().map(|e| self.unchosen(&env, false, e, &mut named)).collect();
+                let es = self.unchosen(&env, false, &s.exprs(), s.line(), &mut named);
                 if !named.is_empty() {
                     let bodies: Vec<Vec<Stmt>> = s.bodies().into_iter().cloned().collect();
-                    let line = s.line();
                     s = s.rebuilt(es, bodies);
-                    for (x, e) in named {
-                        self.plain_one(gives, &env, Stmt::Record(String::from("Wyve$String"), x.clone(), vec![e], false, line), &mut out);
-                        env.insert(0, (x, String::from("Wyve$String")));
+                    for (t, x, e) in named {
+                        self.plain_one(gives, &env, e, &mut out);
+                        env.insert(0, (x, t));
                     }
                 }
             }
@@ -385,47 +384,85 @@ impl Program {
         out
     }
 
-    /// Is it a string, as far as that is plain to see?
-    fn is_text(&self, env: &Holds, e: &Expr) -> bool {
+    /// The string or the struct that it is, as far as that is plain to see.
+    fn seen_as(&self, env: &Holds, e: &Expr) -> Option<String> {
         match e {
             Expr::Var(x) => {
                 let mut parts = x.split('.');
-                let mut ty = match lookup(env, parts.next().unwrap_or("")) {
-                    Some(t) => t.clone(),
-                    None => return false,
-                };
+                let mut ty = lookup(env, parts.next()?)?;
                 for f in parts {
-                    ty = match self.part(&ty, f) {
-                        Some(t) => t.clone(),
-                        None => return false,
-                    };
+                    ty = self.part(ty, f)?;
                 }
-                ty == "Wyve$String"
+                Some(ty.clone())
             }
-            Expr::Cond(_, a, b) => self.is_text(env, a) || self.is_text(env, b),
-            e => self.type_of_made(env, e).map_or(false, |t| t == "Wyve$String"),
+            Expr::Cond(_, a, b) => self.seen_as(env, a).or(self.seen_as(env, b)),
+            e => self.type_of_made(env, e),
+        }.filter(|t| self.is_held(t))
+    }
+
+    /// Is there a choice between strings, or structs, that is an argument? Not where it may be that nobody asks for it.
+    fn has_choice(&self, env: &Holds, is_argument: bool, e: &Expr) -> bool {
+        match e {
+            Expr::Cond(_, _, _) => is_argument && self.seen_as(env, e).is_some(),
+            Expr::Binary(Op::And | Op::Or, _, _) | Expr::Block(_, _, _) => false,
+            e => {
+                let is_call = matches!(e, Expr::Call(_, _, _) | Expr::Send(_, _, _));
+                e.parts().into_iter().any(|a| self.has_choice(env, is_call, a))
+            }
         }
     }
 
-    /// `e` with a name for each choice between strings that is an argument. Not where it may be that nobody asks for it.
-    fn unchosen(&self, env: &Holds, is_argument: bool, e: &Expr, named: &mut Vec<(String, Expr)>) -> Expr {
-        match e {
-            Expr::Cond(_, _, _) if is_argument && self.is_text(env, e) => {
-                let mut n = named.len();
-                while lookup(env, &format!(".chosen{n}")).is_some() || named.iter().any(|x| x.0 == format!(".chosen{n}")) {
-                    n += 1;
-                }
-                let x = format!(".chosen{n}");
-                named.push((x.clone(), e.clone()));
-                Expr::Var(x)
+    /// Does it call a method of the program, which may do more than give something back?
+    fn acts(&self, env: &Holds, e: &Expr) -> bool {
+        let is_own = |x: &str| !x.starts_with('#') && !x.starts_with("Wyve$") && lookup(env, &head_of(x)).map_or(true, |t| !t.is_empty() && t != "Wyve$String");
+        matches!(e, Expr::Call(x, s, _) if s != "#make" && is_own(x)) || matches!(e, Expr::Send(_, _, _)) || e.parts().into_iter().any(|a| self.acts(env, a))
+    }
+
+    /// A name for `e` in front of the statement, if it is plain to see what it is.
+    fn named(&self, env: &Holds, e: &Expr, line: u64, named: &mut Vec<(String, String, Stmt)>) -> Option<Expr> {
+        let number = match e {
+            Expr::Call(x, s, _) => {
+                let ty = lookup(env, x).unwrap_or(x);
+                self.ifaces.iter().find(|i| i.0 == *ty).and_then(|i| i.1.iter().find(|m| m.selector == *s)).and_then(|m| match &m.gives {
+                    Gives::Value(t) => Some(*t),
+                    _ => None,
+                })
             }
-            Expr::Cond(_, _, _) | Expr::Binary(Op::And | Op::Or, _, _) | Expr::Block(_, _, _) => e.clone(),
-            e => {
-                let is_call = matches!(e, Expr::Call(_, _, _) | Expr::Send(_, _, _));
-                let es = e.parts().into_iter().map(|a| self.unchosen(env, is_call, a, named)).collect();
-                e.rebuilt(es)
-            }
+            Expr::Var(x) => x.rsplit_once('.').and_then(|(of, f)| {
+                let ty = self.seen_as(env, &Expr::Var(String::from(of)))?;
+                self.structs.iter().find(|s| s.0 == ty).and_then(|s| lookup(&s.1, f)).copied()
+            }),
+            _ => None,
+        };
+        let ty = self.seen_as(env, e);
+        let mut n = named.len();
+        while lookup(env, &format!(".chosen{n}")).is_some() || named.iter().any(|x| x.1 == format!(".chosen{n}")) {
+            n += 1;
         }
+        let x = format!(".chosen{n}");
+        let s = match (number, &ty) {
+            (Some(t), _) => Stmt::Declare(t, x.clone(), e.clone(), line),
+            (None, Some(t)) => Stmt::Record(t.clone(), x.clone(), vec![e.clone()], false, line),
+            _ => return None,
+        };
+        named.push((ty.filter(|_| number.is_none()).unwrap_or_default(), x.clone(), s));
+        Some(Expr::Var(x))
+    }
+
+    /// `es`, worked out from left to right, with a name for each such choice, and for what may do something before the last of them.
+    fn unchosen(&self, env: &Holds, is_argument: bool, es: &[&Expr], line: u64, named: &mut Vec<(String, String, Stmt)>) -> Vec<Expr> {
+        let last = es.iter().rposition(|e| self.has_choice(env, is_argument, e));
+        es.iter().enumerate().map(|(k, e)| match last {
+            Some(last) if k <= last => {
+                let is_call = matches!(e, Expr::Call(_, _, _) | Expr::Send(_, _, _));
+                let is_choice = matches!(e, Expr::Cond(_, _, _)) && self.has_choice(env, is_argument, e);
+                let e = if is_choice { (*e).clone() } else { e.rebuilt(self.unchosen(env, is_call, &e.parts(), line, named)) };
+                // a field, too, may be another one after what is chosen
+                let is_field = matches!(&e, Expr::Var(x) if x.contains('.')) && es[k + 1..=last].iter().any(|e| self.acts(env, e));
+                if is_choice || k < last && (is_field || self.acts(env, &e)) { self.named(env, &e, line, named).unwrap_or(e) } else { e }
+            }
+            _ => (*e).clone(),
+        }).collect()
     }
 
     fn plain_one(&self, gives: bool, env: &Holds, s: Stmt, out: &mut Vec<Stmt>) {

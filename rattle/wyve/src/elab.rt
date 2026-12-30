@@ -1,6 +1,7 @@
 //! From surface syntax to functions: types, scopes, calls, and the length each access is checked against.
 //! As with kernels, `verify` has the last word.
 
+use std::rc::Rc;
 use crate::blocks::{grows_in, has_block};
 use crate::constants::{common, exact, of_both, widens, worked, written, Settled};
 use crate::flatten::{filled_of, place_of, room_of};
@@ -443,6 +444,35 @@ fn waiting(there: &str, f: &str) -> (String, String) {
     (x, n)
 }
 
+/// A list that many hold, and that is only copied for who changes it: each statement has what is known where it stands, and that
+/// is nearly always what was known before it.
+struct Kept<T>(Rc<Vec<T>>);
+
+impl<T> Kept<T> {
+    fn of(all: Vec<T>) -> Kept<T> {
+        Kept(Rc::new(all))
+    }
+}
+
+impl<T> Clone for Kept<T> {
+    fn clone(&self) -> Kept<T> {
+        Kept(self.0.clone())
+    }
+}
+
+impl<T> std::ops::Deref for Kept<T> {
+    type Target = Vec<T>;
+    fn deref(&self) -> &Vec<T> {
+        &self.0
+    }
+}
+
+impl<T: Clone> std::ops::DerefMut for Kept<T> {
+    fn deref_mut(&mut self) -> &mut Vec<T> {
+        Rc::make_mut(&mut self.0)
+    }
+}
+
 #[derive(Clone)]
 struct Ctx<'a> {
     /// Everything the module declares, itself included
@@ -453,11 +483,11 @@ struct Ctx<'a> {
     parts: &'a [(String, String, String)],
     columnar: &'a [String],
     /// The arrays in reach, each `restrict` if nothing else can lead to it
-    arrays: Vec<Param>,
+    arrays: Kept<Param>,
     /// The length each is checked against
-    lens: Vec<(String, String)>,
+    lens: Kept<(String, String)>,
     /// Visible variables, their types, and whether they may be assigned
-    vars: Vec<(String, (Number, bool))>,
+    vars: Kept<(String, (Number, bool))>,
     line: u64,
     /// What the variables that hold pulled-out results are called
     temp: String,
@@ -466,18 +496,18 @@ struct Ctx<'a> {
     /// Set to 1 by `break` and to 2 by `continue`, in a loop that has either
     jump: Option<String>,
     /// Arrays of structs, and variables that are one
-    records: Vec<Record>,
-    values: Vec<Record>,
+    records: Kept<Record>,
+    values: Kept<Record>,
     /// Strings by name: parameters, and names for literals and parts of others
-    strings: Vec<(String, View)>,
+    strings: Kept<(String, View)>,
     /// The literals of this function, and the constants that hold them
-    literals: Vec<(Vec<u8>, String)>,
+    literals: Kept<(Vec<u8>, String)>,
     /// How many pools are open here
     pools: usize,
     /// The arrays bound along the way, and how many were open then
-    levels: Vec<(String, usize)>,
+    levels: Kept<(String, usize)>,
     /// The arrays that grow, what they hold, and how many pools were open
-    growing: Vec<(String, String, usize)>,
+    growing: Kept<(String, String, usize)>,
     /// Should every statement carry its line, for `wyvec why`?
     marks: Marks,
     /// The array that is to receive what the next call returns
@@ -485,11 +515,11 @@ struct Ctx<'a> {
     /// The variable that is to receive the struct which the next call returns
     base: Option<String>,
     /// The variables that get another value somewhere
-    resets: Vec<String>,
+    resets: Kept<String>,
     /// What the `for (… in …)`s around this walk through
-    walked: Vec<String>,
+    walked: Kept<String>,
     /// The `const` variables
-    fixed: Vec<String>,
+    fixed: Kept<String>,
 }
 
 type Next<'n> = &'n dyn Fn(&Ctx, &Expr) -> E<Code>;
@@ -573,7 +603,7 @@ impl<'a> Ctx<'a> {
 
     /// The growing array that `x` is, or is a field of.
     fn grown(&self, x: &str) -> Option<&String> {
-        self.growing.iter().map(|g| &g.0).find(|g| *g == x || self.records.iter().any(|r| r.base == **g && r.names().iter().any(|n| n == x)))
+        self.growing.iter().map(|g| &g.0).find(|g| *g == x || self.records.iter().any(|r| r.base == **g && r.has(x)))
     }
 
     fn array_named(&self, x: &str) -> Option<&Param> {
@@ -1362,8 +1392,8 @@ impl<'a> Ctx<'a> {
                 Some(q) => q,
                 None => return self.err(format!("`{}` is not defined", x)),
             };
-            let of_struct = shape.iter().any(|s| s.1.as_ref().map_or(false, |r| r.names().contains(&p.name)));
-            if !of_struct && self.records.iter().any(|r| !self.columnar.contains(&r.ty) && r.names().contains(&x)) {
+            let of_struct = shape.iter().any(|s| s.1.as_ref().map_or(false, |r| r.has(&p.name)));
+            if !of_struct && self.records.iter().any(|r| !self.columnar.contains(&r.ty) && r.has(&x)) {
                 return self.err_note(format!("`{}` is not an array of its own: its values lie between the other fields", x),
                     vec![String::from("@layout(columns) on the struct would make it one")]);
             }
@@ -1398,7 +1428,7 @@ impl<'a> Ctx<'a> {
         for (p, x) in passed.iter() {
             let comes_back = sig.flat.grows.iter().any(|g| {
                 let place = place_of(&g.0);
-                p.name == place || p.name.starts_with(&format!("{}.", place))
+                p.name.strip_prefix(place.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
             });
             let (g, n) = match (self.grown(x), lookup(&sig.contracts.bounds, &p.name)) {
                 (Some(g), Some(n)) if !comes_back => (g, n),
@@ -2446,7 +2476,7 @@ impl<'a> Ctx<'a> {
             let (then, inner) = inner.point(x, &v)?;
             let own = c.own_bytes(x);
             let mut out = c.clone();
-            out.arrays = inner.arrays.iter().filter(|p| c.array_named(&p.name).is_some()).cloned().collect();
+            out.arrays = Kept::of(inner.arrays.iter().filter(|p| c.array_named(&p.name).is_some()).cloned().collect());
             out.bind(&own, Number::Byte, true, false);
             out.add_var(length.clone(), Number::UInt64, false);
             out.add_var(start.clone(), Number::UInt64, false);
@@ -2636,7 +2666,7 @@ impl<'a> Ctx<'a> {
             };
             let (then, inner) = inner.point(x, &v)?;
             let arrays = inner.arrays.iter().filter(|p| c.array_named(&p.name).is_some()).cloned().collect();
-            c.arrays = arrays;
+            c.arrays = Kept::of(arrays);
             return Ok((seq(first, then), c));
         }
         if let Some(r) = c.value(x) {
@@ -2896,7 +2926,7 @@ impl<'a> Ctx<'a> {
         if p.ty.is_const() && !c.is_own_array(&x) {
             return c.err(format!("`{}` is `const`, and what is returned may be written to", x));
         }
-        if c.records.iter().any(|r| r.names().contains(&x)) {
+        if c.records.iter().any(|r| r.has(&x)) {
             return c.cannot(String::from("returning a field of an array of structs"));
         }
         c.lives(&x)?;
@@ -3479,11 +3509,11 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
     let is_length = |x: &str| k.bounds.iter().any(|b| b.1 == x || factors(&b.1).map_or(false, |f| f.0 == x || f.1 == x));
     let mut c = Ctx {
         callees: all.callees, sig: s, consts, structs, parts: all.parts, columnar: all.columnar,
-        arrays: s.params.iter().filter(|p| p.ty.elem().is_some()).cloned().collect(),
-        lens: k.bounds.clone(), vars: Vec::new(), line, temp: String::from(".c"), depth: 0, jump: None,
-        records: Vec::new(), values: Vec::new(), strings: Vec::new(), literals: Vec::new(), pools: 0, levels: Vec::new(),
-        growing: Vec::new(), marks: if k.accel.is_none() { marks } else { Marks::None }, into: None, base: None, resets: Vec::new(),
-        walked: Vec::new(), fixed: Vec::new(),
+        arrays: Kept::of(s.params.iter().filter(|p| p.ty.elem().is_some()).cloned().collect()),
+        lens: Kept::of(k.bounds.clone()), vars: Kept::of(Vec::new()), line, temp: String::from(".c"), depth: 0, jump: None,
+        records: Kept::of(Vec::new()), values: Kept::of(Vec::new()), strings: Kept::of(Vec::new()), literals: Kept::of(Vec::new()), pools: 0, levels: Kept::of(Vec::new()),
+        growing: Kept::of(Vec::new()), marks: if k.accel.is_none() { marks } else { Marks::None }, into: None, base: None, resets: Kept::of(Vec::new()),
+        walked: Kept::of(Vec::new()), fixed: Kept::of(Vec::new()),
     };
     for p in s.params.iter() {
         if let Some(t) = p.ty.scalar() {
@@ -3604,7 +3634,7 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
     }
     let calls = b.calls();
     let passes = |x: &String| calls.iter().any(|k| k.args.iter().any(|a| matches!(a, Arg::Ptr(y, _) if x == y)));
-    let mut records = c.records;
+    let mut records = c.records.to_vec();
     for r in ones.iter() {
         if r.names().iter().any(|x| passes(x)) {
             for (f, t) in r.fields.iter() {
@@ -3635,7 +3665,7 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
         threads: k.threads, task: k.task, here: k.here, apart: None, within: Vec::new(), alone: Vec::new(), records, line, peak: k.peak.clone(), marked: false,
     };
     // these are freed where it returns, and it may be stopped before that
-    let bytes = |b: &Buf| 8 * fun.records.iter().find(|r| r.names().contains(&b.name)).map_or(1, |r| r.fields.len() as u64);
+    let bytes = |b: &Buf| 8 * fun.records.iter().find(|r| r.has(&b.name)).map_or(1, |r| r.fields.len() as u64);
     let wide = fun.bufs.iter().any(|b| b.data.is_empty() && !matches!(&b.len, Val::Lit(_, n) if *n <= 4096 / bytes(b)));
     if (fun.task.is_some() || fun.here) && wide {
         let mut m = mistake(line, String::from("an array of more than 4096 bytes, or of a length that is not known here, in an `@async` method"));

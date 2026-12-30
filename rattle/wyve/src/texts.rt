@@ -24,6 +24,8 @@
 //! where the old one was. What the first part says is so for those that are `strong`, and for strings in arrays and dictionaries.
 //! Strings that structs own are in a text `.names`, and `sources/names.wyv` says what their numbers mean.
 
+use std::collections::{HashMap, HashSet};
+
 use crate::blocks::{grows_in, has_block, parsed};
 use crate::conform::{renamed_all, ADDED_TO_STRINGS};
 use crate::grid;
@@ -345,17 +347,20 @@ fn send(to: Expr, s: &str, args: Vec<Expr>) -> Expr {
     Expr::Send(Box::new(to), String::from(s), args)
 }
 
+/// The methods, by the name of the message
+type Known = HashMap<String, Vec<(Method, Sig)>>;
+
 /// What a call or a message is to.
-struct Target {
+struct Target<'a> {
     method: Method,
-    sig: Sig,
+    sig: &'a Sig,
     /// What `self` is there
     this: Option<Expr>,
 }
 
 struct Texts<'a> {
     shapes: &'a Shapes,
-    sigs: &'a [(Method, Sig)],
+    sigs: &'a Known,
     /// The methods that take a `.chars`
     grows: &'a [Method],
     /// Parameters that are only read, but lie where the method puts strings
@@ -421,7 +426,7 @@ impl<'a> Texts<'a> {
     fn at(&self, x: &str) -> Option<(String, Holder, Got)> {
         if x.starts_with('.') {
             // what an earlier pass made: `.rooms_Ball`, or `.rooms_Ball.b` for a parameter `b`, and then the fields
-            let h = self.holders.iter().filter(|h| x == h.0 || x.starts_with(&format!("{}.", h.0))).max_by_key(|h| h.0.len())?;
+            let h = self.holders.iter().filter(|h| x.strip_prefix(h.0.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))).max_by_key(|h| h.0.len())?;
             let rest = &x[h.0.len()..];
             let path = path_of(rest);
             return Some((h.0.clone(), h.1.clone(), self.shapes.walk(&h.1.ty, &path[1..])));
@@ -439,8 +444,8 @@ impl<'a> Texts<'a> {
         Some((h, d, if is_field { Got::Item(String::from(f)) } else { got }))
     }
 
-    fn sig_of(&self, n: &str, method: bool, s: &str) -> Option<&Sig> {
-        self.sigs.iter().find(|m| m.0 .0 == n && m.0 .1 == method && m.0 .2 == s).map(|m| &m.1)
+    fn sig_of(&self, n: &str, method: bool, s: &str) -> Option<&'a Sig> {
+        self.sigs.get(s)?.iter().find(|m| m.0 .0 == n && m.0 .1 == method).map(|m| &m.1)
     }
 
     /// Where `[i s]` is, if `i` is an interface: a program adds methods to `Wyve$String` in one of its own.
@@ -492,9 +497,9 @@ impl<'a> Texts<'a> {
         }
     }
 
-    fn target(&self, e: &Expr) -> Option<Target> {
+    fn target(&self, e: &Expr) -> Option<Target<'a>> {
         let to = |n: &str, method: bool, s: &str, this: Option<Expr>| {
-            let sig = self.sig_of(n, method, s)?.clone();
+            let sig = self.sig_of(n, method, s)?;
             Some(Target { method: (String::from(n), method, String::from(s)), sig, this })
         };
         match e {
@@ -2365,8 +2370,48 @@ fn path_to(x: &str, field: &str) -> String {
     String::from(if field.is_empty() { x } else { &x[..x.len() - field.len() - 1] })
 }
 
+/// How many statements there are, those in others counted for each that they are in.
+fn weight(body: &[Stmt]) -> usize {
+    body.iter().map(|s| 1 + s.bodies().iter().map(|b| 2 * weight(b)).sum::<usize>()).sum()
+}
+
+/// `f` of each, on several threads if it is much. What comes out is in the same order.
+fn at_once<T: Sync, R: Send>(all: &[T], weight: &(dyn Fn(&T) -> usize + Sync), f: &(dyn Fn(&T) -> R + Sync)) -> Vec<R> {
+    let mut heavy: Vec<(usize, usize)> = all.iter().enumerate().map(|(i, x)| (weight(x), i)).collect();
+    if heavy.iter().map(|h| h.0).sum::<usize>() < 400 {
+        return all.iter().map(|x| f(x)).collect();
+    }
+    // the heaviest first, each to who has least
+    heavy.sort();
+    let mut shares: Vec<(usize, Vec<usize>)> = (0..8).map(|_| (0, Vec::new())).collect();
+    for (w, i) in heavy.into_iter().rev() {
+        if let Some(least) = shares.iter_mut().min_by_key(|s| s.0) {
+            least.0 += w + 1;
+            least.1.push(i);
+        }
+    }
+    let mut out = shared(all, &shares, f);
+    out.sort_by_key(|r| r.0);
+    out.into_iter().map(|r| r.1).collect()
+}
+
+fn shared<T: Sync, R: Send>(all: &[T], shares: &[(usize, Vec<usize>)], f: &(dyn Fn(&T) -> R + Sync)) -> Vec<(usize, R)> {
+    if let [one] = shares {
+        return one.1.iter().map(|i| (*i, f(&all[*i]))).collect();
+    }
+    let (a, b) = shares.split_at(shares.len() / 2);
+    let (mut a, mut b) = std::thread::join_with_stack(1 << 28, || shared(all, a, f), || shared(all, b, f));
+    a.append(&mut b);
+    a
+}
+
+/// Is there a message by one of these names?
+fn says_one_of(body: &[Stmt], names: &HashSet<String>) -> bool {
+    any_expr(body, &|e| matches!(e, Expr::Call(_, s, _) | Expr::Send(_, s, _) if names.contains(s)))
+}
+
 /// Of a function at hand.
-fn at_hand<'a>(shapes: &'a Shapes, sigs: &'a [(Method, Sig)], (grows, together): (&'a [Method], &'a [(Method, String)]), own: Method, line: u64) -> Texts<'a> {
+fn at_hand<'a>(shapes: &'a Shapes, sigs: &'a Known, (grows, together): (&'a [Method], &'a [(Method, String)]), own: Method, line: u64) -> Texts<'a> {
     Texts { shapes, sigs, grows, together, met: Vec::new(), own, holders: Vec::new(), homes: Vec::new(), level: 0, line, used: Vec::new(), passing: Vec::new() }
 }
 
@@ -2776,10 +2821,10 @@ impl Program {
         let boxed = |grows: &[Method], n: &str, s: &Sig| if shapes.elem.is_some() || shapes.changes { s.clone() } else { in_a_box(grows, n, s) };
         // those that make a text longer are only known in the end
         let sigs_with = |grows: &[Method]| {
-            let mut sigs: Vec<(Method, Sig)> = Vec::new();
+            let mut sigs: Known = HashMap::new();
             for (n, all, _) in self.ifaces.iter() {
                 for s in all.iter() {
-                    sigs.push((method(n, s), boxed(grows, n, s)));
+                    sigs.entry(s.selector.clone()).or_insert(Vec::new()).push((method(n, s), boxed(grows, n, s)));
                 }
             }
             sigs
@@ -2788,34 +2833,55 @@ impl Program {
         // the parameters that are only read, and in some call are with the text that the method makes longer
         let mut together: Vec<(Method, String)> = Vec::new();
         let mut sigs = sigs_with(&grows);
+        // after the first round, only what calls a method of which something was found in the last one can find more
+        let mut news: Option<HashSet<String>> = None;
         loop {
             let mut more = grows.clone();
             let mut met = together.clone();
+            let mut asked: Vec<(Method, &Def)> = Vec::new();
             for (n, defs, _) in self.impls.iter() {
-                for (d, b) in defs.iter() {
-                    let own = method(n, d);
-                    let mut t = at_hand(shapes, &sigs, (&grows, &together), own.clone(), d.line);
-                    let needs = t.function(d, b)?.1;
-                    met.append(&mut t.met);
-                    if needs && !more.contains(&own) {
-                        more.push(own);
+                for d in defs.iter() {
+                    let own = method(n, &d.0);
+                    if news.as_ref().map_or(true, |all| all.contains(&own.2) || says_one_of(&d.1, all)) {
+                        asked.push((own, d));
                     }
+                }
+            }
+            let one = |a: &(Method, &Def)| {
+                let mut t = at_hand(shapes, &sigs, (&grows, &together), a.0.clone(), a.1 .0.line);
+                let needs = t.function(&a.1 .0, &a.1 .1).map(|f| f.1);
+                (needs, t.met)
+            };
+            for ((own, _), (needs, mut found)) in asked.iter().zip(at_once(&asked, &|a| weight(&a.1 .1), &one)) {
+                met.append(&mut found);
+                if needs? && !more.contains(own) {
+                    more.push(own.clone());
                 }
             }
             let met = without_twice(met);
             if more.len() == grows.len() && met.len() == together.len() {
                 break;
             }
+            let mut all: HashSet<String> = more.iter().filter(|m| !grows.contains(m)).map(|m| m.2.clone()).collect();
+            all.extend(met.iter().filter(|m| !together.contains(m)).map(|m| m.0 .2.clone()));
+            news = Some(all);
             grows = more;
             together = met;
             sigs = sigs_with(&grows);
         }
-        for (n, defs, _) in self.impls.iter_mut() {
-            for (d, b) in defs.iter_mut() {
-                let mut t = at_hand(shapes, &sigs, (&grows, &together), method(n, d), d.line);
-                let sig = t.sig(&boxed(&grows, n, d))?;
-                *b = t.function(d, b)?.0;
-                *d = sig;
+        let asked: Vec<(&String, &Def)> = self.impls.iter().flat_map(|i| i.1.iter().map(move |d| (&i.0, d))).collect();
+        let one = |a: &(&String, &Def)| -> E<Def> {
+            let (d, b) = a.1;
+            let mut t = at_hand(shapes, &sigs, (&grows, &together), method(a.0, d), d.line);
+            let sig = t.sig(&boxed(&grows, a.0, d))?;
+            Ok((sig, t.function(d, b)?.0))
+        };
+        let mut new = at_once(&asked, &|a| weight(&a.1 .1), &one).into_iter();
+        for (_, defs, _) in self.impls.iter_mut() {
+            for d in defs.iter_mut() {
+                if let Some(made) = new.next() {
+                    *d = made?;
+                }
             }
         }
         for (n, all, _) in self.ifaces.iter_mut() {
