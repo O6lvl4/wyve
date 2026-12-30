@@ -495,10 +495,10 @@ impl Program {
     /// With what the program names of the prelude. If that is not enough, or there is a mistake to tell of, with all of it.
     pub fn elab(self, marks: Marks) -> E<Prog> {
         let mut all = self.clone();
-        match self.elab_in(marks, None) {
+        match self.elab_in(marks, None, false) {
             Err(_) if !all.reads_all => {
                 all.reads_all = true;
-                all.elab_in(marks, None)
+                all.elab_in(marks, None, false)
             }
             done => done,
         }
@@ -506,10 +506,15 @@ impl Program {
 
     /// The same, once, with somebody who looks on.
     pub fn elab_shown(self, looking: &dyn Looking) -> E<Prog> {
-        self.elab_in(Marks::None, Some(looking))
+        self.elab_in(Marks::None, Some(looking), false)
     }
 
-    fn elab_in(self, marks: Marks, looking: Option<&dyn Looking>) -> E<Prog> {
+    /// The program as it is before the last two steps.
+    pub fn elab_plain(self) -> E<Prog> {
+        self.elab_in(Marks::None, None, true)
+    }
+
+    fn elab_in(self, marks: Marks, looking: Option<&dyn Looking>, plain: bool) -> E<Prog> {
         let here = self.here.clone();
         let (m, mine) = self.on(&here).flat()?;
         if let Some(l) = looking {
@@ -699,6 +704,9 @@ impl Program {
         with_pools(&mut out, pooled);
         // here, so that `why` and a debugger are shown the same program
         // a debugger shows what an object holds in each of its methods
+        if plain {
+            return Ok(out);
+        }
         let out = if matches!(marks, Marks::None) { crate::unused::left_out(out) } else { out };
         Ok(crate::alone::told(out))
     }
