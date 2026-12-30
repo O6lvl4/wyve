@@ -77,3 +77,6 @@ of the comparison:
 
     rattle/dump typed <folder> <file>…            what the check gets and what comes of it, for each program
     python3 selfhost/funs.py funs dump            holds the check in Wyve against that, for all programs and some made at random
+
+[`Proved.wyv`](Proved.wyv) is the last check, of a whole program: every access is checked against the length that the caller vouches for, and every call is allowed. A program that has come so far has nothing
+wrong in it, so `dump proved` changes one thing in some of its functions, and [`last.py`](last.py) asks both about these, too.
