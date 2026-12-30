@@ -45,7 +45,7 @@ fn float_text(b: u32) -> String {
 pub fn text_of(t: Number) -> &'static str {
     match t {
         Number::Int | Number::UInt32 => "i32",
-        Number::UInt64 | Number::Int64 => "i64",
+        Number::UInt64 | Number::Int64 | Number::Wide => "i64",
         Number::Float => "float",
         Number::Double => "double",
         Number::Bool => "i1",
@@ -141,8 +141,8 @@ fn name_of(op: Op) -> &'static str {
         Op::BitAnd | Op::And => "and",
         Op::BitOr | Op::Or => "or",
         Op::BitXor => "xor",
-        Op::Shl => "shl",
-        Op::Shr => "shr",
+        Op::Shl | Op::Pack => "shl",
+        Op::Shr | Op::Unpack => "shr",
         Op::Lt => "lt",
         Op::Le => "le",
         Op::Gt => "gt",

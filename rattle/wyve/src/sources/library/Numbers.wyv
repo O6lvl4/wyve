@@ -23,7 +23,7 @@
     if (minus) { return n; }
     return n == least ? 9223372036854775807 : -n;
 }
-- (Integer)integerValue { return (Integer)[self longLongValue]; }
+- (Integer)integerValue { return (Integer)MAX(MIN([self longLongValue], (Int64)IntegerMax), (Int64)IntegerMin); }
 - (float)floatValue { return [self nearestFloat]; }
 - (BOOL)boolValue
 {

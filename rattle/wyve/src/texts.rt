@@ -394,7 +394,7 @@ fn both(op: Op, a: Expr, b: Expr) -> Expr {
 
 /// Where the array with the number `v` begins, and with `length_of` how much is in it.
 fn start_of(v: Expr, changes: bool) -> Expr {
-    if changes { both(Op::Shl, both(Op::Shr, v, Expr::Int(33)), Expr::Int(2)) } else { both(Op::Shr, v, Expr::Int(28)) }
+    if changes { both(Op::Pack, both(Op::Unpack, v, Expr::Int(33)), Expr::Int(2)) } else { both(Op::Shr, v, Expr::Int(28)) }
 }
 
 
@@ -1383,7 +1383,7 @@ impl<'a> Texts<'a> {
         }
         let is_number = match e {
             Expr::Int(_) | Expr::Neg(_) | Expr::Float(_) | Expr::Double(_) | Expr::Bool(_) | Expr::Not(_) | Expr::Cast(_, _) => true,
-            Expr::Binary(op, _, _) => !matches!(op, Op::Rem | Op::BitAnd | Op::BitOr | Op::BitXor | Op::Shl | Op::Shr),
+            Expr::Binary(op, _, _) => !matches!(op, Op::Rem | Op::BitAnd | Op::BitOr | Op::BitXor | Op::Shl | Op::Shr | Op::Pack | Op::Unpack),
             _ => false,
         };
         if let Some(of) = &self.shapes.elem {
@@ -1429,7 +1429,7 @@ impl<'a> Texts<'a> {
         match v {
             Expr::Int(0) if self.change() => {
                 let bits = if self.of_lists() { 28 } else { 27 };
-                both(Op::Shl, both(Op::Shr, old, Expr::Int(bits)), Expr::Int(bits))
+                both(Op::Pack, both(Op::Shr, old, Expr::Int(bits)), Expr::Int(bits))
             }
             Expr::Call(rooms, f, mut all) if rooms == "Wyve$Rooms" && f.starts_with("put") && all.len() == 2 => {
                 all.insert(1, old);
@@ -1761,7 +1761,7 @@ impl<'a> Texts<'a> {
             // the characters of a string, for `sources/map_text.wyv`
             ("add$text:", [s]) => rooms(String::from("text:to:into:"), vec![self.expr(s)?, v, text]),
             ("removeLastObject", []) => rooms(String::from("less:"), vec![v]),
-            ("removeAllObjects", []) => both(Op::Shl, both(Op::Shr, v, Expr::Int(28)), Expr::Int(28)),
+            ("removeAllObjects", []) => both(Op::Pack, both(Op::Shr, v, Expr::Int(28)), Expr::Int(28)),
             _ => return self.not_there("xs", f),
         })
     }
@@ -3292,16 +3292,16 @@ impl Apart {
     fn taken(&self, line: u64, first: bool) -> Vec<Stmt> {
         let x = || var(&self.x);
         let k = self.shifted(Op::BitAnd, self.shifted(Op::Shr, x(), 28), 31);
-        let start = self.shifted(Op::Shl, self.shifted(Op::Shr, x(), 33), 2);
+        let start = self.shifted(Op::Pack, self.shifted(Op::Unpack, x(), 33), 2);
         let many = self.shifted(Op::BitAnd, x(), 268435455);
-        let room = self.shifted(Op::BitAnd, both(Op::Shl, Expr::Int(2), k), 4294967292);
+        let room = self.shifted(Op::BitAnd, both(Op::Pack, Expr::Int(2), k), 4294967292);
         [(&self.start, start), (&self.many, many), (&self.room, room)].into_iter().map(|(y, e)| {
             if first { Stmt::Declare(Number::UInt64, y.clone(), e, line) } else { Stmt::Set(y.clone(), false, e, line) }
         }).collect()
     }
 
     fn whole(&self) -> Expr {
-        both(Op::BitOr, self.shifted(Op::Shl, self.shifted(Op::Shr, var(&self.x), 28), 28), var(&self.many))
+        both(Op::BitOr, self.shifted(Op::Pack, self.shifted(Op::Shr, var(&self.x), 28), 28), var(&self.many))
     }
 
     fn body(&self, ty: &str, body: &[Stmt]) -> Vec<Stmt> {

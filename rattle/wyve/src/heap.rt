@@ -40,6 +40,12 @@ const SELF: &str = "self$";
 const KINDS: usize = 128;
 /// Where the number of the type is in an `id<Engine>`
 const ABOVE: u64 = 56;
+
+/// Is it one that stands above, or what leaves that away?
+pub fn is_kind(n: u64) -> bool {
+    let below = (1 << ABOVE) - 1;
+    n == below || n > below && n & below == 0 && (n >> ABOVE) < KINDS as u64
+}
 /// An interface for what reads and sets a property that is one
 const ANYS: &str = "any$";
 /// `[any$ #as$Diesel e]`: the object in an `id<Engine>` that is known to be a `Diesel`
@@ -155,7 +161,7 @@ fn width(t: Number) -> (&'static str, u64) {
         Number::Float => ("Float", 4),
         Number::Double => ("Double", 8),
         Number::Int64 => ("Int64", 8),
-        Number::UInt64 => ("UInt64", 8),
+        Number::UInt64 | Number::Wide => ("UInt64", 8),
     }
 }
 
@@ -333,6 +339,7 @@ impl Heap {
         }
         let at = vec![from, int(p.offset)];
         match &p.held {
+            Held::Number(Number::Wide) => (Expr::Cast(Number::Wide, Box::new(ask("readUInt64:offset:", at))), None),
             Held::Number(t) => (ask(&format!("read{}:offset:", width(*t).0), at), None),
             Held::Strong(t) => (ask("readUInt64:offset:", at), Some(t.clone())),
             Held::Weak(t) => (ask("seenAt:offset:", at), Some(t.clone())),
@@ -1241,7 +1248,7 @@ impl Program {
             }
             let mut defs = Vec::new();
             let kind = |n: usize| {
-                let which = Expr::Binary(Op::Shr, Box::new(Expr::Var(String::from(SELF))), Box::new(int(ABOVE)));
+                let which = Expr::Binary(Op::Unpack, Box::new(Expr::Var(String::from(SELF))), Box::new(int(ABOVE)));
                 Expr::Binary(Op::Eq, Box::new(which), Box::new(int(n as u64)))
             };
             let every = of;

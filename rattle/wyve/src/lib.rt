@@ -75,4 +75,5 @@ pub mod verify;
 pub mod walk;
 pub mod wasi;
 pub mod whole;
+pub mod wide;
 pub mod xcode;

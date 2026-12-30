@@ -4552,7 +4552,7 @@ impl Parser {
                 let bits = match (ty, of.as_ref().map(|s| s.as_str())) {
                     (Number::Byte, None) => 8,
                     (Number::UInt32, None) => 32,
-                    (Number::UInt64, None) => 64,
+                    (Number::UInt64 | Number::Wide, None) => 64,
                     _ if shared => return fail(t.line, format!("`{f}` is shared, so it is a `Byte`, a `UInt32` or a `UInt64`: a processor changes these in one step")),
                     _ => return fail(t.line, format!("the register `{f}` is a `Byte`, a `UInt32` or a `UInt64`: other types say nothing of its bits")),
                 };

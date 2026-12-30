@@ -6138,11 +6138,55 @@ PROGRAMS = {
     'program_routes': 'tokyo 0\nnagoya 350\nosaka 530\nkanazawa 450\nhiroshima 860\n860\n',
     'program_orders': '<Cid: 3 lines, 1220> #big #new\n<Ann: 2 lines, 1160>\n<Bob: 1 lines, 1100>\n<Cid: 3 lines, 610> discount=50% #big #new / 1220\ncup 2\npen 14\n',
     'returns_and_grows': '1 2 4 3\n1 2\n0.5\n1.0\n2 2 2\na!3 b!4 b!\n4 7\n9 8 7 1\n9\n',
+    'program_bank': '1 0 0\nann has 45 left\ncid: error 1\nbob has 5 left\nfrom ann +30\ntaken -25\n50 in 2 accounts\n',
+    'program_words': ' 1|the quick brown.|\n 2|fox jumps over..|\n 3|the lazy dog and|\n 4|runs away.......|\nthe: 2\nand: 1\naway: 1\n1 0 THE slow BROWN\n',
+    'program_maze': '7 -1\n  1  2 -1  8\n  2 -1  6  7\n  3  4  5  6\n',
+    'program_events': '2 first late\n1.0 first\n1.0 start\n3.0 stop\n3 run, 1 left, now 3.0\n[] 0\n',
+    'sent_into_dictionaries': '15 15\n12 12\n12 12\nx! x\n1 7 7\n2 2\n0 1\n3 2\n13 1 2\n13 10\n3 2 1\n1\n1\n3\n1\n11 22\n0\n11\n11\n679 k3 8\n1\n1\n11\nlong 1\n10 15\n',
+    'sent_in_blocks': '6 6 9\n1\n2\n',
 }
 def whole_programs():
     """Programs as one would write them in Objective-C, and what they print."""
     def one(p): rc, out = run(WYVEC, "run", HERE / f"tests/{p[0]}.wyv"); expect(rc == 0 and out == p[1], (p[0], rc, out[:500]))
     with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, PROGRAMS.items()))
+
+def sent_there():
+    """What must not be sent into a dictionary in a struct, `readonly` by every way of setting it, and `firstObject` and `lastObject` that get a message."""
+    text = """@interface A : Struct
+@property (readonly) int n;
+@property int m;
+- (int)get;
+- (int)put:(int)k;
+- (void)own;
+@end
+@implementation A
+- (int)get { return self.m; }
+- (int)put:(int)k { self.m += k; return self.m; }
+- (void)own { A p = [A new]; OWN _n = p.n; }
+@end
+@interface P : Struct
+@property MutableArray<String *> *xs;
+@property MutableArray<A> *as;
+@property MutableDictionary<String *, A> *d;
+@property (copy) Dictionary<String *, A> *f;
+@end
+int main(void) {
+    P p = [P new]; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"a"]; [p.xs addObject:@"b"]; A a = [A new]; a.m = 4; [p.as addObject:a]; p.f = @{@"k": a};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    MAIN
+    return 0;
+}
+"""
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            own, main, want = CASES[k]; f = Path(d) / f"s{k}.wyv"; f.write_text(text.replace("OWN", own).replace("MAIN", main)); rc, out = run(WYVEC, "run", f)
+            expect(out == want + "\n" and rc == 0 if want[0] != "!" else rc in (REFUSED, UNSUPPORTED) and want[1:] in out, (own, main, want, out[:400]))
+        CASES = [("", '[p.f[@"k"] put:3];', "!this dictionary does not change, and `put:`"), ("", 'BOOL y = p.as.count > 5 && [p.d[@"k"] put:1] > 0;', "!a line of its own"), ("", 'while ([p.d[@"k"] put:1] < 9) { }', "!a line of its own"),
+                 ("[self setN:3];", "", "!is `readonly`"), ("self.n = 3;", "", "!is `readonly`"), ("[p setN:3];", "", "!is `readonly`"), ("p.n = 3;", "", "!is `readonly`"), ("_n = 3; [self setM:3];", 'Log(@"ok");', "ok"),
+                 ("", 'Log(@"%d", [p.f[@"k"] get]);', "4"), ("", 'Log(@"%d %zu", [p.d[@"no"] get], p.d.count);', "0 0"), ("", 'Log(@"%@ %lu", [xs.firstObject uppercaseString], [xs.lastObject length]);', "A 1"),
+                 ("", 'Log(@"%@ %lu", [p.xs.firstObject uppercaseString], [p.xs.lastObject length]);', "B 1"), ("", 'Log(@"%d %d %d", [p.as.lastObject get], [p.as.lastObject put:7], p.as[0].m);', "4 11 11"),
+                 ("", 'Log(@"%@ %d %d", [ps.lastObject.xs.firstObject uppercaseString], [ps.firstObject.as.lastObject put:2], p.as[0].m);', "B 6 4"), ("", 'Log(@"%d", [ps[0].as.firstObject put:3]);', "7")]
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(CASES))))
 
 def copies_into_properties():
     """`c.ts = [m mutableCopy];` for arrays of numbers and of structs, with and without arrays and strings in them, and a block that reads an array that a call returned."""
@@ -6179,7 +6223,7 @@ int main(void) { CALLS return 0; }
         def one(k): f = Path(d) / f"c{k}.wyv"; f.write_text(text.replace("TYPE", types[k])); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, (types[k], out[:500]))
         with concurrent.futures.ThreadPoolExecutor(3) as pool: list(pool.map(one, range(3)))
 
-tests |= {"whole programs": whole_programs, "copies into properties": copies_into_properties} | {f"oracle: {p}.wyv": (lambda p=p: oracle(HERE / f"tests/{p}.wyv")) for p in PROGRAMS}
+tests |= {"whole programs": whole_programs, "messages into dictionaries": sent_there, "copies into properties": copies_into_properties} | {f"oracle: {p}.wyv": (lambda p=p: oracle(HERE / f"tests/{p}.wyv")) for p in PROGRAMS}
 tests |= {"structs that are passed": passed_structs, "oracle: passed_structs.wyv": lambda: oracle(HERE / "tests/passed_structs.wyv")}
 tests |= {"methods of arrays": lists, "oracle: lists.wyv": lambda: oracle(HERE / "tests/lists.wyv")}
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}
@@ -6472,6 +6516,10 @@ tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_
 
 # What Wyve cannot use in WASI yet: tasks that wait
 NOT_IN_WASI = {"nanosleep"}
+# These are about whole numbers that a `UInteger` or an `Integer` of 32 bits cannot be
+NOT_IN_32_BITS = {"asked", "counting", "foreign", "integers", "output", "returning", "slices"}
+# And these say what the largest `Integer` is
+SAYS_THE_LARGEST = {"foundation", "results"}
 RUN_WASI = """const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
 const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." } });
 WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject())
@@ -6490,12 +6538,16 @@ def wasi_as_here(path):
         ll, exe = Path(d) / "p.ll", Path(d) / "p"
         rc, out = for_wasi(path, ll)
         if rc:
+            if path.stem in NOT_IN_32_BITS: expect(rc == REFUSED and ("has 32 bits here" in out or "makes an array of `Int64`" in out), out); return
             lacks = set(re.findall(r"needs `(\w+)` of C's library", out))
             expect(rc == REFUSED and (lacks and lacks <= NOT_IN_WASI or "uses a device" in out), out); return
         rc, out = run(WYVEC, "exe", path, "--quick", "-o", exe); expect(rc == 0, out)
         a, b = Path(d) / "a", Path(d) / "b"; a.mkdir(); b.mkdir()
         here = subprocess.run([exe], capture_output=True, timeout=120, stdin=subprocess.DEVNULL, cwd=a)
         rc, out, stopped = in_wasi(linked_for_wasi(ll), cwd=b)
+        if path.stem in SAYS_THE_LARGEST:
+            lines = list(zip(here.stdout.splitlines(), out.splitlines(), strict=True)); large = lambda l: any(abs(int(n)) >= 2**31 for n in re.findall(rb"-?\d+", l))
+            expect(rc == here.returncode and any(x != y for x, y in lines) and all(x == y or large(x) for x, y in lines), [l for l in lines if l[0] != l[1]]); return
         expect(out == here.stdout and (stopped if here.returncode < 0 else rc == here.returncode), (here.returncode, here.stdout[-300:], rc, out[-300:], stopped))
 
 def wasi():
@@ -6516,12 +6568,40 @@ def wasi():
             rc, out = for_wasi(f, ll); expect(rc == 0, out)
             got = in_wasi(linked_for_wasi(ll), cwd=d); expect(got[1:] == (b"0\n", True), (line, got))
         f.write_text("@interface T\n+ (UInteger)f:(UInteger)n;\n@end\n@implementation T\n+ (UInteger)f:(UInteger)n { MutableArray<int> *xs = [MutableArray arrayWithCapacity:n]; [xs addObject:1]; return xs.count; }\n@end\n"
-            "int main(void)\n{\n    Log(@\"%zu\", [T f:4]);\n    Log(@\"%zu\", [T f:4294967300]);\n    return 0;\n}\n")
+            "int main(void)\n{\n    Log(@\"%zu\", [T f:4]);\n    Log(@\"%zu\", [T f:4000000000]);\n    return 0;\n}\n")
         rc, out = for_wasi(f, ll)
         if rc == 0:
             # more memory than an address can tell is not cut down to a few bytes
             got = in_wasi(linked_for_wasi(ll), cwd=d); expect(got[1:] == (b"1\n", True), got)
         else: expect(False, out)
+
+def wasi_words():
+    """`UInteger` and `Integer` have 32 bits where an address has: what is worked out, what stops the program, and what is refused."""
+    check = lambda f: run(WYVEC, "check", f, "--target", "wasm32-wasip1")
+    head = "@interface Box : Struct\n@property UInt64 big;\n@end\n@interface T\n+ (UInteger)u:(UInteger)a;\n+ (UInt64)w:(UInt64)a;\n+ (Integer)i:(Integer)a;\n+ (UInteger)sum:(Array<UInteger> *)xs;\n+ (void)grow:(MutableArray<UInteger> *)xs;\n@end\n@implementation T\n+ (UInteger)u:(UInteger)a { return a; }\n+ (UInt64)w:(UInt64)a { return a; }\n+ (Integer)i:(Integer)a { return a; }\n+ (UInteger)sum:(Array<UInteger> *)xs { return xs[0]; }\n+ (void)grow:(MutableArray<UInteger> *)xs { [xs addObject:1]; }\n@end\n"
+    main = lambda body: head + "int main(void)\n{\n    MutableArray<int> *xs = [@[1, 2, 3] mutableCopy];\n    UInteger a = [T u:4000000000]; UInt64 w = [T w:5000000000]; Integer i = [T i:2000000000];\n    " + body + "\n    return 0;\n}\n"
+    with tempfile.TemporaryDirectory() as d:
+        f, ll = Path(d) / "a.wyv", Path(d) / "a.ll"
+        for line, says in [("UInteger b = w;", "`w` is UInt64, but UInteger is needed here"), ("a = [T w:1];", "UInteger is needed here"), ("[T u:w];", "UInteger is needed here"), ("a += w;", "UInteger is needed here"), ("a = a + w;", "UInteger is needed here"),
+                ("Array<UInteger> *ys = @[w];", "UInteger is needed here"), ("a = 4294967296;", "has 32 bits here"), ("i = 3000000000;", "does not fit `int`"),
+                ("i = [T w:1];", "is needed here"), ("Int64 z = 1; i = z;", "is needed here"), ("a = [Bits ofDouble:1.0];", "UInteger is needed here"),
+                *[("MutableArray<UInt64> *ws = [@[w] mutableCopy]; MutableDictionary<String *, UInt64> *d = [MutableDictionary dictionary]; MutableDictionary<UInt64, UInt64> *k = [MutableDictionary dictionary]; Box b; " + l, "") for l in
+                    ("a = ws[0];", "for (UInt64 x in ws) { a = x; }", "a = [ws lastObject];", 'a = d[@"a"];', "a = k[w];", "for (UInt64 x in k) { a = x; }", "a = [k keyAtIndex:0];", "a = b.big;", "[d enumerateKeysAndObjectsUsingBlock:^(String *s, UInt64 v, BOOL *stop) { a = v; }];", "UInteger (^f)(void) = ^UInteger { return w; };", "[T sum:ws];", "[T grow:ws];")]]:
+            f.write_text(main(line)); rc, out = check(f); expect(rc == REFUSED and says in out and "$" not in out and "Wide" not in out, (line, rc, out))
+        # all of these are the same with 64 bits, too
+        for line in ("w = a; w = xs.count; w += a;", "a = xs.count - 1; a = (UInteger)w % 7;", "Int64 z = i; double q = (double)i;", "UInt32 n = 7; a = n; w = n;", "for (UInteger k = 0; k < xs.count; k++) { a = k; w += k; }"):
+            for how in (check, lambda f: run(WYVEC, "check", f)): f.write_text(main(line)); rc, out = how(f); expect(rc == OK, (line, out))
+        if not all(shutil.which(t) for t in ("llvm-irlink", "node")): return
+        says = [("a + 294967295", 4294967295), ("a - 1", 3999999999), ("a / 3", 1333333333), ("a << 1", 4000000000 * 2 % 2**32), ("~a", 294967295), ("a >> 31", 1), ("a ^ 1", 4000000001), ("a & 255", 0), ("UIntegerMax", 2**32 - 1), ("(UInteger)[T i:7] * 9", 63),
+            ("w * 3", 15000000000), ("w + a", 9000000000), ("~w", 2**64 - 1 - 5000000000), ("w << 40", (5000000000 << 40) % 2**64), ("[T w:18446744073709551615]", 2**64 - 1), ("(UInt64)a * a", 16 * 10**18)]
+        f.write_text(main(" ".join(f'Log(@"%zu", {e});' for e, _ in says) + ' Log(@"%d %d %d", i + 147483647, IntegerMax, IntegerMin); Log(@"%x %@", w, [String stringWithFormat:@"%zu|%zu", w, a]);'
+            ' MutableArray<UInt64> *ws = [@[w, 7, 6000000000] mutableCopy]; [ws sort]; Log(@"%zu %zu %d", ws[0], ws[2], [ws containsObject:w]); [ws sortUsingComparator:^(UInt64 x, UInt64 y) { return x < y ? 1 : x > y ? -1 : 0; }]; Log(@"%zu", ws[0]);'
+            ' MutableDictionary<UInt64, UInt64> *k = [MutableDictionary dictionary]; k[w] = w; k[w] += w; k[w + 4294967296] = 1; Log(@"%zu %zu", k[w], k.count);'))
+        rc, out = for_wasi(f, ll); expect(rc == 0, out); got = in_wasi(linked_for_wasi(ll), cwd=d)
+        expect(got == (0, ("".join(f"{v}\n" for _, v in says) + "2147483647 2147483647 -2147483648\n12a05f200 5000000000|4000000000\n7 6000000000 1\n6000000000\n10000000000 2\n").encode(), False), got)
+        for line in ("a += 294967296;", "a = a * 2;", "a = a - [T u:4000000001];", "a = (UInteger)w;", "i = i + 147483648;", "a++; a += 294967295;", "a = [T u:a + a];", "xs[a + a] = 1;", "a = (UInteger)1 << 40;", "a = a >> (UInteger)[T i:32];", "w = a + a;"):
+            f.write_text(main('Log(@"on"); ' + line + ' Log(@"past %zu %d %zu", a, i, w);')); rc, out = for_wasi(f, ll); expect(rc == 0, (line, out))
+            got = in_wasi(linked_for_wasi(ll), cwd=d); expect(got[1:] == (b"on\n", True), (line, got))
 
 def wasi_files():
     """Files, folders, input, arguments and the environment in WebAssembly: each program beside the one for here, each in a folder of its own."""
@@ -6612,7 +6692,7 @@ divided = set(tests)
 
 # `wasi`: every program, too. The two that are left out call libraries of C that are not there
 if "wasi" in words_given:
-    tests = {"wasi": wasi, "wasi: with files": wasi_files, "wasi: products": wasi_products} | {f"wasi: {p.name}": lambda p=p: wasi_as_here(p) for p in [*sorted((HERE / "tests").glob("*.wyv")), *sorted(EX.glob("*.wyv"))]
+    tests = {"wasi": wasi, "wasi: with files": wasi_files, "wasi: products": wasi_products, "wasi: words of 32 bits": wasi_words} | {f"wasi: {p.name}": lambda p=p: wasi_as_here(p) for p in [*sorted((HERE / "tests").glob("*.wyv")), *sorted(EX.glob("*.wyv"))]
                               if "int main(" in p.read_text() and p.name not in ("notes.wyv", "things.wyv")}
 
 late = [n for n in tests if n not in divided and "wasi" not in words_given]

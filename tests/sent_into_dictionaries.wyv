@@ -1,0 +1,209 @@
+// Messages that change a struct in a dictionary that is a property: they go to the one that is there, and if there was none, there is
+// one from then on.
+@interface In : Struct
+@property int c;
+@property MutableDictionary<String *, int> *m;
+- (void)hit;
+- (int)mark:(String *)k;
+@end
+
+@implementation In
+- (void)hit { _c++; }
+- (int)mark:(String *)k { self.m[k] += 1; return self.m[k]; }
+@end
+
+@interface A : Struct
+@property int n;
+@property String *s;
+@property MutableArray<int> *xs;
+@property In in;
+@property MutableDictionary<String *, In> *ins;
+- (int)add:(int)k;
+- (String *)name:(String *)s;
+- (Result<int> *)take:(int)k;
+- (In)inner;
+- (int)get;
+- (void)drop:(String *)k;
+- (int)hitIn:(String *)k;
+@end
+
+@implementation A
+- (int)add:(int)k { _n += k; return _n; }
+- (String *)name:(String *)s { self.s = s; return [s stringByAppendingString:@"!"]; }
+- (Result<int> *)take:(int)k { if (k > _n) { return [Result error:NotFound]; } _n -= k; return [Result value:_n]; }
+- (In)inner { [self.xs addObject:1]; self.in.c = (int)self.xs.count; return self.in; }
+- (int)get { return self.n; }
+- (void)drop:(String *)k { [self.ins removeObjectForKey:k]; }
+- (int)hitIn:(String *)k { [self.ins[k] hit]; return [self.ins[k] mark:@"z"] + self.ins[k].c * 10; }
+@end
+
+@interface B : Struct
+@property MutableDictionary<String *, A> *d;
+@property MutableDictionary<int, A> *e;
+- (int)go;
+- (int)all;
+@end
+
+@implementation B
+- (int)go { [self.d[@"k"] add:4]; [_d[@"k"] add:1]; return self.d[@"k"].n; }
+- (int)all { int s = 0; for (String *k in self.d) { s += [self.d[k] add:1]; } return s; }
+@end
+
+@interface T
++ (void)c0;
++ (void)c1;
++ (void)c2;
++ (void)c3;
++ (void)c4;
++ (void)c5;
++ (void)c6;
++ (void)c7;
++ (void)c8;
++ (void)c9;
++ (void)c10;
++ (void)c11;
++ (void)c12;
++ (void)c13;
++ (void)c14;
++ (void)c15;
++ (void)c16;
++ (void)c17;
++ (void)c18;
++ (void)c19;
++ (void)c20;
++ (void)c21;
++ (void)c22;
++ (void)c23;
++ (void)c24;
+@end
+
+@implementation T
++ (void)c0 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    Log(@"%d %d", [b go], b.d[@"k"].n);
+}
++ (void)c1 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    int r = [b.d[@"k"] add:2]; Log(@"%d %d", r, b.d[@"k"].n);
+}
++ (void)c2 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    Log(@"%d %d", [b.d[@"k"] add:2], b.d[@"k"].n);
+}
++ (void)c3 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    String *s = [b.d[@"k"] name:@"x"]; Log(@"%@ %@", s, b.d[@"k"].s);
+}
++ (void)c4 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    Result<int> *r = [b.d[@"k"] take:3]; Log(@"%d %d %d", r.ok, [r valueOr:0], b.d[@"k"].n);
+}
++ (void)c5 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    In i = [b.d[@"k"] inner]; i = [b.d[@"k"] inner]; Log(@"%d %zu", i.c, b.d[@"k"].xs.count);
+}
++ (void)c6 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    Log(@"%d %zu", [b.d[@"q"] get], b.d.count);
+}
++ (void)c7 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    [b.d[@"q"] add:3]; Log(@"%d %zu", b.d[@"q"].n, b.d.count);
+}
++ (void)c8 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    [b.e[7] add:3]; [b.e[8] add:1]; Log(@"%d %d %zu", b.e[7].n, b.e[8].n, b.e.count);
+}
++ (void)c9 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    [bs[0].d[@"k"] add:3]; Log(@"%d %d", bs[0].d[@"k"].n, b.d[@"k"].n);
+}
++ (void)c10 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    int r = [bs[0].d[@"z"] add:3]; Log(@"%d %zu %zu", r, bs[0].d.count, b.d.count);
+}
++ (void)c11 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    [b.d[@"k"].in hit]; Log(@"%d", b.d[@"k"].in.c);
+}
++ (void)c12 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    [bs[0].d[@"k"].in hit]; Log(@"%d", bs[0].d[@"k"].in.c);
+}
++ (void)c13 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    Log(@"%d", [b.d[@"k"].in mark:@"a"] + [b.d[@"k"].in mark:@"a"]);
+}
++ (void)c14 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    [b.d[@"k"].ins[@"w"] hit]; Log(@"%d", b.d[@"k"].ins[@"w"].c);
+}
++ (void)c15 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    Log(@"%d %d", [b.d[@"k"] hitIn:@"p"], [b.d[@"k"] hitIn:@"p"]);
+}
++ (void)c16 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    [b.d[@"k"] hitIn:@"p"]; [b.d[@"k"] drop:@"p"]; Log(@"%zu", b.d[@"k"].ins.count);
+}
++ (void)c17 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    Log(@"%d", [b all]);
+}
++ (void)c18 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    if ([b.d[@"k"] add:1] > 10) { Log(@"%d", b.d[@"k"].n); }
+}
++ (void)c19 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    for (int i = 0; i < 100; i++) { String *k = [String stringWithFormat:@"k%d", i % 7]; [b.d[k] add:i]; [[b.d[k] name:k] length]; } Log(@"%d %@ %zu", b.d[@"k3"].n, b.d[@"k3"].s, b.d.count);
+}
++ (void)c20 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    [d[@"k"].in hit]; Log(@"%d", d[@"k"].in.c);
+}
++ (void)c21 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    [d[@"k"].ins[@"w"] hit]; Log(@"%d", d[@"k"].ins[@"w"].c);
+}
++ (void)c22 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    Log(@"%d", [d[@"k"] hitIn:@"p"]);
+}
++ (void)c23 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    @autoreleasepool { [b.d[@"n"] name:@"long"]; [b.d[@"n"] inner]; } Log(@"%@ %zu", b.d[@"n"].s, b.d[@"n"].xs.count);
+}
++ (void)c24 {
+    B b = [B new]; A a = [A new]; a.n = 10; b.d[@"k"] = a; b.e[7] = a; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; MutableDictionary<String *, A> *d = [MutableDictionary dictionary]; d[@"k"] = a;
+    A z = b.d[@"k"]; [b.d[@"k"] add:5]; Log(@"%d %d", z.n, b.d[@"k"].n);
+}
+@end
+int main(void) {
+    [T c0];
+    [T c1];
+    [T c2];
+    [T c3];
+    [T c4];
+    [T c5];
+    [T c6];
+    [T c7];
+    [T c8];
+    [T c9];
+    [T c10];
+    [T c11];
+    [T c12];
+    [T c13];
+    [T c14];
+    [T c15];
+    [T c16];
+    [T c17];
+    [T c18];
+    [T c19];
+    [T c20];
+    [T c21];
+    [T c22];
+    [T c23];
+    [T c24];
+    return 0;
+}
