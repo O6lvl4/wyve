@@ -1,0 +1,514 @@
+@interface Ball : Struct
+@property (readonly) int n;
+@property int k;
+@property float x;
+- (void)grow;
+- (int)twice;
+@end
+@implementation Ball
+- (void)grow { _n += 1; _k = _n * 2; self.x = _x + 1; }
+- (int)twice { int _k = 3; return _k + _n; }
+@end
+int main(void)
+{
+    Ball b = {.n = 1, .k = 2, .x = 3}; b.k = 4; [b grow]; [b setK:7]; Log(@"%d %d", b.n, [b twice]);
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property (readonly) int n;
+@property int k;
+@property float x;
+- (void)grow;
+- (int)twice;
+@end
+@implementation Ball
+- (void)grow { _n += 1; _k = _n * 2; self.x = _x + 1; }
+- (int)twice { int _k = 3; return _k + _n; }
+@end
+int main(void)
+{
+    Ball b = {.n = 1, .k = 2, .x = 3}; b.n = 4;
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property (readonly) int n;
+@property int k;
+@property float x;
+- (void)grow;
+- (int)twice;
+@end
+@implementation Ball
+- (void)grow { _n += 1; _k = _n * 2; self.x = _x + 1; }
+- (int)twice { int _k = 3; return _k + _n; }
+@end
+int main(void)
+{
+    Ball b = {.n = 1, .k = 2, .x = 3}; [b setN:4];
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property (readonly) int n;
+@property int k;
+@property float x;
+- (void)grow;
+- (int)twice;
+@end
+@implementation Ball
+- (void)grow { _n += 1; _k = _n * 2; self.x = _x + 1; }
+- (int)twice { int _k = 3; return _k + _n; }
+@end
+int main(void)
+{
+    Ball b = {.n = 1, .k = 2, .x = 3}; b.n += 1;
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property (readonly) int n;
+@property int k;
+@property float x;
+- (void)grow;
+- (int)twice;
+@end
+@implementation Ball
+- (void)grow { _n += 1; _k = _n * 2; self.x = _x + 1; }
+- (int)twice { int _k = 3; return _k + _n; }
+@end
+@interface T
++ (int)of:(Ball)b;
+@end
+@implementation T
++ (int)of:(Ball)b { b.n = 2; return b.n; }
+@end
+int main(void)
+{
+    Ball b = {.n = 1, .k = 2, .x = 3}; Log(@"%d", [T of:b]);
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property (readonly) int n;
+@property int k;
+@property float x;
+- (void)grow;
+- (int)twice;
+@end
+@implementation Ball
+- (void)grow { _n += 1; _k = _n * 2; self.x = _x + 1; }
+- (int)twice { int _k = 3; return _k + _n; }
+@end
+int main(void)
+{
+    MutableArray<Ball> *bs = [MutableArray array]; [bs addObject:(Ball){.n = 1, .k = 2, .x = 3}]; bs[0].k = 2; bs[0].n = 3;
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property (readonly) int n;
+@property int k;
+@property float x;
+- (void)grow;
+- (int)twice;
+@end
+@implementation Ball
+- (void)grow { _n += 1; _k = _n * 2; self.x = _x + 1; }
+- (int)twice { int _k = 3; return _k + _n; }
+@end
+int main(void)
+{
+    Ball b = {.n = 1, .k = 2, .x = 3}; for (int i = 0; i < 3; i++) { if (i > 1) { b.n = i; } else { b.k = i; } }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property (readonly) int n;
+@property int k;
+@property float x;
+- (void)grow;
+- (int)twice;
+@end
+@implementation Ball
+- (void)grow { _n += 1; _k = _n * 2; self.x = _x + 1; }
+- (int)twice { int _k = 3; return _k + _n; }
+@end
+int main(void)
+{
+    Ball b = {.n = 1, .k = 2, .x = 3}; void (^f)(int) = ^(int n) { Ball c = b; c.k = n; c.n = n; }; f(3);
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property (readonly) int n;
+@property int k;
+@property float x;
+- (void)grow;
+- (int)twice;
+@end
+@implementation Ball
+- (void)grow { _n += 1; _k = _n * 2; self.x = _x + 1; }
+- (int)twice { int _k = 3; return _k + _n; }
+@end
+int main(void)
+{
+    int (^f)(Ball) = ^int(Ball b) { int (^g)(Ball) = ^int(Ball c) { c.n = 3; return c.n; }; return g(b); }; Log(@"%d", f((Ball){.n = 1}));
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property (readonly) int n;
+@property int k;
+@property float x;
+- (void)grow;
+- (int)twice;
+@end
+@implementation Ball
+- (void)grow { _n += 1; _k = _n * 2; self.x = _x + 1; }
+- (int)twice { int _k = 3; return _k + _n; }
+@end
+@interface Other : Struct
+@property int n;
+@end
+@implementation Other
+@end
+int main(void)
+{
+    Ball b = {.n = 1, .k = 2, .x = 3}; if (b.k > 1) { Other c = {.n = 1}; c.n = 3; Log(@"%d", c.n); } for (int c = 0; c < 2; c++) { Log(@"%d", c); } [b grow];
+    return 0;
+}
+//////// 
+@interface In : Struct
+@property (readonly) int a;
+@property Byte c;
+@end
+@implementation In
+@end
+@interface Out : Struct
+@property (readonly) In i;
+@property In j;
+@property Byte z;
+@property double d;
+- (void)set;
+@end
+@implementation Out
+- (void)set { _j = _i; _z = 1; self.i = _j; }
+@end
+int main(void)
+{
+    Out o = {.z = 1}; [o set]; o.j.c = 3; Log(@"%d %d", o.i.a, o.j.c);
+    return 0;
+}
+//////// 
+@interface In : Struct
+@property (readonly) int a;
+@property Byte c;
+@end
+@implementation In
+@end
+@interface Out : Struct
+@property (readonly) In i;
+@property In j;
+@property Byte z;
+@property double d;
+- (void)set;
+@end
+@implementation Out
+- (void)set { _j = _i; _z = 1; self.i = _j; }
+@end
+int main(void)
+{
+    Out o = {.z = 1}; o.j.a = 3;
+    return 0;
+}
+//////// 
+@interface In : Struct
+@property (readonly) int a;
+@property Byte c;
+@end
+@implementation In
+@end
+@interface Out : Struct
+@property (readonly) In i;
+@property In j;
+@property Byte z;
+@property double d;
+- (void)set;
+@end
+@implementation Out
+- (void)set { _j = _i; _z = 1; self.i = _j; }
+@end
+int main(void)
+{
+    Out o = {.z = 1}; o.i.c = 3;
+    return 0;
+}
+//////// 
+@interface In : Struct
+@property (readonly) int a;
+@property Byte c;
+@end
+@implementation In
+@end
+@interface Out : Struct
+@property (readonly) In i;
+@property In j;
+@property Byte z;
+@property double d;
+- (void)set;
+@end
+@implementation Out
+- (void)set { _j = _i; _z = 1; self.i = _j; }
+@end
+int main(void)
+{
+    Out o = {.z = 1}; In k = {.c = 1}; [o setI:k];
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property (readonly) int n;
+- (void)a:(int)v;
+@end
+@interface Ball ()
+@property (readwrite) int n;
+@end
+@implementation Ball
+- (void)a:(int)v { self.n = v; [self setN:v]; _n = v; }
+@end
+int main(void)
+{
+    Ball b = {.n = 1}; [b a:3]; Log(@"%d", b.n);
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property (readonly) int n;
+- (void)a:(int)v;
+@end
+@implementation Ball
+- (void)a:(int)v { self.n = v; }
+@end
+int main(void)
+{
+    Ball b = {.n = 1}; [b a:3]; Log(@"%d", b.n);
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property (readonly) int n;
+- (void)setN:(int)v;
+@end
+@implementation Ball
+- (void)setN:(int)v { _n = v + 1; }
+@end
+int main(void)
+{
+    Ball b = {.n = 1}; [b setN:3]; Log(@"%d", b.n);
+    return 0;
+}
+//////// 
+@layout(columns)
+@interface Ball : Struct
+@property (readonly) float x;
+@property float y;
+@end
+int main(void)
+{
+    Log(@"%d", 1);
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int n;
+@property MutableArray<int> *xs;
+- (int)go:(int)_m;
+@end
+@implementation Ball
+- (int)go:(int)_m { int (^f)(int) = ^int(int a) { return a + _n + _m; }; [_xs addObject:_n]; int s = 0; for (int x in _xs) { s += x; } _xs[0] = s; return f(_n) + (int)_xs.count; }
+@end
+int main(void)
+{
+    Ball b = {.n = 1, .xs = [MutableArray array]}; Log(@"%d", [b go:3]);
+    return 0;
+}
+//////// 
+static String *const Name = @"name";
+String *const Other = @"other";
+static const int Many = 3;
+@interface T
+@effect(reads(a), writes(b))
+@bounds(a: n, b: n * m)
++ (void)copy:(const int *)a to:(int *)b n:(int)n m:(int)m;
++ (int)add:(const int)x;
++ (String *)say:(String *)Name;
+@end
+@implementation T
++ (void)copy:(const int *)from to:(int *)into n:(int)many m:(int)m { for (int i = 0; i < many; i++) { into[i] = from[i]; } }
++ (int)add:(const int)x { return x + Many + [T hidden:x]; }
++ (int)hidden:(int)x { return x; }
+- (int)hidden:(int)x { return x; }
++ (String *)say:(String *)Name { Log(@"%@", Other); return Name; }
+@end
+int main(void)
+{
+    Log(@"%d %@ %@", [T add:3], [T say:Name], Other);
+    return 0;
+}
+//////// 
+@interface T
++ (int)add:(const int)x;
+@end
+@implementation T
++ (int)add:(const int)x { x += 1; return x; }
+@end
+int main(void)
+{
+    Log(@"%d", [T add:3]);
+    return 0;
+}
+//////// 
+@interface String (More)
+- (int)twice;
+@end
+@implementation String (More)
+- (int)twice { return (int)self.length * 2; }
+- (int)thrice { return [self twice] + (int)self.length; }
+@end
+int main(void)
+{
+    String *s = @"abc"; Log(@"%d", [s twice]);
+    return 0;
+}
+//////// 
+@interface Array (More)
+- (int)twice;
+@end
+@implementation Array (More)
+- (int)twice { return 2; }
+@end
+int main(void)
+{
+    Log(@"%d", 1);
+    return 0;
+}
+//////// 
+@interface Nobody (More)
+- (int)twice;
+@end
+@implementation Nobody (More)
+- (int)twice { return 2; }
+@end
+int main(void)
+{
+    Log(@"%d", 1);
+    return 0;
+}
+//////// 
+@interface File (More)
++ (int)twice;
+@end
+@implementation File (More)
++ (int)twice { return 2; }
+@end
+int main(void)
+{
+    Log(@"%d", 1);
+    return 0;
+}
+//////// 
+@interface T
++ (int)a;
+@end
+@interface T ()
++ (int)b:(int)x;
+@end
+@interface T (More)
++ (int)c;
+@end
+@implementation T
++ (int)a { return [T b:1] + [T c]; }
++ (int)b:(int)y { return y; }
+@end
+@implementation T (More)
++ (int)c { return 3; }
+@end
+int main(void)
+{
+    Log(@"%d", [T a]);
+    return 0;
+}
+//////// 
+typedef struct { Byte a; double b; BOOL c; } P;
+typedef struct { Byte z; P p; int n; P q; Byte e; } Q;
+typedef struct { Q q; String *name; float f; UInt64 u; UInt32 w; Int64 i; } R;
+int main(void)
+{
+    R r = {.name = @"a"}; r.q.p.b = 2; r.q.q.a = 3; Log(@"%f %d %@", r.q.p.b, (int)r.q.q.a, r.name);
+    return 0;
+}
+//////// 
+typedef struct { int k; MutableArray<int> *xs; } P;
+typedef struct { MutableArray<P> *ps; P one; String *s; } Q;
+int main(void)
+{
+    Q q = {.ps = [MutableArray array], .one = {1, [MutableArray array]}, .s = @"a"}; Log(@"%zu %@", q.ps.count, q.s);
+    return 0;
+}
+//////// 
+@interface A : Struct
+@property B b;
+@end
+@interface B : Struct
+@property A a;
+@end
+int main(void)
+{
+    Log(@"%d", 1);
+    return 0;
+}
+//////// 
+@interface A : Struct
+@property int k;
+@property A a;
+@end
+int main(void)
+{
+    Log(@"%d", 1);
+    return 0;
+}
+//////// 
+@interface A : Struct
+@property int k;
+@property MutableArray<A> *all;
+@end
+int main(void)
+{
+    Log(@"%d", 1);
+    return 0;
+}
+//////// 
+@interface A : Struct
+@property MutableArray<Nobody> *all;
+@end
+int main(void)
+{
+    Log(@"%d", 1);
+    return 0;
+}
+//////// 
+@interface A : Struct
+@property Nobody all;
+@end
+int main(void)
+{
+    Log(@"%d", 1);
+    return 0;
+}
+//////// 
+int main(void)
+{
+    void (^f)(void) = ^{ MutableDictionary<String *, String *> *d = [MutableDictionary dictionary]; d[@"a"] = @"b"; Log(@"%@", d[@"a"]); }; f();
+    return 0;
+}
