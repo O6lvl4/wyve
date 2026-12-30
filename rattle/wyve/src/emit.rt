@@ -2508,7 +2508,8 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     if names.iter().any(|n| n.starts_with("wyve_pool_")) {
         let keeps = names.contains("wyve_pool_aside");
         let (raw, moves) = (names.contains("wyve_pool_alloc_raw"), keeps || names.contains("wyve_pool_stretch"));
-        add(sources::POOL, &mut names, &mut more);
+        let is_linux = !on.mac && !on.wasm && !on.bare;
+        add(&sources::POOL.replace("LARGE", if is_linux { sources::POOL_LARGE } else { "" }), &mut names, &mut more);
         if raw {
             add(sources::POOL_RAW, &mut names, &mut more);
         }
@@ -2553,7 +2554,7 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     }
     let packs: Vec<String> = names.iter().filter_map(|n| n.strip_prefix("wyve_packed_").map(|h| String::from(h))).collect();
     for how in packs {
-        add(&packed::function(&how, !on.x86 && !on.wasm), &mut names, &mut more);
+        add(&packed::function(&how, !on.x86 && !on.wasm, on.x86), &mut names, &mut more);
     }
     if names.contains("wyve_eight") || names.contains("wyve_eight_taken") {
         add(sources::EIGHT, &mut names, &mut more);
