@@ -1,0 +1,35 @@
+// Prints the tokens of each file, as `rattle/dump` does: the two have to print the same.
+
+#import "Lexer.wyv"
+
+int main(void)
+{
+    BOOL inside = NO;
+    for (String *path in ProcessInfo.arguments) {
+        if ([path isEqualToString:ProcessInfo.arguments[0]]) { continue; }
+        if ([path isEqualToString:@"--inside"]) { inside = YES; continue; }
+        Result<String *> *text = [String stringWithContentsOfFile:path];
+        if (!text.ok) { Log(@"%@: cannot be read", path); continue; }
+        Log(@"== %@", path);
+        Lexer lexer = [Lexer new]; lexer.text = text.value; lexer.line = 1; lexer.inside = inside;
+        if (![lexer readAll]) { Log(@"%zu wrong %@", lexer.whyLine, lexer.why); continue; }
+        for (Token t in lexer.tokens) {
+            switch (t.kind) {
+                case AtToken: Log(@"%zu at %@", t.line, t.text); break;
+                case WordToken: Log(@"%zu word %@", t.line, t.text); break;
+                case SymbolToken: Log(@"%zu symbol %@", t.line, t.text); break;
+                case ImportToken: Log(@"%zu import %@", t.line, t.text); break;
+                case IntToken: Log(@"%zu int %llu", t.line, t.number); break;
+                case FloatToken: Log(@"%zu float %llu", t.line, t.number); break;
+                case DoubleToken: Log(@"%zu double %llu", t.line, t.number); break;
+                case EndToken: Log(@"%zu end", t.line); break;
+                case TextToken:
+                    Print(@"%zu text", t.line);
+                    for (UInteger i = 0; i < t.text.length; i++) { Print(@" %d", (int)t.text[i]); }
+                    Log(@"");
+                    break;
+            }
+        }
+    }
+    return 0;
+}

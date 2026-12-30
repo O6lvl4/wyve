@@ -88,6 +88,18 @@ impl Used {
                 self.writes.push((a.clone(), n.clone()));
                 self.touches.push((a.clone(), *t));
             }
+            Code::Packed(p) => {
+                for e in p.values() {
+                    self.value(e);
+                }
+                for x in p.places() {
+                    self.reads.push((x.0.clone(), x.1.clone()));
+                    self.touches.push((x.0.clone(), Number::Int));
+                }
+                if let Some(x) = &p.to {
+                    self.writes.push((x.0.clone(), x.1.clone()));
+                }
+            }
             Code::Call(k) => for a in k.args.iter() {
                 match a {
                     Arg::Val(_, e) | Arg::Ptr(_, e) => self.value(e),

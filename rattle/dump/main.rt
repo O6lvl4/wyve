@@ -1,0 +1,49 @@
+#![dialect(Rust)]
+//! What a part of the compiler makes of a file, for `selfhost/` to be held against: `dump tokens [--inside] <file>…`.
+
+use std::env;
+use std::fs;
+use std::io::{self, Write};
+use wyve::lex::{own_tokens, raw_tokens, Kind};
+
+fn main() {
+    let mut out = String::new();
+    let mut inside = false;
+    for path in env::args().skip(2) {
+        if path == "--inside" {
+            inside = true;
+            continue;
+        }
+        let text = match fs::read_to_string(&path) {
+            Ok(t) => t,
+            Err(_) => {
+                out.push_str(&format!("{path}: cannot be read\n"));
+                continue;
+            }
+        };
+        out.push_str(&format!("== {path}\n"));
+        let tokens = match if inside { own_tokens(&text, 1) } else { raw_tokens(&text, 1) } {
+            Ok(ts) => ts,
+            Err(m) => {
+                out.push_str(&format!("{} wrong {}\n", m.line, m.message));
+                continue;
+            }
+        };
+        for t in tokens.iter() {
+            let shown = match &t.kind {
+                Kind::At(n) => format!("at {n}"),
+                Kind::Word(n) => format!("word {n}"),
+                Kind::Symbol(n) => format!("symbol {n}"),
+                Kind::Import(n) => format!("import {n}"),
+                Kind::Int(n) => format!("int {n}"),
+                Kind::Float(n) => format!("float {n}"),
+                Kind::Double(n) => format!("double {n}"),
+                Kind::End => String::from("end"),
+                Kind::Text(b) => b.iter().fold(String::from("text"), |all, b| format!("{all} {b}")),
+                Kind::Said(_) => String::from("said"),
+            };
+            out.push_str(&format!("{} {shown}\n", t.line));
+        }
+    }
+    let _ = io::stdout().write_all(out.as_bytes());
+}

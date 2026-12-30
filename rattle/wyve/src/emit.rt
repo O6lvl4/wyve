@@ -9,6 +9,7 @@ use crate::flow::{blocks_of, Block, End, Given, Instr, Line, Opnd};
 use crate::load::is_prelude;
 use crate::opt::Asking;
 use crate::matrix;
+use crate::packed;
 use crate::sources;
 use crate::tell::{shown_name, tell_all};
 use crate::tree::*;
@@ -253,6 +254,8 @@ struct Text<'a> {
     elems: HashMap<String, Number>,
     calls: Vec<Call>,
     named: Vec<(String, String)>,
+    /// The arrays that are never null: see `is_steady`
+    steady: HashSet<String>,
     literals: Vec<(String, Vec<u8>)>,
     out: Vec<String>,
 }
@@ -282,7 +285,10 @@ impl<'a> Text<'a> {
             }
         }
         let bound = binds.iter().map(|b| b.0.clone()).collect();
-        Text { f, places: in_places(f), placed, binds, bound, elems: f.elems(), calls: f.body.calls(), named: f.body.named(), literals, out: Vec::new() }
+        let mut t = Text { f, places: in_places(f), placed, binds, bound, elems: f.elems(), calls: f.body.calls(), named: f.body.named(), steady: HashSet::new(), literals, out: Vec::new() };
+        let handed: HashSet<String> = f.hands.iter().map(|h| t.base(&h.0)).collect();
+        t.steady = handed.into_iter().filter(|x| t.is_steady(x)).collect();
+        t
     }
 
     fn line(&mut self, s: String) {
@@ -567,6 +573,20 @@ impl<'a> Text<'a> {
         }
     }
 
+    /// Is the array `base` never null here? That is what an array becomes when the pool closes in which it has grown. What a
+    /// function is passed to grow is never null, as `call` sees to that, and so is what a call hands back. So is an array
+    /// that only comes from there, where no pool opens.
+    fn is_steady(&self, base: &str) -> bool {
+        let mut fine = pools_of(&self.f.body) == 0 && self.f.task.is_none() && self.f.hands.iter().any(|h| self.base(&h.0) == base);
+        self.f.body.each(&mut |c| match c {
+            Code::Name(_, _, x, a, _) => fine = fine && (self.base(x) != base || a.strip_prefix(".in.") == Some(x.as_str())),
+            Code::Alloc(_, _, x, _) | Code::Lit(_, x, _) | Code::Join(_, x, _, _, _, _) => fine = fine && self.base(x) != base,
+            Code::Call(c) => fine = fine && c.bind.as_ref().map_or(true, |b| self.base(&b.0) != base),
+            _ => {}
+        });
+        fine
+    }
+
     fn put_array(&mut self, x: &str, start: &str, len: &str) {
         self.line(format!("store ptr {start}, ptr %.ptr.{x}"));
         self.line(format!("store i64 {len}, ptr %.len.{x}"));
@@ -644,6 +664,21 @@ impl<'a> Text<'a> {
             Instr::Run(d, arr, len, i, m, k) => {
                 self.index(Number::Int, arr, len, &opnd(l, i), tag);
                 self.line(format!("{} = call i64 @wyve_few_sum(ptr %.p{tag}, i64 {}, i32 {k})", r(d), opnd(l, m)));
+            }
+            Instr::Packed(p, all) => {
+                let places = p.places();
+                let mut args = Vec::new();
+                for (k, x) in places.iter().enumerate() {
+                    let tag = format!("{tag}.{k}");
+                    self.index(Number::Int, &x.0, &x.1, &opnd(l, &all[k]), &tag);
+                    args.push(format!("ptr %.p{tag}"));
+                }
+                for v in all[places.len()..all.len() - 1].iter() {
+                    args.push(format!("i32 {}", opnd(l, v)));
+                }
+                args.push(format!("i64 {}", opnd(l, &all[all.len() - 1])));
+                self.line(format!("%.y{tag} = call i64 @wyve_packed_{}({})", p.how, args.join(", ")));
+                self.line(format!("store i64 %.y{tag}, ptr {}", word_slot(&p.said)));
             }
             Instr::Store(t, arr, len, i, v) => {
                 self.index(*t, arr, len, &opnd(l, i), tag);
@@ -865,6 +900,10 @@ impl<'a> Text<'a> {
                 Given::Val(t, v) => texts.push(format!("{} {}", passed(*t), opnd(l, v))),
                 Given::Ptr(x, v) if self.is_first(x) => {
                     let (start, _) = self.fetch(x, "", &format!("{l}.p{j}"));
+                    if c.names.get(j).is_some_and(|n| n.starts_with(".in.")) && !self.steady.contains(&self.base(x)) {
+                        self.line(format!("%.pg{l}.{j} = icmp eq ptr {start}, null"));
+                        self.guard(&format!("%.pg{l}.{j}"), &format!("{l}.g{j}"));
+                    }
                     let at = self.address(self.elem_of(x), x, &start, &opnd(l, v));
                     self.line(format!("%.a{l}.{j} = {at}"));
                     match part(j) {
@@ -996,8 +1035,10 @@ impl<'a> Text<'a> {
             let t = format!("{l}.{j}");
             let base = self.base(x);
             self.line(format!("%.hp{t} = load ptr, ptr %.ptr.{base}"));
-            self.line(format!("%.hg{t} = icmp eq ptr %.hp{t}, null"));
-            self.guard(&format!("%.hg{t}"), &format!("{l}.h{j}"));
+            if !self.steady.contains(&base) {
+                self.line(format!("%.hg{t} = icmp eq ptr %.hp{t}, null"));
+                self.guard(&format!("%.hg{t}"), &format!("{l}.h{j}"));
+            }
             self.line(format!("%.hn{t} = load i64, ptr %.len.{base}"));
             self.line(format!("%.hc{t} = load i64, ptr {}", word_slot(n)));
             self.line(format!("store ptr %.hp{t}, ptr %.hand.{j}"));
@@ -1095,6 +1136,7 @@ fn locals_of(c: &Code) -> Vec<(Number, String)> {
         let word = Number::UInt64;
         match c {
             Code::Set(t, x, _) => add(*t, x.clone()),
+            Code::Packed(p) => add(word, p.said.clone()),
             Code::Hand(_, _, more) => for (t, x) in more.iter() {
                 add(*t, x.clone());
             },
@@ -2109,6 +2151,7 @@ pub fn code_weight(c: &Code) -> usize {
         Code::If(e, _, _) | Code::While(e, _) => weight(e) + 3,
         Code::Set(_, _, e) | Code::RetVal(_, e) => weight(e) + 1,
         Code::Store(_, _, _, i, e) => weight(i) + weight(e) + 5,
+        Code::Packed(_) => 60,
         Code::Call(c) => {
             let args = c.args.iter().map(|a| match a {
                 Arg::Val(_, e) | Arg::Ptr(_, e) => weight(e) + 2,
@@ -2483,8 +2526,13 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         add(&sources::LOOP.replace("CORES", cores).replace("PAUSE", pause).replace("CLOCK", if on.mac { "6" } else { "1" }), &mut names, &mut more);
     }
     if names.iter().any(|n| n.starts_with("Wyve$Heap_")) {
-        add(&sources::heap(on.bare || on.wasm), &mut names, &mut more);
-        if q.main && q.prints && !on.bare && !on.wasm {
+        let says = q.prints && !on.bare && !on.wasm;
+        let heap = sources::heap(on.bare || on.wasm);
+        add(&if says { sources::heap_that_says(&heap) } else { heap }, &mut names, &mut more);
+        if says {
+            add(sources::HEAP_NOTHING, &mut names, &mut more);
+        }
+        if says && q.main {
             add(&sources::HEAP_STOP.replace("BUS", if on.mac { "10" } else { "7" }), &mut names, &mut more);
         }
     }
@@ -2492,6 +2540,10 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         if names.contains(name) {
             add(&sources::few_apart(on.x86, name, two), &mut names, &mut more);
         }
+    }
+    let packs: Vec<String> = names.iter().filter_map(|n| n.strip_prefix("wyve_packed_").map(|h| String::from(h))).collect();
+    for how in packs {
+        add(&packed::function(&how, !on.x86 && !on.wasm), &mut names, &mut more);
     }
     if names.contains("wyve_eight") || names.contains("wyve_eight_taken") {
         add(sources::EIGHT, &mut names, &mut more);

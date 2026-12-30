@@ -101,6 +101,52 @@ pub struct Call {
     pub also: Vec<(Number, String)>,
 }
 
+/// An array, how many it has, and a place in it
+pub type Place = (String, String, Val);
+
+/// Many rounds of one statement at once: see `packed.rt`. Only `sweep` makes one, where it is known that all are there.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Packed {
+    /// The variable that gets what the function gives
+    pub said: String,
+    /// Where the first `int` goes, if they are stored
+    pub to: Option<Place>,
+    /// The first `int` of each array that is read
+    pub from: Vec<Place>,
+    /// The `int`s that stay the same
+    pub with: Vec<Val>,
+    /// How many rounds: as many times 16
+    pub count: Val,
+    /// What is done, in words
+    pub how: String,
+}
+
+impl Packed {
+    pub fn places(&self) -> Vec<&Place> {
+        self.to.iter().chain(self.from.iter()).collect()
+    }
+
+    pub fn values(&self) -> Vec<&Val> {
+        let mut out: Vec<&Val> = self.places().into_iter().map(|p| &p.2).collect();
+        out.extend(self.with.iter());
+        out.push(&self.count);
+        out
+    }
+
+    /// The same with each value as `f` has it.
+    pub fn with_values(&self, f: &dyn Fn(&Val) -> Val) -> Packed {
+        let place = |p: &Place| (p.0.clone(), p.1.clone(), f(&p.2));
+        Packed {
+            said: self.said.clone(),
+            to: self.to.as_ref().map(|p| place(p)),
+            from: self.from.iter().map(|p| place(p)).collect(),
+            with: self.with.iter().map(|e| f(e)).collect(),
+            count: f(&self.count),
+            how: self.how.clone(),
+        }
+    }
+}
+
 /// What a function does.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Code {
@@ -108,6 +154,7 @@ pub enum Code {
     Seq(Box<Code>, Box<Code>),
     Set(Number, String, Val),
     Store(Number, String, String, Val, Val),
+    Packed(Packed),
     If(Val, Box<Code>, Box<Code>),
     While(Val, Box<Code>),
     Ret,
@@ -620,6 +667,7 @@ pub enum Sys {
     HeapGrow, HeapGiveText, HeapCompare, HeapByte, HeapText,
     /// The object that a message goes to, which has to be there
     HeapThere,
+    HeapStop,
     /// `HeapDrain`, but not what these see
     HeapDrainBut,
 }
@@ -674,6 +722,7 @@ pub const SYSTEM: &[(Sys, &str, &str)] = &[
     (Sys::HeapMake, "Wyve$Heap", "make:size:strong:"),
     (Sys::HeapNote, "Wyve$Heap", "note:"),
     (Sys::HeapThere, "Wyve$Heap", "there:"),
+    (Sys::HeapStop, "Wyve$Heap", "stop:"),
     (Sys::HeapHold, "Wyve$Heap", "hold:"),
     (Sys::HeapLose, "Wyve$Heap", "lose:"),
     (Sys::HeapRelease, "Wyve$Heap", "release:"),
@@ -770,7 +819,7 @@ impl Sys {
             Sys::TaskGive(Number::Bool) => &[("value", Number::Bool), ("place", Number::UInt64)],
             Sys::Exit => &[("code", Number::Int64)],
             Sys::HeapMake => &[("kind", Number::UInt64), ("size", Number::UInt64), ("strong", Number::UInt64)],
-            Sys::HeapNote | Sys::HeapThere | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease => &[("object", Number::UInt64)],
+            Sys::HeapNote | Sys::HeapThere | Sys::HeapStop | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease => &[("object", Number::UInt64)],
             Sys::HeapGrow => &[("object", Number::UInt64), ("size", Number::UInt64)],
             Sys::HeapOwn | Sys::HeapSee => &[("object", Number::UInt64), ("place", Number::UInt64), ("offset", Number::UInt64)],
             Sys::HeapSeen | Sys::HeapRead(_) | Sys::HeapGiveText | Sys::HeapCompare => &[("place", Number::UInt64), ("offset", Number::UInt64)],
@@ -795,7 +844,7 @@ impl Sys {
             Sys::Print | Sys::Complain | Sys::DeviceWrite(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) | Sys::SharedRelease | Sys::Wait | Sys::Exit | Sys::TaskWait | Sys::TaskDrop | Sys::TaskGive(_) | Sys::TaskGiveText | Sys::TaskText => None,
             Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::SharedPlace | Sys::SharedHold | Sys::TaskSleep | Sys::Random => Some(Number::UInt64),
             Sys::TaskTake(t) | Sys::HeapRead(t) => Some(t),
-            Sys::HeapMake | Sys::HeapNote | Sys::HeapThere | Sys::HeapSeen | Sys::HeapMark => Some(Number::UInt64),
+            Sys::HeapMake | Sys::HeapNote | Sys::HeapThere | Sys::HeapStop | Sys::HeapSeen | Sys::HeapMark => Some(Number::UInt64),
             Sys::HeapGrow | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease | Sys::HeapOwn | Sys::HeapSee | Sys::HeapDrain | Sys::HeapDrainBut | Sys::HeapWrite(_) | Sys::HeapGiveText | Sys::HeapText => None,
             Sys::HeapCompare => Some(Number::Int),
             Sys::HeapByte => Some(Number::Byte),
@@ -815,7 +864,7 @@ impl Sys {
     /// Has it to do with the objects of the program?
     pub fn is_heap(self) -> bool {
         matches!(self, Sys::HeapGrow | Sys::HeapMake | Sys::HeapNote | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease | Sys::HeapOwn | Sys::HeapSee | Sys::HeapSeen | Sys::HeapMark | Sys::HeapDrain | Sys::HeapRead(_) | Sys::HeapWrite(_)
-            | Sys::HeapGiveText | Sys::HeapCompare | Sys::HeapByte | Sys::HeapText | Sys::HeapThere | Sys::HeapDrainBut)
+            | Sys::HeapGiveText | Sys::HeapCompare | Sys::HeapByte | Sys::HeapText | Sys::HeapThere | Sys::HeapStop | Sys::HeapDrainBut)
     }
 
     pub fn is_task(self) -> bool {

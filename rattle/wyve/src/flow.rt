@@ -29,6 +29,8 @@ pub enum Instr {
     Apart(usize, (String, String, Opnd), Option<(String, String, Opnd)>, Opnd),
     Eight(usize, String, String, Opnd, Option<Opnd>),
     Store(Number, String, String, Opnd, Opnd),
+    /// With what each place, each number and the count are, in the order of `values`
+    Packed(Packed, Vec<Opnd>),
     Alloc(usize, Number, String, Opnd),
     Lit(usize, String, Vec<u8>),
     Join(usize, String, String, String, String, String),
@@ -181,6 +183,10 @@ impl Blocks {
                 let i = line.value(i);
                 let v = line.value(v);
                 line.code.push(Instr::Store(*t, a.clone(), n.clone(), i, v));
+            }
+            Code::Packed(p) => {
+                let all: Vec<Opnd> = p.values().into_iter().map(|e| line.value(e)).collect();
+                line.code.push(Instr::Packed(p.clone(), all));
             }
             Code::If(c, a, b) => {
                 let (yes, no) = (self.fresh(), self.fresh());

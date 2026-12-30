@@ -44,6 +44,10 @@
 + (void)middle:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n;
 @bounds(xs: n, ys: n, out: n)
 + (void)chosen:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)joined:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)lifted:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n;
 @end
 
 @implementation MoreSums
@@ -146,5 +150,15 @@
 + (void)chosen:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) { out[i] = ys[i] > 0 ? 2 * (xs[i] + 5) : ys[i]; }
+}
++ (void)joined:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = (xs[i] - ys[i]) % 7 + abs(ys[i]); }
+}
++ (void)lifted:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n
+{
+    int k = 7;
+    if (n > 1) { k = ys[1]; }
+    for (UInteger i = 0; i < n; i++) { out[i] = k - xs[i]; }
 }
 @end

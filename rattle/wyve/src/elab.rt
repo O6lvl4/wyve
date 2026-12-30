@@ -111,11 +111,13 @@ pub fn shown(t: Number) -> &'static str {
 }
 
 /// The type in the names of the prelude's functions that there are one of for each type.
-/// The length of an array without room for `.all`: twice as long, or as long as that if it is more. All of it is cleared, so
-/// more than that costs time.
+/// The length of an array without room for `.all`: twice as long, or as long as that if it is more. Memory that was in use before
+/// is cleared, so more than that costs time for a short one.
 fn longer(length: &str, room: &Val) -> Code {
-    let twice = set(length, bin(Op::Add, bin(Op::Mul, room.clone(), u64_of(2)), u64_of(8)));
-    seq(twice, branch(cmp(Number::UInt64, Op::Lt, uv(length), uv(".all")), set(length, uv(".all")), Code::Skip))
+    let times = |n: u64| set(length, bin(Op::Add, bin(Op::Mul, room.clone(), u64_of(n)), u64_of(8)));
+    // a long one moves less often so. Memory that nothing was written to is only an address.
+    let more = branch(cmp(Number::UInt64, Op::Lt, room.clone(), u64_of(1 << 16)), times(2), times(4));
+    seq(more, branch(cmp(Number::UInt64, Op::Lt, uv(length), uv(".all")), set(length, uv(".all")), Code::Skip))
 }
 
 pub fn word(t: Number) -> &'static str {
@@ -2945,6 +2947,7 @@ impl<'a> Ctx<'a> {
                     ("addObjectsFromArray:", [y]) => c.add_all(x, ty, *level, y)?,
                     // of itself, for the prelude: see `ROOMS`
                     ("add$part:count:", [start, many]) => c.add_all(x, ty, *level, &crate::rows::part_of(x, start.clone(), many.clone()))?,
+                    ("add$room:", [many]) => c.add_room(x, ty, *level, many)?,
                     ("sort", []) => {
                         if Number::named(ty).is_none() {
                             return c.cannot(format!("sorting an array of `{}` by itself; `sortUsingComparator:` takes a block that says how", ty));
@@ -3335,6 +3338,22 @@ impl<'a> Ctx<'a> {
         // in each branch by itself: where there was room, it need not be checked again
         let test = cmp(Number::UInt64, Op::Ge, uv(&count), room);
         Ok(all_then(vec![value, branch(test, all_then(grow, put.clone()), put), set(&count, bin(Op::Add, uv(&count), u64_of(1)))], Code::Skip))
+    }
+
+    /// So many elements more at the end of `x`, for the prelude: see `ROOMS`. What is in them is whatever is there.
+    fn add_room(&self, x: &str, ty: &str, level: usize, many: &Expr) -> E<Code> {
+        let (count, length, room) = (count_name(x), length_name(x), self.room(x));
+        let parts: Vec<(String, Number)> = match (self.array_of_structs(x), Number::named(ty)) {
+            (Some(q), _) => q.fields.iter().map(|(f, t)| (q.field(f), *t)).collect(),
+            (None, Some(t)) => vec![(String::from(x), t)],
+            _ => return self.err(format!("`{}` is not a type", ty)),
+        };
+        let mut more = vec![longer(&length, &room)];
+        more.extend(parts.into_iter().map(|(a, t)| Code::Grow(level, t, a, length.clone())));
+        Ok(all_then(vec![
+            set(".all", bin(Op::Add, uv(&count), self.expr(Number::UInt64, many)?)),
+            branch(cmp(Number::UInt64, Op::Gt, uv(".all"), room), all_then(more, Code::Skip), Code::Skip),
+        ], set(&count, uv(".all"))))
     }
 
     /// `[x addObjectsFromArray:y]`: room for all of them at once, then a copy. `y` may be a string.

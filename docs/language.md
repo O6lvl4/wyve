@@ -1112,6 +1112,7 @@ for (Node *n = root; n != nil; n = n.left) { Log(@"%d", n.key); }
 - `Node *n;` and a property start empty, which is `nil`: `n.left = nil;` empties one, and a method can take and return it. `if (n)` and
   `n != nil` ask, and `==` asks whether two are the same one. Nothing else can be `nil`.
 - A property of `nil` stops the program, if what is read is used, and so does a message to `nil`. Objective-C goes on with 0.
+  The program says that it was `nil`. An array that is a property is `nil`, too, until it is made: `_all = [MutableArray array];` in `init`.
 - What a `strong` property has stays, and a property that says neither is `strong`. What is `weak` is empty when the object is gone.
 - An object that no `strong` property has goes at the end of the `@autoreleasepool`, but not while a variable sees it that is still used.
   Where there is none around it, it stays until the program ends, so a loop that makes and drops many needs one inside.
