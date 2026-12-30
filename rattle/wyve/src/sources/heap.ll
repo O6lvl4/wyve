@@ -748,3 +748,13 @@ define linkonce_odr void @Wyve$Heap_bytesAt_into_count_(i64 %address, ptr %into,
   call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %count, i1 false)
   ret void
 }
+
+define linkonce_odr i64 @Wyve$Heap_there_(i64 %object) nounwind alwaysinline {
+  %none = icmp eq i64 %object, 0
+  br i1 %none, label %trap, label %fine
+fine:
+  ret i64 %object
+trap:
+  call void @llvm.trap()
+  unreachable
+}

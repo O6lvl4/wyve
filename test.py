@@ -3892,6 +3892,10 @@ def objects_refused():
         # empty at first, and it stops where a property of nothing is asked for
         src.write_text(head + "int main(void) { Node *n; if (n) { return 2; } n = [[Node alloc] init]; Log(@\"%d\", n.key); return n.left.key; }\n")
         rc, out = run(WYVEC, "run", src); expect(rc not in (0, 2) and out.startswith("0\n"), f"{rc} {out}")
+        # a message to nothing stops, even if the method asks nothing of `self`
+        seven = head.replace("@property int key;\n", "@property int key;\n- (int)seven;\n").replace("@implementation Node\n", "@implementation Node\n- (int)seven { return 7; }\n")
+        src.write_text(seven + "int main(void) { Node *n = [[Node alloc] init]; Log(@\"%d\", [n seven]); Log(@\"%d\", [n.left seven]); return 0; }\n")
+        rc, out = run(WYVEC, "run", src); expect(rc != 0 and out.startswith("7\n") and out.count("7\n") == 1, f"{rc} {out}")
         # what was printed before comes out, into a file too, and nothing after it
         src.write_text(head + "int main(void) { Node *n = [[Node alloc] init]; Log(@\"before\"); n.left.key = 3; Log(@\"after\"); return 0; }\n")
         rc, out = run(WYVEC, "run", src); expect(rc != 0 and "before" in out and "after" not in out, f"{rc} {out}")

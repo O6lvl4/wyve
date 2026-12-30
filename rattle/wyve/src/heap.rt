@@ -409,6 +409,16 @@ impl Method<'_> {
             if !matches!(whole, Expr::Send(_, _, _)) {
                 given.rotate_right(1);
             }
+            // a message to nothing stops the program, whether or not the method uses `self`. What is made here, and `self`, are there
+            let sure = match &given[0].0 {
+                Expr::Var(x) => x == SELF,
+                Expr::Call(i, s, _) => i == HEAP && (s == "note:" || s == "make:size:strong:"),
+                _ => false,
+            };
+            if !sure {
+                let to = given[0].0.clone();
+                given[0].0 = ask("there:", vec![to]);
+            }
             return Ok((Expr::Call(ty, String::from(selector), given.into_iter().map(|g| g.0).collect()), gives));
         }
         if selector == "init" && all.is_empty() {

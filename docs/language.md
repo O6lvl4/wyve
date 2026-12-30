@@ -997,7 +997,8 @@ while (at && at.key != key) { at = key < at.key ? at.left : at.right; }
 ```
 
 - `Node *n;` and a property start empty. `if (n)` and `if (!n)` ask, and `==` asks whether two are the same one. A property of nothing
-  stops the program, if what is read is used.
+  stops the program, if what is read is used,
+  and so does a message to nothing. In Objective-C both would give 0.
 - What a `strong` property has stays, and a property that says neither is `strong`. What is `weak` is empty when the object is gone.
 - An object that no `strong` property has goes at the end of the `@autoreleasepool`, but not while a variable sees it that is still used.
   Where there is none around it, it stays until the program ends, so a loop that makes and drops many needs one inside.

@@ -136,6 +136,7 @@
 @interface Wyve$Heap
 + (Wyve$UInt64)make:(Wyve$UInt64)kind size:(Wyve$UInt64)size strong:(Wyve$UInt64)strong;
 + (Wyve$UInt64)note:(Wyve$UInt64)object;
++ (Wyve$UInt64)there:(Wyve$UInt64)object;
 + (void)hold:(Wyve$UInt64)object;
 + (void)lose:(Wyve$UInt64)object;
 + (void)release:(Wyve$UInt64)object;
