@@ -4,7 +4,7 @@
 use crate::elements::held;
 use crate::given::filled;
 use crate::maps::KEYS;
-use crate::parse::listed_as;
+use crate::parse::{listed_as, makes_array, makes_keys, Parser};
 use crate::program::*;
 use crate::sets::{FIXED, MEMBER, PUT};
 use crate::tree::*;
@@ -14,6 +14,8 @@ use crate::walk::*;
 pub type Names = Vec<(String, String)>;
 
 const LIST: &str = "#list";
+/// Behind the name of an array that does not change any more
+const LASTING: &str = "$lasting";
 const SET: &str = "Wyve$Set";
 const TEXT: &str = "Wyve$String";
 
@@ -30,6 +32,14 @@ struct Literals<'a> {
     count: u64,
     /// Has a method been called in this statement by now?
     acted: bool,
+    /// Was something read by now that a method can change?
+    read: bool,
+    /// The arrays that got a name here
+    made: Names,
+}
+
+fn another_time<T>(line: u64) -> E<T> {
+    wrong(line, String::from("give this a name first, in front of the statement: what is in it would be worked out at another time"))
 }
 
 fn var(x: &str) -> Expr {
@@ -115,13 +125,14 @@ fn of_set(ty: &str) -> Option<(String, String)> {
 }
 
 /// The variable that this declares, and what it holds.
-pub fn declared_by(s: &Stmt) -> Option<(String, String)> {
+fn declared_by(s: &Stmt) -> Option<(String, String)> {
     let here = match s {
         Stmt::Record(t, x, _, _, _) => Some((x, if t.starts_with('#') { String::from("?") } else { t.clone() })),
         Stmt::Growing(t, _, _, _) if t == "fixed" || t == "frozen" => None,
         Stmt::Growing(t, x, _, _) | Stmt::Pointer(t, x, _, _) => Some((x, match t.split_once(' ') {
             Some(("dictionary" | "keys", of)) => format!("{{{of}"),
             Some((_, of)) => format!("[+{of}"),
+            None if matches!(s, Stmt::Growing(_, _, _, _)) => format!("[+{t}"),
             None => format!("[{t}"),
         })),
         Stmt::Records(t, x, _, _) => Some((x, format!("[{t}"))),
@@ -130,6 +141,21 @@ pub fn declared_by(s: &Stmt) -> Option<(String, String)> {
         _ => None,
     };
     here.map(|(x, t)| (x.clone(), t))
+}
+
+/// `names` with what this declares.
+pub fn declare(names: &mut Names, s: &Stmt) {
+    // from here on it does not change
+    if let Stmt::Growing(t, x, _, _) = s {
+        if t == "fixed" || t == "frozen" {
+            if let Some(of) = lookup(names, x).and_then(|t| t.strip_prefix("[+")).map(|t| format!("[{t}")) {
+                names.insert(0, (x.clone(), of));
+            }
+            names.insert(0, (format!("{x}{LASTING}"), String::new()));
+            return;
+        }
+    }
+    names.splice(0..0, declared_by(s));
 }
 
 impl<'a> Literals<'a> {
@@ -143,7 +169,7 @@ impl<'a> Literals<'a> {
 
     fn wants(&self, names: &Names, to: Option<&str>, s: &str, k: usize) -> Option<String> {
         let Some(x) = to else { return self.takes(None, s, k) };
-        let Some(ty) = lookup(names, x) else {
+        let Some(ty) = lookup(names, x).or(lookup(&self.made, x)) else {
             let own = String::from(x);
             return if self.program.iface(x).is_some() { self.takes(Some(&own), s, k) } else { None };
         };
@@ -163,14 +189,75 @@ impl<'a> Literals<'a> {
         self.takes(Some(ty), s, k)
     }
 
-    /// `e`, which goes where a `want` is needed, by a name. What makes that comes before the statement.
-    fn named(&mut self, e: Expr, want: &str, when: When, first: &mut Vec<Stmt>, line: u64) -> E<Expr> {
+    /// `[xs arrayByAddingObject:e]` and the like: the same as what a variable for it holds.
+    fn made_of(&self, names: &Names, e: &Expr) -> Option<String> {
+        let (ty, s) = match e {
+            Expr::Call(x, s, _) => (lookup(names, x).or(lookup(&self.made, x)).cloned().or(all_of(names, &var(x))), s),
+            Expr::Send(to, s, _) => (all_of(names, to), s),
+            _ => return None,
+        };
+        let ty = ty?;
+        if !makes_array(s) {
+            return None;
+        }
+        match ty.strip_prefix("{") {
+            Some(held) if makes_keys(s) && !held.ends_with(MEMBER) && !held.ends_with(FIXED) => Some(format!("[{}", keys_of(held).0.map_or(TEXT, |t| t.name()))),
+            None if !makes_keys(s) => ty.strip_prefix("[").map(|t| format!("[{}", t.trim_start_matches('+'))).filter(|t| !t.starts_with("[[") && !t.starts_with("[$")),
+            _ => None,
+        }
+    }
+
+    fn array_of(&self, names: &Names, e: &Expr) -> Option<String> {
+        written(names, e).or(self.made_of(names, e))
+    }
+
+    /// Is it made of an array that never changes, and of what is steady?
+    fn is_lasting(&self, names: &Names, e: &Expr) -> bool {
+        match e {
+            Expr::Call(x, s, all) if makes_array(s) => {
+                let is_fixed = x.starts_with("literal$") || lookup(names, &format!("{x}{LASTING}")).is_some();
+                is_fixed && all.iter().all(|a| self.steady(a))
+            }
+            _ => false,
+        }
+    }
+
+    /// May working it out do more than read? A block may do anything, and so may a method of the program or one that asks the system.
+    fn calls(&self, names: &Names, e: &Expr) -> bool {
+        let own = |s: &String| self.program.ifaces.iter().chain(self.program.extensions.iter()).any(|i| i.1.iter().any(|m| m.selector == *s));
+        e.any(&|e| match e {
+            Expr::Block(_, _, _) => true,
+            _ if is_literal(e) => false,
+            Expr::Call(x, s, _) => {
+                let is_known = x.starts_with("literal$") || lookup(names, x).is_some() || x == TEXT || x == "Wyve$Format" || x == "Predicate" || x.starts_with('#') || x.contains('.');
+                s != "#make" && (x.starts_with('^') || own(s) || !is_known)
+            }
+            Expr::Send(_, s, _) => own(s),
+            _ => false,
+        })
+    }
+
+    /// `e`, which goes where a `want` is needed, by a name. What makes that comes before the statement, though `acted` and `read` say
+    /// what is in front of it there.
+    fn named(&mut self, names: &Names, e: Expr, want: &str, when: When, (acted, read): (bool, bool), first: &mut Vec<Stmt>, line: u64) -> E<Expr> {
         let grows = want.starts_with("[+") || want.ends_with(MEMBER) || (want.starts_with('{') && !is_made_set(&e) && want.ends_with(FIXED));
         let of = String::from(want.trim_start_matches(|c| c == '[' || c == '{'));
+        let in_time = !acted && (!read || !self.calls(names, &e)) || self.is_lasting(names, &e);
         if !is_literal(&e) {
             // `d.allKeys`, which a call before it may change
-            if want.starts_with("[+") || of.starts_with('[') || self.acted || when != When::Now {
+            if want.starts_with("[+") || of.starts_with('[') {
                 return Ok(e);
+            }
+            if !in_time || when != When::Now {
+                return another_time(line);
+            }
+            if self.made_of(names, &e).is_some() {
+                self.count += 1;
+                let x = format!("literal${}", self.count);
+                let Some(mut all) = Parser::ordered(&of, &x, &e, false, line) else { return Ok(e) };
+                first.append(&mut all);
+                self.made.insert(0, (x.clone(), format!("[{of}")));
+                return Ok(var(&x));
             }
             self.count += 1;
             let x = format!("literal${}", self.count);
@@ -189,11 +276,11 @@ impl<'a> Literals<'a> {
         }
         // of `[Set setWithArray:names]` too: the array may be another by then
         let fits = match when {
-            When::Now => !self.acted || all.iter().all(|a| self.steady(a)),
+            When::Now => in_time || all.iter().all(|a| self.steady(a)),
             When::Maybe | When::Again => all.iter().all(|a| self.constant(a)),
         };
         if !fits {
-            return wrong(line, String::from("give this a name first, in front of the statement: what is in it would be worked out at another time"));
+            return another_time(line);
         }
         self.count += 1;
         let x = format!("literal${}", self.count);
@@ -247,28 +334,36 @@ impl<'a> Literals<'a> {
         let mut es = Vec::new();
         for (k, a) in e.parts().into_iter().enumerate() {
             let when = if lazy(k) { later } else { when };
+            let before = (self.acted, self.read);
             let a = self.expr(names, a, when, first, line)?;
             let want = match e {
                 // `%@` shows it
-                Expr::Call(f, _, _) if f == "Wyve$Format" => written(names, &a),
-                Expr::Call(_, s, _) if is_literal(&a) || all_of(names, &a).is_some() => self.wants(names, to, s, k),
+                Expr::Call(f, _, _) if f == "Wyve$Format" => self.array_of(names, &a),
+                Expr::Call(_, s, _) if is_literal(&a) || self.array_of(names, &a).is_some() => self.wants(names, to, s, k),
                 // what it is sent to is the first
-                Expr::Send(_, s, _) if k > 0 && is_literal(&a) => self.wants(names, None, s, k - 1),
-                Expr::Send(_, s, _) if !s.starts_with('.') && is_literal(&a) => written(names, &a),
+                Expr::Send(_, s, _) if k > 0 && (is_literal(&a) || self.made_of(names, &a).is_some()) => self.wants(names, None, s, k - 1),
+                Expr::Send(_, _, _) if is_literal(&a) || self.made_of(names, &a).is_some() => self.array_of(names, &a),
                 _ => None,
             };
             es.push(match want {
-                Some(t) => self.named(a, &t, when, first, line)?,
+                Some(t) => self.named(names, a, &t, when, before, first, line)?,
                 None => a,
             });
         }
         let new = e.rebuilt(es);
-        if matches!(&new, Expr::Call(_, _, _) | Expr::Send(_, _, _)) && !is_literal(&new) && !is_steady(&new) && all_of(names, &new).is_none() {
+        if self.calls(names, &new) {
             self.acted = true;
         }
+        self.read = self.read || matches!(&new, Expr::Var(_) | Expr::Index(_, _) | Expr::Call(_, _, _) | Expr::Send(_, _, _)) && !is_literal(&new) && !is_steady(&new);
         Ok(match new {
+            // that is the array itself
+            Expr::Send(to, s, args) if s == "allObjects" && args.is_empty() && matches!(&*to, Expr::Var(x) if x.starts_with("literal$")) => *to,
             Expr::Send(to, s, args) => match &*to {
-                Expr::Var(x) if x.starts_with("literal$") => Expr::Call(x.clone(), s, args),
+                Expr::Var(x) if x.starts_with("literal$") => match (s.as_str(), args.as_slice()) {
+                    ("#character:", [i]) => Expr::Index(x.clone(), Box::new(i.clone())),
+                    (f, []) if f.starts_with('.') => var(&format!("{x}{f}")),
+                    _ => Expr::Call(x.clone(), s, args),
+                },
                 _ => Expr::Send(to, s, args),
             },
             e => e,
@@ -333,13 +428,15 @@ impl<'a> Literals<'a> {
             }
             let mut es = Vec::new();
             self.acted = false;
+            self.read = false;
             let when = if matches!(s, Stmt::While(_, _, _, _)) { When::Again } else { When::Now };
             for e in s.exprs() {
+                let before = (self.acted, self.read);
                 let e = self.expr(&names, e, when, &mut out, line)?;
                 // `return d.allKeys;` as well
                 let is_named = matches!(s, Stmt::Log(_, _)) || matches!(s, Stmt::Return(_, _));
-                es.push(match written(&names, &e).filter(|_| is_named) {
-                    Some(t) => self.named(e, &t, when, &mut out, line)?,
+                es.push(match self.array_of(&names, &e).filter(|_| is_named) {
+                    Some(t) => self.named(&names, e, &t, when, before, &mut out, line)?,
                     None => e,
                 });
             }
@@ -386,7 +483,7 @@ impl<'a> Literals<'a> {
                 }
             }
             out.push(new);
-            names.splice(0..0, declared_by(s));
+            declare(&mut names, s);
         }
         Ok(out)
     }
@@ -395,12 +492,12 @@ impl<'a> Literals<'a> {
 impl Program {
     /// The program with a name for each literal that is passed. This is done twice, as the bodies of blocks are read later.
     pub fn without_literals(mut self) -> E<Program> {
-        let is_one = |e: &Expr| is_literal(e) || matches!(e, Expr::Var(x) if x.ends_with(".allKeys") || x.ends_with(".allValues")) || matches!(e, Expr::Call(_, s, _) if s == "allKeys" || s == "allValues") || matches!(e, Expr::Call(_, s, _) if ["addEntriesFromDictionary:", "addObjectsFromArray:", "setArray:", "removeObjectsInArray:", "removeObjectsInRange:"].contains(&s.as_str()));
+        let is_one = |e: &Expr| is_literal(e) || matches!(e, Expr::Var(x) if x.ends_with(".allKeys") || x.ends_with(".allValues")) || matches!(e, Expr::Call(_, s, _) if s == "allKeys" || s == "allValues") || matches!(e, Expr::Call(_, s, _) | Expr::Send(_, s, _) if makes_array(s)) || matches!(e, Expr::Call(_, s, _) if ["addEntriesFromDictionary:", "addObjectsFromArray:", "setArray:", "removeObjectsInArray:", "removeObjectsInRange:"].contains(&s.as_str()));
         if !self.has(&|b| any_expr(b, &is_one)) {
             return Ok(self);
         }
         let mut all = Vec::new();
-        let mut l = Literals { program: &self, count: 0, acted: false };
+        let mut l = Literals { program: &self, count: 0, acted: false, read: false, made: Vec::new() };
         for (n, defs, line) in self.impls.iter() {
             let mut new = Vec::new();
             for (d, b) in defs.iter() {

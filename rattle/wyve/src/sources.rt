@@ -28,7 +28,7 @@ pub const LIBRARY: [(&str, &str, &[&str]); 19] = [
     ("Arguments.wyv", include_str!("sources/library/Arguments.wyv"), &["Arguments"]),
     ("Files.wyv", include_str!("sources/library/Files.wyv"), &["stringWithContentsOfFile"]),
     ("Letters.wyv", include_str!("sources/library/Letters.wyv"), &["capitalizedString", "caseInsensitiveCompare", "stringByPaddingToLength"]),
-    ("Characters.wyv", include_str!("sources/library/Characters.wyv"), &["CharacterSet", "stringByTrimmingCharactersInSet"]),
+    ("Characters.wyv", include_str!("sources/library/Characters.wyv"), &["CharacterSet", "stringByTrimmingCharactersInSet", "componentsSeparatedByCharactersInSet"]),
     ("Lines.wyv", include_str!("sources/library/Lines.wyv"), &["linesOfText"]),
     ("Sets.wyv", include_str!("sources/library/Sets.wyv"), &["Set", "MutableSet"]),
     ("Mutable.wyv", include_str!("sources/library/Mutable.wyv"), &["insertString", "deleteCharactersInRange", "replaceCharactersInRange", "setString"]),

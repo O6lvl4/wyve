@@ -4,7 +4,7 @@
 use crate::blocks::parsed;
 use crate::elements::held;
 use crate::format::pieces_of;
-use crate::literals::{declared_by, Names};
+use crate::literals::{declare, Names};
 use crate::mutable::LETTERS;
 use crate::program::*;
 use crate::sets::{FIXED, MEMBER};
@@ -155,7 +155,7 @@ impl<'a> Describe<'a> {
                 new.push(self.body(&names, b)?);
             }
             out.push(s.rebuilt(es, new));
-            names.splice(0..0, declared_by(s));
+            declare(&mut names, s);
         }
         Ok(out)
     }

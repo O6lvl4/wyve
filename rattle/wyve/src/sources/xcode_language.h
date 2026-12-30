@@ -206,6 +206,7 @@ __attribute__((objc_root_class)) @interface Struct
 - (String *)stringByPaddingToLength:(UInteger)length withString:(String *)pad startingAtIndex:(UInteger)start;
 - (String *)stringByAppendingFormat:(String *)format, ...;
 - (String *)stringByTrimmingCharactersInSet:(CharacterSet *)set;
+- (Array<String *> *)componentsSeparatedByCharactersInSet:(CharacterSet *)set;
 + (Result<String *> *)stringWithContentsOfFile:(String *)path;
 - (Result<Integer> *)parseInteger;
 - (Result<double> *)parseDouble;
@@ -222,6 +223,10 @@ __attribute__((objc_root_class)) @interface Struct
 - (void)deleteCharactersInRange:(Range)range;
 - (void)replaceCharactersInRange:(Range)range withString:(String *)other;
 - (void)setString:(String *)other;
+@end
+// what `filteredArrayUsingPredicate:` takes: a block that says which elements stay
+@interface Predicate : Struct
++ (Predicate *)predicateWithBlock:(id)block;
 @end
 @interface Array<T> : Struct
 @property(readonly) String *description;
@@ -240,6 +245,7 @@ __attribute__((objc_root_class)) @interface Struct
 - (Array<T> *)arrayByAddingObject:(T)object;
 - (Array<T> *)arrayByAddingObjectsFromArray:(Array<T> *)others;
 - (Turned<T> *)reverseObjectEnumerator;
+- (Array<T> *)filteredArrayUsingPredicate:(Predicate *)predicate;
 - (Array<T> *)sortedArrayUsingSelector:(SEL)comparator;
 - (void)enumerateObjectsUsingBlock:(void (^)(T object, UInteger index, BOOL *stop))block;
 - (T)objectAtIndexedSubscript:(UInteger)index;
@@ -277,6 +283,8 @@ __attribute__((objc_root_class)) @interface Struct
 - (V)objectForKeyedSubscript:(K)key;
 - (V)objectForKey:(K)key;
 @property(readonly) Array<K> *allKeys;
+- (Array<K> *)keysSortedByValueUsingComparator:(id)comparator;
+- (Array<K> *)keysSortedByValueUsingSelector:(SEL)comparator;
 - (void)enumerateKeysAndObjectsUsingBlock:(void (^)(K key, V value, BOOL *stop))block;
 @property(readonly) Array<V> *allValues;
 - (K)keyAtIndex:(UInteger)index;

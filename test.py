@@ -3963,6 +3963,36 @@ DESCRIPTIONS = [
     ('P p = {1}; Log(@"%@", p);', 1, "it has none"), ('Array<P> *p = @[(P){1}]; Log(@"%@", p);', 1, "it has none"), ('Array<Array<int> *> *r = @[@[1]]; Log(@"%@", r);', UNSUPPORTED, "an array of arrays"),
     ('int n = 3; Log(@"%@", n);', 1, "needs a string"), ('MutableString *m = [@"a" mutableCopy]; [m appendString:@"b"]; Log(@"%@", m); Log(@"%@ %zu", [K keys:@{@"b": 1, @"a": 2}], [K values:@{@"b": 7}].count); Log(@"%@%@", [K some:@{@"b": 1}], [K some:@{@"b": 1, @"a": 2}]);', 0, "ab\n(\n    b,\n    a\n) 1\n(\n    q\n)(\n    b,\n    a\n)\n")]
 tests["what %@ shows"] = descriptions
+ANOTHER_TIME = "would be worked out at another time"
+def picks():
+    """Arrays picked from others and put in order, also in the middle of an expression."""
+    top = 'typedef struct { int k; String *name; } P;\n@interface T\n+ (int)sum:(Array<int> *)a;\n+ (int)next:(MutableArray<int> *)a;\n+ (Array<int> *)odd:(Array<int> *)a;\n+ (int)of:(UInteger)n and:(Array<int> *)a;\n@end\n@implementation T\n+ (int)sum:(Array<int> *)a { int s = 0; for (int x in a) { s += x; } return s; }\n+ (int)next:(MutableArray<int> *)a { [a addObject:9]; return 9; }\n+ (Array<int> *)odd:(Array<int> *)a { return [a filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x) { return x % 2 == 1; }]]; }\n+ (int)of:(UInteger)n and:(Array<int> *)a { return (int)n * 100 + a.lastObject; }\n@end\nint main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; '
+    with tempfile.TemporaryDirectory() as t:
+        def one(k):
+            f = Path(t) / f"{k}.wyv"; f.write_text(top + PICKS[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want, says), (rc, out) in zip(PICKS, pool.map(one, range(len(PICKS)))): expect(rc == want and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
+PICKS = [
+    ('Array<int> *b = [a filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x, Dictionary *bindings) { return x > low; }]]; Log(@"%zu %d", b.count, b[1]);', 0, "2 2\n"),
+    ('Array<String *> *b = [s filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(String *x) { return x.length > 1; }]]; Log(@"%zu %@", b.count, b[1]);', 0, "2 ccc\n"),
+    ('for (P x in [p filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(P x) { return x.k > 1; }]]) { Log(@"%@", x.name); }', 0, "y\n"),
+    ('MutableArray<int> *b = [[a filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x) { return x > 1; }]] mutableCopy]; [b addObject:7]; Log(@"%zu %d", b.count, [T odd:b][0]);', 0, "3 3\n"),
+    ('for (String *k in [d.allKeys filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(String *x) { return d[x] > 1; }]]) { Print(@"%@", k); } Log(@"");', 0, "xz\n"),
+    ('Array<String *> *k = [d keysSortedByValueUsingComparator:^(int x, int y) { return y - x; }]; Log(@"%@", [k componentsJoinedByString:@""]); Log(@"%@", [[d keysSortedByValueUsingSelector:@selector(compare:)] componentsJoinedByString:@""]);', 0, "xzy\nyzx\n"),
+    ('MutableDictionary<int, String *> *e = [@{5: @"b", 6: @"a"} mutableCopy]; for (int k in [e keysSortedByValueUsingSelector:@selector(compare:)]) { Print(@"%d", k); } Log(@" %d", [e keysSortedByValueUsingComparator:^(String *x, String *y) { return [y compare:x]; }][0]);', 0, "65 5\n"),
+    ('Log(@"%d %d %d", [[a arrayByAddingObject:9] lastObject], [T sum:[a arrayByAddingObject:4]], [a sortedArrayUsingSelector:@selector(compare:)][0]);', 0, "9 10 1\n"),
+    ('Log(@"%@", [[[s filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(String *x) { return x.length != 2; }]] sortedArrayUsingComparator:^(String *x, String *y) { return [y compare:x]; }] componentsJoinedByString:@","]);', 0, "ccc,a\n"),
+    ('Log(@"%zu %zu", [a arrayByAddingObject:1].count, [[a reverseObjectEnumerator] allObjects].count); Log(@"%@", [a subarrayWithRange:MakeRange(1, 2)]);', 0, "4 3\n(\n    1,\n    2\n)\n"),
+    ('Log(@"%@ %d", [p arrayByAddingObject:(P){5, @"q"}].lastObject.name, [[p arrayByAddingObject:(P){5, @"q"}] lastObject].k);', 0, "q 5\n"),
+    ('Log(@"%d", [T of:m.count and:[m arrayByAddingObject:[T next:m]]]);', 1, ANOTHER_TIME),
+    ('Log(@"%d %zu", [T of:4 and:[m arrayByAddingObject:[T next:m]]], m.count);', 0, "409 4\n"),
+    ('while ([a arrayByAddingObject:1].count < 2) { }', 1, ANOTHER_TIME),
+    ('Log(@"%d %d", [T next:m], [[m arrayByAddingObject:1] lastObject]);', 1, ANOTHER_TIME),
+    ('[a enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { Print(@"%d ", [T sum:[a arrayByAddingObject:x]]); }]; Log(@"");', 0, "9 7 8 \n"),
+    ('MutableSet<int> *t = [MutableSet setWithArray:[a arrayByAddingObject:3]]; Log(@"%zu", t.count);', 0, "3\n"),
+    ('int n = [T sum:[a filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x) { return x != 3; }]]]; Log(@"%d", n);', 0, "3\n"),
+    ('Array<String *> *w = [@"a,b;;c" componentsSeparatedByCharactersInSet:[CharacterSet characterSetWithCharactersInString:@",;"]]; Log(@"%zu %@ %zu", w.count, [w componentsJoinedByString:@"|"], [@"" componentsSeparatedByCharactersInSet:[CharacterSet newlineCharacterSet]].count);', 0, "4 a|b||c 1\n")]
+tests["arrays picked from others"] = picks
 def passed_literals():
     """`@[…]`, `@{…}` and `[Set setWithArray:…]` as an argument, without a name."""
     top = ('typedef struct { int k; String *name; } P;\n@interface T\n+ (int)sum:(Array<int> *)a;\n+ (UInteger)many:(Array<String *> *)a;\n+ (int)first:(Array<P> *)a;\n+ (int)of:(Dictionary<int> *)d;\n'
@@ -3977,7 +4007,6 @@ def passed_literals():
             f = Path(t) / f"{k}.wyv"; f.write_text(top + LITERALS[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             for (body, want, says), (rc, out) in zip(LITERALS, pool.map(one, range(len(LITERALS)))): expect(rc == want and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
-ANOTHER_TIME = "would be worked out at another time"
 LITERALS = [
     ('Log(@"%d %zu %d %d %d", [T sum:@[1, 2, i]], [T many:@[@"a", @"b"]], [T first:@[(P){3, @"x"}]], [T of:@{@"a": 5}], [T nums:@{2: @"abc"}]);', 0, "7 2 3 5 3\n"),
     ('Log(@"%d %d %d", [T in:[Set setWithArray:@[@"a"]]], [T sum:@[]], [T sum:@[1]] + [T sum:@[2]]);', 0, "1 0 3\n"),

@@ -231,6 +231,17 @@ fn has_twice(names: &[String]) -> bool {
 
 /// What makes a sorted copy of an array, by a block, and by the order that its elements have
 const SORTED_BY: &str = "sortedArrayUsingComparator:";
+/// `[d keysSortedByValueUsingSelector:@selector(compare:)]`
+pub const BY_VALUE: &str = "#keysSortedByValue";
+
+/// Does this make an array of the one, or the dictionary, that it is sent to? See `Parser::ordered`.
+pub fn makes_array(s: &str) -> bool {
+    [SORTED_BY, SORTED, "arrayByAddingObject:", "arrayByAddingObjectsFromArray:", "reverseObjectEnumerator", "subarrayWithRange:", "filteredArrayUsingPredicate:"].contains(&s) || makes_keys(s)
+}
+
+pub fn makes_keys(s: &str) -> bool {
+    s == BY_VALUE || s == "keysSortedByValueUsingComparator:"
+}
 const SORTED: &str = "sortedArray";
 
 fn boxed(e: Expr) -> Box<Expr> {
@@ -1562,6 +1573,10 @@ impl Parser {
             while self.listed(")", params.len())? {
                 let ty = self.type_word()?;
                 params.push((ty, self.name("a name for what the block gets")?));
+                // the second that a predicate gets in Objective-C, `Dictionary *bindings`, has nothing in it
+                if self.is(",") && self.word_at(1, "Wyve$Dictionary") && self.symbol_at(2, "*") && self.symbol_at(4, ")") {
+                    self.at += 4;
+                }
             }
         }
         self.expect("{")?;
@@ -1676,7 +1691,7 @@ impl Parser {
             return self.field_of(made);
         }
         // `[names sortUsingSelector:@selector(compare:)]`, and the same with `sortedArrayUsingSelector:`
-        if first == "sortUsingSelector" || first == "sortedArrayUsingSelector" {
+        if first == "sortUsingSelector" || first == "sortedArrayUsingSelector" || first == "keysSortedByValueUsingSelector" {
             let how = "the order is `@selector(compare:)`, or `@selector(caseInsensitiveCompare:)` for strings; `…UsingComparator:` takes a block that says any other";
             self.expect(":")?;
             let is_selector = self.peek().kind == Kind::At(String::from("selector"));
@@ -1690,6 +1705,12 @@ impl Parser {
             self.expect("]")?;
             let sorts = first == "sortUsingSelector";
             let (selector, args) = match by.as_str() {
+                _ if first == "keysSortedByValueUsingSelector" => {
+                    if by != "compare" {
+                        return fail(line, String::from("the values go by `@selector(compare:)`; `keysSortedByValueUsingComparator:` takes a block that says any other order"));
+                    }
+                    (BY_VALUE, Vec::new())
+                }
                 "compare" => (if sorts { "sort" } else { SORTED }, Vec::new()),
                 "caseInsensitiveCompare" => {
                     let word = |w: &str| Token { kind: Kind::Word(String::from(w)), line };
@@ -1700,7 +1721,7 @@ impl Parser {
                 }
                 _ => return fail(line, String::from(how)),
             };
-            return Ok(match to {
+            return self.field_of(match to {
                 Some(to) => Expr::Send(boxed(to), String::from(selector), args),
                 None => Expr::Call(head, String::from(selector), args),
             });
@@ -2132,7 +2153,7 @@ impl Parser {
                         turned = true;
                         Vec::new()
                     }
-                    _ => self.ordered(&ty, &xs, &e, false, line).unwrap_or(vec![Stmt::Pointer(of, xs.clone(), e, line)]),
+                    _ => Parser::ordered(&ty, &xs, &e, false, line).unwrap_or(vec![Stmt::Pointer(of, xs.clone(), e, line)]),
                 }
             };
             // the same again, with the name in place of the array
@@ -2437,7 +2458,7 @@ impl Parser {
     }
 
     /// `x` as an array of its own with the part `range` of `whole`, which is a name, or gets one.
-    fn cut(&self, ty: &str, x: &str, whole: Result<String, Expr>, range: &Expr, changes: bool, line: u64) -> Vec<Stmt> {
+    fn cut(ty: &str, x: &str, whole: Result<String, Expr>, range: &Expr, changes: bool, line: u64) -> Vec<Stmt> {
         let part = format!("range${x}");
         let mut out = vec![Stmt::Record(String::from("Range"), part.clone(), vec![range.clone()], false, line)];
         let from = match whole {
@@ -2463,7 +2484,7 @@ impl Parser {
     }
 
     /// `x` as an array that is made by `sortedArrayUsingComparator:` or the like: a copy, which is then changed.
-    fn ordered(&self, ty: &str, x: &str, e: &Expr, changes: bool, line: u64) -> Option<Vec<Stmt>> {
+    pub fn ordered(ty: &str, x: &str, e: &Expr, changes: bool, line: u64) -> Option<Vec<Stmt>> {
         let copy = String::from("mutableCopy");
         // `[[xs reverseObjectEnumerator] allObjects]` is that array, too
         let e = match e {
@@ -2502,6 +2523,72 @@ impl Parser {
                 let swap = own("exchangeObjectAtIndex:withObjectAtIndex:", vec![var(&i), other]);
                 return more(vec![Stmt::Loop(i.clone(), 0, 0, binary(Op::Div, count(), Expr::Int(2)), vec![swap], line)], None);
             }
+            // `[xs filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x) { … }]]`
+            ("filteredArrayUsingPredicate:", [Expr::Call(p, by, block)]) if p == "Predicate" && by == "predicateWithBlock:" && block.len() == 1 => {
+                let (keep, one, whole) = (format!("keep${x}"), format!("one${x}"), format!("whole${x}"));
+                let mut out = vec![Stmt::Record(format!("^BOOL|{ty}"), keep.clone(), block.clone(), false, line)];
+                let a = match e {
+                    Expr::Call(y, _, _) => y.clone(),
+                    Expr::Send(to, _, _) => {
+                        out.push(Stmt::Pointer(String::from(ty), whole.clone(), (**to).clone(), line));
+                        whole
+                    }
+                    _ => return None,
+                };
+                let i = format!(".each.{a}.{one}");
+                let first = match Number::named(ty) {
+                    Some(t) => Stmt::Declare(t, one.clone(), Expr::Index(a.clone(), boxed(var(&i))), line),
+                    None if ty == "Wyve$String" => Stmt::Record(String::from(ty), one.clone(), vec![Expr::Call(a.clone(), String::from("#at:"), vec![var(&i)])], false, line),
+                    None => Stmt::Record(String::from(ty), one.clone(), vec![Expr::Index(a.clone(), boxed(var(&i)))], false, line),
+                };
+                let test = Expr::Call(format!("^{keep}"), String::new(), vec![var(&one)]);
+                out.push(Stmt::Growing(String::from(ty), String::from(x), Expr::Int(8), line));
+                out.push(Stmt::Loop(i, 0, 0, var(&format!("{a}.#")), vec![first, Stmt::If(test, vec![own("addObject:", vec![var(&one)])], Vec::new(), line)], line));
+                if !changes {
+                    out.push(Stmt::Growing(String::from(unchanging(ty)), String::from(x), Expr::Int(0), line));
+                }
+                return Some(out);
+            }
+            // the keys in the order that the block says of their values
+            ("keysSortedByValueUsingComparator:", [Expr::Block(ps, body, l)]) if ps.len() == 2 => {
+                let d = match e {
+                    Expr::Call(d, _, _) if !d.contains('.') => d.clone(),
+                    _ => return None,
+                };
+                let word = |w: &str| Token { kind: Kind::Word(String::from(w)), line: *l };
+                let sign = |c: &'static str| Token { kind: Kind::Symbol(c), line: *l };
+                let mut all = Vec::new();
+                let mut keys = Vec::new();
+                for (k, (of, name)) in ps.iter().enumerate() {
+                    let key = format!("key${k}${x}");
+                    all.extend([word(of), word(name), sign("="), word(&d), sign("["), word(&key), sign("]"), sign(";")]);
+                    keys.push((String::from(ty), key));
+                }
+                all.extend(body.iter().cloned());
+                let keys_of_it = Expr::Send(boxed(Expr::Var(format!("{d}.allKeys"))), String::from("mutableCopy"), Vec::new());
+                let mut out = vec![Stmt::Pointer(format!("mutable {ty}"), String::from(x), keys_of_it, line), own("sortUsingComparator:", vec![Expr::Block(keys, all, *l)])];
+                if !changes {
+                    out.push(Stmt::Growing(String::from(unchanging(ty)), String::from(x), Expr::Int(0), line));
+                }
+                return Some(out);
+            }
+            (BY_VALUE, []) => {
+                let d = match e {
+                    Expr::Call(d, _, _) if !d.contains('.') => d.clone(),
+                    _ => return None,
+                };
+                let (order, i) = (format!("order${x}"), format!("nth${x}"));
+                let key = Expr::Call(d.clone(), String::from("keyAtIndex:"), vec![Expr::Index(order.clone(), boxed(var(&i)))]);
+                let mut out = vec![
+                    Stmt::Pointer(String::from("Wyve$UInt64"), order.clone(), Expr::Call(d.clone(), String::from("indexesSortedByValue"), Vec::new()), line),
+                    Stmt::Growing(String::from(ty), String::from(x), Expr::Int(8), line),
+                    Stmt::Loop(i.clone(), 0, 0, var(&format!("{d}.count")), vec![own("addObject:", vec![key])], line),
+                ];
+                if !changes {
+                    out.push(Stmt::Growing(String::from(unchanging(ty)), String::from(x), Expr::Int(0), line));
+                }
+                return Some(out);
+            }
             // that of strings is made in `given.rt`
             ("copy", []) if ty != "Wyve$String" && matches!(e, Expr::Call(y, _, _) if !y.contains('.')) => return more(Vec::new(), None),
             _ => {}
@@ -2515,7 +2602,7 @@ impl Parser {
                     Expr::Call(y, _, _) => Ok(y.clone()),
                     _ => return None,
                 };
-                return Some(self.cut(ty, x, whole, &args[0], changes, line));
+                return Some(Parser::cut(ty, x, whole, &args[0], changes, line));
             }
             _ => return None,
         };
@@ -2972,7 +3059,7 @@ impl Parser {
                         Expr::Send(to, s, _) if s == "mutableCopy" => &**to,
                         e => e,
                     };
-                    if let Some(mut all) = self.ordered(&ty, "made$", made, true, line) {
+                    if let Some(mut all) = Parser::ordered(&ty, "made$", made, true, line) {
                         all.push(Stmt::Return(Some(var("made$")), line));
                         return Ok(vec![block(all, line)]);
                     }
@@ -3136,7 +3223,7 @@ impl Parser {
         }
         let s = self.pointer(ty, line)?;
         if let Stmt::Pointer(_, x, e, l) = &s {
-            if let Some(all) = self.ordered(ty, x, e, false, *l) {
+            if let Some(all) = Parser::ordered(ty, x, e, false, *l) {
                 return Ok(all);
             }
         }
@@ -3184,7 +3271,7 @@ impl Parser {
             self.declared()?;
             // `[[xs sortedArrayUsingComparator:…] mutableCopy]`
             if let Expr::Send(to, s, _) = &e {
-                if let Some(all) = self.ordered(&ty, &x, to, true, line).filter(|_| s == "mutableCopy") {
+                if let Some(all) = Parser::ordered(&ty, &x, to, true, line).filter(|_| s == "mutableCopy") {
                     return Ok(all);
                 }
             }

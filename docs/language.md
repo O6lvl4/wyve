@@ -313,6 +313,16 @@ for (int x in [found reverseObjectEnumerator]) { … }            // from the en
 [found setArray:other];
 ```
 
+A block picks what stays, and a dictionary gives its keys in the order of its values:
+
+```objc
+Array<int> *large = [found filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x) { return x > 3; }]];
+Array<String *> *best = [sums keysSortedByValueUsingComparator:^(double a, double b) { return b > a ? 1 : b < a ? -1 : 0; }];
+```
+
+Such an array needs no name where it is used at once: `[[xs arrayByAddingObject:3] lastObject]`, `[T sum:[xs sortedArrayUsingSelector:@selector(compare:)]]`. As with a
+literal, it has to have one where it would be made at another time.
+
 An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for or compared. Arrays of arrays do not have these methods yet.
 
 It can also grow in an `@autoreleasepool` inside the one it is from. If it had to move there, it moves out when that pool closes,
