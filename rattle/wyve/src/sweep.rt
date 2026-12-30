@@ -467,8 +467,14 @@ fn is_long_sum(w: &Sweep, x: &str, t: Number, e: &Val) -> bool {
         let r = range(e, &Vec::new());
         r.0 >= -(1i128 << 32) && r.1 <= 1i128 << 32
     };
-    // `Wrap` is what is left of `Add` where it is known not to go over
-    w.is_set(x) && matches!(e, Val::Bin(u, Op::Add | Op::Wrap, _, _) if *u == t) && added(x, e).map_or(false, |e| small(e) && matches!(e, Val::Conv(_, _, _) | Val::Lit(_, _)))
+    // `Wrap` is what is left of `Add` where it is known not to go over. For a count there is still something to win; the rest
+    // would be what this pass made itself
+    let one = |op: Op, e: &Val| match e {
+        Val::Lit(_, k) => op == Op::Add || matches!(k, 1 | 2 | 3),
+        Val::Conv(_, _, _) => op == Op::Add,
+        _ => false,
+    };
+    w.is_set(x) && matches!(e, Val::Bin(u, op @ (Op::Add | Op::Wrap), _, _) if *u == t && added(x, e).map_or(false, |e| small(e) && one(*op, e)))
 }
 
 /// The same with the notes of numbers that may be below 0.
