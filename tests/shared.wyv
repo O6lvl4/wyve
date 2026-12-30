@@ -1,0 +1,59 @@
+// What several threads share: see shared.c, which starts them.
+@interface Tally : Shared
+@property (atomic) UInteger count;
+@property (atomic) UInt32 small;
+@end
+
+@interface Pair : Shared
+@property (nonatomic) UInteger first;
+@property (nonatomic) UInteger second;
+@end
+
+@interface Threads
++ (void)count:(UInteger)n;
++ (void)move:(UInteger)n;
++ (UInteger)torn:(UInteger)n;
++ (UInteger)counted;
++ (UInteger)moved;
+@end
+
+@implementation Threads
++ (void)count:(UInteger)n
+{
+    Tally *tally = [Tally shared];
+    for (UInteger i = 0; i < n; i++) { tally.count += 1; tally.small += 2; tally.small -= 1; }
+}
+// The two always change together, and here also with one lock inside of another.
++ (void)move:(UInteger)n
+{
+    Pair *pair = [Pair shared];
+    for (UInteger i = 0; i < n; i++) {
+        @synchronized (pair) {
+            pair.first += 1;
+            @synchronized (pair) { pair.second += 1; }
+            pair.second += 1;
+            pair.first += 1;
+        }
+    }
+}
+// How often were they seen not to be the same?
++ (UInteger)torn:(UInteger)n
+{
+    Pair *pair = [Pair shared];
+    UInteger torn = 0;
+    for (UInteger i = 0; i < n; i++) {
+        BOOL same = YES;
+        @synchronized (pair) { same = pair.first == pair.second; }
+        if (!same) { torn += 1; }
+    }
+    return torn;
+}
++ (UInteger)counted { return [Tally shared].count * 2 - (UInteger)[Tally shared].small; }
++ (UInteger)moved
+{
+    Pair *pair = [Pair shared];
+    UInteger sum = 0;
+    @synchronized (pair) { sum = pair.first + pair.second; }
+    return sum;
+}
+@end
