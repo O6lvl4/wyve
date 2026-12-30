@@ -195,6 +195,17 @@ impl Round<'_> {
                     self.uses.push(Use { array: a.clone(), spot, writes: true });
                 }
             }
+            Code::Packed(p) => {
+                for e in p.values() {
+                    self.reads(e, known);
+                }
+                for (k, x) in p.places().into_iter().enumerate() {
+                    if self.is_param(&x.0) {
+                        self.uses.push(Use { array: x.0.clone(), spot: None, writes: k == 0 && p.to.is_some() });
+                    }
+                }
+                self.knows(known, Number::UInt64, &p.said, None);
+            }
             Code::If(c, a, b) => {
                 self.reads(c, known);
                 let mut other = known.clone();
@@ -261,6 +272,7 @@ impl Round<'_> {
 fn sets_of(c: &Code, out: &mut Vec<(Number, String)>) {
     c.each(&mut |c| match c {
         Code::Set(t, x, _) => out.push((*t, x.clone())),
+        Code::Packed(p) => out.push((Number::UInt64, p.said.clone())),
         Code::Call(k) => {
             out.extend(k.dst.iter().cloned());
             out.extend(k.also.iter().cloned());
@@ -296,6 +308,7 @@ fn loud(p: &Prog, symbol: &str, seen: &mut Vec<String>) -> Option<&'static str> 
     let mut why = None;
     f.body.each(&mut |c| match c {
         Code::Store(_, a, _, _, _) if f.params.iter().any(|p| p.name == *a) => why = Some("writes to an array"),
+        Code::Packed(k) if k.to.as_ref().map_or(false, |x| f.params.iter().any(|p| p.name == x.0)) => why = Some("writes to an array"),
         Code::Alloc(_, _, _, _) | Code::Join(_, _, _, _, _, _) | Code::Grow(_, _, _, _) => why = Some("makes a string or an array"),
         _ => {}
     });
@@ -535,6 +548,7 @@ fn without(c: &Code, arrays: &[String]) -> Code {
     match c {
         Code::Seq(a, b) => Code::Seq(Box::new(without(a, arrays)), Box::new(without(b, arrays))),
         Code::Set(t, x, e) => Code::Set(*t, x.clone(), of(e)),
+        Code::Packed(p) => Code::Packed(p.with_values(&|e| without_in(e, arrays))),
         Code::Store(t, a, n, i, e) => Code::Store(*t, a.clone(), if arrays.contains(a) { String::from(WITHIN) } else { n.clone() }, of(i), of(e)),
         Code::If(c, a, b) => Code::If(of(c), Box::new(without(a, arrays)), Box::new(without(b, arrays))),
         Code::While(c, b) => Code::While(of(c), Box::new(without(b, arrays))),

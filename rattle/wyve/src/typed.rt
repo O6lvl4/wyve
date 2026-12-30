@@ -101,6 +101,52 @@ pub struct Call {
     pub also: Vec<(Number, String)>,
 }
 
+/// An array, how many it has, and a place in it
+pub type Place = (String, String, Val);
+
+/// Many rounds of one statement at once: see `packed.rt`. Only `sweep` makes one, where it is known that all are there.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Packed {
+    /// The variable that gets what the function gives
+    pub said: String,
+    /// Where the first `int` goes, if they are stored
+    pub to: Option<Place>,
+    /// The first `int` of each array that is read
+    pub from: Vec<Place>,
+    /// The `int`s that stay the same
+    pub with: Vec<Val>,
+    /// How many rounds: as many times 16
+    pub count: Val,
+    /// What is done, in words
+    pub how: String,
+}
+
+impl Packed {
+    pub fn places(&self) -> Vec<&Place> {
+        self.to.iter().chain(self.from.iter()).collect()
+    }
+
+    pub fn values(&self) -> Vec<&Val> {
+        let mut out: Vec<&Val> = self.places().into_iter().map(|p| &p.2).collect();
+        out.extend(self.with.iter());
+        out.push(&self.count);
+        out
+    }
+
+    /// The same with each value as `f` has it.
+    pub fn with_values(&self, f: &dyn Fn(&Val) -> Val) -> Packed {
+        let place = |p: &Place| (p.0.clone(), p.1.clone(), f(&p.2));
+        Packed {
+            said: self.said.clone(),
+            to: self.to.as_ref().map(|p| place(p)),
+            from: self.from.iter().map(|p| place(p)).collect(),
+            with: self.with.iter().map(|e| f(e)).collect(),
+            count: f(&self.count),
+            how: self.how.clone(),
+        }
+    }
+}
+
 /// What a function does.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Code {
@@ -108,6 +154,7 @@ pub enum Code {
     Seq(Box<Code>, Box<Code>),
     Set(Number, String, Val),
     Store(Number, String, String, Val, Val),
+    Packed(Packed),
     If(Val, Box<Code>, Box<Code>),
     While(Val, Box<Code>),
     Ret,
