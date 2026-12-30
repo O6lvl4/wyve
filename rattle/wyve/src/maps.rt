@@ -893,7 +893,11 @@ impl<'a> Maps<'a> {
     /// `p.sums = d;`
     fn give_all(&mut self, env: &Holds, to: &Expr, e: &Expr, line: u64, out: &mut Vec<Stmt>) -> E<()> {
         let mut made: Option<(String, String)> = None;
-
+        // what is given is copied
+        let e = match e {
+            Expr::Send(d, f, _) if (f == "mutableCopy" || f == "copy") && matches!(&**d, Expr::Call(l, _, _) if l == KEYS) => &**d,
+            e => e,
+        };
         let from = match e {
             Expr::Call(d, _, all) if d == KEYS => {
                 self.count += 1;

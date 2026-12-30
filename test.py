@@ -5837,6 +5837,17 @@ def given_again():
 
 
 tests["variables given another array"] = given_again
+
+
+def in_braces():
+    """arrays of strings and dictionaries in the braces of a struct"""
+    want = 'a 3 b\na a 1 2\n2 1\n2 1\nx s 2\nv 4 0\nw 1\nk9 1\nx\nx\nx\nx\nx s\n2\n2\n3 z\n'
+    for how in ("--quick", "--release"):
+        rc, out = run(*([WYVEC, "run", HERE / "tests/braces.wyv"] if how == "--release" else ["env", WYVEC, "run", HERE / "tests/braces.wyv"]))
+        expect((rc, out) == (0, want), (how, rc, out))
+
+
+tests["arrays of strings in braces"] = in_braces
 tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_wholes.wyv": lambda: oracle(HERE / "tests/property_wholes.wyv")}
 
 took = {}

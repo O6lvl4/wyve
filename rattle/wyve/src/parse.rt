@@ -1748,7 +1748,7 @@ impl Parser {
                 to = Some(Expr::Call(ty, String::from("#make"), Vec::new()));
             }
             // `[[a trimmed] intValue]`
-            Kind::Symbol(s) if s == "[" || s == "@[" || s == "(" => to = Some(self.unary()?),
+            Kind::Symbol(s) if s == "[" || s == "@[" || s == "@{" || s == "(" => to = Some(self.unary()?),
             // `[name(3) length]`, where `name` is a block
             Kind::Word(_) if self.symbol_at(1, "(") => to = Some(self.unary()?),
             Kind::Word(n) if n == "Wyve$Array" => {
