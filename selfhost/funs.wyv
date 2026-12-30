@@ -1,18 +1,42 @@
 // Reads what `dump typed` writes, what the type check gets and what comes of it, and writes both again: `funs.py` holds that against what was
-// there. So `Typed.wyv` can say all that the check does. The check itself comes in between later.
+// there. So `Typed.wyv` can say all that the check does. With `--check` in front it checks the functions itself, and writes what comes of them,
+// or `later` for one with something that is not written in Wyve yet.
 
 #import "Tree.wyv"
 #import "Module.wyv"
 #import "Flat.wyv"
 #import "Typed.wyv"
+#import "Context.wyv"
+#import "Functions.wyv"
 
 @interface Funs
 /// What is checked: the program, how each method is passed what it gets, and the functions
 + (void)before:(Reading *)r;
 + (void)after:(Reading *)r;
 + (BOOL)isWrong:(Reading *)r;
++ (void)check:(Reading *)r;
 @end
 @implementation Funs
++ (void)check:(Reading *)r
+{
+    Flat *p = [r program]; Callees *all = [[Callees alloc] init];
+    // `== end` and `== flat`, and later `== functions`
+    [r word]; [r word];
+    for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { Shape *shape = [r shape]; [all add:s of:i.name shape:shape]; } }
+    [r word]; UInt64 count = [r number];
+    for (UInt64 i = 0; i < count; i++) {
+        Context *c = [[Context alloc] init]; Asked *a = [[Asked alloc] init]; c.program = p; c.callees = all;
+        a.interface = [r word]; a.symbol = [r word]; String *selector = [r word]; BOOL isMethod = [r yes]; a.line = [r number];
+        UInt64 constants = [r number]; for (UInt64 k = 0; k < constants; k++) { String *x = [r word]; [c.constants addObject:x]; [r expression]; }
+        [r statements:a.body];
+        UInteger k = [all find:selector of:a.interface method:isMethod]; c.sig = all.sigs[k - 1]; c.shape = all.shapes[k - 1];
+        [Writer text:[@"== " stringByAppendingString:a.symbol]];
+        Fun *f = [c check:a];
+        if (c.later) { [Writer text:@"later"]; continue; }
+        for (Four m in c.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, m.b); }
+        if (f) { [Writer function:f]; [Writer yes:NO]; }
+    }
+}
 + (void)before:(Reading *)r
 {
     Flat *p = [r program]; [Writer program:p];
@@ -52,12 +76,14 @@ int main(void)
 {
     @autoreleasepool {
         Array<String *> *paths = ProcessInfo.arguments;
+        BOOL checks = NO;
         for (String *path in paths) {
+            if ([path isEqualToString:@"--check"]) { checks = YES; }
             if (![path hasSuffix:@".before"] && ![path hasSuffix:@".after"]) { continue; }
             Result<String *> *text = [String stringWithContentsOfFile:path];
             if (!text.ok) { return 1; }
             Reading *r = [[Reading alloc] init]; [r take:text.value];
-            if ([path hasSuffix:@".before"]) { [Funs before:r]; } else { [Funs after:r]; }
+            if (checks) { [Funs check:r]; } else if ([path hasSuffix:@".before"]) { [Funs before:r]; } else { [Funs after:r]; }
         }
     }
     return 0;

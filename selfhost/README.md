@@ -61,3 +61,12 @@ To write one:
 Shared by several passes are [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv) and [`Holds.wyv`](Holds.wyv), and `Subscripts` in [`Gridded.wyv`](passes/Gridded.wyv).
 
 What changes a pass in Rattle changes the one here, too, if there is one. What changes their order changes `stages.rt`.
+
+## The type check
+
+Its input and its results are in [`Typed.wyv`](Typed.wyv). [`Context.wyv`](Context.wyv) is what is known at a place in a function, [`Valued.wyv`](Valued.wyv) makes
+typed values of expressions, and [`Functions.wyv`](Functions.wyv) goes through the statements. What is not written yet sets `later`, and that function is left out
+of the comparison:
+
+    rattle/dump typed <folder> <file>…            what the check gets and what comes of it, for each program
+    python3 selfhost/funs.py funs dump            holds the check in Wyve against that, for all programs and some made at random

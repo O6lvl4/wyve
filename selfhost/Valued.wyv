@@ -1,0 +1,561 @@
+// An expression without calls as a value of the type that is needed. Does what `array` to `view` and `pull` to `fitted` in `elab.rt` do.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Program.wyv"
+#import "Ways.wyv"
+#import "Constants.wyv"
+#import "Typed.wyv"
+#import "Context.wyv"
+
+/// Calls and conditions that were pulled out of an expression, and the variables that they go to
+@interface Pulled : Object
+/// How these are called, before their number
+@property (copy) String *temp;
+@property UInteger count;
+@property (strong) MutableArray<String *> *names;
+@property (strong) MutableArray<Expr *> *values;
++ (Pulled *)named:(String *)temp;
+- (Expr *)add:(Expr *)e;
+/// What is left of `e`. The calls come innermost first and left to right, and with them `&&`, `||`, `!` and `? :`, which decide what runs.
+- (Expr *)pull:(Expr *)e;
+/// The same for all from `from` on, into `out`. What is read before a call is read before it here, too.
+- (void)pull:(Array<Expr *> *)all from:(UInteger)from into:(MutableArray<Expr *> *)out;
+/// What a call may change is read out of `e`: elements of arrays, and how many there are.
+- (Expr *)read:(Expr *)e;
+@end
+
+@interface Fit
++ (BOOL)isCall:(Expr *)e;
++ (BOOL)hasCall:(Expr *)e;
+/// Made of nothing but whole numbers that are written: `4`, `-1`, `2 + 1`
++ (BOOL)isNumbers:(Expr *)e;
+/// Such numbers, each of them of type `t`
++ (Expr *)all:(Expr *)e as:(Number)t;
+/// A `? :` that gives one of some written numbers, so it has no type of its own
++ (BOOL)picksNumber:(Expr *)e;
++ (Expr *)cast:(Expr *)e to:(Number)t;
+/// In a `? :` of plain numbers these are of the type that is needed.
++ (Expr *)fit:(Expr *)e to:(Number)t;
++ (BOOL)isSum:(Op)op;
+/// Of two types, does the first have a sign, and the other none, and no type holds the numbers of both?
++ (BOOL)isSigned:(Number)s beside:(Number)t;
+/// `-1`, as in `~a`, which is `a ^ -1`
++ (BOOL)isMinusOne:(Expr *)e;
+/// The number above an address that says of which type an object is, as `is_kind` in `heap.rt`
++ (BOOL)isKind:(UInt64)n;
+@end
+
+/// A field as it is written: a number, or a struct of its own
+@interface Top : Struct
+@property String *name;
+@property Number type;
+/// The struct, or empty
+@property String *inside;
+@end
+
+@interface Context (Values)
+/// The name of the length that the array `x` of `t` is checked against, once its use is allowed
+- (String *)use:(String *)x as:(Number)t write:(BOOL)write;
+/// A subscript: an `int` can be one, and stops the program if it is negative.
+- (Expr *)place:(Expr *)i;
+/// The index `i` of `x`. An array that grows may have memory past its last element, but nothing in it.
+- (Expr *)inside:(String *)x at:(Expr *)i;
+/// How many elements the growing array `x` has room for
+- (Val *)room:(String *)x;
+/// `e` as a `t`. As in C it is worked out in its own type, and then made wider.
+- (Val *)value:(Expr *)e as:(Number)t;
+/// What an `if` or a loop asks. As in C, a number says yes unless it is 0.
+- (Val *)asked:(Expr *)e;
+- (Val *)not:(Number)t;
+- (Val *)variable:(String *)x as:(Number)t;
+- (Val *)whole:(UInt64)n minus:(BOOL)minus as:(Number)t;
+- (Val *)worked:(Expr *)e as:(Number)t;
+- (Val *)plain:(Expr *)e as:(Number)t;
+- (Val *)math:(String *)f of:(Expr *)a as:(Number)t;
+/// How many elements `x` has
+- (Val *)many:(String *)x;
+- (Val *)element:(Expr *)i of:(String *)x as:(Number)t;
+- (Val *)binary:(Op)op of:(Expr *)a and:(Expr *)b as:(Number)t;
+/// With each `? :` that is an argument as a value of the type of its parameter
+- (Expr *)fitted:(Expr *)e;
+- (MutableArray<Top> *)written:(String *)type;
+- (Expr *)fit:(Expr *)e from:(UInteger)from for:(Sig *)s of:(Shape *)shape;
+@end
+
+@implementation Fit
++ (BOOL)isCall:(Expr *)e { return e.kind == CallExpr || e.kind == SendExpr; }
++ (BOOL)hasCall:(Expr *)e
+{
+    if (e.kind == SendExpr || (e.kind == CallExpr && ![Ways isWorked:e.name])) { return YES; }
+    for (Expr *p in e.parts) { if ([Fit hasCall:p]) { return YES; } }
+    return NO;
+}
++ (BOOL)isSum:(Op)op { return op == Add || op == Sub || op == Mul || op == Div; }
++ (BOOL)isNumbers:(Expr *)e
+{
+    if (e.kind == IntExpr) { return YES; }
+    if (e.kind == NegExpr) { return e.parts[0].kind == IntExpr; }
+    return e.kind == BinaryExpr && [Fit isSum:e.op] && [Fit isNumbers:e.parts[0]] && [Fit isNumbers:e.parts[1]];
+}
++ (Expr *)cast:(Expr *)e to:(Number)t { Expr *c = [Expr make:CastExpr of:e]; c.type = t; return c; }
++ (Expr *)all:(Expr *)e as:(Number)t { return e.kind == BinaryExpr ? [Expr make:e.op of:[Fit all:e.parts[0] as:t] and:[Fit all:e.parts[1] as:t]] : [Fit cast:e to:t]; }
++ (BOOL)picksNumber:(Expr *)e
+{
+    if (e.kind != CondExpr) { return NO; }
+    for (UInteger i = 1; i < 3; i++) { if (![Fit isNumbers:e.parts[i]] && ![Fit picksNumber:e.parts[i]]) { return NO; } }
+    return YES;
+}
++ (Expr *)fit:(Expr *)e to:(Number)t
+{
+    if ([Plainly isFloat:t] || t == BoolNumber) { return e; }
+    if (e.kind == BinaryExpr && [Fit isSum:e.op]) { return [Expr make:e.op of:[Fit fit:e.parts[0] to:t] and:[Fit fit:e.parts[1] to:t]]; }
+    if (e.kind != CondExpr) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array]; [parts addObject:e.parts[0]];
+    for (UInteger i = 1; i < 3; i++) { Expr *a = e.parts[i]; Expr *new = [Fit isNumbers:a] ? [Fit all:a as:t] : [Fit fit:a to:t]; [parts addObject:new]; }
+    return [Ways rebuilt:e parts:parts];
+}
++ (BOOL)isMinusOne:(Expr *)e { return e.kind == NegExpr && e.parts[0].kind == IntExpr && e.parts[0].number == 1; }
++ (BOOL)isKind:(UInt64)n
+{
+    UInt64 below = 0xffffffffffffff;
+    return n == below || (n > below && (n & below) == 0 && (n >> 56) < 128);
+}
++ (BOOL)isSigned:(Number)s beside:(Number)t { return (s == IntNumber || s == Int64Number) && t == UInt64Number; }
+@end
+
+@implementation Pulled
++ (Pulled *)named:(String *)temp
+{
+    Pulled *p = [[Pulled alloc] init]; p.temp = temp; p.names = [MutableArray array]; p.values = [MutableArray array];
+    return p;
+}
+- (Expr *)add:(Expr *)e
+{
+    String *name = [String stringWithFormat:@"%@%zu", self.temp, self.count]; self.count += 1;
+    [self.names addObject:name]; [self.values addObject:e];
+    return [Ways variable:name];
+}
+- (Expr *)pull:(Expr *)e
+{
+    switch (e.kind) {
+        case CallExpr: {
+            MutableArray<Expr *> *args = [MutableArray array]; [self pull:e.parts from:0 into:args];
+            Expr *new = [Ways rebuilt:e parts:args];
+            return [Ways isWorked:e.name] ? new : [self add:new];
+        }
+        case SendExpr: {
+            MutableArray<Expr *> *parts = [MutableArray array]; Expr *to = [self pull:e.parts[0]]; [parts addObject:to]; [self pull:e.parts from:1 into:parts];
+            return [self add:[Ways rebuilt:e parts:parts]];
+        }
+        case NotExpr: case CondExpr: return [self add:e];
+        case IndexExpr: { MutableArray<Expr *> *parts = [MutableArray array]; Expr *i = [self pull:[Fit fit:e.parts[0] to:UInt64Number]]; [parts addObject:i]; return [Ways rebuilt:e parts:parts]; }
+        case BinaryExpr: case NegExpr: case CastExpr: case FmaExpr: {
+            if (e.kind == BinaryExpr && (e.op == And || e.op == Or)) { return [self add:e]; }
+            MutableArray<Expr *> *parts = [MutableArray array]; [self pull:e.parts from:0 into:parts];
+            return [Ways rebuilt:e parts:parts];
+        }
+        case IntExpr: case FloatExpr: case DoubleExpr: case TextExpr: case BoolExpr: case VarExpr: case BlockExpr: return e;
+    }
+}
+- (void)pull:(Array<Expr *> *)all from:(UInteger)from into:(MutableArray<Expr *> *)out
+{
+    if (from >= all.count) { return; }
+    Expr *first = [self pull:all[from]];
+    // those of the rest get their numbers first, and then come after what is read before them
+    Pulled *more = [Pulled named:self.temp]; more.count = self.count;
+    MutableArray<Expr *> *rest = [MutableArray array]; [more pull:all from:from + 1 into:rest];
+    self.count = more.count;
+    BOOL runs = NO;
+    for (Expr *e in more.values) { if ([Fit hasCall:e]) { runs = YES; } }
+    if (runs) { first = [self read:first]; }
+    [self.names addObjectsFromArray:more.names]; [self.values addObjectsFromArray:more.values];
+    [out addObject:first]; [out addObjectsFromArray:rest];
+}
+- (Expr *)read:(Expr *)e
+{
+    if (e.kind == IndexExpr || (e.kind == VarExpr && ([e.name hasSuffix:@".#"] || [e.name hasSuffix:@".count"]))) { return [self add:e]; }
+    BOOL inside = e.kind == NegExpr || e.kind == CastExpr || e.kind == FmaExpr || (e.kind == BinaryExpr && e.op != And && e.op != Or)
+        || (e.kind == CallExpr && [Ways isWorked:e.name] && e.parts.count == 1);
+    if (!inside) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *p in e.parts) { Expr *new = [self read:p]; [parts addObject:new]; }
+    return [Ways rebuilt:e parts:parts];
+}
+@end
+
+@implementation Context (Values)
+- (String *)use:(String *)x as:(Number)t write:(BOOL)write
+{
+    UInteger k = [self array:x];
+    if (k == 0) {
+        Fields *r = [self record:x];
+        if (r) { [self wrong:[String stringWithFormat:@"this is a `%@`, and %@ is needed here", r.type, [Plainly shown:t]]]; }
+        else { [self wrong:[String stringWithFormat:@"`%@` is not defined", x]]; }
+        return @"";
+    }
+    Bound b = self.arrays[k - 1];
+    if (b.type != t) { [self wrong:[String stringWithFormat:@"`%@` holds %@, not %@", x, [Plainly shown:b.type], [Plainly shown:t]]]; return @""; }
+    if (write && b.isConst) {
+        String *whole = [Walk head:x];
+        if ([self isOwnArray:whole]) { [self wrong:[String stringWithFormat:@"`%@` is an `Wyve$Array`, which does not change: make it a `Wyve$MutableArray<…>`", [Plainly beforeDollar:whole]]]; }
+        else { [self wrong:[String stringWithFormat:@"cannot write through `const` pointer `%@`", x]]; }
+        return @"";
+    }
+    Contracts *said = self.sig.contracts;
+    if (said.hasEffect && [self isParam:x]) {
+        BOOL there = NO;
+        if (write) { for (String *n in said.writes) { if ([n isEqualToString:x]) { there = YES; } } } else { for (String *n in said.reads) { if ([n isEqualToString:x]) { there = YES; } } }
+        if (!there) {
+            [self wrong:[String stringWithFormat:@"effect violation: `%@` is %@, but the contract does not declare %@(%@)", x, write ? @"written" : @"read", write ? @"writes" : @"reads", x] code:@"WVN003"];
+            return @"";
+        }
+    }
+    String *n = [self lengthOf:x];
+    if (n.length == 0) {
+        [self cannot:[String stringWithFormat:@"a function needs the length of `%@` to check its accesses", x] note:[String stringWithFormat:@"add @bounds(%@: <length parameter>)", x]];
+    }
+    return n;
+}
+- (Expr *)place:(Expr *)i
+{
+    String *x = [Plainly counter:i];
+    if (x.length > 0) { return [Ways variable:x]; }
+    Number t = [self typeOf:i];
+    return t == IntNumber || t == Int64Number || t == ByteNumber || t == UInt32Number ? [Fit cast:i to:UInt64Number] : i;
+}
+- (Expr *)inside:(String *)x at:(Expr *)i
+{
+    String *grown = [self grown:x];
+    if (grown.length == 0) { return i; }
+    Expr *g = [Ways variable:[grown stringByAppendingString:@".count"]]; Expr *one = [Expr make:IntExpr number:1];
+    // `i + 0 * (count - i - 1)` traps past the end, and LLVM sees through it after `i < count`; `last - (last - i)` does, too, and has `i` once
+    if (i.kind == VarExpr || i.kind == IntExpr) {
+        Expr *left = [Expr make:Sub of:[Expr make:Sub of:g and:i] and:one];
+        return [Expr make:Add of:i and:[Expr make:Mul of:[Expr make:IntExpr number:0] and:left]];
+    }
+    Expr *last = [Expr make:Sub of:g and:one];
+    return [Expr make:Sub of:last and:[Expr make:Sub of:last and:i]];
+}
+- (Val *)room:(String *)x { String *first = [self firstOf:x]; return [Val size:first length:[Code size:first]]; }
+- (Val *)not:(Number)t { [self wrong:[String stringWithFormat:@"this expression is not %@", [Plainly shown:t]]]; return [Val count:0]; }
+
+- (Val *)value:(Expr *)e as:(Number)t
+{
+    Number own = [self typeOf:e];
+    if (own != NoNumber) { if (![Constants does:own widenTo:t]) { own = NoNumber; } } else if ([Plainly isFloat:t]) { own = [Constants written:e]; }
+    return own == NoNumber ? [self worked:e as:t] : [Val from:own to:t of:[self worked:e as:own]];
+}
+- (Val *)asked:(Expr *)e
+{
+    Number t = [self typeOf:e];
+    if (t == NoNumber && e.kind == IntExpr) { return [Val truth:e.number != 0]; }
+    if (t == NoNumber && (e.kind == NegExpr || e.kind == BinaryExpr)) { t = [Plainly ofBoth:e and:e]; }
+    if (t == NoNumber || t == BoolNumber) { return [self value:e as:BoolNumber]; }
+    Val *v = [self value:e as:t];
+    return [Val compare:t with:NotEqual of:v and:[self value:[Expr make:IntExpr number:0] as:t]];
+}
+- (Val *)variable:(String *)x as:(Number)t
+{
+    String *g = @"";
+    for (String *r in self.shape.reads) { if (g.length == 0 && [[r stringByAppendingString:@".length"] isEqualToString:x]) { g = r; } }
+    for (Growth r in self.growing) { if ([[r.name stringByAppendingString:@".length"] isEqualToString:x]) { g = r.name; } }
+    if (g.length > 0) { [self wrong:[String stringWithFormat:@"write `%@.count`: how much `%@` holds", g, g]]; return [Val count:0]; }
+    String *needed = [Plainly shown:t]; Number own = [self typeOfLocal:x];
+    if (own == t) { return [Val var:t name:x]; }
+    if (own != NoNumber) { [self wrong:[String stringWithFormat:@"`%@` is %@, but %@ is needed here", x, [Plainly shown:own], needed]]; return [Val count:0]; }
+    Fields *r = [self valueNamed:x];
+    if (r) { [self wrong:[String stringWithFormat:@"this is a `%@`, and %@ is needed here", r.type, needed]]; }
+    else if ([x isEqualToString:@"nil"]) { [self wrong:@"there is no `nil`: a name always leads to something"]; }
+    else if ([self string:x]) { [self wrong:[String stringWithFormat:@"`%@` is a string, and %@ is needed here; two strings are compared by `[a isEqualToString:b]`", x, needed]]; }
+    else if ([x hasPrefix:@".c"]) { [self wrong:[String stringWithFormat:@"this is a string or an array, and %@ is needed here; two strings are compared by `[a isEqualToString:b]`", needed]]; }
+    else { [self wrong:[String stringWithFormat:@"`%@` is not defined", x]]; }
+    return [Val count:0];
+}
+- (Val *)whole:(UInt64)n minus:(BOOL)minus as:(Number)t
+{
+    UInt64 most = 0xffffffffffffffff;
+    switch (t) {
+        case IntNumber: most = 0x7fffffff; break;
+        case Int64Number: most = 0x7fffffffffffffff; break;
+        case ByteNumber: most = 255; break;
+        case UInt32Number: most = 0xffffffff; break;
+        // what `heap.rt` puts above an address says of which type the object is, and is no number of the program
+        case UInt64Number: if (self.narrow && ![Fit isKind:n]) { most = 0xffffffff; } break;
+        case FloatNumber: case DoubleNumber: {
+            if (![Constants isExact:n digits:t == FloatNumber ? 24 : 53]) {
+                [self wrong:[String stringWithFormat:@"no `%@` is exactly %@%zu", [Numbers nameOf:t], minus && n > 0 ? @"-" : @"", n]];
+                return [Val count:0];
+            }
+            if (t == FloatNumber) { float x = (float)n; return [Val lit:t bits:[Bits ofFloat:minus && n > 0 ? -x : x]]; }
+            double x = (double)n;
+            return [Val lit:t bits:[Bits ofDouble:minus && n > 0 ? -x : x]];
+        }
+        case BoolNumber: [self wrong:@"a `BOOL` is `YES` or `NO`, not a number"]; return [Val count:0];
+        case WideNumber: case NoNumber: break;
+    }
+    if (n > most && !(minus && n - 1 == most)) {
+        String *own = t == WideNumber ? [Plainly shown:t] : [Numbers nameOf:t];
+        String *name = t == UInt64Number && self.narrow ? @"a `Wyve$UInteger`, which has 32 bits here" : [String stringWithFormat:@"`%@`", own];
+        [self wrong:[String stringWithFormat:@"`%@%zu` does not fit %@", minus ? @"-" : @"", n, name]];
+        return [Val count:0];
+    }
+    UInt64 bits = minus && n > 0 ? ~n + 1 : n;
+    return [Val lit:t bits:t == IntNumber ? bits & 0xffffffff : bits];
+}
+/// Where an address has 32 bits, what is worked out as a `UInteger` stops the program if it does not fit these.
+- (Val *)worked:(Expr *)e as:(Number)t
+{
+    if (!self.narrow || t != UInt64Number) { return [self plain:e as:t]; }
+    BOOL halved = NO;
+    if (e.kind == BinaryExpr && (e.op == ShiftLeft || e.op == ShiftRight)) {
+        // unless that is a part of what was put into one number: it takes off no more than what is above the rest
+        Expr *by = e.parts[1];
+        if (e.op == ShiftLeft || by.kind != IntExpr || by.number >= 32) {
+            Val *a = [Val from:t to:UInt32Number of:[self value:e.parts[0] as:t]]; Val *b = [Val from:t to:UInt32Number of:[self value:by as:t]];
+            Val *v = [Val make:e.op of:a and:b]; v.type = UInt32Number;
+            return [Val from:UInt32Number to:t of:v];
+        }
+    } else if (e.kind == BinaryExpr && e.op == BitXor && [Fit isMinusOne:e.parts[1]]) {
+        return [Val make:BitXor of:[self value:e.parts[0] as:t] and:[Val count:0xffffffff]];
+    } else if (e.kind == BinaryExpr) { halved = e.op == Add || e.op == Mul; }
+    else if (e.kind == CastExpr && e.type == UInt64Number) { halved = [Plainly counter:e.parts[0]].length == 0 && [self typeOf:e.parts[0]] != t; }
+    Val *v = [self plain:e as:t];
+    return halved ? [Val from:UInt32Number to:t of:[Val from:t to:UInt32Number of:v]] : v;
+}
+- (Val *)plain:(Expr *)e as:(Number)t
+{
+    switch (e.kind) {
+        case IntExpr: return [self whole:e.number minus:NO as:t];
+        case NegExpr: {
+            Expr *a = e.parts[0];
+            if ((t == UInt64Number || t == UInt32Number) && a.kind == IntExpr) {
+                [self wrong:[String stringWithFormat:@"`-%zu` does not fit `%@`, which is never below 0", a.number, t == UInt64Number ? @"Wyve$UInteger" : @"Wyve$UInt32"]];
+                return [Val count:0];
+            }
+            if (t != IntNumber && t != Int64Number && ![Plainly isFloat:t]) { return [self not:t]; }
+            if (a.kind == IntExpr) { return [self whole:a.number minus:YES as:t]; }
+            Val *v = [self value:a as:t];
+            if ([Plainly isFloat:t]) { Val *n = [Val make:NegVal type:t]; [n.parts addObject:v]; return n; }
+            Val *n = [Val make:Sub of:[Val lit:t bits:0] and:v]; n.type = t;
+            return n;
+        }
+        case FloatExpr:
+            if (t == DoubleNumber) { [self wrong:@"this literal is a `float`; write `1.0` for a `double`"]; return [Val count:0]; }
+            return t == FloatNumber ? [Val lit:t bits:e.number] : [self not:t];
+        case DoubleExpr:
+            if (t == FloatNumber) { [self wrong:@"this literal is a `double`; write `1.0f` for a `float`"]; return [Val count:0]; }
+            return t == DoubleNumber ? [Val lit:t bits:e.number] : [self not:t];
+        case VarExpr: return t == UInt64Number && [e.name hasSuffix:@".#"] ? [self many:[e.name substringToIndex:e.name.length - 2]] : [self variable:e.name as:t];
+        case IndexExpr: return [self element:e.parts[0] of:e.name as:t];
+        case BinaryExpr: return [self binary:e.op of:e.parts[0] and:e.parts[1] as:t];
+        case CastExpr: {
+            if (e.type != t) { [self wrong:[String stringWithFormat:@"this is %@, but %@ is needed here", [Plainly shown:e.type], [Plainly shown:t]]]; return [Val count:0]; }
+            Expr *a = e.parts[0]; String *x = [Plainly counter:a];
+            if (t == UInt64Number && x.length > 0) { return [Val var:t name:x]; }
+            Number from = [self typeOf:a];
+            if (from == BoolNumber) { [self wrong:@"a `BOOL` cannot be cast; use `if`"]; return [Val count:0]; }
+            if (from == NoNumber && [Plainly isFloat:t]) { from = Int64Number; }
+            return from == t || from == NoNumber ? [self value:a as:t] : [Val from:from to:t of:[self value:a as:from]];
+        }
+        case CallExpr: {
+            if ([e.name isEqualToString:@"#math"]) { return [self math:e.selector of:e.parts[0] as:t]; }
+            if ([e.name isEqualToString:@"Wyve$Bits"]) {
+                Number from = [Plainly bitsFrom:e.selector]; Number to = [Plainly bitsTo:e.selector];
+                if (from == NoNumber || e.parts.count != 1) {
+                    [self wrong:[String stringWithFormat:@"no `%@` in Wyve$Bits, which has `ofDouble:`, `ofFloat:`, `toDouble:` and `toFloat:`", e.selector]];
+                    return [Val count:0];
+                }
+                if (self.narrow && from == UInt64Number) { from = WideNumber; }
+                if (self.narrow && to == UInt64Number) { to = WideNumber; }
+                if (to != t) { [self wrong:[String stringWithFormat:@"`%@` gives %@, but %@ is needed here", e.selector, [Plainly shown:to], [Plainly shown:t]]]; return [Val count:0]; }
+                Val *v = [Val make:BitsVal type:from]; v.to = t; Val *a = [self value:e.parts[0] as:from]; [v.parts addObject:a];
+                return v;
+            }
+            if (![e.name isEqualToString:@"Wyve$Eight"] || t != UInt64Number || e.parts.count < 2 || e.parts.count > 3 || e.parts[0].kind != VarExpr) { return [self not:t]; }
+            String *a = e.parts[0].name; Val *v = [Val make:EightVal type:t]; v.name = a; v.limit = [self use:a as:t write:NO];
+            Val *hash = e.parts.count == 3 ? [self value:e.parts[2] as:t] : nil;
+            Val *at = [self value:e.parts[1] as:t]; [v.parts addObject:at];
+            if (hash) { [v.parts addObject:hash]; }
+            return v;
+        }
+        case FmaExpr: {
+            if ([self typeOf:e] != t) { return [self not:t]; }
+            Val *v = [Val make:FmaVal type:t];
+            for (Expr *p in e.parts) { Val *a = [self value:p as:t]; [v.parts addObject:a]; }
+            return v;
+        }
+        case BoolExpr: return t == BoolNumber ? [Val truth:e.number != 0] : [self not:t];
+        case TextExpr: [self wrong:@"a string cannot be used here"]; return [Val count:0];
+        case NotExpr: case CondExpr: case SendExpr: case BlockExpr: return [self not:t];
+    }
+}
+- (Val *)math:(String *)f of:(Expr *)a as:(Number)t
+{
+    if (![Plainly isMath:f]) { [self wrong:[String stringWithFormat:@"there is no `%@`", f]]; return [Val count:0]; }
+    Val *v = [Val make:MathVal type:t]; v.name = f;
+    if ([Plainly isHint:f]) {
+        if (t != BoolNumber) { return [self not:t]; }
+        Val *q = [self asked:a]; [v.parts addObject:q];
+        return v;
+    }
+    Number own = [self typeOf:a];
+    if ([f isEqualToString:@"abs"]) {
+        if ([Plainly isFloat:own]) { [self wrong:@"`abs` takes a whole number, and drops the fraction in C: `fabs` is for these"]; return v; }
+        if (own == UInt64Number || own == UInt32Number || own == WideNumber) { [self wrong:[String stringWithFormat:@"a `%@` is never below 0, so it needs no `abs`", [Plainly shown:own]]]; return v; }
+        if (own == BoolNumber) { [self wrong:@"a `BOOL` has no `abs`"]; return v; }
+        if (t != IntNumber && t != Int64Number) { return [self not:t]; }
+    } else if (![Plainly isFloat:t] || (own != NoNumber && (own == FloatNumber) != (t == FloatNumber))) { return [self not:t]; }
+    Val *p = [self value:a as:t]; [v.parts addObject:p];
+    return v;
+}
+- (Val *)many:(String *)x
+{
+    Stretch *s = [self string:x];
+    if (s) { return [self value:s.length as:UInt64Number]; }
+    for (Growth g in self.growing) { if ([g.name isEqualToString:x]) { return [Val var:UInt64Number name:[x stringByAppendingString:@".count"]]; } }
+    String *first = [self firstOf:x];
+    if ([self isBound:first]) { return [Val var:UInt64Number name:[x stringByAppendingString:@".length"]]; }
+    String *n = [self lengthOf:first];
+    if (n.length == 0) { [self wrong:[String stringWithFormat:@"how long `%@` is, is not known: it needs @bounds(%@: <length parameter>), or it is no array", x, x]]; return [Val count:0]; }
+    UInteger star = [Plainly star:n];
+    if (star > 0) { return [Val make:Mul of:[Val var:UInt64Number name:[n substringToIndex:star]] and:[Val var:UInt64Number name:[n substringFromIndex:star + 1]]]; }
+    return [self local:n] > 0 ? [Val var:UInt64Number name:n] : [Val size:first length:n];
+}
+- (Val *)element:(Expr *)i of:(String *)x as:(Number)t
+{
+    Expr *at = [self place:i]; Stretch *s = [self string:x];
+    if (s) {
+        if (t != ByteNumber) {
+            String *more = t == IntNumber ? [String stringWithFormat:@"; cast it, `(int)%@[…]`", x] : @"";
+            [self wrong:[String stringWithFormat:@"`%@` holds Wyve$Byte, not %@%@", x, [Plainly shown:t], more]];
+            return [Val count:0];
+        }
+        if (s.start) {
+            // `last - (last - i)` is `i`, and traps when that is past the end of this part
+            Expr *last = [Expr make:Sub of:s.length and:[Expr make:IntExpr number:1]];
+            at = [Expr make:Add of:s.start and:[Expr make:Sub of:last and:[Expr make:Sub of:last and:at]]];
+        }
+        Expr *e = [Expr make:IndexExpr name:s.bytes]; [e.parts addObject:at];
+        return [self value:e as:t];
+    }
+    String *n = [self use:x as:t write:NO];
+    return [self failed] ? [Val count:0] : [Val load:t from:x length:n at:[self value:[self inside:x at:at] as:UInt64Number]];
+}
+- (Val *)binary:(Op)was of:(Expr *)a and:(Expr *)b as:(Number)t
+{
+    Op op = was == Pack ? ShiftLeft : was == Unpack ? ShiftRight : was; String *name = [Plainly shown:t];
+    String *byte = t == ByteNumber ? @": this is an `int`, and `(Wyve$Byte)(…)` around it makes a byte of it" : @"";
+    if ([Fit isSum:op]) {
+        if (![Plainly hasBits:t] && ![Plainly isFloat:t]) { [self wrong:[String stringWithFormat:@"%@ has no arithmetic%@", name, byte]]; return [Val count:0]; }
+    } else if (op == Rem) {
+        if (![Plainly hasBits:t]) { [self wrong:[String stringWithFormat:@"%@ has no `%%`", name]]; return [Val count:0]; }
+    } else if (op == And || op == Or) { return [self not:t]; }
+    else if ([Constants isTest:op]) {
+        if (t != BoolNumber) { return [self not:t]; }
+        Number own = [Constants common:[self typeOf:a] and:[self typeOf:b]];
+        if (own == NoNumber) { own = [Plainly ofBoth:a and:b]; }
+        if (own == BoolNumber && op != Equal && op != NotEqual) { [self wrong:@"`YES` and `NO` have no order; there is `==` and `!=`"]; return [Val count:0]; }
+        Val *v = [self value:a as:own];
+        return [Val compare:own with:op of:v and:[self value:b as:own]];
+    } else if (op == Like) {
+        if (![Plainly isFloat:t]) { [self wrong:@"`copysign` takes `float`s or `double`s"]; return [Val count:0]; }
+    } else if (op == Least || op == Most) {
+        if (t == BoolNumber) { [self wrong:[String stringWithFormat:@"`YES` and `NO` have no order, so there is no `%@` of them", [Numbers signOf:op]]]; return [Val count:0]; }
+    } else {
+        // how much room there is: see how an array that grows is passed
+        if ((t == UInt64Number || t == WideNumber) && op == WrapAdd && a.kind == VarExpr && b.kind == IntExpr && b.number == 0) { return [self room:a.name]; }
+        // `~a`
+        if (op == BitXor && (t == UInt64Number || t == WideNumber || t == UInt32Number) && [Fit isMinusOne:b]) {
+            Val *v = [self value:a as:t]; v = [Val make:op of:v and:[Val lit:t == UInt32Number ? t : UInt64Number bits:t == UInt32Number ? 0xffffffff : 0xffffffffffffffff]]; v.type = t;
+            return v;
+        }
+        if (op == WrapAdd && a.kind == VarExpr && ![Plainly hasBits:t]) {
+            String *x = [a.name hasSuffix:@".room"] ? [a.name substringToIndex:a.name.length - 5] : [a.name hasSuffix:@".#"] ? [a.name substringToIndex:a.name.length - 2] : a.name;
+            [self wrong:[String stringWithFormat:@"how many `%@` has is %@, but %@ is needed here: `(%@)` in front of it makes it one", x, [Plainly shown:UInt64Number], name, [Numbers nameOf:t]]];
+            return [Val count:0];
+        }
+        if (![Plainly hasBits:t]) { [self wrong:[String stringWithFormat:@"%@ has no bit operations%@", name, byte]]; return [Val count:0]; }
+    }
+    Val *left = [self value:a as:t]; Val *v = [Val make:op of:left and:[self value:b as:t]]; v.type = t;
+    return v;
+}
+
+- (MutableArray<Top> *)written:(String *)type
+{
+    MutableArray<Top> *out = [MutableArray array]; MutableArray<Typed> *all = [self fieldsOf:type];
+    for (Typed f in all) {
+        String *name = [Walk head:f.name]; BOOL there = NO;
+        for (Top t in out) { if ([t.name isEqualToString:name]) { there = YES; } }
+        if (there) { continue; }
+        String *inside = [self.program partOf:type field:name]; Number own = inside.length > 0 ? ByteNumber : IntNumber;
+        if (inside.length == 0) { for (Typed g in all) { if ([g.name isEqualToString:name]) { own = g.type; break; } } }
+        [out addObject:(Top){.name = name, .type = own, .inside = inside}];
+    }
+    return out;
+}
+/// The arguments of a call of `s`, from the part `from` on, for its parameters
+- (Expr *)fit:(Expr *)e from:(UInteger)from for:(Sig *)s of:(Shape *)shape
+{
+    // an array that brings its length, or can grow, has more than one place in the shape
+    MutableArray<String *> *names = [MutableArray array]; UInteger at = 0;
+    while (at < shape.params.count) {
+        String *x = shape.params[at].first; UInteger places = 1;
+        for (String *r in shape.reads) { if ([r isEqualToString:x]) { places = 2; } }
+        if (places == 1) { for (NamePair g in shape.grows) { if ([[@".in." stringByAppendingString:g.first] isEqualToString:x]) { places = 3; } } }
+        at += places;
+        if (![x isEqualToString:@"self"]) { [names addObject:x]; }
+    }
+    if (names.count + from != e.parts.count) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array]; if (from > 0) { [parts addObject:e.parts[0]]; }
+    for (UInteger i = 0; i < names.count; i++) {
+        Expr *a = e.parts[i + from];
+        for (Param *p in s.params) { if ([p.name isEqualToString:names[i]]) { if (!p.isPointer && p.number != NoNumber) { a = [Fit fit:a to:p.number]; } break; } }
+        [parts addObject:a];
+    }
+    return [Ways rebuilt:e parts:parts];
+}
+- (Expr *)fitted:(Expr *)e
+{
+    if (e.kind == BlockExpr || e.parts.count == 0) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *p in e.parts) { Expr *new = [self fitted:p]; [parts addObject:new]; }
+    Expr *new = [Ways rebuilt:e parts:parts]; BOOL isPart = [Fit isCall:e] && [e.selector isEqualToString:@"substringFrom:length:"];
+    if (e.kind == CallExpr) {
+        if ([e.selector isEqualToString:@"#make"]) {
+            // too many of them stay, so that it is told
+            MutableArray<Top> *tops = [self written:e.name];
+            for (UInteger i = 0; i < MIN(tops.count, parts.count); i++) { new.parts[i] = [Fit fit:parts[i] to:tops[i].type]; }
+            return new;
+        }
+        if (isPart && [self string:e.name] != nil) { for (UInteger i = 0; i < parts.count; i++) { new.parts[i] = [Fit fit:parts[i] to:UInt64Number]; } return new; }
+        UInteger k = [self.callees find:e.selector of:[self typeNamed:e.name] method:[self isValue:e.name]];
+        return k > 0 && [self mayCall:self.callees.sigs[k - 1]] ? [self fit:new from:0 for:self.callees.sigs[k - 1] of:self.callees.shapes[k - 1]] : new;
+    }
+    if (e.kind == SendExpr) {
+        // what is sent to may be a string that has no name
+        Expr *to = e.parts[0]; BOOL isText = to.kind == TextExpr || [self makesText:to];
+        if (isText && isPart) { for (UInteger i = 1; i < parts.count; i++) { new.parts[i] = [Fit fit:parts[i] to:UInt64Number]; } return new; }
+        String *type = isText ? @"Wyve$String" : [self structOf:to];
+        UInteger k = type.length > 0 ? [self.callees find:e.selector of:type method:YES] : 0;
+        return k > 0 && [self mayCall:self.callees.sigs[k - 1]] ? [self fit:new from:1 for:self.callees.sigs[k - 1] of:self.callees.shapes[k - 1]] : new;
+    }
+    if (e.kind != BinaryExpr) { return new; }
+    Expr *a = parts[0]; Expr *b = parts[1]; UInteger k = 0;
+    switch (e.op) { case Less: k = 1; break; case LessEqual: k = 2; break; case Greater: k = 3; break; case GreaterEqual: k = 4; break; case Equal: k = 5; break; case NotEqual: k = 6; break; default: break; }
+    if (k > 0) {
+        // an `int` and a `UInteger`: two steps
+        Number s = [self typeOf:a]; Number t = [self typeOf:b];
+        if (![Fit isSigned:s beside:t] && ![Fit isSigned:t beside:s]) { return new; }
+        Array<String *> *tags = @[@"lt", @"le", @"gt", @"ge", @"eq", @"ne"];
+        Expr *mixed = [Expr call:@"#mixed" selector:tags[k - 1]]; [mixed.parts addObject:a]; [mixed.parts addObject:b];
+        return mixed;
+    }
+    // `n >> (big ? 4 : 5)` is as `n >> 4`: the number is of the type of what it is used with
+    if ([Fit picksNumber:e.parts[0]] == [Fit picksNumber:e.parts[1]]) { return new; }
+    Expr *other = [Fit picksNumber:a] ? b : a; Number t = [self typeOf:other];
+    if (t == NoNumber || t == IntNumber || [self typeOf:[Expr make:e.op of:other and:[Expr make:IntExpr number:1]]] != t) { return new; }
+    return [Expr make:e.op of:[Fit fit:a to:t] and:[Fit fit:b to:t]];
+}
+@end
