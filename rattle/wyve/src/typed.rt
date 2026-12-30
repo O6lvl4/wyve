@@ -177,6 +177,10 @@ pub struct Fun {
     pub body: Code,
     pub accel: Option<Accel>,
     pub threads: u64,
+    /// If it is `@async`, how many values it gives. It returns the number that stands for the task, and is a coroutine
+    pub task: Option<u64>,
+    /// The same method for who waits at once: see `waits.rt`
+    pub here: bool,
     /// If it goes through the rounds of a loop that several threads may do at once: see `parallel.rt`
     pub apart: Option<Apart>,
     /// If it goes from one number to another and gives each `i` to a block: the arrays of which the block only touches `i` to
@@ -533,6 +537,9 @@ pub enum Sys {
     /// `SharedHold` makes interrupts wait, and says whether they did before, for `SharedRelease`.
     SharedHold, SharedRelease, SharedPlace, SharedRead(u64), SharedWrite(u64), SharedAdd(u64), SharedSubtract(u64),
     Wait,
+    /// A task that is done after some time, and what is done with any: wait for it, stop it, and what the emitter makes of
+    /// `return` and `await`
+    TaskSleep, TaskWait, TaskDrop, TaskGive(Number), TaskTake(Number),
 }
 
 /// Where each is declared in the prelude.
@@ -582,6 +589,25 @@ pub const SYSTEM: &[(Sys, &str, &str)] = &[
     (Sys::SharedAdd(64), "Wyve$Memory", "add64:to:"),
     (Sys::SharedSubtract(64), "Wyve$Memory", "subtract64:from:"),
     (Sys::Wait, "Wyve$Processor", "waitForInterrupt"),
+    (Sys::TaskSleep, "Wyve$Async", "sleepForTimeInterval:"),
+    (Sys::TaskWait, "Wyve$Async", "waitFor:"),
+    (Sys::TaskDrop, "Wyve$Async", "drop:"),
+    (Sys::TaskGive(Number::Int), "Wyve$Async", "giveInt32:at:"),
+    (Sys::TaskTake(Number::Int), "Wyve$Async", "takeInt32:of:"),
+    (Sys::TaskGive(Number::UInt32), "Wyve$Async", "giveUInt32:at:"),
+    (Sys::TaskTake(Number::UInt32), "Wyve$Async", "takeUInt32:of:"),
+    (Sys::TaskGive(Number::UInt64), "Wyve$Async", "giveUInt64:at:"),
+    (Sys::TaskTake(Number::UInt64), "Wyve$Async", "takeUInt64:of:"),
+    (Sys::TaskGive(Number::Float), "Wyve$Async", "giveFloat:at:"),
+    (Sys::TaskTake(Number::Float), "Wyve$Async", "takeFloat:of:"),
+    (Sys::TaskGive(Number::Double), "Wyve$Async", "giveDouble:at:"),
+    (Sys::TaskTake(Number::Double), "Wyve$Async", "takeDouble:of:"),
+    (Sys::TaskGive(Number::Byte), "Wyve$Async", "giveByte:at:"),
+    (Sys::TaskTake(Number::Byte), "Wyve$Async", "takeByte:of:"),
+    (Sys::TaskGive(Number::Int64), "Wyve$Async", "giveInt64:at:"),
+    (Sys::TaskTake(Number::Int64), "Wyve$Async", "takeInt64:of:"),
+    (Sys::TaskGive(Number::Bool), "Wyve$Async", "giveBool:at:"),
+    (Sys::TaskTake(Number::Bool), "Wyve$Async", "takeBool:of:"),
 ];
 
 impl Sys {
@@ -613,6 +639,17 @@ impl Sys {
             Sys::ArgumentLength | Sys::Argument => &[("index", Number::UInt64)],
             Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::TextAt => &[("address", Number::UInt64)],
             Sys::SharedRelease => &[("value", Number::UInt64)],
+            Sys::TaskSleep => &[("seconds", Number::Double)],
+            Sys::TaskWait | Sys::TaskDrop => &[("task", Number::UInt64)],
+            Sys::TaskTake(_) => &[("place", Number::UInt64), ("task", Number::UInt64)],
+            Sys::TaskGive(Number::Int) => &[("value", Number::Int), ("place", Number::UInt64)],
+            Sys::TaskGive(Number::UInt32) => &[("value", Number::UInt32), ("place", Number::UInt64)],
+            Sys::TaskGive(Number::UInt64) => &[("value", Number::UInt64), ("place", Number::UInt64)],
+            Sys::TaskGive(Number::Float) => &[("value", Number::Float), ("place", Number::UInt64)],
+            Sys::TaskGive(Number::Double) => &[("value", Number::Double), ("place", Number::UInt64)],
+            Sys::TaskGive(Number::Byte) => &[("value", Number::Byte), ("place", Number::UInt64)],
+            Sys::TaskGive(Number::Int64) => &[("value", Number::Int64), ("place", Number::UInt64)],
+            Sys::TaskGive(Number::Bool) => &[("value", Number::Bool), ("place", Number::UInt64)],
             Sys::Exit => &[("code", Number::Int64)],
             Sys::DeviceWrite(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) => &[("value", Number::UInt64), ("address", Number::UInt64)],
             _ => &[],
@@ -621,8 +658,9 @@ impl Sys {
 
     pub fn ret(self) -> Option<Number> {
         match self {
-            Sys::Print | Sys::Complain | Sys::DeviceWrite(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) | Sys::SharedRelease | Sys::Wait | Sys::Exit => None,
-            Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::SharedPlace | Sys::SharedHold | Sys::Random => Some(Number::UInt64),
+            Sys::Print | Sys::Complain | Sys::DeviceWrite(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) | Sys::SharedRelease | Sys::Wait | Sys::Exit | Sys::TaskWait | Sys::TaskDrop | Sys::TaskGive(_) => None,
+            Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::SharedPlace | Sys::SharedHold | Sys::TaskSleep | Sys::Random => Some(Number::UInt64),
+            Sys::TaskTake(t) => Some(t),
             _ => Some(Number::Int64),
         }
     }
@@ -634,6 +672,10 @@ impl Sys {
     /// Does it only make sense where no system is below?
     pub fn is_bare(self) -> bool {
         matches!(self, Sys::SharedPlace | Sys::SharedHold | Sys::SharedRelease | Sys::SharedRead(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) | Sys::Wait)
+    }
+
+    pub fn is_task(self) -> bool {
+        matches!(self, Sys::TaskSleep | Sys::TaskWait | Sys::TaskDrop | Sys::TaskGive(_) | Sys::TaskTake(_))
     }
 
     /// Is it a step with something that is `Shared`?
