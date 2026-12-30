@@ -1,0 +1,115 @@
+@interface MAP : Struct
+@property MutableArray<TYPE> *kKeys;
+@property MutableArray<HELD> *kValues;
+@property MutableArray<UInteger> *kSlots;
+EXTRA- (UInteger)many;
+- (UInteger)find:(TYPE)key;
+- (UInteger)place:(TYPE)key;
+- (VALUE)at:(TYPE)key;
+- (void)put:(VALUE)v forKey:(TYPE)key;
+ADDS- (BOOL)containsKey:(TYPE)key;
+- (void)drop:(TYPE)key;
+- (void)clear;
+- (TYPE)keyAtIndex:(UInteger)i;
+- (VALUE)valueAtIndex:(UInteger)i;
+- (Array<TYPE> *)allKeys;
+- (Array<VALUE> *)allValues;
+@end
+@implementation MAP
+KEEPING- (UInteger)many { UInteger n = self.kKeys.count; return n == 0 ? 0 : n - 1; }
+// Where a search for the key begins. There are 2^n slots, never more than half of them taken.
+- (UInteger)home:(TYPE)key {
+    HASH
+    return h & (self.kSlots.count - 1);
+}
+// The slot of the key, or the one that it would get.
+- (UInteger)slotOf:(TYPE)key {
+    UInteger last = self.kSlots.count - 1;
+    UInteger at = [self home:key];
+    while (self.kSlots[at] != 0 && self.kKeys[self.kSlots[at]] != key) { at = (at + 1) & last; }
+    return at;
+}
+- (UInteger)find:(TYPE)key {
+    if (self.kSlots.count == 0) { return 0; }
+    return self.kSlots[[self slotOf:key]];
+}
+// The number of the key, which is there from now on. As in every dictionary, number 0 is none.
+- (UInteger)place:(TYPE)key {
+    NONE
+    if (self.kSlots.count == 0) {
+        [self.kKeys addObject:0];
+        [self.kValues addObject:none];
+        for (int i = 0; i < 8; i++) { [self.kSlots addObject:0]; }
+    }
+    if (self.kKeys.count == 0) {
+        [self.kKeys addObject:0];
+        [self.kValues addObject:none];
+    }
+    UInteger at = [self slotOf:key];
+    if (self.kSlots[at] != 0) { return self.kSlots[at]; }
+    UInteger k = self.kKeys.count;
+    [self.kKeys addObject:key];
+    [self.kValues addObject:none];
+    self.kSlots[at] = k;
+    UInteger room = self.kSlots.count;
+    if (self.kKeys.count * 2 > room) {
+        for (UInteger i = 0; i < room; i++) { self.kSlots[i] = 0; }
+        for (UInteger i = 0; i < room; i++) { [self.kSlots addObject:0]; }
+        for (UInteger j = 1; j <= k; j++) {
+            UInteger to = [self slotOf:self.kKeys[j]];
+            self.kSlots[to] = j;
+        }
+    }
+    return k;
+}
+- (VALUE)at:(TYPE)key { UInteger k = [self find:key]; if (k == 0) { NONE_GIVEN } return AT(k); }
+- (void)put:(VALUE)v forKey:(TYPE)key { UInteger k = [self place:key]; PUT }
+ADDING- (BOOL)containsKey:(TYPE)key { return [self find:key] != 0; }
+// The last key gets the number of this one.
+- (void)drop:(TYPE)key {
+    if (self.kSlots.count == 0) { return; }
+    UInteger hole = [self slotOf:key];
+    UInteger k = self.kSlots[hole];
+    if (k == 0) { return; }
+    UInteger n = self.kKeys.count - 1;
+    if (k != n) {
+        UInteger from = [self slotOf:self.kKeys[n]];
+        self.kSlots[from] = k;
+        self.kKeys[k] = self.kKeys[n];
+        self.kValues[k] = self.kValues[n];
+    }
+    [self.kKeys removeLastObject];
+    [self.kValues removeLastObject];
+    // what comes after the hole moves into it, unless a search for it begins after the hole
+    self.kSlots[hole] = 0;
+    UInteger room = self.kSlots.count;
+    UInteger last = room - 1;
+    UInteger at = (hole + 1) & last;
+    while (self.kSlots[at] != 0) {
+        UInteger home = [self home:self.kKeys[self.kSlots[at]]];
+        if (((at + room - home) & last) >= ((at + room - hole) & last)) {
+            self.kSlots[hole] = self.kSlots[at];
+            self.kSlots[at] = 0;
+            hole = at;
+        }
+        at = (at + 1) & last;
+    }
+}
+- (void)clear {
+    [self.kKeys removeAllObjects];
+    [self.kValues removeAllObjects];
+    for (UInteger i = 0; i < self.kSlots.count; i++) { self.kSlots[i] = 0; }
+CLEAR}
+- (TYPE)keyAtIndex:(UInteger)i { return self.kKeys[i + 1]; }
+- (VALUE)valueAtIndex:(UInteger)i { return AT(i + 1); }
+- (Array<TYPE> *)allKeys {
+    MutableArray<TYPE> *all = [MutableArray array];
+    for (UInteger i = 0; i < [self many]; i++) { [all addObject:self.kKeys[i + 1]]; }
+    return all;
+}
+- (Array<VALUE> *)allValues {
+    MutableArray<VALUE> *all = [MutableArray array];
+    for (UInteger i = 0; i < [self many]; i++) { [all addObject:[self valueAtIndex:i]]; }
+    return all;
+}
+@end

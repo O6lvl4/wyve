@@ -160,6 +160,7 @@ contracts that the present ones do not have yet, such as `@tile`, `@parallel`, `
 
 ## Documentation
 
+- [A first program](docs/start.md): from an empty file to a class, an array and a dictionary, for those who know Objective-C
 - [The language](docs/language.md): types, functions, structs, strings and contracts
 - [Next to Objective-C](docs/objc.md): what is the same, and what is different on purpose
 - [Proofs and trust](docs/proofs.md): theorems, trusted parts, `oracle`, `evidence` and `peak`

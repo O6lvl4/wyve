@@ -152,7 +152,8 @@ impl Answers {
     }
 
     fn is_kept(&self, ty: &str, protocol: &str) -> bool {
-        ty.strip_prefix(ANY) == Some(protocol) || self.keeps.iter().any(|k| k.0 == ty && k.1 == protocol)
+        let ty = ty.strip_prefix(ANY).unwrap_or(ty);
+        ty == protocol || self.keeps.iter().any(|k| k.0 == ty && k.1 == protocol)
     }
 
     /// The type that goes in for an `id<Player>`.
@@ -313,7 +314,7 @@ impl Answers {
         for p in s.params.iter().filter_map(|p| protocol_of(p)) {
             let mut next = Vec::new();
             for some in all.iter() {
-                for k in self.keeps.iter().filter(|k| k.1 == p) {
+                for k in self.keeps.iter().filter(|k| k.1 == p && !self.protocols.iter().any(|q| q.0 == k.0)) {
                     let mut some = some.clone();
                     some.push(k.0.clone());
                     next.push(some);
@@ -383,15 +384,84 @@ fn told(c: &Sig, s: &Sig) -> (Vec<(String, String)>, Option<(Vec<String>, Vec<St
 }
 
 impl Program {
+    /// With what protocols take in from others: who keeps one keeps those, and has what they ask for.
+    fn protocols_whole(&mut self) -> E<()> {
+        for (n, p, line) in self.keeps.iter() {
+            if !self.protocols.iter().any(|q| q.0 == *p) {
+                return wrong(*line, format!("there is no `@protocol {p}`"));
+            }
+            if self.fields(n).is_none() && !self.protocols.iter().any(|q| q.0 == *n) {
+                return wrong(*line, format!("only a struct can be a `{p}`, as nothing else is a value that is passed"));
+            }
+        }
+        let mut at = 0;
+        while at < self.keeps.len() {
+            let (n, p, line) = self.keeps[at].clone();
+            at += 1;
+            if n == p {
+                return wrong(line, format!("the protocol `{n}` takes in itself"));
+            }
+            let more: Vec<String> = self.keeps.iter().filter(|k| k.0 == p).map(|k| k.1.clone()).collect();
+            for q in more {
+                if !self.keeps.iter().any(|k| k.0 == n && k.1 == q) {
+                    self.keeps.push((n.clone(), q, line));
+                }
+            }
+        }
+        // a message to an `id<Player>` may be one of those of a protocol that `Player` takes in
+        let own = self.protocols.clone();
+        for (n, sigs, line) in self.protocols.iter_mut() {
+            for k in self.keeps.iter().filter(|k| k.0 == *n) {
+                for s in own.iter().filter(|q| q.0 == k.1).flat_map(|q| q.1.iter()) {
+                    match sigs.iter().find(|o| o.is_same(s)) {
+                        None => sigs.push(s.clone()),
+                        Some(o) if o.gives != s.gives || o.params.iter().map(|p| &p.ty).ne(s.params.iter().map(|p| &p.ty)) => {
+                            return wrong(*line, format!("`{n}` and `{}`, which it takes in, have a `- {}` with other types", k.1, s.selector));
+                        }
+                        Some(_) => {}
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Is the method `s` of a protocol a property, and has `n` one like it? The second says that it may only be read, and may not
+    /// there.
+    fn has_asked(&self, n: &str, s: &Sig) -> Option<bool> {
+        let asked: Vec<bool> = self.asked.iter().filter(|a| a.1 == s.selector && self.protocols.iter().any(|p| p.0 == a.0 && p.1.iter().any(|o| o.line == s.line))).map(|a| a.2).collect();
+        if asked.is_empty() {
+            return None;
+        }
+        let is_it = match (&s.gives, self.part(n, &s.selector)) {
+            (Gives::String, Some(of)) => of == "Wyve$String",
+            (Gives::Struct(t), Some(of)) => of == t,
+            (Gives::Value(t), None) => self.fields(n).and_then(|f| lookup(f, &s.selector)) == Some(t),
+            _ => false,
+        };
+        if !is_it {
+            return None;
+        }
+        let locked = self.readonly.iter().any(|r| r.0 == n && r.1 == s.selector);
+        Some(locked && asked.iter().any(|only_read| !only_read))
+    }
+
     /// Has each type what its protocols ask for? A method that is only in the @implementation is declared by the protocol.
     fn keeping_protocols(&mut self) -> E<()> {
-        for (n, p, line) in self.keeps.iter() {
-            let protocol = match self.protocols.iter().find(|q| q.0 == *p) {
+        let keeps = self.keeps.clone();
+        let protocols = self.protocols.clone();
+        for (n, p, line) in keeps.iter().filter(|k| !protocols.iter().any(|q| q.0 == k.0)) {
+            let protocol = match protocols.iter().find(|q| q.0 == *p) {
                 Some(q) => q,
-                None => return wrong(*line, format!("there is no `@protocol {p}`")),
+                None => continue,
             };
             let mut missing = Vec::new();
             for s in protocol.1.iter() {
+                match self.has_asked(n, s) {
+                    Some(false) => continue,
+                    Some(true) => return wrong(*line, format!("`{}` of `{n}` is `readonly`, and the protocol `{p}` asks for one that can be set", s.selector)),
+                    None => {}
+                }
                 let own = self.ifaces.iter().chain(self.extensions.iter()).filter(|i| i.0 == *n).flat_map(|i| i.1.iter()).find(|d| d.is_same(s)).cloned();
                 let there = self.impls.iter().filter(|i| i.0 == *n).flat_map(|i| i.1.iter()).find(|d| d.0.is_same(s)).map(|d| d.0.clone());
                 let d = match own.as_ref().or(there.as_ref()) {
@@ -401,6 +471,14 @@ impl Program {
                         continue;
                     }
                 };
+                if self.asked.iter().any(|a| a.0 == *p && a.1 == s.selector && !a.2) {
+                    let set = format!("set{}{}:", s.selector[..1].to_ascii_uppercase(), &s.selector[1..]);
+                    let has = self.ifaces.iter().chain(self.extensions.iter()).filter(|i| i.0 == *n).any(|i| i.1.iter().any(|d| d.method && d.selector == set))
+                        || self.impls.iter().filter(|i| i.0 == *n).any(|i| i.1.iter().any(|d| d.0.method && d.0.selector == set));
+                    if !has {
+                        missing.push(format!("`- {set}`"));
+                    }
+                }
                 let types = |s: &Sig| s.params.iter().map(|p| p.ty.clone()).collect::<Vec<Type>>();
                 let (asked, has) = (told(s, &d), told(&d, &d));
                 let what = if types(s) != types(&d) || s.gives != d.gives {
@@ -447,6 +525,7 @@ impl Program {
                 None => Ok(self),
             };
         }
+        self.protocols_whole()?;
         self.keeping_protocols()?;
         let mut answers = Answers {
             protocols: self.protocols.clone(), keeps: self.keeps.clone(), general: Vec::new(), methods: Vec::new(), parts: self.parts.clone(),

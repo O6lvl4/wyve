@@ -3,7 +3,7 @@ import random, subprocess, sys, tempfile
 from pathlib import Path
 wyvec, r, n = sys.argv[1], random.Random(int(sys.argv[2])), int(sys.argv[3])
 W, C = [], []
-KINDS = [("int", ["d", "i", "x", "X"], "int", lambda v: v), ("Int64", ["ld", "lld", "li", "lx", "llX"], "long long", lambda v: v), ("UInt64", ["zu", "lu", "llu", "zx", "lX"], "unsigned long long", lambda v: v), ("Byte", ["c"], "unsigned char", lambda v: v), ("double", ["f", ".0f", ".2f", ".7f", ".20f"], "double", lambda v: v)]
+KINDS = [("int", ["d", "i", "x", "X"], "int", lambda v: v), ("Int64", ["ld", "lld", "li", "lx", "llX"], "long long", lambda v: v), ("UInt64", ["zu", "lu", "llu", "zx", "lX"], "unsigned long long", lambda v: v), ("Byte", ["c"], "unsigned char", lambda v: v), ("double", ["f", ".0f", ".2f", ".7f", ".20f", "g", ".0g", ".3g", ".7g", ".16g", ".20g"], "double", lambda v: v)]
 for i in range(n):
     t, ks, c, _ = r.choice(KINDS); k = r.choice(ks); left = r.random() < .3
     flags = "".join(f for f in r.sample("-0+ ", 4) if r.random() < .35); size = r.choice(["", "1", "2", "5", "12", "30"]); f = f"%{flags}{size}{k}"
@@ -11,7 +11,7 @@ for i in range(n):
     elif t == "Int64": v = r.choice([0, -1, 2**63 - 1, -2**63 + 1, r.randrange(-10**15, 10**15)])
     elif t == "UInt64": v = r.choice([0, 9, 10, 2**64 - 1, r.randrange(2**60)])
     elif t == "Byte": v = r.randrange(33, 126)
-    else: v = r.choice(["0.0", "-0.0", "0.5", "-2.5", "1e22", "1e300", "-1e308 * 10.0", "1e308 * 10.0", "0.0 / 0.0", f"{r.uniform(-1e4, 1e4)!r}", f"{r.uniform(-1, 1)!r}"])
+    else: v = r.choice(["0.0", "-0.0", "0.5", "-2.5", "1e22", "1e300", "-1e308 * 10.0", "1e308 * 10.0", "0.0 / 0.0", f"{r.uniform(-1e4, 1e4)!r}", f"{r.uniform(-1, 1)!r}", "100000.0", "999999.5", "0.00009999995", "5e-324", "2.5e-5", f"{r.uniform(-1, 1) * 10.0 ** r.randrange(-300, 300)!r}"])
     # C leaves these open, and here they are as on macOS
     if sys.platform != "darwin" and (v == "0.0 / 0.0" or k == "c"): f = f"%{size}{k}"
     vw, vc = str(v), str(v) if t == "double" else f"{v}{'ull' if t == 'UInteger' else 'll' if t == 'Int64' else ''}"

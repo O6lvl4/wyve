@@ -1,0 +1,7 @@
+@interface T
++ (int)n:(String *)s;
+@end
+@implementation T
++ (int)n:(String *)s { return (int)s.length; }
+@end
+int main(void) { String *w = @"word"; int k = 3; for (int i = 0; i < 2; i++) { int n = [T n:i > 0 ? w : @"xy"]; Log(@"%d %d", n, [T n:k > n ? @"a" : w]); if ([w isEqualToString:i == 0 ? @"word" : @"no"]) { Log(@"same %@", [w stringByAppendingString:i == 0 ? k > 2 ? @"!" : @"?" : @"."]); } } return 0; }
