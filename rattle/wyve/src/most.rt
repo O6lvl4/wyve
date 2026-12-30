@@ -152,7 +152,7 @@ pub fn placed(f: &Fun, c: &Val, b: &Code, short: &dyn Fn() -> Code) -> Option<Co
     let best_name = format!("{BEST}.{}", how);
     let small = |k: u64| Val::Lit(WORD, k);
     // no more than there is room for, and no more than there are
-    let there_are = counts.iter().fold(Val::Size(xs.clone(), size.clone()), |all, n| bin(Op::Min, all, n.clone()));
+    let there_are = counts.iter().fold(if size == WITHIN { u64_of(1 << 62) } else { Val::Size(xs.clone(), size.clone()) }, |all, n| bin(Op::Min, all, n.clone()));
     let left = |to: &str| bin(Op::WrapSub, word(to), word(i));
     let row = Code::Packed(Packed {
         said: String::from(SAID), to: None, from: vec![(xs.clone(), String::from(WITHIN), word(i))], with: vec![Val::Var(kind, best_name.clone())],

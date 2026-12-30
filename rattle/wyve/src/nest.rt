@@ -314,7 +314,7 @@ pub fn nested(c: &Val, b: &Code, arm: bool) -> Option<Code> {
     let mut asked = seq(stop(0), Code::While(goes, Box::new(all_then(before, branch(is_small, done, stop(1))))));
     let end = |x: &Val| of(WORD, Op::WrapSub, x.clone(), u64_of(1));
     let names = [(row.as_str(), end(rows)), (each.as_str(), end(wide))];
-    let ways = n.ways.iter().map(|(a, len, at)| (Val::Size(a.clone(), len.clone()), at));
+    let ways = n.ways.iter().filter(|w| w.1 != WITHIN).map(|(a, len, at)| (Val::Size(a.clone(), len.clone()), at));
     for (size, at) in ways.chain(n.counts.iter().map(|(n, at)| (n.clone(), at))) {
         asked = branch(cmp(WORD, Op::Lt, last(at, &names), size), asked, Code::Skip);
     }

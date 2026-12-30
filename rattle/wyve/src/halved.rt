@@ -140,7 +140,7 @@ pub fn halved(c: &Val, b: &Code) -> Option<Code> {
     let ask = |t: Number, op: Op, a: Val, b: Val| Val::Cmp(t, op, Box::new(a), Box::new(b));
     let slow = || Code::While(c.clone(), Box::new(b.clone()));
     // `hi` is one past the end, or the last one
-    let mut asks: Vec<Val> = h.ways.iter().map(|(a, n)| ask(WORD, *op, word(hi), Val::Size(a.clone(), n.clone()))).map(|e| match e {
+    let mut asks: Vec<Val> = h.ways.iter().filter(|w| w.1 != WITHIN).map(|(a, n)| ask(WORD, *op, word(hi), Val::Size(a.clone(), n.clone()))).map(|e| match e {
         Val::Cmp(t, Op::Lt, a, b) => Val::Cmp(t, Op::Le, a, b),
         Val::Cmp(t, _, a, b) => Val::Cmp(t, Op::Lt, a, b),
         e => e,
