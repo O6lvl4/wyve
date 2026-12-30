@@ -24,7 +24,7 @@ use wyve::wasi;
 use outside::why::{compared, plural, reports, why, Report};
 use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 
-const VERSION: &str = "0.5.0";
+const VERSION: &str = "0.5.1";
 const MAIN: &str = "WYVProgram_main";
 const COMMANDS: [&str; 18] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare", "wasi", "check-wasi"];
 const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release]\n       wyvec exe <file.wyv> [--debug | --quick] -o <program>\n       wyvec build <file.wyv> --bare -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";

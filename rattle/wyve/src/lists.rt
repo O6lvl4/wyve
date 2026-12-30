@@ -140,7 +140,7 @@ pub fn methods(counts: bool) -> String {
 
 + (Wyve$UInt64)in:(Wyve$UInt64)list at:(Wyve$UInt64)i
 {
-    if (i >= [Wyve$Heap readUInt64:list offset:16]) { [Wyve$Heap there:0]; }
+    if (i >= [Wyve$Heap readUInt64:list offset:16]) { [Wyve$Heap stop:0]; }
     return [Wyve$Heap readUInt64:[Wyve$Heap readUInt64:list offset:8] offset:i << 3];
 }
 
@@ -175,7 +175,7 @@ pub fn methods(counts: bool) -> String {
 + (void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i insert:(Wyve$UInt64)e
 {
     Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16];
-    if (i > count) { [Wyve$Heap there:0]; }
+    if (i > count) { [Wyve$Heap stop:0]; }
     [Wyve$List in:list add:e];
     Wyve$UInt64 all = [Wyve$Heap readUInt64:list offset:8];
     Wyve$UInt64 k = count;
@@ -203,7 +203,7 @@ pub fn methods(counts: bool) -> String {
 + (void)removeLast:(Wyve$UInt64)list
 {
     Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16];
-    if (count == 0) { [Wyve$Heap there:0]; }
+    if (count == 0) { [Wyve$Heap stop:0]; }
     Wyve$UInt64 old = [Wyve$List in:list at:count - 1];
     [Wyve$Heap writeUInt64:count - 1 at:list offset:16];
     LOSE
@@ -291,7 +291,7 @@ pub fn methods_of_values(t: &Element) -> String {
     };
     let count = "[Wyve$Heap readUInt64:list offset:16]";
     let all = "Wyve$UInt64 all = [Wyve$Heap readUInt64:list offset:8];";
-    let there = format!("if (i >= {count}) {{ [Wyve$Heap there:0]; }} {all}");
+    let there = format!("if (i >= {count}) {{ [Wyve$Heap stop:0]; }} {all}");
     let whose = format!("{LISTS}${}", t.name.replace('$', "_"));
     let words = t.size / 8;
     let said = if has_texts {
@@ -301,7 +301,7 @@ pub fn methods_of_values(t: &Element) -> String {
         String::new()
     };
     one(&format!("({of})in:(Wyve$UInt64)list at:(Wyve$UInt64)i"), &format!("{there} {}", read("i")));
-    one(&format!("({of})last:(Wyve$UInt64)list"), &format!("Wyve$UInt64 n = {count}; if (n == 0) {{ [Wyve$Heap there:0]; }} return [{whose} in:list at:n - 1];"));
+    one(&format!("({of})last:(Wyve$UInt64)list"), &format!("Wyve$UInt64 n = {count}; if (n == 0) {{ [Wyve$Heap stop:0]; }} return [{whose} in:list at:n - 1];"));
     one(&format!("({of})first:(Wyve$UInt64)list"), &format!("return [{whose} in:list at:0];"));
     one(&format!("(Wyve$UInt64)in:(Wyve$UInt64)list add:({of})e"), &format!(
         "Wyve$UInt64 n = {count}; if (n == [Wyve$Heap readUInt64:list offset:24]) {{ [Wyve$Heap grow:list size:{}]; {said} }} {all} {} {} [Wyve$Heap writeUInt64:n + 1 at:list offset:16]; return list;", t.size, texts("n", "new"), write("n")));
@@ -309,20 +309,20 @@ pub fn methods_of_values(t: &Element) -> String {
     // strings go along as they are, word by word
     if has_texts {
         one(&format!("(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i insert:({of})e"), &format!(
-            "Wyve$UInt64 n = {count}; if (i > n) {{ [Wyve$Heap there:0]; }} if (n == [Wyve$Heap readUInt64:list offset:24]) {{ [Wyve$Heap grow:list size:{}]; {said} }} {all} \
+            "Wyve$UInt64 n = {count}; if (i > n) {{ [Wyve$Heap stop:0]; }} if (n == [Wyve$Heap readUInt64:list offset:24]) {{ [Wyve$Heap grow:list size:{}]; {said} }} {all} \
              Wyve$UInt64 k = n * {words}; Wyve$UInt64 end = i * {words}; while (k > end) {{ k -= 1; [Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:all offset:k * 8] at:all offset:(k + {words}) * 8]; }} \
              {} {} [Wyve$Heap writeUInt64:n + 1 at:list offset:16];", t.size, texts("i", "new"), write("i")));
         one("(void)in:(Wyve$UInt64)list removeAt:(Wyve$UInt64)i", &format!(
             "{there} {} Wyve$UInt64 last = {count} - 1; Wyve$UInt64 k = i * {words}; while (k < last * {words}) {{ [Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:all offset:(k + {words}) * 8] at:all offset:k * 8]; k += 1; }} \
              [Wyve$Heap writeUInt64:last at:list offset:16];", texts("i", "gone")));
-        one("(void)removeLast:(Wyve$UInt64)list", &format!("Wyve$UInt64 n = {count}; if (n == 0) {{ [Wyve$Heap there:0]; }} [{whose} in:list removeAt:n - 1];"));
+        one("(void)removeLast:(Wyve$UInt64)list", &format!("Wyve$UInt64 n = {count}; if (n == 0) {{ [Wyve$Heap stop:0]; }} [{whose} in:list removeAt:n - 1];"));
         one("(void)removeAll:(Wyve$UInt64)list", &format!("while ({count} > 0) {{ [{whose} removeLast:list]; }}"));
     } else {
         one(&format!("(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i insert:({of})e"), &format!(
-            "Wyve$UInt64 k = {count}; if (i > k) {{ [Wyve$Heap there:0]; }} [{whose} in:list add:e]; while (k > i) {{ [{whose} in:list at:k put:[{whose} in:list at:k - 1]]; k -= 1; }} [{whose} in:list at:i put:e];"));
+            "Wyve$UInt64 k = {count}; if (i > k) {{ [Wyve$Heap stop:0]; }} [{whose} in:list add:e]; while (k > i) {{ [{whose} in:list at:k put:[{whose} in:list at:k - 1]]; k -= 1; }} [{whose} in:list at:i put:e];"));
         one("(void)in:(Wyve$UInt64)list removeAt:(Wyve$UInt64)i", &format!(
-            "if (i >= {count}) {{ [Wyve$Heap there:0]; }} Wyve$UInt64 last = {count} - 1; Wyve$UInt64 k = i; while (k < last) {{ [{whose} in:list at:k put:[{whose} in:list at:k + 1]]; k += 1; }} [Wyve$Heap writeUInt64:last at:list offset:16];"));
-        one("(void)removeLast:(Wyve$UInt64)list", &format!("Wyve$UInt64 n = {count}; if (n == 0) {{ [Wyve$Heap there:0]; }} [Wyve$Heap writeUInt64:n - 1 at:list offset:16];"));
+            "if (i >= {count}) {{ [Wyve$Heap stop:0]; }} Wyve$UInt64 last = {count} - 1; Wyve$UInt64 k = i; while (k < last) {{ [{whose} in:list at:k put:[{whose} in:list at:k + 1]]; k += 1; }} [Wyve$Heap writeUInt64:last at:list offset:16];"));
+        one("(void)removeLast:(Wyve$UInt64)list", &format!("Wyve$UInt64 n = {count}; if (n == 0) {{ [Wyve$Heap stop:0]; }} [Wyve$Heap writeUInt64:n - 1 at:list offset:16];"));
         one("(void)removeAll:(Wyve$UInt64)list", "[Wyve$Heap writeUInt64:0 at:list offset:16];");
     }
     one("(Wyve$UInt64)in:(Wyve$UInt64)list addAll:(Wyve$UInt64)other", &format!(
