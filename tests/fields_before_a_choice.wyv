@@ -1,0 +1,37 @@
+// Fields of all kinds in front of a choice, all as arguments: each is kept as what it is.
+@interface In : Struct
+@property int n;
+@end
+@interface B : Struct
+@property String *type;
+@property int k;
+@property In in;
+@property MutableArray<int> *xs;
+@end
+@interface T
++ (String *)of:(String *)s;
++ (int)count;
++ (String *)see:(String *)a type:(String *)b;
++ (void)see:(String *)a with:(int)k and:(In)i type:(String *)b;
++ (void)all:(Array<int> *)xs type:(String *)b;
+@end
+@implementation T
++ (String *)of:(String *)s { return [s uppercaseString]; }
++ (int)count { return 2; }
++ (String *)see:(String *)a type:(String *)b { return [String stringWithFormat:@"%@-%@", a, b]; }
++ (void)see:(String *)a with:(int)k and:(In)i type:(String *)b { Log(@"%@ %d %d %@", a, k, i.n, b); }
++ (void)all:(Array<int> *)xs type:(String *)b { Log(@"%zu %@", xs.count, b); }
+@end
+int main(void)
+{
+    MutableArray<B> *bs = [MutableArray array];
+    for (int i = 0; i < 2; i++) { B b = {.type = i == 0 ? @"ab" : @"cd", .k = i, .in = {i + 7}}; [b.xs addObject:i]; [bs addObject:b]; }
+    for (B q in bs) {
+        Log(@"%@", [T see:q.type type:q.k > 0 ? [T of:q.type] : @""]);
+        [T see:q.type with:q.k and:q.in type:[q.type hasPrefix:@"a"] ? [T of:q.type] : @"none"];
+    }
+    Log(@"%@", [T see:bs[1].type type:bs[1].k > 0 ? [T of:bs[0].type] : @""]);
+    B q = bs[0];
+    [T all:q.xs type:q.k == 0 ? [T of:q.type] : @""];
+    return 0;
+}
