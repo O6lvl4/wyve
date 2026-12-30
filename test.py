@@ -261,7 +261,9 @@ INLINE = {  # name: (source, exit code, WVN code)
   "scan: three tests":    (scan("a[i] != b[i] && a[i] >= c && b[i] < 'z'"), OK, None),
   "scan: a sum":          (scan("(int)a[i] + 1 == 5"), REFUSED, "WVN081"),
   "scan: elsewhere":      (scan("a[i + 1] == c"), REFUSED, "WVN081"),
-  "scan: either":         (scan("a[i] == c || b[i] == c"), REFUSED, "WVN081"),
+  "scan: either":         (scan("a[i] == c || b[i] == c"), OK, None),
+  "scan: both and either": (scan("(a[i] == c && b[i] == c) || a[i] < 9"), REFUSED, "WVN081"),
+  "scan: either, not at once": (scan("a[i] == c || b[i + 1] == c"), REFUSED, "WVN081"),
   "scan: returns more":   (scan(ret="i + 1"), REFUSED, "WVN081"),
   "scan: from the second": (scan(start="1"), REFUSED, "WVN081"),
   "scan: ints":           (scan("a[i] == b[i]").replace("const Byte *", "const int *"), REFUSED, "WVN081"),
@@ -560,6 +562,7 @@ SCAN_SABOTAGE = [
   ("scan: first look skips some", re.compile(r"(%\.e0\.k2 = add i64 \S+), 16"), r"\1, 17"),
   ("scan: signed", "icmp ult <16 x i8>", "icmp slt <16 x i8>"),
   ("scan: one test of two", re.compile(r"(%(\S+)\.h1 = and <16 x i1> %\S+), %\S+"), r"\1, %\2.h0"),
+  ("scan: all of them for any", re.compile(r"(\.h2 =) or (<16 x i1>)"), r"\1 and \2"),
   ("join: second part misplaced", re.compile(r"(%\.e\S+ = getelementptr inbounds i8, ptr %\.d\S+, i64) %\S+"), r"\1 0"),
   ("join: too little memory", re.compile(r"@wyve_pool_alloc_raw\(i64 %\.y\S+\)\n"), "@wyve_pool_alloc_raw(i64 1)\n"),
 ]
