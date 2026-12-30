@@ -15,6 +15,7 @@
 #import "../Kinds.wyv"
 #import "../Written.wyv"
 #import "../Blocks.wyv"
+#import "../Seeing.wyv"
 #import "Closed.wyv"
 #import "Literals.wyv"
 
@@ -46,12 +47,6 @@
 @property (strong) MutableArray<Expr *> *kept;
 @end
 @implementation OpenPool
-@end
-
-/// A variable, with its type if it is an object. `#p` is the struct that `p` is, `r.value` the object in the result `r`, and `^f` the type of a block.
-@interface Sees : Struct
-@property String *name;
-@property String *type;
 @end
 
 /// A method that is needed once more, for an array of an object: `which` of what it takes are such arrays, as `0_2`
@@ -122,6 +117,8 @@
 /// What arrays of objects hold that is a number or a struct
 @property (strong) MutableArray<Element *> *elements;
 @property (strong) MutableArray<Wanting> *wanted;
+/// Which methods see an array where it is
+@property (strong) Seeing *seeing;
 /// The variables, the last one of a name counts
 @property (strong) MutableArray<Sees> *env;
 // what holds in the method, or in the block of it, that is read
@@ -203,7 +200,8 @@
 - (Worth *)ofList:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line;
 - (void)apart:(Array<Expr *> *)before after:(Array<Worth *> *)after line:(UInteger)line;
 - (void)arguments:(Array<Expr *> *)all from:(UInteger)from of:(Sig *)s line:(UInteger)line into:(MutableArray<Worth *> *)out;
-- (String *)version:(String *)of sig:(Sig *)s selector:(String *)selector given:(Array<Worth *> *)given line:(UInteger)line;
+- (String *)version:(String *)of sig:(Sig *)s selector:(String *)selector all:(Array<Expr *> *)all from:(UInteger)from given:(Array<Worth *> *)given line:(UInteger)line;
+- (void)seen:(Array<Expr *> *)all from:(UInteger)from by:(Sig *)s of:(String *)of selector:(String *)selector given:(Array<Worth *> *)given into:(MutableArray<String *> *)which;
 - (Worth *)sent:(Expr *)whole to:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line;
 - (Expr *)store:(Expr *)e in:(FoundSeat *)to own:(BOOL)own add:(BOOL)add line:(UInteger)line;
 - (Expr *)setter:(Expr *)e line:(UInteger)line;
@@ -1016,7 +1014,7 @@
     // a struct's method, where it is known which struct that is
     String *whose = to;
     if (!isThere) { whose = [self structOf:to]; if (whose.length > 0) { if (![self declared:whose selector:selector isMethod:YES]) { whose = @""; } } }
-    new.selector = [self version:whose sig:s selector:selector given:given line:line];
+    new.selector = [self version:whose sig:s selector:selector all:e.parts from:0 given:given line:line];
     [self apart:e.parts after:given line:line];
     for (Worth *g in given) { [new.parts addObject:g.e]; }
     return [Worth of:new type:s ? [self givenBy:s] : @""];
@@ -1085,7 +1083,7 @@
     if (self.unclear) { [self moreThanOne:e.selector line:line]; return to; }
     [self arguments:e.parts from:1 of:s line:line into:given];
     if ([self failed]) { return to; }
-    String *same = [self version:@"" sig:s selector:e.selector given:given line:line];
+    String *same = [self version:@"" sig:s selector:e.selector all:e.parts from:1 given:given line:line];
     Expr *new = [Expr send:same.length > 0 ? e.selector : same to:to.e];
     for (Worth *g in given) { [new.parts addObject:g.e]; }
     return [Worth of:new type:s ? [self givenBy:s] : @""];
@@ -1239,11 +1237,26 @@
         else { [self wrong:[String stringWithFormat:@"this takes no `%@`", w.type] line:line]; return; }
     }
 }
+/// The arrays among `given` that the method sees where they are: these are given without a copy.
+- (void)seen:(Array<Expr *> *)all from:(UInteger)from by:(Sig *)s of:(String *)of selector:(String *)selector given:(Array<Worth *> *)given into:(MutableArray<String *> *)which
+{
+    Seeing *seeing = self.seeing; MutableArray<UInteger> *at = [MutableArray array];
+    for (UInteger i = 0; i < given.count; i++) {
+        if ([Rows hasValues:given[i].type]) { return; }
+        BOOL isCopy = given[i].e.kind == CallExpr && [given[i].e.selector isEqualToString:@"copied:"];
+        if (isCopy) { if ([seeing does:of selector:s.selector isMethod:s.isMethod see:i]) { [at addObject:i]; } }
+    }
+    if (at.count == 0 || ![selector isEqualToString:s.selector]) { return; }
+    for (UInteger i = from; i < all.count; i++) { if (![seeing isQuiet:all[i] env:self.env] || [self endsOne:all[i]]) { return; } }
+    for (UInteger i in at) { given[i].e = given[i].e.parts[0]; [which addObject:[String stringWithFormat:@"%zu", i]]; }
+}
 /// The selector for what is given to the method `s` of `of`: of a version of it, if that takes a `MutableArray<int> *` and gets one that an
-/// object has. Nothing is copied then.
-- (String *)version:(String *)of sig:(Sig *)s selector:(String *)selector given:(Array<Worth *> *)given line:(UInteger)line
+/// object has. Nothing is copied then. Nor if it takes an `Array<Token> *`, and nobody could tell that this is no copy. `all`: what was written, from
+/// `from` on
+- (String *)version:(String *)of sig:(Sig *)s selector:(String *)selector all:(Array<Expr *> *)all from:(UInteger)from given:(Array<Worth *> *)given line:(UInteger)line
 {
     MutableArray<String *> *which = [MutableArray array];
+    if (s && of.length > 0) { [self seen:all from:from by:s of:of selector:selector given:given into:which]; }
     for (UInteger i = 0; i < given.count; i++) {
         String *t = given[i].type; String *takes = @"";
         if (s) { if (i < s.params.count) { takes = s.params[i].typeName; } }
@@ -1330,7 +1343,7 @@
     if (s) {
         MutableArray<Worth *> *given = [MutableArray array]; [self arguments:all from:0 of:s line:line into:given];
         if ([self failed]) { return nothing; }
-        String *name = [self version:ty sig:s selector:selector given:given line:line];
+        String *name = [self version:ty sig:s selector:selector all:all from:0 given:given line:line];
         if ([self failed]) { return nothing; }
         // the receiver beside them: where it has no name of its own it stands last, as `whole` is no message to it
         MutableArray<Expr *> *before = [MutableArray array]; BOOL sends = whole.kind == SendExpr; MutableArray<Worth *> *beside = [MutableArray array];
@@ -2166,7 +2179,7 @@
         if (!found) { Named *in = [p interfaceNamed:v.of]; [self wrong:[String stringWithFormat:@"`%@` of `%@` gets the array of an object to change, and is not written here", v.selector, v.of] line:in ? in.line : 1]; return; }
         Method *one = [Method with:[found.sig copied]]; [one.body addObjectsFromArray:found.body]; Sig *s = one.sig; s.selector = [Heap own:v.selector which:v.which];
         if (s.params.count == 1) { s.first = [s.selector substringToIndex:s.selector.length - 1]; }
-        for (String *i in [v.which componentsSeparatedByString:@"_"]) { Param *q = s.params[(UInteger)i.intValue]; if (q.typeName.length > 0) { q.typeName = [@"vals$" stringByAppendingString:[Things last:q.typeName]]; } }
+        for (String *i in [v.which componentsSeparatedByString:@"_"]) { Param *q = s.params[(UInteger)i.intValue]; if (q.typeName.length > 0) { q.typeName = [[q.typeName hasPrefix:@"growing "] ? @"vals$" : @"fixv$" stringByAppendingString:[Things last:q.typeName]]; } }
         for (Named *n in p.interfaces) { if ([n.name isEqualToString:v.of]) { [n.sigs addObject:[s copied]]; break; } }
         [self settle:one of:v.of];
         if ([self failed]) { return; }
@@ -2213,6 +2226,8 @@
         for (Method *m in n.methods) { Sig *s = [m.sig copied]; [c.sigs addObject:s]; Method *was = [Method with:s]; [was.body addObjectsFromArray:m.body]; if (self.elements.count > 0) { [w.methods addObject:was]; } }
     }
     [self findDrains];
+    self.seeing = [Seeing of:p kinds:self.kinds elements:self.elements sigs:self.sigs];
+    if (!self.isParallel) { [self.seeing look:written]; }
     for (Named *n in p.implementations) { for (Method *m in n.methods) { [self settle:m of:n.name]; if ([self failed]) { return; } } }
     [self versions:written];
     if ([self failed]) { return; }
