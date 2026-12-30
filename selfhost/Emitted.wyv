@@ -586,6 +586,13 @@
     if ([f isEqualToString:@"#ahead"]) { [self line:[String stringWithFormat:@"%@ = call %@ asm \"\", \"=r,0\"(%@ %@)", d, ty, ty, a]]; return; }
     // what it says stands at the jump
     if ([f hasPrefix:@"#"] || [f isEqualToString:@"__builtin_unpredictable"]) { [self line:[String stringWithFormat:@"%@ = or i1 %@, false", d, a]]; return; }
+    if ([f isEqualToString:@"__builtin_ctzll"]) {
+        // C leaves open what it is of 0, and there is no such bit
+        String *bad = [@"%.o" stringByAppendingString:tag];
+        [self line:[String stringWithFormat:@"%@ = icmp eq %@ %@, 0", bad, ty, a]]; [self guard:bad tag:tag];
+        [self line:[String stringWithFormat:@"%@ = call %@ @llvm.cttz.%@(%@ %@, i1 true)", d, ty, ty, ty, a]];
+        return;
+    }
     if ([f isEqualToString:@"abs"]) {
         String *bad = [@"%.o" stringByAppendingString:tag];
         [self line:[String stringWithFormat:@"%@ = icmp eq %@ %@, %@", bad, ty, a, [ty isEqualToString:@"i32"] ? @"-2147483648" : @"-9223372036854775808"]]; [self guard:bad tag:tag];

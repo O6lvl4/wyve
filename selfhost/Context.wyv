@@ -286,7 +286,7 @@
 }
 + (BOOL)isMath:(String *)f
 {
-    for (String *w in @[@"sqrt", @"floor", @"ceil", @"trunc", @"round", @"fabs", @"abs"]) { if ([w isEqualToString:f]) { return YES; } }
+    for (String *w in @[@"sqrt", @"floor", @"ceil", @"trunc", @"round", @"fabs", @"abs", @"__builtin_ctzll"]) { if ([w isEqualToString:f]) { return YES; } }
     return [Plainly isHint:f];
 }
 + (BOOL)isSaid:(Expr *)e { return e.kind == CallExpr && e.parts.count == 1 && [e.name isEqualToString:@"#math"] && [Plainly isHint:e.selector]; }
@@ -621,6 +621,7 @@
             if ([e.name isEqualToString:@"Wyve$Bits"]) { Number t = [Plainly bitsTo:e.selector]; return self.narrow && t == UInt64Number ? WideNumber : t; }
             if ([Plainly isSaid:e]) { return BoolNumber; }
             if ([e.name isEqualToString:@"#math"]) {
+                if ([e.selector isEqualToString:@"__builtin_ctzll"]) { return IntNumber; }
                 Number t = e.parts.count > 0 ? [self typeOf:e.parts[0]] : NoNumber;
                 if (![e.selector isEqualToString:@"abs"]) { return t == FloatNumber ? FloatNumber : DoubleNumber; }
                 t = [Constants worked:t and:NoNumber];

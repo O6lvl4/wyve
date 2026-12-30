@@ -4057,7 +4057,7 @@ fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s
                 "  for (Wyve$UInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }",
                 "  or with `||` in place of each `&&`, and",
                 "  return n;",
-                "or `UInt64 m = 0;`, `if (a[i] == c || a[i] < d) { m |= (UInt64)1 << i; }` in the same loop, and `return m;`",
+                "or `Wyve$UInt64 m = 0;`, `if (a[i] == c || a[i] < d) { m |= (Wyve$UInt64)1 << i; }` in the same loop, and `return m;`",
             ]),
             _ => refused(line, "transposition required, but these are not the loops of one", &[
                 "@bounds(a: rows * columns, out: columns * rows), with `out` `restrict`, and",

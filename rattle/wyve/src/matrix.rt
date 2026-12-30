@@ -252,16 +252,21 @@ pub struct Scan {
     pub any: bool,
 }
 
+/// The test of the elements at `i`, of `n`.
+fn question(i: &str, n: &str, t: &Test) -> Val {
+    let byte = Number::Byte;
+    let element = |a: &String| Val::Load(byte, a.clone(), String::from(n), Box::new(uv(i)));
+    let rhs = match &t.rhs {
+        Against::Array(b) => element(b),
+        Against::Var(x) => var(byte, x),
+        Against::Byte(v) => Val::Lit(byte, *v as u64),
+    };
+    cmp(byte, t.op, element(&t.arr), rhs)
+}
+
 impl Scan {
     fn asked(&self, t: &Test, then: Code) -> Code {
-        let byte = Number::Byte;
-        let element = |a: &String| Val::Load(byte, a.clone(), self.n.clone(), Box::new(uv(&self.i)));
-        let rhs = match &t.rhs {
-            Against::Array(b) => element(b),
-            Against::Var(x) => var(byte, x),
-            Against::Byte(v) => Val::Lit(byte, *v as u64),
-        };
-        branch(cmp(byte, t.op, element(&t.arr), rhs), then, Code::Skip)
+        branch(question(&self.i, &self.n, t), then, Code::Skip)
     }
 
     fn found(&self) -> Code {
@@ -379,7 +384,8 @@ pub fn marks(f: &Fun) -> Option<Scan> {
     let mark = |by: Val| Code::Set(t, m.clone(), Val::Bin(t, Op::BitOr, Box::new(var(t, m)), Box::new(Val::Bin(t, Op::Shl, Box::new(Val::Lit(t, 1)), Box::new(by)))));
     // on a machine of 32 bits the place is widened for it
     let marked = [mark(uv(&i)), mark(Val::Conv(Number::UInt64, t, Box::new(uv(&i))))];
-    let tests = any_in(round, &marked)?;
+    let test = |c: &Val| test_of(c).filter(|t| question(&i, &n, t) == *c);
+    let tests = any_in(round, &marked, &test)?;
     let is_apart = i != *m && n != *m && !f.params.iter().any(|p| p.name == *m || p.name == i);
     let is_that = matches!(t, Number::UInt64 | Number::Wide) && **last == Code::RetVal(t, var(t, m)) && **turns == count(&i, &n, round.clone());
     let u = Scan { i, n, tests, any: true };
@@ -388,7 +394,7 @@ pub fn marks(f: &Fun) -> Option<Scan> {
 
 /// The tests of which one has to hold for `marked`, which is all that a round does. `a || b` is asked by way of a variable: it is `a`, and
 /// if that is not so, it is `b`.
-fn any_in(round: &Code, marked: &[Code]) -> Option<Vec<Test>> {
+fn any_in(round: &Code, marked: &[Code], test: &dyn Fn(&Val) -> Option<Test>) -> Option<Vec<Test>> {
     let mut held: Vec<(String, Vec<Test>)> = Vec::new();
     let mut out = Vec::new();
     for s in steps(round) {
@@ -396,18 +402,18 @@ fn any_in(round: &Code, marked: &[Code]) -> Option<Vec<Test>> {
             Code::Set(Number::Bool, x, e) => {
                 let all = match e {
                     Val::Var(_, y) => lookup(&held, y)?.clone(),
-                    e => vec![test_of(e)?],
+                    e => vec![test(e)?],
                 };
                 held.retain(|h| h.0 != *x);
                 held.push((x.clone(), all));
             }
             Code::If(Val::Var(_, x), a, b) if **a == Code::Skip => match &**b {
-                Code::Set(Number::Bool, y, e) if x == y => held.iter_mut().find(|h| h.0 == *x)?.1.push(test_of(e)?),
+                Code::Set(Number::Bool, y, e) if x == y => held.iter_mut().find(|h| h.0 == *x)?.1.push(test(e)?),
                 _ => return None,
             },
             Code::If(c, a, b) if **b == Code::Skip && marked.contains(&**a) => match c {
                 Val::Var(_, x) => out.extend(lookup(&held, x)?.iter().cloned()),
-                c => out.push(test_of(c)?),
+                c => out.push(test(c)?),
             },
             _ => return None,
         }

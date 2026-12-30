@@ -401,6 +401,14 @@
         return v;
     }
     Number own = [self typeOf:a];
+    if ([f isEqualToString:@"__builtin_ctzll"]) {
+        Number bits = self.narrow ? WideNumber : UInt64Number;
+        if (own != NoNumber && own != bits) { [self wrong:[String stringWithFormat:@"`%@` takes the bits of a `UInt64`, and this is a `%@`: convert it with `(UInt64)`", f, [Plainly shown:own]]]; return v; }
+        // an `int`, as in C
+        if (t != IntNumber) { return [self not:t]; }
+        v.type = bits; Val *p = [self value:a as:bits]; [v.parts addObject:p];
+        return [Val from:bits to:t of:v];
+    }
     if ([f isEqualToString:@"abs"]) {
         if ([Plainly isFloat:own]) { [self wrong:@"`abs` takes a whole number, and drops the fraction in C: `fabs` is for these"]; return v; }
         if (own == UInt64Number || own == UInt32Number || own == WideNumber) { [self wrong:[String stringWithFormat:@"a `%@` is never below 0, so it needs no `abs`", [Plainly shown:own]]]; return v; }

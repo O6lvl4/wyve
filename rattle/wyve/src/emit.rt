@@ -271,6 +271,9 @@ fn base_in(f: &Fun, x: &str) -> String {
 }
 
 /// The text of one function.
+/// How a number is written that is known to fit where it goes
+const HELD: &str = "select i1 true, ";
+
 struct Text<'a> {
     f: &'a Fun,
     /// What it gets by its place.
@@ -491,6 +494,10 @@ impl<'a> Text<'a> {
             // LLVM puts sums in an order of its own, but not through this. It is no instruction
             return self.line(format!("{d} = call {ty} asm \"\", \"=r,0\"({ty} {a})"));
         }
+        if f == MathOp::Held {
+            // the same number: `converting` looks for this line
+            return self.line(format!("{d} = {HELD}{ty} {a}, {ty} {a}"));
+        }
         if f.is_hint() {
             // what it says stands at the jump: see `said_of`
             return self.line(format!("{d} = or i1 {a}, false"));
@@ -500,6 +507,9 @@ impl<'a> Text<'a> {
             self.line(format!("%.o{tag} = icmp eq {ty} {a}, 0"));
             self.guard(&format!("%.o{tag}"), tag);
             return self.line(format!("{d} = call {ty} @llvm.cttz.{ty}({ty} {a}, i1 true)"));
+        }
+        if f == MathOp::Ones {
+            return self.line(format!("{d} = call {ty} @llvm.ctpop.{ty}({ty} {a})"));
         }
         if f == MathOp::Abs {
             let least = if ty == "i32" { "-2147483648" } else { "-9223372036854775808" };
@@ -523,6 +533,9 @@ impl<'a> Text<'a> {
             return self.line(format!("{d} = {how} {from} {v} to {to}"));
         }
         let bad = format!("%.o{tag}");
+        if is_float(a) && self.out.last().map_or(false, |l| l.contains(&format!("{v} = {HELD}"))) {
+            return self.line(format!("{d} = {} {from} {v} to {to}", if is_signed(b) { "fptosi" } else { "fptoui" }));
+        }
         if is_float(a) {
             // the nearest bounds that the type itself can hold; the high one is always excluded
             let (low, high) = match b {
