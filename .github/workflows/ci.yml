@@ -127,7 +127,7 @@ jobs:
         working-directory: rust
 
   # The compiler in Wyve (selfhost/README.md) has to make of each text what the one in Rattle makes of it, down to the mistakes. What
-  # changes one of them changes the other, too. The texts are made at random, but the same each time. Three parts next to each other, as
+  # changes one of them changes the other, too. The texts are made at random, but the same each time. Four parts next to each other, as
   # one after the other they take longer than 15 minutes on a slow machine.
   selfhost:
     needs: rattle
@@ -146,6 +146,9 @@ jobs:
           - part: whole
             programs: wyvec joined loads modules exprs passes tokens packages
             compare: python3 selfhost/compare.py tokens packages loads joined passes exprs modules out/dump 1 1500 && python3 selfhost/funs.py - out/dump wyvec
+          - part: text
+            programs: wyvec whole
+            compare: python3 selfhost/whole.py whole out/dump wyvec bin/wyvec
     name: selfhost ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v4

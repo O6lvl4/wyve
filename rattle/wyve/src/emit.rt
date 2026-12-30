@@ -2019,12 +2019,6 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
     (s, told.marks)
 }
 
-/// The text of `f` alone, as it is checked and before any optimizer sees it: for `Emitted.wyv` to be held against.
-pub fn plain_text<'a>(f: &'a Fun, x86: bool, near: &'a dyn Fn(&str) -> Option<&'a Fun>) -> String {
-    let on = Machine { sme: false, x86, masked: false, full: false, asking: Asking::Plain, scatter: Scatter::Free, mac: false, bare: false, wasm: false, thumb: false };
-    emit_fn(f, on, None, near).0
-}
-
 /// The text of a kernel's statements, block by block.
 struct Kern {
     out: Vec<String>,
@@ -2256,6 +2250,8 @@ pub fn code_weight(c: &Code) -> usize {
         Code::Set(_, _, e) | Code::RetVal(_, e) => weight(e) + 1,
         Code::Store(_, _, _, i, e) => weight(i) + weight(e) + 5,
         Code::Packed(_) => 60,
+        // how statements are put together says nothing about them
+        Code::Skip => 0,
         Code::Call(c) => {
             let args = c.args.iter().map(|a| match a {
                 Arg::Val(_, e) | Arg::Ptr(_, e) => weight(e) + 2,
@@ -2523,6 +2519,15 @@ fn def_text(d: &Def, on: Machine, md: usize, whole: bool, near: Near) -> (String
         Def::C(f) => (foreign_text(d, f, on), Vec::new()),
         Def::Sys(_) => (String::new(), Vec::new()),
     }
+}
+
+/// The text of a definition alone, as it is checked and before any optimizer sees it, and what goes with it: for `Emitted.wyv` to be held against. What
+/// depends on the machine is taken from `n`, which also is the first number of the metadata.
+pub fn plain_text<'a>(d: &'a Def, n: usize, near: &'a dyn Fn(&str) -> Option<&'a Fun>) -> String {
+    let scatter = [Scatter::Free, Scatter::One, Scatter::Four][n % 3];
+    let on = Machine { sme: false, x86: n % 2 == 1, masked: n % 5 == 3, full: n % 4 == 3, asking: Asking::Plain, scatter, mac: false, bare: false, wasm: false, thumb: false };
+    let (text, marks) = def_text(d, on, n, true, near);
+    text + &marks.iter().enumerate().map(|(i, m)| format!("!{} = {m}\n", n + i)).collect::<String>()
 }
 
 /// Every `@name` in a text.

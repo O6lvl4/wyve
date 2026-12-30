@@ -1,0 +1,132 @@
+// The text of a kernel for LLVM. Does what `emit_kernel` in `emit.rt` does. Its loops are written as they are, for LLVM to put on vectors.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Context.wyv"
+#import "Kernels.wyv"
+#import "Emitted.wyv"
+
+@interface KernelText : Object
+@property (strong) MutableArray<String *> *lines;
+/// The next register, and how many instructions there are: every register of a subscript is assigned once
+@property UInteger registers;
+@property UInteger count;
+/// What goes with the text, numbered from the number that is given on
+@property (strong) MutableArray<String *> *marks;
++ (KernelText *)new;
+- (String *)kernel:(Kernel *)k marks:(UInteger)first;
+- (void)line:(String *)s;
+- (String *)at:(Where)x by:(String *)counter;
+- (UInteger)fresh;
+- (String *)term:(Term *)t by:(String *)counter;
+- (void)put:(Put *)p by:(String *)counter;
++ (String *)number:(Where)x;
++ (String *)parameter:(Param *)p of:(Contracts *)c;
+/// Before anything else, the pointers with an `@align` are looked at, and one that is not where it was said to be stops the program. After that
+/// LLVM may count on them.
++ (String *)aligns:(Array<Count> *)all;
+@end
+@implementation KernelText
++ (KernelText *)new { KernelText *t = [[KernelText alloc] init]; t.lines = [MutableArray array]; t.marks = [MutableArray array]; return t; }
+- (void)line:(String *)s { [self.lines addObject:s]; }
++ (String *)number:(Where)x { return [String stringWithFormat:@"%@%zu", x.minus ? @"-" : @"", x.size]; }
+- (String *)at:(Where)x by:(String *)counter
+{
+    if (!x.moves) { return [KernelText number:x]; }
+    if (x.size == 0) { return counter; }
+    [self line:[String stringWithFormat:@"%%.x%zu = add i64 %@, %@", self.count, counter, [KernelText number:x]]];
+    return [String stringWithFormat:@"%%.x%zu", self.count];
+}
+- (UInteger)fresh { self.count += 1; self.registers += 1; return self.registers - 1; }
+- (String *)term:(Term *)t by:(String *)counter
+{
+    if (t.kind == LitTerm) { return [Spelled literal:t.bits type:FloatNumber]; }
+    if (t.kind == VarTerm) { return [@"%" stringByAppendingString:t.name]; }
+    String *a = @""; String *b = @""; String *c = @"";
+    if (t.kind == LoadTerm) { a = [self at:[t at] by:counter]; }
+    if (t.parts.count > 0) { a = [self term:t.parts[0] by:counter]; }
+    if (t.parts.count > 1) { b = [self term:t.parts[1] by:counter]; }
+    if (t.parts.count > 2) { c = [self term:t.parts[2] by:counter]; }
+    UInteger d = [self fresh]; String *v = [String stringWithFormat:@"%%.v%zu", d];
+    switch (t.kind) {
+        case LoadTerm:
+            [self line:[String stringWithFormat:@"%%.p%zu = getelementptr inbounds float, ptr %%%@, i64 %@", d, t.name, a]];
+            [self line:[String stringWithFormat:@"%@ = load float, ptr %%.p%zu, align 4", v, d]];
+            break;
+        case BinTerm: [self line:[String stringWithFormat:@"%@ = f%@ float %@, %@", v, [Spelled name:t.op], a, b]]; break;
+        case NegTerm: [self line:[String stringWithFormat:@"%@ = fneg float %@", v, a]]; break;
+        case ExpTerm: [self line:[String stringWithFormat:@"%@ = call float @wyve_expf(float %@)", v, a]]; break;
+        case FmaTerm: [self line:[String stringWithFormat:@"%@ = call float @llvm.fma.f32(float %@, float %@, float %@)", v, a, b, c]]; break;
+        case LitTerm: case VarTerm: break;
+    }
+    return v;
+}
+- (void)put:(Put *)p by:(String *)counter
+{
+    String *v = [self term:p.value by:counter]; String *i = [self at:[p at] by:counter]; UInteger t = self.count; self.count += 1;
+    [self line:[String stringWithFormat:@"%%.ps%zu = getelementptr inbounds float, ptr %%%@, i64 %@", t, p.name, i]];
+    [self line:[String stringWithFormat:@"store float %@, ptr %%.ps%zu, align 4", v, t]];
+}
++ (String *)parameter:(Param *)p of:(Contracts *)c
+{
+    if (!p.isPointer) { return [String stringWithFormat:@"%@ %%%@", [Spelled type:p.number], p.name]; }
+    // a field that is not a `float` comes along unused
+    if (p.number != FloatNumber) { return [@"ptr nocapture readnone %" stringByAppendingString:p.name]; }
+    String *access = !c.hasEffect ? @"" : ![c.writes containsObject:p.name] ? @" readonly" : ![c.reads containsObject:p.name] ? @" writeonly" : @"";
+    return [String stringWithFormat:@"ptr%@ nocapture%@ %%%@", p.noalias ? @" noalias" : @"", access, p.name];
+}
++ (String *)aligns:(Array<Count> *)all
+{
+    if (all.count == 0) { return @""; }
+    MutableString *s = [MutableString stringWithString:@".look:\n"];
+    for (UInteger i = 0; i < all.count; i++) {
+        [s appendFormat:@"  %%.at%zu = ptrtoint ptr %%%@ to i64\n  %%.off%zu = and i64 %%.at%zu, %zu\n", i, all[i].name, i, i, all[i].count > 0 ? all[i].count - 1 : 0];
+        if (i == 1) { [s appendString:@"  %.off.1 = or i64 %.off1, %.off0\n"]; }
+        if (i > 1) { [s appendFormat:@"  %%.off.%zu = or i64 %%.off%zu, %%.off.%zu\n", i, i, i - 1]; }
+    }
+    if (all.count == 1) { [s appendString:@"  %.astray = icmp ne i64 %.off0, 0\n"]; } else { [s appendFormat:@"  %%.astray = icmp ne i64 %%.off.%zu, 0\n", all.count - 1]; }
+    [s appendString:@"  br i1 %.astray, label %.trap, label %.placed\n.trap:\n  call void @llvm.trap()\n  unreachable\n.placed:\n"];
+    for (Count a in all) { [s appendFormat:@"  call void @llvm.assume(i1 true) [ \"align\"(ptr %%%@, i64 %zu) ]\n", a.name, a.count]; }
+    [s appendString:@"  br label %.entry\n"];
+    return [s copy];
+}
+- (String *)kernel:(Kernel *)k marks:(UInteger)first
+{
+    Contracts *c = k.sig.contracts; MutableArray<String *> *params = [MutableArray array]; String *here = @".entry"; UInteger l = 0;
+    for (Param *p in k.sig.params) { [params addObject:[KernelText parameter:p of:c]]; }
+    [self line:@".entry:"];
+    for (Turn *t in k.turns) {
+        if (!t.isLoop) { for (Put *p in t.puts) { [self put:p by:@"0"]; } continue; }
+        [self line:[String stringWithFormat:@"br label %%.head%zu", l]]; [self line:[String stringWithFormat:@".head%zu:", l]];
+        [self line:[String stringWithFormat:@"%%.i%zu = phi i64 [ %@, %%%@ ], [ %%.n%zu, %%.body%zu ]", l, [Spelled literal:t.low type:Int64Number], here, l, l]];
+        if (t.limit.length == 0) { [self line:[String stringWithFormat:@"%%.c%zu = icmp ult i64 %%.i%zu, %@", l, l, [Spelled literal:t.end type:Int64Number]]]; }
+        else if (t.sub == 0) { [self line:[String stringWithFormat:@"%%.c%zu = icmp ult i64 %%.i%zu, %%%@", l, l, t.limit]]; }
+        else {
+            [self line:[String stringWithFormat:@"%%.a%zu = add i64 %%.i%zu, %@", l, l, [Spelled literal:t.sub type:Int64Number]]];
+            [self line:[String stringWithFormat:@"%%.c%zu = icmp ult i64 %%.a%zu, %%%@", l, l, t.limit]];
+        }
+        [self line:[String stringWithFormat:@"br i1 %%.c%zu, label %%.body%zu, label %%.end%zu", l, l, l]]; [self line:[String stringWithFormat:@".body%zu:", l]];
+        String *counter = [String stringWithFormat:@"%%.i%zu", l]; for (Put *p in t.puts) { [self put:p by:counter]; }
+        [self line:[String stringWithFormat:@"%%.n%zu = add nuw i64 %%.i%zu, 1", l, l]];
+        // the metadata hangs on the back edge
+        [self line:c.vectorizes ? [String stringWithFormat:@"br label %%.head%zu, !llvm.loop !%zu", l, first + l] : [String stringWithFormat:@"br label %%.head%zu", l]];
+        here = [String stringWithFormat:@".end%zu", l]; [self line:[here stringByAppendingString:@":"]]; l += 1;
+    }
+    [self line:@"ret void"];
+    if (c.vectorizes) {
+        // the name alone: LLVM 24 refuses the older `…enable", i1 true`
+        MutableArray<String *> *knobs = [MutableArray array]; [knobs addObject:@"!{!\"llvm.loop.vectorize.enable\"}"]; MutableString *refs = [MutableString string];
+        if (c.width > 0) { [knobs addObject:[String stringWithFormat:@"!{!\"llvm.loop.vectorize.width\", i32 %zu}", c.width]]; }
+        if (c.interleave > 0) { [knobs addObject:[String stringWithFormat:@"!{!\"llvm.loop.interleave.count\", i32 %zu}", c.interleave]]; }
+        for (UInteger i = 0; i < knobs.count; i++) { [refs appendFormat:@", !%zu", first + l + i]; }
+        for (UInteger i = 0; i < l; i++) { [self.marks addObject:[String stringWithFormat:@"distinct !{!%zu%@}", first + i, refs]]; }
+        for (String *x in knobs) { [self.marks addObject:x]; }
+    }
+    String *aligns = [KernelText aligns:c.aligns]; MutableString *s = [MutableString string];
+    [s appendFormat:@"\n; kernel %@ [%@]\ndefine void @%@(%@) nounwind%@ {\n%@", k.interface, k.sig.selector, [Callees symbol:k.sig.selector of:k.interface method:NO],
+        [params componentsJoinedByString:@", "], c.airborne ? @" \"no-builtins\"" : @"", aligns];
+    for (String *x in self.lines) { if (![x hasSuffix:@":"]) { [s appendString:@"  "]; } [s appendString:x]; [s appendString:@"\n"]; }
+    [s appendString:@"}\n"];
+    return [s copy];
+}
+@end
