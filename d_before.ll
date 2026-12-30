@@ -2,7 +2,7 @@
 ; source: daily/t.wyv
 
 ; function D [fieldsum:with:points:bytes:count:]
-define i32 @D_fieldsum_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
+define i32 @D_fieldsum_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.s = alloca i32
@@ -584,7 +584,7 @@ define i32 @D_fieldmove_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr 
 }
 
 ; function D [fieldmax:with:points:bytes:count:]
-define i32 @D_fieldmax_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind align 64 {
+define i32 @D_fieldmax_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, i64 %n) nounwind "min-legal-vector-width"="0" align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.m = alloca i32
@@ -4252,7 +4252,7 @@ define i32 @D_runs_with_points_bytes_count_(ptr %xs, ptr %ys, ptr %ps, ptr %bs, 
   unreachable
 }
 
-define internal i64 @wyve_packed_sum22_x0(ptr nocapture readonly %x0, i32 %c0, i64 %n) nounwind alwaysinline {
+define internal i64 @wyve_packed_sum22_x0(ptr nocapture readonly %x0, i32 %c0, i64 %n) nounwind "min-legal-vector-width"="0" alwaysinline {
 start:
   %wide.left = sub i64 %n, 0
   %wide.some = icmp uge i64 %wide.left, 32
