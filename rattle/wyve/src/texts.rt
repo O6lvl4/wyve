@@ -3333,7 +3333,6 @@ impl Apart {
 fn kept_apart(ty: &str, n: &mut usize, body: &[Stmt]) -> Vec<Stmt> {
     let mut out = Vec::new();
     for s in body.iter() {
-        let mut new = s.clone();
         let mut all: Vec<Apart> = Vec::new();
         if matches!(s, Stmt::Loop(..) | Stmt::While(..)) {
             let (mut said, mut adds) = (Vec::new(), Vec::new());
@@ -3356,6 +3355,7 @@ fn kept_apart(ty: &str, n: &mut usize, body: &[Stmt]) -> Vec<Stmt> {
             out.push(s.rebuilt(s.exprs().into_iter().cloned().collect(), bodies));
             continue;
         }
+        let mut new = s.clone();
         let l = s.line();
         let mut first = Vec::new();
         let mut last = Vec::new();
