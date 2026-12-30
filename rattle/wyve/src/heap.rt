@@ -5,6 +5,10 @@
 //! `@autoreleasepool`, and not while a variable sees it. A variable costs nothing for that, but around that end, and around
 //! the call of a method that has one. In a program without a pool nothing goes before the end, and nothing is counted.
 //!
+//! An `id<Engine>` that is a property or a variable, `any$Engine` here, is the address with the number of the type above it, in the
+//! top 8 bits, which no address has. In a property the two are beside each other, so that `heap.ll` finds an address as anywhere. A
+//! message to it goes to a method made here, which looks at the number and calls that of the type: no table, and LLVM sees all of it.
+//!
 //! What is left is numbers, and calls of `Wyve$Heap`, before any other pass sees the program. An object stays where it is, and
 //! its place is only given to another of the same size, so what is weak can ask the place whether it is still the same.
 
@@ -12,6 +16,7 @@ use crate::conform::struct_in;
 use crate::format::pieces_of;
 use crate::objects::NOTHING;
 use crate::parse::ends_there;
+use crate::protocols::OBJECT;
 use crate::program::*;
 use crate::surface::starting_self;
 use crate::tree::*;
@@ -31,6 +36,12 @@ const DESCRIPTION: &str = "description";
 const SELF: &str = "self$";
 /// How many types there can be: `heap.ll` has room for 256, and there may be other libraries
 const KINDS: usize = 128;
+/// Where the number of the type is in an `id<Engine>`
+const ABOVE: u64 = 56;
+/// An interface for what reads and sets a property that is one
+const ANYS: &str = "any$";
+/// `[any$ #as$Diesel e]`: the object in an `id<Engine>` that is known to be a `Diesel`
+const AS: &str = "#as$";
 
 #[derive(Clone, PartialEq, Debug)]
 enum Held {
@@ -46,6 +57,10 @@ struct Place {
     name: String,
     held: Held,
     offset: u64,
+    /// Where the number of the type is, if only a protocol is known of it
+    kind: Option<u64>,
+    /// If it is one of an `id<Engine>`: that type, whose methods get it
+    by: Option<String>,
 }
 
 struct Kind {
@@ -62,7 +77,7 @@ type Env = Vec<(String, Option<String>)>;
 type Typed = (Expr, Option<String>);
 
 /// A pool that is open: the variable with its mark, and the objects that were seen before it.
-type Pools = Vec<(String, Vec<String>)>;
+type Pools = Vec<(String, Vec<Expr>)>;
 
 struct Heap {
     kinds: Vec<Kind>,
@@ -73,6 +88,8 @@ struct Heap {
     /// The methods in which one ends
     drains: Vec<String>,
     x86: bool,
+    /// Which type, or protocol, is which protocol
+    keeps: Vec<(String, String, u64)>,
 }
 
 /// What holds in one method.
@@ -90,6 +107,24 @@ fn int(n: u64) -> Expr {
 
 fn ask(selector: &str, all: Vec<Expr>) -> Expr {
     Expr::Call(String::from(HEAP), String::from(selector), all)
+}
+
+fn is_any(t: &str) -> bool {
+    t.starts_with(OBJECT)
+}
+
+/// The address in what is of the type `t`
+fn address(e: Expr, t: &str) -> Expr {
+    if is_any(t) && e != int(0) { Expr::Binary(Op::BitAnd, Box::new(e), Box::new(int((1 << ABOVE) - 1))) } else { e }
+}
+
+/// Is it a variable, also as an `id<Engine>`?
+fn is_named(e: &Expr) -> bool {
+    match e {
+        Expr::Var(_) => true,
+        Expr::Binary(Op::BitOr, a, b) => matches!((&**a, &**b), (Expr::Var(_), Expr::Int(_))),
+        _ => false,
+    }
 }
 
 fn is_there(e: Expr) -> Expr {
@@ -133,8 +168,14 @@ fn laid_out(c: &Class) -> Kind {
     let mut at = 8;
     let mut places = Vec::new();
     for (size, held, name) in found.into_iter() {
-        places.push(Place { name, held, offset: at });
+        places.push(Place { name, held, offset: at, kind: None, by: None });
         at += match size { 17 => 8, 18 => 16, size => size };
+    }
+    for p in places.iter_mut() {
+        if matches!(&p.held, Held::Strong(t) | Held::Weak(t) if is_any(t)) {
+            p.kind = Some(at);
+            at += 1;
+        }
     }
     Kind { name: c.name.clone(), places, size: ((at + 7) / 8 * 8).max(16), strong }
 }
@@ -150,6 +191,8 @@ fn had(e: Expr) -> Expr {
             all.insert(0, made);
             Expr::Call(i, s, all)
         }
+        // as an `id<Engine>`
+        Expr::Binary(Op::BitOr, a, b) if matches!(*b, Expr::Int(_)) => Expr::Binary(Op::BitOr, Box::new(had(*a)), b),
         e => e,
     }
 }
@@ -171,14 +214,14 @@ fn has_pool(body: &[Stmt]) -> bool {
 }
 
 /// The variables that see an object, each once, and only those that are used in what comes: one that is not needs nobody to stay.
-fn seen(env: &Env, later: &[String]) -> Vec<String> {
+fn seen(env: &Env, later: &[String]) -> Vec<Expr> {
     let mut names: Vec<String> = Vec::new();
     let mut out = Vec::new();
     for (x, t) in env.iter() {
         if !names.contains(x) {
             names.push(x.clone());
-            if t.is_some() && (later.contains(x) || x == "self") {
-                out.push(named(x));
+            if let Some(t) = t.as_ref().filter(|_| later.contains(x) || x == "self") {
+                out.push(address(Expr::Var(named(x)), t));
             }
         }
     }
@@ -189,16 +232,16 @@ fn named(x: &str) -> String {
     String::from(if x == "self" { SELF } else { x })
 }
 
-fn each(selector: &str, all: &[String], line: u64) -> Vec<Stmt> {
-    all.iter().map(|x| Stmt::Do(ask(selector, vec![Expr::Var(x.clone())]), line)).collect()
+fn each(selector: &str, all: &[Expr], line: u64) -> Vec<Stmt> {
+    all.iter().map(|x| Stmt::Do(ask(selector, vec![x.clone()]), line)).collect()
 }
 
 /// What was noted since the mark goes, but not what is in one of `kept`: on x86 that is compared, and else counted meanwhile.
-fn drained(x86: bool, mark: &str, kept: &[String], line: u64) -> Vec<Stmt> {
+fn drained(x86: bool, mark: &str, kept: &[Expr], line: u64) -> Vec<Stmt> {
     let mark = Expr::Var(String::from(mark));
     if x86 && !kept.is_empty() && kept.len() <= 4 {
         let mut all = vec![mark];
-        all.extend(kept.iter().map(|x| Expr::Var(x.clone())));
+        all.extend_from_slice(kept);
         all.resize(5, int(0));
         return vec![Stmt::Do(ask("drain:but:and:and:and:", all), line)];
     }
@@ -240,6 +283,17 @@ impl Heap {
     }
 
     fn read(&self, from: Expr, p: &Place) -> Typed {
+        if let Some(any) = &p.by {
+            let t = match &p.held {
+                Held::Strong(t) | Held::Weak(t) => Some(t.clone()),
+                _ => None,
+            };
+            return (Expr::Call(any.clone(), p.name.clone(), vec![from]), t);
+        }
+        if let (Some(kind), Held::Strong(t) | Held::Weak(t)) = (p.kind, &p.held) {
+            let how = if matches!(p.held, Held::Strong(_)) { "strong$:" } else { "weak$:" };
+            return (Expr::Call(String::from(ANYS), String::from(how), vec![from, int(p.offset), int(kind)]), Some(t.clone()));
+        }
         let at = vec![from, int(p.offset)];
         match &p.held {
             Held::Number(t) => (ask(&format!("read{}:offset:", width(*t).0), at), None),
@@ -250,6 +304,13 @@ impl Heap {
     }
 
     fn write(&self, to: Expr, p: &Place, e: Expr) -> Expr {
+        if let Some(any) = &p.by {
+            return Expr::Call(any.clone(), setter_of(&p.name), vec![to, e]);
+        }
+        if let Some(kind) = p.kind {
+            let how = if matches!(p.held, Held::Strong(_)) { "own$:" } else { "see$:" };
+            return Expr::Call(String::from(ANYS), String::from(how), vec![e, to, int(p.offset), int(kind)]);
+        }
         let all = vec![e, to, int(p.offset)];
         match &p.held {
             Held::Number(t) => ask(&format!("write{}:at:offset:", width(*t).0), all),
@@ -261,6 +322,23 @@ impl Heap {
                 ask("giveAt:offset:string:", all)
             }
         }
+    }
+
+    /// Is an `Engine` or `id<Engine>` an `id<Named>` too?
+    fn is_kept(&self, t: &str, any: &str) -> bool {
+        let (t, p) = (t.strip_prefix(OBJECT).unwrap_or(t), &any[OBJECT.len()..]);
+        t == p || self.keeps.iter().any(|k| k.0 == t && k.1 == p)
+    }
+
+    /// An object of the type `t` as an `any`, if it is one.
+    fn as_any(&self, e: Expr, t: &str, any: &str) -> Option<Expr> {
+        if !self.is_kept(t, any) {
+            return None;
+        }
+        Some(match self.kinds.iter().position(|k| k.name == t) {
+            Some(n) if n > 0 && !is_any(t) => Expr::Binary(Op::BitOr, Box::new(e), Box::new(int((n as u64) << ABOVE))),
+            _ => e,
+        })
     }
 
     /// Does a pool end in a method that this calls?
@@ -305,6 +383,7 @@ impl Method<'_> {
     fn of_text(&self, from: Expr, p: &Place, selector: &str, mut all: Vec<Expr>) -> Expr {
         let at = |from: Expr| vec![from, int(p.offset)];
         match (selector.strip_prefix('.').unwrap_or(selector), all.len()) {
+            _ if p.by.is_some() => Expr::Send(Box::new(self.heap.read(from, p).0), String::from(selector), all),
             ("length", 0) => ask("readUInt64:offset:", vec![from, int(p.offset + 8)]),
             ("isEqualToString:" | "isEqual:" | "compare:", 1) => {
                 let mut to = at(from);
@@ -386,7 +465,7 @@ impl Method<'_> {
     fn asked(&self, env: &Env, e: &Expr, line: u64) -> E<Expr> {
         Ok(match self.typed(env, e, line)? {
             (e, None) => e,
-            (e, Some(_)) => is_there(e),
+            (e, Some(t)) => is_there(address(e, &t)),
         })
     }
 
@@ -407,6 +486,19 @@ impl Method<'_> {
         if is_nil(e) {
             return Ok(int(0));
         }
+        if is_any(t) {
+            // `is_old ? diesel : electric` has no type but this
+            if let Expr::Cond(c, a, b) = e {
+                return Ok(Expr::Cond(Box::new(self.asked(env, c, line)?), Box::new(self.of_type(env, t, a, line)?), Box::new(self.of_type(env, t, b, line)?)));
+            }
+            return match self.typed(env, e, line)? {
+                (e, Some(o)) => match self.heap.as_any(e, &o, t) {
+                    Some(e) => Ok(e),
+                    None => wrong(line, format!("`{o}` does not say that it is a `{}`", &t[OBJECT.len()..])),
+                },
+                (_, None) => wrong(line, format!("this is no object, and an `{t}` is one")),
+            };
+        }
         match self.typed(env, e, line)? {
             (e, Some(o)) if o == t => Ok(e),
             (_, Some(o)) => wrong(line, format!("this is a `{o}`, and not a `{t}`")),
@@ -417,7 +509,7 @@ impl Method<'_> {
     /// While a pool ends in a method that one of these calls, nothing sees an object that another of them just gave.
     fn apart(&self, before: &[&Expr], after: &[Typed], line: u64) -> E<()> {
         for (i, e) in before.iter().enumerate() {
-            if self.heap.ends_one(e) && after.iter().enumerate().any(|(j, a)| i != j && a.1.is_some() && !matches!(a.0, Expr::Var(_))) {
+            if self.heap.ends_one(e) && after.iter().enumerate().any(|(j, a)| i != j && a.1.is_some() && !is_named(&a.0)) {
                 return unsupported(line, String::from("a call of a method with an `@autoreleasepool` beside an object without a name: give both a name first, as this"));
             }
         }
@@ -429,11 +521,15 @@ impl Method<'_> {
         let mut out = Vec::new();
         for (i, a) in all.iter().enumerate() {
             let nil = is_nil(a);
-            let a = self.typed(env, a, line)?;
             let wants = s.and_then(|s| s.params.get(i)).and_then(|p| match &p.ty {
                 Type::Record(t, _, _) => self.heap.object(t),
                 _ => None,
             });
+            if let Some(w) = wants.filter(|w| is_any(w)) {
+                out.push((self.of_type(env, w, a, line)?, Some(String::from(w))));
+                continue;
+            }
+            let a = self.typed(env, a, line)?;
             match (&a.1, wants) {
                 (None, Some(w)) if nil => out.push((int(0), Some(String::from(w)))),
                 (Some(t), Some(w)) if t != w => return wrong(line, format!("this takes a `{w}`, and not a `{t}`")),
@@ -514,7 +610,7 @@ impl Method<'_> {
                 given.rotate_right(1);
             }
             // a message to nothing stops the program, whether or not the method uses `self`. What is made here, and `self`, are there
-            let sure = match &given[0].0 {
+            let sure = is_any(&ty) || match &given[0].0 {
                 Expr::Var(x) => x == SELF,
                 Expr::Call(i, s, _) => i == HEAP && (s == "note:" || s == "make:size:strong:"),
                 _ => false,
@@ -527,6 +623,13 @@ impl Method<'_> {
         }
         if selector == "init" && all.is_empty() {
             return Ok(to);
+        }
+        if selector == "isEqual:" && all.len() == 1 && is_any(&ty) {
+            let other = self.typed(env, &all[0], line)?;
+            return match &other.1 {
+                Some(t) => Ok((Expr::Binary(Op::Eq, Box::new(address(to.0, &ty)), Box::new(address(other.0, t))), None)),
+                None => wrong(line, String::from("only two objects can be the same one")),
+            };
         }
         if selector == "isEqual:" && all.len() == 1 {
             let other = self.of_type(env, &ty, &all[0], line)?;
@@ -585,7 +688,17 @@ impl Method<'_> {
             Expr::Not(a) => Ok((Expr::Not(boxed(self.asked(env, a, line)?)), None)),
             Expr::Binary(op @ (Op::And | Op::Or), a, b) => Ok((Expr::Binary(*op, boxed(self.asked(env, a, line)?), boxed(self.asked(env, b, line)?)), None)),
             Expr::Binary(op @ (Op::Eq | Op::Ne), a, b) => {
-                let (x, y) = self.two(env, a, b, line)?;
+                let (mut x, mut y) = self.two(env, a, b, line)?;
+                if let (Some(s), Some(t)) = (&x.1, &y.1) {
+                    if is_any(s) || is_any(t) {
+                        if !(is_any(s) && is_any(t) || is_any(s) && self.heap.is_kept(t, s) || is_any(t) && self.heap.is_kept(s, t)) {
+                            return wrong(line, format!("a `{s} *` is never a `{t} *`"));
+                        }
+                        let one = Some(s.clone());
+                        x = (address(x.0, s), one.clone());
+                        y = (address(y.0, t), one);
+                    }
+                }
                 if x.1 != y.1 {
                     return wrong(line, String::from("only two objects of the same type can be the same one"));
                 }
@@ -608,6 +721,10 @@ impl Method<'_> {
                     return unsupported(line, String::from("an object in a block"));
                 }
                 Ok((e.clone(), None))
+            }
+            Expr::Call(to, selector, _) if to == ANYS && selector.starts_with(AS) => {
+                let t = &selector[AS.len()..];
+                Ok((address(Expr::Var(String::from(SELF)), OBJECT), Some(String::from(t))))
             }
             Expr::Call(to, selector, all) => {
                 if let Some(to) = self.receiver(env, to, line)? {
@@ -890,7 +1007,10 @@ impl Method<'_> {
                         _ => return unsupported(l, String::from("returning anything but a number or an object from an `@autoreleasepool`, in a program with objects,")),
                     };
                     out.push(Stmt::Declare(t, given.clone(), e, l));
-                    let kept = if object.is_some() { vec![given.clone()] } else { Vec::new() };
+                    let kept = match &object {
+                        Some(t) => vec![address(Expr::Var(given.clone()), t)],
+                        None => Vec::new(),
+                    };
                     out.append(&mut drained(self.heap.x86, mark, &kept, l));
                     out.push(Stmt::Return(Some(Expr::Var(given)), l));
                     continue;
@@ -935,24 +1055,128 @@ fn no_objects(heap: &[Kind], body: &[Stmt]) -> E<()> {
     Ok(())
 }
 
+pub fn setter_of(property: &str) -> String {
+    format!("set{}{}:", property[..1].to_uppercase(), &property[1..])
+}
+
+fn numbered(selector: &str, params: &[&str], gives: Gives) -> Sig {
+    Sig {
+        selector: String::from(selector), first: String::from(selector.trim_end_matches(':')),
+        params: params.iter().map(|p| Param { name: String::from(*p), ty: Type::Value(Number::UInt64), noalias: false }).collect(),
+        gives, contracts: Contracts::none(), line: 1, method: false, fixed: Vec::new(), is_private: false, flat: Flat::none(),
+    }
+}
+
+/// What reads and sets a property that is an `id<Engine>`: the address, and beside it the number of the type.
+fn beside(counts: bool) -> (Vec<Sig>, Vec<Def>) {
+    let var = |x: &str| Expr::Var(String::from(x));
+    let two = |op: Op, a: Expr, b: Expr| Expr::Binary(op, Box::new(a), Box::new(b));
+    let mut all: Vec<Def> = Vec::new();
+    for (name, how) in [("strong$:", "readUInt64:offset:"), ("weak$:", "seenAt:offset:")] {
+        let kind = Expr::Cast(Number::UInt64, Box::new(ask("readByte:offset:", vec![var("from"), var("kind")])));
+        let e = two(Op::BitOr, ask(how, vec![var("from"), var("at")]), two(Op::Shl, kind, int(ABOVE)));
+        all.push((numbered(name, &["from", "at", "kind"], Gives::Value(Number::UInt64)), vec![Stmt::Return(Some(e), 1)]));
+    }
+    for (name, how) in [("own$:", if counts { "own:at:offset:" } else { "writeUInt64:at:offset:" }), ("see$:", "see:at:offset:")] {
+        let kind = Expr::Cast(Number::Byte, Box::new(two(Op::Shr, var("e"), int(ABOVE))));
+        all.push((numbered(name, &["e", "to", "at", "kind"], Gives::Nothing), vec![
+            Stmt::Do(ask("writeByte:at:offset:", vec![kind, var("to"), var("kind")]), 1),
+            Stmt::Do(ask(how, vec![address(var("e"), OBJECT), var("to"), var("at")]), 1),
+        ]));
+    }
+    (all.iter().map(|d| d.0.clone()).collect(), all)
+}
+
 impl Program {
+    /// For each protocol of which there is an `id<Engine>`: its type, and a method for each of its messages, which calls that of
+    /// the type that it is.
+    fn for_any(&mut self, kinds: &mut Vec<Kind>) -> E<()> {
+        let many = kinds.len();
+        for (p, line) in self.anys.clone() {
+            let any = format!("{OBJECT}{p}");
+            let of: Vec<(usize, String)> = kinds[..many].iter().enumerate().filter(|(_, k)| self.keeps.iter().any(|q| q.0 == k.name && q.1 == p)).map(|(n, k)| (n, k.name.clone())).collect();
+            if of.is_empty() {
+                return wrong(line, format!("no object is a `{p}`: there is no `@interface … : Wyve$Object <{p}>`"));
+            }
+            let mut sigs: Vec<Sig> = Vec::new();
+            let mut places = Vec::new();
+            for s in self.protocols.iter().filter(|q| q.0 == p).flat_map(|q| q.1.iter()) {
+                sigs.push(s.clone());
+                if !s.params.is_empty() {
+                    continue;
+                }
+                let held = match &s.gives {
+                    Gives::Value(t) => Held::Number(*t),
+                    Gives::String => Held::Text,
+                    Gives::Struct(t) if t.starts_with("* ") => Held::Weak(String::from(&t[2..])),
+                    _ => continue,
+                };
+                places.push(Place { name: s.selector.clone(), held, offset: 0, kind: None, by: Some(any.clone()) });
+                let can_set = self.asked.iter().any(|a| !a.2 && a.1 == s.selector && self.protocols.iter().any(|q| q.0 == a.0 && q.1.iter().any(|o| o.line == s.line)));
+                if !can_set {
+                    self.readonly.push((any.clone(), s.selector.clone()));
+                    continue;
+                }
+                let set = setter_of(&s.selector);
+                if self.protocols.iter().any(|q| q.0 == p && q.1.iter().any(|o| o.selector == set)) {
+                    continue;
+                }
+                let ty = match &s.gives {
+                    Gives::Value(t) => Type::Value(*t),
+                    Gives::String => Type::Record(String::from("Wyve$String"), false, false),
+                    Gives::Struct(t) => Type::Record(String::from(&t[2..]), true, false),
+                    _ => continue,
+                };
+                let mut to = s.clone();
+                to.first = String::from(set.trim_end_matches(':'));
+                to.selector = set;
+                to.params = vec![Param { name: String::from("to"), ty, noalias: false }];
+                to.gives = Gives::Nothing;
+                sigs.push(to);
+            }
+            let mut defs = Vec::new();
+            for s in sigs.iter_mut() {
+                s.method = true;
+                let given: Vec<Expr> = s.params.iter().map(|p| Expr::Var(p.name.clone())).collect();
+                let call = |t: &str| {
+                    let e = Expr::Send(Box::new(Expr::Call(String::from(ANYS), format!("{AS}{t}"), Vec::new())), s.selector.clone(), given.clone());
+                    if s.gives == Gives::Nothing { Stmt::Do(e, s.line) } else { Stmt::Return(Some(e), s.line) }
+                };
+                let mut body = vec![call(&of[of.len() - 1].1)];
+                for (n, t) in of[..of.len() - 1].iter().rev() {
+                    let which = Expr::Binary(Op::Shr, Box::new(Expr::Var(String::from(SELF))), Box::new(int(ABOVE)));
+                    body = vec![Stmt::If(Expr::Binary(Op::Eq, Box::new(which), Box::new(int(*n as u64))), vec![call(t)], body, s.line)];
+                }
+                defs.push((s.clone(), body));
+            }
+            kinds.push(Kind { name: any.clone(), places, size: 16, strong: 0 });
+            self.ifaces.push((any.clone(), sigs, line));
+            self.impls.push((any, defs, line));
+        }
+        Ok(())
+    }
+
     /// With numbers for the objects.
     pub fn without_heap(mut self) -> E<Program> {
-        let kinds: Vec<Kind> = self.heap.iter().map(|c| laid_out(c)).collect();
+        let mut kinds: Vec<Kind> = self.heap.iter().map(|c| laid_out(c)).collect();
         for (_, defs, _) in self.impls.iter() {
             for (_, b) in defs.iter() {
                 no_objects(&kinds, b)?;
             }
         }
         if kinds.is_empty() {
-            return Ok(self);
+            return match self.anys.first() {
+                Some(a) => wrong(a.1, format!("no object is a `{}`: there is no `@interface … : Wyve$Object <{0}>`", a.0)),
+                None => Ok(self),
+            };
         }
+        self.for_any(&mut kinds)?;
         for (c, k) in self.heap.iter().zip(kinds.iter()) {
             if k.size > 4096 {
                 return unsupported(c.line, format!("more than 4096 bytes in an object: `{}` has {}", c.name, k.size));
             }
             for p in k.places.iter() {
-                let set = format!("set{}{}:", p.name[..1].to_uppercase(), &p.name[1..]);
+                let set = setter_of(&p.name);
                 let own = self.impls.iter().filter(|i| i.0 == c.name).flat_map(|i| i.1.iter()).find(|d| d.0.method && (d.0.selector == p.name || d.0.selector == set));
                 if let Some(d) = own {
                     return unsupported(d.0.line, format!("a method `{}` for the property `{}` of an `Object`", d.0.selector, p.name));
@@ -986,7 +1210,7 @@ impl Program {
             }
             drains.extend(more);
         }
-        let heap = Heap { kinds, sigs, readonly: self.readonly.clone(), counts, drains, x86: self.x86 };
+        let heap = Heap { kinds, sigs, readonly: self.readonly.clone(), counts, drains, x86: self.x86, keeps: self.keeps.clone() };
         for (n, defs, _) in self.impls.iter_mut() {
             for (d, b) in defs.iter_mut() {
                 let of = if d.method && heap.kind(n).is_some() { Some(n.clone()) } else { None };
@@ -1009,6 +1233,13 @@ impl Program {
             for s in sigs.iter_mut() {
                 *s = heap.plain(n, s)?;
             }
+        }
+        if !self.anys.is_empty() {
+            let (sigs, defs) = beside(counts);
+            self.ifaces.push((String::from(ANYS), sigs, 1));
+            self.impls.push((String::from(ANYS), defs, 1));
+            // this runs once more when the blocks are read
+            self.anys = Vec::new();
         }
         self.readonly.retain(|r| heap.kind(&r.0).is_none());
         self.heap = Vec::new();

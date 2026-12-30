@@ -1209,6 +1209,9 @@ impl Parser {
         if self.is("*") {
             return unsupported(line, "a pointer in a struct");
         }
+        if matches!(&self.peek().kind, Kind::Word(n) if n.starts_with(crate::protocols::OBJECT)) {
+            return unsupported(line, "an `id<…>` in a struct: an `Object` can have one. This");
+        }
         let (ty, of) = match self.next().kind {
             Kind::Word(n) => {
                 if n == "Wyve$MutableDictionary" || n == "Wyve$Dictionary" || n == "Wyve$MutableString" || n == "Wyve$Set" || n == "Wyve$MutableSet" {

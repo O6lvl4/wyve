@@ -1193,7 +1193,23 @@ A protocol can have properties, `@property (nonatomic, readonly) String *name;`.
 `readonly`, one that can be set. `@protocol Loud <Named>` takes in what `Named` declares, so what is `Loud` is `Named` as well. And a category can say it of a
 struct that is there: `@interface Dot (Names) <Named>`.
 
-Not there yet: an array, a variable or a property of `id<Player>`, and `@optional` and `+` methods in a protocol.
+An object can also be kept as an `id<Engine>`: in a property of another object, in a variable, and as what a method returns.
+
+```objc
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (weak) id<Listener> listener;
+@end
+
+car.engine = is_old ? diesel : electric;
+int p = [car.engine powerAt:30];
+```
+
+Which type it is, is known as the program runs. All types that are an `Engine` are known when compiling, so the number of the type is kept beside the address, and
+a message compares it and calls the method of that type: with one type that is a direct call, and with several about what a `switch` in C costs. Nothing is searched
+for by name. A struct cannot be kept this way, and there is no way back from an `id<Engine>` to a `Diesel *`.
+
+Not there yet: an array of `id<Player>`, `id<Player>` in a struct, and `@optional` and `+` methods in a protocol.
 
 ## Results
 
