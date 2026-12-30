@@ -796,6 +796,8 @@ def shared_by_threads():
             for _ in range(3): rc, out = run(d / "s"); expect((rc, out) == (0, "800000 3200000 0\n"), f"{piece}: {rc} {out}")
         f = d / "t.wyv"; f.write_text("@interface Ticks : Shared\n@property (atomic) UInteger count;\n@end\nint main(void) { [Ticks shared].count += 3; Log(@\"%zu\", [Ticks shared].count); return 0; }\n")
         rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "3\n"), out)
+        for line, note in [("[Ticks shared].count = [Ticks shared].count * 2;", "in between"), ("[Ticks shared].fly = 2;", "")]:
+            f.write_text("@interface Ticks : Shared\n@property (atomic) UInteger count;\n@end\nint main(void) { " + line + " return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc == 1 and note in out, out)
         f.write_text("int main(void) { [Processor waitForInterrupt]; return 0; }\n"); rc, out = run(WYVEC, "run", f); expect(rc == 1 and "without a system" in out, out)
         f.write_text("@interface Pair : Shared\n@property (atomic) UInt32 a;\n@property (nonatomic) UInteger b;\n@end\nint main(void) { return (int)[Pair shared].b; }\n"); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "is `nonatomic`" in out, out)
 

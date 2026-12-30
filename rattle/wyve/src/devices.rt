@@ -283,6 +283,7 @@ fn in_body(around: &Around, held: &[String], env: &[(String, String)], body: &[S
                 let again = |e: &Expr| match e {
                     Expr::Var(q) => q == p,
                     Expr::Call(y, f, all) => all.is_empty() && format!("{y}.{f}") == *p,
+                    Expr::Send(_, _, _) => shared_field(ds, &env, e).map_or(false, |(d, q)| d.0 == owner(&env, p) && q.0 == r.0),
                     _ => false,
                 };
                 if e.any(&again) {
