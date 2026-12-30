@@ -797,6 +797,7 @@ def shared_by_threads():
         f = d / "t.wyv"; f.write_text("@interface Ticks : Shared\n@property (atomic) UInteger count;\n@end\nint main(void) { [Ticks shared].count += 3; Log(@\"%zu\", [Ticks shared].count); return 0; }\n")
         rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "3\n"), out)
         f.write_text("int main(void) { [Processor waitForInterrupt]; return 0; }\n"); rc, out = run(WYVEC, "run", f); expect(rc == 1 and "without a system" in out, out)
+        f.write_text("@interface Pair : Shared\n@property (atomic) UInt32 a;\n@property (nonatomic) UInteger b;\n@end\nint main(void) { return (int)[Pair shared].b; }\n"); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "is `nonatomic`" in out, out)
 
 
 def without_gather():

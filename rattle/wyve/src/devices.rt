@@ -83,7 +83,25 @@ fn read(x: &str, r: &Register, shared: bool) -> Expr {
     if r.1 == 8 { Expr::Cast(Number::Byte, Box::new(e)) } else { e }
 }
 
+/// `[Ticks shared].count`: the type and the property.
+fn shared_field<'a>(ds: &'a [Device], env: &[(String, String)], e: &'a Expr) -> Option<(&'a Device, &'a Register)> {
+    let Expr::Send(to, f, all) = e else { return None };
+    match &**to {
+        Expr::Call(t, s, none) if s == "shared" && none.is_empty() && all.is_empty() && lookup(env, t).is_none() => {
+            let d = ds.iter().find(|d| d.0 == *t && d.1.shared)?;
+            Some((d, d.1.registers.iter().find(|r| r.0 == *f)?))
+        }
+        _ => None,
+    }
+}
+
 fn in_expr(ds: &[Device], env: &[(String, String)], e: &Expr) -> Expr {
+    if let Some((d, r)) = shared_field(ds, env, e) {
+        let all = ask(true, String::from("place"), Vec::new());
+        let at = d.1.start + r.2;
+        let e = ask(true, format!("read{}:", r.1), vec![if at == 0 { all } else { Expr::Binary(Op::Add, Box::new(all), Box::new(Expr::Int(at))) }]);
+        return if r.1 == 8 { Expr::Cast(Number::Byte, Box::new(e)) } else { e };
+    }
     match e {
         Expr::Var(p) => match register(ds, env, p) {
             Some((x, r, shared)) => read(&x, r, shared),
@@ -189,6 +207,11 @@ impl Around<'_> {
         match e {
             Expr::Var(p) => self.seen(env, held, p, line)?,
             Expr::Call(x, f, all) if all.is_empty() => self.seen(env, held, &format!("{x}.{f}"), line)?,
+            Expr::Send(_, _, _) => if let Some((d, r)) = shared_field(self.ds, env, e) {
+                if !self.interrupted && !held.contains(&d.0) && d.1.guarded.contains(&r.0) {
+                    return wrong(line, format!("`{0}` is `nonatomic`: give `[{1} shared]` a name, and read it within `@synchronized` on that", r.0, d.0));
+                }
+            },
             _ => {}
         }
         for a in e.parts() {
