@@ -9,7 +9,9 @@ out=$(realpath -m "$3"); mkdir -p "$(dirname "$out")"; rattle=$(realpath "$1")
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 ln -s "$rattle/library" "$work/library"; ln -s "$(cd "$(dirname "$0")/.." && pwd)" "$work/rattle"; cd "$work"
 l=library w=rattle
-"$rattle/build/rattle" build --unproved --target "$target" --image $c --crate-name main --output "$out" --library-crates core,os,access,heap,global,alloc,std \
+# `-O3` takes for granted that nothing undefined happens: `prove.py` shows it of `wyve`, and all three crates are in the Rust
+# dialect, where `as` cuts off and an overflow stops the program
+"$rattle/build/rattle" build --unproved -O3 --target "$target" --image $c --crate-name main --output "$out" --library-crates core,os,access,heap,global,alloc,std \
   core=$l/core/src/lib.rt os=$l/os/src/lib.rt,core global=$l/global/src/lib.rt,core access=$l/access/src/lib.rt,core,os \
   alloc=$l/alloc/src/lib.rt,core,global heap=$l/heap/src/lib.rt,core,os,access,alloc std=$l/std/src/lib.rt,core,os,access,heap,global,alloc \
   wyve=$w/wyve/src/lib.rt,core,os,std outside=$w/outside/src/lib.rt,core,os,std,wyve main=$w/wyvec/main.rt,core,os,std,wyve,outside
