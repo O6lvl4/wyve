@@ -3224,6 +3224,8 @@ impl<'a> Ctx<'a> {
             "pow" => "to:",
             "atan2" => "x:",
             "fmod" => "by:",
+            "hypot" => "and:",
+            "fmin" | "fmax" => "or:",
             _ => "",
         };
         Expr::Call(String::from("Wyve$Math"), format!("{}:{}", first, rest), args)

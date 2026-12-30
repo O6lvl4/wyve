@@ -3825,6 +3825,15 @@ WAYS_OUT = [
     ("int seen[6]; for (int i = 0; i < 6; i++) { seen[i] = 0; } for (int i = 0; i < 60000; i++) { seen[arc4random_uniform(6)]++; } BOOL ok = YES; for (int i = 0; i < 6; i++) { ok = ok && seen[i] > 9400 && seen[i] < 10600; } "
      'UInteger a = arc4random(); UInteger b = arc4random(); Log(@"%d %d %d %zu %zu", ok, a < 4294967296, a != b, arc4random_uniform(1), arc4random_uniform(0));', 0, "1 1 1 0 0\n")]
 tests["exit, fmod and random numbers"] = ways_out
+def exact_math():
+    """The functions of numbers that came later are less than one unit in the last place off."""
+    sys.path.insert(0, str(HERE / "tests")); import exact_math as m
+    with tempfile.TemporaryDirectory() as d:
+        f, lib = Path(d) / "m.wyv", Path(d) / ("m.dylib" if sys.platform == "darwin" else "m.so"); f.write_text(m.source())
+        rc, out = run(WYVEC, "lib", f, "-o", lib); expect(rc == 0, out)
+        bad = m.failures(lib); expect(not bad, f"{len(bad)}: {bad[:4]}")
+        f.write_text(in_main('Log(@"%d %.3f", (int)hypotf(3.0f, 4.0f), log2(8.0)); double x = hypot(1.0);')); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "takes two numbers" in out, out)
+tests["asin, sinh, log2 and others, against 50 digits"] = exact_math
 def made_arrays():
     """Arrays that are made of others, and what changes more than one element."""
     top = ('typedef struct { int k; String *name; } P;\nint main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; '
