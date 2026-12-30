@@ -1,12 +1,15 @@
 @interface D
 @bounds(xs: n)
-+ (UInteger)find:(const int *)xs count:(UInteger)n what:(int)x;
++ (Int64)until:(const int *)xs count:(UInteger)n what:(int)x;
 @bounds(xs: n)
-+ (UInteger)ret:(const int *)xs count:(UInteger)n what:(int)x;
++ (int)small:(const int *)xs count:(UInteger)n what:(int)x;
+@bounds(xs: n)
++ (Int64)ret:(const int *)xs count:(UInteger)n what:(int)x;
 + (UInteger)each:(Array<int> *)xs what:(int)x;
 @end
 @implementation D
-+ (UInteger)find:(const int *)xs count:(UInteger)n what:(int)x { UInteger at = n; for (UInteger i = 0; i < n; i++) { if (xs[i] == x) { at = i; break; } } return at; }
-+ (UInteger)ret:(const int *)xs count:(UInteger)n what:(int)x { for (UInteger i = 0; i < n; i++) { if (xs[i] == x) { return i; } } return n; }
++ (Int64)until:(const int *)xs count:(UInteger)n what:(int)x { Int64 s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] == x) break; s += xs[i]; } return s; }
++ (int)small:(const int *)xs count:(UInteger)n what:(int)x { int s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] == x) break; s += xs[i]; } return s; }
++ (Int64)ret:(const int *)xs count:(UInteger)n what:(int)x { Int64 s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] == x) return s; s += xs[i]; } return -1; }
 + (UInteger)each:(Array<int> *)xs what:(int)x { UInteger k = 0; for (int y in xs) { if (y == x) return k; k++; } return k; }
 @end
