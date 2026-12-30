@@ -15,7 +15,7 @@
 //! tells that. Then nothing may be stored, as that could not go back.
 
 use crate::emit::home_in;
-use crate::packed::{enough, is_known_division, sum_marks, Words, BRIEF, DOT, FIRST};
+use crate::packed::{enough, is_known_division, sum_marks, Words, BRIEF, DOT, FIRST, SPAN};
 use crate::parallel::WITHIN;
 use crate::range::range;
 use crate::typed::*;
@@ -34,6 +34,9 @@ const SURE: u64 = 256;
 const TRY: u64 = 64;
 /// With how many to go it is worth it.
 const SOME: u64 = 16;
+/// Stores of up to so many have a way of their own on x86. With more, what LLVM does with the ones at the end hardly counts, and where
+/// it takes sixteen at once 500 of them took half as long again in this way.
+const LONG: u64 = 256;
 /// The same for a product of two arrays, which has a way of its own for a short one
 const FEW: u64 = 8;
 
@@ -1150,7 +1153,8 @@ fn words_of(f: &Fun, w: &mut Sweep, e: &Val, out: &mut Words) -> Option<()> {
             if steps.iter().any(|s| s.0 == Op::WrapMul) {
                 words_of(f, w, x, out)?;
                 // `x * 3 + 1`: to add needs less than to ask from where to where it fits, and to multiply
-                if matches!(x, Val::Load(_, _, _, _)) && matches!(steps[0], (Op::WrapMul, 2..=5, _)) && steps[1..].iter().all(|s| s.0 == Op::Wrap || s.0 == Op::WrapSub && !s.2) {
+                // where there is a mark. Elsewhere to ask once from where to where needs less
+                if w.pairs && matches!(x, Val::Load(_, _, _, _)) && matches!(steps[0], (Op::WrapMul, 2..=5, _)) && steps[1..].iter().all(|s| s.0 == Op::Wrap || s.0 == Op::WrapSub && !s.2) {
                     out.times(steps[0].1);
                     for (op, k, _) in steps[1..].iter() {
                         out.known(*k as u32 as u64);
@@ -1255,7 +1259,15 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             let some = |then: Code| branch(cmp(WORD, Op::Ge, left.clone(), u64_of(SOME)), then, Code::Skip);
             // The function takes all of 16 to 32
             let all = seq(set_word(ROW, left.clone()), many);
-            Some(some(branch(cmp(WORD, Op::Le, left.clone(), u64_of(2 * SOME)), all, Code::Skip)))
+            let span = |s: &Code| match s {
+                Code::Packed(p) => Code::Packed(Packed { how: format!("{SPAN}{how}"), ..p.clone() }),
+                s => s.clone(),
+            };
+            let Code::Seq(row, rest) = &all else { return None };
+            let Code::Seq(first, then) = &**rest else { return None };
+            let more = seq((**row).clone(), seq(span(first), (**then).clone()));
+            let more = branch(cmp(WORD, Op::Le, left.clone(), u64_of(LONG)), more, Code::Skip);
+            Some(some(branch(cmp(WORD, Op::Le, left.clone(), u64_of(2 * SOME)), all.clone(), more)))
         }
         Code::Set(t @ (T | L), s, e) if w.totals.as_slice() == [s.clone()] => {
             let long = *t == L;
