@@ -16,9 +16,9 @@
 + (Int64)earlies:(int)n;
 @end
 @implementation T
-+ (int)once:(int)n { await [Async sleepForTimeInterval:0.000001 * (double)(n * 7919 % 1000)]; return n ^ 3; }
++ (int)once:(int)n { await [Async sleepForTimeInterval:0.000001 * (double)(n * 7 % 1000)]; return n ^ 3; }
 + (int)deep:(int)n { if (n == 0) { return 1; } return 1 + await [T deep:n - 1]; }
-+ (Int64)onces:(int)n { Int64 s = 0; for (int i = 0; i < n; i++) { s += (Int64)await [T once:i * 1000]; } return s; }
++ (Int64)onces:(int)n { Int64 s = 0; for (int i = 0; i < n; i++) { s += (Int64)await [T once:i]; } return s; }
 + (Int64)deeps:(int)n { Int64 s = 0; for (int i = 0; i < n; i++) { s += (Int64)await [T deep:8]; } return s; }
 + (int)tree:(int)n
 {
