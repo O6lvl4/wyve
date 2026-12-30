@@ -36,6 +36,17 @@ impl Number {
     }
 }
 
+/// The numbers that can be the keys of a dictionary.
+pub const KEY_TYPES: [Number; 4] = [Number::Int, Number::Int64, Number::UInt64, Number::Byte];
+
+/// Of what follows `dictionary `, what the keys are, if that is not strings, and what it holds: `int, Ball`.
+pub fn keys_of(held: &str) -> (Option<Number>, &str) {
+    match held.split_once(", ") {
+        Some((k, v)) => (Number::named(k), v),
+        None => (None, held),
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum Type {
     Value(Number),
@@ -352,6 +363,8 @@ pub struct Module {
     pub impls: Vec<(String, Vec<(Sig, Vec<Stmt>)>, u64)>,
     pub extensions: Vec<(String, Vec<Sig>, u64)>,
     pub defs: Vec<Constant>,
+    /// The arrays outside of methods, `const int days[] = {31, 28};`: the name, its line, and what declares it in a method that uses it
+    pub arrays: Vec<(String, u64, Vec<Stmt>)>,
     pub structs: Vec<(String, Vec<Field>)>,
     /// The properties that are `readonly`: of which struct, and which
     pub readonly: Vec<(String, String)>,
@@ -369,7 +382,7 @@ pub struct Module {
 impl Module {
     pub fn empty() -> Module {
         Module {
-            ifaces: Vec::new(), impls: Vec::new(), extensions: Vec::new(), defs: Vec::new(),
+            ifaces: Vec::new(), impls: Vec::new(), extensions: Vec::new(), defs: Vec::new(), arrays: Vec::new(),
             structs: Vec::new(), readonly: Vec::new(), shared: Vec::new(), columnar: Vec::new(), devices: Vec::new(), interrupts: Vec::new(), objects: Vec::new(),
         }
     }

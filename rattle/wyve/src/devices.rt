@@ -361,6 +361,14 @@ fn plain_self(regs: &[Register], own: &[String], body: &[Stmt]) -> Vec<Stmt> {
     crate::conform::renamed_all(&f, body)
 }
 
+/// The body of a block, which is read when the rest is through already. A device from around it does not reach it.
+pub fn driven_block(ds: &[Device], body: Vec<Stmt>) -> E<Vec<Stmt>> {
+    if ds.is_empty() {
+        return Ok(body);
+    }
+    in_body(&Around { ds, locked: &[], interrupts: &[], interrupted: false }, &[], &[], &body)
+}
+
 impl Program {
     /// Without devices: `readonly` is seen to here, as after this no register is a property any more.
     pub fn driven(mut self) -> E<Program> {
@@ -417,6 +425,7 @@ impl Program {
             impls.push((n.clone(), out, *l));
         }
         self.impls = impls;
+        self.driven = ds.clone();
         for (_, sigs, _) in self.ifaces.iter_mut().chain(self.extensions.iter_mut()) {
             for s in sigs.iter_mut() {
                 one_each(&ds, s);

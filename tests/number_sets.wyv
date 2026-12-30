@@ -1,0 +1,27 @@
+int main(void)
+{
+    // random changes to two sets of numbers; every now and then what is in them, in order
+    UInt64 seed = 5;
+    MutableSet<int> *a = [MutableSet set];
+    MutableSet<int> *b = [MutableSet set];
+    for (int round = 0; round < 4000; round++) {
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+        int what = (int)((seed >> 5) % 64); int k = (int)((seed >> 11) % 90) - 45;
+        if (what < 24) { [a addObject:k]; }
+        if (what >= 24 && what < 40) { [b addObject:k]; }
+        if (what >= 40 && what < 52) { [a removeObject:k]; }
+        if (what >= 52 && what < 60) { [b removeObject:k]; }
+        if (what == 60) { [a unionSet:b]; }
+        if (what == 61) { [a minusSet:b]; }
+        if (what == 62) { [b intersectSet:a]; }
+        if (what == 63) { Array<int> *new = @[k, k + 1, k]; [b removeAllObjects]; [b addObjectsFromArray:new]; }
+        if (round % 40 == 0) {
+            MutableArray<int> *all = [a.allObjects mutableCopy]; [all sort];
+            int sum = 0;
+            for (int x in all) { sum = (sum * 31 + x + 100) % 1000003; }
+            MutableSet<int> *c = [MutableSet setWithSet:a]; [c intersectSet:b];
+            Log(@"%lu %lu %d %d %d %d %d %d", a.count, b.count, sum, [a containsObject:k], [c isSubsetOfSet:a], [a isSubsetOfSet:b], [a intersectsSet:b], [a isEqualToSet:c]);
+        }
+    }
+    return 0;
+}
