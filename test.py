@@ -6253,6 +6253,7 @@ PROGRAMS = {
     'program_copies': '1: 6 7 1\n2: b 2 a 1\n3: 2 1 given a\n4: 2 9 2\n5: 3 2 2\n6: 2 0\n7: 2 3 9 18\n8: 12 2\n9: 5 11 -31\n10: 0 9\n11: 1 45 45 4\n12: 1\n13: 1 77 b copy\n14: 9 3\n15: 1 y 2\n16: b zzzzzz\n',
     'chosen_properties': 'k1.1 k1.1 1\nk2.2 none 2\nk2.2 k2.2!\nk3.3 13, k5.14 24\nk6.25 k3.3 k3.3\nk7.26 26\n',
     'chosen_late': '001 7 1\n010 7 2\n011 6 4\n110 5 6\n0 1 11\nzx\n1\n2 2\nyes\n',
+    'same_name_blocks': '@0\n2\n1\n@1\n1\n@2\n7 1\n2\n@3\nq\n4\n8\n@4\nq\n7\n@5\nq\n12\n@6\nq\n3 4\n@7\nq\n3 4\n@8\nq\n3 5 1\n@9\n3\n36\n@10\n3\n5\n@11\n3\n3\n@12\n3\nab1\nab2\n@13\n8\n10\nout 1\n@14\n10\n11\n2\n@15\n5\n2\ns1\n',
     'program_bank': '1 0 0\nann has 45 left\ncid: error 1\nbob has 5 left\nfrom ann +30\ntaken -25\n50 in 2 accounts\n',
     'program_words': ' 1|the quick brown.|\n 2|fox jumps over..|\n 3|the lazy dog and|\n 4|runs away.......|\nthe: 2\nand: 1\naway: 1\n1 0 THE slow BROWN\n',
     'program_maze': '7 -1\n  1  2 -1  8\n  2 -1  6  7\n  3  4  5  6\n',
@@ -7094,6 +7095,17 @@ def large_pages():
             rc, out = run(WYVEC, "build", f, *target, "-o", Path(d) / "a.ll"); expect(rc == 0, out); ir = (Path(d) / "a.ll").read_text()
             expect(("@madvise(" in ir) == asks and "LARGE" not in ir, f"{target}: madvise {'@madvise(' in ir}")
 tests["large pages"] = large_pages
+
+def static_programs():
+    """With `--static` a program needs no library where it runs, and does the same."""
+    with tempfile.TemporaryDirectory() as d:
+        a, b = Path(d) / "a", Path(d) / "b"; rc, out = run(WYVEC, "exe", HERE / "tests/dates.wyv", "--static", "-o", a)
+        if sys.platform == "darwin": expect(rc == 1 and "`--static` is for Linux" in out and not a.exists(), out); return
+        expect((rc, out) == (0, ""), out); rc, out = run(WYVEC, "exe", HERE / "tests/dates.wyv", "-o", b); expect(rc == 0, out)
+        expect(run(a) == run(b), run(a)); expect(b"ld-linux" in b.read_bytes() and b"ld-linux" not in a.read_bytes()[:4096], "it asks for a library")
+        rc, out = run(WYVEC, "exe", HERE / "tests/waits.wyv", "--quick", "--static", "-o", a); expect((rc, out) == (0, ""), out)
+        rc, out = run(a); expect((rc, out) == (0, (HERE / "tests/waits.txt").read_text()), out)
+tests["static programs"] = static_programs
 
 def array_from_a_place():
     """`self.bytes + n` is the array from its element `n` on, not from behind its end. It is not written through: that was lost."""

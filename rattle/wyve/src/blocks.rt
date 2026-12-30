@@ -10,6 +10,8 @@
 //!     + (void)each$…:(int *)xs … low$1:(int)low$1                        `each:do:`, for this block
 //!       { … body(xs[i]); … }    →    { … [T f$block1:xs[i] low:low$1]; … }
 
+use crate::texts::AS;
+use crate::conform::renamed_all;
 use crate::conform::ADDED_TO_STRINGS;
 use crate::constants::{common, worked, written};
 use crate::lex::{tokens, Kind, Mistake, Token};
@@ -42,6 +44,17 @@ struct Ran {
 
 /// The innermost comes first.
 type Scope = Vec<(String, Held)>;
+
+/// What `x`, as it is written, is called here: `apart` gave names of their own to variables that shared one, but it does not look into
+/// blocks, nor at what is called. The innermost is meant.
+fn meant(env: &Scope, x: &str) -> String {
+    let head = x.split(['.', '$']).next().unwrap_or(x);
+    let is_it = |y: &str| y.strip_prefix(head).map_or(false, |more| more.is_empty() || more.strip_prefix(AS).map_or(false, |k| k.parse::<u64>().is_ok()));
+    match env.iter().find(|c| is_it(&c.0)) {
+        Some(c) if !head.is_empty() && !x.starts_with(&c.0) => format!("{}{}", c.0, &x[head.len()..]),
+        _ => String::from(x),
+    }
+}
 
 /// One thing from around a block, with its name there.
 type Capture = (String, Held);
@@ -646,6 +659,16 @@ impl Rewriting {
             return wrong(line, format!("this block is a `^({})`, and is passed where a `^({})` is expected", has.join(", "), types.join(", ")));
         }
         let mut body = body_of(toks).map_err(|m| vec![m])?;
+        let mut here: Vec<String> = ps.iter().map(|p| p.1.clone()).collect();
+        declares(&body, &mut here);
+        let real = |x: &str| {
+            let head = x.split(['.', '$']).next().unwrap_or(x);
+            if head.is_empty() || here.iter().any(|h| h == head) {
+                return String::from(x);
+            }
+            meant(env, x)
+        };
+        body = renamed_all(&real, &body);
         if let Some(a) = &self.answers {
             let mut around: Vec<(String, Type)> = ps.iter().map(|p| (p.1.clone(), named_type(&p.0))).collect();
             around.extend(env.iter().map(|(x, h)| (x.clone(), match h {
@@ -660,6 +683,8 @@ impl Rewriting {
         declares(&body, &mut own);
         let mut used = Vec::new();
         uses(&body, &mut used);
+        // those in a block inside of this one
+        used = used.iter().map(|x| real(x)).collect();
         if used.iter().any(|x| x == "self") {
             return unsupported(line, String::from("`self` in a block: put what it needs of it in a variable first"));
         }
@@ -902,6 +927,8 @@ impl Rewriting {
 
     fn call(&mut self, place: &Place, env: &Scope, line: u64, x: &str, s: &str, args: &[Expr]) -> E<Expr> {
         if let Some(f) = x.strip_prefix("^") {
+            let f = meant(env, f);
+            let f = f.as_str();
             if f == "exp" && lookup(env, f).is_none() {
                 if args.len() != 1 {
                     return wrong(line, format!("`exp` takes one number, not {}", args.len()));
