@@ -251,9 +251,13 @@ fn has_math(body: &[Stmt]) -> bool {
 }
 
 impl Program {
-    fn join(&mut self, m: Module) {
+    pub fn join(&mut self, m: Module) {
         for i in m.ifaces {
-            self.ifaces.push(i);
+            // what is made for arrays in structs comes in two parts
+            match self.ifaces.iter_mut().find(|j| j.0 == i.0 && (i.0 == "Wyve$Rooms" || i.0 == "Wyve$Lists")) {
+                Some(j) => j.1.extend_from_slice(&i.1),
+                None => self.ifaces.push(i),
+            }
         }
         for i in m.impls {
             self.impls.push(i);
@@ -307,7 +311,7 @@ impl Program {
         if tables || !self.lists.is_empty() || self.has(&has_copy) {
             text.push_str(sources::PRELUDE_COPY);
         }
-        text.push_str(&lists_source(&self.lists));
+        text.push_str(&lists_source(&self.lists, &self.early));
         if self.owns_strings {
             text.push_str(sources::NAMES);
         }

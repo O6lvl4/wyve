@@ -3931,11 +3931,129 @@ def names_in(k):
             expect((rc != 0 and want[1:] in out and clean) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_NAMES_IN), CHANCE_PARTS)))
 
+FILLED = 'P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } '
+WITH_NESTED = [
+    ('#Log(@"%@ %d %d", p.es[1].s, p.es[2].xs[2], (int)p.es[2].xs.count);', 'n2 2 3'),
+    ('#P q = p; q.es[0].s = @"changed"; [q.es[0].xs addObject:7]; q.es[1].xs[0] = 5; Log(@"%@ %d %d %@ %d", p.es[0].s, (int)p.es[0].xs.count, p.es[1].xs[0], q.es[0].s, (int)q.es[0].xs.count);', 'n1 1 0 changed 2'),
+    ('#P q = p; p.es[0].s = @"changed"; [p.es[0].xs addObject:7]; Log(@"%@ %d", q.es[0].s, (int)q.es[0].xs.count);', 'n1 1'),
+    ('#E e = p.es[1]; e.s = @"mine"; [e.xs addObject:3]; Log(@"%@ %d %@", p.es[1].s, (int)p.es[1].xs.count, e.s);', 'n2 2 mine'),
+    ('E e = [U make:2]; P p; [p.es addObject:e]; [p.es addObject:e]; p.es[0].s = @"a"; [p.es[0].xs addObject:4]; Log(@"%@ %@ %d", p.es[1].s, e.s, (int)p.es[1].xs.count);', 'n2 n2 2'),
+    ('#p.es[0] = p.es[2]; p.es[2].s = @"z"; p.es[2].xs[0] = 8; Log(@"%@ %d", p.es[0].s, p.es[0].xs[0]);', 'n3 0'),
+    ('#[p.es removeObjectAtIndex:0]; [p.es addObject:[U make:5]]; p.es[2].s = @"new"; Log(@"%@ %@ %@ %d", p.es[0].s, p.es[1].s, p.es[2].s, p.es[2].xs[4]);', 'n2 n3 new 4'),
+    ('#[p.es insertObject:[U make:6] atIndex:1]; p.es[1].s = @"in"; [p.es[1].xs addObject:1]; Log(@"%@ %@ %@ %d %d", p.es[0].s, p.es[1].s, p.es[2].s, (int)p.es[1].xs.count, (int)p.es[2].xs.count);', 'n1 in n2 7 2'),
+    ('P p; for (int i = 0; i < 40; i++) { [p.es addObject:[U make:i % 5]]; } p.es[3].s = @"three"; int t = 0; for (E e in p.es) { t = t + (int)e.xs.count; } Log(@"%d %@ %@", t, p.es[3].s, p.es[8].s);', '80 three n3'),
+    ('#for (E e in p.es) { Log(@"%@ %d", e.s, [e sum]); }', 'n1 0\nn2 1\nn3 3'),
+    ('#[p.es[1] hit:4]; Log(@"%@ %d %d %d", p.es[1].s, p.es[1].k, [p.es[1] sum], [p.es[2] sum]);', 'n2! 6 5 3'),
+    ('#P q; q.es = p.es; q.es[0].s = @"q"; p.es = @[[U make:4]]; Log(@"%d %@ %d %@", (int)p.es.count, p.es[0].s, (int)q.es.count, q.es[0].s);', '1 n4 3 q'),
+    ('P p = [U full]; P q = [U full]; q.es[0].s = @"q"; Log(@"%@ %@", p.es[0].s, q.es[0].s);', 'n1 q'),
+    ('P p; E e = [U make:2]; [p add:e]; e.s = @"later"; e.xs[0] = 9; Log(@"%@ %d", p.es[0].s, p.es[0].xs[0]);', 'n2 0'),
+    ('#P q = p; [p grow]; Log(@"%d %@ %d", (int)p.es.count, p.es[3].s, p.es[3].xs[8]); Log(@"%@ %@", p.es[0].s, q.es[0].s);', '4 n9 8\ng n1'),
+    ('#MutableArray<E> *v = [p.es mutableCopy]; v[0].s = @"v"; [v[0].xs addObject:3]; Log(@"%@ %d", p.es[0].s, (int)p.es[0].xs.count);', 'n1 1'),
+    ('MutableArray<E> *v = [MutableArray array]; [v addObject:[U make:2]]; P p; p.es = v; v[0].s = @"v"; v[0].xs[1] = 7; Log(@"%@ %d", p.es[0].s, p.es[0].xs[1]);', 'n2 1'),
+    ('#MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:p]; [ps[0].es addObject:[U make:7]]; ps[0].es[0] = [U make:8]; Log(@"%d %d %@", (int)ps[0].es.count, (int)ps[1].es.count, ps[1].es[0].s);', '4 3 n1'),
+    ('#MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; Log(@"%@ %d", ps[0].es[2].s, ps[0].es[2].k);', 'n3 3'),
+    ('P p; p.d[@"a"] = [U make:2]; p.d[@"b"] = [U make:3]; P q = p; q.d[@"a"] = [U make:5]; Log(@"%@ %@ %d", p.d[@"a"].s, q.d[@"a"].s, (int)q.d[@"a"].xs.count);', 'n2 n5 5'),
+    ('P p; for (int i = 0; i < 30; i++) { p.d[[String stringWithFormat:@"%d", i % 7]] = [U make:i % 4]; } [p.d removeObjectForKey:@"3"]; E e = p.d[@"2"]; e.s = @"mine"; Log(@"%d %@ %@", (int)p.d.count, p.d[@"2"].s, e.s);', '6 n3 mine'),
+    ('#@autoreleasepool { [p.es addObject:[U make:6]]; p.es[0].s = [String stringWithFormat:@"%d-%d", 1, 2]; [p.es[0].xs addObject:8]; } @autoreleasepool { P q; q.z = 1; for (int i = 0; i < 9; i++) { [q.es addObject:[U make:3]]; } } Log(@"%@ %d %@", p.es[0].s, p.es[0].xs[1], p.es[3].s);', '1-2 8 n6'),
+    ('#Log(@"%d", p.es[3].xs[0]);', '!run-time checks'),
+    ('#Log(@"%d", p.es[0].xs[1]);', '!run-time checks'),
+    ('#@autoreleasepool { [p.es addObject:[U make:6]]; } Log(@"%@ %d", p.es[3].s, p.es[3].xs[5]);', 'n6 5'),
+    ('#@autoreleasepool { p.es[0].s = [String stringWithFormat:@"%d-%d", 1, 2]; } Log(@"%@", p.es[0].s);', '1-2'),
+    ('#@autoreleasepool { [p.es[0].xs addObject:8]; } Log(@"%d", p.es[0].xs[1]);', '8'),
+    ('@autoreleasepool { P q; q.z = 1; for (int i = 0; i < 9; i++) { [q.es addObject:[U make:3]]; } Log(@"%@", q.es[8].s); }', 'n3'),
+    ('for (int k = 0; k < 2; k++) { @autoreleasepool { P q; [q.es addObject:[U make:3]]; Log(@"%@", q.es[0].s); } }', 'n3\nn3'),
+    ('#@autoreleasepool { MutableArray<E> *v = [MutableArray array]; [v addObject:p.es[0]]; Log(@"%@", v[0].s); }', 'n1'),
+    ('#@autoreleasepool { [p.es[0].xs addObject:8]; } @autoreleasepool { P q; [q.es addObject:[U make:3]]; } Log(@"%d %@", p.es[0].xs[1], p.es[0].s);', '8 n1'),
+    ('#E e = p.es[0]; [p.es insertObject:e atIndex:0]; @autoreleasepool { [p.es insertObject:p.es[2] atIndex:0]; } p.es[0].s = @"a"; Log(@"%@ %@ %@ %@", p.es[0].s, p.es[1].s, p.es[2].s, p.es[3].s);', 'a n1 n1 n2'),
+]
+def nested(k):
+    """Arrays and dictionaries, as properties, of structs that have a string and an array themselves. `#` begins with three of them."""
+    sys.path.insert(0, str(HERE / "tests")); from random_nested import HEAD
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (body, want), f = WITH_NESTED[j], Path(d) / f"e{j}.wyv"; f.write_text(HEAD + "int main(void) { " + body.replace("#", FILLED) + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_NESTED), CHANCE_PARTS)))
+
+def nested_by_chance(k):
+    sys.path.insert(0, str(HERE / "tests")); from random_nested import program
+    with tempfile.TemporaryDirectory() as d:
+        def one(seed):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, 40, CHANCE_PARTS)))
+
+DEEP = '@interface L : Struct\n@property String *s;\n@property MutableArray<int> *xs;\n@property MutableDictionary<int> *n;\n@property MutableArray<String *> *names;\n@end\n@implementation L\n@end\n@interface M : Struct\n@property int k;\n@property MutableArray<L> *ls;\n@property MutableDictionary<L> *d;\n@end\n@implementation M\n@end\n@interface T : Struct\n@property MutableArray<M> *ms;\n@property MutableDictionary<M> *by;\n@end\n@implementation T\n@end\nint main(void) { L l; l.s = [String stringWithFormat:@"l%d", 1]; [l.xs addObject:4]; l.n[@"a"] = 5; [l.names addObject:@"nn"]; M m; m.k = 1; [m.ls addObject:l]; m.d[@"q"] = l; T t; [t.ms addObject:m]; [t.ms addObject:m]; t.by[@"z"] = m; \n'
+WITH_DEEP = [
+    ('m.ls[0].n[@"a"] = 6; Log(@"%d %d", m.ls[0].n[@"a"], l.n[@"a"]);', '6 5'),
+    ('m.ls[0].n[@"a"] += 6; m.ls[0].n[@"b"] = 1; Log(@"%d %lu %lu", m.ls[0].n[@"a"], m.ls[0].n.count, l.n.count);', '11 2 1'),
+    ('[m.ls[0].names addObject:@"b"]; Log(@"%lu %@ %lu", m.ls[0].names.count, m.ls[0].names[1], l.names.count);', '2 b 1'),
+    ('m.ls[0].names[0] = @"zz"; Log(@"%@ %@", m.ls[0].names[0], l.names[0]);', 'zz nn'),
+    ('[m.ls[0].n removeObjectForKey:@"a"]; Log(@"%lu %lu", m.ls[0].n.count, l.n.count);', '0 1'),
+    ('m.ls[0].names = @[@"q", @"r"]; Log(@"%@", [m.ls[0].names componentsJoinedByString:@"-"]);', 'q-r'),
+    ('m.ls[0].n = @{@"x": 3}; Log(@"%d %lu", m.ls[0].n[@"x"], m.ls[0].n.count);', '3 1'),
+    ('M w = m; w.ls[0].n[@"a"] = 8; [w.ls[0].names addObject:@"c"]; Log(@"%d %lu", m.ls[0].n[@"a"], m.ls[0].names.count);', '5 1'),
+    ('t.ms[1].d[@"q"] = l; t.ms[1].d[@"r"] = l; Log(@"%lu %lu", t.ms[0].d.count, t.ms[1].d.count);', '1 2'),
+    ('Log(@"%d", m.ls[1].n[@"a"]);', '!run-time checks'),
+    ('T u = t; M x = u.ms[0]; L y = x.ls[0]; y.s = @"new"; y.xs[0] = 9; y.n[@"a"] = 9; [y.names addObject:@"b"]; x.ls[0] = y; u.ms[0] = x; M a = t.ms[0]; L b = a.ls[0]; M c = u.ms[0]; L e = c.ls[0]; Log(@"%@ %d %d %lu | %@ %d %d %lu", b.s, b.xs[0], b.n[@"a"], b.names.count, e.s, e.xs[0], e.n[@"a"], e.names.count);', 'l1 4 5 1 | new 9 9 2'),
+]
+INNER = {'int[]':('@property MutableArray<int> *xs;','[l.xs addObject:4];','{}.xs[0]','4','{}.xs[0] = 9;'),
+'str':('@property String *s;','l.s = @"four";','(int){}.s.length','4','{}.s = @"x";'),
+'{int}':('@property MutableDictionary<int> *n;','l.n[@"a"] = 4;','{}.n[@"a"]','4','{}.n[@"a"] = 9;'),
+'{str}':('@property MutableDictionary<String *> *n;','l.n[@"a"] = @"four";','(int){}.n[@"a"].length','4','{}.n[@"a"] = @"x";'),
+'str[]':('@property MutableArray<String *> *n;','[l.n addObject:@"four"];','(int){}.n[0].length','4','{}.n[0] = @"x";')}
+def deep(k):
+    """Two and three deep: each kind of content in an array or a dictionary, that in another; a copy is changed and the first is read."""
+    import itertools
+    def outer(k,ty,f,v,o): return (f'@property MutableArray<{ty}> *{f};',f'[{o}.{f} addObject:{v}];',lambda b:f'{b}.{f}[0]') if k=='A' else (f'@property MutableDictionary<{ty}> *{f};',f'{o}.{f}[@"q"] = {v};',lambda b:f'{b}.{f}[@"q"]')
+    def st(n,p): return f'@interface {n} : Struct\n@property int k;\n{p}\n@end\n@implementation {n}\n@end\n'
+    def program(c):
+        i,a,b=c; p,init,read,want,ch=INNER[i]; o=outer(a,'L','ls','l','m')
+        src=st('L',p)+st('M',o[0]); body='L l; '+init+' M m; '+o[1]
+        if b:
+            q=outer(b,'M','ms','m','t'); src+=st('T',q[0])
+            body+=' T t; '+q[1]+' T u = t; M x = '+q[2]('t')+'; L y = '+o[2]('x')+'; '+ch.format('y')+' M x2 = '+q[2]('u')+'; L y2 = '+o[2]('x2')+';'
+        else: body+=' M w = m; L y = '+o[2]('m')+'; '+ch.format('y')+' L y2 = '+o[2]('w')+';'
+        return src+'int main(void) { '+body+f' Log(@"%d", {read.format("y2")}); return 0; }}\n', want
+    all = [program(c) for c in itertools.product(INNER, "AD", ["", "A", "D"])] + [(DEEP + body + " return 0; }\n", want) for body, want in WITH_DEEP]
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (text, want), f = all[j], Path(d) / f"p{j}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{text[text.index('int main'):]}: {rc} {out[:400]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(all), CHANCE_PARTS)))
+
+def exchanged():
+    """Two elements of an array of structs change places, and one of the array itself is inserted; and a name in a pool and outside."""
+    with tempfile.TemporaryDirectory() as d:
+        for field, put, show, said in [("", "", "", ["", "", ""]), ("@property String *s;", 'e.s = [String stringWithFormat:@"n%d", i];', "Print(@\"%@\", e.s);", ["n0", "n1", "n2"]),
+                                       ("@property MutableArray<int> *xs;", "[e.xs addObject:i * 10];", 'Print(@"%d", e.xs[0]);', ["0", "10", "20"])]:
+            f = Path(d) / "a.wyv"; f.write_text(f"@interface E : Struct\n@property int k;\n{field}\n@end\n@implementation E\n@end\n" + in_main(
+                "MutableArray<E> *v = [MutableArray array]; for (int i = 0; i < 3; i++) { @autoreleasepool { E e; e.k = i; " + put + " [v addObject:e]; } } "
+                "[v exchangeObjectAtIndex:0 withObjectAtIndex:2]; [v insertObject:v[1] atIndex:0]; for (E e in v) { Print(@\"%d\", e.k); " + show + " }"))
+            rc, out = run(WYVEC, "run", f); want = "".join(f"{k}{said[k]}" for k in (1, 2, 1, 0)); expect(rc == 0 and out == want, f"{field}: {rc} {out[:300]}, not {want}")
+
+def nested_memory():
+    """Taking elements out and putting others in needs no more memory the longer it goes on."""
+    sys.path.insert(0, str(HERE / "tests")); from random_nested import HEAD
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        text = HEAD + """int main(void) { P p; E a = [U make:3]; for (int i = 0; i < N; i++) { @autoreleasepool {
+    [p.es removeAllObjects]; [p.es addObject:a]; [p.es addObject:a]; p.es[1] = a; [p.es removeLastObject]; [p.es insertObject:a atIndex:0]; p.d[@"a"] = a; p.es[0].s = @"abc"; } }
+    Log(@"%lu %@", p.es.count, p.es[0].s); return 0; }
+"""
+        used = []
+        for n in ("1000", "200000"):
+            f.write_text(text.replace("N;", n + ";")); rc, out = run(WYVEC, "exe", f, "-o", Path(d) / n); expect(rc == 0, out)
+            before = subprocess.Popen([str(Path(d) / n)], stdout=subprocess.PIPE); said = before.stdout.read(); _, status, use = os.wait4(before.pid, 0); before.returncode = status
+            expect(status == 0 and said == b"2 abc\n", f"{status} {said}"); used.append(use.ru_maxrss)
+        expect(used[1] < used[0] * 1.5, f"{used}")
+
 def maps_whole():
     rc, out = run(WYVEC, "run", HERE / "tests/maps.wyv"); expect(rc == 0 and out == MAP_SAYS, out)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"
-        for text, want in [("@interface Q : Struct\n@property String *t;\n@end\n@interface P : Struct\n@property MutableDictionary<Q> *q;\n@end\n", "which has strings, arrays or structs itself"),
+        for text, want in [("@interface P : Struct\n@property int k;\n@property MutableDictionary<P> *q;\n@end\n", "which has"),
+                           ("@interface P : Struct\n@property int k;\n@property MutableArray<P> *q;\n@end\n", "which has"),
                            ("@interface P : Struct\n@property (strong) MutableDictionary<int> *q;\n@end\n", "would be one dictionary in two structs"),
                            ("@interface P : Struct\n@property MutableDictionary<int> q;\n@end\n", "is written `MutableDictionary<int> *`")]:
             f.write_text(text + in_main("P p = [P new];")); rc, out = run(WYVEC, "check", f); expect(rc != 0 and want in out and "Wyve$" not in out, out)
@@ -3947,6 +4065,8 @@ def maps_by_chance(k):
             text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
             expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, 40, CHANCE_PARTS)))
+tests["structs with arrays in arrays as properties, memory"] = nested_memory
+tests["structs that change places"] = exchanged
 tests |= {"dictionaries as properties": maps_whole, "oracle: maps.wyv": lambda: oracle(HERE / "tests/maps.wyv")}
 PARTS_SAYS = "3 4 10 3\n3 6 44\n19 33310 6\n116 3100310 8\n3 4 30 BCD CDJ BC\n"
 def parts():
@@ -3996,6 +4116,9 @@ for k in range(CHANCE_PARTS):
     tests[f"dictionaries as properties, uses {k}"] = lambda k=k: maps(k)
     tests[f"arrays of strings as properties, uses {k}"] = lambda k=k: names_in(k)
     tests[f"dictionaries as properties, by chance {k}"] = lambda k=k: maps_by_chance(k)
+    tests[f"structs with arrays in arrays as properties, uses {k}"] = lambda k=k: nested(k)
+    tests[f"structs in structs in arrays as properties {k}"] = lambda k=k: deep(k)
+    tests[f"structs with arrays in arrays as properties, by chance {k}"] = lambda k=k: nested_by_chance(k)
     tests[f"returned arrays, by chance {k}"] = lambda k=k: giving_by_chance(k)
     tests[f"methods of dictionaries, by chance {k}"] = lambda k=k: keys_by_chance(k)
     tests[f"arrays that grow as properties, by chance {k}"] = lambda k=k: movable_by_chance(k)
