@@ -11,7 +11,7 @@ use outside::fetch;
 use wyve::header;
 use wyve::lex::Mistake;
 use wyve::load::{exists, file_name, file_stem, join, parent, Files, Stop};
-use wyve::opt::best;
+use wyve::opt::{best, one_form};
 use outside::oracle::{every_cpu, levels, others, words};
 use wyve::packages::MANIFEST;
 use outside::peak::peak;
@@ -26,12 +26,14 @@ use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 const VERSION: &str = "0.4.0";
 const MAIN: &str = "WYVProgram_main";
 const COMMANDS: [&str; 16] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare"];
-const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> [--debug] -o <program>\n       wyvec build <file.wyv> --bare -o <out.ll>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
+const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release]\n       wyvec exe <file.wyv> [--debug | --quick] -o <program>\n       wyvec build <file.wyv> --bare -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
 
 /// How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches and puts more calls in
 /// place, but it also writes out all rounds of a loop of up to twenty, which is slower: the limit for that is the one of
 /// `-O2`. Only scans carry LLVM's hint to be put in place, and they are to be.
 const LEVEL: [&str; 5] = ["-O3", "-mllvm", "-unroll-threshold=150", "-mllvm", "-inlinehint-threshold=700"];
+/// For a program that is built again and again: about as fast as with `LEVEL`, but for the loops that have several forms there.
+const QUICK_LEVEL: [&str; 1] = ["-O1"];
 
 /// How many compilers run at the same time.
 const WORKERS: usize = 8;
@@ -72,6 +74,11 @@ fn wants_unit(p: &Prog) -> bool {
         Def::Fun(f) => matches!(f.accel, Some(Accel::Outer | Accel::Transpose | Accel::Product)),
         _ => false,
     })
+}
+
+/// What clang is told of how much to do.
+fn level_of(quick: bool) -> Vec<String> {
+    if quick { words(&QUICK_LEVEL) } else { words(&LEVEL) }
 }
 
 /// What is compiled for this machine.
@@ -133,7 +140,7 @@ struct Job {
 
 impl Job {
     /// `None`: an earlier run made it of the very same text with the same compiler and flags.
-    fn start(cache: Option<&str>, how: &str, flags: &[String], ir: &str, base: &str) -> S<Option<Job>> {
+    fn start(cache: Option<&str>, how: &str, quick: bool, flags: &[String], ir: &str, base: &str) -> S<Option<Job>> {
         let (ll, obj) = (format!("{base}.ll"), format!("{base}.o"));
         let kept = cache.map(|dir| {
             let text = format!("; {how}\n{ir}");
@@ -148,7 +155,7 @@ impl Job {
             }
         }
         said(fs::write(ll.as_str(), ir), &ll)?;
-        let mut args = words(&LEVEL);
+        let mut args = level_of(quick);
         args.push(String::from("-Wno-override-module"));
         args.extend(flags.iter().cloned());
         args.extend(words(&["-c", "-o", &obj, &ll]));
@@ -184,8 +191,8 @@ fn target_flags(main: bool) -> Vec<String> {
     flags
 }
 
-fn level() -> Vec<String> {
-    let mut out = words(&LEVEL);
+fn level(quick: bool) -> Vec<String> {
+    let mut out = level_of(quick);
     out.push(String::from("-Wno-override-module"));
     out
 }
@@ -203,9 +210,9 @@ fn around(main: bool, out: &str) -> (Vec<String>, Vec<String>) {
 
 /// Start clang early for a program at `out`, or a library. An object file is not made in this way: when clang fails there,
 /// it may take away the one that was there before.
-fn early(dir: &Folder, out: &str, main: bool, many: usize) -> S<Early> {
+fn early(dir: &Folder, out: &str, main: bool, many: usize, quick: bool) -> S<Early> {
     let mut waiting = Early::none();
-    let mut before = level();
+    let mut before = level(quick);
     before.extend(target_flags(main));
     if many > 1 {
         for k in 0..many {
@@ -227,13 +234,13 @@ fn early(dir: &Folder, out: &str, main: bool, many: usize) -> S<Early> {
 
 /// Compile the module in pieces, some at a time, to files in `dir` for the linker, with the flags it needs for them. A
 /// single piece is left to it as IR.
-fn objects(dir: &Folder, file: &str, todo: &[emit::Part], main: bool) -> S<Vec<String>> {
+fn objects(dir: &Folder, file: &str, todo: &[emit::Part], main: bool, quick: bool) -> S<Vec<String>> {
     let flags = target_flags(main);
     let on = machine_for(todo.iter().any(|q| wants_unit(&q.own) || wants_unit(&q.copied)));
     if todo.len() == 1 {
         let ll = dir.file("0.ll");
         said(fs::write(ll.as_str(), emit::emit_part(file, &todo[0], on)), &ll)?;
-        let mut out = level();
+        let mut out = level(quick);
         out.extend(flags);
         out.push(ll);
         return Ok(out);
@@ -242,14 +249,14 @@ fn objects(dir: &Folder, file: &str, todo: &[emit::Part], main: bool) -> S<Vec<S
     if let Some(d) = &cache {
         let _ = fs::create_dir_all(d.as_str());
     }
-    let how = format!("{} #[{}] #[{}]", tool(&clang_path(), &["--version"])?, LEVEL.join(", "), flags.join(", "));
+    let how = format!("{} #[{}] #[{}]", tool(&clang_path(), &["--version"])?, level_of(quick).join(", "), flags.join(", "));
     let mut running: Vec<Job> = Vec::new();
     let mut made = false;
     for (k, q) in todo.iter().enumerate() {
         if running.len() == WORKERS {
             running.remove(0).finish()?;
         }
-        if let Some(j) = Job::start(cache.as_deref(), &how, &flags, &emit::emit_part(file, q, on), &dir.file(&format!("{k}")))? {
+        if let Some(j) = Job::start(cache.as_deref(), &how, quick, &flags, &emit::emit_part(file, q, on), &dir.file(&format!("{k}")))? {
             running.push(j);
             made = true;
         }
@@ -278,12 +285,12 @@ fn links_of(p: &Program) -> Vec<String> {
 }
 
 /// The files to link. `None`: the clang that waited has done that too.
-fn compiled(dir: &Folder, file: &str, prog: &Prog, main: bool, waiting: &mut Early) -> S<Option<Vec<String>>> {
+fn compiled(dir: &Folder, file: &str, prog: &Prog, main: bool, quick: bool, waiting: &mut Early) -> S<Option<Vec<String>>> {
     let total: usize = prog.iter().map(|d| emit::def_weight(&d.1)).sum();
     // a smaller number is for tests: with 1, every function is a piece
     let full = setting("WYVE_PIECE").and_then(|n| n.parse().ok()).unwrap_or((total / 64).max(1500));
     let many = waiting.len();
-    let todo = emit::pieces(prog, &improved(prog), full, main, many);
+    let todo = emit::pieces(prog, &if quick { one_form(prog) } else { improved(prog) }, full, main, many);
     // if there are enough clangs that wait, they get the pieces, and the others are told that there is nothing
     if many > 0 && many >= todo.len() {
         let on = machine_for(wants_unit(prog));
@@ -292,16 +299,16 @@ fn compiled(dir: &Folder, file: &str, prog: &Prog, main: bool, waiting: &mut Ear
         return Ok(if many == 1 { None } else { Some((0..todo.len()).map(|k| dir.file(&format!("{k}.o"))).collect()) });
     }
     waiting.cancel();
-    objects(dir, file, &todo, main).map(Some)
+    objects(dir, file, &todo, main, quick).map(Some)
 }
 
 /// Make a program of the module at `exe`.
-fn link(dir: &Folder, exe: &str, file: &str, prog: &Prog, links: &[String], waiting: &mut Early) -> S<()> {
+fn link(dir: &Folder, exe: &str, file: &str, prog: &Prog, links: &[String], quick: bool, waiting: &mut Early) -> S<()> {
     // the clang that waits was started before anybody knew of these
     if !links.is_empty() {
         waiting.cancel();
     }
-    let objs = match compiled(dir, file, prog, true, waiting)? {
+    let objs = match compiled(dir, file, prog, true, quick, waiting)? {
         Some(o) => o,
         None => return Ok(()),
     };
@@ -311,11 +318,11 @@ fn link(dir: &Folder, exe: &str, file: &str, prog: &Prog, links: &[String], wait
 }
 
 /// Make a library: an object file if the name ends in `.o`, else a shared one.
-fn library(dir: &Folder, out: &str, file: &str, prog: &Prog, links: &[String], waiting: &mut Early) -> S<()> {
+fn library(dir: &Folder, out: &str, file: &str, prog: &Prog, links: &[String], quick: bool, waiting: &mut Early) -> S<()> {
     if !links.is_empty() {
         waiting.cancel();
     }
-    let mut objs = match compiled(dir, file, prog, false, waiting)? {
+    let mut objs = match compiled(dir, file, prog, false, quick, waiting)? {
         Some(o) => o,
         None => return Ok(()),
     };
@@ -409,10 +416,10 @@ fn run_driver(ks: &[&Kernel]) -> String {
     s
 }
 
-fn run(dir: &Folder, file: &str, prog: &Prog, links: &[String], ir: &dyn Fn() -> String, waiting: &mut Early) -> S<i32> {
+fn run(dir: &Folder, file: &str, prog: &Prog, links: &[String], quick: bool, ir: &dyn Fn() -> String, waiting: &mut Early) -> S<i32> {
     if lookup(prog, MAIN).is_some() {
         let exe = dir.file("p");
-        link(dir, &exe, file, prog, links, waiting)?;
+        link(dir, &exe, file, prog, links, quick, waiting)?;
         let code = match start(&exe, &[], None) {
             Some(r) => r.wait(),
             None => return Err(format!("cannot run {exe}")),
@@ -442,7 +449,7 @@ fn run(dir: &Folder, file: &str, prog: &Prog, links: &[String], ir: &dyn Fn() ->
     Ok(if honored && code == 0 { 0 } else { 1 })
 }
 
-fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> {
+fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: bool) -> S<i32> {
     let mut files = Files::none();
     let read = match files.load(file) {
         Err(Stop::System(e)) => return Err(e),
@@ -456,9 +463,9 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
     let dir = if ["lib", "exe", "run"].contains(&cmd) { Some(Folder::new()?) } else { None };
     let mut waiting = match (&dir, cmd, opt) {
         _ if read.is_err() || size > 20000 => Early::none(),
-        (Some(dir), "lib", Some(out)) => early(dir, out, false, many)?,
-        (Some(dir), "exe", Some(out)) if has_text => early(dir, out, true, many)?,
-        (Some(dir), "run", _) if has_text => early(dir, &dir.file("p"), true, many)?,
+        (Some(dir), "lib", Some(out)) => early(dir, out, false, many, quick)?,
+        (Some(dir), "exe", Some(out)) if has_text => early(dir, out, true, many, quick)?,
+        (Some(dir), "run", _) if has_text => early(dir, &dir.file("p"), true, many, quick)?,
         _ => Early::none(),
     };
     let read = read.and_then(|_| program_of(&files));
@@ -549,9 +556,9 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
             Ok(if talk(&dir, &prog, &whole())? { 0 } else { 1 })
         }
         ("exe" | "lib" | "run", to) => match (&dir, cmd, to) {
-            (Some(dir), "exe", Some(to)) => link(dir, to, file, &prog, &links, &mut waiting).map(|_| 0),
-            (Some(dir), "lib", Some(to)) => library(dir, to, file, &prog, &links, &mut waiting).map(|_| 0),
-            (Some(dir), _, _) => run(dir, file, &prog, &links, &whole, &mut waiting),
+            (Some(dir), "exe", Some(to)) => link(dir, to, file, &prog, &links, quick, &mut waiting).map(|_| 0),
+            (Some(dir), "lib", Some(to)) => library(dir, to, file, &prog, &links, quick, &mut waiting).map(|_| 0),
+            (Some(dir), _, _) => run(dir, file, &prog, &links, quick, &whole, &mut waiting),
             _ => Ok(1),
         },
         ("why", only) => why(&module, &files, file, machine(), only),
@@ -807,6 +814,14 @@ fn command_line() {
     if as_clang {
         args.remove(0);
     }
+    // `run` is for a program that is being written, `exe` and `lib` are for one that is used; each can be asked for the other
+    let mut quick = args.first().map_or(false, |a| a == "run");
+    for (cmds, flag) in [(&["run"][..], "--release"), (&["exe", "lib"][..], "--quick")] {
+        if let (true, Some(k)) = (args.first().map_or(false, |a| cmds.contains(&a.as_str())), args.iter().skip(1).position(|a| a == flag)) {
+            args.remove(k + 1);
+            quick = !quick;
+        }
+    }
     let all: Vec<&str> = args.iter().map(|a| a.as_str()).collect();
     let others_ir = if all.len() > 3 { all[3..].join("\n") } else { String::new() };
     let (cmd, file, opt) = match all.as_slice() {
@@ -835,7 +850,7 @@ fn command_line() {
         eprintln!("{USAGE}");
         2
     } else {
-        match dispatch(cmd, file, opt, as_clang) {
+        match dispatch(cmd, file, opt, quick, as_clang) {
             Ok(code) => code,
             Err(e) => {
                 eprintln!("{}wyvec: {e}", if as_clang { "error: " } else { "" });

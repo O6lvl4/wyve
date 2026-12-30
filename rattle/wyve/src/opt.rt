@@ -1027,6 +1027,19 @@ pub fn best(p: &Prog, how: Asking) -> Prog {
     out
 }
 
+/// One form of each loop, without what is only there to be faster: for a program that is built again and again.
+pub fn one_form(p: &Prog) -> Prog {
+    let mut out = p.clone();
+    for (_, d) in out.iter_mut() {
+        if let Def::Fun(f) = d {
+            if f.accel.is_none() {
+                f.body = opt(&f.body, &Vec::new(), false);
+            }
+        }
+    }
+    out
+}
+
 /// The same for a copy that is for `wyvec why`. The passes after the first keep marks as they are.
 pub fn opt_marked(p: &Prog, how: Asking) -> Prog {
     let mut out = p.clone();

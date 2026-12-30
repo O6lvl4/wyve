@@ -24,6 +24,7 @@ Hello
 have no `NS`.
 
 `wyvec run` compiles the file and runs it. `wyvec exe books.wyv -o books` makes a program, `./books`, that needs nothing else.
+`run` is quick to build. `exe` takes longer, and what it makes can be faster: measure that, or `wyvec run --release books.wyv`.
 
 ## A class
 
