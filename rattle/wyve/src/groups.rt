@@ -88,10 +88,8 @@ impl<'a> Groups<'a> {
             ty = self.program.part(&ty, f)?.clone();
             // `Wyve$Map_Wyve$Row_int`, `Wyve$Map_$int_Wyve$Row_int`
             if crate::maps::is_map(&ty) {
-                if let Some((_, of)) = ty.split_once("_Wyve$").map(|p| (p.0, format!("Wyve${}", p.1))).or(ty.split_once("_").and_then(|p| p.1.split_once("_Wyve$")).map(|p| (p.0, format!("Wyve${}", p.1)))) {
-                    if is_row(&of) {
-                        ty = format!("dictionary {of}");
-                    }
+                if let Some(of) = ty.find("_Wyve$").map(|i| String::from(&ty[i + 1..])).filter(|of| is_row(of)) {
+                    ty = format!("dictionary {of}");
                 }
             }
             path = format!("{path}.{f}");

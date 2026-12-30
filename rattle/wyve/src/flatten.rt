@@ -52,6 +52,17 @@ fn formats_in(body: &[Stmt], out: &mut Vec<String>) {
     }
 }
 
+/// Is there a `%g`, or a `%@` in so many places?
+fn has_short(body: &[Stmt]) -> bool {
+    body.iter().any(|s| {
+        let here = match s {
+            Stmt::Log(parts, _) => parts.iter().any(|p| matches!((p.0.plain(), &p.0), (Piece::Short(_), _) | (Piece::String, Piece::Wide(_, _, _)))),
+            _ => false,
+        };
+        here || s.bodies().into_iter().any(|b| has_short(b))
+    })
+}
+
 /// An array of so many numbers, or of so many structs.
 fn array_of(t: &str, is_const: bool) -> Type {
     match Number::named(t) {
@@ -305,6 +316,9 @@ impl Program {
         let (outline, cut) = outlined(&text);
         let whole = std::mem::replace(&mut text, String::new());
         text.push_str(&format::source(&used));
+        if self.has(&has_short) || used.iter().any(|s| format::pieces_of(s).iter().any(|p| matches!(p.plain(), Piece::Short(_)))) {
+            text.push_str(sources::SHORT);
+        }
         if tables {
             text.push_str(sources::PRELUDE_TABLES);
         }
@@ -356,7 +370,7 @@ impl Program {
     /// With what may be left out, or written another way, as the rest of the compiler wants it. The second is the
     /// program with the names and fields that were written.
     pub fn settled(self) -> E<(Program, Program)> {
-        let p = self.answered()?.without_waits()?.without_objects()?.grouped()?.without_literals()?.driven()?.nested()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.handed()?.rowed()?.boxed();
+        let p = self.answered()?.without_waits()?.without_objects()?.grouped()?.without_literals()?.described()?.driven()?.fixed()?.nested()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.handed()?.rowed()?.boxed();
         let written = p.clone();
         Ok((p.gridded()?.surfaced(&written).owned()?.conform()?.reassociated()?.settle()?, written))
     }
@@ -365,7 +379,7 @@ impl Program {
     pub fn unfolded(self) -> E<(Program, Vec<String>)> {
         let (p, written) = self.settled()?;
         let (p, sorts) = p.unblock()?;
-        Ok((p.no_waits()?.without_objects()?.without_literals()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.handed()?.elements()?.rowed()?.boxed().gridded()?.surfaced(&written), sorts))
+        Ok((p.no_waits()?.without_objects()?.without_literals()?.described()?.fixed()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.handed()?.elements()?.rowed()?.boxed().gridded()?.surfaced(&written), sorts))
     }
 
     /// As in Objective-C, a string made of bytes is not changed when they are.

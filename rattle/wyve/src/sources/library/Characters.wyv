@@ -41,6 +41,7 @@
 @end
 @interface String (Characters)
 - (String *)stringByTrimmingCharactersInSet:(CharacterSet)set;
+- (Array<String *> *)componentsSeparatedByCharactersInSet:(CharacterSet)set;
 @end
 @implementation String (Characters)
 - (String *)stringByTrimmingCharactersInSet:(CharacterSet)set
@@ -50,5 +51,16 @@
     while (start < end && [set characterIsMember:self[start]]) { start++; }
     while (end > start && [set characterIsMember:self[end - 1]]) { end--; }
     return [self substringFrom:start length:end - start];
+}
+// As in Foundation there is a part between any two, also an empty one.
+- (Array<String *> *)componentsSeparatedByCharactersInSet:(CharacterSet)set
+{
+    MutableArray<String *> *all = [MutableArray array];
+    UInteger from = 0;
+    for (UInteger i = 0; i < self.length; i++) {
+        if ([set characterIsMember:self[i]]) { [all addObject:[self substringFrom:from length:i - from]]; from = i + 1; }
+    }
+    [all addObject:[self substringFrom:from length:self.length - from]];
+    return all;
 }
 @end
