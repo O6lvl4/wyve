@@ -19,6 +19,7 @@
 #import "passes/Lending.wyv"
 #import "passes/Lettered.wyv"
 #import "passes/Listed.wyv"
+#import "passes/Literals.wyv"
 #import "passes/Nested.wyv"
 #import "passes/Waits.wyv"
 
@@ -52,6 +53,7 @@
     if ([pass isEqualToString:@"reassociated"]) { [Lanes run:p]; return YES; }
     if ([pass isEqualToString:@"results"]) { [Checked run:p]; return YES; }
     if ([pass isEqualToString:@"without_dots"]) { [Dots run:p]; return YES; }
+    if ([pass isEqualToString:@"without_literals"]) { [Literals run:p]; return YES; }
     if ([pass isEqualToString:@"without_waits"]) { [Waits run:p]; return YES; }
     return NO;
 }
