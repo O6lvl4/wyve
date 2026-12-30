@@ -3,6 +3,7 @@
 //! while the numbers are small.
 
 use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know, Ranges, Span};
+use crate::bits::without_counting;
 use crate::freed::known_nest;
 use crate::halved::halved;
 use crate::small::{small_nest, SMALL};
@@ -1153,7 +1154,7 @@ pub fn best(p: &Prog, how: Asking) -> Prog {
         if let Def::Fun(f) = d {
             // the matrix unit's functions are known by their shape
             if f.accel.is_none() {
-                f.body = briefs(&rounds(f, how, &opt(&f.body, &Vec::new(), false), &Vec::new()));
+                f.body = briefs(&rounds(f, how, &without_counting(&opt(&f.body, &Vec::new(), false)), &Vec::new()));
                 f.body = counted(&f.body, &mut None);
             }
         }

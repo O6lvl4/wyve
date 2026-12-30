@@ -221,6 +221,9 @@ fn math(t: Number, f: MathOp, v: u64) -> R<u64> {
     if f.is_hint() {
         return Ok(v);
     }
+    if f == MathOp::Ones {
+        return Ok(v.count_ones() as u64);
+    }
     let of = |x: f64| match f {
         MathOp::Sqrt => x.sqrt(),
         MathOp::Floor => x.floor(),

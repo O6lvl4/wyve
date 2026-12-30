@@ -436,6 +436,9 @@ impl<'a> Text<'a> {
             // what it says stands at the jump: see `said_of`
             return self.line(format!("{d} = or i1 {a}, false"));
         }
+        if f == MathOp::Ones {
+            return self.line(format!("{d} = call {ty} @llvm.ctpop.{ty}({ty} {a})"));
+        }
         if f == MathOp::Abs {
             let least = if ty == "i32" { "-2147483648" } else { "-9223372036854775808" };
             self.line(format!("%.o{tag} = icmp eq {ty} {a}, {least}"));
