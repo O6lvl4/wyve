@@ -981,7 +981,12 @@ fn rounds(how: Asking, s: &Code, known: &Ranges) -> Code {
                 Some((many, long)) => branch(many, repeat(c.clone(), long), few),
                 None => few,
             };
-            late(Number::Int64, c, b, &all).unwrap_or(all)
+            // On x86, with numbers of any length, a list of 12 to 60 bytes takes 0.5 to 0.8 times as long so. One that repeats, which
+            // the processor learns, takes 2 to 4 times as long, and that is not what counts. On an M4 all of them got slower.
+            match how {
+                Asking::Small => all,
+                _ => late(Number::Int64, c, b, &all).unwrap_or(all),
+            }
         }
         s => s.clone(),
     }

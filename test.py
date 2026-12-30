@@ -2284,6 +2284,15 @@ def said_otherwise():
         # eight rounds at once are many blocks; one after the other they are about ten
         expect(size["first"] > 100, size); slow = [w for w in ways if size[w] < size["first"] / 2]; expect(not slow, f"one round at a time: {slow}, {size}")
         oracle(f)
+        # on the x86 that were measured, a few 64-bit numbers are read as if they were small, and again if they were not
+        of = lambda how: re.search(r"^define[^\n]*@S_first_count_\(.*?^}", run(WYVEC, "build", f, env={"WYVE_CACHE": "0", "WYVE_ASK": how})[1], re.M | re.S)[0]
+        expect([".late" in of(how) for how in ("small", "under", "many")] == [False, True, True], "for which CPUs")
+        rc, out = run(WYVEC, "oracle", f, env={"WYVE_ASK": "many", "WYVE_OWN": "1"}); expect(rc == 0 and out.count("bit-exact") == 3, out)
+        for text, sum_ in [("12,922337203685477580,5", "922337203685477597"), ("9223372036854775807", None), ("12,92233720368547758070,5", None)]:
+            f.write_text("@interface S\n+ (Int64)sum:(String *)text;\n@end\n@implementation S\n+ (Int64)sum:(String *)text\n{\n    Int64 sum = 0; Int64 value = 0;\n    for (UInteger i = 0; i < text.length; i++) { " + ways["first"] + " }\n    return sum + value;\n}\n@end\n"
+                f'int main(void) {{ Log(@"%d", [S sum:@"{text}"]); return 0; }}\n')
+            for how in "small", "many":
+                p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60, env={**os.environ, "WYVE_ASK": how}); expect((p.returncode == 0) == (sum_ is not None) and p.stdout == (f"{sum_}\n" if sum_ else ""), f"{how} {text}: {p.returncode} {p.stdout}{p.stderr}")
         # with `int` there is one question after the loop. It sends the program back to where all is checked
         f.write_text("""@interface S
 @bounds(text: n)
