@@ -2636,6 +2636,21 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
             s.push_str(&format!("!{i} = {m}\n"));
         }
     }
+    if on.x86 { any_width(&s) } else { s }
+}
+
+/// Say of every function that nothing in it needs vectors of 64 bytes, as clang says of C's. Without it LLVM uses them
+/// also on the machines where it knows that two of 32 are faster. A function that is put into another takes the word
+/// away from it if it does not say so itself.
+fn any_width(ir: &str) -> String {
+    let mut s = String::with_capacity(ir.len() + ir.len() / 64);
+    for l in ir.split_inclusive('\n') {
+        if l.starts_with("define ") {
+            s.push_str(&l.replacen(" nounwind", " nounwind \"min-legal-vector-width\"=\"0\"", 1));
+        } else {
+            s.push_str(l);
+        }
+    }
     s
 }
 
