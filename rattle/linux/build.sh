@@ -10,8 +10,7 @@ mkdir -p "$out"
 step() {
   local kind=$1 crate=$2 root=$3 options=() d; shift 3
   for d; do options+=(--interface "$out/$d.interface" --codegen-interface "$out/$d.codegen-interface"); done
-  # see cross.sh for why this may be
-  [ "$kind" != object ] || options+=(-O3)
+  [ "$kind" != object ] || options+=(--baseline)
   "$rattle" "$kind" --library-crates core,os,access,heap,global,alloc,std --crate-name "$crate" --output "$out/$crate.$kind" ${options[@]+"${options[@]}"} "$root"
 }
 
