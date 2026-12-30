@@ -440,7 +440,7 @@ impl Program {
     /// With what may be left out, or written another way, as the rest of the compiler wants it. The second is the
     /// program with the names and fields that were written.
     pub fn settled(self) -> E<(Program, Program)> {
-        let p = self.computed()?.answered()?.without_waits()?.without_objects()?.asked_of()?.recorded()?.grouped()?.braced()?.without_literals()?.described()?.driven()?.fixed()?.ends_on_the_way()?.nested()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.aliased().handed()?.rowed()?.boxed();
+        let p = self.apart().computed()?.answered()?.without_waits()?.without_objects()?.asked_of()?.recorded()?.grouped()?.braced()?.without_literals()?.described()?.driven()?.fixed()?.ends_on_the_way()?.called()?.nested()?.lending()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.aliased().handed()?.rowed()?.boxed();
         let written = p.clone();
         Ok((p.gridded()?.surfaced(&written).owned()?.conform()?.reassociated()?.settle()?, written))
     }
@@ -449,7 +449,7 @@ impl Program {
     pub fn unfolded(self) -> E<(Program, Vec<String>)> {
         let (p, written) = self.settled()?;
         let (p, sorts) = p.unblock()?;
-        Ok((p.no_waits()?.without_objects()?.asked_of()?.recorded()?.grouped()?.without_literals()?.described()?.fixed()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.aliased().handed()?.elements()?.rowed()?.boxed().gridded()?.surfaced(&written), sorts))
+        Ok((p.apart().no_waits()?.without_objects()?.asked_of()?.recorded()?.grouped()?.without_literals()?.described()?.fixed()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.aliased().handed()?.elements()?.rowed()?.boxed().gridded()?.surfaced(&written), sorts))
     }
 
     /// As in Objective-C, a string made of bytes is not changed when they are.
@@ -490,7 +490,7 @@ impl Program {
             }
         }
         p.impls = with_selves(&p.impls);
-        let changing = changing_in(&p.impls, &p.parts);
+        let changing = changing_in(&p.impls, &p.parts, &p.lists);
         let changes = |n: &str, s: &Sig| s.method && changing.iter().any(|c| c.0 == n && c.1 == s.selector);
         for (n, sigs, _) in p.ifaces.iter_mut() {
             for s in sigs.iter_mut() {

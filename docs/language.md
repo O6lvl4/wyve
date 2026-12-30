@@ -479,6 +479,19 @@ A row whose room is used up moves to the end of the memory, with room for twice 
 one in order, and so does `sortUsingComparator:`.
 `[xs mutableCopy]` makes an array of its own from any other.
 
+They can be three deep, in a variable, a parameter or a property:
+
+```objc
+MutableArray<MutableArray<MutableArray<int> *> *> *cube = [MutableArray array];
+[cube addObject:@[@[1, 2], @[3]]];
+[cube[0][1] addObject:4];
+cube[0][0][1] += 5;
+for (Array<Array<int> *> *plane in cube) { for (Array<int> *row in plane) { … } }
+```
+
+Here `plane` has what is there at that moment. What they hold in the end is a number, a string or a struct. For deeper ones put a struct with an
+array in between: `levels[i].rooms[j].cells`.
+
 ## Sets
 
 ```objc
@@ -790,8 +803,8 @@ Array<int> *before = player.items;             // and this stays as it is now
 ```
 
 As a struct is a value, each has an array of its own: a copy of the struct copies it, but where neither of the two changes while both are
-there, as in `for (Player p in players)`. It has all of the methods above; for `sort`, or for
-a method that takes a `MutableArray`, take a copy, `[player.items mutableCopy]`, and put it back.
+there, as in `for (Player p in players)`. It has all of the methods above, and can be passed to a method that takes a
+`MutableArray`. `[player.items sort]`, also with a comparator, sorts a copy and puts that back.
 
 An array that is given to the property goes where the old one was, if there is room. So a loop can replace it for as long as it
 likes, and needs no more memory than for the longest one. What a method is passed stays what it was: in `[player take:player.items]`
@@ -816,7 +829,8 @@ is copied. For one that takes a `MutableDictionary`, or for another name, take a
 what is in `d`. Strings that were replaced do not pile up: their room is used again.
 
 An array that is a property is an argument for an `Array` as it is, `[Bank total:self.accounts]`, also one of structs, whatever these have in them. Nothing is
-copied. Where a method takes a `MutableArray`, take a copy and put it back.
+copied. Where a method takes a `MutableArray` it is changed where it is, `[Bank add:5 to:self.accounts[i].entries]`, and nothing is copied either, unless the
+method sorts it or uses it in a block.
 
 An array of strings can be a property in the same way:
 
@@ -830,7 +844,7 @@ for (String *s in player.names) { … }
 [Words longest:player.names];                  // is passed a copy
 ```
 
-For what sorts it by a block, take a copy, `[player.names mutableCopy]`, and put it back.
+`[player.names sort]` and `sortUsingComparator:` put it in order.
 
 The elements can have strings, arrays and dictionaries themselves, as deep as you like. Each struct still has its own:
 
@@ -871,6 +885,9 @@ levels[0].rooms[1].doors[2] += 5;
 [byName[@"cellar"].rooms[0].doors removeObjectAtIndex:0];
 for (int door in levels[0].rooms.lastObject.doors) { … }
 ```
+
+`MutableArray<int> *doors = levels[0].rooms[i].doors;` is another name for the one that is there, with `i` as it is now. While it has that name nothing on
+the way may be replaced or taken out; that is an error when compiling.
 
 ## Devices
 

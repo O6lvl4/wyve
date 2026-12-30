@@ -48,10 +48,8 @@ fn changes_it(changes: &dyn Fn(&str, &str) -> bool, copied: &dyn Fn(&str, usize)
     match e {
         // what a message is sent to is not looked into
         Expr::Send(x, s, args) => {
-            let changed = match &**x {
-                Expr::Index(a, _) => is_self(a) && changes(a, s),
-                _ => false,
-            };
+            // `self.balls[i]`, and `self.rows[i].balls[j]`
+            let changed = crate::texts::way_of(x).map_or(false, |(a, _)| is_self(&a) && changes(&a, s));
             changed || passed(s, args)
         }
         Expr::Call(_, s, args) => passed(s, args),
@@ -69,9 +67,12 @@ pub fn changes_self(changes: &dyn Fn(&str, &str) -> bool, copied: &dyn Fn(&str, 
 }
 
 /// The methods that write to `self`: those that do so themselves, then those that call these. As interface
-/// and selector. `parts` are the structs in structs.
-pub fn changing_in(impls: &[(String, Vec<(Sig, Vec<Stmt>)>, u64)], parts: &[(String, String, String)]) -> Vec<(String, String)> {
+/// and selector. `parts` are the structs in structs, and `lists` the arrays.
+pub fn changing_in(impls: &[(String, Vec<(Sig, Vec<Stmt>)>, u64)], parts: &[(String, String, String)], lists: &[(String, String, String)]) -> Vec<(String, String)> {
     let mut changing: Vec<(String, String)> = Vec::new();
+    let held = |t: &String| String::from(t.trim_start_matches('[').trim_start_matches('+').trim_end_matches(']'));
+    let parts: Vec<(String, String, String)> = parts.iter().map(|p| (p.0.clone(), p.1.clone(), held(&p.2))).collect();
+    let lists: Vec<(String, String, String)> = lists.iter().map(|p| (p.0.clone(), p.1.clone(), held(&p.2))).collect();
     let copied = |s: &str, k: usize| {
         let mut all = impls.iter().flat_map(|i| i.1.iter()).filter(|d| d.0.selector == s).peekable();
         all.peek().is_some() && all.all(|d| matches!(d.0.params.get(k), Some(Param { ty: Type::Record(_, false, _), .. })))
@@ -83,7 +84,8 @@ pub fn changing_in(impls: &[(String, Vec<(Sig, Vec<Stmt>)>, u64)], parts: &[(Str
                 let calls = |x: &str, s: &str| {
                     let mut ty = n;
                     for f in x.split('.').skip(1) {
-                        match parts.iter().find(|p| p.0 == *ty && p.1 == f) {
+                        // of an array it is one of them
+                        match parts.iter().chain(lists.iter()).find(|p| p.0 == *ty && p.1 == f) {
                             Some(p) => ty = &p.2,
                             None => return false,
                         }

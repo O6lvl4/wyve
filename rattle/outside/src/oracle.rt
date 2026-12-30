@@ -503,6 +503,15 @@ impl<'a> Frame<'a> {
             Val::Conv(a, b, e) => convert(*a, *b, self.eval(m, e)?),
             Val::Bits(a, b, e) => rebits(*a, *b, self.eval(m, e)?),
             Val::Load(_, a, n, i) => m.get(self.at(a, n, self.eval(m, i)?)?),
+            Val::Run(a, n, i, k, more) => {
+                let from = self.eval(m, i)?;
+                let mut sum = 0u64;
+                for j in 0..self.eval(m, k)? {
+                    let x = m.get(self.at(a, n, from.wrapping_add(j))?)? as u32;
+                    sum = sum.wrapping_add(x.wrapping_add(*more) as u64);
+                }
+                Ok(sum)
+            }
             Val::Size(a, n) => Ok(if self.gone.contains(a) { 0 } else { self.size_of(n) }),
         }
     }
@@ -1132,7 +1141,8 @@ fn function_case(p: &Prog, f: &Fun, case: u64, shared: bool, prints: bool) -> Op
     let square = lens.iter().any(|n| factors(n).is_some());
     let length = |x: &str| -> u64 {
         let k = dims.iter().position(|d| *d == x).unwrap_or(dims.len()) as u64;
-        let all: [u64; 8] = if square { [3, 0, 1, 9, 2, 5, 4, 17] } else { [0, 1, 2, 3, 5, 8, 13, 40] };
+        // 43 is no whole number of steps of 4, 8 or 16, not from 0 and not from 8: one step too many goes past the end
+        let all: [u64; 8] = if square { [3, 0, 1, 9, 2, 5, 4, 17] } else { [0, 1, 2, 3, 5, 8, 13, 43] };
         all[((case + k * (1 + case / 8)) % 8) as usize]
     };
     let total = |n: &str| match factors(n) {
@@ -1201,16 +1211,30 @@ fn function_case(p: &Prog, f: &Fun, case: u64, shared: bool, prints: bool) -> Op
         s.push_str(&format!("    static __attribute__((aligned(16))) {} b{a}[] = {{{}}};\n", struct_type(q), rows.join(",")));
     }
     let mut texts: Vec<String> = Vec::new();
+    // which of `texts` are pointers, and to what: a struct is one of them, and several of the parameters
+    let mut to: Vec<(usize, usize)> = Vec::new();
     for (q, v) in f.params.iter().zip(passed.iter()) {
         match v {
             Passed::Val(Number::Float, v) => texts.push(format!("bits({v}u)")),
             Passed::Val(Number::Double, v) => texts.push(format!("dbits({v}ull)")),
             Passed::Val(t, v) => texts.push(format!("({}){v}ull", c_name(*t))),
             Passed::Ptr(_, _) => if let Some(i) = all.iter().position(|o| o.fields[0].0 == q.name) {
+                to.push((texts.len(), i));
                 texts.push(format!("(void*)(b{} + {})", place[i].0, place[i].1));
             },
         }
     }
+    // the same call with arrays of just the length that `@bounds` gives, where one step further stops the program
+    let at_edge = |before: usize| -> String {
+        let mut texts = texts.clone();
+        for (k, i) in to.iter() {
+            if let Some(n) = lookup(&f.bounds, &all[*i].fields[0].0) {
+                texts[*k] = format!("edge(b{0} + {1}, {2} * sizeof *b{0}, {before})", place[*i].0, place[*i].1, total(n));
+            }
+        }
+        format!("{}({});", f.symbol, texts.join(", "))
+    };
+    let has_edges = !shared && all.iter().any(|o| lookup(&f.bounds, &o.fields[0].0).is_some());
     let call = format!("{}({})", f.symbol, texts.join(", "));
     let name = format!("{} case {case}{}", f.symbol, if shared { " overlapping" } else { "" });
     let result = match (Runner { p }).call(300, &f.symbol, passed, &mut m) {
@@ -1248,7 +1272,14 @@ fn function_case(p: &Prog, f: &Fun, case: u64, shared: bool, prints: bool) -> Op
         // the model does not say what was printed before a trap
         body = format!("{}{call};", if prints { "hush(); " } else { "" });
     }
-    s.push_str(&format!("    fflush(stdout); pid_t pid = fork();\n    if (!pid) {{ int bad = 0; catch(); {body} fflush(stdout); _exit(bad != 0); }}\n    bad += verdict(\"{name}\", pid, {});\n  }}\n", if traps { 42 } else { 0 }));
+    s.push_str(&format!("    fflush(stdout); pid_t pid = fork();\n    if (!pid) {{ int bad = 0; catch(); {body} fflush(stdout); _exit(bad != 0); }}\n    bad += verdict(\"{name}\", pid, {});\n", if traps { 42 } else { 0 }));
+    if has_edges {
+        let hush = if prints { "hush(); " } else { "" };
+        // one that traps is over with the first call
+        let calls = if traps { at_edge(case as usize % 2) } else { format!("{} {}", at_edge(0), at_edge(1)) };
+        s.push_str(&format!("    fflush(stdout); pid = fork();\n    if (!pid) {{ catch(); {hush}{calls} _exit(0); }}\n    bad += verdict(\"{name}, with nothing beside the arrays\", pid, {});\n", if traps { 42 } else { 0 }));
+    }
+    s.push_str("  }\n");
     Some((s, traps))
 }
 

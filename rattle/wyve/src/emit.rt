@@ -611,6 +611,10 @@ impl<'a> Text<'a> {
                     self.line(format!("{} = load {}, ptr %.p{tag}, align {}", r(d), text_of(*t), bytes_of(*t)));
                 }
             }
+            Instr::Run(d, arr, len, i, m, k) => {
+                self.index(Number::Int, arr, len, &opnd(l, i), tag);
+                self.line(format!("{} = call i64 @wyve_few_sum(ptr %.p{tag}, i64 {}, i32 {k})", r(d), opnd(l, m)));
+            }
             Instr::Store(t, arr, len, i, v) => {
                 self.index(*t, arr, len, &opnd(l, i), tag);
                 if *t == Number::Bool {
@@ -1765,6 +1769,10 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
     for j in 0..backs {
         s.push_str(&format!("  %.back.{j} = alloca {HANDED}\n"));
     }
+    let whole = if f.accel == Some(Accel::Product) { matrix::product(f) } else { None };
+    if let Some(u) = &whole {
+        s.push_str(&emit_vec::small_guard(u, &f.symbol, &all, unit.is_some()));
+    }
     if let Some(u) = &unit {
         s.push_str(&u.guard_text(&all));
     }
@@ -1809,6 +1817,9 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
         s.push_str(&lines_of(&t.out));
     }
     s.push_str(".trap:\n  call void @llvm.trap()\n  unreachable\n}\n");
+    if let Some(u) = &whole {
+        s.push_str(&emit_vec::small_text(u, &f.symbol, &params));
+    }
     if let Some(u) = &unit {
         s.push_str(&u.units_text(&params, &all));
     }
@@ -2032,6 +2043,7 @@ fn weight(e: &Val) -> usize {
         Val::Bin(_, _, _, _) | Val::Cmp(_, _, _, _) => 3,
         Val::Neg(_, _) | Val::Math(_, _, _) | Val::Conv(_, _, _) | Val::Bits(_, _, _) => 2,
         Val::Load(_, _, _, _) => 5,
+        Val::Run(_, _, _, _, _) => 40,
         _ => 1,
     };
     e.parts().iter().map(|a| weight(a)).sum::<usize>() + own
@@ -2420,6 +2432,9 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         if q.main && q.prints && !on.bare {
             add(&sources::HEAP_STOP.replace("BUS", if on.mac { "10" } else { "7" }), &mut names, &mut more);
         }
+    }
+    if names.contains("wyve_few_sum") {
+        add(&sources::few_sum(on.x86), &mut names, &mut more);
     }
     if names.contains("wyve_expf") {
         add(sources::EXP, &mut names, &mut more);

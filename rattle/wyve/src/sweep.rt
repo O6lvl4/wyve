@@ -26,6 +26,10 @@ const L: Number = Number::Int64;
 /// How many rounds are taken before it is asked whether their numbers were small: 1024 from -2^20 to 2^20 on a sum from -2^30
 /// to 2^30 fit in any order.
 const SWEEP: u64 = 1024;
+/// Below so many a sum is taken as one run, and does not try first whether none is below 0: if one is, that was for nothing.
+const SURE: u64 = 256;
+/// The first run of a longer one is so short: if some are below 0 it is likely that one of these is.
+const TRY: u64 = 64;
 /// With how many to go it is worth it.
 const SOME: u64 = 16;
 
@@ -33,6 +37,11 @@ const NOTE: &str = ".note";
 /// The same for products, which are worked out in 64 bits for it
 const NOTE_WIDE: &str = ".note.wide";
 const LARGE: &str = ".large";
+/// What a run of numbers comes to, and how many they are
+const RUN: &str = ".run";
+const ROW: &str = ".row";
+/// The longest that the next run may be
+const CAP: &str = ".cap";
 /// The same for what is multiplied
 const LARGE_FACTOR: &str = ".large.factor";
 const END: &str = ".end";
@@ -603,7 +612,7 @@ fn all_within(w: &Sweep, then: Code) -> Code {
 }
 
 /// `while (c) b` as a loop that asks nothing in its rounds, and next to it as it is, for when that cannot be.
-pub fn swept(c: &Val, b: &Code, signs: bool) -> Option<Code> {
+pub fn swept(c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
     let (i, less, h) = until(c)?;
     let all = without_step(b, i)?;
     let mut count = 0;
@@ -649,6 +658,9 @@ pub fn swept(c: &Val, b: &Code, signs: bool) -> Option<Code> {
         return None;
     }
     let body = w.body(&all, &from)?;
+    // `s += xs[i]` and nothing else
+    let run = if pairs && w.totals.len() == 1 && matches!(&all, Code::Set(_, _, e) if matches!(added(&w.totals[0], e), Some(Val::Load(T, _, _, _)))) { element(&body) } else { None };
+    let in_steps = run.is_some();
     let mut forks = false;
     all.each(&mut |s| forks = forks || matches!(s, Code::If(_, _, _)));
     let asks = w.note || w.wide || !w.ends.is_empty() || !w.totals.is_empty() || !long.is_empty();
@@ -669,7 +681,10 @@ pub fn swept(c: &Val, b: &Code, signs: bool) -> Option<Code> {
         let turns = seq(repeat(below(UNTIL), body), all_then(ends, Code::Skip));
         seq(put(T, NOTE, lit(T, 0)), seq(put(L, NOTE_WIDE, lit(L, 0)), all_then(std::mem::replace(&mut w.starts, Vec::new()), turns)))
     } else {
-        in_parts(&w, i, &from, &body, b, most)
+        match run {
+            Some((a, at)) => in_runs(&w.totals[0], i, &a, &at, b),
+            None => in_parts(&w, i, &from, &body, b, most),
+        }
     };
     let mut asked = all_within(&w, set_word(FINE, u64_of(1)));
     if !long.is_empty() {
@@ -686,7 +701,7 @@ pub fn swept(c: &Val, b: &Code, signs: bool) -> Option<Code> {
     first.extend(holds(&still));
     first.push(asked);
     let many = all_then(first, Code::Skip);
-    let enough = cmp(WORD, Op::Ge, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SOME));
+    let enough = cmp(WORD, Op::Ge, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(if in_steps { 1 } else { SOME }));
     let look = branch(below(UNTIL), branch(enough, many, Code::Skip), Code::Skip);
     // what `i + k < e` works out once in any case
     let to = set_word(UNTIL, h.clone());
@@ -724,6 +739,47 @@ fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u6
     first.push(branch(cmp(T, Op::Ge, size, lit(T, 0)), branch(cmp(WORD, Op::Lt, uv(KIND), u64_of(2)), few, slowly.clone()), slowly));
     // what it was at last is where the next row begins, and so 0 in the first one
     repeat(below(UNTIL), all_then(first, Code::Skip))
+}
+
+/// The `int` that a round loads, and where.
+fn element(body: &Code) -> Option<(String, Val)> {
+    let mut out = None;
+    body.each(&mut |s| if let Code::Set(T, _, Val::Load(T, a, _, at)) = s {
+        out = Some((a.clone(), (**at).clone()));
+    });
+    out
+}
+
+/// `s += a[at]` for `i` up to `.until`, a run at a time. Taken without a sign, a number below 0 is 2^31 or more: if a run comes to
+/// less, none of them was, and they come to that. So it does not matter in which order they are added either. If some are below
+/// 0, 2^20 is added to each: then the same tells that none is below -2^20, and on the way it was never lower than 2^30 below `s`.
+fn in_runs(s: &str, i: &str, a: &str, at: &Val, b: &Code) -> Code {
+    let below = |x: &str| cmp(WORD, Op::Lt, uv(i), uv(x));
+    let is = |k: u64| cmp(WORD, Op::Eq, uv(KIND), u64_of(k));
+    let next = |k: u64| set_word(KIND, u64_of(k));
+    let long = |x: Val| Val::Conv(T, L, Box::new(x));
+    let run = |more: u64, low: bool, k: u64| {
+        // below 2^31, so it is the same as an `Int64`
+        let to = of(L, Op::Wrap, long(var(T, s)), Val::Conv(WORD, L, Box::new(uv(RUN))));
+        let to = if more > 0 { of(L, Op::WrapSub, to, Val::Conv(WORD, L, Box::new(bin(Op::WrapMul, uv(ROW), u64_of(more))))) } else { to };
+        let done = seq(put(T, s, Val::Conv(L, T, Box::new(var(L, NOTE_WIDE)))), set_word(i, uv(END)));
+        // with what was added it is even more
+        let most = if more > 0 { of(L, Op::Wrap, var(L, NOTE_WIDE), Val::Conv(WORD, L, Box::new(bin(Op::WrapMul, uv(ROW), u64_of(more))))) } else { var(L, NOTE_WIDE) };
+        let fits = branch(cmp(L, Op::Le, most, lit(L, i32::MAX as u64)), done, next(k));
+        let fits = if low { branch(cmp(T, Op::Ge, var(T, s), lit(T, (-(1i32 << 30)) as u32 as u64)), fits, next(k)) } else { fits };
+        let small = branch(cmp(WORD, Op::Lt, uv(RUN), u64_of(1 << 31)), seq(put(L, NOTE_WIDE, to), fits), next(k));
+        seq(set_word(RUN, Val::Run(String::from(a), String::from(WITHIN), Box::new(at.clone()), Box::new(uv(ROW)), more as u32)), small)
+    };
+    let slowly = seq(repeat(below(END), b.clone()), next(1));
+    let row = set_word(ROW, bin(Op::Min, bin(Op::WrapSub, uv(UNTIL), uv(i)), uv(CAP)));
+    let row = seq(row, set_word(CAP, u64_of(SWEEP)));
+    let turn = branch(is(0), run(0, false, 1), branch(is(1), run(1 << 20, true, 2), slowly));
+    // A short one is taken as a whole, and what goes round after it has nothing left to do. Rows of 16 in a loop took 4 times as
+    // long as in C while each went through that, and so 1.5 times.
+    let short = seq(set_word(ROW, bin(Op::WrapSub, uv(UNTIL), uv(i))), seq(set_word(END, uv(UNTIL)), seq(set_word(CAP, u64_of(SWEEP)), run(1 << 20, true, 2))));
+    let long = seq(next(0), set_word(CAP, u64_of(TRY)));
+    let first = branch(cmp(WORD, Op::Lt, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SURE)), short, long);
+    seq(first, repeat(below(UNTIL), seq(row, seq(set_word(END, bin(Op::Wrap, uv(i), uv(ROW))), turn))))
 }
 
 /// How many rounds of a search are looked at together.
@@ -774,6 +830,7 @@ fn renamed(e: &Val, names: &[(String, Val)]) -> Val {
         Val::Conv(f, t, a) => Val::Conv(*f, *t, of(a)),
         Val::Bits(f, t, a) => Val::Bits(*f, *t, of(a)),
         Val::Load(t, a, n, i) => Val::Load(*t, a.clone(), n.clone(), of(i)),
+        Val::Run(a, n, i, m, k) => Val::Run(a.clone(), n.clone(), of(i), of(m), *k),
         Val::Fma(t, a, b, c) => Val::Fma(*t, of(a), of(b), of(c)),
     }
 }
@@ -783,7 +840,7 @@ fn renamed(e: &Val, names: &[(String, Val)]) -> Val {
 /// the rounds that it has moved past, in a loop that has nothing to look for.
 ///
 /// C reads one element after the other, as there may be none after the one that is looked for. Here it is known how many there are.
-pub fn sought(c: &Val, b: &Code, signs: bool) -> Option<Code> {
+pub fn sought(c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
     let mut all = Vec::new();
     listed(b, &mut all);
     // with `break` the condition is in a variable, and is asked at the end of each round
@@ -885,7 +942,7 @@ pub fn sought(c: &Val, b: &Code, signs: bool) -> Option<Code> {
         let mut round: Vec<Code> = first.iter().chain(after.iter()).map(|s| (*s).clone()).collect();
         round.push(set_word(i, bin(Op::Add, uv(i), u64_of(1))));
         let round = all_then(round, Code::Skip);
-        let rounds = swept(&below, &round, signs).unwrap_or(repeat(below, round));
+        let rounds = swept(&below, &round, signs, pairs).unwrap_or(repeat(below, round));
         let last = bin(Op::Wrap, uv(i), bin(Op::Min, bin(Op::WrapSub, uv(REST), uv(i)), u64_of(AHEAD)));
         // that loop has names of its own for what stands beside `i`
         let part = seq_all(&w, &still, seq(looks(last, set_word(REST, u64_of(0))), seq(set_word(END, uv(i)), seq(set_word(i, uv(FROM)), rounds))));

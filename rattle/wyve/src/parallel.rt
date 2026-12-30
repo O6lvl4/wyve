@@ -511,6 +511,7 @@ fn without_in(e: &Val, arrays: &[String]) -> Val {
         // `i + 3` is within, so it fits
         Val::Load(t, a, _, i) if arrays.contains(a) => Val::Load(*t, a.clone(), String::from(WITHIN), if only_adds(i) { Box::new(wraps(i, false)) } else { of(i) }),
         Val::Load(t, a, n, i) => Val::Load(*t, a.clone(), n.clone(), of(i)),
+        Val::Run(a, n, i, m, k) => Val::Run(a.clone(), n.clone(), of(i), of(m), *k),
         Val::Bin(t, op, a, b) => Val::Bin(*t, *op, of(a), of(b)),
         Val::Cmp(t, op, a, b) => Val::Cmp(*t, *op, of(a), of(b)),
         Val::Neg(t, a) => Val::Neg(*t, of(a)),
