@@ -2,22 +2,15 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <time.h>
-int64_t old_until(const int*,size_t,int),new_until(const int*,size_t,int),old_ret(const int*,size_t,int),new_ret(const int*,size_t,int); int old_small(const int*,size_t,int),new_small(const int*,size_t,int); size_t old_each(const int*,size_t,int),new_each(const int*,size_t,int);
+int old_rows(const int*,size_t,size_t),new_rows(const int*,size_t,size_t); void old_more(int*,size_t,int),new_more(int*,size_t,int);
 #define N __attribute__((noinline)) static
-N int64_t c_until(const int*x,size_t n,int w){int64_t s=0;for(size_t i=0;i<n;i++){if(x[i]==w)break;s+=x[i];}return s;}
-N int c_small(const int*x,size_t n,int w){int s=0;for(size_t i=0;i<n;i++){if(x[i]==w)break;s+=x[i];}return s;}
-N int64_t c_ret(const int*x,size_t n,int w){int64_t s=0;for(size_t i=0;i<n;i++){if(x[i]==w)return s;s+=x[i];}return -1;}
-N size_t c_each(const int*x,size_t n,int w){for(size_t i=0;i<n;i++)if(x[i]==w)return i;return n;}
+N int c_rows(const int*x,size_t n,size_t w){int m=0;for(size_t r=0;(r+1)*w<=n;r++){int s=0;for(size_t i=0;i<w;i++)s+=x[r*w+i];m^=s;}return m;}
+N void c_more(int*x,size_t n,int k){for(int r=0;r<k;r++)for(size_t i=0;i<n;i++)x[i]+=r;}
 static double now(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1e9+t.tv_nsec;}
-static int xs[1<<20]; static size_t at[4096]; static volatile int64_t keep;
-int main(void){ uint64_t s=88172645463325252ull;
-#define R (s^=s<<13,s^=s>>7,s^=s<<17,s)
- int*volatile p=xs; int*x=p;
- for(int t=0;t<60000;t++){ size_t n=R%(t%10==0?5000:120),k=R%(n+1); int big=t%7==0; for(size_t j=0;j<n+1;j++){x[j]=(int)(R%2001)-1000; if(x[j]==0)x[j]=1; if(big&&j%97==0)x[j]=(j%2?1:-1)*(int)(1<<21);} x[k]=0; if(R%3==0)x[R%(n+1)]=0;
-  if(new_until(x,n,0)!=c_until(x,n,0)||new_small(x,n,0)!=c_small(x,n,0)||new_ret(x,n,0)!=c_ret(x,n,0)||new_each(x,n,0)!=c_each(x,n,0)){printf("differs at %zu of %zu\n",k,n);return 1;} }
- size_t d[]={2,8,20,32,100,400,4000}; for(int k=0;k<7;k++){ size_t D=d[k];
-  for(int i=0;i<1<<20;i++)x[i]=(int)(R%20000)+1; size_t m=(1<<20)/(2*D); if(m>4096)m=4096; for(size_t j=0;j<m;j++)x[j*2*D+R%(2*D)]=0;
-  for(size_t j=0;j<m;j++)at[j]=j*2*D; for(size_t j=m-1;j>0;j--){size_t o=R%(j+1),t=at[j];at[j]=at[o];at[o]=t;} for(size_t j=0;j<m;j++)if(at[j]+8000>1<<20)at[j]=0;
-  #define T(f,L) {double b=1e30;for(int r=0;r<40;r++){double t=now();int64_t g=0;for(size_t j=0;j<m;j++)g+=(int64_t)f(x+at[j],L,0);keep+=g;t=now()-t;if(t<b)b=t;}printf(" %.1f",b/m);}
-  #define ALL(L) printf(" in %5zu: until",(size_t)(L)); T(c_until,L)T(old_until,L)T(new_until,L)printf(" | small");T(c_small,L)T(old_small,L)T(new_small,L)printf(" | return");T(c_ret,L)T(old_ret,L)T(new_ret,L)printf(" | each");T(c_each,L)T(old_each,L)T(new_each,L)
-  printf("%5zu",D); ALL(2*D) printf("\n     "); ALL(8000) puts(""); } }
+static int x[16384]; static volatile int keep;
+#define G(C) for(int q=0;q<40;q++){C;__asm__ volatile("":::"memory");}
+#define T(name,O,A,B,C) {double a=1e30,b=1e30,o=1e30;for(int r=0;r<60;r++){x[r]+=r%3;double t=now();G(A)t=now()-t;if(t<a)a=t;t=now();G(B)t=now()-t;if(t<b)b=t;t=now();G(O)t=now()-t;if(t<o)o=t;}printf("row: %-22s C %.3f, before %.3f, now %.3f ns each; by C %.2f to %.2f\n",name,b/40/(C),o/40/(C),a/40/(C),o/b,a/b);}
+int main(void){uint64_t s=88172645463325252ull;for(int kind=0;kind<3;kind++){for(int i=0;i<16384;i++){s^=s<<13;s^=s>>7;s^=s<<17;x[i]=(int)(s%20000)-(kind==1?0:10000);if(kind==2&&s%5000==0)x[i]=1<<24;}
+ puts(kind==0?"row: some below 0":kind==1?"row: none below 0":"row: a large one now and then");
+ size_t w[]={16,64,100,1000,4000};for(int k=0;k<5;k++){char n[32];snprintf(n,32,"rows of %zu",w[k]);T(n,keep=old_rows(x,16000,w[k]),keep=new_rows(x,16000,w[k]),keep=c_rows(x,16000,w[k]),16000.0)}
+ T("+= r",old_more(x,4000,10),new_more(x,4000,10),c_more(x,4000,10),40000.0)}}

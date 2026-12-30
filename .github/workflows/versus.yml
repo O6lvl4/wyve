@@ -40,7 +40,7 @@ jobs:
           git worktree add --detach /tmp/old "$b" -q; git worktree add --detach /tmp/new "$a" -q
           for w in old new; do /tmp/$w/rattle/linux/build.sh $R/build/rattle $R/library /tmp/$w/build wyvec > /dev/null; done
           cd /tmp
-          one() { WYVE_CPU=$3 $2 build new/experiment/seek/seek.wyv | sed "s/@D_until_count_what_/@$1_until/g; s/@D_small_count_what_/@$1_small/g; s/@D_ret_count_what_/@$1_ret/g; s/@D_each_what_/@$1_each/g" > $1.ll; clang -O3 ${4} -Wno-override-module -c $1.ll -o $1.o; }
+          one() { WYVE_CPU=$3 $2 build new/experiment/seek/seek.wyv | sed "s/@D_rows_count_by_/@$1_rows/g; s/@D_more_count_rounds_/@$1_more/g" > $1.ll; clang -O3 ${4} -Wno-override-module -c $1.ll -o $1.o; }
           for cpu in "" native; do
             echo "== cpu: ${cpu:-any}"; f=${cpu:+-march=native}
             one old old/build/wyvec "$cpu" "$f"; one new new/build/wyvec "$cpu" "$f"

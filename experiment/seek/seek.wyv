@@ -1,15 +1,10 @@
 @interface D
 @bounds(xs: n)
-+ (Int64)until:(const int *)xs count:(UInteger)n what:(int)x;
++ (int)rows:(const int *)xs count:(UInteger)n by:(UInteger)w;
 @bounds(xs: n)
-+ (int)small:(const int *)xs count:(UInteger)n what:(int)x;
-@bounds(xs: n)
-+ (Int64)ret:(const int *)xs count:(UInteger)n what:(int)x;
-+ (UInteger)each:(Array<int> *)xs what:(int)x;
++ (void)more:(int *)xs count:(UInteger)n rounds:(int)k;
 @end
 @implementation D
-+ (Int64)until:(const int *)xs count:(UInteger)n what:(int)x { Int64 s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] == x) break; s += xs[i]; } return s; }
-+ (int)small:(const int *)xs count:(UInteger)n what:(int)x { int s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] == x) break; s += xs[i]; } return s; }
-+ (Int64)ret:(const int *)xs count:(UInteger)n what:(int)x { Int64 s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] == x) return s; s += xs[i]; } return -1; }
-+ (UInteger)each:(Array<int> *)xs what:(int)x { UInteger k = 0; for (int y in xs) { if (y == x) return k; k++; } return k; }
++ (int)rows:(const int *)xs count:(UInteger)n by:(UInteger)w { int m = 0; for (UInteger r = 0; (r + 1) * w <= n; r++) { int s = 0; for (UInteger i = 0; i < w; i++) { s += xs[r * w + i]; } m ^= s; } return m; }
++ (void)more:(int *)xs count:(UInteger)n rounds:(int)k { for (int r = 0; r < k; r++) { for (UInteger i = 0; i < n; i++) { xs[i] += r; } } }
 @end
