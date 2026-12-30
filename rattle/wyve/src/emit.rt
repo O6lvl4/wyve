@@ -1716,17 +1716,43 @@ fn twice(f: &Fun, text: String, on: Machine) -> String {
     s
 }
 
+/// What C gets for each parameter, and how: a type and a value. Two are one for a string, of which C gets a copy that ends in 0.
+/// `before` and `after` stand around the call.
+fn for_c(f: &Foreign, before: &mut String, after: &mut String) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for p in f.params.iter() {
+        if let (Some(x), true) = (p.name.strip_suffix(".bytes"), p.ty.scalar().is_none()) {
+            before.push_str(&format!("  %.c.{x} = call ptr @wyve_c_text(ptr %{x}.bytes, i64 %{x}.length)\n"));
+            after.push_str(&format!("  call void @free(ptr %.c.{x})\n"));
+            out.push((String::from("ptr"), format!("%.c.{x}")));
+        } else if f.objects.contains(&p.name) {
+            before.push_str(&format!("  %.c.{0} = call ptr @wyve_c_there(i64 %{0})\n", p.name));
+            out.push((String::from("ptr"), format!("%.c.{}", p.name)));
+        } else if !p.name.ends_with(".length") {
+            out.push((p.ty.scalar().map_or(String::from("ptr"), |t| passed(t)), format!("%{}", p.name)));
+        }
+    }
+    out
+}
+
+fn returned_by_c(f: &Foreign) -> String {
+    if f.gives_place { String::from("ptr") } else { returned(f.ret) }
+}
+
 /// A function of C, called by the name that the rest of a program knows it by. What C leaves to who calls it, as the
 /// widening of a `BOOL`, is done here, and `in place` it costs nothing.
 fn foreign_text(d: &Def, f: &Foreign) -> String {
     let type_of = |p: &Param| p.ty.scalar().map_or(String::from("ptr"), |t| passed(t));
     let list: Vec<String> = f.params.iter().map(|p| format!("{} %{}", type_of(p), p.name)).collect();
-    let (list, ret) = (list.join(", "), returned(d.ret()));
+    let (mut before, mut after) = (String::new(), String::new());
+    let args: Vec<String> = for_c(f, &mut before, &mut after).into_iter().map(|a| format!("{} {}", a.0, a.1)).collect();
+    let (list, args, ret) = (list.join(", "), args.join(", "), returned(d.ret()));
     let end = match f.ret {
-        None => format!("  call void @{}({list})\n  ret void", f.name),
-        Some(t) => format!("  %.r = call {ret} @{}({list})\n  ret {} %.r", f.name, text_of(t)),
+        None => format!("  call void @{}({args})\n{after}  ret void", f.name),
+        Some(_) if f.gives_place => format!("  %.p = call ptr @{}({args})\n{after}  %.r = ptrtoint ptr %.p to i64\n  ret i64 %.r", f.name),
+        Some(t) => format!("  %.r = call {ret} @{}({args})\n{after}  ret {} %.r", f.name, text_of(t)),
     };
-    format!("\n; C's `{}`\ndefine weak_odr hidden {ret} @{}({list}) nounwind alwaysinline {{\n.entry:\n{end}\n}}\n", f.name, symbol_of(&f.iface, false, &f.selector))
+    format!("\n; C's `{}`\ndefine weak_odr hidden {ret} @{}({list}) nounwind alwaysinline {{\n.entry:\n{before}{end}\n}}\n", f.name, symbol_of(&f.iface, false, &f.selector))
 }
 
 /// The text of a definition, with metadata from number `md` on. `whole` is for the one place where it is defined, and
@@ -1803,6 +1829,9 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     if names.contains("wyve_expf") {
         add(sources::EXP, &mut names, &mut more);
     }
+    if names.iter().any(|n| n.starts_with("wyve_c_")) {
+        add(sources::C, &mut names, &mut more);
+    }
     let asked: Vec<&str> = sources::system(q.prints).into_iter().filter(|s| names.contains(s.0)).map(|s| s.1).collect();
     for t in asked.into_iter() {
         add(&t.replace("NAME_AT", if on.mac { "21" } else { "19" }), &mut names, &mut more);
@@ -1834,8 +1863,8 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         if let Def::C(f) = d {
             if !declared.contains(&f.name.as_str()) && !sources::declarations().iter().any(|d| d.0[1..] == *f.name) {
                 declared.push(&f.name);
-                let types: Vec<String> = f.params.iter().map(|p| p.ty.scalar().map_or(String::from("ptr"), |t| passed(t))).collect();
-                more.push(format!("\ndeclare {} @{}({})\n", returned(f.ret), f.name, types.join(", ")));
+                let types: Vec<String> = for_c(f, &mut String::new(), &mut String::new()).into_iter().map(|a| a.0).collect();
+                more.push(format!("\ndeclare {} @{}({})\n", returned_by_c(f), f.name, types.join(", ")));
             }
         }
     }

@@ -453,7 +453,7 @@ impl Program {
                     };
                     let f = Foreign {
                         iface: iface.clone(), selector: s.selector.clone(), name: name.clone(), params: s.params.clone(), ret,
-                        bounds: s.contracts.bounds.clone(), line: s.line,
+                        bounds: s.contracts.bounds.clone(), objects: s.contracts.objects.clone(), gives_place: s.contracts.gives_place, line: s.line,
                     };
                     out.push((symbol_of(iface, false, &s.selector), Def::C(f)));
                     continue;
