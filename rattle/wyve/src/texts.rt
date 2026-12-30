@@ -2156,6 +2156,9 @@ fn declared_as<'b>(s: &'b Stmt, is_shape: &dyn Fn(&str) -> bool) -> Option<(&'b 
     Some((x, if is_shape(ty) { kind_of(ty, single) } else { String::new() }))
 }
 
+/// What comes between the name of a variable and its number, where others have the same name
+pub const AS: &str = "$as";
+
 /// `body` with another name for a variable whose name stood for another kind first. `now` says what the names mean where it begins, the
 /// innermost first.
 fn by_kind(kinds: &Kinds, now: Vec<(String, String)>, body: &[Stmt]) -> Vec<Stmt> {
@@ -2174,7 +2177,7 @@ fn by_kinds(kinds: &Kinds, kind_of: &dyn Fn(&Stmt, usize) -> Option<(String, Str
                 return Some((x.clone(), y.clone()));
             }
             let k = lookup(kinds, &x)?.iter().position(|w| *w == kind)?;
-            Some((x.clone(), if k == 0 { x.clone() } else { format!("{x}$as{k}") }))
+            Some((x.clone(), if k == 0 { x.clone() } else { format!("{x}{AS}{k}") }))
         });
         let mut inside = now.clone();
         if let (Stmt::Loop(..), Some(n)) = (s, &new) {
