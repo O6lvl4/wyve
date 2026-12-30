@@ -153,6 +153,17 @@ impl Line {
     }
 }
 
+fn in_a_row<'a>(c: &'a Code, out: &mut Vec<&'a Code>) {
+    let mut at = c;
+    while let Code::Seq(a, b) = at {
+        in_a_row(a, out);
+        at = b;
+    }
+    if !matches!(at, Code::Skip) {
+        out.push(at);
+    }
+}
+
 struct Blocks {
     out: Vec<Block>,
     next: usize,
@@ -164,17 +175,30 @@ impl Blocks {
         self.next - 1
     }
 
+    /// The same for what comes one after the other, however it is put together, and without what does nothing.
+    fn put_all(&mut self, c: &Code, s: usize, e: usize) {
+        let mut all: Vec<&Code> = Vec::new();
+        in_a_row(c, &mut all);
+        let last = match all.pop() {
+            Some(last) => last,
+            None => return self.put(&Code::Skip, s, e),
+        };
+        let mut from = s;
+        for c in all.into_iter() {
+            let k = self.fresh();
+            self.put(c, from, k);
+            from = k;
+        }
+        self.put(last, from, e)
+    }
+
     /// Blocks that start at the label `s` and go on at the label `e`.
     fn put(&mut self, c: &Code, s: usize, e: usize) {
         let mut line = Line::new();
         let mut end = End::Jump(e);
         match c {
             Code::Skip => {}
-            Code::Seq(a, b) => {
-                let k = self.fresh();
-                self.put(a, s, k);
-                return self.put(b, k, e);
-            }
+            Code::Seq(_, _) => return self.put_all(c, s, e),
             Code::Set(t, x, v) => {
                 let v = line.value(v);
                 line.code.push(Instr::Set(*t, x.clone(), v));

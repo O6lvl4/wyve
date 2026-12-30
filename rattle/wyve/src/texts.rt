@@ -77,8 +77,17 @@ pub struct Shapes {
     removes: bool,
     /// What the methods that return a number return
     numbers: Vec<(String, String, Number)>,
-    /// The methods that write to `self`
-    changing: Vec<(String, String)>,
+    /// The methods that write to `self`: of which struct, by the selector
+    changing: HashMap<String, Vec<String>>,
+}
+
+/// The structs that go with each selector.
+fn by_name(all: Vec<(String, String)>) -> HashMap<String, Vec<String>> {
+    let mut out: HashMap<String, Vec<String>> = HashMap::new();
+    for (ty, selector) in all {
+        out.entry(selector).or_insert(Vec::new()).push(ty);
+    }
+    out
 }
 
 fn without_twice<T: PartialEq>(all: Vec<T>) -> Vec<T> {
@@ -97,7 +106,7 @@ impl Shapes {
         Shapes { structs: p.structs.clone(), parts: p.parts.clone(), texts: p.texts.clone(), elem: None, changes: false, lists, items: p.lists.clone(), numbers: p.ifaces.iter().flat_map(|i| i.1.iter().filter_map(|s| match s.gives {
             Gives::Value(t) if s.method => Some((i.0.clone(), s.selector.clone(), t)),
             _ => None,
-        })).collect(), removes: p.impls.iter().any(|i| i.1.iter().any(|d| removes(&d.1))), changing: p.changing() }
+        })).collect(), removes: p.impls.iter().any(|i| i.1.iter().any(|d| removes(&d.1))), changing: by_name(p.changing()) }
     }
 
     /// Is this field an array?
@@ -149,7 +158,7 @@ impl Shapes {
     }
 
     pub fn is_changing(&self, ty: &str, selector: &str) -> bool {
-        self.changing.iter().any(|c| c.0 == ty && c.1 == selector)
+        self.changing.get(selector).is_some_and(|all| all.iter().any(|t| t == ty))
     }
 
     fn walk(&self, ty: &str, path: &[&str]) -> Got {
@@ -228,7 +237,7 @@ impl Shapes {
     }
 
     fn has_text(&self, ty: &str) -> bool {
-        !self.within(ty).is_empty()
+        self.texts.iter().any(|t| t.0 == ty) || self.parts.iter().any(|p| p.0 == ty && self.has_text(&p.2))
     }
 }
 
@@ -2525,7 +2534,7 @@ impl<'a> Texts<'a> {
             Expr::Call(x, f, all) if self.head(&x) == "self" => send(index("self", Expr::Int(0)), &f, all),
             e => e,
         };
-        let changes = |_: &str, f: &str| self.shapes.changing.iter().any(|c| c.1 == f);
+        let changes = |_: &str, f: &str| self.shapes.changing.contains_key(f);
         !changes_self(&changes, &|_, _| false, &mapped_all(&to_self, &renamed_all(&me, b)))
     }
 
@@ -2547,7 +2556,7 @@ impl<'a> Texts<'a> {
             },
             e => e,
         };
-        let changes = |_: &str, f: &str| self.shapes.changing.iter().any(|c| c.1 == f);
+        let changes = |_: &str, f: &str| self.shapes.changing.contains_key(f);
         // numbers in it may change, which the look for methods would take for more
         !changes_self(&changes, &|_, _| false, &mapped_all(&to_self, &only_calls(&renamed_all(&me, b))))
     }
@@ -2932,8 +2941,11 @@ impl<'a> Texts<'a> {
             // a string that was read, or given back, before another call in the same statement
             let given = |e: Expr| {
                 let is_string = self.is_look(&e) || self.target(&e).map_or(false, |t| t.sig.gives == Gives::String);
+                if !is_string {
+                    return e;
+                }
                 let others: Vec<Stmt> = calls.iter().filter(|c| **c != e).map(|c| alone(c)).collect();
-                if is_string && !others.is_empty() && !self.lasts(&e, &others) { copy(e) } else { e }
+                if !others.is_empty() && !self.lasts(&e, &others) { copy(e) } else { e }
             };
             es = es.iter().map(|e| mapped(&given, &mapped(&passed, e))).collect();
             match s {

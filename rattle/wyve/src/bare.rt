@@ -53,6 +53,43 @@ pub fn for_thumb(ir: &str) -> String {
     format!("target triple = \"{THUMB}\"\n{ir}")
 }
 
+/// Asks for an object: where the table of kinds is looked at first, how many bytes it has, and what it owns.
+const MAKE: &str = "@Wyve$Heap_make_size_strong_(";
+
+/// `ir` with room for the kinds of objects that it makes, and for no others. Elsewhere there is room for 256 in each thread, as
+/// parts that were compiled apart meet there. Here the module is all there is. Each kind is given its own place, so the first
+/// look finds it.
+fn with_own_kinds(ir: &str) -> String {
+    let mut kinds: Vec<String> = Vec::new();
+    let mut s = String::new();
+    for l in ir.split('\n') {
+        match l.split_once(MAKE) {
+            Some((before, rest)) if !l.starts_with("define ") => {
+                let known = rest.split_once(')').map_or(false, |r| !r.0.contains('%'));
+                let Some((_, kind)) = rest.split_once(", ") else { return String::from(ir) };
+                if !known {
+                    return String::from(ir);
+                }
+                let at = kinds.iter().position(|k| k == kind).unwrap_or(kinds.len());
+                if at == kinds.len() {
+                    kinds.push(String::from(kind));
+                }
+                s.push_str(&format!("{before}{MAKE}i64 {at}, {kind}"));
+            }
+            _ => s.push_str(l),
+        }
+        s.push('\n');
+    }
+    // none at all would be a table of nothing, and a division by 0
+    let many = kinds.len().max(1);
+    if many > 256 {
+        return String::from(ir);
+    }
+    s.replace("[256 x %wyve.kind]", &format!("[{many} x %wyve.kind]"))
+        .replace("  %over = icmp eq i64 %i, 256\n", &format!("  %over = icmp eq i64 %i, {many}\n"))
+        .replace("  %at = and i64 %sum, 255\n", &format!("  %at = urem i64 %sum, {many}\n"))
+}
+
 /// `ir`, a module for a machine without a system, with memory to take. `thumb`: a Cortex-M.
 pub fn with_heap(ir: &str, thumb: bool) -> String {
     let mut s = String::new();
@@ -71,6 +108,7 @@ pub fn with_heap(ir: &str, thumb: bool) -> String {
         }
         s.push('\n');
     }
+    s = with_own_kinds(&s);
     for (more, less) in SMALLER.iter() {
         s = s.replace(more, less);
     }
