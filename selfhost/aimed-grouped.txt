@@ -1,0 +1,349 @@
+@interface P : Struct
+@property MutableDictionary<String *, MutableArray<int> *> *d;
+@property int k;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property int k;
+@end
+@implementation Q
+@end
+@interface T
++ (int)size:(Dictionary<String *, Array<int> *> *)d;
+@end
+@implementation T
++ (int)size:(Dictionary<String *, Array<int> *> *)d { int n = 0; for (String *k in d) { n += (int)d[k].count; } return n; }
+@end
+int main(void)
+{
+    MutableDictionary<String *, MutableArray<int> *> *d = [MutableDictionary dictionary]; MutableDictionary<int, MutableArray<String *> *> *e = [MutableDictionary dictionary]; String *k = @"a"; int i = 0;
+    MutableDictionary<String *, Array<int> *> *c = [MutableDictionary dictionary]; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; P p = {.d = [MutableDictionary dictionary]};
+    [d[k] addObject:1]; d[@"b"] = xs; d[k] = [xs mutableCopy]; Log(@"%d %d %d", d[k][0], (int)d[k].count, (int)d.count); for (int x in d[k]) { Log(@"%d", x); }
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableDictionary<String *, MutableArray<int> *> *d;
+@property int k;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property int k;
+@end
+@implementation Q
+@end
+@interface T
++ (int)size:(Dictionary<String *, Array<int> *> *)d;
+@end
+@implementation T
++ (int)size:(Dictionary<String *, Array<int> *> *)d { int n = 0; for (String *k in d) { n += (int)d[k].count; } return n; }
+@end
+int main(void)
+{
+    MutableDictionary<String *, MutableArray<int> *> *d = [MutableDictionary dictionary]; MutableDictionary<int, MutableArray<String *> *> *e = [MutableDictionary dictionary]; String *k = @"a"; int i = 0;
+    MutableDictionary<String *, Array<int> *> *c = [MutableDictionary dictionary]; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; P p = {.d = [MutableDictionary dictionary]};
+    if (d[k]) { Log(@"x"); } if (!d[k] && d[k] == nil) { d[k] = xs; } if (d[k] != nil || i > 1) { d[k][0] = 5; d[k][0] += 1; } int z = d[k] ? 1 : 2; while (!d[@"q"]) { d[@"q"] = xs; } Log(@"%d", z);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableDictionary<String *, MutableArray<int> *> *d;
+@property int k;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property int k;
+@end
+@implementation Q
+@end
+@interface T
++ (int)size:(Dictionary<String *, Array<int> *> *)d;
+@end
+@implementation T
++ (int)size:(Dictionary<String *, Array<int> *> *)d { int n = 0; for (String *k in d) { n += (int)d[k].count; } return n; }
+@end
+int main(void)
+{
+    MutableDictionary<String *, MutableArray<int> *> *d = [MutableDictionary dictionary]; MutableDictionary<int, MutableArray<String *> *> *e = [MutableDictionary dictionary]; String *k = @"a"; int i = 0;
+    MutableDictionary<String *, Array<int> *> *c = [MutableDictionary dictionary]; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; P p = {.d = [MutableDictionary dictionary]};
+    d[k] = xs; [d[k] sort]; [d[k] removeObjectAtIndex:0]; [d[k] insertObject:3 atIndex:0]; [d[k] removeLastObject]; [d[k] addObjectsFromArray:xs]; [d[k] sortUsingComparator:^ComparisonResult(int a, int b) { return a < b ? OrderedDescending : OrderedAscending; }]; [d[k] exchangeObjectAtIndex:0 withObjectAtIndex:0];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableDictionary<String *, MutableArray<int> *> *d;
+@property int k;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property int k;
+@end
+@implementation Q
+@end
+@interface T
++ (int)size:(Dictionary<String *, Array<int> *> *)d;
+@end
+@implementation T
++ (int)size:(Dictionary<String *, Array<int> *> *)d { int n = 0; for (String *k in d) { n += (int)d[k].count; } return n; }
+@end
+int main(void)
+{
+    MutableDictionary<String *, MutableArray<int> *> *d = [MutableDictionary dictionary]; MutableDictionary<int, MutableArray<String *> *> *e = [MutableDictionary dictionary]; String *k = @"a"; int i = 0;
+    MutableDictionary<String *, Array<int> *> *c = [MutableDictionary dictionary]; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; P p = {.d = [MutableDictionary dictionary]};
+    e[3] = [@[@"x", @"y"] mutableCopy]; [e[3] addObject:@"z"]; Log(@"%@ %d", e[3][1], (int)e[3].count); for (int q in e) { Log(@"%d", q); } for (Array<String *> *w in e.allValues) { Log(@"%@", w[0]); } Array<String *> *f = e.allValues[0]; Log(@"%@", f[0]);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableDictionary<String *, MutableArray<int> *> *d;
+@property int k;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property int k;
+@end
+@implementation Q
+@end
+@interface T
++ (int)size:(Dictionary<String *, Array<int> *> *)d;
+@end
+@implementation T
++ (int)size:(Dictionary<String *, Array<int> *> *)d { int n = 0; for (String *k in d) { n += (int)d[k].count; } return n; }
+@end
+int main(void)
+{
+    MutableDictionary<String *, MutableArray<int> *> *d = [MutableDictionary dictionary]; MutableDictionary<int, MutableArray<String *> *> *e = [MutableDictionary dictionary]; String *k = @"a"; int i = 0;
+    MutableDictionary<String *, Array<int> *> *c = [MutableDictionary dictionary]; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; P p = {.d = [MutableDictionary dictionary]};
+    c[k] = @[1, 2]; Log(@"%d %d", c[k][1], [T size:c]); c[k] = xs; [c[k] addObject:3];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableDictionary<String *, MutableArray<int> *> *d;
+@property int k;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property int k;
+@end
+@implementation Q
+@end
+@interface T
++ (int)size:(Dictionary<String *, Array<int> *> *)d;
+@end
+@implementation T
++ (int)size:(Dictionary<String *, Array<int> *> *)d { int n = 0; for (String *k in d) { n += (int)d[k].count; } return n; }
+@end
+int main(void)
+{
+    MutableDictionary<String *, MutableArray<int> *> *d = [MutableDictionary dictionary]; MutableDictionary<int, MutableArray<String *> *> *e = [MutableDictionary dictionary]; String *k = @"a"; int i = 0;
+    MutableDictionary<String *, Array<int> *> *c = [MutableDictionary dictionary]; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; P p = {.d = [MutableDictionary dictionary]};
+    c[k][0] = 3;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableDictionary<String *, MutableArray<int> *> *d;
+@property int k;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property int k;
+@end
+@implementation Q
+@end
+@interface T
++ (int)size:(Dictionary<String *, Array<int> *> *)d;
+@end
+@implementation T
++ (int)size:(Dictionary<String *, Array<int> *> *)d { int n = 0; for (String *k in d) { n += (int)d[k].count; } return n; }
+@end
+int main(void)
+{
+    MutableDictionary<String *, MutableArray<int> *> *d = [MutableDictionary dictionary]; MutableDictionary<int, MutableArray<String *> *> *e = [MutableDictionary dictionary]; String *k = @"a"; int i = 0;
+    MutableDictionary<String *, Array<int> *> *c = [MutableDictionary dictionary]; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; P p = {.d = [MutableDictionary dictionary]};
+    [c[k] sort];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableDictionary<String *, MutableArray<int> *> *d;
+@property int k;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property int k;
+@end
+@implementation Q
+@end
+@interface T
++ (int)size:(Dictionary<String *, Array<int> *> *)d;
+@end
+@implementation T
++ (int)size:(Dictionary<String *, Array<int> *> *)d { int n = 0; for (String *k in d) { n += (int)d[k].count; } return n; }
+@end
+int main(void)
+{
+    MutableDictionary<String *, MutableArray<int> *> *d = [MutableDictionary dictionary]; MutableDictionary<int, MutableArray<String *> *> *e = [MutableDictionary dictionary]; String *k = @"a"; int i = 0;
+    MutableDictionary<String *, Array<int> *> *c = [MutableDictionary dictionary]; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; P p = {.d = [MutableDictionary dictionary]};
+    p.d[k] = xs; [p.d[k] addObject:7]; Log(@"%d %d", p.d[k][0], (int)p.d.count); if (p.d[k]) { Log(@"%d", [T size:p.d]); }
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableDictionary<String *, MutableArray<int> *> *d;
+@property int k;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property int k;
+@end
+@implementation Q
+@end
+@interface T
++ (int)size:(Dictionary<String *, Array<int> *> *)d;
+@end
+@implementation T
++ (int)size:(Dictionary<String *, Array<int> *> *)d { int n = 0; for (String *k in d) { n += (int)d[k].count; } return n; }
+@end
+int main(void)
+{
+    MutableDictionary<String *, MutableArray<int> *> *d = [MutableDictionary dictionary]; MutableDictionary<int, MutableArray<String *> *> *e = [MutableDictionary dictionary]; String *k = @"a"; int i = 0;
+    MutableDictionary<String *, Array<int> *> *c = [MutableDictionary dictionary]; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; P p = {.d = [MutableDictionary dictionary]};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps[i].d[k] addObject:1]; Log(@"%d %d", ps[i].d[k][0], (int)ps[0].d[k].count); if (ps[0].d[k]) { Log(@"x"); }
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableDictionary<String *, MutableArray<int> *> *d;
+@property int k;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property int k;
+@end
+@implementation Q
+@end
+@interface T
++ (int)size:(Dictionary<String *, Array<int> *> *)d;
+@end
+@implementation T
++ (int)size:(Dictionary<String *, Array<int> *> *)d { int n = 0; for (String *k in d) { n += (int)d[k].count; } return n; }
+@end
+int main(void)
+{
+    MutableDictionary<String *, MutableArray<int> *> *d = [MutableDictionary dictionary]; MutableDictionary<int, MutableArray<String *> *> *e = [MutableDictionary dictionary]; String *k = @"a"; int i = 0;
+    MutableDictionary<String *, Array<int> *> *c = [MutableDictionary dictionary]; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; P p = {.d = [MutableDictionary dictionary]};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; ps[0].d[k] = xs;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableDictionary<String *, MutableArray<int> *> *d;
+@property int k;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property int k;
+@end
+@implementation Q
+@end
+@interface T
++ (int)size:(Dictionary<String *, Array<int> *> *)d;
+@end
+@implementation T
++ (int)size:(Dictionary<String *, Array<int> *> *)d { int n = 0; for (String *k in d) { n += (int)d[k].count; } return n; }
+@end
+int main(void)
+{
+    MutableDictionary<String *, MutableArray<int> *> *d = [MutableDictionary dictionary]; MutableDictionary<int, MutableArray<String *> *> *e = [MutableDictionary dictionary]; String *k = @"a"; int i = 0;
+    MutableDictionary<String *, Array<int> *> *c = [MutableDictionary dictionary]; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; P p = {.d = [MutableDictionary dictionary]};
+    d[k] = xs; Array<int> *a = d.allValues[0]; Log(@"%d", a[0]); Log(@"%d", (int)d.allValues[0].count);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableDictionary<String *, MutableArray<int> *> *d;
+@property int k;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property int k;
+@end
+@implementation Q
+@end
+@interface T
++ (int)size:(Dictionary<String *, Array<int> *> *)d;
+@end
+@implementation T
++ (int)size:(Dictionary<String *, Array<int> *> *)d { int n = 0; for (String *k in d) { n += (int)d[k].count; } return n; }
+@end
+int main(void)
+{
+    MutableDictionary<String *, MutableArray<int> *> *d = [MutableDictionary dictionary]; MutableDictionary<int, MutableArray<String *> *> *e = [MutableDictionary dictionary]; String *k = @"a"; int i = 0;
+    MutableDictionary<String *, Array<int> *> *c = [MutableDictionary dictionary]; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; P p = {.d = [MutableDictionary dictionary]};
+    [d setObject:xs forKey:k]; Array<int> *a = [d objectForKey:k]; Log(@"%d %d", a[0], [d objectForKey:k][0]); for (String *q in d) { for (int x in d[q]) { Log(@"%d", x); } } [d removeObjectForKey:k]; [[d objectForKey:k] addObject:2];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableDictionary<String *, MutableArray<int> *> *d;
+@property int k;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property int k;
+@end
+@implementation Q
+@end
+@interface T
++ (int)size:(Dictionary<String *, Array<int> *> *)d;
+@end
+@implementation T
++ (int)size:(Dictionary<String *, Array<int> *> *)d { int n = 0; for (String *k in d) { n += (int)d[k].count; } return n; }
+@end
+int main(void)
+{
+    MutableDictionary<String *, MutableArray<int> *> *d = [MutableDictionary dictionary]; MutableDictionary<int, MutableArray<String *> *> *e = [MutableDictionary dictionary]; String *k = @"a"; int i = 0;
+    MutableDictionary<String *, Array<int> *> *c = [MutableDictionary dictionary]; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; P p = {.d = [MutableDictionary dictionary]};
+    MutableDictionary<String *, MutableArray<Q> *> *m = [MutableDictionary dictionary]; [m[k] addObject:(Q){.k = 2}]; m[k][0].k = 5; Log(@"%d", m[k][0].k); for (Q q in m[k]) { Log(@"%d", q.k); } [m[k] removeAllObjects];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableDictionary<String *, MutableArray<int> *> *d;
+@property int k;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property int k;
+@end
+@implementation Q
+@end
+@interface T
++ (int)size:(Dictionary<String *, Array<int> *> *)d;
+@end
+@implementation T
++ (int)size:(Dictionary<String *, Array<int> *> *)d { int n = 0; for (String *k in d) { n += (int)d[k].count; } return n; }
+@end
+int main(void)
+{
+    MutableDictionary<String *, MutableArray<int> *> *d = [MutableDictionary dictionary]; MutableDictionary<int, MutableArray<String *> *> *e = [MutableDictionary dictionary]; String *k = @"a"; int i = 0;
+    MutableDictionary<String *, Array<int> *> *c = [MutableDictionary dictionary]; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; P p = {.d = [MutableDictionary dictionary]};
+    void (^f)(int) = ^(int x) { MutableDictionary<String *, MutableArray<int> *> *g = [MutableDictionary dictionary]; [g[@"z"] addObject:x]; if (g[@"z"]) { Log(@"%d", g[@"z"][0]); } }; f(1);
+    return 0;
+}

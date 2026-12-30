@@ -31,6 +31,8 @@
 + (BOOL)any:(Expr *)e is:(BOOL (^)(Expr *))test;
 + (BOOL)any:(Array<Stmt *> *)body from:(UInteger)from is:(BOOL (^)(Expr *))test;
 + (BOOL)anyStatement:(Array<Stmt *> *)body from:(UInteger)from is:(BOOL (^)(Stmt *))test;
+/// With other names for the counters of loops, and nothing else: `with_loops` in `records.rt`
++ (void)count:(Array<Stmt *> *)body by:(String *(^)(String *))name out:(MutableArray<Stmt *> *)out;
 /// Is the name in the tokens of the block?
 + (BOOL)block:(Expr *)e says:(String *)x;
 /// The block with these at its start, and at that of each block in it: what is known of names around it, for when it is read
@@ -223,6 +225,16 @@
         if (s.kind == AssignStmt || s.kind == SetStmt || (loops && (s.kind == LoopStmt || s.kind == DeclareStmt))) { new.name = name(s.name); }
         for (Expr *e in s.exprs) { Expr *made = [Bodies rename:e by:name]; [new.exprs addObject:made]; }
         [Bodies rename:s.body from:0 by:name loops:loops out:new.body]; [Bodies rename:s.other from:0 by:name loops:loops out:new.other];
+        [out addObject:new];
+    }
+}
++ (void)count:(Array<Stmt *> *)body by:(String *(^)(String *))name out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        Stmt *new = [Walk copy:s];
+        if (s.kind == LoopStmt) { new.name = name(s.name); }
+        for (Expr *e in s.exprs) { [new.exprs addObject:e]; }
+        [Bodies count:s.body by:name out:new.body]; [Bodies count:s.other by:name out:new.other];
         [out addObject:new];
     }
 }

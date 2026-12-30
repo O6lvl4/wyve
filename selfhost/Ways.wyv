@@ -22,6 +22,8 @@
 + (Expr *)text:(String *)s;
 /// Is `x` the name `r`, or something in it, as `r.count`?
 + (BOOL)is:(String *)x in:(String *)r;
+/// `y` with `new` for `was` at its start, also in the counter of a loop, `.each.was.x`
++ (String *)name:(String *)y from:(String *)was to:(String *)new;
 /// Is a function of this interface worked out like an operator?
 + (BOOL)isWorked:(String *)name;
 @end
@@ -30,6 +32,12 @@
 + (Expr *)text:(String *)s { return [Expr make:TextExpr name:s]; }
 + (BOOL)isWorked:(String *)name { return [name isEqualToString:@"Wyve$Bits"] || [name isEqualToString:@"Wyve$Eight"] || [name isEqualToString:@"#math"]; }
 + (BOOL)is:(String *)x in:(String *)r { return [x hasPrefix:r] && (x.length == r.length || x[r.length] == '.'); }
++ (String *)name:(String *)y from:(String *)was to:(String *)new
+{
+    String *own = [y hasPrefix:@".each."] ? [y substringFromIndex:6] : y;
+    if (![Ways is:own in:was]) { return y; }
+    return [String stringWithFormat:@"%@%@%@", own.length < y.length ? @".each." : @"", new, [own substringFromIndex:was.length]];
+}
 + (Way *)of:(Expr *)e
 {
     if (e.kind == IndexExpr) { Way *w = [[Way alloc] init]; w.name = e.name; Expr *i = e.parts[0]; [w.subscripts addObject:i]; return w; }
