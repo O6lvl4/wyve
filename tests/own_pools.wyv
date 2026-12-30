@@ -1,0 +1,147 @@
+// What a method makes for itself goes when it returns. What it gives to others stays.
+@interface Entry : Struct
+@property String *name;
+@property MutableArray<int> *lengths;
+- (int)call:(String *)s;
+- (int)twice;
+@end
+@interface Node : Object
+@property (copy) String *name;
+@property (strong) MutableArray<String *> *all;
+@property (strong) MutableDictionary<String *, Node *> *others;
+@end
+@implementation Node
+@end
+@interface Token : Struct
+@property String *text;
+@property int at;
+@end
+@interface Lexer : Object
+@property (strong) MutableArray<Token> *tokens;
+@property (strong) MutableArray<String *> *words;
+@property (copy) String *why;
+@property int at;
+- (BOOL)step;
+- (int)steps:(int)n;
+- (int)down:(int)n;
+@end
+@implementation Lexer
+- (BOOL)step
+{
+    if (self.tokens == nil) { self.tokens = [MutableArray array]; self.words = [MutableArray array]; }
+    String *s = [String stringWithFormat:@"token number %d", self.at];
+    Token t = [Token new];
+    t.text = [s stringByAppendingString:@"."];
+    t.at = self.at;
+    [self.tokens addObject:t];
+    [self.words addObject:[s uppercaseString]];
+    self.at += 1;
+    if (self.at % 100 == 0) { self.why = [String stringWithFormat:@"stopped at %@", s]; return NO; }
+    return YES;
+}
+- (int)steps:(int)n
+{
+    MutableArray<int> *seen = [MutableArray array];
+    for (int i = 0; i < n; i++) {
+        [seen addObject:self.at];
+        if (![self step]) { return (int)seen.count; }
+    }
+    return -(int)seen.count;
+}
+- (int)down:(int)n
+{
+    String *here = [String stringWithFormat:@"down %d", n];
+    if (n > 0) { [self down:n - 1]; }
+    [self.words addObject:here];
+    self.why = here;
+    return (int)here.length;
+}
+@end
+@interface Work
++ (int)fill:(int)k;
++ (int)fill:(int)k until:(int)n;
++ (void)into:(Node *)n k:(int)k;
++ (int)add:(int)k to:(MutableArray<String *> *)out;
++ (int)put:(int)k in:(MutableDictionary<String *> *)d;
++ (void)name:(int)k in:(MutableArray<Entry> *)entries;
++ (double)middleOf:(Array<int> *)xs;
++ (int)deep:(int)n;
+@end
+@implementation Entry
+- (int)call:(String *)s { self.name = [s stringByAppendingString:@"-x"]; [self.lengths addObject:(int)s.length]; return (int)self.name.length; }
+- (int)twice { String *t = [_name stringByAppendingString:_name]; return (int)t.length; }
+@end
+@implementation Work
++ (int)fill:(int)k { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < 1000; i++) { [xs addObject:i ^ k]; } return xs[999]; }
++ (int)fill:(int)k until:(int)n
+{
+    MutableArray<int> *xs = [MutableArray array];
+    for (int i = 0; i < 1000; i++) {
+        [xs addObject:i ^ k];
+        if (i == n) { return (int)xs.count; }
+    }
+    return xs[0];
+}
++ (void)into:(Node *)n k:(int)k
+{
+    String *s = [String stringWithFormat:@"name %d of many", k];
+    n.name = s;
+    if (n.all == nil) { n.all = [MutableArray array]; n.others = [MutableDictionary dictionary]; }
+    [n.all addObject:[s stringByAppendingString:@"!"]];
+    Node *m = [[Node alloc] init];
+    m.name = s;
+    n.others[s] = m;
+}
++ (int)add:(int)k to:(MutableArray<String *> *)out { [out addObject:[String stringWithFormat:@"m%d", k]]; return k; }
++ (int)put:(int)k in:(MutableDictionary<String *> *)d { d[[String stringWithFormat:@"k%d", k % 7]] = [String stringWithFormat:@"v%d", k]; return (int)d.count; }
++ (void)name:(int)k in:(MutableArray<Entry> *)entries { entries[0].name = [String stringWithFormat:@"set %d", k]; }
++ (double)middleOf:(Array<int> *)xs
+{
+    MutableArray<double> *halves = [MutableArray array];
+    for (int x in xs) { [halves addObject:x * 0.5]; }
+    [halves sort];
+    return halves[halves.count / 2];
+}
++ (int)deep:(int)n
+{
+    MutableArray<int> *a = [MutableArray array];
+    for (int i = 0; i < 20; i++) { [a addObject:n * i]; }
+    if (n == 0) { return 0; }
+    int below = [Work deep:n - 1], s = 0;
+    for (int x in a) { s += x; }
+    return below + s;
+}
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Node *n = [[Node alloc] init];
+        MutableArray<String *> *out = [MutableArray array];
+        MutableDictionary<String *> *d = [MutableDictionary dictionary];
+        Entry e = [Entry new];
+        MutableArray<Entry> *entries = [MutableArray array];
+        [entries addObject:e];
+        int s = 0;
+        for (int k = 0; k < 300; k++) {
+            [Work into:n k:k];
+            s += [Work add:k to:out] + [Work put:k in:d] + [e call:out[k]] + [e twice];
+            [Work name:k in:entries];
+        }
+        Log(@"%d %@ %@ %@ %d", s, n.name, n.all[17], n.others[@"name 5 of many"].name, (int)n.others.count);
+        Log(@"%@ %@ %@ %@ %d %@", out[3], out.lastObject, d[@"k3"], e.name, e.lengths[299], entries[0].name);
+        Log(@"%.1f %d", [Work middleOf:e.lengths], [Work deep:200]);
+    }
+    @autoreleasepool {
+        Lexer *l = [[Lexer alloc] init];
+        int s = 0;
+        for (int i = 0; i < 50; i++) { s = s * 3 % 10007 + [l steps:37] + 40; if (l.at >= 100) { Log(@"%@", l.why); } }
+        s += [l down:30];
+        Log(@"%d %d %d %@", s, (int)l.tokens.count, (int)l.words.count, l.why);
+        for (int i = 0; i < 1400; i += 111) { Log(@"%@ %d %@", l.tokens[i].text, l.tokens[i].at, l.words[i]); }
+        Log(@"%@", l.words.lastObject);
+    }
+    int s = 0;
+    for (int t = 0; t < 100000; t++) { s = (s + [Work fill:t] + [Work fill:t until:t % 1100]) % 1000003; }
+    Log(@"%d", s);
+    return 0;
+}
