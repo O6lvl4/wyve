@@ -6286,6 +6286,7 @@ PROGRAMS = {
     'program_orders': '<Cid: 3 lines, 1220> #big #new\n<Ann: 2 lines, 1160>\n<Bob: 1 lines, 1100>\n<Cid: 3 lines, 610> discount=50% #big #new / 1220\ncup 2\npen 14\n',
     'returns_and_grows': '1 2 4 3\n1 2\n0.5\n1.0\n2 2 2\na!3 b!4 b!\n4 7\n9 8 7 1\n9\n',
     'choices': '256 4100 4100\n1024 256\n12288 20480\n4 4096\n4096 4097 1\n8.0 5 11\n4100 12 1\n1025\n',
+    'chosen_elements': '@0\n31\n@1\n41\n@2\n51\n@3\n41\n@4\n51\n@5\n51\n@6\n1\n@7\n1 4 1\n@8\n1 1\n@9\n1\n@10\nw\n@11\n3\n@12\n3\n@13\n3\n@14\n3\n@15\n3 5\n@16\n3.0 0.5\n@17\n3\n@18\n3\n@19\n2 a\n@20\n3 a 2\n',
     'zero_first': '1 0 1\n2 0 0\n0\n',
     'program_copies': '1: 6 7 1\n2: b 2 a 1\n3: 2 1 given a\n4: 2 9 2\n5: 3 2 2\n6: 2 0\n7: 2 3 9 18\n8: 12 2\n9: 5 11 -31\n10: 0 9\n11: 1 45 45 4\n12: 1\n13: 1 77 b copy\n14: 9 3\n15: 1 y 2\n16: b zzzzzz\n',
     'chosen_properties': 'k1.1 k1.1 1\nk2.2 none 2\nk2.2 k2.2!\nk3.3 13, k5.14 24\nk6.25 k3.3 k3.3\nk7.26 26\n',
