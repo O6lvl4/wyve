@@ -1,0 +1,71 @@
+// What a round of a loop makes for itself goes with it. What is for later stays.
+@interface Pair : Struct
+@property int a, b;
+@end
+@interface Node : Object
+@property (copy) String *name;
+@property (strong) MutableArray<String *> *all;
+@end
+@implementation Node
+@end
+@interface Box : Struct
+@property int sum;
+- (int)add:(int)k;
+@end
+@interface Work
++ (Array<int> *)hundred:(int)k;
++ (Pair)pair:(int)k;
++ (Result<int> *)asked:(int)k;
++ (String *)last:(int)n;
++ (Array<int> *)found:(int)n;
++ (int)leaving:(int)n;
+@end
+@implementation Box
+- (int)add:(int)k { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < 100; i++) { [xs addObject:i ^ k]; } self.sum = (self.sum + xs[7]) % 1000; return self.sum; }
+@end
+@implementation Work
++ (Array<int> *)hundred:(int)k { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < 100; i++) { [xs addObject:i ^ k]; } return xs; }
++ (Pair)pair:(int)k { Array<int> *xs = [Work hundred:k]; Pair p = {xs[1], xs[2]}; return p; }
++ (Result<int> *)asked:(int)k { Array<int> *xs = [Work hundred:k]; if (k % 3 == 0) { return [Result error:NotFound]; } return [Result value:xs[5]]; }
+// the string of one round is there in the next, and after the loop
++ (String *)last:(int)n { String *t = @"-"; for (int i = 0; i < n; i++) { String *one = [String stringWithFormat:@"%d", i]; if (one.length < 3) { t = [t stringByAppendingString:one]; } } return t; }
+// made in the loop, and given back from there
++ (Array<int> *)found:(int)n { for (int i = 0; i < 100; i++) { MutableArray<int> *xs = [MutableArray array]; for (int j = 0; j <= i; j++) { [xs addObject:j * n]; } if (i == n) { return xs; } } return @[]; }
++ (int)leaving:(int)n
+{
+    int s = 0;
+    for (int i = 0; i < n; i++) {
+        String *t = [String stringWithFormat:@"%d", i * 7];
+        if ([t hasPrefix:@"3"]) { continue; }
+        for (int j = 0; j < 3; j++) { String *u = [t stringByAppendingString:@"x"]; if (j == 2) { break; } s += (int)u.length; }
+        if (t.length > 4) { return s * 10 + (int)t.length; }
+        if (i == 5000) { break; }
+    }
+    return s;
+}
+@end
+int main(void)
+{
+    MutableArray<String *> *kept = [MutableArray array];
+    MutableArray<int> *lengths = [MutableArray array];
+    Node *n = [[Node alloc] init]; n.all = [MutableArray array];
+    Box box = [Box new];
+    int s = 0;
+    for (int i = 0; i < 5; i++) { String *t = [String stringWithFormat:@"kept %d", i]; [kept addObject:t]; [n.all addObject:[t uppercaseString]]; [lengths addObject:(int)t.length]; n.name = t; }
+    Log(@"%@ %@ %@ %@ %d", kept[0], kept[4], n.all[1], n.name, lengths[3]);
+    Log(@"%@ %d %d %d", [Work last:200], (int)[Work found:9].count, [Work found:9][9], [Work leaving:100000]);
+    for (int i = 0; i < 100000; i++) {
+        Array<int> *xs = [Work hundred:i];
+        MutableArray<int> *own = [MutableArray array];
+        for (int j = 0; j < 100; j++) { [own addObject:xs[j] ^ 1]; }
+        Pair p = [Work pair:i];
+        Result<int> *r = [Work asked:i];
+        String *t = @"";
+        for (int j = 0; j < 5; j++) { t = [t stringByAppendingString:@"abcdefgh"]; }
+        s = (s + own[3] + p.a + p.b + (r.ok ? r.value : 1) + (int)t.length + [box add:i]) % 1000003;
+    }
+    int i = 0;
+    while (i < 100000) { String *t = [String stringWithFormat:@"%d", i]; s = (s + (int)t.length) % 1000003; i += 1; }
+    Log(@"%d %d", s, box.sum);
+    return 0;
+}

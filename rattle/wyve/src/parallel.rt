@@ -260,7 +260,16 @@ impl Round<'_> {
             }
             Code::Hand(_, xs, _) if !xs.is_empty() => return wrong(line, String::from("an array that grows cannot do so in a parallel loop: which round comes first is open")),
             Code::Alloc(_, _, _, _) | Code::Join(_, _, _, _, _, _) | Code::Grow(_, _, _, _) => return whole(line, "making a string or an array"),
-            Code::Open(_, _) | Code::Close(_, _) => return whole(line, "`@autoreleasepool`"),
+            Code::Open(_, _) | Code::Close(_, _) => {
+                // the pool of a loop in it is there for what that makes, and nobody has written it
+                let mut makes = false;
+                self.fun.body.each(&mut |c| makes = makes || match c {
+                    Code::Alloc(_, _, _, _) | Code::Join(_, _, _, _, _, _) | Code::Grow(_, _, _, _) => true,
+                    Code::Call(k) => k.bind.is_some(),
+                    _ => false,
+                });
+                return whole(line, if makes { "making a string or an array" } else { "`@autoreleasepool`" });
+            }
             Code::Name(_, _, _, _, _) => return whole(line, "another name for an array"),
             Code::RetVal(_, e) => self.reads(e, known),
             _ => return whole(line, "returning something"),
