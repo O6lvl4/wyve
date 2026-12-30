@@ -490,8 +490,9 @@ impl<'a> Chain<'a> {
         self.step(names[17], p, &|p| p.handed())
     }
 
-    /// `settled`, and then `unfolded`. The second time a pass has a 2 after its name, and `_in_blocks` where it is for the bodies of blocks.
+    /// `settled`, `unfolded`, and then the rest of `flat`. The second time a pass has a 2 after its name, and `_in_blocks` where it is for the bodies of blocks.
     fn run(&mut self, p: Program) -> E<Program> {
+        p.named_apart()?;
         let p = self.step("apart", p, &|p| p.apart())?;
         let p = self.step("computed", p, &|p| p.computed())?;
         let p = self.step("answered", p, &|p| p.answered())?;
@@ -530,7 +531,11 @@ impl<'a> Chain<'a> {
         let p = self.step("conform", p, &|p| p.conform())?;
         let p = self.step("reassociated", p, &|p| p.reassociated())?;
         let p = self.step("settle", p, &|p| p.settle())?;
-        let mut p = self.step("unblock", p, &|p| p.unblock().map(|r| r.0))?;
+        let found = std::cell::RefCell::new(Vec::new());
+        let mut p = self.step("unblock", p, &|p| p.unblock().map(|(p, sorts)| {
+            *found.borrow_mut() = sorts;
+            p
+        }))?;
         if p.had_blocks() {
             let before = p.as_written(&written, &declared);
             let early = self.step("ends_on_the_way_in_blocks", before.clone(), &|p| p.ends_on_the_way())?;
@@ -554,7 +559,23 @@ impl<'a> Chain<'a> {
         let p = self.step("boxed2", p, &|p| Ok(p.boxed()))?;
         let p = self.step("settled_boxes", p, &|p| Ok(p.settled_boxes()))?;
         let p = self.step("gridded2", p, &|p| p.gridded())?;
-        self.step("surfaced2", p, &|p| Ok(p.surfaced(&written)))
+        let p = self.step("surfaced2", p, &|p| Ok(p.surfaced(&written)))?;
+        let mut sorts = found.borrow().clone();
+        p.sorts_in_blocks(&mut sorts);
+        let p = self.step("mutated", p, &|p| p.mutated())?;
+        let p = self.step("with_mine", p, &|p| p.with_mine())?;
+        let p = self.step("measured", p, &|p| Ok(p.measured()))?;
+        let has_tables = std::cell::Cell::new(false);
+        let p = self.step("tabled", p, &|p| p.tabled().map(|(p, tables)| {
+            has_tables.set(tables);
+            p
+        }))?;
+        let p = self.step("listed", p, &|p| p.listed())?;
+        let p = self.step("texted", p, &|p| p.texted())?;
+        let mut p = self.step("copied", p, &|p| Ok(p.copied()))?;
+        // that asks for more than a program: which sorts there are, and whether there are tables
+        p.with_prelude(has_tables.get(), &sorts)?;
+        self.step("flattened", p, &|p| p.flattened())
     }
 }
 
@@ -576,7 +597,7 @@ pub fn stage(wanted: &str, folder: &str, at: usize, path: &str, out: &mut String
             Ok(p) => program(&p),
             Err(ms) => mistakes(&ms),
         };
-        let theirs = said(p.clone().unfolded().map(|r| r.0));
+        let theirs = said(p.clone().flat().map(|r| r.0));
         let mine = said(chain.run(p));
         out.push_str(&format!("{path} {}\n", if mine == theirs { "the same" } else { "OTHER" }));
         return;

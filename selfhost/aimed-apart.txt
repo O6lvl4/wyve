@@ -1,0 +1,118 @@
+int main(void)
+{
+    if (YES) { int x = 1; Log(@"%d", x); } else { String *x = @"a"; Log(@"%@ %zu", x, x.length); }
+    for (int i = 0; i < 2; i++) { MutableArray<int> *x = [MutableArray array]; [x addObject:i]; x[0] += 1; Log(@"%d %zu", x[0], x.count); } for (int x = 0; x < 2; x++) { Log(@"%d", x); }
+    { Array<float> *x = @[1.5f]; Log(@"%.1f", x[0]); } { double x = 2.5; x += 1; Log(@"%.1f", x); }
+    return 0;
+}
+//////// 
+typedef struct { int k; float x; } P;
+typedef struct { P p; String *s; } Q;
+int main(void)
+{
+    { P p = {1, 2}; p.k += 1; Log(@"%d", p.k); } { Q p = {{1, 2}, @"s"}; p.p.k = 3; Log(@"%d %@", p.p.k, p.s); } { MutableArray<P> *p = [MutableArray array]; [p addObject:(P){3, 4}]; p[0].k = 5; Log(@"%d", p[0].k); }
+    { MutableDictionary<String *, int> *p = [MutableDictionary dictionary]; p[@"a"] = 1; Log(@"%d %zu", p[@"a"], p.count); } { int p[4]; p[0] = 2; Log(@"%d", p[0]); }
+    return 0;
+}
+//////// 
+int main(void)
+{
+    { MutableArray<int> *x = [MutableArray array]; [x addObject:1]; @autoreleasepool { Log(@"%d", x[0]); } } @autoreleasepool { MutableArray<int> *x = [MutableArray array]; [x addObject:2]; Log(@"%d", x[0]); @autoreleasepool { String *y = @"a"; Log(@"%@", y); } }
+    { String *y = @"b"; Log(@"%@", y); }
+    return 0;
+}
+//////// 
+int main(void)
+{
+    { int x = 3; int (^f)(int) = ^int(int a) { return a > 1 ? x : x + a; }; Log(@"%d", f(1)); } { float x = 1.5f; float (^f)(float) = ^float(float a) { if (a > x) { return x * 2; } return x; }; Log(@"%.1f", f(2)); }
+    { String *x = @"abc"; UInteger (^g)(UInteger) = ^UInteger(UInteger n) { return [x substringToIndex:n].length + x.length; }; Log(@"%zu", g(2)); } { int x = 1; int (^h)(int) = ^int(int x2) { return x2 + (int)(x) + (x > 0 ? x : -x); }; Log(@"%d", h(1)); }
+    return 0;
+}
+//////// 
+int main(void)
+{
+    { int n = 1; Log(@"%d", n); } { MutableArray<int> *n = [MutableArray array]; [n addObject:2]; [n sortUsingComparator:^ComparisonResult(int a, int b) { return a < b ? OrderedAscending : a > b ? OrderedDescending : OrderedSame; }]; int s = 0; for (int v in n) { s += v; } Log(@"%d", s); }
+    { float n = 1; float (^f)(void) = ^float { float m = n; return m + n; }; Log(@"%.1f", f()); }
+    return 0;
+}
+//////// 
+@interface T
++ (int)x:(int)x x:(float)y;
++ (int)a:(Array<int> *)xs;
+@end
+@implementation T
++ (int)x:(int)x x:(float)y { return x + (int)y; }
++ (int)a:(Array<int> *)xs { int s = 0; for (int x in xs) { s += x; } for (UInteger i = 0; i < xs.count; i++) { int x = xs[i]; s += x; } { String *x = @"q"; s += (int)x.length; } return s; }
+@end
+int main(void)
+{
+    { int x = 3; int (^f)(int) = ^int(int a) { return [T x:x x:a]; }; Log(@"%d", f(1)); } { float x = 3; int (^f)(int) = ^int(int a) { return [T x:a x:x] + [T x:(int)x x:x]; }; Log(@"%d %d", f(1), [T a:@[1, 2]]); }
+    { String *x = @"s"; int (^f)(int) = ^int(int a) { int (^g)(void) = ^int { return (int)x.length; }; return g() + a; }; Log(@"%d", f(1)); }
+    return 0;
+}
+//////// 
+int main(void)
+{
+    { int x = 3; Log(@"%d", x); } { float x = 3; int (^f)(int) = ^int(int x) { return x + 1; }; Log(@"%d %.1f", f(1), x); } { double x = 3; int (^f)(void) = ^int { int x = 4; return x; }; Log(@"%d %.1f", f(), x); }
+    return 0;
+}
+//////// 
+int main(void)
+{
+    int x = 1; int x = 2;
+    return 0;
+}
+//////// 
+int main(void)
+{
+    int x = 1; if (x > 0) { float x = 2; Log(@"%.1f", x); }
+    return 0;
+}
+//////// 
+int main(void)
+{
+    int x = 1; for (int x = 0; x < 3; x++) { Log(@"%d", x); }
+    return 0;
+}
+//////// 
+int main(void)
+{
+    for (int i = 0; i < 2; i++) { for (int i = 0; i < 2; i++) { Log(@"%d", i); } }
+    return 0;
+}
+//////// 
+int main(void)
+{
+    int i = 0; while (i < 2) { i++; String *i = @"a"; Log(@"%@", i); }
+    return 0;
+}
+//////// 
+int main(void)
+{
+    @autoreleasepool { int x = 1; @autoreleasepool { MutableArray<int> *x = [MutableArray array]; } }
+    return 0;
+}
+//////// 
+int main(void)
+{
+    for (int i = 0; i < 2; i++) { int i = 3; Log(@"%d", i); }
+    return 0;
+}
+//////// 
+int main(void)
+{
+    for (int i = 0; i < 2; i++) { Log(@"%d", i); } int i = 3; Log(@"%d", i);
+    return 0;
+}
+//////// 
+@interface T
++ (int)a:(int)n;
+@end
+@implementation T
++ (int)a:(int)n { if (n > 1) { String *n = @"a"; return (int)n.length; } return n; }
+@end
+int main(void)
+{
+    Log(@"%d", [T a:1]);
+    return 0;
+}
