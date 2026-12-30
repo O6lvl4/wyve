@@ -21,6 +21,10 @@
 - (instancetype)init;
 /// Those methods
 + (Changing *)of:(Flat *)p;
+/// The same after all passes, when the arrays in structs are apart from the other parts: `Program::changing`
++ (Changing *)after:(Flat *)p;
+- (void)know:(Array<Four> *)all;
+- (void)find:(Array<Named *> *)all;
 - (BOOL)has:(String *)selector of:(String *)type;
 - (BOOL)isMap:(String *)f;
 - (BOOL)endsOnMap:(String *)x;
@@ -264,13 +268,7 @@
     MutableArray<Four> *both = [MutableArray array];
     for (Four q in p.parts) { [both addObject:q]; }
     for (Four l in lists) { [both addObject:l]; }
-    for (Four q in both) {
-        String *t = q.c; UInteger from = 0; UInteger to = t.length;
-        while (from < to && t[from] == '[') { from += 1; }
-        while (from < to && t[from] == '+') { from += 1; }
-        while (to > from && t[to - 1] == ']') { to -= 1; }
-        [c.fields addObject:(Four){.a = q.a, .b = q.b, .c = [t substringFrom:from length:to - from]}];
-    }
+    [c know:both];
     MutableArray<Named *> *all = [MutableArray array];
     for (Named *i in p.implementations) {
         Named *new = [Named called:i.name line:i.line]; [all addObject:new];
@@ -286,14 +284,46 @@
             if (isText) { made.body = b; } else { [Changing selves:b out:made.body]; }
         }
     }
+    [c find:all];
+    return c;
+}
++ (Changing *)after:(Flat *)p
+{
+    Changing *c = [[Changing alloc] init]; c.program = p; [c know:p.parts]; [c know:p.lists]; MutableArray<Named *> *all = [MutableArray array];
+    for (Named *i in p.implementations) {
+        Named *new = [Named called:i.name line:i.line]; [all addObject:new];
+        BOOL isText = [i.name isEqualToString:@"Wyve$String"] || [i.name isEqualToString:@"WYVString_added"];
+        for (Method *m in i.methods) {
+            Method *made = [Method with:m.sig]; [new.methods addObject:made];
+            if (!m.sig.isMethod) { continue; }
+            if (isText) { made.body = m.body; } else { [Changing selves:m.body out:made.body]; }
+        }
+    }
+    [c find:all];
+    return c;
+}
+/// The fields, and what each is or has in it
+- (void)know:(Array<Four> *)all
+{
+    for (Four q in all) {
+        String *t = q.c; UInteger from = 0; UInteger to = t.length;
+        while (from < to && t[from] == '[') { from += 1; }
+        while (from < to && t[from] == '+') { from += 1; }
+        while (to > from && t[to - 1] == ']') { to -= 1; }
+        [self.fields addObject:(Four){.a = q.a, .b = q.b, .c = [t substringFrom:from length:to - from]}];
+    }
+}
+/// Those that do so themselves, then those that call these
+- (void)find:(Array<Named *> *)all
+{
     while (YES) {
         MutableArray<Four> *next = [MutableArray array];
         for (Named *i in all) {
-            for (Method *m in i.methods) { Sig *s = m.sig; if (s.isMethod && [c changesIn:m.body in:i.name]) { [next addObject:(Four){.a = i.name, .b = s.selector}]; } }
+            for (Method *m in i.methods) { Sig *s = m.sig; if (s.isMethod && [self changesIn:m.body in:i.name]) { [next addObject:(Four){.a = i.name, .b = s.selector}]; } }
         }
-        BOOL done = next.count == c.found.count;
-        c.found = next;
-        if (done) { return c; }
+        BOOL done = next.count == self.found.count;
+        self.found = next;
+        if (done) { return; }
     }
 }
 @end

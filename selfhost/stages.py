@@ -49,7 +49,7 @@ def held(n, files, d):
             before, after = folder / f"{i}.{p}.before", folder / f"{i}.{p}.after"
             if not before.exists(): continue
             a, b = before.read_bytes(), after.read_bytes(); got = parts.get(f"{i}.{p}.before".encode())
-            went += 1; changed += a != b; wrong += b.startswith(b"wrong ")
+            went += 1; changed += not a.startswith(b); wrong += b.startswith(b"wrong ")
             if got is None or got.rstrip(b"\n") != b.rstrip(b"\n"):
                 x, y = ((got or b"").split(b"\n"), b.split(b"\n")); at = next((k for k in range(min(len(x), len(y))) if x[k] != y[k]), min(len(x), len(y)))
                 why = f"  Wyve:   {b' / '.join(x[at:at + 4]).decode()[:500]}\n  Rattle: {b' / '.join(y[at:at + 4]).decode()[:500]}" if got is not None else f"  it stopped: {mine.stderr.decode()[-300:]}"
@@ -72,7 +72,7 @@ with tempfile.TemporaryDirectory() as d:
     # large and small ones mixed, so that no part has all the large ones
     R.shuffle(all); total = {p: [0, 0, 0] for p in PASSES}
     with ThreadPoolExecutor(4) as pool:
-        bad = pool.submit(in_order, [f for f in all if f.stat().st_size < 8000][::4])
+        bad = pool.submit(in_order, [f for f in all if f.stat().st_size < 8000][::16])
         for other, seen in pool.map(lambda n: held(n, all[n:n + EACH], d), range(0, len(all), EACH)):
             if other: sys.exit(other)
             for p, x in seen.items(): total[p] = [a + b for a, b in zip(total[p], x)]

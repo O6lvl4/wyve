@@ -1,10 +1,12 @@
 """Holds the functions of the type check that are written in Wyve against those in Rattle: `dump typed` writes down what the check gets and what
-comes of it. For now `funs.wyv` reads both and writes them again, which has to give the same: then `Typed.wyv` has a place for all there is.
+comes of it. `funs.wyv` reads both and writes them again, which has to give the same: then `Typed.wyv` has a place for all there is. With
+`--check` it checks the functions itself, and what comes of each has to be the same, down to the mistakes, but for those that it says `later` to:
+there is something in them that is not written in Wyve yet. Besides the programs that there are, this gets some with expressions made at random.
 
     wyvec exe selfhost/funs.wyv -o funs        and rattle/dump, built as rattle/wyvec is
     python3 selfhost/funs.py funs dump
 """
-import subprocess, sys, tempfile
+import random, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -12,14 +14,59 @@ ROOT = Path(__file__).resolve().parent.parent
 FUNS, DUMP = (str(Path(p).resolve()) for p in sys.argv[1:3])
 EACH = 100
 
+TYPES = ["int", "Int64", "UInteger", "UInt32", "UInt64", "Byte", "BOOL", "float", "double"]
+NAMES = {"int": ["a", "v.x", "xs[a]", "ps[c].x", "p[c]", "ps[1].x"], "Int64": ["b"], "UInteger": ["c", "xs.count", "s.length", "ps.count", "n"], "UInt32": ["d"],
+         "UInt64": ["w"], "Byte": ["e", "s[c]", "s[0]"], "BOOL": ["f", "YES", "NO"], "float": ["g", "2.5f", "sqrtf(g)"], "double": ["h", "v.y", "0.5", "ps[c].y", "sqrt(h)", "fabs(h)"]}
+NUMBERS = ["0", "1", "2", "7", "31", "32", "255", "256", "2147483647", "2147483648", "4294967295", "4294967296", "9223372036854775807", "9223372036854775808",
+           "18446744073709551615", "16777217", "9007199254740993"]
+PARAMS = "(int)a b:(Int64)b c:(UInteger)c d:(UInt32)d w:(UInt64)w e:(Byte)e f:(BOOL)f g:(float)g h:(double)h xs:(Array<int> *)xs s:(String *)s v:(P)v ps:(Array<P> *)ps p:(const int *)p n:(UInteger)n"
+
+def number(r): return r.choice(NUMBERS[:7] if r.random() < .7 else NUMBERS)
+
+def expression(r, t, deep):
+    """Mostly of the type `t`, so that not every one of them is a mistake"""
+    if r.random() < .05: t = r.choice(TYPES)
+    if deep == 0 or r.random() < .2:
+        return ("-" if r.random() < .2 else "") + number(r) if t != "BOOL" and r.random() < .3 else r.choice(NAMES[t])
+    q, whole, one = r.random(), t not in ("float", "double"), lambda: expression(r, t, deep - 1)
+    if t == "BOOL": u = r.choice(TYPES); return f'({expression(r, u, deep - 1)} {r.choice(["<", "<=", ">", ">=", "==", "!="])} {expression(r, u, deep - 1)})'
+    if q < .45: return f'({one()} {r.choice("+-*/")} {one()})'
+    if q < .55 and whole: return f'({one()} {r.choice("%&|^")} {one()})'
+    if q < .65 and whole: return f'({one()} {r.choice(["<<", ">>"])} {r.choice([number(r), expression(r, r.choice(TYPES), deep - 1)])})'
+    if q < .77: return f'({"~" if q < .7 else "-"}{one()})'
+    if q < .82: return f'{r.choice(["MIN", "MAX"])}({one()}, {one()})'
+    if q < .85: return f'{r.choice(["abs", "fabs", "sqrt", "floor", "round"])}({one()})'
+    if q < .88: return f'fma({one()}, {one()}, {one()})'
+    return f'({t}){expression(r, r.choice(TYPES), deep - 1)}'
+
+def statement(r, names):
+    q, t = r.random(), r.choice(TYPES)
+    if q < .35: names.append(f"l{len(names)}"); return f"{t} {names[-1]} = {expression(r, t, 2)};"
+    if q < .45: return f'{r.choice(["a", "b", "c", "g", "h", "n", "v.x", "l0", "f", "d"])} {r.choice(["=", "+=", "-="])} {expression(r, t, 2)};'
+    if q >= .6: return ""
+    other = f" else {{ {statement(r, names[:])} }}" if r.random() < .5 else ""
+    return f'if ({expression(r, r.choice(["BOOL", t]), 2)}) {{ {statement(r, names[:])} }}{other}'
+
+def made(seed):
+    r, declared, bodies = random.Random(seed), [], []
+    for i in range(25):
+        t, names = r.choice(TYPES), []; head = f"+ ({t})f{i}:{PARAMS}"; declared.append(f"@bounds(p: n)\n{head};")
+        bodies.append(f'{head} {{ {" ".join(statement(r, names) for _ in range(r.randint(0, 3)))} return {expression(r, t, 3)}; }}')
+    return "\n".join(["@interface P : Struct\n@property int x;\n@property double y;\n@end\n@interface T", *declared, "@end\n@implementation T", *bodies, "@end"])
+
+def functions_of(text):
+    """What comes of each function, by its name"""
+    parts = (p.split(b"\n", 1) for p in re.split(rb"(?:\A|\n)== ", text.rstrip(b"\n"))[1:])
+    return {p[0]: p[1] if len(p) > 1 else b"" for p in parts}
+
 def written():
     files = sorted(p for d in ("tests", "examples", "bench") for p in (ROOT / d).rglob("*.wyv") if not {"invalid", "planned"} & set(p.parts))
     small = [t for f in [*sorted((ROOT / "selfhost").glob("aimed*.txt")), ROOT / "selfhost/small.txt"] for t in f.read_text().rstrip("\n").split("\n//////// \n")]
-    return files, small
+    return files, small + [made(i) for i in range(200)]
 
 def held(n, files, d):
     """What is different in these files, and how many programs, functions, and functions with a mistake there are"""
-    folder = Path(d) / f"out{n}"; folder.mkdir(); programs = functions = wrong = 0
+    folder = Path(d) / f"out{n}"; folder.mkdir(); programs = functions = wrong = checked = 0
     subprocess.run([DUMP, "typed", str(folder), *map(str, files)], check=True, timeout=600)
     for i, f in enumerate(files):
         before, after = folder / f"{i}.typed.before", folder / f"{i}.typed.after"
@@ -29,17 +76,26 @@ def held(n, files, d):
         if got != there:
             at = next((k for k in range(min(len(got), len(there))) if got[k] != there[k]), min(len(got), len(there)))
             shown = lambda x: b" / ".join(x[max(0, at - 5):at + 4]).decode()[:500]
-            return f"line {at + 1} of what comes out of {f}\n  Wyve:   {shown(got)}\n  Rattle: {shown(there)}\n{mine.stderr.decode()[-300:]}", (0, 0, 0)
+            return f"line {at + 1} of what comes out of {f}\n  Wyve:   {shown(got)}\n  Rattle: {shown(there)}\n{mine.stderr.decode()[-300:]}", (0, 0, 0, 0)
         text = after.read_bytes(); programs += 1; functions += text.count(b"\n== ") + text.startswith(b"== "); wrong += text.count(b"\nwrong ")
+        mine = subprocess.run([FUNS, "--check", str(before)], capture_output=True, timeout=600); got, there = functions_of(mine.stdout), functions_of(text)
+        for x, right in there.items():
+            own = got.get(x, b"nothing")
+            if own == b"later": continue
+            if own != right:
+                a, b = own.split(b"\n"), right.split(b"\n"); at = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
+                shown = lambda x: b" / ".join(x[max(0, at - 5):at + 4]).decode()[:500]
+                return f"line {at + 1} of what the check makes of {x.decode()} in {f}\n  Wyve:   {shown(a)}\n  Rattle: {shown(b)}\n{mine.stderr.decode()[-300:]}", (0, 0, 0, 0)
+            checked += 1
         before.unlink(); after.unlink()
-    return None, (programs, functions, wrong)
+    return None, (programs, functions, wrong, checked)
 
 with tempfile.TemporaryDirectory() as d:
-    files, small = written(); total = [0, 0, 0]
+    files, small = written(); total = [0, 0, 0, 0]
     for i, t in enumerate(small):
         f = Path(d) / f"small{i}.wyv"; f.write_text(t, newline=""); files.append(f)
     with ThreadPoolExecutor(4) as pool:
         for other, seen in pool.map(lambda n: held(n, files[n::len(files) // EACH + 1], d), range(len(files) // EACH + 1)):
             if other: sys.exit(other)
             total = [a + b for a, b in zip(total, seen)]
-    print(f"{total[0]} programs with {total[1]} functions, the same; {total[2]} have a mistake")
+    print(f"{total[0]} programs with {total[1]} functions, the same; {total[2]} have a mistake. {total[3]} are checked in Wyve")

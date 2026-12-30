@@ -44,7 +44,7 @@ CI does so for each pull request, so what changes `lex.rt`, `load.rt`, `constant
 
 After the parser about forty passes make a program simpler, one after the other (`settled` and `unfolded` in `flatten.rt`). Each is written and compared by itself, so
 they can be written in any order, and by several people: `dump stage PASS,PASS… FOLDER FILE…` writes down each program as it was before and after a pass, the pass in Wyve
-is run on what was before, and has to make of it what is after, down to the mistakes. [`stages.py`](stages.py) does that with all programs, with the small ones in
+is run on what was before, and has to make of it what is after, down to the mistakes. `surfaced` looks names up in a second program, which is written down behind the first. [`stages.py`](stages.py) does that with all programs, with the small ones in
 `small.txt`, which `test.py` once gave to the compiler ([`collect.py`](collect.py)), with those in `aimed.txt` and other files `aimed-….txt`, which are written for the passes, and with those with a word changed. A pass that none of them is changed by has not been compared, and that is an error.
 
 To write one:
@@ -61,3 +61,12 @@ To write one:
 Shared by several passes are [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv) and [`Holds.wyv`](Holds.wyv), and `Subscripts` in [`Gridded.wyv`](passes/Gridded.wyv).
 
 What changes a pass in Rattle changes the one here, too, if there is one. What changes their order changes `stages.rt`.
+
+## The type check
+
+Its input and its results are in [`Typed.wyv`](Typed.wyv). [`Context.wyv`](Context.wyv) is what is known at a place in a function, [`Valued.wyv`](Valued.wyv) makes
+typed values of expressions, and [`Functions.wyv`](Functions.wyv) goes through the statements. What is not written yet sets `later`, and that function is left out
+of the comparison:
+
+    rattle/dump typed <folder> <file>…            what the check gets and what comes of it, for each program
+    python3 selfhost/funs.py funs dump            holds the check in Wyve against that, for all programs and some made at random

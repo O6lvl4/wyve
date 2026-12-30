@@ -89,6 +89,7 @@ typedef enum { VarVal, LitVal, BinVal, NegVal, FmaVal, MathVal, CmpVal, ConvVal,
 @property (strong) MutableArray<Taken> *takes;
 /// The variables for the fields of a returned struct after the first
 @property (strong) MutableArray<Typed> *also;
+- (instancetype)init;
 /// The pointer the caller passes for the callee's parameter `x`; empty if it is none
 - (String *)passed:(String *)x;
 @end
@@ -147,6 +148,7 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 @property BOOL hasLayout;
 @property (strong) MutableArray<UInt64> *starts;
 @property UInt64 size;
+- (instancetype)init;
 - (String *)field:(String *)f;
 /// Is `x` one of its names?
 - (BOOL)has:(String *)x;
@@ -164,6 +166,7 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 /// The arrays that the method can grow, and what they hold
 @property (strong) MutableArray<NamePair> *grows;
 @property (strong) MutableArray<String *> *reads;
+- (instancetype)init;
 @end
 
 /// `int name[count];` at the top of a function, or a constant with what it starts with
@@ -172,6 +175,7 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 @property Number type;
 @property (strong) Val *count;
 @property (strong) MutableArray<Byte> *bytes;
+- (instancetype)init;
 @end
 
 @interface Fun : Object
@@ -210,6 +214,7 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 @property UInt64 peakSize;
 @property UInteger peakLine;
 @property BOOL isMarked;
+- (instancetype)init;
 @end
 
 @interface Reading (Typed)

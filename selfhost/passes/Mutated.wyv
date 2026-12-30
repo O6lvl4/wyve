@@ -1,0 +1,116 @@
+// What changes an array in a struct as something that changes the struct: `[p.xs addObject:e]` gives `p.xs` a value. And
+// `MutableArray<int> *xs = p.xs;` is `p.xs` by another name. Does what `mutated` in `texts.rt` does.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Program.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+
+@interface Mutated : Object
+@property (strong) Flat *program;
+/// The fields that are arrays which can change
+@property (strong) MutableArray<String *> *fields;
+- (instancetype)init;
++ (void)run:(Flat *)p;
++ (BOOL)is:(String *)p path:(String *)path givenIn:(Array<Stmt *> *)body from:(UInteger)from;
+- (BOOL)isField:(String *)x;
+- (BOOL)does:(String *)selector change:(String *)x;
++ (Expr *)change:(String *)selector with:(Array<Expr *> *)all from:(UInteger)from;
+- (Stmt *)changed:(Stmt *)s;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+@implementation Mutated
+- (instancetype)init { self.fields = [MutableArray array]; return self; }
+/// Is `path` in the struct `p` given another array, or `p` another struct? To change what is in it is neither.
++ (BOOL)is:(String *)p path:(String *)path givenIn:(Array<Stmt *> *)body from:(UInteger)from
+{
+    for (UInteger i = from; i < body.count; i++) {
+        Stmt *s = body[i];
+        if (s.kind == SetStmt) {
+            Expr *e = s.exprs[0];
+            if (e.kind == CallExpr && [e.name isEqualToString:@"#change"]) { if ([s.name isEqualToString:p]) { return YES; } continue; }
+            if ([Ways is:path in:s.name]) { return YES; }
+            continue;
+        }
+        if (s.kind == RecordStmt || s.kind == DeclareStmt) { if ([s.name isEqualToString:p]) { return YES; } continue; }
+        if ([Mutated is:p path:path givenIn:s.body from:0] || [Mutated is:p path:path givenIn:s.other from:0]) { return YES; }
+    }
+    return NO;
+}
+- (BOOL)isField:(String *)x
+{
+    int dot = -1;
+    for (UInteger i = 0; i < x.length; i++) { if (x[i] == '.') { dot = (int)i; } }
+    return dot >= 0 && [self.fields containsObject:[x substringFromIndex:(UInteger)dot + 1]];
+}
+- (BOOL)does:(String *)selector change:(String *)x
+{
+    return [self isField:x] && [@[@"addObject:", @"addObjectsFromArray:", @"add$text:", @"removeLastObject", @"removeAllObjects"] containsObject:selector];
+}
++ (Expr *)change:(String *)selector with:(Array<Expr *> *)all from:(UInteger)from
+{
+    Expr *e = [Expr call:@"#change" selector:selector];
+    for (UInteger i = from; i < all.count; i++) { Expr *a = all[i]; [e.parts addObject:a]; }
+    return e;
+}
+/// `[p.xs addObject:e]`, or the same to an array in an element, or `nil`
+- (Stmt *)changed:(Stmt *)s
+{
+    Expr *e = s.exprs[0];
+    if (e.kind == CallExpr) { return [self does:e.selector change:e.name] ? [Stmt set:e.name to:[Mutated change:e.selector with:e.parts from:0] line:s.line] : nil; }
+    if (e.kind != SendExpr) { return nil; }
+    Way *w = [Ways of:e.parts[0]];
+    if (!w) { return nil; }
+    if (![self does:e.selector change:w.name]) { return nil; }
+    Expr *i = w.subscripts[0];
+    if (w.subscripts.count > 1) { i = [Expr call:@"#inside" selector:@""]; for (Expr *a in w.subscripts) { [i.parts addObject:a]; } }
+    return [[[Stmt make:AssignStmt name:w.name line:s.line] with:i] with:[Mutated change:e.selector with:e.parts from:1]];
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    MutableArray<Stmt *> *rest = [body mutableCopy]; UInteger k = 0;
+    while (k < rest.count) {
+        Stmt *s = rest[k]; k += 1;
+        if (s.kind == PointerStmt && [s.type hasPrefix:@"mutable "]) {
+            Expr *e = s.exprs[0]; String *x = s.name; String *y = e.name;
+            if (e.kind == VarExpr && [self isField:y]) {
+                if ([Mutated is:[Walk head:y] path:y givenIn:rest from:k]) {
+                    [self.program wrong:[String stringWithFormat:@"`%@` is `%@` by another name, and that is given another array further down: write `%@`, or take a copy, `[%@ mutableCopy]`", x, y, y, y] line:s.line];
+                    return;
+                }
+                MutableArray<Stmt *> *named = [MutableArray array];
+                [Bodies rename:rest from:k by:^String *(String *z) { return [Ways is:z in:x] ? [y stringByAppendingString:[z substringFromIndex:x.length]] : z; } loops:NO out:named];
+                [rest removeAllObjects]; [rest addObjectsFromArray:named]; k = 0;
+                continue;
+            }
+            if (e.kind == IndexExpr && [self isField:y]) {
+                [self.program unsupported:[String stringWithFormat:@"another name for an array in an element of `%@`: write it out, or take a copy with `mutableCopy`", [Walk head:y]] line:s.line];
+                return;
+            }
+        }
+        if (s.kind == DoStmt) { Stmt *new = [self changed:s]; if (new) { [out addObject:new]; continue; } }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { [new.exprs addObject:e]; }
+        [self statements:s.body out:new.body];
+        if (self.program.mistakes.count > 0) { return; }
+        [self statements:s.other out:new.other];
+        if (self.program.mistakes.count > 0) { return; }
+        [out addObject:new];
+    }
+}
++ (void)run:(Flat *)p
+{
+    Mutated *m = [[Mutated alloc] init]; m.program = p;
+    for (Four l in p.lists) { if ([l.c hasPrefix:@"+"]) { [m.fields addObject:l.b]; } }
+    if (m.fields.count == 0) { return; }
+    for (Named *n in p.implementations) {
+        for (Method *d in n.methods) {
+            MutableArray<Stmt *> *out = [MutableArray array]; [m statements:d.body out:out];
+            if (p.mistakes.count > 0) { return; }
+            d.body = out;
+        }
+    }
+}
+@end
