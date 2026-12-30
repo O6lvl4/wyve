@@ -1,4 +1,4 @@
-"""Objects that own and see each other, by chance: random_objects.py WYVEC SEED PROGRAMS
+"""Objects that own and see each other, by chance: random_objects.py WYVEC SEED PROGRAMS [protocol]
 
 The same steps run in Python, which counts owners as Objective-C's ARC does. What is owned has to be the same. What is only seen may
 stay longer than there, until a pool ends, but is never gone earlier, and never another."""
@@ -57,6 +57,19 @@ def program(seed):
     return "\n".join("    " + l for l in out)
 SHOW = "+ (void)show:(Node *)a and:(Node *)b and:(Node *)c and:(Node *)d at:(int)i\n{\n    @autoreleasepool {\n        int s[4]; int w[4];\n" + "".join(f"        s[{i}] = 0; w[{i}] = 0; if ({v}) {{ s[{i}] = [{v} sum:6]; if ({v}.seen) {{ w[{i}] = {v}.seen.key; }} }}\n" for i, v in enumerate(VARS)) + "        Log(@\"%d: %d %d %d %d | %d %d %d %d\", i, s[0], s[1], s[2], s[3], w[0], w[1], w[2], w[3]);\n    }\n}\n"
 
+# the same through a protocol, with the parameters as `id<Linked>`
+LINKED = """@protocol Linked
+@property (readonly) int key;
+@property (strong) Node *right;
+@property (weak) Node *seen;
+- (int)sum:(int)deep;
+- (Node *)me;
+@end
+"""
+def by_protocol(text):
+    text = text.replace("@interface Node : Object\n", "@interface Node : Object <Linked>\n").replace("- (int)sum:(int)deep;\n@end", "- (int)sum:(int)deep;\n- (Node *)me;\n@end")
+    text = text.replace("@implementation Node\n", "@implementation Node\n- (Node *)me { return self; }\n").replace("n.left = a;", "n.left = a ? [a me] : nil;").replace("b.right != a)", "b.right != (a ? [a me] : nil))")
+    return LINKED + re.sub(r"\+ \((?:void|Node \*)\)(?:show|pick):.*", lambda m: re.sub(r":\(Node \*\)", ":(id<Linked>)", m[0]), text)
 PICK = """+ (Node *)pick:(Node *)a or:(Node *)b
 {
     @autoreleasepool {
@@ -111,12 +124,13 @@ def expected(seed):
 def fits(x, y):
     if x == y or "|" not in x or "|" not in y: return x == y
     (a, p), (b, q) = x.split("|"), y.split("|"); return a == b and all(j in ("0", i) for i, j in zip(p.split(), q.split()))
-def check(wyvec, seed, many):
+def check(wyvec, seed, many, protocol=False):
     """Is it the same, and what there is to say."""
     gc.disable(); names = [f"p{k}" for k in range(many)]
     heads = "+ (void)show:(Node *)a and:(Node *)b and:(Node *)c and:(Node *)d at:(int)i;\n+ (Node *)pick:(Node *)a or:(Node *)b;\n" + "".join(f"+ (void){n};\n" for n in names)
     bodies = SHOW + PICK + "".join(f"+ (void){n}\n{{\n    Node *a, *b = nil, *c, *d;\n    Log(@\"{n}\");\n{program(seed * 1000 + k)}\n}}\n" for k, n in enumerate(names))
     text = TOP + f"@interface T\n{heads}@end\n@implementation T\n{bodies}@end\nint main(void)\n{{\n    @autoreleasepool {{\n" + "".join(f"        [T {n}];\n" for n in names) + "    }\n    return 0;\n}\n"
+    if protocol: text = by_protocol(text)
     want = [l for k, n in enumerate(names) for l in [n, *expected(seed * 1000 + k)]]
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"; f.write_text(text); p = subprocess.run([wyvec, "run", f], capture_output=True, text=True); got = p.stdout.splitlines()
@@ -124,4 +138,4 @@ def check(wyvec, seed, many):
     at = next((i for i, (x, y) in enumerate(zip(got, want)) if not fits(x, y)), min(len(got), len(want))); name = next((x for x in reversed(want[:at + 1]) if x.startswith("p")), "p0")
     return False, (f"seed {seed}: differs in {name}, exit {p.returncode} {p.stderr[:400]}\n  Wyve   {got[at:at + 1]}\n  Python {want[at:at + 1]}\n{program(seed * 1000 + int(name[1:]))}")
 if __name__ == "__main__":
-    same, says = check(sys.argv[1], int(sys.argv[2]), int(sys.argv[3])); print(says); sys.exit(not same)
+    same, says = check(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), "protocol" in sys.argv[4:]); print(says); sys.exit(not same)

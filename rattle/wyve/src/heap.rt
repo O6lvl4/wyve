@@ -973,12 +973,6 @@ impl Program {
                 return unsupported(self.iface(t).map_or(1, |i| i.2), format!("`{f}`, an object in a struct: `{of}`"));
             }
         }
-        for (n, sigs, l) in self.protocols.iter() {
-            let about = |s: &Sig| matches!(&s.gives, Gives::Struct(t) if is_heap(t)) || s.params.iter().any(|p| matches!(&p.ty, Type::Record(t, _, _) if is_heap(t)));
-            if sigs.iter().any(|s| about(s)) {
-                return unsupported(*l, format!("objects in the methods of a protocol, as `{n}`"));
-            }
-        }
         let mut sigs: Vec<(String, Vec<Sig>)> = self.ifaces.iter().chain(self.extensions.iter()).map(|i| (i.0.clone(), i.1.clone())).collect();
         sigs.extend(self.impls.iter().map(|i| (i.0.clone(), i.1.iter().map(|d| d.0.clone()).collect())));
         let defs = || self.impls.iter().flat_map(|i| i.1.iter());
@@ -1011,7 +1005,7 @@ impl Program {
                 *d = heap.plain(n, d)?;
             }
         }
-        for (n, sigs, _) in self.ifaces.iter_mut().chain(self.extensions.iter_mut()) {
+        for (n, sigs, _) in self.ifaces.iter_mut().chain(self.extensions.iter_mut()).chain(self.protocols.iter_mut()) {
             for s in sigs.iter_mut() {
                 *s = heap.plain(n, s)?;
             }
