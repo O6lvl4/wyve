@@ -447,18 +447,31 @@ fn show_loads(path: &str, narrow: bool, out: &mut String) {
     }
 }
 
-/// The one module that a program with all that it imports makes.
+/// The one module that a program with all that it imports makes, and what its constants come to.
 fn show_joined(path: &str, out: &mut String) {
     let mut all = load::Files::none();
-    let made = all.load(path).and_then(|_| all.parsed().map_err(load::Stop::Wrong));
+    let made = all.load(path).and_then(|_| all.join().map_err(load::Stop::Wrong));
     match made {
-        Ok(m) => {
-            show_module(&m, out);
+        Ok(made) => {
+            let m = &made.module;
+            show_module(m, out);
             for (n, line) in m.anys.iter() {
                 out.push_str(&format!("any {n} {line}\n"));
             }
             for (n, line) in m.rows.iter() {
                 out.push_str(&format!("row {n} {line}\n"));
+            }
+            for ((n, e), k) in made.constants.iter().zip(made.constants_in.iter()) {
+                out.push_str(&format!("value {n} {k} "));
+                show(e, out);
+                out.push('\n');
+            }
+            for (k, all) in made.constants_of.iter().enumerate() {
+                for (n, e) in all.iter() {
+                    out.push_str(&format!("sees {k} {n} "));
+                    show(e, out);
+                    out.push('\n');
+                }
             }
         }
         Err(load::Stop::System(_)) => out.push_str("system\n"),

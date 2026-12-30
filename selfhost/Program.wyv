@@ -1,0 +1,415 @@
+// A program: its module, what its constants come to, and what each file sees of them. Does what `join` in `load.rt` does.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Scan.wyv"
+#import "Files.wyv"
+#import "Join.wyv"
+#import "Constants.wyv"
+
+/// What the constants are that one file sees, by the names that they have there
+@interface Seen : Object
+@property (strong) View *view;
+/// How many of these are declared somewhere. After them come those that C has.
+@property UInteger own;
+/// The names and values for the file: these, and what it uses of those that C has
+@property (strong) MutableArray<String *> *names;
+@property (strong) MutableArray<Expr *> *values;
+- (instancetype)init;
+- (Expr *)valueOf:(String *)name;
+@end
+@implementation Seen
+- (instancetype)init { self.names = [MutableArray array]; self.values = [MutableArray array]; return self; }
+/// `nil` if it is no constant
+- (Expr *)valueOf:(String *)name
+{
+    for (UInteger i = 0; i < self.names.count; i++) { if ([self.names[i] isEqualToString:name]) { return self.values[i]; } }
+    return nil;
+}
+@end
+
+@interface Whole : Object
+@property (strong) Loader *files;
+@property (strong) Joiner *joiner;
+@property (strong) Module *module;
+/// What each file sees
+@property (strong) MutableArray<Seen *> *seen;
+/// What each constant of the module comes to, and after them those that C has
+@property (strong) MutableArray<Expr *> *values;
+- (instancetype)init;
+- (BOOL)join;
+- (BOOL)failed;
+- (void)wrong:(String *)why line:(UInteger)line note:(String *)note;
+- (void)number;
+- (void)work;
+- (void)see:(UInteger)k;
+- (void)forgotten;
+- (void)forgottenIn:(Array<CaseName> *)cases from:(UInteger)from to:(UInteger)to seen:(Seen *)seen;
+- (void)others;
+- (void)othersIn:(UInteger)k fields:(NameTable *)fields enums:(View *)enums;
+- (void)check:(Array<Token> *)ts at:(UInteger)at isOf:(UInteger)e in:(UInteger)k;
+- (String *)nameOfEnum:(UInteger)e;
++ (BOOL)isCompared:(Array<Token> *)ts at:(UInteger)i;
+- (void)arrays;
+@end
+
+/// Walks over statements
+@interface Walk
++ (String *)head:(String *)x;
++ (Expr *)known:(Seen *)seen in:(Expr *)e;
++ (void)put:(Seen *)seen into:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
++ (Stmt *)copy:(Stmt *)s;
++ (Expr *)rename:(String *)was to:(String *)name in:(Expr *)e;
++ (void)rename:(String *)was to:(String *)name in:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
++ (String *)rename:(String *)was to:(String *)name of:(String *)x;
++ (void)uses:(Expr *)e into:(MutableArray<String *> *)out;
++ (void)usesAll:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
++ (void)declares:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
+@end
+@implementation Walk
+/// `balls` of `balls.at.x`
++ (String *)head:(String *)x
+{
+    for (UInteger i = 0; i < x.length; i++) { if (x[i] == '.') { return [x substringToIndex:i]; } }
+    return x;
+}
++ (Expr *)known:(Seen *)seen in:(Expr *)e
+{
+    if (e.kind == VarExpr) { Expr *v = [seen valueOf:e.name]; return v ? v : e; }
+    if (e.parts.count == 0) { return e; }
+    Expr *new = [Expr make:e.kind number:e.number];
+    new.name = e.name; new.selector = e.selector; new.op = e.op; new.type = e.type; new.line = e.line;
+    for (Expr *p in e.parts) { Expr *made = [Walk known:seen in:p]; [new.parts addObject:made]; }
+    return new;
+}
+/// Without what is in it
++ (Stmt *)copy:(Stmt *)s
+{
+    Stmt *new = [Stmt make:s.kind name:s.name line:s.line];
+    new.type = s.type; new.number = s.number; new.flag = s.flag; new.low = s.low; new.sub = s.sub;
+    for (String *p in s.pieces) { [new.pieces addObject:p]; }
+    return new;
+}
+/// The constants in place of their names
++ (void)put:(Seen *)seen into:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { Expr *made = [Walk known:seen in:e]; [new.exprs addObject:made]; }
+        [Walk put:seen into:s.body out:new.body]; [Walk put:seen into:s.other out:new.other];
+        [out addObject:new];
+    }
+}
++ (String *)rename:(String *)was to:(String *)name of:(String *)x { return [[Walk head:x] isEqualToString:was] ? [name stringByAppendingString:[x substringFromIndex:was.length]] : x; }
++ (Expr *)rename:(String *)was to:(String *)name in:(Expr *)e
+{
+    Expr *new = [Expr make:e.kind number:e.number];
+    new.name = e.name; new.selector = e.selector; new.op = e.op; new.type = e.type; new.line = e.line;
+    if (e.kind == VarExpr || e.kind == IndexExpr || e.kind == CallExpr) { new.name = [Walk rename:was to:name of:e.name]; }
+    for (BlockParam p in e.params) { [new.params addObject:p]; }
+    for (Token t in e.body) { [new.body addObject:t]; }
+    for (Expr *p in e.parts) { Expr *made = [Walk rename:was to:name in:p]; [new.parts addObject:made]; }
+    return new;
+}
+/// The same with a variable by another name
++ (void)rename:(String *)was to:(String *)name in:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        Stmt *new = [Walk copy:s];
+        if (s.kind == AssignStmt || s.kind == SetStmt) { new.name = [Walk rename:was to:name of:s.name]; }
+        for (Expr *e in s.exprs) { Expr *made = [Walk rename:was to:name in:e]; [new.exprs addObject:made]; }
+        [Walk rename:was to:name in:s.body out:new.body]; [Walk rename:was to:name in:s.other out:new.other];
+        [out addObject:new];
+    }
+}
+/// Every name in it that may be a variable
++ (void)uses:(Expr *)e into:(MutableArray<String *> *)out
+{
+    if (e.kind == VarExpr || e.kind == IndexExpr) { [out addObject:[Walk head:e.name]]; }
+    if (e.kind == CallExpr) { if ([e.name hasPrefix:@"^"]) { [out addObject:[e.name substringFromIndex:1]]; } else { [out addObject:[Walk head:e.name]]; } }
+    if (e.kind == BlockExpr) { for (Token t in e.body) { if (t.kind == WordToken) { [out addObject:t.text]; } } }
+    for (Expr *p in e.parts) { [Walk uses:p into:out]; }
+}
++ (void)usesAll:(Array<Stmt *> *)body into:(MutableArray<String *> *)out
+{
+    for (Stmt *s in body) {
+        if (s.kind == AssignStmt || s.kind == SetStmt) { [out addObject:[Walk head:s.name]]; }
+        for (Expr *e in s.exprs) { [Walk uses:e into:out]; }
+        [Walk usesAll:s.body into:out]; [Walk usesAll:s.other into:out];
+    }
+}
++ (void)declares:(Array<Stmt *> *)body into:(MutableArray<String *> *)out
+{
+    for (Stmt *s in body) {
+        switch (s.kind) {
+            case DeclareStmt: case RecordStmt: case RecordsStmt: case BufferStmt: case GrowingStmt: case PointerStmt: case LoopStmt: [out addObject:s.name]; break;
+            default: break;
+        }
+        [Walk declares:s.body into:out]; [Walk declares:s.other into:out];
+    }
+}
+@end
+
+@implementation Whole
+- (instancetype)init { self.joiner = [[Joiner alloc] init]; self.seen = [MutableArray array]; self.values = [MutableArray array]; return self; }
+- (BOOL)failed { return self.joiner.why.length > 0; }
+- (void)wrong:(String *)why line:(UInteger)line note:(String *)note { Joiner *j = self.joiner; [j wrong:why line:line note:note]; }
+/// All of it. If it gives NO, `why` of `joiner` says what is wrong.
+- (BOOL)join
+{
+    self.joiner.files = self.files;
+    [self.joiner parse];
+    self.module = self.joiner.module;
+    if (![self failed]) { [self number]; [self work]; }
+    if (![self failed]) { [self forgotten]; }
+    if (![self failed]) { [self others]; }
+    if (![self failed]) { [self arrays]; }
+    return ![self failed];
+}
+/// Which constants, enumerations and constant arrays are in which file
+- (void)number
+{
+    UInteger n = 0;
+    for (Constant *c in self.module.constants) { Word *w = [[Word alloc] init]; w.name = c.name; w.index = n; n += 1; FileNames *f = self.joiner.names[c.line >> 32]; [f.constants addObject:w]; }
+    n = 0;
+    for (Named *a in self.module.arrays) { Word *w = [[Word alloc] init]; w.name = a.name; w.index = n; n += 1; FileNames *f = self.joiner.names[a.line >> 32]; [f.arrays addObject:w]; }
+    // they were numbered as they were read
+    n = 0;
+    for (UInteger k = 0; k < self.files.files.count; k++) {
+        Source *f = self.files.files[k]; FileNames *all = self.joiner.names[k]; Array<Token> *ts = f.tokens;
+        MutableArray<UInteger> *at = [MutableArray array]; [Scan enums:ts into:at];
+        for (UInteger i in at) { Word *w = [[Word alloc] init]; w.name = ts[i].text; w.index = n; n += 1; [all.enums addObject:w]; }
+    }
+}
+- (void)work
+{
+    Constants *c = [[Constants alloc] init]; UInteger own = self.module.constants.count;
+    for (Constant *one in self.module.constants) { [c.all addObject:one]; }
+    // those that every file has are there where a file says their name, and has no other of it
+    MutableArray<Word *> *more = [MutableArray array]; NameTable *known = [[NameTable alloc] init];
+    for (Source *f in self.files.files) {
+        for (Token t in f.tokens) {
+            if (t.kind != WordToken || [known of:t.text] > 0) { continue; }
+            Constant *one = [Constants given:t.text];
+            if (!one) { continue; }
+            Word *w = [[Word alloc] init]; w.name = t.text; w.index = c.all.count;
+            [c.all addObject:one]; [more addObject:w]; [known set:t.text to:1];
+        }
+    }
+    for (UInteger k = 0; k < self.files.files.count; k++) {
+        Seen *s = [[Seen alloc] init]; View *v = [self.joiner view:k of:ConstantNames];
+        s.view = v; s.own = v.words.count;
+        for (Word *w in more) { if ([v.first of:w.name] == 0) { [v put:w.name word:w of:@""]; } }
+        [self.seen addObject:s]; [c.views addObject:v];
+    }
+    [c workAll];
+    if (c.why.length > 0) { [self wrong:c.why line:c.whyLine note:@""]; return; }
+    for (Value v in c.values) { Expr *e = [v literal]; [self.values addObject:e]; }
+    for (UInteger k = 0; k < self.seen.count; k++) { [self see:k]; if ([self failed]) { return; } }
+}
+/// The names and values for one file
+- (void)see:(UInteger)k
+{
+    Seen *s = self.seen[k]; View *v = s.view; Source *f = self.files.files[k];
+    for (UInteger i = 0; i < s.own; i++) {
+        String *name = v.names[i]; UInteger file = self.module.constants[v.words[i].index].line >> 32;
+        if ([v.times of:name] < 2) { continue; }
+        for (UInteger j = 0; j < s.own; j++) {
+            if (![v isName:name at:j] || self.module.constants[v.words[j].index].line >> 32 == file) { continue; }
+            for (Token t in f.tokens) {
+                if (![t isWord:name]) { continue; }
+                [self wrong:[String stringWithFormat:@"`%@` is both in %@ and in %@", name, v.whose[i], v.whose[j]] line:t.line
+                              note:@"`@import Package (NAME as OTHER);` gives one of them another name in this file"];
+                return;
+            }
+            break;
+        }
+    }
+    for (UInteger i = 0; i < v.words.count; i++) {
+        if (i >= s.own && ![f uses:v.names[i]]) { continue; }
+        [s.names addObject:v.names[i]]; [s.values addObject:self.values[v.words[i].index]];
+    }
+}
+
+/// A `switch` whose cases are names of one enumeration has all of them, or a `default`. This looks at the words, as those in a block are not
+/// read yet.
+- (void)forgotten
+{
+    if (self.module.enums.count == 0) { return; }
+    for (UInteger k = 0; k < self.files.files.count; k++) {
+        Source *f = self.files.files[k];
+        MutableArray<CaseName> *cases = [MutableArray array]; [Scan switches:f.tokens into:cases];
+        UInteger from = 0;
+        while (from < cases.count) {
+            UInteger to = from;
+            while (to < cases.count) { if (cases[to].number != cases[from].number) { break; } to += 1; }
+            [self forgottenIn:cases from:from to:to seen:self.seen[k]];
+            if ([self failed]) { return; }
+            from = to;
+        }
+    }
+}
+- (void)forgottenIn:(Array<CaseName> *)cases from:(UInteger)from to:(UInteger)to seen:(Seen *)seen
+{
+    MutableArray<UInteger> *found = [MutableArray array];
+    for (UInteger i = from; i < to; i++) {
+        if (cases[i].name.length == 0) { return; }
+        Word *w = [seen.view find:cases[i].name];
+        if (!w) { return; }
+        [found addObject:w.index];
+    }
+    for (Members e in self.module.enums) {
+        BOOL all = YES;
+        for (UInteger i in found) { if (i < e.first || i >= e.first + e.count) { all = NO; } }
+        if (!all) { continue; }
+        // two names can be the same number
+        MutableArray<String *> *names = [MutableArray array];
+        for (UInteger n = 0; n < e.count; n++) {
+            UInteger i = e.first + n; BOOL has = NO;
+            for (UInteger j in found) { if ([self.values[j] isSame:self.values[i]]) { has = YES; } }
+            if (has) { continue; }
+            [found addObject:i]; [names addObject:[String stringWithFormat:@"`%@`", self.module.constants[i].name]];
+        }
+        if (names.count == 0) { return; }
+        UInteger more = names.count;
+        if (more > 6) { while (names.count > 5) { [names removeLastObject]; } [names addObject:[String stringWithFormat:@"%zu more", more - 5]]; }
+        String *said = names[names.count - 1]; [names removeLastObject];
+        if (names.count > 0) { said = [String stringWithFormat:@"%@ and %@", [names componentsJoinedByString:@", "], said]; }
+        [self wrong:[String stringWithFormat:@"this `switch` has nothing for %@: add a `case`, or a `default`", said] line:cases[from].line note:@""];
+        return;
+    }
+}
+
+/// `Kind k = ColorBlue;`: a variable, a parameter or a property whose type is one enumeration gets, or is compared with, a name of another. An
+/// enumeration is an `int` once the file is parsed, so this looks at the words, too.
+- (void)others
+{
+    UInteger count = 0;
+    for (FileNames *f in self.joiner.names) { count += f.enums.count; }
+    if (self.module.enums.count < 2 || count != self.module.enums.count) { return; }
+    MutableArray<View *> *views = [MutableArray array];
+    for (UInteger k = 0; k < self.files.files.count; k++) { View *v = [self.joiner view:k of:EnumNames]; [views addObject:v]; }
+    // the enumeration that each property is of, and 2, or 1 if that is not the same for all with its name
+    NameTable *fields = [[NameTable alloc] init];
+    for (UInteger k = 0; k < self.files.files.count; k++) {
+        Source *f = self.files.files[k];
+        MutableArray<String *> *types = [MutableArray array]; MutableArray<String *> *names = [MutableArray array]; [Scan properties:f.tokens types:types names:names];
+        for (UInteger i = 0; i < types.count; i++) {
+            Word *w = [views[k] find:types[i]]; UInteger e = 1;
+            if (w) { e = w.index + 2; }
+            UInteger old = [fields of:names[i]];
+            if (old > 0 && old != e) { e = 1; }
+            [fields set:names[i] to:e];
+        }
+    }
+    for (UInteger k = 0; k < self.files.files.count; k++) { [self othersIn:k fields:fields enums:views[k]]; if ([self failed]) { return; } }
+}
+- (String *)nameOfEnum:(UInteger)e
+{
+    for (FileNames *f in self.joiner.names) { for (Word *w in f.enums) { if (w.index == e) { return w.name; } } }
+    return @"";
+}
+/// Is the word there a name of another enumeration?
+- (void)check:(Array<Token> *)ts at:(UInteger)at isOf:(UInteger)e in:(UInteger)k
+{
+    if (![Scan hasWord:ts at:at] || at + 1 >= ts.count || ts[at + 1].kind != SymbolToken) { return; }
+    if (![@[@";", @",", @")", @"&&", @"||", @"?", @"]", @"}"] containsObject:ts[at + 1].text]) { return; }
+    Word *w = [self.seen[k].view find:ts[at].text];
+    if (!w) { return; }
+    Members own = self.module.enums[e];
+    if (w.index >= own.first && w.index < own.first + own.count) { return; }
+    for (UInteger o = 0; o < self.module.enums.count; o++) {
+        Members m = self.module.enums[o];
+        if (w.index < m.first || w.index >= m.first + m.count) { continue; }
+        String *x = ts[at].text;
+        [self wrong:[String stringWithFormat:@"`%@` is a `%@`, and a `%@` is needed here; `(int)%@` is its number", x, [self nameOfEnum:o], [self nameOfEnum:e], x] line:ts[at].line note:@""];
+        return;
+    }
+}
++ (BOOL)isCompared:(Array<Token> *)ts at:(UInteger)i { return [Scan is:@"=" in:ts at:i] || [Scan is:@"==" in:ts at:i] || [Scan is:@"!=" in:ts at:i]; }
+- (void)othersIn:(UInteger)k fields:(NameTable *)fields enums:(View *)enums
+{
+    Source *f = self.files.files[k]; Array<Token> *ts = f.tokens;
+    for (UInteger i = 0; i < ts.count; i++) {
+        // `p.kind = …`
+        if ([ts[i] isSymbol:@"."] && [Scan hasWord:ts at:i + 1]) {
+            UInteger e = [fields of:ts[i + 1].text];
+            if (e > 1 && [Whole isCompared:ts at:i + 2]) { [self check:ts at:i + 3 isOf:e - 2 in:k]; if ([self failed]) { return; } }
+        }
+        if (ts[i].kind != WordToken) { continue; }
+        Word *w = [enums find:ts[i].text];
+        if (!w) { continue; }
+        // `Kind k`, or `(Kind)k` in front of what follows a method's name
+        BOOL isParam = [Scan is:@")" in:ts at:i + 1] && i > 1 && [ts[i - 1] isSymbol:@"("] && [ts[i - 2] isSymbol:@":"];
+        UInteger at = isParam ? i + 2 : i + 1;
+        if (![Scan hasWord:ts at:at]) { continue; }
+        String *x = ts[at].text;
+        if ([Scan is:@"=" in:ts at:at + 1]) { [self check:ts at:at + 2 isOf:w.index in:k]; if ([self failed]) { return; } }
+        // where the variable can be used: up to the end of its block, or in the body that follows if it is a parameter
+        UInteger from = at + 1;
+        if (isParam) {
+            while (from < ts.count) { if ([ts[from] isSymbol:@"{"] || [ts[from] isSymbol:@";"]) { break; } from += 1; }
+            if ([Scan is:@";" in:ts at:from]) { continue; }
+            from += 1;
+        }
+        UInteger deep = 0; UInteger next = from;
+        while (next < ts.count) {
+            UInteger j = next; next += 1;
+            if ([ts[j] isSymbol:@"{"] || [ts[j] isSymbol:@"@{"]) { deep += 1; continue; }
+            if ([ts[j] isSymbol:@"}"]) { if (deep == 0) { break; } deep -= 1; continue; }
+            if (![ts[j] isWord:x] || [ts[j - 1] isSymbol:@"."] || [ts[j - 1] isSymbol:@"->"]) { continue; }
+            // another by this name
+            Token b = ts[j - 1];
+            if (b.kind == WordToken && ![b.text isEqualToString:@"return"] && ![b.text isEqualToString:@"case"] && ![b.text isEqualToString:@"else"] && ![b.text isEqualToString:@"in"]) { break; }
+            if ([b isSymbol:@"*"] && ts[j - 2].kind == WordToken && [ts[j - 3] isSymbol:@";"]) { break; }
+            if ([Whole isCompared:ts at:j + 1]) { [self check:ts at:j + 2 isOf:w.index in:k]; if ([self failed]) { return; } }
+        }
+    }
+}
+
+/// Each method gets the constant arrays that it uses.
+- (void)arrays
+{
+    if (self.module.arrays.count == 0) { return; }
+    MutableArray<Named *> *made = [MutableArray array];
+    for (Named *a in self.module.arrays) {
+        Named *new = [Named called:a.name line:a.line];
+        [Walk put:self.seen[a.line >> 32] into:a.body out:new.body];
+        for (Stmt *s in new.body) {
+            if (s.kind != PointerStmt || s.exprs.count == 0) { continue; }
+            Expr *call = s.exprs[0];
+            if (call.kind != CallExpr) { continue; }
+            Expr *room = call.parts[0]; UInteger gives = call.parts.count - 1;
+            if (room.kind != IntExpr) { [self wrong:[String stringWithFormat:@"the length of `%@` is a number, or a constant", a.name] line:s.line note:@""]; return; }
+            if (room.number == 0 || room.number < gives) { [self wrong:[String stringWithFormat:@"`%@` has room for %llu, and this gives %zu", a.name, room.number, gives] line:s.line note:@""]; return; }
+            BOOL texts = room.number <= 65536;
+            for (UInteger i = 1; i < call.parts.count; i++) { if (call.parts[i].kind != TextExpr) { texts = NO; } }
+            if (!texts) { [self wrong:[String stringWithFormat:@"`%@` has strings that are written out, `@\"…\"`, or constants", a.name] line:s.line note:@""]; return; }
+        }
+        [made addObject:new];
+    }
+    MutableArray<View *> *views = [MutableArray array];
+    for (UInteger k = 0; k < self.files.files.count; k++) { View *v = [self.joiner view:k of:ArrayNames]; [views addObject:v]; }
+    for (Named *impl in self.module.implementations) {
+        for (Method *m in impl.methods) {
+            View *v = views[m.sig.line >> 32];
+            if (v.words.count == 0) { continue; }
+            MutableArray<String *> *used = [MutableArray array]; [Walk usesAll:m.body into:used];
+            MutableArray<String *> *own = [MutableArray array];
+            for (Param *p in m.sig.params) { [own addObject:p.name]; }
+            [Walk declares:m.body into:own];
+            MutableArray<Stmt *> *body = [MutableArray array];
+            for (UInteger i = 0; i < v.words.count; i++) {
+                String *name = v.names[i];
+                if (![used containsObject:name] || [own containsObject:name]) { continue; }
+                [own addObject:name];
+                Named *a = made[v.words[i].index];
+                [Walk rename:a.name to:name in:a.body out:body];
+            }
+            if (body.count == 0) { continue; }
+            for (UInteger i = 0; i < body.count; i++) { [m.body insertObject:body[i] atIndex:i]; }
+        }
+    }
+}
+@end

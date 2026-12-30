@@ -228,6 +228,49 @@ def several_types():
         lambda: f"{name()} *n = [[{name()} alloc] init];", lambda: "[xs each:^(Speed x) { y = x; }];"])()
     return "\n".join(declare() for _ in range(R.randint(1, 5))) + (f"\n@implementation {name()}\n{c('+-')} ({ty()})m:({ty()})x {{ {' '.join(use() for _ in range(R.randint(1, 3)))} }}\n@end\n" if R.random() < .8 else "\n")
 
+def worked_out():
+    """Constants to be worked out, right or nearly, of all types and by all signs, with numbers near the ends of the types."""
+    c = R.choice; types = ["int", "int", "UInteger", "Integer", "UInt32", "Byte", "UInt64", "Int64", "float", "float", "double", "double", "BOOL", "String *"]; made = []
+    ends = [0, 1, 2, 3, 5, 7, 8, 31, 32, 33, 63, 64, 127, 128, 255, 256, 65535, 2**24, 2**24 + 1, 2**31 - 1, 2**31, 2**31 + 1, 2**32 - 1, 2**32, 2**53, 2**53 + 1, 2**62, 2**63 - 1, 2**63, 2**63 + 1, 2**64 - 1]
+    given = ["M_PI", "M_E", "M_SQRT1_2", "INT_MAX", "INT_MIN", "INT64_MIN", "IntegerMax", "IntegerMin", "UIntegerMax", "UINT_MAX", "UINT8_MAX", "INFINITY", "NAN", "FLT_MAX", "FLT_MIN", "FLT_EPSILON", "DBL_MAX", "DBL_MIN", "DBL_EPSILON", "INT64_MAX", "UINT64_MAX", "M_2_SQRTPI"]
+    def leaf(t):
+        near = [n for n, u in made if u == t] or [n for n, _ in made] or ["1"]
+        if R.random() < .04: return c(given)
+        if R.random() < .015: return c(["later", "nothing", "[T f]", '@"s"', "YES", "sqrt(2.0)", "xs[0]"])
+        if R.random() < .4: return c(near)
+        if t == "BOOL": return c(["YES", "NO"])
+        if t == "String *": return c(['@"a"', '@"b\\n"', c(near)])
+        if t == "float": return c(["1.5f", "0.1f", "3", "16777217", "1e30f", "0.0f", "2.0"])
+        if t == "double": return c(["1.5", "0.1", "3", "9007199254740993", "1e300", "0.0", "2.5f"])
+        top = {"int": 2**31, "Byte": 256, "UInt32": 2**32}.get(t, 2**64)
+        return str(c([n for n in ends if n < top] if R.random() < .95 else ends))
+    def value(t, deep=0):
+        if deep > 2 or R.random() < .4: return leaf(t)
+        v = lambda u=t: value(u, deep + 1); number = lambda: c(types[:-2])
+        if t == "BOOL": return c([lambda: (lambda u: f"{v(u)} {c(['<', '<=', '>', '>=', '==', '!='])} {v(u)}")(number()), lambda: f"!{v()}", lambda: f"({v()} {c(['&&', '||'])} {v()})", lambda: f"({v()} ? {v()} : {v()})"])()
+        whole = t not in ("float", "double", "String *")
+        return c([lambda: f"({v()} {c(['+', '-', '*', '/'])} {v()})", lambda: f"({v()} {c(['+', '-', '*', '/', '%', '&', '|', '^', '<<', '>>'] if whole or R.random() < .02 else ['+', '-', '*', '/'])} {v()})", lambda: f"({v()} {c(['<<', '>>', '/', '%'])} {c(['1', '3', '8', '31', '0', '64', '-1'])})" if whole else v(),
+            lambda: "-" + v(), lambda: f"~{v()}" if whole else v(), lambda: f"({t})({v(number())})", lambda: f"({value('BOOL', deep + 1)} ? {v()} : {v()})", lambda: f"{c(['MIN', 'MAX'])}({v()}, {v()})", lambda: v(number()) if R.random() < .1 else v()])()
+    out = []
+    for i in range(R.randint(1, 4)):
+        t = c(types); n = f"C{i}" if R.random() < .97 else c(["C0", "M_PI", "INT_MAX"])
+        out.append(f"const {t} {n} = {value(t)};"); made.append((n, t))
+    return "\n".join(out + ["const int later = 4;"] * (R.random() < .5)) + "\n"
+
+def cases():
+    """Enumerations and what is made of their names, and constant arrays, right or nearly."""
+    c = R.choice; kinds = {"Color": ["Red", "Green", "Blue"], "Shape": ["Square", "Circle"], "Many": [f"M{i}" for i in range(9)]}
+    out = [f"typedef enum{c(['', ' : int', ' Tag'])} {{ {', '.join(n + c(['', '', '', f' = {c(names)}', ' = 3']) if R.random() < .3 else n for n in names)} }} {k};" for k, names in kinds.items() if R.random() < .9]
+    of = lambda k: c(kinds[k]) if R.random() < .75 else c(["Red", "Square", "M3", "7", "x", "N"]); kind = lambda: c(list(kinds))
+    out += ["const int N = 3;"] * (R.random() < .8) + [c([lambda: f"const int {'N' if R.random() < .1 else 'N' + str(R.randrange(99))} = {c(['4', '2', '0', 'Red'])};", lambda: f"const {c(['int', 'float', 'Byte', 'Ball'])} TABLE[{c(['', 'N', '4', '2'])}] = {{{', '.join(c(['1', '2', 'N', 'Red', '2 + N', '1.5f']) for _ in range(R.randrange(5)))}}};", lambda: f"const {c(['String *', 'String *const '])}WORDS[{c(['', 'N', '3', '70000'])}] = {{{', '.join(c(['@\"a\"', '@\"b\"', 'SAID', 'N']) for _ in range(R.randrange(1, 5)))}}};", lambda: 'const String *SAID = @"said";'])() for _ in range(R.randrange(4))]
+    def use():
+        k = kind(); x = c(["k", "p.kind", "self.kind"])
+        some = kinds[k] if R.random() < .5 else R.sample(kinds[k], R.randint(1, len(kinds[k])))
+        return c([lambda: f"switch ({x}) {{ {' '.join('case ' + (n if R.random() < .97 else of(k)) + ': break;' for n in some)} {c(['', '', 'default: break;'])} }}", lambda: f"{k} k = {of(k)};", lambda: f"{{ {k} {c(['k', 'j'])} = {of(k)}; k = {of(k)}; if (k {c(['==', '!='])} {of(k)}) {{ int k = 3; k = Red; }} }}", lambda: f"{x} {c(['=', '==', '!='])} {of(k)};",
+            lambda: f"{k} *k; k = {of(k)};", lambda: "return TABLE[k];", lambda: "int s = TABLE.count; for (int x in TABLE) { s += x; }", lambda: "String *w = WORDS[1];", lambda: "int TABLE = 3; TABLE += 1;", lambda: "[xs each:^(int x) { y = TABLE[x]; }];", lambda: "TABLE[0] = 2;"])()
+    k = kind()
+    return "\n".join(out) + f"\n@interface T : Struct\n@property {kind()} kind;\n@property {c([kind(), 'int'])} {'kind' if R.random() < .03 else 'other'};\n@end\n@implementation T\n- (int)m:({k})k with:({kind()}){c(['j', 'TABLE'])} {{ {' '.join(use() for _ in range(R.randint(1, 3)))} return 0; }}\n+ ({kind()})n:({kind()})k {{ {use()} return 0; }}\n@end\n"
+
 def project(d):
     """Files that import each other and packages, right or nearly, in the folder `d`: the file to begin with."""
     c = R.choice; most = lambda right, wrong: c(right) if R.random() < .95 else c(wrong)
@@ -336,6 +379,9 @@ with tempfile.TemporaryDirectory() as d:
     for i in range(MANY):
         several.append(Path(d) / f"several{i}.wyv"); several[-1].write_text(several_types(), newline="")
     same("words for types, and objects in arrays", several, part="joined")
+    for i in range(MANY):
+        several[i].write_text((worked_out if i % 3 else cases)(), newline="")
+    same("constants, enumerations and constant arrays", several, part="joined")
     for i in range(MANY // 2):
         several[i].write_text(altered(small), newline="")
     same("one module of programs with a word changed", several[:MANY // 2], part="joined")

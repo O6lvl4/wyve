@@ -1,0 +1,489 @@
+// What constants come to: `const int BYTES = 4 * WORDS;`. After this each is a literal. Does what `constants.rt` does.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Join.wyv"
+
+typedef enum { NoValue, IntValue, BoolValue, FloatValue, DoubleValue, TextValue } ValueKind;
+
+/// A value. A whole number is its size and whether it is below 0: that has more room than any type. `huge`: more than 64 bits
+@interface Value : Struct
+@property ValueKind kind;
+@property BOOL below;
+@property UInt64 size;
+@property BOOL huge;
+@property BOOL yes;
+@property float single;
+@property double real;
+@property String *text;
++ (Value)whole:(UInt64)size below:(BOOL)below;
++ (Value)huge:(BOOL)below;
++ (Value)truth:(BOOL)yes;
++ (Value)of:(double)x;
++ (Value)ofFloat:(float)x;
+- (BOOL)isLess:(Value)other;
+- (Value)plus:(Value)other;
+- (Value)times:(Value)other;
+- (Value)over:(Value)other;
+- (Value)rest:(Value)other;
+- (Expr *)literal;
+@end
+@implementation Value
++ (Value)whole:(UInt64)size below:(BOOL)below { return (Value){.kind = IntValue, .size = size, .below = below && size > 0}; }
++ (Value)huge:(BOOL)below { return (Value){.kind = IntValue, .size = 1, .below = below, .huge = YES}; }
++ (Value)truth:(BOOL)yes { return (Value){.kind = BoolValue, .yes = yes}; }
++ (Value)of:(double)x { return (Value){.kind = DoubleValue, .real = x}; }
++ (Value)ofFloat:(float)x { return (Value){.kind = FloatValue, .single = x}; }
+- (BOOL)isLess:(Value)other
+{
+    if (self.below != other.below) { return self.below; }
+    if (self.below) { return self.size > other.size; }
+    return self.size < other.size;
+}
+- (Value)plus:(Value)other
+{
+    if (self.below == other.below) {
+        if (self.size > 0xffffffffffffffff - other.size) { return [Value huge:self.below]; }
+        return [Value whole:self.size + other.size below:self.below];
+    }
+    if (self.size >= other.size) { return [Value whole:self.size - other.size below:self.below]; }
+    return [Value whole:other.size - self.size below:other.below];
+}
+- (Value)times:(Value)other
+{
+    BOOL below = self.below != other.below;
+    if (self.size > 0 && other.size > 0xffffffffffffffff / self.size) { return [Value huge:below]; }
+    return [Value whole:self.size * other.size below:below];
+}
+/// Towards 0, as in C. The other one is not 0.
+- (Value)over:(Value)other { return [Value whole:self.size / other.size below:self.below != other.below]; }
+- (Value)rest:(Value)other { return [Value whole:self.size % other.size below:self.below]; }
+- (Expr *)literal
+{
+    switch (self.kind) {
+        case IntValue: {
+            Expr *n = [Expr make:IntExpr number:self.size];
+            if (self.below) { return [Expr make:NegExpr of:n]; }
+            return n;
+        }
+        case BoolValue: return [Expr make:BoolExpr number:self.yes ? 1 : 0];
+        // which bits a NaN has is up to the processor, so all have the same here
+        case FloatValue: return [Expr make:FloatExpr number:self.single != self.single ? 0x7fc00000 : [Bits ofFloat:self.single]];
+        case DoubleValue: return [Expr make:DoubleExpr number:self.real != self.real ? 0x7ff8000000000000 : [Bits ofDouble:self.real]];
+        default: return [Expr make:TextExpr name:self.text];
+    }
+}
+@end
+
+@interface Constants : Object
+@property (strong) MutableArray<Constant *> *all;
+/// What each file sees of them
+@property (strong) MutableArray<View *> *views;
+/// 0: not looked at. 1: it is being worked out. 2: it is in `values`.
+@property (strong) MutableArray<int> *states;
+@property (strong) MutableArray<Value> *values;
+@property (copy) String *why;
+@property UInteger whyLine;
+- (instancetype)init;
+- (UInteger)constant:(String *)name in:(UInteger)file;
+- (void)workAll;
+- (void)fail:(String *)why line:(UInteger)line;
+- (Value)wrong:(UInteger)k say:(String *)what;
+- (Value)other:(UInteger)k;
+- (Number)typeOf:(Expr *)e in:(UInteger)k;
+- (Value)value:(UInteger)k;
+- (Value)named:(String *)x as:(Number)t in:(UInteger)k;
+- (Value)fit:(Value)n as:(Number)t in:(UInteger)k;
+- (Value)plain:(Value)n as:(Number)t in:(UInteger)k;
+- (Value)whole:(Expr *)e as:(Number)t in:(UInteger)k;
+- (BOOL)truth:(Expr *)e in:(UInteger)k;
+- (Value)work:(Expr *)e as:(Number)t in:(UInteger)k;
+- (Value)work:(Op)op a:(Expr *)a b:(Expr *)b as:(Number)t in:(UInteger)k;
+- (Value)bits:(Op)op a:(Expr *)a b:(Expr *)b as:(Number)t in:(UInteger)k;
++ (BOOL)does:(Number)a widenTo:(Number)b;
++ (Number)common:(Number)a and:(Number)b;
++ (Number)worked:(Number)a and:(Number)b;
++ (BOOL)isTest:(Op)op;
++ (BOOL)isWhole:(Number)t;
++ (UInteger)bitsOf:(Number)t;
++ (BOOL)isUnsigned:(Number)t;
++ (Op)least:(Expr *)e;
++ (BOOL)isWritten:(Expr *)e;
++ (UInt64)largest:(Expr *)e;
++ (Number)holding:(UInt64)n;
++ (Number)written:(Expr *)e;
++ (BOOL)isExact:(UInt64)n digits:(UInteger)digits;
++ (Constant *)given:(String *)name;
++ (Constant *)given:(String *)name number:(Number)t value:(Expr *)e;
+@end
+@implementation Constants
+- (instancetype)init { self.all = [MutableArray array]; self.states = [MutableArray array]; self.values = [MutableArray array]; self.views = [MutableArray array]; self.why = @""; return self; }
+/// Which of the constants a name is in a file, and 1, or 0
+- (UInteger)constant:(String *)name in:(UInteger)file
+{
+    if (file >= self.views.count) { return 0; }
+    Word *w = [self.views[file] find:name];
+    if (!w) { return 0; }
+    return w.index + 1;
+}
+
+/// Every value of the first type is one of the second, too, so it can become one without a cast.
++ (BOOL)does:(Number)a widenTo:(Number)b
+{
+    switch (a) {
+        case ByteNumber: return b == IntNumber || b == Int64Number || b == UInt64Number || b == UInt32Number || b == WideNumber || b == FloatNumber || b == DoubleNumber;
+        case IntNumber: return b == Int64Number || b == DoubleNumber;
+        case UInt32Number: return b == Int64Number || b == UInt64Number || b == WideNumber || b == DoubleNumber;
+        case UInt64Number: return b == WideNumber;
+        case FloatNumber: return b == DoubleNumber;
+        default: return NO;
+    }
+}
+/// The type in which two values meet; a whole number that is written out is of any.
++ (Number)common:(Number)a and:(Number)b
+{
+    if (a == NoNumber) { return b; }
+    if (b == NoNumber) { return a; }
+    // neither has all of the other's, and this one has both
+    if ((a == IntNumber && b == UInt32Number) || (a == UInt32Number && b == IntNumber)) { return Int64Number; }
+    return [Constants does:a widenTo:b] ? b : a;
+}
+/// The same for `+` and the like, which make an `int` of bytes, as in C
++ (Number)worked:(Number)a and:(Number)b { Number t = [Constants common:a and:b]; return t == ByteNumber ? IntNumber : t; }
++ (BOOL)isTest:(Op)op { return op == Less || op == LessEqual || op == Greater || op == GreaterEqual || op == Equal || op == NotEqual || op == And || op == Or; }
++ (BOOL)isWhole:(Number)t { return t == IntNumber || t == Int64Number || t == UInt64Number || t == WideNumber || t == ByteNumber || t == UInt32Number; }
++ (UInteger)bitsOf:(Number)t { return t == ByteNumber ? 8 : t == IntNumber || t == UInt32Number ? 32 : 64; }
++ (BOOL)isUnsigned:(Number)t { return t != IntNumber && t != Int64Number; }
+/// `MIN(a, b)` is `Less` here and `MAX(a, b)` is `Greater`. `NoOp`: it is neither
++ (Op)least:(Expr *)e
+{
+    if (e.kind != CallExpr || e.parts.count != 2) { return NoOp; }
+    return [e.name isEqualToString:@"^MIN"] ? Less : [e.name isEqualToString:@"^MAX"] ? Greater : NoOp;
+}
+/// Whole numbers that are written out, with or without something to work out between them
++ (BOOL)isWritten:(Expr *)e
+{
+    if (e.kind == IntExpr) { return YES; }
+    if (e.kind == NegExpr) { return [Constants isWritten:e.parts[0]]; }
+    if (e.kind != BinaryExpr || [Constants isTest:e.op]) { return NO; }
+    return [Constants isWritten:e.parts[0]] && [Constants isWritten:e.parts[1]];
+}
+/// The largest number in it, or 0
++ (UInt64)largest:(Expr *)e
+{
+    if (![Constants isWritten:e]) { return 0; }
+    if (e.kind == IntExpr) { return e.number; }
+    UInt64 n = [Constants largest:e.parts[0]];
+    if (e.kind == NegExpr) { return n; }
+    UInt64 m = [Constants largest:e.parts[1]];
+    return m > n ? m : n;
+}
+/// The first of C's types that has a whole number that is written out
++ (Number)holding:(UInt64)n { return n < 0x80000000 ? IntNumber : n <= 0x8000000000000000 ? Int64Number : UInt64Number; }
+/// The type that C works in for `1 / 2`. Alone, a number is of the type that is needed.
++ (Number)written:(Expr *)e
+{
+    if (e.kind == IntExpr) { return NoNumber; }
+    if (e.kind == NegExpr) { Expr *a = e.parts[0]; if (a.kind == IntExpr) { return NoNumber; } }
+    if (![Constants isWritten:e]) { return NoNumber; }
+    return [Constants holding:[Constants largest:e]];
+}
+/// Has the number so few digits, to the base 2, that all of them fit?
++ (BOOL)isExact:(UInt64)n digits:(UInteger)digits
+{
+    if (n >= 0x8000000000000000) { return NO; }
+    if (n == 0) { return YES; }
+    UInt64 m = n; UInteger count = 0;
+    while (m % 2 == 0) { m = m / 2; }
+    while (m > 0) { m = m / 2; count += 1; }
+    return count <= digits;
+}
++ (Constant *)given:(String *)name number:(Number)t value:(Expr *)e
+{
+    Constant *c = [[Constant alloc] init]; c.name = name; c.number = t; c.value = e; c.line = 0xffffffffffffffff;
+    return c;
+}
+/// What C and Foundation name for everybody, as a constant of no file, or `nil`
++ (Constant *)given:(String *)name
+{
+    if (name.length < 3 || name[0] < 'A' || name[0] > 'U') { return nil; }
+    Array<String *> *names = @[@"M_E", @"M_LOG2E", @"M_LOG10E", @"M_LN2", @"M_LN10", @"M_PI", @"M_PI_2", @"M_PI_4", @"M_1_PI", @"M_2_PI", @"M_2_SQRTPI", @"M_SQRT2", @"M_SQRT1_2"];
+    Array<double> *reals = @[2.71828182845904523536, 1.44269504088896340736, 0.434294481903251827651, 0.693147180559945309417, 2.30258509299404568402, 3.14159265358979323846,
+        1.57079632679489661923, 0.785398163397448309616, 0.318309886183790671538, 0.636619772367581343076, 1.12837916709551257390, 1.41421356237309504880, 0.707106781186547524401];
+    for (UInteger i = 0; i < names.count; i++) {
+        if ([names[i] isEqualToString:name]) { return [Constants given:name number:DoubleNumber value:[Expr make:DoubleExpr number:[Bits ofDouble:reals[i]]]]; }
+    }
+    if ([name isEqualToString:@"INT_MAX"] || [name isEqualToString:@"INT32_MAX"]) { return [Constants given:name number:IntNumber value:[Expr make:IntExpr number:0x7fffffff]]; }
+    if ([name isEqualToString:@"INT_MIN"] || [name isEqualToString:@"INT32_MIN"]) { return [Constants given:name number:IntNumber value:[Expr make:NegExpr of:[Expr make:IntExpr number:0x80000000]]]; }
+    if ([name isEqualToString:@"INT64_MAX"] || [name isEqualToString:@"IntegerMax"]) { return [Constants given:name number:Int64Number value:[Expr make:IntExpr number:0x7fffffffffffffff]]; }
+    if ([name isEqualToString:@"INT64_MIN"] || [name isEqualToString:@"IntegerMin"]) { return [Constants given:name number:Int64Number value:[Expr make:NegExpr of:[Expr make:IntExpr number:0x8000000000000000]]]; }
+    if ([name isEqualToString:@"UINT64_MAX"] || [name isEqualToString:@"UIntegerMax"]) { return [Constants given:name number:UInt64Number value:[Expr make:IntExpr number:0xffffffffffffffff]]; }
+    if ([name isEqualToString:@"UINT_MAX"] || [name isEqualToString:@"UINT32_MAX"]) { return [Constants given:name number:UInt32Number value:[Expr make:IntExpr number:0xffffffff]]; }
+    if ([name isEqualToString:@"UINT8_MAX"]) { return [Constants given:name number:ByteNumber value:[Expr make:IntExpr number:255]]; }
+    Array<String *> *singles = @[@"INFINITY", @"NAN", @"FLT_MAX", @"FLT_MIN", @"FLT_EPSILON"]; Array<UInt64> *bits = @[0x7f800000, 0x7fc00000, 0x7f7fffff, 0x00800000, 0x34000000];
+    for (UInteger i = 0; i < singles.count; i++) { if ([singles[i] isEqualToString:name]) { return [Constants given:name number:FloatNumber value:[Expr make:FloatExpr number:bits[i]]]; } }
+    Array<String *> *doubles = @[@"DBL_MAX", @"DBL_MIN", @"DBL_EPSILON"]; Array<UInt64> *wide = @[0x7fefffffffffffff, 0x0010000000000000, 0x3cb0000000000000];
+    for (UInteger i = 0; i < doubles.count; i++) { if ([doubles[i] isEqualToString:name]) { return [Constants given:name number:DoubleNumber value:[Expr make:DoubleExpr number:wide[i]]]; } }
+    return nil;
+}
+
+- (void)fail:(String *)why line:(UInteger)line { if (self.why.length == 0) { self.why = why; self.whyLine = line; } }
+- (Value)wrong:(UInteger)k say:(String *)what
+{
+    [self fail:[String stringWithFormat:@"`%@` %@", self.all[k].name, what] line:self.all[k].line];
+    return [Value new];
+}
+- (Value)other:(UInteger)k
+{
+    Number t = self.all[k].number;
+    return [self wrong:k say:[String stringWithFormat:@"is a `%@`, and this is not one", t == NoNumber ? @"Wyve$String" : [Numbers nameOf:t]]];
+}
+/// What an expression says of its own type. A whole number is of any.
+- (Number)typeOf:(Expr *)e in:(UInteger)k
+{
+    switch (e.kind) {
+        case FloatExpr: return FloatNumber;
+        case DoubleExpr: return DoubleNumber;
+        case BoolExpr: case NotExpr: return BoolNumber;
+        case CastExpr: return e.type;
+        case VarExpr: {
+            UInteger j = [self constant:e.name in:self.all[k].line >> 32];
+            return j == 0 ? NoNumber : self.all[j - 1].number;
+        }
+        case NegExpr: return [self typeOf:e.parts[0] in:k];
+        case CondExpr: return [Constants common:[self typeOf:e.parts[1] in:k] and:[self typeOf:e.parts[2] in:k]];
+        case CallExpr: return [Constants least:e] == NoOp ? NoNumber : [Constants common:[self typeOf:e.parts[0] in:k] and:[self typeOf:e.parts[1] in:k]];
+        case BinaryExpr: {
+            if ([Constants isTest:e.op]) { return BoolNumber; }
+            Number a = [self typeOf:e.parts[0] in:k];
+            if (e.op != ShiftLeft && e.op != ShiftRight) { return [Constants worked:a and:[self typeOf:e.parts[1] in:k]]; }
+            return [Constants worked:a != NoNumber ? a : [self typeOf:e.parts[1] in:k] and:NoNumber];
+        }
+        default: return NoNumber;
+    }
+}
+/// All of them, in their order
+- (void)workAll
+{
+    for (UInteger k = 0; k < self.all.count; k++) { [self.states addObject:0]; [self.values addObject:[Value new]]; }
+    for (UInteger k = 0; k < self.all.count; k++) { [self value:k]; if (self.why.length > 0) { return; } }
+}
+- (Value)value:(UInteger)k
+{
+    if (self.states[k] == 2) { return self.values[k]; }
+    if (self.states[k] == 1) { return [self wrong:k say:@"needs its own value"]; }
+    self.states[k] = 1;
+    Constant *c = self.all[k]; Expr *e = c.value; Value v = [Value new];
+    if (c.number != NoNumber) { v = [self work:e as:c.number in:k]; }
+    else if (e.kind == TextExpr) { v.kind = TextValue; v.text = e.name; }
+    else if (e.kind == VarExpr) { v = [self named:e.name as:NoNumber in:k]; }
+    else { v = [self wrong:k say:@"is a `Wyve$String`: it needs a text, `@\"…\"`, or another constant"]; }
+    if (self.why.length > 0) { return v; }
+    self.states[k] = 2; self.values[k] = v;
+    return v;
+}
+/// The value of the constant `x`, for constant `k`. A number has its type once it is put to use.
+- (Value)named:(String *)x as:(Number)t in:(UInteger)k
+{
+    UInteger file = self.all[k].line >> 32; UInteger found = [self constant:x in:file];
+    if (found == 0) { return [self wrong:k say:[String stringWithFormat:@"needs a value that is known when compiling, and `%@` is no constant", x]]; }
+    UInteger j = found - 1;
+    if (j == k) { return [self wrong:k say:@"needs its own value"]; }
+    if (self.all[j].line >> 32 == file && j >= k) { return [self wrong:k say:[String stringWithFormat:@"needs `%@`, which is declared further down", x]]; }
+    Value v = [self value:j];
+    if (self.why.length > 0) { return v; }
+    if (self.all[j].number == t || (v.kind == IntValue && [Constants isWhole:t])) { return v; }
+    return [self other:k];
+}
+- (Value)fit:(Value)n as:(Number)t in:(UInteger)k
+{
+    if (![Constants isWhole:t]) { return [self other:k]; }
+    BOOL plus = [Constants isUnsigned:t]; UInteger bits = [Constants bitsOf:t];
+    if (n.below && plus) { return [self wrong:k say:@"cannot be negative"]; }
+    // the largest there is, or the size of the least
+    UInt64 most = plus ? (bits == 64 ? 0xffffffffffffffff : ((UInt64)1 << bits) - 1) : ((UInt64)1 << (bits - 1)) - 1;
+    if (n.below) { most += 1; }
+    if (n.huge || n.size > most) { return [self wrong:k say:[String stringWithFormat:@"does not fit `%@`", [Numbers nameOf:t]]]; }
+    return n;
+}
+/// A whole number where a `float` or a `double` is needed has to be one exactly.
+- (Value)plain:(Value)n as:(Number)t in:(UInteger)k
+{
+    if (t != FloatNumber && t != DoubleNumber) { return [self fit:n as:t in:k]; }
+    if (![Constants isExact:n.size digits:t == FloatNumber ? 24 : 53]) {
+        return [self wrong:k say:[String stringWithFormat:@"would be %@%llu, which no `%@` is exactly", n.below ? @"-" : @"", n.size, [Numbers nameOf:t]]];
+    }
+    if (t == FloatNumber) { float x = (float)n.size; return [Value ofFloat:n.below ? -x : x]; }
+    double x = (double)n.size;
+    return [Value of:n.below ? -x : x];
+}
+- (Value)whole:(Expr *)e as:(Number)t in:(UInteger)k
+{
+    Value v = [self work:e as:t in:k];
+    return v.kind == IntValue || self.why.length > 0 ? v : [self other:k];
+}
+- (BOOL)truth:(Expr *)e in:(UInteger)k
+{
+    Value v = [self work:e as:BoolNumber in:k];
+    if (v.kind != BoolValue && self.why.length == 0) { [self other:k]; }
+    return v.yes;
+}
+/// The value of an expression in constant `k`, as a `t`
+- (Value)work:(Expr *)e as:(Number)t in:(UInteger)k
+{
+    if (t == FloatNumber || t == DoubleNumber) {
+        // worked out in its own type first, and then made wider
+        Number s = [self typeOf:e in:k];
+        if (s == NoNumber) { s = [Constants written:e]; }
+        if (s != NoNumber && s != t) {
+            if (![Constants isWhole:s] && ![Constants does:s widenTo:t]) { return [self other:k]; }
+            Value v = [self work:e as:s in:k];
+            if (self.why.length > 0) { return v; }
+            if (v.kind == IntValue) { return [self plain:v as:t in:k]; }
+            if (v.kind == FloatValue) { return [Value of:(double)v.single]; }
+            return [self other:k];
+        }
+    }
+    switch (e.kind) {
+        case IntExpr: return [self plain:[Value whole:e.number below:NO] as:t in:k];
+        case FloatExpr: return t == FloatNumber ? [Value ofFloat:[Bits toFloat:e.number]] : [self other:k];
+        case DoubleExpr: return t == DoubleNumber ? [Value of:[Bits toDouble:e.number]] : [self other:k];
+        case BoolExpr: return t == BoolNumber ? [Value truth:e.number == 1] : [self other:k];
+        case VarExpr: {
+            Value v = [self named:e.name as:t in:k];
+            return v.kind == IntValue && self.why.length == 0 ? [self fit:v as:t in:k] : v;
+        }
+        case NegExpr: {
+            Expr *a = e.parts[0];
+            if (a.kind == IntExpr) { return [self plain:[Value whole:a.number below:YES] as:t in:k]; }
+            Value v = [self work:a as:t in:k];
+            if (self.why.length > 0) { return v; }
+            if (v.kind == IntValue) { return [self fit:[Value whole:v.size below:!v.below] as:t in:k]; }
+            if (v.kind == FloatValue) { return [Value ofFloat:-v.single]; }
+            return v.kind == DoubleValue ? [Value of:-v.real] : [self other:k];
+        }
+        case NotExpr: return t == BoolNumber ? [Value truth:![self truth:e.parts[0] in:k]] : [self other:k];
+        case BinaryExpr: return [self work:e.op a:e.parts[0] b:e.parts[1] as:t in:k];
+        case CondExpr: {
+            Value yes = [self work:e.parts[1] as:t in:k];
+            if (self.why.length > 0) { return yes; }
+            Value no = [self work:e.parts[2] as:t in:k];
+            if (self.why.length > 0) { return no; }
+            return [self truth:e.parts[0] in:k] ? yes : no;
+        }
+        case CastExpr: {
+            if (e.type != t) { return [self other:k]; }
+            // between whole numbers, as when running: the value has to fit
+            Expr *a = e.parts[0]; Number from = [self typeOf:a in:k];
+            if (![Constants isWhole:from]) { return [self work:a as:t in:k]; }
+            if (![Constants isWhole:t]) { return [self other:k]; }
+            Value v = [self whole:a as:from in:k];
+            return self.why.length > 0 ? v : [self fit:v as:t in:k];
+        }
+        case CallExpr: {
+            Op op = [Constants least:e];
+            if (op == NoOp) { return [self wrong:k say:@"needs a value that is known when compiling"]; }
+            Value a = [self work:e.parts[0] as:t in:k];
+            if (self.why.length > 0) { return a; }
+            Value b = [self work:e.parts[1] as:t in:k];
+            if (self.why.length > 0) { return b; }
+            BOOL less = NO;
+            if (a.kind != b.kind) { return [self other:k]; }
+            if (a.kind == IntValue) { less = [a isLess:b]; } else if (a.kind == FloatValue) { less = a.single < b.single; } else if (a.kind == DoubleValue) { less = a.real < b.real; }
+            else { return [self other:k]; }
+            return less == (op == Less) ? a : b;
+        }
+        default: return [self wrong:k say:@"needs a value that is known when compiling"];
+    }
+}
+/// `&`, `|`, `^` and the shifts
+- (Value)bits:(Op)op a:(Expr *)a b:(Expr *)b as:(Number)t in:(UInteger)k
+{
+    if (![Constants isWhole:t]) { return [self other:k]; }
+    UInteger bits = [Constants bitsOf:t]; UInt64 all = bits == 64 ? 0xffffffffffffffff : ((UInt64)1 << bits) - 1;
+    Value m = [self whole:a as:t in:k];
+    if (self.why.length > 0) { return m; }
+    if (op == ShiftLeft || op == ShiftRight) {
+        Value n = [self whole:b as:t in:k];
+        if (self.why.length > 0) { return n; }
+        if (n.below || n.size >= bits) { [self fail:[String stringWithFormat:@"a shift by %@%llu, in a type of %zu bits", n.below ? @"-" : @"", n.size, bits] line:self.all[k].line]; return n; }
+        if (op == ShiftRight) {
+            // below 0 it goes down, too
+            UInt64 lost = m.below && (m.size & (((UInt64)1 << n.size) - 1)) != 0 ? 1 : 0;
+            return [self fit:[Value whole:(m.size >> n.size) + lost below:m.below] as:t in:k];
+        }
+        return [self fit:[m times:[Value whole:(UInt64)1 << n.size below:NO]] as:t in:k];
+    }
+    // `~a` is `a ^ -1`, also where there is no -1
+    BOOL isAll = NO;
+    if (b.kind == NegExpr) { Expr *one = b.parts[0]; isAll = one.kind == IntExpr && one.number == 1; }
+    Value n = [Value whole:1 below:YES];
+    if (!isAll) { n = [self whole:b as:t in:k]; }
+    if (self.why.length > 0) { return n; }
+    UInt64 x = m.below ? (all - m.size) + 1 : m.size; UInt64 y = n.below ? (all - n.size) + 1 : n.size;
+    UInt64 r = op == BitAnd ? x & y : op == BitOr ? x | y : x ^ y;
+    if ([Constants isUnsigned:t] || r <= all / 2) { return [self fit:[Value whole:r below:NO] as:t in:k]; }
+    return [self fit:[Value whole:(all - r) + 1 below:YES] as:t in:k];
+}
+- (Value)work:(Op)op a:(Expr *)a b:(Expr *)b as:(Number)t in:(UInteger)k
+{
+    if (op == BitAnd || op == BitOr || op == BitXor || op == ShiftLeft || op == ShiftRight) { return [self bits:op a:a b:b as:t in:k]; }
+    UInteger line = self.all[k].line;
+    if (op == Add || op == Sub || op == Mul || op == Div) {
+        Value x = [self work:a as:t in:k];
+        if (self.why.length > 0) { return x; }
+        Value y = [self work:b as:t in:k];
+        if (self.why.length > 0) { return y; }
+        if (x.kind != y.kind) { return [self other:k]; }
+        if (x.kind == FloatValue) { float p = x.single; float q = y.single; return [Value ofFloat:op == Add ? p + q : op == Sub ? p - q : op == Mul ? p * q : p / q]; }
+        if (x.kind == DoubleValue) { double p = x.real; double q = y.real; return [Value of:op == Add ? p + q : op == Sub ? p - q : op == Mul ? p * q : p / q]; }
+        if (x.kind != IntValue) { return [self other:k]; }
+        if (op == Add) { return [self fit:[x plus:y] as:t in:k]; }
+        if (op == Sub) { return [self fit:[x plus:[Value whole:y.size below:!y.below]] as:t in:k]; }
+        if (op == Mul) { return [self fit:[x times:y] as:t in:k]; }
+        if (y.size == 0) { [self fail:@"division by zero" line:line]; return y; }
+        return [self fit:[x over:y] as:t in:k];
+    }
+    if (op == Rem) {
+        Value x = [self whole:a as:t in:k];
+        if (self.why.length > 0) { return x; }
+        Value y = [self whole:b as:t in:k];
+        if (self.why.length > 0) { return y; }
+        if (y.size == 0) { [self fail:@"division by zero" line:line]; return y; }
+        // the quotient has to fit as well
+        Value q = [self fit:[x over:y] as:t in:k];
+        if (self.why.length > 0) { return q; }
+        return [self fit:[x rest:y] as:t in:k];
+    }
+    if (t != BoolNumber) { return [self other:k]; }
+    if (op == And || op == Or) {
+        BOOL m = [self truth:a in:k];
+        if (self.why.length > 0) { return [Value new]; }
+        BOOL n = [self truth:b in:k];
+        return [Value truth:op == And ? m && n : m || n];
+    }
+    // the type for two that have none of their own, as in `IntegerMax > 0`, is one that has them both
+    Number of = [Constants common:[self typeOf:a in:k] and:[self typeOf:b in:k]];
+    if (of == NoNumber) { UInt64 m = [Constants largest:a]; UInt64 n = [Constants largest:b]; of = [Constants holding:m > n ? m : n]; }
+    Value x = [self work:a as:of in:k];
+    if (self.why.length > 0) { return x; }
+    Value y = [self work:b as:of in:k];
+    if (self.why.length > 0) { return y; }
+    if (x.kind != y.kind) { return [self other:k]; }
+    BOOL less = NO; BOOL more = NO; BOOL same = NO;
+    if (x.kind == IntValue) { less = [x isLess:y]; more = [y isLess:x]; same = !less && !more; }
+    else if (x.kind == FloatValue) { less = x.single < y.single; more = x.single > y.single; same = x.single == y.single; }
+    else if (x.kind == DoubleValue) { less = x.real < y.real; more = x.real > y.real; same = x.real == y.real; }
+    else if (x.kind == BoolValue && (op == Equal || op == NotEqual)) { same = x.yes == y.yes; }
+    else { return [self other:k]; }
+    switch (op) {
+        case Less: return [Value truth:less];
+        case LessEqual: return [Value truth:less || same];
+        case Greater: return [Value truth:more];
+        case GreaterEqual: return [Value truth:more || same];
+        case Equal: return [Value truth:same];
+        default: return [Value truth:!same];
+    }
+}
+@end
