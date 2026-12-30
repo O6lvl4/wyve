@@ -15,7 +15,7 @@
 //! tells that. Then nothing may be stored, as that could not go back.
 
 use crate::emit::home_in;
-use crate::packed::{enough, is_known_division, sum_marks, Words, BRIEF, DOT, FIRST};
+use crate::packed::{enough, is_known_division, sum_marks, Words, BRIEF, DOT, FIRST, SPAN};
 use crate::parallel::WITHIN;
 use crate::range::range;
 use crate::typed::*;
@@ -34,6 +34,8 @@ const SURE: u64 = 256;
 const TRY: u64 = 64;
 /// With how many to go it is worth it.
 const SOME: u64 = 16;
+/// Stores of up to so many have a way of their own on x86: with more, what LLVM does with the ones at the end hardly counts
+const LONG: u64 = 1024;
 /// The same for a product of two arrays, which has a way of its own for a short one
 const FEW: u64 = 8;
 
@@ -1207,7 +1209,15 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             let some = |then: Code| branch(cmp(WORD, Op::Ge, left.clone(), u64_of(SOME)), then, Code::Skip);
             // The function takes all of 16 to 32
             let all = seq(set_word(ROW, left.clone()), many);
-            Some(some(branch(cmp(WORD, Op::Le, left.clone(), u64_of(2 * SOME)), all, Code::Skip)))
+            let span = |s: &Code| match s {
+                Code::Packed(p) => Code::Packed(Packed { how: format!("{SPAN}{how}"), ..p.clone() }),
+                s => s.clone(),
+            };
+            let Code::Seq(row, rest) = &all else { return None };
+            let Code::Seq(first, then) = &**rest else { return None };
+            let more = seq((**row).clone(), seq(span(first), (**then).clone()));
+            let more = branch(cmp(WORD, Op::Le, left.clone(), u64_of(LONG)), more, Code::Skip);
+            Some(some(branch(cmp(WORD, Op::Le, left.clone(), u64_of(2 * SOME)), all.clone(), more)))
         }
         Code::Set(t @ (T | L), s, e) if w.totals.as_slice() == [s.clone()] => {
             let long = *t == L;
