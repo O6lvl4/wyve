@@ -1,0 +1,135 @@
+// Where the largest number is, or the least, of other types than `int`: see where_largest_others.c.
+@interface WhereLargestOthers
+@bounds(xs: n, out: k)
++ (UInteger)longMost:(const Int64 *)xs count:(UInteger)n from:(UInteger)from best:(Int64 *)out room:(UInteger)k;
+@bounds(xs: n, out: k)
++ (UInteger)longLeast:(const Int64 *)xs count:(UInteger)n from:(UInteger)from best:(Int64 *)out room:(UInteger)k;
+@bounds(xs: n, out: k)
++ (UInteger)longBest:(const Int64 *)xs count:(UInteger)n from:(UInteger)from best:(Int64 *)out room:(UInteger)k;
+@bounds(xs: n, out: k)
++ (UInteger)longLow:(const Int64 *)xs count:(UInteger)n from:(UInteger)from best:(Int64 *)out room:(UInteger)k;
+@bounds(xs: n, out: k)
++ (UInteger)longLast:(const Int64 *)xs count:(UInteger)n from:(UInteger)from best:(Int64 *)out room:(UInteger)k;
+@bounds(xs: n, out: k)
++ (UInteger)doubleMost:(const double *)xs count:(UInteger)n from:(UInteger)from best:(double *)out room:(UInteger)k;
+@bounds(xs: n, out: k)
++ (UInteger)doubleLeast:(const double *)xs count:(UInteger)n from:(UInteger)from best:(double *)out room:(UInteger)k;
+@bounds(xs: n, out: k)
++ (UInteger)doubleBest:(const double *)xs count:(UInteger)n from:(UInteger)from best:(double *)out room:(UInteger)k;
+@bounds(xs: n, out: k)
++ (UInteger)doubleLow:(const double *)xs count:(UInteger)n from:(UInteger)from best:(double *)out room:(UInteger)k;
+@bounds(xs: n, out: k)
++ (UInteger)doubleLast:(const double *)xs count:(UInteger)n from:(UInteger)from best:(double *)out room:(UInteger)k;
+@bounds(xs: n, out: k)
++ (UInteger)floatMost:(const float *)xs count:(UInteger)n from:(UInteger)from best:(float *)out room:(UInteger)k;
+@bounds(xs: n, out: k)
++ (UInteger)floatLeast:(const float *)xs count:(UInteger)n from:(UInteger)from best:(float *)out room:(UInteger)k;
+@bounds(xs: n, out: k)
++ (UInteger)floatBest:(const float *)xs count:(UInteger)n from:(UInteger)from best:(float *)out room:(UInteger)k;
+@bounds(xs: n, out: k)
++ (UInteger)floatLow:(const float *)xs count:(UInteger)n from:(UInteger)from best:(float *)out room:(UInteger)k;
+@bounds(xs: n, out: k)
++ (UInteger)floatLast:(const float *)xs count:(UInteger)n from:(UInteger)from best:(float *)out room:(UInteger)k;
+@end
+
+@implementation WhereLargestOthers
++ (UInteger)longMost:(const Int64 *)xs count:(UInteger)n from:(UInteger)from best:(Int64 *)out room:(UInteger)k
+{
+    UInteger m = from;
+    for (UInteger i = 1; i < n; i++) { if (xs[i] > xs[m]) { m = i; } }
+    return m;
+}
++ (UInteger)longLeast:(const Int64 *)xs count:(UInteger)n from:(UInteger)from best:(Int64 *)out room:(UInteger)k
+{
+    int m = (int)from;
+    for (UInteger i = 0; i < n; i++) { Int64 v = xs[i]; if (v < xs[(UInteger)m]) { m = (int)i; } }
+    return (UInteger)m;
+}
++ (UInteger)longBest:(const Int64 *)xs count:(UInteger)n from:(UInteger)from best:(Int64 *)out room:(UInteger)k
+{
+    UInteger m = from; Int64 best = xs[0];
+    for (UInteger i = 0; i < n; i++) { if (xs[i] > best) { best = xs[i]; m = i; } }
+    out[0] = best;
+    return m;
+}
++ (UInteger)longLow:(const Int64 *)xs count:(UInteger)n from:(UInteger)from best:(Int64 *)out room:(UInteger)k
+{
+    UInteger m = from; Int64 low = 5;
+    for (UInteger i = 0; i < n; i++) { if (low > xs[i]) { m = i; low = xs[i]; } }
+    out[0] = low;
+    return m;
+}
++ (UInteger)longLast:(const Int64 *)xs count:(UInteger)n from:(UInteger)from best:(Int64 *)out room:(UInteger)k
+{
+    UInteger m = from; Int64 best = xs[0];
+    for (UInteger i = 0; i < n; i++) { if (xs[i] >= best) { best = xs[i]; m = i; } }
+    out[0] = best;
+    return m;
+}
++ (UInteger)doubleMost:(const double *)xs count:(UInteger)n from:(UInteger)from best:(double *)out room:(UInteger)k
+{
+    UInteger m = from;
+    for (UInteger i = 1; i < n; i++) { if (xs[i] > xs[m]) { m = i; } }
+    return m;
+}
++ (UInteger)doubleLeast:(const double *)xs count:(UInteger)n from:(UInteger)from best:(double *)out room:(UInteger)k
+{
+    int m = (int)from;
+    for (UInteger i = 0; i < n; i++) { double v = xs[i]; if (v < xs[(UInteger)m]) { m = (int)i; } }
+    return (UInteger)m;
+}
++ (UInteger)doubleBest:(const double *)xs count:(UInteger)n from:(UInteger)from best:(double *)out room:(UInteger)k
+{
+    UInteger m = from; double best = xs[0];
+    for (UInteger i = 0; i < n; i++) { if (xs[i] > best) { best = xs[i]; m = i; } }
+    out[0] = best;
+    return m;
+}
++ (UInteger)doubleLow:(const double *)xs count:(UInteger)n from:(UInteger)from best:(double *)out room:(UInteger)k
+{
+    UInteger m = from; double low = 5;
+    for (UInteger i = 0; i < n; i++) { if (low > xs[i]) { m = i; low = xs[i]; } }
+    out[0] = low;
+    return m;
+}
++ (UInteger)doubleLast:(const double *)xs count:(UInteger)n from:(UInteger)from best:(double *)out room:(UInteger)k
+{
+    UInteger m = from; double best = xs[0];
+    for (UInteger i = 0; i < n; i++) { if (xs[i] >= best) { best = xs[i]; m = i; } }
+    out[0] = best;
+    return m;
+}
++ (UInteger)floatMost:(const float *)xs count:(UInteger)n from:(UInteger)from best:(float *)out room:(UInteger)k
+{
+    UInteger m = from;
+    for (UInteger i = 1; i < n; i++) { if (xs[i] > xs[m]) { m = i; } }
+    return m;
+}
++ (UInteger)floatLeast:(const float *)xs count:(UInteger)n from:(UInteger)from best:(float *)out room:(UInteger)k
+{
+    int m = (int)from;
+    for (UInteger i = 0; i < n; i++) { float v = xs[i]; if (v < xs[(UInteger)m]) { m = (int)i; } }
+    return (UInteger)m;
+}
++ (UInteger)floatBest:(const float *)xs count:(UInteger)n from:(UInteger)from best:(float *)out room:(UInteger)k
+{
+    UInteger m = from; float best = xs[0];
+    for (UInteger i = 0; i < n; i++) { if (xs[i] > best) { best = xs[i]; m = i; } }
+    out[0] = best;
+    return m;
+}
++ (UInteger)floatLow:(const float *)xs count:(UInteger)n from:(UInteger)from best:(float *)out room:(UInteger)k
+{
+    UInteger m = from; float low = 5;
+    for (UInteger i = 0; i < n; i++) { if (low > xs[i]) { m = i; low = xs[i]; } }
+    out[0] = low;
+    return m;
+}
++ (UInteger)floatLast:(const float *)xs count:(UInteger)n from:(UInteger)from best:(float *)out room:(UInteger)k
+{
+    UInteger m = from; float best = xs[0];
+    for (UInteger i = 0; i < n; i++) { if (xs[i] >= best) { best = xs[i]; m = i; } }
+    out[0] = best;
+    return m;
+}
+@end

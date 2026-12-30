@@ -94,7 +94,7 @@ impl Used {
                 }
                 for x in p.places() {
                     self.reads.push((x.0.clone(), x.1.clone()));
-                    self.touches.push((x.0.clone(), Number::Int));
+                    self.touches.push((x.0.clone(), crate::packed::kind_of(&p.how)));
                 }
                 if let Some(x) = &p.to {
                     self.writes.push((x.0.clone(), x.1.clone()));
