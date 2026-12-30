@@ -509,6 +509,13 @@ impl<'a> Texts<'a> {
         Some((String::from(path[0]), d.clone(), self.shapes.walk(&d.ty, &path[1..])))
     }
 
+    /// The same for a name that stands alone: of an array of structs, `xs.count` is how many there are, also if they have a field `count`.
+    fn at_name(&self, x: &str) -> Option<(String, Holder, Got)> {
+        let (h, d, got) = self.at(x)?;
+        let is_many = !d.single && x == count_name(&h);
+        Some((h, d, if is_many { Got::Other } else { got }))
+    }
+
     /// The same where one element is asked for: `p.items.count` is the field `count` of `p.items[i]` then, not how many there are.
     fn at_one(&self, x: &str) -> Option<(String, Holder, Got)> {
         let (h, d, got) = self.at(x)?;
@@ -1169,7 +1176,7 @@ impl<'a> Texts<'a> {
             return self.expr(&send(e.clone(), &in_box(), Vec::new()));
         }
         match e {
-            Expr::Var(x) => Ok(match self.at(x) {
+            Expr::Var(x) => Ok(match self.at_name(x) {
                 Some((h, _, Got::Text)) => {
                     let home = self.home(&h);
                     self.string_in(&home, e.clone())?
@@ -1965,7 +1972,7 @@ impl<'a> Texts<'a> {
                 out.append(&mut self.moved(x, ty, &h, &want, own, None, l)?);
                 return Ok(out);
             }
-            Stmt::Set(x, add, e, _) => match self.at(x) {
+            Stmt::Set(x, add, e, _) => match self.at_name(x) {
                 Some((h, _, Got::Struct(ty))) => {
                     if *add {
                         return Ok(vec![s.clone()]);

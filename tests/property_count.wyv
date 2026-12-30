@@ -1,0 +1,58 @@
+@interface P : Struct
+@property int x;
+@property int y;
+@end
+@interface N : Struct
+@property int count;
+@property double w;
+@end
+@interface S : Struct
+@property String *count;
+@property int k;
+@end
+@interface L : Struct
+@property Array<int> *count;
+@end
+@interface Q : Struct
+@property P count;
+@property String *s;
+@end
+@interface O : Object
+@property (copy) String *count;
+@property int n;
+@end
+@implementation O
+@end
+@interface H : Struct
+@property MutableArray<S> *all;
+@property MutableArray<N> *ns;
+@end
+@interface T
++ (UInteger)many:(Array<S> *)xs;
++ (int)sum:(Array<N> *)xs;
++ (void)more:(MutableArray<S> *)xs;
+@end
+@implementation T
++ (UInteger)many:(Array<S> *)xs { UInteger n = 0; for (S s in xs) { n += s.count.length; } return n * 100 + xs.count; }
++ (int)sum:(Array<N> *)xs { int n = 0; for (UInteger i = 0; i < xs.count; i++) { n += xs[i].count; } return n; }
++ (void)more:(MutableArray<S> *)xs { [xs addObject:(S){.count = @"more", .k = (int)xs.count}]; }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<N> *ns = [MutableArray array]; for (int i = 0; i < 20; i++) { [ns addObject:(N){.count = i, .w = 0.5}]; }
+        ns[3].count += 100; [ns removeObjectAtIndex:0]; Log(@"%zu %d %d %d", ns.count, ns[2].count, [T sum:ns], ns.lastObject.count);
+        MutableArray<S> *ss = [MutableArray array]; for (int i = 0; i < 9; i++) { [ss addObject:(S){.count = [String stringWithFormat:@"s%d", i * i], .k = i}]; }
+        ss[1].count = @"changed"; [T more:ss]; [ss removeLastObject]; [T more:ss];
+        Log(@"%zu %zu %@ %@ %zu %d", ss.count, [T many:ss], ss[1].count, ss[ss.count - 1].count, ss[8].count.length, ss.lastObject.k);
+        Array<int> *ab = @[@4, @5]; MutableArray<L> *ls = [MutableArray array]; [ls addObject:(L){.count = ab}]; [ls addObject:(L){.count = ab}];
+        for (L l in ls) { Log(@"%zu %d %zu", l.count.count, l.count[1], ls.count); }
+        MutableArray<Q> *qs = [MutableArray array]; [qs addObject:(Q){.count = {1, 2}, .s = @"q"}]; qs[0].count.y = 7; Log(@"%zu %d %d %@", qs.count, qs[0].count.x, qs[0].count.y, qs[0].s);
+        MutableArray<O *> *os = [MutableArray array]; for (int i = 0; i < 3; i++) { O *o = [[O alloc] init]; o.count = [String stringWithFormat:@"o%d", i]; o.n = i; [os addObject:o]; }
+        for (O *o in os) { Log(@"%@ %d %zu", o.count, o.n, os.count); }
+        H h = {.all = [MutableArray array], .ns = [MutableArray array]};
+        [h.all addObject:(S){.count = @"in h", .k = 1}]; [h.ns addObject:(N){.count = 5}]; [h.ns addObject:(N){.count = 6}];
+        Log(@"%zu %@ %zu %d", h.all.count, h.all[0].count, h.ns.count, h.ns[1].count);
+    }
+    return 0;
+}
