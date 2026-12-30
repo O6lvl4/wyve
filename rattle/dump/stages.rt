@@ -468,7 +468,29 @@ impl<'a> Chain<'a> {
         made
     }
 
-    /// `settled`, and then `unfolded`. The second time a pass has a 2 after its name.
+    /// The passes that go over a program once more, by these names: `stages.py` looks for them in this file.
+    fn without_words(&mut self, p: Program, names: [&str; 18]) -> E<Program> {
+        let p = self.step(names[0], p, &|p| p.apart())?;
+        let p = self.step(names[1], p, &|p| p.no_waits())?;
+        let p = self.step(names[2], p, &|p| p.without_heap())?;
+        let p = self.step(names[3], p, &|p| p.closed())?;
+        let p = self.step(names[4], p, &|p| p.asked_of())?;
+        let p = self.step(names[5], p, &|p| p.recorded())?;
+        let p = self.step(names[6], p, &|p| p.grouped())?;
+        let p = self.step(names[7], p, &|p| p.without_literals())?;
+        let p = self.step(names[8], p, &|p| p.described())?;
+        let p = self.step(names[9], p, &|p| p.fixed())?;
+        let p = self.step(names[10], p, &|p| p.mapped())?;
+        let p = self.step(names[11], p, &|p| p.gathered())?;
+        let p = self.step(names[12], p, &|p| p.lettered())?;
+        let p = self.step(names[13], p, &|p| Ok(p.without_dots()))?;
+        let p = self.step(names[14], p, &|p| p.results())?;
+        let p = self.step(names[15], p, &|p| p.listed_results())?;
+        let p = self.step(names[16], p, &|p| Ok(p.aliased()))?;
+        self.step(names[17], p, &|p| p.handed())
+    }
+
+    /// `settled`, and then `unfolded`. The second time a pass has a 2 after its name, and `_in_blocks` where it is for the bodies of blocks.
     fn run(&mut self, p: Program) -> E<Program> {
         let p = self.step("apart", p, &|p| p.apart())?;
         let p = self.step("computed", p, &|p| p.computed())?;
@@ -492,6 +514,8 @@ impl<'a> Chain<'a> {
         let p = self.step("mapped", p, &|p| p.mapped())?;
         let p = self.step("gathered", p, &|p| p.gathered())?;
         let p = self.step("lettered", p, &|p| p.lettered())?;
+        let mut declared = p.clone();
+        declared.impls = Vec::new();
         let p = self.step("without_dots", p, &|p| Ok(p.without_dots()))?;
         let p = self.step("results", p, &|p| p.results())?;
         let p = self.step("listed_results", p, &|p| p.listed_results())?;
@@ -506,28 +530,29 @@ impl<'a> Chain<'a> {
         let p = self.step("conform", p, &|p| p.conform())?;
         let p = self.step("reassociated", p, &|p| p.reassociated())?;
         let p = self.step("settle", p, &|p| p.settle())?;
-        let p = self.step("unblock", p, &|p| p.unblock().map(|r| r.0))?;
-        let p = self.step("apart2", p, &|p| p.apart())?;
-        let p = self.step("no_waits", p, &|p| p.no_waits())?;
-        let p = self.step("without_heap2", p, &|p| p.without_heap())?;
-        let p = self.step("closed2", p, &|p| p.closed())?;
-        let p = self.step("asked_of2", p, &|p| p.asked_of())?;
-        let p = self.step("recorded2", p, &|p| p.recorded())?;
-        let p = self.step("grouped2", p, &|p| p.grouped())?;
-        let p = self.step("without_literals2", p, &|p| p.without_literals())?;
-        let p = self.step("described2", p, &|p| p.described())?;
-        let p = self.step("fixed2", p, &|p| p.fixed())?;
-        let p = self.step("mapped2", p, &|p| p.mapped())?;
-        let p = self.step("gathered2", p, &|p| p.gathered())?;
-        let p = self.step("lettered2", p, &|p| p.lettered())?;
-        let p = self.step("without_dots2", p, &|p| Ok(p.without_dots()))?;
-        let p = self.step("results2", p, &|p| p.results())?;
-        let p = self.step("listed_results2", p, &|p| p.listed_results())?;
-        let p = self.step("aliased2", p, &|p| Ok(p.aliased()))?;
-        let p = self.step("handed2", p, &|p| p.handed())?;
+        let mut p = self.step("unblock", p, &|p| p.unblock().map(|r| r.0))?;
+        if p.had_blocks() {
+            let before = p.as_written(&written, &declared);
+            let early = self.step("ends_on_the_way_in_blocks", before.clone(), &|p| p.ends_on_the_way())?;
+            let early = self.step("called_in_blocks", early, &|p| p.called())?;
+            let early = self.step("nested_in_blocks", early, &|p| p.nested())?;
+            let early = self.step("lending_in_blocks", early, &|p| p.lending())?;
+            let early = self.without_words(early, [
+                "apart_in_blocks", "no_waits_in_blocks", "without_heap_in_blocks", "closed_in_blocks", "asked_of_in_blocks",
+                "recorded_in_blocks", "grouped_in_blocks", "without_literals_in_blocks", "described_in_blocks", "fixed_in_blocks",
+                "mapped_in_blocks", "gathered_in_blocks", "lettered_in_blocks", "without_dots_in_blocks", "results_in_blocks",
+                "listed_results_in_blocks", "aliased_in_blocks", "handed_in_blocks",
+            ])?;
+            p = p.with_blocks_of(&early).with_new_of(&early, &before);
+        }
+        let p = self.without_words(p, [
+            "apart2", "no_waits", "without_heap2", "closed2", "asked_of2", "recorded2", "grouped2", "without_literals2", "described2",
+            "fixed2", "mapped2", "gathered2", "lettered2", "without_dots2", "results2", "listed_results2", "aliased2", "handed2",
+        ])?;
         let p = self.step("elements", p, &|p| p.elements())?;
         let p = self.step("rowed2", p, &|p| p.rowed())?;
         let p = self.step("boxed2", p, &|p| Ok(p.boxed()))?;
+        let p = self.step("settled_boxes", p, &|p| Ok(p.settled_boxes()))?;
         let p = self.step("gridded2", p, &|p| p.gridded())?;
         self.step("surfaced2", p, &|p| Ok(p.surfaced(&written)))
     }

@@ -1,0 +1,78 @@
+// `Wyve$Group_int` for `Wyve$KeptGroup_int` in all types of a program: whether the arrays in a dictionary change is for one pass to see to, and after
+// it there is one struct for both. Does what `without_kept` in `groups.rt` does.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Program.wyv"
+#import "Ways.wyv"
+
+@interface Alike : Object
+@property (copy) String *from;
+@property (copy) String *to;
+- (instancetype)init;
++ (void)run:(Flat *)p from:(String *)from to:(String *)to;
+- (String *)name:(String *)type;
+- (void)sig:(Sig *)s;
+- (Expr *)expression:(Expr *)e;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+/// With these names, and of those that have the new one only the first of each
+- (void)names:(MutableArray<Named *> *)all;
+- (void)fours:(MutableArray<Four> *)all;
+@end
+@implementation Alike
+- (instancetype)init { self.from = @""; self.to = @""; return self; }
+- (String *)name:(String *)type { return [type containsString:self.from] ? [type stringByReplacingOccurrencesOfString:self.from withString:self.to] : type; }
+- (void)sig:(Sig *)s
+{
+    for (Param *p in s.params) { p.typeName = [self name:p.typeName]; }
+    if (s.gift == StructGiven || s.gift == HeldGift) { s.of = [self name:s.of]; }
+}
+- (Expr *)expression:(Expr *)e
+{
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) { Expr *made = [self expression:a]; [parts addObject:made]; }
+    if (e.kind != CallExpr) { return [Ways rebuilt:e parts:parts]; }
+    Expr *new = [Expr call:[self name:e.name] selector:e.selector];
+    for (Expr *a in parts) { [new.parts addObject:a]; }
+    return new;
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { Expr *made = [self expression:e]; [new.exprs addObject:made]; }
+        [self statements:s.body out:new.body]; [self statements:s.other out:new.other];
+        if (s.kind == RecordStmt || s.kind == RecordsStmt || s.kind == PointerStmt || s.kind == GrowingStmt) { new.type = [self name:s.type]; }
+        [out addObject:new];
+    }
+}
+- (void)names:(MutableArray<Named *> *)all
+{
+    MutableArray<String *> *seen = [MutableArray array]; UInteger i = 0;
+    while (i < all.count) {
+        Named *n = all[i]; n.name = [self name:n.name];
+        if ([n.name containsString:self.to] && [seen containsObject:n.name]) { [all removeObjectAtIndex:i]; continue; }
+        [seen addObject:n.name]; i += 1;
+    }
+}
+- (void)fours:(MutableArray<Four> *)all
+{
+    MutableArray<String *> *seen = [MutableArray array]; UInteger i = 0;
+    while (i < all.count) {
+        Four f = all[i]; f.a = [self name:f.a]; f.c = [self name:f.c]; all[i] = f;
+        String *name = [String stringWithFormat:@"%@.%@", f.a, f.b];
+        if ([name containsString:self.to] && [seen containsObject:name]) { [all removeObjectAtIndex:i]; continue; }
+        [seen addObject:name]; i += 1;
+    }
+}
++ (void)run:(Flat *)p from:(String *)from to:(String *)to
+{
+    Alike *a = [[Alike alloc] init]; a.from = from; a.to = to;
+    for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { [a sig:s]; } }
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) { [a sig:m.sig]; MutableArray<Stmt *> *made = [MutableArray array]; [a statements:m.body out:made]; m.body = made; }
+    }
+    [a names:p.interfaces]; [a names:p.implementations]; [a names:p.structs]; [a fours:p.parts]; [a fours:p.lists];
+}
+@end

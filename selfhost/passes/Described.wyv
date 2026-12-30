@@ -1,0 +1,451 @@
+// `Log(@"%@", xs)`: arrays, dictionaries and sets are shown as in Foundation, and a struct by its `- (String *)description`. What shows them is
+// written here, in Wyve, once for each type that a program shows. Does what `describe.rt` does. It is done twice, as the bodies of blocks are read
+// later.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Program.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+#import "../Holds.wyv"
+#import "../Templates.wyv"
+
+@interface Described : Object
+@property (strong) Flat *program;
+/// Numbers have their type here too: `int`
+@property (strong) Scope *scope;
+/// What is shown: `[int`, `{int, Ball` or `{$member`, with `,` in front for an array of numbers that are joined, and `=` for a number by itself
+@property (strong) MutableArray<String *> *asked;
+/// The interface that has what shows them
+@property (copy) String *how;
+- (instancetype)init;
++ (void)run:(Flat *)p;
+/// Where the last point is, or the length
++ (UInteger)point:(String *)x;
+/// `Ball` of `[+Ball`
++ (String *)element:(String *)type;
+/// The number that an array or a dictionary holds
++ (Number)numberIn:(String *)type;
++ (BOOL)isRecord:(String *)type;
+- (Sig *)sig:(String *)selector of:(String *)name;
+- (BOOL)says:(String *)type;
+- (String *)inSelf:(String *)x;
+- (String *)typeOf:(String *)x;
+- (Number)field:(String *)f of:(String *)type;
+- (Number)fieldOfOne:(String *)x;
+- (Number)number:(Expr *)e;
+- (Expr *)unboxed:(Expr *)e;
+- (void)check:(String *)type line:(UInteger)line;
+- (UInteger)ask:(String *)type;
+- (Expr *)the:(UInteger)k of:(Expr *)e;
+- (Expr *)shown:(Expr *)e line:(UInteger)line;
+- (Expr *)end:(String *)x;
+- (Expr *)methodOfEnd:(String *)x;
+- (Expr *)ends:(Expr *)e;
+- (Expr *)expression:(Expr *)e line:(UInteger)line;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+
+/// The text of what shows a type
+@interface Shower
++ (String *)put:(String *)what for:(String *)mark in:(String *)text;
+/// What a value `x` of this type is by itself, and in an array
++ (String *)plain:(String *)type of:(String *)x;
++ (String *)one:(String *)type of:(String *)x;
++ (String *)starred:(String *)type;
++ (String *)spaced:(String *)type;
+/// The method number `k`, and what declares it
++ (String *)head:(String *)type number:(UInteger)k;
++ (String *)body:(String *)type;
++ (String *)source:(Array<String *> *)asked in:(String *)how;
+@end
+
+@implementation Shower
++ (String *)put:(String *)what for:(String *)mark in:(String *)text { return [text stringByReplacingOccurrencesOfString:mark withString:what]; }
++ (String *)plain:(String *)type of:(String *)x
+{
+    Number n = [Numbers named:type]; String *text = @"";
+    switch (n) {
+        case NoNumber: text = [type isEqualToString:@"Wyve$String"] ? @"#X" : @"[#X description]"; break;
+        case BoolNumber: text = @"(#X ? @\"1\" : @\"0\")"; break;
+        case DoubleNumber: text = @"[Wyve$String stringWithFormat:@\"#P.16g\", #X]"; break;
+        case FloatNumber: text = @"[Wyve$String stringWithFormat:@\"#P.7g\", #X]"; break;
+        case UInt64Number: case WideNumber: text = @"[Wyve$String stringWithFormat:@\"#Pzu\", #X]"; break;
+        default: text = @"[Wyve$String stringWithFormat:@\"#Plld\", (Wyve$Int64)#X]"; break;
+    }
+    return [Shower put:x for:@"#X" in:[Shower put:@"%" for:@"#P" in:text]];
+}
++ (String *)one:(String *)type of:(String *)x
+{
+    String *text = [Shower plain:type of:x];
+    return [Numbers named:type] == BoolNumber ? text : [Shower put:text for:@"#X" in:@"[Wyve$Shown quoted:#X]"];
+}
++ (String *)starred:(String *)type { return [type isEqualToString:@"Wyve$String"] ? @"Wyve$String *" : type; }
+/// The type in front of the name of a variable
++ (String *)spaced:(String *)type { return [type isEqualToString:@"Wyve$String"] ? @"Wyve$String *" : [type stringByAppendingString:@" "]; }
++ (String *)head:(String *)type number:(UInteger)k
+{
+    String *text = @""; String *held = [type substringFromIndex:1]; String *key = [Holds keyIn:held]; String *value = [Holds valueIn:held];
+    if (key.length == 0) { key = @"Wyve$String"; }
+    if ([type hasPrefix:@"="]) { text = @"+ (Wyve$String *)the#K:(#T)x"; }
+    else if ([type hasPrefix:@","]) { text = @"+ (Wyve$String *)the#K:(Wyve$Array<#T> *)all by:(Wyve$String *)by"; held = [type substringFromIndex:2]; }
+    else if ([type hasPrefix:@"["]) { text = @"+ (Wyve$String *)the#K:(Wyve$Array<#T> *)all"; held = [Shower starred:held]; }
+    else if ([value isEqualToString:@"$member"]) { text = @"+ (Wyve$String *)the#K:(Wyve$Set<#T> *)all"; held = [Shower starred:key]; }
+    else { text = @"+ (Wyve$String *)the#K:(Wyve$Dictionary<#T> *)all"; held = [String stringWithFormat:@"%@, %@", [Shower starred:key], [Shower starred:value]]; }
+    return [Shower put:held for:@"#T" in:[Shower put:[String stringWithFormat:@"%llu", (UInt64)k] for:@"#K" in:text]];
+}
++ (String *)body:(String *)type
+{
+    String *held = [type substringFromIndex:1];
+    if ([type hasPrefix:@"="]) { return [Shower put:[Shower plain:held of:@"x"] for:@"#X" in:@"return #X;"]; }
+    if ([type hasPrefix:@","]) {
+        String *of = [type substringFromIndex:2];
+        return [Shower put:[Shower plain:of of:@"x"] for:@"#X" in:[Shower put:of for:@"#T" in:
+            @"Wyve$MutableArray<Wyve$String *> *parts = [Wyve$MutableArray array];\nfor (#T x in all) { [parts addObject:#X]; }\nreturn [parts componentsJoinedByString:by];"]];
+    }
+    String *all = @"Wyve$MutableArray<Wyve$String *> *lines = [Wyve$MutableArray array];\n"; String *key = [Holds keyIn:held]; String *value = [Holds valueIn:held];
+    BOOL isSet = [type hasPrefix:@"{"] && [value isEqualToString:@"$member"];
+    if (key.length == 0) { key = @"Wyve$String"; }
+    if ([type hasPrefix:@"["] || isSet) {
+        String *of = isSet ? key : held;
+        String *text = @"for (#Tx in all) { [lines addObject:#X]; }\nif (lines.count == 0) { return @\"#O#S\"; }\nreturn [Wyve$String stringWithFormat:@\"#O    #P@\\n#S\", [lines componentsJoinedByString:@\",\\n    \"]];";
+        text = [Shower put:isSet ? @"{(\\n" : @"(\\n" for:@"#O" in:[Shower put:isSet ? @")}" : @")" for:@"#S" in:[Shower put:@"%" for:@"#P" in:text]]];
+        return [all stringByAppendingString:[Shower put:[Shower one:of of:@"x"] for:@"#X" in:[Shower put:[Shower spaced:of] for:@"#T" in:text]]];
+    }
+    BOOL isText = [key isEqualToString:@"Wyve$String"]; BOOL isPlain = [Numbers named:value] != NoNumber || [value isEqualToString:@"Wyve$String"];
+    String *text = @"for (#Tkey in #A) { [lines addObject:[Wyve$String stringWithFormat:@\"    #P@ = #P@;\\n\", #X, #V]]; }\nreturn [Wyve$String stringWithFormat:@\"{\\n#P@}\", [lines componentsJoinedByString:@\"\"]];";
+    text = [Shower put:isText ? @"[all.allKeys sortedArrayUsingSelector:@selector(compare:)]" : @"all" for:@"#A" in:[Shower put:@"%" for:@"#P" in:text]];
+    text = [Shower put:[Shower one:key of:@"key"] for:@"#X" in:[Shower put:[Shower spaced:key] for:@"#T" in:text]];
+    return [all stringByAppendingString:[Shower put:isPlain ? [Shower one:value of:@"all[key]"] : @"[Wyve$Shown quoted:[all[key] description]]" for:@"#V" in:text]];
+}
++ (String *)source:(Array<String *> *)asked in:(String *)how
+{
+    MutableString *heads = [MutableString string]; MutableString *bodies = [MutableString string];
+    for (UInteger k = 0; k < asked.count; k++) {
+        String *head = [Shower head:asked[k] number:k]; String *body = [Shower body:asked[k]];
+        [heads appendString:head]; [heads appendString:@";\n"];
+        [bodies appendString:head]; [bodies appendString:@"\n{\n"]; [bodies appendString:body]; [bodies appendString:@"\n}\n"];
+    }
+    return [String stringWithFormat:@"\n@interface %@\n%@@end\n@implementation %@\n%@@end\n", how, [heads copy], how, [bodies copy]];
+}
+@end
+
+@implementation Described
+- (instancetype)init { self.asked = [MutableArray array]; self.how = @""; return self; }
++ (UInteger)point:(String *)x
+{
+    UInteger at = x.length;
+    for (UInteger i = 0; i < x.length; i++) { if (x[i] == '.') { at = i; } }
+    return at;
+}
++ (String *)element:(String *)type
+{
+    UInteger from = [type hasPrefix:@"["] ? 1 : 0;
+    while (from < type.length && type[from] == '+') { from += 1; }
+    return [type substringFromIndex:from];
+}
++ (Number)numberIn:(String *)type
+{
+    if ([type hasPrefix:@"{"]) { return [Numbers named:[Holds valueIn:[type substringFromIndex:1]]]; }
+    UInteger from = 0;
+    while (from < type.length && (type[from] == '[' || type[from] == '+')) { from += 1; }
+    return [Numbers named:[type substringFromIndex:from]];
+}
++ (BOOL)isRecord:(String *)type
+{
+    Array<String *> *all = @[@"Wyve$Entry_", @"Wyve$KeptEntry_", @"Wyve$Line_", @"Wyve$KeptLine_", @"Wyve$Plane_", @"Wyve$KeptPlane_", @"Wyve$KeptRowsPlane_"];
+    for (String *s in all) { if ([type hasPrefix:s]) { return YES; } }
+    return NO;
+}
+/// The first one that is declared, or nil
+- (Sig *)sig:(String *)selector of:(String *)name
+{
+    Flat *p = self.program;
+    for (Named *i in p.interfaces) { if ([i.name isEqualToString:name]) { for (Sig *s in i.sigs) { if ([s.selector isEqualToString:selector]) { return s; } } } }
+    for (Named *i in p.extensions) { if ([i.name isEqualToString:name]) { for (Sig *s in i.sigs) { if ([s.selector isEqualToString:selector]) { return s; } } } }
+    return nil;
+}
+- (BOOL)says:(String *)type
+{
+    Flat *p = self.program;
+    for (Named *i in p.interfaces) { if ([i.name isEqualToString:type]) { for (Sig *s in i.sigs) { if (s.isMethod && s.gift == StringGiven && [s.selector isEqualToString:@"description"]) { return YES; } } } }
+    for (Named *i in p.extensions) { if ([i.name isEqualToString:type]) { for (Sig *s in i.sigs) { if (s.isMethod && s.gift == StringGiven && [s.selector isEqualToString:@"description"]) { return YES; } } } }
+    return NO;
+}
+/// `_k` in a method as `self.k`, which it is
+- (String *)inSelf:(String *)x
+{
+    Scope *scope = self.scope;
+    if (![x hasPrefix:@"_"] || [scope knows:[Walk head:x]] || ![scope knows:@"self"]) { return x; }
+    return [@"self." stringByAppendingString:[x substringFromIndex:1]];
+}
+/// Empty if it is not known
+- (String *)typeOf:(String *)x
+{
+    Array<String *> *parts = [[self inSelf:x] componentsSeparatedByString:@"."]; Scope *scope = self.scope; String *type = [scope held:parts[0]];
+    for (UInteger k = 1; k < parts.count; k++) {
+        if (type.length == 0) { return @""; }
+        type = [self.program partOf:type field:parts[k]];
+        while ([type hasSuffix:@"]"]) { type = [type substringToIndex:type.length - 1]; }
+    }
+    return type;
+}
+/// The number in this field, if it has one. The second time, the strings and arrays are in lists of their own.
+- (Number)field:(String *)f of:(String *)type
+{
+    Flat *p = self.program;
+    if ([Holds typed:f in:type of:p].length > 0) { return NoNumber; }
+    for (Four t in p.texts) { if ([t.a isEqualToString:type] && [t.b isEqualToString:f]) { return NoNumber; } }
+    Named *s = [p structNamed:type];
+    if (!s) { return NoNumber; }
+    for (Field g in s.fields) { if ([g.name isEqualToString:f]) { return g.number; } }
+    return NoNumber;
+}
+/// The number that `ps[i].k` is, which is written `ps.k[i]` here
+- (Number)fieldOfOne:(String *)x
+{
+    Array<String *> *parts = [[self inSelf:x] componentsSeparatedByString:@"."]; Scope *scope = self.scope; Number n = NoNumber; String *type = [scope held:parts[0]];
+    if (![scope knows:parts[0]]) { return n; }
+    for (UInteger k = 1; k < parts.count; k++) {
+        String *at = [type hasPrefix:@"["] ? [Described element:type] : type;
+        n = [self field:parts[k] of:at]; type = [self.program partOf:at field:parts[k]];
+        while ([type hasSuffix:@"]"]) { type = [type substringToIndex:type.length - 1]; }
+    }
+    return n;
+}
+/// The type of a number, if this is one
+- (Number)number:(Expr *)e
+{
+    switch (e.kind) {
+        case VarExpr: {
+            String *type = [self typeOf:e.name];
+            if (type.length > 0) { return [Numbers named:type]; }
+            UInteger at = [Described point:e.name];
+            if (at == e.name.length) { return NoNumber; }
+            type = [self typeOf:[e.name substringToIndex:at]]; String *f = [e.name substringFromIndex:at + 1];
+            if (type.length == 0) { return NoNumber; }
+            return [type hasPrefix:@"["] && ([f isEqualToString:@"firstObject"] || [f isEqualToString:@"lastObject"]) ? [Described numberIn:type] : [self field:f of:type];
+        }
+        case IndexExpr: { String *type = [self typeOf:e.name]; return [type hasPrefix:@"["] || [type hasPrefix:@"{"] ? [Described numberIn:type] : [self fieldOfOne:e.name]; }
+        case CallExpr: {
+            String *type = [self typeOf:e.name]; Array<String *> *asks = @[@"firstObject", @"lastObject", @"objectAtIndex:", @"objectForKey:"];
+            if (([type hasPrefix:@"["] || [type hasPrefix:@"{"]) && [asks containsObject:e.selector]) { return [Described numberIn:type]; }
+            Sig *s = [self sig:e.selector of:type.length > 0 ? type : e.name];
+            if (!s) { return NoNumber; }
+            return s.gift == NumberGiven ? s.number : NoNumber;
+        }
+        case IntExpr: return IntNumber;
+        case DoubleExpr: return DoubleNumber;
+        case BoolExpr: return BoolNumber;
+        case CastExpr: return e.type;
+        default: return NoNumber;
+    }
+}
+/// `[n intValue]` and `n.intValue`, where `n` is a number: Objective-C has it in an object, and here it is one already. Nil for anything else
+- (Expr *)unboxed:(Expr *)e
+{
+    Expr *of = nil; String *how = @""; BOOL narrow = self.program.narrow; Number to = NoNumber;
+    if (e.kind == CallExpr && e.parts.count == 0) { of = [Ways variable:e.name]; how = e.selector; }
+    else if (e.kind == SendExpr && e.parts.count == 1) { of = e.parts[0]; how = [e.selector hasPrefix:@"."] ? [e.selector substringFromIndex:1] : e.selector; }
+    else if (e.kind == VarExpr || e.kind == IndexExpr) {
+        UInteger at = [Described point:e.name];
+        if (at == e.name.length) { return nil; }
+        of = [Expr make:e.kind name:[e.name substringToIndex:at]]; how = [e.name substringFromIndex:at + 1];
+        for (Expr *i in e.parts) { [of.parts addObject:i]; }
+    } else { return nil; }
+    if ([how isEqualToString:@"intValue"]) { to = IntNumber; }
+    if ([how isEqualToString:@"integerValue"]) { to = narrow ? IntNumber : Int64Number; }
+    if ([how isEqualToString:@"longLongValue"] || [how isEqualToString:@"longValue"]) { to = Int64Number; }
+    if ([how isEqualToString:@"unsignedLongLongValue"]) { to = narrow ? WideNumber : UInt64Number; }
+    if ([how isEqualToString:@"unsignedIntegerValue"]) { to = UInt64Number; }
+    if ([how isEqualToString:@"unsignedIntValue"]) { to = UInt32Number; }
+    if ([how isEqualToString:@"doubleValue"]) { to = DoubleNumber; }
+    if ([how isEqualToString:@"floatValue"]) { to = FloatNumber; }
+    if ([how isEqualToString:@"boolValue"]) { to = BoolNumber; }
+    if (to == NoNumber) { return nil; }
+    Number is = [self number:of];
+    if (is == NoNumber) { return nil; }
+    if (is == to) { return of; }
+    if (to == BoolNumber) { return [Expr make:NotEqual of:of and:[Expr make:IntExpr number:0]]; }
+    Expr *cast = [Expr make:CastExpr of:of]; cast.type = to;
+    return cast;
+}
+/// Can a value of this type be shown? If not, why
+- (void)check:(String *)type line:(UInteger)line
+{
+    Flat *p = self.program;
+    if ([type isEqualToString:@"Wyve$String"] || [Numbers named:type] != NoNumber || [self says:type]) { return; }
+    if ([type hasPrefix:@"["]) { [p unsupported:@"showing an array of arrays with `%@`" line:line]; return; }
+    if ([Described isRecord:type]) { [p unsupported:@"`%@` of an array of dictionaries: go through it, and show each" line:line]; return; }
+    if ([type hasPrefix:@"Wyve$Group_"] || [type hasPrefix:@"Wyve$KeptGroup_"]) { [p unsupported:@"`%@` of a dictionary of arrays: go through the keys, and show `d[key]`" line:line]; return; }
+    [p wrong:[Shower put:type for:@"#T" in:@"`%@` shows a `#T` by its `- (String *)description`, and it has none"] line:line];
+}
+/// The number of the method for this
+- (UInteger)ask:(String *)type
+{
+    for (UInteger k = 0; k < self.asked.count; k++) { if ([self.asked[k] isEqualToString:type]) { return k; } }
+    [self.asked addObject:type];
+    return self.asked.count - 1;
+}
+- (Expr *)the:(UInteger)k of:(Expr *)e { return [[Expr call:self.how selector:[String stringWithFormat:@"the%llu:", (UInt64)k]] with:e]; }
+/// What `%@` shows of `e`, or nil if that is a string
+- (Expr *)shown:(Expr *)e line:(UInteger)line
+{
+    // a number, which Objective-C has in an object
+    Number n = [self number:e]; String *type = @""; Flat *p = self.program; Scope *scope = self.scope;
+    if (n != NoNumber) { return [self the:[self ask:[@"=" stringByAppendingString:[Numbers nameOf:n]]] of:e]; }
+    if (e.kind == VarExpr) { type = [self typeOf:e.name]; }
+    if (e.kind == IndexExpr && ![e.name containsString:@"."]) {
+        String *all = [scope held:e.name]; String *of = @"";
+        if ([all hasPrefix:@"{"]) { of = [Holds valueIn:[all substringFromIndex:1]]; } else if ([all hasPrefix:@"["]) { of = [Described element:all]; }
+        Named *i = [p interfaceNamed:of];
+        if (i) { type = of; }
+    }
+    // a call that returns a struct
+    if (e.kind == CallExpr) {
+        String *to = [self typeOf:e.name]; Sig *s = [self sig:e.selector of:to.length > 0 ? to : e.name];
+        if (s) { if (s.gift == StructGiven) { type = s.of; } }
+    }
+    if (type.length == 0) { return nil; }
+    if ([type hasPrefix:@"["] || [type hasPrefix:@"{"]) {
+        type = [Shower put:@"$member" for:@"$fixed" in:[Shower put:@"[" for:@"[+" in:type]];
+        String *of = [type substringFromIndex:1];
+        if ([type hasPrefix:@"{"]) { of = [Holds valueIn:of]; }
+        // a `MutableString` is a string. In what was a block it is an array of bytes by now
+        if ([of isEqualToString:@"$letters"] || ([of isEqualToString:@"Wyve$Byte"] && p.hasLetters)) { return nil; }
+        if (![of isEqualToString:@"$member"]) { [self check:of line:line]; }
+        return [self the:[self ask:type] of:e];
+    }
+    Named *own = [p interfaceNamed:type];
+    if (!own || [type isEqualToString:@"Wyve$String"] || [type isEqualToString:@"?"]) { return nil; }
+    [self check:type line:line];
+    return e.kind == VarExpr && ![e.name containsString:@"."] ? [Expr call:e.name selector:@"description"] : [Expr send:@"description" to:e];
+}
+/// The first or the last struct of an array, `ps.lastObject`, as `ps[ps.count - 1]`, or nil
+- (Expr *)end:(String *)x
+{
+    UInteger at = [Described point:x]; Scope *scope = self.scope;
+    if (at == x.length) { return nil; }
+    String *xs = [x substringToIndex:at]; String *which = [x substringFromIndex:at + 1]; String *type = [scope held:xs]; BOOL isFirst = [which isEqualToString:@"firstObject"];
+    if (![type hasPrefix:@"["] || (!isFirst && ![which isEqualToString:@"lastObject"])) { return nil; }
+    String *of = [Described element:type]; Named *own = [self.program interfaceNamed:of];
+    if (!own || [of isEqualToString:@"Wyve$String"]) { return nil; }
+    Expr *one = [Expr make:IntExpr number:isFirst ? 0 : 1];
+    return [[Expr make:IndexExpr name:xs] with:isFirst ? one : [Expr make:Sub of:[Ways variable:[xs stringByAppendingString:@".#"]] and:one]];
+}
+/// `ps.lastObject.twice`, if that is a method and no property, or nil
+- (Expr *)methodOfEnd:(String *)x
+{
+    UInteger at = [Described point:x]; Scope *scope = self.scope; UInteger first = 0;
+    if (at == x.length) { return nil; }
+    String *all = [x substringToIndex:at]; String *f = [x substringFromIndex:at + 1];
+    while (first < all.length && all[first] != '.') { first += 1; }
+    // `ps.lastObject`, and nothing between them
+    if (first == all.length || first != [Described point:all]) { return nil; }
+    Expr *one = [self end:all]; Flat *p = self.program; BOOL is = NO;
+    if (!one) { return nil; }
+    String *of = [Described element:[scope held:[all substringToIndex:first]]];
+    for (Named *i in p.interfaces) { if ([i.name isEqualToString:of]) { for (Sig *s in i.sigs) { if (s.isMethod && [s.selector isEqualToString:f]) { is = YES; } } } }
+    for (Named *i in p.extensions) { if ([i.name isEqualToString:of]) { for (Sig *s in i.sigs) { if (s.isMethod && [s.selector isEqualToString:f]) { is = YES; } } } }
+    return is ? [Expr send:f to:one] : nil;
+}
+/// With the ends of arrays by their number
+- (Expr *)ends:(Expr *)e
+{
+    if (e.kind == VarExpr) { Expr *one = [self end:e.name]; if (one) { return one; } Expr *m = [self methodOfEnd:e.name]; return m ? m : e; }
+    if (e.kind != CallExpr) { return e; }
+    // `[ps lastObject]`, and `[ps.lastObject name]`
+    Expr *one = [self end:e.name];
+    if (one) { Expr *new = [Expr send:e.selector to:one]; for (Expr *a in e.parts) { [new.parts addObject:a]; } return new; }
+    if (e.parts.count > 0) { return e; }
+    Expr *whole = [self end:[String stringWithFormat:@"%@.%@", e.name, e.selector]];
+    return whole ? whole : e;
+}
+- (Expr *)expression:(Expr *)was line:(UInteger)line
+{
+    Expr *e = was; Flat *p = self.program;
+    if (was.parts.count > 0) {
+        MutableArray<Expr *> *parts = [MutableArray array];
+        for (Expr *a in was.parts) { Expr *made = [self expression:a line:line]; [parts addObject:made]; }
+        e = [Ways rebuilt:was parts:parts];
+    }
+    e = [self ends:e];
+    Expr *number = [self unboxed:e];
+    if (number) { return number; }
+    // `[xs componentsJoinedByString:@", "]` of numbers
+    if (e.kind == CallExpr && e.parts.count == 1 && [e.selector isEqualToString:@"componentsJoinedByString:"]) {
+        String *type = [self typeOf:e.name]; Number n = [type hasPrefix:@"["] ? [Numbers named:[Described element:type]] : NoNumber;
+        if (n != NoNumber && !(n == ByteNumber && p.hasLetters)) {
+            UInteger k = [self ask:[@",[" stringByAppendingString:[Numbers nameOf:n]]];
+            return [[[Expr call:self.how selector:[String stringWithFormat:@"the%llu:by:", (UInt64)k]] with:[Ways variable:e.name]] with:e.parts[0]];
+        }
+    }
+    // `[xs description]` and `xs.description`
+    String *whole = @"";
+    if (e.kind == CallExpr && e.parts.count == 0 && [e.selector isEqualToString:@"description"]) { whole = e.name; }
+    if (e.kind == VarExpr && [e.name hasSuffix:@".description"]) { whole = [e.name substringToIndex:e.name.length - 12]; }
+    if (whole.length > 0) {
+        String *type = [self typeOf:whole];
+        if ([type hasPrefix:@"["] || [type hasPrefix:@"{"]) { Expr *s = [self shown:[Ways variable:whole] line:line]; return s ? s : e; }
+    }
+    if (e.kind != CallExpr || ![e.name isEqualToString:@"Wyve$Format"]) { return e; }
+    // the pieces of a format are in the selector: `x6162_s_w5pd:a:`, where `x` is a text
+    UInteger end = 0; String *f = e.selector; UInteger at = 0;
+    while (end < f.length && f[end] != ':') { end += 1; }
+    Array<String *> *pieces = [[f substringToIndex:end] componentsSeparatedByString:@"_"]; Expr *new = [Expr call:e.name selector:f];
+    for (String *piece in pieces) {
+        if ([piece hasPrefix:@"x"] || at == e.parts.count) { continue; }
+        Expr *a = e.parts[at]; Expr *s = nil; at += 1;
+        if ([piece hasSuffix:@"s"]) { s = [self shown:a line:line]; }
+        [new.parts addObject:s ? s : a];
+    }
+    return new;
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    Scope *scope = self.scope; UInteger known = [scope count];
+    for (Stmt *s in body) {
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { Expr *made = [self expression:e line:s.line]; [new.exprs addObject:made]; }
+        if (s.kind == LogStmt) {
+            for (UInteger k = 0; k < s.pieces.count && k < new.exprs.count; k++) { if ([s.pieces[k] hasSuffix:@"s"]) { Expr *e = [self shown:new.exprs[k] line:s.line]; if (e) { new.exprs[k] = e; } } }
+        }
+        [self statements:s.body out:new.body]; [self statements:s.other out:new.other];
+        [out addObject:new]; [scope declare:s];
+        if (s.kind == DeclareStmt) { [scope add:s.name as:[Numbers nameOf:s.number]]; }
+        if (s.kind == RecordStmt && [s.type isEqualToString:@"#auto"] && s.exprs.count > 0) { Number n = [self number:s.exprs[0]]; if (n != NoNumber) { [scope add:s.name as:[Numbers nameOf:n]]; } }
+    }
+    [scope forget:known];
+}
++ (void)run:(Flat *)p
+{
+    // as in Objective-C, where every object has one, it need not be declared
+    for (Named *i in p.implementations) {
+        Named *own = [p interfaceNamed:i.name]; BOOL told = NO; Sig *found = nil;
+        if (!own) { continue; }
+        for (Named *x in p.extensions) { if ([x.name isEqualToString:i.name]) { for (Sig *s in x.sigs) { if (s.isMethod && [s.selector isEqualToString:@"description"]) { told = YES; } } } }
+        for (Sig *s in own.sigs) { if (s.isMethod && [s.selector isEqualToString:@"description"]) { told = YES; } }
+        for (Method *m in i.methods) { Sig *s = m.sig; if (!found && s.isMethod && [s.selector isEqualToString:@"description"]) { found = s; } }
+        if (found && !told) { [own.sigs addObject:[found copied]]; }
+    }
+    Described *d = [[Described alloc] init]; d.program = p; Named *first = [p interfaceNamed:@"Wyve$Describe"]; Named *shown = [p interfaceNamed:@"Wyve$Shown"];
+    d.how = first ? @"Wyve$DescribeInside" : @"Wyve$Describe";
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            Scope *scope = [[Scope alloc] init]; Sig *s = m.sig; d.scope = scope;
+            if (s.isMethod) { [scope add:@"self" as:i.name]; }
+            for (UInteger k = s.params.count; k > 0; k--) {
+                Param *q = s.params[k - 1]; String *held = [Scope holding:[q type]];
+                if (held.length == 0 && q.typeName.length == 0) { held = [Numbers nameOf:q.number]; }
+                if (held.length > 0) { [scope add:q.name as:held]; }
+            }
+            MutableArray<Stmt *> *made = [MutableArray array]; [d statements:m.body out:made]; m.body = made;
+            if (p.mistakes.count > 0) { return; }
+        }
+    }
+    if (d.asked.count == 0) { return; }
+    String *text = shown ? @"" : [Templates file:@"shown.wyv" type:@"" in:p];
+    [Templates add:[text stringByAppendingString:[Shower source:d.asked in:d.how]] to:p];
+}
+@end

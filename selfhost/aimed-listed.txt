@@ -1,0 +1,167 @@
+@interface T
++ (Result<Array<String *> *> *)names:(int)n;
++ (Result<MutableArray<int> *> *)numbers:(int)n;
++ (Result<Array<String *> *> *)more:(int)n;
+@end
+@implementation T
++ (Result<Array<String *> *> *)names:(int)n { if (n < 0) { return [Result error:NotANumber]; } Array<String *> *all = @[@"a", @"b"]; return [Result value:all]; }
++ (Result<MutableArray<int> *> *)numbers:(int)n { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < n; i++) { [xs addObject:i]; } return n > 4 ? [Result error:NotANumber] : [Result value:xs]; }
++ (Result<Array<String *> *> *)more:(int)n { Result<Array<String *> *> *r = [T names:n]; if (!r.ok) { return r; } return [T names:n - 1]; }
+@end
+int main(void)
+{
+    Result<Array<String *> *> *r = [T names:2]; if (r.ok) { for (String *s in r.value) { Log(@"%@", s); } Log(@"%d", (int)r.value.count); }
+    return 0;
+}
+//////// 
+@interface T
++ (Result<Array<String *> *> *)names:(int)n;
++ (Result<MutableArray<int> *> *)numbers:(int)n;
++ (Result<Array<String *> *> *)more:(int)n;
+@end
+@implementation T
++ (Result<Array<String *> *> *)names:(int)n { if (n < 0) { return [Result error:NotANumber]; } Array<String *> *all = @[@"a", @"b"]; return [Result value:all]; }
++ (Result<MutableArray<int> *> *)numbers:(int)n { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < n; i++) { [xs addObject:i]; } return n > 4 ? [Result error:NotANumber] : [Result value:xs]; }
++ (Result<Array<String *> *> *)more:(int)n { Result<Array<String *> *> *r = [T names:n]; if (!r.ok) { return r; } return [T names:n - 1]; }
+@end
+int main(void)
+{
+    Result<MutableArray<int> *> *r = [T numbers:3]; if (r.ok) { [r.value addObject:9]; Log(@"%d %d", r.value[0], (int)r.value.count); }
+    return 0;
+}
+//////// 
+@interface T
++ (Result<Array<String *> *> *)names:(int)n;
++ (Result<MutableArray<int> *> *)numbers:(int)n;
++ (Result<Array<String *> *> *)more:(int)n;
+@end
+@implementation T
++ (Result<Array<String *> *> *)names:(int)n { if (n < 0) { return [Result error:NotANumber]; } Array<String *> *all = @[@"a", @"b"]; return [Result value:all]; }
++ (Result<MutableArray<int> *> *)numbers:(int)n { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < n; i++) { [xs addObject:i]; } return n > 4 ? [Result error:NotANumber] : [Result value:xs]; }
++ (Result<Array<String *> *> *)more:(int)n { Result<Array<String *> *> *r = [T names:n]; if (!r.ok) { return r; } return [T names:n - 1]; }
+@end
+int main(void)
+{
+    Result<Array<String *> *> *r = [T more:0]; if (!r.ok) { Log(@"no"); return 0; } Log(@"%@", r.value[1]);
+    return 0;
+}
+//////// 
+@interface T
++ (Result<Array<String *> *> *)names:(int)n;
++ (Result<MutableArray<int> *> *)numbers:(int)n;
++ (Result<Array<String *> *> *)more:(int)n;
+@end
+@implementation T
++ (Result<Array<String *> *> *)names:(int)n { if (n < 0) { return [Result error:NotANumber]; } Array<String *> *all = @[@"a", @"b"]; return [Result value:all]; }
++ (Result<MutableArray<int> *> *)numbers:(int)n { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < n; i++) { [xs addObject:i]; } return n > 4 ? [Result error:NotANumber] : [Result value:xs]; }
++ (Result<Array<String *> *> *)more:(int)n { Result<Array<String *> *> *r = [T names:n]; if (!r.ok) { return r; } return [T names:n - 1]; }
+@end
+int main(void)
+{
+    if ([T names:1].ok) { Log(@"x"); }
+    return 0;
+}
+//////// 
+@interface T
++ (Result<Array<String *> *> *)names:(int)n;
++ (Result<MutableArray<int> *> *)numbers:(int)n;
++ (Result<Array<String *> *> *)more:(int)n;
+@end
+@implementation T
++ (Result<Array<String *> *> *)names:(int)n { if (n < 0) { return [Result error:NotANumber]; } Array<String *> *all = @[@"a", @"b"]; return [Result value:all]; }
++ (Result<MutableArray<int> *> *)numbers:(int)n { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < n; i++) { [xs addObject:i]; } return n > 4 ? [Result error:NotANumber] : [Result value:xs]; }
++ (Result<Array<String *> *> *)more:(int)n { Result<Array<String *> *> *r = [T names:n]; if (!r.ok) { return r; } return [T names:n - 1]; }
+@end
+int main(void)
+{
+    Result<Array<String *> *> *r = [T names:1]; r = [T names:2]; if (r.ok) { Log(@"%@", r.value[0]); }
+    return 0;
+}
+//////// 
+@interface T
++ (Result<Array<String *> *> *)names:(int)n;
++ (Result<MutableArray<int> *> *)numbers:(int)n;
++ (Result<Array<String *> *> *)more:(int)n;
+@end
+@implementation T
++ (Result<Array<String *> *> *)names:(int)n { if (n < 0) { return [Result error:NotANumber]; } Array<String *> *all = @[@"a", @"b"]; return [Result value:all]; }
++ (Result<MutableArray<int> *> *)numbers:(int)n { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < n; i++) { [xs addObject:i]; } return n > 4 ? [Result error:NotANumber] : [Result value:xs]; }
++ (Result<Array<String *> *> *)more:(int)n { Result<Array<String *> *> *r = [T names:n]; if (!r.ok) { return r; } return [T names:n - 1]; }
+@end
+int main(void)
+{
+    Result<Array<String *> *> *r = [T numbers:1]; if (r.ok) { Log(@"x"); }
+    return 0;
+}
+//////// 
+@interface T
++ (Result<Array<String *> *> *)names:(int)n;
++ (Result<MutableArray<int> *> *)numbers:(int)n;
++ (Result<Array<String *> *> *)more:(int)n;
+@end
+@implementation T
++ (Result<Array<String *> *> *)names:(int)n { if (n < 0) { return [Result error:NotANumber]; } Array<String *> *all = @[@"a", @"b"]; return [Result value:all]; }
++ (Result<MutableArray<int> *> *)numbers:(int)n { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < n; i++) { [xs addObject:i]; } return n > 4 ? [Result error:NotANumber] : [Result value:xs]; }
++ (Result<Array<String *> *> *)more:(int)n { Result<Array<String *> *> *r = [T names:n]; if (!r.ok) { return r; } return [T names:n - 1]; }
+@end
+int main(void)
+{
+    for (int i = 0; i < 2; i++) { Result<MutableArray<int> *> *r = [T numbers:i]; if (r.ok) { Log(@"%d", (int)r.value.count); } }
+    return 0;
+}
+//////// 
+@interface T
++ (Result<Array<String *> *> *)names:(int)n;
++ (Result<MutableArray<int> *> *)numbers:(int)n;
++ (Result<Array<String *> *> *)more:(int)n;
+@end
+@implementation T
++ (Result<Array<String *> *> *)names:(int)n { if (n < 0) { return [Result error:NotANumber]; } Array<String *> *all = @[@"a", @"b"]; return [Result value:all]; }
++ (Result<MutableArray<int> *> *)numbers:(int)n { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < n; i++) { [xs addObject:i]; } return n > 4 ? [Result error:NotANumber] : [Result value:xs]; }
++ (Result<Array<String *> *> *)more:(int)n { Result<Array<String *> *> *r = [T names:n]; if (!r.ok) { return r; } return [T names:n - 1]; }
+@end
+int main(void)
+{
+    void (^f)(int) = ^(int i) { Result<Array<String *> *> *r = [T names:i]; if (r.ok) { Log(@"%@", r.value[0]); } }; f(1);
+    return 0;
+}
+//////// 
+@interface T
++ (Result<Array<String *> *> *)names:(int)n;
++ (Result<MutableArray<int> *> *)numbers:(int)n;
++ (Result<Array<String *> *> *)more:(int)n;
++ (int)use:(Result<Array<String *> *> *)r;
+@end
+@implementation T
++ (Result<Array<String *> *> *)names:(int)n { if (n < 0) { return [Result error:NotANumber]; } Array<String *> *all = @[@"a", @"b"]; return [Result value:all]; }
++ (Result<MutableArray<int> *> *)numbers:(int)n { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < n; i++) { [xs addObject:i]; } return n > 4 ? [Result error:NotANumber] : [Result value:xs]; }
++ (Result<Array<String *> *> *)more:(int)n { Result<Array<String *> *> *r = [T names:n]; if (!r.ok) { return r; } return [T names:n - 1]; }
++ (int)use:(Result<Array<String *> *> *)r { return 0; }
+@end
+int main(void)
+{
+    
+    return 0;
+}
+//////// 
+@interface T
++ (Result<Array<String *> *> *)names:(int)n;
++ (Result<MutableArray<int> *> *)numbers:(int)n;
++ (Result<Array<String *> *> *)more:(int)n;
+@end
+@implementation T
++ (Result<Array<String *> *> *)names:(int)n { if (n < 0) { return [Result error:NotANumber]; } Array<String *> *all = @[@"a", @"b"]; return [Result value:all]; }
++ (Result<MutableArray<int> *> *)numbers:(int)n { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < n; i++) { [xs addObject:i]; } return n > 4 ? [Result error:NotANumber] : [Result value:xs]; }
++ (Result<Array<String *> *> *)more:(int)n { Result<Array<String *> *> *r = [T names:n]; if (!r.ok) { return r; } return [T names:n - 1]; }
+@end
+@interface U
++ (int)names:(int)n;
+@end
+@implementation U
++ (int)names:(int)n { return n; }
+@end
+int main(void)
+{
+    Log(@"%d", [U names:1]);
+    return 0;
+}

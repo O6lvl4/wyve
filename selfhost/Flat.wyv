@@ -1,11 +1,11 @@
 // A whole program between the parser and the check, as the passes of `flatten.rt` hand it on: what `program.rt` has. It can be written down and
 // read back, one value to a line, as `rattle/dump/stages.rt` does: so each pass can be held against that of Rattle by itself.
 
+#import "Written.wyv"
 #import "Lexer.wyv"
 #import "Tree.wyv"
 #import "Module.wyv"
 #import "Format.wyv"
-#import "Written.wyv"
 
 /// Up to four names that belong together
 @interface Four : Struct
@@ -98,6 +98,8 @@
 @property (strong) MutableArray<Four> *rows;
 @property (strong) MutableArray<Four> *optional;
 @property (strong) MutableArray<Four> *forwards;
+/// The folder with the texts of the compiler, for `Templates`
+@property (copy) String *sources;
 @property BOOL ownsStrings;
 @property BOOL hasLetters;
 @property BOOL x86;
@@ -110,6 +112,8 @@
 - (instancetype)init;
 /// The first mistake is the one that is told: a pass in Rattle ends there.
 - (void)wrong:(String *)why line:(UInteger)line;
+/// With notes, one after the other
+- (void)wrong:(String *)why line:(UInteger)line note:(String *)note;
 - (void)unsupported:(String *)why line:(UInteger)line;
 - (Named *)interfaceNamed:(String *)name;
 - (Named *)structNamed:(String *)name;
@@ -125,10 +129,11 @@
     self.heap = [MutableArray array]; self.objects = [MutableArray array]; self.here = [MutableArray array]; self.constants = [MutableArray array];
     self.giving = [MutableArray array]; self.early = [MutableArray array]; self.protocols = [MutableArray array]; self.keeps = [MutableArray array];
     self.asked = [MutableArray array]; self.anys = [MutableArray array]; self.rows = [MutableArray array]; self.optional = [MutableArray array]; self.forwards = [MutableArray array];
-    self.mistakes = [MutableArray array];
+    self.mistakes = [MutableArray array]; self.sources = @"";
     return self;
 }
-- (void)wrong:(String *)why line:(UInteger)line { if (self.mistakes.count == 0) { [self.mistakes addObject:(Four){.a = [Written message:why], .b = @"", .line = line}]; } }
+- (void)wrong:(String *)why line:(UInteger)line { [self wrong:why line:line note:@""]; }
+- (void)wrong:(String *)why line:(UInteger)line note:(String *)note { if (self.mistakes.count == 0) { [self.mistakes addObject:(Four){.a = [Written message:why], .b = note, .line = line}]; } }
 - (void)unsupported:(String *)why line:(UInteger)line { if (self.mistakes.count == 0) { [self.mistakes addObject:(Four){.a = [Written message:why], .b = @"", .line = line, .yes = YES}]; } }
 /// `nil` if there is none
 - (Named *)interfaceNamed:(String *)name { for (Named *n in self.interfaces) { if ([n.name isEqualToString:name]) { return n; } } return nil; }

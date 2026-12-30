@@ -27,15 +27,15 @@
 @end
 
 /// A property: of which object, the type of that, and where in it. Of an array only `from`, `type`, and what is left of the way in `rest`.
-@interface Found : Object
+@interface FoundSeat : Object
 @property (strong) Expr *from;
 @property (copy) String *type;
 @property (strong) Seat *seat;
 @property (copy) String *rest;
-+ (Found *)in:(Expr *)from type:(String *)type seat:(Seat *)seat;
++ (FoundSeat *)in:(Expr *)from type:(String *)type seat:(Seat *)seat;
 @end
-@implementation Found
-+ (Found *)in:(Expr *)from type:(String *)type seat:(Seat *)seat { Found *f = [[Found alloc] init]; f.from = from; f.type = type; f.seat = seat; f.rest = @""; return f; }
+@implementation FoundSeat
++ (FoundSeat *)in:(Expr *)from type:(String *)type seat:(Seat *)seat { FoundSeat *f = [[FoundSeat alloc] init]; f.from = from; f.type = type; f.seat = seat; f.rest = @""; return f; }
 @end
 
 /// A pool that is open: the variable with its mark, and the objects that were seen before it
@@ -162,12 +162,12 @@
 // ways
 - (Seat *)seat:(String *)f of:(String *)t;
 - (Expr *)ofText:(Expr *)from seat:(Seat *)p selector:(String *)selector with:(Array<Expr *> *)all;
-- (Found *)property:(String *)path line:(UInteger)line;
-- (Found *)text:(String *)to line:(UInteger)line;
-- (Found *)arrayIn:(String *)x line:(UInteger)line;
+- (FoundSeat *)property:(String *)path line:(UInteger)line;
+- (FoundSeat *)text:(String *)to line:(UInteger)line;
+- (FoundSeat *)arrayIn:(String *)x line:(UInteger)line;
 - (Worth *)elementOf:(Expr *)list type:(String *)t at:(Expr *)i line:(UInteger)line;
-- (Found *)spot:(Expr *)list type:(String *)t field:(String *)field at:(Expr *)i line:(UInteger)line;
-- (Found *)textAt:(Expr *)e line:(UInteger)line;
+- (FoundSeat *)spot:(Expr *)list type:(String *)t field:(String *)field at:(Expr *)i line:(UInteger)line;
+- (FoundSeat *)textAt:(Expr *)e line:(UInteger)line;
 - (Worth *)receiver:(String *)to line:(UInteger)line;
 - (String *)structOf:(String *)path;
 // values
@@ -202,7 +202,7 @@
 - (void)arguments:(Array<Expr *> *)all from:(UInteger)from of:(Sig *)s line:(UInteger)line into:(MutableArray<Worth *> *)out;
 - (String *)version:(String *)of sig:(Sig *)s selector:(String *)selector given:(Array<Worth *> *)given line:(UInteger)line;
 - (Worth *)sent:(Expr *)whole to:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line;
-- (Expr *)store:(Expr *)e in:(Found *)to own:(BOOL)own add:(BOOL)add line:(UInteger)line;
+- (Expr *)store:(Expr *)e in:(FoundSeat *)to own:(BOOL)own add:(BOOL)add line:(UInteger)line;
 - (Expr *)setter:(Expr *)e line:(UInteger)line;
 // what is shown
 - (Expr *)shown:(Expr *)e line:(UInteger)line;
@@ -236,7 +236,7 @@
 + (Expr *)isKind:(UInteger)n;
 + (Stmt *)pass:(Sig *)s to:(String *)t;
 + (Sig *)setting:(Sig *)s;
-+ (String *)source:(String *)name;
+- (String *)source:(String *)name;
 - (void)findDrains;
 - (void)versions:(Array<Named *> *)written;
 - (void)byMethods;
@@ -619,7 +619,7 @@
     return [Things send:selector to:w.e with:all];
 }
 /// The object whose property `path` is, and which one, if it starts at an object. `_key` is `self.key`. Else nil
-- (Found *)property:(String *)path line:(UInteger)line
+- (FoundSeat *)property:(String *)path line:(UInteger)line
 {
     String *head = [self startOf:path]; String *ty = @""; String *rest = @""; Expr *from = nil;
     if ([self knows:head]) {
@@ -641,7 +641,7 @@
             else { [self wrong:[String stringWithFormat:@"`%@` has no property `%@`", ty, f] line:line]; }
             return nil;
         }
-        if (i + 1 == fields.count) { return [Found in:from type:ty seat:p]; }
+        if (i + 1 == fields.count) { return [FoundSeat in:from type:ty seat:p]; }
         Worth *w = [self read:from seat:p];
         if (w.type.length == 0) { [self wrong:[String stringWithFormat:@"`%@` of `%@` is a number, and has no properties", f, ty] line:line]; return nil; }
         from = w.e; ty = w.type;
@@ -649,14 +649,14 @@
     return nil;
 }
 /// The string that a message goes to, if it is one of an object
-- (Found *)text:(String *)to line:(UInteger)line
+- (FoundSeat *)text:(String *)to line:(UInteger)line
 {
-    Found *f = [self property:to line:line];
+    FoundSeat *f = [self property:to line:line];
     if (!f) { return nil; }
     return f.seat.holds == TextSeat ? f : nil;
 }
 /// `car.wheels[i].tyre`, which is `car.wheels.tyre` and `i`: the array, what it holds, and the rest of the way
-- (Found *)arrayIn:(String *)x line:(UInteger)line
+- (FoundSeat *)arrayIn:(String *)x line:(UInteger)line
 {
     UInteger end = 0;
     while (YES) {
@@ -670,7 +670,7 @@
                 Seat *p = [self seat:[Walk head:[x substringFromIndex:end + 1]] of:w.type];
                 if (p) { goesOn = p.holds == WeakSeat && [Rows heldBy:p.type].length > 0; }
             }
-            if (!goesOn) { Found *f = [Found in:w.e type:w.type seat:nil]; f.rest = end < x.length ? [x substringFromIndex:end + 1] : @""; return f; }
+            if (!goesOn) { FoundSeat *f = [FoundSeat in:w.e type:w.type seat:nil]; f.rest = end < x.length ? [x substringFromIndex:end + 1] : @""; return f; }
         }
         if (end == x.length) { return nil; }
         end += 1;
@@ -683,7 +683,7 @@
     return [Worth of:[Things call:[Rows methodsFor:t] selector:@"in:at:" with:@[list, [self placeIn:i line:line]]] type:[Rows hasValues:t] ? @"" : [Rows heldBy:t]];
 }
 /// Where `field` of an element is, so that it is read alone and not with all that the element has. Empty is for a number or a string.
-- (Found *)spot:(Expr *)list type:(String *)t field:(String *)field at:(Expr *)i line:(UInteger)line
+- (FoundSeat *)spot:(Expr *)list type:(String *)t field:(String *)field at:(Expr *)i line:(UInteger)line
 {
     if (![Rows hasValues:t]) { return nil; }
     String *of = [Rows heldBy:t];
@@ -692,18 +692,18 @@
         for (Part p in e.pieces) {
             if (![p.path isEqualToString:field]) { continue; }
             Seat *s = [p.how isEqualToString:@"Text"] ? [Seat named:field holds:TextSeat type:@"" at:p.at] : [Seat named:field number:[Numbers named:p.type] at:p.at];
-            return [Found in:[Things call:[Rows methodsFor:t] selector:@"in:spot:" with:@[list, [self placeIn:i line:line]]] type:@"" seat:s];
+            return [FoundSeat in:[Things call:[Rows methodsFor:t] selector:@"in:spot:" with:@[list, [self placeIn:i line:line]]] type:@"" seat:s];
         }
     }
     return nil;
 }
 /// The string in an array of an object that `e` is: `lexer.names[i]`, or `lexer.tokens[i].text`
-- (Found *)textAt:(Expr *)e line:(UInteger)line
+- (FoundSeat *)textAt:(Expr *)e line:(UInteger)line
 {
     if (e.kind != IndexExpr) { return nil; }
-    Found *a = [self arrayIn:e.name line:line];
+    FoundSeat *a = [self arrayIn:e.name line:line];
     if (!a) { return nil; }
-    Found *s = [self spot:a.from type:a.type field:a.rest at:e.parts[0] line:line];
+    FoundSeat *s = [self spot:a.from type:a.type field:a.rest at:e.parts[0] line:line];
     if (!s) { return nil; }
     return s.seat.holds == TextSeat ? s : nil;
 }
@@ -712,7 +712,7 @@
 {
     String *t = [self typeOf:to];
     if (t.length > 0 && (![to containsString:@"."] || [[self startOf:to] isEqualToString:to])) { return [Worth of:[Ways variable:[to isEqualToString:@"self"] ? @"self$" : to] type:t]; }
-    Found *f = [self property:to line:line];
+    FoundSeat *f = [self property:to line:line];
     if (!f) { return nil; }
     Worth *w = [self read:f.from seat:f.seat];
     return w.type.length > 0 ? w : nil;
@@ -944,11 +944,11 @@
             if (dot < x.length) {
                 String *before = [x substringToIndex:dot];
                 if ([before containsString:@"."] || [before hasPrefix:@"_"]) {
-                    UInteger count = self.program.mistakes.count; Found *f = [self text:before line:line];
+                    UInteger count = self.program.mistakes.count; FoundSeat *f = [self text:before line:line];
                     if (![self failedSince:count] && f) { MutableArray<Expr *> *none = [MutableArray array]; return [Worth of:[self ofText:f.from seat:f.seat selector:[x substringFromIndex:dot + 1] with:none] type:@""]; }
                 }
             }
-            Found *p = [self property:x line:line];
+            FoundSeat *p = [self property:x line:line];
             return p ? [self read:p.from seat:p.seat] : [Worth of:e type:@""];
         }
         case CallExpr: return [e.name isEqualToString:@"#as"] ? [self cast:e line:line] : [self calling:e line:line];
@@ -984,7 +984,7 @@
     Worth *object = [self receiver:to line:line];
     if ([self failed]) { return [Worth of:e type:@""]; }
     if (object) { return [self sent:e to:object selector:selector with:e.parts line:line]; }
-    Found *text = [self text:to line:line];
+    FoundSeat *text = [self text:to line:line];
     if (text) {
         [self arguments:e.parts from:0 of:nil line:line into:given];
         MutableArray<Expr *> *all = [MutableArray array]; for (Worth *g in given) { [all addObject:g.e]; }
@@ -1021,14 +1021,14 @@
 /// `n.name[i]`
 - (Worth *)indexing:(Expr *)e line:(UInteger)line
 {
-    MutableArray<Expr *> *none = [MutableArray array]; Found *a = [self arrayIn:e.name line:line];
+    MutableArray<Expr *> *none = [MutableArray array]; FoundSeat *a = [self arrayIn:e.name line:line];
     if ([self failed]) { return [Worth of:e type:@""]; }
     if (a) {
         if (a.rest.length > 0) {
-            Found *s = [self spot:a.from type:a.type field:a.rest at:e.parts[0] line:line];
+            FoundSeat *s = [self spot:a.from type:a.type field:a.rest at:e.parts[0] line:line];
             if (s) { return [self read:s.from seat:s.seat]; }
             if ([a.rest isEqualToString:@"length"] || [a.rest hasSuffix:@".length"]) {
-                Found *t = [self spot:a.from type:a.type field:a.rest.length == 6 ? @"" : [a.rest substringToIndex:a.rest.length - 7] at:e.parts[0] line:line];
+                FoundSeat *t = [self spot:a.from type:a.type field:a.rest.length == 6 ? @"" : [a.rest substringToIndex:a.rest.length - 7] at:e.parts[0] line:line];
                 if (t) { if (t.seat.holds == TextSeat) { return [Worth of:[self ofText:t.from seat:t.seat selector:@"length" with:none] type:@""]; } }
             }
         }
@@ -1037,13 +1037,13 @@
         String *more = [@"." stringByAppendingString:a.rest];
         return one.type.length == 0 ? [Worth of:[Expr send:more to:one.e] type:@""] : [self sent:e to:one selector:more with:none line:line];
     }
-    Expr *i = [self plain:e.parts[0] line:line]; Found *t = [self text:e.name line:line];
+    Expr *i = [self plain:e.parts[0] line:line]; FoundSeat *t = [self text:e.name line:line];
     if (t) { return [Worth of:[self ofText:t.from seat:t.seat selector:@"#character:" with:@[i]] type:@""]; }
     return [Worth of:[Ways rebuilt:e parts:@[i]] type:@""];
 }
 - (Worth *)sending:(Expr *)e line:(UInteger)line
 {
-    MutableArray<Worth *> *given = [MutableArray array]; Found *t = [self textAt:e.parts[0] line:line];
+    MutableArray<Worth *> *given = [MutableArray array]; FoundSeat *t = [self textAt:e.parts[0] line:line];
     if ([self failed]) { return [Worth of:e type:@""]; }
     if (t) {
         [self arguments:e.parts from:1 of:nil line:line into:given];
@@ -1344,7 +1344,7 @@
 /// The method that says whether an `id<Engine>` has the one with this selector
 + (String *)responding:(String *)selector { return [@"responds$" stringByAppendingString:[selector stringByReplacingOccurrencesOfString:@":" withString:@"$"]]; }
 /// `n.left = e`, or `n.key += e`
-- (Expr *)store:(Expr *)e in:(Found *)to own:(BOOL)own add:(BOOL)add line:(UInteger)line
+- (Expr *)store:(Expr *)e in:(FoundSeat *)to own:(BOOL)own add:(BOOL)add line:(UInteger)line
 {
     Seat *p = to.seat; Expr *new = e;
     if (!own) {
@@ -1373,7 +1373,7 @@
     String *s = e.selector;
     if (![s hasPrefix:@"set"] || ![s hasSuffix:@":"] || s.length < 5) { return nil; }
     Seat *p = [self seat:[[[s substringFrom:3 length:1] lowercaseString] stringByAppendingString:[s substringFrom:4 length:s.length - 5]] of:to.type];
-    return p ? [self store:e.parts[first] in:[Found in:to.e type:to.type seat:p] own:NO add:NO line:line] : nil;
+    return p ? [self store:e.parts[first] in:[FoundSeat in:to.e type:to.type seat:p] own:NO add:NO line:line] : nil;
 }
 
 /// Does a block, or the name of one, get and return the objects that `wants` says? Later they are numbers.
@@ -1454,7 +1454,7 @@
             }
         }
         if (s.kind == SetStmt && !s.flag && [s.exprs[0] isName:x]) {
-            Found *f = [self property:s.name line:s.line];
+            FoundSeat *f = [self property:s.name line:s.line];
             if (![self failedSince:before] && f) { if (f.seat.holds == StrongSeat) { return YES; } }
         }
         if (s.kind == IfStmt) { if ([self isGiven:x in:s.body from:0] && [self isGiven:x in:s.other from:0]) { return YES; } }
@@ -1611,7 +1611,7 @@
         [out addObject:[Stmt set:x to:[Ways variable:tmp] line:l]];
         return YES;
     }
-    Found *to = [self property:x line:l];
+    FoundSeat *to = [self property:x line:l];
     if ([self failed]) { return YES; }
     if (!to) { return NO; }
     [self put:[Stmt doing:[self store:e in:to own:![self knows:[Walk head:x]] add:s.flag line:l] line:l] around:around out:out];
@@ -1620,7 +1620,7 @@
 /// `xs[i] = e`, where `xs` is an array of an object
 - (BOOL)assigns:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out
 {
-    UInteger l = s.line; Expr *i = s.exprs[0]; Expr *e = s.exprs[1]; Found *a = [self arrayIn:s.name line:l];
+    UInteger l = s.line; Expr *i = s.exprs[0]; Expr *e = s.exprs[1]; FoundSeat *a = [self arrayIn:s.name line:l];
     if ([self failed]) { return YES; }
     if (!a) { return NO; }
     String *ty = a.type; String *rest = a.rest; Expr *new = nil; BOOL values = [Rows hasValues:ty];
@@ -1661,7 +1661,7 @@
         Seat *p = [self seat:last of:one.type];
         if (!p) { [self wrong:[String stringWithFormat:@"`%@` has no property `%@`", one.type, last] line:l]; return YES; }
         if (s.flag && one.e.kind != CallExpr) { [self unsupported:@"`+=` here" line:l]; return YES; }
-        new = [self store:e in:[Found in:one.e type:one.type seat:p] own:NO add:s.flag line:l];
+        new = [self store:e in:[FoundSeat in:one.e type:one.type seat:p] own:NO add:s.flag line:l];
     }
     [self put:[Stmt doing:new line:l] around:around out:out];
     return YES;
@@ -2043,9 +2043,9 @@
     if (p.why.length > 0) { [self wrong:[@"in the prelude: " stringByAppendingString:p.why] line:p.whyLine]; return; }
     [self.program.interfaces addObjectsFromArray:m.interfaces]; [self.program.implementations addObjectsFromArray:m.implementations];
 }
-+ (String *)source:(String *)name
+- (String *)source:(String *)name
 {
-    Result<String *> *text = [String stringWithContentsOfFile:[@"rattle/wyve/src/sources/" stringByAppendingString:name]];
+    Result<String *> *text = [String stringWithContentsOfFile:[String stringWithFormat:@"%@/%@", self.program.sources, name]];
     return text.ok ? text.value : @"";
 }
 /// Which methods can let an object go: those with a pool, and those that call one of them
@@ -2139,13 +2139,13 @@
     if (p.anys.count > 0) { [self accessors]; [p.anys removeAllObjects]; }
     for (Element *e in self.elements) { [self parse:[e methods]]; }
     if (p.rows.count > 0) {
-        String *mask = @"72057594037927935"; String *text = [Heap source:@"list.wyv"];
+        String *mask = @"72057594037927935"; String *text = [self source:@"list.wyv"];
         text = [text stringByReplacingOccurrencesOfString:@"HOLD" withString:self.counts ? @"[Wyve$Heap hold:e & MASK];" : @""];
         text = [text stringByReplacingOccurrencesOfString:@"LOSE" withString:self.counts ? @"[Wyve$Heap lose:old & MASK];" : @""];
         [self parse:[text stringByReplacingOccurrencesOfString:@"MASK" withString:mask]];
         BOOL keyed = NO;
         for (Four r in p.rows) { if ([Rows isKeyed:r.a]) { keyed = YES; } }
-        if (keyed) { [self parse:[[Heap source:@"keyed.wyv"] stringByReplacingOccurrencesOfString:@"OWN" withString:self.counts ? @"own" : @"writeUInt64"]]; }
+        if (keyed) { [self parse:[[self source:@"keyed.wyv"] stringByReplacingOccurrencesOfString:@"OWN" withString:self.counts ? @"own" : @"writeUInt64"]]; }
         [p.rows removeAllObjects];
     }
     MutableArray<Four> *open = [MutableArray array];
