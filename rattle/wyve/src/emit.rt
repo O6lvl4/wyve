@@ -165,6 +165,28 @@ fn len_text(n: &str) -> String {
     }
 }
 
+/// `first` is `n - 1`, and `then` takes `i` from that: the `n`. That neither is below 0 is one question, whether `i` is below `n`.
+fn from_the_end<'a>(first: &'a Instr, then: &Instr) -> Option<&'a Opnd> {
+    match (first, then) {
+        (Instr::Bin(Number::UInt64, Op::Sub, d, n, Opnd::Lit(_, 1)), Instr::Bin(Number::UInt64, Op::Sub, _, Opnd::Reg(_, r), _)) if d == r => Some(n),
+        _ => None,
+    }
+}
+
+/// Where there are two such, and the `n`. Of `n - 1 - 1 - i` the last two go together, and the first has a question of its own.
+fn pairs_from_the_end(code: &[Instr]) -> Vec<(usize, usize, Opnd)> {
+    let mut out: Vec<(usize, usize, Opnd)> = Vec::new();
+    for (j, then) in code.iter().enumerate().rev() {
+        if out.iter().any(|p| p.0 == j) {
+            continue;
+        }
+        if let Some((k, n)) = code[..j].iter().enumerate().find_map(|(k, first)| from_the_end(first, then).map(|n| (k, n.clone()))) {
+            out.push((k, j, n));
+        }
+    }
+    out
+}
+
 /// Is `a` below `b`, by the numbers themselves?
 fn is_below(a: &str, b: &str) -> bool {
     matches!((a.parse::<u64>(), b.parse::<u64>()), (Ok(a), Ok(b)) if a < b)
@@ -249,6 +271,9 @@ fn base_in(f: &Fun, x: &str) -> String {
 }
 
 /// The text of one function.
+/// How a number is written that is known to fit where it goes
+const HELD: &str = "select i1 true, ";
+
 struct Text<'a> {
     f: &'a Fun,
     /// What it gets by its place.
@@ -341,6 +366,14 @@ impl<'a> Text<'a> {
     /// A length by its name, or the number that it is.
     fn length(&self, len: &str) -> String {
         self.sizes.get(len).map_or_else(|| len_text(len), |n| n.to_string())
+    }
+
+    /// What says how long the array is: its place if it is bound along the way, else its length.
+    fn said_by(&self, arr: Option<&String>, len: &str) -> String {
+        match arr {
+            Some(a) if self.bound.contains(a) => self.base(a),
+            _ => self.length(len),
+        }
     }
 
     /// Where an array starts and how long it is. One bound along the way is in slots, which this loads.
@@ -461,9 +494,16 @@ impl<'a> Text<'a> {
             // LLVM puts sums in an order of its own, but not through this. It is no instruction
             return self.line(format!("{d} = call {ty} asm \"\", \"=r,0\"({ty} {a})"));
         }
+        if f == MathOp::Held {
+            // the same number: `converting` looks for this line
+            return self.line(format!("{d} = {HELD}{ty} {a}, {ty} {a}"));
+        }
         if f.is_hint() {
             // what it says stands at the jump: see `said_of`
             return self.line(format!("{d} = or i1 {a}, false"));
+        }
+        if f == MathOp::Ones {
+            return self.line(format!("{d} = call {ty} @llvm.ctpop.{ty}({ty} {a})"));
         }
         if f == MathOp::Abs {
             let least = if ty == "i32" { "-2147483648" } else { "-9223372036854775808" };
@@ -487,6 +527,9 @@ impl<'a> Text<'a> {
             return self.line(format!("{d} = {how} {from} {v} to {to}"));
         }
         let bad = format!("%.o{tag}");
+        if is_float(a) && self.out.last().map_or(false, |l| l.contains(&format!("{v} = {HELD}"))) {
+            return self.line(format!("{d} = {} {from} {v} to {to}", if is_signed(b) { "fptosi" } else { "fptoui" }));
+        }
         if is_float(a) {
             // the nearest bounds that the type itself can hold; the high one is always excluded
             let (low, high) = match b {
@@ -863,16 +906,18 @@ impl<'a> Text<'a> {
             Some(Given::Val(Number::UInt64, v)) => opnd(l, v),
             _ => String::from("; no such length"),
         };
-        let mut asked: BTreeSet<(String, String, String, String)> = BTreeSet::new();
+        // what says how long an array is: that is one for all fields of an array of structs
+        let mut asked: BTreeSet<(String, String, String)> = BTreeSet::new();
         for (j, (x, n, len)) in c.checks.iter().enumerate() {
             let tag = format!("{l}.q{j}");
             let off = match given(x, false) {
                 Some(Given::Ptr(_, v)) => opnd(l, v),
                 _ => String::from("; no such pointer"),
             };
-            // the fields of one array of structs are as many, and are asked about once
-            let whose = c.passed(x).map_or(String::new(), |a| if self.bound.contains(a) { self.base(a) } else { String::new() });
-            if !asked.insert((whose, len.clone(), n.clone(), off.clone())) {
+            let whose = self.said_by(c.passed(x), len);
+            // an array with its own length fits
+            let is_whole = off == "0" && c.names.iter().zip(c.args.iter()).any(|a| a.0 == n && matches!(a.1, Arg::Val(_, Val::Size(b, m)) if self.said_by(Some(b), m) == whose));
+            if is_whole || !asked.insert((whose, n.clone(), off.clone())) {
                 continue;
             }
             // off + n <= len, without overflow
@@ -1012,12 +1057,24 @@ impl<'a> Text<'a> {
         let l = b.label;
         self.line(format!(".L{l}:"));
         let told = if self.f.marked { tell_all(&b.code) } else { Vec::new() };
+        let pairs = pairs_from_the_end(&b.code);
         for (j, i) in b.code.iter().enumerate() {
             if let Some(t) = told.get(j) {
                 self.line(t.clone());
                 if matches!(i, Instr::Assume(a, _) if a.starts_with("@")) {
                     continue;
                 }
+            }
+            let pair = pairs.iter().find(|p| p.0 == j || p.1 == j);
+            if let (Some((first, _, n)), Instr::Bin(_, _, d, last, k)) = (pair, i) {
+                if *first == j {
+                    self.line(format!("%.r{l}.{d} = sub i64 {}, 1", opnd(l, n)));
+                    continue;
+                }
+                self.line(format!("%.o{l}.{j} = icmp uge i64 {}, {}", opnd(l, k), opnd(l, n)));
+                self.guard(&format!("%.o{l}.{j}"), &format!("{l}.{j}"));
+                self.line(format!("%.r{l}.{d} = sub nuw i64 {}, {}", opnd(l, last), opnd(l, k)));
+                continue;
             }
             self.instr(l, j, i);
         }

@@ -19,15 +19,15 @@
 
 /// What comes of a function, and, where that may be of use, the same with a pool of its own. What it makes for itself goes when it returns then, as with
 /// ARC, which nobody can tell but by the memory. Which of them it is, the whole program says.
-@interface Checked : Object
+@interface Verdict : Object
 @property (strong) Fun *made;
 @property (strong) Fun *own;
 @property (strong) MutableArray<Four> *mistakes;
 /// Is there something in it that is not checked here yet?
 @property BOOL later;
-+ (Checked *)function:(Asked *)a of:(UInteger)k in:(Callees *)all constants:(Array<String *> *)constants program:(Flat *)p;
++ (Verdict *)function:(Subject *)a of:(UInteger)k in:(Callees *)all constants:(Array<String *> *)constants program:(Flat *)p;
 /// Once: with a pool of its own, and with rounds of loops that give back what they made. What comes of it is in `made`, or it has `mistakes`.
-- (void)check:(Asked *)a of:(UInteger)k in:(Callees *)all constants:(Array<String *> *)constants program:(Flat *)p pool:(BOOL)hasPool rounds:(BOOL)byRounds;
+- (void)check:(Subject *)a of:(UInteger)k in:(Callees *)all constants:(Array<String *> *)constants program:(Flat *)p pool:(BOOL)hasPool rounds:(BOOL)byRounds;
 @end
 
 /// What is asked of code that is made already
@@ -117,10 +117,10 @@
 - (void)growing:(MutableArray<Code *> *)first hands:(MutableArray<NamePair> *)hands;
 @end
 
-@implementation Checked
-+ (Checked *)function:(Asked *)a of:(UInteger)k in:(Callees *)all constants:(Array<String *> *)constants program:(Flat *)p
+@implementation Verdict
++ (Verdict *)function:(Subject *)a of:(UInteger)k in:(Callees *)all constants:(Array<String *> *)constants program:(Flat *)p
 {
-    Checked *c = [[Checked alloc] init]; Sig *s = all.sigs[k]; Contracts *w = s.contracts;
+    Verdict *c = [[Verdict alloc] init]; Sig *s = all.sigs[k]; Contracts *w = s.contracts;
     BOOL isOurs = ![a.interface hasPrefix:@"Wyve$"] && ![a.interface containsString:@"any$"] && ![Joiner isPrelude:a.interface] && !w.isTask && !w.isHere && w.accel == NoAccel && !w.interrupts;
     BOOL isKept = isOurs && ![a.interface hasPrefix:@"WYVProgram"] && all.shapes[k].grows.count == 0 && s.gift != StringGiven && s.gift != NumberArray && s.gift != HeldGift
         && w.symbol.length == 0 && !w.givesPlace;
@@ -128,12 +128,12 @@
     [c check:a of:k in:all constants:constants program:p pool:NO rounds:isOurs];
     if (!c.later && c.made == nil && isOurs) { [c check:a of:k in:all constants:constants program:p pool:NO rounds:NO]; }
     if (c.later || c.made == nil || !isKept || ![Coded leavesMemory:c.made.body]) { return c; }
-    Checked *own = [[Checked alloc] init]; [own check:a of:k in:all constants:constants program:p pool:YES rounds:isOurs];
+    Verdict *own = [[Verdict alloc] init]; [own check:a of:k in:all constants:constants program:p pool:YES rounds:isOurs];
     if (!own.later && own.made == nil) { [own check:a of:k in:all constants:constants program:p pool:YES rounds:NO]; }
     c.own = own.made; c.later = own.later;
     return c;
 }
-- (void)check:(Asked *)a of:(UInteger)k in:(Callees *)all constants:(Array<String *> *)constants program:(Flat *)p pool:(BOOL)hasPool rounds:(BOOL)byRounds
+- (void)check:(Subject *)a of:(UInteger)k in:(Callees *)all constants:(Array<String *> *)constants program:(Flat *)p pool:(BOOL)hasPool rounds:(BOOL)byRounds
 {
     Context *c = [[Context alloc] init]; c.program = p; c.callees = all; c.sig = all.sigs[k]; c.shape = all.shapes[k]; [c.constants addObjectsFromArray:constants]; c.byRounds = byRounds;
     a.hasPool = hasPool; self.made = [c check:a]; self.later = c.later; self.mistakes = [c.mistakes mutableCopy];

@@ -8294,6 +8294,387 @@ int main(void) { return 0; }
 @interface A129 : Object
 @property int x;
 @end
+@interface A130 : Object
+@property int x;
+@end
+@interface A131 : Object
+@property int x;
+@end
+@interface A132 : Object
+@property int x;
+@end
+@interface A133 : Object
+@property int x;
+@end
+@interface A134 : Object
+@property int x;
+@end
+@interface A135 : Object
+@property int x;
+@end
+@interface A136 : Object
+@property int x;
+@end
+@interface A137 : Object
+@property int x;
+@end
+@interface A138 : Object
+@property int x;
+@end
+@interface A139 : Object
+@property int x;
+@end
+@interface A140 : Object
+@property int x;
+@end
+@interface A141 : Object
+@property int x;
+@end
+@interface A142 : Object
+@property int x;
+@end
+@interface A143 : Object
+@property int x;
+@end
+@interface A144 : Object
+@property int x;
+@end
+@interface A145 : Object
+@property int x;
+@end
+@interface A146 : Object
+@property int x;
+@end
+@interface A147 : Object
+@property int x;
+@end
+@interface A148 : Object
+@property int x;
+@end
+@interface A149 : Object
+@property int x;
+@end
+@interface A150 : Object
+@property int x;
+@end
+@interface A151 : Object
+@property int x;
+@end
+@interface A152 : Object
+@property int x;
+@end
+@interface A153 : Object
+@property int x;
+@end
+@interface A154 : Object
+@property int x;
+@end
+@interface A155 : Object
+@property int x;
+@end
+@interface A156 : Object
+@property int x;
+@end
+@interface A157 : Object
+@property int x;
+@end
+@interface A158 : Object
+@property int x;
+@end
+@interface A159 : Object
+@property int x;
+@end
+@interface A160 : Object
+@property int x;
+@end
+@interface A161 : Object
+@property int x;
+@end
+@interface A162 : Object
+@property int x;
+@end
+@interface A163 : Object
+@property int x;
+@end
+@interface A164 : Object
+@property int x;
+@end
+@interface A165 : Object
+@property int x;
+@end
+@interface A166 : Object
+@property int x;
+@end
+@interface A167 : Object
+@property int x;
+@end
+@interface A168 : Object
+@property int x;
+@end
+@interface A169 : Object
+@property int x;
+@end
+@interface A170 : Object
+@property int x;
+@end
+@interface A171 : Object
+@property int x;
+@end
+@interface A172 : Object
+@property int x;
+@end
+@interface A173 : Object
+@property int x;
+@end
+@interface A174 : Object
+@property int x;
+@end
+@interface A175 : Object
+@property int x;
+@end
+@interface A176 : Object
+@property int x;
+@end
+@interface A177 : Object
+@property int x;
+@end
+@interface A178 : Object
+@property int x;
+@end
+@interface A179 : Object
+@property int x;
+@end
+@interface A180 : Object
+@property int x;
+@end
+@interface A181 : Object
+@property int x;
+@end
+@interface A182 : Object
+@property int x;
+@end
+@interface A183 : Object
+@property int x;
+@end
+@interface A184 : Object
+@property int x;
+@end
+@interface A185 : Object
+@property int x;
+@end
+@interface A186 : Object
+@property int x;
+@end
+@interface A187 : Object
+@property int x;
+@end
+@interface A188 : Object
+@property int x;
+@end
+@interface A189 : Object
+@property int x;
+@end
+@interface A190 : Object
+@property int x;
+@end
+@interface A191 : Object
+@property int x;
+@end
+@interface A192 : Object
+@property int x;
+@end
+@interface A193 : Object
+@property int x;
+@end
+@interface A194 : Object
+@property int x;
+@end
+@interface A195 : Object
+@property int x;
+@end
+@interface A196 : Object
+@property int x;
+@end
+@interface A197 : Object
+@property int x;
+@end
+@interface A198 : Object
+@property int x;
+@end
+@interface A199 : Object
+@property int x;
+@end
+@interface A200 : Object
+@property int x;
+@end
+@interface A201 : Object
+@property int x;
+@end
+@interface A202 : Object
+@property int x;
+@end
+@interface A203 : Object
+@property int x;
+@end
+@interface A204 : Object
+@property int x;
+@end
+@interface A205 : Object
+@property int x;
+@end
+@interface A206 : Object
+@property int x;
+@end
+@interface A207 : Object
+@property int x;
+@end
+@interface A208 : Object
+@property int x;
+@end
+@interface A209 : Object
+@property int x;
+@end
+@interface A210 : Object
+@property int x;
+@end
+@interface A211 : Object
+@property int x;
+@end
+@interface A212 : Object
+@property int x;
+@end
+@interface A213 : Object
+@property int x;
+@end
+@interface A214 : Object
+@property int x;
+@end
+@interface A215 : Object
+@property int x;
+@end
+@interface A216 : Object
+@property int x;
+@end
+@interface A217 : Object
+@property int x;
+@end
+@interface A218 : Object
+@property int x;
+@end
+@interface A219 : Object
+@property int x;
+@end
+@interface A220 : Object
+@property int x;
+@end
+@interface A221 : Object
+@property int x;
+@end
+@interface A222 : Object
+@property int x;
+@end
+@interface A223 : Object
+@property int x;
+@end
+@interface A224 : Object
+@property int x;
+@end
+@interface A225 : Object
+@property int x;
+@end
+@interface A226 : Object
+@property int x;
+@end
+@interface A227 : Object
+@property int x;
+@end
+@interface A228 : Object
+@property int x;
+@end
+@interface A229 : Object
+@property int x;
+@end
+@interface A230 : Object
+@property int x;
+@end
+@interface A231 : Object
+@property int x;
+@end
+@interface A232 : Object
+@property int x;
+@end
+@interface A233 : Object
+@property int x;
+@end
+@interface A234 : Object
+@property int x;
+@end
+@interface A235 : Object
+@property int x;
+@end
+@interface A236 : Object
+@property int x;
+@end
+@interface A237 : Object
+@property int x;
+@end
+@interface A238 : Object
+@property int x;
+@end
+@interface A239 : Object
+@property int x;
+@end
+@interface A240 : Object
+@property int x;
+@end
+@interface A241 : Object
+@property int x;
+@end
+@interface A242 : Object
+@property int x;
+@end
+@interface A243 : Object
+@property int x;
+@end
+@interface A244 : Object
+@property int x;
+@end
+@interface A245 : Object
+@property int x;
+@end
+@interface A246 : Object
+@property int x;
+@end
+@interface A247 : Object
+@property int x;
+@end
+@interface A248 : Object
+@property int x;
+@end
+@interface A249 : Object
+@property int x;
+@end
+@interface A250 : Object
+@property int x;
+@end
+@interface A251 : Object
+@property int x;
+@end
+@interface A252 : Object
+@property int x;
+@end
+@interface A253 : Object
+@property int x;
+@end
+@interface A254 : Object
+@property int x;
+@end
+@interface A255 : Object
+@property int x;
+@end
+@interface A256 : Object
+@property int x;
+@end
 int main(void) { return 0; }
 
 //////// 

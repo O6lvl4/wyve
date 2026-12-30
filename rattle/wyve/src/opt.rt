@@ -3,8 +3,10 @@
 //! while the numbers are small.
 
 use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know, Ranges, Span};
-use crate::freed::known_nest;
+use crate::bits::without_counting;
+use crate::freed::{known_loop, known_nest};
 use crate::halved::halved;
+use crate::small::{small_nest, SMALL};
 use crate::most::placed;
 use crate::nest::nested;
 use crate::sweep::{written_out, alone, bounded, sought, swept, turned, unsigned, up_to};
@@ -973,9 +975,13 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
             if let Some(all) = halved(c, b) {
                 return all;
             }
-            if let Some((asks, all)) = known_nest(c, b) {
-                let quick = rounds(f, how, &all, &Vec::new());
-                let quick = asks.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
+            if let Some(n) = known_nest(c, b) {
+                let quick = rounds(f, how, &n.all, &Vec::new());
+                let quick = match small_nest(&n, how == Asking::Pairs) {
+                    Some((first, calm)) => seq(first, branch(cmp(WORD, Op::Eq, uv(SMALL), u64_of(1)), calm, quick)),
+                    None => quick,
+                };
+                let quick = n.asks.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
                 // it is over then, if all that was so
                 return seq(branch(c.clone(), quick, Code::Skip), looked(f, how, c, b, &Vec::new()));
             }
@@ -1012,6 +1018,13 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
             }
             if let Some(all) = placed(f, c, b, &|| looked(f, how, c, b, known)) {
                 return all;
+            }
+            // a number and those beside it: here the loop does not have to be there three times
+            if let Some((n, (first, calm))) = known_loop(c, b).and_then(|n| small_nest(&n, how == Asking::Pairs).map(|s| (n, s))) {
+                let quick = seq(first, branch(cmp(WORD, Op::Eq, uv(SMALL), u64_of(1)), calm, Code::Skip));
+                let quick = n.asks.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
+                let slow = swept(f, c, b, how == Asking::Plain, how == Asking::Pairs).unwrap_or(looked(f, how, c, b, &Vec::new()));
+                return seq(branch(c.clone(), quick, Code::Skip), slow);
             }
             if let Some(all) = swept(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
                 return all;
@@ -1148,7 +1161,7 @@ pub fn best(p: &Prog, how: Asking) -> Prog {
         if let Def::Fun(f) = d {
             // the matrix unit's functions are known by their shape
             if f.accel.is_none() {
-                f.body = briefs(&rounds(f, how, &opt(&f.body, &Vec::new(), false), &Vec::new()));
+                f.body = briefs(&rounds(f, how, &without_counting(&opt(&f.body, &Vec::new(), false)), &Vec::new()));
                 f.body = counted(&f.body, &mut None);
             }
         }

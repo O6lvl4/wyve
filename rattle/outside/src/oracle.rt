@@ -221,6 +221,9 @@ fn math(t: Number, f: MathOp, v: u64) -> R<u64> {
     if f.is_hint() {
         return Ok(v);
     }
+    if f == MathOp::Ones {
+        return Ok(v.count_ones() as u64);
+    }
     let of = |x: f64| match f {
         MathOp::Sqrt => x.sqrt(),
         MathOp::Floor => x.floor(),
@@ -458,6 +461,23 @@ impl<'a> Frame<'a> {
     fn packed(&self, m: &mut Mem, p: &Packed) -> R<u64> {
         let n = self.eval(m, &p.count)?;
         let kind = packed::kind_of(&p.how);
+        if packed::is_sizes(&p.how) {
+            let from = self.eval(m, &p.from[0].2)?;
+            let first = self.at(&p.from[0].0, &p.from[0].1, from)?;
+            if let Some(o) = &p.to {
+                let to = self.eval(m, &o.2)?;
+                let to = self.at(&o.0, &o.1, to)?;
+                let many = self.eval(m, &p.with[0])? as i128;
+                if to.0 == first.0 && to.1 < first.1 + n as i128 && first.1 < to.1 + many {
+                    return Ok(u64::MAX);
+                }
+            }
+            let mut all = Vec::new();
+            for j in 0..n {
+                all.push(m.get(self.at(&p.from[0].0, &p.from[0].1, from.wrapping_add(j))?)?);
+            }
+            return Ok(packed::size_of_all(kind, &all));
+        }
         if kind != Number::Int {
             // the first that is over all before it, and over what there was
             let mut best = self.eval(m, &p.with[0])?;

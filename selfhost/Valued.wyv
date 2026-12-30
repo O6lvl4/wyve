@@ -120,7 +120,7 @@
 + (BOOL)isKind:(UInt64)n
 {
     UInt64 below = 0xffffffffffffff;
-    return n == below || (n > below && (n & below) == 0 && (n >> 56) < 128);
+    return n == below || (n > below && (n & below) == 0 && (n >> 56) < 255);
 }
 + (BOOL)isSigned:(Number)s beside:(Number)t { return (s == IntNumber || s == Int64Number) && t == UInt64Number; }
 @end

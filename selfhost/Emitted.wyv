@@ -487,6 +487,8 @@
 @interface Emitted (Values)
 /// Writes what works `v` out, and gives back what it is called.
 - (String *)value:(Val *)v;
+/// Is it `n - 1 - i`, without a sign?
++ (BOOL)isFromEnd:(Val *)v;
 - (void)arithmetic:(Number)t op:(Op)op to:(String *)d of:(String *)a and:(String *)b tag:(String *)tag;
 /// `sqrt(x)` and its like. The least whole number has no `abs`.
 - (void)math:(Number)t name:(String *)f to:(String *)d of:(String *)a tag:(String *)tag;
@@ -496,10 +498,24 @@
 - (void)eight:(Val *)v at:(String *)i hash:(String *)h to:(String *)d tag:(String *)tag;
 @end
 @implementation Emitted (Values)
++ (BOOL)isFromEnd:(Val *)v
+{
+    if (v.kind != BinVal || v.type != UInt64Number || v.op != Sub) { return NO; }
+    Val *last = v.parts[0]; if (last.kind != BinVal || last.type != UInt64Number || last.op != Sub) { return NO; }
+    Val *one = last.parts[1]; return one.kind == LitVal && one.bits == 1;
+}
 - (String *)value:(Val *)v
 {
     if (v.kind == LitVal) { return [Spelled literal:v.bits type:v.type]; }
     String *a = @""; String *b = @""; String *c = @"";
+    if ([Emitted isFromEnd:v]) {
+        // `n - 1 - i`: that neither is below 0 is one question, whether `i` is below `n`
+        Val *last = v.parts[0]; a = [self value:last.parts[0]]; String *k = [self result]; c = [self tag];
+        [self line:[String stringWithFormat:@"%@ = sub i64 %@, 1", k, a]]; b = [self value:v.parts[1]];
+        String *left = [self result]; String *where = [self tag];
+        [self line:[String stringWithFormat:@"%%.o%@ = icmp uge i64 %@, %@", where, b, a]]; [self guard:[@"%.o" stringByAppendingString:where] tag:where];
+        [self line:[String stringWithFormat:@"%@ = sub nuw i64 %@, %@", left, k, b]]; return left;
+    }
     if (v.parts.count > 0) { a = [self value:v.parts[0]]; }
     if (v.parts.count > 1) { b = [self value:v.parts[1]]; }
     if (v.parts.count > 2) { c = [self value:v.parts[2]]; }
@@ -680,6 +696,8 @@
 /// A call: the questions about lengths, the call, and its result into its place
 - (void)call:(Calling *)c next:(UInteger)next;
 - (void)checks:(Calling *)c given:(Array<String *> *)given;
+/// What says how long the array `x` is: its place if it is bound along the way, else its length
+- (String *)says:(String *)x length:(String *)n;
 /// What the parameter `x` is given: a number, or what a pointer is moved on by
 - (String *)given:(String *)x number:(BOOL)number of:(Calling *)c in:(Array<String *> *)given;
 /// Where the callee finds an array and puts it back: where this function got it from, if it did, and nothing has to be moved
@@ -694,16 +712,24 @@
     for (UInteger i = 0; i < MIN(c.names.count, c.args.count); i++) { if (c.args[i].isPointer != number && [c.names[i] isEqualToString:x]) { return given[i]; } }
     return number ? @"; no such length" : @"; no such pointer";
 }
+- (String *)says:(String *)x length:(String *)n { return x.length > 0 && [self.bound of:x] > 0 ? [self.homes base:x] : [self length:n]; }
 - (void)checks:(Calling *)c given:(Array<String *> *)given
 {
+    // what says how long an array is: that is one for all fields of an array of structs
     MutableSet<String *> *asked = [MutableSet set];
     for (UInteger j = 0; j < c.checks.count; j++) {
         Fits k = c.checks[j]; String *tag = [String stringWithFormat:@"%zu.q%zu", self.label, j]; String *off = [self given:k.name number:NO of:c in:given];
         String *passed = [c passed:k.name];
-        // the fields of one array of structs are as many, and are asked about once
-        String *whose = passed.length > 0 && [self.bound of:passed] > 0 ? [self.homes base:passed] : @"";
-        String *key = [String stringWithFormat:@"%@\n%@\n%@\n%@", whose, k.within, k.limit, off];
-        if ([asked containsObject:key]) { continue; }
+        String *whose = [self says:passed length:k.within];
+        // an array with its own length fits
+        BOOL isWhole = NO;
+        for (UInteger i = 0; [off isEqualToString:@"0"] && !isWhole && i < MIN(c.names.count, c.args.count); i++) {
+            Argument *a = c.args[i];
+            if (a.isPointer || a.value.kind != SizeVal || ![c.names[i] isEqualToString:k.limit]) { continue; }
+            isWhole = [[self says:a.value.name length:a.value.limit] isEqualToString:whose];
+        }
+        String *key = [String stringWithFormat:@"%@\n%@\n%@", whose, k.limit, off];
+        if (isWhole || [asked containsObject:key]) { continue; }
         [asked addObject:key];
         // off + n <= length, without overflow
         String *length = [self length:k.within];

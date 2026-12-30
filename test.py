@@ -1605,6 +1605,20 @@ def optimized():
     # said in the branch that needs it, and not ahead of the test that leads there
     before = body("squeeze").partition("call void @llvm.assume")[0]
     expect(re.search(r" = icmp \w+ i32 ", before), "squeeze: told before it is needed")
+def from_the_end():
+    """`n - 1 - i` is one question to the machine, whether `i` is below `n`, and stops where one of the two is below 0, also with more in a row."""
+    ways = {"n - 1 - i": lambda n, i: [n - 1, n - 1 - i], "n - 1 - 1 - i": lambda n, i: [n - 1, n - 2, n - 2 - i], "n - 1 - 1 - 1 - i": lambda n, i: [n - 1, n - 2, n - 3, n - 3 - i],
+            "n - 1 - (i - 1)": lambda n, i: [n - 1, i - 1, n - i], "n - 1 - (n - 1 - i)": lambda n, i: [n - 1, n - 1 - i, i], "n - i - 1 - i": lambda n, i: [n - i, n - i - 1, n - i - 1 - i]}
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); f = d / "t.wyv"; cases = "".join(f"case {k}: r = {e}; break; " for k, e in enumerate(ways))
+        f.write_text("int main(int argc, const char *argv[]) { UInteger k = argv[1].length, n = argv[2].length, i = argv[3].length, r = 0; switch ((int)k) { %s default: break; } Log(@\"%%zu\", r); return 0; }" % cases)
+        rc, out = run(WYVEC, "exe", f, "-o", d / "p"); expect(rc == 0, out)
+        for k, (e, of) in enumerate(ways.items()):
+            for n in range(5):
+                for i in range(4):
+                    steps = of(n, i); rc, out = run(d / "p", "x" * k, "x" * n, "x" * i)
+                    expect((rc == 0 and out == f"{steps[-1]}\n") if min(steps) >= 0 else rc not in (0, 1), f"{e} with n = {n} and i = {i}: {rc} {out}")
+
 def program():
     """A whole program: its output, its exit code, and what it says when a check stops it."""
     with tempfile.TemporaryDirectory() as d:
@@ -2537,6 +2551,34 @@ def named_by_chance(k):
         for seed in range(k, 40, NAMED_PARTS):
             text, want = program(seed); f.write_text(text)
             rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, f"seed {seed}: {out[:600]}")
+
+def strings_passed_on():
+    """A loop that only reads the strings of its elements, and passes them on, takes no memory for them."""
+    src = """typedef struct { int kind; String *text; } Tok;
+@interface T
++ (BOOL)has:(String *)word;
++ (int)uses:(Array<Tok> *)ts;
+@end
+@implementation T
++ (BOOL)has:(String *)word { return [word isEqualToString:@"x"]; }
++ (int)uses:(Array<Tok> *)ts
+{
+    int n = 0;
+    for (Tok t in ts) { n += t.kind; if (t.kind == 1 && [T has:t.text]) { return -1; } }
+    return n;
+}
+@end
+int main(void)
+{
+    MutableArray<Tok> *ts = [MutableArray array]; for (int i = 0; i < 1000; i++) { [ts addObject:(Tok){i % 2, @"some longer text for this"}]; }
+    int n = 0; for (int i = 0; i < 8000; i++) { n += [T uses:ts]; }
+    Log(@"%d", n); return 0;
+}
+"""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text(src); rc, out = run(WYVEC, "exe", f, "-o", f"{d}/a"); expect(rc == 0, out)
+        # a copy of each string would come to 100 MB and more
+        status, most, out = most_of(f"{d}/a"); expect(status == 0 and out == "4000000\n" and most < 20, (status, out, f"{most:.0f} MB"))
 
 def named_uses(k):
     with tempfile.TemporaryDirectory() as d:
@@ -4019,7 +4061,7 @@ INLINE["returning: no such type"] = ("@interface T\n+ (Bal)b;\n@end\n@implementa
 for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'kept', 'empty', 'value: element', 'value: past', 'value: changes', 'value: changed by method', 'sort: reads itself', 'sort: strings'] else REFUSED, None)
 INLINE["syntax: switches in a case"] = (in_main("int a = 1; switch (a) { case 1: switch (a + 1) { case 2: do { do { a = 5; } while (NO); } while (NO); return 0; default: return 8; } default: a = 2; }"), OK, None)
 INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: while (x < 3) { x++; if (x == 2) { break; } } break; default: x = 9; }"), OK, None)
-tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
+tests = {"saxpy runs": saxpy_run, "counted from the end": from_the_end, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
          "buffers are freed": frees_everywhere, "files, input, arguments": files, "asked before it is read": asked_first, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "whole arrays of structs": adding_many, "two names for a pool": beside, "keeping strings": keeping, "adding structs in loops": adding_structs, "adding until it returns": adding_until, "seeking": seeking, "signs": signs, "what stays the same": still, "oracle: still.wyv": lambda: oracle(HERE / "tests/still.wyv"), "seeking, and adding up": seeking_sums, "oracle: seeking_sums.wyv": lambda: oracle(HERE / "tests/seeking_sums.wyv"), "oracle: seeking.wyv": lambda: oracle(HERE / "tests/seeking.wyv"), "oracle: adding_until.wyv": lambda: oracle(HERE / "tests/adding_until.wyv"), "oracle: adding_structs.wyv": lambda: oracle(HERE / "tests/adding_structs.wyv"), "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
@@ -4066,7 +4108,7 @@ def one_step(name, runs):
             d = Path(d); env = {"WYVE_ASK": how, "WYVE_CACHE": "0"}
             rc, ll = run(WYVEC, "build", HERE / f"tests/{name}.wyv", env=env); expect(rc == 0 and ("call i64 @wyve_few_" in ll) == (runs and how == "pairs"), ll[:2000])
             rc, out = run(WYVEC, "lib", HERE / f"tests/{name}.wyv", "-o", d / "s.o", env=env); expect(rc == 0, out)
-            subprocess.run(["clang", "-O1", "-w", HERE / f"tests/{name}.c", d / "s.o", "-o", d / "s"], check=True)
+            subprocess.run(["clang", "-O1", "-w", HERE / f"tests/{name}.c", d / "s.o", "-lm", "-o", d / "s"], check=True)
             p = subprocess.run([d / "s"], capture_output=True, text=True, timeout=120); expect(p.stdout == "0 wrong, enough of both\n", p.stdout + p.stderr)
         rc, out = run(WYVEC, "oracle", HERE / f"tests/{name}.wyv", env={"WYVE_ASK": how, "WYVE_OWN": "1"}); expect(rc == 0 and out.count("bit-exact") == 3, out)
 
@@ -4120,7 +4162,7 @@ def room_to_spare():
                 expect(rc != 0 if w is None else (rc == 0 and out == w), f"{how} {c}: {rc} {out!r}, not {w!r}")
             expect(80 < stops < 250, f"{stops} stops")
 
-tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", False), "loops by other steps": lambda: one_step("other_steps", False), "side by side": lambda: one_step("side_by_side", False), "halving": lambda: one_step("halving", False), "stores where a test says so": lambda: one_step("kept_stores", False), "loops in loops, asked once": lambda: one_step("known_nests", False), "short loops in loops": lambda: one_step("written_out", True), "numbers that follow the place": lambda: one_step("following", False), "vectors of any width": any_width, "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
+tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", False), "loops by other steps": lambda: one_step("other_steps", False), "side by side": lambda: one_step("side_by_side", False), "halving": lambda: one_step("halving", False), "numbers with a point as whole ones": lambda: one_step("cut_floats", False), "what always fits": lambda: one_step("known_ranges", False), "long numbers, sized once": lambda: one_step("sized_long", False), "loops in loops, sized once": lambda: one_step("sized_once", True), "stores where a test says so": lambda: one_step("kept_stores", False), "loops in loops, asked once": lambda: one_step("known_nests", False), "short loops in loops": lambda: one_step("written_out", True), "numbers that follow the place": lambda: one_step("following", False), "vectors of any width": any_width, "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
 NODES = """8 nodes, 4 deep, 60 is there
 no 65
 80 over 50, 50 below 80
@@ -4868,6 +4910,17 @@ def objects_by_protocol():
             for (more, code, call, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))):
                 expect(rc not in (0, 1) and out.startswith(says) if want is None else rc == want and (out == says if rc == 0 else says in out), f"{code} {call}: {rc} {out}")
 tests["objects by protocol"] = objects_by_protocol
+def many_objects():
+    """255 types of objects: a number in a byte tells them apart, and one more is refused."""
+    def text(n):
+        types = "".join(f"@interface A{k} : Object <Named>\n@property int x;\n@property (strong) id<Named> next;\n@end\n@implementation A{k}\n- (int)number {{ return {k} + self.x; }}\n@end\n" for k in range(n))
+        links = "".join(f"A{k} *a{k} = [[A{k} alloc] init]; a{k}.x = {k * 1000}; a{k}.next = all; all = a{k};\n" for k in range(n))
+        return ("@protocol Named\n- (int)number;\n@property (strong) id<Named> next;\n@end\n" + types +
+                "int main(void) {\nid<Named> all = nil;\n" + links + "Int64 sum = 0; int many = 0;\nfor (id<Named> a = all; a; a = a.next) { sum += [a number]; many += 1; }\nLog(@\"%d %lld\", many, sum); return 0; }\n")
+    with tempfile.TemporaryDirectory() as d:
+        src = Path(d) / "a.wyv"; src.write_text(text(255)); rc, out = run(WYVEC, "run", src); expect(rc == 0 and out == f"255 {sum(k * 1001 for k in range(255))}\n", f"{rc} {out[:600]}")
+        src.write_text(text(256)); rc, out = run(WYVEC, "check", src); expect(rc == 3 and "more than 255 types of objects" in out, f"{rc} {out[:600]}")
+tests["objects of 255 types"] = many_objects
 def any_object():
     """`id<Engine>` as a property, a variable and a result: which type it is, is known as it runs, and no table is asked."""
     rc, out = run(WYVEC, "run", HERE / "tests/protocols_any.wyv")
@@ -6809,6 +6862,7 @@ for k in range(CHANCE_PARTS):
 for k in range(NAMED_PARTS):
     tests[f"strings in structs, by chance {k}"] = lambda k=k: named_by_chance(k)
     tests[f"strings in structs, uses {k}"] = lambda k=k: named_uses(k)
+tests["strings in structs that are passed on, memory"] = strings_passed_on
 for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
@@ -7412,6 +7466,30 @@ def own_pools():
             most = subprocess.run(["/usr/bin/time", "-l", exe], capture_output=True, text=True).stderr
             expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
 tests["own pools"] = own_pools
+
+SCAN_OBJECTS = '0 none alone\n1 0 0\nann runs fast 3 | eve goes 6 | none\n3004010 5006000 4 7\n1ann,3ann,4reruns,5cy,\nbob runs 2 and cy runs 5 | alone\nann  ann  1; ann 8\nnobody none\ncycy runs 5 0\nnone\n'
+def scan_objects():
+    """A loop over the structs of an object makes only those whose strings are needed, and sees the same as before"""
+    f = HERE / "tests/scan_objects.wyv"
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", f, *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, SCAN_OBJECTS), (rc, out))
+    with tempfile.TemporaryDirectory() as d:
+        ll = Path(d) / "a.ll"; rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out); ir = ll.read_text()
+    for name, copies in (("has_what_", 0), ("linesOf_", 1), ("called_", 1), ("changed_", 1)):
+        body = re.search(rf'^define [^\n]*@"?Facts_{name}"?\(.*?^}}', ir, re.S | re.M); expect(body, f"no Facts_{name}")
+        expect(("Fact_in_at_" in body.group(0)) == bool(copies), f"{name}: whole elements are {'not ' if copies else ''}taken")
+tests["scan objects"] = scan_objects
+
+def text_among():
+    """`[@[@"a", @"b"] containsObject:x]` makes no array, for a string of an object neither"""
+    f = HERE / "tests/text_among.wyv"
+    for how in ([], ["--quick"]): rc, out = run(WYVEC, "run", f, *how); expect((rc, out) == (0, '1 1 1 0 0\n1 2 22 3\n0\n1\n0\n10 3 5\n1 0\nmade\n'), (rc, out))
+    with tempfile.TemporaryDirectory() as d:
+        ll = Path(d) / "a.ll"; rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out); ir = ll.read_text()
+    for name in ("Reader_isKey", "Reader_keys", "Reader_from_", "T_isVowel_", "T_kind_"):
+        body = re.search(rf'^define [^\n]*@{name}\(.*?^}}', ir, re.S | re.M); expect(body, f"no {name}")
+        expect("literal$" not in body.group(0) and "wyve_pool" not in body.group(0), f"{name} makes an array, or a copy")
+tests["text among"] = text_among
 
 def own_pools_structs():
     """The same for what the structs of a method have in their arrays and strings: this took 3 GB."""

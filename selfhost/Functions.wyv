@@ -16,7 +16,7 @@
 #import "Matrix.wyv"
 
 /// What is checked, besides what is in the `Context`
-@interface Asked : Object
+@interface Subject : Object
 @property (copy) String *interface;
 @property (copy) String *symbol;
 @property UInteger line;
@@ -28,7 +28,7 @@
 
 @interface Context (Statements)
 /// `nil` after a mistake
-- (Fun *)check:(Asked *)a;
+- (Fun *)check:(Subject *)a;
 - (void)statements:(Array<Stmt *> *)all from:(UInteger)from into:(MutableArray<Code *> *)out;
 - (void)statement:(Stmt *)s into:(MutableArray<Code *> *)out;
 - (void)set:(Stmt *)s into:(MutableArray<Code *> *)out;
@@ -50,7 +50,7 @@
 + (BOOL)asksLibrary:(Expr *)e;
 @end
 
-@implementation Asked
+@implementation Subject
 - (instancetype)init { self.interface = @""; self.symbol = @""; self.body = [MutableArray array]; return self; }
 @end
 
@@ -107,7 +107,7 @@
 @end
 
 @implementation Context (Statements)
-- (Fun *)check:(Asked *)a
+- (Fun *)check:(Subject *)a
 {
     Contracts *k = self.sig.contracts; Shape *shape = self.shape; self.line = a.line;
     if (k.vectorizes || k.airborne || k.limits.count > 0) {

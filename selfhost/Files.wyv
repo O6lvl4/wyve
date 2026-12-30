@@ -148,9 +148,10 @@
 - (void)place:(Source *)f;
 - (UInteger)withResults;
 - (void)withLibrary;
+- (BOOL)does:(Source *)f use:(String *)name;
 - (void)load:(String *)path;
 - (void)loadGiven:(String *)name;
-- (void)readAll;
+- (void)readFiles;
 - (void)typesSeenBy:(UInteger)k into:(MutableArray<String *> *)out;
 - (void)circles;
 + (String *)storeFolder;
@@ -457,7 +458,7 @@
     if (switches) {
         MutableArray<String *> *names = [MutableArray array]; MutableArray<UInteger> *ends = [MutableArray array];
         for (Source *f in self.files) { [Scan enumNames:f.tokens into:names ends:ends]; }
-        for (Source *f in self.files) { MutableArray<Token> *out = [MutableArray array]; [Scan withEnds:f.tokens names:names ends:ends into:out]; [f take:out]; }
+        for (Source *f in self.files) { @autoreleasepool { MutableArray<Token> *out = [MutableArray array]; [Scan withEnds:f.tokens names:names ends:ends into:out]; [f take:out]; } }
     }
     // there is one of each of these in Objective-C, and here their methods belong to the interface
     BOOL files = ![self.own containsObject:@"FileManager"]; BOOL processes = ![self.own containsObject:@"ProcessInfo"];
@@ -466,10 +467,10 @@
         if (processes && [f uses:@"processInfo"]) { MutableArray<Token> *out = [MutableArray array]; [Scan withoutOne:f.tokens of:@"ProcessInfo" one:@"processInfo" to:@"ProcessInfo" into:out]; [f take:out]; }
     }
     if (![self.own containsObject:@"Number"]) {
-        for (Source *f in self.files) { [self numbers:f]; if ([self failed]) { return; } }
+        for (Source *f in self.files) { @autoreleasepool { [self numbers:f]; } if ([self failed]) { return; } }
     }
     if (![self.own containsObject:@"Arguments"]) {
-        for (Source *f in self.files) { MutableArray<Token> *out = [MutableArray array]; [Scan withArguments:f.tokens into:out]; [f take:out]; }
+        for (Source *f in self.files) { @autoreleasepool { MutableArray<Token> *out = [MutableArray array]; [Scan withArguments:f.tokens into:out]; [f take:out]; } }
     }
     for (Source *f in self.files) {
         BOOL loops = NO;
@@ -487,7 +488,7 @@
 - (UInteger)withResults
 {
     Holder h = [Holder new]; Resulter r = [Resulter new]; BOOL ownResult = [self.own containsObject:@"Result"]; BOOL lines = NO;
-    MutableArray<UInteger> *users = [MutableArray array]; UInteger count = self.files.count;
+    MutableArray<UInteger> *users = [MutableArray array]; MutableArray<String *> *known = [MutableArray array]; UInteger count = self.files.count;
     for (Source *f in self.files) { if ([Holder hasLines:f.tokens]) { lines = YES; } }
     for (UInteger k = 0; k < count; k++) {
         Source *f = self.files[k]; BOOL isUser = NO; BOOL has = NO; BOOL holds = NO;
@@ -516,7 +517,10 @@
             }
             // a file of the library comes as a whole, with the results of methods that nobody here calls
             for (String *name in [Library files]) {
-                if (![Library uses:f.tokens file:name own:self.own]) { continue; }
+                // once is enough, whoever uses it
+                if ([known containsObject:name]) { continue; }
+                if (![self does:f use:name]) { continue; }
+                [known addObject:name];
                 String *text = [self textOf:[self.sources stringByAppendingFormat:@"/library/%@", name]];
                 if ([self failed]) { return 0; }
                 if (![text containsString:@"Result<"]) { continue; }
@@ -555,6 +559,13 @@
     for (UInteger k in users) { [self.files[k].sees addObject:count]; }
     return count + 1;
 }
+/// Does a file use this file of the library? With a pool, as the arrays of an object are copied on the way (#674).
+- (BOOL)does:(Source *)f use:(String *)name
+{
+    BOOL is = NO;
+    @autoreleasepool { is = [Library uses:f.tokens file:name own:self.own]; }
+    return is;
+}
 /// Lets each file see what it uses of the library, as if it imported that
 - (void)withLibrary
 {
@@ -568,7 +579,7 @@
         for (String *name in [Library files]) {
             String *shown = [@"<wyvec>/" stringByAppendingString:name];
             if ([f.shown isEqualToString:shown]) { continue; }
-            if (![Library uses:f.tokens file:name own:self.own]) { continue; }
+            if (![self does:f use:name]) { continue; }
             UInteger j = 0;
             while (j < self.files.count && ![self.files[j].real isEqualToString:shown]) { j += 1; }
             if (j == self.files.count) {
@@ -583,7 +594,7 @@
             }
             [f.sees addObject:j];
         }
-        if (ranges) { MutableArray<Token> *out = [MutableArray array]; [Scan withRanges:f.tokens into:out]; [f take:out]; }
+        if (ranges) { @autoreleasepool { MutableArray<Token> *out = [MutableArray array]; [Scan withRanges:f.tokens into:out]; [f take:out]; } }
         k += 1;
     }
 }
@@ -629,11 +640,11 @@
     }
 }
 /// All that the first file imports
-- (void)readAll
+- (void)readFiles
 {
     UInteger k = 0;
     while (k < self.files.count) {
-        if (![[Path name:self.files[k].shown] isEqualToString:@"Package.wyv"]) { [self imports:k]; }
+        if (![[Path name:self.files[k].shown] isEqualToString:@"Package.wyv"]) { @autoreleasepool { [self imports:k]; } }
         if ([self failed]) { return; }
         k += 1;
     }
@@ -642,10 +653,13 @@
     // only now is it known which types a file sees
     for (Source *f in self.files) { [f findTypes]; }
     for (UInteger i = 0; i < self.files.count; i++) {
-        Source *f = self.files[i]; Namer n = [Namer new]; n.narrow = self.narrow;
-        [self typesSeenBy:i into:n.own];
-        if (![n read:f.tokens]) { [self wrong:n.why line:n.whyLine]; return; }
-        [f take:n.tokens];
+        // each file by itself, as its tokens are many
+        @autoreleasepool {
+            Source *f = self.files[i]; Namer n = [Namer new]; n.narrow = self.narrow;
+            [self typesSeenBy:i into:n.own];
+            if ([n read:f.tokens]) { [f take:n.tokens]; } else { [self wrong:n.why line:n.whyLine]; }
+        }
+        if ([self failed]) { return; }
     }
     [self circles];
 }
@@ -669,12 +683,12 @@
         }
         self.files[0].package = p - 1; self.files[0].hasPackage = YES;
     }
-    [self readAll];
+    [self readFiles];
 }
 /// The same for what is in `givenNames`, of which this is one
 - (void)loadGiven:(String *)name
 {
     [self add:name real:name package:0 has:NO];
-    if (![self failed]) { [self readAll]; }
+    if (![self failed]) { [self readFiles]; }
 }
 @end

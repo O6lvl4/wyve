@@ -5,6 +5,9 @@ there is something in them that is not written in Wyve yet. Besides the programs
 
     wyvec exe selfhost/funs.wyv -o funs        and rattle/dump, built as rattle/wyvec is
     python3 selfhost/funs.py funs dump
+
+With a third one, `wyvec exe selfhost/wyvec.wyv -o front`, it is held against `dump checked` too: that goes the whole way, from the files to the checked functions. With `-` for the
+first one, only that.
 """
 import random, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -12,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FUNS, DUMP = (str(Path(p).resolve()) for p in sys.argv[1:3])
+FRONT = str(Path(sys.argv[3]).resolve()) if len(sys.argv) > 3 else None
 EACH = 100
 
 TYPES = ["int", "Int64", "UInteger", "UInt32", "UInt64", "Byte", "BOOL", "float", "double"]
@@ -227,12 +231,36 @@ def held(n, files, d):
         before.unlink(); after.unlink(); texts.unlink()
     return None, (programs, functions, wrong, checked, kernels, emitted)
 
+def files_of(text):
+    """What is said of each file, by its path"""
+    parts = (p.split(b"\n", 1) for p in re.split(rb"(?:\A|\n)@@ ", text)[1:])
+    return {p[0].decode(): p[1].rstrip(b"\n") if len(p) > 1 else b"" for p in parts}
+
+def whole(files):
+    """The same for the whole way, from the files on: what is different, if anything is"""
+    mine, theirs = (files_of(subprocess.run([*c, *map(str, files)], capture_output=True, timeout=600).stdout) for c in ([FRONT, str(ROOT / "rattle/wyve/src/sources")], [DUMP, "checked"]))
+    for f in map(str, files):
+        got, there = mine.get(f, b"nothing"), theirs.get(f)
+        if there is None: return f"the one in Rattle says nothing of {f}"
+        if got != there:
+            a, b = got.split(b"\n"), there.split(b"\n"); at = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
+            shown = lambda x: b" / ".join(x[max(0, at - 5):at + 4]).decode()[:500]
+            return f"line {at + 1} of what comes of {f}\n  Wyve:   {shown(a)}\n  Rattle: {shown(b)}"
+    return None
+
 with tempfile.TemporaryDirectory() as d:
     files, small = written(); total = [0] * 6
     for i, t in enumerate(small):
         f = Path(d) / f"small{i}.wyv"; f.write_text(t, newline=""); files.append(f)
-    with ThreadPoolExecutor(4) as pool:
-        for other, seen in pool.map(lambda n: held(n, files[n::len(files) // EACH + 1], d), range(len(files) // EACH + 1)):
+    if sys.argv[1] != "-":
+        with ThreadPoolExecutor(4) as pool:
+            for other, seen in pool.map(lambda n: held(n, files[n::len(files) // EACH + 1], d), range(len(files) // EACH + 1)):
+                if other: sys.exit(other)
+                total = [a + b for a, b in zip(total, seen)]
+        print(f"{total[0]} programs with {total[1]} functions and {total[4]} kernels, the same; {total[2]} have a mistake. {total[3]} are checked in Wyve, and the text of {total[5]} is written there")
+    if FRONT:
+        with ThreadPoolExecutor(4) as pool:
+            seen = list(pool.map(lambda n: whole(files[n * 20:n * 20 + 20]), range((len(files) + 19) // 20)))
+        for other in seen:
             if other: sys.exit(other)
-            total = [a + b for a, b in zip(total, seen)]
-    print(f"{total[0]} programs with {total[1]} functions and {total[4]} kernels, the same; {total[2]} have a mistake. {total[3]} are checked in Wyve, and the text of {total[5]} is written there")
+        print(f"{len(files)} programs go the whole way, from the file on, and come out the same")

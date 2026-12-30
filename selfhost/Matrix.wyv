@@ -9,12 +9,12 @@
 #import "Ready.wyv"
 
 /// `for (UInteger counter = 0; counter < end; counter++) inside`
-@interface Counted : Object
+@interface Counting : Object
 @property (copy) String *counter;
 @property (copy) String *end;
 @property (strong) MutableArray<Code *> *inside;
 /// `nil` if the two statements from `at` on are something else
-+ (Counted *)in:(Array<Code *> *)all at:(UInteger)at;
++ (Counting *)in:(Array<Code *> *)all at:(UInteger)at;
 + (void)make:(String *)counter to:(String *)end of:(Array<Code *> *)inside into:(MutableArray<Code *> *)out;
 @end
 
@@ -53,15 +53,15 @@
 + (String *)help:(Accel)a;
 @end
 
-@implementation Counted
-+ (Counted *)in:(Array<Code *> *)all at:(UInteger)at
+@implementation Counting
++ (Counting *)in:(Array<Code *> *)all at:(UInteger)at
 {
     if (at + 2 > all.count) { return nil; }
     Code *first = all[at]; Code *loop = all[at + 1];
     if (first.kind != SetCode || loop.kind != WhileCode || loop.body.count < 2) { return nil; }
     Val *test = loop.values[0];
     if (test.kind != CmpVal || test.parts[1].kind != VarVal) { return nil; }
-    Counted *c = [[Counted alloc] init]; c.counter = first.name; c.end = test.parts[1].name; c.inside = [MutableArray array];
+    Counting *c = [[Counting alloc] init]; c.counter = first.name; c.end = test.parts[1].name; c.inside = [MutableArray array];
     for (UInteger i = 0; i + 1 < loop.body.count; i++) { [c.inside addObject:loop.body[i]]; }
     return c;
 }
@@ -110,11 +110,11 @@
 /// `c[i * stride + col + j] = fma(a[p * rows + i], b[p * cols + j], c[…])`
 + (BOOL)isOuter:(Fun *)f
 {
-    Counted *p = f.body.count == 2 ? [Counted in:f.body at:0] : nil;
+    Counting *p = f.body.count == 2 ? [Counting in:f.body at:0] : nil;
     if (!p) { return NO; }
-    Counted *i = p.inside.count == 2 ? [Counted in:p.inside at:0] : nil;
+    Counting *i = p.inside.count == 2 ? [Counting in:p.inside at:0] : nil;
     if (!i) { return NO; }
-    Counted *j = i.inside.count == 2 ? [Counted in:i.inside at:0] : nil;
+    Counting *j = i.inside.count == 2 ? [Counting in:i.inside at:0] : nil;
     if (!j) { return NO; }
     if (j.inside.count != 1) { return NO; }
     Code *put = j.inside[0];
@@ -132,8 +132,8 @@
     Val *new = [Val make:FmaVal type:FloatNumber]; [new.parts addObject:[Matrix load:a rows:depth columns:rows at:[Matrix at:p.counter times:rows and:[Matrix size:i.counter]]]];
     [new.parts addObject:[Matrix load:b rows:depth columns:columns at:[Matrix at:p.counter times:columns and:[Matrix size:j.counter]]]]; [new.parts addObject:[Matrix load:c rows:rows columns:stride at:place]];
     MutableArray<Code *> *one = [MutableArray array]; [one addObject:[Code store:FloatNumber into:c length:[String stringWithFormat:@"%@*%@", rows, stride] at:place value:new]];
-    MutableArray<Code *> *two = [MutableArray array]; [Counted make:j.counter to:columns of:one into:two]; MutableArray<Code *> *three = [MutableArray array]; [Counted make:i.counter to:rows of:two into:three];
-    MutableArray<Code *> *all = [MutableArray array]; [Counted make:p.counter to:depth of:three into:all];
+    MutableArray<Code *> *two = [MutableArray array]; [Counting make:j.counter to:columns of:one into:two]; MutableArray<Code *> *three = [MutableArray array]; [Counting make:i.counter to:rows of:two into:three];
+    MutableArray<Code *> *all = [MutableArray array]; [Counting make:p.counter to:depth of:three into:all];
     Array<String *> *own1 = @[p.counter, i.counter, j.counter]; Array<String *> *rest1 = @[rows, columns, depth, stride, column];
     return [Matrix is:f.body same:all] && [Matrix isPlain:f] && [Matrix has:f array:a rows:depth columns:rows] && [Matrix has:f array:b rows:depth columns:columns]
         && [Matrix has:f array:c rows:rows columns:stride] && [Matrix isAlone:c in:f] && [Matrix are:own1 apartFrom:rest1];
@@ -141,9 +141,9 @@
 /// `out[p * rows + i] = a[i * cols + p]` for `p < cols`, `i < rows`
 + (BOOL)isTranspose:(Fun *)f
 {
-    Counted *p = f.body.count == 2 ? [Counted in:f.body at:0] : nil;
+    Counting *p = f.body.count == 2 ? [Counting in:f.body at:0] : nil;
     if (!p) { return NO; }
-    Counted *i = p.inside.count == 2 ? [Counted in:p.inside at:0] : nil;
+    Counting *i = p.inside.count == 2 ? [Counting in:p.inside at:0] : nil;
     if (!i) { return NO; }
     if (i.inside.count != 1) { return NO; }
     Code *put = i.inside[0];
@@ -153,7 +153,7 @@
     MutableArray<Code *> *one = [MutableArray array];
     [one addObject:[Code store:FloatNumber into:put.name length:[String stringWithFormat:@"%@*%@", columns, rows] at:[Matrix at:p.counter times:rows and:[Matrix size:i.counter]]
         value:[Matrix load:a rows:rows columns:columns at:[Matrix at:i.counter times:columns and:[Matrix size:p.counter]]]]];
-    MutableArray<Code *> *two = [MutableArray array]; [Counted make:i.counter to:rows of:one into:two]; MutableArray<Code *> *all = [MutableArray array]; [Counted make:p.counter to:columns of:two into:all];
+    MutableArray<Code *> *two = [MutableArray array]; [Counting make:i.counter to:rows of:one into:two]; MutableArray<Code *> *all = [MutableArray array]; [Counting make:p.counter to:columns of:two into:all];
     Array<String *> *own2 = @[p.counter, i.counter]; Array<String *> *rest2 = @[rows, columns];
     return [Matrix is:f.body same:all] && [Matrix isPlain:f] && [Matrix has:f array:a rows:rows columns:columns] && [Matrix has:f array:put.name rows:columns columns:rows] && [Matrix isAlone:put.name in:f]
         && [Matrix are:own2 apartFrom:rest2];
@@ -162,11 +162,11 @@
 /// `c[i][j] = sum of a[i][p] * b[p][j]`
 + (BOOL)isProduct:(Fun *)f divided:(BOOL)divided
 {
-    Counted *i = f.body.count == 2 ? [Counted in:f.body at:0] : nil;
+    Counting *i = f.body.count == 2 ? [Counting in:f.body at:0] : nil;
     if (!i) { return NO; }
-    Counted *j = i.inside.count == 2 ? [Counted in:i.inside at:0] : nil;
+    Counting *j = i.inside.count == 2 ? [Counting in:i.inside at:0] : nil;
     if (!j) { return NO; }
-    Counted *p = j.inside.count == 4 ? [Counted in:j.inside at:1] : nil;
+    Counting *p = j.inside.count == 4 ? [Counting in:j.inside at:1] : nil;
     if (!p) { return NO; }
     if (p.inside.count != 1) { return NO; }
     Code *put = j.inside[3]; Code *add = p.inside[0];
@@ -178,9 +178,9 @@
     [new.parts addObject:[Matrix load:a rows:rows columns:inner at:[Matrix at:i.counter times:inner and:[Matrix size:p.counter]]]];
     [new.parts addObject:[Matrix load:b rows:inner columns:columns at:[Matrix at:p.counter times:columns and:[Matrix size:j.counter]]]]; [new.parts addObject:so];
     MutableArray<Code *> *one = [MutableArray array]; [one addObject:[Code set:FloatNumber name:sum to:new]];
-    MutableArray<Code *> *cell = [MutableArray array]; [cell addObject:[Code set:FloatNumber name:sum to:[Val lit:FloatNumber bits:0]]]; [Counted make:p.counter to:inner of:one into:cell];
+    MutableArray<Code *> *cell = [MutableArray array]; [cell addObject:[Code set:FloatNumber name:sum to:[Val lit:FloatNumber bits:0]]]; [Counting make:p.counter to:inner of:one into:cell];
     [cell addObject:[Code store:FloatNumber into:c length:[String stringWithFormat:@"%@*%@", rows, columns] at:[Matrix at:i.counter times:columns and:[Matrix size:j.counter]] value:so]];
-    MutableArray<Code *> *two = [MutableArray array]; [Counted make:j.counter to:columns of:cell into:two]; MutableArray<Code *> *all = [MutableArray array]; [Counted make:i.counter to:rows of:two into:all];
+    MutableArray<Code *> *two = [MutableArray array]; [Counting make:j.counter to:columns of:cell into:two]; MutableArray<Code *> *all = [MutableArray array]; [Counting make:i.counter to:rows of:two into:all];
     if (![Matrix is:f.body same:all] || ![Matrix isPlain:f] || ![Matrix isAlone:c in:f]) { return NO; }
     if (![Matrix has:f array:a rows:rows columns:inner] || ![Matrix has:f array:b rows:inner columns:columns] || ![Matrix has:f array:c rows:rows columns:columns]) { return NO; }
     Array<String *> *own3 = @[i.counter, j.counter, p.counter]; Array<String *> *rest3 = @[rows, inner, columns, sum]; Array<String *> *own4 = @[sum]; Array<String *> *rest4 = @[rows, inner, columns];
@@ -216,10 +216,10 @@
 + (BOOL)isScan:(Fun *)f
 {
     if (f.body.count != 3 || f.hands.count > 0 || f.givesArray != NoNumber || f.gives != UInt64Number || f.buffers.count > 0) { return NO; }
-    Counted *i = [Counted in:f.body at:0]; Code *last = f.body[2];
+    Counting *i = [Counting in:f.body at:0]; Code *last = f.body[2];
     if (!i) { return NO; }
     if (last.kind != GiveCode || [i.counter isEqualToString:i.end] || [i.end isEqualToString:@"1"] || [Ready factors:i.end].second.length > 0) { return NO; }
-    MutableArray<Code *> *all = [MutableArray array]; [Counted make:i.counter to:i.end of:i.inside into:all]; Code *none = [Code make:GiveCode]; none.type = UInt64Number; [none.values addObject:[Matrix size:i.end]]; [all addObject:none];
+    MutableArray<Code *> *all = [MutableArray array]; [Counting make:i.counter to:i.end of:i.inside into:all]; Code *none = [Code make:GiveCode]; none.type = UInt64Number; [none.values addObject:[Matrix size:i.end]]; [all addObject:none];
     return [Matrix is:f.body same:all] && [Matrix tests:i.inside of:f counter:i.counter to:i.end];
 }
 + (BOOL)isEmpty:(Stmt *)s { return s.kind == IfStmt && s.body.count == 0 && s.other.count == 0 && s.exprs[0].kind == BoolExpr && s.exprs[0].number != 0; }
