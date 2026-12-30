@@ -3,6 +3,7 @@
 //! while the numbers are small.
 
 use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know, Ranges, Span};
+use crate::freed::known_nest;
 use crate::halved::halved;
 use crate::most::placed;
 use crate::nest::nested;
@@ -971,6 +972,12 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
         Code::While(c, b) => {
             if let Some(all) = halved(c, b) {
                 return all;
+            }
+            if let Some((asks, all)) = known_nest(c, b) {
+                let quick = rounds(f, how, &all, &Vec::new());
+                let quick = asks.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
+                // it is over then, if all that was so
+                return seq(branch(c.clone(), quick, Code::Skip), looked(f, how, c, b, &Vec::new()));
             }
             if let Some(u) = unsigned(c, b) {
                 let all = rounds(f, how, &repeat(u.test.clone(), u.body.clone()), &Vec::new());
