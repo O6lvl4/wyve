@@ -17,7 +17,7 @@
 use crate::parallel::WITHIN;
 use crate::range::range;
 use crate::typed::*;
-use crate::tree::{Number, Op};
+use crate::tree::{MathOp, Number, Op};
 
 const WORD: Number = Number::UInt64;
 const T: Number = Number::Int;
@@ -503,6 +503,25 @@ fn until<'a>(c: &'a Val) -> Option<(&'a String, u64, &'a Val)> {
     }
 }
 
+/// `then`, if all that the rounds from `i` to `.until` read and write is there: it is if the last one is.
+fn all_within(w: &Sweep, then: Code) -> Code {
+    let mut asked = then;
+    for (a, n, beside) in w.ways.iter() {
+        let size = Val::Size(a.clone(), n.clone());
+        let fits = |rest: Val, then: Code| branch(cmp(WORD, Op::Le, uv(UNTIL), rest), then, Code::Skip);
+        asked = match beside {
+            Beside::Nothing => fits(size, asked),
+            Beside::More(k) => {
+                let k = uv(&beside_name(*k));
+                branch(cmp(WORD, Op::Le, k.clone(), size.clone()), fits(bin(Op::WrapSub, size, k), asked), Code::Skip)
+            }
+            // `i` is no less than `k` from the start, and so is where it ends
+            Beside::Less(k) => branch(cmp(WORD, Op::Ge, uv(w.i), u64_of(*k)), branch(cmp(WORD, Op::Le, bin(Op::WrapSub, uv(UNTIL), u64_of(*k)), size), asked, Code::Skip), Code::Skip),
+        };
+    }
+    asked
+}
+
 /// `while (c) b` as a loop that asks nothing in its rounds, and next to it as it is, for when that cannot be.
 pub fn swept(c: &Val, b: &Code) -> Option<Code> {
     let (i, less, h) = until(c)?;
@@ -568,21 +587,7 @@ pub fn swept(c: &Val, b: &Code) -> Option<Code> {
     } else {
         in_parts(&w, i, &from, &body, b, most)
     };
-    // all are within if the last one is
-    let mut asked = set_word(FINE, u64_of(1));
-    for (a, n, beside) in w.ways.iter() {
-        let size = Val::Size(a.clone(), n.clone());
-        let fits = |rest: Val, then: Code| branch(cmp(WORD, Op::Le, uv(UNTIL), rest), then, Code::Skip);
-        asked = match beside {
-            Beside::Nothing => fits(size, asked),
-            Beside::More(k) => {
-                let k = uv(&beside_name(*k));
-                branch(cmp(WORD, Op::Le, k.clone(), size.clone()), fits(bin(Op::WrapSub, size, k), asked), Code::Skip)
-            }
-            // `i` is no less than `k` from the start, and so is where it ends
-            Beside::Less(k) => branch(cmp(WORD, Op::Ge, uv(i), u64_of(*k)), branch(cmp(WORD, Op::Le, bin(Op::WrapSub, uv(UNTIL), u64_of(*k)), size), asked, Code::Skip), Code::Skip),
-        };
-    }
+    let mut asked = all_within(&w, set_word(FINE, u64_of(1)));
     if !long.is_empty() {
         // 2^29 numbers below 2^32 on one below 2^62
         asked = branch(cmp(WORD, Op::Lt, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(1 << 29)), asked, Code::Skip);
@@ -633,4 +638,171 @@ fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u6
     let slowly = seq(repeat(below(END), b.clone()), next(1));
     first.push(branch(cmp(T, Op::Ge, size, lit(T, 0)), branch(cmp(WORD, Op::Lt, uv(KIND), u64_of(2)), few, slowly.clone()), slowly));
     seq(next(0), repeat(below(UNTIL), all_then(first, Code::Skip)))
+}
+
+/// How many rounds of a search are looked at together.
+const LOOK: u64 = 16;
+/// So many are looked at one by one first, as it may be close: a look at sixteen takes as long as four of those.
+const CLOSE: u64 = 8;
+const LAST: &str = ".last";
+const FOUND: &str = ".found";
+const AT: &str = ".at";
+
+/// The statements of `s`, one after the other.
+fn listed<'a>(s: &'a Code, out: &mut Vec<&'a Code>) {
+    match s {
+        Code::Skip | Code::Assume(_, _) => {}
+        Code::Seq(a, b) => {
+            listed(a, out);
+            listed(b, out);
+        }
+        s => out.push(s),
+    }
+}
+
+/// Does `s` surely end the loop: with a `return`, or as `break` sets `jump` to 1?
+fn is_end(s: &Code, jump: Option<&String>) -> bool {
+    let mut all = Vec::new();
+    listed(s, &mut all);
+    match all.last() {
+        Some(Code::Ret | Code::RetVal(_, _) | Code::RetPart(_, _, _, _) | Code::Hand(_, _, _)) => true,
+        Some(Code::Set(T, x, Val::Lit(T, 1))) => jump == Some(x),
+        _ => false,
+    }
+}
+
+/// `x` with another name for each variable in `names`.
+fn renamed(e: &Val, names: &[(String, Val)]) -> Val {
+    let of = |a: &Val| Box::new(renamed(a, names));
+    match e {
+        Val::Var(_, x) => names.iter().find(|n| n.0 == *x).map_or(e.clone(), |n| n.1.clone()),
+        Val::Lit(_, _) | Val::Size(_, _) => e.clone(),
+        Val::Bin(t, op, a, b) => Val::Bin(*t, *op, of(a), of(b)),
+        Val::Cmp(t, op, a, b) => Val::Cmp(*t, *op, of(a), of(b)),
+        Val::Neg(t, a) => Val::Neg(*t, of(a)),
+        Val::Math(t, f, a) => Val::Math(*t, *f, of(a)),
+        Val::Conv(f, t, a) => Val::Conv(*f, *t, of(a)),
+        Val::Bits(f, t, a) => Val::Bits(*f, *t, of(a)),
+        Val::Load(t, a, n, i) => Val::Load(*t, a.clone(), n.clone(), of(i)),
+        Val::Fma(t, a, b, c) => Val::Fma(*t, of(a), of(b), of(c)),
+    }
+}
+
+/// What may go before `while (c) b`, a loop that looks for something and ends where it is: it moves `i` on past rounds in which it is
+/// not, sixteen at a time. The loop then finds it, and does the rest.
+///
+/// C reads one element after the other, as there may be none after the one that is looked for. Here it is known how many there are.
+///
+/// Next to it, what the loop itself does in a round.
+pub fn sought(c: &Val, b: &Code) -> Option<(Code, Code)> {
+    let mut all = Vec::new();
+    listed(b, &mut all);
+    // with `break` the condition is in a variable, and is asked at the end of each round
+    let (go, jump, cond, i, less, h, find) = match c {
+        Val::Var(Number::Bool, go) => {
+            let Some((Code::If(Val::Cmp(T, Op::Eq, j, one), _, next), rest)) = all.split_last() else { return None };
+            let (Val::Var(T, j), Val::Lit(T, 1)) = (&**j, &**one) else { return None };
+            let mut step = Vec::new();
+            listed(next, &mut step);
+            let [Code::Set(WORD, x, up), Code::Set(Number::Bool, y, cond)] = step.as_slice() else { return None };
+            let (i, less, h) = until(cond)?;
+            if y != go || x != i || !is_next(up, i) {
+                return None;
+            }
+            let Some((Code::Set(T, k, Val::Lit(T, 0)), rest)) = rest.split_first() else { return None };
+            if k != j {
+                return None;
+            }
+            (Some(go), Some(j), cond, i, less, h, rest.to_vec())
+        }
+        c => {
+            let (i, less, h) = until(c)?;
+            let Some((Code::Set(WORD, x, up), rest)) = all.split_last() else { return None };
+            if x != i || !is_next(up, i) {
+                return None;
+            }
+            (None, None, c, i, less, h, rest.to_vec())
+        }
+    };
+    let Some((Code::If(ends, then, or), first)) = find.split_last() else { return None };
+    if **or != Code::Skip || !is_end(then, jump) || first.len() > 4 {
+        return None;
+    }
+    let mut set: Vec<(Number, String)> = Vec::new();
+    each_set(b, &mut |t, x, _| if x != i && !set.iter().any(|v| v.1 == *x) {
+        set.push((t, x.clone()));
+    });
+    let mut w = Sweep {
+        i, set, totals: Vec::new(), beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, inside: false, notes: 0, note: false, wide: false,
+        factors: false, starts: Vec::new(), ends: Vec::new(),
+    };
+    if !w.rests(h) {
+        return None;
+    }
+    // what a round names first, by what it is
+    let mut names: Vec<(String, Val)> = Vec::new();
+    for s in first.iter() {
+        let Code::Set(_, x, e) = s else { return None };
+        if x == i || Some(x) == go || Some(x) == jump {
+            return None;
+        }
+        let e = renamed(e, &names);
+        names.retain(|n| n.0 != *x);
+        names.push((x.clone(), e));
+    }
+    let test = w.calm(&renamed(ends, &names))?;
+    if w.notes > 0 || w.ways.is_empty() || !w.before.is_empty() || (0..w.set.len()).any(|k| reads(&test, &w.set[k].1)) {
+        return None;
+    }
+    // counted from 0, so that LLVM sees how many there are
+    let test = renamed(&test, &[(i.clone(), bin(Op::Wrap, uv(i), uv(AT)))]);
+    let put_int = |x: &str, k: u64| put(T, x, lit(T, k));
+    let look = repeat(cmp(WORD, Op::Lt, uv(AT), u64_of(LOOK)), seq(branch(test, put_int(FOUND, 1), Code::Skip), set_word(AT, bin(Op::Wrap, uv(AT), u64_of(1)))));
+    let is_found = || cmp(T, Op::Eq, var(T, FOUND), lit(T, 1));
+    // `i` goes on in any case, and back at the end: else each look would wait for what the one before it found
+    let turn = all_then(vec![put_int(FOUND, 0), set_word(AT, u64_of(0)), look], seq(set_word(i, bin(Op::Wrap, uv(i), u64_of(LOOK))), branch(is_found(), set_word(LAST, u64_of(0)), Code::Skip)));
+    let pass = seq(set_word(LAST, bin(Op::WrapSub, uv(UNTIL), u64_of(LOOK))), seq(repeat(cmp(WORD, Op::Lt, uv(i), uv(LAST)), turn), branch(is_found(), set_word(i, bin(Op::WrapSub, uv(i), u64_of(LOOK))), Code::Skip)));
+    // the first rounds, as they are but for where they end
+    let close = cmp(WORD, Op::Lt, uv(i), uv(END));
+    // where it ends with `break`, that is a jump of its own: with all in variables each round waited for what the one before it found
+    let round = |end: Val| match (go, jump) {
+        (Some(go), Some(j)) => {
+            let next = seq(set_word(i, bin(Op::Wrap, uv(i), u64_of(1))), Code::Set(Number::Bool, go.clone(), end));
+            let here = Val::Math(Number::Bool, MathOp::Seldom, Box::new(ends.clone()));
+            let mut all: Vec<Code> = vec![put(T, j, lit(T, 0))];
+            all.extend(first.iter().map(|s| (*s).clone()));
+            all_then(all, branch(here, seq((**then).clone(), Code::Set(Number::Bool, go.clone(), truth(false))), next))
+        }
+        _ => b.clone(),
+    };
+    let early = match (go, jump) {
+        // it goes on if it was not found, as there are more
+        (Some(go), Some(j)) => seq(repeat(c.clone(), round(close)), branch(cmp(T, Op::Ne, var(T, j), lit(T, 1)), Code::Set(Number::Bool, go.clone(), truth(true)), Code::Skip)),
+        _ => repeat(close, b.clone()),
+    };
+    // one round is left for the loop itself, so that its condition is as true as before
+    let pass = seq_all(&w, all_within(&w, pass));
+    let pass = match go {
+        Some(go) => branch(var(Number::Bool, go), pass, Code::Skip),
+        None => pass,
+    };
+    let early = seq(set_word(END, bin(Op::Wrap, uv(i), u64_of(CLOSE))), early);
+    let more = branch(cmp(WORD, Op::Lt, uv(i), uv(UNTIL)), branch(cmp(WORD, Op::Gt, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(CLOSE + LOOK)), seq(early, pass), Code::Skip), Code::Skip);
+    let to = set_word(UNTIL, h.clone());
+    let to = if less > 0 { seq(to, branch(cmp(WORD, Op::Gt, uv(UNTIL), u64_of(less)), set_word(UNTIL, bin(Op::WrapSub, uv(UNTIL), u64_of(less))), set_word(UNTIL, u64_of(0)))) } else { to };
+    let all = seq(to, more);
+    let all = match go {
+        Some(go) => branch(var(Number::Bool, go), all, Code::Skip),
+        None => all,
+    };
+    Some((all, round(cond.clone())))
+}
+
+/// What stands beside `i` in the subscripts is worked out first. The first round would do that too, and stop there if it cannot be.
+fn seq_all(w: &Sweep, then: Code) -> Code {
+    all_then(w.beside.iter().enumerate().map(|(k, e)| set_word(&beside_name(k), e.clone())).collect(), then)
+}
+
+fn is_next(e: &Val, i: &str) -> bool {
+    matches!(e, Val::Bin(WORD, Op::Add | Op::Wrap, a, k) if is_var(a, i) && **k == u64_of(1))
 }

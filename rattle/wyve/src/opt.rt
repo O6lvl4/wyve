@@ -3,7 +3,7 @@
 //! while the numbers are small.
 
 use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know, Ranges, Span};
-use crate::sweep::swept;
+use crate::sweep::{sought, swept};
 use crate::tell::{last_mark, mark, unmarked};
 use crate::tree::{MathOp, Number, Op};
 use crate::typed::*;
@@ -966,33 +966,42 @@ fn rounds(how: Asking, s: &Code, known: &Ranges) -> Code {
             if let Some(all) = swept(c, b) {
                 return all;
             }
-            if let Some(l) = small(b) {
-                let turn = turns(ROUNDS, c, b, &mut all_in(WORD, &l, (0, (1 << 32) - 1)));
-                if sums_of(&turn).is_empty() {
-                    return repeat(c.clone(), branch(cmp(WORD, Op::Lt, or_of(&l), u64_of(1 << 32)), turn, easy((**b).clone())));
-                }
+            if let Some((first, b)) = sought(c, b) {
+                // `i` may be anywhere after that
+                return seq(first, looked(how, c, &b, &Vec::new()));
             }
-            let Some(few) = calmly(how, c, b) else {
-                let all = repeat(c.clone(), easy(rounds(how, b, &Vec::new())));
-                return late(Number::Int, c, b, &all).unwrap_or(all);
-            };
-            let few = repeat(c.clone(), few);
-            let few = match free(c, b, known) {
-                Some(first) => seq(branch(c.clone(), first, Code::Skip), few),
-                None => few,
-            };
-            let all = match longer(how, c, b) {
-                Some((many, long)) => branch(many, repeat(c.clone(), long), few),
-                None => few,
-            };
-            // On x86, with numbers of any length, a list of 12 to 60 bytes takes 0.5 to 0.8 times as long so. One that repeats, which
-            // the processor learns, takes 2 to 4 times as long, and that is not what counts. On an M4 all of them got slower.
-            match how {
-                Asking::Small => all,
-                _ => late(Number::Int64, c, b, &all).unwrap_or(all),
-            }
+            looked(how, c, b, known)
         }
         s => s.clone(),
+    }
+}
+
+/// `while (c) b`, one round after the other.
+fn looked(how: Asking, c: &Val, b: &Code, known: &Ranges) -> Code {
+    if let Some(l) = small(b) {
+        let turn = turns(ROUNDS, c, b, &mut all_in(WORD, &l, (0, (1 << 32) - 1)));
+        if sums_of(&turn).is_empty() {
+            return repeat(c.clone(), branch(cmp(WORD, Op::Lt, or_of(&l), u64_of(1 << 32)), turn, easy(b.clone())));
+        }
+    }
+    let Some(few) = calmly(how, c, b) else {
+        let all = repeat(c.clone(), easy(rounds(how, b, &Vec::new())));
+        return late(Number::Int, c, b, &all).unwrap_or(all);
+    };
+    let few = repeat(c.clone(), few);
+    let few = match free(c, b, known) {
+        Some(first) => seq(branch(c.clone(), first, Code::Skip), few),
+        None => few,
+    };
+    let all = match longer(how, c, b) {
+        Some((many, long)) => branch(many, repeat(c.clone(), long), few),
+        None => few,
+    };
+    // On x86, with numbers of any length, a list of 12 to 60 bytes takes 0.5 to 0.8 times as long so. One that repeats, which
+    // the processor learns, takes 2 to 4 times as long, and that is not what counts. On an M4 all of them got slower.
+    match how {
+        Asking::Small => all,
+        _ => late(Number::Int64, c, b, &all).unwrap_or(all),
     }
 }
 
