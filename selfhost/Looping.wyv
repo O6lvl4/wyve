@@ -12,6 +12,7 @@
 #import "Context.wyv"
 #import "Valued.wyv"
 #import "Functions.wyv"
+#import "Giving.wyv"
 #import "Ready.wyv"
 #import "passes/Conform.wyv"
 #import "passes/Unblock.wyv"
@@ -543,7 +544,8 @@
 }
 - (BOOL)apart:(Stmt *)s into:(MutableArray<Stmt *> *)out
 {
-    if (s.kind != LoopStmt || ![Fit hasCall:s.exprs[0]]) { return NO; }
+    if (s.kind != LoopStmt) { return [self first:s into:out]; }
+    if (![Fit hasCall:s.exprs[0]]) { return NO; }
     // worked out again for each round, as it says
     String *i = s.name; Expr *left = s.sub == 0 ? [Ways variable:i] : [Looks binary:Add of:i and:s.sub]; Stmt *rounds = [[Stmt make:WhileStmt name:@"" line:s.line] with:[Expr make:Less of:left and:s.exprs[0]]];
     [rounds.body addObjectsFromArray:s.body]; [rounds.other addObject:[Stmt set:i to:[Looks binary:Add of:i and:1] line:s.line]];
