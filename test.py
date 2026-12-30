@@ -802,6 +802,30 @@ def shared_by_threads():
         f.write_text("@interface Pair : Shared\n@property (atomic) UInt32 a;\n@property (nonatomic) UInteger b;\n@end\nint main(void) { return (int)[Pair shared].b; }\n"); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "is `nonatomic`" in out, out)
 
 
+def parallel_loops():
+    """What several threads do together is what one does, and a loop where that is not shown does not compile."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        for piece in ("", "1"):
+            rc, out = run(WYVEC, "lib", HERE / "tests/parallel.wyv", "-o", d / "p.o", env={"WYVE_PIECE": piece} if piece else {}); expect(rc == 0, out)
+            subprocess.run(["clang", "-O1", "-ffp-contract=off", HERE / "tests/parallel.c", d / "p.o", "-lm", "-lpthread", "-o", d / "p"], check=True)
+            for threads in ("", "1", "3", "16"):
+                rc, out = run(d / "p", env={"WYVE_THREADS": threads} if threads else {}); expect((rc, out) == (0, "same\n"), f"{piece} {threads}: {rc} {out}")
+            rc, out = run(d / "p", "overflow"); expect(rc != 0 and "went on" not in out, f"a round that does not fit has to stop all: {rc} {out}")
+        f = d / "t.wyv"
+        head = ("@interface T\n@bounds(xs: n, ys: n)\n+ (void)f:(int *)xs and:(const int *)ys count:(UInteger)n by:(UInteger)w;\n@bounds(xs: n)\n+ (void)set:(int *)xs count:(UInteger)n;\n@bounds(xs: n)\n+ (int)sum:(const int *)xs count:(UInteger)n;\n+ (int)say:(int)x;\n@end\n"
+                "@interface P : CLibrary\n@symbol(\"getpid\")\n+ (int)processID;\n@end\n@implementation T\n+ (void)set:(int *)xs count:(UInteger)n { xs[0] = 1; }\n+ (int)sum:(const int *)xs count:(UInteger)n { return xs[0]; }\n+ (int)say:(int)x { Log(@\"%d\", x); return x; }\n"
+                "+ (void)f:(int *)xs and:(const int *)ys count:(UInteger)n by:(UInteger)w\n{\n    [Parallel forCount:n body:^(UInteger i) { BODY }];\n}\n@end\n")
+        fine = ["xs[i] = ys[i];", "xs[i] += 1;", "xs[2 * i] = 1; xs[2 * i + 1] = 2;", "xs[i + 5] = ys[n - 1 - i];", "for (UInteger j = 0; j < w; j++) { xs[i * w + j] = 1; }", "UInteger k = i * 4; xs[k + 3] = xs[k];",
+                "xs[i] = [T sum:ys count:n];", "for (UInteger j = 0; j < 4; j++) { xs[i * 4 + j] = 1; }", "if (ys[i] > 0) { xs[i] = 1; } else { xs[i] = 2; }"]
+        meets = ["xs[0] = 1;", "xs[i + 1] = xs[i];", "xs[(UInteger)ys[i]] = 1;", "xs[i / 2] = 1;", "xs[2 * i] = 1; xs[i] = 2;", "for (UInteger j = 0; j <= w; j++) { xs[i * w + j] = 1; }", "for (UInteger j = 0; j < 5; j++) { xs[i * 4 + j] = 1; }", "xs[i * w] = 1;",
+                 "xs[i] = [T sum:xs count:n];", "UInteger k = i; if (ys[i] > 0) { k = 3; } xs[k] = 1;", "UInteger j = 0; while (j < w) { j += 1; xs[i * w + j] = 1; }", "xs[n - i] = 1; xs[i] = 2;", "xs[4 * i] = xs[4 * i + 4];"]
+        cannot = [("[T set:xs count:n];", "writes to an array"), ("xs[i] = [T say:1];", "at the same time"), ("Log(@\"x\");", "at the same time"), ("xs[i] = [P processID];", "function of C"), ("n = 2;", "copy of `n`"), ("[Parallel forCount:3 body:^(UInteger j) { }];", "")]
+        for body in fine: f.write_text(head.replace("BODY", body)); rc, out = run(WYVEC, "check", f); expect(rc == 0, f"{body}: {out}")
+        for body in meets: f.write_text(head.replace("BODY", body)); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "may meet in `xs`" in out, f"{body}: {out}")
+        for body, note in cannot: f.write_text(head.replace("BODY", body)); rc, out = run(WYVEC, "check", f); expect(rc != 0 and note in out, f"{body}: {out}")
+
+
 def without_gather():
     """How a table is read differs with the CPU, and what comes out never."""
     with tempfile.TemporaryDirectory() as d:
@@ -1667,7 +1691,7 @@ def outside():
             ("const int a = b; const int b = 1;", "`a` needs `b`, which is declared further down"), ("const int a = a;", "`a` needs its own value"), ("const int a = x;", "`x` is no constant"), ("const int a = [P f];", "known when compiling"),
             ("const int a = 2147483647 + 1;", "`a` does not fit `int`"), ("const int a = 1 << 31;", "`a` does not fit `int`"), ("const int a = 1 << 32;", "a shift by 32"), ("const int a = 1 / 0;", "division by zero"), ("const int a = -2147483648 % -1;", "does not fit"),
             ("const UInteger a = 1 - 2;", "cannot be negative"), ("const Byte a = 255 + 1;", "does not fit `Byte`"), ("const float a = 1.0;", "`a` is a `float`, and this is not one"), ("const float a = 16777217;", "no `float` is exactly"), ("const int a = 1.0;", "`a` is a `int`"), ("const int a = 1, a = 2;", "already defined"),
-            ("static int a = 1;", "only a constant"), ("int a = 1;", "only a constant"), ("static int f(int x) { return x; }", "belongs to an @implementation"), ("const int a[2] = {1, 2};", "an array cannot be a constant"), ("const Ball s = 1;", "`Ball` is none of these"),
+            ("static int a = 1;", "only a constant"), ("int a = 1;", "only a constant"), ("static int f(int x) { return x; }", "belongs to an @implementation"), ("const Ball s = 1;", "`Ball` is none of these"),
             ("const long a = 1;", "write `Int64`"), ("typedef enum { A };", "no name after"), ("typedef enum { } E;", "no values"), ("enum : long { A };", "an enumeration is of `int`"), ("enum { A = 2147483647, B };", "`B` does not fit `int`"), ("enum { A, A };", "already defined"),
             ("@layout(columns)\n@interface Q\n@end\ntypedef struct { int x; } R;", "@layout goes before"), ("#pragma once", "unknown directive"),
         ]:
@@ -1802,6 +1826,18 @@ def reading_dictionaries():
         f = Path(d) / "d.wyv"; head = "@interface T\n+ (int)read:(Dictionary<int> *)d;\n+ (void)change:(MutableDictionary<int> *)d;\n@end\n@implementation T\n+ (int)read:(Dictionary<int> *)d { BODY return (int)d.count; }\n+ (void)change:(MutableDictionary<int> *)d { }\n@end\n"
         for body, main, says in [('d[@"a"] = 1;', "", "`d` does not change"), ("[d removeAllObjects];", "", "`d` does not change"), ("[T change:d];", "", "needs an array that can grow"), ("", "[T change:e];", "needs an array that can grow"), ("", "[T read:e];", None)]:
             f.write_text(head.replace("BODY", body) + in_main('Dictionary<int> *e = @{@"a": 1}; ' + main)); rc, out = run(WYVEC, "check", f); expect(rc == 0 if says is None else rc == 1 and says in out, f"{body}{main}: {rc} {out}")
+
+def constant_arrays():
+    """Arrays of numbers and strings outside of methods are a part of the program: a method that reads one fills nothing."""
+    rc, out = run(WYVEC, "run", HERE / "tests/constant_arrays.wyv"); expect(rc == 0 and out == '28 0 3 212\na häh 0 3\n<a><><häh>x4\n0.5 1.0 -2.5 0.0 01 200 -9223372036854775807 1.5\n90 31 a||häh Tue\n6\n', out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "c.wyv"
+        f.write_text('static String *const names[] = {@"alpha", @"beta"};\nconst double halves[4] = {0.5, 1};\n@interface T\n+ (UInteger)name:(int)i;\n+ (double)half:(int)i;\n@end\n@implementation T\n+ (UInteger)name:(int)i { return names[i].length; }\n+ (double)half:(int)i { return halves[i]; }\n@end\n' + in_main(""))
+        rc, out = run(WYVEC, "build", f); expect(rc == 0, out)
+        for data in ["@T_name_names.keys = private unnamed_addr constant [9 x i8]", "@T_name_names.ends = private unnamed_addr constant [24 x i8]", "@T_half_halves = private unnamed_addr constant [32 x i8]"]: expect(data in out, data)
+        for head, body, says in [("const int a[] = {1};\nconst int a[] = {2};", "", "already defined"), ("const int a[2] = {1, 2, 3};", "", "has room for 2"), ("int a[] = {1};", "", "only a constant"), ("const int a[3];", "", "needs what is in it"),
+                                 ('static String *const a[1] = {@"a", @"b"};', "", "has room for 1"), ("const int a[] = {1};", "a[0] = 3;", "cannot write through `const`"), ('static String *const a[] = {@"a"};', 'a[0] = @"b";', "does not change"), ("const Byte a[] = {300};", "int b = a[0];", "does not fit `Byte`")]:
+            f.write_text(head + "\n" + in_main(body)); rc, out = run(WYVEC, "check", f); expect(rc == 1 and says in out, f"{head} {body}: {rc} {out}")
 
 def nearest_floats():
     """`floatValue` rounds once: right between two floats, the digits that a `double` has no room for decide. Against C's `strtof`."""
@@ -3418,6 +3454,7 @@ tests["hints about jumps"] = hints
 tests["said otherwise"] = said_otherwise
 tests["without gather"] = without_gather
 tests["shared by threads"] = shared_by_threads
+tests["parallel loops"] = parallel_loops
 tests |= {"functions of C": foreign, "objects of C": objects_of_c, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}
@@ -3808,7 +3845,7 @@ tests["files, folders, environment"] = system_calls
 tests["foundation"] = foundation
 tests["results"] = results
 tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
-tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["reading dictionaries"] = reading_dictionaries; tests["oracle: reading_dictionaries.wyv"] = lambda: oracle(HERE / "tests/reading_dictionaries.wyv"); tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
+tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["reading dictionaries"] = reading_dictionaries; tests["oracle: reading_dictionaries.wyv"] = lambda: oracle(HERE / "tests/reading_dictionaries.wyv"); tests["constant arrays"] = constant_arrays; tests["oracle: constant_arrays.wyv"] = lambda: oracle(HERE / "tests/constant_arrays.wyv"); tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
 tests["oracle: foundation.wyv"] = lambda: oracle(HERE / "tests/foundation.wyv")
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'

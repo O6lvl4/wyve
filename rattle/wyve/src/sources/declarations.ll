@@ -192,3 +192,13 @@ declare ptr @getenv(ptr)
 declare i64 @strlen(ptr)
 ;;;; @wyve_append
 @wyve_append = private unnamed_addr constant [3 x i8] c"ab\00"
+;;;; @strtol
+declare i64 @strtol(ptr, ptr, i32)
+;;;; @sysconf
+declare i64 @sysconf(i32)
+;;;; @clock_gettime
+declare i32 @clock_gettime(i32, ptr)
+;;;; @sysctlbyname
+declare i32 @sysctlbyname(ptr, ptr, ptr, ptr, i64)
+;;;; @pthread_cond_broadcast
+declare i32 @pthread_cond_broadcast(ptr)

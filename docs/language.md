@@ -205,6 +205,8 @@ in hexadecimal or as `'a'`.
   holds anything. An array says what it is, `= [MutableArray array]`, and so does a `const`.
 - `const double xs[] = {1.5, 2.5};` in a function, with all its numbers written out, is a part of the program: nothing is
   made or filled when the function runs.
+- `static const int days[12] = {31, 28, 31};` and `static String *const names[] = {@"a", @"b"};` outside of methods are such arrays for all of
+  them, and for the files that `#import` this one. What is left out is 0, or empty.
 - `int a = 1, b = 2;` declares both, and so does `Array<int> *a = @[1], *b = @[2];`. Comments are `// …` and `/* … */`.
 
 `for (UInteger i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
@@ -820,7 +822,7 @@ waits for: `while (ticks.count < 3) { [Processor waitForInterrupt]; }`.
 
 In a program with a system the same `Shared` is for threads: a step is one step for all of them, in one order that all see alike, and
 `@synchronized` has the other threads wait. There is one lock for everything that is `Shared`, so two threads can never wait for each
-other for ever. Wyve starts no threads by itself yet: they are those of a program in C that calls a library made of this.
+other for ever. The threads are those of a [parallel loop](#parallel-loops), or of a program in C that calls a library made of this.
 
 `@interrupt` and `Processor` are only for programs that are built with `--bare`. An interrupt that no method waits for stops
 the program.
@@ -1117,6 +1119,31 @@ int main(void)
 
 What was printed is written before a file is touched or input is read. In a function that is
 called from another language there are no arguments.
+
+## Parallel loops
+
+```objc
+[Parallel forCount:n body:^(UInteger i) { zs[i] = xs[i] + ys[i]; }];
+
+[Parallel forCount:height body:^(UInteger y) {
+    for (UInteger x = 0; x < width; x++) { pixels[y * width + x] = [Image shadeAtX:x y:y]; }
+}];
+```
+
+The rounds may be done by several threads at once, and what comes out is what the plain loop gives.
+
+- **It only compiles if no round touches what another one writes.** A round has places of its own in `x[i]`, in `x[4 * i]` to
+  `x[4 * i + 3]`, and in `x[i * width + j]` where `j < width`. With anything else, such as `x[i + 1] = x[i]` or `x[order[i]] = 1`, it is an
+  error.
+- Two arrays that are passed may overlap. That is asked as the program runs, and then one thread does all of it in order.
+- A round can read arrays, call methods that only calculate, have variables and small arrays of its own, and change what is
+  `Shared`: `[Seen shared].count += 1`. It cannot print, call C, make strings or arrays, or start another parallel loop.
+- **A small loop stays on its thread**, and costs one comparison more than a plain one. A longer one is started here, and shared
+  out when it has taken some microseconds. So `n` can be anything.
+- If a check stops one round, the program stops.
+
+There is one thread for each fast core on a Mac, and for each core on Linux; `WYVE_THREADS=4` sets another number. They start with the
+first loop that needs them and wait for the next one. With `--bare` it is a plain loop.
 
 ## Contracts
 

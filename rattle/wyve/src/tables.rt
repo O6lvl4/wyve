@@ -10,6 +10,7 @@
 //! An array of strings is the first two of these. In a dictionary of structs the values are `sums$values`,
 //! an array of those, as any that a program has; key 0 has one with zeros in it.
 
+use crate::parse::WRITTEN;
 use crate::program::*;
 use crate::surface::{BOX, BOX_FIELD};
 use crate::texts::{Field, Shapes};
@@ -219,6 +220,38 @@ fn no_strings(d: &str, line: u64) -> Vec<Stmt> {
         Stmt::Growing(String::from("Wyve$UInt64"), part(d, "ends"), Expr::Int(8), line),
         push(&part(d, "ends"), Expr::Int(0), line),
     ]
+}
+
+/// A constant array of strings: their bytes, and where each ends, are a part of the program.
+fn written(x: &str, all: &[Expr], line: u64) -> Vec<Stmt> {
+    let many = if let Expr::Int(n) = &all[0] { *n } else { 0 };
+    let mut bytes: Vec<u64> = Vec::new();
+    let mut ends: Vec<u64> = vec![0];
+    for k in 0..many as usize {
+        // as `put:into:` of `prelude_tables.wyv` has it: where it begins, and in 28 bits how long it is
+        ends.push(match all.get(k + 1) {
+            Some(Expr::Text(b)) if !b.is_empty() => {
+                let at = bytes.len() as u64;
+                bytes.extend(b.iter().map(|b| *b as u64));
+                (at << 28) | b.len() as u64
+            }
+            _ => 0,
+        });
+    }
+    if bytes.is_empty() {
+        bytes.push(0);
+    }
+    let mut out = Vec::new();
+    for (t, a, data) in [(Number::Byte, part(x, "keys"), bytes), (Number::UInt64, part(x, "ends"), ends)] {
+        let size = data.len() as u64;
+        out.push(Stmt::Buffer(t, a.clone(), Expr::Int(size), line));
+        for (i, n) in data.into_iter().enumerate() {
+            out.push(Stmt::Assign(a.clone(), Expr::Int(i as u64), false, Expr::Int(n), line));
+        }
+        out.push(Stmt::Growing(String::from("fixed"), a.clone(), Expr::Int(0), line));
+        out.push(Stmt::Declare(Number::UInt64, count_name(&a), Expr::Int(size), line));
+    }
+    out
 }
 
 /// `[text componentsSeparatedByString:@","]`, which is the text and what it is cut at.
@@ -764,6 +797,11 @@ impl<'a> Tables<'a> {
         match s {
             Stmt::Growing(ty, x, room, l) => self.growing(ty, x, room, *l),
             Stmt::Pointer(ty, x, e, l) if ty == "Wyve$String" || ty == "mutable Wyve$String" => {
+                if let Expr::Call(how, _, all) = e {
+                    if how == WRITTEN {
+                        return Ok(written(x, all, *l));
+                    }
+                }
                 let (text, by) = match splitting(e) {
                     Some(f) => f,
                     None => return wrong(*l, String::from("an array of strings is made by `[Wyve$MutableArray<Wyve$String *> array]` or `[text componentsSeparatedByString:@\",\"]`")),
