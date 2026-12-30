@@ -1036,7 +1036,7 @@ impl Parser {
         Ok(Type::Record(name, false, false))
     }
 
-    fn ty(&mut self) -> P<Type> {
+    pub fn ty(&mut self) -> P<Type> {
         let mut t = self.next();
         let is_const = t.is_word("const");
         if is_const {
