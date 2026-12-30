@@ -1608,7 +1608,7 @@ back:
 ; One size and number of strong properties: the places that are free in the piece that is in use, the next one that is not used yet
 ; and the end of those, what this is about, the piece, and the other pieces with free places.
 %wyve.kind = type { ptr, ptr, ptr, i64, ptr, ptr }
-; The start of a piece: the number of strong properties, its kind, the places that became free since it was taken, how many are
+; The start of a piece: the number of strong properties, and 65536 for each string, which come after those, its kind, the places that became free since it was taken, how many are
 ; not among those, how many there are, the next piece with free places, and the end. A piece of which all are free starts afresh, so
 ; that what is made one after the other is side by side again.
 %wyve.piece = type { i64, ptr, ptr, i64, i64, ptr, ptr }
@@ -1890,9 +1890,8 @@ done:
   ret void
 }
 
-define linkonce_odr void @Wyve$Heap_own_at_offset_(i64 %object, i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr void @Wyve$Heap_own_at_offset_(i64 %object, i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -1906,9 +1905,8 @@ trap:
   unreachable
 }
 
-define linkonce_odr void @Wyve$Heap_see_at_offset_(i64 %object, i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr void @Wyve$Heap_see_at_offset_(i64 %object, i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -1929,9 +1927,8 @@ trap:
   unreachable
 }
 
-define linkonce_odr i64 @Wyve$Heap_seenAt_offset_(i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr i64 @Wyve$Heap_seenAt_offset_(i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -1989,7 +1986,8 @@ had:
 gone:
   %a.piece = and i64 %object, -65536
   %piece = inttoptr i64 %a.piece to ptr
-  %strong = load i64, ptr %piece
+  %what = load i64, ptr %piece
+  %strong = and i64 %what, 65535
   %p.kind = getelementptr i8, ptr %piece, i64 8
   %k = load ptr, ptr %p.kind
   %first = getelementptr i8, ptr %o, i64 8
@@ -1997,13 +1995,28 @@ gone:
 each:
   %i = phi i64 [ 0, %gone ], [ %i.next, %each.one ]
   %all.done = icmp uge i64 %i, %strong
-  br i1 %all.done, label %free, label %each.one
+  br i1 %all.done, label %texts, label %each.one
 each.one:
   %p = getelementptr i64, ptr %first, i64 %i
   %child = load i64, ptr %p
   call void @Wyve$Heap_lose_(i64 %child)
   %i.next = add i64 %i, 1
   br label %each
+texts:
+  %many.texts = lshr i64 %what, 16
+  %first.text = getelementptr i64, ptr %first, i64 %strong
+  br label %text
+text:
+  %t = phi i64 [ 0, %texts ], [ %t.next, %text.one ]
+  %texts.done = icmp uge i64 %t, %many.texts
+  br i1 %texts.done, label %free, label %text.one
+text.one:
+  %t.two = shl i64 %t, 1
+  %t.at = getelementptr i64, ptr %first.text, i64 %t.two
+  %t.bytes = load ptr, ptr %t.at
+  call void @free(ptr %t.bytes)
+  %t.next = add i64 %t, 1
+  br label %text
 free:
   store i32 -1, ptr %o
   %o.turn = getelementptr i8, ptr %o, i64 4
@@ -2037,9 +2050,8 @@ out:
   ret void
 }
 
-define linkonce_odr i1 @Wyve$Heap_readBool_offset_(i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr i1 @Wyve$Heap_readBool_offset_(i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -2051,9 +2063,8 @@ trap:
   unreachable
 }
 
-define linkonce_odr void @Wyve$Heap_writeBool_at_offset_(i1 %value, i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr void @Wyve$Heap_writeBool_at_offset_(i1 %value, i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -2065,9 +2076,8 @@ trap:
   unreachable
 }
 
-define linkonce_odr i8 @Wyve$Heap_readByte_offset_(i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr i8 @Wyve$Heap_readByte_offset_(i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -2078,9 +2088,8 @@ trap:
   unreachable
 }
 
-define linkonce_odr void @Wyve$Heap_writeByte_at_offset_(i8 %value, i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr void @Wyve$Heap_writeByte_at_offset_(i8 %value, i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -2091,9 +2100,8 @@ trap:
   unreachable
 }
 
-define linkonce_odr i32 @Wyve$Heap_readInt32_offset_(i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr i32 @Wyve$Heap_readInt32_offset_(i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -2104,9 +2112,8 @@ trap:
   unreachable
 }
 
-define linkonce_odr void @Wyve$Heap_writeInt32_at_offset_(i32 %value, i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr void @Wyve$Heap_writeInt32_at_offset_(i32 %value, i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -2117,9 +2124,8 @@ trap:
   unreachable
 }
 
-define linkonce_odr i32 @Wyve$Heap_readUInt32_offset_(i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr i32 @Wyve$Heap_readUInt32_offset_(i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -2130,9 +2136,8 @@ trap:
   unreachable
 }
 
-define linkonce_odr void @Wyve$Heap_writeUInt32_at_offset_(i32 %value, i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr void @Wyve$Heap_writeUInt32_at_offset_(i32 %value, i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -2143,9 +2148,8 @@ trap:
   unreachable
 }
 
-define linkonce_odr i64 @Wyve$Heap_readInt64_offset_(i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr i64 @Wyve$Heap_readInt64_offset_(i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -2156,9 +2160,8 @@ trap:
   unreachable
 }
 
-define linkonce_odr void @Wyve$Heap_writeInt64_at_offset_(i64 %value, i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr void @Wyve$Heap_writeInt64_at_offset_(i64 %value, i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -2169,9 +2172,8 @@ trap:
   unreachable
 }
 
-define linkonce_odr i64 @Wyve$Heap_readUInt64_offset_(i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr i64 @Wyve$Heap_readUInt64_offset_(i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -2182,9 +2184,8 @@ trap:
   unreachable
 }
 
-define linkonce_odr void @Wyve$Heap_writeUInt64_at_offset_(i64 %value, i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr void @Wyve$Heap_writeUInt64_at_offset_(i64 %value, i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -2195,9 +2196,8 @@ trap:
   unreachable
 }
 
-define linkonce_odr float @Wyve$Heap_readFloat_offset_(i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr float @Wyve$Heap_readFloat_offset_(i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -2208,9 +2208,8 @@ trap:
   unreachable
 }
 
-define linkonce_odr void @Wyve$Heap_writeFloat_at_offset_(float %value, i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr void @Wyve$Heap_writeFloat_at_offset_(float %value, i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -2221,9 +2220,8 @@ trap:
   unreachable
 }
 
-define linkonce_odr double @Wyve$Heap_readDouble_offset_(i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr double @Wyve$Heap_readDouble_offset_(i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -2234,9 +2232,8 @@ trap:
   unreachable
 }
 
-define linkonce_odr void @Wyve$Heap_writeDouble_at_offset_(double %value, i64 %place, i64 %offset) nounwind alwaysinline {
-  %none = icmp eq i64 %place, 0
-  br i1 %none, label %trap, label %fine
+define linkonce_odr void @Wyve$Heap_writeDouble_at_offset_(double %value, i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
 fine:
   %b = inttoptr i64 %place to ptr
   %p = getelementptr i8, ptr %b, i64 %offset
@@ -2247,14 +2244,113 @@ trap:
   unreachable
 }
 
+; A string of an object is its own copy, and goes with it.
+define linkonce_odr void @Wyve$Heap_giveAt_offset_string_(i64 %place, i64 %offset, ptr %text.bytes, i64 %text.length) nounwind {
+  %none = icmp eq i64 %place, 0
+  br i1 %none, label %trap, label %fine
+fine:
+  %b = inttoptr i64 %place to ptr
+  %p = getelementptr i8, ptr %b, i64 %offset
+  %p.length = getelementptr i8, ptr %p, i64 8
+  %old = load ptr, ptr %p
+  %empty = icmp eq i64 %text.length, 0
+  br i1 %empty, label %put, label %copy
+copy:
+  %new = call ptr @malloc(i64 %text.length)
+  %no = icmp eq ptr %new, null
+  br i1 %no, label %trap, label %fill
+fill:
+  call void @llvm.memcpy.p0.p0.i64(ptr %new, ptr %text.bytes, i64 %text.length, i1 false)
+  br label %put
+put:
+  %now = phi ptr [ null, %fine ], [ %new, %fill ]
+  store ptr %now, ptr %p
+  store i64 %text.length, ptr %p.length
+  call void @free(ptr %old)
+  ret void
+trap:
+  call void @llvm.trap()
+  unreachable
+}
+
+define linkonce_odr i32 @Wyve$Heap_compareAt_offset_string_(i64 %place, i64 %offset, ptr %text.bytes, i64 %text.length) nounwind {
+  %none = icmp eq i64 %place, 0
+  br i1 %none, label %trap, label %fine
+fine:
+  %b = inttoptr i64 %place to ptr
+  %p = getelementptr i8, ptr %b, i64 %offset
+  %p.length = getelementptr i8, ptr %p, i64 8
+  %bytes = load ptr, ptr %p
+  %length = load i64, ptr %p.length
+  %both = call i64 @llvm.umin.i64(i64 %length, i64 %text.length)
+  %nothing = icmp eq i64 %both, 0
+  br i1 %nothing, label %lengths, label %look
+look:
+  %c = call i32 @memcmp(ptr %bytes, ptr %text.bytes, i64 %both)
+  %same = icmp eq i32 %c, 0
+  br i1 %same, label %lengths, label %differ
+differ:
+  %less = icmp slt i32 %c, 0
+  %d = select i1 %less, i32 -1, i32 1
+  ret i32 %d
+lengths:
+  %shorter = icmp ult i64 %length, %text.length
+  %longer = icmp ugt i64 %length, %text.length
+  %up = zext i1 %longer to i32
+  %e = select i1 %shorter, i32 -1, i32 %up
+  ret i32 %e
+trap:
+  call void @llvm.trap()
+  unreachable
+}
+
+define linkonce_odr i8 @Wyve$Heap_byte_at_offset_(i64 %index, i64 %place, i64 %offset) nounwind alwaysinline null_pointer_is_valid {
+  br label %fine
+fine:
+  %b = inttoptr i64 %place to ptr
+  %p = getelementptr i8, ptr %b, i64 %offset
+  %p.length = getelementptr i8, ptr %p, i64 8
+  %length = load i64, ptr %p.length
+  %in = icmp ult i64 %index, %length
+  br i1 %in, label %there, label %trap
+there:
+  %bytes = load ptr, ptr %p
+  %at = getelementptr i8, ptr %bytes, i64 %index
+  %v = load i8, ptr %at
+  ret i8 %v
+trap:
+  call void @llvm.trap()
+  unreachable
+}
+
+define linkonce_odr void @Wyve$Heap_bytesAt_into_count_(i64 %address, ptr %into, i64 %count) nounwind alwaysinline {
+  %from = inttoptr i64 %address to ptr
+  call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %count, i1 false)
+  ret void
+}
+
+define linkonce_odr i64 @Wyve$Heap_there_(i64 %object) nounwind alwaysinline {
+  %none = icmp eq i64 %object, 0
+  br i1 %none, label %trap, label %fine
+fine:
+  ret i64 %object
+trap:
+  call void @llvm.trap()
+  unreachable
+}
+
 declare void @llvm.trap()
 declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)
+declare void @llvm.memcpy.p0.p0.i64(ptr noalias nocapture writeonly, ptr noalias nocapture readonly, i64, i1 immarg)
 declare nonnull ptr @llvm.threadlocal.address.p0(ptr nonnull)
 declare i32 @posix_memalign(ptr, i64, i64)
 declare i64 @llvm.umax.i64(i64, i64)
 declare noalias ptr @calloc(i64, i64)
+declare noalias ptr @malloc(i64)
+declare i32 @memcmp(ptr nocapture, ptr nocapture, i64) nounwind readonly
 declare void @free(ptr)
 declare {i64, i1} @llvm.sadd.with.overflow.i64(i64, i64)
+declare i64 @llvm.umin.i64(i64, i64)
 declare ptr @realloc(ptr, i64)
 
 !0 = distinct !{!0, !2}
