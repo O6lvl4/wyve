@@ -739,14 +739,6 @@ impl Program {
         if !has_keys && !self.parts.iter().any(|p| is_map(&p.2)) {
             return Ok(self);
         }
-        for p in self.parts.iter().filter(|p| is_map(&p.0) && p.1 == "kValues") {
-            let of = p.2.trim_start_matches("[+").trim_end_matches(']');
-            if self.parts.iter().any(|q| q.0 == of) {
-                // where the property is written
-                let line = self.parts.iter().find(|q| q.2 == p.0).and_then(|q| self.iface(&q.0)).map_or(1, |i| i.2);
-                return unsupported(line, format!("a dictionary in a struct, of `{of}`, which has strings, arrays or structs itself"));
-            }
-        }
         let mut all = Vec::new();
         let mut m = Maps { program: &self, count: 0 };
         for (n, defs, line) in self.impls.iter() {

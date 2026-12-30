@@ -64,6 +64,8 @@ pub struct Program {
     pub later: Vec<Later>,
     /// The methods that return an array which they are given: see `given.rt`
     pub giving: Vec<crate::given::Giving>,
+    /// The arrays in structs, by their elements, whose library is in the program already: see `unlisted`
+    pub early: Vec<String>,
 }
 
 impl Program {
@@ -83,6 +85,7 @@ impl Program {
             ifaces: m.ifaces, impls: m.impls, extensions: m.extensions, structs, parts, texts: Vec::new(), lists: Vec::new(),
             layouts: Vec::new(), readonly: m.readonly, shared: m.shared, owns_strings: false, has_letters: false, listings: Vec::new(), columnar: m.columnar, devices: m.devices, interrupts: m.interrupts, here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false,
             later: Vec::new(), giving: Vec::new(),
+ early: Vec::new(),
         }
     }
 

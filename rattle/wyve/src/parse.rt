@@ -1313,7 +1313,16 @@ impl Parser {
         if y != x && self.took("[") {
             let e = self.expr()?;
             self.expect("]")?;
-            return Ok(Expr::Index(self.field(y)?, boxed(e)));
+            let z = self.field(y.clone())?;
+            // `p.balls[i].hits[j]`
+            if z != y && self.took("[") {
+                let i = self.expr()?;
+                self.expect("]")?;
+                let inside = self.field(String::new())?;
+                let there = Expr::Send(boxed(Expr::Index(z, boxed(e))), String::from("#character:"), vec![i]);
+                return Ok(if inside.is_empty() { there } else { Expr::Send(boxed(there), inside, Vec::new()) });
+            }
+            return Ok(Expr::Index(z, boxed(e)));
         }
         Ok(Expr::Var(y))
     }
@@ -1739,9 +1748,18 @@ impl Parser {
             self.skip();
             let i = self.expr()?;
             self.expect("]")?;
-            n = self.field(n)?;
+            let whole = self.field(n.clone())?;
+            let is_inner = whole != n && index.is_none() && self.took("[");
+            n = whole;
             index = Some(match index {
                 Some(first) => Expr::Call(String::from(INSIDE), String::new(), vec![first, i]),
+                // `p.balls[i].hits[j] = …`
+                None if is_inner => {
+                    let j = self.expr()?;
+                    self.expect("]")?;
+                    n = self.field(n)?;
+                    Expr::Call(String::from(INSIDE), String::new(), vec![i, j])
+                }
                 None => i,
             });
         }
