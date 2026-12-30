@@ -1226,7 +1226,28 @@ What a type does not answer itself can go to one of its properties:
 The compiler writes the missing methods of the protocols that `Counting` keeps, each a message to `inner`. So it is not asked as the program runs, and can only
 return one property: an object, or in a struct also a struct. A property that can be set is not passed on to a struct, as that would set it in a copy.
 
-Not there yet: an array of `id<Player>`, `id<Player>` in a struct, and `@optional` and `+` methods in a protocol.
+What comes after `@optional` in a protocol need not be there, and is asked for first:
+
+```objc
+@protocol Listener
+- (void)began;
+@optional
+- (void)moved:(int)by;
+@end
+
+if ([self.listener respondsToSelector:@selector(moved:)]) {
+    [self.listener moved:3];
+}
+```
+
+To call one that was not asked for is an error when compiling. It counts as asked for in the `if`, after `&&` and `?`, and after `if (![…]) { return; }`, until the
+variable or property is set. For a parameter the answer is known when compiling, and what a type does not need leaves no code. For an `id<Listener>` that is kept, the
+number of the type is compared. `nil` has no method, so the `if` above is enough for a listener that may be gone. If a method called in between puts another object
+there, one without the method, the program stops.
+
+An optional method is not passed on by `forwardingTargetForSelector:`.
+
+Not there yet: an array of `id<Player>`, `id<Player>` in a struct, `+` methods in a protocol, and properties that are `@optional`.
 
 ## Results
 

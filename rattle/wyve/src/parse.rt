@@ -161,6 +161,7 @@ fn is_other_bool(n: &str) -> bool {
     n == "bool" || n == "_Bool"
 }
 
+pub const RESPONDS: &str = "respondsToSelector:";
 const FORWARDING: &str = "forwardingTargetForSelector";
 
 /// Not a type of the language: a struct, if there is one of that name.
@@ -1884,7 +1885,7 @@ impl Parser {
             loop {
                 self.expect(":")?;
                 selector.push(':');
-                args.push(self.expr()?);
+                args.push(if selector == RESPONDS { self.selector()? } else { self.expr()? });
                 if self.is(":") {
                     continue;
                 }
@@ -1903,6 +1904,25 @@ impl Parser {
             None => Expr::Call(head, selector, args),
         };
         self.field_of(made)
+    }
+
+    /// `@selector(play:to:)`, as a string
+    fn selector(&mut self) -> P<Expr> {
+        let line = self.line();
+        if self.peek().kind != Kind::At(String::from("selector")) {
+            return fail(line, String::from("which method is asked for is said here: `@selector(play:)`"));
+        }
+        self.skip();
+        self.expect("(")?;
+        let mut all = String::new();
+        while !self.took(")") {
+            if self.took(":") {
+                all.push(':');
+            } else {
+                all.push_str(&self.label()?);
+            }
+        }
+        Ok(Expr::Text(all.into_bytes()))
     }
 
     /// A field of what is returned, if one is asked for.
@@ -4238,6 +4258,7 @@ impl Parser {
             return with_other(line, format!("`{n}` is already defined"), other);
         }
         let mut sigs: Vec<Sig> = Vec::new();
+        let mut is_optional = false;
         loop {
             let t = self.peek();
             match &t.kind {
@@ -4247,11 +4268,12 @@ impl Parser {
                     m.protocols.push((n, sigs, line));
                     return Ok(());
                 }
-                Kind::At(w) if w == "required" => {
+                Kind::At(w) if w == "required" || w == "optional" => {
+                    is_optional = w == "optional";
                     self.skip();
                     continue;
                 }
-                Kind::At(w) if w == "optional" => return unsupported(t.line, "`@optional`: a type has all methods of its protocol. This"),
+                Kind::At(w) if w == "property" && is_optional => return unsupported(t.line, "a property that is `@optional`"),
                 Kind::At(w) if w == "property" => {
                     let start = self.at;
                     let (fields, locked) = match self.property() {
@@ -4303,6 +4325,9 @@ impl Parser {
             }
             if let Some(other) = sigs.iter().find(|o| o.selector == s.selector) {
                 return with_other(s.line, format!("`- {}` is twice in the protocol `{n}`", s.selector), other.line);
+            }
+            if is_optional {
+                m.optional.push((s.selector.clone(), s.line));
             }
             sigs.push(s);
             self.expect(";")?;

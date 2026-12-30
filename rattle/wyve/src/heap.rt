@@ -623,6 +623,11 @@ impl Method<'_> {
             Some(t) => t.clone(),
             None => return wrong(line, String::from("this is no object")),
         };
+        if is_any(&ty) && selector == crate::parse::RESPONDS {
+            if let Some(Expr::Text(b)) = all.first() {
+                return Ok((Expr::Call(ty, responding(&String::from_utf8_lossy(b)), vec![to.0]), None));
+            }
+        }
         if let Some(s) = self.heap.declared(&ty, selector, true) {
             let mut given = self.arguments(env, Some(s), all, line)?;
             let gives = self.heap.given(&s.gives);
@@ -1100,6 +1105,11 @@ fn held_by(g: &Gives) -> Option<Held> {
     }
 }
 
+/// The method that says whether an `id<Engine>` has the one with this selector
+fn responding(selector: &str) -> String {
+    format!("responds${}", selector.replace(':', "$"))
+}
+
 fn numbered(selector: &str, params: &[&str], gives: Gives) -> Sig {
     Sig {
         selector: String::from(selector), first: String::from(selector.trim_end_matches(':')),
@@ -1182,8 +1192,20 @@ impl Program {
                 sigs.extend(crate::protocols::setting(s));
             }
             let mut defs = Vec::new();
+            let kind = |n: usize| {
+                let which = Expr::Binary(Op::Shr, Box::new(Expr::Var(String::from(SELF))), Box::new(int(ABOVE)));
+                Expr::Binary(Op::Eq, Box::new(which), Box::new(int(n as u64)))
+            };
+            let every = of;
+            let mut answering: Vec<Sig> = Vec::new();
+            let optional = self.optional.clone();
+            let is_optional = |s: &Sig| optional.iter().any(|o| o.0 == s.selector && o.1 == s.line);
+            let has = |t: &str, s: &Sig| self.ifaces.iter().chain(self.extensions.iter()).any(|i| i.0 == t && i.1.iter().any(|d| d.is_same(s)));
+            // what no type has is not called
+            sigs.retain(|s| !is_optional(s) || every.iter().any(|(_, t)| has(t, s)));
             for s in sigs.iter_mut() {
                 s.method = true;
+                let of: Vec<(usize, String)> = every.iter().filter(|(_, t)| !is_optional(s) || has(t, s)).cloned().collect();
                 let given: Vec<Expr> = s.params.iter().map(|p| Expr::Var(p.name.clone())).collect();
                 let call = |t: &str| {
                     let e = Expr::Send(Box::new(Expr::Call(String::from(ANYS), format!("{AS}{t}"), Vec::new())), s.selector.clone(), given.clone());
@@ -1191,11 +1213,26 @@ impl Program {
                 };
                 let mut body = vec![call(&of[of.len() - 1].1)];
                 for (n, t) in of[..of.len() - 1].iter().rev() {
-                    let which = Expr::Binary(Op::Shr, Box::new(Expr::Var(String::from(SELF))), Box::new(int(ABOVE)));
-                    body = vec![Stmt::If(Expr::Binary(Op::Eq, Box::new(which), Box::new(int(*n as u64))), vec![call(t)], body, s.line)];
+                    body = vec![Stmt::If(kind(*n), vec![call(t)], body, s.line)];
+                }
+                if is_optional(s) {
+                    let mut is_one = kind(of[0].0);
+                    for (n, _) in of[1..].iter() {
+                        is_one = Expr::Binary(Op::Or, Box::new(is_one), Box::new(kind(*n)));
+                    }
+                    let there = is_there(address(Expr::Var(String::from(SELF)), OBJECT));
+                    let mut answer = numbered(&responding(&s.selector), &[], Gives::Value(Number::Bool));
+                    answer.method = true;
+                    defs.push((answer.clone(), vec![Stmt::Return(Some(Expr::Binary(Op::And, Box::new(there), Box::new(is_one.clone()))), s.line)]));
+                    answering.push(answer);
+                    // it was asked, but may be another by now: that stops the program, as `nil` does
+                    if of.len() < every.len() {
+                        body.insert(0, Stmt::If(is_one, Vec::new(), vec![Stmt::Do(ask("there:", vec![int(0)]), s.line)], s.line));
+                    }
                 }
                 defs.push((s.clone(), body));
             }
+            sigs.append(&mut answering);
             kinds.push(Kind { name: any.clone(), places, size: 16, strong: 0 });
             self.ifaces.push((any.clone(), sigs, line));
             self.impls.push((any, defs, line));

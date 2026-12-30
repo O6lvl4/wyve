@@ -79,6 +79,7 @@ pub struct Program {
     pub keeps: Vec<(String, String, u64)>,
     pub asked: Vec<(String, String, bool)>,
     pub anys: Vec<(String, u64)>,
+    pub optional: Vec<(String, u64)>,
     pub forwards: Vec<(String, String, u64)>,
     pub answers: Option<crate::protocols::Answers>,
 }
@@ -102,7 +103,7 @@ impl Program {
             later: Vec::new(), reads_all: false, giving: Vec::new(),
  early: Vec::new(),
             heap: m.heap,
-            protocols: m.protocols, keeps: m.keeps, asked: m.asked, anys: m.anys, forwards: m.forwards, answers: None,
+            protocols: m.protocols, keeps: m.keeps, asked: m.asked, anys: m.anys, optional: m.optional, forwards: m.forwards, answers: None,
         }
     }
 

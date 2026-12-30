@@ -44,6 +44,58 @@ pub struct Answers {
     /// The properties that a protocol asks for, and that can be set
     settable: Vec<(String, String)>,
     anys: Vec<(String, u64)>,
+    optional: Vec<(String, u64)>,
+    /// All properties, by their types
+    names: Vec<(String, String)>,
+}
+
+/// That `x` was asked whether it has the method, and does: a name for that in `Types`
+fn has(x: &str, selector: &str) -> String {
+    format!("{x}!{selector}")
+}
+
+/// `[x respondsToSelector:@selector(…)]`: what is asked, and for which method
+fn asks(e: &Expr) -> Option<(Expr, String)> {
+    let (to, s, all) = match e {
+        Expr::Call(x, s, all) => (Expr::Var(x.clone()), s, all),
+        Expr::Send(to, s, all) => ((**to).clone(), s, all),
+        _ => return None,
+    };
+    match all.first() {
+        Some(Expr::Text(b)) if s == crate::parse::RESPONDS => Some((to, String::from_utf8_lossy(b).into_owned())),
+        _ => None,
+    }
+}
+
+/// What is known to be there where `e` is `so`.
+fn found(e: &Expr, so: bool, out: &mut Types) {
+    match e {
+        Expr::Not(a) => found(a, !so, out),
+        Expr::Binary(op, a, b) if *op == (if so { Op::And } else { Op::Or }) => {
+            found(a, so, out);
+            found(b, so, out);
+        }
+        e if so => if let Some((Expr::Var(x), s)) = asks(e) {
+            out.push((has(&x, &s), String::new()));
+        },
+        _ => {}
+    }
+}
+
+fn any_asks(e: &Expr) -> bool {
+    e.any(&|e| asks(e).is_some())
+}
+
+/// Does nothing after `body` come next?
+fn ends(body: &[Stmt]) -> bool {
+    body.last().is_some_and(|s| crate::parse::ends_there(s))
+}
+
+fn with(env: &Types, e: &Expr, so: bool) -> Types {
+    let mut out = Vec::new();
+    found(e, so, &mut out);
+    out.extend_from_slice(env);
+    out
 }
 
 /// A parameter that was an `id<Player>`, and is a struct here: the name of its mark in `Types`
@@ -245,16 +297,34 @@ impl Answers {
         match e {
             Expr::Var(x) if lookup(env, &never_nil(x)).is_some() => Ok(Expr::Bool(true)),
             Expr::Var(x) if lookup(env, x).is_some_and(|t| t.starts_with(ANY)) => Ok(e.clone()),
-            Expr::Not(a) => Ok(e.rebuilt(vec![self.truth(env, line, a)?])),
-            Expr::Binary(Op::And | Op::Or, a, b) => Ok(e.rebuilt(vec![self.truth(env, line, a)?, self.truth(env, line, b)?])),
+            Expr::Not(a) => Ok(match self.truth(env, line, a)? {
+                Expr::Bool(b) => Expr::Bool(!b),
+                a => e.rebuilt(vec![a]),
+            }),
+            Expr::Binary(op @ (Op::And | Op::Or), a, b) => {
+                // the second is only asked where the first says so
+                let is_and = *op == Op::And;
+                let first = self.truth(env, line, a)?;
+                if first == Expr::Bool(!is_and) {
+                    return Ok(first);
+                }
+                let second = self.truth(&with(env, a, is_and), line, b)?;
+                Ok(if first == Expr::Bool(is_and) { second } else { e.rebuilt(vec![first, second]) })
+            }
             _ => self.expr(env, line, e),
         }
     }
 
     fn expr(&self, env: &Types, line: u64, e: &Expr) -> E<Expr> {
+        if let Some((to, selector)) = asks(e) {
+            return self.responds(env, line, e, &to, &selector);
+        }
         let (to, s, args) = match e {
             Expr::Var(x) => {
                 self.alone(env, line, x)?;
+                if let Some((before, f)) = x.rsplit_once('.') {
+                    self.sure(env, line, &self.type_of(env, &Expr::Var(String::from(before))), Some(before), f)?;
+                }
                 return Ok(e.clone());
             }
             Expr::Block(ps, body, _) => {
@@ -280,7 +350,13 @@ impl Answers {
                 return Ok(e.rebuilt(vec![self.expr(env, line, a)?, self.expr(env, line, b)?]));
             }
             Expr::Not(_) | Expr::Binary(Op::And | Op::Or, _, _) => return self.truth(env, line, e),
-            Expr::Cond(c, a, b) => return Ok(e.rebuilt(vec![self.truth(env, line, c)?, self.expr(env, line, a)?, self.expr(env, line, b)?])),
+            Expr::Cond(c, a, b) => {
+                let (yes, no) = (with(env, c, true), with(env, c, false));
+                return Ok(match self.truth(env, line, c)? {
+                    Expr::Bool(so) if any_asks(c) => if so { self.expr(&yes, line, a)? } else { self.expr(&no, line, b)? },
+                    c => e.rebuilt(vec![c, self.expr(&yes, line, a)?, self.expr(&no, line, b)?]),
+                });
+            }
             Expr::Call(x, s, args) => (None, s, args),
             Expr::Send(to, s, args) => (Some(to), s, args),
             e => {
@@ -300,6 +376,15 @@ impl Answers {
         if method {
             let f = s.strip_prefix(".").map_or(s.as_str(), |f| f.split('.').next().unwrap_or(f));
             self.asked(line, ty.clone(), f)?;
+            let name = match (e, to) {
+                (Expr::Call(x, _, _), _) => Some(x.as_str()),
+                (_, Some(to)) => match &**to {
+                    Expr::Var(x) => Some(x.as_str()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            self.sure(env, line, &ty, name, f)?;
         }
         let known = ty.as_ref().and_then(|t| self.general.iter().find(|g| g.0 == *t && g.1.method == method && g.1.selector == *s)).map(|g| &g.1);
         let mut types = Vec::new();
@@ -327,6 +412,58 @@ impl Answers {
     /// A struct that keeps the protocol, if there is one
     fn a_struct(&self, p: &str) -> Option<&String> {
         self.keeps.iter().find(|k| k.1 == p && !self.is_object(&k.0) && !self.protocols.iter().any(|q| q.0 == k.0)).map(|k| &k.0)
+    }
+
+    fn is_optional(&self, s: &Sig) -> bool {
+        self.optional.iter().any(|o| o.0 == s.selector && o.1 == s.line)
+    }
+
+    /// Has the type a method, or a property, of this name?
+    fn has_it(&self, ty: &str, selector: &str) -> bool {
+        self.method(ty, selector, true).is_some() || self.names.iter().any(|n| n.0 == ty && n.1 == selector)
+    }
+
+    /// `[to respondsToSelector:…]`. With the type it is known here, but for `nil`, which has no method.
+    fn responds(&self, env: &Types, line: u64, whole: &Expr, to: &Expr, selector: &str) -> E<Expr> {
+        let ty = match self.type_of(env, to) {
+            Some(t) if !t.starts_with("[") => t,
+            _ => return wrong(line, String::from("what is asked here for a method is no object and no struct")),
+        };
+        let p = match only(&ty) {
+            None if !self.has_it(&ty, selector) => return Ok(Expr::Bool(false)),
+            None if self.is_object(&ty) => return Ok(Expr::Binary(Op::Ne, Box::new(self.expr(env, line, to)?), Box::new(Expr::Var(String::from("nil"))))),
+            None => return Ok(Expr::Bool(true)),
+            Some(p) => p,
+        };
+        self.asked(line, Some(ty.clone()), selector)?;
+        if ty.starts_with(OBJECT) {
+            let is_optional = self.method(&ty, selector, true).is_some_and(|s| self.is_optional(s));
+            if !is_optional {
+                return Ok(Expr::Binary(Op::Ne, Box::new(to.clone()), Box::new(Expr::Var(String::from("nil")))));
+            }
+            if !self.keeps.iter().any(|k| k.1 == p && !k.0.is_empty() && self.objects.contains(&k.0) && self.has_it(&k.0, selector)) {
+                return Ok(Expr::Bool(false));
+            }
+        }
+        Ok(whole.clone())
+    }
+
+    /// An `@optional` method is only called where it is known to be there.
+    fn sure(&self, env: &Types, line: u64, ty: &Option<String>, to: Option<&str>, selector: &str) -> E<()> {
+        let ty = match ty.as_ref().filter(|t| only(t).is_some()) {
+            Some(t) => t,
+            None => return Ok(()),
+        };
+        let is_optional = self.method(ty, selector, true).is_some_and(|s| self.is_optional(s));
+        if !is_optional || to.is_some_and(|x| lookup(env, &has(x, selector)).is_some()) {
+            return Ok(());
+        }
+        let x = to.unwrap_or("one");
+        let mut e = crate::lex::mistake(line, format!("`- {selector}` is `@optional` in `{}`, so it may not be there: ask before, `if ([{x} respondsToSelector:@selector({selector})])`", only(ty).unwrap_or("")));
+        if to.is_none() {
+            e.notes.push(format!("and give it a name first, `{} one = …;`", shown(ty)));
+        }
+        Err(vec![e])
     }
 
     fn why_not(&self, ty: &str, x: &str) -> String {
@@ -367,15 +504,48 @@ impl Answers {
             for e in s.exprs() {
                 es.push(if matches!(s, Stmt::If(..) | Stmt::While(..)) { self.truth(&env, l, e)? } else { self.expr(&env, l, e)? });
             }
+            // where a type has no such method, what needs it is not there either
+            if let (Stmt::If(c, a, b, _), Some(Expr::Bool(so))) = (s, es.first()) {
+                if any_asks(c) {
+                    let (taken, known) = (if *so { a } else { b }, with(&env, c, *so));
+                    let inner = self.body(&known, taken)?;
+                    if ends(taken) {
+                        out.extend(inner);
+                        return Ok(out);
+                    }
+                    out.push(Stmt::If(Expr::Bool(true), inner, Vec::new(), l));
+                    if ends(if *so { b } else { a }) {
+                        env = known;
+                    }
+                    continue;
+                }
+            }
             let mut bodies = Vec::new();
-            for b in s.bodies() {
-                let mut inside = env.clone();
+            for (k, b) in s.bodies().into_iter().enumerate() {
+                let mut inside = match s {
+                    Stmt::If(c, _, _, _) => with(&env, c, k == 0),
+                    Stmt::While(c, _, _, _) => with(&env, c, true),
+                    _ => env.clone(),
+                };
                 if let Stmt::Loop(i, _, _, _, _, _) = s {
                     inside.insert(0, (i.clone(), String::new()));
                 }
                 bodies.push(self.body(&inside, b)?);
             }
             out.push(s.rebuilt(es, bodies));
+            match s {
+                // `if (![e respondsToSelector:…]) { return; }`
+                Stmt::If(c, a, b, _) => {
+                    if ends(a) {
+                        env = with(&env, c, false);
+                    }
+                    if ends(b) {
+                        env = with(&env, c, true);
+                    }
+                }
+                Stmt::Set(x, _, _, _) => env.retain(|v| !v.0.strip_prefix(x.as_str()).is_some_and(|r| r.starts_with('!') || r.starts_with('.') && r.contains('!'))),
+                _ => {}
+            }
             let here = match s {
                 Stmt::Growing(t, _, _, _) if t == "frozen" || t == "fixed" => None,
                 Stmt::Record(t, x, es, _, _) if t.starts_with("#") => Some((x, es.first().and_then(|e| self.type_of(&env, e)).unwrap_or(String::new()))),
@@ -394,9 +564,6 @@ impl Answers {
 
     /// The body of a block. `env` has what is around it, and first of all what it gets.
     pub fn block(&self, env: &[(String, Type)], body: Vec<Stmt>) -> E<Vec<Stmt>> {
-        if self.general.is_empty() {
-            return Ok(body);
-        }
         let env: Types = env.iter().map(|(x, t)| (x.clone(), match t {
             Type::Record(t, pointer, _) => self.seen_as(t, *pointer),
             _ => String::new(),
@@ -680,6 +847,7 @@ impl Program {
                 let there = self.impls.iter().filter(|i| i.0 == *n).flat_map(|i| i.1.iter()).find(|d| d.0.is_same(s)).map(|d| d.0.clone());
                 let d = match own.as_ref().or(there.as_ref()) {
                     Some(d) => d.clone(),
+                    None if self.optional.iter().any(|o| o.0 == s.selector && o.1 == s.line) => continue,
                     None => {
                         if let Some((to, t)) = self.target(n)?.filter(|(_, t)| self.is_answering(t, p, s)) {
                             let passing = self.passing_on(p, s, &to, &t);
@@ -773,12 +941,14 @@ impl Program {
                 }
             }
         }
+        let mut names: Vec<(String, String)> = self.structs.iter().flat_map(|s| s.1.iter().map(move |f| (s.0.clone(), f.0.clone()))).collect();
+        names.extend(self.heap.iter().flat_map(|c| c.fields.iter().map(move |f| (c.name.clone(), f.0.clone()))));
         let objects = self.heap.iter().map(|c| c.name.clone()).collect();
         let settable = self.protocols.iter().flat_map(|p| p.1.iter().map(move |s| (&p.0, s)))
             .filter(|(_, s)| self.asked.iter().any(|a| !a.2 && a.1 == s.selector && self.protocols.iter().any(|q| q.0 == a.0 && q.1.iter().any(|o| o.line == s.line))))
             .map(|(p, s)| (p.clone(), s.selector.clone())).collect();
         let mut answers = Answers {
-            protocols: self.protocols.clone(), keeps: self.keeps.clone(), general: Vec::new(), methods: Vec::new(), parts, objects, settable, anys: self.anys.clone(),
+            protocols: self.protocols.clone(), keeps: self.keeps.clone(), general: Vec::new(), methods: Vec::new(), parts, objects, settable, anys: self.anys.clone(), optional: self.optional.clone(), names,
         };
         for i in self.ifaces.iter().chain(self.extensions.iter()) {
             answers.methods.extend(i.1.iter().map(|s| (i.0.clone(), s.clone())));
@@ -787,9 +957,6 @@ impl Program {
             answers.methods.extend(i.1.iter().map(|d| (i.0.clone(), d.0.clone())));
         }
         answers.general = answers.methods.iter().filter(|m| is_general(&m.1)).cloned().collect();
-        if answers.general.is_empty() {
-            return Ok(self);
-        }
         for i in self.ifaces.iter_mut().chain(self.extensions.iter_mut()) {
             i.1 = answers.in_place(&i.1);
         }

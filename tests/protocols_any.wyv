@@ -1,5 +1,7 @@
 // A property, a variable or a result that is an `id<Shape>`: an object of which only the protocol is known.
 
+@class Square;
+
 @protocol Named
 @property (copy) String *name;
 @end

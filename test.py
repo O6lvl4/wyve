@@ -2227,7 +2227,7 @@ NO_PLAYERS = {
     "two": (PLAYER + SPEAKER + bus("return 0;", "id<Player, Player>"), 3, 'more than one protocol'),
     "returned": (PLAYER + SPEAKER + "@interface Y\n+ (id<Player>)y;\n@end\n", 1, 'no object is a `Player`'),
     "property": (PLAYER + SPEAKER + "@interface Y : Struct\n@property id<Player> y;\n@end\n", 3, 'an `id<…>` in a struct'),
-    "optional": ("@protocol Q\n@optional\n- (void)x;\n@end\n", 3, '`@optional`'),
+    "optional": ("@protocol Q\n@optional\n@property int x;\n@end\n", 3, 'a property that is `@optional`'),
     "plus": ("@protocol Q\n+ (void)x;\n@end\n", 3, '`+` method in a protocol'),
     "vectorize": ("@protocol Q\n@vectorize(require)\n- (void)x;\n@end\n", 1, 'is up to each type'),
     "mistake inside": (PLAYER + SPEAKER + bus("return y;") + "int main(void) { Speaker s = {2.0f};  return 0; }\n", 1, '`y` is not defined'),
@@ -4558,6 +4558,22 @@ def forwarding():
         f.write_text(top.replace("BASE", "Struct") + car.replace(": Object KEEPS", ": Struct <Engine>").replace("(strong) D *", "D ").replace("BODY", to.replace("CODE", "return self.engine;")))
         rc, out = run(WYVEC, "check", f); expect(rc == 1 and "has no `- used`" in out, f"{rc} {out}")
 tests["forwarding"] = forwarding
+def optional():
+    """An `@optional` method is only called where it was asked for, and what a type does not have leaves no code."""
+    rc, out = run(WYVEC, "run", HERE / "tests/optional.wyv"); want = "dot 10\n2101 1008 994 1011\n2200 0 -10 0\n-1 1300 -1 -5 13\n1 0\n1008\n3414 0\nstops\n"; expect(rc not in (0, 1) and out.startswith(want), f"{rc} {out}")
+    top = "@protocol L\n- (int)one;\n@optional\n- (int)two;\n- (int)of:(int)x;\n@end\n@interface A : Object <L>\n@end\n@implementation A\n- (int)one { return 1; }\n- (int)two { return 2; }\n@end\n@interface B : Object <L>\n@end\n@implementation B\n- (int)one { return 3; }\n@end\n"
+    top += "@interface V : Object\n@property (weak) id<L> l;\n@end\n@implementation V\n@end\n@interface T\n+ (int)go:(id<L>)l with:(V *)v;\n@end\n@implementation T\n+ (int)go:(id<L>)l with:(V *)v { BODY }\n@end\nint main(void) { A *a = [[A alloc] init]; B *b = [[B alloc] init]; V *v = [[V alloc] init]; v.l = a; Log(@\"%d %d\", [T go:a with:v], [T go:b with:v]); return 0; }\n"
+    first = "ask before, `if (["; two = "respondsToSelector:@selector(two)]"
+    ways = [("return [l two];", 1, first), ("return l.two;", 1, first), ("return [v.l two];", 1, first), (f"if ([l {two}) {{ return [l two]; }} return 0;", 0, "2 0\n"), (f"return [l {two} ? l.two : 5;", 0, "2 5\n"),
+        (f"if ([l {two} || [l one] > 0) {{ return [l two]; }} return 0;", 1, first), (f"if (![l {two} || [l two] == 9) {{ return 4; }} return [l two];", 0, "2 4\n"), (f"if ([l {two}) {{ return [v.l two]; }} return 0;", 1, first),
+        (f"if ([l {two}) {{ return 1; }} else {{ return [l two]; }}", 1, first), (f"if ([v.l {two}) {{ v.l = nil; return [v.l two]; }} return 0;", 1, first), (f"v.l = nil; if ([v.l {two}) {{ return [v.l two]; }} return 6;", 0, "6 6\n"),
+        (f"if (![v.l {two}) {{ return 0; }} return [v.l two];", 0, "2 2\n"), ("if ([v.l respondsToSelector:@selector(of:)]) { return [v.l of:3]; } return 8;", 0, "8 8\n"), ("if ([l respondsToSelector:@selector(of:)]) { return [l of:3]; } return 8;", 0, "8 8\n"),
+        ("return [l respondsToSelector:@selector(three)];", 1, "has no `- three`"), ("return [l respondsToSelector:two];", 1, "`@selector(play:)`"), ("return [l respondsToSelector:@selector(one)] ? 1 : 0;", 0, "1 1\n")]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(top.replace("BODY", ways[k][0])); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (code, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect(rc == want and (says in out if rc else out == says), f"{code}: {rc} {out}")
+tests["optional methods"] = optional
 def chosen_keys():
     """`d[c ? a : b]`, wherever a dictionary or a set takes a key."""
     with tempfile.TemporaryDirectory() as d:
