@@ -2990,15 +2990,18 @@ def movable_by_chance(k):
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(random_one, range(k, 40, CHANCE_PARTS)))
 
 OUTER_POOLS = '1 1\n100 4950\n4951 9900\n3 12\n100 2450\n8 36\n21 21 210\n9 36\n9 8 0.5\nb\nn7 1 4\np29 30 435\n2 x 9 6\n-0-0 -1-1\n2 2\n50 4\n60 v0 v59\no other\n3\n4 8\n2 3\n'
+def pools_by_chance(k):
+    """These take up to ten seconds each to compile, so they are not run beside each other."""
+    sys.path.insert(0, str(HERE / "tests")); from random_pools import program
+    with tempfile.TemporaryDirectory() as d:
+        for seed in range(k, 30, CHANCE_PARTS):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+
 def outer_pools():
     """What grows in a pool inside the one it is from moves out when that closes, however it is left."""
     rc, out = run(WYVEC, "run", HERE / "tests/outer_pools.wyv"); expect(rc == 0 and out == OUTER_POOLS, out)
-    sys.path.insert(0, str(HERE / "tests")); from random_pools import program
     with tempfile.TemporaryDirectory() as d:
-        def one(seed):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(30)))
         f = Path(d) / "a.wyv"; f.write_text(in_main("String *s = @\"\"; @autoreleasepool { s = [@\"a\" stringByAppendingString:@\"b\"]; }")); rc, out = run(WYVEC, "check", f)
         expect(rc == UNSUPPORTED and "from inside this @autoreleasepool" in out, out)
         # a pool in which nothing from outside grows is as before
@@ -4250,6 +4253,7 @@ for k in range(CHANCE_PARTS):
     tests[f"arrays of strings as properties, uses {k}"] = lambda k=k: names_in(k)
     tests[f"dictionaries as properties, by chance {k}"] = lambda k=k: maps_by_chance(k)
     tests[f"structs with arrays in arrays as properties, uses {k}"] = lambda k=k: nested(k)
+    tests[f"growing in an inner pool, by chance {k}"] = lambda k=k: pools_by_chance(k)
     tests[f"structs in structs in arrays as properties {k}"] = lambda k=k: deep(k)
     tests[f"structs with arrays in arrays as properties, by chance {k}"] = lambda k=k: nested_by_chance(k)
     tests[f"returned arrays, by chance {k}"] = lambda k=k: giving_by_chance(k)
@@ -4301,10 +4305,10 @@ SECONDS = {"sorting.wyv: as in C": 40, "arrays as properties": 20, "string varia
         "in pieces: sorting.wyv": 26, "small numbers with a sign": 29, "oracle: blocks.wyv": 23, "nested": 18, "formats": 43, "data": 21, "oracle: product.wyv": 20,
         "oracle: literals.wyv": 19, "packages": 32, "evidence: airborne": 18, "oracle: pools.wyv": 18, "oracle: data.wyv": 16, "strings in structs": 15, "blocks": 35,
         "oracle: matrix.wyv without a matrix unit": 14, "counting": 13, "widening": 13, "oracle: methods.wyv in columns": 13, "oracle: output.wyv": 12, "rows that change": 12,
-        "dictionaries of structs": 12, "oracle: product.wyv without a matrix unit": 12, "evidence: validated": 20, "growing in an inner pool": 60, "arrays that change as properties": 44, "@available": 40, "strings that structs own": 50, "said otherwise": 34,
+        "dictionaries of structs": 12, "oracle: product.wyv without a matrix unit": 12, "evidence: validated": 20, "arrays that change as properties": 44, "@available": 40, "strings that structs own": 50, "said otherwise": 34,
         "clang reads the syntax": 26, "oracle: maps.wyv": 25, "rows": 19, "debugger": 18, "oracle: library.wyv": 20, "oracle: walked.wyv": 15, "oracle: matrix.wyv": 12, "files, input, arguments": 12, "grids": 11}
 SECONDS.update({f"strings in structs, by chance {k}": 25 for k in range(NAMED_PARTS)})
-for t, n in [("methods of dictionaries, by chance", 65), ("structs with arrays in arrays as properties, by chance", 50), ("structs in structs in arrays as properties", 40), ("structs with arrays in arrays as properties, uses", 12), ("methods of arrays, by chance", 25), ("arrays that grow as properties, by chance", 20), ("arrays as properties, uses", 20), ("returned arrays, uses", 15), ("dictionaries as properties, uses", 25), ("arrays of strings as properties, uses", 25), ("dictionaries as properties, by chance", 50), ("returned arrays, by chance", 15), ("arrays as properties, given by methods", 15)]:
+for t, n in [("methods of dictionaries, by chance", 65), ("structs with arrays in arrays as properties, by chance", 50), ("structs in structs in arrays as properties", 40), ("growing in an inner pool, by chance", 45), ("structs with arrays in arrays as properties, uses", 12), ("methods of arrays, by chance", 25), ("arrays that grow as properties, by chance", 20), ("arrays as properties, uses", 20), ("returned arrays, uses", 15), ("dictionaries as properties, uses", 25), ("arrays of strings as properties, uses", 25), ("dictionaries as properties, by chance", 50), ("returned arrays, by chance", 15), ("arrays as properties, given by methods", 15)]:
     SECONDS.update({f"{t} {k}": n for k in range(CHANCE_PARTS)})
 tests = {n: tests[n] for n in sorted(tests, key=lambda n: -SECONDS.get(n, 0))}
 for asked_part in [a for a in words_given if "/" in a]:
