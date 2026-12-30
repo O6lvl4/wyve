@@ -1,0 +1,234 @@
+// A property may be called `count`, also where there is an array of such structs: how many there are has the same name in a program.
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+@interface Cases
++ (void)loopCase;
++ (void)setCase;
++ (void)copyCase;
++ (void)removeCase;
++ (void)insertCase;
++ (void)passCase;
++ (void)growCase;
++ (void)giveCase;
++ (void)cCase;
++ (void)dictCase;
++ (void)sortCase;
++ (void)blockCase;
++ (void)innerCase;
++ (void)propCase;
++ (void)deepCase;
++ (void)arrsCase;
++ (void)rowsCase;
++ (void)lastCase;
+@end
+@implementation Cases
++ (void)loopCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } for (A a in xs) { Log(@"%@", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]]); }
+    }
+}
++ (void)setCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } xs[0].count = @[8];
+        Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[0].count.count, xs[0].count[0]]);
+        Log(@"%zu", xs.count);
+    }
+}
++ (void)copyCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } MutableArray<A> *ys = [xs mutableCopy]; ys[0].count = @[8];
+        Log(@"%@ %@", [String stringWithFormat:@"%zu:%d", xs[0].count.count, xs[0].count[0]], [String stringWithFormat:@"%zu:%d", ys[0].count.count, ys[0].count[0]]);
+    }
+}
++ (void)removeCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } [xs removeObjectAtIndex:0];
+        Log(@"%zu %@", xs.count, [String stringWithFormat:@"%zu:%d", xs[0].count.count, xs[0].count[0]]);
+    }
+}
++ (void)insertCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } A z = xs[0]; z.count = @[8];
+        [xs insertObject:z atIndex:1];
+        Log(@"%zu %@ %@", xs.count, [String stringWithFormat:@"%zu:%d", xs[1].count.count, xs[1].count[0]], [String stringWithFormat:@"%zu:%d", xs[2].count.count, xs[2].count[0]]);
+    }
+}
++ (void)passCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } [T show:xs];
+    }
+}
++ (void)growCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } [T more:xs];
+        Log(@"%zu %@", xs.count, [String stringWithFormat:@"%zu:%d", xs[2].count.count, xs[2].count[0]]);
+    }
+}
++ (void)giveCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } A g = [T make];
+        Log(@"%@", [String stringWithFormat:@"%zu:%d", g.count.count, g.count[0]]);
+    }
+}
++ (void)cCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } A cs[2] = {{0}, {0}}; cs[1].count = @[8];
+        Log(@"%@ %@", [String stringWithFormat:@"%zu:%d", cs[1].count.count, cs[1].count[0]], [String stringWithFormat:@"%zu:%d", cs[1].count.count, cs[1].count[0]]);
+    }
+}
++ (void)dictCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } MutableDictionary<A> *d = [MutableDictionary dictionary]; d[@"k"] = xs[1];
+        Log(@"%zu %@", d.count, [String stringWithFormat:@"%zu:%d", d[@"k"].count.count, d[@"k"].count[0]]);
+    }
+}
++ (void)sortCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } [xs sortUsingComparator:^(A a, A b) { return a.n < b.n ? 1 : a.n > b.n ? -1 : 0; }];
+        Log(@"%@ %zu", [String stringWithFormat:@"%zu:%d", xs[0].count.count, xs[0].count[0]], xs.count);
+    }
+}
++ (void)blockCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } [T times:2 do:^(int i) { Log(@"%d %zu %@", i, xs.count, [String stringWithFormat:@"%zu:%d", xs[0].count.count, xs[0].count[0]]); }];
+    }
+}
++ (void)innerCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } B b = {0}; b.a = xs[1];
+        Log(@"%@", [String stringWithFormat:@"%zu:%d", b.a.count.count, b.a.count[0]]);
+        MutableArray<B> *bs = [MutableArray array];
+        [bs addObject:b];
+        Log(@"%zu %@", bs.count, [String stringWithFormat:@"%zu:%d", bs[0].a.count.count, bs[0].a.count[0]]);
+    }
+}
++ (void)propCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } C c = {0};
+        [c.items addObject:xs[1]];
+        Log(@"%zu %@", c.items.count, [String stringWithFormat:@"%zu:%d", c.items[0].count.count, c.items[0].count[0]]); for (A a in c.items) { Log(@"%@", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]]); }
+    }
+}
++ (void)deepCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } D d = {0}; d.cs[@"k"] = (C){0};
+        [d.cs[@"k"].items addObject:xs[0]];
+        [d.cs[@"k"].items addObject:xs[1]]; d.cs[@"k"].items[1].count = @[8];
+        Log(@"%zu %@ %@", d.cs[@"k"].items.count, [String stringWithFormat:@"%zu:%d", d.cs[@"k"].items[1].count.count, d.cs[@"k"].items[1].count[0]], [String stringWithFormat:@"%zu:%d", d.cs[@"k"].items[0].count.count, d.cs[@"k"].items[0].count[0]]); for (String *s in d.cs) { for (A a in d.cs[s].items) { Log(@"%@", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]]); } }
+    }
+}
++ (void)arrsCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } MutableArray<C> *cc = [MutableArray array];
+        C c = {0};
+        [c.items addObject:xs[1]];
+        [cc addObject:c]; cc[0].items[0].count = @[8];
+        Log(@"%zu %zu %@", cc.count, cc[0].items.count, [String stringWithFormat:@"%zu:%d", cc[0].items[0].count.count, cc[0].items[0].count[0]]);
+        [cc[0].items addObject:xs[0]];
+        Log(@"%zu", cc[0].items.count);
+    }
+}
++ (void)rowsCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } MutableArray<Array<int> *> *r = [MutableArray array];
+        [r addObject:@[1, 2]];
+        [r addObject:@[3]]; for (Array<int> *q in r) { Log(@"%zu", q.count); } Log(@"%zu %zu", r[0].count, r.count);
+    }
+}
++ (void)lastCase
+{
+    @autoreleasepool {
+        MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i];
+        [xs addObject:a]; } Log(@"%@", [String stringWithFormat:@"%zu:%d", xs.lastObject.count.count, xs.lastObject.count[0]]);
+        [xs removeAllObjects];
+        Log(@"%zu", xs.count);
+    }
+}
+@end
+int main(void)
+{
+    Log(@"loop"); [Cases loopCase];
+    Log(@"set"); [Cases setCase];
+    Log(@"copy"); [Cases copyCase];
+    Log(@"remove"); [Cases removeCase];
+    Log(@"insert"); [Cases insertCase];
+    Log(@"pass"); [Cases passCase];
+    Log(@"grow"); [Cases growCase];
+    Log(@"give"); [Cases giveCase];
+    Log(@"c"); [Cases cCase];
+    Log(@"dict"); [Cases dictCase];
+    Log(@"sort"); [Cases sortCase];
+    Log(@"block"); [Cases blockCase];
+    Log(@"inner"); [Cases innerCase];
+    Log(@"prop"); [Cases propCase];
+    Log(@"deep"); [Cases deepCase];
+    Log(@"arrs"); [Cases arrsCase];
+    Log(@"rows"); [Cases rowsCase];
+    Log(@"last"); [Cases lastCase];
+    return 0;
+}
