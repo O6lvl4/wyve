@@ -1,0 +1,187 @@
+// Programs that are kept as they are at one moment, while the passes go on with another, and what is taken from one into the other: the bodies of
+// blocks are worked on next to the rest of the program as that was written. Does what `flatten.rt` has for that.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Join.wyv"
+#import "Flat.wyv"
+
+@interface Copies
++ (Expr *)expression:(Expr *)e;
++ (void)statements:(Array<Stmt *> *)all into:(MutableArray<Stmt *> *)out;
++ (Method *)method:(Method *)m;
++ (Named *)named:(Named *)n;
+/// Another program that says the same, with or without the methods that are written out
++ (Flat *)program:(Flat *)p bodies:(BOOL)bodies;
++ (BOOL)is:(Sig *)a same:(Sig *)b;
++ (BOOL)isFromBlock:(Sig *)s;
++ (BOOL)has:(Array<Sig *> *)all sig:(Sig *)s;
++ (Method *)find:(Sig *)s in:(Array<Method *> *)all;
++ (Named *)find:(String *)name of:(Array<Named *> *)all;
++ (BOOL)hadBlocks:(Flat *)p;
+/// Into `p` goes what is declared only in `other`.
++ (void)sigsOf:(Flat *)other into:(Flat *)p;
+/// The functions of `other` that were blocks. Those of the library that sort by a block have its name in theirs, and are none.
++ (void)blocksOf:(Flat *)other into:(Flat *)p;
+/// The methods that `other` has and `before` had not: what the bodies of blocks need, such as what makes a string for `%@`
++ (void)newOf:(Flat *)other before:(Flat *)before into:(Flat *)p;
+/// The blocks of `p` as they are, in the program as it was `written`, with what is `declared`
++ (Flat *)asWritten:(Flat *)p written:(Flat *)written declared:(Flat *)declared;
+/// The types of the numbers that `[xs sort]` puts in order in the functions that were blocks
++ (void)sortsInBlocks:(Flat *)p;
++ (void)sorted:(Array<Stmt *> *)body known:(MutableArray<Four> *)known into:(MutableArray<String *> *)out;
+@end
+@implementation Copies
++ (Expr *)expression:(Expr *)e
+{
+    Expr *new = [Expr make:e.kind number:e.number];
+    new.name = e.name; new.selector = e.selector; new.op = e.op; new.type = e.type; new.line = e.line;
+    for (Expr *p in e.parts) { Expr *made = [Copies expression:p]; [new.parts addObject:made]; }
+    if (e.kind != BlockExpr) { return new; }
+    for (BlockParam p in e.params) { [new.params addObject:p]; }
+    for (Token t in e.body) { [new.body addObject:t]; }
+    [Copies statements:e.said into:new.said];
+    return new;
+}
++ (void)statements:(Array<Stmt *> *)all into:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in all) {
+        Stmt *new = [Stmt make:s.kind name:s.name line:s.line];
+        new.type = s.type; new.number = s.number; new.flag = s.flag; new.low = s.low; new.sub = s.sub;
+        for (String *p in s.pieces) { [new.pieces addObject:p]; }
+        for (Expr *e in s.exprs) { Expr *made = [Copies expression:e]; [new.exprs addObject:made]; }
+        [Copies statements:s.body into:new.body]; [Copies statements:s.other into:new.other];
+        [out addObject:new];
+    }
+}
++ (Method *)method:(Method *)m { Method *new = [Method with:[m.sig copied]]; [Copies statements:m.body into:new.body]; return new; }
++ (Named *)named:(Named *)n
+{
+    Named *new = [Named called:n.name line:n.line];
+    for (Sig *s in n.sigs) { Sig *made = [s copied]; [new.sigs addObject:made]; }
+    for (Method *m in n.methods) { Method *made = [Copies method:m]; [new.methods addObject:made]; }
+    for (Field f in n.fields) { [new.fields addObject:f]; }
+    [Copies statements:n.body into:new.body];
+    return new;
+}
++ (Flat *)program:(Flat *)p bodies:(BOOL)bodies
+{
+    Flat *c = [[Flat alloc] init];
+    for (Named *n in p.interfaces) { Named *made = [Copies named:n]; [c.interfaces addObject:made]; }
+    if (bodies) { for (Named *n in p.implementations) { Named *made = [Copies named:n]; [c.implementations addObject:made]; } }
+    for (Named *n in p.extensions) { Named *made = [Copies named:n]; [c.extensions addObject:made]; }
+    for (Named *n in p.structs) { Named *made = [Copies named:n]; [c.structs addObject:made]; }
+    for (Named *n in p.heap) { Named *made = [Copies named:n]; [c.heap addObject:made]; }
+    for (Named *n in p.protocols) { Named *made = [Copies named:n]; [c.protocols addObject:made]; }
+    c.parts = [p.parts mutableCopy]; c.texts = [p.texts mutableCopy]; c.lists = [p.lists mutableCopy]; c.readonly = [p.readonly mutableCopy]; c.shared = [p.shared mutableCopy];
+    c.sets = [p.sets mutableCopy]; c.listings = [p.listings mutableCopy]; c.interrupts = [p.interrupts mutableCopy]; c.giving = [p.giving mutableCopy];
+    c.keeps = [p.keeps mutableCopy]; c.asked = [p.asked mutableCopy]; c.anys = [p.anys mutableCopy]; c.rows = [p.rows mutableCopy];
+    c.optional = [p.optional mutableCopy]; c.forwards = [p.forwards mutableCopy];
+    for (String *s in p.columnar) { [c.columnar addObject:s]; }
+    for (String *s in p.objects) { [c.objects addObject:s]; }
+    for (String *s in p.here) { [c.here addObject:s]; }
+    for (String *s in p.early) { [c.early addObject:s]; }
+    // no pass changes one of these itself
+    for (Layout *l in p.layouts) { [c.layouts addObject:l]; }
+    for (FlatDevice *d in p.devices) { [c.devices addObject:d]; }
+    for (FlatDevice *d in p.driven) { [c.driven addObject:d]; }
+    for (FileValues *f in p.constants) { [c.constants addObject:f]; }
+    c.sources = p.sources; c.ownsStrings = p.ownsStrings; c.hasLetters = p.hasLetters; c.x86 = p.x86; c.masked = p.masked; c.narrow = p.narrow; c.readsAll = p.readsAll;
+    c.written = p.written; c.answers = p.answers;
+    return c;
+}
++ (BOOL)is:(Sig *)a same:(Sig *)b { return a.isMethod == b.isMethod && [a.selector isEqualToString:b.selector]; }
++ (BOOL)isFromBlock:(Sig *)s { return [s.selector containsString:@"$block"]; }
++ (BOOL)has:(Array<Sig *> *)all sig:(Sig *)s { for (Sig *o in all) { if ([Copies is:o same:s]) { return YES; } } return NO; }
+/// `nil` if there is none, as for the next
++ (Method *)find:(Sig *)s in:(Array<Method *> *)all { for (Method *m in all) { if ([Copies is:m.sig same:s]) { return m; } } return nil; }
++ (Named *)find:(String *)name of:(Array<Named *> *)all { for (Named *n in all) { if ([n.name isEqualToString:name]) { return n; } } return nil; }
++ (BOOL)hadBlocks:(Flat *)p
+{
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { if ([Copies isFromBlock:m.sig]) { return YES; } } }
+    return NO;
+}
++ (void)sigsOf:(Flat *)other into:(Flat *)p
+{
+    for (Named *n in other.interfaces) {
+        Named *mine = [Copies find:n.name of:p.interfaces];
+        if (!mine) { mine = [Named called:n.name line:n.line]; for (Sig *s in n.sigs) { [mine.sigs addObject:s]; } [p.interfaces addObject:mine]; continue; }
+        MutableArray<Sig *> *new = [MutableArray array];
+        for (Sig *s in n.sigs) { if (![Copies has:mine.sigs sig:s]) { [new addObject:s]; } }
+        for (Sig *s in new) { [mine.sigs addObject:s]; }
+    }
+}
++ (void)blocksOf:(Flat *)other into:(Flat *)p
+{
+    for (Named *n in other.implementations) {
+        if ([Joiner isPrelude:n.name]) { continue; }
+        MutableArray<Method *> *from = [MutableArray array];
+        for (Method *m in n.methods) { if ([Copies isFromBlock:m.sig]) { [from addObject:m]; } }
+        if (from.count == 0) { continue; }
+        Named *mine = [Copies find:n.name of:p.implementations];
+        if (!mine) { mine = [Named called:n.name line:n.line]; for (Method *m in from) { [mine.methods addObject:m]; } [p.implementations addObject:mine]; continue; }
+        for (Method *m in from) {
+            Method *old = [Copies find:m.sig in:mine.methods];
+            if (old) { old.body = m.body; } else { [mine.methods addObject:m]; }
+        }
+    }
+}
++ (void)newOf:(Flat *)other before:(Flat *)before into:(Flat *)p
+{
+    for (Named *n in other.interfaces) {
+        Named *had = [Copies find:n.name of:before.interfaces]; Named *mine = [Copies find:n.name of:p.interfaces]; MutableArray<Sig *> *new = [MutableArray array];
+        for (Sig *s in n.sigs) {
+            BOOL old = NO;
+            if (had) { old = [Copies has:had.sigs sig:s]; }
+            if (!old && mine) { old = [Copies has:mine.sigs sig:s]; }
+            if (!old) { [new addObject:s]; }
+        }
+        if (!mine) { if (had) { continue; } mine = [Named called:n.name line:n.line]; [p.interfaces addObject:mine]; }
+        for (Sig *s in new) { [mine.sigs addObject:s]; }
+    }
+    for (Named *n in other.implementations) {
+        MutableArray<Method *> *new = [MutableArray array];
+        for (Method *m in n.methods) {
+            BOOL old = NO;
+            for (Named *b in before.implementations) { if (!old && [b.name isEqualToString:n.name]) { Method *f = [Copies find:m.sig in:b.methods]; if (f) { old = YES; } } }
+            for (Named *b in p.implementations) { if (!old && [b.name isEqualToString:n.name]) { Method *f = [Copies find:m.sig in:b.methods]; if (f) { old = YES; } } }
+            if (!old) { [new addObject:m]; }
+        }
+        if (new.count == 0) { continue; }
+        Named *mine = [Copies find:n.name of:p.implementations];
+        if (!mine) { mine = [Named called:n.name line:n.line]; [p.implementations addObject:mine]; }
+        for (Method *m in new) { [mine.methods addObject:m]; }
+    }
+}
++ (Flat *)asWritten:(Flat *)p written:(Flat *)written declared:(Flat *)declared
+{
+    Flat *all = [Copies program:written bodies:YES];
+    [Copies sigsOf:p into:all]; [Copies sigsOf:declared into:all]; [Copies blocksOf:p into:all];
+    return all;
+}
++ (void)sortsInBlocks:(Flat *)p
+{
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) { if ([Copies isFromBlock:m.sig]) { MutableArray<Four> *known = [MutableArray array]; [Copies sorted:m.body known:known into:p.sorts]; } }
+    }
+}
++ (void)sorted:(Array<Stmt *> *)body known:(MutableArray<Four> *)known into:(MutableArray<String *> *)out
+{
+    UInteger before = known.count;
+    for (Stmt *s in body) {
+        BOOL isArray = s.kind == GrowingStmt || s.kind == RecordsStmt || s.kind == PointerStmt;
+        if (isArray && [Numbers named:s.type] != NoNumber) { [known addObject:(Four){.a = s.name, .b = s.type}]; }
+        if (s.kind == DoStmt) {
+            Expr *e = s.exprs[0];
+            if (e.kind == CallExpr && e.parts.count == 0 && [e.selector isEqualToString:@"sort"]) {
+                String *type = @"";
+                for (Four k in known) { if ([k.a isEqualToString:e.name]) { type = k.b; } }
+                if (type.length > 0 && ![out containsObject:type]) { [out addObject:type]; }
+            }
+        }
+        [Copies sorted:s.body known:known into:out]; [Copies sorted:s.other known:known into:out];
+    }
+    while (known.count > before) { [known removeLastObject]; }
+}
+@end
