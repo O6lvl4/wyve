@@ -5623,10 +5623,10 @@ def parts():
         rc, out = run(WYVEC, "run", f); expect(rc != 0 and "run-time checks" in out, out)
 tests |= {"structs in self": parts, "oracle: parts.wyv": lambda: oracle(HERE / "tests/parts.wyv")}
 tests |= {"returned arrays": giving_whole, "oracle: giving.wyv": lambda: oracle(HERE / "tests/giving.wyv")}
-SENT = {"sent_in_blocks": '6 6 9\n1\n2\n', "sent_into_dictionaries": '15 15\n12 12\n12 12\nx! x\n1 7 7\n2 2\n0 1\n3 2\n13 1 2\n13 10\n3 2 1\n1\n1\n3\n1\n11 22\n0\n11\n11\n679 k3 8\n1\n1\n11\nlong 1\n10 15\n', "program_bank": '1 0 0\nann has 45 left\ncid: error 1\nbob has 5 left\nfrom ann +30\ntaken -25\n50 in 2 accounts\n'}
+SENT_THERE = {"sent_in_blocks": '6 6 9\n1\n2\n', "sent_into_dictionaries": '15 15\n12 12\n12 12\nx! x\n1 7 7\n2 2\n0 1\n3 2\n13 1 2\n13 10\n3 2 1\n1\n1\n3\n1\n11 22\n0\n11\n11\n679 k3 8\n1\n1\n11\nlong 1\n10 15\n', "program_bank": '1 0 0\nann has 45 left\ncid: error 1\nbob has 5 left\nfrom ann +30\ntaken -25\n50 in 2 accounts\n'}
 def sent_there():
     """A message that changes a struct in a dictionary that is a property changes the one that is there, and is refused where it may not be sent or the dictionary does not change."""
-    for name, want in SENT.items(): rc, out = run(WYVEC, "run", HERE / f"tests/{name}.wyv"); expect(rc == 0 and out == want, (name, rc, out[:500]))
+    for name, want in SENT_THERE.items(): rc, out = run(WYVEC, "run", HERE / f"tests/{name}.wyv"); expect(rc == 0 and out == want, (name, rc, out[:500]))
     text = "@interface A : Struct\n@property int m;\n- (int)put:(int)k;\n@end\n@implementation A\n- (int)put:(int)k { self.m += k; return self.m; }\n@end\n@interface P : Struct\n@property MutableDictionary<String *, A> *d;\n@property (copy) Dictionary<String *, A> *f;\n@end\n"
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "s.wyv"
