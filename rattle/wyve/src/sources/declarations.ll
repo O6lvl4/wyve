@@ -70,6 +70,8 @@ declare noalias ptr @calloc(i64, i64)
 declare noalias ptr @malloc(i64)
 ;;;; @memcmp
 declare i32 @memcmp(ptr nocapture, ptr nocapture, i64) nounwind readonly
+;;;; @signal
+declare ptr @signal(i32, ptr) nounwind
 ;;;; @free
 declare void @free(ptr)
 ;;;; @write
