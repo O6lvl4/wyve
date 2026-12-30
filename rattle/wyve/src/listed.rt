@@ -147,7 +147,7 @@ impl<'a> Listed<'a> {
 }
 
 /// With the counters of loops by their new names.
-fn looped(name: &dyn Fn(&str) -> String, body: &[Stmt]) -> Vec<Stmt> {
+pub fn looped(name: &dyn Fn(&str) -> String, body: &[Stmt]) -> Vec<Stmt> {
     let one = |s: &Stmt| match s.with(&|e| e.clone(), &|b| looped(name, b)) {
         Stmt::Loop(i, a, b, hi, body, l) => Stmt::Loop(name(&i), a, b, hi, body, l),
         Stmt::Declare(t, x, e, l) => Stmt::Declare(t, name(&x), e, l),

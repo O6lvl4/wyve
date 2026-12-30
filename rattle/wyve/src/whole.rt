@@ -437,7 +437,19 @@ fn falling_all(body: &[Stmt]) -> Vec<Stmt> {
 
 impl Program {
     /// The program before the check. With `marks`, a copy for `why` that would not pass it.
+    /// With what the program names of the prelude. If that is not enough, or there is a mistake to tell of, with all of it.
     pub fn elab(self, marks: Marks) -> E<Prog> {
+        let mut all = self.clone();
+        match self.elab_in(marks) {
+            Err(_) if !all.reads_all => {
+                all.reads_all = true;
+                all.elab_in(marks)
+            }
+            done => done,
+        }
+    }
+
+    fn elab_in(self, marks: Marks) -> E<Prog> {
         let here = self.here.clone();
         let (m, mine) = self.on(&here).flat()?;
         let mut callees = Vec::new();

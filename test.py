@@ -1991,10 +1991,10 @@ def evidence_validated():
     """validation.json counts only for the very files it is about, and a refusal is a failure."""
     with tempfile.TemporaryDirectory() as d:
         d = Path(d); v = d / "validation.json"
-        def go(kernel=None, **change):
+        def go(kernel=None, exact={}, **change):
             if kernel is not None:
                 sha = lambda f: {"sha256": hashlib.sha256((d / f).read_bytes()).hexdigest()}
-                v.write_text(json.dumps({"ir": sha("kernels.ll"), "object": sha("kernels.o"), "kernels": {"Saxpy_saxpy_x_y_count_": {"obj": kernel}}, **change}))
+                v.write_text(json.dumps({"ir": sha("kernels.ll"), "object": sha("kernels.o"), "kernels": {"Saxpy_saxpy_x_y_count_": {"obj": kernel, "exact-obj": exact}}, **change}))
             rc, out = run(WYVEC, "evidence", EX / "saxpy.wyv", "-o", d)
             f = d / "evidence.json"
             return rc, out, json.loads(f.read_text()) if f.exists() else None
@@ -2005,6 +2005,9 @@ def evidence_validated():
         expect(any(c["status"] == "open" and "lengths 67," in c["claim"] for c in claims), str(claims))
         expect(any("LLVM preserves" in c["claim"] and c["status"] == "open" for c in e["module"]))
         rc, out, e = go({"correct": [0], "refused": [33]}); expect(rc == 1 and e["totals"]["failed"] == 1, out)
+        rc, out, e = go({"correct": [0]}, {"correct": [1], "undecided": [3]}); expect(rc == 0 and e["totals"]["validated"] == 2, out)
+        expect(any("lengths 1," in c["claim"] and "rounding and all" in c["claim"] for c in e["kernels"][0]["claims"]), str(e["kernels"][0]["claims"]))
+        rc, out, e = go({"correct": [0]}, {"refused": [1]}); expect(rc == 1 and e["totals"]["failed"] == 1, out)
         for part in ("ir", "object"):
             rc, out, e = go({"correct": [0]}, **{part: {"sha256": "0" * 64}})
             expect(rc == 0 and e["totals"]["validated"] == 0 and "other files" in out, out)
@@ -2596,7 +2599,7 @@ GROWN = "14/0/39 13/1/37 13/2/38 780\n21 21 22 50 10 8\n4 4 1 2 0 1 2 14 14 9\n6
 IN_GROWN = [("m[0][2] = 1;", None), ("m[0][n - 2] = 1;", None), ("[m[1] addObject:1];", None), ("[m[0] removeLastObject]; [m[0] removeLastObject]; [m[0] removeLastObject];", None), ("[m[0] removeLastObject]; n = m[0][1];", None),
     ("Array<int> *r = m[0]; [r addObject:9];", "there is no `addObject:`"), ("Array<int> *r = m[0]; r[0] = 9;", "`r` is a row that does not change"), ("MutableArray<int> *r = m[0]; [m removeAllObjects];", "`r` is a row of `m`"),
     ("MutableArray<int> *r = m[0]; m[0] = @[1];", "`r` is a row of `m`"), ("MutableArray<int> *r = m[0]; [T grow:m];", "could take rows out of `m`"), ("for (Array<int> *r in m) { [m removeLastObject]; }", "`r` is a row of `m`"),
-    ("[T grow:rows];", "those of `rows` do not change"), ("MutableArray<int> *c = xs;", "needs an array of its own"), ("MutableArray<int> *c = rows[0];", "the rows of `rows` do not change"), ("[rows[0] addObject:3];", "a row of `rows` does not change"),
+    ("[T grow:rows];", "those of `rows` do not change"), ("MutableArray<int> *c = rows[0];", "the rows of `rows` do not change"), ("[rows[0] addObject:3];", "a row of `rows` does not change"),
     ("[m[0] shuffle];", "there is no `shuffle`"), ("MutableArray<MutableArray<String *> *> *w = [MutableArray array];", "arrays of strings that can grow"), ("Array<MutableArray<int> *> *w = @[@[1]];", "rows that can change in an array that does not")]
 def grown_rows():
     rc, out = run(WYVEC, "run", HERE / "tests/growrows.wyv"); expect(rc == 0 and out == GROWN, out)
@@ -4220,6 +4223,37 @@ COMPUTED = [(("@property (readonly) double half;", "- (double)half { return self
             (("@property (readonly) int id2;", "- (instancetype)init { self = [super init]; _id2 = 5; return self; }", 'S t = [[S alloc] init]; Log(@"%d", t.id2);'), 0, "5\n"),
             (("@property int n; @property (readonly) int m;", "- (int)n { return self.n; } - (int)m { return _m; }", 's.n = 4; Log(@"%d %d %d", s.n, [s n], s.m);'), 0, "4 4 0\n"), (("@property int n;", "- (int)n { return 7; }", ""), 1, "a property that is stored, and a method as well"), (("@property int n;", "- (void)setN:(int)n { _n = n * 2; }", ""), 1, "would not call this")]
 tests["computed properties"] = computed
+def foundation_lines():
+    """Each of the lines in `tests/foundation.py`. What is missing there must not work by now, or it belongs with the others."""
+    sys.path.insert(0, str(HERE / "tests")); from foundation import DONE, MISSING
+    # many go into one program; what brings types of its own does not
+    plain = [w for w in DONE if not w[4]]; jobs = [plain[i::4] for i in range(4)] + [[w] for w in DONE + MISSING if w[4] or w in MISSING]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            job = jobs[k]; at = Path(d) / str(k); at.mkdir(); (at / "in.txt").write_text("file\n"); f = at / "a.wyv"; names = [f"+ (int)p{i}" for i in range(len(job))]
+            f.write_text(job[0][4] + "@interface Lines\n" + "".join(f"{n};\n" for n in names) + "@end\n@implementation Lines\n" + "".join(f"{n}\n{{\n    @autoreleasepool {{\n        {w[2]}\n    }}\n    return 0;\n}}\n" for n, w in zip(names, job))
+                         + "@end\nint main(void) {\n" + "".join(f'    if ([Lines p{i}] != 0) {{ return 1; }} Log(@"\\n=end");\n' for i in range(len(job))) + "    return 0;\n}\n")
+            p = subprocess.run([WYVEC, "run", f], cwd=at, capture_output=True, text=True); said = p.stdout.split("\n=end\n")
+            if job[0] in MISSING: return expect(p.returncode != 0 or said[0].strip() != job[0][3].strip(), f"{job[0][1]} works by now")
+            expect(p.returncode == 0, f"{[w[1] for w in job][:3]}: {(p.stdout + p.stderr)[-600:]}")
+            for w, out in zip(job, said): expect(out.strip() == w[3].strip(), f"{w[0]}: {w[1]}: {out[:300]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(jobs))))
+tests["what Foundation has"] = foundation_lines
+def second_names():
+    """`Array<int> *b = a;` is another name for `a`, and `[FileManager defaultManager]` one for `File`."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(in_main("@autoreleasepool { " + SECOND[k][0] + " }")); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want, says), (rc, out) in zip(SECOND, pool.map(one, range(len(SECOND)))): expect(rc == want and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
+GROWS = "MutableArray<int> *a = [MutableArray array]; [a addObject:1]; "
+SECOND = [('Array<String *> *a = @[@"x", @"y"]; Array<String *> *b = a; for (String *s in b) { Print(@"%@", s); } Log(@"%zu %@", b.count, b[0]);', 0, "xy2 x\n"),
+          (GROWS + 'Array<int> *b = a; [a addObject:2]; Log(@"%zu %d", b.count, b[1]);', 0, "2 2\n"),
+          (GROWS + 'MutableArray<int> *b = a; [b addObject:2]; b[0] = 7; int s = 0; for (int x in b) { s += x; } for (UInteger i = 0; i < b.count; i++) { s += b[i]; } Log(@"%d %zu", s, a.count);', 0, "18 2\n"),
+          (GROWS + "Array<int> *b = a; [b addObject:2];", 1, "`b` does not change"), ("Array<double> *a = @[@1.5]; Array<int> *b = a;", 1, "an array gets its name from"),
+          ('Array<int> *a = @[@1]; Array<int> *b = a; int (^f)(int) = ^(int x) { return b[0] + x; }; Log(@"%d", f(1));', 0, "2\n"),
+          ('FileManager *files = [FileManager defaultManager]; Log(@"%d %d", [files fileExistsAtPath:@"/"], [[FileManager defaultManager] fileExistsAtPath:@"/no such"]);', 0, "1 0\n"),
+          ('ProcessInfo *info = [ProcessInfo processInfo]; Log(@"%zu %d", info.arguments.count, [info systemUptime] > 0);', 0, "1 1\n")]
+tests["second names"] = second_names
 def size_fields():
     """Fields `count` and `length` of what is in an array, beside how many there are."""
     with tempfile.TemporaryDirectory() as d:
