@@ -34,6 +34,7 @@ pub mod objects;
 pub mod mutable;
 pub mod opt;
 pub mod packages;
+pub mod parallel;
 pub mod parse;
 pub mod program;
 pub mod range;

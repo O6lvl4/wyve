@@ -36,6 +36,17 @@ impl Number {
     }
 }
 
+/// The numbers that can be the keys of a dictionary.
+pub const KEY_TYPES: [Number; 4] = [Number::Int, Number::Int64, Number::UInt64, Number::Byte];
+
+/// Of what follows `dictionary `, what the keys are, if that is not strings, and what it holds: `int, Ball`.
+pub fn keys_of(held: &str) -> (Option<Number>, &str) {
+    match held.split_once(", ") {
+        Some((k, v)) => (Number::named(k), v),
+        None => (None, held),
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum Type {
     Value(Number),
