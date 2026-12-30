@@ -305,6 +305,12 @@ found.firstObject; found.lastObject; [found objectAtIndex:0];
 [found exchangeObjectAtIndex:0 withObjectAtIndex:1];
 [found isEqualToArray:other];                   // as many, and each equal to the one in its place
 Array<int> *part = [found subarrayWithRange:MakeRange(1, 2)];   // a copy, with a name or after `return`
+Array<int> *more = [found arrayByAddingObject:7];               // so are these, and arrayByAddingObjectsFromArray:
+Array<int> *turned = [[found reverseObjectEnumerator] allObjects];
+for (int x in [found reverseObjectEnumerator]) { … }            // from the end, without a copy
+[found removeObjectsInRange:MakeRange(0, 2)];                   // what comes after moves down
+[found removeObjectsInArray:other];                             // all that are equal to one of those
+[found setArray:other];
 ```
 
 An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for or compared. Arrays of arrays do not have these methods yet.
