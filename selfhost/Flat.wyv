@@ -5,6 +5,7 @@
 #import "Tree.wyv"
 #import "Module.wyv"
 #import "Format.wyv"
+#import "Written.wyv"
 
 /// Up to four names that belong together
 @interface Four : Struct
@@ -127,8 +128,8 @@
     self.mistakes = [MutableArray array];
     return self;
 }
-- (void)wrong:(String *)why line:(UInteger)line { if (self.mistakes.count == 0) { [self.mistakes addObject:(Four){.a = why, .b = @"", .line = line}]; } }
-- (void)unsupported:(String *)why line:(UInteger)line { if (self.mistakes.count == 0) { [self.mistakes addObject:(Four){.a = why, .b = @"", .line = line, .yes = YES}]; } }
+- (void)wrong:(String *)why line:(UInteger)line { if (self.mistakes.count == 0) { [self.mistakes addObject:(Four){.a = [Written message:why], .b = @"", .line = line}]; } }
+- (void)unsupported:(String *)why line:(UInteger)line { if (self.mistakes.count == 0) { [self.mistakes addObject:(Four){.a = [Written message:why], .b = @"", .line = line, .yes = YES}]; } }
 /// `nil` if there is none
 - (Named *)interfaceNamed:(String *)name { for (Named *n in self.interfaces) { if ([n.name isEqualToString:name]) { return n; } } return nil; }
 - (Named *)structNamed:(String *)name { for (Named *n in self.structs) { if ([n.name isEqualToString:name]) { return n; } } return nil; }

@@ -274,3 +274,7 @@ declare i32 @llvm.vector.reduce.smin.v16i32(<16 x i32>)
 declare i1 @llvm.vector.reduce.or.v16i1(<16 x i1>)
 ;;;; @llvm.cttz.i16
 declare i16 @llvm.cttz.i16(i16, i1 immarg)
+;;;; @llvm.umax.v4i32
+declare <4 x i32> @llvm.umax.v4i32(<4 x i32>, <4 x i32>)
+;;;; @llvm.umax.v8i32
+declare <8 x i32> @llvm.umax.v8i32(<8 x i32>, <8 x i32>)
