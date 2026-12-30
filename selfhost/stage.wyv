@@ -35,6 +35,7 @@
 #import "passes/Rowed.wyv"
 #import "passes/Settled.wyv"
 #import "passes/Surface.wyv"
+#import "passes/Texts.wyv"
 #import "passes/Waits.wyv"
 
 @interface Stage
@@ -72,6 +73,7 @@
     if ([pass isEqualToString:@"handed"]) { [Handed run:p]; return YES; }
     if ([pass isEqualToString:@"lending"]) { [Lending run:p]; return YES; }
     if ([pass isEqualToString:@"lettered"]) { [Lettered run:p]; return YES; }
+    if ([pass isEqualToString:@"listed"]) { [Texts listed:p]; return YES; }
     if ([pass isEqualToString:@"listed_results"]) { [Listed run:p]; return YES; }
     if ([pass isEqualToString:@"mapped"]) { [Mapped run:p]; return YES; }
     if ([pass isEqualToString:@"mutated"]) { [Mutated run:p]; return YES; }
@@ -85,6 +87,7 @@
     if ([pass isEqualToString:@"settle"]) { [Settled run:p]; return YES; }
     if ([pass isEqualToString:@"settled_boxes"]) { [Settled boxes:p]; return YES; }
     if ([pass isEqualToString:@"surfaced"]) { [Surfaced run:p]; return YES; }
+    if ([pass isEqualToString:@"texted"]) { [Texts texted:p]; return YES; }
     if ([pass isEqualToString:@"with_mine"]) { [Mine run:p]; return YES; }
     if ([pass isEqualToString:@"without_dots"]) { [Dots run:p]; return YES; }
     if ([pass isEqualToString:@"without_heap"]) { [Heap run:p]; return YES; }

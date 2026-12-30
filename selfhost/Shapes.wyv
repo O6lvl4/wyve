@@ -19,7 +19,7 @@ typedef enum { NoShape, NumberShape, TextShape, StructShape } ShapeKind;
 /// What a name with its fields leads to: an `ItemEnd` is the field `name` of an element of an array.
 typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
 
-@interface End : Struct
+@interface WayEnd : Struct
 @property EndKind kind;
 @property String *name;
 @end
@@ -38,8 +38,8 @@ typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
 + (Shapes *)of:(Flat *)p;
 + (BOOL)takes:(Array<Stmt *> *)body;
 /// Where the fields `way` of a `type` lead to
-- (End)walk:(String *)type way:(Array<String *> *)way;
-- (End)walk:(String *)type way:(Array<String *> *)way texts:(Array<Four> *)texts;
+- (WayEnd)walk:(String *)type way:(Array<String *> *)way;
+- (WayEnd)walk:(String *)type way:(Array<String *> *)way texts:(Array<Four> *)texts;
 /// The value of a key that is not there
 + (Expr *)none:(Number)t;
 - (BOOL)has:(String *)type;
@@ -75,8 +75,8 @@ typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
     }
     return NO;
 }
-- (End)walk:(String *)type way:(Array<String *> *)way { return [self walk:type way:way texts:self.texts]; }
-- (End)walk:(String *)type way:(Array<String *> *)way texts:(Array<Four> *)texts
+- (WayEnd)walk:(String *)type way:(Array<String *> *)way { return [self walk:type way:way texts:self.texts]; }
+- (WayEnd)walk:(String *)type way:(Array<String *> *)way texts:(Array<Four> *)texts
 {
     String *ty = type;
     for (UInteger k = 0; k < way.count; k++) {
@@ -84,19 +84,19 @@ typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
         for (Four t in texts) { if ([t.b isEqualToString:f] && [t.a isEqualToString:ty]) { isText = YES; break; } }
         if (isText) {
             UInteger left = way.count - k - 1;
-            if (left == 0) { return (End){.kind = TextEnd, .name = @""}; }
+            if (left == 0) { return (WayEnd){.kind = TextEnd, .name = @""}; }
             String *next = way[k + 1];
-            if (left == 1 && ([next isEqualToString:@"length"] || [next isEqualToString:@"#"])) { return (End){.kind = LengthEnd, .name = @""}; }
-            if (self.elem.length == 0) { return (End){.kind = OtherEnd, .name = @""}; }
-            if (left == 1 && [next isEqualToString:@"count"]) { return (End){.kind = LengthEnd, .name = @""}; }
+            if (left == 1 && ([next isEqualToString:@"length"] || [next isEqualToString:@"#"])) { return (WayEnd){.kind = LengthEnd, .name = @""}; }
+            if (self.elem.length == 0) { return (WayEnd){.kind = OtherEnd, .name = @""}; }
+            if (left == 1 && [next isEqualToString:@"count"]) { return (WayEnd){.kind = LengthEnd, .name = @""}; }
             MutableArray<String *> *rest = [MutableArray array];
             for (UInteger i = k + 1; i < way.count; i++) { [rest addObject:way[i]]; }
-            return (End){.kind = ItemEnd, .name = [rest componentsJoinedByString:@"."]};
+            return (WayEnd){.kind = ItemEnd, .name = [rest componentsJoinedByString:@"."]};
         }
         ty = [self.program partOf:ty field:f];
-        if (ty.length == 0) { return (End){.kind = OtherEnd, .name = @""}; }
+        if (ty.length == 0) { return (WayEnd){.kind = OtherEnd, .name = @""}; }
     }
-    return (End){.kind = StructEnd, .name = ty};
+    return (WayEnd){.kind = StructEnd, .name = ty};
 }
 + (Expr *)none:(Number)t
 {
@@ -154,7 +154,7 @@ typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
 - (BOOL)isChanging:(String *)selector of:(String *)type { return [self.changing has:selector of:type]; }
 - (Shape)field:(String *)path of:(String *)type
 {
-    End e = [self walk:type way:[path componentsSeparatedByString:@"."]]; Shape none = {.kind = NoShape, .number = NoNumber, .name = @""};
+    WayEnd e = [self walk:type way:[path componentsSeparatedByString:@"."]]; Shape none = {.kind = NoShape, .number = NoNumber, .name = @""};
     if (e.kind == StructEnd) { return (Shape){.kind = StructShape, .number = NoNumber, .name = e.name}; }
     if (e.kind == TextEnd) { return (Shape){.kind = TextShape, .number = NoNumber, .name = @""}; }
     if (e.kind != OtherEnd) { return none; }
