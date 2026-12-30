@@ -1,15 +1,15 @@
 """Holds what is written in Wyve here against the compiler in Rattle: both print what they make of a text, and it has to be the same.
 
-    wyvec exe selfhost/tokens.wyv -o tokens        the same for packages.wyv, loads.wyv, passes.wyv, exprs.wyv and modules.wyv, and rattle/dump, built as rattle/wyvec is
-    python3 selfhost/compare.py tokens packages loads passes exprs modules dump [SEED [HOW MANY BROKEN TEXTS]]
+    wyvec exe selfhost/tokens.wyv -o tokens        the same for packages.wyv, loads.wyv, joined.wyv, passes.wyv, exprs.wyv and modules.wyv, and rattle/dump, built as rattle/wyvec is
+    python3 selfhost/compare.py tokens packages loads joined passes exprs modules dump [SEED [HOW MANY BROKEN TEXTS]]
 """
 import hashlib, os, random, re, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TOKENS, PACKAGES, LOADS, PASSES, EXPRS, MODULES, DUMP = (str(Path(p).resolve()) for p in sys.argv[1:8])
-R = random.Random(int(sys.argv[8]) if len(sys.argv) > 8 else 1)
-MANY = int(sys.argv[9]) if len(sys.argv) > 9 else 6000
+TOKENS, PACKAGES, LOADS, JOINED, PASSES, EXPRS, MODULES, DUMP = (str(Path(p).resolve()) for p in sys.argv[1:9])
+R = random.Random(int(sys.argv[9]) if len(sys.argv) > 9 else 1)
+MANY = int(sys.argv[10]) if len(sys.argv) > 10 else 6000
 
 # what is put into a text to break it
 BITS = ["'","\\","\"","@","@\"","/*","*/","//","#","#import ","#import \"a\"","#pragma mark x","#pragma x","#define N","#if","@[","@{","@(","@'","@1","@YES","@symbol(\"a","@link(\"b\")","0x","0x1.8p1","0x1p","1e","1e+","08","0777","1.5f","2ull","2abc","usize","é","'é'","'\\é'","'\\n'","''","'''","'a","\\q","$","a$b","\t","\r","…","\n","`","~","?",".5",".","..","<<=","&&","|=","^=","0x1.p-3f","0xffffffffffffffff","0x1ffffffffffffffff","18446744073709551615","18446744073709551616","01777777777777777777777","02777777777777777777777","1e400","1e-400","1e39f","3.4028235e38f","3.4028236e38f","@\"a\" @\"b\"","@\"\\n\\0\\\"x\"","@\"é\\t\""]
@@ -217,6 +217,17 @@ def content(imports):
         lambda: "auto e = Error; n = arc4random();", lambda: "[s caseInsensitiveCompare:t]; [s integerValue]; [s lastPathComponent];"])()
     return "\n".join(imports) + "\n" + "\n".join(declare() for _ in range(R.randrange(3))) + (f"\n@implementation {name()}\n- ({held()})m:({held()})x {{ {' '.join(use() for _ in range(R.randrange(1, 4)))} }}\n@end" if R.random() < .7 else "") + "\n" + c(["", "", "", "'", "/*"] if R.random() < .06 else [""])
 
+def several_types():
+    """Interfaces, enumerations, other words for types and `id<…>` in every place, right or nearly."""
+    c = R.choice; name = lambda: c(["Ball", "Node", "Box", "Speed", "Kind", "Each"]); rare = lambda right, wrong: right if R.random() < .93 else wrong
+    inner = lambda: rare(c(["Node *", "Node *", "id<Player>", "int", "Speed", "String *", "Box *"]), c(["id<Player> *", "id", "Node", "Node **", "id<>"]))
+    ty = lambda: c([f"{name()} *", name(), "int", f"Array<{inner()}> *", f"MutableArray<{inner()}> *", f"Dictionary<String *, {inner()}> *", f"MutableDictionary<{c(['int, ', 'String *, ', ''])}{inner()}> *", "id<Player>", "const id<Player>"])
+    declare = lambda: c([lambda: f"@interface {name()} : {c(['Struct', 'Object', 'Object'])}\n@property {c(['', '(strong) '])}{ty()} {c(['a', 'Speed', 'b'])};\n- ({ty()}){c(['m', 'Ball', 'Speed'])}:({ty()})x;\n@end", lambda: f"typedef {c([name(), 'int', 'Speed', 'float'])} {c([name(), 'Speed', 'Each', 'int'])};",
+        lambda: f"typedef void (^Each)({c([name(), 'int'])} x);", lambda: f"typedef enum {{ Red, Blue }} {name()};", lambda: "@protocol Player\n- (void)play;\n@end", lambda: f"typedef struct {{ {name()} a; Speed s; }} {name()};", lambda: f"const Speed N = {c(['1', '2'])};"])()
+    use = lambda: c([lambda: f"{ty()} v = [{name()} make:x];", lambda: f"for ({c(['id<Player>', name() + ' *'])} p in all) {{ [p play]; }}", lambda: f"x.{name()} = ({c(['Speed', 'int', 'Kind'])})y;", lambda: f"[{name()} {name()}:({name()}){{1}}];", lambda: "id<Player> p = q;", lambda: f"int {name()} = 3;",
+        lambda: f"{name()} *n = [[{name()} alloc] init];", lambda: "[xs each:^(Speed x) { y = x; }];"])()
+    return "\n".join(declare() for _ in range(R.randint(1, 5))) + (f"\n@implementation {name()}\n{c('+-')} ({ty()})m:({ty()})x {{ {' '.join(use() for _ in range(R.randint(1, 3)))} }}\n@end\n" if R.random() < .8 else "\n")
+
 def project(d):
     """Files that import each other and packages, right or nearly, in the folder `d`: the file to begin with."""
     c = R.choice; most = lambda right, wrong: c(right) if R.random() < .95 else c(wrong)
@@ -260,7 +271,7 @@ def altered(texts):
     return "".join(all)
 
 def same(what, files, *how, part="tokens", say=True):
-    mine, theirs = (subprocess.run([*tool, *how, *map(str, files)], capture_output=True, timeout=300) for tool in ([*{"passes": [PASSES, str(ROOT / "rattle/wyve/src/sources")], "loads": [LOADS, str(ROOT / "rattle/wyve/src/sources")]}.get(part, [{"tokens": TOKENS, "exprs": EXPRS, "modules": MODULES, "packages": PACKAGES}.get(part)])], [DUMP, part]))
+    mine, theirs = (subprocess.run([*tool, *how, *map(str, files)], capture_output=True, timeout=300) for tool in ([*{"passes": [PASSES, str(ROOT / "rattle/wyve/src/sources")], "loads": [LOADS, str(ROOT / "rattle/wyve/src/sources")], "joined": [JOINED, str(ROOT / "rattle/wyve/src/sources")]}.get(part, [{"tokens": TOKENS, "exprs": EXPRS, "modules": MODULES, "packages": PACKAGES}.get(part)])], [DUMP, part]))
     if mine.returncode: sys.exit(f"{what}: mine stopped with {mine.returncode}: {mine.stderr.decode()[-300:]}")
     a, b = mine.stdout.split(b"\n"), theirs.stdout.split(b"\n")
     for i, (x, y) in enumerate(zip(a, b)):
@@ -278,7 +289,7 @@ same("programs", programs)
 same("programs, with the names", programs, "--names")
 same("programs, for 32 bits", programs, "--names", "--narrow", "--own", "Object", "--own", "Set")
 same("what comes before the parser", programs, part="passes")
-same("with all that they import", programs, part="loads"); same("the same for 32 bits", programs[::9], "--narrow", part="loads")
+same("with all that they import", programs, part="loads"); same("the same for 32 bits", programs[::9], "--narrow", part="loads"); same("one module of all that", programs, part="joined")
 same("as packages, and their hashes", programs, part="packages")
 same("an expression, a type and a statement from each token", programs, part="exprs")
 same("whole programs", programs, part="modules")
@@ -300,9 +311,9 @@ with tempfile.TemporaryDirectory() as d:
     projects = [project(Path(d) / f"project{i}") for i in range(MANY)]
     for i, p in enumerate(projects):
         if (p.parent.parent / "store").exists(): (Path(d) / f"project{i}").rename(Path(d) / f"fetched{i}")
-    os.environ["WYVE_PACKAGES"] = str(Path(d) / "nowhere"); same("files that import each other", [p for p in projects if p.exists()], part="loads")
+    os.environ["WYVE_PACKAGES"] = str(Path(d) / "nowhere"); same("files that import each other", [p for p in projects if p.exists()], part="loads"); same("one module of these", [p for p in projects if p.exists()], part="joined")
     for f in sorted(Path(d).glob("fetched*"))[:MANY // 10]:
-        os.environ["WYVE_PACKAGES"] = str(f / "store"); same("packages that were fetched", [f / "game/main.wyv"], part="loads", say=False)
+        os.environ["WYVE_PACKAGES"] = str(f / "store"); same("packages that were fetched", [f / "game/main.wyv"], part="joined", say=False)
     exprs = []
     for i in range(MANY):
         exprs.append(Path(d) / f"expr{i}.wyv"); exprs[-1].write_text(";\n".join(R.choice([expression, expression, type_of])() for _ in range(8)) + "\n", newline="")
@@ -321,6 +332,13 @@ with tempfile.TemporaryDirectory() as d:
     same("what properties hold", first, part="passes")
     same("broken texts, before the parser", files, part="passes")
     # few at a time, as the first mistake ends it
+    several = []; small = [t for t in texts if len(t) < 6000]
+    for i in range(MANY):
+        several.append(Path(d) / f"several{i}.wyv"); several[-1].write_text(several_types(), newline="")
+    same("words for types, and objects in arrays", several, part="joined")
+    for i in range(MANY // 2):
+        several[i].write_text(altered(small), newline="")
+    same("one module of programs with a word changed", several[:MANY // 2], part="joined")
     decls = []; small = [t for t in texts if len(t) < 6000]
     for i in range(MANY * 4):
         decls.append(Path(d) / f"decl{i}.wyv"); decls[-1].write_text("\n".join((aimed if i % 3 else declaration)() for _ in range(R.choice([1, 1, 1, 2]))) + "\n", newline="")

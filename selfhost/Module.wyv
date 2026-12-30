@@ -210,6 +210,9 @@ typedef enum { NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, Nea
 @property (strong) MutableArray<NamePair> *optional;
 /// A type, and its property that gets what it does not know itself
 @property (strong) MutableArray<NamePair> *forwards;
+/// The protocols of each `id<…>` that is an object, and the arrays and dictionaries of objects, by the names the parser gets
+@property (strong) MutableArray<NamePair> *anys;
+@property (strong) MutableArray<NamePair> *rows;
 + (Module *)empty;
 - (Named *)interfaceNamed:(String *)name;
 - (Named *)structNamed:(String *)name;
@@ -222,6 +225,7 @@ typedef enum { NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, Nea
     m.enums = [MutableArray array]; m.structs = [MutableArray array]; m.readonly = [MutableArray array]; m.shared = [MutableArray array]; m.columnar = [MutableArray array];
     m.devices = [MutableArray array]; m.interrupts = [MutableArray array]; m.heap = [MutableArray array]; m.objects = [MutableArray array]; m.protocols = [MutableArray array];
     m.keeps = [MutableArray array]; m.asked = [MutableArray array]; m.optional = [MutableArray array]; m.forwards = [MutableArray array];
+    m.anys = [MutableArray array]; m.rows = [MutableArray array];
     return m;
 }
 /// `nil` if there is none
