@@ -21,7 +21,9 @@ const MEMORY: [&str; 2] = ["memcmp", "memchr"];
 
 /// Objects are in pieces of 4 KB here, and one is taken at a time. The last 16 bytes of each are left out, as what the next block
 /// starts with is there: so pieces that are taken one after the other are side by side, with nothing between them.
-const SMALLER: [(&str, &str); 9] = [
+const SMALLER: [(&str, &str); 10] = [
+    // how many objects are noted at first
+    ("@llvm.umax.i64(i64 %twice, i64 512)", "@llvm.umax.i64(i64 %twice, i64 16)"),
     ("@wyve_pool_chunk = weak global i64 65536", "@wyve_pool_chunk = weak global i64 4000"),
     ("@posix_memalign(ptr %out, i64 65536, i64 1048576)", "@posix_memalign(ptr %out, i64 4096, i64 4080)"),
     ("%has = phi i64 [ %left, %new ], [ 16, %got ]", "%has = phi i64 [ %left, %new ], [ 1, %got ]"),
@@ -32,6 +34,16 @@ const SMALLER: [(&str, &str); 9] = [
     ("%old = atomicrmw xchg ptr @wyve_pool_spare, ptr %c acq_rel", "%old = load ptr, ptr @wyve_pool_spare\n  store ptr %c, ptr @wyve_pool_spare"),
     ("%other = atomicrmw xchg ptr @wyve_pool_spare, ptr %old acq_rel", "%other = load ptr, ptr @wyve_pool_spare\n  store ptr %old, ptr @wyve_pool_spare"),
 ];
+
+/// And what a pool takes for strings and arrays on a Cortex-M, which may have 16 KB for everything: less at a time, and for an array
+/// that grows no more than it asks for, which is twice what it had.
+const CHUNK: [(&str, &str); 2] = [("@wyve_pool_chunk = weak global i64 4000", "@wyve_pool_chunk = weak global i64 1000"),
+    ("%four = add i64 %times, 4096", "%four = add i64 %up, 0")];
+
+/// `ir` with room for `size` bytes that are shared, where there would be room for any number of them. Nobody else comes to it.
+pub fn with_own_shared(ir: &str, size: u64) -> String {
+    ir.replace("@wyve_shared = internal global [4096 x i8]", &format!("@wyve_shared = internal global [{} x i8]", size.max(8)))
+}
 
 fn declared(l: &str) -> Option<&str> {
     l.strip_prefix("declare ")?.split('@').nth(1)?.split('(').next()
@@ -150,6 +162,9 @@ pub fn with_heap(ir: &str, thumb: bool) -> String {
     }
     s.push_str(sources::BARE_HEAP);
     if thumb {
+        for (more, less) in CHUNK.iter() {
+            s = s.replace(more, less);
+        }
         for name in MEMORY.iter() {
             s = s.replace(&format!("@{name}("), &format!("@wyve_bare_{name}("));
         }

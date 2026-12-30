@@ -1,18 +1,6 @@
-/* QEMU's `mps2-an386` board: the program from 0 on, and 4 MB of memory from 0x20000000 on. */
-ENTRY(start)
-SECTIONS
+/* QEMU's `mps2-an385` (Cortex-M3) and `mps2-an386` (Cortex-M4). They have far more memory; this is as much as a small board has. */
+MEMORY
 {
-    . = 0x00000000;
-    .text : { KEEP(*(.vectors)) *(.text .text.*) *(.rodata .rodata.*) }
-    . = 0x20000000;
-    .data : { *(.data .data.*) }
-    .bss : { *(.bss .bss.*) *(COMMON) }
-    . = ALIGN(16);
-    . += 0x4000;
-    stack_top = .;
-    /* what `--heap` may take: 256 KB */
-    wyve_heap_start = .;
-    . += 0x40000;
-    wyve_heap_end = .;
-    /DISCARD/ : { *(.ARM.exidx .ARM.exidx.*) }
+    flash : ORIGIN = 0x00000000, LENGTH = 256K
+    ram : ORIGIN = 0x20000000, LENGTH = 20K
 }
