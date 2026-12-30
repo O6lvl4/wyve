@@ -1,0 +1,60 @@
+@interface Box : Struct
+@property (nonatomic) MutableArray<String *> *names;
+@property (nonatomic) MutableArray<int> *items;
+@property (nonatomic) MutableDictionary<int, String *> *said;
+@end
+@implementation Box
+@end
+@interface Keeping
++ (UInteger)sumOf:(Array<String *> *)xs;
++ (UInteger)adding:(UInteger)n;
++ (UInteger)itself:(UInteger)n;
++ (UInteger)replacing:(UInteger)n;
++ (int)parts:(UInteger)n;
+@end
+@implementation Keeping
+// says where each character is, too
++ (UInteger)sumOf:(Array<String *> *)xs {
+    UInteger s = 7;
+    for (String *x in xs) { for (UInteger i = 0; i < x.length; i++) s = (s * 31 + x[i]) % 1000003; s = (s * 31 + x.length) % 1000003; }
+    return s;
+}
+// of no length, and of all up to 40
++ (UInteger)adding:(UInteger)n {
+    Box b;
+    String *all = @"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOP";
+    for (UInteger i = 0; i < n; i++) [b.names addObject:[all substringToIndex:i % 41]];
+    return [Keeping sumOf:b.names] + b.names.count;
+}
+// what is added is in the text that has to grow
++ (UInteger)itself:(UInteger)n {
+    Box b;
+    [b.names addObject:@"first of all"];
+    for (UInteger i = 0; i < n; i++) { String *s = b.names[i / 2]; [b.names addObject:s]; if (i % 3 == 0) { String *r = b.names[i]; [b.names addObject:[r substringFromIndex:i % 5 < r.length ? i % 5 : 0]]; } }
+    return [Keeping sumOf:b.names] + b.names.count;
+}
+// longer ones each time, so that much is gone and the rest is put together
++ (UInteger)replacing:(UInteger)n {
+    Box b;
+    MutableString *t = [MutableString string];
+    for (int i = 0; i < 5; i++) [b.names addObject:@"x"];
+    for (UInteger i = 0; i < n; i++) { [t appendString:@"yz"]; b.names[i % 5] = t; b.said[(int)(i % 3)] = t; if (i % 7 == 0) b.names[(i + 1) % 5] = @""; }
+    UInteger s = [Keeping sumOf:b.names];
+    for (int k = 0; k < 3; k++) s += b.said[k].length;
+    return s;
+}
++ (int)parts:(UInteger)n {
+    Box b;
+    MutableArray<int> *xs = [MutableArray array]; for (UInteger i = 0; i < 50; i++) [xs addObject:(int)(i * i)];
+    for (UInteger i = 0; i < n; i++) { Array<int> *part = [xs subarrayWithRange:MakeRange(i % 50, (i * 7) % (51 - i % 50))]; [b.items addObjectsFromArray:part]; }
+    int s = 0; for (int x in b.items) s = (s * 31 + x) % 1000003;
+    return s + (int)b.items.count;
+}
+@end
+int main(void) {
+    Log(@"%zu %zu", [Keeping adding:0], [Keeping adding:300]);
+    Log(@"%zu %zu", [Keeping itself:1], [Keeping itself:200]);
+    Log(@"%zu %zu", [Keeping replacing:3], [Keeping replacing:400]);
+    Log(@"%d %d", [Keeping parts:1], [Keeping parts:300]);
+    return 0;
+}

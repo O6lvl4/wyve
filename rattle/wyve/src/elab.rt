@@ -108,7 +108,7 @@ pub fn shown(t: Number) -> &'static str {
 }
 
 /// The type in the names of the prelude's functions that there are one of for each type.
-fn word(t: Number) -> &'static str {
+pub fn word(t: Number) -> &'static str {
     match t {
         Number::Int => "int",
         Number::Int64 => "int64",
@@ -3622,7 +3622,7 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
         }
     }
     let gives = gives_array(s);
-    if (s.flat.ret.is_some() || gives.is_some()) && !b.ends() && !body.last().map_or(false, |s| goes_on(s)) {
+    if (s.flat.ret.is_some() || gives.is_some()) && !b.ends() && !crate::given::ends(body) {
         return Err(vec![mistake(line, String::from("not every path returns a value"))]);
     }
     for r in records.iter_mut() {

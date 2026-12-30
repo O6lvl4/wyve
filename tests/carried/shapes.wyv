@@ -1,0 +1,39 @@
+typedef struct { double width, height; } Size;
+@protocol Shape
+- (double)area;
+- (String *)name;
+@end
+@interface Circle : Struct <Shape>
+@property (nonatomic, assign) double radius;
++ (instancetype)circleWithRadius:(double)radius;
+@end
+@interface Box : Struct <Shape>
+@property (nonatomic, assign) Size size;
+- (instancetype)initWithWidth:(double)w height:(double)h;
+@end
+@implementation Circle
++ (instancetype)circleWithRadius:(double)radius { Circle c = [[self alloc] init]; c.radius = radius; return c; }
+- (double)area { return M_PI * self.radius * self.radius; }
+- (String *)name { return @"circle"; }
+@end
+@implementation Box
+- (instancetype)initWithWidth:(double)w height:(double)h { if (self = [super init]) { _size = (Size){w, h}; } return self; }
+- (double)area { return _size.width * _size.height; }
+- (String *)name { return _size.width == _size.height ? @"square" : @"rect"; }
+- (Integer)corners { return 4; }
+@end
+
+@interface F
++ (void)show:(id<Shape>)s;
+@end
+@implementation F
++ (void)show:(id<Shape>)s { Log(@"%@ %.3f", [s name], s.area); }
+@end
+int main(void) { @autoreleasepool {
+    [F show:[Circle circleWithRadius:2]];
+    [F show:[[Box alloc] initWithWidth:3 height:4]];
+    [F show:[[Box alloc] initWithWidth:5 height:5]];
+    double most = 0;
+    for (int i = 1; i <= 3; i++) { most = fmax(most, [Circle circleWithRadius:i].area); }
+    Log(@"%.2f %ld", most, [[[Box alloc] initWithWidth:1 height:1] corners]);
+} return 0; }

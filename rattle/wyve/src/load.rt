@@ -9,6 +9,7 @@ use crate::constants::{given_in, Constants};
 use crate::lex::{as_written, is_language_name, mistake, own_tokens, program_tokens, raw_tokens, Kind, Mistake, Token, FILE_LINES, PACKAGE};
 use crate::packages::*;
 use crate::parse::{fail, Parser, P};
+use crate::closed;
 use crate::enumerate;
 use crate::fixed;
 use crate::maps;
@@ -955,6 +956,15 @@ impl Files {
                     }
                 }
                 f.tokens = out;
+            }
+        }
+        if self.files.iter().any(|f| f.tokens.iter().any(|t| t.is_word("switch"))) {
+            let mut enums = Vec::new();
+            for f in self.files.iter() {
+                closed::names_of(&f.tokens, &mut enums);
+            }
+            for f in self.files.iter_mut() {
+                f.tokens = closed::with_ends(std::mem::take(&mut f.tokens), &enums);
             }
         }
         // there is one of each of these in Objective-C, and here their methods belong to the interface

@@ -67,7 +67,7 @@ fn is_split(e: &Expr) -> bool {
 }
 
 /// Is what comes after it never reached? A loop that never ends is one, too.
-fn ends(body: &[Stmt]) -> bool {
+pub fn ends(body: &[Stmt]) -> bool {
     body.last().map_or(false, |s| match s {
         Stmt::While(Expr::Bool(true), a, _, _) => !any_leave(a),
         Stmt::If(Expr::Bool(true), a, _, _) => ends(a),

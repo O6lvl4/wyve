@@ -9,6 +9,7 @@ pub mod constants;
 pub mod debug;
 pub mod describe;
 pub mod alias;
+pub mod closed;
 pub mod computed;
 pub mod devices;
 pub mod dots;
