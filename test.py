@@ -13,7 +13,8 @@ def run(*args, env={}):
     # the tests are about what `exe` and `lib` make; `quick_builds` is about the other
     if len(args) > 2 and args[:2] == (WYVEC, "run") and "--quick" not in args: args = (*args, "--release")
     if args[:2] == (WYVEC, "run"): args = [a for a in args if a != "--quick"]
-    p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=100, env={**os.environ, **env})
+    # far more than any takes alone: on the machines of CI up to sixteen run at the same time on four cores
+    p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=300, env={**os.environ, **env})
     return p.returncode, p.stdout + p.stderr
 
 def codes(out): return set(re.findall(r"WVN\d+", out))
