@@ -7132,6 +7132,14 @@ int main(void) { @autoreleasepool {
             expect(rc != 0 and "may write through `b`" in out, (rc, out))
 tests["an array from one of its places on"] = array_from_a_place
 
+def loop_without_type():
+    """What stands before the `*` in `for (T *x in xs)` is a word."""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for of in ("[", "3", "@\"a\""):
+            f.write_text("int main(void)\n{\n    Array<int> *xs = @[1, 2];\n    for (" + of + " *n in xs) { Log(@\"x\"); }\n    return 0;\n}\n"); rc, out = run(WYVEC, "check", f); expect(rc != 0 and "expected" in out and ":4" in out, (of, rc, out))
+tests["loops without a type"] = loop_without_type
+
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
 # purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does

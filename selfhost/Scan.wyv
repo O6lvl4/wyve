@@ -1,0 +1,352 @@
+// What is declared in a file, going by its tokens, and small changes to these before anything is parsed. Does what the first part of
+// `load.rt` does, and `closed.rt`.
+
+#import "Lexer.wyv"
+
+/// Another word for a type, by where it is: the word at `name`, and what it stands for from `from` to `to`
+@interface Alias : Struct
+@property UInteger name;
+@property UInteger from;
+@property UInteger to;
+/// Of a block the name stands inside, and is left out
+@property BOOL isBlock;
+@end
+
+/// A `case` of a `switch` without a `default`, by the number of the `switch`. The name is empty if it is not only a name.
+@interface CaseName : Struct
+@property UInteger number;
+@property UInteger line;
+@property String *name;
+@end
+
+@interface Scan
++ (BOOL)is:(String *)s in:(Array<Token> *)ts at:(UInteger)i;
++ (BOOL)isWord:(String *)w in:(Array<Token> *)ts at:(UInteger)i;
++ (BOOL)hasWord:(Array<Token> *)ts at:(UInteger)i;
++ (BOOL)isAt:(String *)w in:(Array<Token> *)ts at:(UInteger)i;
++ (BOOL)opens:(Token)t;
++ (BOOL)closes:(Token)t;
++ (UInteger)endOf:(Array<Token> *)ts from:(UInteger)i;
++ (Token)word:(String *)w line:(UInteger)line;
++ (Token)symbol:(String *)s line:(UInteger)line;
++ (Token)number:(UInt64)n line:(UInteger)line;
++ (void)put:(String *)words line:(UInteger)line into:(MutableArray<Token> *)out;
++ (UInteger)afterBrace:(Array<Token> *)ts from:(UInteger)from;
++ (void)interfaces:(Array<Token> *)ts into:(MutableArray<UInteger> *)out;
++ (void)enums:(Array<Token> *)ts into:(MutableArray<UInteger> *)out;
++ (void)aliases:(Array<Token> *)ts into:(MutableArray<Alias> *)out;
++ (void)declared:(Array<Token> *)ts into:(MutableArray<String *> *)out;
++ (void)switches:(Array<Token> *)ts into:(MutableArray<CaseName> *)out;
++ (void)properties:(Array<Token> *)ts types:(MutableArray<String *> *)types names:(MutableArray<String *> *)names;
++ (void)withoutOne:(Array<Token> *)ts of:(String *)of one:(String *)one to:(String *)to into:(MutableArray<Token> *)out;
++ (BOOL)isOne:(Array<Token> *)ts at:(UInteger)i of:(String *)of one:(String *)one to:(String *)to;
++ (void)withArguments:(Array<Token> *)ts into:(MutableArray<Token> *)out;
++ (void)withRanges:(Array<Token> *)ts into:(MutableArray<Token> *)out;
++ (void)enumNames:(Array<Token> *)ts into:(MutableArray<String *> *)names ends:(MutableArray<UInteger> *)ends;
++ (UInteger)closedSwitch:(Array<Token> *)ts at:(UInteger)i names:(Array<String *> *)names ends:(Array<UInteger> *)ends;
++ (void)withEnds:(Array<Token> *)ts names:(Array<String *> *)names ends:(Array<UInteger> *)ends into:(MutableArray<Token> *)out;
+@end
+@implementation Scan
++ (BOOL)is:(String *)s in:(Array<Token> *)ts at:(UInteger)i { return i < ts.count && [ts[i] isSymbol:s]; }
++ (BOOL)isWord:(String *)w in:(Array<Token> *)ts at:(UInteger)i { return i < ts.count && [ts[i] isWord:w]; }
++ (BOOL)hasWord:(Array<Token> *)ts at:(UInteger)i { return i < ts.count && ts[i].kind == WordToken; }
++ (BOOL)isAt:(String *)w in:(Array<Token> *)ts at:(UInteger)i { return i < ts.count && ts[i].kind == AtToken && [ts[i].text isEqualToString:w]; }
++ (BOOL)opens:(Token)t
+{
+    if (t.kind != SymbolToken) { return NO; }
+    Byte c = t.text[t.text.length - 1];
+    return c == '(' || c == '[' || c == '{';
+}
++ (BOOL)closes:(Token)t
+{
+    if (t.kind != SymbolToken) { return NO; }
+    Byte c = t.text[0];
+    return c == ')' || c == ']' || c == '}';
+}
+/// Where what opens at `i` closes, or the number of all tokens
++ (UInteger)endOf:(Array<Token> *)ts from:(UInteger)i
+{
+    int deep = 0;
+    for (UInteger k = i; k < ts.count; k++) {
+        if ([Scan opens:ts[k]]) { deep += 1; }
+        if ([Scan closes:ts[k]]) { deep -= 1; if (deep == 0) { return k; } }
+    }
+    return ts.count;
+}
++ (Token)word:(String *)w line:(UInteger)line { return (Token){.kind = WordToken, .text = w, .line = line}; }
++ (Token)symbol:(String *)s line:(UInteger)line { return (Token){.kind = SymbolToken, .text = s, .line = line}; }
++ (Token)number:(UInt64)n line:(UInteger)line { return (Token){.kind = IntToken, .number = n, .line = line}; }
+/// These words, numbers and symbols, with a space between any two
++ (void)put:(String *)words line:(UInteger)line into:(MutableArray<Token> *)out
+{
+    for (String *w in [words componentsSeparatedByString:@" "]) {
+        if ([Letters startsWord:w[0]]) { [out addObject:[Scan word:w line:line]]; }
+        else if ([Letters isDigit:w[0]]) { [out addObject:[Scan number:(UInt64)(w[0] - '0') line:line]]; }
+        else { [out addObject:[Scan symbol:w line:line]]; }
+    }
+}
+/// Where the word after the next `}` is, or the number of all tokens
++ (UInteger)afterBrace:(Array<Token> *)ts from:(UInteger)from
+{
+    UInteger i = from;
+    while (i < ts.count && ![ts[i] isSymbol:@"}"]) { i += 1; }
+    return [Scan hasWord:ts at:i + 1] ? i + 1 : ts.count;
+}
+/// Where the names of the interfaces, protocols and structs are that are declared in it
++ (void)interfaces:(Array<Token> *)ts into:(MutableArray<UInteger> *)out
+{
+    UInteger next = 0;
+    while (next < ts.count) {
+        UInteger i = next; next += 1;
+        BOOL isProtocol = [Scan isAt:@"protocol" in:ts at:i];
+        if ((isProtocol || [Scan isAt:@"interface" in:ts at:i]) && [Scan hasWord:ts at:i + 1]) {
+            // `@protocol Player;` says that there will be one
+            BOOL will = isProtocol && ([Scan is:@";" in:ts at:i + 2] || [Scan is:@"," in:ts at:i + 2]);
+            if (!will && ![Scan is:@"(" in:ts at:i + 2]) { [out addObject:i + 1]; }
+            next += 1;
+            continue;
+        }
+        if ([ts[i] isWord:@"typedef"] && [Scan isWord:@"struct" in:ts at:i + 1]) {
+            UInteger j = [Scan afterBrace:ts from:i + 2];
+            if (j < ts.count) { [out addObject:j]; }
+            next += 1;
+        }
+    }
+}
+/// Where the names of the enumerations are that are declared in it, each of which is another word for `int`
++ (void)enums:(Array<Token> *)ts into:(MutableArray<UInteger> *)out
+{
+    UInteger next = 0;
+    while (next < ts.count) {
+        UInteger i = next; next += 1;
+        if (![ts[i] isWord:@"typedef"] || ![Scan isWord:@"enum" in:ts at:i + 1]) { continue; }
+        UInteger j = [Scan afterBrace:ts from:i + 2];
+        if (j < ts.count) { [out addObject:j]; }
+        next += 1;
+    }
+}
+/// The types that `typedef` gives another name: `typedef int Meters;` and `typedef BOOL (^Before)(Ball a);`
++ (void)aliases:(Array<Token> *)ts into:(MutableArray<Alias> *)out
+{
+    UInteger next = 0;
+    while (next < ts.count) {
+        UInteger i = next; next += 1;
+        if (![ts[i] isWord:@"typedef"] || ![Scan hasWord:ts at:i + 1]) { continue; }
+        if (![ts[i + 1] isWord:@"struct"] && ![ts[i + 1] isWord:@"enum"]) {
+            Alias a = [Alias new]; a.from = i + 1;
+            if ([Scan hasWord:ts at:i + 2]) { a.name = i + 2; a.to = i + 2; [out addObject:a]; }
+            else if ([Scan is:@"(" in:ts at:i + 2] && [Scan is:@"^" in:ts at:i + 3] && [Scan hasWord:ts at:i + 4]) {
+                UInteger j = i + 5;
+                while (j < ts.count && ![ts[j] isSymbol:@";"]) { j += 1; }
+                a.name = i + 4; a.to = j; a.isBlock = YES;
+                [out addObject:a];
+            }
+        }
+        next += 1;
+    }
+}
+/// The types, constants and methods that are declared in it: of a method the first word of its name
++ (void)declared:(Array<Token> *)ts into:(MutableArray<String *> *)out
+{
+    MutableArray<UInteger> *names = [MutableArray array]; MutableArray<Alias> *aliases = [MutableArray array];
+    [Scan interfaces:ts into:names]; [Scan enums:ts into:names]; [Scan aliases:ts into:aliases];
+    for (UInteger i in names) { [out addObject:ts[i].text]; }
+    for (Alias a in aliases) { [out addObject:ts[a.name].text]; }
+    for (UInteger i = 0; i < ts.count; i++) {
+        // `- (Type)name`
+        if (([ts[i] isSymbol:@"-"] || [ts[i] isSymbol:@"+"]) && [Scan is:@"(" in:ts at:i + 1]) {
+            UInteger j = i + 2;
+            while (j < ts.count && ![ts[j] isSymbol:@")"]) { j += 1; }
+            if ([Scan hasWord:ts at:j + 1] && ([Scan is:@":" in:ts at:j + 2] || [Scan is:@";" in:ts at:j + 2] || [Scan is:@"{" in:ts at:j + 2])) { [out addObject:ts[j + 1].text]; }
+        }
+        // `Type NAME = …`, and the names of an enumeration
+        if (ts[i].kind == WordToken && [Scan is:@"=" in:ts at:i + 1]) { [out addObject:ts[i].text]; }
+    }
+}
+/// Each `switch` without a `default`: the name that each `case` has, if it is only that
++ (void)switches:(Array<Token> *)ts into:(MutableArray<CaseName> *)out
+{
+    UInteger number = 0;
+    for (UInteger i = 0; i < ts.count; i++) {
+        if (![ts[i] isWord:@"switch"] || ![Scan is:@"(" in:ts at:i + 1]) { continue; }
+        UInteger before = out.count; BOOL hasDefault = NO; BOOL inside = NO; int deep = 0;
+        for (UInteger j = i + 1; j < ts.count; j++) {
+            if ([Scan opens:ts[j]]) { if (deep == 0 && [ts[j] isSymbol:@"{"]) { inside = YES; } deep += 1; }
+            else if ([Scan closes:ts[j]]) { deep -= 1; if (deep == 0 && inside) { break; } }
+            else if (inside && deep == 1 && [ts[j] isWord:@"case"]) {
+                BOOL plain = [Scan hasWord:ts at:j + 1] && [Scan is:@":" in:ts at:j + 2];
+                CaseName c = [CaseName new]; c.number = number; c.line = ts[i].line; c.name = plain ? ts[j + 1].text : @"";
+                [out addObject:c];
+            }
+            else if (inside && deep == 1 && [ts[j] isWord:@"default"]) { hasDefault = YES; }
+        }
+        if (hasDefault) { while (out.count > before) { [out removeLastObject]; } }
+        else { number += 1; }
+    }
+}
+/// The type, if it is one word, and the name of each property
++ (void)properties:(Array<Token> *)ts types:(MutableArray<String *> *)types names:(MutableArray<String *> *)names
+{
+    for (UInteger i = 0; i < ts.count; i++) {
+        if (![Scan isAt:@"property" in:ts at:i]) { continue; }
+        UInteger j = i + 1;
+        if ([Scan is:@"(" in:ts at:j]) {
+            while (j < ts.count && ![ts[j] isSymbol:@")"]) { j += 1; }
+            j += 1;
+        }
+        // the first word is the type, and each one in front of a `,` or the `;` a name
+        if (![Scan hasWord:ts at:j]) { continue; }
+        String *of = ts[j].text;
+        while (j < ts.count && ![ts[j] isSymbol:@";"]) {
+            j += 1;
+            if ([Scan hasWord:ts at:j] && ([Scan is:@";" in:ts at:j + 1] || [Scan is:@"," in:ts at:j + 1])) { [types addObject:of]; [names addObject:ts[j].text]; }
+        }
+    }
+}
+
+// Changes
+
+/// Is it `[FileManager defaultManager]`?
++ (BOOL)isOne:(Array<Token> *)ts at:(UInteger)i of:(String *)of one:(String *)one to:(String *)to
+{
+    return [Scan is:@"[" in:ts at:i] && ([Scan isWord:of in:ts at:i + 1] || [Scan isWord:to in:ts at:i + 1]) && [Scan isWord:one in:ts at:i + 2] && [Scan is:@"]" in:ts at:i + 3];
+}
+/// The tokens with the interface in place of the only one of it, and of a variable that has that
++ (void)withoutOne:(Array<Token> *)ts of:(String *)of one:(String *)one to:(String *)to into:(MutableArray<Token> *)out
+{
+    // the variables, and how deep in the brackets each is
+    MutableArray<String *> *known = [MutableArray array]; MutableArray<UInteger> *deeps = [MutableArray array]; UInteger deep = 0; UInteger i = 0;
+    while (i < ts.count) {
+        if ([ts[i] isSymbol:@"{"]) { deep += 1; }
+        if ([ts[i] isSymbol:@"}"]) {
+            while (deeps.count > 0 && deeps[deeps.count - 1] >= deep) { [known removeLastObject]; [deeps removeLastObject]; }
+            if (deep > 0) { deep -= 1; }
+        }
+        // `FileManager *files = [FileManager defaultManager];`
+        if (([ts[i] isWord:of] || [ts[i] isWord:to]) && [Scan is:@"*" in:ts at:i + 1] && [Scan is:@"=" in:ts at:i + 3] && [Scan isOne:ts at:i + 4 of:of one:one to:to] && [Scan is:@";" in:ts at:i + 8] && ts[i + 2].kind == WordToken) {
+            [known addObject:ts[i + 2].text]; [deeps addObject:deep];
+            i += 9;
+            continue;
+        }
+        if ([Scan isOne:ts at:i of:of one:one to:to]) { [out addObject:[Scan word:to line:ts[i].line]]; i += 4; continue; }
+        BOOL isKnown = NO;
+        if (ts[i].kind == WordToken && known.count > 0 && !(i > 0 && [ts[i - 1] isSymbol:@"."])) { isKnown = [known containsObject:ts[i].text]; }
+        if (isKnown) { [out addObject:[Scan word:to line:ts[i].line]]; } else { [out addObject:ts[i]]; }
+        i += 1;
+    }
+}
+/// `int main(int argc, const char *argv[])` is `int main(void)` that asks for them: strings with a length, as an array
++ (void)withArguments:(Array<Token> *)ts into:(MutableArray<Token> *)out
+{
+    UInteger start = 0;
+    while (start < ts.count && !([ts[start] isWord:@"int"] && [Scan isWord:@"main" in:ts at:start + 1] && [Scan is:@"(" in:ts at:start + 2])) { start += 1; }
+    start += 3;
+    // `const char *argv[]`, `const char **argv`, `char *argv[]`, with or without another `const`
+    UInteger k = start + 3; UInteger stars = 0; BOOL hasChar = NO; BOOL fits = [Scan isWord:@"int" in:ts at:start] && [Scan hasWord:ts at:start + 1] && [Scan is:@"," in:ts at:start + 2];
+    while (YES) {
+        if ([Scan isWord:@"char" in:ts at:k]) { hasChar = YES; }
+        else if ([Scan is:@"*" in:ts at:k]) { stars += 1; }
+        else if (![Scan isWord:@"const" in:ts at:k]) { break; }
+        k += 1;
+    }
+    UInteger all = k; k += 1;
+    if ([Scan is:@"[" in:ts at:k] && [Scan is:@"]" in:ts at:k + 1]) { stars += 1; k += 2; }
+    if (!fits || ![Scan hasWord:ts at:all] || !hasChar || stars != 2 || ![Scan is:@")" in:ts at:k] || ![Scan is:@"{" in:ts at:k + 1]) {
+        for (Token t in ts) { [out addObject:t]; }
+        return;
+    }
+    UInteger line = ts[start].line; String *a = ts[all].text; String *n = ts[start + 1].text;
+    for (UInteger i = 0; i < start; i++) { [out addObject:ts[i]]; }
+    [Scan put:[String stringWithFormat:@"void ) { Wyve$Array < Wyve$String * > * %@ = [ Arguments arguments ] ; int %@ = ( int ) %@ . count ;", a, n, a] line:line into:out];
+    for (UInteger i = k + 2; i < ts.count; i++) { [out addObject:ts[i]]; }
+}
+/// `MakeRange(a, b)` is `(Range){a, b}`
++ (void)withRanges:(Array<Token> *)ts into:(MutableArray<Token> *)out
+{
+    // how deep each that is open lies, and how deep it is now
+    MutableArray<UInteger> *open = [MutableArray array]; UInteger deep = 0;
+    UInteger next = 0;
+    while (next < ts.count) {
+        UInteger i = next; next += 1;
+        if ([ts[i] isWord:@"MakeRange"] && [Scan is:@"(" in:ts at:i + 1]) {
+            [Scan put:@"( Range ) {" line:ts[i].line into:out];
+            [open addObject:deep]; deep += 1; next += 1;
+            continue;
+        }
+        if ([ts[i] isSymbol:@"("]) { deep += 1; }
+        if ([ts[i] isSymbol:@")"] && deep > 0) {
+            deep -= 1;
+            if (open.count > 0 && open[open.count - 1] == deep) { [open removeLastObject]; [out addObject:[Scan symbol:@"}" line:ts[i].line]]; continue; }
+        }
+        [out addObject:ts[i]];
+    }
+}
+
+// A `switch` at the end of a method, with a `return` for each name of an enumeration and no `default`: every path returns, as clang sees
+// it, too. A number that has no name stops the program there.
+
+/// The names in each enumeration, one after another. `ends` says how many there are up to the end of each.
++ (void)enumNames:(Array<Token> *)ts into:(MutableArray<String *> *)names ends:(MutableArray<UInteger> *)ends
+{
+    for (UInteger i = 0; i < ts.count; i++) {
+        if (![ts[i] isWord:@"enum"]) { continue; }
+        UInteger k = i;
+        while (k < i + 5 && k < ts.count && ![ts[k] isSymbol:@"{"]) { k += 1; }
+        if (k == i + 5 || k == ts.count) { continue; }
+        while (k < ts.count && ![ts[k] isSymbol:@"}"]) {
+            if (([ts[k] isSymbol:@"{"] || [ts[k] isSymbol:@","]) && [Scan hasWord:ts at:k + 1]) { [names addObject:ts[k + 1].text]; }
+            k += 1;
+        }
+        [ends addObject:names.count];
+    }
+}
+/// Where the `switch` at `i` opens, if it is one of these, or the number of all tokens
++ (UInteger)closedSwitch:(Array<Token> *)ts at:(UInteger)i names:(Array<String *> *)names ends:(Array<UInteger> *)ends
+{
+    int deep = 0; UInteger none = ts.count; UInteger open = none; UInteger last = 0; MutableArray<String *> *cases = [MutableArray array];
+    for (UInteger j = i + 1; j < ts.count; j++) {
+        if ([Scan opens:ts[j]]) { if (deep == 0 && [ts[j] isSymbol:@"{"]) { open = j; } deep += 1; }
+        if ([Scan closes:ts[j]]) { deep -= 1; }
+        if (open == none) { continue; }
+        if (deep == 0) {
+            // the last thing in it is a `return` with a value, and nothing comes after the `switch`
+            UInteger k = last;
+            while (k < j && ![ts[k] isSymbol:@";"]) { k += 1; }
+            if (last == 0 || [Scan is:@";" in:ts at:last + 1] || k == j || !(k == j - 1 || (k + 2 == j && [ts[j - 1] isSymbol:@"}"])) || ![Scan is:@"}" in:ts at:j + 1]) { return none; }
+            UInteger from = 0;
+            for (UInteger to in ends) {
+                BOOL all = to > from;
+                for (UInteger n = from; n < to && all; n++) { all = [cases containsObject:names[n]]; }
+                for (String *c in cases) {
+                    BOOL found = NO;
+                    for (UInteger n = from; n < to; n++) { if ([names[n] isEqualToString:c]) { found = YES; } }
+                    if (!found) { all = NO; }
+                }
+                if (all) { return open; }
+                from = to;
+            }
+            return none;
+        }
+        if ([ts[j] isWord:@"break"] || [ts[j] isWord:@"default"]) { return none; }
+        if ([ts[j] isWord:@"return"]) { last = j; }
+        if (deep == 1 && [ts[j] isWord:@"case"]) {
+            if (![Scan hasWord:ts at:j + 1] || ![Scan is:@":" in:ts at:j + 2]) { return none; }
+            [cases addObject:ts[j + 1].text];
+        }
+    }
+    return none;
+}
+/// With a `default` in each of them
++ (void)withEnds:(Array<Token> *)ts names:(Array<String *> *)names ends:(Array<UInteger> *)ends into:(MutableArray<Token> *)out
+{
+    MutableArray<UInteger> *opens = [MutableArray array];
+    for (UInteger i = 0; i < ts.count; i++) {
+        if ([ts[i] isWord:@"switch"]) { UInteger open = [Scan closedSwitch:ts at:i names:names ends:ends]; if (open < ts.count) { [opens addObject:open]; } }
+        [out addObject:ts[i]];
+        for (UInteger o in opens) {
+            // an element that is not there: this stops the program the first time
+            if (o == i) { [Scan put:@"default : { int none$ [ 1 ] ; UInteger one$ = 1 ; while ( YES ) { none$ [ one$ ] = 0 ; } }" line:ts[i].line into:out]; break; }
+        }
+    }
+}
+@end
