@@ -30,7 +30,7 @@ one:
   %sum = add i64 %start, %i
   %at = and i64 %sum, 255
   %k = getelementptr %wyve.heap, ptr %h, i64 0, i32 3, i64 %at
-  %p = getelementptr i8, ptr %k, i64 24
+  %p = getelementptr %wyve.kind, ptr %k, i64 0, i32 3
   %has = load i64, ptr %p
   %same = icmp eq i64 %has, %key
   br i1 %same, label %found, label %else
@@ -149,7 +149,7 @@ define linkonce_odr i64 @Wyve$Heap_make_size_strong_(i64 %start, i64 %size, i64 
   %key = or i64 %high, %strong
   %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
   %k0 = getelementptr %wyve.heap, ptr %h, i64 0, i32 3, i64 %start
-  %k0.key = getelementptr i8, ptr %k0, i64 24
+  %k0.key = getelementptr %wyve.kind, ptr %k0, i64 0, i32 3
   %has = load i64, ptr %k0.key
   %same = icmp eq i64 %has, %key
   br i1 %same, label %known, label %find
@@ -169,9 +169,9 @@ again:
   store ptr %f.next, ptr %k
   br label %here
 new:
-  %k.at = getelementptr i8, ptr %k, i64 8
+  %k.at = getelementptr %wyve.kind, ptr %k, i64 0, i32 1
   %at = load ptr, ptr %k.at
-  %k.end = getelementptr i8, ptr %k, i64 16
+  %k.end = getelementptr %wyve.kind, ptr %k, i64 0, i32 2
   %end = load ptr, ptr %k.end
   %full = icmp eq ptr %at, %end
   br i1 %full, label %piece, label %next
@@ -194,7 +194,7 @@ piece:
 
 define linkonce_odr void @wyve_heap_more() nounwind noinline cold {
   %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
-  %p.room = getelementptr i8, ptr %h, i64 16
+  %p.room = getelementptr %wyve.heap, ptr %h, i64 0, i32 2
   %room = load i64, ptr %p.room
   %twice = shl i64 %room, 1
   %more = call i64 @llvm.umax.i64(i64 %twice, i64 512)
@@ -214,9 +214,9 @@ trap:
 
 define linkonce_odr i64 @Wyve$Heap_note_(i64 %object) nounwind alwaysinline {
   %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
-  %p.many = getelementptr i8, ptr %h, i64 8
+  %p.many = getelementptr %wyve.heap, ptr %h, i64 0, i32 1
   %many = load i64, ptr %p.many
-  %p.room = getelementptr i8, ptr %h, i64 16
+  %p.room = getelementptr %wyve.heap, ptr %h, i64 0, i32 2
   %room = load i64, ptr %p.room
   %full = icmp eq i64 %many, %room
   br i1 %full, label %more, label %put
@@ -357,7 +357,7 @@ trap:
 
 define linkonce_odr i64 @Wyve$Heap_mark() nounwind alwaysinline {
   %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
-  %p.many = getelementptr i8, ptr %h, i64 8
+  %p.many = getelementptr %wyve.heap, ptr %h, i64 0, i32 1
   %many = load i64, ptr %p.many
   ret i64 %many
 }
@@ -367,7 +367,7 @@ define linkonce_odr i64 @Wyve$Heap_mark() nounwind alwaysinline {
 ; is quicker on x86, where many additions to one number wait for each other, and slower on Apple's chips.
 define linkonce_odr void @Wyve$Heap_drain_but_and_and_and_(i64 %mark0, i64 %a, i64 %b, i64 %c, i64 %d) nounwind alwaysinline {
   %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
-  %p.many = getelementptr i8, ptr %h, i64 8
+  %p.many = getelementptr %wyve.heap, ptr %h, i64 0, i32 1
   br label %next
 next:
   %mark = phi i64 [ %mark0, %0 ], [ %mark, %had ], [ %mark.up, %keep ], [ %mark, %free ], [ %mark, %maybe ], [ %mark, %list ]
@@ -412,7 +412,7 @@ gone:
   %piece = inttoptr i64 %a.piece to ptr
   %what = load i64, ptr %piece
   %strong = and i64 %what, 65535
-  %p.kind = getelementptr i8, ptr %piece, i64 8
+  %p.kind = getelementptr %wyve.piece, ptr %piece, i64 0, i32 1
   %k = load ptr, ptr %p.kind
   %first = getelementptr i8, ptr %o, i64 8
   br label %each
@@ -476,7 +476,7 @@ out:
 
 define linkonce_odr void @Wyve$Heap_drain_(i64 %mark) nounwind alwaysinline {
   %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
-  %p.many = getelementptr i8, ptr %h, i64 8
+  %p.many = getelementptr %wyve.heap, ptr %h, i64 0, i32 1
   br label %next
 next:
   %many = load i64, ptr %p.many
@@ -502,7 +502,7 @@ gone:
   %piece = inttoptr i64 %a.piece to ptr
   %what = load i64, ptr %piece
   %strong = and i64 %what, 65535
-  %p.kind = getelementptr i8, ptr %piece, i64 8
+  %p.kind = getelementptr %wyve.piece, ptr %piece, i64 0, i32 1
   %k = load ptr, ptr %p.kind
   %first = getelementptr i8, ptr %o, i64 8
   br label %each

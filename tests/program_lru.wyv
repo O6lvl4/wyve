@@ -1,0 +1,75 @@
+// The entries that were used last, in a list of places within an array.
+@interface Entry : Struct
+@property String *key;
+@property int value;
+@property int prev;
+@property int next;
+@end
+@interface Cache : Struct
+@property (readonly) UInteger capacity;
+@property MutableArray<Entry> *entries;
+@property MutableDictionary<String *, int> *where;
+@property int head;
+@property int tail;
+- (instancetype)initWithCapacity:(UInteger)capacity;
+- (void)set:(String *)key to:(int)value;
+- (BOOL)has:(String *)key;
+- (int)get:(String *)key;
+- (Array<String *> *)keys;
+@end
+@interface Cache ()
+- (void)unlink:(int)i;
+- (void)pushFront:(int)i;
+@end
+@implementation Cache
+- (instancetype)initWithCapacity:(UInteger)capacity { self = [super init]; if (self) { _capacity = capacity; _head = -1; _tail = -1; } return self; }
+- (void)unlink:(int)i {
+    Entry e = self.entries[i];
+    if (e.prev >= 0) { self.entries[e.prev].next = e.next; } else { self.head = e.next; }
+    if (e.next >= 0) { self.entries[e.next].prev = e.prev; } else { self.tail = e.prev; }
+}
+- (void)pushFront:(int)i {
+    self.entries[i].prev = -1; self.entries[i].next = self.head;
+    if (self.head >= 0) { self.entries[self.head].prev = i; }
+    self.head = i;
+    if (self.tail < 0) { self.tail = i; }
+}
+- (BOOL)has:(String *)key { return [self.where containsKey:key]; }
+- (int)get:(String *)key {
+    if (![self has:key]) { return -1; }
+    int i = self.where[key];
+    [self unlink:i]; [self pushFront:i];
+    return self.entries[i].value;
+}
+- (void)set:(String *)key to:(int)value {
+    if ([self has:key]) { self.entries[self.where[key]].value = value; [self get:key]; return; }
+    int i;
+    if (self.entries.count < self.capacity) {
+        i = (int)self.entries.count;
+        Entry e = {key, value, -1, -1};
+        [self.entries addObject:e];
+    } else {
+        i = self.tail;
+        [self unlink:i];
+        [self.where removeObjectForKey:self.entries[i].key];
+        self.entries[i].key = key; self.entries[i].value = value;
+    }
+    self.where[key] = i;
+    [self pushFront:i];
+}
+- (Array<String *> *)keys {
+    MutableArray<String *> *out = [MutableArray array];
+    for (int i = self.head; i >= 0; i = self.entries[i].next) { [out addObject:self.entries[i].key]; }
+    return out;
+}
+@end
+int main(void) {
+    Cache c = [[Cache alloc] initWithCapacity:3];
+    [c set:@"a" to:1]; [c set:@"b" to:2]; [c set:@"c" to:3];
+    Log(@"%d", [c get:@"a"]);
+    [c set:@"d" to:4];
+    Log(@"%d %d %@", [c get:@"b"], [c get:@"c"], [[c keys] componentsJoinedByString:@" "]);
+    [c set:@"a" to:10];
+    Log(@"%@ %d", [c.keys componentsJoinedByString:@","], [c get:@"a"]);
+    return 0;
+}

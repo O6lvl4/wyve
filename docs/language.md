@@ -204,6 +204,8 @@ in hexadecimal or as `'a'`.
   any `UInteger`. In C it is more than nearly all of them. Sums of the two still take a cast.
 - Operands and arguments are worked out from left to right.
 - A parameter can be assigned to, unless it is a length in `@bounds`.
+- A struct that is passed is the method's own copy. `a.n = 5;`, `[a.xs addObject:1];` and `[a up];` change that one, and what was
+  passed stays as it was. A block cannot change a struct from outside it.
 - `const int x = 1;` cannot be changed after that. Neither can a `const` struct, array or parameter.
 - `010` is octal, so 8. `.5`, `1.5F` and `@"one " @"two"` are as in C.
 - `int a;` is 0 at first, `BOOL b;` is `NO`, `String *s;` is empty, and so is each field of `Ball b;`. In C such a variable
@@ -996,6 +998,22 @@ the program.
 `wyvec build f.wyv --bare -o f.ll` makes the IR of a program that runs without an operating system, and refuses what would
 need one. [`examples/bare`](../examples/bare/README.md) starts one in QEMU.
 
+### WebAssembly
+
+`wyvec build f.wyv --target wasm32-wasip1 -o f.ll` makes the IR of a program for WebAssembly with WASI, the same on every machine.
+[`llvm-irlink`](https://github.com/wyve-lang/llvm-irlink) makes the program of it, with tools that come with Rust:
+
+```console
+$ wyvec build hello.wyv --target wasm32-wasip1 -o hello.ll
+$ llvm-irlink hello.ll --target wasm32-wasip1 -o hello.wasm
+$ wasmtime hello.wasm
+```
+
+An address has 32 bits there, and `UInteger` still has 64, so a program does the same as elsewhere. One that asks for more memory than
+there can be is stopped. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
+wait are not there yet, and `wyvec` refuses a program that needs them.
+A function of C that takes a `size_t` takes a `UInt32` there.
+
 ## Functions of C
 
 An interface on `CLibrary` is a set of functions that C has, and the only way to call one:
@@ -1100,8 +1118,7 @@ for (Node *n = root; n != nil; n = n.left) { Log(@"%d", n.key); }
 Only the `strong` properties are counted, no variable is, and in a program without an `@autoreleasepool` nothing is. An object takes 8
 bytes more than its properties, and a `weak` property takes 16.
 
-Not yet: arrays, dictionaries and structs in an object, objects in an array or a struct, in a block, in an `@async` method, and one that keeps a
-protocol.
+Not yet: arrays, dictionaries and structs in an object, objects in an array or a struct, in a block, and in an `@async` method.
 
 ## Blocks
 
@@ -1165,7 +1182,7 @@ somewhere, and what a function does depends on what it is passed.
 
 ## Protocols
 
-A protocol says which messages something answers. A method with an `id<Player>` takes every struct that says it is a `Player`:
+A protocol says which messages something answers. A method with an `id<Player>` takes every struct or object that says it is a `Player`:
 
 ```objc
 @protocol Player
@@ -1199,7 +1216,11 @@ the type that it passes: no table, no search, and LLVM can put it in place. So C
 it out. Inside, only what `Player` declares is known: `[to play:x]`, or passing `to` on as an `id<Player>`. That is checked
 once, against the protocol. The rest of the body is checked for each type, so not at all while there is none.
 
-What is passed is a copy, as with any struct. Its type has to be plain to see: a variable, an element, a property, or what a method returns.
+A struct that is passed is a copy, as always. An object, `@interface Diesel : Object <Engine>`, is the object itself: a property that the
+protocol lets be set, `engine.used = 1`, is set in it. That is only allowed where no struct is an `Engine`, since there it would change the copy. An object can be
+`nil`, so `if (engine)` and `engine == nil` can be asked; a message to `nil` stops the program, as elsewhere. A struct is never `nil`.
+
+The type of what is passed has to be plain to see: a variable, an element, a property, or what a method returns.
 
 A protocol can say `@bounds` and `@effect` of its methods. A type that declares such a method itself has to promise the same.
 
@@ -1207,7 +1228,61 @@ A protocol can have properties, `@property (nonatomic, readonly) String *name;`.
 `readonly`, one that can be set. `@protocol Loud <Named>` takes in what `Named` declares, so what is `Loud` is `Named` as well. And a category can say it of a
 struct that is there: `@interface Dot (Names) <Named>`.
 
-Not there yet: an array, a variable or a property of `id<Player>`, and `@optional` and `+` methods in a protocol.
+An object can also be kept as an `id<Engine>`: in a property of another object, in a variable, and as what a method returns.
+
+```objc
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (weak) id<Listener> listener;
+@end
+
+car.engine = is_old ? diesel : electric;
+int p = [car.engine powerAt:30];
+```
+
+Which type it is, is known as the program runs. All types that are an `Engine` are known when compiling, so the number of the type is kept beside the address, and
+a message compares it and calls the method of that type: with one type that is a direct call, and with several about what a `switch` in C costs. Nothing is searched
+for by name. A struct cannot be kept this way, and there is no way back from an `id<Engine>` to a `Diesel *`.
+
+What a type does not answer itself can go to one of its properties:
+
+```objc
+@interface Counting : Object <Storage>
+@property (strong) id<Storage> inner;
+@property int writes;
+@end
+
+@implementation Counting
+- (id)forwardingTargetForSelector:(SEL)selector { return self.inner; }
+- (void)write:(int)value { self.writes += 1; [self.inner write:value]; }
+@end
+```
+
+The compiler writes the missing methods of the protocols that `Counting` keeps, each a message to `inner`. So it is not asked as the program runs, and can only
+return one property: an object, or in a struct also a struct. A property that can be set is not passed on to a struct, as that would set it in a copy.
+
+What comes after `@optional` in a protocol need not be there, and is asked for first:
+
+```objc
+@protocol Listener
+- (void)began;
+@optional
+- (void)moved:(int)by;
+@end
+
+if ([self.listener respondsToSelector:@selector(moved:)]) {
+    [self.listener moved:3];
+}
+```
+
+To call one that was not asked for is an error when compiling. It counts as asked for in the `if`, after `&&` and `?`, and after `if (![…]) { return; }`, until the
+variable or property is set. For a parameter the answer is known when compiling, and what a type does not need leaves no code. For an `id<Listener>` that is kept, the
+number of the type is compared. `nil` has no method, so the `if` above is enough for a listener that may be gone. If a method called in between puts another object
+there, one without the method, the program stops.
+
+An optional method is not passed on by `forwardingTargetForSelector:`.
+
+Not there yet: an array of `id<Player>`, `id<Player>` in a struct, `+` methods in a protocol, and properties that are `@optional`.
 
 ## Results
 

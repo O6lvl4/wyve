@@ -51,6 +51,11 @@ pub fn home<'a>(f: &'a Fun, x: &str) -> Option<(&'a Record, usize)> {
     f.records.iter().filter(|r| !r.columns).find_map(|r| r.names().iter().position(|n| n == x).map(|k| (r, k)))
 }
 
+/// The same for a parameter. How many there are of an array of structs is a number, also if they have a field called `count`.
+pub fn array_home<'a>(f: &'a Fun, p: &Param) -> Option<(&'a Record, usize)> {
+    p.ty.elem().and_then(|_| home(f, &p.name))
+}
+
 /// A function as C sees it: each parameter with its type, an array of structs being one.
 pub struct Seen {
     pub symbol: String,
@@ -108,7 +113,7 @@ fn seen(d: &Def) -> Option<Seen> {
             let mut params = Vec::new();
             let mut records = Vec::new();
             for p in f.params.iter() {
-                match home(f, &p.name) {
+                match array_home(f, p) {
                     None => params.push((c_ident(&p.name), c_type(&p.ty), Some(p.ty.clone()))),
                     Some((r, 0)) => {
                         params.push((c_ident(&r.base), format!("{}{}*", if p.ty.is_const() { "const " } else { "" }, c_ident(&r.ty)), None));

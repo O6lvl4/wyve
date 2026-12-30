@@ -223,7 +223,7 @@ fn part_of_place(places: &[(usize, String)], x: &str) -> Option<(usize, usize)> 
 }
 
 /// Where a field's array really is, as in `Text::home`.
-fn home_in<'a>(f: &'a Fun, x: &str) -> Option<(&'a Record, usize)> {
+pub fn home_in<'a>(f: &'a Fun, x: &str) -> Option<(&'a Record, usize)> {
     for r in f.records.iter() {
         if r.columns {
             continue;
@@ -1134,6 +1134,8 @@ pub struct Machine {
     pub mac: bool,
     /// Is there no system?
     pub bare: bool,
+    /// Is it WebAssembly? Then the first addresses are memory as any other.
+    pub wasm: bool,
 }
 
 /// The loop that ends with the block at `q`, if one does: from where on.
@@ -2307,7 +2309,7 @@ fn def_text(d: &Def, on: Machine, md: usize, whole: bool, near: Near) -> (String
     match d {
         Def::Kernel(k) => emit_kernel(k, md),
         Def::Fun(f) => {
-            if let (Some(a), false) = (&f.apart, on.bare) {
+            if let (Some(a), false) = (&f.apart, on.bare || on.wasm) {
                 return (shared_out(f, a, &emit_fn(f, on, None, near).0), Vec::new());
             }
             if !f.within.is_empty() && f.apart.is_none() {
@@ -2445,8 +2447,8 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         add(&sources::LOOP.replace("CORES", cores).replace("PAUSE", pause).replace("CLOCK", if on.mac { "6" } else { "1" }), &mut names, &mut more);
     }
     if names.iter().any(|n| n.starts_with("Wyve$Heap_")) {
-        add(&sources::heap(on.bare), &mut names, &mut more);
-        if q.main && q.prints && !on.bare {
+        add(&sources::heap(on.bare || on.wasm), &mut names, &mut more);
+        if q.main && q.prints && !on.bare && !on.wasm {
             add(&sources::HEAP_STOP.replace("BUS", if on.mac { "10" } else { "7" }), &mut names, &mut more);
         }
     }
@@ -2469,7 +2471,8 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         } else {
             ("%taken = call i32 @pthread_mutex_lock(ptr @wyve_shared_lock)", "%given = call i32 @pthread_mutex_unlock(ptr @wyve_shared_lock)")
         };
-        add(&t.replace("NAME_AT", if on.mac { "21" } else { "19" }).replace("UPTIME", if on.mac { "8" } else { "1" }).replace("UNLOCK", unlock).replace("LOCK", lock), &mut names, &mut more);
+        let t = if on.wasm { crate::wasi::asked(t) } else { String::from(t) };
+        add(&t.replace("NAME_AT", if on.wasm { "9" } else if on.mac { "21" } else { "19" }).replace("UPTIME", if on.mac { "8" } else { "1" }).replace("UNLOCK", unlock).replace("LOCK", lock), &mut names, &mut more);
     }
     if names.contains("wyve_argc") || (q.main && q.args) {
         more.push(String::from(sources::ARGUMENTS));
