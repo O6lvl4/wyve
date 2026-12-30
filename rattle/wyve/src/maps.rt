@@ -738,7 +738,10 @@ impl<'a> Maps<'a> {
         if is_texts(&ty) || holds_strings(&ty) {
             return None;
         }
-        let mut of = String::from(self.program.part(&ty, VALUES)?.strip_prefix('[')?.trim_start_matches('+').trim_end_matches(']'));
+        // when the bodies of blocks are read, this is among the lists
+        let list = || self.program.lists.iter().find(|l| l.0 == ty && l.1 == VALUES).map(|l| &l.2);
+        let held = self.program.part(&ty, VALUES).or_else(list)?;
+        let mut of = String::from(held.trim_start_matches('[').trim_start_matches('+').trim_end_matches(']'));
         for f in rest.split('.').filter(|f| !f.is_empty()) {
             of = self.program.part(&of, f)?.clone();
         }

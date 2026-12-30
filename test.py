@@ -6084,6 +6084,7 @@ PROGRAMS = {
     'program_maze': '7 -1\n  1  2 -1  8\n  2 -1  6  7\n  3  4  5  6\n',
     'program_events': '2 first late\n1.0 first\n1.0 start\n3.0 stop\n3 run, 1 left, now 3.0\n[] 0\n',
     'sent_into_dictionaries': '15 15\n12 12\n12 12\nx! x\n1 7 7\n2 2\n0 1\n3 2\n13 1 2\n13 10\n3 2 1\n1\n1\n3\n1\n11 22\n0\n11\n11\n679 k3 8\n1\n1\n11\nlong 1\n10 15\n',
+    'sent_in_blocks': '6 6 9\n1\n2\n',
 }
 def whole_programs():
     """Programs as one would write them in Objective-C, and what they print."""
