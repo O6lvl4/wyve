@@ -728,9 +728,9 @@ def asked_once():
     # eight rounds without a check, then one with the wider question, then one as it is written
     expect(body.count("4294967296") == 1 and body.count("shl i64") == 9 and body.count("umul.with.overflow") == 1, body)
     # numbers with a sign: a loop for long lists, with eight rounds, one with a question of its own, and the same again for
-    # the last seven, and one for short lists, where eight stand twice, after 17 rounds that need no question
+    # the last seven, and one for short lists, where eight stand once, after 17 rounds that need no question
     body = ir.split("@Work_sumOf_(", 1)[1].split("\n}\n")[0]
-    expect((body.count("68719476736"), body.count(" mul i64"), body.count("smul.with.overflow")) == (3, 45, 4), body)
+    expect((body.count("68719476736"), body.count(" mul i64"), body.count("smul.with.overflow")) == (2, 36, 3), body)
 
 
 def signed_once():
