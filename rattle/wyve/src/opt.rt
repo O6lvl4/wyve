@@ -844,7 +844,7 @@ fn climbs(s: &Code, x: &str) -> Option<u64> {
 
 /// `a + b - k` as `a + (b - k)`, if only `a` has to wait for the round before: so there is less to wait for. All of it wraps, so
 /// it is the same. `set`: what is set where it stands.
-fn split(e: &Val, set: &[(Number, String)]) -> Option<(Val, Val)> {
+fn waiting(e: &Val, set: &[(Number, String)]) -> Option<(Val, Val)> {
     let waits = |e: &Val| {
         let mut left = vec![e];
         while let Some(e) = left.pop() {
@@ -874,7 +874,7 @@ fn split(e: &Val, set: &[(Number, String)]) -> Option<(Val, Val)> {
     None
 }
 
-/// `s` with what `split` gives by the names of `out`.
+/// `s` with what `waiting` gives by the names of `out`.
 fn apart(s: &Code, set: &[(Number, String)], out: &mut Vec<Val>) -> Code {
     match s {
         Code::Seq(a, b) => {
@@ -885,7 +885,7 @@ fn apart(s: &Code, set: &[(Number, String)], out: &mut Vec<Val>) -> Code {
             let a = apart(a, set, out);
             branch(c.clone(), a, apart(b, set, out))
         }
-        Code::Set(Number::Int, x, e) => match split(e, set) {
+        Code::Set(Number::Int, x, e) => match waiting(e, set) {
             Some((a, b)) => {
                 let name = format!(".ahead.{}", out.len());
                 out.push(b);
