@@ -1,6 +1,7 @@
 //! From surface syntax to functions: types, scopes, calls, and the length each access is checked against.
 //! As with kernels, `verify` has the last word.
 
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use crate::dots::gives_text;
 use crate::elements::PLACE;
@@ -538,6 +539,8 @@ impl<T: Clone> std::ops::DerefMut for Kept<T> {
 struct Ctx<'a> {
     /// Everything the module declares, itself included
     callees: &'a [Callee],
+    /// Where those with each selector are among them, in order
+    by_selector: &'a HashMap<&'a str, Vec<usize>>,
     sig: &'a Sig,
     consts: &'a [(String, Expr)],
     structs: &'a [(String, Fields)],
@@ -668,7 +671,7 @@ impl<'a> Ctx<'a> {
 
     /// The growing array that `x` is, or is a field of.
     fn grown(&self, x: &str) -> Option<&String> {
-        self.growing.iter().map(|g| &g.0).find(|g| *g == x || self.records.iter().any(|r| r.base == **g && r.has(x)))
+        self.growing.iter().map(|g| &g.0).find(|g| *g == x || x.starts_with(g.as_str()) && self.records.iter().any(|r| r.base == **g && r.has(x)))
     }
 
     fn array_named(&self, x: &str) -> Option<&Param> {
@@ -700,9 +703,15 @@ impl<'a> Ctx<'a> {
     }
 
     fn find_callee(&self, iface: &str, method: bool, selector: &str) -> Option<&'a Callee> {
-        let named = selector.replace("Wyve$Wide", "Wyve$UInt64");
-        let selector = if selector.contains("Wyve$Wide") { named.as_str() } else { selector };
-        let find = |iface: &str| self.callees.iter().find(|d| d.sig.selector == selector && d.sig.method == method && d.iface == iface);
+        let named;
+        let selector = if selector.contains("Wyve$Wide") {
+            named = selector.replace("Wyve$Wide", "Wyve$UInt64");
+            named.as_str()
+        } else {
+            selector
+        };
+        let all = self.by_selector.get(selector)?;
+        let find = |iface: &str| all.iter().map(|i| &self.callees[*i]).find(|d| d.sig.method == method && d.iface == iface);
         match find(iface) {
             Some(d) => Some(d),
             None if iface == "Wyve$String" => find("WYVString_added"),
@@ -3714,6 +3723,8 @@ pub struct Shared<'a> {
     pub parts: &'a [(String, String, String)],
     pub layouts: &'a [(String, Vec<u64>, u64)],
     pub callees: &'a [Callee],
+    /// Where those with each selector are among them, in order
+    pub by_selector: &'a HashMap<&'a str, Vec<usize>>,
     pub narrow: bool,
 }
 
@@ -3805,7 +3816,7 @@ fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s
     // a parameter is a variable like any other, but for a length, which the checks go by
     let is_length = |x: &str| k.bounds.iter().any(|b| b.1 == x || factors(&b.1).map_or(false, |f| f.0 == x || f.1 == x));
     let mut c = Ctx {
-        callees: all.callees, sig: s, consts, structs, parts: all.parts, columnar: all.columnar,
+        callees: all.callees, by_selector: all.by_selector, sig: s, consts, structs, parts: all.parts, columnar: all.columnar,
         arrays: Kept::of(s.params.iter().filter(|p| p.ty.elem().is_some()).cloned().collect()),
         lens: Kept::of(k.bounds.clone()), vars: Kept::of(Vec::new()), line, temp: String::from(".c"), depth: 0, jump: None,
         records: Kept::of(Vec::new()), values: Kept::of(Vec::new()), strings: Kept::of(Vec::new()), literals: Kept::of(Vec::new()), pools: 0, levels: Kept::of(Vec::new()),
@@ -3936,10 +3947,13 @@ fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s
         b = all_then(first, b);
     }
     let calls = b.calls();
-    let passes = |x: &String| calls.iter().any(|k| k.args.iter().any(|a| matches!(a, Arg::Ptr(y, _) if x == y)));
+    let passed: HashSet<&str> = calls.iter().flat_map(|k| k.args.iter()).filter_map(|a| match a {
+        Arg::Ptr(y, _) => Some(y.as_str()),
+        _ => None,
+    }).collect();
     let mut records = c.records.to_vec();
     for r in ones.iter() {
-        if r.names().iter().any(|x| passes(x)) {
+        if r.names().iter().any(|x| passed.contains(x.as_str())) {
             for (f, t) in r.fields.iter() {
                 bufs.push(Buf { name: r.field(f), elem: *t, len: u64_of(1), data: Vec::new() });
             }

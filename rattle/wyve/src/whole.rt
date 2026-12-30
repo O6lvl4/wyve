@@ -569,7 +569,11 @@ impl Program {
                 }
             }
         }
-        let shared = Shared { columnar: &m.columnar, structs: &m.structs, parts: &m.parts, layouts: &m.layouts, callees: &callees, narrow: m.narrow };
+        let mut by_selector: std::collections::HashMap<&str, Vec<usize>> = std::collections::HashMap::new();
+        for (i, d) in callees.iter().enumerate() {
+            by_selector.entry(d.sig.selector.as_str()).or_insert(Vec::new()).push(i);
+        }
+        let shared = Shared { columnar: &m.columnar, structs: &m.structs, parts: &m.parts, layouts: &m.layouts, callees: &callees, by_selector: &by_selector, narrow: m.narrow };
         let mut pooled: BTreeMap<String, Fun> = BTreeMap::new();
         // and the same with a pool of its own, if that may be of use
         let define = |iface: &String, line: u64, d: &Sig, body: &[Stmt]| -> E<(String, Def, Option<Fun>)> {
