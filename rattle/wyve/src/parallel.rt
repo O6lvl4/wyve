@@ -7,7 +7,7 @@
 
 use crate::emit::code_weight;
 use crate::lex::mistake;
-use crate::program::*;
+use crate::program::{unsupported, wrong, E};
 use crate::tree::*;
 use crate::typed::*;
 use crate::walk::lookup;
@@ -289,7 +289,7 @@ fn loud(p: &Prog, symbol: &str, seen: &mut Vec<String>) -> Option<&'static str> 
         Code::Alloc(_, _, _, _) | Code::Join(_, _, _, _, _, _) | Code::Grow(_, _, _, _) => why = Some("makes a string or an array"),
         _ => {}
     });
-    why.or_else(|| f.body.calls().iter().find_map(|c| loud(p, &c.fun, seen).map(|w| w)))
+    why.or_else(|| f.body.calls().iter().find_map(|c| loud(p, &c.fun, seen)))
 }
 
 /// The function of one round that `f` calls, if `f` goes through the rounds of a loop.
