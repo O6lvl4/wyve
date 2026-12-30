@@ -1,15 +1,15 @@
 """Holds what is written in Wyve here against the compiler in Rattle: both print what they make of a text, and it has to be the same.
 
-    wyvec exe selfhost/tokens.wyv -o tokens        the same for passes.wyv, exprs.wyv and modules.wyv, and rattle/dump, built as rattle/wyvec is
-    python3 selfhost/compare.py tokens passes exprs modules dump [SEED [HOW MANY BROKEN TEXTS]]
+    wyvec exe selfhost/tokens.wyv -o tokens        the same for packages.wyv, passes.wyv, exprs.wyv and modules.wyv, and rattle/dump, built as rattle/wyvec is
+    python3 selfhost/compare.py tokens packages passes exprs modules dump [SEED [HOW MANY BROKEN TEXTS]]
 """
 import random, re, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TOKENS, PASSES, EXPRS, MODULES, DUMP = (str(Path(p).resolve()) for p in sys.argv[1:6])
-R = random.Random(int(sys.argv[6]) if len(sys.argv) > 6 else 1)
-MANY = int(sys.argv[7]) if len(sys.argv) > 7 else 6000
+TOKENS, PACKAGES, PASSES, EXPRS, MODULES, DUMP = (str(Path(p).resolve()) for p in sys.argv[1:7])
+R = random.Random(int(sys.argv[7]) if len(sys.argv) > 7 else 1)
+MANY = int(sys.argv[8]) if len(sys.argv) > 8 else 6000
 
 # what is put into a text to break it
 BITS = ["'","\\","\"","@","@\"","/*","*/","//","#","#import ","#import \"a\"","#pragma mark x","#pragma x","#define N","#if","@[","@{","@(","@'","@1","@YES","@symbol(\"a","@link(\"b\")","0x","0x1.8p1","0x1p","1e","1e+","08","0777","1.5f","2ull","2abc","usize","é","'é'","'\\é'","'\\n'","''","'''","'a","\\q","$","a$b","\t","\r","…","\n","`","~","?",".5",".","..","<<=","&&","|=","^=","0x1.p-3f","0xffffffffffffffff","0x1ffffffffffffffff","18446744073709551615","18446744073709551616","01777777777777777777777","02777777777777777777777","1e400","1e-400","1e39f","3.4028235e38f","3.4028236e38f","@\"a\" @\"b\"","@\"\\n\\0\\\"x\"","@\"é\\t\""]
@@ -168,6 +168,26 @@ def before(deep=0):
 
 WORDS = re.compile(r'@"(?:[^"\\\\]|\\\\.)*"|//[^\n]*|\w+|\s+|.', re.S)
 
+def package():
+    """A `Package.wyv` or a `Package.lock`, right or nearly, or a few paths."""
+    c = R.choice; most = lambda right, wrong: c(right) if R.random() < .85 else c(wrong)
+    n = lambda: c(["0", "1", "2", "10", "18446744073709551615"]) if R.random() < .95 else c(["01", "", "+1", "x", "-1", "18446744073709551616", "99999999999999999999999"])
+    version = lambda: ".".join(n() for _ in range(3 if R.random() < .95 else c([1, 2, 4])))
+    part = lambda: most(["someone", "physics", "a-b", "a_b", "x.y", "9"], ["", ".", "..", ".a", "-a", "a.", "a b", "é", "a:b", "a" * 190])
+    address = lambda: "/".join([most(["github.com", "a.b"], ["github", ".com", "", "-a.b"])] + [part() for _ in range(c([1, 2, 2, 3, 0] if R.random() < .3 else [1, 2]))])
+    text = lambda s: f'@"{s}"' if R.random() < .95 else c([s, f'"{s}"', '@"\\xff"', '@"\\xe3\\x81"', '@"\\xc0\\x80"', '@"\\xed\\xa0\\x80"', '@"\\xe3\\x81\\x82"', "1"])
+    name = lambda: most(["Game", "Physics", "Sound", "Math"], ["1", "", "String", "NSString", '@"a"', "int", "@end", "Wyve$X"])
+    k = R.randrange(10)
+    if k < 6:
+        need = lambda: c(["", "  ", "\t", "// "] if R.random() < .1 else [""]) + most(["@requires"], ["@require", "requires", "@requires:", "@property"]) + " " + name() + " " + most([f"at:{text('../' + part())}", f"{version()} from:{text(address())}", f"{version()} from:{text(address())}"],
+            [f"{version()}", f"{version()}  from {text(address())}", f"at {text('a')}", "", f"from:{text(address())}", f"{version()} at:{text('a')}", f"{version()},"])
+        return most(["@package"], ["", "@packages", "// a\n@package"]) + " " + name() + c(["", "", f" from:{text(address())}", " from", " from:"] if R.random() < .3 else ["", f" from:{text(address())}"]) + "\n" \
+            + "".join(need() + c(["\n", "\n", "\n\n", " // why\n"]) for _ in range(R.randrange(4))) + most(["@end\n", "@end"], ["", "@end @end", "@end x", "}"])
+    if k < 9:
+        digest = lambda: "sha256:" * (R.random() < .97) + "".join(c("0123456789abcdef" if R.random() < .999 else "gA") for _ in range(64 if R.random() < .95 else c([63, 65, 0])))
+        return "// Made\n" * R.randrange(2) + "".join(c([f"{address()} {version()} {digest()}"] * 9 + ["", "  ", "//", " // x", "a b"]) + c(["\n"] * 9 + [" \n", "\r\n"]) for _ in range(R.randrange(4)))
+    return "\n".join("/".join(c(["", ".", "..", "a", "b.wyv", "Package.wyv", "é"]) for _ in range(R.randrange(1, 7))) if R.random() < .7 else version() for _ in range(12))
+
 def altered(texts):
     """A real program with a word less, twice, or another one in its place."""
     all = WORDS.findall(R.choice(texts)); i = R.randrange(len(all)); j = R.randrange(len(all))
@@ -179,7 +199,7 @@ def altered(texts):
     return "".join(all)
 
 def same(what, files, *how, part="tokens"):
-    mine, theirs = (subprocess.run([*tool, *how, *map(str, files)], capture_output=True, timeout=300) for tool in ([{"tokens": TOKENS, "exprs": EXPRS, "modules": MODULES, "passes": PASSES}[part]], [DUMP, part]))
+    mine, theirs = (subprocess.run([*tool, *how, *map(str, files)], capture_output=True, timeout=300) for tool in ([{"tokens": TOKENS, "exprs": EXPRS, "modules": MODULES, "passes": PASSES, "packages": PACKAGES}[part]], [DUMP, part]))
     if mine.returncode: sys.exit(f"{what}: mine stopped with {mine.returncode}: {mine.stderr.decode()[-300:]}")
     a, b = mine.stdout.split(b"\n"), theirs.stdout.split(b"\n")
     for i, (x, y) in enumerate(zip(a, b)):
@@ -197,6 +217,7 @@ same("programs", programs)
 same("programs, with the names", programs, "--names")
 same("programs, for 32 bits", programs, "--names", "--narrow", "--own", "Object", "--own", "Set")
 same("what comes before the parser", programs, part="passes")
+same("as packages, and their hashes", programs, part="packages")
 same("an expression, a type and a statement from each token", programs, part="exprs")
 same("whole programs", programs, part="modules")
 same("the library", sorted((ROOT / "rattle/wyve/src/sources").rglob("*.wyv")), "--inside")
@@ -209,6 +230,10 @@ with tempfile.TemporaryDirectory() as d:
         made.append(Path(d) / f"made{i}.wyv"); made[-1].write_text(giving(), newline="")
     same("variables given another array", made, "--names")
     same("the same from each token of these", made, part="exprs")
+    described = []
+    for i in range(MANY * 4):
+        described.append(Path(d) / f"package{i}.wyv"); described[-1].write_text(package(), newline="")
+    same("what is written about packages", described, part="packages")
     exprs = []
     for i in range(MANY):
         exprs.append(Path(d) / f"expr{i}.wyv"); exprs[-1].write_text(";\n".join(R.choice([expression, expression, type_of])() for _ in range(8)) + "\n", newline="")
