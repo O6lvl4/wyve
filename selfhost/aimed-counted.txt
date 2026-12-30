@@ -1,0 +1,4154 @@
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } Log(@"%@", [String stringWithFormat:@"%d", [T make].count]); Log(@"%@", [String stringWithFormat:@"%d", [xs[0] same].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } Log(@"%@", [T make].count); Log(@"%@", [xs[0] same].count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } Log(@"%@", [String stringWithFormat:@"%zu:%d", [T make].count.count, [T make].count[0]]); Log(@"%@", [String stringWithFormat:@"%zu:%d", [xs[0] same].count.count, [xs[0] same].count[0]]); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } Log(@"%@", [String stringWithFormat:@"%.2f", [T make].count]); Log(@"%@", [String stringWithFormat:@"%.2f", [xs[0] same].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } D d = {0}; d.cs[@"k"] = (C){0}; [d.cs[@"k"].items addObject:xs[0]]; [d.cs[@"k"].items addObject:xs[1]]; d.cs[@"k"].items[1].count = 9; Log(@"%zu %@ %@", d.cs[@"k"].items.count, [String stringWithFormat:@"%d", d.cs[@"k"].items[1].count], [String stringWithFormat:@"%d", d.cs[@"k"].items[0].count]); for (String *s in d.cs) { for (A a in d.cs[s].items) { Log(@"%@", [String stringWithFormat:@"%d", a.count]); } } } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } D d = {0}; d.cs[@"k"] = (C){0}; [d.cs[@"k"].items addObject:xs[0]]; [d.cs[@"k"].items addObject:xs[1]]; d.cs[@"k"].items[1].count = @"zz"; Log(@"%zu %@ %@", d.cs[@"k"].items.count, d.cs[@"k"].items[1].count, d.cs[@"k"].items[0].count); for (String *s in d.cs) { for (A a in d.cs[s].items) { Log(@"%@", a.count); } } } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } D d = {0}; d.cs[@"k"] = (C){0}; [d.cs[@"k"].items addObject:xs[0]]; [d.cs[@"k"].items addObject:xs[1]]; d.cs[@"k"].items[1].count = @[8]; Log(@"%zu %@ %@", d.cs[@"k"].items.count, [String stringWithFormat:@"%zu:%d", d.cs[@"k"].items[1].count.count, d.cs[@"k"].items[1].count[0]], [String stringWithFormat:@"%zu:%d", d.cs[@"k"].items[0].count.count, d.cs[@"k"].items[0].count[0]]); for (String *s in d.cs) { for (A a in d.cs[s].items) { Log(@"%@", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]]); } } } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } D d = {0}; d.cs[@"k"] = (C){0}; [d.cs[@"k"].items addObject:xs[0]]; [d.cs[@"k"].items addObject:xs[1]]; d.cs[@"k"].items[1].count = 2.25; Log(@"%zu %@ %@", d.cs[@"k"].items.count, [String stringWithFormat:@"%.2f", d.cs[@"k"].items[1].count], [String stringWithFormat:@"%.2f", d.cs[@"k"].items[0].count]); for (String *s in d.cs) { for (A a in d.cs[s].items) { Log(@"%@", [String stringWithFormat:@"%.2f", a.count]); } } } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } MutableArray<C> *cc = [MutableArray array]; C c = {0}; [c.items addObject:xs[1]]; [cc addObject:c]; cc[0].items[0].count = 9; Log(@"%zu %zu %@", cc.count, cc[0].items.count, [String stringWithFormat:@"%d", cc[0].items[0].count]); [cc[0].items addObject:xs[0]]; Log(@"%zu", cc[0].items.count); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } MutableArray<C> *cc = [MutableArray array]; C c = {0}; [c.items addObject:xs[1]]; [cc addObject:c]; cc[0].items[0].count = @"zz"; Log(@"%zu %zu %@", cc.count, cc[0].items.count, cc[0].items[0].count); [cc[0].items addObject:xs[0]]; Log(@"%zu", cc[0].items.count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } MutableArray<C> *cc = [MutableArray array]; C c = {0}; [c.items addObject:xs[1]]; [cc addObject:c]; cc[0].items[0].count = @[8]; Log(@"%zu %zu %@", cc.count, cc[0].items.count, [String stringWithFormat:@"%zu:%d", cc[0].items[0].count.count, cc[0].items[0].count[0]]); [cc[0].items addObject:xs[0]]; Log(@"%zu", cc[0].items.count); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } MutableArray<C> *cc = [MutableArray array]; C c = {0}; [c.items addObject:xs[1]]; [cc addObject:c]; cc[0].items[0].count = 2.25; Log(@"%zu %zu %@", cc.count, cc[0].items.count, [String stringWithFormat:@"%.2f", cc[0].items[0].count]); [cc[0].items addObject:xs[0]]; Log(@"%zu", cc[0].items.count); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } for (A a in xs) { Log(@"%@", [String stringWithFormat:@"%d", a.count]); } } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } for (A a in xs) { Log(@"%@", a.count); } } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } for (A a in xs) { Log(@"%@", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]]); } } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } for (A a in xs) { Log(@"%@", [String stringWithFormat:@"%.2f", a.count]); } } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } Log(@"%@", [String stringWithFormat:@"%d", xs[1].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } Log(@"%@", xs[1].count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[1].count.count, xs[1].count[0]]); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } Log(@"%@", [String stringWithFormat:@"%.2f", xs[1].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } Log(@"%zu", xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } Log(@"%zu", xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } Log(@"%zu", xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } Log(@"%zu", xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } xs[0].count = 9; Log(@"%@", [String stringWithFormat:@"%d", xs[0].count]); Log(@"%zu", xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } xs[0].count = @"zz"; Log(@"%@", xs[0].count); Log(@"%zu", xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } xs[0].count = @[8]; Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[0].count.count, xs[0].count[0]]); Log(@"%zu", xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } xs[0].count = 2.25; Log(@"%@", [String stringWithFormat:@"%.2f", xs[0].count]); Log(@"%zu", xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } MutableArray<A> *ys = [xs mutableCopy]; ys[0].count = 9; Log(@"%@ %@", [String stringWithFormat:@"%d", xs[0].count], [String stringWithFormat:@"%d", ys[0].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } MutableArray<A> *ys = [xs mutableCopy]; ys[0].count = @"zz"; Log(@"%@ %@", xs[0].count, ys[0].count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } MutableArray<A> *ys = [xs mutableCopy]; ys[0].count = @[8]; Log(@"%@ %@", [String stringWithFormat:@"%zu:%d", xs[0].count.count, xs[0].count[0]], [String stringWithFormat:@"%zu:%d", ys[0].count.count, ys[0].count[0]]); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } MutableArray<A> *ys = [xs mutableCopy]; ys[0].count = 2.25; Log(@"%@ %@", [String stringWithFormat:@"%.2f", xs[0].count], [String stringWithFormat:@"%.2f", ys[0].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } [xs removeObjectAtIndex:0]; Log(@"%zu %@", xs.count, [String stringWithFormat:@"%d", xs[0].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } [xs removeObjectAtIndex:0]; Log(@"%zu %@", xs.count, xs[0].count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } [xs removeObjectAtIndex:0]; Log(@"%zu %@", xs.count, [String stringWithFormat:@"%zu:%d", xs[0].count.count, xs[0].count[0]]); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } [xs removeObjectAtIndex:0]; Log(@"%zu %@", xs.count, [String stringWithFormat:@"%.2f", xs[0].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } A z = xs[0]; z.count = 9; [xs insertObject:z atIndex:1]; Log(@"%zu %@ %@", xs.count, [String stringWithFormat:@"%d", xs[1].count], [String stringWithFormat:@"%d", xs[2].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } A z = xs[0]; z.count = @"zz"; [xs insertObject:z atIndex:1]; Log(@"%zu %@ %@", xs.count, xs[1].count, xs[2].count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } A z = xs[0]; z.count = @[8]; [xs insertObject:z atIndex:1]; Log(@"%zu %@ %@", xs.count, [String stringWithFormat:@"%zu:%d", xs[1].count.count, xs[1].count[0]], [String stringWithFormat:@"%zu:%d", xs[2].count.count, xs[2].count[0]]); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } A z = xs[0]; z.count = 2.25; [xs insertObject:z atIndex:1]; Log(@"%zu %@ %@", xs.count, [String stringWithFormat:@"%.2f", xs[1].count], [String stringWithFormat:@"%.2f", xs[2].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } [T show:xs]; } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } [T show:xs]; } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } [T show:xs]; } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } [T show:xs]; } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } [T more:xs]; Log(@"%zu %@", xs.count, [String stringWithFormat:@"%d", xs[2].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } [T more:xs]; Log(@"%zu %@", xs.count, xs[2].count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } [T more:xs]; Log(@"%zu %@", xs.count, [String stringWithFormat:@"%zu:%d", xs[2].count.count, xs[2].count[0]]); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } [T more:xs]; Log(@"%zu %@", xs.count, [String stringWithFormat:@"%.2f", xs[2].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } [T one:xs[1]]; } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } [T one:xs[1]]; } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } [T one:xs[1]]; } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } [T one:xs[1]]; } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } A g = [T make]; Log(@"%@", [String stringWithFormat:@"%d", g.count]); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } A g = [T make]; Log(@"%@", g.count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } A g = [T make]; Log(@"%@", [String stringWithFormat:@"%zu:%d", g.count.count, g.count[0]]); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } A g = [T make]; Log(@"%@", [String stringWithFormat:@"%.2f", g.count]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } A cs[2] = {{0}, {0}}; cs[1].count = 9; Log(@"%@ %@", [String stringWithFormat:@"%d", cs[1].count], [String stringWithFormat:@"%d", cs[1].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } A cs[2] = {{0}, {0}}; cs[1].count = @"zz"; Log(@"%@ %@", cs[1].count, cs[1].count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } A cs[2] = {{0}, {0}}; cs[1].count = @[8]; Log(@"%@ %@", [String stringWithFormat:@"%zu:%d", cs[1].count.count, cs[1].count[0]], [String stringWithFormat:@"%zu:%d", cs[1].count.count, cs[1].count[0]]); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } A cs[2] = {{0}, {0}}; cs[1].count = 2.25; Log(@"%@ %@", [String stringWithFormat:@"%.2f", cs[1].count], [String stringWithFormat:@"%.2f", cs[1].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } MutableDictionary<A> *d = [MutableDictionary dictionary]; d[@"k"] = xs[1]; Log(@"%zu %@", d.count, [String stringWithFormat:@"%d", d[@"k"].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } MutableDictionary<A> *d = [MutableDictionary dictionary]; d[@"k"] = xs[1]; Log(@"%zu %@", d.count, d[@"k"].count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } MutableDictionary<A> *d = [MutableDictionary dictionary]; d[@"k"] = xs[1]; Log(@"%zu %@", d.count, [String stringWithFormat:@"%zu:%d", d[@"k"].count.count, d[@"k"].count[0]]); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } MutableDictionary<A> *d = [MutableDictionary dictionary]; d[@"k"] = xs[1]; Log(@"%zu %@", d.count, [String stringWithFormat:@"%.2f", d[@"k"].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } [xs sortUsingComparator:^(A a, A b) { return a.n < b.n ? 1 : a.n > b.n ? -1 : 0; }]; Log(@"%@ %zu", [String stringWithFormat:@"%d", xs[0].count], xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } [xs sortUsingComparator:^(A a, A b) { return a.n < b.n ? 1 : a.n > b.n ? -1 : 0; }]; Log(@"%@ %zu", xs[0].count, xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } [xs sortUsingComparator:^(A a, A b) { return a.n < b.n ? 1 : a.n > b.n ? -1 : 0; }]; Log(@"%@ %zu", [String stringWithFormat:@"%zu:%d", xs[0].count.count, xs[0].count[0]], xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } [xs sortUsingComparator:^(A a, A b) { return a.n < b.n ? 1 : a.n > b.n ? -1 : 0; }]; Log(@"%@ %zu", [String stringWithFormat:@"%.2f", xs[0].count], xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } [T times:2 do:^(int i) { Log(@"%d %zu %@", i, xs.count, [String stringWithFormat:@"%d", xs[0].count]); }]; } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } [T times:2 do:^(int i) { Log(@"%d %zu %@", i, xs.count, xs[0].count); }]; } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } [T times:2 do:^(int i) { Log(@"%d %zu %@", i, xs.count, [String stringWithFormat:@"%zu:%d", xs[0].count.count, xs[0].count[0]]); }]; } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } [T times:2 do:^(int i) { Log(@"%d %zu %@", i, xs.count, [String stringWithFormat:@"%.2f", xs[0].count]); }]; } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } B b = {0}; b.a = xs[1]; Log(@"%@", [String stringWithFormat:@"%d", b.a.count]); MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; Log(@"%zu %@", bs.count, [String stringWithFormat:@"%d", bs[0].a.count]); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } B b = {0}; b.a = xs[1]; Log(@"%@", b.a.count); MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; Log(@"%zu %@", bs.count, bs[0].a.count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } B b = {0}; b.a = xs[1]; Log(@"%@", [String stringWithFormat:@"%zu:%d", b.a.count.count, b.a.count[0]]); MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; Log(@"%zu %@", bs.count, [String stringWithFormat:@"%zu:%d", bs[0].a.count.count, bs[0].a.count[0]]); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } B b = {0}; b.a = xs[1]; Log(@"%@", [String stringWithFormat:@"%.2f", b.a.count]); MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; Log(@"%zu %@", bs.count, [String stringWithFormat:@"%.2f", bs[0].a.count]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } C c = {0}; [c.items addObject:xs[1]]; Log(@"%zu %@", c.items.count, [String stringWithFormat:@"%d", c.items[0].count]); for (A a in c.items) { Log(@"%@", [String stringWithFormat:@"%d", a.count]); } } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } C c = {0}; [c.items addObject:xs[1]]; Log(@"%zu %@", c.items.count, c.items[0].count); for (A a in c.items) { Log(@"%@", a.count); } } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } C c = {0}; [c.items addObject:xs[1]]; Log(@"%zu %@", c.items.count, [String stringWithFormat:@"%zu:%d", c.items[0].count.count, c.items[0].count[0]]); for (A a in c.items) { Log(@"%@", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]]); } } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } C c = {0}; [c.items addObject:xs[1]]; Log(@"%zu %@", c.items.count, [String stringWithFormat:@"%.2f", c.items[0].count]); for (A a in c.items) { Log(@"%@", [String stringWithFormat:@"%.2f", a.count]); } } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } Log(@"%@", [String stringWithFormat:@"%d", [xs[1] mine]]); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } Log(@"%@", [xs[1] mine]); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } Log(@"%@", [String stringWithFormat:@"%d", [xs[1] mine]]); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } Log(@"%@", [String stringWithFormat:@"%.2f", [xs[1] mine]]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } MutableArray<Array<int> *> *r = [MutableArray array]; [r addObject:@[1, 2]]; [r addObject:@[3]]; for (Array<int> *q in r) { Log(@"%zu", q.count); } Log(@"%zu %zu", r[0].count, r.count); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } MutableArray<Array<int> *> *r = [MutableArray array]; [r addObject:@[1, 2]]; [r addObject:@[3]]; for (Array<int> *q in r) { Log(@"%zu", q.count); } Log(@"%zu %zu", r[0].count, r.count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } MutableArray<Array<int> *> *r = [MutableArray array]; [r addObject:@[1, 2]]; [r addObject:@[3]]; for (Array<int> *q in r) { Log(@"%zu", q.count); } Log(@"%zu %zu", r[0].count, r.count); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } MutableArray<Array<int> *> *r = [MutableArray array]; [r addObject:@[1, 2]]; [r addObject:@[3]]; for (Array<int> *q in r) { Log(@"%zu", q.count); } Log(@"%zu %zu", r[0].count, r.count); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } MutableArray<String *> *s = [MutableArray array]; [s addObject:@"abc"]; Log(@"%zu %zu %zu", s.count, s[0].length, xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } MutableArray<String *> *s = [MutableArray array]; [s addObject:@"abc"]; Log(@"%zu %zu %zu", s.count, s[0].length, xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } MutableArray<String *> *s = [MutableArray array]; [s addObject:@"abc"]; Log(@"%zu %zu %zu", s.count, s[0].length, xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } MutableArray<String *> *s = [MutableArray array]; [s addObject:@"abc"]; Log(@"%zu %zu %zu", s.count, s[0].length, xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } Array<A> *p = [xs subarrayWithRange:MakeRange(1, 1)]; Log(@"%zu %@", p.count, [String stringWithFormat:@"%d", p[0].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } Array<A> *p = [xs subarrayWithRange:MakeRange(1, 1)]; Log(@"%zu %@", p.count, p[0].count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } Array<A> *p = [xs subarrayWithRange:MakeRange(1, 1)]; Log(@"%zu %@", p.count, [String stringWithFormat:@"%zu:%d", p[0].count.count, p[0].count[0]]); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } Array<A> *p = [xs subarrayWithRange:MakeRange(1, 1)]; Log(@"%zu %@", p.count, [String stringWithFormat:@"%.2f", p[0].count]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } Log(@"%@", [String stringWithFormat:@"%d", xs.lastObject.count]); [xs removeAllObjects]; Log(@"%zu", xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } Log(@"%@", xs.lastObject.count); [xs removeAllObjects]; Log(@"%zu", xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } Log(@"%@", [String stringWithFormat:@"%zu:%d", xs.lastObject.count.count, xs.lastObject.count[0]]); [xs removeAllObjects]; Log(@"%zu", xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } Log(@"%@", [String stringWithFormat:@"%.2f", xs.lastObject.count]); [xs removeAllObjects]; Log(@"%zu", xs.count); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } const A k = xs[1]; Log(@"%@", [String stringWithFormat:@"%d", k.count]); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } const A k = xs[1]; Log(@"%@", k.count); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } const A k = xs[1]; Log(@"%@", [String stringWithFormat:@"%zu:%d", k.count.count, k.count[0]]); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } const A k = xs[1]; Log(@"%@", [String stringWithFormat:@"%.2f", k.count]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%d", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 9; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%d", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 9; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 5); [xs addObject:a]; } A q = (A){.n = 4, .count = 9}; xs[0] = q; Log(@"%@ %d", [String stringWithFormat:@"%d", xs[0].count], xs[0].n); } return 0; }
+//////// 
+@interface A : Struct
+@property String *count;
+@property int n;
+- (String *)mine;
+- (A)same;
+@end
+@implementation A
+- (String *)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", xs[i].count); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @"zz"; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", a.count, a.n); }
++ (A)make { A a = {0}; a.count = @"zz"; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = [String stringWithFormat:@"s%d", i]; [xs addObject:a]; } A q = (A){.n = 4, .count = @"zz"}; xs[0] = q; Log(@"%@ %d", xs[0].count, xs[0].n); } return 0; }
+//////// 
+@interface A : Struct
+@property Array<int> *count;
+@property int n;
+- (int)mine;
+- (A)same;
+@end
+@implementation A
+- (int)mine { return self.count[0]; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%zu:%d", xs[i].count.count, xs[i].count[0]]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = @[8]; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", a.count.count, a.count[0]], a.n); }
++ (A)make { A a = {0}; a.count = @[8]; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = @[i, i]; [xs addObject:a]; } A q = (A){.n = 4, .count = @[8]}; xs[0] = q; Log(@"%@ %d", [String stringWithFormat:@"%zu:%d", xs[0].count.count, xs[0].count[0]], xs[0].n); } return 0; }
+//////// 
+@interface A : Struct
+@property double count;
+@property int n;
+- (double)mine;
+- (A)same;
+@end
+@implementation A
+- (double)mine { return self.count; }
+- (A)same { return self; }
+@end
+@interface B : Struct
+@property A a;
+@end
+@interface C : Struct
+@property MutableArray<A> *items;
+@end
+@interface D : Struct
+@property MutableDictionary<C> *cs;
+@end
+@interface T
++ (void)show:(Array<A> *)xs;
++ (void)more:(MutableArray<A> *)xs;
++ (void)one:(A)a;
++ (A)make;
++ (void)times:(int)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)show:(Array<A> *)xs { for (UInteger i = 0; i < xs.count; i++) { Log(@"%@", [String stringWithFormat:@"%.2f", xs[i].count]); } }
++ (void)more:(MutableArray<A> *)xs { A a = xs[0]; a.count = 2.25; [xs addObject:a]; }
++ (void)one:(A)a { a.n += 1; Log(@"%@ %d", [String stringWithFormat:@"%.2f", a.count], a.n); }
++ (A)make { A a = {0}; a.count = 2.25; return a; }
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
+@end
+int main(void) { @autoreleasepool { MutableArray<A> *xs = [MutableArray array]; for (int i = 0; i < 2; i++) { A a = {0}; a.n = i; a.count = (i + 0.5); [xs addObject:a]; } A q = (A){.n = 4, .count = 2.25}; xs[0] = q; Log(@"%@ %d", [String stringWithFormat:@"%.2f", xs[0].count], xs[0].n); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property String *name;
+@end
+@interface B : Struct
+@property A a;
+@property int count;
+@property MutableArray<A> *items;
+@end
+@interface C : Struct
+@property MutableArray<B> *boxes;
+@property B one;
+@end
+@interface T
++ (A)a:(int)n;
++ (B)b:(int)n;
++ (int)all:(Array<B> *)bs with:(C)c;
+@end
+@implementation T
++ (A)a:(int)n { return (A){.count = n, .name = @"a"}; }
++ (B)b:(int)n { B b = {0}; b.a = [T a:n]; b.count = n * 2; [b.items addObject:[T a:n + 1]]; return b; }
++ (int)all:(Array<B> *)bs with:(C)c { int n = 0; for (B b in bs) { n += b.count + b.a.count + (int)b.items.count; for (A a in b.items) { n += a.count; } } n += c.boxes[0].items[0].count; return n; }
+@end
+int main(void) { @autoreleasepool { MutableArray<B> *bs = [MutableArray array]; [bs addObject:[T b:3]]; C c = {0}; [c.boxes addObject:[T b:4]]; c.one = [T b:5]; Log(@"%d", [T all:bs with:c]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property String *name;
+@end
+@interface B : Struct
+@property A a;
+@property int count;
+@property MutableArray<A> *items;
+@end
+@interface C : Struct
+@property MutableArray<B> *boxes;
+@property B one;
+@end
+@interface T
++ (A)a:(int)n;
++ (B)b:(int)n;
++ (int)all:(Array<B> *)bs with:(C)c;
+@end
+@implementation T
++ (A)a:(int)n { return (A){.count = n, .name = @"a"}; }
++ (B)b:(int)n { B b = {0}; b.a = [T a:n]; b.count = n * 2; [b.items addObject:[T a:n + 1]]; return b; }
++ (int)all:(Array<B> *)bs with:(C)c { int n = 0; for (B b in bs) { n += b.count + b.a.count + (int)b.items.count; for (A a in b.items) { n += a.count; } } n += (int)c.boxes[0].items.count; return n; }
+@end
+int main(void) { @autoreleasepool { MutableArray<B> *bs = [MutableArray array]; [bs addObject:[T b:3]]; C c = {0}; [c.boxes addObject:[T b:4]]; c.one = [T b:5]; Log(@"%d", [T all:bs with:c]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property String *name;
+@end
+@interface B : Struct
+@property A a;
+@property int count;
+@property MutableArray<A> *items;
+@end
+@interface C : Struct
+@property MutableArray<B> *boxes;
+@property B one;
+@end
+@interface T
++ (A)a:(int)n;
++ (B)b:(int)n;
++ (int)all:(Array<B> *)bs with:(C)c;
+@end
+@implementation T
++ (A)a:(int)n { return (A){.count = n, .name = @"a"}; }
++ (B)b:(int)n { B b = {0}; b.a = [T a:n]; b.count = n * 2; [b.items addObject:[T a:n + 1]]; return b; }
++ (int)all:(Array<B> *)bs with:(C)c { int n = 0; for (B b in bs) { n += b.count + b.a.count + (int)b.items.count; for (A a in b.items) { n += a.count; } } n += (int)c.boxes.count + c.boxes[0].count; return n; }
+@end
+int main(void) { @autoreleasepool { MutableArray<B> *bs = [MutableArray array]; [bs addObject:[T b:3]]; C c = {0}; [c.boxes addObject:[T b:4]]; c.one = [T b:5]; Log(@"%d", [T all:bs with:c]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property String *name;
+@end
+@interface B : Struct
+@property A a;
+@property int count;
+@property MutableArray<A> *items;
+@end
+@interface C : Struct
+@property MutableArray<B> *boxes;
+@property B one;
+@end
+@interface T
++ (A)a:(int)n;
++ (B)b:(int)n;
++ (int)all:(Array<B> *)bs with:(C)c;
+@end
+@implementation T
++ (A)a:(int)n { return (A){.count = n, .name = @"a"}; }
++ (B)b:(int)n { B b = {0}; b.a = [T a:n]; b.count = n * 2; [b.items addObject:[T a:n + 1]]; return b; }
++ (int)all:(Array<B> *)bs with:(C)c { int n = 0; for (B b in bs) { n += b.count + b.a.count + (int)b.items.count; for (A a in b.items) { n += a.count; } } n += c.one.a.count + c.one.count; return n; }
+@end
+int main(void) { @autoreleasepool { MutableArray<B> *bs = [MutableArray array]; [bs addObject:[T b:3]]; C c = {0}; [c.boxes addObject:[T b:4]]; c.one = [T b:5]; Log(@"%d", [T all:bs with:c]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property String *name;
+@end
+@interface B : Struct
+@property A a;
+@property int count;
+@property MutableArray<A> *items;
+@end
+@interface C : Struct
+@property MutableArray<B> *boxes;
+@property B one;
+@end
+@interface T
++ (A)a:(int)n;
++ (B)b:(int)n;
++ (int)all:(Array<B> *)bs with:(C)c;
+@end
+@implementation T
++ (A)a:(int)n { return (A){.count = n, .name = @"a"}; }
++ (B)b:(int)n { B b = {0}; b.a = [T a:n]; b.count = n * 2; [b.items addObject:[T a:n + 1]]; return b; }
++ (int)all:(Array<B> *)bs with:(C)c { int n = 0; for (B b in bs) { n += b.count + b.a.count + (int)b.items.count; for (A a in b.items) { n += a.count; } } n += [T b:2].a.count + [T b:2].count; return n; }
+@end
+int main(void) { @autoreleasepool { MutableArray<B> *bs = [MutableArray array]; [bs addObject:[T b:3]]; C c = {0}; [c.boxes addObject:[T b:4]]; c.one = [T b:5]; Log(@"%d", [T all:bs with:c]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property String *name;
+@end
+@interface B : Struct
+@property A a;
+@property int count;
+@property MutableArray<A> *items;
+@end
+@interface C : Struct
+@property MutableArray<B> *boxes;
+@property B one;
+@end
+@interface T
++ (A)a:(int)n;
++ (B)b:(int)n;
++ (int)all:(Array<B> *)bs with:(C)c;
+@end
+@implementation T
++ (A)a:(int)n { return (A){.count = n, .name = @"a"}; }
++ (B)b:(int)n { B b = {0}; b.a = [T a:n]; b.count = n * 2; [b.items addObject:[T a:n + 1]]; return b; }
++ (int)all:(Array<B> *)bs with:(C)c { int n = 0; for (B b in bs) { n += b.count + b.a.count + (int)b.items.count; for (A a in b.items) { n += a.count; } } n += [T a:2].count; return n; }
+@end
+int main(void) { @autoreleasepool { MutableArray<B> *bs = [MutableArray array]; [bs addObject:[T b:3]]; C c = {0}; [c.boxes addObject:[T b:4]]; c.one = [T b:5]; Log(@"%d", [T all:bs with:c]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property String *name;
+@end
+@interface B : Struct
+@property A a;
+@property int count;
+@property MutableArray<A> *items;
+@end
+@interface C : Struct
+@property MutableArray<B> *boxes;
+@property B one;
+@end
+@interface T
++ (A)a:(int)n;
++ (B)b:(int)n;
++ (int)all:(Array<B> *)bs with:(C)c;
+@end
+@implementation T
++ (A)a:(int)n { return (A){.count = n, .name = @"a"}; }
++ (B)b:(int)n { B b = {0}; b.a = [T a:n]; b.count = n * 2; [b.items addObject:[T a:n + 1]]; return b; }
++ (int)all:(Array<B> *)bs with:(C)c { int n = 0; for (B b in bs) { n += b.count + b.a.count + (int)b.items.count; for (A a in b.items) { n += a.count; } } n += (int)[T b:2].items.count; return n; }
+@end
+int main(void) { @autoreleasepool { MutableArray<B> *bs = [MutableArray array]; [bs addObject:[T b:3]]; C c = {0}; [c.boxes addObject:[T b:4]]; c.one = [T b:5]; Log(@"%d", [T all:bs with:c]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property String *name;
+@end
+@interface B : Struct
+@property A a;
+@property int count;
+@property MutableArray<A> *items;
+@end
+@interface C : Struct
+@property MutableArray<B> *boxes;
+@property B one;
+@end
+@interface T
++ (A)a:(int)n;
++ (B)b:(int)n;
++ (int)all:(Array<B> *)bs with:(C)c;
+@end
+@implementation T
++ (A)a:(int)n { return (A){.count = n, .name = @"a"}; }
++ (B)b:(int)n { B b = {0}; b.a = [T a:n]; b.count = n * 2; [b.items addObject:[T a:n + 1]]; return b; }
++ (int)all:(Array<B> *)bs with:(C)c { int n = 0; for (B b in bs) { n += b.count + b.a.count + (int)b.items.count; for (A a in b.items) { n += a.count; } } B b = bs[0]; b.count += 1; b.a.count = 7; n += b.count + b.a.count; return n; }
+@end
+int main(void) { @autoreleasepool { MutableArray<B> *bs = [MutableArray array]; [bs addObject:[T b:3]]; C c = {0}; [c.boxes addObject:[T b:4]]; c.one = [T b:5]; Log(@"%d", [T all:bs with:c]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property String *name;
+@end
+@interface B : Struct
+@property A a;
+@property int count;
+@property MutableArray<A> *items;
+@end
+@interface C : Struct
+@property MutableArray<B> *boxes;
+@property B one;
+@end
+@interface T
++ (A)a:(int)n;
++ (B)b:(int)n;
++ (int)all:(Array<B> *)bs with:(C)c;
+@end
+@implementation T
++ (A)a:(int)n { return (A){.count = n, .name = @"a"}; }
++ (B)b:(int)n { B b = {0}; b.a = [T a:n]; b.count = n * 2; [b.items addObject:[T a:n + 1]]; return b; }
++ (int)all:(Array<B> *)bs with:(C)c { int n = 0; for (B b in bs) { n += b.count + b.a.count + (int)b.items.count; for (A a in b.items) { n += a.count; } } { A b = [T a:1]; n += b.count; } { B b = [T b:1]; n += b.a.count; } return n; }
+@end
+int main(void) { @autoreleasepool { MutableArray<B> *bs = [MutableArray array]; [bs addObject:[T b:3]]; C c = {0}; [c.boxes addObject:[T b:4]]; c.one = [T b:5]; Log(@"%d", [T all:bs with:c]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property String *name;
+@end
+@interface B : Struct
+@property A a;
+@property int count;
+@property MutableArray<A> *items;
+@end
+@interface C : Struct
+@property MutableArray<B> *boxes;
+@property B one;
+@end
+@interface T
++ (A)a:(int)n;
++ (B)b:(int)n;
++ (int)all:(Array<B> *)bs with:(C)c;
+@end
+@implementation T
++ (A)a:(int)n { return (A){.count = n, .name = @"a"}; }
++ (B)b:(int)n { B b = {0}; b.a = [T a:n]; b.count = n * 2; [b.items addObject:[T a:n + 1]]; return b; }
++ (int)all:(Array<B> *)bs with:(C)c { int n = 0; for (B b in bs) { n += b.count + b.a.count + (int)b.items.count; for (A a in b.items) { n += a.count; } } A k[3] = {{0}, {0}, {0}}; k[1].count = 2; n += k[1].count; return n; }
+@end
+int main(void) { @autoreleasepool { MutableArray<B> *bs = [MutableArray array]; [bs addObject:[T b:3]]; C c = {0}; [c.boxes addObject:[T b:4]]; c.one = [T b:5]; Log(@"%d", [T all:bs with:c]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property String *name;
+@end
+@interface B : Struct
+@property A a;
+@property int count;
+@property MutableArray<A> *items;
+@end
+@interface C : Struct
+@property MutableArray<B> *boxes;
+@property B one;
+@end
+@interface T
++ (A)a:(int)n;
++ (B)b:(int)n;
++ (int)all:(Array<B> *)bs with:(C)c;
+@end
+@implementation T
++ (A)a:(int)n { return (A){.count = n, .name = @"a"}; }
++ (B)b:(int)n { B b = {0}; b.a = [T a:n]; b.count = n * 2; [b.items addObject:[T a:n + 1]]; return b; }
++ (int)all:(Array<B> *)bs with:(C)c { int n = 0; for (B b in bs) { n += b.count + b.a.count + (int)b.items.count; for (A a in b.items) { n += a.count; } } MutableArray<A> *xs = [MutableArray array]; [xs addObject:[T a:1]]; xs[0].count += 2; n += xs[0].count + (int)xs.count; return n; }
+@end
+int main(void) { @autoreleasepool { MutableArray<B> *bs = [MutableArray array]; [bs addObject:[T b:3]]; C c = {0}; [c.boxes addObject:[T b:4]]; c.one = [T b:5]; Log(@"%d", [T all:bs with:c]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property String *name;
+@end
+@interface B : Struct
+@property A a;
+@property int count;
+@property MutableArray<A> *items;
+@end
+@interface C : Struct
+@property MutableArray<B> *boxes;
+@property B one;
+@end
+@interface T
++ (A)a:(int)n;
++ (B)b:(int)n;
++ (int)all:(Array<B> *)bs with:(C)c;
+@end
+@implementation T
++ (A)a:(int)n { return (A){.count = n, .name = @"a"}; }
++ (B)b:(int)n { B b = {0}; b.a = [T a:n]; b.count = n * 2; [b.items addObject:[T a:n + 1]]; return b; }
++ (int)all:(Array<B> *)bs with:(C)c { int n = 0; for (B b in bs) { n += b.count + b.a.count + (int)b.items.count; for (A a in b.items) { n += a.count; } } int count = 3; n += count; return n; }
+@end
+int main(void) { @autoreleasepool { MutableArray<B> *bs = [MutableArray array]; [bs addObject:[T b:3]]; C c = {0}; [c.boxes addObject:[T b:4]]; c.one = [T b:5]; Log(@"%d", [T all:bs with:c]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property String *name;
+@end
+@interface B : Struct
+@property A a;
+@property int count;
+@property MutableArray<A> *items;
+@end
+@interface C : Struct
+@property MutableArray<B> *boxes;
+@property B one;
+@end
+@interface T
++ (A)a:(int)n;
++ (B)b:(int)n;
++ (int)all:(Array<B> *)bs with:(C)c;
+@end
+@implementation T
++ (A)a:(int)n { return (A){.count = n, .name = @"a"}; }
++ (B)b:(int)n { B b = {0}; b.a = [T a:n]; b.count = n * 2; [b.items addObject:[T a:n + 1]]; return b; }
++ (int)all:(Array<B> *)bs with:(C)c { int n = 0; for (B b in bs) { n += b.count + b.a.count + (int)b.items.count; for (A a in b.items) { n += a.count; } } C d = c; d.boxes[0].count = 9; d.boxes[0].items[0].count = 8; n += d.boxes[0].count + d.boxes[0].items[0].count; return n; }
+@end
+int main(void) { @autoreleasepool { MutableArray<B> *bs = [MutableArray array]; [bs addObject:[T b:3]]; C c = {0}; [c.boxes addObject:[T b:4]]; c.one = [T b:5]; Log(@"%d", [T all:bs with:c]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property String *name;
+@end
+@interface B : Struct
+@property A a;
+@property int count;
+@property MutableArray<A> *items;
+@end
+@interface C : Struct
+@property MutableArray<B> *boxes;
+@property B one;
+@end
+@interface T
++ (A)a:(int)n;
++ (B)b:(int)n;
++ (int)all:(Array<B> *)bs with:(C)c;
+@end
+@implementation T
++ (A)a:(int)n { return (A){.count = n, .name = @"a"}; }
++ (B)b:(int)n { B b = {0}; b.a = [T a:n]; b.count = n * 2; [b.items addObject:[T a:n + 1]]; return b; }
++ (int)all:(Array<B> *)bs with:(C)c { int n = 0; for (B b in bs) { n += b.count + b.a.count + (int)b.items.count; for (A a in b.items) { n += a.count; } } MutableDictionary<A> *m = [MutableDictionary dictionary]; m[@"k"] = [T a:3]; n += m[@"k"].count + (int)m.count; return n; }
+@end
+int main(void) { @autoreleasepool { MutableArray<B> *bs = [MutableArray array]; [bs addObject:[T b:3]]; C c = {0}; [c.boxes addObject:[T b:4]]; c.one = [T b:5]; Log(@"%d", [T all:bs with:c]); } return 0; }
+//////// 
+@interface A : Struct
+@property int count;
+@property String *name;
+@end
+@interface B : Struct
+@property A a;
+@property int count;
+@property MutableArray<A> *items;
+@end
+@interface C : Struct
+@property MutableArray<B> *boxes;
+@property B one;
+@end
+@interface T
++ (A)a:(int)n;
++ (B)b:(int)n;
++ (int)all:(Array<B> *)bs with:(C)c;
+@end
+@implementation T
++ (A)a:(int)n { return (A){.count = n, .name = @"a"}; }
++ (B)b:(int)n { B b = {0}; b.a = [T a:n]; b.count = n * 2; [b.items addObject:[T a:n + 1]]; return b; }
++ (int)all:(Array<B> *)bs with:(C)c { int n = 0; for (B b in bs) { n += b.count + b.a.count + (int)b.items.count; for (A a in b.items) { n += a.count; } } n += bs.lastObject.count + c.boxes.lastObject.a.count; return n; }
+@end
+int main(void) { @autoreleasepool { MutableArray<B> *bs = [MutableArray array]; [bs addObject:[T b:3]]; C c = {0}; [c.boxes addObject:[T b:4]]; c.one = [T b:5]; Log(@"%d", [T all:bs with:c]); } return 0; }
