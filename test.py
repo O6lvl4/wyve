@@ -4439,6 +4439,21 @@ def reused_memory():
             # on Linux this counts what Python had when it started the program
             expect(status == 0 and out == "1 0\n" and most < 45, (REUSED[k], status, out, f"{most:.0f} MB"))
         with concurrent.futures.ThreadPoolExecutor(2) as pool: list(pool.map(one, range(len(REUSED))))
+LYING = [("f.xs[4] = 1;", "there is no element 4"), ("Log(@\"%d\", f.xs[9]);", "there is no element 9"), ("int i = 4; f.xs[i] = 1;", 133), ("int i = -1; Log(@\"%d\", f.xs[i]);", 133),
+         ("Four g = {{1, 2, 3, 4, 5}, 5};", "has 4 fields, and this gives 5"), ("Out o = {{1, 2, 3}, 5};", "`In` has 2 fields, and this gives 3")]
+def lying_arrays():
+    """Arrays with a length in a struct: the elements lie in it, and there are no others."""
+    rc, out = run(WYVEC, "run", HERE / "tests/lying_arrays.wyv")
+    expect(rc == 0 and out == "2 2 3 9 7 14\n013 004 000 000 3 8\n12.0 0 4 3 101 box\n30 4 2.5\n50 8 51 3 32\n7 7 1 14\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; top = "typedef struct { int xs[4]; int k; } Four;\ntypedef struct { int a, b; } In;\ntypedef struct { In i; int k; } Out;\n"
+        for body, says in LYING:
+            f.write_text(top + in_main("Four f = {0}; " + body)); rc, out = run(WYVEC, "run", f)
+            expect(rc not in (0, 1, 3) if says == 133 else rc == 1 and says in out, (body, rc, out))
+        for text, rc, says in [("typedef struct { double m[3][3]; } M;", UNSUPPORTED, "two lengths"), ("typedef struct { int xs[17]; } M;", UNSUPPORTED, "up to 16"), ("typedef struct { String *xs[3]; } M;", UNSUPPORTED, "can be numbers"),
+                               ("typedef struct { int xs[0]; } M;", 1, "at least one"), ("typedef struct { int xs[N]; } M;", 1, "constant of this file"), ("@interface M : Struct\n@property int xs[4];\n@end\n@implementation M\n@end", 1, "a property cannot be a C array")]:
+            f.write_text(text + "\nint main(void) { return 0; }"); got = run(WYVEC, "check", f); expect(got[0] == rc and says in got[1], (text, got))
+tests |= {"arrays that lie in a struct": lying_arrays, "oracle: lying_arrays.wyv": lambda: oracle(HERE / "tests/lying_arrays.wyv")}
 tests["strings that make room"] = reused_memory
 for k in range(4): tests[f"strings that make room, by chance {k}"] = lambda k=k: reused(k)
 

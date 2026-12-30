@@ -624,6 +624,22 @@ players[i].ball = p.ball;
 
 What lies inside other structs is not an array of its own, so `players.ball` cannot be passed as one.
 
+A `typedef struct` can have arrays of numbers with a fixed length. Their elements lie in the struct, as in C, so a copy of it copies them:
+
+```objc
+typedef struct { int xs[4]; int k; } Four;
+
+Four f = {{1, 2, 3, 4}, 5};
+Four g = f;                                     // with elements of its own
+g.xs[i] += f.xs[0];
+fours[j].xs[i] = 7;
+```
+
+The program stops if there is no element `i`. The length is a number, or a constant of the same file that is one, and at most 16: an element whose
+place is only known at run time is looked for among all of them, so `f.xs[2]` costs nothing and `f.xs[i]` more the longer the array is. For more, and for a
+property, as Objective-C has none that is a C array, there is `MutableArray<int> *`. `for (int x in f.xs)`, two lengths, and passing `f.xs` as an array are
+not there yet.
+
 A field can be a string:
 
 ```objc

@@ -10,6 +10,7 @@ use crate::lex::{as_written, is_language_name, mistake, own_tokens, program_toke
 use crate::packages::*;
 use crate::parse::{fail, Parser, P};
 use crate::enumerate;
+use crate::fixed;
 use crate::maps;
 use crate::nested;
 use crate::results;
@@ -777,16 +778,22 @@ impl Files {
     fn with_results(&mut self, own: &[String]) -> L<Option<usize>> {
         let mut found = Vec::new();
         let mut maps = Vec::new();
+        let mut fixed = Vec::new();
         let has_own = own.iter().any(|w| w == "Result");
         let count = self.files.len();
         let mut users = Vec::new();
         for k in 0..count {
             let mut is_user = false;
+            if self.files[k].tokens.iter().any(|t| t.is_word("struct") || matches!(&t.kind, Kind::At(n) if n == "property")) {
+                let new = fixed::spelled(&self.files[k].tokens, &mut fixed)?;
+                is_user = new.iter().any(|t| matches!(&t.kind, Kind::Word(w) if fixed::length_of(w).is_some()));
+                self.files[k].tokens = new;
+            }
             if self.files[k].tokens.iter().any(|t| ["MutableDictionary", "Dictionary", "MutableArray", "Array"].iter().any(|w| t.is_word(w))) {
                 let before = maps.len();
                 let ts = std::mem::take(&mut self.files[k].tokens);
                 self.files[k].tokens = maps::spelled(ts, &mut maps)?;
-                is_user = maps.len() > before || self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if maps::is_map(w) || nested::is_row(w)));
+                is_user = is_user || maps.len() > before || self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if maps::is_map(w) || nested::is_row(w)));
             }
             if has_own {
                 if is_user {
@@ -818,10 +825,10 @@ impl Files {
                 users.push(k);
             }
         }
-        if found.is_empty() && maps.is_empty() {
+        if found.is_empty() && maps.is_empty() && fixed.is_empty() {
             return Ok(None);
         }
-        let text = format!("{}{}", results::source(&found), maps::source(&maps));
+        let text = format!("{}{}{}", results::source(&found), maps::source(&maps), fixed::source(&fixed));
         let shown = format!("{LIBRARY_FOLDER}Results.wyv");
         let tokens = own_tokens(&text, (count as u64) * FILE_LINES + 1)?;
         self.files.push(Source {
