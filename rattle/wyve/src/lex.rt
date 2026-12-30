@@ -727,9 +727,16 @@ pub fn is_language_name(name: &str) -> bool {
     CORE_WORDS.iter().chain(HELPER_WORDS.iter()).any(|w| *w == name) || PACKAGE.strip_suffix('$') == Some(name)
 }
 
+use crate::protocols::VERSION;
+
 /// Without the names that the compiler gives to what a call returns: see `given.rt`.
 fn unhidden(text: &str) -> String {
     let mut text = text.replace(INTO, "").replace("$value", ".value");
+    // the version of a method for the types that keep a protocol goes by the name of the method
+    while let Some(i) = text.find(VERSION) {
+        let rest = text[i + VERSION.len()..].trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
+        text = format!("{}{rest}", &text[..i]);
+    }
     for (name, said) in [("given$", "what the call returns"), ("returned$", "what is returned"), ("other$", "what is returned"), ("made$", "what is returned"), ("these$", "what the loop goes through")] {
         while let Some(i) = text.find(name) {
             let rest = &text[i + name.len()..];

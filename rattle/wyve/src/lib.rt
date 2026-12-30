@@ -40,6 +40,7 @@ pub mod packages;
 pub mod parallel;
 pub mod parse;
 pub mod program;
+pub mod protocols;
 pub mod range;
 pub mod reassoc;
 pub mod results;

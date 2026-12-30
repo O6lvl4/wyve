@@ -985,8 +985,51 @@ There are also `enumerateKeysAndObjectsUsingBlock:` of a dictionary and `enumera
 variable. Two that are the same stay as they were. `sortUsingSelector:` and `sortedArrayUsingSelector:` know `@selector(compare:)`, and for strings
 `@selector(caseInsensitiveCompare:)`.
 
-There is no `@protocol`, no `nil`, and no variable outside a function: a pointer always leads
+There is no `nil`, and no variable outside a function: a pointer always leads
 somewhere, and what a function does depends on what it is passed.
+
+## Protocols
+
+A protocol says which messages something answers. A method with an `id<Player>` takes every struct that says it is a `Player`:
+
+```objc
+@protocol Player
+- (float)play:(float)sample;
+@end
+
+@interface Speaker : Struct <Player>
+@property (nonatomic) float gain;
+@end
+
+@implementation Speaker
+- (float)play:(float)sample { return _gain * sample; }
+@end
+
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return [to play:x]; }
+@end
+
+float y = [Bus send:0.5f to:speaker];
+```
+
+A type can be several, `<Player, Named>`. As in Objective-C, its `@interface` need not repeat what a protocol declares. If a method is
+missing, or has other types, that is an error where the type says what it is.
+
+A method that takes an `id<Player>` is compiled once for each type that is a `Player`, and a call goes straight to the one for
+the type that it passes: no table, no search, and LLVM can put it in place. So C cannot call such a method, and `wyvec header` leaves
+it out. Inside, only what `Player` declares is known: `[to play:x]`, or passing `to` on as an `id<Player>`. That is checked
+once, against the protocol. The rest of the body is checked for each type, so not at all while there is none.
+
+What is passed is a copy, as with any struct. Its type has to be plain to see: a variable, an element, a property, or what a method returns.
+
+A protocol can say `@bounds` and `@effect` of its methods. A type that declares such a method itself has to promise the same.
+
+Not there yet: an array, a variable or a property of `id<Player>`, `@optional`, `@property` and `+` methods in a protocol, a protocol
+that takes in another, and a category that adds one to a type.
 
 ## Results
 
