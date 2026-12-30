@@ -299,7 +299,7 @@
         if (isMutable || isMap) {
             if (isConst) { [self unsupported:[String stringWithFormat:@"a `const` `%@`", n] line:t.line]; return made; }
             String *held = [self held:isMap]; [self expect:@"*"];
-            made.name = [isMutable ? @"growing " : @"dictionary " stringByAppendingString:held];
+            made.name = [(isMutable ? @"growing " : @"dictionary ") stringByAppendingString:held];
             return made;
         }
         if ([n isEqualToString:@"Wyve$Set"] || [n isEqualToString:@"Wyve$MutableSet"]) {
@@ -312,7 +312,7 @@
         if (isArray || [n isEqualToString:@"Wyve$Dictionary"]) {
             if (isConst) { [self wrong:[String stringWithFormat:@"a `%@` is only read as it is: leave out the `const`", n] line:t.line]; return made; }
             String *held = [self held:!isArray]; [self expect:@"*"];
-            made.name = [isArray ? @"reading " : @"dictionary " stringByAppendingString:held]; made.isConst = YES;
+            made.name = [(isArray ? @"reading " : @"dictionary ") stringByAppendingString:held]; made.isConst = YES;
             return made;
         }
         made.isPointer = NO;
@@ -538,7 +538,7 @@
 - (Expr *)block:(UInteger)line
 {
     [self skip:1];
-    Expr *e = [[Expr alloc] init]; e.kind = BlockExpr; e.line = line;
+    Expr *e = [Expr make:BlockExpr number:0]; e.line = line;
     if ([self isSomeWordOn:0]) { [self skip:1]; [self took:@"*"]; }
     if ([self took:@"("]) {
         if ([self isWord:@"void"]) { [self skip:1]; }
@@ -602,7 +602,7 @@
         e.selector = @"#keysSortedByValue";
     } else if ([by isEqualToString:@"compare"]) { e.selector = sorts ? @"sort" : @"sortedArray"; }
     else if ([by isEqualToString:@"caseInsensitiveCompare"]) {
-        Expr *b = [[Expr alloc] init]; b.kind = BlockExpr; b.line = line;
+        Expr *b = [Expr make:BlockExpr number:0]; b.line = line;
         for (String *w in @[@"return", @"[", @"a", @"caseInsensitiveCompare", @":", @"b", @"]", @";", @"}"]) {
             Token one = [Token new]; one.kind = [Letters startsWord:w[0]] ? WordToken : SymbolToken; one.text = w; one.line = line;
             [b.body addObject:one];
@@ -634,7 +634,7 @@
         if ([self isWord:@"arrayWithLength"]) { [self wrong:[String stringWithFormat:@"%@ `[Wyve$MutableArray arrayWithLength:n]`", no] line:line]; }
         String *how = [String stringWithFormat:@"`[Wyve$MutableArray<%@> arrayWithLength:n]`", [self holds:NO]];
         BOOL sized = [self isWord:@"arrayWithLength"];
-        [self wrong:sized ? [String stringWithFormat:@"%@ %@", no, how] : [String stringWithFormat:@"expected `@[…]`, or %@", how] line:[self ahead:0].line];
+        [self wrong:[String stringWithFormat:@"%@ %@", sized ? no : @"expected `@[…]`, or", how] line:[self ahead:0].line];
         return [self nothing];
     }
     else if (isWord && [t.text isEqualToString:@"Wyve$MutableArray"]) {

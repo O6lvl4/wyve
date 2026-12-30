@@ -96,9 +96,9 @@
                 BOOL isShort = text[end] == 'g'; UInteger n = [Format valueOf:ds most:20];
                 if (n > 20) {
                     String *shown = [Format withoutZeros:ds];
-                    return [self wrong:isShort ? [String stringWithFormat:@"`%%.%@g`: at most 20 digits", shown] : [String stringWithFormat:@"`%%.%@f`: at most 20 places", shown] line:line];
+                    return [self wrong:[String stringWithFormat:@"`%%.%@%@", shown, isShort ? @"g`: at most 20 digits" : @"f`: at most 20 places"] line:line];
                 }
-                p.key = isShort ? [String stringWithFormat:@"g%zu", n] : [String stringWithFormat:@"f%zu", n]; length = ds.length + 2;
+                p.key = [String stringWithFormat:@"%@%zu", isShort ? @"g" : @"f", n]; length = ds.length + 2;
             }
         }
         if (i > start && i < text.length && text[i] == '@') {
@@ -156,7 +156,8 @@
             if (e.kind == TextExpr && p.takesString) {
                 String *text = e.name; String *room = @"";
                 if (text.length < p.width) { room = [@"" stringByPaddingToLength:p.width - text.length withString:@" " startingAtIndex:0]; }
-                p.isText = YES; p.text = p.isLeft ? [text stringByAppendingString:room] : [room stringByAppendingString:text];
+                p.isText = YES;
+                if (p.isLeft) { p.text = [text stringByAppendingString:room]; } else { p.text = [room stringByAppendingString:text]; }
             } else { [made.parts addObject:e]; }
         }
         if (p.isText && out.count > 0 && out[out.count - 1].isText) { out[out.count - 1].text = [out[out.count - 1].text stringByAppendingString:p.text]; }
