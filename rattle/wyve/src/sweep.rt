@@ -156,7 +156,7 @@ fn beside_name(k: usize) -> String {
 }
 
 /// One after the other, without what does nothing: a copy with lines for `wyvec why` has to come out as the program itself.
-fn joined(a: Code, b: Code) -> Code {
+pub fn joined(a: Code, b: Code) -> Code {
     match (a, b) {
         (Code::Skip, b) => b,
         (a, Code::Skip) => a,

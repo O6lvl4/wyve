@@ -6,7 +6,7 @@
 //! number is so large that this cannot be told, the loops run as they are written, and stop where they would.
 
 use crate::parallel::WITHIN;
-use crate::sweep::{below_count, reads, until, without_step};
+use crate::sweep::{below_count, joined, reads, until, without_step};
 use crate::typed::*;
 use crate::tree::{Number, Op};
 
@@ -228,7 +228,7 @@ impl Freed {
             }
             Code::Seq(a, b) => {
                 let a = self.code(a);
-                seq(a, self.code(b))
+                joined(a, self.code(b))
             }
             Code::If(c, a, b) => {
                 let c = self.value(c);
@@ -281,7 +281,7 @@ impl Freed {
         let i = var(&i);
         let test = cmp(WORD, Op::Lt, if less > 0 { bin(Op::Wrap, i.clone(), u64_of(less)) } else { i.clone() }, h);
         let Val::Var(_, x) = &i else { return Code::Skip };
-        Code::While(test, Box::new(seq(b, put(x, bin(Op::Wrap, i.clone(), u64_of(1))))))
+        Code::While(test, Box::new(joined(b, put(x, bin(Op::Wrap, i.clone(), u64_of(1))))))
     }
 }
 
