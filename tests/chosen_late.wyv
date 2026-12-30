@@ -1,0 +1,48 @@
+// A `? :` between strings where it may be that nobody asks for it: after `&&` and `||`, in a `? :`, and in the condition of a loop.
+@interface Count : Struct
+@property int asked;
+- (BOOL)is:(String *)a like:(String *)b;
+- (String *)name:(int)k;
+@end
+
+@implementation Count
+- (BOOL)is:(String *)a like:(String *)b {
+    self.asked += 1;
+    return [a isEqualToString:b];
+}
+- (String *)name:(int)k {
+    self.asked += 10;
+    return [String stringWithFormat:@"k%d", k];
+}
+@end
+
+int main(void) {
+    Count c = {0};
+    String *z = @"z";
+    for (int n = 0; n < 4; n++) {
+        BOOL odd = n % 2 == 1;
+        BOOL a = n > 1 && [c is:z like:odd ? @"z" : @"y"];
+        BOOL b = n > 1 || [c is:z like:odd ? @"z" : @"y"];
+        BOOL d = ![z isEqualToString:odd ? @"z" : @"y"] && n < 3;
+        int k = n > 1 ? [c is:z like:odd ? n > 2 ? z : @"w" : @"y"] ? 5 : 6 : 7;
+        Log(@"%d%d%d %d %d", a, b, d, k, c.asked);
+    }
+    c.asked = 0;
+    BOOL none = c.asked > 0 && [c is:z like:c.asked == 0 ? [c name:1] : [c name:2]];
+    BOOL one = c.asked == 0 && [c is:@"k1" like:c.asked == 0 ? [c name:1] : [c name:2]];
+    Log(@"%d %d %d", none, one, c.asked);
+    BOOL up = YES;
+    if (up && [[z stringByAppendingString:up ? @"x" : @"y"] isEqualToString:up ? @"zx" : @"zy"]) { Log(@"zx"); }
+    Log(@"%d", up ? [[z uppercaseString] isEqualToString:@"Z"] : [[z uppercaseString] isEqualToString:@"z"]);
+    int left = 5;
+    while (left > 0 && ![z isEqualToString:left > 2 ? @"y" : @"z"]) { left -= 1; }
+    int turns = 0;
+    for (int i = 0; i < (int)[z stringByAppendingString:i < 1 ? @"abc" : @"a"].length; i++) { turns += 1; }
+    Log(@"%d %d", left, turns);
+    if (left > 9) {
+        Log(@"no");
+    } else if (left == 2 && [z hasPrefix:up ? @"z" : @"y"]) {
+        Log(@"yes");
+    }
+    return 0;
+}
