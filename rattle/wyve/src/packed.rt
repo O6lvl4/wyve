@@ -64,7 +64,12 @@ pub fn worked(how: &str, xs: &[i32], with: &[i32]) -> Option<i32> {
                     "wadd" => a.wrapping_add(b),
                     "wsub" => a.wrapping_sub(b),
                     "wmul" => a.wrapping_mul(b),
-                    "and" => a & b,
+                    "and" | "wand" => a & b,
+                    // all bits, or none
+                    "qgt" => -((a > b) as i32),
+                    "qge" => -((a >= b) as i32),
+                    "qeq" => -((a == b) as i32),
+                    "qne" => -((a != b) as i32),
                     "or" => a | b,
                     "xor" => a ^ b,
                     "min" => a.min(b),
@@ -691,7 +696,8 @@ fn reach(words: &[String], most: i128) -> i128 {
                 let (b, a) = (all.pop().unwrap_or(0), all.pop().unwrap_or(0));
                 match word.as_str() {
                     "wmul" => (a * b).max(a).max(b),
-                    "min" | "max" => a.max(b),
+                    "min" | "max" | "wand" => a.max(b),
+                    "qgt" | "qge" | "qeq" | "qne" => 1,
                     _ => a + b,
                 }
             }
@@ -731,6 +737,19 @@ impl Words {
 
     pub fn plain_abs(&mut self) {
         self.word("wabs");
+    }
+
+    /// The last number where the comparison of the two that `ask` gives holds, and 0 elsewhere.
+    pub fn only_where(&mut self, op: Op) -> Option<()> {
+        self.word(match op {
+            Op::Gt => "qgt",
+            Op::Ge => "qge",
+            Op::Eq => "qeq",
+            Op::Ne => "qne",
+            _ => return None,
+        });
+        self.word("wand");
+        Some(())
     }
 
     pub fn long_product(&mut self) {
@@ -821,6 +840,15 @@ fn terms(w: &mut Lines, t: &Terms, n: usize, at: &str) -> (String, String) {
                         let a = w.set(&format!("sext {v} {a} to {l}"));
                         let b = w.set(&format!("sext {v} {b} to {l}"));
                         w.set(&format!("mul {l} {a}, {b}"))
+                    }
+                    "qgt" | "qge" | "qeq" | "qne" => {
+                        let how = match *word {
+                            "qgt" => "sgt",
+                            "qge" => "sge",
+                            word => &word[1..],
+                        };
+                        let c = w.set(&format!("icmp {how} {v} {a}, {b}"));
+                        w.set(&format!("sext {} {c} to {v}", vector(n, "i1")))
                     }
                     word => w.set(&format!("{} {v} {a}, {b}", &word[1..])),
                 }
