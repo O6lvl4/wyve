@@ -1,0 +1,4500 @@
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<int> *xs = [MutableArray array]; [xs addObject:(int)1]; [xs addObject:(int)0];
+        [xs sortUsingComparator:^(int a, int b) { return a < b ? -1 : a > b ? 1 : 0; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<int> *xs = [MutableArray array]; [xs addObject:(int)1]; [xs addObject:(int)0];
+        [xs sortUsingComparator:^(int a, int b) { return a > b ? -1 : a < b ? 1 : 0; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<int> *xs = [MutableArray array]; [xs addObject:(int)1]; [xs addObject:(int)0];
+        [xs sortUsingComparator:^(int a, int b) { return a <= b ? -1 : 1; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Byte> *xs = [MutableArray array]; [xs addObject:(Byte)1]; [xs addObject:(Byte)0];
+        [xs sortUsingComparator:^(Byte a, Byte b) { return a < b ? -1 : a > b ? 1 : 0; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Byte> *xs = [MutableArray array]; [xs addObject:(Byte)1]; [xs addObject:(Byte)0];
+        [xs sortUsingComparator:^(Byte a, Byte b) { return a > b ? -1 : a < b ? 1 : 0; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Byte> *xs = [MutableArray array]; [xs addObject:(Byte)1]; [xs addObject:(Byte)0];
+        [xs sortUsingComparator:^(Byte a, Byte b) { return a <= b ? -1 : 1; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<UInt64> *xs = [MutableArray array]; [xs addObject:(UInt64)1]; [xs addObject:(UInt64)0];
+        [xs sortUsingComparator:^(UInt64 a, UInt64 b) { return a < b ? -1 : a > b ? 1 : 0; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<UInt64> *xs = [MutableArray array]; [xs addObject:(UInt64)1]; [xs addObject:(UInt64)0];
+        [xs sortUsingComparator:^(UInt64 a, UInt64 b) { return a > b ? -1 : a < b ? 1 : 0; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<UInt64> *xs = [MutableArray array]; [xs addObject:(UInt64)1]; [xs addObject:(UInt64)0];
+        [xs sortUsingComparator:^(UInt64 a, UInt64 b) { return a <= b ? -1 : 1; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Integer> *xs = [MutableArray array]; [xs addObject:(Integer)1]; [xs addObject:(Integer)0];
+        [xs sortUsingComparator:^(Integer a, Integer b) { return a < b ? -1 : a > b ? 1 : 0; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Integer> *xs = [MutableArray array]; [xs addObject:(Integer)1]; [xs addObject:(Integer)0];
+        [xs sortUsingComparator:^(Integer a, Integer b) { return a > b ? -1 : a < b ? 1 : 0; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Integer> *xs = [MutableArray array]; [xs addObject:(Integer)1]; [xs addObject:(Integer)0];
+        [xs sortUsingComparator:^(Integer a, Integer b) { return a <= b ? -1 : 1; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<UInt32> *xs = [MutableArray array]; [xs addObject:(UInt32)1]; [xs addObject:(UInt32)0];
+        [xs sortUsingComparator:^(UInt32 a, UInt32 b) { return a < b ? -1 : a > b ? 1 : 0; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<UInt32> *xs = [MutableArray array]; [xs addObject:(UInt32)1]; [xs addObject:(UInt32)0];
+        [xs sortUsingComparator:^(UInt32 a, UInt32 b) { return a > b ? -1 : a < b ? 1 : 0; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<UInt32> *xs = [MutableArray array]; [xs addObject:(UInt32)1]; [xs addObject:(UInt32)0];
+        [xs sortUsingComparator:^(UInt32 a, UInt32 b) { return a <= b ? -1 : 1; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<float> *xs = [MutableArray array]; [xs addObject:(float)1]; [xs addObject:(float)0];
+        [xs sortUsingComparator:^(float a, float b) { return a < b ? -1 : a > b ? 1 : 0; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<float> *xs = [MutableArray array]; [xs addObject:(float)1]; [xs addObject:(float)0];
+        [xs sortUsingComparator:^(float a, float b) { return a > b ? -1 : a < b ? 1 : 0; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<float> *xs = [MutableArray array]; [xs addObject:(float)1]; [xs addObject:(float)0];
+        [xs sortUsingComparator:^(float a, float b) { return a <= b ? -1 : 1; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<double> *xs = [MutableArray array]; [xs addObject:(double)1]; [xs addObject:(double)0];
+        [xs sortUsingComparator:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<double> *xs = [MutableArray array]; [xs addObject:(double)1]; [xs addObject:(double)0];
+        [xs sortUsingComparator:^(double a, double b) { return a > b ? -1 : a < b ? 1 : 0; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<double> *xs = [MutableArray array]; [xs addObject:(double)1]; [xs addObject:(double)0];
+        [xs sortUsingComparator:^(double a, double b) { return a <= b ? -1 : 1; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<BOOL> *xs = [MutableArray array]; [xs addObject:YES]; [xs addObject:NO];
+        [xs sortUsingComparator:^(BOOL a, BOOL b) { return a < b ? -1 : a > b ? 1 : 0; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<BOOL> *xs = [MutableArray array]; [xs addObject:YES]; [xs addObject:NO];
+        [xs sortUsingComparator:^(BOOL a, BOOL b) { return a > b ? -1 : a < b ? 1 : 0; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<BOOL> *xs = [MutableArray array]; [xs addObject:YES]; [xs addObject:NO];
+        [xs sortUsingComparator:^(BOOL a, BOOL b) { return a <= b ? -1 : 1; }];
+        Log(@"%zu", xs.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<int> *xs = [MutableArray array]; [xs addObject:2]; [xs addObject:1];
+        [xs sortUsingComparator:^(int a, int b) { if (a < b) { return -1; } if (a > b) { return 1; } return 0; }];
+        Log(@"%d", xs[0]);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<int> *xs = [MutableArray array]; [xs addObject:2]; [xs addObject:1];
+        [xs sortUsingComparator:^(int a, int b) { if (a == b) { return 0; } return a < b ? -1 : 1; }];
+        Log(@"%d", xs[0]);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<int> *xs = [MutableArray array]; [xs addObject:2]; [xs addObject:1];
+        [xs sortUsingComparator:^(int a, int b) { if (!(a < b) && !(b < a)) { return 0; } else { if (a < b) { return 1; } } return -1; }];
+        Log(@"%d", xs[0]);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<int> *xs = [MutableArray array]; [xs addObject:2]; [xs addObject:1];
+        [xs sortUsingComparator:^(int a, int b) { if (a < b || a == 3) { return -1; } return 1; }];
+        Log(@"%d", xs[0]);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<int> *xs = [MutableArray array]; [xs addObject:2]; [xs addObject:1];
+        [xs sortUsingComparator:^(int a, int b) { return (a > b) - (a < b); }];
+        Log(@"%d", xs[0]);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<int> *xs = [MutableArray array]; [xs addObject:2]; [xs addObject:1];
+        [xs sortUsingComparator:^(int a, int b) { Log(@"x"); return a < b ? -1 : 1; }];
+        Log(@"%d", xs[0]);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<int> *xs = [MutableArray array]; [xs addObject:2]; [xs addObject:1];
+        [xs sortUsingComparator:^(int a, int b) { return -(a < b ? 1 : a == b ? 0 : -1); }];
+        Log(@"%d", xs[0]);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<int> *xs = [MutableArray array]; [xs addObject:2]; [xs addObject:1];
+        [xs sortUsingComparator:^(int a, int b) { return a != b && a >= b ? 5 : a == b ? 0 : -7; }];
+        Log(@"%d", xs[0]);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *xs = [MutableArray array]; Ball o = (Ball){.x = 3, .name = @"q"}; [xs addObject:o]; o.x = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Ball a, Ball b) { return a.x < b.x ? -1 : a.x > b.x ? 1 : 0; }];
+        Log(@"%d %@", xs[0].x, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *xs = [MutableArray array]; Ball o = (Ball){.x = 3, .name = @"q"}; [xs addObject:o]; o.x = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Ball a, Ball b) { return a.x > b.x ? -1 : a.x < b.x ? 1 : 0; }];
+        Log(@"%d %@", xs[0].x, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *xs = [MutableArray array]; Ball o = (Ball){.x = 3, .name = @"q"}; [xs addObject:o]; o.x = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Ball a, Ball b) { int p = a.x * 3 - 1; int q = b.x * 3 - 1; if (p < q) { return -1; } return p > q ? 1 : 0; }];
+        Log(@"%d %@", xs[0].x, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *xs = [MutableArray array]; Ball o = (Ball){.x = 3, .name = @"q"}; [xs addObject:o]; o.x = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Ball a, Ball b) { int p = a.x; int q = b.x; q = 3; return p < q ? -1 : p > q ? 1 : 0; }];
+        Log(@"%d %@", xs[0].x, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *xs = [MutableArray array]; Ball o = (Ball){.x = 3, .name = @"q"}; [xs addObject:o]; o.x = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Ball a, Ball b) { int p = a.x + b.x; return p < b.x ? -1 : 1; }];
+        Log(@"%d %@", xs[0].x, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *xs = [MutableArray array]; Ball o = (Ball){.x = 3, .name = @"q"}; [xs addObject:o]; o.x = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Ball a, Ball b) { return -a.x < -b.x ? -1 : -a.x > -b.x ? 1 : 0; }];
+        Log(@"%d %@", xs[0].x, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *xs = [MutableArray array]; Ball o = (Ball){.x = 3, .name = @"q"}; [xs addObject:o]; o.x = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Ball a, Ball b) { return a.x % 10 < b.x % 10 ? 1 : a.x % 10 > b.x % 10 ? -1 : 0; }];
+        Log(@"%d %@", xs[0].x, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *xs = [MutableArray array]; Ball o = (Ball){.x = 3, .name = @"q"}; [xs addObject:o]; o.x = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Ball a, Ball b) { return a.x < b.x ? -1 : 1; }];
+        Log(@"%d %@", xs[0].x, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *xs = [MutableArray array]; Ball o = (Ball){.x = 3, .name = @"q"}; [xs addObject:o]; o.x = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Ball a, Ball b) { return b.x < a.x ? 1 : b.x > a.x ? -1 : 0; }];
+        Log(@"%d %@", xs[0].x, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *xs = [MutableArray array]; Ball o = (Ball){.x = 3, .name = @"q"}; [xs addObject:o]; o.x = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Ball a, Ball b) { return [a.name compare:b.name]; }];
+        Log(@"%d %@", xs[0].x, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *xs = [MutableArray array]; Ball o = (Ball){.x = 3, .name = @"q"}; [xs addObject:o]; o.x = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Ball a, Ball b) { return [b.name compare:a.name]; }];
+        Log(@"%d %@", xs[0].x, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *xs = [MutableArray array]; Ball o = (Ball){.x = 3, .name = @"q"}; [xs addObject:o]; o.x = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Ball a, Ball b) { if (a.x == b.x) { return [a.name compare:b.name]; } return a.x < b.x ? -1 : 1; }];
+        Log(@"%d %@", xs[0].x, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Big> *xs = [MutableArray array]; Big o = (Big){.k = 3, .name = @"q"}; [xs addObject:o]; o.k = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Big a, Big b) { return a.k < b.k ? -1 : a.k > b.k ? 1 : 0; }];
+        Log(@"%d %@", xs[0].k, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Big> *xs = [MutableArray array]; Big o = (Big){.k = 3, .name = @"q"}; [xs addObject:o]; o.k = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Big a, Big b) { return a.k > b.k ? -1 : a.k < b.k ? 1 : 0; }];
+        Log(@"%d %@", xs[0].k, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Big> *xs = [MutableArray array]; Big o = (Big){.k = 3, .name = @"q"}; [xs addObject:o]; o.k = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Big a, Big b) { int p = a.k * 3 - 1; int q = b.k * 3 - 1; if (p < q) { return -1; } return p > q ? 1 : 0; }];
+        Log(@"%d %@", xs[0].k, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Big> *xs = [MutableArray array]; Big o = (Big){.k = 3, .name = @"q"}; [xs addObject:o]; o.k = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Big a, Big b) { int p = a.k; int q = b.k; q = 3; return p < q ? -1 : p > q ? 1 : 0; }];
+        Log(@"%d %@", xs[0].k, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Big> *xs = [MutableArray array]; Big o = (Big){.k = 3, .name = @"q"}; [xs addObject:o]; o.k = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Big a, Big b) { int p = a.k + b.k; return p < b.k ? -1 : 1; }];
+        Log(@"%d %@", xs[0].k, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Big> *xs = [MutableArray array]; Big o = (Big){.k = 3, .name = @"q"}; [xs addObject:o]; o.k = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Big a, Big b) { return -a.k < -b.k ? -1 : -a.k > -b.k ? 1 : 0; }];
+        Log(@"%d %@", xs[0].k, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Big> *xs = [MutableArray array]; Big o = (Big){.k = 3, .name = @"q"}; [xs addObject:o]; o.k = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Big a, Big b) { return a.k % 10 < b.k % 10 ? 1 : a.k % 10 > b.k % 10 ? -1 : 0; }];
+        Log(@"%d %@", xs[0].k, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Big> *xs = [MutableArray array]; Big o = (Big){.k = 3, .name = @"q"}; [xs addObject:o]; o.k = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Big a, Big b) { return a.k < b.k ? -1 : 1; }];
+        Log(@"%d %@", xs[0].k, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Big> *xs = [MutableArray array]; Big o = (Big){.k = 3, .name = @"q"}; [xs addObject:o]; o.k = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Big a, Big b) { return b.k < a.k ? 1 : b.k > a.k ? -1 : 0; }];
+        Log(@"%d %@", xs[0].k, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Big> *xs = [MutableArray array]; Big o = (Big){.k = 3, .name = @"q"}; [xs addObject:o]; o.k = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Big a, Big b) { return [a.name compare:b.name]; }];
+        Log(@"%d %@", xs[0].k, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Big> *xs = [MutableArray array]; Big o = (Big){.k = 3, .name = @"q"}; [xs addObject:o]; o.k = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Big a, Big b) { return [b.name compare:a.name]; }];
+        Log(@"%d %@", xs[0].k, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Big> *xs = [MutableArray array]; Big o = (Big){.k = 3, .name = @"q"}; [xs addObject:o]; o.k = 1; o.name = @"p"; [xs addObject:o];
+        [xs sortUsingComparator:^(Big a, Big b) { if (a.k == b.k) { return [a.name compare:b.name]; } return a.k < b.k ? -1 : 1; }];
+        Log(@"%d %@", xs[0].k, xs[0].name);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *xs = [MutableArray array]; Ball o = (Ball){.x = 3, .b = 2, .name = @"q"}; [xs addObject:o]; o.x = 1; o.b = 1; [xs addObject:o];
+        [xs sortUsingComparator:^(Ball a, Ball b) { return a.b < b.b ? -1 : a.b > b.b ? 1 : 0; }];
+        Log(@"%d", xs[0].x);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *xs = [MutableArray array]; Ball o = (Ball){.x = 3, .b = 2, .name = @"q"}; [xs addObject:o]; o.x = 1; o.b = 1; [xs addObject:o];
+        [xs sortUsingComparator:^(Ball a, Ball b) { return (int)a.b < (int)b.b ? -1 : (int)a.b > (int)b.b ? 1 : 0; }];
+        Log(@"%d", xs[0].x);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *xs = [MutableArray array]; Ball o = (Ball){.x = 3, .b = 2, .name = @"q"}; [xs addObject:o]; o.x = 1; o.b = 1; [xs addObject:o];
+        [xs sortUsingComparator:^(Ball a, Ball b) { return a.f < b.f ? -1 : a.f > b.f ? 1 : 0; }];
+        Log(@"%d", xs[0].x);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *xs = [MutableArray array]; Ball o = (Ball){.x = 3, .b = 2, .name = @"q"}; [xs addObject:o]; o.x = 1; o.b = 1; [xs addObject:o];
+        [xs sortUsingComparator:^(Ball a, Ball b) { return (a.x ^ 5) < (b.x ^ 5) ? -1 : (a.x ^ 5) > (b.x ^ 5) ? 1 : 0; }];
+        Log(@"%d", xs[0].x);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *xs = [MutableArray array]; Ball o = (Ball){.x = 3, .b = 2, .name = @"q"}; [xs addObject:o]; o.x = 1; o.b = 1; [xs addObject:o];
+        [xs sortUsingComparator:^(Ball a, Ball b) { return a.x + 4000000000 < b.x + 4000000000 ? -1 : 1; }];
+        Log(@"%d", xs[0].x);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<String *> *s = [MutableArray array]; [s addObject:@"b"]; [s addObject:@"a"];
+        [s sortUsingComparator:^(String *a, String *b) { return [a compare:b]; }];
+        MutableArray<int> *x = [MutableArray array]; [x addObject:2]; [x sort];
+        [s sortUsingComparator:^(String *a, String *b) { return [b compare:a]; }];
+        Log(@"%@", s[0]);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        const Array<int> *xs = @[@3, @1];
+        [xs sortUsingComparator:^(int a, int b) { return a < b ? -1 : 1; }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int k = 3;
+        [k sortUsingComparator:^(int a, int b) { return a < b ? -1 : 1; }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<int> *xs = [MutableArray array]; [xs addObject:3];
+        [xs sortUsingComparator:^(float a, float b) { return a < b ? -1 : 1; }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        int low = 2; [T each:xs count:3 do:^(int x) { if (x > low) { Log(@"%d", x); } }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        Ball o = (Ball){.x = 1, .name = @"n"}; [T each:xs count:3 do:^(int x) { Log(@"%d %@", x + o.x, o.name); }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        MutableArray<int> *f = [MutableArray array]; [T each:xs count:3 do:^(int x) { [f addObject:x]; }]; Log(@"%zu", f.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        MutableArray<int> *f = [MutableArray array]; [f addObject:5]; [T each:xs count:3 do:^(int x) { Log(@"%d %zu", f[0] + x, f.count); }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        MutableArray<String *> *f = [MutableArray array]; [f addObject:@"q"]; [T each:xs count:3 do:^(int x) { Log(@"%@ %zu", f[0], f.count); }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        MutableDictionary<int> *d = [MutableDictionary dictionary]; [T each:xs count:3 do:^(int x) { d[@"k"] = x; }]; Log(@"%zu", d.count);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        int n = 0; [T each:xs count:3 do:^(int x) { n += x; }]; Log(@"%d", n);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        auto q = xs[0] + 1; [T each:xs count:3 do:^(int x) { Log(@"%d", x + q); }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        auto q = MAX(xs[0], 2); auto r = 1.5f; auto t = !q; auto u = -xs[1]; auto v = xs[1] << 2; auto w = 3 + 4; [T each:xs count:3 do:^(int x) { Log(@"%d %f %d %d %d %d", x + q, r, t, u, v, w); }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        auto q = (Ball){.x = 3}; [T each:xs count:3 do:^(int x) { Log(@"%d", x + q.x); }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        void (^show)(int) = ^(int x) { Log(@"%d", x); }; [T each:xs count:3 do:show]; show(4);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        int low = 2; void (^show)(int) = ^(int x) { if (x > low) { Log(@"%d", x); } }; low = 5; [T each:xs count:3 do:show]; void (^same)(int) = show; same(9);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        int low = 2; int (^more)(int) = ^(int x) { return x + low; }; [T each:xs count:3 do:^(int x) { Log(@"%d", more(x)); }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        int low = 2; int (^more)(int) = ^(int x) { return x + low; }; int (^twice)(int) = ^(int x) { return more(more(x)); }; Log(@"%d", twice(3));
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        void (^show)(int) = ^(int x) { Log(@"%d", x); }; show = ^(int x) { }; show(1);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        void (^show)(int) = ^(int x) { Log(@"%d", x); }; void (^show)(int) = show;
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        void (^show)(int) = 3;
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        int y = 1; void (^show)(int) = y;
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        void (^show)(int) = ^(int x) { }; show(1, 2);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        [T each:xs count:3 do:^(float x) { }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        [T each:xs count:3 do:^(int x, int y) { }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        [T each:xs count:3 do:3];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        [T each:xs count:3 do:xs];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        [T each:xs do:^(int x) { }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        [T none:^(int x) { }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        int y = ^(int x) { return x; };
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        [T each:xs count:3 do:^(int x) { [T each:xs count:2 do:^(int y) { Log(@"%d", x * y); }]; }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        for (int i = 0; i < 2; i++) { int low = i; [T each:xs count:3 do:^(int x) { Log(@"%d", x + low + i); }]; } { int low = 9; [T each:xs count:3 do:^(int x) { Log(@"%d", low); }]; }
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        String *s = @"abc"; [T each:xs count:3 do:^(int x) { Log(@"%@ %zu %d", s, s.length, s[0]); }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        int ys[4] = {1, 2, 3, 4}; [T each:xs count:3 do:^(int x) { Log(@"%d", ys[x]); }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
+@end
+@implementation T
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int xs[3] = {1, 2, 3};
+        [T each:xs count:3 do:^(int x) { x = 3 }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(sqrt(x)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(sqrtf(x)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(floorf(x)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(absf(x)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(abs(x)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(fabsf(x)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(roundf(x, 2)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(sqrt(x, x)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(exp(x)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(expf(x)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(exp(x, x)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(sinf(x)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(sin(x, x)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(powf(x, 2)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(pow(x)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(fminf(x, 2)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(MIN(x, 2)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(MAX(x)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(min(x, 2)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(max(x, 2)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(copysignf(x, -1)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(copysign(x, -1)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(hypot(x, x)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(cbrt(x)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(nothing(x)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(__builtin_expect(x > 1, YES)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(__builtin_expect(x > 1, 0)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(__builtin_expect(x > 1, 2)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(__builtin_expect(x > 1)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double x = 2; double y = (double)(__builtin_unpredictable(x > 1)); Log(@"%g", y);
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        double (^sqrt)(double) = ^(double v) { return v + 1; }; Log(@"%g", sqrt(4));
+    }
+    return 0;
+}
+//////// 
+@interface Cup : Struct
+@property int size;
+- (void)ask:(void (^)(int))body;
+- (int)sum:(int)n;
+@end
+@implementation Cup
+- (void)ask:(void (^)(int))body { body(self.size); }
+- (int)sum:(int)n { return self.size + n; }
+@end
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Cup c = (Cup){.size = 3}; [c ask:^(int x) { Log(@"%d", x); }];
+    }
+    return 0;
+}
+//////// 
+@interface Cup : Struct
+@property int size;
+- (void)ask:(void (^)(int))body;
+- (int)sum:(int)n;
+- (void)go;
+@end
+@implementation Cup
+- (void)ask:(void (^)(int))body { body(self.size); }
+- (int)sum:(int)n { return self.size + n; }
+- (void)go { [self ask:^(int x) { Log(@"%d %d", x, self.size); }]; }
+@end
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Cup c = (Cup){.size = 3}; [c go];
+    }
+    return 0;
+}
+//////// 
+@interface Cup : Struct
+@property int size;
+- (void)ask:(void (^)(int))body;
+- (int)sum:(int)n;
+- (void)go;
+@end
+@implementation Cup
+- (void)ask:(void (^)(int))body { body(self.size); }
+- (int)sum:(int)n { return self.size + n; }
+- (void)go { [self ask:^(int x) { Log(@"%d %d", x, _size); }]; }
+@end
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Cup c = (Cup){.size = 3}; [c go];
+    }
+    return 0;
+}
+//////// 
+@interface Cup : Struct
+@property int size;
+- (void)ask:(void (^)(int))body;
+- (int)sum:(int)n;
+- (void)go;
+@end
+@implementation Cup
+- (void)ask:(void (^)(int))body { body(self.size); }
+- (int)sum:(int)n { return self.size + n; }
+- (void)go { [self ask:^(int _size) { Log(@"%d", _size); }]; }
+@end
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Cup c = (Cup){.size = 3}; [c go];
+    }
+    return 0;
+}
+//////// 
+@interface Cup : Struct
+@property int size;
+- (void)ask:(void (^)(int))body;
+- (int)sum:(int)n;
+- (void)go;
+@end
+@implementation Cup
+- (void)ask:(void (^)(int))body { body(self.size); }
+- (int)sum:(int)n { return self.size + n; }
+- (void)go { [self ask:^(int x) { self.size = x; }]; }
+@end
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Cup c = (Cup){.size = 3}; [c go];
+    }
+    return 0;
+}
+//////// 
+@interface Cup : Struct
+@property int size;
+- (void)ask:(void (^)(int))body;
+- (int)sum:(int)n;
+- (void)go;
+@end
+@implementation Cup
+- (void)ask:(void (^)(int))body { body(self.size); }
+- (int)sum:(int)n { return self.size + n; }
+- (void)go { auto q = self.size; auto r = [self sum:2]; [self ask:^(int x) { Log(@"%d", x + q + r); }]; }
+@end
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Cup c = (Cup){.size = 3}; [c go];
+    }
+    return 0;
+}
+//////// 
+@interface Cup : Struct
+@property int size;
+- (void)ask:(void (^)(int))body;
+- (int)sum:(int)n;
+@end
+@implementation Cup
+- (void)ask:(void (^)(int))body { body(self.size); }
+- (int)sum:(int)n { return self.size + n; }
+@end
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Cup cs[2] = {{.size = 3}, {.size = 4}}; [cs[1] ask:^(int x) { Log(@"%d", x); }];
+    }
+    return 0;
+}
+//////// 
+@interface Cup : Struct
+@property int size;
+- (void)ask:(void (^)(int))body;
+- (int)sum:(int)n;
+@end
+@implementation Cup
+- (void)ask:(void (^)(int))body { body(self.size); }
+- (int)sum:(int)n { return self.size + n; }
+@end
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Cup> *cs = [MutableArray array]; [cs addObject:(Cup){.size = 3}]; [cs[0] ask:^(int x) { Log(@"%d", x); }];
+    }
+    return 0;
+}
+//////// 
+@interface Cup : Struct
+@property int size;
+- (void)ask:(void (^)(int))body;
+- (int)sum:(int)n;
+@end
+@implementation Cup
+- (void)ask:(void (^)(int))body { body(self.size); }
+- (int)sum:(int)n { return self.size + n; }
+@end
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Cup c = (Cup){.size = 3}; [c sum:^(int x) { }];
+    }
+    return 0;
+}
+//////// 
+@interface Cup : Struct
+@property int size;
+- (void)ask:(void (^)(int))body;
+- (int)sum:(int)n;
+@end
+@implementation Cup
+- (void)ask:(void (^)(int))body { body(self.size); }
+- (int)sum:(int)n { return self.size + n; }
+@end
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Ball o = (Ball){.x = 1}; [o ask:^(int x) { }];
+    }
+    return 0;
+}
+//////// 
+@interface Cup : Struct
+@property int size;
+- (void)ask:(void (^)(int))body;
+- (int)sum:(int)n;
+@end
+@implementation Cup
+- (void)ask:(void (^)(int))body { body(self.size); }
+- (int)sum:(int)n { return self.size + n; }
+@end
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Cup c = (Cup){.size = 3}; [c nothing:^(int x) { }];
+    }
+    return 0;
+}
+//////// 
+@interface Cup : Struct
+@property int size;
+- (void)ask:(void (^)(int))body;
+- (int)sum:(int)n;
+@end
+@implementation Cup
+- (void)ask:(void (^)(int))body { body(self.size); }
+- (int)sum:(int)n { return self.size + n; }
+@end
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+int main(void)
+{
+    @autoreleasepool {
+        String *s = @"a"; [s ask:^(int x) { }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)take:(void (^)(int))body with:(int)n;
+@end
+@implementation T
++ (void)take:(void (^)(int))body with:(int)n { Log(@"%d", n); }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Log(@"x");
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)take:(BOOL (^)(int, Ball))body with:(int)n;
+@end
+@implementation T
++ (void)take:(BOOL (^)(int, Ball))body with:(int)n { Log(@"%d", n); }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Log(@"x");
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)take:(String * (^)(int))body with:(int)n;
+@end
+@implementation T
++ (void)take:(String * (^)(int))body with:(int)n { Log(@"%d", n); }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Log(@"x");
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)take:(Ball (^)(Ball))body with:(int)n;
+@end
+@implementation T
++ (void)take:(Ball (^)(Ball))body with:(int)n { Log(@"%d", n); }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Log(@"x");
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)take:(double (^)(double, UInteger))body with:(int)n;
+@end
+@implementation T
++ (void)take:(double (^)(double, UInteger))body with:(int)n { Log(@"%d", n); }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Log(@"x");
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)take:(int (^)())body with:(int)n;
+@end
+@implementation T
++ (void)take:(int (^)())body with:(int)n { Log(@"%d", n); }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Log(@"x");
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)take:(Array<int> * (^)(int))body with:(int)n;
+@end
+@implementation T
++ (void)take:(Array<int> * (^)(int))body with:(int)n { Log(@"%d", n); }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Log(@"x");
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)take:(MutableArray<int> * (^)(int))body with:(int)n;
+@end
+@implementation T
++ (void)take:(MutableArray<int> * (^)(int))body with:(int)n { Log(@"%d", n); }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Log(@"x");
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)none;
+@end
+@implementation T
++ (void)none { }
++ (void)take:(void (^)(int))body { body(3); }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Log(@"x");
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)take:(void (^)(int))body;
+@end
+@implementation T
++ (void)none { }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        [T take:^(int x) { }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)a:(int (^)(int))p b:(int (^)(int))q;
++ (int)run:(int (^)(int))p on:(int)n;
+@end
+@implementation T
++ (void)a:(int (^)(int))p b:(int (^)(int))q { Log(@"%d %d %d", p(1), q(2), [T run:p on:3] + [T run:q on:4]); }
++ (int)run:(int (^)(int))p on:(int)n { return p(n); }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        [T a:^(int x) { return x + 1; } b:^(int x) { return x * 2; }];
+    }
+    return 0;
+}
+//////// 
+@interface Ball : Struct
+@property int x;
+@property Byte b;
+@property float f;
+@property String *name;
+@end
+@interface Big : Struct
+@property double a; 
+@property double b;
+@property double c;
+@property double d;
+@property int k;
+@property String *name;
+@end
+@interface T
++ (void)a:(int (^)(int))p b:(int (^)(int))q;
+@end
+@implementation T
++ (void)a:(int (^)(int))p b:(int (^)(int))q { Log(@"%d %d", p(1), q(2)); }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int k = 2; int j = 3; [T a:^(int x) { return x + k; } b:^(int x) { return x * k * j; }];
+    }
+    return 0;
+}
+//////// 
+@protocol Speaks
+- (int)loud;
+@end
+@interface Dog : Struct <Speaks>
+@property int v;
+- (int)loud;
+@end
+@implementation Dog
+- (int)loud { return self.v; }
+@end
+@interface T
++ (void)hear:(id<Speaks>)s each:(void (^)(int))body;
++ (void)both:(id<Speaks>)s;
+@end
+@implementation T
++ (void)hear:(id<Speaks>)s each:(void (^)(int))body { body([s loud]); }
++ (void)both:(id<Speaks>)s { [T hear:s each:^(int x) { Log(@"%d %d", x, [s loud]); }]; }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Dog d = (Dog){.v = 4}; [T both:d]; [T hear:d each:^(int x) { Log(@"%d %d", x, [d loud]); }];
+    }
+    return 0;
+}
+//////// 
+int main(void)
+{
+    int xs[100];
+    [Parallel apply:100 do:^(UInteger i) { }];
+    return 0;
+}

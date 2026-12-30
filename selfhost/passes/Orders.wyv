@@ -1,0 +1,319 @@
+// What a block says of the order of two: `[xs sortUsingComparator:^(Ball a, Ball b) { … }]` can be done in a better way if it orders plain numbers,
+// or by a number or a string that each has. Does what the middle of `blocks.rt` does.
+
+#import "../Lexer.wyv"
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Program.wyv"
+#import "../Ways.wyv"
+#import "../Scope.wyv"
+#import "../Blocks.wyv"
+
+/// What an expression comes to, if that is known
+@interface Outcome : Struct
+@property BOOL isKnown;
+/// Of statements: they are passed through, and nothing is returned
+@property BOOL goesOn;
+@property Int64 value;
+@end
+
+/// The two that a block compares, of one type
+@interface Pair : Object
+@property (strong) Flat *program;
+@property (copy) String *type;
+@property (copy) String *a;
+@property (copy) String *b;
+@property UInteger line;
+/// What the block does
+@property (strong) MutableArray<Stmt *> *body;
+/// The tokens that are made
+@property (strong) MutableArray<Token> *out;
+/// Nil if the block does not take two, or cannot be read
++ (Pair *)of:(Expr *)block in:(Flat *)p;
++ (BOOL)isTest:(Op)op;
++ (BOOL)isWorkedOut:(Op)op;
++ (Token)word:(String *)w line:(UInteger)line;
++ (Token)sign:(String *)s line:(UInteger)line;
++ (Expr *)put:(Array<String *> *)names values:(Array<Expr *> *)values in:(Expr *)e;
++ (void)put:(Array<String *> *)names values:(Array<Expr *> *)values into:(Array<Stmt *> *)body from:(UInteger)from out:(MutableArray<Stmt *> *)out;
++ (void)sets:(Array<Stmt *> *)body from:(UInteger)from into:(MutableArray<String *> *)out;
++ (void)names:(Expr *)e into:(MutableArray<String *> *)out;
++ (Expr *)compared:(Expr *)e;
+- (Outcome)given:(int)order of:(Expr *)e;
+- (Outcome)given:(int)order by:(Array<Stmt *> *)body;
+/// 1 if it goes upwards, -1 if downwards, and 0 if it is no such order
+- (int)direction:(Array<Stmt *> *)body;
+- (int)plain;
+- (Number)typeOf:(String *)x at:(String *)p;
+- (void)sign:(String *)s;
+- (void)path:(String *)x;
+- (BOOL)whole:(Expr *)e at:(String *)p;
+- (BOOL)isMine:(Expr *)e;
+- (Expr *)keys:(Expr *)ka and:(Expr *)kb in:(Expr *)e;
+- (void)keys:(Expr *)ka and:(Expr *)kb in:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+- (Expr *)blockOf:(int)many;
+/// Nil if it does not compare one `int` that is worked out from each of the two in the same way
+- (Expr *)key;
+/// Empty if it does not compare one string of each
+- (void)texts:(MutableArray<Expr *> *)all;
+@end
+
+@implementation Pair
++ (Pair *)of:(Expr *)block in:(Flat *)p
+{
+    if (block.params.count != 2) { return nil; }
+    Pair *two = [[Pair alloc] init]; two.program = p; two.type = block.params[0].type; two.a = block.params[0].name; two.b = block.params[1].name; two.line = block.line;
+    two.out = [MutableArray array];
+    Stmt *all = [Blocks read:block];
+    if (all.name.length > 0) { return nil; }
+    two.body = all.body;
+    return two;
+}
++ (BOOL)isTest:(Op)op { return op == Less || op == LessEqual || op == Greater || op == GreaterEqual || op == Equal || op == NotEqual; }
+/// Does it stand between its two sides, and is it no comparison, nor `&&` or `||`?
++ (BOOL)isWorkedOut:(Op)op { return ![Pair isTest:op] && op != And && op != Or && op != Least && op != Most && op != Like; }
++ (Token)word:(String *)w line:(UInteger)line { return (Token){.kind = WordToken, .text = w, .number = 0, .line = line}; }
++ (Token)sign:(String *)s line:(UInteger)line { return (Token){.kind = SymbolToken, .text = s, .number = 0, .line = line}; }
++ (Expr *)put:(Array<String *> *)names values:(Array<Expr *> *)values in:(Expr *)e
+{
+    if (e.kind == VarExpr) { for (UInteger i = 0; i < names.count; i++) { if ([names[i] isEqualToString:e.name]) { return values[i]; } } return e; }
+    if (e.parts.count == 0) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *p in e.parts) { Expr *made = [Pair put:names values:values in:p]; [parts addObject:made]; }
+    return [Ways rebuilt:e parts:parts];
+}
++ (void)put:(Array<String *> *)names values:(Array<Expr *> *)values into:(Array<Stmt *> *)body from:(UInteger)from out:(MutableArray<Stmt *> *)out
+{
+    for (UInteger k = from; k < body.count; k++) {
+        Stmt *s = body[k]; Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { Expr *made = [Pair put:names values:values in:e]; [new.exprs addObject:made]; }
+        [Pair put:names values:values into:s.body from:0 out:new.body]; [Pair put:names values:values into:s.other from:0 out:new.other];
+        [out addObject:new];
+    }
+}
++ (void)sets:(Array<Stmt *> *)body from:(UInteger)from into:(MutableArray<String *> *)out
+{
+    for (UInteger k = from; k < body.count; k++) {
+        Stmt *s = body[k];
+        if (s.kind == SetStmt) { [out addObject:[Walk head:s.name]]; }
+        [Pair sets:s.body from:0 into:out]; [Pair sets:s.other from:0 into:out];
+    }
+}
+/// The variables and fields in what `whole:at:` takes
++ (void)names:(Expr *)e into:(MutableArray<String *> *)out
+{
+    if (e.kind == VarExpr) { [out addObject:e.name]; return; }
+    if (e.kind == NegExpr || e.kind == CastExpr || (e.kind == BinaryExpr && [Pair isWorkedOut:e.op])) { for (Expr *p in e.parts) { [Pair names:p into:out]; } }
+}
+/// The first comparison
++ (Expr *)compared:(Expr *)e
+{
+    if (e.kind == BinaryExpr && [Pair isTest:e.op]) { return e; }
+    if ((e.kind == BinaryExpr && (e.op == And || e.op == Or)) || e.kind == CondExpr || e.kind == NotExpr || e.kind == NegExpr) {
+        for (Expr *p in e.parts) { Expr *found = [Pair compared:p]; if (found) { return found; } }
+    }
+    return nil;
+}
+
+/// What it comes to if `a` is less than `b` (-1), equal to it, or greater (1), as far as only that decides it
+- (Outcome)given:(int)order of:(Expr *)e
+{
+    Outcome no = [Outcome new]; Outcome yes = [Outcome new]; yes.isKnown = YES;
+    // only its sign counts, and whether it is 0
+    if (e.kind == IntExpr) { UInt64 most = 1; most = most << 62; yes.value = (Int64)MIN(e.number, most); return yes; }
+    if (e.kind == BoolExpr) { yes.value = e.number == 0 ? 0 : 1; return yes; }
+    if (e.kind == NegExpr) { Outcome v = [self given:order of:e.parts[0]]; if (v.isKnown) { v.value = -v.value; } return v; }
+    if (e.kind == NotExpr) { Outcome v = [self given:order of:e.parts[0]]; if (v.isKnown) { v.value = 1 - v.value; } return v; }
+    if (e.kind == CondExpr) {
+        Outcome c = [self given:order of:e.parts[0]];
+        if (!c.isKnown) { return no; }
+        return c.value != 0 ? [self given:order of:e.parts[1]] : [self given:order of:e.parts[2]];
+    }
+    if (e.kind != BinaryExpr) { return no; }
+    if (e.op == And || e.op == Or) {
+        Outcome x = [self given:order of:e.parts[0]];
+        if (!x.isKnown) { return no; }
+        if ((x.value == 0) == (e.op == And)) { yes.value = e.op == And ? 0 : 1; return yes; }
+        return [self given:order of:e.parts[1]];
+    }
+    Expr *x = e.parts[0]; Expr *y = e.parts[1]; int o = order;
+    if (x.kind != VarExpr || y.kind != VarExpr || ![Pair isTest:e.op]) { return no; }
+    if ([x.name isEqualToString:self.a] && [y.name isEqualToString:self.b]) { o = order; }
+    else if ([x.name isEqualToString:self.b] && [y.name isEqualToString:self.a]) { o = -order; }
+    else { return no; }
+    BOOL holds = e.op == Less ? o < 0 : e.op == LessEqual ? o <= 0 : e.op == Greater ? o > 0 : e.op == GreaterEqual ? o >= 0 : e.op == Equal ? o == 0 : o != 0;
+    yes.value = holds ? 1 : 0;
+    return yes;
+}
+- (Outcome)given:(int)order by:(Array<Stmt *> *)body
+{
+    Outcome no = [Outcome new];
+    for (Stmt *s in body) {
+        if (s.kind == ReturnStmt && s.exprs.count > 0) { return [self given:order of:s.exprs[0]]; }
+        if (s.kind != IfStmt) { return no; }
+        Outcome c = [self given:order of:s.exprs[0]];
+        if (!c.isKnown) { return no; }
+        Outcome v = c.value != 0 ? [self given:order by:s.body] : [self given:order by:s.other];
+        if (!v.isKnown || !v.goesOn) { return v; }
+    }
+    return (Outcome){.isKnown = YES, .goesOn = YES, .value = 0};
+}
+- (int)direction:(Array<Stmt *> *)body
+{
+    Outcome l = [self given:-1 by:body]; Outcome e = [self given:0 by:body]; Outcome g = [self given:1 by:body];
+    if (!l.isKnown || !e.isKnown || !g.isKnown || l.goesOn || e.goesOn || g.goesOn || e.value != 0) { return 0; }
+    return l.value < 0 && g.value > 0 ? 1 : l.value > 0 && g.value < 0 ? -1 : 0;
+}
+/// Whether a block puts whole numbers in order. Those that it calls equal are then the same number, so any sort will do.
+- (int)plain
+{
+    Number n = [Numbers named:self.type];
+    if (n != IntNumber && n != Int64Number && n != UInt64Number && n != UInt32Number && n != ByteNumber) { return 0; }
+    return [self.a isEqualToString:self.b] ? 0 : [self direction:self.body];
+}
+/// The number that `x` is, if it is `p` or a field of it
+- (Number)typeOf:(String *)x at:(String *)p
+{
+    if ([x isEqualToString:p]) { return [Numbers named:self.type]; }
+    if (![x hasPrefix:[p stringByAppendingString:@"."]]) { return NoNumber; }
+    String *f = [x substringFromIndex:p.length + 1]; Named *n = [self.program structNamed:self.type];
+    if (!n) { return NoNumber; }
+    for (Field one in n.fields) { if ([one.name isEqualToString:f]) { return one.number; } }
+    return NoNumber;
+}
+- (void)sign:(String *)s { [self.out addObject:[Pair sign:s line:self.line]]; }
+/// `a.b.c` as tokens
+- (void)path:(String *)x
+{
+    BOOL begins = YES;
+    for (String *p in [x componentsSeparatedByString:@"."]) {
+        if (!begins) { [self sign:@"."]; }
+        begins = NO; [self.out addObject:[Pair word:p line:self.line]];
+    }
+}
+/// Tokens for an `int` that depends on `p` and on nothing else, without calls. NO if it is something else
+- (BOOL)whole:(Expr *)e at:(String *)p
+{
+    UInt64 most = 1; most = most << 31;
+    if (e.kind == IntExpr) { if (e.number >= most) { return NO; } [self.out addObject:(Token){.kind = IntToken, .text = @"", .number = e.number, .line = self.line}]; return YES; }
+    if (e.kind == VarExpr) { if ([self typeOf:e.name at:p] != IntNumber) { return NO; } [self path:e.name]; return YES; }
+    if (e.kind == CastExpr && e.type == IntNumber) {
+        Expr *a = e.parts[0];
+        if (a.kind != VarExpr || [self typeOf:a.name at:p] != ByteNumber) { return [self whole:a at:p]; }
+        [self sign:@"("]; [self.out addObject:[Pair word:@"int" line:self.line]]; [self sign:@")"]; [self path:a.name];
+        return YES;
+    }
+    if (e.kind == NegExpr) { [self sign:@"("]; [self sign:@"-"]; if (![self whole:e.parts[0] at:p]) { return NO; } [self sign:@")"]; return YES; }
+    if (e.kind == BinaryExpr) {
+        if (![Pair isWorkedOut:e.op]) { return NO; }
+        [self sign:@"("]; if (![self whole:e.parts[0] at:p]) { return NO; }
+        [self sign:[Numbers signOf:e.op]]; if (![self whole:e.parts[1] at:p]) { return NO; }
+        [self sign:@")"]; return YES;
+    }
+    return NO;
+}
+- (BOOL)isMine:(Expr *)e
+{
+    MutableArray<String *> *all = [MutableArray array]; [Pair names:e into:all];
+    for (String *v in all) { if ([Ways is:v in:self.a]) { return YES; } }
+    return NO;
+}
+/// With `a` and `b` for what they are the keys of
+- (Expr *)keys:(Expr *)ka and:(Expr *)kb in:(Expr *)e
+{
+    MutableArray<Expr *> *parts = [MutableArray array];
+    if (e.kind == BinaryExpr && [Pair isTest:e.op]) {
+        for (Expr *x in e.parts) { Expr *one = [x isSame:ka] ? [Ways variable:self.a] : [x isSame:kb] ? [Ways variable:self.b] : [Expr make:IntExpr number:0]; [parts addObject:one]; }
+        return [Ways rebuilt:e parts:parts];
+    }
+    if ((e.kind == BinaryExpr && (e.op == And || e.op == Or)) || e.kind == CondExpr || e.kind == NotExpr || e.kind == NegExpr) {
+        for (Expr *x in e.parts) { Expr *one = [self keys:ka and:kb in:x]; [parts addObject:one]; }
+        return [Ways rebuilt:e parts:parts];
+    }
+    return e;
+}
+- (void)keys:(Expr *)ka and:(Expr *)kb in:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        if ((s.kind != ReturnStmt && s.kind != IfStmt) || s.exprs.count == 0) { [out addObject:s]; continue; }
+        Stmt *new = [Walk copy:s]; Expr *made = [self keys:ka and:kb in:s.exprs[0]]; [new.exprs addObject:made];
+        [self keys:ka and:kb in:s.body out:new.body]; [self keys:ka and:kb in:s.other out:new.other];
+        [out addObject:new];
+    }
+}
+/// A block for the first, or for both, that does what is in `out`
+- (Expr *)blockOf:(int)many
+{
+    Expr *new = [Expr make:BlockExpr number:0]; new.line = self.line;
+    [new.params addObject:(BlockParam){.type = self.type, .name = self.a}];
+    if (many > 1) { [new.params addObject:(BlockParam){.type = self.type, .name = self.b}]; }
+    for (Token t in self.out) { [new.body addObject:t]; }
+    return new;
+}
+- (Expr *)key
+{
+    if ([self.a isEqualToString:self.b]) { return nil; }
+    MutableArray<Stmt *> *stmts = [self.body mutableCopy];
+    // a variable for each of the two is only another name
+    for (int i = 0; i < 8; i++) {
+        if (stmts.count == 0) { break; }
+        Stmt *s = stmts[0];
+        if (s.kind != DeclareStmt || s.number != IntNumber) { break; }
+        Expr *e = s.exprs[0]; [self.out removeAllObjects]; BOOL known = [self whole:e at:self.a];
+        if (!known) { [self.out removeAllObjects]; known = [self whole:e at:self.b]; }
+        MutableArray<String *> *changed = [MutableArray array]; [Pair sets:stmts from:1 into:changed];
+        if (!known || [changed containsObject:s.name]) { return nil; }
+        MutableArray<String *> *name = [MutableArray array]; [name addObject:s.name]; MutableArray<Expr *> *value = [MutableArray array]; [value addObject:e];
+        MutableArray<Stmt *> *left = [MutableArray array]; [Pair put:name values:value into:stmts from:1 out:left];
+        [stmts removeAllObjects]; [stmts addObjectsFromArray:left];
+    }
+    Expr *found = nil;
+    for (Stmt *s in stmts) { if (!found && (s.kind == IfStmt || s.kind == ReturnStmt) && s.exprs.count > 0) { found = [Pair compared:s.exprs[0]]; } }
+    if (!found) { return nil; }
+    Expr *k = [self isMine:found.parts[0]] ? found.parts[0] : found.parts[1];
+    if (![self isMine:k]) { return nil; }
+    MutableArray<String *> *all = [MutableArray array]; [Pair names:k into:all]; MutableArray<Expr *> *others = [MutableArray array];
+    for (String *v in all) {
+        if ([self typeOf:v at:self.a] == NoNumber) { return nil; }
+        [others addObject:[Ways variable:[self.b stringByAppendingString:[v substringFromIndex:self.a.length]]]];
+    }
+    // the same of `b`
+    Expr *there = [Pair put:all values:others in:k]; Expr *whole = k;
+    if (k.kind == VarExpr) { if ([self typeOf:k.name at:self.a] == ByteNumber) { whole = [Expr make:CastExpr of:k]; whole.type = IntNumber; } }
+    MutableArray<Stmt *> *asked = [MutableArray array]; [self keys:k and:there in:stmts out:asked];
+    int way = [self direction:asked];
+    if (way == 0) { return nil; }
+    [self.out removeAllObjects]; [self.out addObject:[Pair word:@"return" line:self.line]];
+    if (way < 0) { [self sign:@"("]; }
+    if (![self whole:whole at:self.a]) { return nil; }
+    if (way < 0) { [self sign:@")"]; [self sign:@"^"]; [self sign:@"-"]; [self.out addObject:(Token){.kind = IntToken, .text = @"", .number = 1, .line = self.line}]; }
+    [self sign:@";"]; [self sign:@"}"];
+    return [self blockOf:1];
+}
+/// Of `return [a.name compare:b.name];`: blocks for eight bytes of it from a place on, for how much two have in common at the start, and for its length
+- (void)texts:(MutableArray<Expr *> *)all
+{
+    if ([self.a isEqualToString:self.b] || self.body.count != 1) { return; }
+    Stmt *s = self.body[0];
+    if (s.kind != ReturnStmt || s.exprs.count == 0) { return; }
+    Expr *e = s.exprs[0];
+    if (e.kind != CallExpr || ![e.selector isEqualToString:@"compare:"] || e.parts.count != 1) { return; }
+    Expr *y = e.parts[0];
+    if (y.kind != VarExpr || ![e.name hasPrefix:[self.a stringByAppendingString:@"."]]) { return; }
+    String *f = [e.name substringFromIndex:self.a.length + 1]; BOOL there = NO; Named *n = [self.program structNamed:self.type];
+    if (n) { for (Field one in n.fields) { if ([one.name isEqualToString:f]) { there = YES; } } }
+    if (!there || ![y.name isEqualToString:[String stringWithFormat:@"%@.%@", self.b, f]]) { return; }
+    String *from = [self.a stringByAppendingString:@"$from"];
+    for (int i = 0; i < 3; i++) {
+        [self.out removeAllObjects]; [self.out addObject:[Pair word:@"return" line:self.line]]; [self sign:@"["]; [self path:e.name];
+        if (i == 0) { [self.out addObject:[Pair word:@"firstEightFrom" line:self.line]]; [self sign:@":"]; [self.out addObject:[Pair word:from line:self.line]]; }
+        if (i == 1) { [self.out addObject:[Pair word:@"commonStart" line:self.line]]; [self sign:@":"]; [self path:y.name]; }
+        if (i == 2) { [self.out addObject:[Pair word:@"length" line:self.line]]; }
+        [self sign:@"]"]; [self sign:@";"]; [self sign:@"}"];
+        Expr *block = [self blockOf:i == 1 ? 2 : 1];
+        if (i == 0) { [block.params addObject:(BlockParam){.type = @"Wyve$UInt64", .name = from}]; }
+        [all addObject:block];
+    }
+}
+@end
