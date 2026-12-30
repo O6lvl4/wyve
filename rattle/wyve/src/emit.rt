@@ -223,7 +223,7 @@ fn part_of_place(places: &[(usize, String)], x: &str) -> Option<(usize, usize)> 
 }
 
 /// Where a field's array really is, as in `Text::home`.
-fn home_in<'a>(f: &'a Fun, x: &str) -> Option<(&'a Record, usize)> {
+pub fn home_in<'a>(f: &'a Fun, x: &str) -> Option<(&'a Record, usize)> {
     for r in f.records.iter() {
         if r.columns {
             continue;
