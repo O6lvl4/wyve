@@ -994,10 +994,12 @@ root.left = [[Node alloc] initWithKey:3];
 root.left.parent = root;
 Node *at = root;
 while (at && at.key != key) { at = key < at.key ? at.left : at.right; }
+for (Node *n = root; n != nil; n = n.left) { Log(@"%d", n.key); }
 ```
 
-- `Node *n;` and a property start empty. `if (n)` and `if (!n)` ask, and `==` asks whether two are the same one. A property of nothing
-  stops the program.
+- `Node *n;` and a property start empty, which is `nil`: `n.left = nil;` empties one, and a method can take and return it. `if (n)` and
+  `n != nil` ask, and `==` asks whether two are the same one. A property of `nil` stops the program, where Objective-C goes on with 0.
+  Nothing else can be `nil`.
 - What a `strong` property has stays, and a property that says neither is `strong`. What is `weak` is empty when the object is gone.
 - An object that no `strong` property has goes at the end of the `@autoreleasepool`, but not while a variable sees it that is still used.
   Where there is none around it, it stays until the program ends, so a loop that makes and drops many needs one inside.
@@ -1067,7 +1069,7 @@ There are also `enumerateKeysAndObjectsUsingBlock:` of a dictionary and `enumera
 variable. Two that are the same stay as they were. `sortUsingSelector:` and `sortedArrayUsingSelector:` know `@selector(compare:)`, and for strings
 `@selector(caseInsensitiveCompare:)`.
 
-There is no `nil`, and no variable outside a function: a pointer always leads
+Only an [object](#objects) can be `nil`, and there is no variable outside a function: any other pointer always leads
 somewhere, and what a function does depends on what it is passed.
 
 ## Protocols
