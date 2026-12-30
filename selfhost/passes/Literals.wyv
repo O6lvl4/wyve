@@ -34,6 +34,8 @@ typedef enum { WorkedNow, WorkedMaybe, WorkedAgain } Worked;
 + (BOOL)isConstant:(Expr *)e;
 + (BOOL)isSteady:(Expr *)e;
 + (BOOL)isList:(Expr *)e;
++ (BOOL)isAmong:(Expr *)e;
++ (Expr *)oneOf:(Expr *)e;
 + (BOOL)isSet:(Expr *)e;
 + (BOOL)isLiteral:(Expr *)e;
 + (BOOL)makesArray:(String *)selector;
@@ -95,6 +97,25 @@ typedef enum { WorkedNow, WorkedMaybe, WorkedAgain } Worked;
     if (!looks) { return [Literals isConstant:e]; }
     for (Expr *a in e.parts) { if (![Literals isSteady:a]) { return NO; } }
     return YES;
+}
+/// Is it `[@[@"a", @"b"] containsObject:x]`?
++ (BOOL)isAmong:(Expr *)e
+{
+    if (e.kind != SendExpr || e.parts.count != 2 || ![e.selector isEqualToString:@"containsObject:"]) { return NO; }
+    Expr *all = e.parts[0];
+    if (![Literals isList:all] || all.parts.count == 0 || all.parts.count > 64) { return NO; }
+    for (Expr *a in all.parts) { if (a.kind != TextExpr) { return NO; } }
+    return YES;
+}
+/// The same without the array: `x` is held against one after the other. For an `x` that can be worked out again and again
++ (Expr *)oneOf:(Expr *)e
+{
+    Expr *x = e.parts[1]; Expr *done = nil;
+    for (Expr *t in e.parts[0].parts) {
+        Expr *asked = x.kind == VarExpr ? [Expr call:x.name selector:@"isEqualToString:"] : [Expr send:@"isEqualToString:" to:x]; [asked.parts addObject:t];
+        done = done ? [Expr make:Or of:done and:asked] : asked;
+    }
+    return done;
 }
 + (BOOL)isList:(Expr *)e { return e.kind == CallExpr && [e.name isEqualToString:@"#list"]; }
 /// `[Set setWithArray:…]` or `[Set set]`
@@ -381,6 +402,10 @@ typedef enum { WorkedNow, WorkedMaybe, WorkedAgain } Worked;
 }
 - (Expr *)expression:(Expr *)e when:(Worked)when line:(UInteger)line out:(MutableArray<Stmt *> *)out
 {
+    if ([Literals isAmong:e]) {
+        Expr *x = e.parts[1];
+        if (x.kind == VarExpr) { Scope *scope = self.scope; if ([[scope held:x.name] isEqualToString:@"Wyve$String"] && ![self isOwn:@"isEqualToString:"]) { self.read = YES; return [Literals oneOf:e]; } }
+    }
     Worked later = when == WorkedAgain ? WorkedAgain : WorkedMaybe; BOOL lazy = e.kind == CondExpr || (e.kind == BinaryExpr && (e.op == And || e.op == Or));
     MutableArray<Expr *> *parts = [MutableArray array]; UInteger key = e.kind == IndexExpr ? 0 : e.kind == CallExpr ? [Literals keyOf:e.selector] : 9;
     for (UInteger k = 0; k < e.parts.count; k++) {

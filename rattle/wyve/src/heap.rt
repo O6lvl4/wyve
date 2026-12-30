@@ -14,6 +14,7 @@
 
 use crate::conform::struct_in;
 use crate::format::pieces_of;
+use crate::literals::{among, one_of};
 use crate::objects::NOTHING;
 use crate::lists::{as_kind, is_keyed, DICTIONARIES, KEYED, does_change, has_values, held_by as held_in, methods_for, CHANGING, KEPT, LISTS};
 use crate::parse::{ends_there, Parser, AS_CLASS, IS_KIND};
@@ -229,6 +230,16 @@ fn had(e: Expr) -> Expr {
         // as an `id<Engine>`
         Expr::Binary(Op::BitOr, a, b) if matches!(*b, Expr::Int(_)) => Expr::Binary(Op::BitOr, Box::new(had(*a)), b),
         e => e,
+    }
+}
+
+/// Is it made of numbers and variables alone?
+fn is_plain(e: &Expr) -> bool {
+    match e {
+        Expr::Int(_) => true,
+        Expr::Var(x) => !x.contains('.'),
+        Expr::Binary(_, _, _) | Expr::Cast(_, _) => e.parts().iter().all(|a| is_plain(a)),
+        _ => false,
     }
 }
 
@@ -1414,6 +1425,17 @@ impl Method<'_> {
                 }, None))
             }
             Expr::Send(to, selector, all) => {
+                // a string of an object is read where it is, which an array of the others would only see a copy of
+                if let Some((texts, x)) = among(e).filter(|_| self.heap.sigs.named("isEqualToString:").is_empty()) {
+                    let is_there = match x {
+                        Expr::Var(x) => x.contains('.') && self.text(env, x, line)?.is_some(),
+                        Expr::Index(_, i) => is_plain(i) && self.text_at(env, x, line)?.is_some(),
+                        _ => false,
+                    };
+                    if is_there {
+                        return self.typed(env, &one_of(texts, x), line);
+                    }
+                }
                 if let Some((from, p)) = self.text_at(env, to, line)? {
                     let given: Vec<Expr> = self.arguments(env, None, all, line)?.into_iter().map(|g| g.0).collect();
                     // what is worked out between could change the array

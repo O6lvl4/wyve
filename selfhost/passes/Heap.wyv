@@ -16,6 +16,7 @@
 #import "../Written.wyv"
 #import "../Blocks.wyv"
 #import "Closed.wyv"
+#import "Literals.wyv"
 
 /// A value, and its type if it is an object, or an empty one
 @interface Worth : Object
@@ -93,6 +94,7 @@
 + (UInteger)place:(String *)part in:(String *)x;
 + (BOOL)changes:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from to:(UInteger)to;
 + (BOOL)goesOut:(Stmt *)s;
++ (BOOL)isPlain:(Expr *)e;
 + (BOOL)way:(String *)x drains:(Drains *)drains;
 + (BOOL)calls:(Expr *)e one:(Drains *)drains;
 + (BOOL)isCalling:(Stmt *)s one:(Drains *)drains;
@@ -186,6 +188,7 @@
 - (Worth *)comparison:(Expr *)e line:(UInteger)line;
 - (Worth *)calling:(Expr *)e line:(UInteger)line;
 - (Worth *)indexing:(Expr *)e line:(UInteger)line;
+- (BOOL)isAmong:(Expr *)e line:(UInteger)line;
 - (Worth *)sending:(Expr *)e line:(UInteger)line;
 - (Worth *)cast:(Expr *)e line:(UInteger)line;
 - (BOOL)canBe:(String *)t for:(String *)is line:(UInteger)line;
@@ -319,6 +322,15 @@
         if ([Things changes:x in:s.body from:0 to:s.body.count] || [Things changes:x in:s.other from:0 to:s.other.count]) { return YES; }
     }
     return NO;
+}
+/// Is it made of numbers and variables alone?
++ (BOOL)isPlain:(Expr *)e
+{
+    if (e.kind == IntExpr) { return YES; }
+    if (e.kind == VarExpr) { return ![e.name containsString:@"."]; }
+    if (e.kind != BinaryExpr && e.kind != CastExpr) { return NO; }
+    for (Expr *p in e.parts) { if (![Things isPlain:p]) { return NO; } }
+    return YES;
 }
 /// Can it leave what is around it, by `return`, `break` or `continue`?
 + (BOOL)goesOut:(Stmt *)s
@@ -1037,8 +1049,21 @@
     if (t) { return [Worth of:[self ofText:t.from seat:t.seat selector:@"#character:" with:@[i]] type:@""]; }
     return [Worth of:[Ways rebuilt:e parts:@[i]] type:@""];
 }
+/// Is `e` `[@[@"a", @"b"] containsObject:x]`, with an `x` that is a string of an object and can be asked for again and again?
+- (BOOL)isAmong:(Expr *)e line:(UInteger)line
+{
+    if (![Literals isAmong:e] || ![self isReading:@"isEqualToString:"]) { return NO; }
+    Expr *x = e.parts[1]; FoundSeat *t = nil;
+    if (x.kind == VarExpr && [x.name containsString:@"."]) { t = [self text:x.name line:line]; }
+    if (x.kind == IndexExpr) { if ([Things isPlain:x.parts[0]]) { t = [self textAt:x line:line]; } }
+    return t != nil;
+}
 - (Worth *)sending:(Expr *)e line:(UInteger)line
 {
+    // a string of an object is read where it is, which an array of the others would only see a copy of
+    BOOL isAmong = [self isAmong:e line:line];
+    if ([self failed]) { return [Worth of:e type:@""]; }
+    if (isAmong) { return [self typed:[Literals oneOf:e] line:line]; }
     MutableArray<Worth *> *given = [MutableArray array]; FoundSeat *t = [self textAt:e.parts[0] line:line];
     if ([self failed]) { return [Worth of:e type:@""]; }
     if (t) {
