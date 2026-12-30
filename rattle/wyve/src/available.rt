@@ -210,9 +210,22 @@ impl Program {
         if askers.is_empty() {
             return self.checked_here();
         }
-        let base = self.clone().on(&[]).checked_here()?;
-        for (cpu, has) in self.cpus() {
-            let other = match self.clone().on(&has).checked_here() {
+        // the program for this CPU is one of those that are looked at anyway: the one with the same answers
+        let qs: Vec<Query> = askers.iter().flat_map(|a| a.2.iter().cloned()).collect();
+        let answers = |has: &[String]| -> Vec<bool> { qs.iter().map(|q| q.holds(has)).collect() };
+        let wanted = answers(&self.here);
+        let cpus = self.cpus();
+        let ways: Vec<Vec<String>> = std::iter::once(Vec::new()).chain(cpus.iter().map(|c| c.1.clone())).collect();
+        // each is a whole program, so they are looked at next to each other
+        let size: usize = self.impls.iter().flat_map(|i| i.1.iter()).map(|d| crate::texts::weight(&d.1)).sum();
+        let mut all = crate::texts::at_once(&ways, &|_| size, &|has| self.clone().on(has).checked_here()).into_iter();
+        let base = match all.next() {
+            Some(p) => p?,
+            None => return self.checked_here(),
+        };
+        let mut here = None;
+        for ((cpu, has), other) in cpus.into_iter().zip(all) {
+            let other = match other {
                 Ok(p) => p,
                 Err(mut ms) => {
                     for m in ms.iter_mut() {
@@ -239,8 +252,10 @@ impl Program {
                     return Err(vec![m]);
                 }
             }
+            if answers(&has) == wanted {
+                here = Some(other);
+            }
         }
-        let here = self.here.clone();
-        self.on(&here).checked_here()
+        Ok(here.unwrap_or(base))
     }
 }

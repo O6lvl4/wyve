@@ -73,6 +73,7 @@ Its programs are in `aimed-ready.txt`.
 typed values of expressions, [`Functions.wyv`](Functions.wyv) goes through the statements,
 and [`Looping.wyv`](Looping.wyv) has loops, blocks, pools, the arrays at the top, and what is asked of the function as a whole. What is not written yet sets `later`, and that function is left out
 of the comparison:
+[`Kernels.wyv`](Kernels.wyv) is the check of kernels, which have no types to find: `mayRun` decides, and `explain` says why not. [`Matrix.wyv`](Matrix.wyv) knows the loops for a matrix unit.
 
     rattle/dump typed <folder> <file>…            what the check gets and what comes of it, for each program
     python3 selfhost/funs.py funs dump            holds the check in Wyve against that, for all programs and some made at random
