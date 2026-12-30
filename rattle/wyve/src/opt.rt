@@ -816,11 +816,11 @@ fn set_in(s: &Code, out: &mut Vec<(Number, String)>) {
     }
 }
 
-/// The `int`s that a check is about. How many checks stand in a row, at most?
-fn ints(s: &Code, out: &mut Vec<String>) -> usize {
+/// The numbers of the type `t` that a check is about. How many checks stand in a row, at most?
+fn ints(t: Number, s: &Code, out: &mut Vec<String>) -> usize {
     match s {
-        Code::Seq(a, b) | Code::If(_, a, b) => ints(a, out).max(ints(b, out)),
-        Code::Set(Number::Int, _, e) if !is_clear(e) => checks(e, out),
+        Code::Seq(a, b) | Code::If(_, a, b) => ints(t, a, out).max(ints(t, b, out)),
+        Code::Set(u, _, e) if *u == t && !is_clear(e) => checks(e, out),
         _ => 0,
     }
 }
@@ -844,7 +844,7 @@ fn climbs(s: &Code, x: &str) -> Option<u64> {
 
 /// `a + b - k` as `a + (b - k)`, if only `a` has to wait for the round before: so there is less to wait for. All of it wraps, so
 /// it is the same. `set`: what is set where it stands.
-fn waiting(e: &Val, set: &[(Number, String)]) -> Option<(Val, Val)> {
+fn waiting(t: Number, e: &Val, set: &[(Number, String)]) -> Option<(Val, Val)> {
     let waits = |e: &Val| {
         let mut left = vec![e];
         while let Some(e) = left.pop() {
@@ -859,13 +859,13 @@ fn waiting(e: &Val, set: &[(Number, String)]) -> Option<(Val, Val)> {
         e.loads(&mut read);
         !read.is_empty()
     };
-    let Val::Bin(Number::Int, op @ (Op::Wrap | Op::WrapSub), p, k) = e else { return None };
-    if waits(k) {
+    let Val::Bin(u, op @ (Op::Wrap | Op::WrapSub), p, k) = e else { return None };
+    if *u != t || waits(k) {
         return None;
     }
     if let Val::Bin(_, Op::Wrap, a, b) = &**p {
         if waits(a) && !waits(b) && is_clear(b) && is_clear(k) {
-            return Some(((**a).clone(), Val::Bin(Number::Int, *op, b.clone(), k.clone())));
+            return Some(((**a).clone(), Val::Bin(t, *op, b.clone(), k.clone())));
         }
     }
     if *op == Op::Wrap && waits(p) && is_clear(k) && matches!(&**k, Val::Bin(_, _, _, _) | Val::Var(_, _)) {
@@ -875,21 +875,21 @@ fn waiting(e: &Val, set: &[(Number, String)]) -> Option<(Val, Val)> {
 }
 
 /// `s` with what `waiting` gives by the names of `out`.
-fn apart(s: &Code, set: &[(Number, String)], out: &mut Vec<Val>) -> Code {
+fn apart(t: Number, s: &Code, set: &[(Number, String)], out: &mut Vec<Val>) -> Code {
     match s {
         Code::Seq(a, b) => {
-            let a = apart(a, set, out);
-            seq(a, apart(b, set, out))
+            let a = apart(t, a, set, out);
+            seq(a, apart(t, b, set, out))
         }
         Code::If(c, a, b) => {
-            let a = apart(a, set, out);
-            branch(c.clone(), a, apart(b, set, out))
+            let a = apart(t, a, set, out);
+            branch(c.clone(), a, apart(t, b, set, out))
         }
-        Code::Set(Number::Int, x, e) => match waiting(e, set) {
+        Code::Set(u, x, e) if *u == t => match waiting(t, e, set) {
             Some((a, b)) => {
                 let name = format!(".ahead.{}", out.len());
                 out.push(b);
-                Code::Set(Number::Int, x.clone(), Val::Bin(Number::Int, Op::Wrap, Box::new(a), Box::new(var(Number::Int, &name))))
+                Code::Set(t, x.clone(), Val::Bin(t, Op::Wrap, Box::new(a), Box::new(var(t, &name))))
             }
             None => s.clone(),
         },
@@ -899,53 +899,54 @@ fn apart(s: &Code, set: &[(Number, String)], out: &mut Vec<Val>) -> Code {
 
 /// `s` with what its branches can calculate early calculated before them. `v = v * 10 + c - 48` was three steps of waiting in
 /// each round, as in C, and is two.
-fn ahead(s: &Code) -> Code {
+fn ahead(t: Number, s: &Code) -> Code {
     match s {
-        Code::Seq(a, b) => seq(ahead(a), ahead(b)),
+        Code::Seq(a, b) => seq(ahead(t, a), ahead(t, b)),
         Code::If(_, _, _) => {
             let (mut set, mut out) = (Vec::new(), Vec::new());
             set_in(s, &mut set);
-            let s = apart(s, &set, &mut out);
-            let early = |(k, e): (usize, Val)| Code::Set(Number::Int, format!(".ahead.{k}"), Val::Math(Number::Int, MathOp::Ahead, Box::new(e)));
+            let s = apart(t, s, &set, &mut out);
+            let early = |(k, e): (usize, Val)| Code::Set(t, format!(".ahead.{k}"), Val::Math(t, MathOp::Ahead, Box::new(e)));
             all_then(out.into_iter().enumerate().map(early).collect(), s)
         }
         s => s.clone(),
     }
 }
 
-/// `while (i < h) b`, if there are few rounds: as if its `int`s stayed below 2^27, with a note of how large they were. If one
+/// `while (i < h) b`, if there are few rounds: as if its numbers stayed below 2^27, or 2^59, with a note of their size. If one
 /// did not, all starts again from where it was, as `slow`.
 ///
 /// `b` only sets variables, so nobody can tell that it ran twice. It cannot stop where `slow` does not: up to where an
 /// `int` does not fit all is as it was, and there `slow` stops. It ends, as `i` grows by 1 whatever the `int`s are. With a jump for each check LLVM made jumps of the rest too,
 /// and lists of 12 bytes took 2.3 times as long as in C. To note for each step whether it fits took 1.9 times.
-fn late(c: &Val, b: &Code, slow: &Code) -> Option<Code> {
-    const T: Number = Number::Int;
+fn late(t: Number, c: &Val, b: &Code, slow: &Code) -> Option<Code> {
+    // ten times as much fits
+    let bits: u64 = if t == Number::Int { 27 } else { 59 };
     let (i, h) = below_of(c)?;
     let mut l = Vec::new();
-    if !is_flat(b) || climbs(b, i) != Some(1) || ints(b, &mut l) < 2 || l.len() > 3 {
+    if !is_flat(b) || climbs(b, i) != Some(1) || ints(t, b, &mut l) < 2 || l.len() > 3 {
         return None;
     }
-    let quick = bare_code(b, &mut all_in(T, &l, (-(1 << 27), (1 << 27) - 1)));
+    let quick = bare_code(b, &mut all_in(t, &l, (-(1i128 << bits), (1i128 << bits) - 1)));
     let mut all = Vec::new();
     set_in(b, &mut all);
-    if ints(&quick, &mut Vec::new()) > 0 {
+    if ints(t, &quick, &mut Vec::new()) > 0 {
         return None;
     }
     let was = |x: &String| format!(".was.{x}");
-    let int = |op: Op, a: Val, b: Val| Val::Bin(T, op, Box::new(a), Box::new(b));
-    // from -2^27 to 2^27, this is from 0 to 2^28, and of nothing else
-    let moved = |x: &String| int(Op::Wrap, var(T, x), Val::Lit(T, 1 << 27));
-    let noted = l.iter().fold(var(T, LATE), |n, x| int(Op::BitOr, n, moved(x)));
-    let keep = all.iter().fold(Code::Set(T, String::from(LATE), Val::Lit(T, 0)), |s, v| seq(s, Code::Set(v.0, was(&v.1), var(v.0, &v.1))));
+    let int = |op: Op, a: Val, b: Val| Val::Bin(t, op, Box::new(a), Box::new(b));
+    // from -2^bits to 2^bits, this is from 0 to twice that, and of nothing else
+    let moved = |x: &String| int(Op::Wrap, var(t, x), Val::Lit(t, 1u64 << bits));
+    let noted = l.iter().fold(var(t, LATE), |n, x| int(Op::BitOr, n, moved(x)));
+    let keep = all.iter().fold(Code::Set(t, String::from(LATE), Val::Lit(t, 0)), |s, v| seq(s, Code::Set(v.0, was(&v.1), var(v.0, &v.1))));
     let back = all.iter().fold(Code::Skip, |s, v| seq(s, Code::Set(v.0, v.1.clone(), var(v.0, &was(&v.1)))));
-    let turn = seq(Code::Set(T, String::from(LATE), noted), unforeseen(&ahead(&quick)));
+    let turn = seq(Code::Set(t, String::from(LATE), noted), unforeseen(&ahead(t, &quick)));
     // four at a time, which makes up for the note: so there is one question of the loop's for four of the body's
     let four = seq(seq(turn.clone(), turn.clone()), seq(turn.clone(), turn.clone()));
     // `left` alone would not tell LLVM that `i` is below `h`, and each load would be checked
     // The rest is a loop of its own: with one end for both LLVM made a jump of the last `if` of the four.
     let fast = repeat(c.clone(), branch(left(i, h, 4), four, repeat(c.clone(), turn)));
-    let large = cmp(T, Op::Ne, int(Op::Shr, var(T, LATE), Val::Lit(T, 28)), Val::Lit(T, 0));
+    let large = cmp(t, Op::Ne, int(Op::Shr, var(t, LATE), Val::Lit(t, bits + 1)), Val::Lit(t, 0));
     let few = seq(keep, seq(fast, branch(large, seq(back, slow.clone()), Code::Skip)));
     Some(branch(left(i, h, FEW), slow.clone(), few))
 }
@@ -969,16 +970,22 @@ fn rounds(how: Asking, s: &Code, known: &Ranges) -> Code {
             }
             let Some(few) = calmly(how, c, b) else {
                 let all = repeat(c.clone(), easy(rounds(how, b, &Vec::new())));
-                return late(c, b, &all).unwrap_or(all);
+                return late(Number::Int, c, b, &all).unwrap_or(all);
             };
             let few = repeat(c.clone(), few);
             let few = match free(c, b, known) {
                 Some(first) => seq(branch(c.clone(), first, Code::Skip), few),
                 None => few,
             };
-            match longer(how, c, b) {
+            let all = match longer(how, c, b) {
                 Some((many, long)) => branch(many, repeat(c.clone(), long), few),
                 None => few,
+            };
+            // On x86, with numbers of any length, a list of 12 to 60 bytes takes 0.5 to 0.8 times as long so. One that repeats, which
+            // the processor learns, takes 2 to 4 times as long, and that is not what counts. On an M4 all of them got slower.
+            match how {
+                Asking::Small => all,
+                _ => late(Number::Int64, c, b, &all).unwrap_or(all),
             }
         }
         s => s.clone(),

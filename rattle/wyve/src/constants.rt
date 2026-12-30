@@ -125,7 +125,23 @@ pub fn written(e: &Expr) -> Option<Number> {
     if alone {
         return None;
     }
-    largest(e).map(|n| if n < 1 << 31 { Number::Int } else { Number::Int64 })
+    largest(e).map(|n| holding(n))
+}
+
+/// The first of C's types that has a whole number that is written out.
+fn holding(n: u64) -> Number {
+    if n < 1 << 31 {
+        Number::Int
+    } else if n <= 1 << 63 {
+        Number::Int64
+    } else {
+        Number::UInt64
+    }
+}
+
+/// The type for two that have none of their own, as in `IntegerMax > 0`: one that has them both.
+pub fn of_both(a: &Expr, b: &Expr) -> Number {
+    holding(largest(a).unwrap_or(0).max(largest(b).unwrap_or(0)))
 }
 
 /// Has the number so few digits, to the base 2, that all of them fit?
@@ -524,7 +540,7 @@ impl<'a, F: Fn(u64, &str) -> Option<usize>> Constants<'a, F> {
                 if t != Number::Bool {
                     return self.other(k);
                 }
-                let of = common(self.type_of(k, a), self.type_of(k, b)).unwrap_or(Number::Int);
+                let of = common(self.type_of(k, a), self.type_of(k, b)).unwrap_or(of_both(a, b));
                 let yes = match (self.work(k, of, a)?, self.work(k, of, b)?) {
                     (Settled::Int(m), Settled::Int(n)) => compare(op, m, n),
                     (Settled::Float(m), Settled::Float(n)) => compare(op, m, n),

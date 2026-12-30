@@ -2,7 +2,7 @@
 //! As with kernels, `verify` has the last word.
 
 use crate::blocks::{grows_in, has_block};
-use crate::constants::{common, exact, widens, worked, written, Settled};
+use crate::constants::{common, exact, of_both, widens, worked, written, Settled};
 use crate::flatten::{filled_of, place_of, room_of};
 use crate::format::pieces_of;
 use crate::lex::{mistake, Mistake, FILE_LINES};
@@ -645,6 +645,9 @@ impl<'a> Ctx<'a> {
                 format!("`{}` is a `-` method: it needs a `{}` in front, not the type", selector, iface)
             });
         }
+        if ["retain", "release", "autorelease", "retainCount", "dealloc"].contains(&selector) {
+            return self.err(format!("there is no `{}`: memory is given back by itself, so there is nothing to call", selector));
+        }
         let first = selector.split(':').next().unwrap_or("");
         let near = self.callees.iter().filter(|d| d.iface == iface && d.sig.first == first);
         let notes = near.map(|d| format!("the labels of `{}` are `{}`", first, d.sig.selector)).collect();
@@ -761,8 +764,8 @@ impl<'a> Ctx<'a> {
             },
             Expr::Cast(t, _) => Some(*t),
             Expr::Cond(q, a, b) => {
-                let a = if matches!(&**a, Expr::Var(x) if x == "#same") { self.ty_of(q) } else { self.ty_of(a) };
-                common(a, self.ty_of(b)).or(Some(Number::Int))
+                let a = if matches!(&**a, Expr::Var(x) if x == "#same") { q } else { a };
+                common(self.ty_of(a), self.ty_of(b)).or(Some(of_both(a, b)))
             }
             Expr::Call(i, _, _) if i == "#mixed" => Some(Number::Bool),
             Expr::Call(i, s, _) if i == "Wyve$Bits" => bits_op(s).map(|o| o.1),
@@ -1009,7 +1012,7 @@ impl<'a> Ctx<'a> {
             (Some(Number::Bool), _) => self.expr(Number::Bool, e),
             (Some(t), _) => is_not_0(t),
             (None, Expr::Int(n)) => Ok(truth(*n != 0)),
-            (None, Expr::Neg(_) | Expr::Binary(_, _, _)) => is_not_0(Number::Int),
+            (None, Expr::Neg(_) | Expr::Binary(_, _, _)) => is_not_0(of_both(e, e)),
             _ => self.expr(Number::Bool, e),
         }
     }
@@ -1074,7 +1077,7 @@ impl<'a> Ctx<'a> {
                 if t != Number::Bool {
                     return self.not_one(t);
                 }
-                let t = common(self.ty_of(a), self.ty_of(b)).unwrap_or(Number::Int);
+                let t = common(self.ty_of(a), self.ty_of(b)).unwrap_or(of_both(a, b));
                 if t == Number::Bool && !matches!(op, Op::Eq | Op::Ne) {
                     return self.err(String::from("`YES` and `NO` have no order; there is `==` and `!=`"));
                 }
@@ -1405,6 +1408,8 @@ impl<'a> Ctx<'a> {
         for (p, x) in passed.iter() {
             let n = match lookup(&sig.contracts.bounds, &p.name) {
                 Some(n) => n,
+                // the place for an object of C, which `without_objects` made
+                None if sig.contracts.symbol.is_some() => continue,
                 None => return self.cannot(format!("calling `{}` needs @bounds on its parameter `{}`", selector, p.name)),
             };
             match lookup(&self.lens, x) {
@@ -2218,14 +2223,14 @@ impl<'a> Ctx<'a> {
                     if !runs(i) {
                         return None;
                     }
-                    return Some(vec![Stmt::Declare(size, x.clone(), i.clone(), *l), Stmt::Assign(a.clone(), Expr::Var(x), *add, e.clone(), *l)]);
+                    return Some(vec![Stmt::Declare(size, x.clone(), self.place(i), *l), Stmt::Assign(a.clone(), Expr::Var(x), *add, e.clone(), *l)]);
                 }
                 if !(runs(i) || *add && has_call(e)) {
                     return None;
                 }
                 let t = self.array_named(a)?.ty.elem()?;
                 Some(vec![
-                    Stmt::Declare(t, x.clone(), fit(e, t), *l), Stmt::Declare(size, y.clone(), i.clone(), *l),
+                    Stmt::Declare(t, x.clone(), fit(e, t), *l), Stmt::Declare(size, y.clone(), self.place(i), *l),
                     Stmt::Assign(a.clone(), Expr::Var(y), *add, Expr::Var(x), *l),
                 ])
             }

@@ -205,7 +205,7 @@ in hexadecimal or as `'a'`.
   holds anything. An array says what it is, `= [MutableArray array]`, and so does a `const`.
 - `const double xs[] = {1.5, 2.5};` in a function, with all its numbers written out, is a part of the program: nothing is
   made or filled when the function runs.
-- `int a = 1, b = 2;` declares both. Comments are `// …` and `/* … */`.
+- `int a = 1, b = 2;` declares both, and so does `Array<int> *a = @[1], *b = @[2];`. Comments are `// …` and `/* … */`.
 
 `for (UInteger i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
 changed inside. In a function `for (int i = 0; i < n; i++)` is as fast, if neither `i` nor `n` changes inside; else each
@@ -388,8 +388,8 @@ for (String *name in names) { Log(@"%@", name); }
 String *all = [names componentsJoinedByString:@", "];
 ```
 
-Their bytes are copied, into one piece of memory for the whole array. A string in it can be read
-but not replaced.
+Their bytes are copied, into one piece of memory for the whole array. `names[0] = @"Osaka";` puts another in the place of one, and
+`names[0][1]` is a `Byte` of it.
 
 A string that was taken out, `String *first = names[0];`, stays as it is when the array is sorted, emptied or filled again, and so
 does the key of a dictionary. For that, the bytes of what is removed stay in memory until the pool closes: a program that adds and removes
@@ -408,7 +408,7 @@ rows[1] = @[4];                                      // a row can be replaced, b
 
 A row can hold numbers, structs or strings. All rows lie in one piece of memory, one after the other, so `Array<int> *row = rows[i];` costs
 nothing, and `row` stays as it is whatever happens to `rows`. For that, a row that was removed or replaced takes up its memory until the pool closes.
-Methods can take such an array, but not return one yet, and a block cannot see one from outside.
+Methods can take and return such an array. A block cannot see one from outside yet.
 
 Where the rows are to change as well, both are a `MutableArray`:
 
@@ -513,7 +513,10 @@ in every run, so somebody who chooses the keys can make it slow.
 A struct that has methods is an `@interface` with `Struct` after the colon, and its fields are
 properties. In a method, `_x` is `self.x`. A `readonly` property is set when a struct is made, and after
 that only as `_x`, so by the methods of its type; `Ball b = balls[i];` still replaces all of a struct.
-`nonatomic`, `assign`, `readwrite`, and for strings `copy` and `strong`, may be written and change nothing. Data without methods can be written as in C:
+`nonatomic`, `assign`, `readwrite`, `nonnull` and `nullable` may be written and change nothing, and so may `copy`, `strong` and `retain` for a
+struct. For a string or an array `retain` is `strong`, which is told of below. `@property (getter=isOn, setter=turn:) BOOL on;` gives the property
+the methods `[b isOn]` and `[b turn:YES]`, unless the type has its own by these names; `b.on` stays. `weak`, `atomic` and `class` are refused: nothing
+becomes `nil`, nothing is locked but what is [`Shared`](#interrupts), and there are no variables outside of methods. Data without methods can be written as in C:
 
 ```objc
 typedef struct { float x, y; } Point;
@@ -821,7 +824,7 @@ An interface on `CLibrary` is a set of functions that C has, and the only way to
 
 - `@symbol` is the name in C. The parameters stand in C's order, with labels of your own.
 - There is no `@implementation`: what the function does is up to C.
-- It takes and returns numbers and `BOOL`, and takes arrays of numbers. For every array `@bounds` says how long it has to be,
+- It takes and returns numbers, `BOOL` and strings, and takes arrays of numbers. For every array `@bounds` says how long it has to be,
   and it is not called with less.
 - An `int` is C's `int`, an `Int64` its `int64_t`, a `UInteger` its `size_t`, a `Byte` its `uint8_t`. A `long` of C has 64
   bits on macOS and Linux.
@@ -829,6 +832,45 @@ An interface on `CLibrary` is a set of functions that C has, and the only way to
 **Nothing can check what C does**, nor that the declaration is what C has: a wrong type, or an array that C writes beyond its
 `@bounds`, is not found. A function with `...`, such as `printf`, cannot be declared, and no error says so. Of a package,
 `wyvec add` says which functions of C it can call.
+
+A `String *` goes to C as a copy that ends in a 0, which is gone after the call; with a 0 inside, the program stops, as C would
+only see a part. What C returns as a `String *` is copied right away, since C may change it with the next call, and is empty where
+C returns `NULL`. Where C takes a pointer that you leave out, declare a `UInteger` and give 0.
+
+`@link("sqlite3")` above a function links the library that has it, as `-lsqlite3`; once in a program is enough.
+
+### Objects of C
+
+What only C knows the inside of, as `sqlite3 *`, is an interface on `CObject`:
+
+```objc
+@interface Database : CObject
+@symbol("sqlite3_close")
+- (void)dealloc;
+@symbol("sqlite3_errmsg")
+- (String *)message;
+@end
+
+@interface SQLite : CLibrary
+@link("sqlite3")
+@symbol("sqlite3_open")
++ (int)open:(String *)path into:(Database **)database;
+@end
+
+Database *db;
+if ([SQLite open:@"notes.db" into:&db] != 0) { Log(@"%@", [db message]); return 1; }
+```
+
+- `dealloc` says how one is closed, and is needed. It is called by itself where the scope of the variable ends, on every way out:
+  `return`, `break` and `continue` too. The last one opened is closed first. A program that is stopped by a check closes nothing.
+- C gives one through a `Database **`, which takes `&db`, or by returning a `Database *`. A variable that is filled again closes
+  what it had.
+- A method with `-` gets the object as C's first parameter. `[db message]` where C gave nothing stops the program;
+  `if (db)` and `if (!db)` ask.
+- It can be handed on to a method, as `(Database *)db`, which then does not close it. It cannot be copied, returned, kept in a struct
+  or an array, or used in a block yet: with two names for one, both would close it.
+
+[`examples/notes.wyv`](../examples/notes.wyv) keeps notes in a file of SQLite.
 
 What `Log` printed is kept until there is more of it or the program ends, so what C prints meanwhile can come out before it.
 

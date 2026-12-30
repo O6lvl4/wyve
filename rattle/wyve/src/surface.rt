@@ -391,6 +391,18 @@ impl Program {
                 out.append(&mut go(&[choose(c, set(a), set(b), *l)]));
                 return;
             }
+            // `[names addObject:n > 5 ? @"a" : @"b"];`
+            Stmt::Do(Expr::Call(x, sel, all), l) if chosen(sel, all).is_some() && lookup(env, x).map_or(false, |t| self.is_held(t)) => {
+                if let Some((k, c, a, b)) = chosen(sel, all) {
+                    let set = |e: &Expr| {
+                        let mut all = all.clone();
+                        all[k] = e.clone();
+                        Stmt::Do(Expr::Call(x.clone(), sel.clone(), all), *l)
+                    };
+                    out.append(&mut go(&[choose(c, set(a), set(b), *l)]));
+                    return;
+                }
+            }
             Stmt::Do(Expr::Call(x, sel, all), l) if all.len() == 1 => {
                 if let Some(f) = lookup(env, x).and_then(|t| self.setter(t, sel)) {
                     out.push(Stmt::Set(format!("{x}.{f}"), false, all[0].clone(), *l));
@@ -457,6 +469,19 @@ impl Program {
             }
         }
         self
+    }
+}
+
+/// What goes into an array, if it is one of two: which argument, the question, and the two.
+fn chosen<'a>(sel: &str, all: &'a [Expr]) -> Option<(usize, &'a Expr, &'a Expr, &'a Expr)> {
+    let k = match sel {
+        "addObject:" | "insertObject:atIndex:" => 0,
+        "replaceObjectAtIndex:withObject:" => 1,
+        _ => return None,
+    };
+    match all.get(k) {
+        Some(Expr::Cond(c, a, b)) => Some((k, &**c, &**a, &**b)),
+        _ => None,
     }
 }
 
