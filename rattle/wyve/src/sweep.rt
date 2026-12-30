@@ -1104,7 +1104,8 @@ fn words_of(f: &Fun, w: &mut Sweep, e: &Val, out: &mut Words) -> Option<()> {
             if steps.iter().any(|s| s.0 == Op::WrapMul) {
                 words_of(f, w, x, out)?;
                 // `x * 3 + 1`: to add needs less than to ask from where to where it fits, and to multiply
-                if matches!(x, Val::Load(_, _, _, _)) && matches!(steps[0], (Op::WrapMul, 2..=5, _)) && steps[1..].iter().all(|s| s.0 == Op::Wrap || s.0 == Op::WrapSub && !s.2) {
+                // where there is a mark. Elsewhere to ask once from where to where needs less
+                if w.pairs && matches!(x, Val::Load(_, _, _, _)) && matches!(steps[0], (Op::WrapMul, 2..=5, _)) && steps[1..].iter().all(|s| s.0 == Op::Wrap || s.0 == Op::WrapSub && !s.2) {
                     out.times(steps[0].1);
                     for (op, k, _) in steps[1..].iter() {
                         out.known(*k as u32 as u64);
