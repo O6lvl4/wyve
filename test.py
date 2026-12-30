@@ -9,6 +9,11 @@ WYVEC = Path(os.environ.get("WYVEC", HERE / "build/wyvec")).resolve()
 OK, REFUSED, UNSUPPORTED = 0, 1, 3
 os.environ["WYVE_CACHE"] = ""
 
+if sys.platform == "linux":
+    # Many programs here are meant to stop with a signal. For each of them the system would write down all of its memory, which kept some machines
+    # of CI busy for ten minutes. If that goes to a program, as on Ubuntu, a limit of 0 does not turn it off: 1 does.
+    import resource; resource.setrlimit(resource.RLIMIT_CORE, (1, 1) if resource.getrlimit(resource.RLIMIT_CORE)[1] != 0 else (0, 0))
+
 def run(*args, env={}):
     # the tests are about what `exe` and `lib` make; `quick_builds` is about the other
     if len(args) > 2 and args[:2] == (WYVEC, "run") and "--quick" not in args: args = (*args, "--release")
@@ -479,8 +484,8 @@ SABOTAGE = [
    r"\4  \5 = call float @llvm.fma.f32(float \2, float \3, float \6)"),
 ]
 FN_SABOTAGE = [
-  ("no index check", "icmp uge i64 %.r4.0, %n", "icmp uge i64 0, 1"),
-  ("index check off by one", "icmp uge i64 %.r4.0, %n", "icmp ugt i64 %.r4.0, %n"),
+  ("no index check", re.compile(r"icmp uge i64 %\.r\d+\.0, %n"), "icmp uge i64 0, 1"),
+  ("index check off by one", re.compile(r"icmp uge i64 (%\.r\d+\.0), %n"), r"icmp ugt i64 \1, %n"),
   ("wrong result", re.compile(r"ret i64 %\.r\d+\.0"), "ret i64 0"),
   ("wrong comparison", re.compile(r"icmp eq i32 (%\.r\d+\.1, %\.r\d+\.2)"), r"icmp sle i32 \1"),
   ("endless loop", re.compile(r"(add i64 %\.r\d+\.0), 1\n(  store i64 \S+ ptr %\.s\.i64\.i\n)"), r"\1, 0\n\2"),
@@ -723,7 +728,7 @@ def put_into_itself():
     own = body(copies[0]); expect(own.count(f"call i64 @{copies[1]}(") == 2 and "@Work_fibonacci_(" not in own, own)
     # the same text but for whom it calls: nothing else may change
     for name, calls in zip(copies[1:-1], copies[2:]):
-        again = body(name); expect(again.replace(" alwaysinline", "") == own.replace(f"@{copies[1]}(", f"@{calls}("), again)
+        again = body(name); expect(again.replace(" alwaysinline", "").replace(' "min-legal-vector-width"="0"', "") == own.replace(f"@{copies[1]}(", f"@{calls}("), again)
 
 
 def asked_once():
@@ -2099,6 +2104,21 @@ def switches_as_in_c():
             rc, out = run(WYVEC, "exe", d / "s.wyv", *([] if how else ["--quick"]), "-o", d / "w"); expect(rc == 0, out[:600])
             rc, out = run(d / "w"); expect(rc == 0 and out == right, next(((a, b) for a, b in zip(out.splitlines(), right.splitlines()) if a != b), rc))
 
+def property_count():
+    """A struct or an object may have a property `count`: of an array of them `xs.count` still is how many there are."""
+    for how in ["--quick"], []:
+        rc, out = run(WYVEC, "run", HERE / "tests/property_count.wyv", *how); expect(rc == 0 and out == PROPERTY_COUNT, out)
+PROPERTY_COUNT = """19 103 290 19
+10 3210 changed more 3 9
+2 5 2
+2 5 2
+1 1 7 q
+o0 0 3
+o1 1 3
+o2 2 3
+1 in h 2 6
+"""
+
 def together():
     """`self` can be in the array that a method changes, with a `strong` string and through several calls; and elsewhere, in another pool."""
     rc, out = run(WYVEC, "run", HERE / "tests/together.wyv"); expect(rc == 0 and out == TOGETHER, out)
@@ -2856,6 +2876,18 @@ def chosen_at_start():
         rc, ll = run(WYVEC, "build", f, env={"WYVE_CPU": ""}); expect(rc == 0 and "orderShort_.masked(" in ll and "@__cpu_model = external" in ll, ll[:300])
         rc, out = run(WYVEC, "build", f, "--bare", "-o", Path(d) / "b.ll"); expect(rc == 0 and "__cpu_model" not in (Path(d) / "b.ll").read_text(), out)
         rc, out = run(WYVEC, "oracle", f, env={"WYVE_CPU": ""}); expect(rc == 0, out)
+
+def any_width():
+    """On x86 a function that only reads one field of each struct says that it needs no vectors of 64 bytes, and so does what is put into it. One that writes fields does not."""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "w.wyv"
+        f.write_text("@interface Spot : Struct\n@property int x;\n@property int y;\n@end\n@interface T\n@bounds(ps: n)\n+ (int)sum:(const Spot *)ps count:(UInteger)n;\n@bounds(ps: n)\n+ (void)mix:(Spot *)ps count:(UInteger)n;\n@end\n@implementation T\n"
+            "+ (int)sum:(const Spot *)ps count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s += ps[i].x; } return s; }\n"
+            "+ (void)mix:(Spot *)ps count:(UInteger)n { for (UInteger i = 0; i < n; i++) { ps[i].x = ps[i].x ^ ps[i].y; } }\n@end\n")
+        rc, ll = run(WYVEC, "build", f); expect(rc == 0, ll[:300])
+        said = lambda name: '"min-legal-vector-width"="0"' in re.search(r"^define .*@T_" + name + ".*", ll, re.M)[0]
+        expect(said("sum") == X86 and not said("mix"), ll[:300])
+        expect(all(('"min-legal-vector-width"="0"' in h) == X86 for h in re.findall(r"^define .* alwaysinline .*", ll, re.M)), ll[:300])
 
 def around():
     """What a block sees of arrays with several lengths, of arrays of arrays, and of their rows."""
@@ -4048,7 +4080,7 @@ def room_to_spare():
                 expect(rc != 0 if w is None else (rc == 0 and out == w), f"{how} {c}: {rc} {out!r}, not {w!r}")
             expect(80 < stops < 250, f"{stops} stops")
 
-tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", False), "loops by other steps": lambda: one_step("other_steps", False), "side by side": lambda: one_step("side_by_side", False), "halving": lambda: one_step("halving", False), "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
+tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", False), "loops by other steps": lambda: one_step("other_steps", False), "side by side": lambda: one_step("side_by_side", False), "halving": lambda: one_step("halving", False), "short loops in loops": lambda: one_step("written_out", True), "numbers that follow the place": lambda: one_step("following", False), "vectors of any width": any_width, "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
 NODES = """8 nodes, 4 deep, 60 is there
 no 65
 80 over 50, 50 below 80
@@ -5263,7 +5295,7 @@ tests["files, folders, environment"] = system_calls
 tests["foundation"] = foundation
 tests["results"] = results
 tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
-tests["numbers rounded once"] = rounded_once; tests["switches as in C"] = switches_as_in_c; tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["reading dictionaries"] = reading_dictionaries; tests["oracle: reading_dictionaries.wyv"] = lambda: oracle(HERE / "tests/reading_dictionaries.wyv"); tests["constant arrays"] = constant_arrays; tests["oracle: constant_arrays.wyv"] = lambda: oracle(HERE / "tests/constant_arrays.wyv"); tests["rows everywhere"] = rows_everywhere; tests["oracle: rows_everywhere.wyv"] = lambda: oracle(HERE / "tests/rows_everywhere.wyv"); tests["UInt32"] = uint32s; tests["oracle: uint32.wyv"] = lambda: oracle(HERE / "tests/uint32.wyv"); tests["forgotten cases"] = forgotten_cases; tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
+tests["a property called count"] = property_count; tests["numbers rounded once"] = rounded_once; tests["switches as in C"] = switches_as_in_c; tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["reading dictionaries"] = reading_dictionaries; tests["oracle: reading_dictionaries.wyv"] = lambda: oracle(HERE / "tests/reading_dictionaries.wyv"); tests["constant arrays"] = constant_arrays; tests["oracle: constant_arrays.wyv"] = lambda: oracle(HERE / "tests/constant_arrays.wyv"); tests["rows everywhere"] = rows_everywhere; tests["oracle: rows_everywhere.wyv"] = lambda: oracle(HERE / "tests/rows_everywhere.wyv"); tests["UInt32"] = uint32s; tests["oracle: uint32.wyv"] = lambda: oracle(HERE / "tests/uint32.wyv"); tests["forgotten cases"] = forgotten_cases; tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
 tests["oracle: foundation.wyv"] = lambda: oracle(HERE / "tests/foundation.wyv")
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'
@@ -6512,6 +6544,10 @@ PROGRAMS = {
     'same_name_blocks': '@0\n2\n1\n@1\n1\n@2\n7 1\n2\n@3\nq\n4\n8\n@4\nq\n7\n@5\nq\n12\n@6\nq\n3 4\n@7\nq\n3 4\n@8\nq\n3 5 1\n@9\n3\n36\n@10\n3\n5\n@11\n3\n3\n@12\n3\nab1\nab2\n@13\n8\n10\nout 1\n@14\n10\n11\n2\n@15\n5\n2\ns1\n',
     'same_name_words': '@0\nq\n1003\n@1\nq\n10\n@2\nq\n11\n@3\nq\n28\n@4\nq\n1 2\n@5\nq\n1003 1002\n@6\nq\n17\n@7\nq\n5\n@8\nq\n23\n@9\nq\nm 2\nm\n@10\nq\n4 -2\n@11\n1\n4 6\n@12\n1\n7\n@13\n1\n3\n',
     'inside_blocks': '@0\n1\n@1\n3\n@2\n1 2\n@3\n1\n@4\n1 4\n@5\na\n@6\n7\n@7\n2 3\n@8\n1 2\n@9\n1\n@10\n1\n@11\nq\n3\n@12\n2\n@13\nq\n@14\na\n0 a\n@15\na\nb\na-b\n@16\nxy\n@17\n(\n    7,\n    8\n) (\n    5\n) n4\n',
+    'field_called_count': 'loop\n5\n6\nset\n9\n2\ncopy\n5 9\nremove\n1 6\ninsert\n3 9 6\npass\n5\n6\ngrow\n3 9\ngive\n9\nc\n9 9\ndict\n1 6\nsort\n6 2\nblock\n0 2 5\n1 2 5\ninner\n6\n1 6\nprop\n1 6\n6\ndeep\n2 9 5\n5\n9\narrs\n1 1 9\n2\nrows\n2\n1\n2 2\nlast\n6\n0\n',
+    'field_called_count_text': 'loop\ns0\ns1\nset\nzz\n2\ncopy\ns0 zz\nremove\n1 s1\ninsert\n3 zz s1\npass\ns0\ns1\ngrow\n3 zz\ngive\nzz\nc\nzz zz\ndict\n1 s1\nsort\ns1 2\nblock\n0 2 s0\n1 2 s0\ninner\ns1\n1 s1\nprop\n1 s1\ns1\ndeep\n2 zz s0\ns0\nzz\narrs\n1 1 zz\n2\nrows\n2\n1\n2 2\nlast\ns1\n0\n',
+    'field_called_count_array': 'loop\n2:0\n2:1\nset\n1:8\n2\ncopy\n2:0 1:8\nremove\n1 2:1\ninsert\n3 1:8 2:1\npass\n2:0\n2:1\ngrow\n3 1:8\ngive\n1:8\nc\n1:8 1:8\ndict\n1 2:1\nsort\n2:1 2\nblock\n0 2 2:0\n1 2 2:0\ninner\n2:1\n1 2:1\nprop\n1 2:1\n2:1\ndeep\n2 1:8 2:0\n2:0\n1:8\narrs\n1 1 1:8\n2\nrows\n2\n1\n2 2\nlast\n2:1\n0\n',
+    'loops_over_renamed': 'view a\nview b\ncount a 1\ncount b 2\nsize 3\nname n\nnumber 7\nkey a\nkey b\n2\nin a block a\nin a block b\n',
     'choices_in_objects': 'ab!\nz!\nAB\nAB\nsay one\nabone ab\nsay AB\nab AB\nabonex 6\n',
     'choices_in_strings': '@0\ncdef\n@1\nab\n@2\nbcd\n@3\n99\n@4\n99\n@5\nef\na\n@6\ncdef\n@7\nc\n@8\nc\n@9\nc\n@10\nC\n@11\n7 2\n@12\nbc\n0\n@13\nbc\nbc\n@14\ny\n@15\nbcd\n@16\ny\n@17\n1\n@18\nab\n',
     'program_bank': '1 0 0\nann has 45 left\ncid: error 1\nbob has 5 left\nfrom ann +30\ntaken -25\n50 in 2 accounts\n',
@@ -7491,7 +7527,7 @@ def large_pages():
         f = Path(d) / "a.wyv"; f.write_text(src); rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "3000000 2999999\n"), (rc, out))
         for target, asks in (([], sys.platform == "linux"), (["--target", "wasm32-wasip1"], False)):
             rc, out = run(WYVEC, "build", f, *target, "-o", Path(d) / "a.ll"); expect(rc == 0, out); ir = (Path(d) / "a.ll").read_text()
-            expect(("@madvise(" in ir) == asks and "LARGE" not in ir, f"{target}: madvise {'@madvise(' in ir}")
+            expect(("@madvise(" in ir) == asks == ("i64 134217664, i64 %asks" in ir) and not re.search("LARGE|LONG|WHOLE|ROOM|FIRST|KEPT", ir), f"{target}: madvise {'@madvise(' in ir}")
 tests["large pages"] = large_pages
 
 def static_programs():

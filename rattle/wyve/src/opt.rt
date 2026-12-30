@@ -6,7 +6,7 @@ use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know
 use crate::halved::halved;
 use crate::most::placed;
 use crate::nest::nested;
-use crate::sweep::{alone, bounded, sought, swept, turned, unsigned, up_to};
+use crate::sweep::{written_out, alone, bounded, sought, swept, turned, unsigned, up_to};
 use crate::tell::{last_mark, mark, unmarked};
 use crate::tree::{MathOp, Number, Op};
 use crate::typed::*;
@@ -989,16 +989,19 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
                     return seq(branch(c.clone(), quick, Code::Skip), looked(f, how, c, b, &Vec::new()));
                 }
             }
-            if let Some((to, end, below)) = up_to(c, b) {
-                let all = rounds(f, how, &repeat(below.clone(), (**b).clone()), &Vec::new());
-                if all == looked(f, how, &below, b, &Vec::new()) {
+            if let Some(u) = up_to(c, b) {
+                let all = rounds(f, how, &repeat(u.test.clone(), (**b).clone()), &Vec::new());
+                if all == looked(f, how, &u.test, b, &Vec::new()) {
                     return looked(f, how, c, b, known);
                 }
-                let e = match &end {
-                    Val::Bin(_, _, e, _) => (**e).clone(),
-                    e => e.clone(),
+                let is_small = |e: Val| cmp(WORD, Op::Lt, e, u64_of(1 << 62));
+                let quick = seq(Code::Set(WORD, u.to, u.end), all);
+                let slow = || looked(f, how, c, b, &Vec::new());
+                let quick = match u.from {
+                    Some(i) => branch(is_small(i), quick, slow()),
+                    None => quick,
                 };
-                return branch(cmp(WORD, Op::Lt, e, u64_of(1 << 62)), seq(Code::Set(WORD, to, end), all), looked(f, how, c, b, &Vec::new()));
+                return branch(is_small(u.least), quick, slow());
             }
             if let Some(all) = placed(f, c, b, &|| looked(f, how, c, b, known)) {
                 return all;
@@ -1007,6 +1010,9 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
                 return all;
             }
             if let Some(all) = turned(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
+                return all;
+            }
+            if let Some(all) = written_out(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
                 return all;
             }
             if let Some(first) = nested(c, b, how == Asking::Pairs) {

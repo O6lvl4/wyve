@@ -46,6 +46,7 @@
 - (Expr *)inside:(Expr *)e now:(Array<NamePair> *)now;
 - (Expr *)blocks:(Expr *)e now:(Array<NamePair> *)now;
 - (void)rename:(Array<Stmt *> *)body level:(UInteger)level now:(Array<NamePair> *)was out:(MutableArray<Stmt *> *)out;
++ (String *)walked:(String *)i now:(Array<NamePair> *)now;
 @end
 @implementation Apart
 - (instancetype)init { self.all = [MutableArray array]; return self; }
@@ -177,6 +178,21 @@
 }
 /// `body` with another name for a variable whose name stood for another kind first. `was` says what the names mean where it begins, the innermost
 /// last.
+/// The name of a loop, `.each.q.d.k`, with the name that `q` has now; empty if that is the same one.
++ (String *)walked:(String *)i now:(Array<NamePair> *)now
+{
+    if (![i hasPrefix:@".each."]) { return @""; }
+    String *rest = [i substringFromIndex:6]; UInteger dot = rest.length;
+    for (UInteger k = rest.length; k > 0; k--) { if (rest[k - 1] == '.') { dot = k - 1; break; } }
+    if (dot == rest.length) { return @""; }
+    String *path = [rest substringToIndex:dot];
+    for (UInteger k = now.count; k > 0; k--) {
+        NamePair m = now[k - 1];
+        if (![Ways is:path in:m.first]) { continue; }
+        return [m.first isEqualToString:m.second] ? @"" : [String stringWithFormat:@".each.%@%@", m.second, [rest substringFromIndex:m.first.length]];
+    }
+    return @"";
+}
 - (void)rename:(Array<Stmt *> *)body level:(UInteger)level now:(Array<NamePair> *)was out:(MutableArray<Stmt *> *)out
 {
     MutableArray<NamePair> *now = [was mutableCopy];
@@ -192,6 +208,8 @@
                 }
             }
         }
+        // what a loop goes through is in its name, and may have another one now
+        if (s.kind == LoopStmt) { String *walked = [Apart walked:s.name now:now]; if (walked.length > 0) { to = walked; d.first = s.name; } }
         BOOL isNew = to.length > 0; NamePair n = {.first = d.first, .second = to}; Stmt *new = [Walk copy:s]; Array<NamePair> *known = [now copy];
         for (Expr *e in s.exprs) {
             Expr *named = [Bodies rename:e by:^String *(String *x) { return [self name:x now:known]; }];
