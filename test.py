@@ -10,6 +10,9 @@ OK, REFUSED, UNSUPPORTED = 0, 1, 3
 os.environ["WYVE_CACHE"] = ""
 
 def run(*args, env={}):
+    # the tests are about what `exe` and `lib` make; `quick_builds` is about the other
+    if len(args) > 2 and args[:2] == (WYVEC, "run") and "--quick" not in args: args = (*args, "--release")
+    if args[:2] == (WYVEC, "run"): args = [a for a in args if a != "--quick"]
     p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=100, env={**os.environ, **env})
     return p.returncode, p.stdout + p.stderr
 
@@ -5102,6 +5105,24 @@ for asked_part in [a for a in words_given if "/" in a]:
     for group in [caught] + [[n] for n in tests if n not in caught]:
         k = sums.index(min(sums)); parts[k] += group; sums[k] += sum(SECONDS.get(n, 1.5) for n in group)
     tests = {n: tests[n] for n in tests if n in parts[part - 1]}
+
+def quick_builds():
+    """What `run` makes, and `exe --quick`, prints what the fast one does, stops where it does, and has one form of each loop."""
+    files = [f for d in ("tests", "examples") for f in sorted((HERE / d).glob("*.wyv")) if "int main(void)" in f.read_text()]
+    def one(f):
+        # some print bytes that are no text
+        a, b = [subprocess.run([WYVEC, "run", f, *how], capture_output=True, stdin=subprocess.DEVNULL, timeout=100) for how in (["--release"], [])]
+        expect((a.returncode, a.stdout, a.stderr) == (b.returncode, b.stdout, b.stderr), (f.name, a.returncode, b.returncode, a.stdout[-200:], b.stdout[-200:], b.stderr[-200:]))
+    with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, files))
+    expect(len(files) > 50, len(files))
+    with tempfile.TemporaryDirectory() as d:
+        f, e = Path(d) / "a.wyv", Path(d) / "a"
+        f.write_text("int main(void) { MutableArray<int> *xs = [MutableArray array]; [xs addObject:1]; int i = (int)xs.count + 2; Log(@\"%d\", xs[i]); return 0; }\n")
+        for how in (["--quick"], []):
+            rc, out = run(WYVEC, "exe", f, *how, "-o", e); expect(rc == 0, out); expect(run(e)[0] != 0, how)
+        rc, out = run(WYVEC, "run", f, "--quick"); expect(rc in (132, 133) and "run-time checks" in out, (rc, out))
+        rc, out = run(WYVEC, "check", f, "--release"); expect(rc == 2 and "usage" in out, (rc, out))
+tests["quick builds"] = quick_builds
 
 took = {}
 def timed(name, t):
