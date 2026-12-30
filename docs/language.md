@@ -1060,7 +1060,7 @@ and not a character of Unicode.
 
 `[s stringByAppendingFormat:@": %d", n]` appends what `stringWithFormat:` makes, and `stringByPaddingToLength:withString:startingAtIndex:` fills up or cuts.
 
-A `CharacterSet` is a struct: `[s stringByTrimmingCharactersInSet:[CharacterSet whitespaceAndNewlineCharacterSet]]`. There are also `whitespaceCharacterSet`,
+A `CharacterSet` is a struct, which can be written `CharacterSet *`, too: `[s stringByTrimmingCharactersInSet:[CharacterSet whitespaceAndNewlineCharacterSet]]`. There are also `whitespaceCharacterSet`,
 `newlineCharacterSet`, `decimalDigitCharacterSet`, `letterCharacterSet`, `alphanumericCharacterSet`, `characterSetWithCharactersInString:` and `invertedSet`. It is a set
 of bytes: the ones that are not ASCII are all in it, or none is.
 
@@ -1127,6 +1127,19 @@ int main(void)
 | `[Environment valueForName:@"HOME"]` | A `Result<String *> *` with the variable, or `NotFound` |
 
 `int main(int argc, const char *argv[])` works, too: `argv` is an `Array<String *> *` with all of them, and `argc` how many there are.
+
+A `Date` is a moment, and a struct:
+
+```objc
+Date *start = [Date date];                             // `Date start` is the same
+…
+Log(@"%.3f s since %@", [[Date date] timeIntervalSinceDate:start], start.description);   // 2026-12-30 02:10:11 +0000
+```
+
+It has what an `NSDate` has: `dateWithTimeIntervalSince1970:`, `timeIntervalSince1970`, `timeIntervalSinceNow`, `dateByAddingTimeInterval:`, `compare:`,
+`isEqualToDate:`, `earlierDate:`, `laterDate:` and so on. `description` is in UTC, and uses today's calendar also for days before it began in 1582, where
+Foundation does not. There are no other formats and no time zones yet. The clock of a date can be set back while a program runs: `ProcessInfo.systemUptime` only goes
+forward, and is better to measure how long something takes.
 
 What was printed is written before a file is touched or input is read. In a function that is
 called from another language there are no arguments.

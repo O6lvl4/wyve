@@ -521,7 +521,7 @@ pub struct Kernel {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Sys {
     Print, Complain, OpenToRead, Create, OpenToAppend, Left, Read, Write, Close, Input, ArgumentCount, ArgumentLength, Argument,
-    Exists, Remove, MakeFolder, Environment, Folder, Exit, Random,
+    Exists, Remove, MakeFolder, Environment, Folder, Exit, Random, Now, Uptime,
     /// A copy of a string that C has at an address
     TextAt,
     /// A register of so many bits
@@ -555,6 +555,8 @@ pub const SYSTEM: &[(Sys, &str, &str)] = &[
     (Sys::Folder, "Wyve$System", "folder:into:count:"),
     (Sys::Exit, "Wyve$System", "leave:"),
     (Sys::Random, "Wyve$System", "random"),
+    (Sys::Now, "Wyve$System", "now"),
+    (Sys::Uptime, "Wyve$System", "uptime"),
     (Sys::DeviceRead(8), "Wyve$Registers", "read8:"),
     (Sys::DeviceRead(32), "Wyve$Registers", "read32:"),
     (Sys::DeviceRead(64), "Wyve$Registers", "read64:"),
