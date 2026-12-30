@@ -55,6 +55,7 @@ pub struct Program {
     /// Until `driven`, which leaves none
     pub devices: Vec<Device>,
     pub interrupts: Vec<Interrupt>,
+    pub heap: Vec<crate::heap::Class>,
     pub objects: Vec<String>,
     /// The devices, and what is `Shared`, when `driven` is through: a block is read later, and may use them too
     pub driven: Vec<Device>,
@@ -98,6 +99,7 @@ impl Program {
             layouts: Vec::new(), readonly: m.readonly, shared: m.shared, owns_strings: false, has_letters: false, sets: Vec::new(), listings: Vec::new(), columnar: m.columnar, devices: m.devices, interrupts: m.interrupts, objects: m.objects, driven: Vec::new(), here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false,
             later: Vec::new(), reads_all: false, giving: Vec::new(),
  early: Vec::new(),
+            heap: m.heap,
             protocols: m.protocols, keeps: m.keeps, asked: m.asked, answers: None,
         }
     }

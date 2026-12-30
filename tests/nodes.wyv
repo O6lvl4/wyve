@@ -1,0 +1,181 @@
+// Objects: trees, lists, what is weak, and what goes when.
+
+@interface Node : Object
+@property int key;
+@property (strong) Node *left, *right;
+@property (weak) Node *parent;
+- (instancetype)initWithKey:(int)key;
+- (void)insert:(int)key;
+- (Node *)find:(int)key;
+- (int)depth;
+@end
+
+@implementation Node
+- (instancetype)initWithKey:(int)key
+{
+    self = [super init];
+    if (self) { _key = key; }
+    return self;
+}
+- (void)insert:(int)key
+{
+    Node *at = self;
+    while (at.key != key) {
+        Node *next = key < at.key ? at.left : at.right;
+        if (!next) {
+            Node *made = [[Node alloc] initWithKey:key];
+            made.parent = at;
+            if (key < at.key) { at.left = made; } else { at.right = made; }
+            return;
+        }
+        at = next;
+    }
+}
+- (Node *)find:(int)key
+{
+    Node *at = self;
+    while (at && at.key != key) { at = key < at.key ? at.left : at.right; }
+    return at;
+}
+- (int)depth
+{
+    int a = self.left ? [self.left depth] : 0;
+    int b = self.right ? [self.right depth] : 0;
+    return 1 + MAX(a, b);
+}
+@end
+
+@interface Tree : Object
+@property (strong) Node *root;
+@property (readonly) UInteger count;
+- (void)add:(int)key;
+- (void)turnLeft;
+@end
+
+@implementation Tree
+- (void)add:(int)key
+{
+    if (self.root) { [self.root insert:key]; } else { self.root = [[Node alloc] initWithKey:key]; }
+    _count += 1;
+}
+// as it is written in Objective-C: nobody has `r` for a moment
+- (void)turnLeft
+{
+    Node *n = self.root;
+    Node *r = n.right;
+    n.right = r.left;
+    if (n.right) { n.right.parent = n; }
+    r.left = n;
+    n.parent = r;
+    self.root = r;
+}
+@end
+
+@interface Link : Object
+@property Int64 value;
+@property double half;
+@property BOOL even;
+@property Byte low;
+@property (strong) Link *next;
+@end
+@implementation Link
+@end
+
+@interface Queue : Object
+@property (strong) Link *first;
+@property (weak) Link *last;
+- (void)push:(Int64)value;
+- (Int64)pop;
+@end
+
+@implementation Queue
+- (void)push:(Int64)value
+{
+    auto l = [[Link alloc] init];
+    l.value = value;
+    l.half = (double)value / 2.0;
+    l.even = value % 2 == 0;
+    l.low = (Byte)(value % 256);
+    if (self.last) { self.last.next = l; } else { self.first = l; }
+    self.last = l;
+}
+- (Int64)pop
+{
+    Link *l = self.first;
+    self.first = l.next;
+    return l.value + (Int64)(l.half * 2.0) + (l.even ? 1 : 0) + (Int64)l.low;
+}
+@end
+
+@interface Checks
++ (Node *)small;
++ (int)inside:(Node *)seen of:(Tree *)tree;
++ (Int64)turns:(int)n;
+@end
+
+@implementation Checks
+// what is returned out of a pool stays for who gets it
++ (Node *)small
+{
+    @autoreleasepool {
+        Node *n = [[Node alloc] initWithKey:77];
+        n.left = [[Node alloc] initWithKey:76];
+        return n;
+    }
+}
+// `seen` loses the one that had it, and is still seen
++ (int)inside:(Node *)seen of:(Tree *)tree
+{
+    @autoreleasepool { tree.root = [[Node alloc] initWithKey:1]; }
+    return seen.key;
+}
++ (Int64)turns:(int)n
+{
+    Queue *q = [[Queue alloc] init];
+    for (int i = 0; i < 10; i++) { [q push:i]; }
+    Int64 sum = 0;
+    for (int i = 0; i < n; i++) {
+        @autoreleasepool {
+            sum += [q pop];
+            if (i % 7 == 3) { continue; }
+            [q push:i];
+            if (i % 7 == 5) { [q push:i]; }
+        }
+    }
+    return sum;
+}
+@end
+
+int main(void)
+{
+    Tree *t = [[Tree alloc] init];
+    int keys[] = {50, 20, 80, 10, 30, 70, 90, 60};
+    for (int i = 0; i < 8; i++) { [t add:keys[i]]; }
+    Log(@"%lu nodes, %d deep, %@", t.count, [t.root depth], [t.root find:60] ? @"60 is there" : @"no 60");
+    Log(@"%@", [t.root find:65] ? @"65 is there" : @"no 65");
+    Node *old = t.root;
+    [t turnLeft];
+    Log(@"%d over %d, %d below %d", t.root.key, t.root.left.key, old.key, old.parent.key);
+    Log(@"%d %d", old.right.key, old.right.parent == old ? 1 : 0);
+
+    Node *thirty = [t.root find:30];
+    Log(@"%d", thirty.parent.key);
+    Node *top = t.root;
+    Log(@"still %d", [Checks inside:top of:t]);
+    Log(@"%d, and %d left", top.key, top.left.left.key);
+
+    // the one place that had the tree is empty: it goes when the pool ends
+    Node *leaf;
+    @autoreleasepool {
+        Tree *gone = [[Tree alloc] init];
+        for (int i = 0; i < 8; i++) { [gone add:keys[i]]; }
+        leaf = [gone.root find:10];
+        Log(@"%d below %d", leaf.key, leaf.parent.key);
+    }
+    Log(@"%d below %@", leaf.key, leaf.parent ? @"another" : @"none");
+
+    Node *s = [Checks small];
+    Log(@"%d %d", s.key, s.left.key);
+    Log(@"%lld", [Checks turns:1000]);
+    return 0;
+}

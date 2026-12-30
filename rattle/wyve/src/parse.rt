@@ -24,6 +24,8 @@ pub struct Parser {
     pub gives: Gives,
     /// The properties of this file with `getter=` or `setter=`
     pub accessors: Vec<Accessor>,
+    /// Are the properties those of an `Object`?
+    pub on_heap: bool,
 }
 
 /// `@property (getter=isOn) BOOL on;`
@@ -434,7 +436,7 @@ fn is_turned(e: &Expr) -> bool {
 
 impl Parser {
     pub fn new(tokens: Vec<Token>) -> Parser {
-        Parser { tokens, at: 0, changed: Vec::new(), gives: Gives::Nothing, accessors: Vec::new() }
+        Parser { tokens, at: 0, changed: Vec::new(), gives: Gives::Nothing, accessors: Vec::new(), on_heap: false }
     }
 
     fn overwrite(&mut self, at: usize, token: Token) {
@@ -1229,6 +1231,67 @@ impl Parser {
         let names = self.names("a field name")?;
         self.expect(";")?;
         Ok(names.into_iter().map(|x| (x, ty, of.clone())).collect())
+    }
+
+    /// `@property (weak) Node *parent;` of an `Object`: see `heap.rt`.
+    fn heap_property(&mut self) -> P<(Vec<Field>, bool, bool)> {
+        self.skip();
+        let (mut locked, mut how) = (false, None);
+        if self.took("(") {
+            loop {
+                let a = self.next();
+                match &a.kind {
+                    Kind::Word(n) => match n.as_str() {
+                        "readonly" => locked = true,
+                        "strong" | "retain" => how = Some("strong"),
+                        "weak" => how = Some("weak"),
+                        "nonatomic" | "readwrite" | "assign" | "nullable" => {}
+                        "getter" | "setter" | "copy" | "nonnull" => return unsupported(a.line, &format!("`{n}` of an `Object`")),
+                        "unsafe_unretained" => return fail(a.line, String::from("`weak` is what is safe, and as quick: it is empty when the object is gone")),
+                        "atomic" => return fail(a.line, String::from("nothing locks an object: `atomic` is for what is `Wyve$Shared`")),
+                        n => return fail(a.line, format!("`{n}` has no meaning here")),
+                    },
+                    k => return fail(a.line, format!("expected an attribute of the property, found {}", k.shown())),
+                }
+                if !self.took(",") {
+                    break;
+                }
+            }
+            self.expect(")")?;
+        }
+        let object = match &self.peek().kind {
+            Kind::Word(n) if self.symbol_at(1, "*") && may_be_struct(n) && !is_keyword(n) && !n.starts_with("Wyve$") => Some(n.clone()),
+            _ => None,
+        };
+        let line = self.line();
+        let ty = match object {
+            Some(n) => n,
+            None => {
+                if self.symbol_at(1, "*") || self.symbol_at(1, "<") {
+                    return unsupported(line, "a string or an array in an `Object`");
+                }
+                if how.is_some() {
+                    return fail(line, String::from("`strong` and `weak` are for objects, and this is a value"));
+                }
+                let fields = self.field_line()?;
+                if fields.iter().any(|f| f.2.is_some()) {
+                    return unsupported(line, "a struct in an `Object`");
+                }
+                return Ok((fields, locked, false));
+            }
+        };
+        self.skip();
+        let mut fields = Vec::new();
+        loop {
+            self.expect("*")?;
+            let x = self.name("a name for the property")?;
+            fields.push((x, Number::UInt64, Some(format!("{} {ty}", how.unwrap_or("strong")))));
+            if !self.took(",") {
+                break;
+            }
+        }
+        self.expect(";")?;
+        Ok((fields, locked, false))
     }
 
     /// `@property (nonatomic) float x, y;`, and whether it is `readonly`, and `strong`.
@@ -2649,14 +2712,7 @@ impl Parser {
             return fail(line, format!("`{}` needs an array to name: `[Wyve$MutableArray<{}> arrayWithLength:n]`, or a call that returns one", x, ty));
         }
         let e = self.expr()?;
-        let made = match &e {
-            Expr::Send(to, _, _) => matches!(&**to, Expr::Call(t, s, _) if t == ty && s == "#make"),
-            Expr::Call(t, s, args) => t == ty && s == "new" && args.is_empty(),
-            _ => false,
-        };
-        if made && Number::named(ty).is_none() {
-            return fail(line, format!("`{x}` is the `{ty}` itself, and not where one is: write `{ty} {x} = …`"));
-        }
+        // whether `x` can be one that is made here, `without_heap` knows
         self.declared()?;
         Ok(Stmt::Pointer(String::from(ty), x, e, line))
     }
@@ -3812,7 +3868,7 @@ impl Parser {
                 continue;
             }
             if self.peek().kind == Kind::At(String::from("property")) {
-                let (mut more, is_locked, is_strong) = self.property()?;
+                let (mut more, is_locked, is_strong) = if self.on_heap { self.heap_property()? } else { self.property()? };
                 if is_strong {
                     strong.extend(more.iter().map(|f| f.0.clone()));
                 }
@@ -4156,6 +4212,25 @@ impl Parser {
                 self.skip();
                 return self.device(m, n, line, shared);
             }
+        }
+        if is_struct && self.is_word("Wyve$Object") {
+            self.skip();
+            if self.is("<") {
+                return unsupported(line, "an `Object` that keeps a protocol");
+            }
+            self.on_heap = true;
+            let read = self.iface(m);
+            self.on_heap = false;
+            let (sigs, fields, locked, _) = read?;
+            not_of_c(&sigs)?;
+            m.readonly.extend(locked.into_iter().map(|f| (n.clone(), f)));
+            let names: Vec<String> = fields.iter().map(|f| f.0.clone()).collect();
+            if has_twice(&names) {
+                return fail(line, format!("two properties of `{n}` have the same name"));
+            }
+            m.heap.push(crate::heap::Class { name: n.clone(), fields, line });
+            m.ifaces.push((n, sigs, line));
+            return Ok(());
         }
         let object = is_struct && self.is_word("Wyve$CObject");
         if object || is_struct && self.is_word("Wyve$CLibrary") {

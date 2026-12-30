@@ -2,8 +2,6 @@
 declare void @llvm.trap()
 ;;;; @llvm.assume
 declare void @llvm.assume(i1)
-;;;; @llvm.threadlocal.address.p0
-declare nonnull ptr @llvm.threadlocal.address.p0(ptr nonnull)
 ;;;; @llvm.memset.p0.i64
 declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)
 ;;;; @llvm.memcpy.p0.p0.i64
@@ -56,6 +54,10 @@ declare i64 @llvm.smax.i64(i64, i64)
 declare i8 @llvm.umin.i8(i8, i8)
 ;;;; @llvm.umax.i8
 declare i8 @llvm.umax.i8(i8, i8)
+;;;; @llvm.threadlocal.address.p0
+declare nonnull ptr @llvm.threadlocal.address.p0(ptr nonnull)
+;;;; @posix_memalign
+declare i32 @posix_memalign(ptr, i64, i64)
 ;;;; @llvm.umax.i64
 declare i64 @llvm.umax.i64(i64, i64)
 ;;;; @llvm.bswap.i32

@@ -134,6 +134,9 @@ __attribute__((objc_root_class)) @interface Struct
 /// Something that only C knows: it is closed by its `dealloc` where its scope ends
 @interface CObject : Struct
 @end
+/// Lives on its own, and is had by the `strong` properties that have it
+@interface Object : Struct
+@end
 @interface Device : Struct
 /// The device of this type at an address
 + (instancetype)at:(unsigned long long)address;

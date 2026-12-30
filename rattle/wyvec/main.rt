@@ -603,7 +603,7 @@ fn system_needs(prog: &Prog, text: &str) -> Vec<String> {
         if let Def::Sys(op) = d {
             if !op.is_device() && !op.is_bare() {
                 let what = SYSTEM.iter().find(|s| s.0 == *op).map_or("", |s| s.2);
-                out.push(if *op == Sys::Print { String::from("prints") } else { format!("asks it for `{what}`") });
+                out.push(if *op == Sys::Print { String::from("prints") } else if op.is_heap() { String::from("makes objects") } else { format!("asks it for `{what}`") });
             }
         }
     }

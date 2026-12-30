@@ -132,6 +132,36 @@
 + (void)subtract64:(Wyve$UInt64)value from:(Wyve$UInt64)address;
 @end
 
+// The objects of a program, by the numbers that stand for them: see `heap.rt` and `heap.ll`.
+@interface Wyve$Heap
++ (Wyve$UInt64)make:(Wyve$UInt64)kind size:(Wyve$UInt64)size strong:(Wyve$UInt64)strong;
++ (Wyve$UInt64)note:(Wyve$UInt64)object;
++ (void)hold:(Wyve$UInt64)object;
++ (void)lose:(Wyve$UInt64)object;
++ (void)release:(Wyve$UInt64)object;
++ (void)own:(Wyve$UInt64)object at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)see:(Wyve$UInt64)object at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (Wyve$UInt64)seenAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (Wyve$UInt64)mark;
++ (void)drain:(Wyve$UInt64)mark;
++ (BOOL)readBool:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)writeBool:(BOOL)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (Wyve$Byte)readByte:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)writeByte:(Wyve$Byte)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (int)readInt32:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)writeInt32:(int)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (Wyve$UInt32)readUInt32:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)writeUInt32:(Wyve$UInt32)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (Wyve$Int64)readInt64:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)writeInt64:(Wyve$Int64)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (Wyve$UInt64)readUInt64:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)writeUInt64:(Wyve$UInt64)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (float)readFloat:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)writeFloat:(float)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (double)readDouble:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)writeDouble:(double)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
+@end
+
 @interface Wyve$Processor
 + (void)waitForInterrupt;
 @end

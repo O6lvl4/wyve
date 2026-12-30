@@ -977,6 +977,39 @@ if ([SQLite open:@"notes.db" into:&db] != 0) { Log(@"%@", [db message]); return 
 
 What `Log` printed is kept until there is more of it or the program ends, so what C prints meanwhile can come out before it.
 
+## Objects
+
+A struct is a value, and is copied. For a tree, a list or a graph there is `Object`, as in Objective-C:
+
+```objc
+@interface Node : Object
+@property int key;
+@property (strong) Node *left, *right;
+@property (weak) Node *parent;
+- (instancetype)initWithKey:(int)key;
+@end
+
+Node *root = [[Node alloc] initWithKey:5];
+root.left = [[Node alloc] initWithKey:3];
+root.left.parent = root;
+Node *at = root;
+while (at && at.key != key) { at = key < at.key ? at.left : at.right; }
+```
+
+- `Node *n;` and a property start empty. `if (n)` and `if (!n)` ask, and `==` asks whether two are the same one. A property of nothing
+  stops the program.
+- What a `strong` property has stays, and a property that says neither is `strong`. What is `weak` is empty when the object is gone.
+- An object that no `strong` property has goes at the end of the `@autoreleasepool`, but not while a variable sees it that is still used.
+  Where there is none around it, it stays until the program ends, so a loop that makes and drops many needs one inside.
+- Two that have each other by `strong` stay: make one of them `weak`, as in Objective-C.
+- In its own methods `_key` is `self.key`, and sets what is `readonly`.
+
+Only the `strong` properties are counted, no variable is, and in a program without an `@autoreleasepool` nothing is. An object takes 8
+bytes more than its properties, and a `weak` property takes 16.
+
+Not yet: strings, arrays and structs in an object, objects in an array or a struct, in a block, in an `@async` method, and one that keeps a
+protocol.
+
 ## Blocks
 
 ```objc
