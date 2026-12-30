@@ -480,10 +480,8 @@ impl Program {
     pub fn unfolded(self) -> E<(Program, Vec<String>)> {
         let (p, written, declared) = self.settled()?;
         let (mut p, mut sorts) = p.unblock()?;
-        if p.impls.iter().any(|i| i.1.iter().any(|d| is_from_block(&d.0))) {
-            // The bodies of blocks are still as they were written, so they are worked on next to all others as those were then, with the types
-            // that the arrays and dictionaries in structs had. In `p` all of that is done.
-            let before = written.clone().with_sigs_of(&p).with_sigs_of(&declared).with_blocks_of(&p);
+        if p.had_blocks() {
+            let before = p.as_written(&written, &declared);
             let early = before.clone().ends_on_the_way()?.called()?.nested()?.lending()?.without_words()?;
             p = p.with_blocks_of(&early).with_new_of(&early, &before);
         }
@@ -493,6 +491,17 @@ impl Program {
             sorted_in(b, &mut Vec::new(), &mut sorts);
         }
         Ok((p, sorts))
+    }
+
+    /// Is there a function that was the body of a block?
+    pub fn had_blocks(&self) -> bool {
+        self.impls.iter().any(|i| i.1.iter().any(|d| is_from_block(&d.0)))
+    }
+
+    /// The bodies of blocks are still as they were written, so they are worked on next to all others as those were then, with the types
+    /// that the arrays and dictionaries in structs had. In this program all of that is done.
+    pub fn as_written(&self, written: &Program, declared: &Program) -> Program {
+        written.clone().with_sigs_of(self).with_sigs_of(declared).with_blocks_of(self)
     }
 
     /// With what is declared only in `other`.
@@ -510,7 +519,7 @@ impl Program {
     }
 
     /// With the functions of `other` that were blocks. Those of the library that sort by a block have its name in theirs, and are none.
-    fn with_blocks_of(mut self, other: &Program) -> Program {
+    pub fn with_blocks_of(mut self, other: &Program) -> Program {
         for (name, defs, line) in other.impls.iter().filter(|i| !is_prelude(&i.0)) {
             let from: Vec<_> = defs.iter().filter(|d| is_from_block(&d.0)).cloned().collect();
             if from.is_empty() {
@@ -531,7 +540,7 @@ impl Program {
     }
 
     /// With the methods that `other` has and `before` had not: what the bodies of blocks need, such as what makes a string for `%@`.
-    fn with_new_of(mut self, other: &Program, before: &Program) -> Program {
+    pub fn with_new_of(mut self, other: &Program, before: &Program) -> Program {
         let same = |a: &Sig, b: &Sig| a.method == b.method && a.selector == b.selector;
         for (name, sigs, line) in other.ifaces.iter() {
             let had = before.iface(name);
