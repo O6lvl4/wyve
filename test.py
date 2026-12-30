@@ -3791,7 +3791,7 @@ tests["parallel loops"] = parallel_loops
 tests["work that waits"] = waits
 def one_step(name, runs):
     # where the machine has the instruction, it is what is taken; on x86 it is only tested
-    for how in ("pairs", "small"):
+    for how in ("pairs", "small", "plain"):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d); env = {"WYVE_ASK": how, "WYVE_CACHE": "0"}
             rc, ll = run(WYVEC, "build", HERE / f"tests/{name}.wyv", env=env); expect(rc == 0 and ("call i64 @wyve_few_" in ll) == (runs and how == "pairs"), ll[:2000])
