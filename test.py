@@ -6521,6 +6521,37 @@ def quick_builds():
         rc, out = run(WYVEC, "check", f, "--release"); expect(rc == 2 and "usage" in out, (rc, out))
 tests["quick builds"] = quick_builds
 
+def counting_by_choice():
+    """`if ([all has:x]) { n += 1; }` counts right, stops where the number is full, and has no jump that the processor has to guess."""
+    top = """@interface F
++ (int)count:(Array<int> *)xs of:(Set<int> *)all from:(int)n;
++ (Int64)less:(Array<int> *)xs of:(Set<int> *)all;
++ (int)texts:(Array<String *> *)xs as:(String *)s;
+@end
+@implementation F
++ (int)count:(Array<int> *)xs of:(Set<int> *)all from:(int)n { for (int x in xs) { if ([all containsObject:x]) { n += 3; } } return n; }
++ (Int64)less:(Array<int> *)xs of:(Set<int> *)all { Int64 n = 0; for (int x in xs) { BOOL has = [all containsObject:x]; if (has) { n += -2; } if (!has) { n += 1; } } return n; }
++ (int)texts:(Array<String *> *)xs as:(String *)s { int n = 0; for (String *x in xs) { if ([x isEqualToString:s]) { n++; } else { n += 100; } if ([x hasPrefix:s]) { n += 10000; } } return n; }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Array<int> *xs = @[@1, @2, @3, @4, @5, @6, @7]; Set<int> *all = [Set setWithObjects:2, 4, 6, 9, nil]; Array<String *> *ss = @[@"a", @"ab", @"b", @"a"];
+        Log(@"%d %lld %d", [F count:xs of:all from:5], [F less:xs of:all], [F texts:ss as:@"a"]);
+        Log(@"%d", [F count:xs of:all from:2147483638]);
+        Log(@"%d", [F count:xs of:all from:2147483639]);
+    }
+    return 0;
+}
+"""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text(top)
+        for how in ([], ["--quick"]):
+            rc, out = run(WYVEC, "run", f, *how); expect(rc in (132, 133) and out.startswith("14 -2 30202\n2147483647\nwyvec: "), (rc, out))
+        rc, ir = run(WYVEC, "build", f); expect(rc == 0, ir)
+        body = re.search(r"^define [^\n]*@F_count_.*?^}", ir, re.S | re.M)[0]; expect(".counts" in body, body)
+tests["counting by choice"] = counting_by_choice
+
 def property_wholes():
     """A range, or all of some, taken out of an array that is a property, and another put in its place."""
     rc, out = run(WYVEC, "run", HERE / "tests/property_wholes.wyv")
