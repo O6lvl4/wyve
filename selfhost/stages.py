@@ -49,7 +49,7 @@ def held(n, files, d):
             before, after = folder / f"{i}.{p}.before", folder / f"{i}.{p}.after"
             if not before.exists(): continue
             a, b = before.read_bytes(), after.read_bytes(); got = parts.get(f"{i}.{p}.before".encode())
-            went += 1; changed += a != b; wrong += b.startswith(b"wrong ")
+            went += 1; changed += not a.startswith(b); wrong += b.startswith(b"wrong ")
             if got is None or got.rstrip(b"\n") != b.rstrip(b"\n"):
                 x, y = ((got or b"").split(b"\n"), b.split(b"\n")); at = next((k for k in range(min(len(x), len(y))) if x[k] != y[k]), min(len(x), len(y)))
                 why = f"  Wyve:   {b' / '.join(x[at:at + 4]).decode()[:500]}\n  Rattle: {b' / '.join(y[at:at + 4]).decode()[:500]}" if got is not None else f"  it stopped: {mine.stderr.decode()[-300:]}"

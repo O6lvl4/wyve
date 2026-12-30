@@ -67,6 +67,7 @@
     Log(@"@@ %@", [path lastPathComponent]);
     Reading *r = [[Reading alloc] init]; [r take:text.value];
     Flat *p = [r program]; p.sources = sources;
+    if ([pass hasPrefix:@"surfaced"]) { p.written = [r program]; }
     if (![Stage run:pass on:p]) { Log(@"there is no pass `%@` here yet", pass); return; }
     [Writer program:p];
 }

@@ -107,6 +107,8 @@
 @property BOOL narrow;
 @property BOOL readsAll;
 @property BOOL hasAnswers;
+/// For `surfaced`: the program with the names and fields that the bodies know, from before the check
+@property (strong) Flat *written;
 /// What is wrong with it: all mistakes that a pass found
 @property (strong) MutableArray<Four> *mistakes;
 - (instancetype)init;
@@ -545,6 +547,7 @@
     [self fours:p.optional names:1 yes:NO line:YES]; [self fours:p.forwards names:2 yes:NO line:YES];
     [self word];
     p.ownsStrings = [self yes]; p.hasLetters = [self yes]; p.x86 = [self yes]; p.masked = [self yes]; p.narrow = [self yes]; p.readsAll = [self yes]; p.hasAnswers = [self yes];
+    [self word];
     return p;
 }
 @end

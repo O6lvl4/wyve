@@ -450,11 +450,16 @@ struct Chain<'a> {
 
 impl<'a> Chain<'a> {
     fn step(&mut self, name: &str, p: Program, f: &dyn Fn(Program) -> E<Program>) -> E<Program> {
+        self.step_with(name, p, None, f)
+    }
+
+    /// For a pass that looks things up in a second program: that one is written down behind the first.
+    fn step_with(&mut self, name: &str, p: Program, other: Option<&Program>, f: &dyn Fn(Program) -> E<Program>) -> E<Program> {
         self.names.push(String::from(name));
         if !self.wanted.split(',').any(|w| w == name) {
             return f(p);
         }
-        let before = program(&p);
+        let before = format!("{}{}", program(&p), other.map(program).unwrap_or_default());
         let made = f(p);
         let after = match &made {
             Ok(p) => program(p),
@@ -525,7 +530,7 @@ impl<'a> Chain<'a> {
         let p = self.step("boxed", p, &|p| Ok(p.boxed()))?;
         let written = p.clone();
         let p = self.step("gridded", p, &|p| p.gridded())?;
-        let p = self.step("surfaced", p, &|p| Ok(p.surfaced(&written)))?;
+        let p = self.step_with("surfaced", p, Some(&written), &|p| Ok(p.surfaced(&written)))?;
         let p = self.step("owned2", p, &|p| p.owned(true))?;
         let p = self.step("conform", p, &|p| p.conform())?;
         let p = self.step("reassociated", p, &|p| p.reassociated())?;
@@ -554,7 +559,7 @@ impl<'a> Chain<'a> {
         let p = self.step("boxed2", p, &|p| Ok(p.boxed()))?;
         let p = self.step("settled_boxes", p, &|p| Ok(p.settled_boxes()))?;
         let p = self.step("gridded2", p, &|p| p.gridded())?;
-        self.step("surfaced2", p, &|p| Ok(p.surfaced(&written)))
+        self.step_with("surfaced2", p, Some(&written), &|p| Ok(p.surfaced(&written)))
     }
 }
 

@@ -1,0 +1,4600 @@
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q q; Log(@"%d %@", q.n, q.name);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q q = {0}; Log(@"%d", q.n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q q = {.n = 4}; Log(@"%d", q.n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q q = {.n = 4, .name = @"a"}; Log(@"%@", q.name);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q q = {@"a", 1, 2}; Log(@"%d", q.n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q q = {.z = 1}; Log(@"%d", q.n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q q = {.n = 4, 5}; Log(@"%d", q.n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    P p = {{@"a"}, [MutableArray array], [MutableDictionary dictionary], YES}; Log(@"%d", p.q.n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    P p = {.q = {.n = 2}, .x = 1.5}; Log(@"%g", p.x);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    P p = {.names = [MutableArray array], .yes = YES}; [p.names addObject:@"a"]; Log(@"%lu", p.names.count);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    P p = {0}; [p.names addObject:@"b"]; Log(@"%lu", p.names.count);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    MutableArray<String *> *a = [MutableArray array]; [a addObject:@"x"]; P p = {.names = a}; Log(@"%lu", p.names.count);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    MutableArray<String *> *a = [MutableArray array]; [a addObject:@"x"]; P p = {{0}, a, [MutableDictionary new], YES, 2}; Log(@"%lu", p.names.count);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    MutableDictionary<String *, Q> *d = [MutableDictionary dictionary]; d[@"a"] = [T of:1]; P p = {.d = d}; Log(@"%lu", p.d.count);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    P p = [P new]; Log(@"%d", p.q.n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    P p = [[P alloc] init]; Log(@"%d", p.q.n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    I i = [I new]; Log(@"%d", i.a);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    I i = [[I alloc] init]; Log(@"%d %g", i.a, i.b);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    auto q = [T of:3]; Log(@"%d", [q n]);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    auto s = @"abc"; Log(@"%lu", s.length);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    auto s = [T text:3]; auto t = s; Log(@"%@", t);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    auto q = [Q new]; Log(@"%d", q.twice);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    auto i = [[I alloc] init]; Log(@"%d", i.a);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    auto n = [T next:3]; Log(@"%d", n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Log(@"%lu", @"abc".length);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q q = [T of:3]; Log(@"%d %d", q.twice, [q n]);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q q = [T of:3]; [q setN:5]; Log(@"%d", q.n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q q = [T of:3]; [q setName:c ? @"a" : @"b"]; Log(@"%@", q.name);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q qs[2] = {[T of:1], [T of:2]}; [qs[1] setN:7]; Log(@"%d %d", qs[1].n, [qs[0] n]);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q qs[2]; qs[0] = c ? [T of:1] : [T of:2]; qs[1].name = c ? @"a" : @"b"; Log(@"%d %@", qs[0].n, qs[1].name);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    MutableArray<Q> *qs = [MutableArray array]; [qs addObject:c ? [T of:1] : [T of:2]]; Log(@"%d", qs[0].twice);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    MutableArray<Q> *qs = [MutableArray array]; [qs addObject:[T of:1]]; qs[0] = c ? [T of:1] : [T of:2]; qs[0].name = c ? @"a" : [T text:2]; Log(@"%d", qs[0].n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    MutableArray<String *> *s = [MutableArray array]; [s addObject:c ? @"a" : @"b"]; [s insertObject:c ? @"a" : @"b" atIndex:0]; [s replaceObjectAtIndex:0 withObject:c ? @"d" : @"e"]; Log(@"%@", s[0]);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q q = c ? [T of:1] : [T of:2]; Log(@"%d", q.n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q q = c ? [T of:1] : c ? [T of:3] : [T of:2]; Log(@"%d", q.n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    String *s = c ? @"a" : k > 2 ? @"b" : @"c"; Log(@"%@", s);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    String *s = @"x"; s = c ? @"a" : s; Log(@"%@", s);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q q = {c ? @"a" : @"b", 1}; Log(@"%@", q.name);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q q = {c ? @"a" : @"b", [T next:1]}; Log(@"%@", q.name);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    P p; p.q = c ? [T of:1] : [T of:2]; p.q.name = c ? @"a" : @"b"; Log(@"%@", p.q.name);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Log(@"%@ %d %@", c ? @"a" : @"b", k, c ? [T text:1] : @"c");
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Log(@"%5@|%d", c ? @"a" : @"b", c ? 1 : 2);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    int n = [T len:c ? @"a" : @"bcd"]; Log(@"%d", n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    int n = [T len:c ? @"a" : @"bcd" and:[T next:k] with:k > 1 ? @"x" : @"yy"]; Log(@"%d", n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q q = [T of:2]; int n = [T len:q.name and:q.n with:c ? @"a" : @"b"]; Log(@"%d", n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Q q = [T of:2]; int n = [T len:q.name and:[T next:q.n] with:c ? @"a" : @"b"] + [T len:c ? @"a" : [T text:1]]; Log(@"%d", n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    P p; int n = [T len:p.q.name and:p.q.n with:[T next:1] > 1 ? [T text:1] : @"b"]; Log(@"%d", n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    P p; int n = [T next:p.q.n] + [T see:c ? p.q : [T of:1]]; Log(@"%d", n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    if (k > 1 && [T len:c ? @"a" : @"b"] > 0) { Log(@"yes"); }
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    if (k > 1 || [T len:[T next:k] > 1 ? @"a" : @"b"] > 0) { Log(@"yes"); }
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    if (k > 1 && [T len:@"x" and:[T next:1] with:c ? @"a" : @"b"] > 0) { Log(@"yes"); }
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    while (k < 5 && [T len:c ? @"a" : @"bb"] > 0) { k += 1; } Log(@"%d", k);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    for (int i = 0; i < [T len:c ? @"ab" : @"c"]; i++) { Log(@"%d", i); }
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    for (int i = 0; i < 2; i++) { String *s = i == 0 ? @"a" : @"b"; Log(@"%@", s); }
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    int n = k > 3 ? [T len:c ? @"a" : @"bb"] : 0; Log(@"%d", n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    String *s = [[T text:2] stringByAppendingString:c ? @"x" : @"y"]; Log(@"%@", s);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    String *s = [[@"ab" uppercaseString] stringByAppendingString:c ? [@"x" uppercaseString] : @"y"]; Log(@"%@", s);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    MutableDictionary<String *, String *> *d = [MutableDictionary dictionary]; d[@"a"] = c ? @"x" : @"y"; Log(@"%@ %lu", d[@"a"], d[@"a"].length);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    MutableDictionary<String *, String *> *d = [MutableDictionary dictionary]; d[@"a"] = @"x"; for (String *key in d) { Log(@"%@ %@", key, [d[key] uppercaseString]); }
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; Log(@"%d", d[@"a"]);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    P p; [p.names addObject:@"a"]; int n = [T len:c ? p.names[0] : @"bb"]; Log(@"%d", n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    P p; [p.names addObject:c ? @"a" : @"b"]; p.d[@"a"] = [T of:1]; int n = [T see:c ? p.d[@"a"] : [T of:2]]; Log(@"%d", n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    MutableArray<P> *ps = [MutableArray array]; P p; [p.names addObject:@"a"]; [ps addObject:p]; int n = [T len:c ? ps[0].names[0] : ps[0].q.name]; Log(@"%d", n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:(P){.q = [T of:2]}]; ps[0].q = c ? [T of:1] : ps[0].q; Log(@"%d", ps[0].q.n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    N *o = [N new]; o.title = c ? @"a" : @"b"; Log(@"%@", o.title);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    N *o = [N new]; o.title = @"abc"; o.title = c ? [o.title uppercaseString] : o.title; int n = [T len:c ? o.title : @"b"]; Log(@"%d", n);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Array<int> *xs = @[1, 2]; Log(@"%lu", xs.count);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    Array<String *> *xs = @[c ? @"a" : @"b", @"c"]; Log(@"%lu", xs.count);
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    int (^f)(int) = ^(int a) { String *s = a > 1 ? @"x" : @"y"; return (int)s.length + [T len:c ? @"a" : @"b"]; }; Log(@"%d", f(2));
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    int (^f)(int) = ^(int a) { Q q = a > 1 ? [T of:1] : [T of:2]; [q setN:4]; return q.twice; }; Log(@"%d", f(2));
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    switch (k) { case 1: { String *s = c ? @"a" : @"b"; Log(@"%@", s); break; } default: break; }
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    @autoreleasepool { String *s = c ? @"a" : @"b"; Log(@"%@", s); }
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    [T next:[T len:c ? @"a" : @"b"]];
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    [T len:c ? @"a" : @"b"];
+    return 0;
+}
+//////// 
+typedef enum { One, Two } Kind;
+@interface Q : Struct
+@property String *name;
+@property int n;
+- (int)twice;
+- (void)grow;
+@end
+@implementation Q
+- (int)twice { return self.n * 2; }
+- (void)grow { self.n += 1; }
+@end
+@interface I : Struct
+@property int a;
+@property float b;
+- (instancetype)init;
+@end
+@implementation I
+- (instancetype)init { self = [super init]; if (self) { self.a = 3; } return self; }
+@end
+@interface P : Struct
+@property Q q;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, Q> *d;
+@property BOOL yes;
+@property double x;
+@end
+@implementation P
+@end
+@interface N : Object
+@property (copy) String *title;
+@property int k;
+@end
+@implementation N
+@end
+@interface T
++ (Q)of:(int)k;
++ (String *)text:(int)k;
++ (int)next:(int)k;
++ (int)len:(String *)s;
++ (int)len:(String *)s and:(int)k with:(String *)t;
++ (int)see:(Q)q;
+@end
+@implementation T
++ (Q)of:(int)k { return (Q){@"q", k}; }
++ (String *)text:(int)k { return k > 1 ? @"many" : @"few"; }
++ (int)next:(int)k { Log(@"%d", k); return k + 1; }
++ (int)len:(String *)s { return (int)s.length; }
++ (int)len:(String *)s and:(int)k with:(String *)t { return (int)s.length * k + (int)t.length; }
++ (int)see:(Q)q { return q.n; }
+@end
+int main(void)
+{
+    int k = 3; BOOL c = k > 2;
+    String *s = [String stringWithFormat:@"%@ %d", c ? @"a" : @"b", k]; Log(@"%@", s);
+    return 0;
+}
+//////// 
+@interface A : Struct
+@property A a;
+@end
+@implementation A
+@end
+int main(void) { return 0; }
+//////// 
+@interface A : Struct
+@property B b;
+@end
+@implementation A
+@end
+@interface B : Struct
+@property int x;
+@property A a;
+@end
+@implementation B
+@end
+int main(void) { return 0; }
+//////// 
+@interface A : Struct
+@property B b;
+@property B c;
+@end
+@implementation A
+@end
+@interface B : Struct
+@property int x;
+@end
+@implementation B
+@end
+int main(void) { A a; return a.c.x; }
+//////// 
+@interface A : Struct
+@property B b;
+@end
+@implementation A
+@end
+@interface B : Struct
+@property C c;
+@end
+@implementation B
+@end
+@interface C : Struct
+@property B b;
+@end
+@implementation C
+@end
+int main(void) { return 0; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init {  return self; }
+- (instancetype)initWith:(int)x { self = [super init]; self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init {  return self; }
+- (instancetype)initWith:(int)x {  self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init { self = [super init]; return self; }
+- (instancetype)initWith:(int)x { self = [super init]; self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init {  return self; }
+- (instancetype)initWith:(int)x { self = [super init]; self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init { [super init]; return self; }
+- (instancetype)initWith:(int)x { self = [super init]; self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init {  return self; }
+- (instancetype)initWith:(int)x { [super init]; self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init { self = [super init]; if (self) { self.x = 1; } else { self.x = 2; } return self; }
+- (instancetype)initWith:(int)x { self = [super init]; self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init {  return self; }
+- (instancetype)initWith:(int)x { self = [super init]; if (self) { self.x = 1; } else { self.x = 2; } self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init { self = [super init]; if (!self) { return self; } return self; }
+- (instancetype)initWith:(int)x { self = [super init]; self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init {  return self; }
+- (instancetype)initWith:(int)x { self = [super init]; if (!self) { return self; } self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init { self = [super init]; if (self != nil) { self.x = 1; } return self; }
+- (instancetype)initWith:(int)x { self = [super init]; self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init {  return self; }
+- (instancetype)initWith:(int)x { self = [super init]; if (self != nil) { self.x = 1; } self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init { self = [super init]; if (self == nil) { self.x = 1; } else { self.x = 2; } return self; }
+- (instancetype)initWith:(int)x { self = [super init]; self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init {  return self; }
+- (instancetype)initWith:(int)x { self = [super init]; if (self == nil) { self.x = 1; } else { self.x = 2; } self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init { if (self.x > 0) { self = [super init]; } else { self.x = 3; } return self; }
+- (instancetype)initWith:(int)x { self = [super init]; self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init {  return self; }
+- (instancetype)initWith:(int)x { if (self.x > 0) { self = [super init]; } else { self.x = 3; } self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init { if ((self = [super init])) { self.x = 1; } return self; }
+- (instancetype)initWith:(int)x { self = [super init]; self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init {  return self; }
+- (instancetype)initWith:(int)x { if ((self = [super init])) { self.x = 1; } self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init { while (self.x < 3) { if (self) { self.x += 1; } } return self; }
+- (instancetype)initWith:(int)x { self = [super init]; self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface A : Struct
+@property int x;
+- (instancetype)init;
+- (instancetype)initWith:(int)x;
+@end
+@implementation A
+- (instancetype)init {  return self; }
+- (instancetype)initWith:(int)x { while (self.x < 3) { if (self) { self.x += 1; } } self.x = x; return self; }
+@end
+int main(void) { A a = [[A alloc] init]; A b = [[A alloc] initWith:4]; auto c = [[A alloc] initWith:5]; return a.x + b.x + c.x; }
+//////// 
+@interface T
++ (String *)add:(MutableArray<int> *)xs;
++ (String *)of:(MutableDictionary<String *, String *> *)d;
++ (int)in:(Dictionary<String *, String *> *)d;
++ (String *)plain:(int)k;
+@end
+@implementation T
++ (String *)add:(MutableArray<int> *)xs { [xs addObject:1]; return xs.count > 1 ? @"a" : @"b"; }
++ (String *)of:(MutableDictionary<String *, String *> *)d { d[@"k"] = @"v"; return d[@"k"]; }
++ (int)in:(Dictionary<String *, String *> *)d { return (int)d[@"k"].length + (int)d.count; }
++ (String *)plain:(int)k { return k > 0 ? @"a" : @"b"; }
+@end
+int main(void) {  return 0; }
+//////// 
+@interface T
++ (String *)add:(MutableArray<int> *)xs;
++ (String *)of:(MutableDictionary<String *, String *> *)d;
++ (int)in:(Dictionary<String *, String *> *)d;
++ (String *)plain:(int)k;
+@end
+@implementation T
++ (String *)add:(MutableArray<int> *)xs { [xs addObject:1]; return xs.count > 1 ? @"a" : @"b"; }
++ (String *)of:(MutableDictionary<String *, String *> *)d { d[@"k"] = @"v"; return d[@"k"]; }
++ (int)in:(Dictionary<String *, String *> *)d { return (int)d[@"k"].length + (int)d.count; }
++ (String *)plain:(int)k { return k > 0 ? @"a" : @"b"; }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; Log(@"%@", [T add:xs]); return 0; }
+//////// 
+@interface T
++ (String *)add:(MutableArray<int> *)xs;
++ (String *)of:(MutableDictionary<String *, String *> *)d;
++ (int)in:(Dictionary<String *, String *> *)d;
++ (String *)plain:(int)k;
+@end
+@implementation T
++ (String *)add:(MutableArray<int> *)xs { [xs addObject:1]; return xs.count > 1 ? @"a" : @"b"; }
++ (String *)of:(MutableDictionary<String *, String *> *)d { d[@"k"] = @"v"; return d[@"k"]; }
++ (int)in:(Dictionary<String *, String *> *)d { return (int)d[@"k"].length + (int)d.count; }
++ (String *)plain:(int)k { return k > 0 ? @"a" : @"b"; }
+@end
+int main(void) { MutableDictionary<String *, String *> *d = [MutableDictionary dictionary]; Log(@"%@ %d", [T of:d], [T in:d]); return 0; }
+//////// 
+@interface T
++ (String *)add:(MutableArray<int> *)xs;
++ (String *)of:(MutableDictionary<String *, String *> *)d;
++ (int)in:(Dictionary<String *, String *> *)d;
++ (String *)plain:(int)k;
+@end
+@implementation T
++ (String *)add:(MutableArray<int> *)xs { [xs addObject:1]; return xs.count > 1 ? @"a" : @"b"; }
++ (String *)of:(MutableDictionary<String *, String *> *)d { d[@"k"] = @"v"; return d[@"k"]; }
++ (int)in:(Dictionary<String *, String *> *)d { return (int)d[@"k"].length + (int)d.count; }
++ (String *)plain:(int)k { return k > 0 ? @"a" : @"b"; }
+@end
+int main(void) { Log(@"%@", [T plain:1]); return 0; }

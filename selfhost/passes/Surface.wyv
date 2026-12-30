@@ -65,6 +65,7 @@
 
 /// What the names in reach hold is in a `Scope`: the name of a struct, or `Wyve$String`. An array goes by what is in it, and `xs[]` is known as well.
 @interface Surfaced : Object
+/// The one that names and fields are looked up in: `written`
 @property (strong) Flat *program;
 @property (strong) Scope *scope;
 /// The method returns a string or a struct, which are no values that a machine chooses between.
@@ -850,7 +851,7 @@
 }
 + (void)run:(Flat *)p
 {
-    Surfaced *s = [[Surfaced alloc] init]; s.program = p;
+    Surfaced *s = [[Surfaced alloc] init]; s.program = p.written;
     for (Named *n in p.implementations) { for (Method *m in n.methods) { [s method:m of:n.name]; } }
 }
 @end
