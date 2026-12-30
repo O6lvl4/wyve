@@ -1684,7 +1684,8 @@ for (UInteger i = 0; i < n; i++) { if (a[i] >= low && a[i] != b[i]) { return i; 
 return n;
 ```
 
-Each test compares a `Byte` of an array, at `i`, with another, a variable or a constant.
+Each test compares a `Byte` of an array, at `i`, with another, a variable or a constant. With `||` between all of them,
+as in `if (a[i] == '"' || a[i] < 32)`, it is the first place where any of them holds; `&&` and `||` do not mix.
 It runs on 64, 16 or 8 bytes at a time, on any CPU, and never reads past the arrays. Strings
 compare and search with it. `indexOfString:` looks for the first and last byte of a word
 together; on text made to defeat that, its time grows with both lengths multiplied.
