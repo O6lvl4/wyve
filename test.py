@@ -4383,6 +4383,7 @@ CARRIED = [("__block int s = 0; " + EACH_X + 'if (x == 1) { return; } s += x * (
            ('int (^f)(int) = ^(int x) { return [xs[0] intValue] + x.intValue; }; Log(@"%d %d", f(1), [@"12" intValue]);', 0, "4 12\n"),
            ('int c[] = {3, 4, 5}, m[3][4]; int s = 0; for (int i = 0; i < sizeof(c) / sizeof(c[0]); i++) { s += c[i]; } Log(@"%d %zu %zu %zd", s, sizeof(c) / sizeof(*c), sizeof(m) / sizeof(m[0]), (Integer)-5);', 0, "12 3 3 -5\n"),
            ('int c[] = {3, 4, 5}, m[3][4] = {{0}}; int (^f)(int) = ^(int i) { return (int)(sizeof(c) / sizeof(c[0])) * 10 + (int)(sizeof(m) / sizeof(m[0])) + m[i][1]; }; Log(@"%d", f(1));', 0, "33\n"),
+           ('String *s = [String stringWithFormat:@"%5@|%-5@|", [@"xy" uppercaseString], [@"abc" substringToIndex:1]]; Log(@"%@", s);', 0, "   XY|a    |\n"),
            ('int c[4]; Log(@"%zu", sizeof(c) / 4);', 1, "How many there are in `int xs[4]`"),
            ('Array<K> *ks = @[(K){3, @"7"}]; Log(@"%d %d %d", [ks[0].k intValue], [ks[0].n intValue], ks[0].n.intValue);', 0, "3 7 7\n"),
            ('int s = 0; for (Number *n in xs) s += [n intValue]; Number *b = @2.5; Log(@"%d %g", s, b.doubleValue);', 0, "6 2.5\n"), ("Array<Number *> *q = @[@1];", 1, "there is no `Number`"),
@@ -4424,6 +4425,11 @@ NIL_TOP = """@interface N : Object
 + (int)f:(N *)n;
 + (N *)g:(int)k;
 @end
+@interface D : Object
+@end
+@implementation D
+- (String *)description { return @"d"; }
+@end
 @implementation T
 + (int)f:(N *)n { return n == nil ? -1 : n.k; }
 + (N *)g:(int)k { if (k < 0) return nil; N *n = [[N alloc] init]; n.k = k; return n; }
@@ -4433,6 +4439,7 @@ NIL = [('Log(@"%d %d %d %d", [T f:nil], [T f:n], m == nil, nil != n); m = n.k > 
        ('n.a = [T g:5]; n.a.b = n; Log(@"%d", n.a.b.k); n.a.b = nil; n.a = nil; Log(@"%d %d", n.a == nil, [T g:-1] == nil);', 0, "4\n1 1\n"),
        ('[n setA:n]; [n setA:nil]; m = n; m = nil; if (n.a != nil || !(nil == m)) Log(@"no");', 0, ""),
        ('n.b = [T g:6]; for (N *e = n, *f = nil; e != nil; e = e.b) { if (f) { Log(@"%d %d", f.k, e.k); continue; } f = e; }', 0, "4 6\n"),
+       ('Log(@"%@", n);', 1, "and it has none"), ('D *d = nil; Log(@"%@", d);', 1, "run-time checks"), ('D *d = [D new]; Log(@"%@ %d", d, [String stringWithFormat:@"%5@|", d].length == 6);', 0, "d 1\n"),
        ('auto x = nil; Log(@"%d", n.k);', 1, "the type of `x` is not clear here"), ('N *q = n, r; Log(@"%d", q.k);', 1, "expected `;`, found `,`"),
        ('Log(@"%d", m.k);', 1, "run-time checks"), ('for (N *e in n) { }', 1, "after `N`"),
        *[(x, 1, "there is no `nil`") for x in ('int x = nil; Log(@"%d", x);', 'Log(@"%d", nil == nil);', 'if (n.k == nil) Log(@"x");', 'if (nil) Log(@"x");')]]

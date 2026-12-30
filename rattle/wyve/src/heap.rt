@@ -9,6 +9,7 @@
 //! its place is only given to another of the same size, so what is weak can ask the place whether it is still the same.
 
 use crate::conform::struct_in;
+use crate::format::pieces_of;
 use crate::objects::NOTHING;
 use crate::parse::ends_there;
 use crate::program::*;
@@ -25,6 +26,7 @@ pub struct Class {
 }
 
 const HEAP: &str = "Wyve$Heap";
+const DESCRIPTION: &str = "description";
 /// `self`, by a name that no program can write
 const SELF: &str = "self$";
 /// How many types there can be: `heap.ll` has room for 256, and there may be other libraries
@@ -408,6 +410,51 @@ impl Method<'_> {
         Ok(out)
     }
 
+    /// `e` for `%@`: of an object it is what its `description` returns.
+    fn shown(&self, env: &Env, e: &Expr, line: u64) -> E<Expr> {
+        let e = self.showing(env, e, line)?;
+        // (whatever else is wrong with it is said later)
+        let Ok((_, Some(t))) = self.value(env, &e, line) else { return Ok(e) };
+        if self.heap.declared(&t, DESCRIPTION, true).is_none() {
+            return wrong(line, format!("`%@` shows a `{t}` by its `- (Wyve$String *)description`, and it has none"));
+        }
+        if self.heap.drains.iter().any(|d| d == DESCRIPTION) {
+            return unsupported(line, format!("showing a `{t}` with `%@` where a `description`, or what it calls, has an `@autoreleasepool`"));
+        }
+        Ok(Expr::Send(Box::new(e), String::from(DESCRIPTION), Vec::new()))
+    }
+
+    /// `e` with that done for each format in it.
+    fn showing(&self, env: &Env, e: &Expr, line: u64) -> E<Expr> {
+        let is_string: Vec<bool> = match e {
+            Expr::Call(f, s, _) if f == "Wyve$Format" => pieces_of(s).iter().map(|p| p.takes_string()).collect(),
+            _ => Vec::new(),
+        };
+        let mut es = Vec::new();
+        for (k, a) in e.parts().into_iter().enumerate() {
+            es.push(if is_string.get(k) == Some(&true) { self.shown(env, a, line)? } else { self.showing(env, a, line)? });
+        }
+        Ok(e.rebuilt(es))
+    }
+
+    /// `s` with what its formats show of objects.
+    fn told(&self, env: &Env, s: &Stmt) -> E<Stmt> {
+        let l = s.line();
+        if let Stmt::Log(parts, _) = s {
+            let mut new = Vec::new();
+            for (p, e) in parts.iter() {
+                new.push((p.clone(), if p.takes_string() { self.shown(env, e, l)? } else { self.showing(env, e, l)? }));
+            }
+            return Ok(Stmt::Log(new, l));
+        }
+        let formats = |e: &&Expr| e.any(&|e| matches!(e, Expr::Call(f, _, _) if f == "Wyve$Format"));
+        if !s.exprs().iter().any(formats) {
+            return Ok(s.clone());
+        }
+        let es: E<Vec<Expr>> = s.exprs().into_iter().map(|e| self.showing(env, e, l)).collect();
+        Ok(s.rebuilt(es?, s.bodies().into_iter().map(|b| b.to_vec()).collect()))
+    }
+
     /// `[to selector…]` of an object.
     fn sent(&self, env: &Env, whole: &Expr, to: Typed, selector: &str, all: &[Expr], line: u64) -> E<Typed> {
         let ty = match &to.1 {
@@ -634,6 +681,7 @@ impl Method<'_> {
         let mut out: Vec<Stmt> = Vec::new();
         for (k, s) in body.iter().enumerate() {
             let l = s.line();
+            let s = &self.told(&env, s)?;
             let ends = s.exprs().iter().any(|e| self.heap.ends_one(e));
             let mut later = after.to_vec();
             uses(&body[k + 1..], &mut later);

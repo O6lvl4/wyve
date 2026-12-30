@@ -1,0 +1,37 @@
+@interface Node : Object
+@property int key;
+@property (copy) String *name;
+@property (strong) Node *next;
+- (instancetype)initWithKey:(int)key name:(String *)name;
+- (String *)tag;
+@end
+@implementation Node
+- (instancetype)initWithKey:(int)key name:(String *)name { self = [super init]; if (self) { _key = key; _name = name; } return self; }
+- (String *)tag { return [String stringWithFormat:@"[%@]", self]; }
+- (String *)description { return self.next ? [String stringWithFormat:@"%@%d -> %@", self.name, self.key, self.next] : [String stringWithFormat:@"%@%d", _name, _key]; }
+@end
+@interface T
++ (Node *)make:(int)k;
++ (String *)say:(Node *)n;
+@end
+@implementation T
++ (Node *)make:(int)k { return [[Node alloc] initWithKey:k name:@"m"]; }
++ (String *)say:(Node *)n { return [@"say " stringByAppendingFormat:@"%@", n]; }
+@end
+int main(void) {
+    @autoreleasepool {
+        Node *a = [[Node alloc] initWithKey:1 name:@"a"], *b = [[Node alloc] initWithKey:2 name:@"b"];
+        Log(@"%@ %@", a, b);
+        a.next = b; b.next = [[Node alloc] initWithKey:3 name:@"c"];
+        Log(@"%@ | %@ | %d", a, a.next.next, a.next.key);
+        Log(@"%@ %@ %@", [T make:7], [T say:b], [a tag]);
+        String *s = [String stringWithFormat:@"%@|%@|", b.next, b.next];
+        Log(@"%@ %zu %@", s, s.length, a.next ? a.next : a);
+        MutableString *m = [MutableString string];
+        for (Node *n = a; n; n = n.next) { [m appendFormat:@"<%@>", n]; if ([[String stringWithFormat:@"%@", n] isEqualToString:@"c3"]) { Log(@"last %@", n); } }
+        Log(@"%@", m);
+        @autoreleasepool { a.next = nil; Log(@"%@", a); }
+        Log(@"%@ %@", b, [b description]);
+    }
+    return 0;
+}

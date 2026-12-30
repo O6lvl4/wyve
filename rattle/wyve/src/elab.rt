@@ -1645,7 +1645,7 @@ impl<'a> Ctx<'a> {
                 let mut sets = Vec::new();
                 let mut given = Vec::new();
                 for (i, (p, e)) in pieces_of(s).iter().zip(args.iter()).enumerate() {
-                    if *p == Piece::String {
+                    if p.takes_string() {
                         c.wants(p, e)?;
                         given.push(e.clone());
                         continue;
