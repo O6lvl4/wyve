@@ -384,6 +384,9 @@ pub struct Module {
     pub interrupts: Vec<Interrupt>,
     /// The interfaces on `CObject`
     pub objects: Vec<String>,
+    pub protocols: Vec<(String, Vec<Sig>, u64)>,
+    /// Which struct says that it is which of those, and where
+    pub keeps: Vec<(String, String, u64)>,
 }
 
 impl Module {
@@ -391,6 +394,7 @@ impl Module {
         Module {
             ifaces: Vec::new(), impls: Vec::new(), extensions: Vec::new(), defs: Vec::new(), arrays: Vec::new(), enums: Vec::new(),
             structs: Vec::new(), readonly: Vec::new(), shared: Vec::new(), columnar: Vec::new(), devices: Vec::new(), interrupts: Vec::new(), objects: Vec::new(),
+            protocols: Vec::new(), keeps: Vec::new(),
         }
     }
 }

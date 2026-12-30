@@ -14,13 +14,15 @@ pub const PRELUDE_COPY: &str = include_str!("sources/prelude_copy.wyv");
 
 /// Files that a program has as if it imported them, where it uses one of these words and does not declare it itself. Each
 /// is read only then.
-pub const LIBRARY: [(&str, &str, &[&str]); 17] = [
+pub const LIBRARY: [(&str, &str, &[&str]); 19] = [
     ("Errors.wyv", include_str!("sources/library/Errors.wyv"), &["Error", "NotFound", "NotReadable", "NotANumber"]),
     ("Orders.wyv", include_str!("sources/library/Orders.wyv"), &["ComparisonResult", "OrderedAscending", "OrderedSame", "OrderedDescending"]),
     ("Ranges.wyv", include_str!("sources/library/Ranges.wyv"),
         &["Range", "MakeRange", "substringWithRange", "subarrayWithRange", "stringByReplacingCharactersInRange"]),
     ("Search.wyv", include_str!("sources/library/Search.wyv"), &["rangeOfString"]),
     ("Environment.wyv", include_str!("sources/library/Environment.wyv"), &["Environment"]),
+    ("Dates.wyv", include_str!("sources/library/Dates.wyv"), &["Date", "TimeInterval"]),
+    ("Uptime.wyv", include_str!("sources/library/Uptime.wyv"), &["systemUptime"]),
     ("Random.wyv", include_str!("sources/library/Random.wyv"), &["arc4random", "arc4random_uniform"]),
     ("Folders.wyv", include_str!("sources/library/Folders.wyv"), &["Folders"]),
     ("Arguments.wyv", include_str!("sources/library/Arguments.wyv"), &["Arguments"]),
@@ -41,8 +43,12 @@ pub const LIBRARY_RESULTS: [(&str, &str, bool); 7] =
     [("rangeOfString", "Range", false), ("stringWithContentsOfFile", "String", true), ("parseInteger", "Integer", false), ("parseDouble", "double", false),
      ("valueForName", "String", true), ("contentsOfDirectoryAtPath", "Array_String", true), ("indexOfObject", "UInteger", false)];
 
+/// The structs of the library that Objective-C has as objects
+pub const LIBRARY_VALUES: [&str; 2] = ["Date", "CharacterSet"];
+
 /// Methods of the language's interfaces that are in the library, by another one there.
-pub const LIBRARY_PLACES: [(&str, &str, &str); 2] = [("File", "contentsOfDirectoryAtPath", "Folders"), ("ProcessInfo", "arguments", "Arguments")];
+pub const LIBRARY_PLACES: [(&str, &str, &str); 3] = [("File", "contentsOfDirectoryAtPath", "Folders"), ("ProcessInfo", "arguments", "Arguments"),
+     ("ProcessInfo", "systemUptime", "Wyve$Uptime")];
 
 fn of(source: &str, ty: &str) -> String {
     source.replace("TYPE", ty)

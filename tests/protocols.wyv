@@ -1,0 +1,123 @@
+// One method for things of different types: which one a call runs is known when compiling.
+@protocol Player;
+
+@protocol Named
+- (String *)name;
+@end
+
+@protocol Player
+- (float)play:(float)sample;
+@bounds(xs: n)
+- (float)sum:(const float *)xs count:(UInteger)n;
+@end
+
+@protocol Filling
+@bounds(ys: n)
+@effect(reads(), writes(ys))
+- (void)fill:(float *)ys count:(UInteger)n;
+@end
+
+@interface Speaker : Struct <Player, Named, Filling>
+@property (nonatomic) float gain;
+@end
+
+@implementation Speaker
+- (float)play:(float)x { return _gain * x; }
+- (float)sum:(const float *)values count:(UInteger)count {
+    float s = 0;
+    for (float v in values) { s += v; }
+    return s * _gain;
+}
+- (void)fill:(float *)out count:(UInteger)count { for (UInteger i = 0; i < count; i++) { out[i] = 7.0f; } }
+- (String *)name { return @"speaker"; }
+@end
+
+@interface Recorder : Struct <Player, Named>
+@property (nonatomic, copy) String *title;
+@property (nonatomic) float level;
+- (float)play:(float)sample;
+@end
+
+@implementation Recorder
+- (float)play:(float)sample { return sample + _level; }
+- (float)sum:(const float *)xs count:(UInteger)n { return _level; }
+- (String *)name { return _title; }
+@end
+
+@interface Pair : Struct
+@property (nonatomic) Speaker left;
+@property (nonatomic) Speaker right;
+- (Speaker)louder;
+- (float)through:(id<Player>)other;
+@end
+
+@implementation Pair
+- (Speaker)louder { return _left.gain > _right.gain ? _left : _right; }
+- (float)through:(id<Player>)other { return [_left play:[other play:_right.gain]]; }
+@end
+
+@interface Recorder (Copying)
+- (float)copied:(float)x;
+- (float)copied:(float)x by:(id<Player>)other;
+@end
+
+@implementation Recorder (Copying)
+- (float)copied:(float)x { return [Bus send:x to:self] + [self copied:x by:self]; }
+- (float)copied:(float)x by:(id<Player>)other { return [other play:x] + _level; }
+@end
+
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
++ (float)send:(float)x to:(id<Player>)first and:(id<Player>)second;
+@bounds(ys: n)
+@effect(reads(), writes(ys))
++ (void)fill:(float *)ys count:(UInteger)n from:(id<Filling>)it;
++ (void)show:(id<Named>)it;
++ (int)times:(int)n with:(id<Player>)to do:(int (^)(int))body;
+@end
+
+@implementation Relay
++ (float)forward:(float)x to:(const id<Player>)to { return [to play:x]; }
+@end
+
+@interface Relay
+@end
+
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return [Relay forward:x to:to]; }
++ (float)send:(float)x to:(id<Player>)first and:(id<Player>)second {
+    float (^both)(float) = ^(float y) { return [first play:y] + [Bus send:y to:second]; };
+    return both(x);
+}
++ (void)fill:(float *)ys count:(UInteger)n from:(id<Filling>)it { [it fill:ys count:n]; }
++ (void)show:(id<Named>)it { Log(@"%@", it.name); }
++ (int)times:(int)n with:(id<Player>)to do:(int (^)(int))body {
+    int sum = 0;
+    for (int i = 0; i < n; i++) { sum += body(i) + (int)[to play:1.0f]; }
+    return sum;
+}
+@end
+
+int main(void) {
+    Speaker s = {2.0f};
+    Recorder r = {@"tape", 0.5f};
+    Log(@"%.1f %.1f", [Bus send:4.0f to:s], [Bus send:4.0f to:r]);
+    Log(@"%.1f %.1f", [Bus send:1.0f to:s and:r], [Bus send:1.0f to:r and:r]);
+    [Bus show:s];
+    [Bus show:r];
+    Pair p = {{1.0f}, {3.0f}};
+    Log(@"%.1f %.1f", [Bus send:1.0f to:p.right], [Bus send:1.0f to:[p louder]]);
+    MutableArray<Speaker> *all = [MutableArray array];
+    [all addObject:s];
+    [all addObject:p.left];
+    for (Speaker one in all) { Log(@"%.1f", [Bus send:1.0f to:one]); }
+    Log(@"%.1f %.1f", [Bus send:1.0f to:all[1]], [Bus send:1.0f to:(Speaker){5.0f}]);
+    auto same = s;
+    Log(@"%d", [Bus times:3 with:same do:^(int i) { return i * (int)[Bus send:1.0f to:s]; }]);
+    float xs[3] = {1.0f, 2.0f, 3.0f};
+    Log(@"%.1f %.1f", [s sum:xs count:3], [r sum:xs count:3]);
+    Log(@"%.1f %.1f %.1f", [p through:r], [r copied:1.0f], [r copied:1.0f by:s]);
+    [Bus fill:xs count:3 from:s];
+    Log(@"%.1f", xs[2]);
+    return 0;
+}
