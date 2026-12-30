@@ -1,0 +1,328 @@
+//! `dump typed <folder> <file>…`: what the type check gets and what comes of it, for `Typed.wyv` and the check in Wyve to be held against.
+//! `<n>.typed.before` has the flat program without its bodies, what `flatten` found for each method, the constants, and each function that
+//! is checked. `<n>.typed.after` has what each of them became, or its mistakes. Each value is a line, as in `stages.rt`.
+
+use crate::stages::*;
+use std::fs;
+use std::sync::Mutex;
+use wyve::load::Files;
+use wyve::program::*;
+use wyve::tree::*;
+use wyve::typed::*;
+use wyve::whole::{Checking, Looking};
+
+fn record(r: &Record, out: &mut Out) {
+    text(&r.base, out);
+    text(&r.ty, out);
+    all(&r.fields, out, &|f, o| {
+        text(&f.0, o);
+        text(f.1.name(), o);
+    });
+    yes(r.columns, out);
+    maybe(&r.layout, out, &|l, o| {
+        all(&l.0, o, &|n, o| number(*n, o));
+        number(l.1, o);
+    });
+}
+
+fn flat(f: &Flat, out: &mut Out) {
+    text(f.ret.map_or("none", |t| t.name()), out);
+    all(&f.also, out, &|t, o| text(t.name(), o));
+    all(&f.shape, out, &|s, o| {
+        text(&s.0, o);
+        maybe(&s.1, o, &record);
+    });
+    names(&f.values, out);
+    names(&f.strings, out);
+    pairs(&f.grows, out);
+    names(&f.reads, out);
+}
+
+/// The kinds are numbered by their names, and the parts of each come last.
+fn val(v: &Val, out: &mut Out) {
+    let line = |out: &mut Out, all: &[&str]| all.iter().for_each(|s| text(s, out));
+    match v {
+        Val::Var(t, x) => line(out, &["var", t.name(), x]),
+        Val::Lit(t, n) => {
+            line(out, &["lit", t.name()]);
+            number(*n, out);
+        }
+        Val::Bin(t, op, _, _) => line(out, &["bin", t.name(), op.sign()]),
+        Val::Neg(t, _) => line(out, &["neg", t.name()]),
+        Val::Fma(t, _, _, _) => line(out, &["fma", t.name()]),
+        Val::Math(t, f, _) => line(out, &["math", t.name(), f.name()]),
+        Val::Cmp(t, op, _, _) => line(out, &["cmp", t.name(), op.sign()]),
+        Val::Conv(s, t, _) => line(out, &["conv", s.name(), t.name()]),
+        Val::Bits(s, t, _) => line(out, &["bits", s.name(), t.name()]),
+        Val::Load(t, a, n, _) => line(out, &["load", t.name(), a, n]),
+        Val::Size(a, n) => line(out, &["size", a, n]),
+        Val::Eight(a, n, _, h) => {
+            line(out, &["eight", a, n]);
+            yes(h.is_some(), out);
+        }
+        // only the optimizer makes these
+        Val::Run(..) | Val::Apart(..) => text("later", out),
+    }
+    v.parts().into_iter().for_each(|p| val(p, out));
+}
+
+fn typed_name(d: &Option<(Number, String)>, out: &mut Out) {
+    maybe(d, out, &|d, o| {
+        text(d.0.name(), o);
+        text(&d.1, o);
+    });
+}
+
+fn numbered(xs: &[(Number, String)], out: &mut Out) {
+    all(xs, out, &|x, o| {
+        text(x.0.name(), o);
+        text(&x.1, o);
+    });
+}
+
+fn bind(b: &Bind, out: &mut Out) {
+    text(&b.0, out);
+    text(b.1.name(), out);
+    number(b.2 as u64, out);
+}
+
+fn call(c: &Call, out: &mut Out) {
+    typed_name(&c.dst, out);
+    text(&c.fun, out);
+    text(c.ret.map_or("none", |t| t.name()), out);
+    names(&c.names, out);
+    all(&c.args, out, &|a, o| match a {
+        Arg::Val(t, v) => {
+            text("val", o);
+            text(t.name(), o);
+            val(v, o);
+        }
+        Arg::Ptr(p, v) => {
+            text("ptr", o);
+            text(p, o);
+            val(v, o);
+        }
+    });
+    all(&c.checks, out, &|k, o| [&k.0, &k.1, &k.2].iter().for_each(|s| text(s, o)));
+    maybe(&c.bind, out, &bind);
+    all(&c.takes, out, &|t, o| {
+        bind(&t.0, o);
+        text(&t.1, o);
+    });
+    numbered(&c.also, out);
+}
+
+/// One statement after the other is a list here, however they are put together: how many there are, and each. An empty one is none.
+fn code(c: &Code, out: &mut Out) {
+    let mut all_of: Vec<&Code> = Vec::new();
+    fn gather<'a>(c: &'a Code, to: &mut Vec<&'a Code>) {
+        match c {
+            Code::Seq(a, b) => {
+                gather(a, to);
+                gather(b, to);
+            }
+            Code::Skip => {}
+            c => to.push(c),
+        }
+    }
+    gather(c, &mut all_of);
+    number(all_of.len() as u64, out);
+    all_of.into_iter().for_each(|c| one(c, out));
+}
+
+fn one(c: &Code, out: &mut Out) {
+    let line = |out: &mut Out, all: &[&str]| all.iter().for_each(|s| text(s, out));
+    let kept = |k: &Kept, out: &mut Out| all(k, out, &|x, o| {
+        text(&x.0, o);
+        text(x.1.name(), o);
+    });
+    match c {
+        Code::Set(t, x, v) => {
+            line(out, &["set", t.name(), x]);
+            val(v, out);
+        }
+        Code::Store(t, a, n, i, v) => {
+            line(out, &["store", t.name(), a, n]);
+            val(i, out);
+            val(v, out);
+        }
+        Code::If(q, a, b) => {
+            text("if", out);
+            val(q, out);
+            code(a, out);
+            code(b, out);
+        }
+        Code::While(q, b) => {
+            text("while", out);
+            val(q, out);
+            code(b, out);
+        }
+        Code::Ret => text("ret", out),
+        Code::RetVal(t, v) => {
+            line(out, &["give", t.name()]);
+            val(v, out);
+        }
+        Code::RetPart(a, len, off, n) => line(out, &["part", a, len, off, n]),
+        Code::Hand(v, xs, more) => {
+            text("hand", out);
+            typed_name(v, out);
+            pairs(xs, out);
+            numbered(more, out);
+        }
+        Code::Call(c) => {
+            text("call", out);
+            call(c, out);
+        }
+        Code::Name(k, t, x, a, n) => {
+            text("name", out);
+            number(*k as u64, out);
+            line(out, &[t.name(), x, a, n]);
+        }
+        Code::Alloc(k, t, x, v) => {
+            text("alloc", out);
+            number(*k as u64, out);
+            line(out, &[t.name(), x]);
+            val(v, out);
+        }
+        Code::Lit(k, x, b) => {
+            text("bytes", out);
+            number(*k as u64, out);
+            text(x, out);
+            bytes(b, out);
+        }
+        Code::Join(k, x, a, n, b, m) => {
+            text("join", out);
+            number(*k as u64, out);
+            line(out, &[x, a, n, b, m]);
+        }
+        Code::Grow(k, t, x, n) => {
+            text("grow", out);
+            number(*k as u64, out);
+            line(out, &[t.name(), x, n]);
+        }
+        Code::Assume(a, b) => line(out, &["assume", a, b]),
+        Code::Open(k, xs) => {
+            text("open", out);
+            number(*k as u64, out);
+            kept(xs, out);
+        }
+        Code::Close(k, xs) => {
+            text("close", out);
+            number(*k as u64, out);
+            kept(xs, out);
+        }
+        // only the optimizer makes this
+        Code::Packed(_) => text("later", out),
+        Code::Skip | Code::Seq(_, _) => {}
+    }
+}
+
+fn fun(f: &Fun, out: &mut Out) {
+    [&f.iface, &f.selector, &f.symbol].iter().for_each(|s| text(s, out));
+    all(&f.params, out, &param);
+    text(f.ret.map_or("none", |t| t.name()), out);
+    text(f.gives.map_or("none", |t| t.name()), out);
+    pairs(&f.hands, out);
+    all(&f.also, out, &|t, o| text(t.name(), o));
+    maybe(&f.effect, out, &|e, o| {
+        names(&e.0, o);
+        names(&e.1, o);
+    });
+    pairs(&f.bounds, out);
+    all(&f.bufs, out, &|b, o| {
+        text(&b.name, o);
+        text(b.elem.name(), o);
+        val(&b.len, o);
+        bytes(&b.data, o);
+    });
+    code(&f.body, out);
+    number(accel(&f.accel), out);
+    number(f.threads, out);
+    maybe(&f.task, out, &|n, o| number(*n, o));
+    yes(f.here, out);
+    maybe(&f.apart, out, &|a, o| {
+        names(&a.written, o);
+        number(a.weight, o);
+    });
+    all(&f.within, out, &|w, o| {
+        text(&w.0, o);
+        number(w.1, o);
+    });
+    names(&f.alone, out);
+    all(&f.records, out, &record);
+    number(f.line, out);
+    goal(&f.peak, out);
+    yes(f.marked, out);
+}
+
+struct Pen {
+    program: Mutex<Out>,
+    /// The symbol, and what goes into both files
+    functions: Mutex<Vec<(String, Out, String)>>,
+}
+
+impl Looking for Pen {
+    fn program(&self, p: &Program) {
+        let mut bare = p.clone();
+        bare.impls = Vec::new();
+        let mut out = vec![program(&bare).trim_end_matches('\n').to_string()];
+        // in the order of the interfaces, and of the methods in each
+        text("== flat", &mut out);
+        p.ifaces.iter().for_each(|i| i.1.iter().for_each(|s| flat(&s.flat, &mut out)));
+        *self.program.lock().unwrap() = out;
+    }
+
+    fn function(&self, c: &Checking) {
+        let mut before = Vec::new();
+        [c.iface, c.symbol, &c.sig.selector].iter().for_each(|s| text(s, &mut before));
+        yes(c.sig.method, &mut before);
+        number(c.line, &mut before);
+        all(c.consts, &mut before, &|k, o| {
+            text(&k.0, o);
+            expr(&k.1, o);
+        });
+        all(c.body, &mut before, &stmt);
+        let after = match c.made {
+            Err(ms) => mistakes(ms).trim_end_matches('\n').to_string(),
+            Ok((f, own)) => {
+                let mut out = Vec::new();
+                fun(f, &mut out);
+                maybe(own, &mut out, &fun);
+                out.join("\n")
+            }
+        };
+        self.functions.lock().unwrap().push((String::from(c.symbol), before, after));
+    }
+}
+
+pub fn written(folder: &str, at: usize, path: &str) {
+    let mut files = Files::none();
+    if files.load(path).is_err() {
+        return;
+    }
+    let p = match files.join() {
+        Ok(j) => Program::of(j),
+        Err(_) => return,
+    };
+    let pen = Pen { program: Mutex::new(Vec::new()), functions: Mutex::new(Vec::new()) };
+    let _ = p.elab_shown(&pen);
+    let mut before = pen.program.lock().unwrap().clone();
+    if before.is_empty() {
+        return;
+    }
+    // several threads may have written them
+    let mut fs_ = pen.functions.lock().unwrap().clone();
+    fs_.sort_by(|a, b| a.0.cmp(&b.0));
+    text("== functions", &mut before);
+    number(fs_.len() as u64, &mut before);
+    let mut after = Vec::new();
+    for (name, b, a) in fs_ {
+        before.extend(b);
+        text(&format!("== {name}"), &mut after);
+        after.push(a);
+    }
+    before.push(String::new());
+    after.push(String::new());
+    let _ = fs::write(format!("{folder}/{at}.typed.before"), before.join("\n"));
+    let _ = fs::write(format!("{folder}/{at}.typed.after"), after.join("\n"));
+}

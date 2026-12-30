@@ -1,0 +1,164 @@
+// `_n` in a method as `self.n`, and nothing gives a value to a property that is `readonly`. Does what `owned` in `conform.rt` does.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Written.wyv"
+#import "../Program.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+#import "../Inside.wyv"
+
+@interface Owned : Object
+@property (strong) Flat *program;
+/// What the variables are that hold structs, the innermost last
+@property (strong) Scope *env;
+/// `self.x` may have been `_x`
+@property BOOL again;
+/// The type and the name of the property that `lockedOn:` found
+@property (copy) String *type;
+@property (copy) String *field;
+- (instancetype)init;
++ (void)run:(Flat *)p;
++ (BOOL)again:(Flat *)p;
++ (void)run:(Flat *)p again:(BOOL)again;
++ (String *)structIn:(String *)type;
+- (BOOL)isDevice:(String *)type;
+- (BOOL)isReadonly:(String *)field of:(String *)type;
+- (BOOL)lockedOn:(String *)path;
+- (BOOL)isSetBy:(String *)selector of:(String *)type;
+- (void)keepsIn:(Expr *)e said:(Array<Stmt *> *)said;
+- (void)setter:(Stmt *)s;
+- (void)keeps:(Array<Stmt *> *)body said:(Array<Stmt *> *)said;
+- (void)method:(Method *)m of:(String *)type fields:(Array<Field> *)fields;
+@end
+@implementation Owned
+- (instancetype)init { self.type = @""; self.field = @""; self.env = [[Scope alloc] init]; return self; }
+/// The struct in `growing Ball`, `reading Ball` or `Ball`
++ (String *)structIn:(String *)type
+{
+    UInteger from = 0;
+    for (UInteger i = 0; i < type.length; i++) { if (type[i] == ' ') { from = i + 1; } }
+    return [type substringFromIndex:from];
+}
+/// Its registers are seen to in `driven`, and after that it is none.
+- (BOOL)isDevice:(String *)type { for (FlatDevice *d in self.program.devices) { if ([d.name isEqualToString:type]) { return YES; } } return NO; }
+- (BOOL)isReadonly:(String *)field of:(String *)type
+{
+    for (Four r in self.program.readonly) { if ([r.b isEqualToString:field] && [r.a isEqualToString:type]) { return YES; } }
+    return NO;
+}
+/// Is there a property that may only be read on the way of `p.a.b`, whose first name is a variable?
+- (BOOL)lockedOn:(String *)path
+{
+    Array<String *> *parts = [path componentsSeparatedByString:@"."]; String *type = [self.env held:parts[0]];
+    for (UInteger i = 1; i < parts.count; i++) {
+        if (type.length == 0) { return NO; }
+        String *f = parts[i];
+        if ([self isReadonly:f of:type]) { if (![self isDevice:type]) { self.type = type; self.field = f; return YES; } }
+        type = [self.program partOf:type field:f];
+    }
+    return NO;
+}
+- (BOOL)isSetBy:(String *)selector of:(String *)type
+{
+    Named *i = [self.program interfaceNamed:type];
+    if (!i) { return NO; }
+    for (Sig *s in i.sigs) { if ([s.selector isEqualToString:selector]) { return YES; } }
+    return NO;
+}
+- (void)keepsIn:(Expr *)e said:(Array<Stmt *> *)said
+{
+    if (e.kind == BlockExpr) {
+        // a mistake in the block itself is told where blocks are turned to functions
+        MutableArray<Stmt *> *b = [MutableArray array];
+        if ([Inside read:e said:said into:b]) {
+            UInteger before = [self.env count];
+            for (UInteger i = e.params.count; i > 0; i--) { BlockParam q = e.params[i - 1]; [self.env add:q.name as:[Owned structIn:q.type]]; }
+            [self keeps:b said:[Inside said:e or:said]]; [self.env forget:before];
+        }
+    }
+    for (Expr *a in e.parts) { [self keepsIn:a said:said]; }
+}
+/// `[p setN:3]` is `p.n = 3`
+- (void)setter:(Stmt *)s
+{
+    if (s.kind != DoStmt) { return; }
+    Expr *e = s.exprs[0];
+    if (e.kind != CallExpr || e.parts.count != 1 || e.selector.length < 4 || ![e.selector hasPrefix:@"set"] || ![e.selector hasSuffix:@":"]) { return; }
+    String *f = [e.selector substringWithRange:MakeRange(3, e.selector.length - 4)];
+    if (f.length > 0) { f = [[[f substringToIndex:1] lowercaseString] stringByAppendingString:[f substringFromIndex:1]]; }
+    if (![self lockedOn:[String stringWithFormat:@"%@.%@", e.name, f]]) { return; }
+    if ([self isSetBy:e.selector of:self.type]) { return; }
+    if ([e.name isEqualToString:@"self"]) { if ([self isReadonly:f of:[self.type stringByAppendingString:@" own"]]) { return; } }
+    [self.program wrong:[String stringWithFormat:@"`%@` of `%@` is `readonly`", self.field, self.type] line:s.line];
+}
+/// Nothing in here gives a value to a property that is `readonly`.
+- (void)keeps:(Array<Stmt *> *)body said:(Array<Stmt *> *)said
+{
+    UInteger before = [self.env count];
+    for (Stmt *s in body) {
+        [self setter:s];
+        if (s.kind == AssignStmt || s.kind == SetStmt) {
+            if ([self lockedOn:s.name]) {
+                String *mine = [@"self." stringByAppendingString:self.field]; BOOL isOwn = self.again && [Ways is:s.name in:mine];
+                if (!isOwn && [s.name isEqualToString:mine]) { isOwn = [self isReadonly:self.field of:[self.type stringByAppendingString:@" own"]]; }
+                if (!isOwn) {
+                    [self.program wrong:[String stringWithFormat:@"`%@` of `%@` is `readonly`", self.field, self.type] line:s.line
+                                   note:[Written message:[String stringWithFormat:@"a method of `%@` changes it as `_%@`", self.type, self.field]]];
+                }
+            }
+        }
+        for (Expr *e in s.exprs) { [self keepsIn:e said:said]; }
+        [self keeps:s.body said:said]; [self keeps:s.other said:said];
+        if (self.program.mistakes.count > 0) { return; }
+        switch (s.kind) {
+            case RecordStmt: case RecordsStmt: case PointerStmt: case GrowingStmt:
+                if (![s.type isEqualToString:@"frozen"] && ![s.type isEqualToString:@"fixed"]) { [self.env add:s.name as:[Owned structIn:s.type]]; }
+                break;
+            case DeclareStmt: case BufferStmt: [self.env add:s.name as:@""]; break;
+            default: break;
+        }
+    }
+    [self.env forget:before];
+}
+- (void)method:(Method *)m of:(String *)type fields:(Array<Field> *)fields
+{
+    if (self.program.readonly.count > 0) {
+        [self.env forget:0];
+        for (UInteger i = m.sig.params.count; i > 0; i--) { Param *p = m.sig.params[i - 1]; if (p.typeName.length > 0) { [self.env add:p.name as:[Owned structIn:p.typeName]]; } }
+        if (m.sig.isMethod) { [self.env add:@"self" as:type]; }
+        [self keeps:m.body said:@[]];
+        if (self.program.mistakes.count > 0) { return; }
+    }
+    if (!m.sig.isMethod || fields.count == 0 || [self isDevice:type]) { return; }
+    MutableArray<String *> *mine = [MutableArray array]; [Walk declares:m.body into:mine];
+    for (Param *p in m.sig.params) { [mine addObject:p.name]; }
+    MutableArray<Stmt *> *out = [MutableArray array];
+    [Bodies rename:m.body from:0 by:^String *(String *x) {
+        if (![x hasPrefix:@"_"]) { return x; }
+        String *y = [Walk head:x];
+        if ([mine containsObject:y]) { return x; }
+        String *f = [y substringFromIndex:1];
+        for (Field g in fields) { if ([g.name isEqualToString:f]) { return [@"self." stringByAppendingString:[x substringFromIndex:1]]; } }
+        return x;
+    } loops:NO out:out];
+    m.body = out;
+}
++ (void)run:(Flat *)p { [Owned run:p again:NO]; }
++ (BOOL)again:(Flat *)p { [Owned run:p again:YES]; return YES; }
++ (void)run:(Flat *)p again:(BOOL)again
+{
+    for (Four r in p.readonly) {
+        if (![p.columnar containsObject:r.a]) { continue; }
+        Named *i = [p interfaceNamed:r.a];
+        [p unsupported:@"`readonly` in a struct with `@layout(columns)`" line:i ? i.line : 1]; return;
+    }
+    Owned *o = [[Owned alloc] init]; o.program = p; o.again = again;
+    for (Named *n in p.implementations) {
+        Named *t = [p structNamed:n.name]; MutableArray<Field> *fields = [MutableArray array];
+        if (t) { [fields addObjectsFromArray:t.fields]; }
+        for (Method *m in n.methods) { [o method:m of:n.name fields:fields]; if (p.mistakes.count > 0) { return; } }
+    }
+}
+@end

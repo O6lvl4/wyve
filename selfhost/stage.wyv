@@ -4,14 +4,17 @@
 #import "Flat.wyv"
 #import "passes/Aliased.wyv"
 #import "passes/Answered.wyv"
+#import "passes/Apart.wyv"
 #import "passes/Asked.wyv"
 #import "passes/Called.wyv"
 #import "passes/Checked.wyv"
 #import "passes/Closed.wyv"
 #import "passes/Computed.wyv"
+#import "passes/Conform.wyv"
 #import "passes/Described.wyv"
 #import "passes/Dots.wyv"
 #import "passes/Driven.wyv"
+#import "passes/Elements.wyv"
 #import "passes/Fixed.wyv"
 #import "passes/Gathered.wyv"
 #import "passes/Gridded.wyv"
@@ -23,7 +26,11 @@
 #import "passes/Lettered.wyv"
 #import "passes/Listed.wyv"
 #import "passes/Literals.wyv"
+#import "passes/Mapped.wyv"
 #import "passes/Nested.wyv"
+#import "passes/Owned.wyv"
+#import "passes/Settled.wyv"
+#import "passes/Unblock.wyv"
 #import "passes/Waits.wyv"
 
 @interface Stage
@@ -36,15 +43,21 @@
 {
     if ([pass isEqualToString:@"-"]) { return YES; }
     if ([pass hasSuffix:@"_in_blocks"]) { return [Stage run:[pass substringToIndex:pass.length - 10] on:p]; }
+    // the only pass that does something else the second time
+    if ([pass isEqualToString:@"owned2"]) { return [Owned again:p]; }
     if ([pass hasSuffix:@"2"]) { return [Stage run:[pass substringToIndex:pass.length - 1] on:p]; }
     if ([pass isEqualToString:@"aliased"]) { [Aliased run:p]; return YES; }
     if ([pass isEqualToString:@"answered"]) { [Answered run:p]; return YES; }
+    if ([pass isEqualToString:@"apart"]) { [Apart run:p]; return YES; }
     if ([pass isEqualToString:@"asked_of"]) { [Asked run:p]; return YES; }
     if ([pass isEqualToString:@"called"]) { [Called run:p]; return YES; }
     if ([pass isEqualToString:@"closed"]) { [Closed run:p]; return YES; }
     if ([pass isEqualToString:@"computed"]) { [Computed run:p]; return YES; }
+    if ([pass isEqualToString:@"conform"]) { [Conform run:p]; return YES; }
     if ([pass isEqualToString:@"described"]) { [Described run:p]; return YES; }
     if ([pass isEqualToString:@"driven"]) { [Driven run:p]; return YES; }
+    if ([pass isEqualToString:@"elements"]) { [Elements run:p]; return YES; }
+    if ([pass isEqualToString:@"ends_on_the_way"]) { [Elements early:p]; return YES; }
     if ([pass isEqualToString:@"fixed"]) { [Fixed run:p]; return YES; }
     if ([pass isEqualToString:@"gathered"]) { [Gathered run:p]; return YES; }
     if ([pass isEqualToString:@"gridded"]) { [Gridded run:p]; return YES; }
@@ -53,10 +66,15 @@
     if ([pass isEqualToString:@"lending"]) { [Lending run:p]; return YES; }
     if ([pass isEqualToString:@"lettered"]) { [Lettered run:p]; return YES; }
     if ([pass isEqualToString:@"listed_results"]) { [Listed run:p]; return YES; }
+    if ([pass isEqualToString:@"mapped"]) { [Mapped run:p]; return YES; }
     if ([pass isEqualToString:@"nested"]) { [Nested run:p]; return YES; }
     if ([pass isEqualToString:@"no_waits"]) { [Waits none:p]; return YES; }
+    if ([pass isEqualToString:@"owned"]) { [Owned run:p]; return YES; }
     if ([pass isEqualToString:@"reassociated"]) { [Lanes run:p]; return YES; }
     if ([pass isEqualToString:@"results"]) { [Checked run:p]; return YES; }
+    if ([pass isEqualToString:@"settle"]) { [Settled run:p]; return YES; }
+    if ([pass isEqualToString:@"settled_boxes"]) { [Settled boxes:p]; return YES; }
+    if ([pass isEqualToString:@"unblock"]) { [Unblock run:p]; return YES; }
     if ([pass isEqualToString:@"without_dots"]) { [Dots run:p]; return YES; }
     if ([pass isEqualToString:@"without_heap"]) { [Heap run:p]; return YES; }
     if ([pass isEqualToString:@"without_literals"]) { [Literals run:p]; return YES; }
