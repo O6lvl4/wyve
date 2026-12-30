@@ -5,6 +5,7 @@ use crate::blocks::parsed;
 use crate::elements::held;
 use crate::format::pieces_of;
 use crate::literals::{declared_by, Names};
+use crate::mutable::LETTERS;
 use crate::program::*;
 use crate::sets::{FIXED, MEMBER};
 use crate::sources;
@@ -75,6 +76,10 @@ impl<'a> Describe<'a> {
         if ty.starts_with('[') || ty.starts_with('{') {
             let ty = ty.replace("[+", "[").replace(FIXED, MEMBER);
             let of = if ty.starts_with('{') { keys_of(&ty[1..]).1 } else { &ty[1..] };
+            // a `MutableString` is a string. In what was a block it is an array of bytes by now
+            if of == LETTERS || of == "Wyve$Byte" && self.program.has_letters {
+                return Ok(None);
+            }
             if of != MEMBER {
                 self.check(of, line)?;
             }

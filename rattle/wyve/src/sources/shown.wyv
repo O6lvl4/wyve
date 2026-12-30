@@ -30,7 +30,7 @@
 {
     if (x != x) { return @"nan"; }
     if (x == 0.0) { return 1.0 / x < 0.0 ? @"-0" : @"0"; }
-    double a = fabs(x);
+    double a = x < 0.0 ? -x : x;
     if (a == 1.0 / 0.0) { return x < 0.0 ? @"-inf" : @"inf"; }
     Wyve$Int64 e = 0;
     double near = a;

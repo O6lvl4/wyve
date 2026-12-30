@@ -80,8 +80,11 @@ fn told(es: &[Expr]) -> Option<&'static str> {
 
 /// `d.allKeys` and `d.allValues`: the same as what a variable for them holds.
 fn all_of(names: &Names, e: &Expr) -> Option<String> {
-    let Expr::Var(x) = e else { return None };
-    let (d, all) = x.rsplit_once('.')?;
+    let (d, all) = match e {
+        Expr::Var(x) => x.rsplit_once('.')?,
+        Expr::Call(d, all, none) if none.is_empty() => (d.as_str(), all.as_str()),
+        _ => return None,
+    };
     let (by, of) = keys_of(lookup(names, d)?.strip_prefix("{")?);
     match all {
         _ if of == MEMBER || of == FIXED => None,
@@ -164,13 +167,18 @@ impl<'a> Literals<'a> {
     fn named(&mut self, e: Expr, want: &str, when: When, first: &mut Vec<Stmt>, line: u64) -> E<Expr> {
         let grows = want.starts_with("[+") || want.ends_with(MEMBER) || (want.starts_with('{') && !is_made_set(&e) && want.ends_with(FIXED));
         let of = String::from(want.trim_start_matches(|c| c == '[' || c == '{'));
-        if let Expr::Var(_) = &e {
+        if !is_literal(&e) {
             // `d.allKeys`, which a call before it may change
             if want.starts_with("[+") || of.starts_with('[') || self.acted || when != When::Now {
                 return Ok(e);
             }
             self.count += 1;
             let x = format!("literal${}", self.count);
+            // `[d allKeys]` as `d.allKeys`
+            let e = match e {
+                Expr::Call(d, all, _) => Expr::Var(format!("{d}.{all}")),
+                e => e,
+            };
             first.push(Stmt::Pointer(of, x.clone(), e, line));
             return Ok(var(&x));
         }
@@ -315,12 +323,22 @@ impl<'a> Literals<'a> {
         let mut out = Vec::new();
         for s in body.iter() {
             let line = s.line();
+            // `return c ? d.allKeys : @[…];`: only one of them is made
+            if let Stmt::Return(Some(Expr::Cond(c, a, b)), _) = s {
+                if written(&names, a).is_some() || written(&names, b).is_some() {
+                    let arm = |e: &Expr| vec![Stmt::Return(Some(e.clone()), line)];
+                    out.append(&mut self.body(&names, &[Stmt::If((**c).clone(), arm(a), arm(b), line)])?);
+                    continue;
+                }
+            }
             let mut es = Vec::new();
             self.acted = false;
             let when = if matches!(s, Stmt::While(_, _, _, _)) { When::Again } else { When::Now };
             for e in s.exprs() {
                 let e = self.expr(&names, e, when, &mut out, line)?;
-                es.push(match written(&names, &e).filter(|_| matches!(s, Stmt::Log(_, _))) {
+                // `return d.allKeys;` as well
+                let is_named = matches!(s, Stmt::Log(_, _)) || matches!(s, Stmt::Return(_, _));
+                es.push(match written(&names, &e).filter(|_| is_named) {
                     Some(t) => self.named(e, &t, when, &mut out, line)?,
                     None => e,
                 });
@@ -377,7 +395,7 @@ impl<'a> Literals<'a> {
 impl Program {
     /// The program with a name for each literal that is passed. This is done twice, as the bodies of blocks are read later.
     pub fn without_literals(mut self) -> E<Program> {
-        let is_one = |e: &Expr| is_literal(e) || matches!(e, Expr::Var(x) if x.ends_with(".allKeys") || x.ends_with(".allValues")) || matches!(e, Expr::Call(_, s, _) if ["addEntriesFromDictionary:", "addObjectsFromArray:", "setArray:", "removeObjectsInArray:", "removeObjectsInRange:"].contains(&s.as_str()));
+        let is_one = |e: &Expr| is_literal(e) || matches!(e, Expr::Var(x) if x.ends_with(".allKeys") || x.ends_with(".allValues")) || matches!(e, Expr::Call(_, s, _) if s == "allKeys" || s == "allValues") || matches!(e, Expr::Call(_, s, _) if ["addEntriesFromDictionary:", "addObjectsFromArray:", "setArray:", "removeObjectsInArray:", "removeObjectsInRange:"].contains(&s.as_str()));
         if !self.has(&|b| any_expr(b, &is_one)) {
             return Ok(self);
         }

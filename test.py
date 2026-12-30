@@ -3868,7 +3868,9 @@ tests["dates"] = dates
 def descriptions():
     """What `%@` shows of arrays, dictionaries, sets and structs. `tests/shown.txt` is what Foundation shows of the same."""
     rc, out = run(WYVEC, "run", HERE / "tests/shown.wyv"); expect(rc == 0 and out == (HERE / "tests/shown.txt").read_text(), out[:2000])
-    top = ('typedef struct { int k; } P;\n@interface Ball : Struct\n@property int x;\n- (String *)description;\n@end\n@implementation Ball\n- (String *)description { return [String stringWithFormat:@"ball %d", self.x]; }\n@end\n'
+    # and what a method gives of a dictionary without a name for it
+    top = ('@interface K\n+ (Array<String *> *)keys:(Dictionary<int> *)d;\n+ (Array<int> *)values:(Dictionary<int> *)d;\n+ (Array<String *> *)some:(Dictionary<int> *)d;\n@end\n@implementation K\n+ (Array<String *> *)keys:(Dictionary<int> *)d { return d.allKeys; }\n+ (Array<int> *)values:(Dictionary<int> *)d { return [d allValues]; }\n+ (Array<String *> *)some:(Dictionary<int> *)d { return d.count > 1 ? d.allKeys : @[@"q"]; }\n@end\n'
+           'typedef struct { int k; } P;\n@interface Ball : Struct\n@property int x;\n- (String *)description;\n@end\n@implementation Ball\n- (String *)description { return [String stringWithFormat:@"ball %d", self.x]; }\n@end\n'
            'int main(void) { @autoreleasepool { Ball b = {4}; Array<Ball> *bs = @[b, (Ball){5}]; MutableDictionary<int, Ball> *d = [MutableDictionary dictionary]; d[1] = b; ')
     with tempfile.TemporaryDirectory() as t:
         def one(k):
@@ -3883,7 +3885,7 @@ DESCRIPTIONS = [
     ('[bs enumerateObjectsUsingBlock:^(Ball x, UInteger i, BOOL *stop) { Array<UInteger> *n = @[i]; Print(@"%@ %@ ", x, n); }]; Log(@"%@", [Date dateWithTimeIntervalSince1970:0.0]);', 0,
      "ball 4 (\n    0\n) ball 5 (\n    1\n) 1970-01-01 00:00:00 +0000\n"),
     ('P p = {1}; Log(@"%@", p);', 1, "it has none"), ('Array<P> *p = @[(P){1}]; Log(@"%@", p);', 1, "it has none"), ('Array<Array<int> *> *r = @[@[1]]; Log(@"%@", r);', UNSUPPORTED, "an array of arrays"),
-    ('int n = 3; Log(@"%@", n);', 1, "needs a string")]
+    ('int n = 3; Log(@"%@", n);', 1, "needs a string"), ('MutableString *m = [@"a" mutableCopy]; [m appendString:@"b"]; Log(@"%@", m); Log(@"%@ %zu", [K keys:@{@"b": 1, @"a": 2}], [K values:@{@"b": 7}].count); Log(@"%@%@", [K some:@{@"b": 1}], [K some:@{@"b": 1, @"a": 2}]);', 0, "ab\n(\n    b,\n    a\n) 1\n(\n    q\n)(\n    b,\n    a\n)\n")]
 tests["what %@ shows"] = descriptions
 def passed_literals():
     """`@[…]`, `@{…}` and `[Set setWithArray:…]` as an argument, without a name."""
