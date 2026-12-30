@@ -1,0 +1,36 @@
+// Names in blocks that stand for one variable of several, next to labels, fields and messages that are called the same.
+@interface P : Struct
+@property int m;
+@property int k;
+- (int)add:(int)x m:(int)m;
+@end
+@implementation P
+- (int)add:(int)x m:(int)m { return self.k + x * 10 + m; }
+@end
+@interface T
++ (int)m:(int)a;
++ (int)m;
++ (P)p;
+@end
+@implementation T
++ (int)m:(int)a { return a + 1000; }
++ (int)m { return 7; }
++ (P)p { P p = {5, 6}; return p; }
+@end
+int main(void) {
+    { Log(@"@0"); { String *m = @"q"; Log(@"%@", m); } int m = 2; int (^f)(int) = ^int(int n) { return [T m:m] + n; }; Log(@"%d", f(1)); }
+    { Log(@"@1"); { String *m = @"q"; Log(@"%@", m); } int m = 2; int (^f)(int) = ^int(int n) { return [T m] + m + n; }; Log(@"%d", f(1)); }
+    { Log(@"@2"); { String *m = @"q"; Log(@"%@", m); } int m = 2; P p = {5, 6}; int (^f)(int) = ^int(int n) { return p.m * m + n; }; Log(@"%d", f(1)); }
+    { Log(@"@3"); { String *m = @"q"; Log(@"%@", m); } int m = 2; P p = {5, 6}; int (^f)(int) = ^int(int n) { return [p add:m m:m]; }; Log(@"%d", f(1)); }
+    { Log(@"@4"); { String *m = @"q"; Log(@"%@", m); } int m = 2; int (^f)(int) = ^int(int n) { return n > 1 ? m : n; }; Log(@"%d %d", f(1), f(3)); }
+    { Log(@"@5"); { String *m = @"q"; Log(@"%@", m); } int m = 2; int (^f)(int) = ^int(int n) { return [T m:n > 1 ? m : (int)m + 1]; }; Log(@"%d %d", f(1), f(3)); }
+    { Log(@"@6"); { String *m = @"q"; Log(@"%@", m); } int m = 2; int a[3] = {4, 5, 6}; int (^f)(int) = ^int(int n) { return a[m] + a[(int)m - 1] + a[(m)]; }; Log(@"%d", f(1)); }
+    { Log(@"@7"); { String *m = @"q"; Log(@"%@", m); } int m = 2; int (^f)(int) = ^int(int n) { P q = {.m = m, .k = 1}; return q.m + [(q) add:0 m:m]; }; Log(@"%d", f(1)); }
+    { Log(@"@8"); { String *m = @"q"; Log(@"%@", m); } int m = 2; int (^f)(int) = ^int(int n) { return [[T p] add:n m:m] + [T p].m; }; Log(@"%d", f(1)); }
+    { Log(@"@9"); { String *m = @"q"; Log(@"%@", m); } int m = 2; void (^f)(int) = ^(int n) { switch (n) { case 1: Log(@"m %d", m); break; default: Log(@"%@", @"m"); } }; f(1); f(2); }
+    { Log(@"@10"); { String *m = @"q"; Log(@"%@", m); } int m = 2; int (^f)(int) = ^int(int n) { int t = 0; for (int i = 0; i < m; i++) { t += m; } if (n == m) { return -m; } else return t; }; Log(@"%d %d", f(1), f(2)); }
+    { Log(@"@11"); { int xs = 1; Log(@"%d", xs); } MutableArray<int> *xs = [@[3, 4] mutableCopy]; [@[1, 2] enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { [xs addObject:x + xs[i]]; }]; Log(@"%zu %d", xs.count, xs.lastObject); }
+    { Log(@"@12"); { int r = 1; Log(@"%d", r); } MutableArray<MutableArray<int> *> *g = [@[@[1, 2], @[3]] mutableCopy]; Array<int> *r = g[0]; int (^f)(int) = ^int(int n) { int t = 0; for (int x in r) { t += x; } return t + r[1] + (int)r.count; }; Log(@"%d", f(1)); }
+    { Log(@"@13"); { int d = 1; Log(@"%d", d); } MutableDictionary<P> *d = [MutableDictionary dictionary]; P p = {1, 2}; d[@"d"] = p; int (^f)(int) = ^int(int n) { return d[@"d"].k + (int)d.count; }; Log(@"%d", f(1)); }
+    return 0;
+}
