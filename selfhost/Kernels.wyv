@@ -56,6 +56,7 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
 
 /// `for (UInteger i = low; i + sub < limit; i++)` with its assignments, or without a `limit` up to `end`; or one assignment, that is no loop
 @interface Turn : Object
+- (instancetype)init;
 @property BOOL isLoop;
 @property (copy) String *counter;
 @property UInt64 low;
@@ -75,6 +76,7 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
 /// The counter of the loop that is read, or `@""`, and the line of what is read
 @property (copy) String *counter;
 @property UInteger at;
+- (instancetype)init;
 /// If it may not be compiled, the program has the mistakes.
 + (Kernel *)of:(Array<Stmt *> *)body sig:(Sig *)s interface:(String *)type line:(UInteger)line program:(Flat *)p;
 + (BOOL)is:(Where)a same:(Where)b;

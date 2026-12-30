@@ -80,7 +80,7 @@
     for (UInt64 k = 0; k < times; k++) {
         @autoreleasepool {
             // each step changes the program, so it is read once for each
-            UInteger from = r.at; Linked *p = [Last program:r]; [Writer text:@"== unused"]; [Unused run:p]; [Last passing:p];
+            UInteger from = r.at; Linked *p = [Last program:r]; [Writer text:@"== unused"]; [Unused leaveOut:p]; [Last passing:p];
             r.at = from; p = [Last program:r]; [Writer text:@"== alone"]; [Alone run:p]; [Last alone:p];
             r.at = from; p = [Last program:r]; [Writer text:@"== threads"]; Flat *flat = [[Flat alloc] init]; [Threads run:p program:flat];
             if (flat.mistakes.count == 0) { [Last shared:p]; }

@@ -1,0 +1,527 @@
+// The stages of a scan for LLVM, on vectors of a fixed size, which any CPU has or LLVM makes do without. Does what `emit_scan.rt` does, and says why where
+// it does: here is only how.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Matrix.wyv"
+#import "Emitted.wyv"
+
+/// One stage, which goes on from some element. `SkimLook`: while so many are left, pass over them, unless a test among them succeeds. `EachLook`: the same,
+/// or return the first that succeeds. `OnceLook`: only once. `OverLook`: while more than so many are left, so that some are for `LastLook`, the very last
+/// ones, though some have been seen. `LinedLook`: 128 at a time, in line with the cache. `MaskedLook`: all of up to 32, by loads that leave out what is
+/// not there.
+typedef enum { SkimLook, EachLook, OnceLook, OverLook, LinedLook, MaskedLook, LastLook } LookKind;
+@interface Look : Struct
+@property LookKind kind;
+@property UInteger width;
+@end
+
+/// `array[i] op …`: with another array, a variable, or a byte
+@interface ScanTest : Object
+@property (copy) String *array;
+@property Op op;
+@property ValKind kind;
+@property (copy) String *other;
+@property UInt64 byte;
+@end
+@implementation ScanTest
+@end
+
+@interface Scanned : Object
+/// The length, and the tests, of which all have to hold, or `isAny` of them
+@property (copy) String *n;
+@property (strong) MutableArray<ScanTest *> *tests;
+@property BOOL isAny;
+@property BOOL isX86;
+@property BOOL isMasked;
+/// Does a vector of 64 bytes take less than two of 32?
+@property BOOL isFull;
+/// `@scan(require, near)` and `@scan(require, order)` do without the wide loop, and the second goes far.
+@property BOOL isWide;
+@property BOOL isFar;
+/// Have the elements before the first been looked at, and are the same? So it is in the function that `over:` calls.
+@property BOOL isAfter;
+@property (strong) MutableArray<String *> *lines;
+/// The scan that `f` is, which `Matrix` has seen
++ (Scanned *)of:(Fun *)f by:(Emitted *)e;
+/// Where two arrays differ, as in the prelude
++ (Scanned *)differenceBy:(Emitted *)e;
+- (void)onLike:(Emitted *)e;
+- (Scanned *)again;
+/// The body of the function
+- (String *)text;
+/// The function that the body calls for what is long, if it has one, or `@""`
+- (String *)rest;
+/// `manySame:` of the prelude on x86
+- (String *)manySame;
++ (String *)joined:(Array<String *> *)lines;
+@end
+
+@interface Scanned (Steps)
+- (void)line:(String *)s;
+- (void)label:(String *)l;
+- (void)load:(String *)v of:(String *)array at:(String *)at to:(String *)x in:(String *)l;
+/// All elements of `x` are the one byte.
+- (void)fill:(String *)v width:(UInteger)w with:(String *)byte to:(String *)x in:(String *)l;
+/// Compares the `w` elements from `at` on: `.hit`, one bit for each
+- (void)vector:(String *)l at:(String *)at width:(UInteger)w;
+/// `.any`: whether any of `w` (32 or 64) passes
+- (void)any:(String *)l width:(UInteger)w;
+/// `.m`, from the 16 of `hit`: four bits for each element
+- (void)mask:(String *)m of:(String *)hit in:(String *)l;
+- (void)zeros:(String *)l;
+- (void)ifAny:(String *)l else:(String *)on;
+/// The numbers of sixteen elements from `from` on
++ (String *)sixteen:(UInteger)from;
+/// Goes on at `on` if none of the `w` passes. If one does, the block `.found` works out where, `.r`, and goes to `.here`.
+- (void)found:(String *)l at:(String *)at width:(UInteger)w else:(String *)on;
+- (void)foundInHalves:(String *)l at:(String *)at else:(String *)on;
+- (void)masked:(String *)l next:(String *)next;
+- (void)straight:(String *)l;
+- (void)bits:(String *)l at:(String *)at;
+- (void)first:(String *)l at:(String *)at then:(String *)then;
+/// `.any`: whether the two arrays differ in the `w` (up to 128) from `at` on, with one question for all
+- (void)differ:(String *)l at:(String *)at width:(UInteger)w;
+@end
+@implementation Scanned (Steps)
+- (void)line:(String *)s { [self.lines addObject:s]; }
+- (void)label:(String *)l { [self.lines addObject:[l stringByAppendingString:@":"]]; }
+- (void)load:(String *)v of:(String *)array at:(String *)at to:(String *)x in:(String *)l
+{
+    [self line:[String stringWithFormat:@"%%%@.p%@ = getelementptr inbounds i8, ptr %%%@, i64 %@", l, x, array, at]];
+    [self line:[String stringWithFormat:@"%%%@.v%@ = load %@, ptr %%%@.p%@, align 1", l, x, v, l, x]];
+}
+- (void)fill:(String *)v width:(UInteger)w with:(String *)byte to:(String *)x in:(String *)l
+{
+    if (w == 1) { [self line:[String stringWithFormat:@"%%%@.v%@ = add i8 %@, 0", l, x, byte]]; return; }
+    [self line:[String stringWithFormat:@"%%%@.s%@ = insertelement %@ poison, i8 %@, i64 0", l, x, v, byte]];
+    [self line:[String stringWithFormat:@"%%%@.v%@ = shufflevector %@ %%%@.s%@, %@ poison, <%zu x i32> zeroinitializer", l, x, v, l, x, v, w]];
+}
+- (void)vector:(String *)l at:(String *)at width:(UInteger)w
+{
+    String *v = w == 1 ? @"i8" : [String stringWithFormat:@"<%zu x i8>", w]; String *b = w == 1 ? @"i1" : [String stringWithFormat:@"<%zu x i1>", w];
+    for (UInteger i = 0; i < self.tests.count; i++) {
+        ScanTest *t = self.tests[i]; [self load:v of:t.array at:at to:[String stringWithFormat:@"%zua", i] in:l]; String *x = [String stringWithFormat:@"%zub", i];
+        if (t.kind == LoadVal) { [self load:v of:t.other at:at to:x in:l]; }
+        else { [self fill:v width:w with:t.kind == VarVal ? [@"%" stringByAppendingString:t.other] : [String stringWithFormat:@"%zu", t.byte] to:x in:l]; }
+        [self line:[String stringWithFormat:@"%%%@.t%zu = icmp %@%@ %@ %%%@.v%zua, %%%@.v%zub", l, i, t.op == Equal || t.op == NotEqual ? @"" : @"u", [Spelled name:t.op], v, l, i, l, i]];
+        String *before = i == 0 ? @"t0" : [String stringWithFormat:@"h%zu", i - 1];
+        [self line:[String stringWithFormat:@"%%%@.h%zu = %@ %@ %%%@.%@, %%%@.t%zu", l, i, self.isAny ? @"or" : @"and", b, l, before, l, i]];
+    }
+    UInteger last = self.tests.count - 1; [self line:[String stringWithFormat:@"%%%@.hit = and %@ %%%@.h%zu, %%%@.h%zu", l, b, l, last, l, last]];
+}
++ (String *)sixteen:(UInteger)from
+{
+    MutableArray<String *> *all = [MutableArray array]; for (UInteger i = 0; i < 16; i++) { [all addObject:[String stringWithFormat:@"i32 %zu", from + i]]; }
+    return [all componentsJoinedByString:@", "];
+}
+- (void)any:(String *)l width:(UInteger)w
+{
+    if (self.isX86) {
+        [self line:[String stringWithFormat:@"%%%@.bits = bitcast <%zu x i1> %%%@.hit to i%zu", l, w, l, w]];
+        [self line:[String stringWithFormat:@"%%%@.any = icmp ne i%zu %%%@.bits, 0", l, w, l]];
+        return;
+    }
+    [self line:[String stringWithFormat:@"%%%@.not = xor <%zu x i1> %%%@.hit, splat (i1 true)", l, w, l]];
+    for (UInteger i = 0; i < w / 16; i++) {
+        String *places = [Scanned sixteen:16 * i];
+        [self line:[String stringWithFormat:@"%%%@.o%zu = shufflevector <%zu x i1> %%%@.not, <%zu x i1> poison, <16 x i32> <%@>", l, i, w, l, w, places]];
+        [self line:[String stringWithFormat:@"%%%@.s%zu = sext <16 x i1> %%%@.o%zu to <16 x i8>", l, i, l, i]];
+    }
+    Array<String *> *two = @[@"all", @"s0", @"s1"]; Array<String *> *four = @[@"all0", @"s0", @"s1", @"all1", @"s2", @"s3", @"all", @"all0", @"all1"];
+    for (UInteger i = 0; i < (w == 32 ? 3 : 9); i += 3) {
+        String *to = w == 32 ? two[i] : four[i]; String *a = w == 32 ? two[i + 1] : four[i + 1]; String *b = w == 32 ? two[i + 2] : four[i + 2];
+        [self line:[String stringWithFormat:@"%%%@.%@ = and <16 x i8> %%%@.%@, %%%@.%@", l, to, l, a, l, b]];
+    }
+    [self line:[String stringWithFormat:@"%%%@.w = bitcast <16 x i8> %%%@.all to <8 x i16>", l, l]];
+    [self line:[String stringWithFormat:@"%%%@.h = lshr <8 x i16> %%%@.w, splat (i16 4)", l, l]];
+    [self line:[String stringWithFormat:@"%%%@.c = trunc <8 x i16> %%%@.h to <8 x i8>", l, l]];
+    [self line:[String stringWithFormat:@"%%%@.least = bitcast <8 x i8> %%%@.c to i64", l, l]];
+    [self line:[String stringWithFormat:@"%%%@.any = icmp ne i64 %%%@.least, -1", l, l]];
+}
+- (void)mask:(String *)m of:(String *)hit in:(String *)l
+{
+    String *x = [String stringWithFormat:@"%%%@.%@", l, m];
+    [self line:[String stringWithFormat:@"%@.wide = sext <16 x i1> %%%@.%@ to <16 x i8>", x, l, hit]];
+    [self line:[String stringWithFormat:@"%@.pairs = bitcast <16 x i8> %@.wide to <8 x i16>", x, x]];
+    [self line:[String stringWithFormat:@"%@.half = lshr <8 x i16> %@.pairs, splat (i16 4)", x, x]];
+    [self line:[String stringWithFormat:@"%@.cut = trunc <8 x i16> %@.half to <8 x i8>", x, x]];
+    [self line:[String stringWithFormat:@"%@ = bitcast <8 x i8> %@.cut to i64", x, x]];
+}
+- (void)zeros:(String *)l { [self line:[String stringWithFormat:@"%%%@.zeros = call i64 @llvm.cttz.i64(i64 %%%@.m, i1 true)", l, l]]; }
+- (void)ifAny:(String *)l else:(String *)on
+{
+    [self line:[String stringWithFormat:@"br i1 %%%@.any, label %%%@.found, label %%%@", l, l, on]]; [self label:[l stringByAppendingString:@".found"]];
+}
+- (void)found:(String *)l at:(String *)at width:(UInteger)w else:(String *)on
+{
+    BOOL differs = self.tests.count == 1 && self.tests[0].op == NotEqual; String *add = @"first";
+    if (w == 1) {
+        [self line:[String stringWithFormat:@"br i1 %%%@.hit, label %%%@.found, label %%%@", l, l, on]]; [self label:[l stringByAppendingString:@".found"]];
+        [self line:[String stringWithFormat:@"%%%@.r = add i64 %@, 0", l, at]]; [self line:@"br label %.here"]; return;
+    }
+    if (self.isX86 || w == 64) {
+        [self line:[String stringWithFormat:@"%%%@.bits = bitcast <%zu x i1> %%%@.hit to i%zu", l, w, l, w]];
+        [self line:[String stringWithFormat:@"%%%@.any = icmp ne i%zu %%%@.bits, 0", l, w, l]]; [self ifAny:l else:on];
+        [self line:w == 64 ? [String stringWithFormat:@"%%%@.m = add i64 %%%@.bits, 0", l, l] : [String stringWithFormat:@"%%%@.m = zext i%zu %%%@.bits to i64", l, w, l]];
+        [self zeros:l]; add = @"zeros";
+    } else if (w == 32) {
+        // if the first 16 all fail, what passes is among the others, and `.least` has just that
+        [self any:l width:w]; [self ifAny:l else:on]; [self mask:@"m0" of:@"o0" in:l];
+        [self line:[String stringWithFormat:@"%%%@.none0 = icmp eq i64 %%%@.m0, -1", l, l]];
+        [self line:[String stringWithFormat:@"%%%@.others = select i1 %%%@.none0, i64 %%%@.least, i64 %%%@.m0", l, l, l, l]];
+        [self line:[String stringWithFormat:@"%%%@.base = select i1 %%%@.none0, i64 16, i64 0", l, l]];
+        [self line:[String stringWithFormat:@"%%%@.m = xor i64 %%%@.others, -1", l, l]]; [self zeros:l];
+        [self line:[String stringWithFormat:@"%%%@.in = lshr i64 %%%@.zeros, 2", l, l]];
+        [self line:[String stringWithFormat:@"%%%@.first = add i64 %%%@.base, %%%@.in", l, l, l]];
+    } else if (w == 16 && differs) {
+        [self line:[String stringWithFormat:@"%%%@.same = xor <16 x i1> %%%@.hit, splat (i1 true)", l, l]]; [self mask:@"e" of:@"same" in:l];
+        [self line:[String stringWithFormat:@"%%%@.any = icmp ne i64 %%%@.e, -1", l, l]]; [self ifAny:l else:on];
+        [self line:[String stringWithFormat:@"%%%@.m = xor i64 %%%@.e, -1", l, l]]; [self zeros:l];
+        [self line:[String stringWithFormat:@"%%%@.first = lshr i64 %%%@.zeros, 2", l, l]];
+    } else {
+        if (w == 16) { [self mask:@"m" of:@"hit" in:l]; }
+        else {
+            [self line:[String stringWithFormat:@"%%%@.wide = sext <%zu x i1> %%%@.hit to <%zu x i8>", l, w, l, w]];
+            if (w == 4) { [self line:[String stringWithFormat:@"%%%@.b = bitcast <4 x i8> %%%@.wide to i32", l, l]]; [self line:[String stringWithFormat:@"%%%@.m = zext i32 %%%@.b to i64", l, l]]; }
+            else { [self line:[String stringWithFormat:@"%%%@.m = bitcast <8 x i8> %%%@.wide to i64", l, l]]; }
+        }
+        [self line:[String stringWithFormat:@"%%%@.any = icmp ne i64 %%%@.m, 0", l, l]]; [self ifAny:l else:on]; [self zeros:l];
+        [self line:[String stringWithFormat:@"%%%@.first = lshr i64 %%%@.zeros, %d", l, l, w == 16 ? 2 : 3]];
+    }
+    [self line:[String stringWithFormat:@"%%%@.r = add i64 %@, %%%@.%@", l, at, l, add]]; [self line:@"br label %.here"];
+}
+- (void)foundInHalves:(String *)l at:(String *)at else:(String *)on
+{
+    for (UInteger i = 0; i < 2; i++) {
+        String *places = [Scanned sixteen:16 * i];
+        [self line:[String stringWithFormat:@"%%%@%@.hit = shufflevector <32 x i1> %%%@.hit, <32 x i1> poison, <16 x i32> <%@>", l, i == 0 ? @"a" : @"b", l, places]];
+    }
+    String *second = [l stringByAppendingString:@".second"]; [self found:[l stringByAppendingString:@"a"] at:at width:16 else:second]; [self label:second];
+    [self line:[String stringWithFormat:@"%%%@.at = add i64 %@, 16", l, at]]; [self found:[l stringByAppendingString:@"b"] at:[String stringWithFormat:@"%%%@.at", l] width:16 else:on];
+}
+- (void)masked:(String *)l next:(String *)next
+{
+    String *v = @"<32 x i8>"; String *call = @"call <32 x i8> @llvm.masked.load.v32i8.p0(ptr"; [self label:l];
+    [self line:[String stringWithFormat:@"%%%@.not = shl i64 -1, %%%@", l, self.n]]; [self line:[String stringWithFormat:@"%%%@.these = xor i64 %%%@.not, -1", l, l]];
+    [self line:[String stringWithFormat:@"%%%@.low = trunc i64 %%%@.these to i32", l, l]]; [self line:[String stringWithFormat:@"%%%@.k = bitcast i32 %%%@.low to <32 x i1>", l, l]];
+    for (UInteger i = 0; i < self.tests.count; i++) {
+        ScanTest *t = self.tests[i]; [self line:[String stringWithFormat:@"%%%@.v%zua = %@ %%%@, i32 1, <32 x i1> %%%@.k, %@ zeroinitializer)", l, i, call, t.array, l, v]];
+        if (t.kind == LoadVal) { [self line:[String stringWithFormat:@"%%%@.v%zub = %@ %%%@, i32 1, <32 x i1> %%%@.k, %@ zeroinitializer)", l, i, call, t.other, l, v]]; }
+        else { [self fill:v width:32 with:t.kind == VarVal ? [@"%" stringByAppendingString:t.other] : [String stringWithFormat:@"%zu", t.byte] to:[String stringWithFormat:@"%zub", i] in:l]; }
+        [self line:[String stringWithFormat:@"%%%@.t%zu = icmp %@%@ %@ %%%@.v%zua, %%%@.v%zub", l, i, t.op == Equal || t.op == NotEqual ? @"" : @"u", [Spelled name:t.op], v, l, i, l, i]];
+        String *before = i > 0 ? [String stringWithFormat:@"h%zu", i - 1] : self.isAny ? @"t0" : @"k";
+        [self line:[String stringWithFormat:@"%%%@.h%zu = %@ <32 x i1> %%%@.%@, %%%@.t%zu", l, i, self.isAny ? @"or" : @"and", l, before, l, i]];
+    }
+    // what is not there may pass, as 0 does if the test is for less than something
+    [self line:[String stringWithFormat:@"%%%@.those.there = and <32 x i1> %%%@.k, %%%@.h%zu", l, l, l, self.tests.count - 1]];
+    [self line:[String stringWithFormat:@"%%%@.bits = bitcast <32 x i1> %%%@.those.there to i32", l, l]];
+    if (!self.isFar) {
+        // a bit at the length, after all of those: it is what is found if nothing passes, so there is no jump on that
+        [self line:[String stringWithFormat:@"%%%@.those = zext i32 %%%@.bits to i64", l, l]]; [self line:[String stringWithFormat:@"%%%@.end = shl i64 1, %%%@", l, self.n]];
+        [self line:[String stringWithFormat:@"%%%@.m = or i64 %%%@.those, %%%@.end", l, l, l]];
+        [self line:[String stringWithFormat:@"%%%@.straight = call i64 @llvm.cttz.i64(i64 %%%@.m, i1 true)", l, l]]; [self line:[String stringWithFormat:@"ret i64 %%%@.straight", l]];
+        return;
+    }
+    [self line:[String stringWithFormat:@"%%%@.any = icmp ne i32 %%%@.bits, 0", l, l]]; [self ifAny:l else:next]; [self line:[String stringWithFormat:@"%%%@.m = zext i32 %%%@.bits to i64", l, l]];
+    [self line:[String stringWithFormat:@"%%%@.r = call i64 @llvm.cttz.i64(i64 %%%@.m, i1 true)", l, l]]; [self line:@"br label %.here"];
+}
+- (void)straight:(String *)l
+{
+    [self label:l]; [self line:[String stringWithFormat:@"%%%@.at = sub i64 %%%@, 32", l, self.n]];
+    [self vector:[l stringByAppendingString:@"a"] at:@"0" width:32]; [self vector:[l stringByAppendingString:@"b"] at:[String stringWithFormat:@"%%%@.at", l] width:32];
+    [self line:[String stringWithFormat:@"%%%@.lo = bitcast <32 x i1> %%%@a.hit to i32", l, l]]; [self line:[String stringWithFormat:@"%%%@.hi = bitcast <32 x i1> %%%@b.hit to i32", l, l]];
+    [self line:[String stringWithFormat:@"%%%@.low = zext i32 %%%@.lo to i64", l, l]]; [self line:[String stringWithFormat:@"%%%@.high = zext i32 %%%@.hi to i64", l, l]];
+    [self line:[String stringWithFormat:@"%%%@.up = shl i64 %%%@.high, 32", l, l]]; [self line:[String stringWithFormat:@"%%%@.m = or i64 %%%@.low, %%%@.up", l, l, l]];
+    [self line:[String stringWithFormat:@"%%%@.zeros = call i64 @llvm.cttz.i64(i64 %%%@.m, i1 false)", l, l]]; [self line:[String stringWithFormat:@"%%%@.soon = icmp ult i64 %%%@.zeros, 32", l, l]];
+    [self line:[String stringWithFormat:@"%%%@.sum = add i64 %%%@.zeros, %%%@", l, l, self.n]]; [self line:[String stringWithFormat:@"%%%@.late = sub i64 %%%@.sum, 64", l, l]];
+    [self line:[String stringWithFormat:@"%%%@.straight = select i1 %%%@.soon, i64 %%%@.zeros, i64 %%%@.late, !unpredictable !{}", l, l, l, l]]; [self line:[String stringWithFormat:@"ret i64 %%%@.straight", l]];
+}
+- (void)bits:(String *)l at:(String *)at
+{
+    if (self.isMasked) { [self vector:l at:at width:64]; [self line:[String stringWithFormat:@"%%%@.m = bitcast <64 x i1> %%%@.hit to i64", l, l]]; return; }
+    for (int i = 0; i < 2; i++) {
+        String *x = [l stringByAppendingString:i == 0 ? @"a" : @"b"]; [self line:[String stringWithFormat:@"%%%@.at = add i64 %@, %d", x, at, 32 * i]];
+        [self vector:x at:[String stringWithFormat:@"%%%@.at", x] width:32]; [self line:[String stringWithFormat:@"%%%@.bits = bitcast <32 x i1> %%%@.hit to i32", x, x]];
+        [self line:[String stringWithFormat:@"%%%@.m = zext i32 %%%@.bits to i64", x, x]];
+    }
+    [self line:[String stringWithFormat:@"%%%@.up = shl i64 %%%@b.m, 32", l, l]]; [self line:[String stringWithFormat:@"%%%@.m = or i64 %%%@a.m, %%%@.up", l, l, l]];
+}
+- (void)first:(String *)l at:(String *)at then:(String *)then
+{
+    [self line:[String stringWithFormat:@"%%%@.soon = icmp ne i64 %%%@x.m, 0", l, l]];
+    [self line:[String stringWithFormat:@"%%%@.m = select i1 %%%@.soon, i64 %%%@x.m, i64 %%%@y.m, !unpredictable !{}", l, l, l, l]];
+    [self line:[String stringWithFormat:@"%%%@.base = select i1 %%%@.soon, i64 %@, i64 %@, !unpredictable !{}", l, l, at, then]];
+    [self line:[String stringWithFormat:@"%%%@.zeros = call i64 @llvm.cttz.i64(i64 %%%@.m, i1 false)", l, l]]; [self line:[String stringWithFormat:@"%%%@.r = add i64 %%%@.base, %%%@.zeros", l, l, l]];
+}
+- (void)differ:(String *)l at:(String *)at width:(UInteger)w
+{
+    UInteger wide = [self width]; String *v = [String stringWithFormat:@"<%zu x i8>", wide]; String *all = @"";
+    for (ScanTest *t in self.tests) {
+        if (t.kind != LoadVal) { continue; }
+        for (UInteger i = 0; i < w / wide; i++) {
+            String *place = [String stringWithFormat:@"%%%@.at%zu", l, i]; [self line:[String stringWithFormat:@"%@ = add i64 %@, %zu", place, at, wide * i]];
+            [self load:v of:t.array at:place to:[String stringWithFormat:@"%zua", i] in:l]; [self load:v of:t.other at:place to:[String stringWithFormat:@"%zub", i] in:l];
+            [self line:[String stringWithFormat:@"%%%@.x%zu = xor %@ %%%@.v%zua, %%%@.v%zub", l, i, v, l, i, l, i]];
+            if (i > 0) { [self line:[String stringWithFormat:@"%%%@.o%zu = or %@ %@, %%%@.x%zu", l, i, v, all, l, i]]; }
+            all = i == 0 ? [String stringWithFormat:@"%%%@.x0", l] : [String stringWithFormat:@"%%%@.o%zu", l, i];
+        }
+    }
+    [self line:[String stringWithFormat:@"%%%@.all = bitcast %@ %@ to i%zu", l, v, all, 8 * wide]]; [self line:[String stringWithFormat:@"%%%@.any = icmp ne i%zu %%%@.all, 0", l, 8 * wide, l]];
+}
+@end
+
+@interface Scanned (Ways)
+/// How many bytes the vectors have with which a long one goes
+- (UInteger)width;
+/// On x86, up to 64 may go another way than what is longer.
+- (BOOL)isApart;
+/// Does it look for where two arrays differ? Then a long one can go in line with the cache.
+- (BOOL)canLine;
+- (BOOL)isLined;
+/// Does it go by `longer`?
+- (BOOL)inHalves;
+/// Does the order hand the rest over after 256?
+- (BOOL)handsOver;
+/// Does all of `longer` stand in a function of its own?
+- (BOOL)hasLonger;
+/// The order of more than 64
+- (void)longer;
+- (void)lined:(String *)l at:(String *)at next:(String *)next;
+/// Where to with more than 32, and the ways of those
+- (void)toMany;
+- (void)many;
+/// Those before `from` are the same: asks the function for the rest.
+- (void)restFrom:(UInteger)from;
+- (void)startLoop:(String *)l at:(String *)at from:(String *)pred width:(UInteger)w fits:(String *)fits;
+- (void)endLoop:(String *)l width:(UInteger)w next:(String *)next;
+/// One stage: it starts at `at`, coming from the block `pred`, and leaves for `next`. Gives the place and the block it leaves from.
+- (NamePair)stage:(String *)l at:(String *)at from:(String *)pred next:(String *)next look:(Look)look;
+- (void)stages:(String *)name from:(String *)pred at:(String *)at all:(Array<Look> *)all;
+/// The stages for `n` elements
+- (void)way:(String *)name from:(String *)pred length:(UInteger)n;
++ (void)look:(LookKind)kind width:(UInteger)w into:(MutableArray<Look> *)out;
++ (void)linedInto:(MutableArray<Look> *)out;
+/// The end of the body, for all ways, and the whole text
+- (String *)end;
+@end
+@implementation Scanned (Ways)
+- (UInteger)width { return !self.isX86 ? 16 : self.isMasked && self.isFull ? 64 : 32; }
+- (BOOL)isApart { return self.isFar && (self.isX86 || self.isMasked); }
+- (BOOL)canLine { return !self.isWide && self.tests.count == 1 && self.tests[0].op == NotEqual && self.tests[0].kind == LoadVal; }
+- (BOOL)isLined { return [self canLine] && !self.isFar; }
+- (BOOL)inHalves { return [self isApart] && [self canLine]; }
+- (BOOL)handsOver { return [self canLine] && self.isFar && ![self inHalves]; }
+- (BOOL)hasLonger { return [self inHalves] && self.isMasked; }
+- (void)longer
+{
+    [self line:[String stringWithFormat:@"%%.late = sub i64 %%%@, 64", self.n]]; [self line:[String stringWithFormat:@"%%.upto = icmp ule i64 %%%@, 128", self.n]];
+    [self line:@"br i1 %.upto, label %.p, label %.q"]; [self line:@".p:"]; [self bits:@".px" at:@"0"]; [self bits:@".py" at:@"%.late"]; [self first:@".p" at:@"0" then:@"%.late"];
+    [self line:@"ret i64 %.p.r"]; [self line:@".q:"]; [self differ:@".q" at:@"0" width:128]; [self ifAny:@".q" else:@".then"]; [self bits:@".qx" at:@"0"]; [self bits:@".qy" at:@"64"];
+    [self first:@".q" at:@"0" then:@"64"]; [self line:@"br label %.here"]; [self line:@".then:"]; [self line:[String stringWithFormat:@"%%.two = icmp ule i64 %%%@, 256", self.n]];
+    [self line:@"br i1 %.two, label %.t, label %.beyond"]; [self line:@".t:"]; [self line:[String stringWithFormat:@"%%.t.k = sub i64 %%%@, 128", self.n]];
+    [self differ:@".t" at:@"%.t.k" width:128]; [self ifAny:@".t" else:@".none"]; [self bits:@".tx" at:@"%.t.k"]; [self bits:@".ty" at:@"%.late"]; [self first:@".t" at:@"%.t.k" then:@"%.late"];
+    [self line:@"br label %.here"]; [self line:@".beyond:"]; [self line:@"br label %.l0"];
+    MutableArray<Look> *all = [MutableArray array]; [Scanned linedInto:all]; [self stages:@".l" from:@".beyond" at:@"128" all:all];
+}
+- (void)lined:(String *)l at:(String *)at next:(String *)next
+{
+    // the first ones, up to where the first array is in line with vectors; or, if those before are known to be the same, back among them
+    UInteger start = MAX([self width], 32); BOOL isSeen = self.isAfter || ![at isEqualToString:@"0"]; [self label:l];
+    if (isSeen) { [self line:[String stringWithFormat:@"br label %%%@.go", l]]; }
+    else { [self differ:[l stringByAppendingString:@"a"] at:at width:start]; [self line:[String stringWithFormat:@"br i1 %%%@a.any, label %%%@.out, label %%%@.go", l, l, l]]; }
+    [self line:[String stringWithFormat:@"%@.go:", l]];
+    for (ScanTest *t in self.tests) { [self line:[String stringWithFormat:@"%%%@.start = getelementptr inbounds i8, ptr %%%@, i64 %@", l, t.array, at]]; }
+    [self line:[String stringWithFormat:@"%%%@.place = ptrtoint ptr %%%@.start to i64", l, l]]; [self line:[String stringWithFormat:@"%%%@.past = and i64 %%%@.place, %zu", l, l, start - 1]];
+    [self line:[String stringWithFormat:@"%%%@.end = add i64 %@, %zu", l, at, isSeen ? 0 : start]]; [self line:[String stringWithFormat:@"%%%@.first = sub i64 %%%@.end, %%%@.past", l, l, l]];
+    [self line:[String stringWithFormat:@"%%%@.tail = sub i64 %%%@, 128", l, self.n]]; [self line:[String stringWithFormat:@"br label %%%@.loop", l]]; [self line:[String stringWithFormat:@"%@.loop:", l]];
+    [self line:[String stringWithFormat:@"%%%@.i = phi i64 [ %%%@.first, %%%@.go ], [ %%%@.i2, %%%@.on ]", l, l, l, l, l]];
+    // signed: it may start before the first
+    [self line:[String stringWithFormat:@"%%%@.more = icmp slt i64 %%%@.i, %%%@.tail", l, l, l]]; [self line:[String stringWithFormat:@"br i1 %%%@.more, label %%%@.look, label %%%@.rest", l, l, l]];
+    [self line:[String stringWithFormat:@"%@.look:", l]]; [self differ:[l stringByAppendingString:@"b"] at:[String stringWithFormat:@"%%%@.i", l] width:128];
+    [self line:[String stringWithFormat:@"br i1 %%%@b.any, label %%%@.out, label %%%@.on", l, l, l]]; [self line:[String stringWithFormat:@"%@.on:", l]];
+    [self line:[String stringWithFormat:@"%%%@.i2 = add i64 %%%@.i, 128", l, l]]; [self line:[String stringWithFormat:@"br label %%%@.loop", l]]; [self line:[String stringWithFormat:@"%@.rest:", l]];
+    [self differ:[l stringByAppendingString:@"c"] at:[String stringWithFormat:@"%%%@.tail", l] width:128]; [self line:[String stringWithFormat:@"br i1 %%%@c.any, label %%%@.out, label %%.none", l, l]];
+    [self line:[String stringWithFormat:@"%@.out:", l]]; String *first = isSeen ? @"" : [String stringWithFormat:@"[ %@, %%%@ ], ", at, l];
+    [self line:[String stringWithFormat:@"%%%@.k = phi i64 %@[ %%%@.i, %%%@.look ], [ %%%@.i, %%%@.rest ]", l, first, l, l, l, l]]; [self line:[String stringWithFormat:@"br label %%%@", next]];
+}
+- (void)toMany
+{
+    if ([self isLined]) { [self line:[String stringWithFormat:@"%%.lined = icmp uge i64 %%%@, %d", self.n, self.isAfter ? 128 : 160]]; [self line:@"br i1 %.lined, label %.l0, label %.f0"]; return; }
+    if ([self isApart]) {
+        [self line:[String stringWithFormat:@"%%.most = icmp ugt i64 %%%@, 64", self.n]];
+        [self line:[String stringWithFormat:@"br i1 %%.most, label %%%@, label %%.s0", [self inHalves] ? @".longer" : self.isMasked ? @".h0" : @".f0"]]; return;
+    }
+    // where the first loop ends: a round before that it stops by itself
+    if ([self handsOver]) { [self line:[String stringWithFormat:@"%%.far = icmp uge i64 %%%@, 512", self.n]]; [self line:[String stringWithFormat:@"%%.until = select i1 %%.far, i64 288, i64 %%%@", self.n]]; }
+    [self line:@"br label %.f0"];
+}
+- (void)restFrom:(UInteger)from
+{
+    for (ScanTest *t in self.tests) {
+        if (t.kind != LoadVal) { continue; }
+        [self line:[String stringWithFormat:@"%%.over.a = getelementptr inbounds i8, ptr %%%@, i64 %zu", t.array, from]]; [self line:[String stringWithFormat:@"%%.over.b = getelementptr inbounds i8, ptr %%%@, i64 %zu", t.other, from]];
+    }
+    [self line:[String stringWithFormat:@"%%.over.n = sub i64 %%%@, %zu", self.n, from]]; [self line:@"%.over.r0 = call preserve_mostcc i64 @Wyve$Bytes.rest(ptr %.over.a, ptr %.over.b, i64 %.over.n)"];
+    [self line:@"%.over.any = icmp ult i64 %.over.r0, %.over.n"]; [self line:@"br i1 %.over.any, label %.over.found, label %.none"]; [self line:@".over.found:"];
+    [self line:[String stringWithFormat:@"%%.over.r = add i64 %%.over.r0, %zu", from]]; [self line:@"br label %.here"];
+}
+- (void)many
+{
+    if ([self isApart]) {
+        [self straight:@".s0"];
+        if ([self hasLonger]) { [self line:@".longer:"]; [self restFrom:0]; }
+        else if ([self inHalves]) { [self line:@".longer:"]; [self longer]; }
+        else { [self way:self.isMasked ? @".h" : @".f" from:@".many" length:65]; }
+    } else { [self way:@".f" from:@".many" length:33]; }
+    if (![self isLined]) { return; }
+    MutableArray<Look> *all = [MutableArray array]; [Scanned linedInto:all]; [self stages:@".l" from:@".many" at:@"0" all:all];
+}
+- (void)startLoop:(String *)l at:(String *)at from:(String *)pred width:(UInteger)w fits:(String *)fits
+{
+    [self label:l]; [self line:[String stringWithFormat:@"%%%@.k = phi i64 [ %@, %%%@ ], [ %%%@.k2, %%%@.on ]", l, at, pred, l, l]];
+    [self line:[String stringWithFormat:@"%%%@.left = sub i64 %%%@, %%%@.k", l, [l isEqualToString:@".f0"] && [self handsOver] ? @".until" : self.n, l]];
+    [self line:[String stringWithFormat:@"%%%@.fits = icmp %@ i64 %%%@.left, %zu", l, fits, l, w]]; [self line:[String stringWithFormat:@"br i1 %%%@.fits, label %%%@.look, label %%%@.out", l, l, l]];
+    [self line:[String stringWithFormat:@"%@.look:", l]]; [self vector:l at:[String stringWithFormat:@"%%%@.k", l] width:w];
+}
+- (void)endLoop:(String *)l width:(UInteger)w next:(String *)next
+{
+    [self line:[String stringWithFormat:@"%@.on:", l]]; [self line:[String stringWithFormat:@"%%%@.k2 = add i64 %%%@.k, %zu", l, l, w]]; [self line:[String stringWithFormat:@"br label %%%@", l]];
+    [self line:[String stringWithFormat:@"%@.out:", l]];
+    // past the first 256 of 512 or more
+    if ([l isEqualToString:@".f0"] && [self handsOver]) { [self line:[String stringWithFormat:@"br i1 %%.far, label %%.over, label %%%@", next]]; [self line:@".over:"]; [self restFrom:256]; return; }
+    [self line:[String stringWithFormat:@"br label %%%@", next]];
+}
+- (NamePair)stage:(String *)l at:(String *)at from:(String *)pred next:(String *)next look:(Look)look
+{
+    UInteger w = look.width; NamePair out = [NamePair new]; out.first = [String stringWithFormat:@"%%%@.k", l]; out.second = [l stringByAppendingString:@".out"]; String *on = [l stringByAppendingString:@".on"];
+    switch (look.kind) {
+        case SkimLook:
+            [self startLoop:l at:at from:pred width:w fits:@"uge"]; [self any:l width:w]; [self line:[String stringWithFormat:@"br i1 %%%@.any, label %%%@.out, label %%%@.on", l, l, l]]; [self endLoop:l width:w next:next];
+            break;
+        case EachLook: case OverLook:
+            [self startLoop:l at:at from:pred width:w fits:look.kind == OverLook ? @"ugt" : @"uge"];
+            // where the first that passes mostly comes soon, a jump that is foreseen costs less than to work out in which half it is
+            if (look.kind == OverLook && w == 32 && !self.isWide && !self.isX86) { [self foundInHalves:l at:out.first else:on]; } else { [self found:l at:out.first width:w else:on]; }
+            [self endLoop:l width:w next:next];
+            break;
+        case LinedLook: [self lined:l at:at next:next]; break;
+        case MaskedLook: [self masked:l next:next]; out.first = [@"%" stringByAppendingString:self.n]; out.second = l; break;
+        case OnceLook:
+            // what is left is known where this is used, so LLVM drops the question
+            [self label:l]; [self line:[String stringWithFormat:@"%%%@.left = sub i64 %%%@, %@", l, self.n, at]]; [self line:[String stringWithFormat:@"%%%@.fits = icmp uge i64 %%%@.left, %zu", l, l, w]];
+            [self line:[String stringWithFormat:@"br i1 %%%@.fits, label %%%@.look, label %%%@.out", l, l, l]]; [self line:[String stringWithFormat:@"%@.look:", l]]; [self vector:l at:at width:w];
+            [self found:l at:at width:w else:on]; [self label:on]; [self line:[String stringWithFormat:@"%%%@.k2 = add i64 %@, %zu", l, at, w]]; [self line:[String stringWithFormat:@"br label %%%@.out", l]];
+            [self line:[String stringWithFormat:@"%@.out:", l]]; [self line:[String stringWithFormat:@"%%%@.k = phi i64 [ %@, %%%@ ], [ %%%@.k2, %%%@.on ]", l, at, l, l, l]];
+            [self line:[String stringWithFormat:@"br label %%%@", next]];
+            break;
+        case LastLook:
+            [self label:l]; [self line:[String stringWithFormat:@"%%%@.k = sub i64 %%%@, %zu", l, self.n, w]]; [self vector:l at:out.first width:w]; [self found:l at:out.first width:w else:next];
+            out.first = [@"%" stringByAppendingString:self.n]; out.second = l;
+            break;
+    }
+    return out;
+}
+- (void)stages:(String *)name from:(String *)pred at:(String *)at all:(Array<Look> *)all
+{
+    String *place = at; String *from = pred;
+    for (UInteger i = 0; i < all.count; i++) {
+        String *next = i + 1 == all.count ? @".none" : [String stringWithFormat:@"%@%zu", name, i + 1];
+        NamePair out = [self stage:[String stringWithFormat:@"%@%zu", name, i] at:place from:from next:next look:all[i]]; place = out.first; from = out.second;
+    }
+}
++ (void)look:(LookKind)kind width:(UInteger)w into:(MutableArray<Look> *)out { [out addObject:(Look){.kind = kind, .width = w}]; }
++ (void)linedInto:(MutableArray<Look> *)out { [Scanned look:LinedLook width:0 into:out]; [Scanned look:OverLook width:32 into:out]; [Scanned look:LastLook width:32 into:out]; }
+- (void)way:(String *)name from:(String *)pred length:(UInteger)n
+{
+    MutableArray<Look> *all = [MutableArray array];
+    if (!self.isWide && self.isMasked && n <= 32) { [Scanned look:MaskedLook width:0 into:all]; }
+    else if (!self.isWide && self.isFar && self.isMasked && n > 64) { [Scanned look:OverLook width:64 into:all]; [Scanned look:LastLook width:64 into:all]; }
+    else if (self.isWide && n >= 128) {
+        // most searches in long arrays end early, so the first ones are looked at before the wide loop starts
+        [Scanned look:OnceLook width:16 into:all]; [Scanned look:OnceLook width:16 into:all]; [Scanned look:SkimLook width:64 into:all]; [Scanned look:OverLook width:32 into:all];
+        [Scanned look:LastLook width:32 into:all];
+    }
+    else if (n > 32) { [Scanned look:OverLook width:32 into:all]; [Scanned look:LastLook width:32 into:all]; }
+    else if (n >= 4) { UInteger w = n >= 16 ? 16 : n >= 8 ? 8 : 4; [Scanned look:OnceLook width:w into:all]; [Scanned look:LastLook width:w into:all]; }
+    else { [Scanned look:EachLook width:1 into:all]; }
+    [self stages:name from:pred at:@"0" all:all];
+}
+- (String *)end
+{
+    [self line:@".none:"]; [self line:[@"ret i64 %" stringByAppendingString:self.n]]; MutableArray<String *> *from = [MutableArray array];
+    // that what was found is before the end is told to LLVM here, where all the ways have met
+    for (String *l in self.lines) { if ([l hasSuffix:@".found:"]) { String *x = [l substringToIndex:l.length - 7]; [from addObject:[String stringWithFormat:@"[ %%%@.r, %%%@.found ]", x, x]]; } }
+    [self line:@".here:"]; [self line:[@"%.r = phi i64 " stringByAppendingString:[from componentsJoinedByString:@", "]]]; [self line:[@"%.inside = icmp ult i64 %.r, %" stringByAppendingString:self.n]];
+    [self line:@"call void @llvm.assume(i1 %.inside)"]; [self line:@"ret i64 %.r"]; return [Scanned joined:self.lines];
+}
+@end
+
+@implementation Scanned
+- (void)onLike:(Emitted *)e { self.isX86 = e.isX86; self.isMasked = e.isMasked; self.isFull = e.isFull; self.tests = [MutableArray array]; self.lines = [MutableArray array]; }
++ (Scanned *)of:(Fun *)f by:(Emitted *)e
+{
+    Counting *c = [Counting in:f.body at:0]; Scanned *s = [[Scanned alloc] init]; [s onLike:e]; s.n = c.end; s.isAny = c.inside.count > 1; s.isWide = f.accel == 4; s.isFar = f.accel == 6;
+    for (Code *first in c.inside) {
+        Code *at = first;
+        while (at.kind == IfCode) {
+            Val *q = at.values[0]; Val *r = q.parts[1]; ScanTest *t = [[ScanTest alloc] init]; t.array = q.parts[0].name; t.op = q.op; t.kind = r.kind; t.other = r.name; t.byte = r.bits & 255;
+            [s.tests addObject:t]; at = at.body[0];
+        }
+    }
+    return s;
+}
++ (Scanned *)differenceBy:(Emitted *)e
+{
+    Scanned *s = [[Scanned alloc] init]; [s onLike:e]; s.n = @"n"; ScanTest *t = [[ScanTest alloc] init]; t.array = @"a"; t.op = NotEqual; t.kind = LoadVal; t.other = @"b"; [s.tests addObject:t];
+    return s;
+}
+- (Scanned *)again
+{
+    Scanned *s = [[Scanned alloc] init]; s.n = self.n; s.tests = self.tests; s.isAny = self.isAny; s.isX86 = self.isX86; s.isMasked = self.isMasked; s.isFull = self.isFull; s.isWide = self.isWide; s.isFar = self.isFar;
+    s.lines = [MutableArray array]; return s;
+}
++ (String *)joined:(Array<String *> *)lines
+{
+    MutableString *s = [MutableString string]; for (String *l in lines) { if (![l hasSuffix:@":"]) { [s appendString:@"  "]; } [s appendString:l]; [s appendString:@"\n"]; }
+    return [s copy];
+}
+- (String *)text
+{
+    // the questions asked here have to be those of `way:from:length:`: a length on the wrong side of one gets the stages of others
+    if (!self.isWide && self.isMasked) {
+        [self line:[String stringWithFormat:@"%%.usual = icmp ule i64 %%%@, 32", self.n]]; [self line:@"br i1 %.usual, label %.g0, label %.many"]; [self line:@".many:"]; [self toMany];
+        [self way:@".g" from:@".entry" length:8]; [self many]; return [self end];
+    }
+    [self line:[String stringWithFormat:@"%%.long = icmp uge i64 %%%@, 16", self.n]]; [self line:@"br i1 %.long, label %.more, label %.short"]; [self line:@".more:"];
+    [self line:[String stringWithFormat:@"%%.one = icmp ule i64 %%%@, 32", self.n]]; [self line:@"br i1 %.one, label %.a0, label %.many"]; [self line:@".many:"];
+    if (self.isWide) { [self line:[String stringWithFormat:@"%%.wide = icmp uge i64 %%%@, 128", self.n]]; [self line:@"br i1 %.wide, label %.e0, label %.f0"]; } else { [self toMany]; }
+    [self line:@".short:"]; [self line:[String stringWithFormat:@"%%.some = icmp uge i64 %%%@, 8", self.n]]; [self line:@"br i1 %.some, label %.b0, label %.few"]; [self line:@".few:"];
+    [self line:[String stringWithFormat:@"%%.four = icmp uge i64 %%%@, 4", self.n]]; [self line:@"br i1 %.four, label %.d0, label %.c0"]; [self way:@".a" from:@".more" length:16]; [self many];
+    if (self.isWide) { [self way:@".e" from:@".many" length:128]; }
+    [self way:@".b" from:@".short" length:8]; [self way:@".d" from:@".few" length:4]; [self way:@".c" from:@".few" length:0]; return [self end];
+}
+- (String *)rest
+{
+    BOOL over = [self handsOver]; if (!over && ![self hasLonger]) { return @""; }
+    Scanned *s = [self again]; String *body = @"";
+    if (over) { s.isFar = NO; s.isAfter = YES; body = [s text]; } else { [s longer]; body = [s end]; }
+    return [String stringWithFormat:@"\ndefine private preserve_mostcc i64 @Wyve$Bytes.rest(ptr %%%@, ptr %%%@, i64 %%%@) nounwind noinline %@{\n.entry:\n%@}\n", self.tests[0].array, self.tests[0].other, self.n,
+        over ? @"" : @"align 64 ", body];
+}
+- (String *)manySame
+{
+    for (String *l in @[@"%.few = icmp ule i64 %n, 128", @"br i1 %.few, label %.short, label %.long", @".short:", @"%.d = call i64 @Wyve$Bytes_differenceOf_and_count_(ptr %a, ptr %b, i64 %n)",
+                        @"%.whole = icmp eq i64 %.d, %n", @"ret i1 %.whole", @".long:"]) { [self line:l]; }
+    [self differ:@".f" at:@"0" width:128];
+    // never so, but LLVM is not to know that: see the prelude
+    for (String *l in @[@"br i1 %.f.any, label %.no, label %.more", @".no:", @"%.huge = icmp ugt i64 %n, 4611686018427387904", @"ret i1 %.huge", @".more:", @"%.tail = sub i64 %n, 128",
+                        @"%.two = icmp ule i64 %n, 256", @"br i1 %.two, label %.last, label %.go", @".go:", @"%.place = ptrtoint ptr %a to i64"]) { [self line:l]; }
+    [self line:[String stringWithFormat:@"%%.past = and i64 %%.place, %zu", MAX([self width], 32) - 1]];
+    for (String *l in @[@"%.from = sub i64 128, %.past", @"br label %.loop", @".loop:", @"%.i = phi i64 [ %.from, %.go ], [ %.i2, %.on ]"]) { [self line:l]; }
+    [self differ:@".m" at:@"%.i" width:128];
+    for (String *l in @[@"br i1 %.m.any, label %.no, label %.on", @".on:", @"%.i2 = add i64 %.i, 128", @"%.again = icmp ult i64 %.i2, %.tail", @"br i1 %.again, label %.loop, label %.last", @".last:"]) { [self line:l]; }
+    [self differ:@".l" at:@"%.tail" width:128]; [self line:@"%.same = xor i1 %.l.any, true"]; [self line:@"ret i1 %.same"]; return [Scanned joined:self.lines];
+}
+@end

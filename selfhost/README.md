@@ -76,10 +76,17 @@ of the comparison:
 [`Kernels.wyv`](Kernels.wyv) is the check of kernels, which have no types to find: `mayRun` decides, and `explain` says why not. [`Matrix.wyv`](Matrix.wyv) knows the loops for a matrix unit.
 
 [`Emitted.wyv`](Emitted.wyv) writes the text of a checked function for LLVM, before the optimizer: what `flow.rt` and the first half of `emit.rt` do. `funs.py` holds that against
-`<n>.typed.text`. It leaves out tasks, loops on several threads, the matrix unit and searches, and what `wyvec why` tells. What changes the text in `emit.rt` changes it here, too.
+`<n>.typed.text`. [`EmittedKernel.wyv`](EmittedKernel.wyv) does the same for kernels. [`EmittedScan.wyv`](EmittedScan.wyv) writes searches on vectors, as `emit_scan.rt` does. They leave out tasks, products of matrices, the matrix unit, and what `wyvec why` tells. What changes the text in `emit.rt` changes it here, too.
+
+[`Assembled.wyv`](Assembled.wyv) puts the text of a module together, with what it needs of the parts of the language that are written in LLVM's words, and [`Cutting.wyv`](Cutting.wyv) cuts a
+program into pieces for several clangs. `dump module` writes both down for whole programs, and [`whole.py`](whole.py) holds [`whole.wyv`](whole.wyv) against that. There is no WebAssembly and no
+bare processor yet, and a piece with something that `Emitted.wyv` leaves out is left out as a whole.
 
     rattle/dump typed <folder> <file>…            what the check gets and what comes of it, for each program
     python3 selfhost/funs.py funs dump            holds the check in Wyve against that, for all programs and some made at random
+    rattle/dump module <folder> <file>…           whole programs before the optimizer, and the text of their pieces
+    python3 selfhost/whole.py whole dump          holds that text in Wyve against the one in Rattle
+    python3 selfhost/whole.py whole dump wyvec by-rattle     and that of `wyvec.wyv`, from the files on; some programs are made by both and run
 
 [`Proved.wyv`](Proved.wyv) is the last check, of a whole program: every access is checked against the length that the caller vouches for, and every call is allowed. A program that has come so far has nothing
 wrong in it, so `dump proved` changes one thing in some of its functions, and [`last.py`](last.py) asks both about these, too.
@@ -98,7 +105,8 @@ A method with an `@autoreleasepool` needs a name that no other method has: whoev
     rattle/dump checked <file>…                   what comes of each function, or the mistakes
     wyvec rattle/wyve/src/sources <file>…         the same, from `wyvec.wyv`
     rattle/dump said <file>…                      only what is wrong, as `wyvec check` prints it
-    wyvec --said rattle/wyve/src/sources <file>…  the same, by `Said.wyv`
+    wyvec rattle/wyve/src/sources --said <file>…  the same, by `Said.wyv`
+    wyvec rattle/wyve/src/sources --ir=mac-arm <file>     the text for LLVM, of which `clang` makes a program; also mac-x86, linux-arm, linux-x86
     python3 selfhost/funs.py funs dump wyvec      holds them against each other as well
 
 The notes of a mistake are in one string, one below the other. Its code, `WVN050` and the like, is next to it. [`Said.wyv`](Said.wyv) makes the text of both, with the names as the program has them.

@@ -1,6 +1,6 @@
 //! `dump typed <folder> <file>…`: what the type check gets and what comes of it, for `Typed.wyv` and the check in Wyve to be held against.
 //! `<n>.typed.before` has the flat program, what `flatten` found for each method, and each function that is checked, with the constants that it
-//! knows. `<n>.typed.text` has the text of each function for LLVM, before the optimizer: for x86 if `n` is odd. `<n>.typed.after` has what each of them became, or its mistakes, and what is wrong with the program as a whole. Each value is a line, as in `stages.rt`.
+//! knows. `<n>.typed.text` has the text of each function and kernel for LLVM, before the optimizer: `n` says for what machine. `<n>.typed.after` has what each of them became, or its mistakes, and what is wrong with the program as a whole. Each value is a line, as in `stages.rt`.
 
 use crate::stages::*;
 use std::collections::HashMap;
@@ -12,6 +12,7 @@ use wyve::load::Files;
 use wyve::program::*;
 use wyve::tree::*;
 use wyve::typed::*;
+use wyve::typed::Def;
 use wyve::whole::{Checking, Looking};
 
 fn record(r: &Record, out: &mut Out) {
@@ -300,7 +301,7 @@ fn term(t: &Term, out: &mut Out) {
 }
 
 /// Its loops. What is said of it above them is in the program.
-fn kernel(k: &Kernel, out: &mut Out) {
+pub fn kernel(k: &Kernel, out: &mut Out) {
     number(k.line, out);
     yes(k.is_callable(), out);
     all(&k.body, out, &|s, o| {
@@ -332,6 +333,8 @@ struct Pen {
     /// Those without a mistake, each with the one that has a pool of its own
     made: Mutex<Vec<(Fun, Option<Fun>)>>,
     kernels: Mutex<Vec<(String, String)>>,
+    /// The kernels without a mistake
+    sound: Mutex<Vec<Kernel>>,
 }
 
 impl Looking for Pen {
@@ -374,6 +377,7 @@ impl Looking for Pen {
         let out = match made {
             Err(ms) => mistakes(ms).trim_end_matches('\n').to_string(),
             Ok(k) => {
+                self.sound.lock().unwrap().push(k.clone());
                 let mut out = Vec::new();
                 kernel(k, &mut out);
                 out.join("\n")
@@ -392,7 +396,7 @@ pub fn written(folder: &str, at: usize, path: &str) {
         Ok(j) => Program::of(j),
         Err(_) => return,
     };
-    let pen = Pen { program: Mutex::new(Vec::new()), functions: Mutex::new(Vec::new()), made: Mutex::new(Vec::new()), kernels: Mutex::new(Vec::new()) };
+    let pen = Pen { program: Mutex::new(Vec::new()), functions: Mutex::new(Vec::new()), made: Mutex::new(Vec::new()), kernels: Mutex::new(Vec::new()), sound: Mutex::new(Vec::new()) };
     let whole = p.elab_shown(&pen);
     let mut before = pen.program.lock().unwrap().clone();
     if before.is_empty() {
@@ -426,15 +430,23 @@ pub fn written(folder: &str, at: usize, path: &str) {
     let _ = fs::write(format!("{folder}/{at}.typed.after"), after.join("\n"));
     let mut made = pen.made.lock().unwrap().clone();
     made.sort_by(|a, b| a.0.symbol.cmp(&b.0.symbol));
-    let by_name: HashMap<&str, &Fun> = made.iter().rev().map(|m| (m.0.symbol.as_str(), &m.0)).collect();
-    let near = |x: &str| by_name.get(x).copied();
-    let mut texts = String::new();
-    for (f, own) in made.iter() {
-        texts.push_str(&format!("== {}\n{}", f.symbol, plain_text(f, at % 2 == 1, &near)));
+    let mut kernels = pen.sound.lock().unwrap().clone();
+    kernels.sort_by(|a, b| a.symbol.cmp(&b.symbol));
+    let mut all: Vec<(String, Def)> = Vec::new();
+    for (f, own) in made {
+        let name = f.symbol.clone();
+        all.push((name.clone(), Def::Fun(f)));
         if let Some(g) = own {
-            texts.push_str(&format!("== {} own\n{}", f.symbol, plain_text(g, at % 2 == 1, &near)));
+            all.push((format!("{name} own"), Def::Fun(g)));
         }
     }
+    all.extend(kernels.into_iter().map(|k| (format!("kernel {}", k.symbol), Def::Kernel(k))));
+    let by_name: HashMap<&str, &Def> = all.iter().rev().map(|d| (d.0.as_str(), &d.1)).collect();
+    let near = |x: &str| match by_name.get(x) {
+        Some(Def::Fun(f)) => Some(f),
+        _ => None,
+    };
+    let texts: String = all.iter().map(|d| format!("== {}\n{}", d.0, plain_text(&d.1, at, &near))).collect();
     let _ = fs::write(format!("{folder}/{at}.typed.text"), texts);
 }
 
