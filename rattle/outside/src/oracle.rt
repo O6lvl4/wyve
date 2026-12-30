@@ -488,6 +488,7 @@ impl<'a> Frame<'a> {
                 return Ok(2);
             }
         }
+        let same = to.first().map_or(false, |o| all.iter().any(|x| x[0] == *o));
         let mut fits = true;
         for j in 0..n as usize {
             let mut xs = Vec::new();
@@ -499,7 +500,8 @@ impl<'a> Frame<'a> {
                 None => fits = false,
             }
         }
-        Ok(if fits { 0 } else { 1 })
+        // what is written over cannot be read once more
+        Ok(if fits { 0 } else if same { 1 } else { 2 })
     }
 
     fn size_of(&self, n: &str) -> u64 {
