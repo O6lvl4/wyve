@@ -880,6 +880,11 @@ impl Rewriting {
                 }
             }
         }
+        if x == crate::parallel::PARALLEL && !self.ifaces.iter().any(|i| i.0 == x) {
+            let mut m = parsed(sources::PARALLEL)?;
+            self.ifaces.append(&mut m.ifaces);
+            self.impls.append(&mut m.impls);
+        }
         let takes = match self.ifaces.iter().find(|i| i.0 == x) {
             Some(i) => i.1.iter().any(|d| d.selector == s && takes_block(d)),
             None => false,
