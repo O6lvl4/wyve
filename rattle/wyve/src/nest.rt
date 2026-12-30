@@ -9,7 +9,7 @@
 //! asked before the row stores anything. If one was not, this row and those after it are taken as they are written.
 
 use crate::parallel::WITHIN;
-use crate::sweep::{added, brought, listed, reads, until, without_step};
+use crate::sweep::{added, below_count, brought, listed, reads, until, without_step};
 use crate::tree::{MathOp, Number, Op};
 use crate::typed::*;
 
@@ -27,6 +27,8 @@ struct Nest<'a> {
     set: Vec<(Number, String)>,
     /// Each array with its length, and where in it
     ways: Vec<(String, String, Val)>,
+    /// The counts of those that may have more room than elements, and where in them
+    counts: Vec<(Val, Val)>,
     /// The `int`s that are asked about
     asked: Vec<Val>,
 }
@@ -68,8 +70,18 @@ impl<'a> Nest<'a> {
 
     /// The place without a question, for when it is known that all are within.
     fn place(&mut self, a: &str, n: &str, at: &Val) -> Option<Val> {
+        let (count, at) = match below_count(at) {
+            Some((n, at)) if self.rests(n) => (Some(n), at),
+            _ => (None, at),
+        };
         if !self.rises(at) {
             return None;
+        }
+        if let Some(n) = count {
+            let one = (n.clone(), at.clone());
+            if !self.counts.contains(&one) {
+                self.counts.push(one);
+            }
         }
         let way = (String::from(a), String::from(n), at.clone());
         if !self.ways.contains(&way) {
@@ -239,7 +251,7 @@ pub fn nested(c: &Val, b: &Code, arm: bool) -> Option<Code> {
             }
         });
     }
-    let mut n = Nest { row, each, set, ways: Vec::new(), asked: Vec::new() };
+    let mut n = Nest { row, each, set, ways: Vec::new(), counts: Vec::new(), asked: Vec::new() };
     if odd || !n.rests(rows) || !n.rests(wide) {
         return None;
     }
@@ -302,8 +314,9 @@ pub fn nested(c: &Val, b: &Code, arm: bool) -> Option<Code> {
     let mut asked = seq(stop(0), Code::While(goes, Box::new(all_then(before, branch(is_small, done, stop(1))))));
     let end = |x: &Val| of(WORD, Op::WrapSub, x.clone(), u64_of(1));
     let names = [(row.as_str(), end(rows)), (each.as_str(), end(wide))];
-    for (a, len, at) in n.ways.iter() {
-        asked = branch(cmp(WORD, Op::Lt, last(at, &names), Val::Size(a.clone(), len.clone())), asked, Code::Skip);
+    let ways = n.ways.iter().map(|(a, len, at)| (Val::Size(a.clone(), len.clone()), at));
+    for (size, at) in ways.chain(n.counts.iter().map(|(n, at)| (n.clone(), at))) {
+        asked = branch(cmp(WORD, Op::Lt, last(at, &names), size), asked, Code::Skip);
     }
     // neither is 0, so there is a last one
     let some = cmp(WORD, Op::Lt, end(wide), u64_of(longest));

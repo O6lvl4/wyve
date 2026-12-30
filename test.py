@@ -3949,6 +3949,13 @@ def room_to_spare():
         elif what == 2:
             if n > count or not all(fits(sum(xs[:i])) for i in range(n + 1)): return None
             said = [sum(xs[:n])]
+        elif what == 4:
+            rows = [xs[i * k:i * k + k] for i in range(n)]
+            if k and n * k > count or n > len(out) or not all(fits(sum(r[:i])) for r in rows for i in range(k + 1)): return None
+            out[:n] = [sum(r) for r in rows]
+        elif what == 5:
+            if n > max(count, 1): return None
+            said = [xs.index(max(xs[:n])) if n else 0]
         else:
             if n > max(count, 1): return None
             said = [sum(xs[i + 1] < xs[i] for i in range(n - 1))]
@@ -3956,9 +3963,10 @@ def room_to_spare():
         for x in out: h = rem(h * 31 + rem(x, 1000), 1000003)
         return "".join(f"{v}\n" for v in [*said, h])
     r = random.Random(7); cases = []
-    for _ in range(300):
-        n = r.choice([0, 1, 15, 16, 17, 31, 33, 47, 79, 80, 81, 100, 127, 128, 129, 200, 255]); what, k = r.randrange(4), r.choice([0, 1, 2, 16, 40])
-        count = max(0, min(300, n + (k if what == 1 else 0) + r.choice([0, 0, 0, 1, 5, 45, -1, -1, -3])))
+    for _ in range(400):
+        n = r.choice([0, 1, 15, 16, 17, 31, 33, 47, 79, 80, 81, 100, 127, 128, 129, 200, 255]); what, k = r.randrange(6), r.choice([0, 1, 2, 16, 40])
+        if what == 4: k = r.choice([1, 3, 4, 7]); n //= k
+        count = max(0, min(300, (n * k if what == 4 else n + (k if what == 1 else 0)) + r.choice([0, 0, 0, 1, 5, 45, -1, -1, -3])))
         cases.append((what, n, count, k, r.choice([-1, -1, -1, max(n - 1, 0), n, r.randrange(400)]), r.choice([715827882, 715827883, 2**31 - 1, -715827882, -715827883, -2**31])))
     for how in ("pairs", "small", "plain"):
         with tempfile.TemporaryDirectory() as d:
@@ -3972,7 +3980,7 @@ def room_to_spare():
             for c, (rc, out) in zip(cases, got):
                 w = want(*c); stops += w is None
                 expect(rc != 0 if w is None else (rc == 0 and out == w), f"{how} {c}: {rc} {out!r}, not {w!r}")
-            expect(50 < stops < 200, f"{stops} stops")
+            expect(80 < stops < 250, f"{stops} stops")
 
 tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
 NODES = """8 nodes, 4 deep, 60 is there
