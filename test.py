@@ -3744,6 +3744,44 @@ def links():
     """What is weak is empty just when nobody has it any more, whatever is given to whom."""
     rc, out = run(WYVEC, "run", HERE / "tests/links.wyv"); expect((rc, out) == (0, links_model()), out)
 
+def queue_memory():
+    """What is made and dropped again and again takes no more memory, whether or not it was made in the pool."""
+    src = """@interface Link : Object
+@property int value;
+@property (strong) Link *next;
+@end
+@implementation Link
+@end
+int main(void)
+{
+    Link *first = [[Link alloc] init];
+    Link *last = first;
+    Link *head = [[Link alloc] init];
+    head.next = first;
+    Int64 sum = 0;
+    for (int i = 1; i <= 5000000; i++) {
+        @autoreleasepool {
+            Link *l = [[Link alloc] init];
+            l.value = i;
+            last.next = l;
+            last = l;
+            head.next = head.next.next;
+            sum += (Int64)head.next.value;
+        }
+    }
+    Log(@"%lld", sum);
+    return 0;
+}
+"""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); (d / "a.wyv").write_text(src)
+        rc, out = run(WYVEC, "exe", d / "a.wyv", "-o", d / "a"); expect(rc == 0, out)
+        # 5 million of them are 160 MB
+        rc, out = run("sh", "-c", f"ulimit -v 100000 2>/dev/null; {d / 'a'}" if sys.platform == "linux" else str(d / "a")); expect((rc, out) == (0, "12500002500000\n"), f"{rc} {out}")
+        if sys.platform == "darwin":
+            most = subprocess.run(["/usr/bin/time", "-l", d / "a"], capture_output=True, text=True).stderr
+            expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 40_000_000, most)
+
 OBJECT_REFUSALS = [
     ("Node n = [[Node alloc] init];", "is an object: write `Node *n"),
     ("Node *n = [[Leaf alloc] init];", "this is a `Leaf`, and not a `Node`"),
@@ -3767,7 +3805,7 @@ def objects_refused():
         src.write_text(head + "int main(void) { Node *n; if (n) { return 2; } n = [[Node alloc] init]; Log(@\"%d\", n.key); return n.left.key; }\n")
         rc, out = run(WYVEC, "run", src); expect(rc not in (0, 2) and out.startswith("0\n"), f"{rc} {out}")
 
-tests |= {"objects": objects, "links of objects": links, "objects refused": objects_refused}
+tests |= {"objects": objects, "links of objects": links, "memory of objects": queue_memory, "objects refused": objects_refused}
 tests |= {"functions of C": foreign, "objects of C": objects_of_c, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}

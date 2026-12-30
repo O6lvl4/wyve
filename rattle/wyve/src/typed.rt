@@ -543,7 +543,7 @@ pub enum Sys {
     /// The same for a string, which takes two places, and a copy of what is there
     TaskGiveText, TaskText,
     /// What `heap.rt` makes of the objects of a program
-    HeapMake, HeapNote, HeapHold, HeapLose, HeapOwn, HeapSee, HeapSeen, HeapMark, HeapDrain, HeapRead(Number), HeapWrite(Number),
+    HeapMake, HeapNote, HeapHold, HeapLose, HeapRelease, HeapOwn, HeapSee, HeapSeen, HeapMark, HeapDrain, HeapRead(Number), HeapWrite(Number),
 }
 
 /// Where each is declared in the prelude.
@@ -597,6 +597,7 @@ pub const SYSTEM: &[(Sys, &str, &str)] = &[
     (Sys::HeapNote, "Wyve$Heap", "note:"),
     (Sys::HeapHold, "Wyve$Heap", "hold:"),
     (Sys::HeapLose, "Wyve$Heap", "lose:"),
+    (Sys::HeapRelease, "Wyve$Heap", "release:"),
     (Sys::HeapOwn, "Wyve$Heap", "own:at:offset:"),
     (Sys::HeapSee, "Wyve$Heap", "see:at:offset:"),
     (Sys::HeapSeen, "Wyve$Heap", "seenAt:offset:"),
@@ -684,7 +685,7 @@ impl Sys {
             Sys::TaskGive(Number::Bool) => &[("value", Number::Bool), ("place", Number::UInt64)],
             Sys::Exit => &[("code", Number::Int64)],
             Sys::HeapMake => &[("kind", Number::UInt64), ("size", Number::UInt64), ("strong", Number::UInt64)],
-            Sys::HeapNote | Sys::HeapHold | Sys::HeapLose => &[("object", Number::UInt64)],
+            Sys::HeapNote | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease => &[("object", Number::UInt64)],
             Sys::HeapOwn | Sys::HeapSee => &[("object", Number::UInt64), ("place", Number::UInt64), ("offset", Number::UInt64)],
             Sys::HeapSeen | Sys::HeapRead(_) => &[("place", Number::UInt64), ("offset", Number::UInt64)],
             Sys::HeapDrain => &[("mark", Number::UInt64)],
@@ -707,7 +708,7 @@ impl Sys {
             Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::SharedPlace | Sys::SharedHold | Sys::TaskSleep | Sys::Random => Some(Number::UInt64),
             Sys::TaskTake(t) | Sys::HeapRead(t) => Some(t),
             Sys::HeapMake | Sys::HeapNote | Sys::HeapSeen | Sys::HeapMark => Some(Number::UInt64),
-            Sys::HeapHold | Sys::HeapLose | Sys::HeapOwn | Sys::HeapSee | Sys::HeapDrain | Sys::HeapWrite(_) => None,
+            Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease | Sys::HeapOwn | Sys::HeapSee | Sys::HeapDrain | Sys::HeapWrite(_) => None,
             _ => Some(Number::Int64),
         }
     }
@@ -723,7 +724,7 @@ impl Sys {
 
     /// Has it to do with the objects of the program?
     pub fn is_heap(self) -> bool {
-        matches!(self, Sys::HeapMake | Sys::HeapNote | Sys::HeapHold | Sys::HeapLose | Sys::HeapOwn | Sys::HeapSee | Sys::HeapSeen | Sys::HeapMark | Sys::HeapDrain | Sys::HeapRead(_) | Sys::HeapWrite(_))
+        matches!(self, Sys::HeapMake | Sys::HeapNote | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease | Sys::HeapOwn | Sys::HeapSee | Sys::HeapSeen | Sys::HeapMark | Sys::HeapDrain | Sys::HeapRead(_) | Sys::HeapWrite(_))
     }
 
     pub fn is_task(self) -> bool {

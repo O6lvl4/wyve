@@ -157,7 +157,7 @@ fn each(selector: &str, all: &[String], line: u64) -> Vec<Stmt> {
 fn drained(mark: &str, kept: &[String], line: u64) -> Vec<Stmt> {
     let mut out = each("hold:", kept, line);
     out.push(Stmt::Do(ask("drain:", vec![Expr::Var(String::from(mark))]), line));
-    out.append(&mut each("lose:", kept, line));
+    out.append(&mut each("release:", kept, line));
     out
 }
 
@@ -563,7 +563,7 @@ impl Method<'_> {
                     }
                     out.append(&mut each("hold:", &around, l));
                     out.push(Stmt::Declare(Number::UInt64, x.clone(), e, l));
-                    out.append(&mut each("lose:", &around, l));
+                    out.append(&mut each("release:", &around, l));
                     env.insert(0, (x.clone(), Some(t.clone())));
                     continue;
                 }
@@ -571,7 +571,7 @@ impl Method<'_> {
                     if let (e, Some(t)) = self.typed(&env, &es[0], l)? {
                         out.append(&mut each("hold:", &around, l));
                         out.push(Stmt::Declare(Number::UInt64, x.clone(), e, l));
-                        out.append(&mut each("lose:", &around, l));
+                        out.append(&mut each("release:", &around, l));
                         env.insert(0, (x.clone(), Some(t)));
                         continue;
                     }
@@ -592,7 +592,7 @@ impl Method<'_> {
                             let new = tmp("new");
                             out.append(&mut each("hold:", &around, l));
                             out.push(Stmt::Declare(Number::UInt64, new.clone(), e, l));
-                            out.append(&mut each("lose:", &around, l));
+                            out.append(&mut each("release:", &around, l));
                             out.push(Stmt::Set(x.clone(), false, Expr::Var(new), l));
                         }
                         continue;
@@ -602,7 +602,7 @@ impl Method<'_> {
                         let e = self.stored(&env, to, own, *add, e, l)?;
                         out.append(&mut each("hold:", &around, l));
                         out.push(Stmt::Do(e, l));
-                        out.append(&mut each("lose:", &around, l));
+                        out.append(&mut each("release:", &around, l));
                         continue;
                     }
                 }
@@ -613,7 +613,7 @@ impl Method<'_> {
                     };
                     out.append(&mut each("hold:", &around, l));
                     out.push(Stmt::Do(e, l));
-                    out.append(&mut each("lose:", &around, l));
+                    out.append(&mut each("release:", &around, l));
                     continue;
                 }
                 Stmt::If(c, a, b, _) => {
@@ -622,7 +622,7 @@ impl Method<'_> {
                         let kept = tmp("asked");
                         out.append(&mut each("hold:", &around, l));
                         out.push(Stmt::Declare(Number::Bool, kept.clone(), c, l));
-                        out.append(&mut each("lose:", &around, l));
+                        out.append(&mut each("release:", &around, l));
                         c = Expr::Var(kept);
                     }
                     out.push(Stmt::If(c, self.body(&env, pools, from, depth + 1, &later, a)?, self.body(&env, pools, from, depth + 1, &later, b)?, l));
@@ -704,7 +704,7 @@ impl Method<'_> {
             }
             out.append(&mut each("hold:", &around, l));
             out.push(s.rebuilt(es?, Vec::new()));
-            out.append(&mut each("lose:", &around, l));
+            out.append(&mut each("release:", &around, l));
         }
         Ok(out)
     }
