@@ -2187,19 +2187,32 @@ NO_PLAYERS = {
     "property": (PLAYER + SPEAKER + "@interface Y : Struct\n@property id<Player> y;\n@end\n", 1, 'only the type of a parameter'),
     "optional": ("@protocol Q\n@optional\n- (void)x;\n@end\n", 3, '`@optional`'),
     "plus": ("@protocol Q\n+ (void)x;\n@end\n", 3, '`+` method in a protocol'),
-    "inherits": (PLAYER + "@protocol Q <Player>\n@end\n", 3, 'takes in another'),
     "vectorize": ("@protocol Q\n@vectorize(require)\n- (void)x;\n@end\n", 1, 'is up to each type'),
     "mistake inside": (PLAYER + SPEAKER + bus("return y;") + "int main(void) { Speaker s = {2.0f};  return 0; }\n", 1, '`y` is not defined'),
     "other protocol": (PLAYER + "@protocol Q\n- (int)q;\n@end\n" + SPEAKER + "@interface Z\n+ (int)z:(id<Q>)a;\n@end\n@implementation Z\n+ (int)z:(id<Q>)a { return [a q]; }\n@end\n" + bus("return [Z z:to];") + "int main(void) { Speaker s = {2.0f};  return 0; }\n", 1, '`id<Player>` does not say that it is a `Q`'),
     "unused, no type": (PLAYER + bus("return [to nope];"), 1, 'has no `- nope`'),
     "not implemented": (PLAYER + SPEAKER + "@interface Bus\n+ (float)send:(float)x to:(id<Player>)to;\n@end\n@implementation Bus\n@end\nint main(void) { Speaker s = {2.0f};  return 0; }\n", 1, '`send:to:` is declared in @interface Bus but never implemented'),
-    "kept category": (PLAYER + SPEAKER + "@interface Speaker (More) <Player>\n@end\n", 3, 'a protocol in a category'),
     "bounds differ": ("@protocol Q\n@bounds(a: n)\n- (int)q:(const int *)a count:(UInteger)n and:(UInteger)m;\n@end\n@interface T : Struct <Q>\n@property int k;\n@bounds(a: m)\n- (int)q:(const int *)a count:(UInteger)n and:(UInteger)m;\n@end\n@implementation T\n- (int)q:(const int *)a count:(UInteger)n and:(UInteger)m { return 1; }\n@end\n", 1, 'with other promises'),
+    'no property': ('@protocol Named\n@property (readonly) int id2;\n@end\n@interface S : Struct <Named>\n@property int k;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'has no `- id2`'),
+    'other type': ('@protocol Named\n@property (readonly) int id2;\n@end\n@interface S : Struct <Named>\n@property float id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'has no `- id2`'),
+    'readonly': ('@protocol Named\n@property int id2;\n@end\n@interface S : Struct <Named>\n@property (readonly) int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'is `readonly`'),
+    'no setter': ('@protocol Named\n@property int id2;\n@end\n@interface S : Struct <Named>\n@property int k;\n@end\n@implementation S\n- (int)id2 { return 1; }\n@end\nint main(void) { return 0; }\n', 1, 'has no `- setId2:`'),
+    'circle': ('@protocol A <B>\n@end\n@protocol B <A>\n@end\n@interface S : Struct <A>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'takes in itself'),
+    'no parent': ('@protocol A <Nope>\n@end\n@interface S : Struct <A>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'there is no `@protocol Nope`'),
+    "parent's method": ('@protocol Named\n@property (readonly) int id2;\n@end\n@protocol B <Named>\n- (int)b;\n@end\n@interface S : Struct <B>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'has no `- b`'),
+    'parents differ': ('@protocol Named\n@property (readonly) int id2;\n@end\n@protocol B <Named>\n- (float)id2;\n@end\n@interface S : Struct <B>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'with other types'),
+    'category of none': ('@protocol Named\n@property (readonly) int id2;\n@end\n@interface X\n@end\n@implementation X\n@end\n@interface X (Y) <Named>\n@end\nint main(void) { return 0; }\n', 1, 'only a struct can be a `Named`'),
+    'array': ('@protocol A\n@property Array<int> *xs;\n@end\nint main(void) { return 0; }\n', 3, 'as a property in a protocol'),
+    'getter': ('@protocol A\n@property (getter=isOn) BOOL on;\n@end\nint main(void) { return 0; }\n', 3, 'in a protocol'),
+    'set it': ('@protocol Named\n@property int id2;\n@end\n@interface S : Struct <Named>\n@property int id2;\n@end\n@implementation S\n\n@end\n@interface T\n+ (void)t:(id<Named>)a;\n@end\n@implementation T\n+ (void)t:(id<Named>)a { a.id2 = 3; }\n@end\nint main(void) { return 0; }\n', 1, 'cannot be changed here'),
+    'set by message': ('@protocol Named\n@property int id2;\n@end\n@interface S : Struct <Named>\n@property int id2;\n@end\n@implementation S\n\n@end\n@interface T\n+ (void)t:(id<Named>)a;\n@end\n@implementation T\n+ (void)t:(id<Named>)a { [a setId2:3]; }\n@end\nint main(void) { return 0; }\n', 1, 'has no `- setId2:`'),
+    'twice': ('@protocol A\n@property int a;\n- (int)a;\n@end\nint main(void) { return 0; }\n', 1, 'is twice in the protocol'),
 }
 def protocols():
     """A method with an `id<Player>` is there for each type that is one; what it says is held to the protocol."""
     want = "8.0 4.5\n3.5 3.0\nspeaker\ntape\n3.0 3.0\n2.0\n1.0\n1.0 5.0\n12\n12.0 0.5\n3.5 3.5 2.5\n7.0\n"
     rc, out = run(WYVEC, "run", HERE / "tests/protocols.wyv"); expect(rc == 0 and out == want, out)
+    rc, out = run(WYVEC, "run", HERE / "tests/protocols_more.wyv"); expect(rc == 0 and out == "left 4\n12.0\nside B 6\n5.5\ndot 3\n348\n", out)
     clang = os.environ.get("WYVE_CLANG", "clang")
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
@@ -3625,7 +3638,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
