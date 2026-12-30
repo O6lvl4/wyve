@@ -733,6 +733,21 @@ def asked_once():
     expect((body.count("68719476736"), body.count(" mul i64"), body.count("smul.with.overflow")) == (2, 36, 3), body)
 
 
+def inside_programs():
+    """Nobody calls the methods of a program from outside, so LLVM need not keep one that it has put in place. Those of a library stay."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); f = d / "a.wyv"
+        f.write_text("@interface Work : Object\n+ (int)twice:(int)x;\n@end\n@implementation Work\n+ (int)twice:(int)x\n{\n    return x * 2;\n}\n@end\n")
+        rc, out = run(WYVEC, "lib", f, "-o", d / "a.o"); expect(rc == 0, out)
+        rc, out = run("nm", "-g", d / "a.o"); expect(rc == 0 and "Work_twice_" in out, out)
+        f.write_text(f.read_text() + 'int main(void) { Log(@"%d", [Work twice:21]); return 0; }\n')
+        # as one piece, and with a piece for each method, where the one that calls it is somewhere else
+        for piece, seen in ("", False), ("1", True):
+            rc, out = run(WYVEC, "exe", f, "-o", d / "a", env={"WYVE_PIECE": piece, "WYVE_CACHE": ""}); expect(rc == 0, out)
+            expect(run(d / "a") == (0, "42\n"), piece)
+            rc, out = run("nm", "-g", d / "a"); expect(rc == 0 and ("Work_twice_" in out) == seen, (piece, out))
+
+
 def signed_once():
     """One question instead of three checks, and the checks where the answer is no, in each form that a CPU may be given."""
     with tempfile.TemporaryDirectory() as d:
@@ -6179,6 +6194,7 @@ tests["small numbers with a sign"] = signed_once
 tests["loops that write few fields"] = few_fields
 tests["a small recursion is put into itself"] = put_into_itself
 tests["small numbers are asked about once for eight rounds"] = asked_once
+tests["what is only inside a program is not kept"] = inside_programs
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme
 tests["oracle: product.wyv without a matrix unit"] = lambda: without_sme("product")
 for s in VECTOR_SABOTAGE: tests[f"oracle catches: {s[0]}"] = lambda s=s: vector_catches(*s)

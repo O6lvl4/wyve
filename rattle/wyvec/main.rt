@@ -521,12 +521,12 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
         ("build", to) => write(to, whole()),
         // the IR with the `main` that the system calls, if there is one; `exe` adds it by itself
         ("program", Some(to)) => {
-            let q = emit::Part { linked: false, own: improved(&prog), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints: emit::prints(&prog), args: emit::uses_args(&prog), main: has_main };
+            let q = emit::Part { linked: false, own: improved(&prog), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: emit::prints(&prog), args: emit::uses_args(&prog), main: has_main };
             write(Some(to), emit::emit_part(file, &q, machine_for(wants_unit(&prog))))
         }
         ("bare", Some(to)) => {
             let plain = emit::Machine { sme: false, x86: false, masked: false, full: false, bare: true, asking: wyve::opt::Asking::Small, ..machine_for(false) };
-            let q = emit::Part { linked: false, own: best(&prog, plain.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints: false, args: false, main: has_main };
+            let q = emit::Part { linked: false, own: best(&prog, plain.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: false, args: false, main: has_main };
             let mut text = emit::emit_part(file, &q, plain);
             text.push_str(&interrupts(&module));
             if !text.contains("declare void @llvm.trap()") {
@@ -541,7 +541,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
         // the same IR whatever machine this is
         ("wasi", Some(to)) => {
             let on = emit::Machine { sme: false, x86: false, masked: false, full: false, asking: Asking::Plain, scatter: Scatter::Free, mac: false, bare: false, wasm: true };
-            let q = emit::Part { linked: false, own: best(&prog, on.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints: emit::prints(&prog), args: emit::uses_args(&prog), main: has_main };
+            let q = emit::Part { linked: false, own: best(&prog, on.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: emit::prints(&prog), args: emit::uses_args(&prog), main: has_main };
             if prog.iter().any(|d| matches!(&d.1, Def::Sys(op) if op.is_device())) {
                 eprintln!("error: this program uses a device, and WebAssembly has no registers at an address");
                 return Ok(1);
@@ -654,7 +654,7 @@ fn debugged(file: &str, files: &Files, module: &Program, prog: &Prog) -> S<Strin
         }
     }
     let main = lookup(prog, MAIN).is_some();
-    let q = emit::Part { linked: false, own: all, copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints: emit::prints(prog), args: emit::uses_args(prog), main };
+    let q = emit::Part { linked: false, own: all, copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: emit::prints(prog), args: emit::uses_args(prog), main };
     let ir = emit::emit_part(file, &q, machine_for(false));
     Ok(with_lines(&ir, &q.own, &module.parts, &files.files.iter().map(|f| f.real.clone()).collect::<Vec<String>>()))
 }
