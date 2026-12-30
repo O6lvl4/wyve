@@ -17,5 +17,7 @@ The front half of `wyvec`, from the text to the checked types, is being written 
 [`compare.py`](compare.py) holds it against the compiler in Rattle: `tokens.wyv` here and `rattle/dump` print the tokens of all programs, of the library's own files, of
 texts that are broken at random, and of programs that are made to give variables other arrays in right and wrong ways, and what they print has to be the same, down to the words and lines of the mistakes.
 
+CI does so for each pull request, so what changes `lex.rt`, `regiven.rt`, `parse.rt`, `tree.rt` or `format.rt` in what they make or say changes the file here, too.
+
 `exprs.wyv` reads an expression, a type and a statement from every single token of a file on, whether one begins there or not, and prints the tree or the mistake, as `dump exprs` does.
 `modules.wyv` reads a file as a whole, as `dump modules` does. A program that uses what is made simpler before the parser sees it, `Result` for instance, ends with the same mistake in both.

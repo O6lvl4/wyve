@@ -123,6 +123,25 @@ jobs:
       - run: WYVEC=$PWD/../build/wyvec cargo test -- --nocapture
         working-directory: rust
 
+  # The compiler in Wyve (selfhost/README.md) has to make of each text what the one in Rattle makes of it, down to the mistakes. What
+  # changes one of them changes the other, too. The texts are made at random, but the same each time.
+  selfhost:
+    needs: rattle
+    if: needs.rattle.outputs.passed != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rattle-bin
+      - run: |
+          tar -xzf bin.tar.gz
+          (rattle/linux/get.sh "$RUNNER_TEMP/rattle"; rattle/linux/build.sh "$RUNNER_TEMP/rattle/build/rattle" "$RUNNER_TEMP/rattle/library" out dump) &
+          for t in tokens exprs modules; do bin/wyvec exe selfhost/$t.wyv -o $t; done
+          wait $!
+      - run: python3 selfhost/compare.py tokens exprs modules out/dump 1 1500
+
   # Would the tests notice code that is broken? It is about them and not about wyvec, so it runs when asked for:
   #   gh workflow run ci.yml --ref BRANCH
   catches:
@@ -155,13 +174,13 @@ jobs:
 
   # One name for all of them. The name is an old one: passed.py looks for it.
   lean-core:
-    needs: [rattle, part, race, bare, wasi, crate]
+    needs: [rattle, part, race, bare, wasi, crate, selfhost]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - run: |
-          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.crate.result }}" in
-            "success false success success success success success") ;;
-            "success true skipped skipped skipped skipped skipped") echo "The same files have passed before." ;;
+          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.crate.result }} ${{ needs.selfhost.result }}" in
+            "success false success success success success success success") ;;
+            "success true skipped skipped skipped skipped skipped skipped") echo "The same files have passed before." ;;
             *) exit 1 ;;
           esac
