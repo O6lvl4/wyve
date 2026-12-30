@@ -7095,6 +7095,42 @@ def large_pages():
             expect(("@madvise(" in ir) == asks and "LARGE" not in ir, f"{target}: madvise {'@madvise(' in ir}")
 tests["large pages"] = large_pages
 
+def array_from_a_place():
+    """`self.bytes + n` is the array from its element `n` on, not from behind its end. It is not written through: that was lost."""
+    src = """@interface K
+@bounds(b: n)
++ (int)sum:(const Byte *)b count:(UInteger)n;
+@bounds(b: n)
++ (void)fill:(Byte *)b count:(UInteger)n;
+@end
+@implementation K
++ (int)sum:(const Byte *)b count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s = s * 10 + (int)b[i]; } return s; }
++ (void)fill:(Byte *)b count:(UInteger)n { for (UInteger i = 0; i < n; i++) { b[i] = 'x'; } }
+@end
+@interface P : Struct
+@property MutableArray<Byte> *bytes;
+- (int)from:(UInteger)at;
+- (int)more:(UInteger)at;
+@end
+@implementation P
+- (int)from:(UInteger)at { return [K sum:self.bytes + at count:3]; }
+- (int)more:(UInteger)at { [self.bytes addObject:9]; return [K sum:self.bytes + at count:3]; }
+@end
+int main(void) { @autoreleasepool {
+    P o = [P new], p = [P new];
+    for (int i = 0; i < 8; i++) { [o.bytes addObject:0]; [p.bytes addObject:(Byte)i]; }
+    Log(@"%d %d %d", [p from:0], [p from:3], [p from:5]); Log(@"%d %d", [p more:3], [p more:7]);
+    LAST
+} return 0; }
+"""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text(src.replace("LAST", "")); rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "12 345 567\n345 799\n"), (rc, out))
+        f.write_text(src.replace("LAST", 'Log(@"%d", [p from:11]);')); rc, out = run(WYVEC, "run", f); expect(rc in (132, 133), (rc, out))
+        for before in ("", "[self.bytes addObject:9]; "):
+            f.write_text(src.replace("LAST", "").replace("return [K sum:self.bytes + at count:3]; }\n- ", before + "[K fill:self.bytes + at count:3]; return 0; }\n- ")); rc, out = run(WYVEC, "check", f)
+            expect(rc != 0 and "may write through `b`" in out, (rc, out))
+tests["an array from one of its places on"] = array_from_a_place
+
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
 # purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does
