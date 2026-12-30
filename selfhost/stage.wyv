@@ -21,10 +21,11 @@
 + (void)file:(String *)path pass:(String *)pass sources:(String *)sources;
 @end
 @implementation Stage
-/// The second time that a pass is run it has a 2 after its name.
+/// The second time that a pass is run it has a 2 after its name, and for the bodies of blocks alone `_in_blocks`.
 + (BOOL)run:(String *)pass on:(Flat *)p
 {
     if ([pass isEqualToString:@"-"]) { return YES; }
+    if ([pass hasSuffix:@"_in_blocks"]) { return [Stage run:[pass substringToIndex:pass.length - 10] on:p]; }
     if ([pass hasSuffix:@"2"]) { return [Stage run:[pass substringToIndex:pass.length - 1] on:p]; }
     if ([pass isEqualToString:@"computed"]) { [Computed run:p]; return YES; }
     if ([pass isEqualToString:@"called"]) { [Called run:p]; return YES; }
