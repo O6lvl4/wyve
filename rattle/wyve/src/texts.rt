@@ -73,6 +73,8 @@ pub struct Shapes {
     items: Vec<(String, String, String)>,
     /// Is anything ever taken out of an array?
     removes: bool,
+    /// What the methods that return a number return
+    numbers: Vec<(String, String, Number)>,
     /// The methods that write to `self`
     changing: Vec<(String, String)>,
 }
@@ -90,7 +92,10 @@ fn without_twice<T: PartialEq>(all: Vec<T>) -> Vec<T> {
 impl Shapes {
     pub fn of(p: &Program) -> Shapes {
         let lists = p.lists.iter().map(|l| (l.0.clone(), l.1.clone())).collect();
-        Shapes { structs: p.structs.clone(), parts: p.parts.clone(), texts: p.texts.clone(), elem: None, changes: false, lists, items: p.lists.clone(), removes: p.impls.iter().any(|i| i.1.iter().any(|d| removes(&d.1))), changing: p.changing() }
+        Shapes { structs: p.structs.clone(), parts: p.parts.clone(), texts: p.texts.clone(), elem: None, changes: false, lists, items: p.lists.clone(), numbers: p.ifaces.iter().flat_map(|i| i.1.iter().filter_map(|s| match s.gives {
+            Gives::Value(t) if s.method => Some((i.0.clone(), s.selector.clone(), t)),
+            _ => None,
+        })).collect(), removes: p.impls.iter().any(|i| i.1.iter().any(|d| removes(&d.1))), changing: p.changing() }
     }
 
     /// Is this field an array?
@@ -112,6 +117,10 @@ impl Shapes {
 
     pub fn has(&self, ty: &str) -> bool {
         lookup(&self.structs, ty).is_some()
+    }
+
+    pub fn number_of(&self, ty: &str, selector: &str) -> Option<Number> {
+        self.numbers.iter().find(|n| n.0 == ty && n.1 == selector).map(|n| n.2)
     }
 
     pub fn is_changing(&self, ty: &str, selector: &str) -> bool {

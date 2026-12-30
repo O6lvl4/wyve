@@ -1082,6 +1082,8 @@ impl<'a> Maps<'a> {
                     let from = match e {
                         Expr::Call(d, f, _) if f == "mutableCopy" || f == "copy" => Some(var(d)),
                         Expr::Send(d, f, _) if f == "mutableCopy" || f == "copy" => Some((**d).clone()),
+                        // `Dictionary<int> *d = p.sums;` has what is there now
+                        e if ty.starts_with("keys ") => Some(e.clone()),
                         _ => None,
                     };
                     if let Some(from) = from.filter(|d| self.whole(&env, d).is_some()) {

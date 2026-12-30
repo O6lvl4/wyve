@@ -2370,7 +2370,7 @@ def tables():
         for code, want in WITH_TABLE:
             f.write_text("@interface P : Struct\n@property int n;\n@property String s;\n- (int)next;\n- (int)twice;\n@end\n@implementation P\n- (int)next { self.n++; return self.n; }\n- (int)twice { return self.n * 2; }\n@end\nint main(void)\n{\n    MutableDictionary<P> *d = [MutableDictionary<P> dictionary]; d[@\"a\"].n = 4;\n    " + code + "\n    return 0;\n}\n")
             rc, out = run(WYVEC, "run", f); expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want), f"{code}: {out[:400]}")
-WITH_TABLE = [('Log(@"%d %d %zu", [d[@"a"] twice], [d[@"b"] twice], d.count);', "8 0 1\n"), ('int k = [d[@"a"] next];', "!in a statement of its own"), ('[d[@"b"] next]; Log(@"%d %zu", d[@"b"].n, d.count);', "1 2\n"),
+WITH_TABLE = [('Log(@"%d %d %zu", [d[@"a"] twice], [d[@"b"] twice], d.count);', "8 0 1\n"), ('BOOL b = d.count > 9 && [d[@"a"] next] == 1;', "!in a statement of its own"), ('[d[@"b"] next]; Log(@"%d %zu", d[@"b"].n, d.count);', "1 2\n"),
     ('d[@"a"] += 1;', "!has no `+`"), ('d[@"a"].s += @"x";', "!a string has no `+`"), ('d[@"a"].m = 1;', "!no field `m`"), ('d[@"a"] = 3;', "!error"), ('d[@"a"].n = @"x";', "!error"), ('d[@"b"].n = (int)d.count; Log(@"%d", d[@"b"].n);', "1\n"),
     ('d[@"b"].n = 3; for (String key in d) { Print(@"%@=%d ", key, d[key].n); } Log(@"");', "a=4 b=3 \n"),
     ('Array<UInteger> *o = [d indexesSortedByValue];', "!no order of their own"), ('d[d[@"a"].s].n = d[@"a"].n + d[@"zz"].n; Log(@"%d %d", d[@""].n, [d containsKey:@"zz"]);', "4 0\n"),
@@ -5031,6 +5031,52 @@ def by_key_in_arrays(k):
             expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_BY_KEY_IN_ARRAYS), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
 
+RETURNED = '@interface A : Struct\n@property double balance;\n- (BOOL)withdraw:(double)x;\n- (double)add:(double)x;\n@end\n@implementation A\n- (BOOL)withdraw:(double)x { if (x > self.balance) { return NO; } self.balance -= x; return YES; }\n- (double)add:(double)x { self.balance += x; return self.balance; }\n@end\n@interface S : Struct\n@property MutableDictionary<String *, String *> *all;\n@property MutableDictionary<int> *n;\n@property (readonly) Dictionary<int> *numbers;\n- (Dictionary<String *, String *> *)values;\n- (Dictionary<int> *)numbersFrom:(int)k;\n- (Dictionary<int, String *> *)byNumber;\n- (Dictionary<int> *)made;\n- (int)total;\n@end\n@implementation S\n- (Dictionary<String *, String *> *)values { return _all; }\n- (Dictionary<int> *)numbers { return _n; }\n- (Dictionary<int, String *> *)byNumber { return @{1: @"a", 3: @"c"}; }\n- (Dictionary<int> *)made { return @{@"z": 7}; }\n- (int)total { int t = 0; for (String *k in self.numbers) { t += self.numbers[k]; } return t; }\n- (Dictionary<int> *)numbersFrom:(int)k { MutableDictionary<int> *d = [MutableDictionary dictionary]; for (String *s in self.n) { if (self.n[s] >= k) { d[s] = self.n[s]; } } return d; }\n@end\n'
+RETURNED_MAIN = 'int main(void) { S s; s.all[@"a"] = @"x"; s.all[@"b"] = @"yy"; s.n[@"p"] = 1; s.n[@"q"] = 5; MutableDictionary<A> *accounts = [MutableDictionary dictionary]; accounts[@"Ann"].balance = 40.0; '
+WITH_RETURNED = [
+    ('Log(@"%@", s.values[@"a"]);', 'x'),
+    ('Log(@"%@ %d", [s values][@"a"], [s numbersFrom:2][@"q"]);', 'x 5'),
+    ('int t = s.numbers[@"q"] + 1; Log(@"%d", t);', '6'),
+    ('for (String *k in s.values) { Print(@"%@ ", k); } Log(@"");', 'a b '),
+    ('for (String *k in s.values) { Print(@"%@%@ ", k, s.values[k]); } Log(@"");', 'ax byy '),
+    ('for (String *k in [s numbersFrom:2]) { Log(@"%@", k); }', 'q'),
+    ('Dictionary<String *, String *> *d = s.values; Log(@"%lu %@", d.count, d[@"b"]);', '2 yy'),
+    ('MutableDictionary<int> *e = [MutableDictionary dictionary]; e[@"a"] = 1; Dictionary<int> *d = e; Log(@"%d %lu", d[@"a"], d.count);', '1 1'),
+    ('MutableDictionary<int> *e = [MutableDictionary dictionary]; MutableDictionary<int> *d = e; d[@"a"] = 3; Log(@"%d", e[@"a"]);', '3'),
+    ('for (String *k in [s.values.allKeys sortedArrayUsingSelector:@selector(compare:)]) { Log(@"%@", k); }', 'a\nb'),
+    ('for (String *k in [s.values.allKeys sortedArrayUsingSelector:@selector(compare:)]) { Log(@"%@ %@", k, s.values[k]); }', 'a x\nb yy'),
+    ('Log(@"%lu", s.values.count); for (String *k in s.values.allKeys) { Print(@"%@", k); } Log(@"");', '2\nab'),
+    ('Log(@"%d", [s.numbers containsKey:@"p"]);', '1'),
+    ('Log(@"%d", [s.numbers objectForKey:@"q"]);', '5'),
+    ('if (s.numbers[@"q"] == 5 && s.numbers[@"p"] == 1) { Log(@"yes"); }', 'yes'),
+    ('BOOL ok = [accounts[@"Ann"] withdraw:30.25]; BOOL no = [accounts[@"Ann"] withdraw:30.25]; Log(@"%d %d %.2f", ok, no, accounts[@"Ann"].balance);', '1 0 9.75'),
+    ('if ([accounts[@"Ann"] withdraw:30.0]) { Log(@"%.1f", accounts[@"Ann"].balance); }', '10.0'),
+    ('double b = [accounts[@"Bo"] add:3.0]; Log(@"%.1f %lu", b, accounts.count);', '3.0 2'),
+    ('for (int k in [s byNumber]) { Print(@"%d ", k); } Log(@"%@", s.byNumber[3]);', '1 3 c'),
+    ('MutableDictionary<int> *e = [MutableDictionary dictionary]; e[@"a"] = 1; Dictionary<int> *d = e; e[@"b"] = 2; for (String *k in d) { Print(@"%@%d ", k, d[k]); } Log(@"%lu", d.count);', 'a1 b2 2'),
+    ('Dictionary<int> *d = s.n; Log(@"%d", d[@"q"]);', '5'),
+    ('Log(@"%d", [s total]);', '6'),
+    ('int i = 0; while (i < s.numbers[@"q"]) { i++; } Log(@"%d", i);', '5'),
+    ('int i = 0; while (i < [s numbersFrom:2][@"q"]) { i++; } Log(@"%d", i);', '!'),
+    ('if (s.n.count > 9 && s.made[@"q"] == 1) { Log(@"no"); } else { Log(@"else"); }', '!'),
+    ('Log(@"%d", s.made[@"z"]); for (String *k in s.made) { Log(@"%@", k); }', '7\nz'),
+    ('Dictionary<int> *d = s.n; d[@"q"] = 3;', '!'),
+    ('MutableDictionary<int> *e = [MutableDictionary dictionary]; Dictionary<int> *d = e; d[@"q"] = 3;', '!'),
+    ('s.values[@"q"] = @"r";', '!'),
+    ('[s.values removeObjectForKey:@"a"];', '!'),
+    ('if (s.n.count > 9 && [accounts[@"Ann"] withdraw:1.0]) { Log(@"no"); }', '!'),
+    ('Dictionary<String *> *d = s.numbers;', '!'),
+    ('Log(@"%d", [accounts[@"Ann"] withdraw:1.0]); Log(@"%.1f", accounts[@"Ann"].balance);', '1\n39.0'),
+]
+def returned_dictionaries():
+    """What is asked right behind a method that returns a dictionary, second names for dictionaries, and methods that change a struct in one and return something."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (body, want), f = WITH_RETURNED[j], Path(d) / f"g{j}.wyv"; f.write_text(RETURNED + RETURNED_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            clean = not any(w in out for w in ("Wyve$", "asked$", "sent$", "kValues", "given$"))
+            expect((rc != 0 and ("error: " in out or "unsupported: " in out) and clean) if want == "!" else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(WITH_RETURNED))))
+
 def exchanged():
     """Two elements of an array of structs change places, and one of the array itself is inserted; and a name in a pool and outside."""
     with tempfile.TemporaryDirectory() as d:
@@ -5160,6 +5206,7 @@ for s in METHOD_SABOTAGE[:2]:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/methods.wyv")
 for s in COLUMN_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/columns.wyv")
+tests["returned dictionaries"] = returned_dictionaries
 for k in range(CHANCE_PARTS):
     tests[f"methods of arrays, by chance {k}"] = lambda k=k: lists_by_chance(k)
     tests[f"returned arrays, uses {k}"] = lambda k=k: giving(k)

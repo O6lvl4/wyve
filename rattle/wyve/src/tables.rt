@@ -897,10 +897,49 @@ impl<'a> Tables<'a> {
         }
     }
 
+    /// `s` with a name for what a method returns that changes a struct in a dictionary, as in `BOOL ok = [d[key] withdraw:3.0];`. That
+    /// is sent before the statement, and so not where it may not be sent at all.
+    fn changed_first(&self, s: &Stmt, nth: usize, first: &mut Vec<Stmt>) -> E<Stmt> {
+        if matches!(s, Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _) | Stmt::Do(_, _)) {
+            return Ok(s.clone());
+        }
+        let mut es = Vec::new();
+        for e in s.exprs() {
+            es.push(self.sent_first(e, s.line(), nth, first)?);
+        }
+        Ok(s.rebuilt(es, s.bodies().into_iter().map(|b| b.to_vec()).collect()))
+    }
+
+    fn sent_first(&self, e: &Expr, line: u64, nth: usize, first: &mut Vec<Stmt>) -> E<Expr> {
+        let mut es = Vec::new();
+        for (k, a) in e.parts().into_iter().enumerate() {
+            let is_sure = !(k > 0 && matches!(e, Expr::Binary(Op::And | Op::Or, _, _) | Expr::Cond(_, _, _)));
+            es.push(if is_sure { self.sent_first(a, line, nth, first)? } else { a.clone() });
+        }
+        let e = e.rebuilt(es);
+        if let Expr::Send(x, m, args) = &e {
+            if let (Expr::Index(a, i), Some((d, t))) = (&**x, self.element(x)) {
+                if let (true, Some(n), Some(Table::Structs(own, true))) = (self.shapes.is_changing(&t, m), self.shapes.number_of(&t, m), self.lookup(&d)) {
+                    let result = format!("sent${nth}_{}", first.len());
+                    let values = structs_of(&d);
+                    let to = index(&format!("{}{}", values, &a[d.len()..]), var(".at"));
+                    let last = Stmt::Set(result.clone(), false, Expr::Send(Box::new(to), m.clone(), self.pass(line, args)?), line);
+                    first.push(Stmt::Declare(n, result.clone(), none_of(n), line));
+                    first.push(self.with(&d, &values, self.shapes.zero(own), self.expr(line, i)?, line, None, last));
+                    return Ok(var(&result));
+                }
+            }
+        }
+        Ok(e)
+    }
+
     /// Statements one after the other: a dictionary is there from where it is declared on.
     pub fn stmts(mut self, body: &[Stmt]) -> E<Vec<Stmt>> {
         let mut out = Vec::new();
         for s in body.iter() {
+            let mut first = Vec::new();
+            let s = &self.changed_first(s, out.len(), &mut first)?;
+            out.append(&mut first);
             out.append(&mut self.stmt(s)?);
             let new = match s {
                 Stmt::Growing(ty, x, _, _) => match (ty.as_str(), ty.strip_prefix("dictionary ")) {

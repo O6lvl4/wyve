@@ -515,7 +515,8 @@ groups[name].rows++;                                 // starts from a struct wit
 if (groups[@"Tokyo"].rows > 10) { … }                // asking adds nothing
 ```
 
-An array or a dictionary in the struct is changed there as well: `[groups[name].sums addObject:3];`, `groups[name].sums[0] = 4;`.
+A method that changes it can also return a number, as in `BOOL ok = [accounts[name] withdraw:30.0];`. It is sent before the rest of the statement, so not
+behind a `&&`. An array or a dictionary in the struct is changed there as well: `[groups[name].sums addObject:3];`, `groups[name].sums[0] = 4;`.
 
 Or arrays, which puts things into groups:
 
@@ -560,6 +561,9 @@ Keys that are strings are copied. Without sorting, `0` to `count - 1` is the
 order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`.
 `[sums removeObjectForKey:key];` takes one out, and does nothing if it is not there. Where the keys are strings,
 the others keep their order, so it takes longer the more keys there are.
+
+What a method or a computed property returns can be asked right there: `s.values[key]`, `for (String *key in s.values)`. If the method only
+returns a property, nothing is copied. `Dictionary<int> *e = d;` is another name for `d`, as with an array.
 
 `d.allKeys` and `d.allValues`, or `[d allKeys]`, are arrays of what is there at that time. So a loop can change the dictionary that
 the keys are from, which `for (String *key in d)` cannot:

@@ -3196,7 +3196,7 @@ impl Parser {
                 self.expect("*")?;
                 let x = self.name("a name for the dictionary")?;
                 self.expect("=")?;
-                if self.is_element() || self.is("[") && !self.word_at(1, "Wyve$Dictionary") && !self.word_at(1, "Wyve$MutableDictionary") {
+                if self.is_element() || self.is_path() || self.is("[") && !self.word_at(1, "Wyve$Dictionary") && !self.word_at(1, "Wyve$MutableDictionary") {
                     let e = self.expr()?;
                     self.expect(";")?;
                     return Ok(vec![Stmt::Pointer(format!("keys {ty}"), x, e, line)]);
@@ -3483,6 +3483,15 @@ impl Parser {
         Ok(out)
     }
 
+    /// Is it `d;`, or `s.values;`?
+    fn is_path(&self) -> bool {
+        let mut past = 1;
+        while self.symbol_at(past, ".") && self.some_word_at(past + 1) {
+            past += 2;
+        }
+        self.some_word_at(0) && self.symbol_at(past, ";")
+    }
+
     /// Is it `v[…]`, or `b.v[…]`?
     fn is_element(&self) -> bool {
         let mut past = 1;
@@ -3507,7 +3516,7 @@ impl Parser {
             self.expect(";")?;
             return Ok(made);
         }
-        let is_one = self.is_element();
+        let is_one = self.is_element() || self.is_path();
         // from a call that returns one
         if is_one || self.is("[") && !self.word_at(1, "Wyve$MutableDictionary") && !(self.symbol_at(1, "[") && self.word_at(2, "Wyve$MutableDictionary")) {
             let e = self.expr()?;

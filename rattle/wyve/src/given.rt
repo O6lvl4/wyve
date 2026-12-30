@@ -354,7 +354,11 @@ impl<'a> Given<'a> {
                 _ => false,
             };
             if !done {
-                if let Stmt::Pointer(ty, x, _, _) = s {
+                if let Stmt::Pointer(ty, x, e, _) = s {
+                    if let (Expr::Var(y), true) = (e, ty.starts_with("dictionary ") || ty.starts_with("keys ")) {
+                        // see `alias.rt`
+                        return wrong(line, format!("`{x}` cannot be another name for `{y}` here, as one of them changes in a way the other may not, is a property, or is used in a block: take a copy, `[{y} mutableCopy]`"));
+                    }
                     if ty.starts_with("dictionary ") || ty.starts_with("keys ") {
                         return wrong(line, format!("`{x}` needs {}, or a call that returns a dictionary", if ty.starts_with("keys ") { "`@{@\"key\": value}`" } else { "`[Wyve$MutableDictionary dictionary]`" }));
                     }

@@ -93,7 +93,7 @@ fn with_loops(name: &dyn Fn(&str) -> String, b: &[Stmt]) -> Vec<Stmt> {
 }
 
 /// What changes a dictionary where it is.
-const CHANGING: [&str; 4] = ["setObject:forKey:", "removeObjectForKey:", "removeAllObjects", "addEntriesFromDictionary:"];
+pub const CHANGING: [&str; 4] = ["setObject:forKey:", "removeObjectForKey:", "removeAllObjects", "addEntriesFromDictionary:"];
 
 /// The type of a field. From some pass on the arrays are apart from the other parts.
 pub fn typed_in(p: &Program, ty: &str, f: &str) -> Option<String> {
