@@ -173,7 +173,8 @@ INLINE = {  # name: (source, exit code, WVN code)
     "peak: past the limit": (src(loop("x[i] = s;"), "@limit(n: 100) @peak(50%, at: 101)"), REFUSED, None),
     "peak: two loops":    (src(loop("x[i] = s;") + loop("x[i] = s;"), "@peak(50%)"), UNSUPPORTED, None),
     "peak: a function":   (text("return;", "@peak(50%)"), UNSUPPORTED, None),
-  "nested loop":       (src(loop(loop("x[i] = s;"))), UNSUPPORTED, None),
+  "nested loop":       (src(loop("for (UInteger j = 0; j < n; j++) { x[j] = s; }")), UNSUPPORTED, None),
+  "nested loop, one name": (src(loop(loop("x[i] = s;"))), REFUSED, None),
   "bounds: canonical":       (src(loop("x[i] = y[i];"), B), OK, None),
   "bounds: ahead":           (src(loop("x[i] = y[i + 1];"), B), REFUSED, "WVN070"),
   "bounds: ahead, narrowed": (src(bloop("i + 1 < n", "x[i] = y[i + 1];"), B), OK, None),
@@ -6700,7 +6701,7 @@ tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_
 RESULT_OBJECTS = '@interface Node : Object\n@property int key;\n@property (strong) Node *left;\n@property (weak) Node *up;\n@end\n@implementation Node\n@end\n@interface Other : Object\n@property int k;\n@end\n@implementation Other\n@end\n@interface U\n+ (Result<Node *> *)make:(int)k;\n+ (Result<Node *> *)churn:(int)k;\n+ (Result<Node *> *)pool:(int)k;\n+ (int)drain:(int)k;\n+ (int)two:(Result<Node *> *)r and:(int)k;\n@end\n@implementation U\n+ (Result<Node *> *)make:(int)k { if (k < 0) { return [Result error:NotFound]; } Node *n = [[Node alloc] init]; n.key = k; return [Result value:n]; }\n+ (Result<Node *> *)churn:(int)k { int s = [U drain:k]; return [U make:s]; }\n+ (Result<Node *> *)pool:(int)k { return [U make:k]; }\n+ (int)drain:(int)k { int s = 0; @autoreleasepool { for (int i = 0; i < 50; i++) { Node *n = [[Node alloc] init]; n.key = 1000 + i; s += n.key > 0 ? 0 : 1; } } return s + k; }\n+ (int)two:(Result<Node *> *)r and:(int)k { int d = [U drain:k]; return r.ok ? r.value.key + d : d; }\n@end\n'
 def result_objects():
     """A result with an object in it, which stays as long as somebody can look at it."""
-    want = "7 3 4\ntop 3\n0 1 3\n50 8\n1\n6 -1\n50 9\n1\n7 1 99\n7 6\n8\n0 1\n0\n1\n7\n9 6\n499500 999\n5\n4\n"
+    want = "7 3 4\ntop 3\n0 1 3\n50 8\n1\n6 -1\n50 9\n1\n7 1 99\n7 6\n8\n0 1\n0\n1\n7\n9 6\n499500 999\n5\n4\n6\n"
     rc, out = run(WYVEC, "run", HERE / "tests/result_objects.wyv"); expect((rc, out) == (0, want), (rc, out))
     wrong = [
         ('Result<Node *> *r = [U make:4]; Log(@"%d", r.value.key);', '`r` may have no value here'),
@@ -7143,6 +7144,22 @@ int main(void) { @autoreleasepool {
             f.write_text(src.replace("LAST", "").replace("return [K sum:self.bytes + at count:3]; }\n- ", before + "[K fill:self.bytes + at count:3]; return 0; }\n- ")); rc, out = run(WYVEC, "check", f)
             expect(rc != 0 and "may write through `b`" in out, (rc, out))
 tests["an array from one of its places on"] = array_from_a_place
+
+DECLARED = ["int a = 1;", 'String *a = @"s";', "P a = {1};", "MutableArray<int> *a = [MutableArray array];", "Array<int> *a = @[1];", "MutableDictionary<int> *a = [MutableDictionary dictionary];", "int a[2] = {1, 2};"]
+def declared_once():
+    """A name is not declared again where it is known, whatever the two are. One after the other they may have the same."""
+    top = "@interface P : Struct\n@property int k;\n@end\n"
+    pairs = [(x, y) for x in DECLARED for y in DECLARED]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            x, y = pairs[k]; out = []
+            for n, body in enumerate([f"{x} if (YES) {{ {y} }}", f"{x} {y}", f"for (int a = 0; a < 1; a++) {{ {y} }}", f"{{ {x} }} {{ {y} }}", f"{{ {x} }} {y}", f"{{ {x} }} int (^f)(int) = ^int(int a) {{ return a; }}; Log(@\"%d\", f(1));"]):
+                f = Path(d) / f"{k}_{n}.wyv"; f.write_text(top + in_main(body)); out.append((body, n, *run(WYVEC, "check", f)))
+            return out
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for body, n, rc, out in (x for xs in pool.map(one, range(len(pairs))) for x in xs):
+                expect(rc != 0 and "`a` is already defined" in out if n < 3 else rc == 0, (body, rc, out))
+tests["a name is declared once"] = declared_once
 
 def cores_in_one_form():
     """Loops on several cores do the same in a program that `run` builds, where each loop has one form."""
