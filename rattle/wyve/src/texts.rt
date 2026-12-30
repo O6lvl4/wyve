@@ -2200,6 +2200,11 @@ fn by_kinds(kinds: &Kinds, kind_of: &dyn Fn(&Stmt, usize) -> Option<(String, Str
             inside.insert(0, n.clone());
         }
         let name = |x: &str| {
+            // what a block keeps of `m` is `m$f`, a variable of its own
+            let head = head_of(x);
+            if head.contains('$') && kinds.iter().any(|k| k.0 == head && k.1.is_empty()) {
+                return String::from(x);
+            }
             let is_it = |m: &str| x.strip_prefix(m).map_or(false, |rest| rest.is_empty() || rest.starts_with('.') || rest.starts_with('$'));
             now.iter().find(|m| is_it(&m.0)).map_or(String::from(x), |m| format!("{}{}", m.1, &x[m.0.len()..]))
         };
@@ -2303,9 +2308,12 @@ impl Program {
                 declared_once(&mut known, b)?;
                 let mut kinds: Kinds = Vec::new();
                 kinds_in(0, b, &mut kinds);
+                let own: Vec<String> = kinds.iter().map(|k| k.0.clone()).filter(|x| x.contains('$')).collect();
                 // the names of the compiler's own are made for one variable each
                 kinds.retain(|k| k.1.len() > 1 && !k.0.starts_with('.'));
                 if !kinds.is_empty() {
+                    // these keep their names
+                    kinds.extend(own.into_iter().filter(|x| lookup(&kinds, x).is_none()).map(|x| (x, Vec::new())).collect::<Vec<_>>());
                     *b = by_kinds(&kinds, &|s, level| declared_in(s, level), 0, Vec::new(), b);
                 }
             }
