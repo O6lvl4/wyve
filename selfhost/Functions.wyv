@@ -13,6 +13,7 @@
 #import "Calls.wyv"
 #import "Giving.wyv"
 #import "Looping.wyv"
+#import "Matrix.wyv"
 
 /// What is checked, besides what is in the `Context`
 @interface Asked : Object
@@ -118,8 +119,7 @@
     }
     if (k.aligns.count > 0) { [self cannot:@"@align is for kernels so far, and this uses more than a kernel may"]; return nil; }
     // these are for the statements that are not here yet
-    if (k.accel != NoAccel || k.threads > 1 || k.peak > 0 || k.peakLine > 0) { self.later = YES; return nil; }
-    self.narrow = self.program.narrow && ![Bare isPrelude:a.interface] && ![a.interface hasPrefix:@"Wyve$"] && ![a.interface containsString:@"any$"];
+    self.narrow = self.program.narrow && ![Bare isPrelude:a.interface] && ![a.interface hasPrefix:@"Wyve$"] && ![a.interface containsString:@"any$"] && k.accel == NoAccel;
     for (NamePair b in k.bounds) { [self.lengths addObject:(NamePair){.first = b.first, .second = b.second}]; }
     for (Param *p in self.sig.params) {
         if (p.isPointer) { [self.arrays addObject:(Bound){.name = p.name, .type = p.number, .isConst = p.isConst, .isAlone = p.noalias}]; continue; }
@@ -199,7 +199,7 @@
     f.interface = a.interface; f.selector = self.sig.selector; f.symbol = a.symbol; [f.params addObjectsFromArray:self.sig.params]; f.gives = shape.gives;
     f.givesArray = self.sig.gift == NumberArray ? self.sig.number : self.sig.gift == StringGiven ? ByteNumber : NoNumber;
     [f.also addObjectsFromArray:shape.also]; f.hasEffect = k.hasEffect; [f.reads addObjectsFromArray:k.reads]; [f.writes addObjectsFromArray:k.writes];
-    [f.bounds addObjectsFromArray:k.bounds]; f.threads = k.threads; f.line = a.line;
+    [f.bounds addObjectsFromArray:k.bounds]; f.threads = k.threads; f.line = a.line; f.accel = (UInt64)(int)k.accel; f.peak = k.peak; f.peakSize = k.peakSize; f.peakLine = k.peakLine;
     f.isTask = k.isTask; f.task = k.task; f.isHere = k.isHere;
     if (f.isTask || f.isHere) {
         // these are freed where it returns, and it may be stopped before that
@@ -212,6 +212,18 @@
     }
     if (![Coded bindsWell:f each:each]) { [self wrong:@"two arrays here have one name, but another type or another pool; give one of them a name of its own"]; return nil; }
     if (![Coded returnsWell:f each:each]) { [self wrong:@"a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it"]; return nil; }
+    if (![Matrix keeps:f with:k.accel body:body]) { [self wrong:[Matrix why:k.accel] note:[Matrix help:k.accel]]; return nil; }
+    if (k.peak > 0 || k.peakLine > 0) {
+        self.line = k.peakLine;
+        if (![Matrix isProduct:f]) { [self cannot:@"@peak is for a kernel that is one loop over a parameter, and for a function with @product"]; return nil; }
+        if (k.peakSize > 4096) { [self wrong:@"@peak measures products of at most 4096 rows and columns"]; return nil; }
+        self.line = a.line;
+    }
+    if (k.threads > 1 && ![Matrix isProduct:f divided:YES]) {
+        [self wrong:@"the rows cannot be shared out among threads here"
+               note:@"each thread gets fewer rows: their number needs a parameter to itself, which is not also that of the columns `a`, `b` and `c` have to be three parameters"];
+        return nil;
+    }
     return f;
 }
 - (void)put:(Expr *)e as:(Number)t in:(String *)x into:(MutableArray<Code *> *)out

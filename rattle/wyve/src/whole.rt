@@ -486,6 +486,8 @@ pub trait Looking: Sync {
     /// `mine`: how many of the implementations are not the language's own
     fn program(&self, p: &Program, mine: usize);
     fn function(&self, c: &Checking);
+    /// One that is a kernel, by its symbol
+    fn kernel(&self, symbol: &str, made: &E<Kernel>);
 }
 
 impl Program {
@@ -620,7 +622,11 @@ impl Program {
                     Def::Fun(fit(f))
                 }
             } else {
-                Def::Kernel(elab_kernel(iface, &symbol, s, &body, d.line)?)
+                let made = elab_kernel(iface, &symbol, s, &body, d.line);
+                if let Some(l) = looking {
+                    l.kernel(&symbol, &made);
+                }
+                Def::Kernel(made?)
             };
             Ok((symbol, def, with_pool))
         };
