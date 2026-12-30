@@ -1,0 +1,30 @@
+@interface P : Struct
+@property int k;
+@property String *name;
+- (int)twice;
+- (int)plus:(int)n;
+- (void)grow;
+@end
+@implementation P
+- (int)twice { return _k * 2; }
+- (int)plus:(int)n { return _k + n; }
+- (void)grow { self.k++; }
+- (String *)description { return [String stringWithFormat:@"<%d %@>", _k, _name]; }
+@end
+@interface T
++ (P)last:(Array<P> *)ps;
+@end
+@implementation T
++ (P)last:(Array<P> *)ps { return ps.lastObject; }
+@end
+int main(void) { @autoreleasepool {
+    MutableArray<P> *ps = [MutableArray array];
+    for (int i = 1; i < 4; i++) { P p = [[P alloc] init]; p.k = i; p.name = [String stringWithFormat:@"n%d", i]; [ps addObject:p]; }
+    Log(@"%@ %@ %@ %@", ps.lastObject, [ps lastObject], ps.firstObject, [ps firstObject]);
+    Log(@"%d %d %d %d", [ps.lastObject twice], [[ps lastObject] twice], [ps.firstObject plus:5], ps.lastObject.twice);
+    Log(@"%d %@ %@ %zu", ps.lastObject.k, [ps lastObject].name, ps.firstObject.name, ps.lastObject.name.length);
+    P q = ps.lastObject; [ps removeLastObject]; Log(@"%@ %@ %@", q, ps.lastObject, [T last:ps]);
+    for (P p in ps) { Log(@"%@ %d", p, p.k == ps.lastObject.k); }
+    [ps enumerateObjectsUsingBlock:^(P p, UInteger i, BOOL *stop) { if ([ps.lastObject twice] == p.k * 2) { Log(@"%zu %@", i, ps.lastObject); } }];
+    [ps removeAllObjects]; Log(@"%zu", ps.count);
+} return 0; }

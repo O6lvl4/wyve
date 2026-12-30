@@ -1,0 +1,22 @@
+int main(int argc, const char *argv[]) { @autoreleasepool {
+    String *text = @"the quick brown fox jumps over the lazy dog the end";
+    MutableDictionary<String *, Integer> *counts = [MutableDictionary dictionary];
+    for (String *w in [text componentsSeparatedByString:@" "]) {
+        counts[w] = counts[w] + 1;
+    }
+    Array<String *> *keys = [[counts allKeys] sortedArrayUsingComparator:^ComparisonResult(String *a, String *b) {
+        if (counts[a] != counts[b]) return counts[a] > counts[b] ? OrderedAscending : OrderedDescending;
+        return [a compare:b];
+    }];
+    for (String *k in keys) Log(@"%-6@ %lld", k, counts[k]);
+    String *longest = @"";
+    for (String *k in counts) if (k.length > longest.length || (k.length == longest.length && [k compare:longest] == OrderedAscending)) longest = k;
+    Log(@"%@ %@", longest, [longest uppercaseString]);
+    MutableString *back = [MutableString string];
+    for (Integer i = (Integer)text.length - 1; i >= 0; i--) [back appendFormat:@"%c", [text characterAtIndex:(UInteger)i]];
+    Log(@"%@", back);
+    Range r = [[text rangeOfString:@"fox"] valueOr:MakeRange(0, 0)];
+    Log(@"%zu %zu %@", r.location, r.length, [text substringFromIndex:r.location + 4]);
+    Log(@"%@", [text stringByReplacingOccurrencesOfString:@"the" withString:@"a"]);
+    Log(@"%@", [text hasPrefix:@"the"] && ![text hasSuffix:@"dog"] ? @"YES" : @"NO");
+} return 0; }

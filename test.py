@@ -13,7 +13,8 @@ def run(*args, env={}):
     # the tests are about what `exe` and `lib` make; `quick_builds` is about the other
     if len(args) > 2 and args[:2] == (WYVEC, "run") and "--quick" not in args: args = (*args, "--release")
     if args[:2] == (WYVEC, "run"): args = [a for a in args if a != "--quick"]
-    p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=100, env={**os.environ, **env})
+    # far more than any takes alone: on the machines of CI up to sixteen run at the same time on four cores
+    p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=300, env={**os.environ, **env})
     return p.returncode, p.stdout + p.stderr
 
 def codes(out): return set(re.findall(r"WVN\d+", out))
@@ -2623,6 +2624,11 @@ def keeping():
     """Strings that a property's array or dictionary keeps, added whole: of all lengths, of the text that has to grow for them, and replaced by longer ones."""
     rc, out = run(WYVEC, "run", HERE / "tests/keeping.wyv"); expect(rc == 0 and out == "7 980341\n596278 901618\n243565 220890\n0 233781\n", out)
 
+def seeking():
+    """Loops that look for something look at sixteen elements together, and give what they gave: at each place of each length, and what they read past the end stops the program only if it was not found before."""
+    rc, out = run(WYVEC, "run", HERE / "tests/seeking.wyv"); expect(rc != 0 and out.startswith('489328 876313 123647 70\n231365 90 1\n199580 -1 1 0\n0 29 46 0\n39 -1 20\n0 0 1558\n') and "stopped by one of its run-time checks" in out, out)
+    rc, ll = run(WYVEC, "build", HERE / "tests/seeking.wyv"); expect(rc == 0 and ll.count(".found = alloca") == 8, "not every search is seen as one")
+
 def adding_until():
     """Loops that add to an array that is a property and may return: the array is whole by then."""
     rc, out = run(WYVEC, "run", HERE / "tests/adding_until.wyv"); expect(rc == 0 and out == '-1 785055 785055\n-1 868009 100\n111651 111651\n0\n303 722182\n1304\n2322 968398 275 23\n0 974881\n51 of 50\nnone 151\n', out)
@@ -3722,7 +3728,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "keeping strings": keeping, "adding structs in loops": adding_structs, "adding until it returns": adding_until, "oracle: adding_until.wyv": lambda: oracle(HERE / "tests/adding_until.wyv"), "oracle: adding_structs.wyv": lambda: oracle(HERE / "tests/adding_structs.wyv"), "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "keeping strings": keeping, "adding structs in loops": adding_structs, "adding until it returns": adding_until, "seeking": seeking, "oracle: seeking.wyv": lambda: oracle(HERE / "tests/seeking.wyv"), "oracle: adding_until.wyv": lambda: oracle(HERE / "tests/adding_until.wyv"), "oracle: adding_structs.wyv": lambda: oracle(HERE / "tests/adding_structs.wyv"), "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
@@ -4394,6 +4400,9 @@ CARRIED = [("__block int s = 0; " + EACH_X + 'if (x == 1) { return; } s += x * (
            ("__block int s = 0; " + EACH_X + "s += x; }]; int (^f)(int) = ^(int x) { return x + s; };", 1, "only the blocks of `enumerateObjectsUsingBlock:`"),
            ('Log(@"%d %g %d %lld", xs.firstObject.intValue, [xs[1] doubleValue], [[xs firstObject] boolValue], [d[@"a"] longLongValue]);', 0, "3 1 1 3\n"),
            ('int (^f)(int) = ^(int x) { return [xs[0] intValue] + x.intValue; }; Log(@"%d %d", f(1), [@"12" intValue]);', 0, "4 12\n"),
+           ('int c[] = {3, 4, 5}, m[3][4]; int s = 0; for (int i = 0; i < sizeof(c) / sizeof(c[0]); i++) { s += c[i]; } Log(@"%d %zu %zu %zd", s, sizeof(c) / sizeof(*c), sizeof(m) / sizeof(m[0]), (Integer)-5);', 0, "12 3 3 -5\n"),
+           ('int c[] = {3, 4, 5}, m[3][4] = {{0}}; int (^f)(int) = ^(int i) { return (int)(sizeof(c) / sizeof(c[0])) * 10 + (int)(sizeof(m) / sizeof(m[0])) + m[i][1]; }; Log(@"%d", f(1));', 0, "33\n"),
+           ('int c[4]; Log(@"%zu", sizeof(c) / 4);', 1, "How many there are in `int xs[4]`"),
            ('Array<K> *ks = @[(K){3, @"7"}]; Log(@"%d %d %d", [ks[0].k intValue], [ks[0].n intValue], ks[0].n.intValue);', 0, "3 7 7\n"),
            ('int s = 0; for (Number *n in xs) s += [n intValue]; Number *b = @2.5; Log(@"%d %g", s, b.doubleValue);', 0, "6 2.5\n"), ("Array<Number *> *q = @[@1];", 1, "there is no `Number`"),
            ('A a = [A new]; a.k = 4; [a.ds addObject:@2.5]; Array<A> *all = @[a]; Log(@"%@ %@ %@ %g %g", a, [a description], all, [a sum], [a mean]);', 0, '<4> <4> (\n    "<4>"\n) 4.5 4.5\n'),
@@ -4452,6 +4461,30 @@ def objects_by_chance():
     sys.path.insert(0, str(HERE / "tests")); from random_objects import check
     for seed in (1, 2): same, says = check(WYVEC, seed, 25); expect(same, says)
 tests["objects by chance"] = objects_by_chance
+def chosen_keys():
+    """`d[c ? a : b]`, wherever a dictionary or a set takes a key."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(CHOSEN_TOP + CHOSEN[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want, says), (rc, out) in zip(CHOSEN, pool.map(one, range(len(CHOSEN)))): expect(rc == want and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
+CHOSEN_TOP = """@interface S : Struct
+@property int n;
+@property MutableDictionary<String *, int> *in;
+@end
+@implementation S
+@end
+int main(void) { @autoreleasepool { int i = 1; String *a = @"a", *z = @"z"; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; d[@"b"] = 2; """
+CHOSEN = [('Log(@"%d", d[i > 0 ? @"a" : @"b"]);', 0, '1\n'),
+          ('d[i > 0 ? @"a" : z] = 5; Log(@"%d %zu", d[a], d.count);', 0, '5 2\n'),
+          ('d[i > 3 ? a : z] += 5; Log(@"%d %zu", d[z], d.count);', 0, '5 3\n'),
+          ('if (d[i > 0 ? a : z] == 1) Log(@"y"); String *k = i > 0 ? a : z; Log(@"%d %d", d[k], [d containsKey:i > 0 ? z : a]);', 0, 'y\n1 0\n'),
+          ('[d removeObjectForKey:i > 0 ? a : z]; Log(@"%zu", d.count); [d setObject:4 forKey:i > 0 ? a : z]; Log(@"%d", [d[i > 0 ? a : z] intValue]);', 0, '1\n4\n'),
+          ('S s = [S new]; s.in[i > 0 ? a : z] = 4; Log(@"%d", s.in[i > 0 ? a : z]); MutableDictionary<String *, S> *q = [MutableDictionary dictionary]; q[a] = s; q[i > 0 ? a : z].n = 6; Log(@"%d", q[i > 0 ? a : z].n);', 0, '4\n6\n'),
+          ('MutableDictionary<String *, MutableArray<int> *> *m = [MutableDictionary dictionary]; m[i > 1 ? a : z] = [MutableArray array]; [m[i > 1 ? a : z] addObject:3]; Log(@"%zu %d", m[z].count, m[i > 1 ? a : z][0]);', 0, '1 3\n'),
+          ('MutableSet<String *> *m = [MutableSet set]; [m addObject:i > 1 ? a : z]; Log(@"%d %d", [m containsObject:i > 1 ? a : z], [m containsObject:a]); int xs[] = {4, 5}; Log(@"%d", xs[i > 1 ? 0 : 1]);', 0, '1 0\n5\n'),
+          ('if (i > 5) { } else if (d[i > 0 ? @"b" : @"a"] == 2) { Log(@"y"); } int (^f)(int) = ^(int k) { return d[k > 0 ? @"a" : @"b"]; }; Log(@"%d %d", f(0), f(1)); for (int k = 0; k < 2; k++) { d[k == 0 ? @"q" : @"r"] = k; } Log(@"%@", d.allKeys);', 0, 'y\n2 1\n(\n    a,\n    b,\n    q,\n    r\n)\n'),
+          ('while (d[i > 0 ? a : z] > 0) { i--; }', 1, 'give this a name first')]
+tests["keys by choice"] = chosen_keys
 def foundation_lines():
     """Each of the lines in `tests/foundation.py`. What is missing there must not work by now, or it belongs with the others."""
     sys.path.insert(0, str(HERE / "tests")); from foundation import DONE, MISSING

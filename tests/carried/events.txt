@@ -1,0 +1,6 @@
+start
+tick
+tick
+stop
+stopped after 2, last 1.0
+2
