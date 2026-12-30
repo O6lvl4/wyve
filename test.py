@@ -1991,10 +1991,10 @@ def evidence_validated():
     """validation.json counts only for the very files it is about, and a refusal is a failure."""
     with tempfile.TemporaryDirectory() as d:
         d = Path(d); v = d / "validation.json"
-        def go(kernel=None, **change):
+        def go(kernel=None, exact={}, **change):
             if kernel is not None:
                 sha = lambda f: {"sha256": hashlib.sha256((d / f).read_bytes()).hexdigest()}
-                v.write_text(json.dumps({"ir": sha("kernels.ll"), "object": sha("kernels.o"), "kernels": {"Saxpy_saxpy_x_y_count_": {"obj": kernel}}, **change}))
+                v.write_text(json.dumps({"ir": sha("kernels.ll"), "object": sha("kernels.o"), "kernels": {"Saxpy_saxpy_x_y_count_": {"obj": kernel, "exact-obj": exact}}, **change}))
             rc, out = run(WYVEC, "evidence", EX / "saxpy.wyv", "-o", d)
             f = d / "evidence.json"
             return rc, out, json.loads(f.read_text()) if f.exists() else None
@@ -2005,6 +2005,9 @@ def evidence_validated():
         expect(any(c["status"] == "open" and "lengths 67," in c["claim"] for c in claims), str(claims))
         expect(any("LLVM preserves" in c["claim"] and c["status"] == "open" for c in e["module"]))
         rc, out, e = go({"correct": [0], "refused": [33]}); expect(rc == 1 and e["totals"]["failed"] == 1, out)
+        rc, out, e = go({"correct": [0]}, {"correct": [1], "undecided": [3]}); expect(rc == 0 and e["totals"]["validated"] == 2, out)
+        expect(any("lengths 1," in c["claim"] and "rounding and all" in c["claim"] for c in e["kernels"][0]["claims"]), str(e["kernels"][0]["claims"]))
+        rc, out, e = go({"correct": [0]}, {"refused": [1]}); expect(rc == 1 and e["totals"]["failed"] == 1, out)
         for part in ("ir", "object"):
             rc, out, e = go({"correct": [0]}, **{part: {"sha256": "0" * 64}})
             expect(rc == 0 and e["totals"]["validated"] == 0 and "other files" in out, out)
