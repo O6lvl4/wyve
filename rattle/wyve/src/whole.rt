@@ -470,23 +470,48 @@ fn with_pools(p: &mut Prog, mut pooled: BTreeMap<String, Fun>) {
     }
 }
 
+/// A function as the type check gets it, and what comes of it: for `dump typed`, which the one in Wyve is held against.
+pub struct Checking<'a> {
+    pub consts: &'a [(String, Expr)],
+    pub iface: &'a str,
+    pub symbol: &'a str,
+    pub sig: &'a Sig,
+    pub body: &'a [Stmt],
+    pub line: u64,
+    pub made: &'a E<(Fun, Option<Fun>)>,
+}
+
+/// Who looks on: it is shown the flat program first, and then each function, from several threads.
+pub trait Looking: Sync {
+    fn program(&self, p: &Program);
+    fn function(&self, c: &Checking);
+}
+
 impl Program {
     /// The program before the check. With `marks`, a copy for `why` that would not pass it.
     /// With what the program names of the prelude. If that is not enough, or there is a mistake to tell of, with all of it.
     pub fn elab(self, marks: Marks) -> E<Prog> {
         let mut all = self.clone();
-        match self.elab_in(marks) {
+        match self.elab_in(marks, None) {
             Err(_) if !all.reads_all => {
                 all.reads_all = true;
-                all.elab_in(marks)
+                all.elab_in(marks, None)
             }
             done => done,
         }
     }
 
-    fn elab_in(self, marks: Marks) -> E<Prog> {
+    /// The same, once, with somebody who looks on.
+    pub fn elab_shown(self, looking: &dyn Looking) -> E<Prog> {
+        self.elab_in(Marks::None, Some(looking))
+    }
+
+    fn elab_in(self, marks: Marks, looking: Option<&dyn Looking>) -> E<Prog> {
         let here = self.here.clone();
         let (m, mine) = self.on(&here).flat()?;
+        if let Some(l) = looking {
+            l.program(&m);
+        }
         let mut callees = Vec::new();
         for (iface, sigs, _) in m.ifaces.iter() {
             for s in sigs.iter() {
@@ -579,7 +604,11 @@ impl Program {
             let def = if needs_fn(&m.columnar, s, &body) || s.contracts.accel.is_some() || s.contracts.task.is_some() || s.contracts.here {
                 let body = placed_first(&m.structs, consts, s, math_called(&body))?;
                 {
-                    let (f, own) = elab_fn(&shared, consts, iface, &symbol, s, &body, d.line, marks)?;
+                    let made = elab_fn(&shared, consts, iface, &symbol, s, &body, d.line, marks);
+                    if let Some(l) = looking {
+                        l.function(&Checking { consts, iface, symbol: &symbol, sig: s, body: &body, line: d.line, made: &made });
+                    }
+                    let (f, own) = made?;
                     let fit = |f: Fun| if m.narrow { crate::wide::plain(f) } else { f };
                     with_pool = own.map(fit);
                     Def::Fun(fit(f))

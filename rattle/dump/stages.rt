@@ -11,39 +11,39 @@ use wyve::load::Files;
 use wyve::program::*;
 use wyve::tree::*;
 
-type Out = Vec<String>;
+pub type Out = Vec<String>;
 
-fn text(s: &str, out: &mut Out) {
+pub fn text(s: &str, out: &mut Out) {
     out.push(String::from(s));
 }
 
-fn number(n: u64, out: &mut Out) {
+pub fn number(n: u64, out: &mut Out) {
     out.push(n.to_string());
 }
 
-fn yes(b: bool, out: &mut Out) {
+pub fn yes(b: bool, out: &mut Out) {
     text(if b { "1" } else { "0" }, out);
 }
 
-fn all<T>(xs: &[T], out: &mut Out, one: &dyn Fn(&T, &mut Out)) {
+pub fn all<T>(xs: &[T], out: &mut Out, one: &dyn Fn(&T, &mut Out)) {
     number(xs.len() as u64, out);
     for x in xs.iter() {
         one(x, out);
     }
 }
 
-fn names(xs: &[String], out: &mut Out) {
+pub fn names(xs: &[String], out: &mut Out) {
     all(xs, out, &|x, o| text(x, o));
 }
 
-fn maybe<T>(x: &Option<T>, out: &mut Out, one: &dyn Fn(&T, &mut Out)) {
+pub fn maybe<T>(x: &Option<T>, out: &mut Out, one: &dyn Fn(&T, &mut Out)) {
     yes(x.is_some(), out);
     if let Some(x) = x {
         one(x, out);
     }
 }
 
-fn bytes(b: &[u8], out: &mut Out) {
+pub fn bytes(b: &[u8], out: &mut Out) {
     out.push(b.iter().map(|b| format!("{b:02x}")).collect());
 }
 
@@ -79,7 +79,7 @@ fn token(t: &Token, out: &mut Out) {
     }
 }
 
-fn expr(e: &Expr, out: &mut Out) {
+pub fn expr(e: &Expr, out: &mut Out) {
     let parts: Vec<&Expr> = match e {
         Expr::Int(n) => {
             text("int", out);
@@ -164,7 +164,7 @@ fn expr(e: &Expr, out: &mut Out) {
 
 /// The kind, the line, the name, the type, the number, the flag and two numbers, then how each expression is shown, the expressions, and the
 /// statements inside, twice
-fn stmt(s: &Stmt, out: &mut Out) {
+pub fn stmt(s: &Stmt, out: &mut Out) {
     type Parts<'a> = (&'a str, u64, &'a str, &'a str, &'a str, bool, u64, u64, Vec<String>, Vec<&'a Expr>, &'a [Stmt], &'a [Stmt]);
     let none = Vec::new;
     let (kind, line, x, ty, n, flag, low, sub, pieces, exprs, a, b): Parts = match s {
@@ -197,6 +197,33 @@ fn stmt(s: &Stmt, out: &mut Out) {
     all(b, out, &stmt);
 }
 
+pub fn param(p: &Param, out: &mut Out) {
+    let (n, name, pointer, fixed) = match &p.ty {
+        Type::Value(n) => (n.name(), "", false, false),
+        Type::Pointer(n, fixed) => (n.name(), "", true, *fixed),
+        Type::Record(n, pointer, fixed) => ("none", n.as_str(), *pointer, *fixed),
+    };
+    [p.name.as_str(), n, name].iter().for_each(|s| text(s, out));
+    [pointer, fixed, p.noalias].iter().for_each(|b| yes(*b, out));
+}
+
+pub fn accel(a: &Option<Accel>) -> u64 {
+    match a {
+        None => 0,
+        Some(Accel::Outer) => 1,
+        Some(Accel::Transpose) => 2,
+        Some(Accel::Product) => 3,
+        Some(Accel::Scan) => 4,
+        Some(Accel::Near) => 5,
+        Some(Accel::Order) => 6,
+    }
+}
+
+pub fn goal(g: &Option<Goal>, out: &mut Out) {
+    let (percent, size, line) = g.as_ref().map_or((0, 0, 0), |g| (g.percent, g.size.unwrap_or(0), g.line));
+    [percent, size, line].iter().for_each(|n| number(*n, out));
+}
+
 fn sig(s: &Sig, out: &mut Out) {
     number(s.line, out);
     yes(s.method, out);
@@ -212,15 +239,7 @@ fn sig(s: &Sig, out: &mut Out) {
     };
     number(kind, out);
     [n, how, of].iter().for_each(|s| text(s, out));
-    all(&s.params, out, &|p, o| {
-        let (n, name, pointer, fixed) = match &p.ty {
-            Type::Value(n) => (n.name(), "", false, false),
-            Type::Pointer(n, fixed) => (n.name(), "", true, *fixed),
-            Type::Record(n, pointer, fixed) => ("none", n.as_str(), *pointer, *fixed),
-        };
-        [p.name.as_str(), n, name].iter().for_each(|s| text(s, o));
-        [pointer, fixed, p.noalias].iter().for_each(|b| yes(*b, o));
-    });
+    all(&s.params, out, &param);
     names(&s.fixed, out);
     yes(s.is_private, out);
     let c = &s.contracts;
@@ -244,19 +263,9 @@ fn sig(s: &Sig, out: &mut Out) {
         });
     }
     yes(c.airborne, out);
-    let accel = match c.accel {
-        None => 0,
-        Some(Accel::Outer) => 1,
-        Some(Accel::Transpose) => 2,
-        Some(Accel::Product) => 3,
-        Some(Accel::Scan) => 4,
-        Some(Accel::Near) => 5,
-        Some(Accel::Order) => 6,
-    };
-    number(accel, out);
+    number(accel(&c.accel), out);
     number(c.threads, out);
-    let (percent, size, line) = c.peak.as_ref().map_or((0, 0, 0), |g| (g.percent, g.size.unwrap_or(0), g.line));
-    [percent, size, line].iter().for_each(|n| number(*n, out));
+    goal(&c.peak, out);
     yes(c.reassoc, out);
     maybe(&c.interrupt, out, &|i, o| {
         number(i.0, o);
@@ -278,7 +287,7 @@ fn interfaces(xs: &[(String, Vec<Sig>, u64)], out: &mut Out) {
     });
 }
 
-fn pairs(xs: &[(String, String)], out: &mut Out) {
+pub fn pairs(xs: &[(String, String)], out: &mut Out) {
     all(xs, out, &|p, o| {
         text(&p.0, o);
         text(&p.1, o);
@@ -457,7 +466,7 @@ pub fn program(p: &Program) -> String {
     lines.join("\n")
 }
 
-fn mistakes(ms: &[Mistake]) -> String {
+pub fn mistakes(ms: &[Mistake]) -> String {
     ms.iter().map(|m| format!("wrong {} {} {} | {}\n", m.line, m.unsupported as u8, m.message, m.notes.join(" "))).collect()
 }
 
