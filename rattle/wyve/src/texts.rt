@@ -3406,10 +3406,13 @@ const ROOMS: [(&str, &str); 5] = [("+ (Wyve$UInteger)addT:(T)one to:(Wyve$UInteg
     // the last one can stay where it is
     if (k == 0 || start + n != text.count) {
         Wyve$UInteger to = text.count;
-        for (Wyve$UInteger i = 0; i < n; i++) { T moved = text[start + i]; [text addObject:moved]; }
+        [text add$room:n];
+        for (Wyve$UInteger i = 0; i < n; i++) { T moved = text[start + i]; text[to + i] = moved; }
         start = to;
     }
-    for (Wyve$UInteger i = n; i < wanted; i++) { [text addObject:one]; }
+    // nobody reads what is after the last one
+    [text add$room:wanted - n];
+    text[start + n] = one;
     return ((start >> 2) << 33) | ((k + 1) << 28) | (n + 1);
 }
 "), ("+ (Wyve$UInteger)allT:(Wyve$Array<T> *)xs to:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text", "
@@ -3438,16 +3441,13 @@ const ROOMS: [(&str, &str); 5] = [("+ (Wyve$UInteger)addT:(T)one to:(Wyve$UInteg
     while (((Wyve$UInteger)2 << k) < n) { k += 1; }
     Wyve$UInteger to = text.count;
     Wyve$UInteger b = 8589934588 - to;
-    T last = xs[n - 1];
     for (T one in xs) { [text addObject:one]; }
-    Wyve$UInteger wanted = (Wyve$UInteger)2 << k;
-    for (Wyve$UInteger i = n; i < wanted; i++) { [text addObject:last]; }
+    [text add$room:((Wyve$UInteger)2 << k) - n];
     return ((to >> 2) << 33) | (k << 28) | n;
 }
 ")];
 
-/// `moreT:to:into:` for numbers, which are copied all at once. What has no room left has half of what it is to get, so that
-/// a second copy of it fills the rest.
+/// `moreT:to:into:` for numbers, which are copied all at once.
 const MORE_NUMBERS: &str = "
 {
     Wyve$UInteger n = v & 268435455;
@@ -3463,8 +3463,8 @@ const MORE_NUMBERS: &str = "
         if (n > 0) { [text add$part:start count:n]; }
         start = to;
     }
-    if (n > 0) { [text add$part:start count:wanted - n]; text[start + n] = one; }
-    else { for (Wyve$UInteger i = 0; i < wanted; i++) { [text addObject:one]; } }
+    [text add$room:wanted - n];
+    text[start + n] = one;
     return ((start >> 2) << 33) | ((k + 1) << 28) | (n + 1);
 }
 ";
