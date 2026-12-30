@@ -15,8 +15,8 @@ const WIDTH: u64 = 4;
 /// places for each distance.
 const SMALL: u64 = 1024;
 
-/// For fewer multiplications the loops are done before the copies are made.
-const WORTH: u64 = 130;
+/// For fewer multiplications the form for a few rows and columns is done before the copies are made, or a matrix unit is ready.
+const WORTH: u64 = 800;
 
 /// Does it depend on the counter of the loop at hand, or of the one around that?
 fn uses(n: &Ix) -> bool {
@@ -362,9 +362,6 @@ pub fn text(u: &Product, symbol: &str, params: &str) -> String {
     s
 }
 
-/// With fewer multiplications than this the matrix unit takes longer to get ready than the rest does.
-pub const WORTH_A_UNIT: u64 = 800;
-
 /// The product for so few rows and columns that nothing is worth a copy: four columns of a row at once, each sum in the order of the
 /// loops, and then the columns that are left one by one. That all is within is known from the lengths.
 pub fn small_text(u: &Product, symbol: &str, params: &str) -> String {
@@ -445,10 +442,9 @@ define internal void @{symbol}.small({params}) nounwind {{
 ", a = u.a, b = u.b, c = u.c, m = u.rows, k = u.inner, n = u.cols)
 }
 
-/// Take that if there are fewer multiplications than `most`, or go on.
-pub fn small_guard(u: &Product, symbol: &str, args: &str, most: Option<u64>) -> String {
-    let most = most.unwrap_or(WORTH);
-    format!("  %.few.a = mul i64 %{}, %{}\n  %.few.b = mul i64 %.few.a, %{}\n  %.few = icmp ult i64 %.few.b, {most}\n  br i1 %.few, label %.few.go, label %.not.few\n.few.go:\n  call void @{symbol}.small({args})\n  ret void\n.not.few:\n", u.rows, u.inner, u.cols)
+/// Take that if there are fewer multiplications than `WORTH`, or go on.
+pub fn small_guard(u: &Product, symbol: &str, args: &str) -> String {
+    format!("  %.few.a = mul i64 %{}, %{}\n  %.few.b = mul i64 %.few.a, %{}\n  %.few = icmp ult i64 %.few.b, {WORTH}\n  br i1 %.few, label %.few.go, label %.not.few\n.few.go:\n  call void @{symbol}.small({args})\n  ret void\n.not.few:\n", u.rows, u.inner, u.cols)
 }
 
 /// Take it if there is enough to do, or go on to the loops.
