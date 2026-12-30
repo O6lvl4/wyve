@@ -40,8 +40,8 @@ pub fn worked(how: &str, xs: &[i32], with: &[i32]) -> Option<i32> {
             },
             _ => {
                 let b = all.pop()?;
-                if word == "abs" {
-                    all.push(b.checked_abs()?);
+                if word == "abs" || word == "twice" {
+                    all.push(if word == "abs" { b.checked_abs()? } else { b.checked_add(b)? });
                     continue;
                 }
                 let a = all.pop()?;
@@ -135,8 +135,24 @@ impl Words {
         self.all.push(format!("c{k}"));
     }
 
+    /// Two to five times the element that was the last word, by adding: if one of these does not fit, no larger one does.
+    pub fn times(&mut self, k: i32) {
+        let x = self.all[self.all.len() - 1].clone();
+        for _ in 0..k / 2 {
+            self.ask(String::from("twice"));
+        }
+        if k % 2 == 1 {
+            self.word(&x);
+            self.ask(String::from("add"));
+        }
+    }
+
     /// Steps by known numbers, all of which fit from `lo` to `hi`.
-    pub fn steps(&mut self, lo: i32, hi: i32, steps: &[(Op, i32, bool)]) {
+    pub fn steps(&mut self, lo: i32, hi: i32, steps: &[(Op, i32, bool)]) -> Option<()> {
+        // `within` would have to add what is no `int`
+        if lo == i32::MAX || hi == i32::MIN {
+            return None;
+        }
         if lo > i32::MIN {
             self.ask(format!("l{}", lo as u32));
         }
@@ -159,6 +175,7 @@ impl Words {
                 _ => "wmul",
             });
         }
+        Some(())
     }
 
     pub fn op(&mut self, op: Op) -> Option<()> {
@@ -249,6 +266,19 @@ impl Lines {
         let odd = self.set(&format!("and {V} {p}, {q}"));
         self.mark(&odd);
         r
+    }
+
+    /// Marked if `x` is less than `k`, or more if not `low`. What is as far from `k` as `k` is from the least or the largest `int` is
+    /// taken away or added, which then goes over it. That may be more than an `int` holds, and is done in two steps then.
+    fn within(&mut self, low: bool, x: &str, k: i32) {
+        let (twice, rest) = if low { (k > 0, k.wrapping_add(1)) } else { (k < 0, k.wrapping_neg()) };
+        if twice {
+            let first = self.asked(low, x, &fours(i32::MAX));
+            self.asked(low, &first, &fours(rest));
+            return;
+        }
+        let far = if low { k.wrapping_sub(i32::MIN) } else { i32::MAX - k };
+        self.asked(low, x, &fours(far));
     }
 
     /// The mark before the loop. If it is there from before, it is taken away, and nothing else that the register holds.
@@ -371,14 +401,9 @@ fn four(w: &mut Lines, words: &[&str], xs: &[String], with: &[String]) -> String
             b'x' if *word != "xor" => all.push(xs[number() as usize].clone()),
             b'c' => all.push(with[number() as usize].clone()),
             b'k' => all.push(fours(number())),
-            // what `x` is above the least goes over the least `int` if it is below it, and the same for the most
-            b'l' => {
+            c @ (b'l' | b'h') => {
                 let x = all[all.len() - 1].clone();
-                w.asked(true, &x, &fours(number().wrapping_sub(i32::MIN)));
-            }
-            b'h' => {
-                let x = all[all.len() - 1].clone();
-                w.asked(false, &x, &fours(i32::MAX.wrapping_sub(number())));
+                w.within(c == b'l', &x, number());
             }
             _ => {
                 let b = all.pop().unwrap_or(String::new());
@@ -386,6 +411,11 @@ fn four(w: &mut Lines, words: &[&str], xs: &[String], with: &[String]) -> String
                     // the least `int` is the only one that does not fit
                     let less = w.asked(true, NONE, &b);
                     all.push(w.intrinsic("smax", &b, &less));
+                    continue;
+                }
+                if *word == "twice" {
+                    let r = w.asked(false, &b, &b);
+                    all.push(r);
                     continue;
                 }
                 let a = all.pop().unwrap_or(String::new());

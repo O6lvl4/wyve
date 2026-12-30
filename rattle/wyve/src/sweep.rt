@@ -892,7 +892,8 @@ pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Cod
         }
     };
     let quick = match many {
-        Some(many) => seq(many, quick),
+        // with nothing left there is no largest number either, of which the end of the rest asks
+        Some(many) => seq(many, branch(below(UNTIL), quick, Code::Skip)),
         None => quick,
     };
     let mut asked = all_within(&w, set_word(FINE, u64_of(1)));
@@ -1085,10 +1086,18 @@ fn words_of(f: &Fun, w: &mut Sweep, e: &Val, out: &mut Words) -> Option<()> {
             let mut steps = Vec::new();
             let x = steps_of(e, &mut steps);
             if steps.iter().any(|s| s.0 == Op::WrapMul) {
-                let (lo, hi) = span_for(&steps)?;
                 words_of(f, w, x, out)?;
-                out.steps(lo, hi, &steps);
-                return Some(());
+                // `x * 3 + 1`: to add needs less than to ask from where to where it fits, and to multiply
+                if matches!(x, Val::Load(_, _, _, _)) && matches!(steps[0], (Op::WrapMul, 2..=5, _)) && steps[1..].iter().all(|s| s.0 == Op::Wrap || s.0 == Op::WrapSub && !s.2) {
+                    out.times(steps[0].1);
+                    for (op, k, _) in steps[1..].iter() {
+                        out.known(*k as u32 as u64);
+                        out.op(if *op == Op::Wrap { Op::Add } else { Op::Sub })?;
+                    }
+                    return Some(());
+                }
+                let (lo, hi) = span_for(&steps)?;
+                return out.steps(lo, hi, &steps);
             }
             if matches!(op, Op::Div | Op::Rem) && !is_known_division(*op, b) {
                 return None;
