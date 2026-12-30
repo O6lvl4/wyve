@@ -3994,7 +3994,7 @@ def room_to_spare():
                 expect(rc != 0 if w is None else (rc == 0 and out == w), f"{how} {c}: {rc} {out!r}, not {w!r}")
             expect(80 < stops < 250, f"{stops} stops")
 
-tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
+tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", False), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
 NODES = """8 nodes, 4 deep, 60 is there
 no 65
 80 over 50, 50 below 80
