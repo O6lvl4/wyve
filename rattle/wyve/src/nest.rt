@@ -1,0 +1,314 @@
+//! A loop over rows, each of which is a loop of its own that adds up a few numbers.
+//!
+//! `for (r …) { int s = 0; for (c …) { s += xs[r * wide + c]; } out[r] = s; }` asks for each row anew whether it is within, how long
+//! it is and which way to take. With 4 numbers in a row that took 6 times as long as in C.
+//!
+//! **Subscripts** only get larger with `r` and `c`. So all are within if the last one is, and that is asked once, before.
+//!
+//! **Sums** of up to 64 numbers fit in any order if the numbers are small. Whether they were is noted in one number for each row, and
+//! asked before the row stores anything. If one was not, this row and those after it are taken as they are written.
+
+use crate::parallel::WITHIN;
+use crate::sweep::{added, brought, listed, reads, until, without_step};
+use crate::tree::{MathOp, Number, Op};
+use crate::typed::*;
+
+const WORD: Number = Number::UInt64;
+const T: Number = Number::Int;
+/// The longest row
+const LONGEST: u64 = 64;
+/// How large what is added may be, so that so many are at most 2^30
+const MOST: i128 = (1 << 30) / LONGEST as i128;
+/// What the numbers of a row have in common, by names that no program can write
+const LARGE: &str = ".nest.large";
+const STOP: &str = ".nest.stop";
+
+struct Nest<'a> {
+    row: &'a str,
+    each: &'a str,
+    set: Vec<(Number, String)>,
+    /// Each array with its length, and where in it
+    ways: Vec<(String, String, Val)>,
+    /// The `int`s that are asked about
+    asked: Vec<Val>,
+}
+
+fn uv(x: &str) -> Val {
+    var(WORD, x)
+}
+
+fn of(t: Number, op: Op, a: Val, b: Val) -> Val {
+    Val::Bin(t, op, Box::new(a), Box::new(b))
+}
+
+fn lit(t: Number, k: i64) -> Val {
+    Val::Lit(t, if t == T { k as i32 as u32 as u64 } else { k as u64 })
+}
+
+impl<'a> Nest<'a> {
+    fn is_set(&self, x: &str) -> bool {
+        self.set.iter().any(|v| v.1 == x)
+    }
+
+    /// A number that is the same in all rows.
+    fn rests(&self, e: &Val) -> bool {
+        match e {
+            Val::Var(_, x) => x != self.row && x != self.each && !self.is_set(x),
+            Val::Lit(_, _) => true,
+            _ => false,
+        }
+    }
+
+    /// Does it only get larger with the row and the number in it?
+    fn rises(&self, e: &Val) -> bool {
+        match e {
+            Val::Var(WORD, x) if x == self.row || x == self.each => true,
+            Val::Bin(WORD, Op::Add | Op::Mul | Op::Wrap | Op::WrapMul, a, b) => self.rises(a) && self.rises(b),
+            e => self.rests(e),
+        }
+    }
+
+    /// The place without a question, for when it is known that all are within.
+    fn place(&mut self, a: &str, n: &str, at: &Val) -> Option<Val> {
+        if !self.rises(at) {
+            return None;
+        }
+        let way = (String::from(a), String::from(n), at.clone());
+        if !self.ways.contains(&way) {
+            self.ways.push(way);
+        }
+        Some(bare(at))
+    }
+
+    /// What is added, without a check. All `int`s in it are asked about.
+    fn small(&mut self, e: &Val) -> Option<Val> {
+        Some(match e {
+            Val::Lit(T, _) => e.clone(),
+            Val::Var(T, _) if self.rests(e) => {
+                self.ask(e);
+                e.clone()
+            }
+            Val::Load(T, a, n, at) => {
+                let at = self.place(a, n, at)?;
+                let e = Val::Load(T, a.clone(), String::from(WITHIN), Box::new(at));
+                self.ask(&e);
+                e
+            }
+            Val::Conv(Number::Byte, T, x) => match &**x {
+                Val::Load(Number::Byte, a, n, at) => {
+                    let at = self.place(a, n, at)?;
+                    Val::Conv(Number::Byte, T, Box::new(Val::Load(Number::Byte, a.clone(), String::from(WITHIN), Box::new(at))))
+                }
+                _ => return None,
+            },
+            Val::Bin(T, op, a, b) => {
+                let op = match op {
+                    Op::Add | Op::Wrap => Op::Wrap,
+                    Op::Sub | Op::WrapSub => Op::WrapSub,
+                    Op::Mul | Op::WrapMul => Op::WrapMul,
+                    Op::Min | Op::Max => *op,
+                    _ => return None,
+                };
+                let a = self.small(a)?;
+                of(T, op, a, self.small(b)?)
+            }
+            Val::Math(T, MathOp::Abs, a) => {
+                let a = self.small(a)?;
+                of(T, Op::Max, a.clone(), of(T, Op::WrapSub, lit(T, 0), a))
+            }
+            _ => return None,
+        })
+    }
+
+    fn ask(&mut self, e: &Val) {
+        if !self.asked.contains(e) {
+            self.asked.push(e.clone());
+        }
+    }
+
+    /// What is done with a sum: nothing in it can stop, but for a place in an array.
+    fn calm(&mut self, e: &Val) -> Option<Val> {
+        Some(match e {
+            Val::Var(_, _) | Val::Lit(_, _) => e.clone(),
+            Val::Load(t, a, n, at) => Val::Load(*t, a.clone(), String::from(WITHIN), Box::new(self.place(a, n, at)?)),
+            Val::Bin(t @ (Number::Float | Number::Double), op, a, b) => {
+                let a = self.calm(a)?;
+                of(*t, *op, a, self.calm(b)?)
+            }
+            Val::Bin(T, op @ (Op::Div | Op::Rem), a, k) if matches!(&**k, Val::Lit(T, k) if !matches!(*k as u32, 0 | u32::MAX)) => of(T, *op, self.calm(a)?, (**k).clone()),
+            Val::Conv(f @ (Number::Byte | T), t @ (T | Number::Int64 | Number::Float | Number::Double), a) => Val::Conv(*f, *t, Box::new(self.calm(a)?)),
+            _ => return None,
+        })
+    }
+
+    /// What stands before the numbers of a row, or after them.
+    fn beside(&mut self, s: &Code) -> Option<Code> {
+        Some(match s {
+            Code::Set(t, x, e) if *t != WORD => Code::Set(*t, x.clone(), self.calm(e)?),
+            Code::Store(t, a, n, at, e) => {
+                let e = self.calm(e)?;
+                Code::Store(*t, a.clone(), String::from(WITHIN), self.place(a, n, at)?, e)
+            }
+            _ => return None,
+        })
+    }
+}
+
+/// A subscript that is known to fit.
+fn bare(e: &Val) -> Val {
+    match e {
+        Val::Bin(WORD, op, a, b) => {
+            let op = match op {
+                Op::Add => Op::Wrap,
+                Op::Mul => Op::WrapMul,
+                op => *op,
+            };
+            of(WORD, op, bare(a), bare(b))
+        }
+        e => e.clone(),
+    }
+}
+
+/// The subscript with the last row and the last number in it, which stops if it does not fit. Then it does in that round as well.
+fn last(e: &Val, names: &[(&str, Val)]) -> Val {
+    match e {
+        Val::Var(_, x) => names.iter().find(|n| n.0 == x).map_or(e.clone(), |n| n.1.clone()),
+        Val::Bin(WORD, op, a, b) => {
+            let op = match op {
+                Op::Wrap => Op::Add,
+                Op::WrapMul => Op::Mul,
+                op => *op,
+            };
+            of(WORD, op, last(a, names), last(b, names))
+        }
+        e => e.clone(),
+    }
+}
+
+/// How far `e` and all that is worked out on the way can be from 0, if what is asked about is from `-most` to `most`.
+fn reach(e: &Val, most: i128) -> i128 {
+    match e {
+        Val::Lit(_, k) => (*k as u32 as i32 as i128).abs(),
+        Val::Conv(_, _, _) => 255,
+        Val::Bin(_, op, a, b) => {
+            let (a, b) = (reach(a, most), reach(b, most));
+            match op {
+                Op::Min | Op::Max => a.max(b),
+                Op::WrapMul => (a * b).max(a).max(b),
+                _ => a + b,
+            }
+        }
+        _ => most,
+    }
+}
+
+/// What may go before `while (c) b`, a loop over rows: it takes those that are short and within, as long as their numbers are
+/// small, and moves on. The loop as it is does the rest.
+pub fn nested(c: &Val, b: &Code) -> Option<Code> {
+    let (row, 0, rows) = until(c)? else { return None };
+    let all = without_step(b, row)?;
+    let mut parts = Vec::new();
+    listed(&all, &mut parts);
+    let at = parts.iter().position(|s| matches!(s, Code::While(_, _)))?;
+    if at == 0 || parts.len() > 12 {
+        return None;
+    }
+    let Code::While(q, inner) = parts[at] else { return None };
+    let (each, 0, wide) = until(q)? else { return None };
+    // the row starts at its beginning
+    let starts = |s: &&Code| matches!(s, Code::Set(WORD, x, Val::Lit(WORD, 0)) if x == each);
+    if parts[..at].iter().filter(|s| starts(s)).count() != 1 || each == row {
+        return None;
+    }
+    let mut set: Vec<(Number, String)> = Vec::new();
+    let mut odd = false;
+    for s in parts.iter() {
+        s.each(&mut |s| if let Code::Set(t, x, _) = s {
+            odd = odd || x == row;
+            if x != each && !set.iter().any(|v| v.1 == *x) {
+                set.push((*t, x.clone()));
+            }
+        });
+    }
+    let mut n = Nest { row, each, set, ways: Vec::new(), asked: Vec::new() };
+    if odd || !n.rests(rows) || !n.rests(wide) {
+        return None;
+    }
+    // nothing comes from the row before
+    let mut from = Vec::new();
+    let flat = without_loop(&parts, at, inner);
+    brought(&flat, &mut Vec::new(), &n.set, &mut from);
+    if !from.is_empty() {
+        return None;
+    }
+    let step = without_step(inner, each)?;
+    let mut sums = Vec::new();
+    listed(&step, &mut sums);
+    if sums.is_empty() || sums.len() > 4 {
+        return None;
+    }
+    let mut totals: Vec<&String> = Vec::new();
+    let mut turn: Vec<Code> = Vec::new();
+    for s in sums.iter() {
+        let Code::Set(T, x, e) = s else { return None };
+        // the place of the row is not one of them, and each is added to once and read nowhere else
+        if !matches!(e, Val::Bin(T, Op::Add, _, _)) || totals.contains(&x) || sums.iter().any(|s| matches!(s, Code::Set(_, y, e) if y != x && reads(e, x))) {
+            return None;
+        }
+        let known = parts[..at].iter().filter_map(|s| match s {
+            Code::Set(T, y, e) if y == x => Some(e),
+            _ => None,
+        }).last()?;
+        if !matches!(known, Val::Lit(T, k) if (*k as u32 as i32).unsigned_abs() <= 1 << 29) {
+            return None;
+        }
+        totals.push(x);
+        let e = n.small(added(x, e)?)?;
+        turn.push(Code::Set(T, x.clone(), of(T, Op::Wrap, var(T, x), e)));
+    }
+    // how large the numbers may be
+    let fits = |bits: &u32| turn.iter().all(|s| matches!(s, Code::Set(_, _, Val::Bin(_, _, _, e)) if reach(e, 1 << *bits) <= MOST));
+    let bits = [24u32, 20, 16, 14, 12, 11, 10, 8].into_iter().find(fits)?;
+    let mut before = Vec::new();
+    for s in parts[..at].iter().filter(|s| !starts(s)) {
+        before.push(n.beside(s)?);
+    }
+    let mut after = Vec::new();
+    for s in parts[at + 1..].iter() {
+        after.push(n.beside(s)?);
+    }
+    if n.ways.is_empty() {
+        return None;
+    }
+    let set_word = |x: &str, e: Val| Code::Set(WORD, String::from(x), e);
+    let next = |x: &str| set_word(x, of(WORD, Op::Wrap, uv(x), u64_of(1)));
+    for e in n.asked.iter() {
+        let more = of(T, Op::Wrap, e.clone(), lit(T, 1 << bits));
+        turn.push(Code::Set(T, String::from(LARGE), of(T, Op::BitOr, var(T, LARGE), more)));
+    }
+    let round = Code::While(cmp(WORD, Op::Lt, uv(each), wide.clone()), Box::new(all_then(turn, next(each))));
+    let is_small = cmp(T, Op::Eq, of(T, Op::BitAnd, var(T, LARGE), lit(T, -(2i64 << bits))), lit(T, 0));
+    let done = all_then(after, next(row));
+    before.push(Code::Set(T, String::from(LARGE), lit(T, 0)));
+    before.push(set_word(each, u64_of(0)));
+    before.push(round);
+    // where the loop ends stays the same, or LLVM would not make a loop of its own for rows of 4
+    let stop = |k: i64| Code::Set(T, String::from(STOP), lit(T, k));
+    let goes = of(Number::Bool, Op::And, cmp(T, Op::Eq, var(T, STOP), lit(T, 0)), c.clone());
+    // To come back here after a row with a large number took twice as long for all others
+    let mut asked = seq(stop(0), Code::While(goes, Box::new(all_then(before, branch(is_small, done, stop(1))))));
+    let end = |x: &Val| of(WORD, Op::WrapSub, x.clone(), u64_of(1));
+    let names = [(row.as_str(), end(rows)), (each.as_str(), end(wide))];
+    for (a, len, at) in n.ways.iter() {
+        asked = branch(cmp(WORD, Op::Lt, last(at, &names), Val::Size(a.clone(), len.clone())), asked, Code::Skip);
+    }
+    // neither is 0, so there is a last one
+    let some = cmp(WORD, Op::Lt, end(wide), u64_of(LONGEST));
+    Some(branch(cmp(WORD, Op::Lt, uv(row), rows.clone()), branch(some, asked, Code::Skip), Code::Skip))
+}
+
+/// The statements of a row with its loop as one round of that, to see what is read before it is set.
+fn without_loop(parts: &[&Code], at: usize, inner: &Code) -> Code {
+    let all: Vec<Code> = parts.iter().enumerate().map(|(k, s)| if k == at { inner.clone() } else { (*s).clone() }).collect();
+    all_then(all, Code::Skip)
+}
