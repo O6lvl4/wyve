@@ -1,0 +1,12 @@
+@interface D
+@bounds(xs: n)
++ (UInteger)find:(const int *)xs count:(UInteger)n what:(int)x;
+@bounds(xs: n)
++ (UInteger)ret:(const int *)xs count:(UInteger)n what:(int)x;
++ (UInteger)each:(Array<int> *)xs what:(int)x;
+@end
+@implementation D
++ (UInteger)find:(const int *)xs count:(UInteger)n what:(int)x { UInteger at = n; for (UInteger i = 0; i < n; i++) { if (xs[i] == x) { at = i; break; } } return at; }
++ (UInteger)ret:(const int *)xs count:(UInteger)n what:(int)x { for (UInteger i = 0; i < n; i++) { if (xs[i] == x) { return i; } } return n; }
++ (UInteger)each:(Array<int> *)xs what:(int)x { UInteger k = 0; for (int y in xs) { if (y == x) return k; k++; } return k; }
+@end
