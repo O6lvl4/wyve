@@ -6251,6 +6251,7 @@ PROGRAMS = {
     'choices': '256 4100 4100\n1024 256\n12288 20480\n4 4096\n4096 4097 1\n8.0 5 11\n4100 12 1\n1025\n',
     'zero_first': '1 0 1\n2 0 0\n0\n',
     'program_copies': '1: 6 7 1\n2: b 2 a 1\n3: 2 1 given a\n4: 2 9 2\n5: 3 2 2\n6: 2 0\n7: 2 3 9 18\n8: 12 2\n9: 5 11 -31\n10: 0 9\n11: 1 45 45 4\n12: 1\n13: 1 77 b copy\n14: 9 3\n15: 1 y 2\n16: b zzzzzz\n',
+    'chosen_properties': 'k1.1 k1.1 1\nk2.2 none 2\nk2.2 k2.2!\nk3.3 13, k5.14 24\nk6.25 k3.3 k3.3\nk7.26 26\n',
     'program_bank': '1 0 0\nann has 45 left\ncid: error 1\nbob has 5 left\nfrom ann +30\ntaken -25\n50 in 2 accounts\n',
     'program_words': ' 1|the quick brown.|\n 2|fox jumps over..|\n 3|the lazy dog and|\n 4|runs away.......|\nthe: 2\nand: 1\naway: 1\n1 0 THE slow BROWN\n',
     'program_maze': '7 -1\n  1  2 -1  8\n  2 -1  6  7\n  3  4  5  6\n',
@@ -6997,6 +6998,27 @@ def kinds_of_objects():
             f.write_text(top + "int main(void)\n{\n    " + line + "\n    return 0;\n}\n"); rc, out = run(WYVEC, "check", f); expect(rc != 0 and says in out and "$" not in out, (line, rc, out))
         f.write_text(top + "int main(void)\n{\n    " + 'id<Expr> e = [U make:1]; Add *a = (Add *)e; Log(@"not here %d", a == nil);' + "\n    return 0;\n}\n"); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1) and out.startswith("wyvec: the program was stopped"), (rc, out))
 tests["kinds of objects"] = kinds_of_objects
+
+def own_pools():
+    """What a method makes for itself goes when it returns, and what it gives to others stays."""
+    s = 0
+    for t in range(100000): s = (s + (999 ^ t) + (t % 1100 + 1 if t % 1100 < 1000 else t)) % 1000003
+    at = sum_ = 0; lines = []
+    for _ in range(50):
+        for n in range(1, 38):
+            at += 1
+            if at % 100 == 0: break
+        sum_ = sum_ * 3 % 10007 + (n if at % 100 == 0 else -37) + 40
+        if at >= 100: lines.append(f"stopped at token number {at // 100 * 100 - 1}")
+    lines += [f"{sum_ + 7} {at} {at + 31} down 30", *(f"token number {i}. {i} TOKEN NUMBER {i}" for i in range(0, 1400, 111)), "down 30", str(s)]
+    want = f"51999 name 299 of many name 17 of many! name 5 of many 300\nm3 m299 v297 m299-x 4 set 299\n2.0 3819000\n" + "\n".join(lines) + "\n"
+    with tempfile.TemporaryDirectory() as d:
+        exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/own_pools.wyv", "-o", exe); expect(rc == 0, out)
+        rc, out = run(exe, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, want), out)
+        if sys.platform == "darwin":
+            most = subprocess.run(["/usr/bin/time", "-l", exe], capture_output=True, text=True).stderr
+            expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
+tests["own pools"] = own_pools
 
 def choices_of_numbers():
     # a number that does not fit is told of as it is without the choice

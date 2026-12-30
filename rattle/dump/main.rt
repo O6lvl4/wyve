@@ -1,15 +1,112 @@
 #![dialect(Rust)]
-//! What a part of the compiler makes of a file, for `selfhost/` to be held against: `dump tokens [--inside] [--names [--narrow] [--own <type>]…] <file>…`.
+//! What a part of the compiler makes of a file, for `selfhost/` to be held against: `dump exprs <file>…`, and
+//! `dump tokens [--inside] [--names [--narrow] [--own <type>]…] <file>…`.
 
 use std::env;
 use std::fs;
 use std::io::{self, Write};
-use wyve::lex::{own_tokens, program_tokens, raw_tokens, Kind};
+use wyve::lex::{own_tokens, program_tokens, raw_tokens, Kind, Mistake, Token};
+use wyve::parse::Parser;
+use wyve::tree::{Expr, Type};
+
+fn hexadecimal(text: &[u8]) -> String {
+    text.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn show_token(t: &Token, out: &mut String) {
+    out.push_str(&format!(" {}", t.line));
+    out.push_str(&match &t.kind {
+        Kind::End | Kind::Said(_) => String::from("$"),
+        Kind::Text(b) => format!("\"{}", hexadecimal(b)),
+        Kind::Int(n) | Kind::Double(n) => format!("#{n}"),
+        Kind::Float(n) => format!("#{n}"),
+        Kind::At(n) | Kind::Word(n) | Kind::Import(n) => format!(":{n}"),
+        Kind::Symbol(n) => format!(":{n}"),
+    });
+}
+
+fn show(e: &Expr, out: &mut String) {
+    let head = match e {
+        Expr::Int(n) => return out.push_str(&n.to_string()),
+        Expr::Float(n) => return out.push_str(&format!("f{n}")),
+        Expr::Double(n) => return out.push_str(&format!("d{n}")),
+        Expr::Bool(b) => return out.push_str(if *b { "YES" } else { "NO" }),
+        Expr::Text(b) => return out.push_str(&format!("\"{}", hexadecimal(b))),
+        Expr::Var(x) => return out.push_str(&format!("`{x}")),
+        Expr::Index(x, _) => format!("(at {x}"),
+        Expr::Binary(op, _, _) => format!("({}", op.sign()),
+        Expr::Neg(_) => String::from("(neg"),
+        Expr::Not(_) => String::from("(not"),
+        Expr::Fma(_, _, _) => String::from("(fma"),
+        Expr::Cond(_, _, _) => String::from("(if"),
+        Expr::Cast(t, _) => format!("(as {}", t.name()),
+        Expr::Call(i, s, _) => format!("(call {i} {s}"),
+        Expr::Send(_, s, _) => format!("(send {s}"),
+        Expr::Block(params, body, line) => {
+            let mut all = format!("(block {line}");
+            for (ty, x) in params.iter() {
+                all.push_str(&format!(" {ty} {x},"));
+            }
+            for t in body.iter() {
+                show_token(t, &mut all);
+            }
+            all
+        }
+    };
+    out.push_str(&head);
+    let parts: Vec<&Expr> = match e {
+        Expr::Index(_, a) | Expr::Neg(a) | Expr::Not(a) | Expr::Cast(_, a) => vec![&**a],
+        Expr::Binary(_, a, b) => vec![&**a, &**b],
+        Expr::Fma(a, b, c) | Expr::Cond(a, b, c) => vec![&**a, &**b, &**c],
+        Expr::Call(_, _, all) => all.iter().collect(),
+        Expr::Send(to, _, all) => std::iter::once(&**to).chain(all.iter()).collect(),
+        _ => Vec::new(),
+    };
+    for p in parts {
+        out.push(' ');
+        show(p, out);
+    }
+    out.push(')');
+}
+
+fn wrong(at: usize, what: &str, m: &Mistake) -> String {
+    format!("{at} {what} {} wrong {} | {}\n", m.line, m.message, m.notes.join(" "))
+}
+
+/// An expression and a type from every token on.
+fn show_all(tokens: Vec<Token>, out: &mut String) {
+    let count = tokens.len();
+    let mut p = Parser::new(tokens);
+    for at in 0..count {
+        p.reset(at);
+        match p.expr() {
+            Ok(e) => {
+                out.push_str(&format!("{at} e to {} ", p.at));
+                show(&e, out);
+                out.push('\n');
+            }
+            Err(m) => out.push_str(&wrong(at, "e", &m)),
+        }
+        p.reset(at);
+        match p.ty() {
+            Ok(t) => {
+                let (number, name, pointer, fixed) = match t {
+                    Type::Value(n) => (n.name(), String::new(), false, false),
+                    Type::Pointer(n, fixed) => (n.name(), String::new(), true, fixed),
+                    Type::Record(n, pointer, fixed) => ("none", n, pointer, fixed),
+                };
+                out.push_str(&format!("{at} t to {} {number} {name} {} {}\n", p.at, pointer as u8, fixed as u8));
+            }
+            Err(m) => out.push_str(&wrong(at, "t", &m)),
+        }
+    }
+}
 
 fn main() {
+    let exprs = env::args().nth(1).is_some_and(|a| a == "exprs");
     let mut out = String::new();
     let mut inside = false;
-    let mut names = false;
+    let mut names = exprs;
     let mut narrow = false;
     let mut own: Vec<String> = Vec::new();
     let mut args = env::args().skip(2);
@@ -51,6 +148,10 @@ fn main() {
                 continue;
             }
         };
+        if exprs {
+            show_all(tokens, &mut out);
+            continue;
+        }
         for t in tokens.iter() {
             let shown = match &t.kind {
                 Kind::At(n) => format!("at {n}"),
