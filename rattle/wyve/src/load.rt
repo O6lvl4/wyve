@@ -10,6 +10,7 @@ use crate::lex::{as_written, is_language_name, mistake, own_tokens, program_toke
 use crate::packages::*;
 use crate::parse::{fail, Parser, P};
 use crate::enumerate;
+use crate::fixed;
 use crate::maps;
 use crate::nested;
 use crate::results;
@@ -475,6 +476,62 @@ fn switches_of(ts: &[Token]) -> Vec<(u64, Vec<Option<String>>)> {
     out
 }
 
+/// The type, if it is one word, and the name of each property.
+fn properties_of(ts: &[Token]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for i in 0..ts.len() {
+        if !matches!(&ts[i].kind, Kind::At(n) if n == "property") {
+            continue;
+        }
+        let mut j = i + 1;
+        if is_symbol(ts, j, "(") {
+            while j < ts.len() && !ts[j].is_symbol(")") {
+                j += 1;
+            }
+            j += 1;
+        }
+        // the first word is the type, and each one in front of a `,` or the `;` a name
+        let of = match word(ts, j) {
+            Some(of) => of.clone(),
+            None => continue,
+        };
+        while j < ts.len() && !ts[j].is_symbol(";") {
+            j += 1;
+            if let Some(x) = word(ts, j).filter(|_| is_symbol(ts, j + 1, ";") || is_symbol(ts, j + 1, ",")) {
+                out.push((of.clone(), x.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// Where a variable that is declared at `at` can be used: up to the end of its block, or in the body that follows if it is a
+/// parameter.
+fn scope_of(ts: &[Token], at: usize, is_param: bool) -> std::ops::Range<usize> {
+    let mut from = at;
+    if is_param {
+        while from < ts.len() && !ts[from].is_symbol("{") {
+            if ts[from].is_symbol(";") {
+                return at..at;
+            }
+            from += 1;
+        }
+        from += 1;
+    }
+    let mut deep = 0;
+    for j in from..ts.len() {
+        if ts[j].is_symbol("{") || ts[j].is_symbol("@{") {
+            deep += 1;
+        } else if ts[j].is_symbol("}") {
+            if deep == 0 {
+                return from..j;
+            }
+            deep -= 1;
+        }
+    }
+    from..ts.len()
+}
+
 /// Another word for a type: the word, what it stands for, and its line.
 type Alias = (String, Vec<Token>, u64);
 
@@ -780,16 +837,22 @@ impl Files {
     fn with_results(&mut self, own: &[String]) -> L<Option<usize>> {
         let mut found = Vec::new();
         let mut maps = Vec::new();
+        let mut fixed = Vec::new();
         let has_own = own.iter().any(|w| w == "Result");
         let count = self.files.len();
         let mut users = Vec::new();
         for k in 0..count {
             let mut is_user = false;
+            if self.files[k].tokens.iter().any(|t| t.is_word("struct") || matches!(&t.kind, Kind::At(n) if n == "property")) {
+                let new = fixed::spelled(&self.files[k].tokens, &mut fixed)?;
+                is_user = new.iter().any(|t| matches!(&t.kind, Kind::Word(w) if fixed::length_of(w).is_some()));
+                self.files[k].tokens = new;
+            }
             if self.files[k].tokens.iter().any(|t| ["MutableDictionary", "Dictionary", "MutableArray", "Array"].iter().any(|w| t.is_word(w))) {
                 let before = maps.len();
                 let ts = std::mem::take(&mut self.files[k].tokens);
                 self.files[k].tokens = maps::spelled(ts, &mut maps)?;
-                is_user = maps.len() > before || self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if maps::is_map(w) || nested::is_row(w)));
+                is_user = is_user || maps.len() > before || self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if maps::is_map(w) || nested::is_row(w)));
             }
             if has_own {
                 if is_user {
@@ -821,10 +884,10 @@ impl Files {
                 users.push(k);
             }
         }
-        if found.is_empty() && maps.is_empty() {
+        if found.is_empty() && maps.is_empty() && fixed.is_empty() {
             return Ok(None);
         }
-        let text = format!("{}{}", results::source(&found), maps::source(&maps));
+        let text = format!("{}{}{}", results::source(&found), maps::source(&maps), fixed::source(&fixed));
         let shown = format!("{LIBRARY_FOLDER}Results.wyv");
         let tokens = own_tokens(&text, (count as u64) * FILE_LINES + 1)?;
         self.files.push(Source {
@@ -1256,6 +1319,7 @@ impl Files {
             views.push(view);
         }
         self.no_name_forgotten(&module, &seen, &values)?;
+        self.no_name_of_another(&module, &seen)?;
         self.with_arrays(&mut module, &views)?;
         values.truncate(own);
         let file_of = module.defs.iter().map(|d| (d.line / FILE_LINES) as usize).collect();
@@ -1296,6 +1360,93 @@ impl Files {
                     let last = names.pop().unwrap_or_default();
                     let names = if names.is_empty() { last } else { format!("{} and {last}", names.join(", ")) };
                     return Err(mistake(line, format!("this `switch` has nothing for {names}: add a `case`, or a `default`")));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// `Kind k = ColorBlue;`: a variable, a parameter or a property whose type is one enumeration gets, or is compared with, a name of
+    /// another. An enumeration is an `int` once the file is parsed, so this looks at the words, too.
+    fn no_name_of_another(&self, module: &Module, seen: &[HashMap<String, usize>]) -> P<()> {
+        if module.enums.len() < 2 {
+            return Ok(());
+        }
+        // they were numbered as they were read
+        let mut types: Vec<Vec<(String, usize)>> = Vec::new();
+        let mut n = 0;
+        for f in self.files.iter() {
+            let mine: Vec<(String, usize)> = enums_of(&f.tokens).into_iter().enumerate().map(|(i, e)| (e.0, n + i)).collect();
+            n += mine.len();
+            types.push(mine);
+        }
+        if n != module.enums.len() {
+            return Ok(());
+        }
+        let views: Vec<Vec<(String, usize)>> = (0..self.files.len()).map(|k| self.view(k, &types).into_iter().map(|s| (s.name, s.is)).collect()).collect();
+        // the enumeration that each property is of, or none if that is not the same for all with its name
+        let mut fields: HashMap<String, Option<usize>> = HashMap::new();
+        for (k, f) in self.files.iter().enumerate() {
+            for (of, x) in properties_of(&f.tokens) {
+                let e = lookup(&views[k], &of).copied();
+                let is = match fields.get(&x) {
+                    Some(old) if *old != e => None,
+                    _ => e,
+                };
+                fields.insert(x, is);
+            }
+        }
+        for (k, f) in self.files.iter().enumerate() {
+            let ts = &f.tokens;
+            let check = |e: usize, at: usize| -> P<()> {
+                let x = match word(ts, at) {
+                    Some(x) if [";", ",", ")", "&&", "||", "?", "]", "}"].iter().any(|s| is_symbol(ts, at + 1, s)) => x,
+                    _ => return Ok(()),
+                };
+                let i = match seen[k].get(x) {
+                    Some(i) if !module.enums[e].contains(i) => i,
+                    _ => return Ok(()),
+                };
+                let named = |e: usize| types.iter().flatten().find(|t| t.1 == e).map_or("", |t| t.0.as_str());
+                match module.enums.iter().position(|o| o.contains(i)) {
+                    Some(o) => Err(mistake(ts[at].line, format!("`{x}` is a `{}`, and a `{}` is needed here; `(int){x}` is its number", named(o), named(e)))),
+                    None => Ok(()),
+                }
+            };
+            for i in 0..ts.len() {
+                // `p.kind = …`
+                if ts[i].is_symbol(".") {
+                    if let Some(Some(e)) = word(ts, i + 1).and_then(|x| fields.get(x)) {
+                        if ["=", "==", "!="].iter().any(|s| is_symbol(ts, i + 2, s)) {
+                            check(*e, i + 3)?;
+                        }
+                    }
+                }
+                let e = match word(ts, i).and_then(|t| lookup(&views[k], t)) {
+                    Some(e) => *e,
+                    None => continue,
+                };
+                // `Kind k`, or `(Kind)k` in front of what follows a method's name
+                let is_param = is_symbol(ts, i + 1, ")") && i > 1 && ts[i - 1].is_symbol("(") && ts[i - 2].is_symbol(":");
+                let at = if is_param { i + 2 } else { i + 1 };
+                let x = match word(ts, at) {
+                    Some(x) => x,
+                    None => continue,
+                };
+                if is_symbol(ts, at + 1, "=") {
+                    check(e, at + 2)?;
+                }
+                for j in scope_of(ts, at + 1, is_param) {
+                    if !ts[j].is_word(x) || ts[j - 1].is_symbol(".") || ts[j - 1].is_symbol("->") {
+                        continue;
+                    }
+                    // another by this name
+                    if matches!(&ts[j - 1].kind, Kind::Word(w) if w != "return" && w != "case" && w != "else" && w != "in") || ts[j - 1].is_symbol("*") && matches!(&ts[j - 2].kind, Kind::Word(_)) && ts[j - 3].is_symbol(";") {
+                        break;
+                    }
+                    if ["=", "==", "!="].iter().any(|s| is_symbol(ts, j + 1, s)) {
+                        check(e, j + 2)?;
+                    }
                 }
             }
         }

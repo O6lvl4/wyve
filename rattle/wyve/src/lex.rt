@@ -3,9 +3,11 @@
 use crate::conform::ADDED_TO_STRINGS;
 use crate::given::INTO;
 use crate::maps::{HELD, KEPT, KEPT_TEXTS, MAP, TEXTS};
+use crate::fixed::FIXED;
 use crate::nested::{KEPT_ROW, ROW};
 use crate::number::literal_bits;
 use crate::results::RESULT;
+use crate::tree::Stmt;
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Kind {
@@ -20,6 +22,8 @@ pub enum Kind {
     Import(String),
     /// One of those of `one_symbol` and `two_symbols`, or `@[` or `@{`
     Symbol(&'static str),
+    /// What the compiler says of the names around a block, at the start of its body: see `with_facts`
+    Said(Vec<Stmt>),
     End,
 }
 
@@ -59,6 +63,7 @@ impl Kind {
             Kind::Text(_) => String::from("a string"),
             Kind::Double(_) => String::from("double literal"),
             Kind::Float(_) => String::from("float literal"),
+            Kind::Said(_) => String::from("nothing"),
             Kind::End => String::from("end of file"),
         }
     }
@@ -622,7 +627,7 @@ impl Lexer {
 }
 
 /// Names for whole numbers that stand for another, as `NSUInteger` does in Objective-C.
-fn other_name(word: &str) -> Option<&'static str> {
+pub fn other_name(word: &str) -> Option<&'static str> {
     match word {
         "Wyve$UInteger" => Some("Wyve$UInt64"),
         "Wyve$Integer" => Some("Wyve$Int64"),
@@ -761,8 +766,20 @@ pub fn as_written(text: &str) -> String {
     for (name, kind) in [(MAP, "MutableDictionary"), (KEPT, "Dictionary"), (TEXTS, "MutableArray"), (KEPT_TEXTS, "Array"), (ROW, "MutableArray"), (KEPT_ROW, "Array")] {
         if let Some((before, rest)) = text.split_once(name) {
             // `Wyve$Map_String` was written `MutableDictionary<String *> *`
+            // and `Wyve$Map_$int_Ball`, `MutableDictionary<int, Ball> *`
+            let (key, rest) = match rest.strip_prefix('$').and_then(|r| r.split_once('_')) {
+                Some((k, r)) => (format!("{k}, "), r),
+                None => (String::new(), rest),
+            };
             let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(rest.len());
-            return as_written(&format!("{before}{kind}<{}>{}", &rest[..end], &rest[end..]));
+            return as_written(&format!("{before}{kind}<{key}{}>{}", &rest[..end], &rest[end..]));
+        }
+    }
+    // `Wyve$Fixed4_int` was written `int […]`, with a 4
+    if let Some((before, rest)) = text.split_once(FIXED) {
+        let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(rest.len());
+        if let Some((n, of)) = rest[..end].split_once('_') {
+            return as_written(&format!("{before}{of}[{n}]{}", &rest[end..]));
         }
     }
     // `Wyve$Result_String` was written `Result<String *> *`

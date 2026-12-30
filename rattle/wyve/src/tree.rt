@@ -387,8 +387,10 @@ pub struct Module {
     /// The interfaces on `CObject`
     pub objects: Vec<String>,
     pub protocols: Vec<(String, Vec<Sig>, u64)>,
-    /// Which struct says that it is which of those, and where
+    /// Which struct, or which other protocol, says that it is which of those, and where
     pub keeps: Vec<(String, String, u64)>,
+    /// The methods of those that are properties: of which, the name, and whether it may only be read
+    pub asked: Vec<(String, String, bool)>,
 }
 
 impl Module {
@@ -396,7 +398,7 @@ impl Module {
         Module {
             ifaces: Vec::new(), impls: Vec::new(), extensions: Vec::new(), defs: Vec::new(), arrays: Vec::new(), enums: Vec::new(),
             structs: Vec::new(), readonly: Vec::new(), shared: Vec::new(), columnar: Vec::new(), devices: Vec::new(), interrupts: Vec::new(), objects: Vec::new(),
-            protocols: Vec::new(), keeps: Vec::new(),
+            protocols: Vec::new(), keeps: Vec::new(), asked: Vec::new(),
         }
     }
 }

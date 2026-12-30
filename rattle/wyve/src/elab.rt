@@ -1900,7 +1900,9 @@ impl<'a> Ctx<'a> {
         let all = |args: &[Expr]| -> Vec<Expr> { args.iter().map(|a| self.fitted(a)).collect() };
         match e {
             Expr::Call(i, s, args) if s == "#make" => {
-                let args = all(args).iter().zip(self.written(i).iter()).map(|(a, f)| fit(a, f.1)).collect();
+                let tops = self.written(i);
+                // too many of them stay, so that it is told
+                let args = all(args).into_iter().enumerate().map(|(k, a)| tops.get(k).map_or(a.clone(), |f| fit(&a, f.1))).collect();
                 Expr::Call(i.clone(), s.clone(), args)
             }
             Expr::Call(i, s, args) => Expr::Call(i.clone(), s.clone(), self.fitted_args(self.named_sig(i, s), all(args))),
@@ -2776,6 +2778,8 @@ impl<'a> Ctx<'a> {
                     ("addObject:", [e]) => c.add_to(x, ty, *level, e)?,
                     ("removeAllObjects", []) => set(&count, u64_of(0)),
                     ("addObjectsFromArray:", [y]) => c.add_all(x, ty, *level, y)?,
+                    // of itself, for the prelude: see `ROOMS`
+                    ("add$part:count:", [start, many]) => c.add_all(x, ty, *level, &crate::rows::part_of(x, start.clone(), many.clone()))?,
                     ("sort", []) => {
                         if Number::named(ty).is_none() {
                             return c.cannot(format!("sorting an array of `{}` by itself; `sortUsingComparator:` takes a block that says how", ty));
@@ -3238,6 +3242,8 @@ impl<'a> Ctx<'a> {
             "pow" => "to:",
             "atan2" => "x:",
             "fmod" => "by:",
+            "hypot" => "and:",
+            "fmin" | "fmax" => "or:",
             _ => "",
         };
         Expr::Call(String::from("Wyve$Math"), format!("{}:{}", first, rest), args)

@@ -242,7 +242,7 @@ impl<'a> Elements<'a> {
                 let held = if of == "Wyve$String" { "Wyve$String *" } else { &of };
                 return wrong(line, format!("a part of an array is a new one: give it a name first, `Wyve$Array<{held}> *part = [… subarrayWithRange:…];`"));
             }
-            ("isEqualToArray:", [v]) => {
+            ("isEqualToArray:" | "isEqual:", [v]) => {
                 if Number::named(&of).is_none() && of != "Wyve$String" {
                     return unsupported(line, format!("comparing arrays of `{}`: a struct has no equality of its own; go through both", of));
                 }

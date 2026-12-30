@@ -17,6 +17,10 @@ fn renamed(f: &dyn Fn(&str) -> String, e: &Expr) -> Expr {
         Expr::Block(params, body, l) => {
             let mut out: Vec<Token> = Vec::new();
             for t in body.iter() {
+                if let Kind::Said(facts) = &t.kind {
+                    out.push(Token { kind: Kind::Said(renamed_all(f, facts)), line: t.line });
+                    continue;
+                }
                 if let Kind::Word(x) = &t.kind {
                     let new = f(x);
                     let parts: Vec<&str> = new.split('.').collect();

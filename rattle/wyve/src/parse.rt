@@ -134,6 +134,7 @@ fn not_here(n: &str) -> Option<&'static str> {
         "short" => Some("`int`"),
         "unsigned" => Some("`Wyve$UInteger`"),
         "size_t" => Some("`Wyve$UInteger`"),
+        "unichar" => Some("`Wyve$Byte`"),
         _ => None,
     }
 }
@@ -180,6 +181,9 @@ fn type_named(line: u64, n: &str, what: &str) -> P<Number> {
     }
     if is_other_bool(n) {
         return fail(line, format!("write `BOOL` for `{}`", n));
+    }
+    if n == "unichar" {
+        return fail(line, String::from("there is no `unichar`: a string is made of the bytes of UTF-8, so write `Wyve$Byte`"));
     }
     if let Some(other) = not_here(n) {
         return fail(line, format!("`{}` differs between machines in C; write {}", n, other));
@@ -2673,6 +2677,11 @@ impl Parser {
                 let t = self.peek();
                 return fail(t.line, format!("{} outside a `switch`", t.kind.shown()));
             }
+            if let Kind::Said(mut facts) = self.peek().kind {
+                self.skip();
+                all.append(&mut facts);
+                continue;
+            }
             all.append(&mut self.stmt()?);
         }
     }
@@ -3494,7 +3503,12 @@ impl Parser {
                 self.expect("]")?;
                 self.name("`init`")? == "init"
             } else {
-                !twice && (how == "dictionary" || how == "new")
+                // it grows as it has to: how many there will be is no more than a hint, which is worked out for nothing
+                if !twice && how == "dictionaryWithCapacity" {
+                    self.expect(":")?;
+                    self.expr()?;
+                }
+                !twice && (how == "dictionary" || how == "dictionaryWithCapacity" || how == "new")
             };
         }
         if !made {
@@ -3964,9 +3978,7 @@ impl Parser {
             }
             return self.expect(";");
         }
-        if self.is("<") {
-            return unsupported(line, "a protocol that takes in another");
-        }
+        let others = if self.is("<") { self.kept()? } else { Vec::new() };
         if let Some(other) = declared(m, &n).or(m.protocols.iter().find(|p| p.0 == n).map(|p| p.2)) {
             return with_other(line, format!("`{n}` is already defined"), other);
         }
@@ -3976,6 +3988,7 @@ impl Parser {
             match &t.kind {
                 Kind::At(w) if w == "end" => {
                     self.skip();
+                    m.keeps.extend(others.into_iter().map(|p| (n.clone(), p, line)));
                     m.protocols.push((n, sigs, line));
                     return Ok(());
                 }
@@ -3984,7 +3997,29 @@ impl Parser {
                     continue;
                 }
                 Kind::At(w) if w == "optional" => return unsupported(t.line, "`@optional`: a type has all methods of its protocol. This"),
-                Kind::At(w) if w == "property" => return unsupported(t.line, "a property in a protocol: write its method, `- (float)gain;`. This"),
+                Kind::At(w) if w == "property" => {
+                    let (fields, locked, _) = self.property()?;
+                    if self.accessors.iter().any(|a| a.of.is_empty()) {
+                        return unsupported(t.line, "`getter=` and `setter=` in a protocol");
+                    }
+                    for (f, ty, of) in fields {
+                        let gives = match of.as_ref().map(|s| s.as_str()) {
+                            None => Gives::Value(ty),
+                            Some("Wyve$String") => Gives::String,
+                            Some(s) if s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$') => Gives::Struct(String::from(s)),
+                            Some(_) => return unsupported(t.line, "an array or a dictionary as a property in a protocol"),
+                        };
+                        if let Some(other) = sigs.iter().find(|o| o.selector == f) {
+                            return with_other(t.line, format!("`- {f}` is twice in the protocol `{n}`"), other.line);
+                        }
+                        m.asked.push((n.clone(), f.clone(), locked));
+                        sigs.push(Sig {
+                            selector: f.clone(), first: f, params: Vec::new(), gives, contracts: Contracts::none(), line: t.line, method: true,
+                            fixed: Vec::new(), is_private: false, flat: Flat::none()
+                        });
+                    }
+                    continue;
+                }
                 _ => {}
             }
             let c = self.contracts()?;
@@ -4049,7 +4084,9 @@ impl Parser {
             }
             self.expect(")")?;
             if self.is("<") {
-                return unsupported(line, "a protocol in a category: say it at the first @interface. This");
+                for p in self.kept()? {
+                    m.keeps.push((n.clone(), p, line));
+                }
             }
             let (mut sigs, fields, locked, _) = self.iface(m)?;
             for f in locked {

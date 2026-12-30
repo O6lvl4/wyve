@@ -34,6 +34,7 @@ impl<'a> Describe<'a> {
     }
 
     fn type_of(&self, names: &Names, x: &str) -> Option<String> {
+        let x = in_self(names, x);
         let mut parts = x.split('.');
         let mut ty = lookup(names, parts.next()?)?.clone();
         for f in parts {
@@ -53,6 +54,7 @@ impl<'a> Describe<'a> {
 
     /// The number that `ps[i].k` is, which is written `ps.k[i]` here.
     fn field_of_one(&self, names: &Names, x: &str) -> Option<Number> {
+        let x = in_self(names, x);
         let mut parts = x.split('.');
         let mut ty = lookup(names, parts.next()?)?.clone();
         let mut number = None;
@@ -287,6 +289,14 @@ impl<'a> Describe<'a> {
             }
         }
         Ok(out)
+    }
+}
+
+/// `_k` in a method as `self.k`, which it is
+fn in_self(names: &Names, x: &str) -> String {
+    match x.strip_prefix("_") {
+        Some(f) if lookup(names, x.split('.').next().unwrap_or(x)).is_none() && lookup(names, "self").is_some() => format!("self.{f}"),
+        _ => String::from(x),
     }
 }
 
