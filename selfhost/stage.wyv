@@ -26,6 +26,7 @@
 #import "passes/Listed.wyv"
 #import "passes/Literals.wyv"
 #import "passes/Mapped.wyv"
+#import "passes/Mutated.wyv"
 #import "passes/Nested.wyv"
 #import "passes/Owned.wyv"
 #import "passes/Settled.wyv"
@@ -64,6 +65,7 @@
     if ([pass isEqualToString:@"lettered"]) { [Lettered run:p]; return YES; }
     if ([pass isEqualToString:@"listed_results"]) { [Listed run:p]; return YES; }
     if ([pass isEqualToString:@"mapped"]) { [Mapped run:p]; return YES; }
+    if ([pass isEqualToString:@"mutated"]) { [Mutated run:p]; return YES; }
     if ([pass isEqualToString:@"nested"]) { [Nested run:p]; return YES; }
     if ([pass isEqualToString:@"no_waits"]) { [Waits none:p]; return YES; }
     if ([pass isEqualToString:@"owned"]) { [Owned run:p]; return YES; }

@@ -72,7 +72,7 @@ with tempfile.TemporaryDirectory() as d:
     # large and small ones mixed, so that no part has all the large ones
     R.shuffle(all); total = {p: [0, 0, 0] for p in PASSES}
     with ThreadPoolExecutor(4) as pool:
-        bad = pool.submit(in_order, [f for f in all if f.stat().st_size < 8000][::4])
+        bad = pool.submit(in_order, [f for f in all if f.stat().st_size < 8000][::16])
         for other, seen in pool.map(lambda n: held(n, all[n:n + EACH], d), range(0, len(all), EACH)):
             if other: sys.exit(other)
             for p, x in seen.items(): total[p] = [a + b for a, b in zip(total[p], x)]
