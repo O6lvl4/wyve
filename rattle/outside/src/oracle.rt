@@ -492,7 +492,7 @@ impl<'a> Frame<'a> {
                 return Ok(2);
             }
         }
-        let same = to.first().map_or(false, |o| all.iter().any(|x| x[0] == *o));
+        let same = to.first().map_or(false, |o| all.iter().any(|x| x[0].0 == o.0 && x[0].1 >= o.1 && x[0].1 - o.1 < n as i128));
         let mut fits = true;
         for j in 0..n as usize {
             let mut xs = Vec::new();

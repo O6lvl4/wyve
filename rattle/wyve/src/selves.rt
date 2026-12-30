@@ -49,11 +49,11 @@ pub fn selves_in(body: &[Stmt]) -> Vec<Stmt> {
 fn changes_it(changes: &dyn Fn(&str, &str) -> bool, copied: &dyn Fn(&str, usize) -> bool, e: &Expr) -> bool {
     let passed = |s: &str, args: &[Expr]| args.iter().enumerate().any(|(k, a)| is_the_self(a) && !copied(s, k) || changes_it(changes, copied, a));
     match e {
-        // what a message is sent to is not looked into
         Expr::Send(x, s, args) => {
             // `self.balls[i]`, and `self.rows[i].balls[j]`
             let changed = crate::texts::way_of(x).map_or(false, |(a, _)| is_self(&a) && changes(&a, s));
-            changed || passed(s, args)
+            // `[self add]` in `[self add].length`, and where a string comes from it
+            changed || passed(s, args) || changes_it(changes, copied, x)
         }
         Expr::Call(_, s, args) => passed(s, args),
         e => e.parts().iter().any(|a| changes_it(changes, copied, a)),

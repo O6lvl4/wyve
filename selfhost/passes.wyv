@@ -5,10 +5,12 @@
 #import "Scan.wyv"
 #import "Loops.wyv"
 #import "Results.wyv"
+#import "Held.wyv"
 
 @interface Steps
 + (void)show:(Array<Token> *)ts from:(UInteger)from to:(UInteger)to;
-+ (void)file:(String *)path;
++ (String *)text:(String *)name in:(String *)folder;
++ (void)file:(String *)path texts:(HeldTexts)texts;
 @end
 @implementation Steps
 + (void)show:(Array<Token> *)ts from:(UInteger)from to:(UInteger)to
@@ -27,7 +29,13 @@
     }
     Log(@"");
 }
-+ (void)file:(String *)path
++ (String *)text:(String *)name in:(String *)folder
+{
+    Result<String *> *r = [String stringWithContentsOfFile:[folder stringByAppendingPathComponent:name]];
+    if (!r.ok) { Log(@"%@: cannot be read", name); return @""; }
+    return r.value;
+}
++ (void)file:(String *)path texts:(HeldTexts)texts
 {
     Result<String *> *text = [String stringWithContentsOfFile:path];
     if (!text.ok) { Log(@"%@: cannot be read", path); return; }
@@ -66,12 +74,24 @@
     [Steps show:d from:0 to:d.count];
     // here all that is declared counts as an object
     Print(@"%@", [Resulter source:r.found objects:own]);
+    // the structs for what properties hold
+    BOOL lines = [Holder hasLines:d]; Holder f = [Holder new];
+    if (![f fixed:d]) { Log(@"%zu wrong %@ %d", f.whyLine, f.why, f.unsupported); return; }
+    Holder h = [Holder new];
+    if (![h read:f.out lines:lines]) { Log(@"%zu wrong %@ %d", h.whyLine, h.why, h.unsupported); return; }
+    [Steps show:h.out from:0 to:h.out.count];
+    for (Made m in h.found) { Log(@"held %@ | %@", m.name, m.of); }
+    Print(@"%@%@", [h source:texts], [Holder fixedSource:f.fixed]);
 }
 @end
 
 int main(void)
 {
     Array<String *> *given = ProcessInfo.arguments;
-    for (UInteger k = 1; k < given.count; k++) { @autoreleasepool { [Steps file:given[k]]; } }
+    // the folder with the library's texts comes first
+    HeldTexts texts = [HeldTexts new];
+    texts.map = [Steps text:@"map.wyv" in:given[1]]; texts.mapNumbers = [Steps text:@"map_numbers.wyv" in:given[1]];
+    texts.mapText = [Steps text:@"map_text.wyv" in:given[1]]; texts.texts = [Steps text:@"texts.wyv" in:given[1]];
+    for (UInteger k = 2; k < given.count; k++) { @autoreleasepool { [Steps file:given[k] texts:texts]; } }
     return 0;
 }

@@ -168,6 +168,23 @@ def before(deep=0):
 
 WORDS = re.compile(r'@"(?:[^"\\\\]|\\\\.)*"|//[^\n]*|\w+|\s+|.', re.S)
 
+def holding():
+    """Properties, variables and C arrays in structs, of types that become structs, right or nearly."""
+    c = R.choice; most = lambda right, wrong: c(right) if R.random() < .93 else c(wrong); m = lambda w: c(["", "Mutable"]) + w
+    plain = lambda: most(["int", "Ball", "double", "BOOL", "Byte", "UInt64", "UInteger", "float"], ["String", "Node *", "", "1", "a.b"]); key = lambda: most(["int", "UInteger", "Byte", "Int64", "UInt32", "Integer"], ["float", "BOOL", "Ball", "1", ""])
+    some = lambda: c(["String *", "String *", plain()]); by = lambda: c(["", "", "String *, ", key() + ", "])
+    def of(kind, inner): return m(kind) + most(["<"], ["", " ", "<<"]) + inner + most([">"], ["", "> >", ","]) + most([" *"], ["", " **"])
+    array = lambda: of("Array", some()); held = lambda: c([array, array, lambda: of("Dictionary", by() + some()), lambda: of("Dictionary", by() + some()), lambda: of("Set", c(["String *", key()])), lambda: of("Array", array()), lambda: of("Array", array()),
+        lambda: of("Array", of("Array", array())), lambda: of("Array", of("Array", of("Array", array()))), lambda: of("Dictionary", by() + array()), lambda: of("Array", of("Dictionary", by() + some())), lambda: of("Dictionary", by() + of("Dictionary", some())), plain])()
+    told = lambda: c(["", "", "", "(copy) ", "(nonatomic, copy) ", "(nonatomic, strong) ", "(strong) ", "(nonatomic) ", "() ", "(getter=all, copy) ", "(copy "] if R.random() < .4 else [""])
+    size = lambda: most(["4", "2", "16", "1", "N", "3"], ["0", "17", "18446744073709551615", "M", "", "n + 1", "2.0"])
+    field = lambda: most(["x", "xs", "y"], ["", "*p", "1"]) + most([f"[{size()}]", f"[{size()}]", ""], ["[2][2]", "[", "]", "()", "{"])
+    line = lambda: f"{most(['int', 'float', 'UInt64', 'Byte', 'BOOL', 'Int32'], ['Ball', 'int *', 'String *', 'Array<int>', 'const int', 'long'])} {', '.join(field() for _ in range(c([1, 1, 2, 3])))}{most([';'], ['', ',', '}'])}"
+    variable = lambda: f"{held()} _{c('abc')};"; prop = lambda: f"@property {told()}{held()} {most(['a', 'b', 'c'], ['a[4]', 'a[N]', ''])};"
+    return "\n".join(c([lambda: "const int N = 5;", lambda: "const int N = 5; const int N = 6;", lambda: f"typedef struct {c(['', 'Tag '])}{{ {' '.join(line() for _ in range(R.randint(1, 3)))} }} Row;",
+        lambda: f"@interface T{c([' : Struct', ' : Struct', ' : Object', ''])}\n" + "\n".join(prop() for _ in range(R.randint(1, 3))) + f"\n- ({held()})m:({held()})x;\n@end", lambda: prop(),
+        lambda: f"@implementation T{c([' ', '', ' (More) '])}{{ {' '.join(variable() for _ in range(R.randint(1, 3)))} }}\n- ({held()})m:({held()})x {{ {held()} y = z; {line()} }}\n@end"])() for _ in range(c([1, 1, 2, 3]))) + "\n"
+
 def package():
     """A `Package.wyv` or a `Package.lock`, right or nearly, or a few paths."""
     c = R.choice; most = lambda right, wrong: c(right) if R.random() < .85 else c(wrong)
@@ -199,7 +216,7 @@ def altered(texts):
     return "".join(all)
 
 def same(what, files, *how, part="tokens"):
-    mine, theirs = (subprocess.run([*tool, *how, *map(str, files)], capture_output=True, timeout=300) for tool in ([{"tokens": TOKENS, "exprs": EXPRS, "modules": MODULES, "passes": PASSES, "packages": PACKAGES}[part]], [DUMP, part]))
+    mine, theirs = (subprocess.run([*tool, *how, *map(str, files)], capture_output=True, timeout=300) for tool in ([*{"passes": [PASSES, str(ROOT / "rattle/wyve/src/sources")]}.get(part, [{"tokens": TOKENS, "exprs": EXPRS, "modules": MODULES, "packages": PACKAGES}.get(part)])], [DUMP, part]))
     if mine.returncode: sys.exit(f"{what}: mine stopped with {mine.returncode}: {mine.stderr.decode()[-300:]}")
     a, b = mine.stdout.split(b"\n"), theirs.stdout.split(b"\n")
     for i, (x, y) in enumerate(zip(a, b)):
@@ -247,6 +264,9 @@ with tempfile.TemporaryDirectory() as d:
     for i in range(MANY * 3):
         first.append(Path(d) / f"first{i}.wyv"); first[-1].write_text("\n".join(before() for _ in range(R.choice([1, 1, 2, 4]))) + "\n", newline="")
     same("made for what comes before the parser", first, part="passes")
+    for i in range(MANY * 3):
+        first[i].write_text(holding(), newline="")
+    same("what properties hold", first, part="passes")
     same("broken texts, before the parser", files, part="passes")
     # few at a time, as the first mistake ends it
     decls = []; small = [t for t in texts if len(t) < 6000]
