@@ -30,7 +30,7 @@ use crate::blocks::{grows_in, has_block, parsed};
 use crate::conform::{renamed, renamed_all, ADDED_TO_STRINGS};
 use crate::grid;
 use crate::parse::{AT, INSIDE};
-use crate::lex::mistake;
+use crate::lex::mistake; use crate::load::is_prelude;
 use crate::maps::is_map;
 use crate::program::*;
 use crate::rows::{is_pure, part_of, replaces};
@@ -3173,10 +3173,9 @@ impl Program {
         Ok(self)
     }
 
-    /// The program without the strings, or the arrays, that `shapes` has.
-    fn without(mut self, shapes: &Shapes) -> E<Program> {
+    /// The methods that make a text of `shapes` longer, and the parameters that are only read and in some call are with such a text.
+    fn growing_in(&self, shapes: &Shapes) -> E<(Vec<Method>, Vec<(Method, String)>)> {
         let method = |n: &String, s: &Sig| (n.clone(), s.method, s.selector.clone());
-        // once, when the strings are seen to
         let boxed = |grows: &[Method], n: &str, s: &Sig| if shapes.elem.is_some() || shapes.changes { s.clone() } else { in_a_box(grows, n, s) };
         // those that make a text longer are only known in the end
         let sigs_with = |grows: &[Method]| {
@@ -3189,7 +3188,6 @@ impl Program {
             sigs
         };
         let mut grows: Vec<Method> = Vec::new();
-        // the parameters that are only read, and in some call are with the text that the method makes longer
         let mut together: Vec<(Method, String)> = Vec::new();
         let mut sigs = sigs_with(&grows);
         // after the first round, only what calls a method of which something was found in the last one can find more
@@ -3228,6 +3226,35 @@ impl Program {
             together = met;
             sigs = sigs_with(&grows);
         }
+        Ok((grows, together))
+    }
+
+    /// The program without the strings, or the arrays, that `shapes` has.
+    fn without(mut self, shapes: &Shapes) -> E<Program> {
+        let (mut grows, mut together) = self.growing_in(shapes)?;
+        // what a method has in its own structs only goes into the text of its caller, and nobody looks at it there any more. With a
+        // pool around all of it, the text is the method's own
+        let mut has_new = false;
+        for (n, defs, _) in self.impls.iter_mut() {
+            for (d, b) in defs.iter_mut() {
+                if keeps_to_itself(n, d) && grows.iter().any(|g| g.0 == *n && g.1 == d.method && g.2 == d.selector) && !matches!(b.as_slice(), [Stmt::Pool(..)]) {
+                    *b = vec![Stmt::Pool(std::mem::take(b), d.line)];
+                    has_new = true;
+                }
+            }
+        }
+        if has_new {
+            (grows, together) = self.growing_in(shapes)?;
+        }
+        let method = |n: &String, s: &Sig| (n.clone(), s.method, s.selector.clone());
+        // once, when the strings are seen to
+        let boxed = |grows: &[Method], n: &str, s: &Sig| if shapes.elem.is_some() || shapes.changes { s.clone() } else { in_a_box(grows, n, s) };
+        let mut sigs: Known = HashMap::new();
+        for (n, all, _) in self.ifaces.iter() {
+            for s in all.iter() {
+                sigs.entry(s.selector.clone()).or_insert(Vec::new()).push((method(n, s), boxed(&grows, n, s)));
+            }
+        }
         let asked: Vec<(&String, &Def)> = self.impls.iter().flat_map(|i| i.1.iter().map(move |d| (&i.0, d))).collect();
         let one = |a: &(&String, &Def)| -> E<Def> {
             let (d, b) = a.1;
@@ -3250,6 +3277,20 @@ impl Program {
         }
         Ok(self)
     }
+}
+
+/// Is there nothing in what it gives, and nothing in what it gets, that could be a struct with a text? As in `elab.rt`, but before
+/// anything is added to what it takes.
+fn keeps_to_itself(iface: &str, s: &Sig) -> bool {
+    let k = &s.contracts;
+    let is_ours = !iface.starts_with("Wyve$") && !iface.contains("any$") && !iface.starts_with("WYVProgram") && !is_prelude(iface);
+    is_ours && !s.method && matches!(s.gives, Gives::Value(_) | Gives::Nothing)
+        && k.task.is_none() && !k.here && k.accel.is_none() && k.interrupt.is_none() && k.symbol.is_none() && !k.gives_place
+        && s.params.iter().all(|p| match &p.ty {
+            Type::Value(_) | Type::Pointer(_, true) => true,
+            Type::Record(n, _, _) => n == "Wyve$String" || n.strip_prefix("reading ").is_some_and(|n| Number::named(n).is_some()),
+            _ => false,
+        })
 }
 
 /// `int` of `+int`.
