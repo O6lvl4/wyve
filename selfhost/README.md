@@ -76,7 +76,7 @@ of the comparison:
 [`Kernels.wyv`](Kernels.wyv) is the check of kernels, which have no types to find: `mayRun` decides, and `explain` says why not. [`Matrix.wyv`](Matrix.wyv) knows the loops for a matrix unit.
 
 [`Emitted.wyv`](Emitted.wyv) writes the text of a checked function for LLVM, before the optimizer: what `flow.rt` and the first half of `emit.rt` do. `funs.py` holds that against
-`<n>.typed.text`. [`EmittedKernel.wyv`](EmittedKernel.wyv) does the same for kernels. They leave out tasks, loops on several threads, the matrix unit and searches, and what `wyvec why` tells. What changes the text in `emit.rt` changes it here, too.
+`<n>.typed.text`. [`EmittedKernel.wyv`](EmittedKernel.wyv) does the same for kernels. [`EmittedScan.wyv`](EmittedScan.wyv) writes searches on vectors, as `emit_scan.rt` does. They leave out tasks, products of matrices, the matrix unit, and what `wyvec why` tells. What changes the text in `emit.rt` changes it here, too.
 
 [`Assembled.wyv`](Assembled.wyv) puts the text of a module together, with what it needs of the parts of the language that are written in LLVM's words, and [`Cutting.wyv`](Cutting.wyv) cuts a
 program into pieces for several clangs. `dump module` writes both down for whole programs, and [`whole.py`](whole.py) holds [`whole.wyv`](whole.wyv) against that. There is no WebAssembly and no
