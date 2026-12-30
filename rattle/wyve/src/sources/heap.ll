@@ -385,7 +385,7 @@ out:
   ret void
 }
 
-define linkonce_odr void @Wyve$Heap_grow_(i64 %object) nounwind noinline cold {
+define linkonce_odr void @Wyve$Heap_grow_size_(i64 %object, i64 %size) nounwind noinline cold {
   %o = inttoptr i64 %object to ptr
   %p.all = getelementptr i64, ptr %o, i64 1
   %p.room = getelementptr i64, ptr %o, i64 3
@@ -393,7 +393,7 @@ define linkonce_odr void @Wyve$Heap_grow_(i64 %object) nounwind noinline cold {
   %room = load i64, ptr %p.room
   %twice = shl i64 %room, 1
   %more = call i64 @llvm.umax.i64(i64 %twice, i64 4)
-  %bytes = shl i64 %more, 3
+  %bytes = mul i64 %more, %size
   %new = call ptr @realloc(ptr %all, i64 %bytes)
   %no = icmp eq ptr %new, null
   br i1 %no, label %trap, label %fine

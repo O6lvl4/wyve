@@ -4653,6 +4653,38 @@ def object_arrays_by_chance():
     sys.path.insert(0, str(HERE / "tests")); from random_object_arrays import check
     for seed in (1, 2): same, says = check(WYVEC, seed, 25); expect(same, says)
 tests["arrays of objects by chance"] = object_arrays_by_chance
+def arrays_in_objects():
+    """An array of numbers or structs as a property of an object: the object has it, and a variable gets a copy."""
+    rc, out = run(WYVEC, "run", HERE / "tests/arrays_in_objects.wyv")
+    want = "1 0\n5 30 30\n3 1.5 0 1\n34 7 1.25 1734\n6 16 1 0\n5 6 0\n84 7 1.5 0\n4 76\n1000 1\n40071\n"; expect(rc not in (0, 1) and out.startswith(want), f"{rc} {out}")
+    top = "typedef struct { int k; double d; } P;\n@interface N : Object\n@property (strong) MutableArray<int> *xs;\n@property (strong) Array<int> *ro;\n@property (strong) MutableArray<P> *ps;\n@end\n@implementation N\n@end\n"
+    top += "@interface T\n+ (void)grow:(MutableArray<int> *)a;\n@end\n@implementation T\n+ (void)grow:(MutableArray<int> *)a { [a addObject:1]; }\n@end\nint main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; "
+    ways = [("[T grow:n.xs];", 1, "would change a copy"), ("MutableArray<int> *a = n.xs;", 1, "`[… mutableCopy]` says so"), ("Array<double> *a = n.xs;", 1, "`a` holds `double`"), ("n.ro = n.xs; n.ro[0] = 3;", 1, "`Array<int> *` does not change"), ("n.xs = n.ro;", 1, "makes one"),
+        ("n.xs = 3;", 1, "this is no `MutableArray<int> *`"), ("[n.xs addObject:2.5];", 1, "is not int"), ("n.ps[0].z = 3;", 1, "`P` has no property `z`"), ("[n.xs sort];", 3, "a property of an object"), ("[n.ro lastObject];", None, ""), ("n.xs[2] = 1;", None, ""),
+        ("int (^f)(int) = ^(int i) { return n.xs[i]; }; auto a = n.xs; [a addObject:6]; Log(@\"%d %d\", f(2), (int)n.xs.count);", 0, "6 3\n"), ("n.ps = [MutableArray array]; [n.ps addObject:(P){7, 2.5}]; n.ps[0].k++; for (P p in n.ps) { Log(@\"%d\", p.k); }", 0, "8\n")]
+    # by chance, against a list
+    r = random.Random(7); steps, have, says = [], [4, 5], []
+    for _ in range(300):
+        k, i, v = r.randrange(9), r.randrange(max(len(have), 1)), r.randrange(-50, 50)
+        if k < 3 or not have: steps.append(f"[n.xs addObject:{v}];"); have.append(v)
+        elif k == 3: steps.append(f"[n.xs insertObject:{v} atIndex:{i}];"); have.insert(i, v)
+        elif k == 4: steps.append(f"[n.xs removeObjectAtIndex:{i}];"); del have[i]
+        elif k == 5: steps.append(f"n.xs[{i}] += {v};"); have[i] += v
+        elif k == 6: steps.append(f"[n.xs removeObject:{have[i]}];"); w = have[i]; have = [x for x in have if x != w]
+        elif k == 7: steps.append("[n.xs removeLastObject];"); have.pop()
+        else: steps.append("{ int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@\"%d %d\", (int)n.xs.count, s); }"); s = 0; says.append([len(have), have[:]])
+    def rem(a, b): return a - b * int(a / b)
+    lines = []
+    for n, xs in says:
+        s = 0
+        for x in xs: s = rem(s * 3 + x, 10007)
+        lines.append(f"{n} {s}\n")
+    ways.append((" ".join(steps), 0, "".join(lines)))
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(top + ways[k][0] + " return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (code, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect((rc not in (0, 1) if want is None else rc == want) and (says in out if rc else out == says) and "$" not in out, f"{code[:200]}: {rc} {out}")
+tests["arrays in objects"] = arrays_in_objects
 def chosen_keys():
     """`d[c ? a : b]`, wherever a dictionary or a set takes a key."""
     with tempfile.TemporaryDirectory() as d:

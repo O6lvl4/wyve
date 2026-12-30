@@ -1301,8 +1301,28 @@ impl Parser {
                     let fields = names.into_iter().map(|x| (x, Number::UInt64, Some(String::from("text")))).collect();
                     return Ok((fields, locked, false));
                 }
+                if self.is_word("Wyve$Array") || self.is_word("Wyve$MutableArray") {
+                    let start = if self.is_word("Wyve$Array") { crate::lists::FIXED } else { crate::lists::VALUES };
+                    self.skip();
+                    let of = self.holds()?;
+                    if of == "Wyve$String" || of.starts_with('[') {
+                        return unsupported(line, "an array of strings or arrays in an `Object`");
+                    }
+                    let mut fields = Vec::new();
+                    loop {
+                        self.expect("*")?;
+                        let x = self.name("a name for the property")?;
+                        // `copy` is what is done anyway with an array that comes from a variable
+                        fields.push((x, Number::UInt64, Some(format!("{} {start}{of}", if how == Some("weak") { "weak" } else { "strong" }))));
+                        if !self.took(",") {
+                            break;
+                        }
+                    }
+                    self.expect(";")?;
+                    return Ok((fields, locked, false));
+                }
                 if self.symbol_at(1, "*") || self.symbol_at(1, "<") {
-                    return unsupported(line, "an array or a dictionary in an `Object`");
+                    return unsupported(line, "a dictionary in an `Object`");
                 }
                 if how.is_some() {
                     return fail(line, String::from("`strong` and `weak` are for objects, and this is a value"));
