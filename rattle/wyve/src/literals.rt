@@ -116,7 +116,7 @@ impl<'a> Literals<'a> {
             return if s == "addEntriesFromDictionary:" { Some(ty.clone()) } else { None };
         }
         if let Some(of) = ty.strip_prefix("[") {
-            return if s == "addObjectsFromArray:" || s == "isEqualToArray:" { Some(format!("[{}", of.trim_start_matches('+'))) } else { None };
+            return if ["addObjectsFromArray:", "isEqualToArray:", "setArray:", "removeObjectsInArray:"].contains(&s) { Some(format!("[{}", of.trim_start_matches('+'))) } else { None };
         }
         self.takes(Some(ty), s, k)
     }
@@ -219,6 +219,49 @@ impl<'a> Literals<'a> {
         })
     }
 
+    /// What changes the array `xs` of these in more than one step.
+    fn changed(&mut self, xs: &str, of: &str, m: &str, e: &Expr, line: u64) -> Option<Vec<Stmt>> {
+        let call = |s: &str, all: Vec<Expr>| Stmt::Do(Expr::Call(String::from(xs), String::from(s), all), line);
+        let both = |op: Op, a: Expr, b: Expr| Expr::Binary(op, Box::new(a), Box::new(b));
+        let at = |x: &str, i: Expr| if of == TEXT { Expr::Call(String::from(x), String::from("#at:"), vec![i]) } else { Expr::Index(String::from(x), Box::new(i)) };
+        self.count += 1;
+        let name = |s: &str| format!("{s}${}", self.count);
+        let loop_to = |i: &str, n: Expr, s: Stmt| Stmt::Loop(String::from(i), 0, 0, n, vec![s], line);
+        match (m, e) {
+            // to itself it changes nothing
+            ("setArray:", Expr::Var(y)) if y == xs => Some(Vec::new()),
+            ("setArray:", Expr::Var(_)) => {
+                let mut all = vec![call("removeAllObjects", Vec::new())];
+                all.append(&mut filled("array", of, e, xs, line));
+                Some(all)
+            }
+            ("removeObjectsInArray:", Expr::Var(y)) => {
+                let i = name("gone");
+                // without all that is in itself nothing is left
+                if y == xs {
+                    return Some(vec![call("removeAllObjects", Vec::new())]);
+                }
+                Some(vec![loop_to(&i, var(&format!("{y}.count")), call("removeObject:", vec![at(y, var(&i))]))])
+            }
+            ("removeObjectsInRange:", e) => {
+                let (r, from, n, left, i, j) = (name("range"), name("from"), name("many"), name("left"), name("to"), name("off"));
+                let put = |x: &str, e: Expr| Stmt::Declare(Number::UInt64, String::from(x), e, line);
+                let count = || var(&format!("{xs}.count"));
+                let here = || both(Op::Add, var(&from), var(&i));
+                // `left` stops the program if the range goes past the end
+                Some(vec![Stmt::If(Expr::Bool(true), vec![
+                    Stmt::Record(String::from("Range"), r.clone(), vec![e.clone()], false, line),
+                    put(&from, var(&format!("{r}.location"))),
+                    put(&n, var(&format!("{r}.length"))),
+                    put(&left, both(Op::Sub, both(Op::Sub, count(), var(&n)), var(&from))),
+                    loop_to(&i, var(&left), Stmt::Assign(String::from(xs), here(), false, at(xs, both(Op::Add, here(), var(&n))), line)),
+                    loop_to(&j, var(&n), call("removeLastObject", Vec::new())),
+                ], Vec::new(), line)])
+            }
+            _ => None,
+        }
+    }
+
     fn body(&mut self, names: &Names, body: &[Stmt]) -> E<Vec<Stmt>> {
         let mut names = names.clone();
         let mut out = Vec::new();
@@ -264,6 +307,14 @@ impl<'a> Literals<'a> {
                     }
                 }
             }
+            if let Stmt::Do(Expr::Call(xs, m, all), _) = &new {
+                if let (Some(of), [e]) = (lookup(&names, xs).and_then(|t| t.strip_prefix("[+")), all.as_slice()) {
+                    if let Some(mut made) = self.changed(xs, of, m, e, line) {
+                        out.append(&mut made);
+                        continue;
+                    }
+                }
+            }
             out.push(new);
             let here = match s {
                 Stmt::Record(t, x, _, _, _) => Some((x, if t.starts_with('#') { String::from("?") } else { t.clone() })),
@@ -289,7 +340,7 @@ impl<'a> Literals<'a> {
 impl Program {
     /// The program with a name for each literal that is passed. This is done twice, as the bodies of blocks are read later.
     pub fn without_literals(mut self) -> E<Program> {
-        let is_one = |e: &Expr| is_literal(e) || matches!(e, Expr::Call(_, s, _) if s == "addEntriesFromDictionary:" || s == "addObjectsFromArray:");
+        let is_one = |e: &Expr| is_literal(e) || matches!(e, Expr::Call(_, s, _) if ["addEntriesFromDictionary:", "addObjectsFromArray:", "setArray:", "removeObjectsInArray:", "removeObjectsInRange:"].contains(&s.as_str()));
         if !self.has(&|b| any_expr(b, &is_one)) {
             return Ok(self);
         }

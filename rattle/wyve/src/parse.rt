@@ -10,6 +10,7 @@ use crate::maps::KEYS;
 use crate::lex::{mistake, own_tokens, Kind, Mistake, Token, FILE_LINES};
 use crate::results::ERRORS;
 use crate::tree::*;
+use crate::walk::subst;
 
 pub type P<T> = Result<T, Mistake>;
 
@@ -387,6 +388,26 @@ pub fn listed_as(ty: &str, x: &str, changes: bool, es: Vec<Expr>, line: u64) -> 
     }
     out.push(Stmt::Growing(String::from("fixed"), x, Expr::Int(0), line));
     out
+}
+
+/// The loop of a `for (… in xs)`, whose first statement takes element `i`, with the one that is as far from the end.
+fn from_the_end(round: Stmt) -> Stmt {
+    match round {
+        Stmt::Loop(i, lo, sub, n, mut body, line) => {
+            let other = binary(Op::Sub, binary(Op::Sub, n.clone(), Expr::Int(1)), var(&i));
+            if let Some(first) = body.first_mut() {
+                let es = first.exprs().into_iter().map(|e| subst(e, &[(i.clone(), other.clone())])).collect();
+                *first = first.rebuilt(es, Vec::new());
+            }
+            Stmt::Loop(i, lo, sub, n, body, line)
+        }
+        s => s,
+    }
+}
+
+/// Is it `[xs reverseObjectEnumerator]`?
+fn is_turned(e: &Expr) -> bool {
+    matches!(e, Expr::Call(_, s, _) | Expr::Send(_, s, _) if s == "reverseObjectEnumerator")
 }
 
 impl Parser {
@@ -1444,6 +1465,11 @@ impl Parser {
         if self.took("(") {
             if x != "fma" && x != "fmaf" {
                 let args = self.listed_exprs(")")?;
+                match (x.as_str(), args.len()) {
+                    ("arc4random", 0) => return Ok(Expr::Call(String::from("Wyve$Random"), String::from("one"), args)),
+                    ("arc4random_uniform", 1) => return Ok(Expr::Call(String::from("Wyve$Random"), String::from("below:"), args)),
+                    _ => {}
+                }
                 return self.field_of(Expr::Call(format!("^{}", x), String::new(), args));
             }
             let a = self.expr()?;
@@ -1467,6 +1493,10 @@ impl Parser {
                 self.expect("]")?;
                 let inside = self.field(String::new())?;
                 let there = Expr::Send(boxed(Expr::Index(y, boxed(e))), String::from("#character:"), vec![i]);
+                // `ps[i].rows[j][k]`
+                if inside.is_empty() && self.is("[") {
+                    return self.place_of(there);
+                }
                 return Ok(if inside.is_empty() { there } else { Expr::Send(boxed(there), inside, Vec::new()) });
             }
             return Ok(Expr::Index(y, boxed(e)));
@@ -1478,11 +1508,14 @@ impl Parser {
             self.expect("]")?;
             let z = self.field(y.clone())?;
             // `p.balls[i].hits[j]`
-            if z != y && self.took("[") {
+            if self.took("[") {
                 let i = self.expr()?;
                 self.expect("]")?;
                 let inside = self.field(String::new())?;
                 let there = Expr::Send(boxed(Expr::Index(z, boxed(e))), String::from("#character:"), vec![i]);
+                if inside.is_empty() && self.is("[") {
+                    return self.place_of(there);
+                }
                 return Ok(if inside.is_empty() { there } else { Expr::Send(boxed(there), inside, Vec::new()) });
             }
             return Ok(Expr::Index(z, boxed(e)));
@@ -1906,7 +1939,7 @@ impl Parser {
             let i = self.expr()?;
             self.expect("]")?;
             let whole = self.field(n.clone())?;
-            let is_inner = whole != n && index.is_none() && self.took("[");
+            let is_inner = index.is_none() && self.took("[");
             n = whole;
             index = Some(match index {
                 Some(first) => Expr::Call(String::from(INSIDE), String::new(), vec![first, i]),
@@ -1919,6 +1952,9 @@ impl Parser {
                 }
                 None => i,
             });
+        }
+        if n.contains('.') && self.is("[") {
+            return unsupported(line, "three subscripts in what gets a value: put the element in a variable first, and then back");
         }
         let now = match &index {
             Some(Expr::Call(inside, _, both)) if inside == INSIDE => {
@@ -2082,12 +2118,22 @@ impl Parser {
                 return fail(line, format!("here the type has to be written: `for (int {name} in …)`"));
             }
             // no loop inside it has a variable of the same name
-            let xs = format!("these${}", name);
+            let mut xs = format!("these${}", name);
+            let mut turned = false;
             let mut body = if self.is("@[") {
                 self.made(&ty, &xs, false, line)?
             } else {
-                let of = if ty == "Wyve$String" { String::from("mutable Wyve$String") } else { ty };
-                vec![Stmt::Pointer(of, xs.clone(), self.expr()?, line)]
+                let e = self.expr()?;
+                let of = if ty == "Wyve$String" { String::from("mutable Wyve$String") } else { ty.clone() };
+                match &e {
+                    // from the end, without a copy
+                    Expr::Call(a, _, _) if is_turned(&e) && !a.contains('.') => {
+                        xs = a.clone();
+                        turned = true;
+                        Vec::new()
+                    }
+                    _ => self.ordered(&ty, &xs, &e, false, line).unwrap_or(vec![Stmt::Pointer(of, xs.clone(), e, line)]),
+                }
             };
             // the same again, with the name in place of the array
             self.at -= 5;
@@ -2096,11 +2142,16 @@ impl Parser {
                 self.overwrite(start + i, t);
             }
             self.overwrite(start + 4, Token { kind: Kind::Word(xs), line });
-            body.push(self.for_loop(line)?);
+            let round = self.for_loop(line)?;
+            body.push(if turned { from_the_end(round) } else { round });
             return Ok(block(body, line));
         }
-        // `for (int x in rows[i])`
-        if self.at + 2 < self.tokens.len() && self.some_word_at(1) && self.word_at(3, "in") && self.some_word_at(4) && self.symbol_at(5, "[") {
+        // `for (int x in rows[i])`, and `m.balls[i].hits`
+        let mut past = 5;
+        while self.symbol_at(past, ".") && self.some_word_at(past + 1) {
+            past += 2;
+        }
+        if self.at + 2 < self.tokens.len() && self.some_word_at(1) && self.word_at(3, "in") && self.some_word_at(4) && self.symbol_at(past, "[") {
             let head: Vec<Token> = self.tokens[self.at..self.at + 4].to_vec();
             let name = match &head[2].kind {
                 Kind::Word(n) => n.clone(),
@@ -2150,7 +2201,8 @@ impl Parser {
                 before.push(Stmt::Pointer(format!("[{own}{ty}]"), a.clone(), self.expr()?, line));
                 a
             } else {
-                self.name("an array")?
+                let a = self.name("an array")?;
+                self.field(a)?
             };
             self.expect(")")?;
             let i = format!(".each.{a}.{x}");
@@ -2410,14 +2462,50 @@ impl Parser {
         out
     }
 
-    /// `x` as an array that is made by `sortedArrayUsingComparator:`: a copy, which is then put in order.
+    /// `x` as an array that is made by `sortedArrayUsingComparator:` or the like: a copy, which is then changed.
     fn ordered(&self, ty: &str, x: &str, e: &Expr, changes: bool, line: u64) -> Option<Vec<Stmt>> {
         let copy = String::from("mutableCopy");
+        // `[[xs reverseObjectEnumerator] allObjects]` is that array, too
+        let e = match e {
+            Expr::Send(to, all, _) if all == "allObjects" && is_turned(to) => &**to,
+            e => e,
+        };
         let (from, s, args) = match e {
             Expr::Call(y, s, args) => (Expr::Call(y.clone(), copy, Vec::new()), s, args),
             Expr::Send(to, s, args) => (Expr::Send(to.clone(), copy, Vec::new()), s, args),
             _ => return None,
         };
+        let more = |all: Vec<Stmt>, first: Option<Stmt>| {
+            let mut out: Vec<Stmt> = first.into_iter().collect();
+            out.push(Stmt::Pointer(format!("mutable {ty}"), String::from(x), from.clone(), line));
+            out.extend(all);
+            if !changes {
+                out.push(Stmt::Growing(String::from(unchanging(ty)), String::from(x), Expr::Int(0), line));
+            }
+            Some(out)
+        };
+        let own = |s: &str, all: Vec<Expr>| Stmt::Do(Expr::Call(String::from(x), String::from(s), all), line);
+        match (s.as_str(), args.as_slice()) {
+            ("arrayByAddingObject:", [one]) => {
+                let name = format!("one${x}");
+                let first = match Number::named(ty) {
+                    Some(t) => Stmt::Declare(t, name.clone(), one.clone(), line),
+                    None => Stmt::Record(String::from(ty), name.clone(), vec![one.clone()], false, line),
+                };
+                return more(vec![own("addObject:", vec![var(&name)])], Some(first));
+            }
+            ("arrayByAddingObjectsFromArray:", [others]) => return more(vec![own("addObjectsFromArray:", vec![others.clone()])], None),
+            ("reverseObjectEnumerator", []) => {
+                let count = || Expr::Var(format!("{x}.count"));
+                let i = format!("turn${x}");
+                let other = binary(Op::Sub, binary(Op::Sub, count(), Expr::Int(1)), var(&i));
+                let swap = own("exchangeObjectAtIndex:withObjectAtIndex:", vec![var(&i), other]);
+                return more(vec![Stmt::Loop(i.clone(), 0, 0, binary(Op::Div, count(), Expr::Int(2)), vec![swap], line)], None);
+            }
+            // that of strings is made in `given.rt`
+            ("copy", []) if ty != "Wyve$String" && matches!(e, Expr::Call(y, _, _) if !y.contains('.')) => return more(Vec::new(), None),
+            _ => {}
+        }
         let sort = match s.as_str() {
             SORTED_BY => "sortUsingComparator:",
             SORTED => "sort",
@@ -2641,6 +2729,12 @@ impl Parser {
         Ok(Expr::Call(String::from(ty), String::from("#make"), self.braces()?))
     }
 
+    /// Does the program declare a block by this name anywhere: `void (^exit)(int)`?
+    fn names_block(&self, x: &str) -> bool {
+        // a call has a `(` behind it. Where a declaration has been read, its name is written over
+        self.changed.iter().any(|c| c.1.is_word(x)) || (1..self.tokens.len()).any(|i| self.tokens[i - 1].is_word(x) && !self.tokens[i].is_symbol("("))
+    }
+
     /// One statement. It may become several, or none.
     fn stmt(&mut self) -> P<Vec<Stmt>> {
         let t = self.peek();
@@ -2680,6 +2774,16 @@ impl Parser {
                 }
                 _ => fail(line, format!("expected a statement, found `{}`", s)),
             },
+            // nothing after it is reached, which the loop says
+            Kind::Word(n) if n == "exit" && self.symbol_at(1, "(") && !self.names_block("exit") => {
+                self.skip();
+                self.skip();
+                let code = self.expr()?;
+                self.expect(")")?;
+                self.expect(";")?;
+                let leave = Expr::Call(String::from("Wyve$System"), String::from("leave:"), vec![Expr::Cast(Number::Int64, boxed(code))]);
+                Ok(vec![Stmt::Do(leave, line), Stmt::While(Expr::Bool(true), Vec::new(), Vec::new(), line)])
+            }
             Kind::At(n) if n == "autoreleasepool" => {
                 self.skip();
                 self.expect("{")?;

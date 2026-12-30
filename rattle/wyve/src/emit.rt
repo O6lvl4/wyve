@@ -289,9 +289,12 @@ impl<'a> Text<'a> {
     }
 
     fn index(&mut self, t: Number, arr: &str, len: &str, i: &str, tag: &str) {
+        let known = len == crate::parallel::WITHIN;
         let (start, len) = self.fetch(arr, len, tag);
-        self.line(format!("%.o{tag} = icmp uge i64 {i}, {len}"));
-        self.guard(&format!("%.o{tag}"), tag);
+        if !known {
+            self.line(format!("%.o{tag} = icmp uge i64 {i}, {len}"));
+            self.guard(&format!("%.o{tag}"), tag);
+        }
         let at = self.address(stored(t), arr, &start, i);
         self.line(format!("%.p{tag} = {at}"));
     }
@@ -1646,6 +1649,8 @@ pub struct Part {
     pub copied: Prog,
     /// Defined elsewhere
     pub declared: Prog,
+    /// Those that were made for a block and that another piece asks for: they have to be seen there
+    pub reached: BTreeSet<String>,
     /// Does the whole module print? Then what was printed has to come out before a trap.
     pub prints: bool,
     /// Does the whole module look at the program's arguments?
@@ -1772,6 +1777,43 @@ fn foreign_text(d: &Def, f: &Foreign) -> String {
     format!("\n; C's `{}`\ndefine weak_odr hidden {ret} @{}({list}) nounwind alwaysinline {{\n.entry:\n{before}{end}\n}}\n", f.name, symbol_of(&f.iface, false, &f.selector))
 }
 
+/// `text` of a function that goes from one number to another, and in front of it, as `name`, the question whether all that its block
+/// touches is within the arrays: then the copy is called that does not ask any more. A sum over an array is made of vectors
+/// only so, and took a third of the time.
+fn asked_once(f: &Fun, name: &str, part: &str, params: &str) -> String {
+    let list: Vec<&str> = params.split(", ").collect();
+    let to = list[1].rsplit(' ').next().unwrap_or("");
+    let ret = returned(f.ret);
+    let give = |fun: &str| match f.ret {
+        None => format!("  call void {fun}({params})\n  ret void\n"),
+        Some(t) => format!("  %.r.{0} = call {ret} {fun}({params})\n  ret {1} %.r.{0}\n", if fun == part { "a" } else { "b" }, text_of(t)),
+    };
+    let mut ask = String::new();
+    let mut ok = String::from("true");
+    for (k, (x, h)) in f.within.iter().enumerate() {
+        let Some(n) = lookup(&f.bounds, x) else { return String::new() };
+        let long = match factors(n) {
+            Some((a, b)) => {
+                ask.push_str(&format!("  %.long{k} = mul i64 %{a}, %{b}\n"));
+                format!("%.long{k}")
+            }
+            None => format!("%{n}"),
+        };
+        ask.push_str(&format!("  %.has{k} = icmp uge i64 {long}, {h}\n  %.most{k} = sub i64 {long}, {h}\n  %.in{k} = icmp ule i64 {to}, %.most{k}\n  %.a{k} = and i1 %.has{k}, %.in{k}\n  %.ok{k} = and i1 {ok}, %.a{k}\n"));
+        ok = format!("%.ok{k}");
+    }
+    format!("\ndefine weak_odr hidden {ret} {name}({params}) nounwind alwaysinline {{\n.entry:\n{ask}  br i1 {ok}, label %within, label %not\nwithin:\n{}not:\n{}}}\n",
+        give(&format!("@{}{}", f.symbol, crate::parallel::INSIDE)), give(part))
+}
+
+/// The parameters of the function that `text` defines, and `text` with `name` for it.
+fn renamed(f: &Fun, text: &str, name: &str) -> Option<(String, String)> {
+    let own = format!("@{}(", f.symbol);
+    let (before, rest) = text.split_once("\ndefine ")?;
+    let params = String::from(rest.split_once(&own)?.1.split_once(") nounwind ")?.0);
+    Some((params, format!("{before}\ndefine {}", rest.replacen(&own, &format!("{name}("), 1))))
+}
+
 /// A loop whose rounds do not meet, `text`, and in front of it what decides who does them. A small one is done right here, after one
 /// question about how many rounds there are. So is one where something that is written overlaps something else: the
 /// order of the rounds would show then.
@@ -1832,14 +1874,18 @@ fn shared_out(f: &Fun, a: &Apart, text: &str) -> String {
     let (from, to) = (name(list[0]), name(list[1]));
     // a loop over numbers does about ten of these in a nanosecond, on vectors
     let first = (40000 / a.weight.max(1)).max(1);
-    let text = format!("{before}\ndefine {}", rest.replacen(&own, &format!("{part}("), 1));
+    let mut text = format!("{before}\ndefine {}", rest.replacen(&own, &format!("{part}("), 1));
+    let go = if f.within.is_empty() { part.clone() } else { format!("@{}.go", f.symbol) };
+    if go != part {
+        text.push_str(&asked_once(f, &go, &part, params));
+    }
     format!("\n; {}: by several threads if there is enough to do
 define weak_odr hidden void {own}{params}) nounwind alwaysinline {{
 .entry:
   %.few = icmp ult i64 {to}, {}
   br i1 %.few, label %one, label %more
 one:
-  call void {part}({params})
+  call void {go}({params})
   ret void
 more:
   call void {many}({params})
@@ -1854,13 +1900,13 @@ share:
 {put}  call void @wyve_loop_run(ptr {thunk}, ptr %.job, i64 {to}, i64 {first})
   ret void
 one:
-  call void {part}({params})
+  call void {go}({params})
   ret void
 }}
 
 define weak_odr hidden void {thunk}(ptr %.job, i64 {from}, i64 {to}) nounwind {{
 .entry:
-{take}  call void {part}({params})
+{take}  call void {go}({params})
   ret void
 }}
 {text}", f.selector, (640000 / a.weight.max(1)).max(2))
@@ -1874,6 +1920,12 @@ fn def_text(d: &Def, on: Machine, md: usize, whole: bool) -> (String, Vec<String
         Def::Fun(f) => {
             if let (Some(a), false) = (&f.apart, on.bare) {
                 return (shared_out(f, a, &emit_fn(f, on, None).0), Vec::new());
+            }
+            if !f.within.is_empty() && f.apart.is_none() {
+                let part = format!("@{}.part", f.symbol);
+                if let Some((params, text)) = renamed(f, &emit_fn(f, on, None).0, &part) {
+                    return (format!("{}{text}", asked_once(f, &format!("@{}", f.symbol), &part, &params)), Vec::new());
+                }
             }
             if whole && is_twice(f) {
                 return (twice(f, emit_fn(f, on, None).0, on), Vec::new());
@@ -1895,13 +1947,49 @@ fn globals(seen: &mut BTreeSet<String>, text: &str) {
     }
 }
 
+/// Was it made by wyvec from a function of the program, for one block or one way to pass something? No name that is
+/// written has a `$`, so nobody outside can call it.
+pub fn is_made(d: &Def) -> bool {
+    match d {
+        Def::Fun(f) => is_own(d) && f.selector.contains('$'),
+        _ => false,
+    }
+}
+
+/// The text of a definition that nothing outside of this text calls. LLVM leaves it out once it is in place wherever it
+/// is called.
+fn kept_inside(text: &str, symbol: &str) -> String {
+    let own = format!("@{symbol}(");
+    let mut parts = text.split("\ndefine ");
+    let mut s = String::from(parts.next().unwrap_or(""));
+    for p in parts {
+        let head = p.split('\n').next().unwrap_or("");
+        s.push_str(if head.contains(&own) && !head.starts_with("weak_odr ") { "\ndefine internal " } else { "\ndefine " });
+        s.push_str(p);
+    }
+    s
+}
+
+/// The same module, with what `kept_inside` hides to be seen again: the oracle calls each function by itself.
+pub fn opened(ir: &str) -> String {
+    let mut parts = ir.split("\ndefine internal ");
+    let mut s = String::from(parts.next().unwrap_or(""));
+    for p in parts {
+        let symbol = p.split('@').nth(1).and_then(|r| r.split('(').next()).unwrap_or("");
+        s.push_str(if symbol.contains('$') && !symbol.contains('.') { "\ndefine " } else { "\ndefine internal " });
+        s.push_str(p);
+    }
+    s
+}
+
 pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     let plain = Machine { sme: false, ..on };
     let file: String = file.chars().map(|c| if c == '\n' || c == '\r' { ' ' } else { c }).collect();
     let mut texts = vec![format!("; generated by wyvec\n; source: {file}\n")];
     let mut mds: Vec<String> = Vec::new();
-    for (_, d) in q.own.iter() {
+    for (f, d) in q.own.iter() {
         let (t, m) = def_text(d, on, mds.len(), true);
+        let t = if is_made(d) && !q.reached.contains(f) { kept_inside(&t, f) } else { t };
         // once it is in place wherever it is called, nobody needs the function itself
         texts.push(if q.linked { t.replace("\ndefine weak_odr hidden ", "\ndefine linkonce_odr hidden ") } else { t });
         mds.extend(m);
@@ -2025,7 +2113,7 @@ pub fn uses_args(p: &Prog) -> bool {
 
 /// All of a module at once. `best` is what `opt::best` made of `p`.
 pub fn emit(file: &str, p: &Prog, best: Prog, on: Machine) -> String {
-    let q = Part { linked: false, own: best, copied: Vec::new(), declared: Vec::new(), prints: prints(p), args: uses_args(p), main: false };
+    let q = Part { linked: false, own: best, copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints: prints(p), args: uses_args(p), main: false };
     emit_part(file, &q, on)
 }
 
@@ -2095,7 +2183,7 @@ fn surround(all: &Prog, prints: bool, own: Prog) -> Part {
     let mut seen: Vec<String> = own.iter().map(|d| d.0.clone()).collect();
     let mut todo: Vec<String> = own.iter().flat_map(|d| calls_of(&d.1)).collect();
     todo.reverse();
-    let mut q = Part { linked: true, own, copied: Vec::new(), declared: Vec::new(), prints, args: false, main: false };
+    let mut q = Part { linked: true, own, copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints, args: false, main: false };
     while let Some(f) = todo.pop() {
         if seen.contains(&f) {
             continue;
@@ -2262,5 +2350,15 @@ pub fn pieces(p: &Prog, best: &Prog, full: usize, main: bool, many: usize) -> Ve
     if cuts.len() == 1 && many > 1 {
         cuts = share(best, many, cuts.remove(0));
     }
-    cuts.into_iter().map(one).collect()
+    let mut parts: Vec<Part> = cuts.into_iter().map(one).collect();
+    let mut reached = BTreeSet::new();
+    for (f, d) in parts.iter().flat_map(|q| q.copied.iter().chain(q.declared.iter())) {
+        if is_made(d) {
+            reached.insert(f.clone());
+        }
+    }
+    for q in parts.iter_mut() {
+        q.reached = reached.clone();
+    }
+    parts
 }

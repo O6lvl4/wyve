@@ -2,7 +2,8 @@
 
 use crate::conform::ADDED_TO_STRINGS;
 use crate::given::INTO;
-use crate::maps::{KEPT, KEPT_TEXTS, MAP, TEXTS};
+use crate::maps::{HELD, KEPT, KEPT_TEXTS, MAP, TEXTS};
+use crate::nested::{KEPT_ROW, ROW};
 use crate::number::literal_bits;
 use crate::results::RESULT;
 
@@ -752,7 +753,12 @@ fn unhidden(text: &str) -> String {
 
 /// A message with the names as programs have them: `Wyve$String` inside of the compiler is `String`.
 pub fn as_written(text: &str) -> String {
-    for (name, kind) in [(MAP, "MutableDictionary"), (KEPT, "Dictionary"), (TEXTS, "MutableArray"), (KEPT_TEXTS, "Array")] {
+    // a version of a method: see `Version` in `maps.rt`
+    if let Some((before, rest)) = text.split_once(HELD) {
+        let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$').unwrap_or(rest.len());
+        return as_written(&format!("{before}{}", &rest[end..]));
+    }
+    for (name, kind) in [(MAP, "MutableDictionary"), (KEPT, "Dictionary"), (TEXTS, "MutableArray"), (KEPT_TEXTS, "Array"), (ROW, "MutableArray"), (KEPT_ROW, "Array")] {
         if let Some((before, rest)) = text.split_once(name) {
             // `Wyve$Map_String` was written `MutableDictionary<String *> *`
             let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(rest.len());
@@ -770,7 +776,7 @@ pub fn as_written(text: &str) -> String {
         };
         plain.push_str(&format!("Result<{}>{}", of, &p[end..]));
     }
-    unhidden(&plain).replace(PACKAGE, "")
+    unhidden(&plain).replace(PACKAGE, "").replace(".row$items", "")
 }
 
 /// The tokens of a text whose first line has the number `line`, with an `End` after them, as they are written.

@@ -11,6 +11,7 @@ use crate::packages::*;
 use crate::parse::{fail, Parser, P};
 use crate::enumerate;
 use crate::maps;
+use crate::nested;
 use crate::results;
 use crate::sources::{LIBRARY, LIBRARY_PLACES, LIBRARY_RESULTS};
 use crate::conform::renamed_all;
@@ -787,7 +788,7 @@ impl Files {
                 let before = maps.len();
                 let ts = std::mem::take(&mut self.files[k].tokens);
                 self.files[k].tokens = maps::spelled(ts, &mut maps)?;
-                is_user = maps.len() > before || self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if maps::is_map(w)));
+                is_user = maps.len() > before || self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if maps::is_map(w) || nested::is_row(w)));
             }
             if has_own {
                 if is_user {

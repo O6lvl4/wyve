@@ -29,6 +29,8 @@
 + (double)oddLog:(double)x;
 + (double)atan:(double)x;
 + (double)atan2:(double)y x:(double)x;
++ (double)fmod:(double)x by:(double)y;
++ (float)fmodf:(float)x by:(float)y;
 + (double)atan2One:(double)y x:(double)x;
 + (double)oddAtan2:(double)y x:(double)x;
 + (double)tanh:(double)x;
@@ -469,6 +471,22 @@
     return copysign(v, x);
 }
 
+// What is left of `x` after taking `y` away as often as it goes, exactly. A quotient below 2^53 is off by one at most, and what
+// `fma` gives with it is exact; a larger one is taken away in steps.
++ (double)fmod:(double)x by:(double)y
+{
+    double a = fabs(x);
+    double b = fabs(y);
+    if (!(a < 1.0 / 0.0) || !(b > 0.0)) { return 0.0 / 0.0; }
+    while (a >= b) {
+        double c = b;
+        while (a / c >= 0x1p53) { c = c * 0x1p52; }
+        double r = fma(-trunc(a / c), c, a);
+        a = r < 0.0 ? r + c : r;
+    }
+    return copysign(a, x);
+}
++ (float)fmodf:(float)x by:(float)y { return (float)[Wyve$Math fmod:(double)x by:(double)y]; }
 + (double)atan2:(double)y x:(double)x
 {
     if (x != x || y != y) { return (0.0 / 0.0); }

@@ -179,6 +179,9 @@ pub struct Fun {
     pub threads: u64,
     /// If it goes through the rounds of a loop that several threads may do at once: see `parallel.rt`
     pub apart: Option<Apart>,
+    /// If it goes from one number to another and gives each `i` to a block: the arrays of which the block only touches `i` to
+    /// `i + h`, with that `h`. One question for all of them is enough, and `opened` makes a copy that asks no other
+    pub within: Vec<(String, u64)>,
     /// Which of the arrays, parameters and buffers, are fields of the same structs
     pub records: Vec<Record>,
     pub line: u64,
@@ -405,6 +408,8 @@ impl Fun {
         }
         let calls = self.body.calls();
         let names = self.body.named();
+        // no array of bytes leads into one of numbers: a pointer is neither cast nor stored
+        let holding = |all: &[String], t: Number| -> Vec<String> { all.iter().filter(|x| self.elem(x).map_or(true, |u| u == t)).cloned().collect() };
         loop {
             let before = tied.len();
             for (x, a) in names.iter() {
@@ -414,15 +419,13 @@ impl Fun {
             }
             for c in calls.iter() {
                 if let Some(b) = &c.bind {
-                    if !tied.contains(&b.0) && c.passes(&tied, false) {
+                    if !tied.contains(&b.0) && c.passes(&holding(&tied, b.1), false) {
                         tied.push(b.0.clone());
                     }
                 }
-                if !c.takes.is_empty() && c.passes(&tied, true) {
-                    for (b, _) in c.takes.iter() {
-                        if !tied.contains(&b.0) {
-                            tied.push(b.0.clone());
-                        }
+                for (b, _) in c.takes.iter() {
+                    if !tied.contains(&b.0) && c.passes(&holding(&tied, b.1), true) {
+                        tied.push(b.0.clone());
                     }
                 }
             }
@@ -521,7 +524,7 @@ pub struct Kernel {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Sys {
     Print, Complain, OpenToRead, Create, OpenToAppend, Left, Read, Write, Close, Input, ArgumentCount, ArgumentLength, Argument,
-    Exists, Remove, MakeFolder, Environment, Folder,
+    Exists, Remove, MakeFolder, Environment, Folder, Exit, Random,
     /// A copy of a string that C has at an address
     TextAt,
     /// A register of so many bits
@@ -553,6 +556,8 @@ pub const SYSTEM: &[(Sys, &str, &str)] = &[
     (Sys::Environment, "Wyve$System", "environment:into:count:"),
     (Sys::TextAt, "Wyve$System", "textAt:into:count:"),
     (Sys::Folder, "Wyve$System", "folder:into:count:"),
+    (Sys::Exit, "Wyve$System", "leave:"),
+    (Sys::Random, "Wyve$System", "random"),
     (Sys::DeviceRead(8), "Wyve$Registers", "read8:"),
     (Sys::DeviceRead(32), "Wyve$Registers", "read32:"),
     (Sys::DeviceRead(64), "Wyve$Registers", "read64:"),
@@ -606,6 +611,7 @@ impl Sys {
             Sys::ArgumentLength | Sys::Argument => &[("index", Number::UInt64)],
             Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::TextAt => &[("address", Number::UInt64)],
             Sys::SharedRelease => &[("value", Number::UInt64)],
+            Sys::Exit => &[("code", Number::Int64)],
             Sys::DeviceWrite(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) => &[("value", Number::UInt64), ("address", Number::UInt64)],
             _ => &[],
         }
@@ -613,8 +619,8 @@ impl Sys {
 
     pub fn ret(self) -> Option<Number> {
         match self {
-            Sys::Print | Sys::Complain | Sys::DeviceWrite(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) | Sys::SharedRelease | Sys::Wait => None,
-            Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::SharedPlace | Sys::SharedHold => Some(Number::UInt64),
+            Sys::Print | Sys::Complain | Sys::DeviceWrite(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) | Sys::SharedRelease | Sys::Wait | Sys::Exit => None,
+            Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::SharedPlace | Sys::SharedHold | Sys::Random => Some(Number::UInt64),
             _ => Some(Number::Int64),
         }
     }

@@ -27,6 +27,15 @@
 @bounds(xs: n)
 + (void)check:(int *)xs count:(UInteger)n;
 + (double)wave:(double)x;
+@bounds(xs: n, ys: n)
++ (double)dot:(const double *)xs with:(const double *)ys count:(UInteger)n;
+@bounds(xs: n)
++ (Int64)total:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (Int64)large:(const Int64 *)xs count:(UInteger)n;
+@bounds(xs: size)
++ (Int64)outside:(const int *)xs size:(UInteger)size count:(UInteger)n;
++ (double)waves:(UInteger)n;
 @end
 
 @implementation Rounds
@@ -86,4 +95,14 @@
 {
     [Parallel forCount:n body:^(UInteger i) { xs[i] = xs[i] + 1; }];
 }
++ (double)dot:(const double *)xs with:(const double *)ys count:(UInteger)n
+{
+    return [Parallel sumFloat64Count:n body:^double(UInteger i) { return xs[i] * ys[i]; }];
+}
++ (Int64)total:(const int *)xs count:(UInteger)n { return [Parallel sumInt64Count:n body:^Int64(UInteger i) { return (Int64)xs[i]; }]; }
+// these may not fit, and then it stops
++ (Int64)large:(const Int64 *)xs count:(UInteger)n { return [Parallel sumInt64Count:n body:^Int64(UInteger i) { return xs[i]; }]; }
+// `n` may be more than there is
++ (Int64)outside:(const int *)xs size:(UInteger)size count:(UInteger)n { return [Parallel sumInt64Count:n body:^Int64(UInteger i) { return (Int64)xs[i]; }]; }
++ (double)waves:(UInteger)n { return [Parallel sumFloat64Count:n body:^double(UInteger i) { return [Rounds wave:(double)i]; }]; }
 @end
