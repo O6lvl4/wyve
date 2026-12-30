@@ -37,7 +37,7 @@ jobs:
           b=$(named "$BEFORE"); a=$(named "$AFTER")
           rattle/linux/get.sh "$RUNNER_TEMP/rattle"
           R="$RUNNER_TEMP/rattle"; rattle/linux/build.sh $R/build/rattle $R/library "$PWD/build" wyvec > /dev/null
-          for cpu in "" native; do
+          for cpu in native; do
             echo "== cpu: ${cpu:-any}"; WYVE_CPU=$cpu ./build/wyvec lib tests/product.wyv -o p.o
-            clang -O3 -march=native -ffp-contract=off -o time experiment/small/time.c p.o -lm -lpthread && ./time
+            clang -O3 -march=native -ffp-contract=off -o time experiment/small/time.c p.o -lm -lpthread && ./time; clang -O2 -fsanitize=address -o shapes experiment/small/shapes.c p.o -lm -lpthread && echo "small: $(./shapes)"
           done
