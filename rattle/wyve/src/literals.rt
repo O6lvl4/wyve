@@ -69,6 +69,33 @@ fn is_steady(e: &Expr) -> bool {
     }
 }
 
+/// What takes a key, or an element of a set, and as which of its arguments
+fn key_of(s: &str) -> Option<usize> {
+    match s {
+        "objectForKey:" | "removeObjectForKey:" | "containsKey:" | "containsObject:" | "addObject:" | "removeObject:" => Some(0),
+        "setObject:forKey:" => Some(1),
+        _ => None,
+    }
+}
+
+fn is_choice(e: &Expr) -> bool {
+    matches!(e, Expr::Cond(_, _, _))
+}
+
+/// Is there a `d[c ? a : b]` in it?
+fn chooses_key(e: &Expr) -> bool {
+    match e {
+        Expr::Index(_, k) => is_choice(k),
+        Expr::Call(_, s, all) => key_of(s).and_then(|k| all.get(k)).is_some_and(|k| is_choice(k)),
+        _ => false,
+    }
+}
+
+/// The same with `d[c ? a : b] = e;`
+fn sets_chosen(body: &[Stmt]) -> bool {
+    body.iter().any(|s| matches!(s, Stmt::Assign(_, k, _, _, _) if is_choice(k)) || s.bodies().into_iter().any(|b| sets_chosen(b)))
+}
+
 fn is_made_set(e: &Expr) -> bool {
     matches!(e, Expr::Call(s, m, all) if (s == SET || s == "Wyve$MutableSet") && ((m == "setWithArray:" && all.len() == 1) || (m == "set" && all.is_empty())))
 }
@@ -326,6 +353,33 @@ impl<'a> Literals<'a> {
         Ok(var(&x))
     }
 
+    /// Is `x` a dictionary whose keys are strings, or a field of what is in one?
+    fn has_texts(&self, names: &Names, x: &str) -> bool {
+        let mut parts = x.split('.');
+        let mut ty = parts.next().and_then(|x| lookup(names, x));
+        loop {
+            match ty {
+                Some(t) if t.starts_with('{') => return keys_of(&t[1..]).0.is_none(),
+                Some(t) => match parts.next() {
+                    Some(f) => ty = self.program.part(t, f),
+                    None => return false,
+                },
+                None => return false,
+            }
+        }
+    }
+
+    /// `c ? a : b` as the key of a dictionary: a string by a name of its own.
+    fn chosen(&mut self, names: &Names, e: Expr, when: When, (acted, read): (bool, bool), first: &mut Vec<Stmt>, line: u64) -> E<Expr> {
+        if when != When::Now || acted || read && self.calls(names, &e) {
+            return another_time(line);
+        }
+        self.count += 1;
+        let x = format!("literal${}", self.count);
+        first.push(Stmt::Record(String::from(TEXT), x.clone(), vec![e], false, line));
+        Ok(var(&x))
+    }
+
     fn constant(&self, e: &Expr) -> bool {
         match e {
             Expr::Call(l, _, all) if l == LIST => all.iter().all(|a| is_constant(a)),
@@ -355,6 +409,15 @@ impl<'a> Literals<'a> {
             let when = if lazy(k) { later } else { when };
             let before = (self.acted, self.read);
             let a = self.expr(names, a, when, first, line)?;
+            let of = match e {
+                Expr::Index(d, _) => Some(d),
+                Expr::Call(d, s, _) if key_of(s) == Some(k) => Some(d),
+                _ => None,
+            };
+            if is_choice(&a) && of.is_some_and(|d| self.has_texts(names, d)) {
+                es.push(self.chosen(names, a, when, before, first, line)?);
+                continue;
+            }
             let want = match e {
                 // `%@` shows it
                 Expr::Call(f, _, _) if f == "Wyve$Format" => self.array_of(names, &a),
@@ -454,6 +517,10 @@ impl<'a> Literals<'a> {
                 let e = self.expr(&names, e, when, &mut out, line)?;
                 // `return d.allKeys;` as well
                 let is_named = matches!(s, Stmt::Log(_, _)) || matches!(s, Stmt::Return(_, _));
+                if es.is_empty() && is_choice(&e) && matches!(s, Stmt::Assign(d, _, _, _, _) if self.has_texts(&names, d)) {
+                    es.push(self.chosen(&names, e, when, before, &mut out, line)?);
+                    continue;
+                }
                 es.push(match self.array_of(&names, &e).filter(|_| is_named) {
                     Some(t) => self.named(&names, e, &t, when, before, &mut out, line)?,
                     None => e,
@@ -512,8 +579,8 @@ impl<'a> Literals<'a> {
 impl Program {
     /// The program with a name for each literal that is passed. This is done twice, as the bodies of blocks are read later.
     pub fn without_literals(mut self) -> E<Program> {
-        let is_one = |e: &Expr| is_literal(e) || matches!(e, Expr::Var(x) if x.ends_with(".allKeys") || x.ends_with(".allValues")) || matches!(e, Expr::Call(_, s, _) if s == "allKeys" || s == "allValues") || matches!(e, Expr::Call(_, s, _) | Expr::Send(_, s, _) if makes_array(s)) || matches!(e, Expr::Call(_, s, _) if ["addEntriesFromDictionary:", "addObjectsFromArray:", "setArray:", "removeObjectsInArray:", "removeObjectsInRange:"].contains(&s.as_str()));
-        if !self.has(&|b| any_expr(b, &is_one)) {
+        let is_one = |e: &Expr| is_literal(e) || chooses_key(e) || matches!(e, Expr::Var(x) if x.ends_with(".allKeys") || x.ends_with(".allValues")) || matches!(e, Expr::Call(_, s, _) if s == "allKeys" || s == "allValues") || matches!(e, Expr::Call(_, s, _) | Expr::Send(_, s, _) if makes_array(s)) || matches!(e, Expr::Call(_, s, _) if ["addEntriesFromDictionary:", "addObjectsFromArray:", "setArray:", "removeObjectsInArray:", "removeObjectsInRange:"].contains(&s.as_str()));
+        if !self.has(&|b| any_expr(b, &is_one) || sets_chosen(b)) {
             return Ok(self);
         }
         let mut all = Vec::new();

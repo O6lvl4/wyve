@@ -2,7 +2,7 @@
 //! them is written here, in Wyve, once for each type that a program shows.
 
 use crate::blocks::parsed;
-use crate::elements::held;
+use crate::elements::{held, last};
 use crate::format::pieces_of;
 use crate::literals::{declare, Names};
 use crate::mutable::LETTERS;
@@ -217,12 +217,43 @@ impl<'a> Describe<'a> {
         }))
     }
 
+    /// The first or the last struct of an array, `ps.lastObject`, as `ps[ps.count - 1]`.
+    fn end_of(&self, names: &Names, xs: &str, which: &str) -> Option<Expr> {
+        let ty = lookup(names, xs)?.strip_prefix("[")?.trim_start_matches('+');
+        if ty == TEXT || self.program.iface(ty).is_none() {
+            return None;
+        }
+        let i = match which {
+            "firstObject" => Expr::Int(0),
+            "lastObject" => last(Expr::Var(many_of(xs))),
+            _ => return None,
+        };
+        Some(Expr::Index(String::from(xs), Box::new(i)))
+    }
+
+    /// `ps.lastObject.twice`, if that is a method and no property.
+    fn asked_of_end(&self, names: &Names, end: &str, s: &str) -> Option<Expr> {
+        let (xs, which) = end.split_once('.')?;
+        let one = self.end_of(names, xs, which)?;
+        let ty = lookup(names, xs)?.strip_prefix("[")?.trim_start_matches('+');
+        let is_method = self.program.ifaces.iter().chain(self.program.extensions.iter()).filter(|i| i.0 == ty).any(|i| i.1.iter().any(|m| m.method && m.selector == s));
+        if is_method { Some(Expr::Send(Box::new(one), String::from(s), Vec::new())) } else { None }
+    }
+
     fn expr(&mut self, names: &Names, e: &Expr, line: u64) -> E<Expr> {
         let mut es = Vec::new();
         for a in e.parts() {
             es.push(self.expr(names, a, line)?);
         }
-        let e = e.rebuilt(es);
+        let e = match e.rebuilt(es) {
+            Expr::Var(x) => x.rsplit_once('.').and_then(|(xs, end)| self.end_of(names, xs, end).or_else(|| self.asked_of_end(names, xs, end))).unwrap_or(Expr::Var(x)),
+            // `[ps lastObject]`, and `[ps.lastObject name]`
+            Expr::Call(x, s, all) => match x.rsplit_once('.').and_then(|(xs, end)| self.end_of(names, xs, end)) {
+                Some(one) => Expr::Send(Box::new(one), s, all),
+                None => if all.is_empty() { self.end_of(names, &x, &s) } else { None }.unwrap_or(Expr::Call(x, s, all)),
+            },
+            e => e,
+        };
         if let Some(e) = self.unboxed(names, &e) {
             return Ok(e);
         }

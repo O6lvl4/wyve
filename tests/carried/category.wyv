@@ -1,0 +1,32 @@
+@interface String (Extras)
+- (BOOL)isPalindrome;
+- (String *)repeated:(UInteger)n;
+- (Array<String *> *)words;
+@end
+@implementation String (Extras)
+- (BOOL)isPalindrome { UInteger n = self.length; for (UInteger i = 0; i < n / 2; i++) { if ([self characterAtIndex:i] != [self characterAtIndex:n - 1 - i]) return NO; } return YES; }
+- (String *)repeated:(UInteger)n { MutableString *s = [MutableString stringWithCapacity:n * self.length]; for (UInteger i = 0; i < n; i++) { [s appendString:self]; } return [s copy]; }
+- (Array<String *> *)words { return [self componentsSeparatedByString:@" "]; }
+@end
+@interface Point2 : Struct
+@property (nonatomic) double x, y;
++ (instancetype)pointWithX:(double)x y:(double)y;
+- (double)distanceTo:(Point2)other;
+- (BOOL)isEqual:(Point2)other;
+@end
+@implementation Point2
++ (instancetype)pointWithX:(double)x y:(double)y { Point2 p = [[self alloc] init]; p.x = x; p.y = y; return p; }
+- (double)distanceTo:(Point2)other { double dx = _x - other.x, dy = _y - other.y; return sqrt(dx * dx + dy * dy); }
+- (BOOL)isEqual:(Point2)other { return _x == other.x && _y == other.y; }
+- (String *)description { return [String stringWithFormat:@"(%g, %g)", self.x, self.y]; }
+@end
+int main(void) { @autoreleasepool {
+    for (String *s in @[@"racecar", @"hello", @"", @"noon"]) { Log(@"%@: %d", s, [s isPalindrome]); }
+    Log(@"%@ %zu", [@"ab" repeated:3], [@"a b c" words].count);
+    Point2 a = [Point2 pointWithX:0 y:0], b = [Point2 pointWithX:3 y:4];
+    Log(@"%@ %@ %.2f %d", a, b, [a distanceTo:b], [a isEqual:b]);
+    Array<Point2> *ps = @[b, a, [Point2 pointWithX:1 y:1]];
+    Array<Point2> *sorted = [ps sortedArrayUsingComparator:^ComparisonResult(Point2 p, Point2 q) { double d = p.x - q.x; return d < 0 ? OrderedAscending : d > 0 ? OrderedDescending : OrderedSame; }];
+    Log(@"%@ %@", sorted.firstObject, [sorted lastObject]);
+    double sum = 0; for (Point2 p in ps) sum += p.x; Log(@"%.1f", sum);
+} return 0; }
