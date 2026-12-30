@@ -5809,6 +5809,34 @@ def with_objects():
 
 
 tests["arrays and sets with these objects"] = with_objects
+
+
+def given_again():
+    """`cur = next;` and `row = [MutableArray array];`, and where somebody else holds one of the two"""
+    want = '0 1 2\n5 3\n3 yy\na b\n1 4\n3 2 1\n1 2\n2 1 9\n1 0 7\n2 4\n1 2 3\n2 a b 1 c\n1 n 7 1 2\n2 1 8 2\n'
+    for how in ("--quick", "--release"):
+        rc, out = run(*([WYVEC, "run", HERE / "tests/given_again.wyv"] if how == "--release" else ["env", WYVEC, "run", HERE / "tests/given_again.wyv"]))
+        expect((rc, out) == (0, want), (how, rc, out))
+    make, s = "[U make:2]", "MutableArray<int> *s = [@[1] mutableCopy]; "
+    wrong = [
+        (s + f"MutableArray<int> *u = s; s = {make};", "it has another name"), (s + f"MutableArray<int> *u = {make}; s = u; [u addObject:3];", "take a copy, `s = [u mutableCopy];`"),
+        (s + f"MutableArray<int> *u = {make}; for (int i = 0; i < 2; i++) {{ s = u; }}", "take a copy"), (s + f"for (int x in s) {{ s = {make}; }}", "a loop goes through `s`"),
+        (s + f"for (int x in s) s = {make};", "a loop goes through `s`"), (s + f'void (^b)(void) = ^{{ Log(@"%d", s[0]); }}; s = {make}; b();', "a block uses it"),
+        (s + f"int *p = &s[0]; s = {make};", "there is a pointer to it"), (s + f"Array<int> *w = [s subarrayWithRange:MakeRange(0, 1)]; s = {make};", "a part of it has one"),
+        (s + f"int c = 1; s = c > 0 ? {make} : {make};", "by an `if`"), (s + f"for (int i = 0; i < 3; s = {make}) {{ i++; }}", "by a line of its own"),
+        ("Array<int> *s = @[1]; s = @[2];", "make `s` a `MutableArray`"), ("P p = [P new]; " + s + "s = p.xs;", "take a copy, `s = [p.xs mutableCopy];`"),
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        head = ("@interface P : Struct\n@property MutableArray<int> *xs;\n@end\n@interface U\n+ (MutableArray<int> *)make:(int)n;\n+ (void)change:(MutableArray<int> *)a;\n@end\n@implementation U\n"
+                "+ (MutableArray<int> *)make:(int)n { return [@[n] mutableCopy]; }\n+ (void)change:(MutableArray<int> *)a { GIVE }\n@end\nint main(void)\n{\n    LINE\n    return 0;\n}\n")
+        for give, line, says in [("[a addObject:1];", l, w) for l, w in wrong] + [("a = [U make:1];", "", "`a` was passed")]:
+            f.write_text(head.replace("GIVE", give).replace("LINE", line))
+            rc, out = run(WYVEC, "check", f)
+            expect(rc != 0 and says in out and "$" not in out, (line, rc, out))
+
+
+tests["variables given another array"] = given_again
 tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_wholes.wyv": lambda: oracle(HERE / "tests/property_wholes.wyv")}
 
 took = {}
