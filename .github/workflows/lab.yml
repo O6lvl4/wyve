@@ -12,5 +12,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1
-          rustc -O -C target-cpu=native -C panic=abort --crate-type staticlib r.rs -o libr.a
-          for f in "-march=x86-64" "-march=native"; do echo "row $f"; clang -O3 $f -w m.c libr.a -lm -lpthread -ldl -o m && ./m; done
+          for v in before after; do clang -O3 -mllvm -inlinehint-threshold=700 -w -c $v.ll -o w.o; clang -O3 -w c.c m.c w.o -lm -o m && echo "row == $v" && ./m; done
