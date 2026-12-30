@@ -8,6 +8,9 @@
 #import "passes/Dots.wyv"
 #import "passes/Lanes.wyv"
 #import "passes/Lettered.wyv"
+#import "passes/Asked.wyv"
+#import "passes/Listed.wyv"
+#import "passes/Gridded.wyv"
 
 @interface Stage
 + (BOOL)run:(String *)pass on:(Flat *)p;
@@ -18,12 +21,16 @@
 + (BOOL)run:(String *)pass on:(Flat *)p
 {
     if ([pass isEqualToString:@"-"]) { return YES; }
+    if ([pass hasSuffix:@"2"]) { return [Stage run:[pass substringToIndex:pass.length - 1] on:p]; }
     if ([pass isEqualToString:@"computed"]) { [Computed run:p]; return YES; }
     if ([pass isEqualToString:@"called"]) { [Called run:p]; return YES; }
     if ([pass isEqualToString:@"aliased"]) { [Aliased run:p]; return YES; }
     if ([pass isEqualToString:@"without_dots"]) { [Dots run:p]; return YES; }
     if ([pass isEqualToString:@"reassociated"]) { [Lanes run:p]; return YES; }
     if ([pass isEqualToString:@"lettered"]) { [Lettered run:p]; return YES; }
+    if ([pass isEqualToString:@"asked_of"]) { [Asked run:p]; return YES; }
+    if ([pass isEqualToString:@"listed_results"]) { [Listed run:p]; return YES; }
+    if ([pass isEqualToString:@"gridded"]) { [Gridded run:p]; return YES; }
     return NO;
 }
 + (void)file:(String *)path pass:(String *)pass

@@ -355,3 +355,10 @@ int main(void)
     for (int i = 0; i < 3; i++) { [m appendString:@"x"]; } String *s = [m copy]; [m appendString:s]; Log(@"%@ %@", s, m); { String *q = m; Log(@"%@", q); }
     return 0;
 }
+//////// 
+int main(void)
+{
+    void (^f)(int) = ^(int x) { MutableArray<int> *a = [MutableArray array]; [a addObject:x]; MutableArray<int> *b = a; [b addObject:x + 1]; for (int y in b) { Log(@"%d", y); } Log(@"%d", (int)a.count); };
+    f(3);
+    return 0;
+}
