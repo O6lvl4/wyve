@@ -276,6 +276,33 @@ fn printed(p: &Piece) -> &'static [&'static str] {
     }
 }
 
+/// Is it a function that was the body of a block?
+fn is_from_block(s: &Sig) -> bool {
+    s.selector.contains("$block")
+}
+
+/// The types of the numbers that `[xs sort]` puts in order, for arrays that are made in this body.
+fn sorted_in(body: &[Stmt], known: &mut Vec<(String, String)>, out: &mut Vec<String>) {
+    let before = known.len();
+    for s in body.iter() {
+        match s {
+            Stmt::Growing(t, x, _, _) | Stmt::Records(t, x, _, _) | Stmt::Pointer(t, x, _, _) if Number::named(t).is_some() => known.push((x.clone(), t.clone())),
+            Stmt::Do(Expr::Call(x, f, all), _) if f == "sort" && all.is_empty() => {
+                if let Some((_, t)) = known.iter().rev().find(|k| k.0 == *x) {
+                    if !out.contains(t) {
+                        out.push(t.clone());
+                    }
+                }
+            }
+            _ => {}
+        }
+        for b in s.bodies() {
+            sorted_in(b, known, out);
+        }
+    }
+    known.truncate(before);
+}
+
 impl Program {
     pub fn join(&mut self, m: Module) {
         for i in m.ifaces {
@@ -448,8 +475,63 @@ impl Program {
     /// And without blocks. Their bodies are read only then.
     pub fn unfolded(self) -> E<(Program, Vec<String>)> {
         let (p, written) = self.settled()?;
-        let (p, sorts) = p.unblock()?;
-        Ok((p.apart()?.no_waits()?.without_objects()?.asked_of()?.recorded()?.grouped()?.without_literals()?.described()?.fixed()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.aliased().handed()?.elements()?.rowed()?.boxed().gridded()?.surfaced(&written), sorts))
+        let (mut p, mut sorts) = p.unblock()?;
+        if p.impls.iter().any(|i| i.1.iter().any(|d| is_from_block(&d.0))) {
+            // The bodies of blocks are still as they were written, so they are worked on next to all others as those were then, with the types
+            // that the arrays and dictionaries in structs had. In `p` all of that is done.
+            let early = written.clone().with_sigs_of(&p).with_blocks_of(&p).without_words()?;
+            p = p.with_blocks_of(&early);
+        }
+        let p = p.without_words()?.elements()?.in_places(&written)?;
+        // `[xs sortedArrayUsingSelector:@selector(compare:)]` in a block is a sort only by now
+        for (_, b) in p.impls.iter().flat_map(|i| i.1.iter()).filter(|d| is_from_block(&d.0)) {
+            sorted_in(b, &mut Vec::new(), &mut sorts);
+        }
+        Ok((p, sorts))
+    }
+
+    /// With what is declared only in `other`.
+    fn with_sigs_of(mut self, other: &Program) -> Program {
+        for (name, sigs, line) in other.ifaces.iter() {
+            match self.ifaces.iter_mut().find(|i| i.0 == *name) {
+                Some(mine) => {
+                    let new: Vec<Sig> = sigs.iter().filter(|s| !mine.1.iter().any(|m| m.is_same(s))).cloned().collect();
+                    mine.1.extend(new);
+                }
+                None => self.ifaces.push((name.clone(), sigs.clone(), *line)),
+            }
+        }
+        self
+    }
+
+    /// With the functions of `other` that were blocks. Those of the library that sort by a block have its name in theirs, and are none.
+    fn with_blocks_of(mut self, other: &Program) -> Program {
+        for (name, defs, line) in other.impls.iter().filter(|i| !is_prelude(&i.0)) {
+            let from: Vec<_> = defs.iter().filter(|d| is_from_block(&d.0)).cloned().collect();
+            if from.is_empty() {
+                continue;
+            }
+            let Some(mine) = self.impls.iter_mut().find(|i| i.0 == *name) else {
+                self.impls.push((name.clone(), from, *line));
+                continue;
+            };
+            for d in from {
+                match mine.1.iter_mut().find(|m| m.0.is_same(&d.0)) {
+                    Some(m) => m.1 = d.1,
+                    None => mine.1.push(d),
+                }
+            }
+        }
+        self
+    }
+
+    /// What is done for all of a program before there are no blocks any more, again for what comes out of them.
+    fn without_words(self) -> E<Program> {
+        Ok(self.apart()?.no_waits()?.without_objects()?.asked_of()?.recorded()?.grouped()?.without_literals()?.described()?.fixed()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.aliased().handed()?)
+    }
+
+    fn in_places(self, written: &Program) -> E<Program> {
+        Ok(self.rowed()?.boxed().gridded()?.surfaced(written))
     }
 
     /// As in Objective-C, a string made of bytes is not changed when they are.

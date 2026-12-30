@@ -1,0 +1,26 @@
+// What works outside of a block works in one: dictionaries of arrays, arrays and dictionaries of structs in structs, sorting, looking for something.
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property MutableDictionary<P> *dp;
+@end
+int main(void) {
+    { Log(@"@0"); void (^f)(int) = ^(int n) { MutableArray<int> *g = [MutableArray array]; [g addObject:3]; MutableDictionary<MutableArray<int> *> *dr = [MutableDictionary dictionary]; dr[@"k"] = [g mutableCopy]; Log(@"%zu", dr[@"k"].count); }; f(1); }
+    { Log(@"@1"); void (^f)(int) = ^(int n) { MutableArray<int> *g = [MutableArray array]; [g addObject:3]; MutableDictionary<MutableArray<int> *> *dr = [MutableDictionary dictionary]; dr[@"k"] = g; Log(@"%d", dr[@"k"][0]); }; f(1); }
+    { Log(@"@2"); void (^f)(int) = ^(int n) { MutableArray<int> *g = [MutableArray array]; [g addObject:3]; MutableArray<int> *h = [g mutableCopy]; [h addObject:4]; Log(@"%zu %zu", g.count, h.count); }; f(1); }
+    { Log(@"@3"); void (^f)(int) = ^(int n) { MutableArray<int> *g = [MutableArray array]; [g addObject:3]; [g addObject:1]; [g sortUsingComparator:^ComparisonResult(int a, int b) { return a < b ? OrderedAscending : a > b ? OrderedDescending : OrderedSame; }]; Log(@"%d", g[0]); }; f(1); }
+    { Log(@"@4"); void (^f)(int) = ^(int n) { Q q = {0}; P p = {4}; [q.ps addObject:p]; q.dp[@"z"] = q.ps[0]; q.dp[@"z"].k = 1; Log(@"%d %d", q.dp[@"z"].k, q.ps[0].k); }; f(1); }
+    { Log(@"@5"); void (^f)(int) = ^(int n) { Q q = {0}; P p = {4}; [p.ws addObject:@"a"]; [q.ps addObject:p]; Log(@"%@", q.ps[0].ws[0]); }; f(1); }
+    { Log(@"@6"); void (^f)(int) = ^(int n) { Q q = {0}; P p = {4}; [p.xs addObject:7]; [q.ps addObject:p]; Log(@"%d", q.ps[0].xs[0]); }; f(1); }
+    { Log(@"@7"); void (^f)(int) = ^(int n) { P p = {4}; p.xs = [@[1, 2] mutableCopy]; p.d = [@{@"a": 3} mutableCopy]; Log(@"%zu %d", p.xs.count, p.d[@"a"]); }; f(1); }
+    { Log(@"@8"); void (^f)(int) = ^(int n) { Array<int> *g = @[3, 1, 2]; Log(@"%d %zu", [g containsObject:2], [[g indexOfObject:2] valueOr:9]); }; f(1); }
+    { Log(@"@9"); void (^f)(int) = ^(int n) { Array<int> *g = @[3, 1, 2]; Array<int> *r = [g sortedArrayUsingSelector:@selector(compare:)]; Log(@"%d", r[0]); }; f(1); }
+    { Log(@"@10"); void (^f)(int) = ^(int n) { Array<String *> *g = @[@"b", @"a"]; Log(@"%d", [g containsObject:@"a"]); }; f(1); }
+    { Log(@"@11"); void (^f)(int) = ^(int n) { { String *m = @"q"; Log(@"%@", m); } int m = 2; int (^g)(int) = ^int(int k) { return m + k; }; Log(@"%d", g(1)); }; f(1); }
+    return 0;
+}
