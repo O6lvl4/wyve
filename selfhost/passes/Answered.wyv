@@ -1,0 +1,842 @@
+// `@protocol`: a method with an `id<Player>` is there once for each type that says it is a `Player`, so which method a call runs is known when
+// compiling. What it says is checked against the protocol first. Does what `answered` in `protocols.rt` does.
+
+#import "../Lexer.wyv"
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Program.wyv"
+#import "../Scope.wyv"
+#import "../Statements.wyv"
+#import "../Declarations.wyv"
+#import "../Ways.wyv"
+#import "../Kinds.wyv"
+#import "../Written.wyv"
+#import "../Blocks.wyv"
+#import "Heap.wyv"
+
+/// The names in reach: a struct or a string by its name, `[Ball]` for what holds some, and nothing for the rest. `x!power` says that `x` was asked
+/// whether it has `power`, and does, and `x?` that `x` was an `id<Player>` and is a struct here. The last one of a name counts.
+@interface Reach : Object
+@property (strong) MutableArray<NamePair> *all;
+- (BOOL)knows:(String *)name;
+- (String *)typeOf:(String *)name;
+- (void)add:(String *)name as:(String *)type;
+- (Reach *)copied;
+/// With what is known where `e` is `so`
+- (Reach *)with:(Expr *)e so:(BOOL)so;
+- (void)find:(Expr *)e so:(BOOL)so;
+- (void)drop:(String *)name;
+@end
+
+/// A method, and whose it is
+@interface Belongs : Object
+@property (copy) String *type;
+@property (strong) Sig *sig;
+@end
+@implementation Belongs
+@end
+
+@interface Answered : Object
+@property (strong) Flat *program;
+/// All methods as they were written
+@property (strong) MutableArray<Belongs *> *methods;
+/// What each property is that is no number, and all properties
+@property (strong) MutableArray<Four> *parts;
+@property (strong) MutableArray<NamePair> *names;
+/// The properties that a protocol asks for, and that can be set
+@property (strong) MutableArray<NamePair> *settable;
++ (void)run:(Flat *)p;
+// a type by its name
++ (String *)only:(String *)t;
++ (BOOL)isAny:(String *)t;
++ (BOOL)isGeneral:(Sig *)s;
++ (String *)shown:(String *)t;
++ (String *)version:(String *)selector types:(Array<String *> *)types;
++ (BOOL)asks:(Expr *)e;
++ (Expr *)askedOf:(Expr *)e;
++ (BOOL)anyAsks:(Expr *)e;
++ (BOOL)is:(Type)a same:(Type)b;
++ (BOOL)takes:(Sig *)a same:(Sig *)b;
++ (BOOL)gives:(Sig *)a same:(Sig *)b;
+- (BOOL)failed;
+- (void)wrong:(String *)why line:(UInteger)line;
+- (void)wrong:(String *)why line:(UInteger)line note:(String *)note;
+- (BOOL)isObject:(String *)t;
+- (BOOL)isProtocol:(String *)t;
+- (String *)seenAs:(String *)t pointer:(BOOL)pointer;
+- (Reach *)typesIn:(String *)name of:(Sig *)s;
+- (Sig *)method:(String *)selector of:(String *)type isMethod:(BOOL)isMethod;
+- (String *)givenBy:(String *)selector of:(String *)type isMethod:(BOOL)isMethod;
+- (String *)along:(String *)path from:(String *)type;
+- (String *)pathOf:(String *)x in:(Reach *)env;
+- (String *)typeOf:(Expr *)e in:(Reach *)env;
+- (String *)element:(String *)x in:(Reach *)env;
+- (BOOL)isNumber:(Expr *)e in:(Reach *)env;
+- (BOOL)keeps:(String *)type protocol:(String *)p;
+- (String *)passed:(Expr *)a as:(String *)p in:(Reach *)env line:(UInteger)line;
+- (void)asked:(String *)selector of:(String *)type line:(UInteger)line;
+- (void)alone:(String *)x in:(Reach *)env line:(UInteger)line;
+- (Expr *)truth:(Expr *)e in:(Reach *)env line:(UInteger)line;
+- (Expr *)expression:(Expr *)e in:(Reach *)env line:(UInteger)line;
+- (Expr *)block:(Expr *)e in:(Reach *)env line:(UInteger)line;
+- (Expr *)message:(Expr *)e in:(Reach *)env line:(UInteger)line;
+- (String *)structFor:(String *)p;
+- (BOOL)isOptional:(Sig *)s;
+- (BOOL)has:(String *)selector in:(String *)type;
+- (Expr *)responds:(Expr *)whole in:(Reach *)env line:(UInteger)line;
+- (void)sure:(String *)selector of:(String *)type name:(String *)to in:(Reach *)env line:(UInteger)line;
+- (BOOL)isSettable:(String *)property of:(String *)p;
+- (BOOL)canSet:(String *)x of:(String *)type;
+- (void)body:(Array<Stmt *> *)body in:(Reach *)around out:(MutableArray<Stmt *> *)out;
+- (void)versions:(Sig *)s into:(MutableArray<Sig *> *)out;
+- (void)inPlace:(MutableArray<Sig *> *)sigs;
+// the protocols themselves
+- (Named *)protocol:(String *)name;
+- (Named *)heapNamed:(String *)name;
+- (void)whole;
+- (int)property:(String *)type for:(Sig *)s;
+- (BOOL)asksFor:(String *)p property:(String *)selector set:(BOOL)set;
+- (Sig *)find:(Sig *)s in:(String *)type declared:(BOOL)declared;
+- (BOOL)isAnswering:(String *)t protocol:(String *)p sig:(Sig *)s;
+- (NamePair)target:(String *)type;
+- (BOOL)pass:(Sig *)s of:(String *)p from:(String *)type to:(NamePair)to;
+- (void)keep:(Four)k;
+- (BOOL)says:(Sig *)a as:(Sig *)b;
+- (void)sortAnys;
++ (String *)name:(String *)x of:(Sig *)a in:(Sig *)b;
++ (String *)size:(String *)n of:(Sig *)a in:(Sig *)b;
++ (String *)line:(UInteger)line;
+- (void)method:(Sig *)s of:(String *)type;
+- (void)known:(Sig *)s;
+- (void)gather;
+- (void)work;
+@end
+
+@implementation Reach
+- (BOOL)knows:(String *)name { for (NamePair p in self.all) { if ([p.first isEqualToString:name]) { return YES; } } return NO; }
+- (String *)typeOf:(String *)name { for (UInteger i = self.all.count; i > 0; i--) { if ([self.all[i - 1].first isEqualToString:name]) { return self.all[i - 1].second; } } return @""; }
+- (void)add:(String *)name as:(String *)type { [self.all addObject:(NamePair){.first = name, .second = type}]; }
+- (Reach *)copied { Reach *r = [[Reach alloc] init]; r.all = [self.all mutableCopy]; return r; }
+- (void)find:(Expr *)e so:(BOOL)so
+{
+    if (e.kind == NotExpr) { [self find:e.parts[0] so:!so]; return; }
+    if (e.kind == BinaryExpr && e.op == (so ? And : Or)) { [self find:e.parts[0] so:so]; [self find:e.parts[1] so:so]; return; }
+    if (!so || ![Answered asks:e]) { return; }
+    Expr *to = [Answered askedOf:e]; Expr *selector = e.kind == CallExpr ? e.parts[0] : e.parts[1];
+    if (to.kind == VarExpr) { [self add:[String stringWithFormat:@"%@!%@", to.name, selector.name] as:@""]; }
+}
+- (Reach *)with:(Expr *)e so:(BOOL)so { Reach *r = [self copied]; [r find:e so:so]; return r; }
+/// `name` is something else now: what it was asked is not known any more.
+- (void)drop:(String *)name
+{
+    MutableArray<NamePair> *kept = [MutableArray array];
+    for (NamePair p in self.all) {
+        BOOL gone = NO;
+        if ([p.first hasPrefix:name]) { String *rest = [p.first substringFromIndex:name.length]; gone = [rest hasPrefix:@"!"] || ([rest hasPrefix:@"."] && [rest containsString:@"!"]); }
+        if (!gone) { [kept addObject:p]; }
+    }
+    self.all = kept;
+}
+@end
+
+@implementation Answered
+/// The protocol, if that is all that is known of the type; else empty
++ (String *)only:(String *)t { return [t hasPrefix:@"id "] ? [t substringFromIndex:3] : [t hasPrefix:@"any$"] ? [t substringFromIndex:4] : @""; }
+/// Is it an `id<Player>` that is a parameter?
++ (BOOL)isAny:(String *)t { return [t hasPrefix:@"id "]; }
++ (BOOL)isGeneral:(Sig *)s { for (Param *p in s.params) { if ([Answered isAny:p.typeName]) { return YES; } } return NO; }
+/// A type as a message names it
++ (String *)shown:(String *)t { String *p = [Answered only:t]; return p.length > 0 ? [String stringWithFormat:@"id<%@>", p] : t; }
+/// The selector of the version for these types: they are in the last label.
++ (String *)version:(String *)selector types:(Array<String *> *)types
+{
+    MutableArray<String *> *plain = [MutableArray array];
+    for (String *t in types) { String *one = [t stringByReplacingOccurrencesOfString:@"_" withString:@"_1"]; [plain addObject:[one stringByReplacingOccurrencesOfString:@"$" withString:@"_2"]]; }
+    return [String stringWithFormat:@"%@$as_%@:", [selector hasSuffix:@":"] ? [selector substringToIndex:selector.length - 1] : selector, [plain componentsJoinedByString:@"_a"]];
+}
+/// `[x respondsToSelector:@selector(…)]`
++ (BOOL)asks:(Expr *)e
+{
+    UInteger first = e.kind == SendExpr ? 1 : 0;
+    if ((e.kind != CallExpr && e.kind != SendExpr) || ![e.selector isEqualToString:@"respondsToSelector:"] || e.parts.count <= first) { return NO; }
+    return e.parts[first].kind == TextExpr;
+}
+/// The `x` of that
++ (Expr *)askedOf:(Expr *)e { return e.kind == SendExpr ? e.parts[0] : [Ways variable:e.name]; }
++ (BOOL)anyAsks:(Expr *)e { return [Bodies any:e is:^BOOL(Expr *a) { return [Answered asks:a]; }]; }
++ (BOOL)is:(Type)a same:(Type)b { return a.number == b.number && a.isPointer == b.isPointer && a.isConst == b.isConst && [a.name isEqualToString:b.name]; }
++ (BOOL)takes:(Sig *)a same:(Sig *)b
+{
+    if (a.params.count != b.params.count) { return NO; }
+    for (UInteger i = 0; i < a.params.count; i++) { if (![Answered is:[a.params[i] type] same:[b.params[i] type]]) { return NO; } }
+    return YES;
+}
++ (BOOL)gives:(Sig *)a same:(Sig *)b { return a.gift == b.gift && a.number == b.number && [a.how isEqualToString:b.how] && [a.of isEqualToString:b.of]; }
+
+- (BOOL)failed { return self.program.mistakes.count > 0; }
+- (void)wrong:(String *)why line:(UInteger)line { [self wrong:why line:line note:@""]; }
+- (void)wrong:(String *)why line:(UInteger)line note:(String *)note { if (![self failed]) { [self.program.mistakes addObject:(Four){.a = [Written message:why], .b = note, .line = line}]; } }
+- (Named *)protocol:(String *)name { for (Named *n in self.program.protocols) { if ([n.name isEqualToString:name]) { return n; } } return nil; }
+- (BOOL)isProtocol:(String *)t { return [self protocol:t] != nil; }
+- (Named *)heapNamed:(String *)name { for (Named *n in self.program.heap) { if ([n.name isEqualToString:name]) { return n; } } return nil; }
+- (BOOL)isObject:(String *)t { return [t hasPrefix:@"any$"] || [Rows heldBy:t].length > 0 || [self heapNamed:t] != nil; }
+/// What a variable of this type is, as `Reach` has it
+- (String *)seenAs:(String *)t pointer:(BOOL)pointer
+{
+    if ([Answered isAny:t] || [self isObject:t] || (!pointer && ![t containsString:@" "] && ![t hasPrefix:@"^"])) { return t; }
+    return [String stringWithFormat:@"[%@]", [Things last:t]];
+}
+- (Reach *)typesIn:(String *)name of:(Sig *)s
+{
+    Reach *r = [[Reach alloc] init]; r.all = [MutableArray array];
+    // the first parameter of a name counts
+    if (s.isMethod) { [r add:@"self" as:name]; }
+    for (UInteger i = s.params.count; i > 0; i--) { Param *p = s.params[i - 1]; String *t = p.typeName.length > 0 ? [self seenAs:p.typeName pointer:p.isPointer] : @""; [r add:p.name as:t]; }
+    return r;
+}
+- (Sig *)method:(String *)selector of:(String *)type isMethod:(BOOL)isMethod
+{
+    String *p = [Answered only:type];
+    if (p.length > 0) {
+        Named *n = [self protocol:p];
+        if (!n) { return nil; }
+        for (Sig *s in n.sigs) { if (s.isMethod == isMethod && [s.selector isEqualToString:selector]) { return s; } }
+        return nil;
+    }
+    for (Belongs *m in self.methods) { if (m.sig.isMethod == isMethod && [m.type isEqualToString:type] && [m.sig.selector isEqualToString:selector]) { return m.sig; } }
+    return nil;
+}
+/// Empty if that is no struct, no string and no object
+- (String *)givenBy:(String *)selector of:(String *)type isMethod:(BOOL)isMethod
+{
+    Sig *s = [self method:selector of:type isMethod:isMethod];
+    if (!s) { return @""; }
+    if (s.gift == StringGiven) { return @"Wyve$String"; }
+    if (s.gift != StructGiven) { return @""; }
+    if (![s.of hasPrefix:@"* "]) { return s.of; }
+    String *o = [s.of substringFromIndex:2];
+    return [self isObject:o] ? o : @"";
+}
+/// The type of `ty.a.b`, where `a` is a property or a method without arguments; empty if that is not known
+- (String *)along:(String *)path from:(String *)type
+{
+    String *ty = type;
+    for (String *f in [path componentsSeparatedByString:@"."]) {
+        if (f.length == 0) { continue; }
+        String *next = @""; BOOL there = NO;
+        for (Four p in self.parts) { if (!there && [p.a isEqualToString:ty] && [p.b isEqualToString:f]) { next = p.c; there = YES; } }
+        if (!there) { next = [self givenBy:f of:ty isMethod:YES]; }
+        if (next.length == 0) { return @""; }
+        ty = next;
+    }
+    return ty;
+}
+- (String *)pathOf:(String *)x in:(Reach *)env { String *head = [Walk head:x]; return [env knows:head] ? [self along:[x substringFromIndex:head.length] from:[env typeOf:head]] : @""; }
+/// The struct or string that a value is, as far as that is plain to see
+- (String *)typeOf:(Expr *)e in:(Reach *)env
+{
+    switch (e.kind) {
+        case TextExpr: return @"Wyve$String";
+        case VarExpr: return [self pathOf:e.name in:env];
+        case IndexExpr: {
+            String *t = [self element:e.name in:env];
+            if (t.length > 0) { return t; }
+            t = [self pathOf:e.name in:env];
+            if (![t hasPrefix:@"["]) { return @""; }
+            UInteger end = t.length; UInteger from = 1;
+            while (end > from && t[end - 1] == ']') { end -= 1; }
+            while (from < end && t[from] == '+') { from += 1; }
+            return [Things last:[t substringFrom:from length:end - from]];
+        }
+        case CondExpr: { String *t = [self typeOf:e.parts[1] in:env]; return t.length > 0 ? t : [self typeOf:e.parts[2] in:env]; }
+        case CallExpr:
+            if ([e.name isEqualToString:@"#as"]) { return e.selector; }
+            if ([env knows:[Walk head:e.name]]) { String *t = [self pathOf:e.name in:env]; return t.length > 0 ? [self givenBy:e.selector of:t isMethod:YES] : @""; }
+            if ([e.selector isEqualToString:@"#make"] || ([e.selector isEqualToString:@"new"] && e.parts.count == 0)) { return e.name; }
+            return [self givenBy:e.selector of:e.name isMethod:NO];
+        case SendExpr: {
+            String *of = [self typeOf:e.parts[0] in:env]; String *s = e.selector;
+            if (of.length == 0) { return @""; }
+            String *held = [Rows heldBy:of];
+            if (held.length > 0 && [@[@"#character:", @"objectAtIndex:", @"objectForKey:", @".lastObject", @".firstObject", @"lastObject", @"firstObject"] containsObject:s]) { return held; }
+            if ([s hasPrefix:@"."]) { return [self along:s from:of]; }
+            if ([s isEqualToString:@"init"]) { if (![self method:s of:of isMethod:YES]) { return of; } }
+            return [self givenBy:s of:of isMethod:YES];
+        }
+        default: return @"";
+    }
+}
+/// What `car.wheels[i]` is, or `car.wheels[i].tyre`, which the parser has as `car.wheels.tyre` and `i`
+- (String *)element:(String *)x in:(Reach *)env
+{
+    String *head = [Walk head:x]; String *ty = [env typeOf:head]; String *left = [x substringFromIndex:head.length];
+    if (![env knows:head]) { return @""; }
+    while (YES) {
+        while ([left hasPrefix:@"."]) { left = [left substringFromIndex:1]; }
+        String *held = [Rows heldBy:ty];
+        if (held.length > 0) { return [self along:left from:held]; }
+        String *f = [Walk head:left];
+        if (f.length == 0) { return @""; }
+        ty = [self along:f from:ty]; left = [left substringFromIndex:f.length];
+        if (ty.length == 0) { return @""; }
+    }
+    return @"";
+}
+- (BOOL)isNumber:(Expr *)e in:(Reach *)env
+{
+    switch (e.kind) {
+        case IntExpr: case FloatExpr: case DoubleExpr: case BoolExpr: case CastExpr: case BinaryExpr: case NegExpr: case NotExpr: return YES;
+        case VarExpr: return [env knows:e.name] && [env typeOf:e.name].length == 0;
+        default: return NO;
+    }
+}
+- (BOOL)keeps:(String *)type protocol:(String *)p
+{
+    String *own = [Answered only:type]; String *ty = own.length > 0 ? own : type;
+    if ([ty isEqualToString:p]) { return YES; }
+    for (Four k in self.program.keeps) { if ([k.a isEqualToString:ty] && [k.b isEqualToString:p]) { return YES; } }
+    return NO;
+}
+/// The type that goes in for an `id<Player>`
+- (String *)passed:(Expr *)a as:(String *)p in:(Reach *)env line:(UInteger)line
+{
+    if ([Things isNil:a]) {
+        // any of them does: a message to it stops, whichever it is
+        for (Four k in self.program.keeps) { if ([k.b isEqualToString:p]) { if ([self isObject:k.a]) { return k.a; } } }
+        [self wrong:[String stringWithFormat:@"`nil` is no `%@`: all types that are one are structs", p] line:line]; return @"";
+    }
+    String *ty = [self typeOf:a in:env];
+    if (ty.length == 0) {
+        if ([self isNumber:a in:env]) { [self wrong:[String stringWithFormat:@"a number is no `%@`: only a struct or an object can say that it is one", p] line:line]; }
+        else { [self wrong:[String stringWithFormat:@"which type is passed here for `id<%@>`? wyvec cannot see it: give it a name first, as in `Speaker one = …;`", p] line:line]; }
+        return @"";
+    }
+    if ([ty hasPrefix:@"["]) { [self wrong:[String stringWithFormat:@"an `id<%@>` is one `%@`, and this holds several", p, p] line:line]; return @""; }
+    if ([self keeps:ty protocol:p]) { return [ty hasPrefix:@"any$"] ? [@"any$" stringByAppendingString:p] : ty; }
+    String *note = @"";
+    if ([Answered only:ty].length == 0 && ![ty isEqualToString:@"Wyve$String"]) { note = [String stringWithFormat:@"`@interface %@ : %@ <%@>` does, if it has the methods of `%@`", ty, [self isObject:ty] ? @"Wyve$Object" : @"Wyve$Struct", p, p]; }
+    [self wrong:[String stringWithFormat:@"`%@` does not say that it is a `%@`", [Answered shown:ty], p] line:line note:note];
+    return @"";
+}
+- (BOOL)isSettable:(String *)property of:(String *)p { for (NamePair s in self.settable) { if ([s.first isEqualToString:p] && [s.second isEqualToString:property]) { return YES; } } return NO; }
+/// Is `type` only known by a protocol, and does that have no such method? Then that is a mistake.
+- (void)asked:(String *)selector of:(String *)type line:(UInteger)line
+{
+    String *p = [Answered only:type];
+    if (p.length == 0) { return; }
+    BOOL isObject = [type hasPrefix:@"any$"] || [self structFor:p].length == 0;
+    if (isObject) {
+        if ([@[@"isEqual:", @"isKindOfClass:", @"isMemberOfClass:"] containsObject:selector]) { return; }
+        for (NamePair s in self.settable) { if ([s.first isEqualToString:p]) { if ([[Things setterOf:s.second] isEqualToString:selector]) { return; } } }
+    }
+    if ([self method:selector of:type isMethod:YES]) { return; }
+    [self wrong:[String stringWithFormat:@"the protocol `%@` has no `- %@`, and more is not known of an `id<%@>`", p, selector, p] line:line];
+}
+/// The name of something that is only known by a protocol, where it stands for itself
+- (void)alone:(String *)x in:(Reach *)env line:(UInteger)line
+{
+    String *head = [Walk head:x]; String *ty = [env typeOf:head];
+    if (![Answered isAny:ty]) { return; }
+    if (head.length < x.length) { [self asked:[Walk head:[x substringFromIndex:head.length + 1]] of:ty line:line]; return; }
+    String *p = [Answered only:ty]; String *s = [self structFor:p];
+    if (s.length > 0) { [self wrong:[String stringWithFormat:@"all that is known of `%@` is that it is a `%@`: it can get messages, and be passed on as an `%@`. It may be a `%@`, and that is no object", x, p, [Answered shown:ty], s] line:line]; }
+}
+/// Where it is only asked whether it holds: `if (engine)`, or `!engine`
+- (Expr *)truth:(Expr *)e in:(Reach *)env line:(UInteger)line
+{
+    if (e.kind == VarExpr) {
+        if ([env knows:[e.name stringByAppendingString:@"?"]]) { return [Expr make:BoolExpr number:1]; }
+        if ([Answered isAny:[env typeOf:e.name]]) { return e; }
+    }
+    if (e.kind == NotExpr) {
+        Expr *a = [self truth:e.parts[0] in:env line:line];
+        return a.kind == BoolExpr ? [Expr make:BoolExpr number:a.number == 0 ? 1 : 0] : [Expr make:NotExpr of:a];
+    }
+    if (e.kind != BinaryExpr || (e.op != And && e.op != Or)) { return [self expression:e in:env line:line]; }
+    // the second is only asked where the first says so
+    BOOL isAnd = e.op == And; Expr *first = [self truth:e.parts[0] in:env line:line];
+    if ([self failed]) { return e; }
+    if (first.kind == BoolExpr && (first.number == 1) != isAnd) { return first; }
+    Expr *second = [self truth:e.parts[1] in:[env with:e.parts[0] so:isAnd] line:line];
+    return first.kind == BoolExpr ? second : [Expr make:e.op of:first and:second];
+}
+/// It is read again later; here only what it does with an `id<Player>` counts.
+- (Expr *)block:(Expr *)e in:(Reach *)env line:(UInteger)line
+{
+    BOOL about = NO; BOOL any = NO;
+    for (NamePair v in env.all) {
+        if ([Answered isAny:v.second]) { any = YES; }
+        if (!about && [self isObject:v.second]) { about = [Bodies block:e says:v.first]; }
+    }
+    for (Named *o in self.program.heap) { if (!about) { about = [Bodies block:e says:o.name]; } }
+    if (!about && !any) { return e; }
+    Stmt *b = [Blocks read:e];
+    if (b.name.length > 0) { return e; }
+    Reach *inside = [env copied];
+    for (UInteger i = e.params.count; i > 0; i--) { BlockParam p = e.params[i - 1]; [inside add:p.name as:p.type]; }
+    MutableArray<Stmt *> *new = [MutableArray array]; [self body:b.body in:inside out:new];
+    // later nobody knows what is an object
+    if (!about) { return e; }
+    return [Blocks made:e.params body:new line:line];
+}
+- (Expr *)expression:(Expr *)e in:(Reach *)env line:(UInteger)line
+{
+    if ([self failed]) { return e; }
+    if ([Answered asks:e]) { return [self responds:e in:env line:line]; }
+    if (e.kind == VarExpr) {
+        [self alone:e.name in:env line:line];
+        UInteger dot = [Things lastDot:e.name];
+        if (dot < e.name.length) { String *before = [e.name substringToIndex:dot]; [self sure:[e.name substringFromIndex:dot + 1] of:[self typeOf:[Ways variable:before] in:env] name:before in:env line:line]; }
+        return e;
+    }
+    if (e.kind == BlockExpr) { return [self block:e in:env line:line]; }
+    if (e.kind == NotExpr || (e.kind == BinaryExpr && (e.op == And || e.op == Or))) { return [self truth:e in:env line:line]; }
+    if (e.kind == CallExpr || e.kind == SendExpr) { return [self message:e in:env line:line]; }
+    if (e.kind == BinaryExpr && (e.op == Equal || e.op == NotEqual) && ([Things isNil:e.parts[0]] || [Things isNil:e.parts[1]])) {
+        Expr *x = [Things isNil:e.parts[0]] ? e.parts[1] : e.parts[0];
+        if (x.kind == VarExpr) {
+            if ([env knows:[x.name stringByAppendingString:@"?"]]) { return [Expr make:BoolExpr number:e.op == NotEqual ? 1 : 0]; }
+            if ([Answered isAny:[env typeOf:x.name]]) { return e; }
+        }
+    }
+    if (e.kind == CondExpr) {
+        Reach *yes = [env with:e.parts[0] so:YES]; Reach *no = [env with:e.parts[0] so:NO]; Expr *c = [self truth:e.parts[0] in:env line:line];
+        if (c.kind == BoolExpr && [Answered anyAsks:e.parts[0]]) { return c.number == 1 ? [self expression:e.parts[1] in:yes line:line] : [self expression:e.parts[2] in:no line:line]; }
+        return [Ways rebuilt:e parts:@[c, [self expression:e.parts[1] in:yes line:line], [self expression:e.parts[2] in:no line:line]]];
+    }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *p in e.parts) { Expr *made = [self expression:p in:env line:line]; [parts addObject:made]; }
+    return [Ways rebuilt:e parts:parts];
+}
+- (Expr *)message:(Expr *)e in:(Reach *)env line:(UInteger)line
+{
+    BOOL sends = e.kind == SendExpr; UInteger from = sends ? 1 : 0; BOOL isMethod = sends || [env knows:[Walk head:e.name]]; String *ty = sends ? [self typeOf:e.parts[0] in:env] : isMethod ? [self pathOf:e.name in:env] : e.name;
+    if (isMethod) {
+        String *f = [e.selector hasPrefix:@"."] ? [Walk head:[e.selector substringFromIndex:1]] : e.selector; String *name = sends ? @"" : e.name;
+        if (sends) { if (e.parts[0].kind == VarExpr) { name = e.parts[0].name; } }
+        [self asked:f of:ty line:line]; [self sure:f of:ty name:name in:env line:line];
+        if ([self failed]) { return e; }
+    }
+    // the method with an `id<Player>`, if it is one of those
+    Sig *known = nil;
+    if (ty.length > 0) { for (Belongs *m in self.methods) { if (!known && m.sig.isMethod == isMethod && [m.type isEqualToString:ty] && [m.sig.selector isEqualToString:e.selector]) { if ([Answered isGeneral:m.sig]) { known = m.sig; } } } }
+    MutableArray<String *> *types = [MutableArray array]; MutableArray<Expr *> *given = [MutableArray array];
+    for (UInteger i = from; i < e.parts.count; i++) {
+        String *t = @""; Expr *a = e.parts[i];
+        if (known) { if (i - from < known.params.count) { t = known.params[i - from].typeName; } }
+        if ([Answered isAny:t]) { [types addObject:[self passed:a as:[Answered only:t] in:env line:line]]; if ([self failed]) { return e; } }
+        Expr *made = [Answered isAny:t] && a.kind == VarExpr ? a : [self expression:a in:env line:line];
+        [given addObject:made];
+    }
+    String *selector = types.count > 0 ? [Answered version:e.selector types:types] : e.selector;
+    if (!sends) { return [Things call:e.name selector:selector with:given]; }
+    return [Things send:selector to:e.parts[0].kind == VarExpr ? e.parts[0] : [self expression:e.parts[0] in:env line:line] with:given];
+}
+/// A struct that keeps the protocol, if there is one
+- (String *)structFor:(String *)p
+{
+    for (Four k in self.program.keeps) { if ([k.b isEqualToString:p]) { if (![self isObject:k.a] && ![self isProtocol:k.a]) { return k.a; } } }
+    return @"";
+}
+- (BOOL)isOptional:(Sig *)s { for (Four o in self.program.optional) { if (o.line == s.line && [o.a isEqualToString:s.selector]) { return YES; } } return NO; }
+/// Has the type a method, or a property, of this name?
+- (BOOL)has:(String *)selector in:(String *)type
+{
+    if ([self method:selector of:type isMethod:YES]) { return YES; }
+    for (NamePair n in self.names) { if ([n.first isEqualToString:type] && [n.second isEqualToString:selector]) { return YES; } }
+    return NO;
+}
+/// `[to respondsToSelector:…]`. With the type it is known here, but for `nil`, which has no method.
+- (Expr *)responds:(Expr *)whole in:(Reach *)env line:(UInteger)line
+{
+    Expr *to = [Answered askedOf:whole]; String *selector = whole.parts[whole.kind == SendExpr ? 1 : 0].name; String *ty = [self typeOf:to in:env]; String *p = [Answered only:ty];
+    if (ty.length == 0 || [ty hasPrefix:@"["]) { [self wrong:@"what is asked here for a method is no object and no struct" line:line]; return whole; }
+    if (p.length == 0) {
+        if (![self has:selector in:ty]) { return [Expr make:BoolExpr number:0]; }
+        if ([self isObject:ty]) { return [Expr make:NotEqual of:[self expression:to in:env line:line] and:[Ways variable:@"nil"]]; }
+        return [Expr make:BoolExpr number:1];
+    }
+    [self asked:selector of:ty line:line];
+    if ([self failed] || ![ty hasPrefix:@"any$"]) { return whole; }
+    Sig *s = [self method:selector of:ty isMethod:YES]; BOOL optional = NO;
+    if (s) { optional = [self isOptional:s]; }
+    if (!optional) { return [Expr make:NotEqual of:to and:[Ways variable:@"nil"]]; }
+    for (Four k in self.program.keeps) { if ([k.b isEqualToString:p]) { if ([self heapNamed:k.a]) { if ([self has:selector in:k.a]) { return whole; } } } }
+    return [Expr make:BoolExpr number:0];
+}
+/// An `@optional` method is only called where it is known to be there. `to` is empty for what has no name.
+- (void)sure:(String *)selector of:(String *)type name:(String *)to in:(Reach *)env line:(UInteger)line
+{
+    String *p = [Answered only:type];
+    if (p.length == 0) { return; }
+    Sig *s = [self method:selector of:type isMethod:YES];
+    if (!s) { return; }
+    if (![self isOptional:s]) { return; }
+    if (to.length > 0) { if ([env knows:[String stringWithFormat:@"%@!%@", to, selector]]) { return; } }
+    [self wrong:[String stringWithFormat:@"`- %@` is `@optional` in `%@`, so it may not be there: ask before, `if ([%@ respondsToSelector:@selector(%@)])`", selector, p, to.length > 0 ? to : @"one", selector] line:line
+        note:to.length > 0 ? @"" : [String stringWithFormat:@"and give it a name first, `%@ one = …;`", [Answered shown:type]]];
+}
+/// May `engine.used` be set, where `engine` is an `id<Engine>`? A struct is a copy, so not if one of them can be passed.
+- (BOOL)canSet:(String *)x of:(String *)type
+{
+    String *head = [Walk head:x]; String *p = [Answered only:type];
+    if (head.length == x.length) { return NO; }
+    String *path = [x substringFromIndex:head.length + 1]; String *f = [Walk head:path];
+    if (f.length < path.length) { return [self isObject:[self along:f from:type]]; }
+    return [self isSettable:f of:p] && [self structFor:p].length == 0;
+}
+/// With the versions that its calls are of
+- (void)body:(Array<Stmt *> *)body in:(Reach *)around out:(MutableArray<Stmt *> *)out
+{
+    Reach *env = [around copied];
+    for (Stmt *s in body) {
+        if ([self failed]) { return; }
+        UInteger l = s.line; BOOL isIf = s.kind == IfStmt; BOOL isAsked = isIf || s.kind == WhileStmt;
+        if (s.kind == SetStmt || s.kind == AssignStmt) {
+            String *head = [Walk head:s.name]; String *t = [env typeOf:head];
+            if ([Answered isAny:t]) { if (![self canSet:s.name of:t]) {
+                String *p = [Answered only:t]; String *k = [self structFor:p]; String *why = @"";
+                if (k.length > 0 && head.length < s.name.length) { if ([self isSettable:[Walk head:[s.name substringFromIndex:head.length + 1]] of:p]) { why = [String stringWithFormat:@": a `%@` is one too, and a struct is passed as a copy", k]; } }
+                [self wrong:[String stringWithFormat:@"all that is known of `%@` is that it is a `%@`, so it cannot be changed here%@", head, p, why] line:l]; return;
+            } }
+        }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { Expr *made = isAsked ? [self truth:e in:env line:l] : [self expression:e in:env line:l]; [new.exprs addObject:made]; }
+        if ([self failed]) { return; }
+        // where a type has no such method, what needs it is not there either
+        if (isIf && new.exprs[0].kind == BoolExpr && [Answered anyAsks:s.exprs[0]]) {
+            BOOL so = new.exprs[0].number == 1; Reach *known = [env with:s.exprs[0] so:so]; Stmt *taken = [Stmt when:[Expr make:BoolExpr number:1] line:l];
+            BOOL stops = so ? [Flow ends:s.body] : [Flow ends:s.other]; BOOL other = so ? [Flow ends:s.other] : [Flow ends:s.body];
+            if (so) { [self body:s.body in:known out:taken.body]; } else { [self body:s.other in:known out:taken.body]; }
+            if (stops) { [out addObjectsFromArray:taken.body]; return; }
+            [out addObject:taken];
+            if (other) { env = known; }
+            continue;
+        }
+        Reach *first = isAsked ? [env with:s.exprs[0] so:YES] : [env copied]; Reach *second = isAsked ? [env with:s.exprs[0] so:!isIf] : env;
+        if (s.kind == LoopStmt) { [first add:s.name as:@""]; }
+        [self body:s.body in:first out:new.body]; [self body:s.other in:second out:new.other]; [out addObject:new];
+        // `if (![e respondsToSelector:…]) { return; }`
+        if (isIf) { if ([Flow ends:s.body]) { env = [env with:s.exprs[0] so:NO]; } if ([Flow ends:s.other]) { env = [env with:s.exprs[0] so:YES]; } }
+        String *t = s.type;
+        switch (s.kind) {
+            case SetStmt: [env drop:s.name]; break;
+            case RecordStmt:
+                if (![t hasPrefix:@"#"]) { [env add:s.name as:[self seenAs:t pointer:NO]]; }
+                else { String *of = s.exprs.count > 0 ? [self typeOf:s.exprs[0] in:env] : @""; [env add:s.name as:of]; }
+                break;
+            case PointerStmt: [env add:s.name as:[self seenAs:t pointer:YES]]; break;
+            case RecordsStmt: case GrowingStmt: if (s.kind == RecordsStmt || (![t isEqualToString:@"frozen"] && ![t isEqualToString:@"fixed"])) { [env add:s.name as:[String stringWithFormat:@"[%@]", [Things last:t]]]; } break;
+            case DeclareStmt: case BufferStmt: [env add:s.name as:@""]; break;
+            default: break;
+        }
+    }
+}
+/// The method for each choice of types that its `id<Player>` can be
+- (void)versions:(Sig *)s into:(MutableArray<Sig *> *)out
+{
+    // the types of a choice with `|` between them
+    MutableArray<String *> *all = [MutableArray array]; [all addObject:@""]; Flat *f = self.program;
+    for (Param *q in s.params) {
+        if (![Answered isAny:q.typeName]) { continue; }
+        String *p = [Answered only:q.typeName]; MutableArray<String *> *types = [MutableArray array]; MutableArray<String *> *next = [MutableArray array];
+        for (Four k in f.keeps) { if ([k.b isEqualToString:p]) { if (![self isProtocol:k.a]) { [types addObject:k.a]; } } }
+        for (Four a in f.anys) { if ([a.a isEqualToString:p]) { [types addObject:[@"any$" stringByAppendingString:p]]; break; } }
+        for (String *some in all) { for (String *t in types) { [next addObject:some.length > 0 ? [String stringWithFormat:@"%@|%@", some, t] : t]; } }
+        all = [next mutableCopy];
+    }
+    for (String *some in all) {
+        Array<String *> *types = [some componentsSeparatedByString:@"|"]; Sig *v = [s copied]; UInteger at = 0; v.selector = [Answered version:s.selector types:types];
+        if (s.params.count == 1) { v.first = [v.selector substringToIndex:v.selector.length - 1]; }
+        for (Param *p in v.params) { if ([Answered isAny:p.typeName]) { p.typeName = types[at]; p.isPointer = [self isObject:types[at]]; at += 1; } }
+        [out addObject:v];
+    }
+}
+- (void)inPlace:(MutableArray<Sig *> *)sigs
+{
+    MutableArray<Sig *> *all = [MutableArray array];
+    for (Sig *s in sigs) { if ([Answered isGeneral:s]) { [self versions:s into:all]; } else { [all addObject:s]; } }
+    [sigs removeAllObjects]; [sigs addObjectsFromArray:all];
+}
+
+/// With what protocols take in from others: who keeps one keeps those, and has what they ask for
+- (void)whole
+{
+    Flat *f = self.program;
+    for (Four k in f.keeps) {
+        if (![self protocol:k.b]) { [self wrong:[String stringWithFormat:@"there is no `@protocol %@`", k.b] line:k.line]; return; }
+        if (![f structNamed:k.a] && ![self heapNamed:k.a] && ![self protocol:k.a]) { [self wrong:[String stringWithFormat:@"only a struct or an object can be a `%@`, as nothing else is a value that is passed", k.b] line:k.line]; return; }
+    }
+    for (UInteger at = 0; at < f.keeps.count; at++) {
+        Four k = f.keeps[at]; MutableArray<String *> *more = [MutableArray array];
+        if ([k.a isEqualToString:k.b]) { [self wrong:[String stringWithFormat:@"the protocol `%@` takes in itself", k.a] line:k.line]; return; }
+        for (Four o in f.keeps) { if ([o.a isEqualToString:k.b]) { [more addObject:o.b]; } }
+        for (String *q in more) {
+            BOOL there = NO;
+            for (Four o in f.keeps) { if ([o.a isEqualToString:k.a] && [o.b isEqualToString:q]) { there = YES; } }
+            if (!there) { [f.keeps addObject:(Four){.a = k.a, .b = q, .line = k.line}]; }
+        }
+    }
+    // a message to an `id<Player>` may be one of those of a protocol that `Player` takes in
+    MutableArray<Named *> *own = [MutableArray array];
+    for (Named *p in f.protocols) { Named *c = [Named called:p.name line:p.line]; [c.sigs addObjectsFromArray:p.sigs]; [own addObject:c]; }
+    for (Named *n in f.protocols) {
+        for (Four k in f.keeps) {
+            if (![k.a isEqualToString:n.name]) { continue; }
+            for (Named *q in own) {
+                if (![q.name isEqualToString:k.b]) { continue; }
+                for (Sig *s in q.sigs) {
+                    Sig *o = nil;
+                    for (Sig *d in n.sigs) { if (!o && d.isMethod == s.isMethod && [d.selector isEqualToString:s.selector]) { o = d; } }
+                    if (!o) { [n.sigs addObject:[s copied]]; continue; }
+                    if (![Answered gives:o same:s] || ![Answered takes:o same:s]) { [self wrong:[String stringWithFormat:@"`%@` and `%@`, which it takes in, have a `- %@` with other types", n.name, k.b, s.selector] line:n.line]; return; }
+                }
+            }
+        }
+    }
+}
+/// Does the protocol `p` ask for a property of that name, or with `set` for one that can be set?
+- (BOOL)asksFor:(String *)p property:(String *)selector set:(BOOL)set { for (Four a in self.program.asked) { if ([a.a isEqualToString:p] && [a.b isEqualToString:selector] && !(set && a.yes)) { return YES; } } return NO; }
+/// Has the type a property that answers to the method `s` of a protocol? 0 if not, 1 if it has, and 2 if it may only be read, and may not there.
+- (int)property:(String *)type for:(Sig *)s
+{
+    Flat *f = self.program; Named *class = [self heapNamed:type]; BOOL isIt = NO;
+    if (class) {
+        for (Field x in class.fields) {
+            if (![x.name isEqualToString:s.selector]) { continue; }
+            if (s.gift == NumberGiven) { isIt = x.of.length == 0 && x.number == s.number; }
+            if (s.gift == StringGiven) { isIt = [x.of isEqualToString:@"text"]; }
+            if (s.gift == StructGiven && [s.of hasPrefix:@"* "]) { String *t = [s.of substringFromIndex:2]; isIt = [x.of isEqualToString:[@"strong " stringByAppendingString:t]] || [x.of isEqualToString:[@"weak " stringByAppendingString:t]]; }
+            break;
+        }
+    } else {
+        String *of = [f partOf:type field:s.selector];
+        if (s.gift == StringGiven) { isIt = [of isEqualToString:@"Wyve$String"]; }
+        if (s.gift == StructGiven) { isIt = of.length > 0 && [of isEqualToString:s.of]; }
+        if (s.gift == NumberGiven && of.length == 0) {
+            Named *n = [f structNamed:type];
+            if (n) { for (Field x in n.fields) { if ([x.name isEqualToString:s.selector]) { isIt = x.number == s.number; break; } } }
+        }
+    }
+    if (!isIt) { return 0; }
+    BOOL locked = NO; BOOL sets = NO;
+    for (Four r in f.readonly) { if ([r.a isEqualToString:type] && [r.b isEqualToString:s.selector]) { locked = YES; } }
+    for (Four a in f.asked) {
+        if (a.yes || ![a.b isEqualToString:s.selector]) { continue; }
+        for (Named *p in f.protocols) { if ([p.name isEqualToString:a.a]) { for (Sig *o in p.sigs) { if (o.line == s.line) { sets = YES; } } } }
+    }
+    return locked && sets ? 2 : 1;
+}
+/// The method of the type that is `s`, where it is declared or where it is written; nil if there is none
+- (Sig *)find:(Sig *)s in:(String *)type declared:(BOOL)declared
+{
+    Flat *f = self.program;
+    if (!declared) {
+        for (Named *n in f.implementations) { if ([n.name isEqualToString:type]) { for (Method *m in n.methods) { if (m.sig.isMethod == s.isMethod && [m.sig.selector isEqualToString:s.selector]) { return m.sig; } } } }
+        return nil;
+    }
+    for (Named *n in f.interfaces) { if ([n.name isEqualToString:type]) { for (Sig *d in n.sigs) { if (d.isMethod == s.isMethod && [d.selector isEqualToString:s.selector]) { return d; } } } }
+    for (Named *n in f.extensions) { if ([n.name isEqualToString:type]) { for (Sig *d in n.sigs) { if (d.isMethod == s.isMethod && [d.selector isEqualToString:s.selector]) { return d; } } } }
+    return nil;
+}
+/// The property that gets what `type` does not answer itself, and its type; empty if it does not say that there is one
+- (NamePair)target:(String *)type
+{
+    Flat *f = self.program; NamePair none = (NamePair){.first = @"", .second = @""};
+    for (Four w in f.forwards) {
+        if (![w.a isEqualToString:type]) { continue; }
+        String *of = @""; Named *class = [self heapNamed:type];
+        if (class) { for (Field x in class.fields) { if ([x.name isEqualToString:w.b]) { of = [x.of hasPrefix:@"strong "] ? [x.of substringFromIndex:7] : [x.of hasPrefix:@"weak "] ? [x.of substringFromIndex:5] : @""; break; } } }
+        else { of = [f partOf:type field:w.b]; if (of.length > 0) { if (![f structNamed:of]) { of = @""; } } }
+        if (of.length == 0) { [self wrong:[String stringWithFormat:@"`%@` has no property `%@` that is an object or a struct, so nothing can go there", type, w.b] line:w.line]; return none; }
+        return (NamePair){.first = w.b, .second = of};
+    }
+    return none;
+}
+/// Does the type `t` answer to the method `s` of the protocol `p`?
+- (BOOL)isAnswering:(String *)t protocol:(String *)p sig:(Sig *)s
+{
+    if ([t hasPrefix:@"any$"]) {
+        for (Named *o in self.program.protocols) { if ([o.name isEqualToString:[t substringFromIndex:4]]) { for (Sig *d in o.sigs) { if (d.isMethod == s.isMethod && [d.selector isEqualToString:s.selector]) { return YES; } } } }
+        return NO;
+    }
+    for (Four k in self.program.keeps) { if ([k.a isEqualToString:t] && [k.b isEqualToString:p]) { return YES; } }
+    if ([self property:t for:s] == 1) { return YES; }
+    if ([self find:s in:t declared:YES]) { return YES; }
+    return [self find:s in:t declared:NO] != nil;
+}
+/// Methods that pass `s` on to the property `to`: that one, and what sets it if it is a property that can be set. NO if that cannot be.
+- (BOOL)pass:(Sig *)s of:(String *)p from:(String *)type to:(NamePair)to
+{
+    Flat *f = self.program; BOOL isProperty = [self asksFor:p property:s.selector set:NO]; BOOL canSet = [self asksFor:p property:s.selector set:YES];
+    // to set it in a struct would be to set it in a copy
+    if (canSet) { if ([f structNamed:to.second]) { return NO; } }
+    String *way = [@"self." stringByAppendingString:to.first]; Expr *e = [Ways variable:[String stringWithFormat:@"%@.%@", way, s.selector]];
+    if (!isProperty) { e = [Expr call:way selector:s.selector]; for (Param *q in s.params) { [e.parts addObject:[Ways variable:q.name]]; } }
+    Method *one = [Method with:[s copied]]; one.sig.contracts = [Contracts none]; Method *set = nil;
+    [one.body addObject:s.gift == NothingGiven ? [Stmt doing:e line:s.line] : [[Stmt make:ReturnStmt name:@"" line:s.line] with:e]];
+    if (canSet) { Sig *sets = [Heap setting:s]; if (sets) { set = [Method with:sets]; [set.body addObject:[Stmt set:[String stringWithFormat:@"%@.%@", way, s.selector] to:[Ways variable:sets.params[0].name] line:s.line]]; } }
+    for (Named *n in f.interfaces) { if ([n.name isEqualToString:type]) { [n.sigs addObject:[s copied]]; if (set) { [n.sigs addObject:[set.sig copied]]; } break; } }
+    for (Named *n in f.implementations) { if ([n.name isEqualToString:type]) { [n.methods addObject:one]; if (set) { [n.methods addObject:set]; } break; } }
+    return YES;
+}
+/// Do the contracts of `a`, with the names that the parameters have in `b`, say what those of `b` do?
+- (BOOL)says:(Sig *)a as:(Sig *)b
+{
+    MutableArray<String *> *x = [MutableArray array]; MutableArray<String *> *y = [MutableArray array]; Contracts *c = a.contracts; Contracts *d = b.contracts;
+    for (NamePair p in c.bounds) { [x addObject:[String stringWithFormat:@"%@ %@", [Answered name:p.first of:a in:b], [Answered size:p.second of:a in:b]]]; }
+    for (NamePair p in d.bounds) { [y addObject:[String stringWithFormat:@"%@ %@", p.first, [Answered size:p.second of:b in:b]]]; }
+    [x sortUsingSelector:@selector(compare:)]; [y sortUsingSelector:@selector(compare:)];
+    if (![[x componentsJoinedByString:@"|"] isEqualToString:[y componentsJoinedByString:@"|"]] || x.count != y.count) { return NO; }
+    if (!c.hasEffect) { return YES; }
+    if (!d.hasEffect) { return NO; }
+    MutableArray<String *> *r = [MutableArray array]; MutableArray<String *> *w = [MutableArray array]; MutableArray<String *> *s = [MutableArray array]; MutableArray<String *> *v = [MutableArray array];
+    for (String *n in c.reads) { [r addObject:[Answered name:n of:a in:b]]; } for (String *n in d.reads) { [s addObject:n]; }
+    for (String *n in c.writes) { [w addObject:[Answered name:n of:a in:b]]; } for (String *n in d.writes) { [v addObject:n]; }
+    [r sortUsingSelector:@selector(compare:)]; [s sortUsingSelector:@selector(compare:)]; [w sortUsingSelector:@selector(compare:)]; [v sortUsingSelector:@selector(compare:)];
+    return [[r componentsJoinedByString:@"|"] isEqualToString:[s componentsJoinedByString:@"|"]] && [[w componentsJoinedByString:@"|"] isEqualToString:[v componentsJoinedByString:@"|"]];
+}
++ (String *)name:(String *)x of:(Sig *)a in:(Sig *)b
+{
+    for (UInteger i = 0; i < a.params.count; i++) { if ([a.params[i].name isEqualToString:x]) { return b.params[i].name; } }
+    return x;
+}
+/// `rows * wide`
++ (String *)size:(String *)n of:(Sig *)a in:(Sig *)b
+{
+    MutableArray<String *> *all = [MutableArray array];
+    for (String *f in [n componentsSeparatedByString:@"*"]) { [all addObject:[Answered name:[f stringByTrimmingWhitespace] of:a in:b]]; }
+    return [all componentsJoinedByString:@"*"];
+}
+/// Has a type what its protocol asks for? A method that is only in the @implementation is declared by the protocol.
+- (void)keep:(Four)k
+{
+    Flat *f = self.program; Named *protocol = [self protocol:k.b]; MutableArray<String *> *missing = [MutableArray array];
+    if (!protocol) { return; }
+    for (Sig *s in protocol.sigs) {
+        int has = [self property:k.a for:s];
+        if (has == 1) { continue; }
+        if (has == 2) { [self wrong:[String stringWithFormat:@"`%@` of `%@` is `readonly`, and the protocol `%@` asks for one that can be set", s.selector, k.a, k.b] line:k.line]; return; }
+        Sig *own = [self find:s in:k.a declared:YES]; Sig *d = own ? own : [self find:s in:k.a declared:NO];
+        if (!d) {
+            if ([self isOptional:s]) { continue; }
+            NamePair to = [self target:k.a];
+            if ([self failed]) { return; }
+            if (to.first.length > 0) { if ([self isAnswering:to.second protocol:k.b sig:s]) { if ([self pass:s of:k.b from:k.a to:to]) { continue; } } }
+            [missing addObject:[String stringWithFormat:@"`- %@`", s.selector]]; continue;
+        }
+        if ([self asksFor:k.b property:s.selector set:YES]) {
+            Sig *set = [Sig named:[Things setterOf:s.selector] line:0]; set.isMethod = YES; BOOL there = NO;
+            if ([self find:set in:k.a declared:YES]) { there = YES; } else if ([self find:set in:k.a declared:NO]) { there = YES; }
+            if (!there) { [missing addObject:[String stringWithFormat:@"`- %@`", set.selector]]; }
+        }
+        String *what = @"";
+        if (![Answered takes:s same:d] || ![Answered gives:s same:d]) { what = @"with other types"; }
+        else if (own) { if (![self says:s as:d]) { what = @"with other promises, `@bounds` or `@effect`"; } }
+        if (what.length > 0) {
+            [self wrong:[String stringWithFormat:@"the `- %@` of `%@` is not that of the protocol `%@`: it is there %@", s.selector, k.a, k.b, what] line:d.line note:[@"the protocol asks for it at " stringByAppendingString:[Answered line:s.line]]]; return;
+        }
+        if (!own) { for (Named *n in f.interfaces) { if ([n.name isEqualToString:k.a]) { [n.sigs addObject:[s copied]]; break; } } }
+    }
+    if (missing.count > 0) {
+        [self wrong:[String stringWithFormat:@"`%@` says that it is a `%@`, and has no %@", k.a, k.b, [missing componentsJoinedByString:@", "]] line:k.line note:[@"the protocol is at " stringByAppendingString:[Answered line:protocol.line]]];
+    }
+}
++ (String *)line:(UInteger)line { return line >> 32 == 0 ? [String stringWithFormat:@"line %zu", line] : [String stringWithFormat:@"line ⟦%zu:%zu⟧", line >> 32, line & 0xffffffff]; }
+/// By their names, each once, where it stands first
+- (void)sortAnys
+{
+    MutableArray<Four> *all = [MutableArray array]; MutableArray<Four> *once = [MutableArray array];
+    for (Four a in self.program.anys) {
+        UInteger at = all.count;
+        while (at > 0) {
+            Four o = all[at - 1]; ComparisonResult order = [o.a compare:a.a];
+            if (order == OrderedAscending || (order == OrderedSame && o.line <= a.line)) { break; }
+            at -= 1;
+        }
+        [all insertObject:a atIndex:at];
+    }
+    for (Four a in all) { BOOL there = NO; if (once.count > 0) { there = [once[once.count - 1].a isEqualToString:a.a]; } if (!there) { [once addObject:a]; } }
+    self.program.anys = once;
+}
+/// What is asked later
+- (void)gather
+{
+    Flat *f = self.program;
+    for (Four p in f.parts) { [self.parts addObject:p]; }
+    for (Named *s in f.structs) { for (Field x in s.fields) { [self.names addObject:(NamePair){.first = s.name, .second = x.name}]; } }
+    for (Named *c in f.heap) {
+        for (Field x in c.fields) {
+            [self.names addObject:(NamePair){.first = c.name, .second = x.name}];
+            if (x.of.length == 0) { continue; }
+            String *of = [x.of hasPrefix:@"strong "] ? [x.of substringFromIndex:7] : [x.of hasPrefix:@"weak "] ? [x.of substringFromIndex:5] : [x.of isEqualToString:@"text"] ? @"Wyve$String" : x.of;
+            [self.parts addObject:(Four){.a = c.name, .b = x.name, .c = of}];
+        }
+    }
+    for (Named *p in f.protocols) {
+        for (Sig *s in p.sigs) {
+            BOOL can = NO;
+            for (Four a in f.asked) { if (!a.yes && [a.b isEqualToString:s.selector]) { for (Named *q in f.protocols) { if ([q.name isEqualToString:a.a]) { for (Sig *o in q.sigs) { if (o.line == s.line) { can = YES; } } } } } }
+            if (can) { [self.settable addObject:(NamePair){.first = p.name, .second = s.selector}]; }
+        }
+    }
+    for (Named *n in f.interfaces) { for (Sig *s in n.sigs) { [self method:s of:n.name]; } }
+    for (Named *n in f.extensions) { for (Sig *s in n.sigs) { [self method:s of:n.name]; } }
+    for (Named *n in f.implementations) { for (Method *m in n.methods) { [self method:m.sig of:n.name]; } }
+}
+- (void)method:(Sig *)s of:(String *)type { Belongs *b = [[Belongs alloc] init]; b.type = type; b.sig = s; [self.methods addObject:b]; }
+/// Is there an `id<Player>` in it without a `Player`?
+- (void)known:(Sig *)s { for (Param *p in s.params) { if ([Answered isAny:p.typeName]) { if (![self protocol:[Answered only:p.typeName]]) { [self wrong:[String stringWithFormat:@"there is no `@protocol %@`", [Answered only:p.typeName]] line:s.line]; } } } }
+- (void)work
+{
+    Flat *f = self.program;
+    for (Named *n in f.interfaces) { for (Sig *s in n.sigs) { [self known:s]; } }
+    for (Named *n in f.extensions) { for (Sig *s in n.sigs) { [self known:s]; } }
+    for (Named *n in f.implementations) { for (Method *m in n.methods) { [self known:m.sig]; } }
+    if ([self failed]) { return; }
+    [self sortAnys];
+    for (Four a in f.anys) { if (![self protocol:a.a]) { [self wrong:[String stringWithFormat:@"there is no `@protocol %@`", a.a] line:a.line]; } }
+    if ([self failed]) { return; }
+    if (f.protocols.count == 0) { if (f.keeps.count > 0) { [self wrong:[String stringWithFormat:@"there is no `@protocol %@`", f.keeps[0].b] line:f.keeps[0].line]; } return; }
+    [self whole];
+    if ([self failed]) { return; }
+    for (Four w in f.forwards) {
+        BOOL keeps = NO;
+        for (Four k in f.keeps) { if ([k.a isEqualToString:w.a]) { keeps = YES; } }
+        if (!keeps) { [self wrong:[String stringWithFormat:@"`%@` keeps no protocol, and only the methods of one are passed on: `@interface %@ : … <Engine>`", w.a, w.a] line:w.line]; return; }
+    }
+    for (Four k in [f.keeps mutableCopy]) { if (![self protocol:k.a]) { [self keep:k]; if ([self failed]) { return; } } }
+    // one of `Engine` can be passed on as one of `Named`, if that is what `Engine` takes in
+    MutableArray<Four> *more = [MutableArray array];
+    for (Four a in f.anys) { for (Four k in f.keeps) { if ([k.a isEqualToString:a.a]) { [more addObject:(Four){.a = k.b, .line = a.line}]; } } }
+    for (Four m in more) { [f.anys addObject:m]; }
+    [self sortAnys]; [self gather];
+    for (Named *n in f.interfaces) { [self inPlace:n.sigs]; }
+    for (Named *n in f.extensions) { [self inPlace:n.sigs]; }
+    for (Named *n in f.implementations) {
+        MutableArray<Method *> *out = [MutableArray array];
+        for (Method *m in n.methods) {
+            MutableArray<Sig *> *sigs = [MutableArray array]; BOOL general = [Answered isGeneral:m.sig];
+            if (general) { [self versions:m.sig into:sigs]; } else { [sigs addObject:m.sig]; }
+            // what it says is asked of the protocol first
+            Method *plain = [Method with:m.sig]; [self body:m.body in:[self typesIn:n.name of:m.sig] out:plain.body];
+            if ([self failed]) { return; }
+            if (!general) { [out addObject:plain]; continue; }
+            for (Sig *v in sigs) {
+                Reach *types = [self typesIn:n.name of:v]; Method *new = [Method with:v];
+                for (UInteger i = 0; i < v.params.count; i++) { if ([Answered isAny:m.sig.params[i].typeName] && !v.params[i].isPointer) { [types add:[m.sig.params[i].name stringByAppendingString:@"?"] as:@""]; } }
+                [self body:m.body in:types out:new.body]; [out addObject:new];
+                if ([self failed]) { return; }
+            }
+        }
+        [n.methods removeAllObjects]; [n.methods addObjectsFromArray:out];
+    }
+    f.hasAnswers = YES;
+}
++ (void)run:(Flat *)p
+{
+    Answered *a = [[Answered alloc] init]; a.program = p; a.methods = [MutableArray array]; a.parts = [MutableArray array]; a.names = [MutableArray array]; a.settable = [MutableArray array];
+    [a work];
+}
+@end
