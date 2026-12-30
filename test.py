@@ -4231,7 +4231,7 @@ GIVES = [
     ('+ (Array<String *> *)f;', '+ (Array<String *> *)f { return 3; }', '', '!an array of strings is made by'),
     ('', '', '[T names:3 of:4];', '!no kernel or function `names:of:`'),
     ('', '', 'String *s = [T names:3];', '!what the call returns is not a string'),
-    ('', '', 'Log(@"%@", [T names:3]);', '!what the call returns is not a string'),
+    ('', '', 'Log(@"%@", [T names:3]);', '(\n    n0,\n    n1,\n    n2\n)'),
     ('', '', 'MutableArray<String *> *a = [T names:1]; a = [T names:2];', '!stays the array that it is'),
     ('+ (Array<P> *)f;', '+ (Array<P> *)f { return @[]; }', 'Log(@"%d", [T f][0].k);', '!run-time checks'),
 ]
