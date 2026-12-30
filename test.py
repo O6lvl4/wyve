@@ -173,7 +173,8 @@ INLINE = {  # name: (source, exit code, WVN code)
     "peak: past the limit": (src(loop("x[i] = s;"), "@limit(n: 100) @peak(50%, at: 101)"), REFUSED, None),
     "peak: two loops":    (src(loop("x[i] = s;") + loop("x[i] = s;"), "@peak(50%)"), UNSUPPORTED, None),
     "peak: a function":   (text("return;", "@peak(50%)"), UNSUPPORTED, None),
-  "nested loop":       (src(loop(loop("x[i] = s;"))), UNSUPPORTED, None),
+  "nested loop":       (src(loop("for (UInteger j = 0; j < n; j++) { x[j] = s; }")), UNSUPPORTED, None),
+  "nested loop, one name": (src(loop(loop("x[i] = s;"))), REFUSED, None),
   "bounds: canonical":       (src(loop("x[i] = y[i];"), B), OK, None),
   "bounds: ahead":           (src(loop("x[i] = y[i + 1];"), B), REFUSED, "WVN070"),
   "bounds: ahead, narrowed": (src(bloop("i + 1 < n", "x[i] = y[i + 1];"), B), OK, None),
@@ -6254,6 +6255,7 @@ PROGRAMS = {
     'chosen_properties': 'k1.1 k1.1 1\nk2.2 none 2\nk2.2 k2.2!\nk3.3 13, k5.14 24\nk6.25 k3.3 k3.3\nk7.26 26\n',
     'chosen_late': '001 7 1\n010 7 2\n011 6 4\n110 5 6\n0 1 11\nzx\n1\n2 2\nyes\n',
     'same_name_blocks': '@0\n2\n1\n@1\n1\n@2\n7 1\n2\n@3\nq\n4\n8\n@4\nq\n7\n@5\nq\n12\n@6\nq\n3 4\n@7\nq\n3 4\n@8\nq\n3 5 1\n@9\n3\n36\n@10\n3\n5\n@11\n3\n3\n@12\n3\nab1\nab2\n@13\n8\n10\nout 1\n@14\n10\n11\n2\n@15\n5\n2\ns1\n',
+    'choices_in_strings': '@0\ncdef\n@1\nab\n@2\nbcd\n@3\n99\n@4\n99\n@5\nef\na\n@6\ncdef\n@7\nc\n@8\nc\n@9\nc\n@10\nC\n@11\n7 2\n@12\nbc\n0\n@13\nbc\nbc\n@14\ny\n@15\nbcd\n@16\ny\n@17\n1\n@18\nab\n',
     'program_bank': '1 0 0\nann has 45 left\ncid: error 1\nbob has 5 left\nfrom ann +30\ntaken -25\n50 in 2 accounts\n',
     'program_words': ' 1|the quick brown.|\n 2|fox jumps over..|\n 3|the lazy dog and|\n 4|runs away.......|\nthe: 2\nand: 1\naway: 1\n1 0 THE slow BROWN\n',
     'program_maze': '7 -1\n  1  2 -1  8\n  2 -1  6  7\n  3  4  5  6\n',
@@ -6699,7 +6701,7 @@ tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_
 RESULT_OBJECTS = '@interface Node : Object\n@property int key;\n@property (strong) Node *left;\n@property (weak) Node *up;\n@end\n@implementation Node\n@end\n@interface Other : Object\n@property int k;\n@end\n@implementation Other\n@end\n@interface U\n+ (Result<Node *> *)make:(int)k;\n+ (Result<Node *> *)churn:(int)k;\n+ (Result<Node *> *)pool:(int)k;\n+ (int)drain:(int)k;\n+ (int)two:(Result<Node *> *)r and:(int)k;\n@end\n@implementation U\n+ (Result<Node *> *)make:(int)k { if (k < 0) { return [Result error:NotFound]; } Node *n = [[Node alloc] init]; n.key = k; return [Result value:n]; }\n+ (Result<Node *> *)churn:(int)k { int s = [U drain:k]; return [U make:s]; }\n+ (Result<Node *> *)pool:(int)k { return [U make:k]; }\n+ (int)drain:(int)k { int s = 0; @autoreleasepool { for (int i = 0; i < 50; i++) { Node *n = [[Node alloc] init]; n.key = 1000 + i; s += n.key > 0 ? 0 : 1; } } return s + k; }\n+ (int)two:(Result<Node *> *)r and:(int)k { int d = [U drain:k]; return r.ok ? r.value.key + d : d; }\n@end\n'
 def result_objects():
     """A result with an object in it, which stays as long as somebody can look at it."""
-    want = "7 3 4\ntop 3\n0 1 3\n50 8\n1\n6 -1\n50 9\n1\n7 1 99\n7 6\n8\n0 1\n0\n1\n7\n9 6\n499500 999\n5\n4\n"
+    want = "7 3 4\ntop 3\n0 1 3\n50 8\n1\n6 -1\n50 9\n1\n7 1 99\n7 6\n8\n0 1\n0\n1\n7\n9 6\n499500 999\n5\n4\n6\n"
     rc, out = run(WYVEC, "run", HERE / "tests/result_objects.wyv"); expect((rc, out) == (0, want), (rc, out))
     wrong = [
         ('Result<Node *> *r = [U make:4]; Log(@"%d", r.value.key);', '`r` may have no value here'),
@@ -7022,6 +7024,41 @@ def own_pools():
             expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
 tests["own pools"] = own_pools
 
+def own_arrays_structs():
+    """The array of an object, given to a method of a struct that changes it, against a model with lists."""
+    r = {"all": 0, "own": []}; fixed, parts, numbers, next_fixed, next_numbers = [], [], [], [], []
+    def param(xs): xs.append(f"p{r['all']}"); r["all"] += 1
+    for _ in range(3):
+        param(fixed); param(next_fixed); param(r["own"]); k = r["all"]
+        parts.append([k, f"part {k}"]); next_numbers.append(k * 2); parts[0][0] += 100; r["all"] += len(parts) + len(next_numbers)
+        param(fixed); fixed.pop(0)
+    fixed.append("other"); fixed.append("other"); fixed.append("p0"); plain = []; param(plain); plain.append("other")
+    lines = [*fixed, *(f"{k} {n}" for k, n in parts), f"{next_fixed[-1]} {next_numbers[2]} {len(numbers)} {plain[0]} {plain[1]}",
+        f"{50 + 1000 * (len(parts) + 1)} {len(fixed[0]) + len('late 49') + parts[0][0]} 1 0 fresh", f"{r['all']} {len(r['own'])} 30 1"]
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", HERE / "tests/own_arrays_structs.wyv", *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out.splitlines()) == (0, lines), (out, lines))
+tests["own arrays given to structs"] = own_arrays_structs
+
+STRUCTS_IN_STRUCTS = """l102 1 1020000000000 | 102 type 102 1 25.50 202 | -102 other 0 0.50 0
+l2 1 20000000000 | 7 changed, and longer than it was before 0 0.50 202 | -2 other 1 0.50 0
+l50 1 500000000000 | 50 type 50 0 12.50 200 | -50 other 0 0.50 0
+l3 0 30000000000 | 77 type 50 0 7.50 200 | -3 other 1 3.00 0
+l101 0 1010000000000 | 101 type 101 0 25.25 201 | -101 other 0 0.50 0
+l102 1 1020000000000 | 102 type 102 1 25.50 202 | -102 other 0 0.50 0
+l0 1 0 | 0 type 0 1 3.00 200 | 0 other 0 0.50 0
+10 3.00 6
+"""
+
+def structs_in_structs_of_objects():
+    """An object has an array of structs with structs in them, three deep, and each part of them can be read and set."""
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", HERE / "tests/structs_in_structs_of_objects.wyv", *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, STRUCTS_IN_STRUCTS), out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; rest = "@interface O : Object\n@property (strong) MutableArray<A> *as;\n@end\n@implementation O\n@end\nint main(void) { O *o = [[O alloc] init]; Log(@\"%d\", o.as == nil); return 0; }\n"
+        for top in ("typedef struct { B b; } A;\ntypedef struct { int k; A a; } B;\n", "typedef struct { int k; A a; } A;\n", "@interface W : Struct\n@property MutableArray<int> *xs;\n@end\n@interface A : Struct\n@property W w;\n@end\n"):
+            f.write_text(top + rest); rc, out = run(WYVEC, "check", f); expect(rc in (1, 3) and "no number, no string and no struct" in out, (top, rc, out))
+tests["structs in structs of objects"] = structs_in_structs_of_objects
+
 def choices_of_numbers():
     # a number that does not fit is told of as it is without the choice
     top = "int main(void) { UInt64 n = 4096; BOOL one = YES; Log(@\"%llu\", "
@@ -7143,40 +7180,21 @@ int main(void) { @autoreleasepool {
             expect(rc != 0 and "may write through `b`" in out, (rc, out))
 tests["an array from one of its places on"] = array_from_a_place
 
-def own_arrays_structs():
-    """The array of an object, given to a method of a struct that changes it, against a model with lists."""
-    r = {"all": 0, "own": []}; fixed, parts, numbers, next_fixed, next_numbers = [], [], [], [], []
-    def param(xs): xs.append(f"p{r['all']}"); r["all"] += 1
-    for _ in range(3):
-        param(fixed); param(next_fixed); param(r["own"]); k = r["all"]
-        parts.append([k, f"part {k}"]); next_numbers.append(k * 2); parts[0][0] += 100; r["all"] += len(parts) + len(next_numbers)
-        param(fixed); fixed.pop(0)
-    fixed.append("other"); fixed.append("other"); fixed.append("p0"); plain = []; param(plain); plain.append("other")
-    lines = [*fixed, *(f"{k} {n}" for k, n in parts), f"{next_fixed[-1]} {next_numbers[2]} {len(numbers)} {plain[0]} {plain[1]}",
-        f"{50 + 1000 * (len(parts) + 1)} {len(fixed[0]) + len('late 49') + parts[0][0]} 1 0 fresh", f"{r['all']} {len(r['own'])} 30 1"]
-    for how in ([], ["--quick"]):
-        rc, out = run(WYVEC, "run", HERE / "tests/own_arrays_structs.wyv", *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out.splitlines()) == (0, lines), (out, lines))
-tests["own arrays given to structs"] = own_arrays_structs
-
-STRUCTS_IN_STRUCTS = """l102 1 1020000000000 | 102 type 102 1 25.50 202 | -102 other 0 0.50 0
-l2 1 20000000000 | 7 changed, and longer than it was before 0 0.50 202 | -2 other 1 0.50 0
-l50 1 500000000000 | 50 type 50 0 12.50 200 | -50 other 0 0.50 0
-l3 0 30000000000 | 77 type 50 0 7.50 200 | -3 other 1 3.00 0
-l101 0 1010000000000 | 101 type 101 0 25.25 201 | -101 other 0 0.50 0
-l102 1 1020000000000 | 102 type 102 1 25.50 202 | -102 other 0 0.50 0
-l0 1 0 | 0 type 0 1 3.00 200 | 0 other 0 0.50 0
-10 3.00 6
-"""
-
-def structs_in_structs_of_objects():
-    """An object has an array of structs with structs in them, three deep, and each part of them can be read and set."""
-    for how in ([], ["--quick"]):
-        rc, out = run(WYVEC, "run", HERE / "tests/structs_in_structs_of_objects.wyv", *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, STRUCTS_IN_STRUCTS), out)
+DECLARED = ["int a = 1;", 'String *a = @"s";', "P a = {1};", "MutableArray<int> *a = [MutableArray array];", "Array<int> *a = @[1];", "MutableDictionary<int> *a = [MutableDictionary dictionary];", "int a[2] = {1, 2};"]
+def declared_once():
+    """A name is not declared again where it is known, whatever the two are. One after the other they may have the same."""
+    top = "@interface P : Struct\n@property int k;\n@end\n"
+    pairs = [(x, y) for x in DECLARED for y in DECLARED]
     with tempfile.TemporaryDirectory() as d:
-        f = Path(d) / "a.wyv"; rest = "@interface O : Object\n@property (strong) MutableArray<A> *as;\n@end\n@implementation O\n@end\nint main(void) { O *o = [[O alloc] init]; Log(@\"%d\", o.as == nil); return 0; }\n"
-        for top in ("typedef struct { B b; } A;\ntypedef struct { int k; A a; } B;\n", "typedef struct { int k; A a; } A;\n", "@interface W : Struct\n@property MutableArray<int> *xs;\n@end\n@interface A : Struct\n@property W w;\n@end\n"):
-            f.write_text(top + rest); rc, out = run(WYVEC, "check", f); expect(rc in (1, 3) and "no number, no string and no struct" in out, (top, rc, out))
-tests["structs in structs of objects"] = structs_in_structs_of_objects
+        def one(k):
+            x, y = pairs[k]; out = []
+            for n, body in enumerate([f"{x} if (YES) {{ {y} }}", f"{x} {y}", f"for (int a = 0; a < 1; a++) {{ {y} }}", f"{{ {x} }} {{ {y} }}", f"{{ {x} }} {y}", f"{{ {x} }} int (^f)(int) = ^int(int a) {{ return a; }}; Log(@\"%d\", f(1));"]):
+                f = Path(d) / f"{k}_{n}.wyv"; f.write_text(top + in_main(body)); out.append((body, n, *run(WYVEC, "check", f)))
+            return out
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for body, n, rc, out in (x for xs in pool.map(one, range(len(pairs))) for x in xs):
+                expect(rc != 0 and "`a` is already defined" in out if n < 3 else rc == 0, (body, rc, out))
+tests["a name is declared once"] = declared_once
 
 def cores_in_one_form():
     """Loops on several cores do the same in a program that `run` builds, where each loop has one form."""
