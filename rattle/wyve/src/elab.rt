@@ -3198,6 +3198,7 @@ impl<'a> Ctx<'a> {
         let rest = match name.as_str() {
             "pow" => "to:",
             "atan2" => "x:",
+            "fmod" => "by:",
             _ => "",
         };
         Expr::Call(String::from("Wyve$Math"), format!("{}:{}", first, rest), args)

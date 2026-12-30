@@ -1428,6 +1428,11 @@ impl Parser {
         if self.took("(") {
             if x != "fma" && x != "fmaf" {
                 let args = self.listed_exprs(")")?;
+                match (x.as_str(), args.len()) {
+                    ("arc4random", 0) => return Ok(Expr::Call(String::from("Wyve$Random"), String::from("one"), args)),
+                    ("arc4random_uniform", 1) => return Ok(Expr::Call(String::from("Wyve$Random"), String::from("below:"), args)),
+                    _ => {}
+                }
                 return self.field_of(Expr::Call(format!("^{}", x), String::new(), args));
             }
             let a = self.expr()?;
@@ -2625,6 +2630,12 @@ impl Parser {
         Ok(Expr::Call(String::from(ty), String::from("#make"), self.braces()?))
     }
 
+    /// Does the program declare a block by this name anywhere: `void (^exit)(int)`?
+    fn names_block(&self, x: &str) -> bool {
+        // a call has a `(` behind it
+        (1..self.tokens.len()).any(|i| self.tokens[i - 1].is_word(x) && !self.tokens[i].is_symbol("("))
+    }
+
     /// One statement. It may become several, or none.
     fn stmt(&mut self) -> P<Vec<Stmt>> {
         let t = self.peek();
@@ -2664,6 +2675,16 @@ impl Parser {
                 }
                 _ => fail(line, format!("expected a statement, found `{}`", s)),
             },
+            // nothing after it is reached, which the loop says
+            Kind::Word(n) if n == "exit" && self.symbol_at(1, "(") && !self.names_block("exit") => {
+                self.skip();
+                self.skip();
+                let code = self.expr()?;
+                self.expect(")")?;
+                self.expect(";")?;
+                let leave = Expr::Call(String::from("Wyve$System"), String::from("leave:"), vec![Expr::Cast(Number::Int64, boxed(code))]);
+                Ok(vec![Stmt::Do(leave, line), Stmt::While(Expr::Bool(true), Vec::new(), Vec::new(), line)])
+            }
             Kind::At(n) if n == "autoreleasepool" => {
                 self.skip();
                 self.expect("{")?;

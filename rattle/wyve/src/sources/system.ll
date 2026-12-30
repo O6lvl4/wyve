@@ -324,6 +324,42 @@ define weak_odr i64 @Wyve$System_close_(i64 %file) nounwind noinline {
   ret i64 %r
 }
 
+;;;; Wyve$System_leave_
+
+define weak_odr void @Wyve$System_leave_(i64 %code) nounwind noinline {
+  %status = trunc i64 %code to i32
+  call void @exit(i32 %status)
+  ret void
+}
+
+;;;; Wyve$System_random
+
+; 32 numbers from the system at a time, for each thread
+@wyve_random = linkonce_odr hidden thread_local global [33 x i64] zeroinitializer
+
+define weak_odr i64 @Wyve$System_random() nounwind noinline {
+  %all = call ptr @llvm.threadlocal.address.p0(ptr @wyve_random)
+  %left = load i64, ptr %all
+  %none = icmp eq i64 %left, 0
+  br i1 %none, label %fill, label %take
+fill:
+  %first = getelementptr i64, ptr %all, i64 1
+  %failed = call i32 @getentropy(ptr %first, i64 256)
+  %bad = icmp ne i32 %failed, 0
+  br i1 %bad, label %stop, label %take
+stop:
+  call void @llvm.trap()
+  unreachable
+take:
+  %n = phi i64 [ %left, %0 ], [ 32, %fill ]
+  %at = getelementptr i64, ptr %all, i64 %n
+  %value = load i64, ptr %at
+  store i64 0, ptr %at
+  %rest = sub i64 %n, 1
+  store i64 %rest, ptr %all
+  ret i64 %value
+}
+
 ;;;; Wyve$System_argumentCount
 
 define weak_odr i64 @Wyve$System_argumentCount() nounwind noinline {

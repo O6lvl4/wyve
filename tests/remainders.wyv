@@ -1,0 +1,23 @@
+int main(void)
+{
+    // y is any number, or one whose size is near that of x
+    UInt64 s = 88172645463325252;
+    UInt64 sum = 7;
+    for (int i = 0; i < 1000000; i++) {
+        s = s ^ (s << 13); s = s ^ (s >> 7); s = s ^ (s << 17);
+        UInt64 a = s;
+        s = s ^ (s << 13); s = s ^ (s >> 7); s = s ^ (s << 17);
+        UInt64 b = s;
+        UInt64 e = (a >> 52) & 2047;
+        UInt64 few = (b >> 52) & 63;
+        if (i % 4 != 0) { b = (b & 0x800FFFFFFFFFFFFF) | ((e > few ? e - few : 0) << 52); }
+        double r = fmod([Bits toDouble:a], [Bits toDouble:b]);
+        UInt64 bits = r != r ? 1 : [Bits ofDouble:r];
+        sum = ((sum * 31) % 1000000007 + (bits >> 32)) * 31 % 1000000007 + (bits & 0xFFFFFFFF);
+        if (i % 100000 == 0) { Log(@"%lu", sum); }
+    }
+    double inf = 1.0 / 0.0;
+    Log(@"%f %f %f %f %f", fmod(5.0, inf), fmod(inf, 2.0), fmod(5.0, 0.0), 1.0 / fmod(-4.0, 2.0), fmod(-0.0, 1.0));
+    Log(@"%lu", sum);
+    return 0;
+}

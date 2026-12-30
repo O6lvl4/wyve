@@ -1,0 +1,18 @@
+// `arc4random()` and `arc4random_uniform(n)`: numbers that nobody can guess, from the system.
+@interface Wyve$Random
++ (UInteger)one;
++ (UInteger)below:(UInteger)n;
+@end
+@implementation Wyve$Random
++ (UInteger)one { return [Wyve$System random] >> 32; }
+// All are as likely: numbers from the last, shorter round of `n` are not taken.
++ (UInteger)below:(UInteger)n
+{
+    if (n == 0) { return 0; }
+    UInt64 most = 18446744073709551615;
+    UInt64 last = most - (most % n + 1) % n;
+    UInt64 one = [Wyve$System random];
+    while (one > last) { one = [Wyve$System random]; }
+    return one % n;
+}
+@end

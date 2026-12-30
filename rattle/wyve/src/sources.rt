@@ -14,13 +14,14 @@ pub const PRELUDE_COPY: &str = include_str!("sources/prelude_copy.wyv");
 
 /// Files that a program has as if it imported them, where it uses one of these words and does not declare it itself. Each
 /// is read only then.
-pub const LIBRARY: [(&str, &str, &[&str]); 16] = [
+pub const LIBRARY: [(&str, &str, &[&str]); 17] = [
     ("Errors.wyv", include_str!("sources/library/Errors.wyv"), &["Error", "NotFound", "NotReadable", "NotANumber"]),
     ("Orders.wyv", include_str!("sources/library/Orders.wyv"), &["ComparisonResult", "OrderedAscending", "OrderedSame", "OrderedDescending"]),
     ("Ranges.wyv", include_str!("sources/library/Ranges.wyv"),
         &["Range", "MakeRange", "substringWithRange", "subarrayWithRange", "stringByReplacingCharactersInRange"]),
     ("Search.wyv", include_str!("sources/library/Search.wyv"), &["rangeOfString"]),
     ("Environment.wyv", include_str!("sources/library/Environment.wyv"), &["Environment"]),
+    ("Random.wyv", include_str!("sources/library/Random.wyv"), &["arc4random", "arc4random_uniform"]),
     ("Folders.wyv", include_str!("sources/library/Folders.wyv"), &["Folders"]),
     ("Arguments.wyv", include_str!("sources/library/Arguments.wyv"), &["Arguments"]),
     ("Files.wyv", include_str!("sources/library/Files.wyv"), &["stringWithContentsOfFile"]),
