@@ -1,7 +1,7 @@
 // `stage SOURCES PASS FOLDER COUNT`: runs one pass on each program that `dump stage` wrote down before it, and prints what comes out, which has to be what
 // that wrote after it. With `-` for the pass it is only read and printed.
 //
-// `stage SOURCES + FILE…`: reads each program with all that it imports and runs all passes, up to where the prelude comes in.
+// `stage SOURCES + FILE…`: reads each program with all that it imports and runs all passes.
 
 #import "Lexer.wyv"
 #import "Tree.wyv"
@@ -12,6 +12,7 @@
 #import "Flat.wyv"
 #import "Copies.wyv"
 #import "Taken.wyv"
+#import "Format.wyv"
 #import "passes/Aliased.wyv"
 #import "passes/Answered.wyv"
 #import "passes/Apart.wyv"
@@ -42,6 +43,7 @@
 #import "passes/Mutated.wyv"
 #import "passes/Nested.wyv"
 #import "passes/Owned.wyv"
+#import "passes/Prelude.wyv"
 #import "passes/Recorded.wyv"
 #import "passes/Rowed.wyv"
 #import "passes/Settled.wyv"
@@ -54,6 +56,8 @@
 @interface Stage
 + (BOOL)run:(String *)pass on:(Flat *)p;
 + (void)file:(String *)path pass:(String *)pass sources:(String *)sources;
+/// Prints the bodies that are read when something calls them.
++ (void)later:(Flat *)p;
 @end
 @implementation Stage
 /// The second time that a pass is run it has a 2 after its name, and for the bodies of blocks alone `_in_blocks`.
@@ -107,11 +111,17 @@
     if ([pass isEqualToString:@"texted"]) { [Texts texted:p]; return YES; }
     if ([pass isEqualToString:@"unblock"]) { [Unblock run:p]; return YES; }
     if ([pass isEqualToString:@"with_mine"]) { [Mine run:p]; return YES; }
+    if ([pass isEqualToString:@"with_prelude"]) { [Prelude run:p]; return YES; }
     if ([pass isEqualToString:@"without_dots"]) { [Dots run:p]; return YES; }
     if ([pass isEqualToString:@"without_heap"]) { [Heap run:p]; return YES; }
     if ([pass isEqualToString:@"without_literals"]) { [Literals run:p]; return YES; }
     if ([pass isEqualToString:@"without_waits"]) { [Waits run:p]; return YES; }
     return NO;
+}
++ (void)later:(Flat *)p
+{
+    [Writer number:p.later.count];
+    for (Later l in p.later) { [Writer text:l.type]; [Writer text:l.selector]; [Writer number:l.isMethod ? 1 : 0]; [Writer number:l.line]; [Writer text:[Format hexadecimal:l.text]]; }
 }
 + (void)file:(String *)path pass:(String *)pass sources:(String *)sources
 {
@@ -121,8 +131,11 @@
     Reading *r = [[Reading alloc] init]; [r take:text.value];
     Flat *p = [r program]; p.sources = sources;
     if ([pass hasPrefix:@"surfaced"]) { p.written = [r program]; }
+    if ([pass isEqualToString:@"with_prelude"]) { p.hasTables = [r yes]; [r names:p.sorts]; }
     if (![Stage run:pass on:p]) { Log(@"there is no pass `%@` here yet", pass); return; }
     [Writer program:p];
+    if (![pass isEqualToString:@"with_prelude"] || p.mistakes.count > 0) { return; }
+    [Stage later:p];
 }
 @end
 
@@ -131,7 +144,8 @@
 + (BOOL)run:(Array<String *> *)passes on:(Flat *)p;
 + (void)apart:(Flat *)p;
 + (void)run:(Flat *)p;
-+ (void)file:(String *)path sources:(String *)sources;
+/// `at`: its number in the row, which says for which machine it is, as in `dump stage`
++ (void)file:(String *)path at:(UInteger)at sources:(String *)sources;
 @end
 @implementation Chain
 /// NO as soon as something is wrong
@@ -178,9 +192,9 @@
     p.written = written;
     if (![Chain run:@[@"surfaced"] on:p]) { return; }
     [Copies sortsInBlocks:p];
-    [Chain run:@[@"mutated", @"with_mine", @"measured", @"tabled", @"listed", @"texted", @"copied"] on:p];
+    [Chain run:@[@"mutated", @"with_mine", @"measured", @"tabled", @"listed", @"texted", @"copied", @"with_prelude", @"flattened"] on:p];
 }
-+ (void)file:(String *)path sources:(String *)sources
++ (void)file:(String *)path at:(UInteger)at sources:(String *)sources
 {
     Loader *all = [[Loader alloc] init]; all.sources = sources;
     [all load:path];
@@ -189,8 +203,10 @@
     Whole *w = [[Whole alloc] init]; w.files = all;
     if (![w join]) { Log(@"not read"); return; }
     Flat *p = [Taken from:w sources:sources];
+    p.x86 = at % 3 > 0; p.masked = at % 3 == 2; p.readsAll = at % 11 == 0;
     [Chain run:p];
     [Writer program:p];
+    if (p.mistakes.count == 0) { [Stage later:p]; }
 }
 @end
 
@@ -198,7 +214,7 @@ int main(void)
 {
     Array<String *> *given = ProcessInfo.arguments; 
     if ([given[2] isEqualToString:@"+"]) {
-        for (UInteger k = 3; k < given.count; k++) { @autoreleasepool { [Chain file:given[k] sources:given[1]]; } }
+        for (UInteger k = 3; k < given.count; k++) { @autoreleasepool { [Chain file:given[k] at:k - 3 sources:given[1]]; } }
         return 0;
     }
     int count = [given[4] intValue];

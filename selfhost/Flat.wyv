@@ -59,6 +59,15 @@
 - (instancetype)init { self.names = [MutableArray array]; self.values = [MutableArray array]; return self; }
 @end
 
+/// A body of the language's own methods that is read when something calls it: whose it is, the line of its `{`, and its text from there on
+@interface Later : Struct
+@property String *type;
+@property String *selector;
+@property BOOL isMethod;
+@property UInteger line;
+@property String *text;
+@end
+
 @interface Flat : Object
 @property (strong) MutableArray<Named *> *interfaces;
 @property (strong) MutableArray<Named *> *implementations;
@@ -111,8 +120,10 @@
 /// What `answered` keeps for the blocks, which are read later: the protocols as they were then, all methods, each in an interface of its own,
 /// `parts`, the names of the objects in `heap`, what can be set in `readonly`, and all properties in `shared`. `nil` where there are no protocols.
 @property (strong) Flat *answers;
-/// The types of the numbers that `[xs sort]` puts in order, which `unblock` finds
+/// For `Prelude`: whether there are dictionaries or arrays of strings, and the numbers that `[xs sort]` puts in order. And what it leaves for later.
+@property BOOL hasTables;
 @property (strong) MutableArray<String *> *sorts;
+@property (strong) MutableArray<Later> *later;
 /// What is wrong with it: all mistakes that a pass found
 @property (strong) MutableArray<Four> *mistakes;
 - (instancetype)init;
@@ -128,6 +139,7 @@
 @implementation Flat
 - (instancetype)init
 {
+    self.sorts = [MutableArray array]; self.later = [MutableArray array];
     self.interfaces = [MutableArray array]; self.implementations = [MutableArray array]; self.extensions = [MutableArray array]; self.structs = [MutableArray array];
     self.parts = [MutableArray array]; self.texts = [MutableArray array]; self.lists = [MutableArray array]; self.layouts = [MutableArray array];
     self.readonly = [MutableArray array]; self.shared = [MutableArray array]; self.sets = [MutableArray array]; self.listings = [MutableArray array];
@@ -135,7 +147,7 @@
     self.heap = [MutableArray array]; self.objects = [MutableArray array]; self.here = [MutableArray array]; self.constants = [MutableArray array];
     self.giving = [MutableArray array]; self.early = [MutableArray array]; self.protocols = [MutableArray array]; self.keeps = [MutableArray array];
     self.asked = [MutableArray array]; self.anys = [MutableArray array]; self.rows = [MutableArray array]; self.optional = [MutableArray array]; self.forwards = [MutableArray array];
-    self.sorts = [MutableArray array]; self.mistakes = [MutableArray array]; self.sources = @"";
+    self.mistakes = [MutableArray array]; self.sources = @"";
     return self;
 }
 - (void)wrong:(String *)why line:(UInteger)line { [self wrong:why line:line note:@""]; }

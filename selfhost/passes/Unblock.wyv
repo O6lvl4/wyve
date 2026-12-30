@@ -930,7 +930,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
         for (Sig *s in i.sigs) { if (![Unblock takes:s]) { [left addObject:s]; } }
         i.sigs = left;
     }
-    for (Added *a in self.made) { Named *i = [p interfaceNamed:a.type]; if (i) { [i.sigs addObject:a.method.sig]; } [done[a.at].methods addObject:a.method]; }
+    for (Added *a in self.made) { Named *i = [p interfaceNamed:a.type]; if (i) { [i.sigs addObject:[a.method.sig copied]]; } [done[a.at].methods addObject:a.method]; }
     p.implementations = done;
 }
 + (void)run:(Flat *)p
