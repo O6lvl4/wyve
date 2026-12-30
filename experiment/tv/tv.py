@@ -11,7 +11,7 @@ Given a DIR, the object is the very kernels.o in it, and DIR/validation.json get
 Float operations are replaced on every side by bit operations on 32-bit words. Exact floats
 are too much for the solver. README.md says what that leaves unchecked.
 --exact 1,3 checks these lengths once more with floats as they are, rounding and all. The solver often gives up, which
-says nothing. A stencil does nothing at all for 1 or 2 elements: it takes 3.
+says nothing. Lengths for which nothing is computed are left out: a stencil takes 3.
 --broken damages clang's output on purpose; every damaged version must be refused."""
 import argparse, concurrent.futures as cf, hashlib, json, os, re, struct, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -201,6 +201,14 @@ def damaged(text, asm):
         t = re.sub(old, new, text, count=1, flags=re.M)
         if t != text: yield what, t
 
+WRONG = "every sum and product another"
+
+def all_wrong(text, asm):
+    """With other arithmetic everywhere. A length for which that passes too computes nothing, so it says nothing of rounding."""
+    if asm: other = {"fadd": "fsub", "fsub": "fadd", "fmul": "fnmul", "fmadd": "fmsub"}; return re.sub(r"^\t(fadd|fsub|fmul|fmadd)(?=\ts)", lambda m: "\t" + other[m[1]], text, flags=re.M)
+    text = re.sub(r"(@llvm\.fma\.f32\(float [^,]+, float [^,]+, float )[^)]+\)", r"\g<1>0.000000e+00)", text)
+    other = {"fadd": "fsub", "fsub": "fadd", "fmul": "fadd"}; return re.sub(r"= (fadd|fsub|fmul) ", lambda m: f"= {other[m[1]]} ", text)
+
 # --- checking ----------------------------------------------------------------
 
 def main():
@@ -281,9 +289,9 @@ def main():
         for i, k in enumerate(text if exact else ()):
             for side, whole in (("exact-ir", opt.get(k)), ("exact-obj", objects.get(k))):
                 if whole is None or isinstance(whole, Unsupported): skipped.append((f"{k} {side}", str(whole or "not there"))); continue
-                # other damage has nothing to do with rounding
-                worse = [w for w in damaged(whole, side == "exact-obj") if re.match("fadd for|subtraction|fma", w[0])] if a.broken else []
-                for j, (what, t) in enumerate([("clang's own", whole), *worse]):
+                wrong = all_wrong(whole, side == "exact-obj")
+                if wrong == whole: continue   # nothing in it rounds
+                for j, (what, t) in enumerate([("clang's own", whole), (WRONG, wrong)]):
                     try:
                         f, extra = (Fn(t), "") if side == "exact-ir" else lift(f"exact{i}-{j}", t, k, words=False)
                         for n in exact: jobs.append((f"{k} {side}: {what}", n, closed(Fn(text[k]), n, False), closed(f, n, False) + extra, side == "exact-obj", a.exact_timeout))
@@ -291,6 +299,9 @@ def main():
         with cf.ThreadPoolExecutor(a.jobs) as pool: done = list(pool.map(lambda j: check(*j), jobs))
     finally: subprocess.run(["docker", "rm", "-f", box], capture_output=True)
 
+    idle = {(r[0].split(":")[0], r[1]) for r in done if r[0].endswith(WRONG) and r[2] == "correct"}
+    for k, n in sorted(idle): print(f"     {k}: nothing is computed for n = {n}, so that is left out")
+    done = [r for r in done if (r[0].split(":")[0], r[1]) not in idle]
     ok = all(" exact-" in k for k, _ in skipped)
     for name in dict.fromkeys(r[0] for r in done):
         rs = [r for r in done if r[0] == name]; by = lambda v: [str(r[1]) for r in rs if r[2] == v]
