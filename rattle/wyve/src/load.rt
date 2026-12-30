@@ -905,7 +905,7 @@ impl Files {
                 is_user = new.iter().any(|t| matches!(&t.kind, Kind::Word(w) if fixed::length_of(w).is_some()));
                 self.files[k].tokens = new;
             }
-            if self.files[k].tokens.iter().any(|t| ["MutableDictionary", "Dictionary", "MutableArray", "Array"].iter().any(|w| t.is_word(w))) {
+            if self.files[k].tokens.iter().any(|t| ["MutableDictionary", "Dictionary", "MutableArray", "Array", "MutableSet", "Set"].iter().any(|w| t.is_word(w))) {
                 let before = maps.len();
                 let ts = std::mem::take(&mut self.files[k].tokens);
                 self.files[k].tokens = maps::spelled(ts, lines, &mut maps)?;
