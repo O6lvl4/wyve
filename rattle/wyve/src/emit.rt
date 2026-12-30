@@ -608,7 +608,10 @@ impl<'a> Text<'a> {
                     self.line(format!("%.y{tag} = load i8, ptr %.p{tag}, align 1"));
                     self.line(format!("{} = icmp ne i8 %.y{tag}, 0", r(d)));
                 } else {
-                    self.line(format!("{} = load {}, ptr %.p{tag}, align {}", r(d), text_of(*t), bytes_of(*t)));
+                    // Nothing in an array is undefined. If that is not said, LLVM may put a `freeze` into a loop that notes how large numbers
+                    // are, and then does not see that it is a sum: products of small `int`s took 12 times as long as in C
+                    let known = if len == crate::parallel::WITHIN { ", !noundef !{}" } else { "" };
+                    self.line(format!("{} = load {}, ptr %.p{tag}, align {}{known}", r(d), text_of(*t), bytes_of(*t)));
                 }
             }
             Instr::Apart(d, a, b, m) => {
