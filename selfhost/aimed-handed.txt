@@ -1,0 +1,3421 @@
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Array<String *> *a = [T names:1]; Log(@"%zu", a.count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { MutableArray<String *> *a = [T names:1]; Log(@"%zu", a.count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { MutableArray<String *> *a = [[T names:1] mutableCopy]; [a addObject:@"q"]; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Array<int> *a = [T names:1]; Log(@"%zu", a.count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int> *a = [T names:1]; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Array<String *> *a = [T counts:1]; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Dictionary<int> *d = [T counts:1]; Log(@"%d", d[@"a"]); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<P> *d = [T kept:1]; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<P> *d = [[T kept:1] mutableCopy]; d[@"b"] = [T make:3]; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Dictionary<int> *d = [T kept:1]; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Dictionary<int, int> *d = [T byNumber:1]; Log(@"%d", d[3]); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Array<Array<int> *> *r = [T rows:1]; Log(@"%d", r[0][1]); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { MutableArray<Array<int> *> *r = [T rows:1]; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Array<String *> *r = [T rows:1]; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Array<P> *r = [T rows:1]; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { auto a = [T names:1]; auto b = [T counts:2]; auto c = [T kept:2]; auto d = [T growing:1]; Log(@"%zu", a.count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { [T names:1]; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Array<String *> *a = [T names:1]; a = [T names:2]; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { MutableArray<String *> *a = [T more:1]; a = [T more:2]; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { int n = 1; if (n > 0 && [T names:1].count > 0) { Log(@"x"); } } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { int n = 1; if ([T names:1].count > 0 && n > 0) { Log(@"x"); } } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { int n = 1; int k = n > 0 ? (int)[T names:1].count : 0; Log(@"%d", k); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { int k = [T names:1].count > 0 ? 1 : 2; Log(@"%d", k); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { while ([T names:1].count > 3) { } } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { for (UInteger i = 0; i < [T names:1].count; i++) { Log(@"x"); } } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { for (String *s in [T names:1]) { Log(@"%@", s); } } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Log(@"%d", [T many:[T names:1] and:[T one:2] and:[T text:1] and:[T make:1]]); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Log(@"%d", [T many:@[@"a"] and:[T one:2] and:[T text:1] and:[T make:(int)[T names:2].count]]); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Log(@"%@ %d", [T names:1][0], [T ps:1][0].k); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Log(@"%@", [T names:1].firstObject); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Log(@"%@", [[T names:1] componentsJoinedByString:@","]); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Log(@"%zu", [@"a,b" componentsSeparatedByString:@","].count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Log(@"%@ %@", [T text:1], [[T text:2] componentsSeparatedByString:@","][0]); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Array<String *> *w = [[T text:1] componentsSeparatedByString:@","]; Log(@"%zu", w.count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Log(@"%d", [T sum:[T numbers:1] and:[T one:3]]); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Log(@"%d", [T numbers:1][0]); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Array<int> *a = [T numbers:1]; Log(@"%d", a[0]); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { MutableArray<int> *a = [T growing:1]; [a addObject:2]; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { MutableArray<int> *a = [T numbers:1]; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int> *d = [T counts:1]; MutableDictionary<int> *e = [d mutableCopy]; Dictionary<int> *f = [d copy]; e[@"q"] = 1; Log(@"%d %d", e[@"q"], f[@"a"]); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int> *d = [T counts:1]; MutableDictionary<int> *e = d; e[@"q"] = 1; d[@"r"] = 2; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { P p = {1}; MutableDictionary<int> *e = p.d; e[@"a"] = 1; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int> *e = [T one:1]; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Dictionary<int> *e = [T one:1]; } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int> *d = [T counts:1]; Array<String *> *k = [d.allKeys copy]; MutableArray<String *> *m = [d.allKeys mutableCopy]; [m addObject:@"b"]; Log(@"%zu", k.count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Array<String *> *a = [T names:1]; MutableArray<String *> *b = [a mutableCopy]; Array<String *> *c = [a copy]; [b addObject:@"c"]; Log(@"%zu", c.count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Log(@"%d", [T counts:1][@"a"]); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { Q q = {0}; q.ps = [[T ps:1] mutableCopy]; Log(@"%@", q.ps[0].name); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { P p = [T make:1]; p.ws = [[T names:1] mutableCopy]; p.d = [T counts:3]; Log(@"%zu", p.ws.count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { MutableArray<Array<String *> *> *all = [MutableArray array]; [all addObject:[T names:1]]; Log(@"%@", all[0][0]); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { void (^f)(int) = ^(int n) { Array<String *> *a = [T names:n]; Log(@"%zu %@", a.count, [T more:n][0]); }; f(1); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { void (^f)(int) = ^(int n) { [T names:n]; }; f(1); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+int main(void) { @autoreleasepool { void (^f)(int) = ^(int n) { MutableArray<String *> *a = [T names:n]; }; f(1); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableArray<P> *ps;
+@property MutableDictionary<int> *d;
+- (Array<int> *)all;
+@end
+@implementation S
+- (Array<int> *)all { return self.xs; }
+@end
+int main(void) { @autoreleasepool { S s = {0}; Log(@"%zu", s.all.count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableArray<P> *ps;
+@property MutableDictionary<int> *d;
+- (Array<int> *)all;
+@end
+@implementation S
+- (Array<int> *)all { [self.xs addObject:1]; MutableArray<int> *a = [MutableArray array]; [a addObject:2]; return a; }
+@end
+int main(void) { @autoreleasepool { S s = {0}; Array<int> *a = [s all]; Log(@"%zu", a.count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableArray<P> *ps;
+@property MutableDictionary<int> *d;
+- (Array<int> *)all;
+- (void)add;
+@end
+@implementation S
+- (void)add { MutableArray<int> *ys = self.xs; [ys addObject:1]; }
+- (Array<int> *)all { [self add]; MutableArray<int> *a = [MutableArray array]; [a addObject:2]; return a; }
+@end
+int main(void) { @autoreleasepool { S s = {0}; Array<int> *a = [s all]; Log(@"%zu", a.count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableArray<P> *ps;
+@property MutableDictionary<int> *d;
+- (Array<int> *)all;
+- (void)add;
+@end
+@implementation S
+- (void)add { self.d[@"a"] = 1; [self.d removeAllObjects]; }
+- (Array<int> *)all { [self add]; MutableArray<int> *a = [MutableArray array]; [a addObject:2]; return a; }
+@end
+int main(void) { @autoreleasepool { S s = {0}; Array<int> *a = [s all]; Log(@"%zu", a.count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableArray<P> *ps;
+@property MutableDictionary<int> *d;
+- (Array<int> *)all;
+- (void)add;
+@end
+@implementation S
+- (void)add { [self.ps[0].xs addObject:1]; self.ps[0].d[@"a"] = 3; [self.ps[0].d removeObjectForKey:@"a"]; }
+- (Array<int> *)all { [self add]; MutableArray<int> *a = [MutableArray array]; [a addObject:2]; return a; }
+@end
+int main(void) { @autoreleasepool { S s = {0}; Array<int> *a = [s all]; Log(@"%zu", a.count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableArray<P> *ps;
+@property MutableDictionary<int> *d;
+- (Array<int> *)all;
++ (void)take:(S *)s;
++ (int)see:(S)s;
+@end
+@implementation S
++ (void)take:(S *)s { s.k = 1; }
++ (int)see:(S)s { return s.k; }
+- (Array<int> *)all { [S take:self]; MutableArray<int> *a = [MutableArray array]; [a addObject:2]; return a; }
+@end
+int main(void) { @autoreleasepool { S s = {0}; Array<int> *a = [s all]; Log(@"%zu", a.count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableArray<P> *ps;
+@property MutableDictionary<int> *d;
+- (Array<int> *)all;
++ (int)see:(S)s;
+@end
+@implementation S
++ (int)see:(S)s { return s.k; }
+- (Array<int> *)all { int n = [S see:self]; MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
+@end
+int main(void) { @autoreleasepool { S s = {0}; Array<int> *a = [s all]; Log(@"%zu", a.count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableArray<P> *ps;
+@property MutableDictionary<int> *d;
+- (Array<String *> *)all;
+@end
+@implementation S
+- (Array<String *> *)all { if (self.k > 0) { return self.ws; } }
+@end
+int main(void) { @autoreleasepool { S s = {0}; Log(@"%zu", s.all.count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableArray<P> *ps;
+@property MutableDictionary<int> *d;
+- (Array<String *> *)all;
+@end
+@implementation S
+- (Array<String *> *)all { while (YES) { if (self.k > 0) { break; } } }
+@end
+int main(void) { @autoreleasepool { S s = {0}; Log(@"%zu", s.all.count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableArray<P> *ps;
+@property MutableDictionary<int> *d;
+- (Array<String *> *)all;
+@end
+@implementation S
+- (Array<String *> *)all { return self.k > 0 ? self.ws : @[@"a"]; }
+@end
+int main(void) { @autoreleasepool { S s = {0}; Log(@"%zu %@", s.all.count, [s all][0]); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableArray<P> *ps;
+@property MutableDictionary<int> *d;
+- (MutableDictionary<int> *)all;
+@end
+@implementation S
+- (MutableDictionary<int> *)all { return [self.d mutableCopy]; }
+@end
+int main(void) { @autoreleasepool { S s = {0}; Log(@"%zu", [s all].count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableArray<P> *ps;
+@property MutableDictionary<int> *d;
+- (MutableDictionary<int> *)all;
+@end
+@implementation S
+- (MutableDictionary<int> *)all { int k = 1; }
+@end
+int main(void) { @autoreleasepool { S s = {0}; Log(@"%zu", [s all].count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableArray<P> *ps;
+@property MutableDictionary<int> *d;
+- (Array<P> *)all;
+@end
+@implementation S
+- (Array<P> *)all { MutableArray<P> *a = [MutableArray array]; MutableArray<P> *b = a; [b addObject:[T make:1]]; return a; }
+@end
+int main(void) { @autoreleasepool { S s = {0}; Log(@"%d", [s all][0].k); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableArray<P> *ps;
+@property MutableDictionary<int> *d;
+- (Array<P> *)all;
+@end
+@implementation S
+- (Array<P> *)all { MutableArray<P> *a = [MutableArray array]; for (int i = 0; i < 3; i++) { if (i == 2) { return [T ps:i]; } [a addObject:[T make:i]]; } return a; }
+@end
+int main(void) { @autoreleasepool { S s = {0}; Log(@"%d", [s all][0].k); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableArray<P> *ps;
+@property MutableDictionary<int> *d;
+- (Array<String *> *)all;
+@end
+@implementation S
+- (Array<String *> *)all { MutableArray<String *> *a = [MutableArray array]; [a addObject:@"q"]; if (self.k == 1) { return [a sortedArrayUsingSelector:@selector(compare:)]; } if (self.k == 2) { return @[a[0], @"r"]; } @autoreleasepool { if (self.k == 3) { return self.ws; } } return a; }
+@end
+int main(void) { @autoreleasepool { S s = {0}; Log(@"%@", [s all][0]); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableArray<P> *ps;
+@property MutableDictionary<int> *d;
++ (Array<int> *)add:(MutableArray<int> *)xs;
++ (Array<int> *)same:(Array<int> *)xs;
+@end
+@implementation S
++ (Array<int> *)add:(MutableArray<int> *)xs { [xs addObject:1]; return @[1, 2]; }
++ (Array<int> *)same:(Array<int> *)xs { return xs; }
+@end
+int main(void) { @autoreleasepool { MutableArray<int> *x = [MutableArray array]; Log(@"%zu %zu", [S add:x].count, [S same:x].count); } return 0; }
+
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableDictionary<int> *d;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (Array<String *> *)names:(int)n;
++ (MutableArray<String *> *)more:(int)n;
++ (Array<P> *)ps:(int)n;
++ (MutableDictionary<int> *)counts:(int)n;
++ (Dictionary<P> *)kept:(int)n;
++ (Dictionary<int, int> *)byNumber:(int)n;
++ (Array<Array<int> *> *)rows:(int)n;
++ (Array<int> *)numbers:(int)n;
++ (MutableArray<int> *)growing:(int)n;
++ (int)one:(int)n;
++ (String *)text:(int)n;
++ (P)make:(int)n;
++ (int)sum:(Array<int> *)xs and:(int)a;
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p;
+@end
+@implementation T
++ (Array<String *> *)names:(int)n { MutableArray<String *> *a = [MutableArray array]; if (n == 0) { return @[@"z"]; } [a addObject:@"x"]; return a; }
++ (MutableArray<String *> *)more:(int)n { MutableArray<String *> *a = [[T names:n] mutableCopy]; [a addObject:@"y"]; if (n > 5) { return [a mutableCopy]; } return a; }
++ (Array<P> *)ps:(int)n { MutableArray<P> *a = [MutableArray array]; [a addObject:[T make:n]]; return a; }
++ (MutableDictionary<int> *)counts:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = n; if (n == 3) { return [T counts:4]; } return d; }
++ (Dictionary<P> *)kept:(int)n { MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = [T make:n]; return d; }
++ (Dictionary<int, int> *)byNumber:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[n] = n; while (YES) { if (n > 2) { return d; } n += 1; } }
++ (Array<Array<int> *> *)rows:(int)n { MutableArray<Array<int> *> *a = [MutableArray array]; [a addObject:@[1, 2]]; return a; }
++ (Array<int> *)numbers:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (MutableArray<int> *)growing:(int)n { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; return a; }
++ (int)one:(int)n { return n; }
++ (String *)text:(int)n { return @"t"; }
++ (P)make:(int)n { P p = {n}; return p; }
++ (int)sum:(Array<int> *)xs and:(int)a { return a + (int)xs.count; }
++ (int)many:(Array<String *> *)xs and:(int)a and:(String *)b and:(P)p { return a + (int)xs.count; }
+@end
+@interface S : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ws;
+@property MutableArray<P> *ps;
+@property MutableDictionary<int> *d;
++ (Array<int> *)add:(MutableDictionary<int> *)d;
++ (Array<int> *)see:(Dictionary<int> *)d;
+@end
+@implementation S
++ (Array<int> *)add:(MutableDictionary<int> *)d { d[@"a"] = 1; return @[1, 2]; }
++ (Array<int> *)see:(Dictionary<int> *)d { return @[1]; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int> *x = [MutableDictionary dictionary]; Log(@"%zu %zu", [S add:x].count, [S see:x].count); } return 0; }

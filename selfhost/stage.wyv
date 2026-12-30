@@ -11,6 +11,7 @@
 #import "passes/Asked.wyv"
 #import "passes/Listed.wyv"
 #import "passes/Gridded.wyv"
+#import "passes/Handed.wyv"
 
 @interface Stage
 + (BOOL)run:(String *)pass on:(Flat *)p;
@@ -31,6 +32,7 @@
     if ([pass isEqualToString:@"asked_of"]) { [Asked run:p]; return YES; }
     if ([pass isEqualToString:@"listed_results"]) { [Listed run:p]; return YES; }
     if ([pass isEqualToString:@"gridded"]) { [Gridded run:p]; return YES; }
+    if ([pass isEqualToString:@"handed"]) { [Handed run:p]; return YES; }
     return NO;
 }
 + (void)file:(String *)path pass:(String *)pass
