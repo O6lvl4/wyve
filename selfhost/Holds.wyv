@@ -6,6 +6,7 @@
 #import "Flat.wyv"
 #import "Scope.wyv"
 #import "Ways.wyv"
+#import "Held.wyv"
 
 @interface Holds
 /// The last word of `growing Ball`
@@ -13,6 +14,8 @@
 /// The type of the keys in `int, float`, or `@""` where they are strings, and what is held by them
 + (String *)keyIn:(String *)held;
 + (String *)valueIn:(String *)held;
+/// The type of the keys of the struct for a dictionary, `Wyve$Map_$int_float`, or `@""` where they are strings
++ (String *)keyNamed:(String *)type;
 /// The variables of the method `s` of `name`
 + (Scope *)passed:(Sig *)s to:(String *)name;
 /// What is known after `s`
@@ -40,6 +43,17 @@
 {
     for (UInteger i = 0; i + 1 < held.length; i++) { if (held[i] == ',' && held[i + 1] == ' ') { return [held substringFromIndex:i + 2]; } }
     return held;
+}
++ (String *)keyNamed:(String *)type
+{
+    UInteger from = 0; UInteger to = 0;
+    while (from + 1 < type.length && !(type[from] == '_' && type[from + 1] == '$')) { from += 1; }
+    if (from + 1 >= type.length) { return @""; }
+    to = from + 2;
+    while (to < type.length && type[to] != '_') { to += 1; }
+    if (to == type.length) { return @""; }
+    Number n = [Holder key:[type substringFrom:from + 2 length:to - from - 2]];
+    return n == NoNumber ? @"" : [Numbers nameOf:n];
 }
 + (Scope *)passed:(Sig *)s to:(String *)name
 {

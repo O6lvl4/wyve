@@ -13,6 +13,7 @@
 #import "passes/Fixed.wyv"
 #import "passes/Gathered.wyv"
 #import "passes/Gridded.wyv"
+#import "passes/Grouped.wyv"
 #import "passes/Lanes.wyv"
 #import "passes/Lending.wyv"
 #import "passes/Lettered.wyv"
@@ -39,6 +40,7 @@
     if ([pass isEqualToString:@"fixed"]) { [Fixed run:p]; return YES; }
     if ([pass isEqualToString:@"gathered"]) { [Gathered run:p]; return YES; }
     if ([pass isEqualToString:@"gridded"]) { [Gridded run:p]; return YES; }
+    if ([pass isEqualToString:@"grouped"]) { [Grouped run:p]; return YES; }
     if ([pass isEqualToString:@"lending"]) { [Lending run:p]; return YES; }
     if ([pass isEqualToString:@"lettered"]) { [Lettered run:p]; return YES; }
     if ([pass isEqualToString:@"listed_results"]) { [Listed run:p]; return YES; }
