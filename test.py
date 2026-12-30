@@ -1470,6 +1470,13 @@ def cortex_m():
                 got = boots(text, how, board, *cpu, machine=machine); expect(got == wanted, (cpu, got, wanted))
             # the stack is as long as it is asked to be, and what needs more stops, but on a board that takes what is written before its memory
             for stack, wanted in [(2048, (0, ticks))] + [(32, (133, ""))] * (board == "microbit"): got = boots(clock, [], board, *cpu, machine=machine, stack=stack); expect(got == wanted, (cpu, stack, got))
+        # QEMU has no STM32F103. Its STM32F205 has the same timer at the same place, and the same serial port at another; and its STM32F100 has
+        # the port where it is, but no timers, and 8 KB
+        m3 = ("thumbv7m-none-eabi", "cortex-m3"); port = "0x40013800"
+        for name, how, wanted in [("clock", [], (0, ticks)), ("words", heap, (0, "4 words, `be` 2 times\n1225000 after 1000 turns\n")), ("full", heap, (133, "filling\n"))]:
+            text = on(name, "stm32f103"); expect(text.count(port) == 2, text)
+            got = boots(text.replace(port, "0x40011000"), how, "stm32f103", *m3, machine="netduino2"); expect(got == wanted, (name, got, wanted))
+        got = boots(on("full", "stm32f103"), heap, "stm32f103", *m3, ram="8K", machine="stm32vldiscovery"); expect(got == (133, "filling\n"), got)
         kept = memory.replace("        @autoreleasepool {", "        {"); all_of_it = "4 words, `be` 2 times\n20700 after 200 turns\n"
         for text, wanted in [(memory, (0, all_of_it)), (many_kinds(memory), (0, all_of_it)), (kept, (133, "4 words, `be` 2 times\n"))]:
             got = boots(text, heap, "mps2", thumb, "cortex-m4", ram="300K", machine="mps2-an386"); expect(got == wanted, (got, wanted))
