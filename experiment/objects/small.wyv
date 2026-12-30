@@ -1,0 +1,25 @@
+@interface T
++ (int)one:(int)k;
++ (int)join:(String *)s k:(int)k;
++ (int)few:(int)k;
+@end
+@implementation T
++ (int)one:(int)k { String *s = [String stringWithFormat:@"%d", k]; return (int)s.length; }
++ (int)join:(String *)s k:(int)k { String *t = [s stringByAppendingString:@"abc"]; return (int)t.length + k; }
++ (int)few:(int)k { MutableArray<int> *a = [MutableArray array]; for (int i = 0; i < 4; i++) { [a addObject:k + i]; } int s = 0; for (int x in a) { s ^= x; } return s; }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        int s = 0;
+        double a = [Date date].timeIntervalSince1970;
+        for (int k = 0; k < 3000000; k++) { s ^= [T one:k]; }
+        double b = [Date date].timeIntervalSince1970;
+        for (int k = 0; k < 3000000; k++) { s ^= [T join:@"some text here" k:k]; }
+        double c = [Date date].timeIntervalSince1970;
+        for (int k = 0; k < 3000000; k++) { s ^= [T few:k]; }
+        double d = [Date date].timeIntervalSince1970;
+        Log(@"one %.1f join %.1f few %.1f ns (%d)", (b - a) / 3e6 * 1e9, (c - b) / 3e6 * 1e9, (d - c) / 3e6 * 1e9, s);
+    }
+    return 0;
+}
