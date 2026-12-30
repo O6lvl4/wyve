@@ -113,12 +113,235 @@ struct Heap {
     /// The methods that are needed once more, for an array of an object: of which type, the selector, whether it has a `self`, and
     /// which of what it takes are such arrays
     wanted: std::cell::RefCell<Vec<(String, String, bool, Vec<usize>)>>,
+    /// The methods that may change an array of an object, or let an object go, with all that calls one of these
+    noisy: Vec<String>,
+    /// Which arrays a method that is not one of these may see where they are: of which type, the selector, whether it has a `self`, and which
+    /// of what it takes
+    seeing: Vec<(String, String, bool, usize)>,
 }
 
 /// The selector of a method for arrays of objects, those at `which`: `[Lexer read:s into:parser.tokens]`
 fn for_own(selector: &str, which: &[usize]) -> String {
     let all: Vec<String> = which.iter().map(|i| i.to_string()).collect();
     format!("{}$own{}:", selector.strip_suffix(':').unwrap_or(selector), all.join("_"))
+}
+
+/// Is it a name for what changes an array or a dictionary, or a property?
+fn is_changing(s: &str) -> bool {
+    ["add", "remove", "insert", "replace", "exchange", "sort", "set", "union", "minus", "intersect"].iter().any(|b| s.starts_with(b))
+}
+
+/// The methods that make what `heap.rt` has to know before it begins: see `noisy` and `seeing`.
+impl Heap {
+    /// Is one of the properties on the way `x` an object, or an array of one?
+    fn is_strong(&self, x: &str) -> bool {
+        let is_one = |f: &str| self.kinds.iter().any(|k| k.places.iter().any(|p| p.name == f && matches!(p.held, Held::Strong(_))));
+        x.split('.').skip(1).any(|f| is_one(f)) || x.split('.').next().and_then(|h| h.strip_prefix('_')).map_or(false, |h| is_one(h))
+    }
+
+    fn is_own(&self, s: &str) -> bool {
+        !self.sigs.named(s).is_empty()
+    }
+
+    /// May it change an array of an object by itself? `objects`: the variables that are objects. The methods of the program that it calls go to `calls`.
+    fn acts(&self, e: &Expr, objects: &[String], calls: &mut Vec<String>) -> bool {
+        let mut call = |s: &str| if self.is_own(s) {
+            calls.push(String::from(s));
+        };
+        let here = match e {
+            Expr::Block(..) => true,
+            Expr::Var(x) | Expr::Index(x, _) => {
+                x.split('.').skip(1).for_each(|f| call(f));
+                false
+            }
+            Expr::Call(x, s, all) => {
+                x.split('.').skip(1).for_each(|f| call(f));
+                call(s);
+                if s == "new" {
+                    call("init");
+                }
+                let is_set = s.strip_prefix("set").and_then(|s| s.strip_suffix(':')).map_or(false, |f| !f.is_empty() && self.is_strong(&format!(".{}{}", f[..1].to_lowercase(), &f[1..])));
+                x.starts_with('^') || x.starts_with("Wyve$Task") || x.starts_with("Wyve$Parallel") || is_set || self.gives_to_change(s, all)
+                    || is_changing(s) && (self.is_strong(x) || objects.contains(x) && !s.starts_with("add") && !s.starts_with("insert"))
+            }
+            Expr::Send(_, s, all) => {
+                call(s);
+                is_changing(s) || self.gives_to_change(s, all)
+            }
+            _ => false,
+        };
+        // (all of them, for what they call)
+        e.parts().into_iter().fold(here, |is, a| self.acts(a, objects, calls) || is)
+    }
+
+    /// Does a method get the array of an object here to change it?
+    fn gives_to_change(&self, s: &str, all: &[Expr]) -> bool {
+        all.iter().enumerate().any(|(k, a)| matches!(a, Expr::Var(x) | Expr::Index(x, _) if self.is_strong(x))
+            && self.sigs.named(s).iter().any(|m| m.1.params.get(k).map_or(false, |p| matches!(&p.ty, Type::Record(t, _, _) if t.starts_with("growing ")))))
+    }
+
+    fn all_acts(&self, body: &[Stmt], objects: &[String], calls: &mut Vec<String>) -> bool {
+        let mut is = false;
+        for s in body.iter() {
+            is = match s {
+                Stmt::Pool(_, _) => true,
+                Stmt::Set(x, _, _, _) | Stmt::Assign(x, _, _, _, _) => {
+                    if let Some((_, f)) = x.rsplit_once('.') {
+                        if self.is_own(&setter_of(f)) {
+                            calls.push(setter_of(f));
+                        }
+                    }
+                    self.is_strong(x)
+                }
+                _ => false,
+            } || is;
+            for e in s.exprs() {
+                is = self.acts(e, objects, calls) || is;
+            }
+            for b in s.bodies() {
+                is = self.all_acts(b, objects, calls) || is;
+            }
+        }
+        is
+    }
+
+    /// Is nothing changed where `e` is worked out? `env`: the variables
+    fn is_quiet(&self, env: &Env, e: &Expr) -> bool {
+        let objects: Vec<String> = env.iter().filter(|v| v.1.is_some()).map(|v| v.0.clone()).collect();
+        let mut calls = Vec::new();
+        !self.acts(e, &objects, &mut calls) && !calls.iter().any(|s| self.noisy.contains(s))
+    }
+
+    /// Is the array `x` of `of` only asked in `e` for what an array of an object can be asked? `depth`: in how many loops it is. An element as a whole is a
+    /// copy, which is no more than the copy of the array as long as it is in one loop.
+    fn sees_part(&self, x: &str, of: &str, depth: usize, e: &Expr) -> bool {
+        let here = match e {
+            Expr::Var(y) if head_of(y) == x => return y[x.len()..] == *".count",
+            Expr::Index(y, _) if y == x => depth < 2,
+            Expr::Index(y, _) if head_of(y) == x => {
+                let f = &y[x.len() + 1..];
+                let has = |f: &str| self.spots.iter().any(|s| s.0 == of && s.1.name == f);
+                has(f) || f.strip_suffix(".length").map_or(false, |f| has(f))
+            }
+            Expr::Call(y, s, _) if y == x => match s.as_str() {
+                "containsObject:" => of == "Wyve$String",
+                "#at:" | "objectAtIndex:" => depth < 2,
+                "count" => true,
+                _ => false,
+            },
+            Expr::Call(y, _, _) if head_of(y) == x => false,
+            Expr::Call(to, s, all) => {
+                // given on as it is, where it is plain whose method that is
+                let given: Vec<usize> = all.iter().enumerate().filter(|(_, a)| matches!(a, Expr::Var(y) if y == x)).map(|a| a.0).collect();
+                if !given.is_empty() {
+                    let is_self = to == "self";
+                    let owners = self.sigs.named(s);
+                    let fits = owners.iter().all(|m| m.1.method == is_self && given.iter().all(|k| self.seeing.iter().any(|w| w.0 == *m.0 && w.1 == *s && w.2 == is_self && w.3 == *k)));
+                    return !owners.is_empty() && fits && (is_self || owners.iter().any(|m| m.0 == to)) && all.iter().enumerate().all(|(k, a)| given.contains(&k) || self.sees_part(x, of, depth, a));
+                }
+                true
+            }
+            _ => true,
+        };
+        here && e.parts().into_iter().all(|a| self.sees_part(x, of, depth, a))
+    }
+
+    fn sees(&self, x: &str, of: &str, depth: usize, body: &[Stmt]) -> bool {
+        body.iter().enumerate().all(|(k, s)| match s {
+            Stmt::Set(y, _, _, _) | Stmt::Assign(y, _, _, _, _) if head_of(y) == x => false,
+            Stmt::Loop(_, _, _, hi, b, _) => (*hi == Expr::Var(format!("{x}.#")) || self.sees_part(x, of, depth, hi)) && self.sees(x, of, depth + 1, b),
+            Stmt::While(c, a, b, _) => self.sees_part(x, of, depth + 1, c) && self.sees(x, of, depth + 1, a) && self.sees(x, of, depth + 1, b),
+            // the `if` after it asks the element where it is: see `asked_there`
+            Stmt::Record(_, _, es, _, _) if k == 0 && matches!(es.as_slice(), [Expr::Index(y, i)] if y == x && matches!(&**i, Expr::Var(i) if i.starts_with(".each.")))
+                && matches!(body.get(1), Some(Stmt::If(..))) => true,
+            s => s.exprs().into_iter().all(|e| self.sees_part(x, of, depth, e)) && s.bodies().into_iter().all(|b| self.sees(x, of, depth, b)),
+        })
+    }
+
+    /// Finds out `noisy` and `seeing`.
+    fn look(&mut self, impls: &[(String, Vec<Def>, u64)]) {
+        if self.is_parallel || !self.spots.iter().any(|s| s.1.held == Held::Text) {
+            return;
+        }
+        let mut all: Vec<(String, Vec<String>)> = Vec::new();
+        for d in impls.iter().flat_map(|i| i.1.iter()) {
+            let mut objects: Vec<String> = d.0.params.iter().filter(|p| matches!(&p.ty, Type::Record(t, _, _) if self.object(t).is_some())).map(|p| p.name.clone()).collect();
+            self.objects_in(&d.1, &mut objects);
+            let mut calls = Vec::new();
+            let is_task = d.0.contracts.task.is_some() || d.0.contracts.here;
+            if self.all_acts(&d.1, &objects, &mut calls) || is_task {
+                self.noisy.push(d.0.selector.clone());
+            } else {
+                all.push((d.0.selector.clone(), calls));
+            }
+        }
+        // what is not written here may do anything
+        let mut written: Vec<String> = all.iter().map(|a| a.0.clone()).chain(self.noisy.iter().cloned()).collect();
+        written.sort();
+        let foreign: Vec<String> = all.iter().flat_map(|a| a.1.iter()).filter(|s| written.binary_search(s).is_err()).cloned().collect();
+        self.noisy.extend(foreign);
+        loop {
+            let (more, left): (Vec<_>, Vec<_>) = all.into_iter().partition(|a| a.1.iter().any(|s| self.noisy.contains(s)));
+            all = left;
+            if more.is_empty() {
+                break;
+            }
+            self.noisy.extend(more.into_iter().map(|a| a.0));
+        }
+        self.noisy.sort();
+        self.noisy.dedup();
+        for (n, defs, _) in impls.iter() {
+            for d in defs.iter().filter(|d| d.0.contracts == Contracts::none() && !self.noisy.contains(&d.0.selector)) {
+                for (k, p) in d.0.params.iter().enumerate() {
+                    if self.seen_in(p).is_some() {
+                        self.seeing.push((n.clone(), d.0.selector.clone(), d.0.method, k));
+                    }
+                }
+            }
+        }
+        // one that gives it on needs one that sees it there
+        loop {
+            let fits: Vec<bool> = self.seeing.iter().map(|w| {
+                let Some(d) = impls.iter().filter(|i| i.0 == w.0).flat_map(|i| i.1.iter()).find(|d| d.0.method == w.2 && d.0.selector == w.1) else { return false };
+                let p = &d.0.params[w.3];
+                let mut others = Vec::new();
+                declares(&d.1, &mut others);
+                !others.contains(&p.name) && self.seen_in(p).map_or(false, |of| self.sees(&p.name, of, 0, &d.1))
+            }).collect();
+            let before = self.seeing.len();
+            let mut k = 0;
+            self.seeing.retain(|_| {
+                k += 1;
+                fits[k - 1]
+            });
+            if self.seeing.len() == before {
+                break;
+            }
+        }
+    }
+
+    /// What the array that `p` is holds, if it has strings and does not change
+    fn seen_in<'b>(&self, p: &'b Param) -> Option<&'b str> {
+        let of = match &p.ty {
+            Type::Record(t, _, _) if !p.noalias => t.strip_prefix("reading ")?,
+            _ => return None,
+        };
+        if self.spots.iter().any(|s| s.0 == of && s.1.held == Held::Text) { Some(of) } else { None }
+    }
+
+    /// The variables that are objects
+    fn objects_in(&self, body: &[Stmt], out: &mut Vec<String>) {
+        for s in body.iter() {
+            match s {
+                Stmt::Pointer(t, x, _, _) if self.object(t).is_some() => out.push(x.clone()),
+                Stmt::Record(t, x, _, _, _) if t == "#auto" => out.push(x.clone()),
+                _ => {}
+            }
+            for b in s.bodies() {
+                self.objects_in(b, out);
+            }
+        }
+    }
 }
 
 /// What holds in one method.
@@ -989,9 +1212,26 @@ impl Method<'_> {
     }
 
     /// The selector for what is given to the method `s` of `of`: of a version of it, if that takes a `MutableArray<int> *` and gets one that an
-    /// object has. Nothing is copied then.
-    fn version(&self, of: Option<&str>, s: Option<&Sig>, selector: &str, given: &[Typed], line: u64) -> E<String> {
+    /// object has. Nothing is copied then. Nor if it takes an `Array<Token> *`, and nobody could tell that this is no copy. `all`: what was written
+    fn version(&self, env: &Env, of: Option<&str>, s: Option<&Sig>, selector: &str, all: &[Expr], given: &mut [Typed], line: u64) -> E<String> {
         let mut which = Vec::new();
+        if let (Some(of), Some(s)) = (of, s) {
+            for (i, g) in given.iter().enumerate() {
+                let is_copy = matches!(&g.0, Expr::Call(_, how, _) if how == "copied:");
+                if is_copy && self.heap.seeing.iter().any(|w| w.0 == of && w.1 == s.selector && w.2 == s.method && w.3 == i) {
+                    which.push(i);
+                }
+            }
+            let others = given.iter().any(|g| g.1.as_ref().map_or(false, |t| has_values(t)));
+            if others || selector != s.selector || all.iter().any(|a| !self.heap.is_quiet(env, a) || self.heap.ends_one(a)) {
+                which.clear();
+            }
+            for i in which.iter() {
+                if let Expr::Call(_, _, list) = &given[*i].0 {
+                    given[*i].0 = list[0].clone();
+                }
+            }
+        }
         for (i, g) in given.iter().enumerate() {
             let wants = match s.and_then(|s| s.params.get(i)).map(|p| &p.ty) {
                 Some(Type::Record(w, _, _)) => w.strip_prefix("growing "),
@@ -1097,7 +1337,7 @@ impl Method<'_> {
         }
         if let Some(s) = self.heap.declared(&ty, selector, true) {
             let mut given = self.arguments(env, Some(s), all, line)?;
-            let selector = &self.version(Some(&ty), Some(s), selector, &given, line)?;
+            let selector = &self.version(env, Some(&ty), Some(s), selector, all, &mut given, line)?;
             let gives = self.heap.given(&s.gives);
             given.insert(0, to);
             let mut before = vec![whole];
@@ -1391,11 +1631,11 @@ impl Method<'_> {
                 if is_type && s.is_none() {
                     return wrong(line, format!("`{to}` declares no `+ {selector}`"));
                 }
-                let given = self.arguments(env, s, all, line)?;
+                let mut given = self.arguments(env, s, all, line)?;
                 let is_there = lookup(env, to).is_none() && self.heap.declared(to, selector, false).is_some();
                 // a struct's method, where it is known which struct that is
                 let whose = if is_there { Some(to.clone()) } else { self.struct_of(env, to).filter(|t| self.heap.declared(t, selector, true).is_some()) };
-                let selector = &self.version(whose.as_deref(), s, selector, &given, line)?;
+                let selector = &self.version(env, whose.as_deref(), s, selector, all, &mut given, line)?;
                 self.apart(&all.iter().collect::<Vec<&Expr>>(), &given, line)?;
                 let gives = s.and_then(|s| self.heap.given(&s.gives));
                 Ok((Expr::Call(to.clone(), selector.clone(), given.into_iter().map(|g| g.0).collect()), gives))
@@ -1448,8 +1688,8 @@ impl Method<'_> {
                     return self.sent(env, e, made, selector, all, line);
                 }
                 let s = self.called(env, None, selector).map_err(|m| at_line(m, line))?;
-                let given = self.arguments(env, s, all, line)?;
-                self.version(None, s, selector, &given, line)?;
+                let mut given = self.arguments(env, s, all, line)?;
+                self.version(env, None, s, selector, all, &mut given, line)?;
                 let gives = s.and_then(|s| self.heap.given(&s.gives));
                 Ok((Expr::Send(boxed(made.0), selector.clone(), given.into_iter().map(|g| g.0).collect()), gives))
             }
@@ -2400,10 +2640,11 @@ impl Program {
             _ => false,
         };
         let is_parallel = self.impls.iter().any(|i| !i.0.starts_with("Wyve$") && i.1.iter().any(|d| any_expr(&d.1, &cores)));
-        let heap = Heap {
+        let mut heap = Heap {
             kinds, sigs: Methods::of(sigs), readonly: self.readonly.clone(), counts, drains, x86: self.x86, parts: self.parts.clone(), keeps: self.keeps.clone(), is_parallel, numbers, fields, spots,
-            wanted: std::cell::RefCell::new(Vec::new()),
+            wanted: std::cell::RefCell::new(Vec::new()), noisy: Vec::new(), seeing: Vec::new(),
         };
+        heap.look(&self.impls);
         let written = if held.is_empty() { Vec::new() } else { self.impls.clone() };
         for (n, defs, _) in self.impls.iter_mut() {
             for d in defs.iter_mut() {
@@ -2429,7 +2670,7 @@ impl Program {
             }
             for i in which.iter() {
                 if let Type::Record(t, _, _) = &mut one.0.params[*i].ty {
-                    *t = format!("{}{}", crate::lists::VALUES, struct_in(t));
+                    *t = format!("{}{}", if t.starts_with("growing ") { crate::lists::VALUES } else { crate::lists::FIXED }, struct_in(t));
                 }
             }
             if let Some(i) = self.ifaces.iter_mut().find(|i| i.0 == of) {
