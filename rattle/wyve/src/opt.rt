@@ -6,7 +6,7 @@ use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know
 use crate::halved::halved;
 use crate::most::placed;
 use crate::nest::nested;
-use crate::sweep::{alone, sought, swept, turned, unsigned, up_to};
+use crate::sweep::{alone, bounded, sought, swept, turned, unsigned, up_to};
 use crate::tell::{last_mark, mark, unmarked};
 use crate::tree::{MathOp, Number, Op};
 use crate::typed::*;
@@ -1015,6 +1015,9 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
             if let Some(first) = sought(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
                 // `i` may be anywhere after that
                 return seq(first, looked(f, how, c, b, &Vec::new()));
+            }
+            if let Some(all) = bounded(c, b, how == Asking::Plain, how == Asking::Pairs, &|c, b| looked(f, how, c, b, &Vec::new())) {
+                return all;
             }
             looked(f, how, c, b, known)
         }
