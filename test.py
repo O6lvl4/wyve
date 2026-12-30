@@ -1452,6 +1452,12 @@ def cortex_m():
             rc, out = built(text, *how); expect(rc == 0, out)
             rc, out = run("llvm-irlink", d / "t.ll", d / "start.o", "--target", thumb, "--cpu", "cortex-m4", "--link-arg", f"-T{at / 'mps2.ld'}", "-o", d / "t.elf"); expect(rc == 0, out)
             got = run("timeout", "20", "qemu-system-arm", "-M", "mps2-an386", "-nographic", "-semihosting", "-kernel", d / "t.elf"); expect(got == wanted, (got, wanted))
+        # an object, a dictionary and some strings where there is little: 16 KB to take
+        few = memory[:memory.index("    // far more than there is")] + '    Node *n = [[Node alloc] initWithKey:7];\n    [uart print:[String stringWithFormat:@"%d\\n", n.key]];\n    return 0;\n}\n'
+        script = (at / "mps2.ld").read_text(); expect(script.count("0x40000;") == 1, script); (d / "few.ld").write_text(script.replace("0x40000;", "0x4000;"))
+        rc, out = built(few, "--heap"); expect(rc == 0, out)
+        rc, out = run("llvm-irlink", d / "t.ll", d / "start.o", "--target", thumb, "--cpu", "cortex-m4", "--link-arg", f"-T{d / 'few.ld'}", "-o", d / "t.elf"); expect(rc == 0, out)
+        got = run("timeout", "20", "qemu-system-arm", "-M", "mps2-an386", "-nographic", "-semihosting", "-kernel", d / "t.elf"); expect(got == (0, "4 words, `be` 2 times\n7\n"), got)
 
 def clangd_reads():
     """The files that `wyvec clangd` makes; read by clangd where there is one."""
