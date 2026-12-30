@@ -43,6 +43,7 @@ pub mod protocols;
 pub mod range;
 pub mod reassoc;
 pub mod results;
+pub mod reuse;
 pub mod rows;
 pub mod selves;
 pub mod sets;

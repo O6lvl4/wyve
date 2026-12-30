@@ -10,6 +10,7 @@
 @bounds(keys: used, ends: count)
 + (Wyve$String *)keyAt:(Wyve$UInteger)i keys:(const Wyve$Byte *)keys used:(Wyve$UInteger)used ends:(const Wyve$UInteger *)ends count:(Wyve$UInteger)count;
 + (Wyve$UInteger)put:(Wyve$String *)s into:(Wyve$MutableArray<Wyve$Byte> *)text;
++ (Wyve$UInteger)tidy:(Wyve$MutableArray<Wyve$Byte> *)keys ends:(Wyve$MutableArray<Wyve$UInteger> *)ends;
 @bounds(text: n)
 + (Wyve$String *)text:(Wyve$UInteger)v of:(const Wyve$Byte *)text count:(Wyve$UInteger)n;
 @bounds(text: n)
@@ -176,6 +177,31 @@
     Wyve$UInteger b = 68719476735 - at;
     [text addObjectsFromArray:s];
     return (at << 28) | n;
+}
+// Only what `ends` tells of stays, moved to the front, and the result is how many bytes there may be before the next time.
+// Nothing else may hold a string that is in there: `reuse.rt` sees to that.
++ (Wyve$UInteger)tidy:(Wyve$MutableArray<Wyve$Byte> *)keys ends:(Wyve$MutableArray<Wyve$UInteger> *)ends
+{
+    Wyve$UInteger live = 0;
+    for (Wyve$UInteger i = 0; i < ends.count; i++) { live += ends[i] & 268435455; }
+    if (live * 2 <= keys.count) {
+        @autoreleasepool {
+            Wyve$MutableArray<Wyve$Byte> *all = [Wyve$MutableArray<Wyve$Byte> arrayWithCapacity:live];
+            for (Wyve$UInteger i = 0; i < ends.count; i++) {
+                Wyve$UInteger v = ends[i];
+                Wyve$UInteger n = v & 268435455;
+                if (n > 0) {
+                    ends[i] = (all.count << 28) | n;
+                    Wyve$String *s = [Wyve$String stringWithBytes:keys + (v >> 28) length:n];
+                    [all addObjectsFromArray:s];
+                }
+            }
+            [keys removeAllObjects];
+            [keys addObjectsFromArray:all];
+        }
+    }
+    // to look at all of `ends` is work, too, also where the strings are short
+    return live * 2 + ends.count * 8 + 1024;
 }
 + (Wyve$String *)text:(Wyve$UInteger)v of:(const Wyve$Byte *)text count:(Wyve$UInteger)n
 {
