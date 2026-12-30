@@ -291,7 +291,7 @@ INLINE = {  # name: (source, exit code, WVN code)
   "struct: by value":     (struct("return;", params="(P)p", bounds=""), OK, None),
   "struct: inherits":     (struct("return;", base="Q"), REFUSED, None),
   "struct: field twice":  (struct("return;", fields="float x; int x;"), REFUSED, None),
-  "struct: no fields":    (struct("return;", fields=""), REFUSED, None),
+  "struct: no fields":    ("typedef struct { } P;\nint main(void) { return 0; }\n", REFUSED, None),
   "struct: pointer field": (struct("return;", fields="float *x;"), UNSUPPORTED, None),
   "struct: buffer":       (struct("P b[n]; b[0] = p[0]; [T f:b count:n];"), OK, None),
   "method: ok":           (method("[p[0] moveBy:1.0f]; P a = p[0]; [a moveBy:[a twice]]; p[0] = a;"), OK, None),
@@ -2805,7 +2805,7 @@ def hints():
 
 def late_prelude():
     """The bodies of prelude.wyv and math.wyv are cut out by the lines of their braces, and nothing asks whether they write to `self`."""
-    text = "".join((HERE / f"rattle/wyve/src/sources/{f}.wyv").read_text() for f in ("prelude", "math"))
+    text = "".join((HERE / f"rattle/wyve/src/sources/{f}.wyv").read_text() for f in ("prelude", "math", "math_tables"))
     whole = re.findall(r"(?m)^[-+] \(.*\n\{\n(?:.*\n)*?\}$", text); one = re.findall(r"(?m)^[-+] \([^;\n]*\{.*\}$", text)
     heads = re.findall(r"(?m)^[-+] \([^;\n]*$", text); expect(len(heads) == len(whole) > 50, f"{len(heads)} methods, but {len(whole)} bodies")
     bad = [b.split("\n")[0] for b in whole + one if re.search(r"\bself(\.\w+|\[[^\]]*\])*\s*([-+*/|&^]|<<|>>)?=[^=]", b)]; expect(not bad, bad)
@@ -3280,9 +3280,9 @@ REPLACED = ["p.xs = w; sum += p.xs[0];", "ps[0].xs = w; sum += ps[0].xs[0];", "p
 def replaced():
     """A property that gets another array again and again needs no more memory for it, in main and in a method."""
     with tempfile.TemporaryDirectory() as d:
-        def one(k):
-            f, e = Path(d) / f"a{k}.wyv", Path(d) / f"a{k}"
-            loop = "for (int i = 0; i < 2000000; i++) { @autoreleasepool { " + REPLACED[k] + " } }"
+        def most(k, n):
+            f, e = Path(d) / f"a{k}_{n}.wyv", Path(d) / f"a{k}_{n}"
+            loop = f"for (int i = 0; i < {n}; i++) " + "{ @autoreleasepool { " + REPLACED[k] + " } }"
             f.write_text("@interface P : Struct\n@property MutableArray<int> *xs;\n@property Array<int> *ys;\n@property String *s;\n@property int n;\n@end\n@interface P ()\n- (P)with:(int)i;\n- (int)run;\n@end\n@implementation P\n"
                 "- (P)with:(int)i { P q = self; q.xs[0] = i; return q; }\n- (int)run { P p = self; int sum = 0; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; "
                 "MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; " + loop.replace("p = [p with:i]", "p = [self with:i]") + " return sum; }\n@end\n"
@@ -3290,9 +3290,11 @@ def replaced():
                 + loop + ' Log(@"%d %d", sum, [p run]); return 0; }\n')
             rc, out = run(WYVEC, "exe", f, "-o", e); expect(rc == 0, (REPLACED[k], out))
             p = subprocess.Popen([str(e)], stdout=subprocess.PIPE, text=True); out = p.stdout.read(); _, status, used = os.wait4(p.pid, 0); p.returncode = status
-            # on Linux this counts what Python had when it started the program; each new place would come to 160 MB and more
-            most = used.ru_maxrss / (1 if sys.platform == "darwin" else 1 / 1024) / 1e6
-            expect(status == 0 and out == "2000000 2000000\n" and most < 100, (REPLACED[k], status, out, f"{most:.0f} MB"))
+            expect(status == 0 and out == f"{n} {n}\n", (REPLACED[k], status, out))
+            return used.ru_maxrss / (1 if sys.platform == "darwin" else 1 / 1024) / 1e6
+        def one(k):
+            # on Linux both count what Python had when it started them, so only the difference says something
+            few, many = most(k, 1000), most(k, 2000000); expect(many - few < 30, (REPLACED[k], f"{few:.0f} and {many:.0f} MB"))
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(REPLACED))))
 
 def starred():

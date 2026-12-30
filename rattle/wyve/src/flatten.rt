@@ -286,6 +286,7 @@ impl Program {
         let mut text = String::from(sources::PRELUDE);
         if self.has(&has_math) {
             text.push_str(sources::MATH_METHODS);
+            text.push_str(sources::MATH_TABLES);
         }
         if self.x86 {
             // whether two long strings differ: the bits that do are gathered in the vectors, and one question is asked at the

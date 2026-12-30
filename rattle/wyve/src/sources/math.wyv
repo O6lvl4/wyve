@@ -40,14 +40,17 @@
 + (double)cosh:(double)x;
 + (float)coshf:(float)x;
 + (double)log2:(double)x;
++ (double)log2Of:(double)x less:(double)few;
 + (float)log2f:(float)x;
 + (double)log10:(double)x;
++ (double)log10Of:(double)x less:(double)few;
 + (float)log10f:(float)x;
 + (double)exp2:(double)x;
 + (float)exp2f:(float)x;
 + (double)cbrt:(double)x;
 + (float)cbrtf:(float)x;
 + (double)hypot:(double)x and:(double)y;
++ (double)oddHypot:(double)x and:(double)y;
 + (float)hypotf:(float)x and:(float)y;
 + (double)fmin:(double)x or:(double)y;
 + (float)fminf:(float)x or:(float)y;
@@ -62,6 +65,7 @@
 + (double)tableCube:(Wyve$UInt64)i;
 + (double)tableCubeRest:(Wyve$UInt64)i;
 + (double)halfSum:(double)a sign:(double)s;
++ (double)farSum:(double)a sign:(double)s;
 + (double)atan2One:(double)y x:(double)x;
 + (double)oddAtan2:(double)y x:(double)x;
 + (double)tanh:(double)x;
@@ -551,8 +555,25 @@
     double c = s > 0.0 ? fma(-f, f, z) / (s + f) : 0.0;
     return 2.0 * (f + fma(r, s, c));
 }
-// Half of e^a and of s / e^a, for an `a` that is not below 0. The first is made in two parts: see `expd`
+// Half of e^a and of s / e^a, for an `a` from 0 to 700. The first is made in two parts: see `expd`
 + (double)halfSum:(double)a sign:(double)s
+{
+    double q = fma(a, 0x1.71547652b82fep7, 6755399441186688.0);
+    double n = q - 6755399441186688.0;
+    Wyve$UInt64 b = [Wyve$Bits ofDouble:q];
+    double d = fma(-n, 0x1.62e42fefa39efp-8, a) - n * 0x1.abc9e3b39803fp-63;
+    double w = d * d;
+    double p = fma(w, fma(fma(0x1.111115c2f8786p-7, d, 0x1.55555acf8df9ap-5), w, fma(0x1.5555555555494p-3, d, 0x1.fffffffffff57p-2)), [Wyve$Math tablePowerRest:b & 127] + d);
+    double v = [Wyve$Bits toDouble:(((b >> 7) << 52) - 0x10000000000000) + [Wyve$Math tablePower:b & 127]];
+    double t = v * p;
+    double g = v + t;
+    double l = (v - g) + t;
+    double i = s * 0.25 / g;
+    double sum = g + i;
+    return sum + (((g - sum) + i) + l);
+}
+// The same up to where the half is too large
++ (double)farSum:(double)a sign:(double)s
 {
     double q = fma(a, 0x1.71547652b82fep7, 6755399441186688.0);
     double n = q - 6755399441186688.0;
@@ -573,23 +594,31 @@
 {
     double a = fabs(x);
     if (a < 1.0) { double z = x * x; return fma(x * z, fma(fma(fma(fma(fma(fma(fma(fma(0x1.2f49b46814157p-57, z, 0x1.952c77030ad4ap-49), z, 0x1.ae7f3e733b81fp-41), z, 0x1.6124613a86d09p-33), z, 0x1.ae64567f544e4p-26), z, 0x1.71de3a556c734p-19), z, 0x1.a01a01a01a01ap-13), z, 0x1.1111111111111p-7), z, 0x1.5555555555555p-3), x); }
+    if (a <= 700.0) { return copysign([Wyve$Math halfSum:a sign:-1.0], x); }
     if (!(a <= 0x1.633ce8fb9f87dp9)) { return x != x ? x : copysign(1.0 / 0.0, x); }
-    return copysign([Wyve$Math halfSum:a sign:-1.0], x);
+    return copysign([Wyve$Math farSum:a sign:-1.0], x);
 }
 + (double)cosh:(double)x
 {
     double a = fabs(x);
+    if (a <= 700.0) { return [Wyve$Math halfSum:a sign:1.0]; }
     if (!(a <= 0x1.633ce8fb9f87dp9)) { return x != x ? x : 1.0 / 0.0; }
-    return [Wyve$Math halfSum:a sign:1.0];
+    return [Wyve$Math farSum:a sign:1.0];
 }
 + (double)log2:(double)x
 {
+    if (!(x >= 0x1p-1022) || !(x < 1.0 / 0.0)) {
+        if (x > 0.0 && x < 1.0) { return [Wyve$Math log2Of:x * 0x1p54 less:54.0]; }
+        return x == 0.0 ? -1.0 / 0.0 : (x > 0.0 ? x : 0.0 / 0.0);
+    }
+    return [Wyve$Math log2Of:x less:0.0];
+}
++ (double)log2Of:(double)x less:(double)few
+{
     // as `plainLog:less:`, with the logarithms of the table, and all that is multiplied, for this base
-    BOOL small = x < 0x1p-1022;
-    double y = small ? x * 0x1p54 : x;
-    Wyve$UInt64 b = ([Wyve$Bits ofDouble:y] & 0x7FFFFFFFFFFFFFFF) + 0x96AAB00000000;
+    Wyve$UInt64 b = ([Wyve$Bits ofDouble:x]) + 0x96AAB00000000;
     Wyve$UInt64 j = (b >> 45) & 127;
-    double k = [Wyve$Bits toDouble:(b >> 52) | 0x4330000000000000] - (small ? 4503599627371573.0 : 4503599627371519.0);
+    double k = [Wyve$Bits toDouble:(b >> 52) | 0x4330000000000000] - 4503599627371519.0 - few;
     double r = fma([Wyve$Bits toDouble:(b & 0xFFFFFFFFFFFFF) + 0x3FE6955500000000], [Wyve$Math tableNear:j], -1.0);
     double t = k + [Wyve$Math tableLog2:j];
     double a = r * 0x1.71547652b82fep+0;
@@ -598,18 +627,22 @@
     double z = r * r;
     double p = fma(z * z, fma(z, -0x1.7158d3f406993p-3, fma(r, 0x1.a617629faf646p-3, -0x1.ec709dbee86aap-3)), fma(z, fma(r, 0x1.2776c50ef9c20p-2, -0x1.71547652b8308p-2), fma(r, 0x1.ec709dc3a03fdp-2, -0x1.71547652b82fep-1)));
     double v = h + fma(z, p, l);
-    v = x < 1.0 / 0.0 ? v : x;
-    double out = x == 0.0 ? -1.0 / 0.0 : 0.0 / 0.0;
-    return x > 0.0 ? v : out;
+    return v;
 }
 + (double)log10:(double)x
 {
+    if (!(x >= 0x1p-1022) || !(x < 1.0 / 0.0)) {
+        if (x > 0.0 && x < 1.0) { return [Wyve$Math log10Of:x * 0x1p54 less:54.0]; }
+        return x == 0.0 ? -1.0 / 0.0 : (x > 0.0 ? x : 0.0 / 0.0);
+    }
+    return [Wyve$Math log10Of:x less:0.0];
+}
++ (double)log10Of:(double)x less:(double)few
+{
     // as `plainLog:less:`, with the logarithms of the table, and all that is multiplied, for this base
-    BOOL small = x < 0x1p-1022;
-    double y = small ? x * 0x1p54 : x;
-    Wyve$UInt64 b = ([Wyve$Bits ofDouble:y] & 0x7FFFFFFFFFFFFFFF) + 0x96AAB00000000;
+    Wyve$UInt64 b = ([Wyve$Bits ofDouble:x]) + 0x96AAB00000000;
     Wyve$UInt64 j = (b >> 45) & 127;
-    double k = [Wyve$Bits toDouble:(b >> 52) | 0x4330000000000000] - (small ? 4503599627371573.0 : 4503599627371519.0);
+    double k = [Wyve$Bits toDouble:(b >> 52) | 0x4330000000000000] - 4503599627371519.0 - few;
     double r = fma([Wyve$Bits toDouble:(b & 0xFFFFFFFFFFFFF) + 0x3FE6955500000000], [Wyve$Math tableNear:j], -1.0);
     double t = fma(k, 0x1.34413509f8000p-2, [Wyve$Math tableLog10:j]);
     double a = r * 0x1.bcb7b1526e50ep-2;
@@ -618,9 +651,7 @@
     double z = r * r;
     double p = fma(z * z, fma(z, -0x1.bcbcf3152e2a6p-5, fma(r, 0x1.fc3fa60b70161p-5, -0x1.287a76341d05ep-4)), fma(z, fma(r, 0x1.63c6277525100p-4, -0x1.bcb7b1526e51ap-4), fma(r, 0x1.287a7636f435fp-3, -0x1.bcb7b1526e50ep-3)));
     double v = h + fma(z, p, l);
-    v = x < 1.0 / 0.0 ? v : x;
-    double out = x == 0.0 ? -1.0 / 0.0 : 0.0 / 0.0;
-    return x > 0.0 ? v : out;
+    return v;
 }
 + (double)exp2:(double)x
 {
@@ -640,9 +671,8 @@
 {
     // x = 2^(3q + e) * m, and m is close to 1 once it is multiplied by one of 64 numbers whose cube roots are known, for each `e`
     double a = fabs(x);
-    if (!(a > 0.0) || !(a < 1.0 / 0.0)) { return x; }
-    BOOL small = a < 0x1p-1022;
-    Wyve$UInt64 b = [Wyve$Bits ofDouble:small ? a * 0x1p54 : a];
+    if (!(a >= 0x1p-1022) || !(a < 1.0 / 0.0)) { return a > 0.0 && a < 1.0 ? [Wyve$Math cbrt:x * 0x1p54] * 0x1p-18 : x; }
+    Wyve$UInt64 b = [Wyve$Bits ofDouble:a];
     Wyve$UInt64 k = b >> 52;
     Wyve$UInt64 q = (k * 21846) >> 16;
     Wyve$UInt64 i = ((k - 3 * q) << 6) | ((b >> 46) & 63);
@@ -654,27 +684,46 @@
     double h = [Wyve$Math tableCube:i];
     double v = fma(h, p, [Wyve$Math tableCubeRest:i]) + h;
     v = v * [Wyve$Bits toDouble:(q + 682) << 52];
-    return copysign(small ? v * 0x1p-18 : v, x);
+    return copysign(v, x);
 }
 + (double)hypot:(double)x and:(double)y
 {
     double p = fabs(x);
     double q = fabs(y);
-    if (p == 1.0 / 0.0 || q == 1.0 / 0.0) { return 1.0 / 0.0; }
-    if (x != x || y != y) { return 0.0 / 0.0; }
+    double m = MAX(p, q);
+    double n = MIN(p, q);
+    // neither is so large or so small that a square is no plain number. What is none itself goes there, too
+    if (!(m < 0x1p500) || !(n > 0x1p-400)) { return [Wyve$Math oddHypot:x and:y]; }
+    double v = m * m;
+    double h = sqrt(fma(n, n, v));
+    // what the square of that is too large by, divided by 2h. That is less than one digit, so an eighth off is near enough for
+    // 1 / 2h, which its bits give
+    double u = h * h;
+    double e = fma(-n, n, u - v) + (fma(h, h, -u) - fma(m, m, -v));
+    return fma(-e, [Wyve$Bits toDouble:0x7FCE6238502484BA - [Wyve$Bits ofDouble:h]], h);
+}
++ (double)oddHypot:(double)x and:(double)y
+{
+    double p = fabs(x);
+    double q = fabs(y);
     double m = p > q ? p : q;
     double n = p > q ? q : p;
-    if (n == 0.0) { return m; }
     double scale = m > 0x1p500 ? 0x1p-600 : (m < 0x1p-400 ? 0x1p600 : 1.0);
     double back = m > 0x1p500 ? 0x1p600 : (m < 0x1p-400 ? 0x1p-600 : 1.0);
     m = m * scale;
     n = n * scale;
     double h = sqrt(fma(m, m, n * n));
-    // what the square of that is too large by
     double u = h * h;
     double v = m * m;
-    double t = fma(-n, n, u - v) + (fma(h, h, -u) - fma(m, m, -v));
-    return (h - t / (2.0 * h)) * back;
+    double e = fma(-n, n, u - v) + (fma(h, h, -u) - fma(m, m, -v));
+    // (what is infinite, or no number, has too large bits for that)
+    double g = h < 0x1p600 ? h : 1.0;
+    h = fma(-e, [Wyve$Bits toDouble:0x7FCE6238502484BA - [Wyve$Bits ofDouble:g]], h) * back;
+    // infinite if either is, whatever the other is
+    double either = q > p ? q : p;
+    either = p > q ? p : either;
+    either = q == 1.0 / 0.0 ? q : either;
+    return either == 1.0 / 0.0 ? either : h;
 }
 // what is no number does not count
 + (double)fmin:(double)x or:(double)y { return y != y || x < y ? x : y; }
@@ -1180,435 +1229,3 @@
     return (float)fma(v * d, fma(d, 0.5, 1.00000091639), v);
 }
 
-+ (double)tableLog2:(Wyve$UInt64)i
-{
-    const double all[] = {
-        -0x1.ffd799a840000p-2, -0x1.f7a8568cb0000p-2, -0x1.ef6d673290000p-2, -0x1.e726aa1e74000p-2,
-        -0x1.ded3fd4424000p-2, -0x1.d6753e0330000p-2, -0x1.ce0a4923a4000p-2, -0x1.c592fad294000p-2,
-        -0x1.bd0f2e9e78000p-2, -0x1.b47ebf7388000p-2, -0x1.abe18797f0000p-2, -0x1.abe18797f0000p-2,
-        -0x1.a33760a7f8000p-2, -0x1.9a802391e4000p-2, -0x1.91bba891f0000p-2, -0x1.88e9c72e0c000p-2,
-        -0x1.800a563160000p-2, -0x1.771d2ba7f0000p-2, -0x1.771d2ba7f0000p-2, -0x1.6e221cd9d0000p-2,
-        -0x1.6518fe4678000p-2, -0x1.5c01a39fbc000p-2, -0x1.52dbdfc4c8000p-2, -0x1.49a784bcd0000p-2,
-        -0x1.49a784bcd0000p-2, -0x1.406463b1b0000p-2, -0x1.37124cea4c000p-2, -0x1.2db10fc4d8000p-2,
-        -0x1.2db10fc4d8000p-2, -0x1.24407ab0e0000p-2, -0x1.1ac05b2920000p-2, -0x1.11307dad30000p-2,
-        -0x1.11307dad30000p-2, -0x1.0790adbb04000p-2, -0x1.fbc16b9028000p-3, -0x1.fbc16b9028000p-3,
-        -0x1.e840be74e8000p-3, -0x1.d49ee4c328000p-3, -0x1.d49ee4c328000p-3, -0x1.c0db6cdd98000p-3,
-        -0x1.acf5e2db50000p-3, -0x1.98edd077e8000p-3, -0x1.98edd077e8000p-3, -0x1.84c2bd02f0000p-3,
-        -0x1.84c2bd02f0000p-3, -0x1.70742d4ef0000p-3, -0x1.5c01a39fc0000p-3, -0x1.5c01a39fc0000p-3,
-        -0x1.476a9f9840000p-3, -0x1.32ae9e2788000p-3, -0x1.32ae9e2788000p-3, -0x1.1dcd197550000p-3,
-        -0x1.1dcd197550000p-3, -0x1.08c588cda8000p-3, -0x1.e72ec11800000p-4, -0x1.e72ec11800000p-4,
-        -0x1.bc84240ae0000p-4, -0x1.bc84240ae0000p-4, -0x1.918a16e460000p-4, -0x1.663f6fac90000p-4,
-        -0x1.663f6fac90000p-4, -0x1.3aa2fdd280000p-4, -0x1.3aa2fdd280000p-4, -0x1.0eb389fa30000p-4,
-        -0x1.0eb389fa30000p-4, -0x1.c4dfab90a0000p-5, -0x1.c4dfab90a0000p-5, -0x1.6bad3758e0000p-5,
-        -0x1.6bad3758e0000p-5, -0x1.11cd1d5140000p-5, -0x1.6e79685c40000p-6, -0x1.6e79685c40000p-6,
-        -0x1.6fe50b6f00000p-7, -0x1.6fe50b6f00000p-7, 0.0, 0.0, 0x1.72c7ba2100000p-7, 0x1.743ee86200000p-6,
-        0x1.184b8e4c60000p-5, 0x1.77394c9da0000p-5, 0x1.d6ebd1f200000p-5, 0x1.1bb32a6000000p-4, 0x1.4c560fe690000p-4,
-        0x1.64ce26c060000p-4, 0x1.960caf9ac0000p-4, 0x1.c7b528b710000p-4, 0x1.f9c95dc1d0000p-4, 0x1.097e38ce60000p-3,
-        0x1.22dadc2ab0000p-3, 0x1.3c6fb650d0000p-3, 0x1.494f863b90000p-3, 0x1.633a8bf438000p-3, 0x1.7046031c78000p-3,
-        0x1.8a8980abf8000p-3, 0x1.97c1cb13c8000p-3, 0x1.b2602497d8000p-3, 0x1.bfc67a8000000p-3, 0x1.dac22d3e48000p-3,
-        0x1.e857d3d360000p-3, 0x1.01d9bbcfa8000p-2, 0x1.08bce0d960000p-2, 0x1.0fa848044c000p-2, 0x1.1d982c9d54000p-2,
-        0x1.249cd2b13c000p-2, 0x1.32bfee3710000p-2, 0x1.39de8e1558000p-2, 0x1.4106017c40000p-2, 0x1.48365e695c000p-2,
-        0x1.56b22e6b58000p-2, 0x1.5dfdcf1eec000p-2, 0x1.6552b49988000p-2, 0x1.6cb0f6865c000p-2, 0x1.7b89f02cf4000p-2,
-        0x1.8304d90c10000p-2, 0x1.8a8980abfc000p-2, 0x1.921800924c000p-2, 0x1.99b072a96c000p-2, 0x1.a152f14298000p-2,
-        0x1.b0b67f4f48000p-2, 0x1.b877c57b1c000p-2, 0x1.c043859e30000p-2, 0x1.c819dc2d44000p-2, 0x1.cffae611ac000p-2,
-        0x1.d7e6c0abc4000p-2, 0x1.dfdd89d588000p-2, 0x1.e7df5fe538000p-2, 0x1.efec61b010000p-2, 0x1.f804ae8d0c000p-2
-    };
-    return all[i];
-}
-+ (double)tableLog2Rest:(Wyve$UInt64)i
-{
-    const double all[] = {
-        0x1.9518ce032f41dp-48, -0x1.b3b3864c60011p-44, 0x1.ddf82e1fe57c7p-42, -0x1.4d20c519e12f4p-42,
-        0x1.3676289cd3dd4p-43, 0x1.5f101c141e670p-42, -0x1.87cc95d0a2ee8p-42, -0x1.b567e7ee54aefp-42,
-        -0x1.030ab442ce320p-42, -0x1.50520a377c7ecp-45, -0x1.f48e1a4725559p-42, -0x1.f48e1a4725559p-42,
-        0x1.faf6283bf2868p-42, 0x1.cd0cb4492f1bcp-42, -0x1.708b4b2b5056cp-42, 0x1.bb4b69336b66ep-43,
-        -0x1.c5432aeb609f5p-42, 0x1.3106e404cabb7p-44, 0x1.3106e404cabb7p-44, -0x1.9bcaf1aa4168ap-43,
-        0x1.1646b761c48dep-44, -0x1.6879fa00b120ap-42, -0x1.6b37dcf60e620p-42, -0x1.b8afe492bf6ffp-42,
-        -0x1.b8afe492bf6ffp-42, -0x1.125d6cbcd1095p-44, -0x1.bd9b32266d92cp-43, -0x1.aaf6f137a3d8cp-42,
-        -0x1.aaf6f137a3d8cp-42, -0x1.ce60916e52e91p-44, 0x1.f1f5ae718f241p-43, -0x1.6eb9612e0b4f3p-43,
-        -0x1.6eb9612e0b4f3p-43, 0x1.fed21f9cb2cc5p-43, 0x1.7f5dc57266758p-43, 0x1.7f5dc57266758p-43,
-        0x1.5b338360c2ae2p-43, 0x1.3481b85a54d7fp-42, 0x1.3481b85a54d7fp-42, 0x1.908df8ec933b3p-42,
-        0x1.36c101ee13440p-43, 0x1.e41fa0a62e6aep-44, 0x1.e41fa0a62e6aep-44, -0x1.d97ee9124773bp-46,
-        -0x1.d97ee9124773bp-46, -0x1.3f94e00e7d6bcp-46, 0x1.4bc302ffa76fbp-42, 0x1.4bc302ffa76fbp-42,
-        0x1.1659d8e2d7d38p-44, -0x1.70d0fa8f9603bp-42, -0x1.70d0fa8f9603bp-42, -0x1.5bdaf522a183cp-42,
-        -0x1.5bdaf522a183cp-42, 0x1.871a7610e40bdp-45, 0x1.69378d0928989p-42, 0x1.69378d0928989p-42,
-        0x1.51167134e9647p-42, 0x1.51167134e9647p-42, -0x1.9ad57391924a7p-43, -0x1.3167ccc538261p-44,
-        -0x1.3167ccc538261p-44, 0x1.c7a4ff65ddbc9p-45, 0x1.c7a4ff65ddbc9p-45, 0x1.819530c22d152p-42,
-        0x1.819530c22d152p-42, -0x1.56bde9f1f0d3dp-42, -0x1.56bde9f1f0d3dp-42, -0x1.fb0e626c0de13p-42,
-        -0x1.fb0e626c0de13p-42, 0x1.97da24fd75f61p-42, 0x1.2dd67591d81dfp-42, 0x1.2dd67591d81dfp-42,
-        0x1.ef5d00e390a00p-44, 0x1.ef5d00e390a00p-44, 0.0, 0.0, -0x1.19b14945cf6bap-44, -0x1.95539356f93dcp-43,
-        -0x1.2a0fadb83e4fep-42, -0x1.4e55443478fe0p-42, -0x1.401fbaaa67e3cp-45, 0x1.52743318a8a57p-42,
-        -0x1.41dfc7d7c3321p-42, 0x1.c55ad0f90a497p-42, -0x1.20d8486e9222ap-42, -0x1.c760bc9b188c4p-45,
-        0x1.164e932b2d51cp-44, 0x1.924ae921f7ecap-45, 0x1.a4b69691d7994p-42, -0x1.0d7af4dda9c36p-42,
-        -0x1.065a2ac5ac35fp-42, -0x1.8f7aac147fdc1p-46, 0x1.f84be19cb9578p-43, 0x1.e9933354dbf17p-42,
-        -0x1.3f7a55cd2af4cp-47, -0x1.65d3990cb67bap-42, -0x1.667f21fa8423fp-44, -0x1.f1680dd458fb2p-42,
-        0x1.367bde40c5e6dp-43, -0x1.e2ba25d9aeffdp-42, -0x1.7204f55bbf90dp-44, -0x1.95def21f8497bp-43,
-        -0x1.8f7ca2cff7b90p-42, 0x1.ad89a083e072ap-43, -0x1.1979a5db68722p-42, 0x1.f6f7f2b4bd1c4p-42,
-        -0x1.35d71963580bap-42, 0x1.796aa2981fdbcp-42, -0x1.c6d8d86531d56p-44, -0x1.1f1bbd2926f16p-42,
-        -0x1.d8894dbdff331p-42, 0x1.1d406db502403p-43, -0x1.552ce0ec3a295p-42, 0x1.fd32a3ab0a4b5p-42,
-        -0x1.66cccab240e90p-45, 0x1.d3b7f711abd5cp-42, 0x1.ac9bca36fd02ep-44, 0x1.b3d7b0e65d2cep-46,
-        -0x1.7f00af09dc1c7p-42, -0x1.f20203b3186a6p-43, -0x1.2642415d47384p-45, 0x1.fe43895d8ac46p-42,
-        0x1.12b628e2d05d7p-42, -0x1.50e785694a8c6p-43, -0x1.1d4f639bb5cdfp-42, 0x1.5669df6a2b592p-43,
-        0x1.f855b4987c5d5p-42, 0x1.a0331af2e6feap-43
-    };
-    return all[i];
-}
-+ (double)tableLog10:(Wyve$UInt64)i
-{
-    const double all[] = {
-        -0x1.3428e25400000p-3, -0x1.2f3b691c58000p-3, -0x1.2a46e8ca78000p-3, -0x1.254b4d35e8000p-3,
-        -0x1.204881dee8000p-3, -0x1.1b3e71ec98000p-3, -0x1.162d082ac8000p-3, -0x1.11142f0810000p-3,
-        -0x1.0bf3d09380000p-3, -0x1.06cbd67a70000p-3, -0x1.019c2a0648000p-3, -0x1.019c2a0648000p-3,
-        -0x1.f8c9683470000p-4, -0x1.ee4aba6110000p-4, -0x1.e3bc1ab0e0000p-4, -0x1.d91d5866b0000p-4,
-        -0x1.ce6e41e460000p-4, -0x1.c3aea4a5c0000p-4, -0x1.c3aea4a5c0000p-4, -0x1.b8de4d3ab0000p-4,
-        -0x1.adfd074170000p-4, -0x1.a30a9d60a0000p-4, -0x1.9806d94150000p-4, -0x1.8cf1838860000p-4,
-        -0x1.8cf1838860000p-4, -0x1.81ca63d060000p-4, -0x1.769140a250000p-4, -0x1.6b45df6f40000p-4,
-        -0x1.6b45df6f40000p-4, -0x1.5fe80488b0000p-4, -0x1.5477731970000p-4, -0x1.48f3ed1df0000p-4,
-        -0x1.48f3ed1df0000p-4, -0x1.3d5d335c50000p-4, -0x1.31b3055c40000p-4, -0x1.31b3055c40000p-4,
-        -0x1.25f5215eb0000p-4, -0x1.1a23445500000p-4, -0x1.1a23445500000p-4, -0x1.0e3d29d810000p-4,
-        -0x1.02428c1f10000p-4, -0x1.ec6647eb60000p-5, -0x1.ec6647eb60000p-5, -0x1.d41d516500000p-5,
-        -0x1.d41d516500000p-5, -0x1.bba9a058e0000p-5, -0x1.a30a9d60a0000p-5, -0x1.a30a9d60a0000p-5,
-        -0x1.8a3fadeb80000p-5, -0x1.71483427e0000p-5, -0x1.71483427e0000p-5, -0x1.58238eeb40000p-5,
-        -0x1.58238eeb40000p-5, -0x1.3ed1199a60000p-5, -0x1.25502c0fc0000p-5, -0x1.25502c0fc0000p-5,
-        -0x1.0ba01a8180000p-5, -0x1.0ba01a8180000p-5, -0x1.e3806acbc0000p-6, -0x1.af5f92b000000p-6,
-        -0x1.af5f92b000000p-6, -0x1.7adc3df3c0000p-6, -0x1.7adc3df3c0000p-6, -0x1.45f4f5acc0000p-6,
-        -0x1.45f4f5acc0000p-6, -0x1.10a83a8440000p-6, -0x1.10a83a8440000p-6, -0x1.b5e908eb00000p-7,
-        -0x1.b5e908eb00000p-7, -0x1.49b0851480000p-7, -0x1.b9476a5000000p-8, -0x1.b9476a5000000p-8,
-        -0x1.bafd472200000p-9, -0x1.bafd472200000p-9, 0.0, 0.0, 0x1.be76bd7800000p-9, 0x1.c03a80ae00000p-8,
-        0x1.51824c7580000p-7, 0x1.c3d0837780000p-7, 0x1.1b85d60440000p-6, 0x1.559bd24080000p-6, 0x1.902c31d640000p-6,
-        0x1.ada2e8e400000p-6, 0x1.e8eeb09f40000p-6, 0x1.125d0432e0000p-5, 0x1.30838cdc20000p-5, 0x1.3faf7c6640000p-5,
-        0x1.5e3966b7e0000p-5, 0x1.7d07014600000p-5, 0x1.8c878eeb00000p-5, 0x1.abbcebd840000p-5, 0x1.bb7209d1e0000p-5,
-        0x1.db11ed7660000p-5, 0x1.eafd050360000p-5, 0x1.0585283760000p-4, 0x1.0d966cc650000p-4, 0x1.1dd5460c90000p-4,
-        0x1.2603072a20000p-4, 0x1.367ba3aaa0000p-4, 0x1.3ec6ad5400000p-4, 0x1.471ba8a7e0000p-4, 0x1.57e3d47c40000p-4,
-        0x1.605735eea0000p-4, 0x1.715d0ce360000p-4, 0x1.79efb57b10000p-4, 0x1.828cfed2a0000p-4, 0x1.8b350364c0000p-4,
-        0x1.9ca5aa1730000p-4, 0x1.a56e8325f0000p-4, 0x1.ae428550a0000p-4, 0x1.b721cd1710000p-4, 0x1.c902a19e60000p-4,
-        0x1.d204698cb0000p-4, 0x1.db11ed7670000p-4, 0x1.e42b4c16d0000p-4, 0x1.ed50a4a270000p-4, 0x1.f68216c9d0000p-4,
-        0x1.0484e49428000p-3, 0x1.093025a198000p-3, 0x1.0de1b56358000p-3, 0x1.1299a4fb40000p-3, 0x1.175805d158000p-3,
-        0x1.1c1ce99560000p-3, 0x1.20e8624038000p-3, 0x1.25ba8215b0000p-3, 0x1.2a935ba5f0000p-3, 0x1.2f7301cf50000p-3
-    };
-    return all[i];
-}
-+ (double)tableLog10Rest:(Wyve$UInt64)i
-{
-    const double all[] = {
-        -0x1.2da76c67c08c3p-44, -0x1.0005f1a5f840fp-42, -0x1.d14caae6ebc1cp-42, 0x1.61f143538008cp-46,
-        -0x1.ddd54b04da9d8p-45, 0x1.842a222666db0p-42, -0x1.d0f8e71a2f291p-43, -0x1.356e473b0e4f7p-43,
-        0x1.df1e1e85f97c9p-42, 0x1.e24d5d39d7814p-42, -0x1.a4338bd3b341cp-42, -0x1.a4338bd3b341cp-42,
-        0x1.f9bdec7f2dac6p-42, 0x1.bf71dec67fbefp-45, -0x1.9fe3d562a53f0p-44, 0x1.5991ce84c9eafp-42,
-        -0x1.ed27a43e7f1bep-43, -0x1.bbfa746e6fdedp-42, -0x1.bbfa746e6fdedp-42, -0x1.ecbfaee4bfd1fp-43,
-        0x1.07e40a2456584p-42, 0x1.0163d7e67d282p-44, 0x1.77da37e335c22p-42, -0x1.20326ca2c7e5fp-42,
-        -0x1.20326ca2c7e5fp-42, 0x1.6ed9f639ecb01p-42, -0x1.37e4a76791ea4p-43, 0x1.d36a6f1f2ab39p-44,
-        0x1.d36a6f1f2ab39p-44, 0x1.606adb567e739p-45, -0x1.f4243c8609f71p-43, -0x1.23ed782120edap-42,
-        -0x1.23ed782120edap-42, -0x1.8bc657c275914p-43, -0x1.c46006d082e6dp-42, -0x1.c46006d082e6dp-42,
-        -0x1.65277ca97ed1bp-42, -0x1.815c0cde7a7f0p-44, -0x1.815c0cde7a7f0p-44, -0x1.65e62559618f2p-44,
-        0x1.ffa85650f50ddp-42, 0x1.dfdee0bf9dcf5p-43, 0x1.dfdee0bf9dcf5p-43, 0x1.4d317f9dc537cp-43,
-        0x1.4d317f9dc537cp-43, 0x1.3df2b4349e5dcp-48, 0x1.0163d7e67d282p-45, 0x1.0163d7e67d282p-45,
-        -0x1.1fce4ebb4f9eep-43, 0x1.aace63c3ddff4p-42, 0x1.aace63c3ddff4p-42, 0x1.584b0815d5841p-42,
-        0x1.584b0815d5841p-42, 0x1.bdafc8ad828b8p-45, -0x1.8a5c00ed6bef7p-44, -0x1.8a5c00ed6bef7p-44,
-        0x1.ffffa838aeb6fp-42, 0x1.ffffa838aeb6fp-42, -0x1.058f0d79f59dap-42, -0x1.cc1f4dbc14db5p-43,
-        -0x1.cc1f4dbc14db5p-43, 0x1.c00fc8cff1d67p-43, 0x1.c00fc8cff1d67p-43, 0x1.d07e22587685bp-44,
-        0x1.d07e22587685bp-44, -0x1.b1de84602abd8p-44, -0x1.b1de84602abd8p-44, -0x1.37900f974ff1bp-43,
-        -0x1.37900f974ff1bp-43, 0x1.e4be18f207a6dp-42, 0x1.977893b252df4p-43, 0x1.977893b252df4p-43,
-        -0x1.ed2665c1ba949p-45, -0x1.ed2665c1ba949p-45, 0.0, 0.0, -0x1.2c0f3ca4d2863p-43, 0x1.7814e0b547dc7p-42,
-        0x1.fabf59b5d80b8p-45, 0x1.310272fe17537p-45, 0x1.d35bfd3722866p-43, -0x1.3c45f56f29503p-42,
-        -0x1.57bc8a941f96bp-42, -0x1.ab90b986463fap-42, -0x1.0935643bbc205p-42, 0x1.441b825a28371p-42,
-        0x1.f7f9f6842f254p-42, -0x1.f3e4ce873f056p-42, 0x1.252a37739a5f7p-42, -0x1.60516958f7a7ep-42,
-        0x1.41d138ba93c4ap-43, 0x1.f93f9a0b4d19fp-42, 0x1.272a95ead4056p-44, 0x1.57e865b878377p-42,
-        -0x1.0b13696391dfap-43, 0x1.05df0f9de6e7fp-42, 0x1.f3735158d42c3p-49, -0x1.3a44fac3f3d12p-42,
-        0x1.7e08b4183b21dp-42, 0x1.882886d8893a8p-44, 0x1.e1a1c4c753d98p-42, -0x1.d48f18b8c3525p-44,
-        -0x1.4214187decde2p-42, -0x1.e83c30dc5e826p-42, 0x1.ebeeb67bf155ap-42, -0x1.ff281b9601ce6p-46,
-        -0x1.77ad3f06091dbp-42, 0x1.895ced09eae46p-42, -0x1.82ed62d3ed693p-42, 0x1.721bbbb1780f3p-42,
-        -0x1.abd2a15bf1326p-42, 0x1.5f8a57d982e77p-42, 0x1.4445ce4249335p-42, 0x1.0af299840767ap-42,
-        -0x1.502f348f0f913p-42, -0x1.5435e018e5643p-42, -0x1.50408544a92fap-44, -0x1.c6cb885eedc87p-43,
-        0x1.5219f318aa302p-42, 0x1.76b97b578fcd3p-43, -0x1.4fba92798deedp-43, -0x1.cfa739b211e99p-43,
-        0x1.f04d633b79054p-45, -0x1.f9d1db924be96p-42, 0x1.fd946b34ff6ccp-44, -0x1.007bf2d8bf07ap-44,
-        0x1.478fc13d8fb80p-43, -0x1.7851c7972ce60p-43
-    };
-    return all[i];
-}
-+ (double)tableThird:(Wyve$UInt64)i
-{
-    const double all[] = {
-        0x1.0000000000000p+0, 0x1.f400000000000p-1, 0x1.ed00000000000p-1, 0x1.e500000000000p-1, 0x1.de00000000000p-1,
-        0x1.d700000000000p-1, 0x1.d100000000000p-1, 0x1.ca00000000000p-1, 0x1.c400000000000p-1, 0x1.be00000000000p-1,
-        0x1.b800000000000p-1, 0x1.b200000000000p-1, 0x1.ac00000000000p-1, 0x1.a700000000000p-1, 0x1.a100000000000p-1,
-        0x1.9c00000000000p-1, 0x1.9700000000000p-1, 0x1.9200000000000p-1, 0x1.8d00000000000p-1, 0x1.8800000000000p-1,
-        0x1.8400000000000p-1, 0x1.7f00000000000p-1, 0x1.7b00000000000p-1, 0x1.7600000000000p-1, 0x1.7200000000000p-1,
-        0x1.6e00000000000p-1, 0x1.6a00000000000p-1, 0x1.6600000000000p-1, 0x1.6200000000000p-1, 0x1.5e00000000000p-1,
-        0x1.5b00000000000p-1, 0x1.5700000000000p-1, 0x1.5400000000000p-1, 0x1.5000000000000p-1, 0x1.4d00000000000p-1,
-        0x1.4900000000000p-1, 0x1.4600000000000p-1, 0x1.4300000000000p-1, 0x1.4000000000000p-1, 0x1.3d00000000000p-1,
-        0x1.3a00000000000p-1, 0x1.3700000000000p-1, 0x1.3400000000000p-1, 0x1.3100000000000p-1, 0x1.2e00000000000p-1,
-        0x1.2b00000000000p-1, 0x1.2900000000000p-1, 0x1.2600000000000p-1, 0x1.2300000000000p-1, 0x1.2100000000000p-1,
-        0x1.1e00000000000p-1, 0x1.1c00000000000p-1, 0x1.1900000000000p-1, 0x1.1700000000000p-1, 0x1.1500000000000p-1,
-        0x1.1200000000000p-1, 0x1.1000000000000p-1, 0x1.0e00000000000p-1, 0x1.0b00000000000p-1, 0x1.0900000000000p-1,
-        0x1.0700000000000p-1, 0x1.0500000000000p-1, 0x1.0300000000000p-1, 0x1.0100000000000p-1
-    };
-    return all[i];
-}
-+ (double)tableCube:(Wyve$UInt64)i
-{
-    const double all[] = {
-        0x1.0000000000000p+0, 0x1.02082613df53cp+0, 0x1.033f51cfedb39p+0, 0x1.04aa3cd578d67p+0, 0x1.05ee6694e7166p+0,
-        0x1.0738f4b6cc8e2p+0, 0x1.08598bc4b8761p+0, 0x1.09b0932aee3f2p+0, 0x1.0adc361331b23p+0, 0x1.0c0d32c7afe00p+0,
-        0x1.0d43b4abebc4fp+0, 0x1.0e7fe920f3037p+0, 0x1.0fc1ffa42d902p+0, 0x1.10d30a0061136p+0, 0x1.12206c7cf4046p+0,
-        0x1.133b2b13aa0ebp+0, 0x1.145a867b1bfeap+0, 0x1.157ea0d433a46p+0, 0x1.16a79dad1fb59p+0, 0x1.17d5a2156e97fp+0,
-        0x1.18caf82b8dba4p+0, 0x1.1a026cb58453dp+0, 0x1.1aff84bac98eap+0, 0x1.1c40f0b3eefc4p+0, 0x1.1d463b37e0090p+0,
-        0x1.1e4f50ef85e61p+0, 0x1.1f5c4acdc91aap+0, 0x1.206d42b291a95p+0, 0x1.2182537656c13p+0, 0x1.229b98f66228cp+0,
-        0x1.2371610f243f2p+0, 0x1.2492492492492p+0, 0x1.256dee16fdfd4p+0, 0x1.2696d789511e2p+0, 0x1.2778a2dfba8d0p+0,
-        0x1.28a9f32aecb79p+0, 0x1.299233b1bc38ap+0, 0x1.2a7d52429b556p+0, 0x1.2b6b5edf6b54ap+0, 0x1.2c5c6a0aeb681p+0,
-        0x1.2d5084ce0a331p+0, 0x1.2e47c0bd7d237p+0, 0x1.2f422fffa1e92p+0, 0x1.303fe552aea57p+0, 0x1.3140f41335c2fp+0,
-        0x1.3245704302c13p+0, 0x1.32f50a08b48f9p+0, 0x1.33ff6aea3afedp+0, 0x1.350d71f529dd8p+0, 0x1.35c388c5f80bfp+0,
-        0x1.36d7d76c96d0ap+0, 0x1.379233d4cd42ap+0, 0x1.38ad0cad80848p+0, 0x1.396bdc60bdb88p+0, 0x1.3a2c8134ee2d1p+0,
-        0x1.3b50f97de6de5p+0, 0x1.3c1656500d20ap+0, 0x1.3cdda4eb28aa2p+0, 0x1.3e0c5325b9fc2p+0, 0x1.3ed8a484d473ap+0,
-        0x1.3fa706e6394a4p+0, 0x1.407783b92e17ap+0, 0x1.414a24aafb1e6p+0, 0x1.421ef3a901411p+0, 0x1.428a2f98d728bp+0,
-        0x1.45198843124fdp+0, 0x1.46a1953d0a932p+0, 0x1.486ad4c02e649p+0, 0x1.4a03403dbd75dp+0, 0x1.4ba3b97273ce9p+0,
-        0x1.4d0f53390c114p+0, 0x1.4ebf83b15ff9ap+0, 0x1.503908570bd1ep+0, 0x1.51b94ad3004f1p+0, 0x1.534081cfd3e85p+0,
-        0x1.54cee67a18853p+0, 0x1.5664b4a72d55ep+0, 0x1.57bcb7117fbf4p+0, 0x1.5960c0e743d93p+0, 0x1.5ac4fd4023dcdp+0,
-        0x1.5c2f0954f447cp+0, 0x1.5d9f102587488p+0, 0x1.5f153e7de4e0fp+0, 0x1.6091c30f9f73cp+0, 0x1.61c6ddc577d12p+0,
-        0x1.634f4679bab57p+0, 0x1.648e274e5d24bp+0, 0x1.66231e9db53fdp+0, 0x1.676c53626a3fdp+0, 0x1.68ba4fca671fbp+0,
-        0x1.6a0d3344abee5p+0, 0x1.6b651e6ad2017p+0, 0x1.6cc2330f9cf08p+0, 0x1.6e24944e6dff2p+0, 0x1.6f31ed632ed6ep+0,
-        0x1.709ded40f5e56p+0, 0x1.71b2a949a2770p+0, 0x1.7328bf307ac75p+0, 0x1.74453ad4c31d0p+0, 0x1.75c5e6a164c5ap+0,
-        0x1.76ea8528ecf41p+0, 0x1.7812c08556aaep+0, 0x1.793eace1a3426p+0, 0x1.7a6e5f0b30c42p+0, 0x1.7ba1ec786d54ep+0,
-        0x1.7cd96b4fe2979p+0, 0x1.7e14f26f9e71bp+0, 0x1.7f549974fefe9p+0, 0x1.809878c4e7e8bp+0, 0x1.81e0a99467d67p+0,
-        0x1.82bde7c89c200p+0, 0x1.840d856e079d4p+0, 0x1.8561bc0bc8784p+0, 0x1.864727089344bp+0, 0x1.87a3471bec313p+0,
-        0x1.888e13ef7714ap+0, 0x1.89f2715d840c5p+0, 0x1.8ae2d99c67b45p+0, 0x1.8bd590ebf84fdp+0, 0x1.8d460e16f9277p+0,
-        0x1.8e3eb760086f1p+0, 0x1.8f39d3d48f1b8p+0, 0x1.90b72e5c6c299p+0, 0x1.91b89affe5a4ap+0, 0x1.92bca225ce42bp+0,
-        0x1.93c34fb133491p+0, 0x1.94ccafd342d11p+0, 0x1.95d8cf0dec867p+0, 0x1.965fea53d6e3dp+0, 0x1.999999999999ap+0,
-        0x1.9b878d8be7113p+0, 0x1.9dc7a6401a770p+0, 0x1.9fca39e9e9ad0p+0, 0x1.a1d6f32cfc599p+0, 0x1.a3a10edd473bep+0,
-        0x1.a5c1951f1c918p+0, 0x1.a79d39bf30c4ap+0, 0x1.a9815cca62bb1p+0, 0x1.ab6e4320c5d5cp+0, 0x1.ad6434cb4641fp+0,
-        0x1.af637d2c91df6p+0, 0x1.b114e9e790ac8p+0, 0x1.b3262101d725ep+0, 0x1.b4e6f5346496cp+0, 0x1.b6af1bd46654fp+0,
-        0x1.b87ecb0ed8a4bp+0, 0x1.ba563b548be92p+0, 0x1.bc35a77a0ea9bp+0, 0x1.bdbb19eca748cp+0, 0x1.bfa98170ca192p+0,
-        0x1.c13b445cbab13p+0, 0x1.c3397e0723777p+0, 0x1.c4d8441a36674p+0, 0x1.c67d0fdd2b44cp+0, 0x1.c82808ea97d11p+0,
-        0x1.c9d9585547c66p+0, 0x1.cb9128ba97106p+0, 0x1.cd4fa655e94f9p+0, 0x1.cea301c61d38fp+0, 0x1.d06d9e16ac721p+0,
-        0x1.d1ca47fa65ec1p+0, 0x1.d3a199741dce9p+0, 0x1.d50806884be4fp+0, 0x1.d6ecae43d0be0p+0, 0x1.d85d5b9e26e6dp+0,
-        0x1.d9d2962f7771fp+0, 0x1.db4c7760bcff2p+0, 0x1.dccb196782695p+0, 0x1.de4e974e540f9p+0, 0x1.dfd70cfd9ff55p+0,
-        0x1.e16497450b893p+0, 0x1.e2f753e546624p+0, 0x1.e48f619a61c8cp+0, 0x1.e62ce026b573ap+0, 0x1.e7439fd109dedp+0,
-        0x1.e8ea79447c8f5p+0, 0x1.ea971d9b9b521p+0, 0x1.ebb82a03e6495p+0, 0x1.ed6ec646404bfp+0, 0x1.ee969aa666d0ap+0,
-        0x1.f0579887725d6p+0, 0x1.f1867d6b7148ep+0, 0x1.f2b84b0176a0ep+0, 0x1.f4888f5989d98p+0, 0x1.f5c1da80ebfdbp+0,
-        0x1.f6fe3bd784588p+0, 0x1.f8deb5901ceeap+0, 0x1.fa230b2a287dcp+0, 0x1.fb6aa8840a12bp+0, 0x1.fcb59c97c2f99p+0,
-        0x1.fe03f6c1c3f57p+0, 0x1.ff55c6c43cdaap+0
-    };
-    return all[i];
-}
-+ (double)tableCubeRest:(Wyve$UInt64)i
-{
-    const double all[] = {
-        0.0, -0x1.7e34eaa0bb67ep-56, -0x1.62eaf1aeec225p-57, 0x1.ac2b489025a7ap-56, 0x1.bb0ceeab7ed01p-54,
-        -0x1.55b8e333950e9p-57, -0x1.5a36e73fa94ffp-54, 0x1.40126c1460b60p-55, -0x1.b4e888797419ap-54,
-        0x1.e4dba5e218d6dp-56, 0x1.a9f4a750b8f66p-55, 0x1.349a8badcee54p-55, -0x1.04951ac610ec2p-54,
-        -0x1.57dd698ac97d7p-54, -0x1.b6b0ba5e9e7e3p-55, 0x1.6d57f1beb6d1bp-54, 0x1.cf7eaecde2c93p-56,
-        -0x1.041053c418a1ap-55, -0x1.402d52d25e664p-55, -0x1.2e32314ef035ep-54, 0x1.3d7ea7f0b761ap-59,
-        -0x1.44207246ccc06p-56, 0x1.faf45b410cc93p-62, 0x1.ceef23b4f1c29p-56, 0x1.c9a77be446b9ep-55,
-        -0x1.32ae31d048fa4p-55, 0x1.695a608c80302p-54, -0x1.77c249dd05542p-58, 0x1.ecb1443e935d0p-55,
-        0x1.b7c774dcae7fdp-54, -0x1.dff1d09f463c0p-56, 0x1.2492492492492p-54, -0x1.1e9ecaaafd828p-54,
-        0x1.c878d82dd7ae0p-54, 0x1.92597d508f1d8p-56, -0x1.96ea63b5a23a8p-54, -0x1.9f62180d04ef3p-54,
-        0x1.bbd6b0770d48dp-55, -0x1.623da69e513d4p-54, 0x1.c55f42aaf5aa5p-55, -0x1.aceea762500f8p-57,
-        0x1.b052e61168a53p-55, -0x1.ba5fe963ed37cp-55, 0x1.3db0637b0097ap-56, 0x1.22a7e9c518b38p-55,
-        -0x1.85fba544746fdp-55, -0x1.3040253b127cap-55, 0x1.441e551fd038bp-56, -0x1.eff883c18081fp-55,
-        -0x1.b172d10b5400cp-54, -0x1.c77f72a780b20p-56, 0x1.a39d89162b0f0p-55, -0x1.085bdafe180e7p-54,
-        -0x1.dbbc3e5334523p-55, 0x1.2df2bce4042fep-55, 0x1.2ecc8a3437fdcp-54, 0x1.05e638bb98078p-56,
-        -0x1.68c74b69d4689p-54, 0x1.a458c20994ec8p-55, 0x1.a77638c989124p-62, -0x1.23575cc39bc27p-54,
-        -0x1.5a3e9166e747bp-55, 0x1.daea0e0fdf82dp-55, 0x1.1ac31bc45ecfcp-54, -0x1.ddc22548ea41ep-56,
-        0x1.aacf0a3de1b25p-55, -0x1.745ddc0cd60fep-55, 0x1.c1281d0ff8602p-55, 0x1.7c43a6e0b1ab2p-54,
-        -0x1.3565b27ada1a9p-55, -0x1.8c2d9399c32a5p-54, -0x1.6d9149327145dp-56, -0x1.a76c3aade0b49p-55,
-        -0x1.f0341f2291bb8p-57, -0x1.def9f258cbe93p-57, 0x1.ae0965834953bp-54, -0x1.3d3a2273353afp-55,
-        0x1.9b32818f5053cp-54, -0x1.c9b29c3733b64p-55, -0x1.7ebdc86955ce4p-54, 0x1.8bbe04e23e75fp-55,
-        -0x1.874cb9c47c1f0p-54, -0x1.d871bf6d80a50p-54, 0x1.5af5d1b3fbf8cp-55, -0x1.b8d230e2b6917p-54,
-        0x1.f2208199970bcp-54, 0x1.be8e7c2287470p-54, -0x1.f84944145b092p-54, 0x1.dabd8891f56f7p-54,
-        -0x1.ead04eea12434p-57, -0x1.1dead3a246f3fp-54, 0x1.9ea4abb0d76eap-54, 0x1.3c45ec4e1f515p-54,
-        -0x1.0e77da19124bbp-55, -0x1.eecf3c3e7b59ep-57, -0x1.ad12e614d5376p-54, -0x1.a74c9badcc475p-54,
-        0x1.77966950c5ad0p-54, -0x1.d363b2788513cp-54, -0x1.daa719676c840p-54, -0x1.52bd0ede7facfp-55,
-        0x1.f47a0bbc5d0b4p-55, 0x1.82f6e00960c0ap-58, -0x1.ce57da2dcb061p-56, 0x1.f82abaf3a1654p-54,
-        0x1.350392bac40c6p-55, 0x1.809b060645113p-55, 0x1.d3c6a674e8ec6p-54, 0x1.bb7adb1aeeb6ap-57,
-        -0x1.e46f0f0e90d7ep-54, 0x1.9640d88e0f9d0p-54, 0x1.610b7d9de2759p-57, -0x1.4cc40d8e62e97p-54,
-        0x1.f8bd411f81a47p-57, 0x1.ae1638e5e0480p-54, -0x1.171a8c6bd36a7p-54, 0x1.1a3e366f1a714p-55,
-        0x1.16541939fa4e9p-55, 0x1.b7173fe0b26cbp-56, 0x1.cefda98fe23bbp-54, -0x1.79686292940efp-55,
-        -0x1.d852337dc1a70p-54, 0x1.7c312f91d177ep-54, 0x1.18c77d25b0819p-54, 0x1.4e5dbf59076a1p-58,
-        -0x1.b953504fb354cp-56, 0x1.16354b53a1c25p-54, -0x1.44e15009b9029p-54, -0x1.f53e999952f09p-54,
-        -0x1.999999999999ap-54, -0x1.4a2aa988ad8f2p-54, 0x1.c927c5e033e53p-54, -0x1.0019d773b67b8p-56,
-        -0x1.7095b3d556d19p-56, -0x1.44b9a6880b3e7p-54, 0x1.2cf7a9f7348a9p-56, -0x1.b3e0e8a19f0a4p-54,
-        -0x1.9f4086c4de68cp-56, -0x1.40bd0f0bdef7cp-59, 0x1.5639b544ca05ap-54, 0x1.dbf27c0c23183p-56,
-        -0x1.9aac0b80a40eep-54, -0x1.cfb91a5f9b53fp-59, -0x1.374e6e8cd57a9p-54, -0x1.672eafe68d2cep-54,
-        0x1.6ea1accc0a02ap-54, -0x1.93037962dcc07p-57, 0x1.1e29acb7d3708p-58, 0x1.421569d22157cp-55,
-        0x1.26ccbd19c74fbp-55, -0x1.ab142810b7109p-54, 0x1.f4815f9e33f73p-54, -0x1.4025c7961f94dp-56,
-        0x1.76844164d1742p-54, 0x1.0c4724ec6f522p-54, 0x1.a96694fec71d6p-55, -0x1.69be4a9911998p-57,
-        -0x1.3310981cfa370p-54, 0x1.32af5765c8819p-54, -0x1.aa90af8aa7ee6p-54, -0x1.096756fc4a4bcp-55,
-        -0x1.f3e722100caffp-54, -0x1.be2613ebfec20p-54, 0x1.e816965aa6643p-54, 0x1.a84831fffb103p-56,
-        0x1.d2f42f4e4a572p-54, 0x1.e2d50ee141632p-54, -0x1.ce5ad6247c5b9p-54, 0x1.101d69e5aaa6ap-59,
-        -0x1.f8e22e18ac8e8p-55, -0x1.1a84269de71a3p-54, -0x1.50c85c978e682p-56, -0x1.f04131bace726p-54,
-        -0x1.f8a3078529d8bp-54, 0x1.db1dc5e472bc8p-54, 0x1.ffa95d9c0288dp-54, 0x1.44b8afab308abp-57,
-        0x1.260d2be99eab7p-59, -0x1.126e2e5101f8fp-56, -0x1.0f46715e3ef23p-55, -0x1.122ec4dbbb427p-59,
-        0x1.d1e0b11995519p-54, 0x1.6b2de0c69ee2cp-55, -0x1.6f7d9dd6f9636p-58, 0x1.8b37200e34c42p-56,
-        0x1.01f9eab0eb2b1p-57, 0x1.c0fcd4da439cdp-57, 0x1.394cf4de0798fp-54, 0x1.29848db5cf190p-54,
-        0x1.039eee5a7f93cp-54, -0x1.80049e873f593p-54, 0x1.5e392e25c4df4p-54
-    };
-    return all[i];
-}
-+ (double)tableNear:(Wyve$UInt64)i
-{
-    const double all[] = {
-        0x1.6ap0, 0x1.68p0, 0x1.66p0, 0x1.64p0, 0x1.62p0, 0x1.6p0, 0x1.5ep0, 0x1.5cp0, 0x1.5ap0, 0x1.58p0, 0x1.56p0,
-        0x1.56p0, 0x1.54p0, 0x1.52p0, 0x1.5p0, 0x1.4ep0, 0x1.4cp0, 0x1.4ap0, 0x1.4ap0, 0x1.48p0, 0x1.46p0, 0x1.44p0,
-        0x1.42p0, 0x1.4p0, 0x1.4p0, 0x1.3ep0, 0x1.3cp0, 0x1.3ap0, 0x1.3ap0, 0x1.38p0, 0x1.36p0, 0x1.34p0, 0x1.34p0,
-        0x1.32p0, 0x1.3p0, 0x1.3p0, 0x1.2ep0, 0x1.2cp0, 0x1.2cp0, 0x1.2ap0, 0x1.28p0, 0x1.26p0, 0x1.26p0, 0x1.24p0,
-        0x1.24p0, 0x1.22p0, 0x1.2p0, 0x1.2p0, 0x1.1ep0, 0x1.1cp0, 0x1.1cp0, 0x1.1ap0, 0x1.1ap0, 0x1.18p0, 0x1.16p0,
-        0x1.16p0, 0x1.14p0, 0x1.14p0, 0x1.12p0, 0x1.1p0, 0x1.1p0, 0x1.0ep0, 0x1.0ep0, 0x1.0cp0, 0x1.0cp0, 0x1.0ap0,
-        0x1.0ap0, 0x1.08p0, 0x1.08p0, 0x1.06p0, 0x1.04p0, 0x1.04p0, 0x1.02p0, 0x1.02p0, 1.0, 1.0, 0x1.fcp-1,
-        0x1.f8p-1, 0x1.f4p-1, 0x1.fp-1, 0x1.ecp-1, 0x1.e8p-1, 0x1.e4p-1, 0x1.e2p-1, 0x1.dep-1, 0x1.dap-1, 0x1.d6p-1,
-        0x1.d4p-1, 0x1.dp-1, 0x1.ccp-1, 0x1.cap-1, 0x1.c6p-1, 0x1.c4p-1, 0x1.cp-1, 0x1.bep-1, 0x1.bap-1, 0x1.b8p-1,
-        0x1.b4p-1, 0x1.b2p-1, 0x1.aep-1, 0x1.acp-1, 0x1.aap-1, 0x1.a6p-1, 0x1.a4p-1, 0x1.ap-1, 0x1.9ep-1, 0x1.9cp-1,
-        0x1.9ap-1, 0x1.96p-1, 0x1.94p-1, 0x1.92p-1, 0x1.9p-1, 0x1.8cp-1, 0x1.8ap-1, 0x1.88p-1, 0x1.86p-1, 0x1.84p-1,
-        0x1.82p-1, 0x1.7ep-1, 0x1.7cp-1, 0x1.7ap-1, 0x1.78p-1, 0x1.76p-1, 0x1.74p-1, 0x1.72p-1, 0x1.7p-1, 0x1.6ep-1,
-        0x1.6cp-1,
-    };
-    return all[i];
-}
-+ (double)tableLog:(Wyve$UInt64)i
-{
-    const double all[] = {
-        -0x1.62c82f2b9cp-2, -0x1.5d1bdbf581p-2, -0x1.5767717456p-2, -0x1.51aad872ep-2, -0x1.4be5f95778p-2,
-        -0x1.4618bc21c6p-2, -0x1.404308686ap-2, -0x1.3a64c55694p-2, -0x1.347dd9a988p-2, -0x1.2e8e2bae12p-2,
-        -0x1.2895a13de8p-2, -0x1.2895a13de8p-2, -0x1.22941fbcf8p-2, -0x1.1c898c169ap-2, -0x1.1675cababap-2,
-        -0x1.1058bf9ae5p-2, -0x1.0a324e2739p-2, -0x1.0402594b4dp-2, -0x1.0402594b4dp-2, -0x1.fb9186d5e4p-3,
-        -0x1.ef0adcbdc6p-3, -0x1.e27076e2bp-3, -0x1.d5c216b4fcp-3, -0x1.c8ff7c79aap-3, -0x1.c8ff7c79aap-3,
-        -0x1.bc286742d8p-3, -0x1.af3c94e80cp-3, -0x1.a23bc1fe2cp-3, -0x1.a23bc1fe2cp-3, -0x1.9525a9cf46p-3,
-        -0x1.87fa06520cp-3, -0x1.7ab890210ep-3, -0x1.7ab890210ep-3, -0x1.6d60fe719ep-3, -0x1.5ff3070a7ap-3,
-        -0x1.5ff3070a7ap-3, -0x1.526e5e3a1cp-3, -0x1.44d2b6ccb8p-3, -0x1.44d2b6ccb8p-3, -0x1.371fc201e8p-3,
-        -0x1.29552f82p-3, -0x1.1b72ad52f6p-3, -0x1.1b72ad52f6p-3, -0x1.0d77e7cd08p-3, -0x1.0d77e7cd08p-3,
-        -0x1.fec9131dcp-4, -0x1.e27076e2bp-4, -0x1.e27076e2bp-4, -0x1.c5e548f5bcp-4, -0x1.a926d3a4acp-4,
-        -0x1.a926d3a4acp-4, -0x1.8c345d6318p-4, -0x1.8c345d6318p-4, -0x1.6f0d28ae58p-4, -0x1.51b073f06p-4,
-        -0x1.51b073f06p-4, -0x1.341d7961bcp-4, -0x1.341d7961bcp-4, -0x1.16536eea38p-4, -0x1.f0a30c0118p-5,
-        -0x1.f0a30c0118p-5, -0x1.b42dd71198p-5, -0x1.b42dd71198p-5, -0x1.77458f633p-5, -0x1.77458f633p-5,
-        -0x1.39e87b9fe8p-5, -0x1.39e87b9fe8p-5, -0x1.f829b0e78p-6, -0x1.f829b0e78p-6, -0x1.7b91b07d6p-6,
-        -0x1.fc0a8b0fcp-7, -0x1.fc0a8b0fcp-7, -0x1.fe02a6b1p-8, -0x1.fe02a6b1p-8, 0.0, 0.0, 0x1.010157588p-7,
-        0x1.020565893p-6, 0x1.8492528c9p-6, 0x1.0415d89e78p-5, 0x1.466aed42ep-5, 0x1.894aa149f8p-5, 0x1.ccb73cddd8p-5,
-        0x1.eea31c0068p-5, 0x1.1973bd1464p-4, 0x1.3bdf5a7d2p-4, 0x1.5e95a4d978p-4, 0x1.700d30aeacp-4,
-        0x1.9335e5d594p-4, 0x1.b6ac88dad4p-4, 0x1.c885801bc4p-4, 0x1.ec739830ap-4, 0x1.fe89139dbcp-4,
-        0x1.1178e8227ep-3, 0x1.1aa2b7e24p-3, 0x1.2d1610c868p-3, 0x1.365fcb015ap-3, 0x1.4913d8333cp-3,
-        0x1.527e5e4a1cp-3, 0x1.6574ebe8c2p-3, 0x1.6f0128b756p-3, 0x1.7898d85444p-3, 0x1.8beafeb39p-3,
-        0x1.95a5adcf7p-3, 0x1.a93ed3c8aep-3, 0x1.b31d8575bcp-3, 0x1.bd087383bep-3, 0x1.c6ffbc6fp-3, 0x1.db13db0d48p-3,
-        0x1.e530effe72p-3, 0x1.ef5ade4ddp-3, 0x1.f991c6cb3cp-3, 0x1.07138604d6p-2, 0x1.0c42d67616p-2,
-        0x1.1178e8227ep-2, 0x1.16b5ccbadp-2, 0x1.1bf99635a7p-2, 0x1.214456d0ecp-2, 0x1.2bef07cdc9p-2,
-        0x1.314f1e1d36p-2, 0x1.36b6776be1p-2, 0x1.3c25277333p-2, 0x1.419b423d5fp-2, 0x1.4718dc271cp-2,
-        0x1.4c9e09e173p-2, 0x1.522ae0738ap-2, 0x1.57bf753c8dp-2, 0x1.5d5bddf596p-2,
-    };
-    return all[i];
-}
-+ (double)tableLogRest:(Wyve$UInt64)i
-{
-    const double all[] = {
-        -0x1.e54bdbd7c8a98p-44, 0x1.8d6bdc9c7c238p-44, 0x1.64ead9524d7cap-44, 0x1.f4bd8db0a7cc1p-44,
-        0x1.d7c92cd9ad824p-44, 0x1.3d82f484c84ccp-46, -0x1.f8ef43049f7d3p-44, -0x1.7a71cbcd735dp-44,
-        0x1.5594dd4c58092p-45, 0x1.67b1e99b72bd8p-45, -0x1.a8d7ad24c13fp-44, -0x1.a8d7ad24c13fp-44,
-        0x1.a6976f5eb0963p-44, 0x1.81410e5c62affp-44, -0x1.8380e731f55c4p-44, 0x1.4ab9d817d52cdp-44,
-        -0x1.c6bee7ef4030ep-47, -0x1.036b89ef42d7fp-48, -0x1.036b89ef42d7fp-48, 0x1.d572aab993c87p-47,
-        0x1.b26b79c86af24p-45, 0x1.a342c2af0003cp-44, 0x1.1ba91bbca681bp-45, 0x1.7794f689f8434p-45,
-        0x1.7794f689f8434p-45, -0x1.9ac53f39d121cp-44, 0x1.a4e633fcd9066p-52, 0x1.539cd91dc9f0bp-44,
-        0x1.539cd91dc9f0bp-44, 0x1.297137d9f158fp-44, -0x1.22120401202fcp-44, 0x1.bdb9072534a58p-45,
-        0x1.bdb9072534a58p-45, 0x1.bc6e557134767p-44, 0x1.8586f183bebf2p-44, 0x1.8586f183bebf2p-44,
-        0x1.790ba37fc5238p-44, 0x1.70cc16135783cp-46, 0x1.70cc16135783cp-46, -0x1.ee8779b2d8abcp-44,
-        0x1.5b967f4471dfcp-44, -0x1.e80a41811a396p-45, -0x1.e80a41811a396p-45, -0x1.cb2cd2ee2f482p-44,
-        -0x1.cb2cd2ee2f482p-44, 0x1.54555d1ae6607p-44, 0x1.a342c2af0003cp-45, 0x1.a342c2af0003cp-45,
-        -0x1.d0c57585fbe06p-46, -0x1.563650bd22a9cp-44, -0x1.563650bd22a9cp-44, -0x1.b20f5acb42a66p-44,
-        -0x1.b20f5acb42a66p-44, 0x1.4b4641b664613p-44, -0x1.83f69278e686ap-44, -0x1.83f69278e686ap-44,
-        -0x1.1d0929983761p-44, -0x1.1d0929983761p-44, 0x1.47c5e768fa309p-46, 0x1.d599e83368e91p-45,
-        0x1.d599e83368e91p-45, 0x1.c827ae5d6704cp-46, 0x1.c827ae5d6704cp-46, 0x1.181dce586af09p-44,
-        0x1.181dce586af09p-44, -0x1.eafd480ad9015p-44, -0x1.eafd480ad9015p-44, -0x1.980267c7e09e4p-45,
-        -0x1.980267c7e09e4p-45, 0x1.3b955b602ace4p-44, -0x1.f1e7cf6d3a69cp-50, -0x1.f1e7cf6d3a69cp-50,
-        -0x1.9e23f0dda40e4p-46, -0x1.9e23f0dda40e4p-46, 0.0, 0.0, 0x1.bce251998b506p-44, 0x1.611d27c8e8417p-44,
-        -0x1.aa0ba325a0c34p-45, -0x1.dddc7f461c516p-44, -0x1.c167375bdfd28p-45, 0x1.9a19a8be97661p-44,
-        0x1.965c36e09f5fep-44, 0x1.c3dd83606d891p-44, 0x1.566d154f930b3p-44, -0x1.19bd0ad125895p-44,
-        0x1.1cb7ce1d17171p-44, 0x1.c1e8da99ded32p-49, 0x1.3115c3abd47dap-45, 0x1.b1bdff50225c7p-44,
-        0x1.646d1c65aacd3p-45, 0x1.11fcba80cdd1p-44, 0x1.56594d82f7a82p-44, 0x1.1ef78ce2d07f2p-45,
-        -0x1.1ac38dde3b366p-44, 0x1.39d6ccb81b4a1p-47, -0x1.fd3a0afb9691bp-44, -0x1.53e43558124c4p-44,
-        -0x1.4e60b8d4b411dp-44, -0x1.98c1d34f0f462p-44, 0x1.577390d31ef0fp-44, 0x1.8e67be3dbaf3fp-44,
-        -0x1.73d54aae92cd1p-47, 0x1.7f22858a0ff6fp-47, -0x1.8724350562169p-45, 0x1.c794e562a63cbp-44,
-        -0x1.d4bc4595412b6p-45, 0x1.ee138d3a69d43p-44, 0x1.2806a847527e6p-44, -0x1.fdbdbb13f7c18p-44,
-        -0x1.a211565bb8e11p-51, -0x1.90d04cd7cc834p-44, -0x1.e76324e912b17p-44, 0x1.7188b163ceae9p-45,
-        0x1.1ef78ce2d07f2p-44, -0x1.23299042d74bfp-44, -0x1.1ac89575c2125p-44, -0x1.caf0428b728a3p-44,
-        0x1.a9cfa4a5004f4p-45, -0x1.8e27ad3213cb8p-45, 0x1.16ecdb0f177c8p-46, 0x1.83b54b606bd5cp-46,
-        -0x1.ce379226de3ecp-44, 0x1.06c18fb4c14c5p-44, -0x1.e20891b0ad8a4p-45, 0x1.ebe708164c759p-45,
-        0x1.fadedee5d40efp-46, -0x1.a0b2a08a465dcp-47,
-    };
-    return all[i];
-}
-+ (Wyve$UInt64)tablePower:(Wyve$UInt64)i
-{
-    // the digits of 2^(i/128) after the 1
-    const Wyve$UInt64 all[] = {
-        0, 0x163DA9FB3335, 0x2C9A3E778061, 0x4315E86E7F85, 0x59B0D3158574, 0x706B29DDF6DE, 0x874518759BC8,
-        0x9E3ECAC6F383, 0xB5586CF9890F, 0xCC922B7247F7, 0xE3EC32D3D1A2, 0xFB66AFFED31B, 0x11301D0125B51,
-        0x12ABDC06C31CC, 0x1429AAEA92DE0, 0x15A98C8A58E51, 0x172B83C7D517B, 0x18AF9388C8DEA, 0x1A35BEB6FCB75,
-        0x1BBE084045CD4, 0x1D4873168B9AA, 0x1ED5022FCD91D, 0x2063B88628CD6, 0x21F49917DDC96, 0x2387A6E756238,
-        0x251CE4FB2A63F, 0x26B4565E27CDD, 0x284DFE1F56381, 0x29E9DF51FDEE1, 0x2B87FD0DAD990, 0x2D285A6E4030B,
-        0x2ECAFA93E2F56, 0x306FE0A31B715, 0x32170FC4CD831, 0x33C08B26416FF, 0x356C55F929FF1, 0x371A7373AA9CB,
-        0x38CAE6D05D866, 0x3A7DB34E59FF7, 0x3C32DC313A8E5, 0x3DEA64C123422, 0x3FA4504AC801C, 0x4160A21F72E2A,
-        0x431F5D950A897, 0x44E086061892D, 0x46A41ED1D0057, 0x486A2B5C13CD0, 0x4A32AF0D7D3DE, 0x4BFDAD5362A27,
-        0x4DCB299FDDD0D, 0x4F9B2769D2CA7, 0x516DAA2CF6642, 0x5342B569D4F82, 0x551A4CA5D920F, 0x56F4736B527DA,
-        0x58D12D497C7FD, 0x5AB07DD485429, 0x5C9268A5946B7, 0x5E76F15AD2148, 0x605E1B976DC09, 0x6247EB03A5585,
-        0x6434634CCC320, 0x6623882552225, 0x68155D44CA973, 0x6A09E667F3BCD, 0x6C012750BDABF, 0x6DFB23C651A2F,
-        0x6FF7DF9519484, 0x71F75E8EC5F74, 0x73F9A48A58174, 0x75FEB564267C9, 0x780694FDE5D3F, 0x7A11473EB0187,
-        0x7C1ED0130C132, 0x7E2F336CF4E62, 0x80427543E1A12, 0x82589994CCE13, 0x8471A4623C7AD, 0x868D99B4492ED,
-        0x88AC7D98A6699, 0x8ACE5422AA0DB, 0x8CF3216B5448C, 0x8F1AE99157736, 0x9145B0B91FFC6, 0x93737B0CDC5E5,
-        0x95A44CBC8520F, 0x97D829FDE4E50, 0x9A0F170CA07BA, 0x9C49182A3F090, 0x9E86319E32323, 0xA0C667B5DE565,
-        0xA309BEC4A2D33, 0xA5503B23E255D, 0xA799E1330B358, 0xA9E6B5579FDBF, 0xAC36BBFD3F37A, 0xAE89F995AD3AD,
-        0xB0E07298DB666, 0xB33A2B84F15FB, 0xB59728DE5593A, 0xB7F76F2FB5E47, 0xBA5B030A1064A, 0xBCC1E904BC1D2,
-        0xBF2C25BD71E09, 0xC199BDD85529C, 0xC40AB5FFFD07A, 0xC67F12E57D14B, 0xC8F6D9406E7B5, 0xCB720DCEF9069,
-        0xCDF0B555DC3FA, 0xD072D4A07897C, 0xD2F87080D89F2, 0xD5818DCFBA487, 0xD80E316C98398, 0xDA9E603DB3285,
-        0xDD321F301B460, 0xDFC97337B9B5F, 0xE264614F5A129, 0xE502EE78B3FF6, 0xE7A51FBC74C83, 0xEA4AFA2A490DA,
-        0xECF482D8E67F1, 0xEFA1BEE615A27, 0xF252B376BBA97, 0xF50765B6E4540, 0xF7BFDAD9CBE14, 0xFA7C1819E90D8,
-        0xFD3C22B8F71F1,
-    };
-    return all[i];
-}
-+ (double)tablePowerRest:(Wyve$UInt64)i
-{
-    const double all[] = {
-        0.0, 0x1.b3b4f1a88bf6dp-54, -0x1.160139cd8dc5dp-56, -0x1.05e7a108766d1p-54, 0x1.cd2523567f613p-55,
-        -0x1.bce8023f98efap-55, 0x1.0f74e61e6c861p-57, 0x1.0a3e45b33d398p-54, 0x1.79aa65d837b6cp-54,
-        0x1.eb51a92fdeffbp-55, 0x1.ebe3d702f9cd1p-60, -0x1.a033489906e0bp-57, -0x1.556522a2fbd0ep-54,
-        -0x1.080ef8c4eea55p-58, -0x1.1c923b9d5f416p-54, 0x1.0d3e3e95c55afp-55, -0x1.01b15eaa59348p-55,
-        -0x1.f1ff055de323dp-55, 0x1.b898c3f1353bfp-55, -0x1.6d99c7611eb27p-54, 0x1.aecf73e3a2f5fp-54,
-        -0x1.fe782cb86389ep-55, 0x1.a6f4144a6c38cp-55, 0x1.07a05b0e4047dp-55, 0x1.68efde3a8a893p-54,
-        0x1.75e18f274487dp-55, 0x1.0472b981fe7f2p-55, -0x1.6b87b3f71085ep-54, 0x1.2f7e16d09ab31p-55,
-        -0x1.d219b1a6fbffbp-60, 0x1.b3782720c0ab3p-55, 0x1.e149289cecb8fp-57, 0x1.34d754db0abb6p-55,
-        0x1.64201e2ac744cp-55, 0x1.fdd395dd3f84ap-55, -0x1.6a3803b8e5b04p-55, -0x1.24aedcc4b5069p-54,
-        -0x1.907f81b512d8fp-54, -0x1.1d1e83e9436d2p-56, -0x1.91919b3ce1b15p-54, 0x1.59f48a72a4c6cp-55,
-        -0x1.312607a28698ap-54, -0x1.8a78f4817895bp-58, -0x1.c2c9b67499a1bp-56, 0x1.363ed60c2ac11p-59,
-        0x1.666093b0664efp-54, 0x1.ecce1daa10379p-57, 0x1.3ff8e3f0f123p-54, 0x1.690cebb7aafbp-56,
-        0x1.31dbdeb54e077p-54, -0x1.f94340071a38fp-55, -0x1.7deccdc93a34ap-55, -0x1.8dec6bd0f386p-56,
-        -0x1.61246ec7b5cf6p-55, 0x1.3350518fdd78dp-54, 0x1.b98b72f8a9b05p-56, 0x1.063e1e21c5409p-54,
-        0x1.4c7855019c6eap-60, 0x1.432e62b64c035p-54, -0x1.ce44a6199769fp-55, -0x1.c33c53bef4da8p-55,
-        -0x1.45378892be9aep-55, -0x1.3cedd78565858p-54, 0x1.710aa807e1964p-58, -0x1.3b3efbf5e2229p-54,
-        -0x1.a12ad8734b982p-57, -0x1.367efb86da9eep-57, -0x1.0dc3d54e08851p-55, -0x1.81f647e5a3ecfp-56,
-        -0x1.6ee4ac08b7dbp-55, -0x1.619321e55e68ap-55, 0x1.09ccb5e09d4d2p-54, -0x1.b32dcb94da51dp-56,
-        0x1.4ecfd5467c06bp-54, 0x1.5ebe1abd66c55p-57, -0x1.8a1c52fb3cf42p-55, -0x1.369b6f13b3734p-54,
-        -0x1.05e843a19ff1ep-55, -0x1.4d450d872576ep-54, 0x1.0ad675b0e8ap-54, 0x1.db72fc1f0eab4p-55,
-        -0x1.5b6609cc5e7ffp-57, 0x1.bf68359f35f44p-56, -0x1.3091fa71e3d83p-54, -0x1.da9b88b6c1e29p-58,
-        -0x1.c23f97c90b959p-57, -0x1.2434322f4f9aap-54, -0x1.5ca6cd7668e4bp-55, 0x1.1affc2b91ce27p-56,
-        0x1.dd235e10a73bbp-57, -0x1.7c50422622263p-55, 0x1.b1c86e3e231d5p-55, -0x1.1bbd1d3bcbb15p-54,
-        0x1.0cc319cee31d2p-54, 0x1.469846e735ab3p-55, -0x1.2dfcd978e9db4p-55, 0x1.c1a7792cb3386p-55,
-        -0x1.07b8f4ad1d9fap-54, -0x1.5c3d956dcaebap-58, -0x1.0a40e3da6f64p-54, -0x1.8d6f438ad9334p-57,
-        -0x1.1eee26b588a36p-54, 0x1.4ffd70a5fddcdp-56, -0x1.1bdfbfa9298adp-54, 0x1.36eae30af0cb3p-56,
-        0x1.ee3325c9ffd93p-55, 0x1.4e08fd10959acp-55, 0x1.3cdaf384e1a67p-57, 0x1.76b2c6c921968p-57,
-        -0x1.08a1883ccb5d2p-55, -0x1.fad5d3ffffa6fp-55, -0x1.00dae3875a949p-54, 0x1.4a385a63d07a7p-56,
-        -0x1.2919e2040220fp-55, 0x1.e5a50d5c192acp-55, 0x1.43a59ac016b4bp-55, -0x1.2d52107b43e1fp-55,
-        -0x1.92ab93b470dc9p-55, 0x1.4b604603a88d3p-56, 0x1.3c5ec519d7271p-55, -0x1.ff7128fd391f1p-55,
-        -0x1.dae98e223747dp-55, 0x1.ec3bc41aa2008p-55, 0x1.42b94c3a9eb32p-55, 0x1.a64a931d185edp-55,
-        -0x1.e37bae43be3edp-55, 0x1.7893b4d91cd9cp-56, 0x1.305c14160cc89p-58,
-    };
-    return all[i];
-}
-+ (Wyve$UInt64)tableTurns:(Wyve$UInt64)i
-{
-    const Wyve$UInt64 all[] = {
-        0, 0xa2f9836e, 0x4e441529, 0xfc2757d1, 0xf534ddc0, 0xdb629599, 0x3c439041, 0xfe5163ab, 0xdebbc561,
-        0xb7246e3a, 0x424dd2e0, 0x6492eea, 0x9d1921c, 0xfe1deb1c, 0xb129a73e, 0xe88235f5, 0x2ebb4484, 0xe99c7026,
-        0xb45f7e41, 0x3991d639, 0x835339f4, 0x9c845f8b, 0xbdf9283b, 0x1ff897ff, 0xde05980f, 0xef2f118b, 0x5a0a6d1f,
-        0x6d367ecf, 0x27cb09b7, 0x4f463f66, 0x9e5fea2d, 0x7527bac7, 0xebe5f17b, 0x3d0739f7, 0x8a5292ea, 0x6bfb5fb1,
-        0x1f8d5d08, 0x56033046, 0xfc7b6bab, 0xf0cfbc20,
-    };
-    return all[i];
-}
-
-@end
