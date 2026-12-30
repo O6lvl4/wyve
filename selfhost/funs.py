@@ -1,5 +1,6 @@
 """Holds the functions of the type check that are written in Wyve against those in Rattle: `dump typed` writes down what the check gets and what
-comes of it. For now `funs.wyv` reads both and writes them again, which has to give the same: then `Typed.wyv` has a place for all there is.
+comes of it. `funs.wyv` reads both and writes them again, which has to give the same: then `Typed.wyv` has a place for all there is. What
+`Ready.wyv` does before the check is worked out from the program, not read.
 
     wyvec exe selfhost/funs.wyv -o funs        and rattle/dump, built as rattle/wyvec is
     python3 selfhost/funs.py funs dump
@@ -30,7 +31,7 @@ def held(n, files, d):
             at = next((k for k in range(min(len(got), len(there))) if got[k] != there[k]), min(len(got), len(there)))
             shown = lambda x: b" / ".join(x[max(0, at - 5):at + 4]).decode()[:500]
             return f"line {at + 1} of what comes out of {f}\n  Wyve:   {shown(got)}\n  Rattle: {shown(there)}\n{mine.stderr.decode()[-300:]}", (0, 0, 0)
-        text = after.read_bytes(); programs += 1; functions += text.count(b"\n== ") + text.startswith(b"== "); wrong += text.count(b"\nwrong ")
+        text = b"\n" + after.read_bytes().partition(b"== whole\n")[0]; programs += 1; functions += text.count(b"\n== "); wrong += text.count(b"\nwrong ")
         before.unlink(); after.unlink()
     return None, (programs, functions, wrong)
 

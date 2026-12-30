@@ -1,6 +1,6 @@
 //! `dump typed <folder> <file>…`: what the type check gets and what comes of it, for `Typed.wyv` and the check in Wyve to be held against.
-//! `<n>.typed.before` has the flat program without its bodies, what `flatten` found for each method, the constants, and each function that
-//! is checked. `<n>.typed.after` has what each of them became, or its mistakes. Each value is a line, as in `stages.rt`.
+//! `<n>.typed.before` has the flat program, what `flatten` found for each method, and each function that is checked, with the constants that it
+//! knows. `<n>.typed.after` has what each of them became, or its mistakes, and what is wrong with the program as a whole. Each value is a line, as in `stages.rt`.
 
 use crate::stages::*;
 use std::fs;
@@ -262,10 +262,12 @@ struct Pen {
 }
 
 impl Looking for Pen {
-    fn program(&self, p: &Program) {
-        let mut bare = p.clone();
-        bare.impls = Vec::new();
-        let mut out = vec![program(&bare).trim_end_matches('\n').to_string()];
+    fn program(&self, p: &Program, mine: usize) {
+        let mut out = vec![program(p).trim_end_matches('\n').to_string()];
+        text("== later", &mut out);
+        out.push(later(p).trim_end_matches('\n').to_string());
+        text("== mine", &mut out);
+        number(mine as u64, &mut out);
         // in the order of the interfaces, and of the methods in each
         text("== flat", &mut out);
         p.ifaces.iter().for_each(|i| i.1.iter().for_each(|s| flat(&s.flat, &mut out)));
@@ -305,7 +307,7 @@ pub fn written(folder: &str, at: usize, path: &str) {
         Err(_) => return,
     };
     let pen = Pen { program: Mutex::new(Vec::new()), functions: Mutex::new(Vec::new()) };
-    let _ = p.elab_shown(&pen);
+    let whole = p.elab_shown(&pen);
     let mut before = pen.program.lock().unwrap().clone();
     if before.is_empty() {
         return;
@@ -320,6 +322,11 @@ pub fn written(folder: &str, at: usize, path: &str) {
         before.extend(b);
         text(&format!("== {name}"), &mut after);
         after.push(a);
+    }
+    // what is told of the program: the first of all these mistakes, or one that is in no function
+    text("== whole", &mut after);
+    if let Err(ms) = &whole {
+        after.push(mistakes(ms).trim_end_matches('\n').to_string());
     }
     before.push(String::new());
     after.push(String::new());

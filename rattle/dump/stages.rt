@@ -490,7 +490,7 @@ pub fn mistakes(ms: &[Mistake]) -> String {
 }
 
 /// The bodies that are only read when something calls them.
-fn later(p: &Program) -> String {
+pub fn later(p: &Program) -> String {
     let mut lines: Vec<String> = Vec::new();
     all(&p.later, &mut lines, &|l, o| {
         text(&l.iface, o);
