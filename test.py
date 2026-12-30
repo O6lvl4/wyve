@@ -2597,7 +2597,7 @@ IN_ROWS = [("n = rows[1][0];", None), ("n = rows[0][n + 1];", None), ("n = rows[
     ("[rows addObject:rows[0][0]];", "a row is an array"), ("[rows addObject:@[1.5]];", "is not int"), ("[rows sort];", "there is no `sort`"), ("n = rows[0][0][0];", "two subscripts at most"),
     ("for (Array<int> *row in rows) { [rows addObject:row]; }", "`rows` cannot change"),
     ("Array<Array<int> *> *r = @[@[1]]; [r addObject:xs];", "`r` does not change"), ("Array<double> *row = rows[0];", "is to hold `double`"), ("int (^f)(int) = ^(int i) { return rows[0][i]; }; n = f(2);", None), ("int (^f)(int) = ^(int i) { [rows addObject:@[1]]; return i; };", "in a block"), ("int (^f)(int) = ^(int i) { rows[0] = @[1]; return i; };", "in a block"),
-    ("Array<Array<Array<int> *> *> *m = @[];", "an array of arrays of arrays"), ("n = [T f:@[1, 2]];", "give this array a name first"),
+    ("Array<Array<Array<Array<int> *> *> *> *m = @[];", "arrays more than three deep"), ("n = [T f:@[1, 2]];", "give this array a name first"),
     ("n = [T raw:rows[0] n:3];", None), ("[T put:rows[0] n:2];", "takes no row")]
 GROWN = "14/0/39 13/1/37 13/2/38 780\n21 21 22 50 10 8\n4 4 1 2 0 1 2 14 14 9\n6 3 1 2 138\n7 7 1\n3 4 5 7\n5 5 50 new s7 10\n"
 IN_GROWN = [("m[0][2] = 1;", None), ("m[0][n - 2] = 1;", None), ("[m[1] addObject:1];", None), ("[m[0] removeLastObject]; [m[0] removeLastObject]; [m[0] removeLastObject];", None), ("[m[0] removeLastObject]; n = m[0][1];", None),
@@ -5479,6 +5479,92 @@ def ways_down(k):
             expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_WAYS_DOWN), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
 
+CUBES = """@interface Q : Struct
+@property MutableArray<MutableArray<MutableArray<int> *> *> *c;
+@property MutableArray<MutableArray<int> *> *rows;
+@end
+@implementation Q
+@end
+@interface T
++ (int)sum:(Array<Array<Array<int> *> *> *)c;
++ (void)grow:(MutableArray<MutableArray<MutableArray<int> *> *> *)c;
+@end
+@implementation T
++ (int)sum:(Array<Array<Array<int> *> *> *)c { int s = 0; for (Array<Array<int> *> *q in c) { for (Array<int> *r in q) { for (int x in r) { s += x; } } } return s; }
++ (void)grow:(MutableArray<MutableArray<MutableArray<int> *> *> *)c { [c[0][0] addObject:50]; [c addObject:@[@[7]]]; }
+@end
+"""
+CUBES_MAIN = """int main(void) { MutableArray<MutableArray<MutableArray<int> *> *> *c = [MutableArray array]; MutableArray<MutableArray<int> *> *p = [MutableArray array]; [p addObject:@[1, 2, 3]]; [p addObject:@[4, 5]]; [c addObject:p]; [c addObject:p]; """
+CUBES_IN_ELEMENTS = """MutableArray<Q> *v = [MutableArray array]; Q q; [q.c addObject:p]; [v addObject:q]; """
+WITH_CUBES = [
+    ('Log(@"%zu", c.count);', '2'),
+    ('Log(@"%d %zu %zu", c[0][1][0], c[0].count, c[0][1].count);', '4 2 2'),
+    ('c[1][0][2] = 9; Log(@"%d %d", c[1][0][2], c[0][0][2]);', '9 3'),
+    ('c[1][0][2] += 9; c[1][0][0]++; Log(@"%d %d", c[1][0][2], c[1][0][0]);', '12 2'),
+    ('[c[0][1] addObject:7]; Log(@"%zu %d %zu", c[0][1].count, c[0][1][2], c[1][1].count);', '3 7 2'),
+    ('[c[0] addObject:@[8]]; Log(@"%zu %d", c[0].count, c[0][2][0]);', '3 8'),
+    ('int s = 0; for (MutableArray<MutableArray<int> *> *q in c) { for (MutableArray<int> *r in q) { for (int x in r) { s += x; } } } Log(@"%d", s);', '30'),
+    ('int s = 0; for (Array<Array<int> *> *q in c) { for (Array<int> *r in q) { for (int x in r) { s += x; } } } Log(@"%d", s);', '30'),
+    ('int s = 0; for (UInteger i = 0; i < c.count; i++) { for (UInteger j = 0; j < c[i].count; j++) { for (UInteger k = 0; k < c[i][j].count; k++) { s += c[i][j][k]; } } } Log(@"%d", s);', '30'),
+    ('for (int x in c[0][1]) { Print(@"%d,", x); } Log(@"");', '4,5,'),
+    ('c[0][1] = @[6]; Log(@"%zu %d", c[0][1].count, c[0][1][0]);', '1 6'),
+    ('c[0] = p; [c[0] removeObjectAtIndex:0]; Log(@"%zu %d", c[0].count, c[0][0][1]);', '1 5'),
+    ('[c removeLastObject]; Log(@"%zu", c.count);', '1'),
+    ('c[0][0] = c[1][1]; Log(@"%zu", c[0][0].count);', '2'),
+    ('c[0] = c[1]; [c addObject:c[0]]; Log(@"%zu %d", c.count, c[2][0][0]);', '3 1'),
+    ('[c addObject:@[@[1], @[2, 3]]]; Log(@"%d", c[2][1][1]);', '3'),
+    ('Log(@"%d", c[0][1][2]);', '!run-time checks'),
+    ('Array<int> *r = c[0][0]; Log(@"%d %zu", r[2], r.count);', '3 3'),
+    ('Log(@"%d %d", c.lastObject[0][1], c[0].lastObject[0]);', '2 4'),
+    ('Log(@"%d", [T sum:c]);', '30'),
+    ('[T grow:c]; Log(@"%zu %d %d", c.count, c[0][0].lastObject, c[2][0][0]);', '3 50 7'),
+    ('Q q; [q.c addObject:p]; q.c[0][1][0] = 9; [q.c[0][0] addObject:1]; Log(@"%d %zu %d", q.c[0][1][0], q.c[0][0].count, [T sum:q.c]);', '9 4 21'),
+    ('Q q; q.c = c; q.c[0][0][0] = 9; Log(@"%d %d", c[0][0][0], q.c[0][0][0]);', '1 9'),
+    ('MutableArray<Q> *v = [MutableArray array]; Q q; [q.c addObject:p]; [v addObject:q]; v[0].c[0][1][1] = 8; Log(@"%d", v[0].c[0][1][1]);', '8'),
+    ('Array<Array<Array<int> *> *> *k = c; Log(@"%zu", k[0][1].count);', '2'),
+    ('MutableArray<Array<Array<int> *> *> *k = [MutableArray array]; [k addObject:p]; k[0][0][0] = 1;', '!does not change'),
+    ('MutableArray<Array<Array<int> *> *> *k = [MutableArray array]; [k addObject:p]; k[0] = @[@[6]]; Log(@"%d", k[0][0][0]);', '6'),
+    ('MutableArray<MutableArray<Array<int> *> *> *k = [MutableArray array]; [k addObject:p]; k[0][1] = @[6]; Log(@"%d", k[0][1][0]);', '6'),
+    ('MutableArray<MutableArray<Array<int> *> *> *k = [MutableArray array]; [k addObject:p]; k[0][1][0] = 6;', '!does not change'),
+    ('MutableArray<MutableArray<Array<int> *> *> *k = [MutableArray array]; [k addObject:p]; [k[0][1] addObject:6];', '!does not change'),
+    ('MutableArray<MutableArray<MutableArray<String *> *> *> *k = [MutableArray array]; [k addObject:@[@[@"a", @"b"]]]; [k[0][0] addObject:@"cc"]; k[0][0][0] = @"z"; Log(@"%@%@ %zu", k[0][0][0], k[0][0][2], k[0][0].count);', '!arrays of strings three deep'),
+    ('MutableArray<MutableArray<MutableArray<MutableArray<int> *> *> *> *h = [MutableArray array]; [h addObject:c]; h[0][1][0][2] = 7; Log(@"%d %zu", h[0][1][0][2], h[0].count);', '!arrays more than three deep'),
+    ('Array<Array<Array<int> *> *> *k = @[@[@[1, 2], @[3]], @[@[4]]]; Log(@"%d", [T sum:k]);', '10'),
+    ('MutableArray<MutableArray<MutableArray<double> *> *> *k = [MutableArray array]; [k addObject:@[@[0.5]]]; Log(@"%.1f", k[0][0][0]);', '0.5'),
+    ('for (MutableArray<MutableArray<int> *> *q in c) { [q addObject:@[1]]; } Log(@"%zu", c[1].count);', '3'),
+    ('MutableArray<int> *r = c[0][1]; [r addObject:6]; Log(@"%zu", c[0][1].count);', '3'),
+    ('c[0][5][0] = 1;', '!run-time checks'),
+    ('[c[0][1] removeObjectAtIndex:0]; [c[0][1] insertObject:3 atIndex:1]; Log(@"%d %d", c[0][1][0], c[0][1][1]);', '5 3'),
+    ('Log(@"%d %d", [c[0][1] containsObject:5], c.firstObject.lastObject.firstObject);', '1 4'),
+    ('MutableArray<Array<Array<int> *> *> *k = [c mutableCopy]; Log(@"%zu", k.count);', '2'),
+    (CUBES_IN_ELEMENTS + '[v[0].c addObject:p]; [v[0].c[1] addObject:@[8]]; [v[0].c[1][0] addObject:9]; Log(@"%zu %zu %d %d", v[0].c.count, v[0].c[1].count, v[0].c[1][0].lastObject, v[0].c[1][2][0]);', '2 3 9 8'),
+    (CUBES_IN_ELEMENTS + 'v[0].c[0] = @[@[5]]; Log(@"%zu %d", v[0].c[0].count, v[0].c[0][0][0]);', '1 5'),
+    (CUBES_IN_ELEMENTS + 'for (int x in v[0].c[0][1]) { Print(@"%d", x); } Log(@"");', '45'),
+    (CUBES_IN_ELEMENTS + 'v[0].c[0][1] = @[5]; v[0].c[0][1][0] += 2; Log(@"%zu %d", v[0].c[0][1].count, v[0].c[0][1][0]);', '1 7'),
+    (CUBES_IN_ELEMENTS + 'v[0].c = c; Log(@"%zu", v[0].c.count);', '2'),
+    (CUBES_IN_ELEMENTS + 'for (Array<Array<int> *> *r in v[0].c) { for (Array<int> *w in r) { Print(@"%zu,", w.count); } } Log(@"");', '3,2,'),
+    # another name for an array in an element, which changes by it
+    ('Q q; [q.rows addObject:@[1, 2, 3]]; [q.rows addObject:@[4]]; for (MutableArray<int> *r in q.rows) { Print(@"%zu,", r.count); } Log(@"");', '3,1,'),
+    ('Q q; [q.rows addObject:@[1, 2, 3]]; [q.rows addObject:@[4]]; for (MutableArray<int> *r in q.rows) { [r addObject:9]; } Print(@"%zu", q.rows[1].count); Log(@"");', '2'),
+    ('Q q; [q.rows addObject:@[1, 2, 3]]; [q.rows addObject:@[4]]; for (MutableArray<int> *r in q.rows) { r[0] = 9; } Print(@"%d", q.rows[1][0]); Log(@"");', '9'),
+    ('Q q; [q.rows addObject:@[1, 2, 3]]; [q.rows addObject:@[4]]; MutableArray<int> *r = q.rows[0]; Print(@"%d", r[1]); Log(@"");', '2'),
+    ('Q q; [q.rows addObject:@[1, 2, 3]]; [q.rows addObject:@[4]]; MutableArray<int> *r = q.rows[0]; [r addObject:5]; Print(@"%zu", q.rows[0].count); Log(@"");', '4'),
+    ('Q q; [q.rows addObject:@[1, 2, 3]]; [q.rows addObject:@[4]]; MutableArray<int> *r = q.rows[0]; [q.rows removeObjectAtIndex:0]; [r addObject:1];', '!taken out further down'),
+    ('Q q; [q.rows addObject:@[1, 2, 3]]; [q.rows addObject:@[4]]; int i = 0; MutableArray<int> *r = q.rows[i]; i = 1; [r addObject:7]; Log(@"%d %zu", r.lastObject, q.rows[1].count);', '7 1'),
+]
+def cubes(k):
+    """Arrays of arrays of arrays: their uses, what is refused, and random programs."""
+    sys.path.insert(0, str(HERE / "tests")); from random_cubes import program
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (body, want), f = WITH_CUBES[j], Path(d) / f"g{j}.wyv"; f.write_text(CUBES + CUBES_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            clean = not any(w in out for w in ("Wyve$", "row$", "Plane_", "kValues"))
+            expect((rc != 0 and want[1:] in out and clean) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
+        def by_chance(seed):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_CUBES), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
+
 def exchanged():
     """Two elements of an array of structs change places, and one of the array itself is inserted; and a name in a pool and outside."""
     with tempfile.TemporaryDirectory() as d:
@@ -5623,6 +5709,7 @@ for k in range(CHANCE_PARTS):
     tests[f"arrays of dictionaries {k}"] = lambda k=k: by_key_in_arrays(k)
     tests[f"rows of strings that grow {k}"] = lambda k=k: lines_that_grow(k)
     tests[f"ways down {k}"] = lambda k=k: ways_down(k)
+    tests[f"cubes {k}"] = lambda k=k: cubes(k)
     tests[f"number keys as properties {k}"] = lambda k=k: numbers_in(k)
     tests[f"arrays of arrays as properties, uses {k}"] = lambda k=k: rows_in(k)
     tests[f"arrays of arrays as properties, by chance {k}"] = lambda k=k: rows_by_chance(k)

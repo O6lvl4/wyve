@@ -440,7 +440,7 @@ impl Program {
     /// With what may be left out, or written another way, as the rest of the compiler wants it. The second is the
     /// program with the names and fields that were written.
     pub fn settled(self) -> E<(Program, Program)> {
-        let p = self.computed()?.answered()?.without_waits()?.without_objects()?.asked_of()?.recorded()?.grouped()?.without_literals()?.described()?.driven()?.fixed()?.ends_on_the_way()?.nested()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.aliased().handed()?.rowed()?.boxed();
+        let p = self.computed()?.answered()?.without_waits()?.without_objects()?.asked_of()?.recorded()?.grouped()?.without_literals()?.described()?.driven()?.fixed()?.ends_on_the_way()?.called()?.nested()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.aliased().handed()?.rowed()?.boxed();
         let written = p.clone();
         Ok((p.gridded()?.surfaced(&written).owned()?.conform()?.reassociated()?.settle()?, written))
     }

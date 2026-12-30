@@ -1,0 +1,212 @@
+//! `MutableArray<int> *r = ps[i].xs;`: another name for an array in an element, which may then change by it. From there on `r` is
+//! `ps[i].xs`, written out, with the subscripts as they were. While it has its name nothing on the way may move, or `r` would be
+//! another array than before.
+
+use crate::elements::{place, with_field};
+use crate::parse::INSIDE;
+use crate::program::*;
+use crate::texts::way_of;
+use crate::tree::*;
+use crate::walk::*;
+
+/// What may be done to the arrays on the way: all else could move what is in them.
+const STAYS: [&str; 8] = ["addObject:", "addObjectsFromArray:", "count", "length", "containsObject:", "indexOfObject:", "objectAtIndex:", "#at:"];
+
+fn var(x: &str) -> Expr {
+    Expr::Var(String::from(x))
+}
+
+/// What comes after `r` in `r.count`: nothing, or `.count`.
+fn after_name<'a>(r: &str, x: &'a str) -> Option<&'a str> {
+    x.strip_prefix(r).filter(|m| m.is_empty() || m.starts_with('.'))
+}
+
+/// `way`, with `more`, as in `.count`, after it.
+fn longer(way: &Expr, more: &str) -> Expr {
+    match more.strip_prefix('.') {
+        Some(f) => with_field(way.clone(), f),
+        None => way.clone(),
+    }
+}
+
+/// Is `y` on the way to `a`, or `a` itself?
+fn on_the_way(a: &str, y: &str) -> bool {
+    a == y || a.strip_prefix(y).map_or(false, |m| m.starts_with('.'))
+}
+
+/// Does `e` send something to what is on the way to `a` that could move it?
+fn sends(a: &str, e: &Expr) -> bool {
+    let here = match e {
+        Expr::Call(x, f, _) => on_the_way(a, x) && !STAYS.contains(&f.as_str()),
+        Expr::Send(to, f, _) if f != "#character:" && !f.starts_with('.') => {
+            way_of(to).map_or(false, |(x, _)| on_the_way(a, &x) && x != a && !STAYS.contains(&f.as_str()))
+        }
+        _ => false,
+    };
+    here || e.parts().iter().any(|p| sends(a, p))
+}
+
+/// Can what is on the way to `a`, with so many subscripts, become something else in `body`?
+fn moves(a: &str, ways: usize, body: &[Stmt]) -> bool {
+    body.iter().any(|s| {
+        let is_given = match s {
+            Stmt::Set(y, _, _, _) => on_the_way(a, y),
+            Stmt::Assign(y, i, _, _, _) => {
+                let many = match i {
+                    Expr::Call(inside, _, all) if inside == INSIDE => all.len(),
+                    _ => 1,
+                };
+                on_the_way(a, y) && many <= ways
+            }
+            _ => false,
+        };
+        is_given || s.exprs().iter().any(|e| sends(a, e)) || s.bodies().iter().any(|b| moves(a, ways, b))
+    })
+}
+
+struct Called {
+    count: u64,
+}
+
+impl Called {
+    fn expr(&self, r: &str, way: &Expr, e: &Expr) -> Expr {
+        let e = e.rebuilt(e.parts().into_iter().map(|a| self.expr(r, way, a)).collect());
+        match &e {
+            Expr::Var(x) => after_name(r, x).map(|m| longer(way, m)),
+            Expr::Index(x, k) => after_name(r, x).map(|m| longer(&Expr::Send(Box::new(way.clone()), String::from("#character:"), vec![(**k).clone()]), m)),
+            Expr::Call(x, f, all) => after_name(r, x).map(|m| Expr::Send(Box::new(longer(way, m)), f.clone(), all.clone())),
+            _ => None,
+        }.unwrap_or(e)
+    }
+
+    /// `b` with `way` for `r`.
+    fn written_out(&mut self, r: &str, way: &Expr, b: &[Stmt]) -> E<Vec<Stmt>> {
+        let mut out = Vec::new();
+        for s in b.iter() {
+            let line = s.line();
+            // `for (int x in r)`
+            if let Stmt::Loop(n, lo, sub, _, body, _) = s {
+                if let (Some(x), Some(first)) = (n.strip_prefix(&format!(".each.{r}.")), body.first()) {
+                    let ty = match first {
+                        Stmt::Declare(t, _, _, _) => String::from(t.name()),
+                        Stmt::Record(t, _, _, _, _) => t.clone(),
+                        _ => return unsupported(line, format!("going through `{r}`, which is another name for an array in an element: write it out")),
+                    };
+                    self.count += 1;
+                    let these = format!("these$c{}", self.count);
+                    let to = format!(".each.{these}.{x}");
+                    let mut inner = vec![first.rebuilt(vec![Expr::Index(these.clone(), Box::new(var(&to)))], Vec::new())];
+                    inner.append(&mut self.written_out(r, way, &body[1..])?);
+                    out.push(Stmt::If(Expr::Bool(true), vec![
+                        Stmt::Pointer(ty, these.clone(), way.clone(), line),
+                        Stmt::Loop(to, *lo, *sub, var(&format!("{these}.#")), inner, line),
+                    ], Vec::new(), line));
+                    continue;
+                }
+            }
+            let mut bodies = Vec::new();
+            for b in s.bodies() {
+                bodies.push(self.written_out(r, way, b)?);
+            }
+            let s = s.rebuilt(s.exprs().into_iter().map(|e| self.expr(r, way, e)).collect(), bodies);
+            out.push(match s {
+                Stmt::Assign(x, k, add, e, l) => match (after_name(r, &x), way_of(way)) {
+                    (Some(more), Some((a, mut ways))) => {
+                        match k {
+                            Expr::Call(inside, _, all) if inside == INSIDE => ways.extend(all),
+                            k => ways.push(k),
+                        }
+                        Stmt::Assign(format!("{a}{more}"), Expr::Call(String::from(INSIDE), String::new(), ways), add, e, l)
+                    }
+                    _ => Stmt::Assign(x, k, add, e, l),
+                },
+                Stmt::Set(x, _, _, l) if x == r => {
+                    return wrong(l, format!("`{r}` is another name for an array in an element, and stays that: give another array a name of its own"));
+                }
+                s => s,
+            });
+        }
+        Ok(out)
+    }
+
+    fn stmts(&mut self, body: &[Stmt]) -> E<Vec<Stmt>> {
+        let mut out = Vec::new();
+        let mut rest = body.to_vec();
+        while !rest.is_empty() {
+            let s = rest.remove(0);
+            let line = s.line();
+            let named = match &s {
+                Stmt::Pointer(ty, r, e, _) if ty.starts_with("mutable ") && !ty.contains('[') && ty != "mutable Wyve$String" => {
+                    way_of(e).filter(|w| w.0.contains('.')).map(|w| (r.clone(), w))
+                }
+                _ => None,
+            };
+            if let Some((r, (a, ways))) = named {
+                if moves(&a, ways.len(), &rest) {
+                    return unsupported(line, format!("`{r}` as another name for an array, where something on the way to that is replaced or taken out further down: write it out, or take a copy with `mutableCopy`"));
+                }
+                // the subscripts as they are now
+                let mut hold = |e: &Expr| -> Expr {
+                    if matches!(e, Expr::Int(_) | Expr::Text(_)) || matches!(e, Expr::Var(x) if x.starts_with("nth$")) {
+                        return e.clone();
+                    }
+                    self.count += 1;
+                    let x = format!("at$c{}", self.count);
+                    out.push(place(&x, e.clone(), line));
+                    var(&x)
+                };
+                let way = match &s {
+                    Stmt::Pointer(_, _, e, _) => held(e, &mut hold),
+                    _ => continue,
+                };
+                rest.retain(|s| !matches!(s, Stmt::Growing(t, y, _, _) if (t == "frozen" || t == "fixed") && *y == r));
+                rest = self.written_out(&r, &way, &rest)?;
+                continue;
+            }
+            // `for (MutableArray<int> *r in ps[i].rows)`: the counter is one like any other
+            if let Stmt::Loop(n, lo, sub, _, b, _) = &s {
+                if let (true, Some(Stmt::Pointer(ty, r, Expr::Index(v, i), l))) = (n.starts_with(".each."), b.first()) {
+                    if ty.starts_with("mutable ") && !ty.contains('[') && ty != "mutable Wyve$String" && v.contains('.') && **i == var(n) {
+                        self.count += 1;
+                        let nth = format!("nth$c{}", self.count);
+                        let mut inner = vec![Stmt::Pointer(ty.clone(), r.clone(), Expr::Index(v.clone(), Box::new(var(&nth))), *l)];
+                        inner.extend(b[1..].iter().cloned());
+                        out.push(Stmt::Loop(nth, *lo, *sub, var(&format!("{v}.count")), self.stmts(&inner)?, line));
+                        continue;
+                    }
+                }
+            }
+            let mut bodies = Vec::new();
+            for b in s.bodies() {
+                bodies.push(self.stmts(b)?);
+            }
+            out.push(s.rebuilt(s.exprs().into_iter().cloned().collect(), bodies));
+        }
+        Ok(out)
+    }
+}
+
+/// The way with `hold` done to each subscript.
+fn held(e: &Expr, hold: &mut dyn FnMut(&Expr) -> Expr) -> Expr {
+    match e {
+        Expr::Index(a, i) => Expr::Index(a.clone(), Box::new(hold(i))),
+        Expr::Send(to, s, args) => {
+            let to = held(to, hold);
+            Expr::Send(Box::new(to), s.clone(), args.iter().map(|a| hold(a)).collect())
+        }
+        e => e.clone(),
+    }
+}
+
+impl Program {
+    /// The program without other names for arrays in elements that may change by them.
+    pub fn called(mut self) -> E<Program> {
+        let mut c = Called { count: 0 };
+        for i in self.impls.iter_mut() {
+            for d in i.1.iter_mut() {
+                d.1 = c.stmts(&d.1)?;
+            }
+        }
+        Ok(self)
+    }
+}

@@ -462,6 +462,19 @@ A row whose room is used up moves to the end of the memory, with room for twice 
 one in order, and so does `sortUsingComparator:`.
 `[xs mutableCopy]` makes an array of its own from any other.
 
+They can be three deep, in a variable, a parameter or a property:
+
+```objc
+MutableArray<MutableArray<MutableArray<int> *> *> *cube = [MutableArray array];
+[cube addObject:@[@[1, 2], @[3]]];
+[cube[0][1] addObject:4];
+cube[0][0][1] += 5;
+for (Array<Array<int> *> *plane in cube) { for (Array<int> *row in plane) { … } }
+```
+
+Here `plane` has what is there at that moment. What they hold in the end is a number or a struct. For strings, or deeper, put a struct with an array in
+between: `levels[i].rooms[j].names`.
+
 ## Sets
 
 ```objc
@@ -848,6 +861,9 @@ levels[0].rooms[1].doors[2] += 5;
 [byName[@"cellar"].rooms[0].doors removeObjectAtIndex:0];
 for (int door in levels[0].rooms.lastObject.doors) { … }
 ```
+
+`MutableArray<int> *doors = levels[0].rooms[i].doors;` is another name for the one that is there, with `i` as it is now. While it has that name nothing on
+the way may be replaced or taken out; that is an error when compiling.
 
 ## Devices
 

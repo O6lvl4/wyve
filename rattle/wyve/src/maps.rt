@@ -174,11 +174,12 @@ pub fn spelled_texts(changes: bool, found: &mut Vec<(String, String)>) -> String
 pub fn source(found: &[(String, String)]) -> String {
     let mut out = String::new();
     let mut all = found.to_vec();
-    for (name, of) in found.iter().filter(|f| is_row(&f.0) || is_group(&f.0)) {
-        out.push_str(&nested::source(name, of, &mut all));
-    }
     for (name, of) in found.iter().filter(|f| is_record(&f.0)) {
         out.push_str(&crate::records::source(name, of, &mut all));
+    }
+    let rows: Vec<(String, String)> = all.iter().filter(|f| is_row(&f.0) || is_group(&f.0)).cloned().collect();
+    for (name, of) in rows.iter() {
+        out.push_str(&nested::source(name, of, &mut all));
     }
     for (name, of) in all.iter().filter(|f| !is_row(&f.0) && !is_group(&f.0) && !is_record(&f.0)) {
         if is_texts(name) {
