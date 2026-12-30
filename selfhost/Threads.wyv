@@ -1,0 +1,423 @@
+// `[Parallel forCount:n body:^(UInteger i) { … }]`: the rounds of a loop, on several threads at once. Does what `shared_out` in `parallel.rt` does.
+//
+// The block has become a function for one round, and there is one that goes through the rounds. What a program means is that loop. It may be done by several
+// threads if no round touches what another one writes, and only a loop for which that is shown here compiles. A place is shown to be a round's own if it is
+// `k * i + c`, or `i * w + j` with `j < w`. That two arrays do not overlap cannot be known here: that is asked as the program runs.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Typed.wyv"
+#import "Looping.wyv"
+#import "Linked.wyv"
+
+/// How far apart two rounds are: nothing is said, so many places, or as many as the variable `width` says
+typedef enum { NoStep, NumberStep, WidthStep } StepKind;
+/// What comes to it: from `low` to `high`, from 0 to less than the variable `name`, or that variable itself
+typedef enum { RangeRest, BelowRest, NamedRest } RestKind;
+/// `step * i + rest`, or nothing is known. No number in it is 2^61 or more: then nothing is known, either.
+@interface Stand : Struct
+@property BOOL isKnown;
+@property StepKind kind;
+@property Int64 step;
+@property String *width;
+@property RestKind rest;
+@property Int64 low;
+@property Int64 high;
+@property String *name;
+@end
+/// What is known of a variable
+@interface Fact : Struct
+@property Number type;
+@property String *name;
+@property Stand stand;
+@end
+/// An element that is read or written
+@interface Touch : Struct
+@property String *array;
+@property Stand stand;
+@property BOOL writes;
+@end
+
+@interface Stands
++ (Stand)none;
++ (Stand)from:(Int64)low to:(Int64)high;
++ (BOOL)is:(Stand)a same:(Stand)b;
++ (BOOL)isSmall:(Int64)n;
+/// Nothing if one of its numbers is too large
++ (Stand)small:(Stand)s;
++ (BOOL)fits:(Int64)a times:(Int64)b;
+/// Is it that number, without a step?
++ (BOOL)isNumber:(Stand)s;
++ (Stand)add:(Stand)a and:(Stand)b;
++ (Stand)take:(Stand)b from:(Stand)a;
++ (Stand)multiply:(Stand)a by:(Stand)b;
+/// Is none of the places that `a` gives in one round given by `b` in another one?
++ (BOOL)are:(Stand)a apartFrom:(Stand)b;
++ (void)set:(Number)t name:(String *)x to:(Stand)s in:(MutableArray<Fact> *)known;
++ (UInteger)find:(Number)t name:(String *)x in:(Array<Fact> *)known;
+@end
+
+/// One round, as it is looked through
+@interface Turns : Object
+@property (strong) Flat *program;
+@property (strong) Linked *linked;
+@property (strong) Fun *made;
+/// The variables that are set somewhere in it
+@property (strong) MutableArray<Typed> *set;
+@property (strong) MutableArray<Touch> *touches;
++ (void)sets:(Array<Code *> *)body into:(MutableArray<Typed> *)out;
+- (BOOL)failed;
+- (void)cannot:(String *)what;
+- (Stand)stand:(Val *)v known:(Array<Fact> *)known;
+- (BOOL)isParam:(String *)x;
+- (void)touch:(String *)x at:(Stand)s writes:(BOOL)writes;
+- (void)reads:(Val *)v known:(Array<Fact> *)known;
+- (void)codes:(Array<Code *> *)all known:(MutableArray<Fact> *)known;
+- (void)code:(Code *)c known:(MutableArray<Fact> *)known;
+@end
+
+@interface Threads
+/// Each loop that may be done by several threads is told what it needs for that. One that may not is a mistake.
++ (void)run:(Linked *)linked program:(Flat *)p;
+/// Does it go through the rounds of a loop, or through those of a sum, where a round only gives a value?
++ (BOOL)hasRounds:(Fun *)f;
++ (BOOL)adds:(Fun *)f;
+/// The first call in it, or `nil`, and the function of one round that it calls
++ (Calling *)firstCall:(Fun *)f;
++ (Fun *)roundOf:(Fun *)f in:(Linked *)linked;
+/// Why several threads cannot call it at once, or `@""`
++ (String *)loud:(String *)symbol in:(Linked *)linked seen:(MutableArray<String *> *)seen;
+/// About how much there is to do
++ (UInt64)weight:(Val *)v;
++ (UInt64)weighAll:(Array<Code *> *)each;
++ (UInt64)work:(Fun *)f in:(Linked *)linked deep:(UInteger)deep;
++ (void)share:(Fun *)f in:(Linked *)linked program:(Flat *)p into:(MutableArray<Fun *> *)found;
+@end
+
+@implementation Stands
++ (Stand)none { return (Stand){.isKnown = NO, .width = @"", .name = @""}; }
++ (Stand)from:(Int64)low to:(Int64)high { return (Stand){.isKnown = YES, .width = @"", .low = low, .high = high, .name = @""}; }
++ (BOOL)is:(Stand)a same:(Stand)b
+{
+    if (a.isKnown != b.isKnown) { return NO; }
+    return a.kind == b.kind && a.step == b.step && a.rest == b.rest && a.low == b.low && a.high == b.high && [a.width isEqualToString:b.width] && [a.name isEqualToString:b.name];
+}
++ (BOOL)isSmall:(Int64)n { return n < 2305843009213693952 && n > -2305843009213693952; }
++ (Stand)small:(Stand)s { if ([Stands isSmall:s.step] && [Stands isSmall:s.low] && [Stands isSmall:s.high]) { return s; } return [Stands none]; }
++ (BOOL)fits:(Int64)a times:(Int64)b
+{
+    Int64 x = a < 0 ? -a : a; Int64 y = b < 0 ? -b : b;
+    return x == 0 || y < 2305843009213693952 / x;
+}
++ (BOOL)isNumber:(Stand)s { return s.isKnown && s.kind == NoStep && s.rest == RangeRest && s.low == s.high; }
++ (Stand)add:(Stand)a and:(Stand)b
+{
+    if (!a.isKnown || !b.isKnown) { return [Stands none]; }
+    Stand s = a;
+    if (a.kind == NoStep) { s.kind = b.kind; s.step = b.step; s.width = b.width; }
+    else if (b.kind != NoStep) { if (a.kind != NumberStep || b.kind != NumberStep) { return [Stands none]; } s.step = a.step + b.step; }
+    if (a.rest == RangeRest && b.rest == RangeRest) { s.low = a.low + b.low; s.high = a.high + b.high; return [Stands small:s]; }
+    if (a.rest == RangeRest && a.low == 0 && a.high == 0) { s.rest = b.rest; s.low = b.low; s.high = b.high; s.name = b.name; return [Stands small:s]; }
+    if (b.rest == RangeRest && b.low == 0 && b.high == 0) { return [Stands small:s]; }
+    return [Stands none];
+}
++ (Stand)take:(Stand)b from:(Stand)a
+{
+    if (!a.isKnown || !b.isKnown || a.rest != RangeRest || b.rest != RangeRest || b.kind != NoStep) { return [Stands none]; }
+    Stand s = a; s.low = a.low - b.high; s.high = a.high - b.low;
+    return [Stands small:s];
+}
++ (Stand)multiply:(Stand)x by:(Stand)y
+{
+    if (!x.isKnown || !y.isKnown) { return [Stands none]; }
+    if (x.kind == NoStep && y.kind != NoStep) { return [Stands multiply:y by:x]; }
+    Stand a = x; Stand b = y;
+    if (b.kind != NoStep) { return [Stands none]; }
+    if (a.kind == NumberStep && a.rest == RangeRest && [Stands isNumber:b] && b.low >= 0) {
+        if (![Stands fits:a.step times:b.low] || ![Stands fits:a.low times:b.low] || ![Stands fits:a.high times:b.low]) { return [Stands none]; }
+        Stand s = a; s.step = a.step * b.low; s.low = a.low * b.low; s.high = a.high * b.low;
+        return s;
+    }
+    if (a.kind == NumberStep && a.step == 1 && a.rest == RangeRest && a.low == 0 && a.high == 0 && b.rest == NamedRest) { Stand s = [Stands from:0 to:0]; s.kind = WidthStep; s.width = b.name; return s; }
+    if ([Stands isNumber:a] && [Stands isNumber:b]) { if (![Stands fits:a.low times:b.low]) { return [Stands none]; } return [Stands from:a.low * b.low to:a.low * b.low]; }
+    return [Stands none];
+}
++ (BOOL)are:(Stand)a apartFrom:(Stand)b
+{
+    if (!a.isKnown || !b.isKnown || a.kind != b.kind) { return NO; }
+    if (a.kind == NumberStep) {
+        if (a.step != b.step || a.step <= 0 || a.rest != RangeRest || b.rest != RangeRest) { return NO; }
+        Int64 one = a.high - b.low; Int64 other = b.high - a.low;
+        return (one > other ? one : other) < a.step || (a.low == a.high && b.low == b.high && (a.low - b.low) % a.step != 0);
+    }
+    return a.kind == WidthStep && [a.width isEqualToString:b.width] && a.rest == BelowRest && b.rest == BelowRest && [a.name isEqualToString:a.width] && [b.name isEqualToString:a.width];
+}
++ (UInteger)find:(Number)t name:(String *)x in:(Array<Fact> *)known { for (UInteger i = 0; i < known.count; i++) { if (known[i].type == t && [known[i].name isEqualToString:x]) { return i + 1; } } return 0; }
++ (void)set:(Number)t name:(String *)x to:(Stand)s in:(MutableArray<Fact> *)known
+{
+    UInteger k = [Stands find:t name:x in:known]; Fact f = [Fact new]; f.type = t; f.name = x; f.stand = s;
+    if (k > 0) { known[k - 1] = f; } else { [known addObject:f]; }
+}
+@end
+
+@implementation Turns
++ (void)sets:(Array<Code *> *)body into:(MutableArray<Typed> *)out
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:body into:each];
+    for (Code *c in each) {
+        if (c.kind == SetCode) { [out addObject:(Typed){.type = c.type, .name = c.name, .level = 0}]; }
+        if (c.kind == CallCode) { for (Typed t in c.call.result) { [out addObject:t]; } for (Typed t in c.call.also) { [out addObject:t]; } }
+    }
+}
+- (BOOL)failed { return self.program.mistakes.count > 0; }
+- (void)cannot:(String *)what { [self.program unsupported:[what stringByAppendingString:@" in the block of a parallel loop"] line:self.made.line]; }
+- (Stand)stand:(Val *)v known:(Array<Fact> *)known
+{
+    if (v.kind == VarVal) {
+        UInteger k = [Stands find:v.type name:v.name in:known];
+        if (k > 0) { return known[k - 1].stand; }
+        if (v.type != UInt64Number) { return [Stands none]; }
+        for (Typed s in self.set) { if (s.type == v.type && [s.name isEqualToString:v.name]) { return [Stands none]; } }
+        Stand s = [Stands from:0 to:0]; BOOL isRound = NO;
+        if (self.made.params.count > 0) { isRound = [self.made.params[0].name isEqualToString:v.name]; }
+        if (isRound) { s.kind = NumberStep; s.step = 1; } else { s.rest = NamedRest; s.name = v.name; }
+        return s;
+    }
+    if (v.kind == LitVal) {
+        BOOL isShort = v.type == IntNumber; UInt64 n = isShort ? v.bits & 0xffffffff : v.bits;
+        if (!isShort && v.type != Int64Number && v.type != UInt64Number && v.type != UInt32Number && v.type != ByteNumber) { return [Stands none]; }
+        BOOL minus = isShort ? n >= 2147483648 : v.type == Int64Number && n >> 63 == 1;
+        if (minus) { n = isShort ? 4294967296 - n : 0xffffffffffffffff - n + 1; }
+        if (n >= 2305843009213693952) { return [Stands none]; }
+        Int64 one = (Int64)n;
+        if (minus) { one = -one; }
+        return [Stands from:one to:one];
+    }
+    if (v.kind == ConvVal && v.to == UInt64Number) {
+        Val *a = v.parts[0]; Number t = v.type;
+        // it stops where the value does not fit
+        if (t == UInt32Number && a.kind == ConvVal && a.type == UInt64Number && a.to == UInt32Number) { return [self stand:a.parts[0] known:known]; }
+        if (t == ByteNumber || t == IntNumber || t == Int64Number || t == UInt32Number || t == UInt64Number) { return [self stand:a known:known]; }
+        return [Stands none];
+    }
+    if (v.kind != BinVal || v.type != UInt64Number || (v.op != Add && v.op != Sub && v.op != Mul)) { return [Stands none]; }
+    Stand a = [self stand:v.parts[0] known:known]; Stand b = [self stand:v.parts[1] known:known];
+    if (v.op == Add) { return [Stands add:a and:b]; }
+    if (v.op == Sub) { return [Stands take:b from:a]; }
+    return [Stands multiply:a by:b];
+}
+- (BOOL)isParam:(String *)x { for (Param *p in self.made.params) { if ([p.name isEqualToString:x] && (p.isPointer || p.typeName.length > 0)) { return YES; } } return NO; }
+- (void)touch:(String *)x at:(Stand)s writes:(BOOL)writes { if ([self isParam:x]) { Touch t = [Touch new]; t.array = x; t.stand = s; t.writes = writes; [self.touches addObject:t]; } }
+- (void)reads:(Val *)v known:(Array<Fact> *)known
+{
+    if (v.kind == LoadVal) { [self touch:v.name at:[self stand:v.parts[0] known:known] writes:NO]; }
+    for (Val *p in v.parts) { [self reads:p known:known]; }
+}
+- (void)codes:(Array<Code *> *)all known:(MutableArray<Fact> *)known { for (Code *c in all) { [self code:c known:known]; if ([self failed]) { return; } } }
+- (void)code:(Code *)c known:(MutableArray<Fact> *)known
+{
+    switch (c.kind) {
+        case RetCode: case AssumeCode: case BytesCode: return;
+        case SetCode: [self reads:c.values[0] known:known]; [Stands set:c.type name:c.name to:[self stand:c.values[0] known:known] in:known]; return;
+        case StoreCode: [self reads:c.values[0] known:known]; [self reads:c.values[1] known:known]; [self touch:c.name at:[self stand:c.values[0] known:known] writes:YES]; return;
+        case IfCode: {
+            [self reads:c.values[0] known:known]; MutableArray<Fact> *other = [known mutableCopy]; [self codes:c.body known:known];
+            if ([self failed]) { return; }
+            [self codes:c.otherwise known:other];
+            // only what is the same on both ways is known after them
+            for (UInteger i = 0; i < known.count; i++) {
+                Fact f = known[i]; UInteger k = [Stands find:f.type name:f.name in:other]; BOOL isSame = NO;
+                if (k > 0) { isSame = [Stands is:f.stand same:other[k - 1].stand]; }
+                if (!isSame) { f.stand = [Stands none]; known[i] = f; }
+            }
+            for (Fact f in other) { if ([Stands find:f.type name:f.name in:known] == 0) { Fact g = f; g.stand = [Stands none]; [known addObject:g]; } }
+            return;
+        }
+        case WhileCode: {
+            MutableArray<Typed> *set = [MutableArray array]; [Turns sets:c.body into:set]; Val *q = c.values[0];
+            for (Typed t in set) { [Stands set:t.type name:t.name to:[Stands none] in:known]; }
+            [self reads:q known:known]; MutableArray<Fact> *inside = [known mutableCopy];
+            // `while (j < h)`: what `j` is within
+            if (q.kind == CmpVal && q.type == UInt64Number && q.op == Less && q.parts[0].kind == VarVal) {
+                Stand h = [self stand:q.parts[1] known:known];
+                if (h.isKnown && h.kind == NoStep && h.rest != BelowRest) {
+                    Stand s = [Stands from:0 to:0];
+                    if (h.rest == NamedRest) { s.rest = BelowRest; s.name = h.name; } else { s.high = h.high - 1; }
+                    [Stands set:UInt64Number name:q.parts[0].name to:s in:inside];
+                }
+            }
+            [self codes:c.body known:inside];
+            return;
+        }
+        case CallCode: {
+            Calling *k = c.call;
+            for (Argument *a in k.args) { [self reads:a.value known:known]; if (a.isPointer) { [self touch:a.name at:[Stands none] writes:NO]; } }
+            for (Typed t in k.result) { [Stands set:t.type name:t.name to:[Stands none] in:known]; }
+            for (Typed t in k.also) { [Stands set:t.type name:t.name to:[Stands none] in:known]; }
+            MutableArray<String *> *seen = [MutableArray array]; String *why = [Threads loud:k.symbol in:self.linked seen:seen];
+            if (why.length == 0) { return; }
+            Callable *d = [self.linked find:k.symbol]; String *shown = k.symbol;
+            if (d) { if (d.kind != SystemCall) { shown = d.selector; } }
+            [self.program wrong:[String stringWithFormat:@"a parallel loop cannot do this: `%@` %@", shown, why] line:self.made.line note:@"several threads would do it at the same time"];
+            return;
+        }
+        case HandCode: {
+            if (c.arrays.count > 0) { [self.program wrong:@"an array that grows cannot do so in a parallel loop: which round comes first is open" line:self.made.line]; return; }
+            [self cannot:@"returning something"]; return;
+        }
+        case AllocCode: case JoinCode: case GrowCode: [self cannot:@"making a string or an array"]; return;
+        case OpenCode: case CloseCode: {
+            // the pool of a loop in it is there for what that makes, and nobody has written it
+            MutableArray<Code *> *each = [MutableArray array]; [Coded each:self.made.body into:each]; BOOL makes = NO;
+            for (Code *x in each) { if (x.kind == AllocCode || x.kind == JoinCode || x.kind == GrowCode) { makes = YES; } if (x.kind == CallCode) { if (x.call.hasArray) { makes = YES; } } }
+            [self cannot:makes ? @"making a string or an array" : @"`@autoreleasepool`"];
+            return;
+        }
+        case NameCode: [self cannot:@"another name for an array"]; return;
+        case GiveCode: [self reads:c.values[0] known:known]; return;
+        case PartCode: [self cannot:@"returning something"]; return;
+    }
+}
+@end
+
+@implementation Threads
++ (BOOL)hasRounds:(Fun *)f { return [f.interface isEqualToString:@"Wyve$Parallel"] && [f.selector hasPrefix:@"rounds"]; }
++ (BOOL)adds:(Fun *)f { return [f.interface isEqualToString:@"Wyve$Parallel"] && [f.selector hasPrefix:@"leaf"]; }
++ (Calling *)firstCall:(Fun *)f { MutableArray<Calling *> *calls = [MutableArray array]; [Linked calls:f.body into:calls]; return calls.count > 0 ? calls[0] : nil; }
++ (Fun *)roundOf:(Fun *)f in:(Linked *)linked
+{
+    Calling *k = [Threads firstCall:f];
+    if (!k) { return nil; }
+    Callable *d = [linked find:k.symbol];
+    return d ? d.made : nil;
+}
++ (String *)loud:(String *)symbol in:(Linked *)linked seen:(MutableArray<String *> *)seen
+{
+    if ([seen containsObject:symbol]) { return @""; }
+    [seen addObject:symbol]; Callable *d = [linked find:symbol];
+    if (!d) { return @""; }
+    switch (d.kind) {
+        case KernelCall: return @"writes to an array";
+        case ForeignCall: return @"is a function of C, and nobody knows what it does";
+        // what is `Shared` is there for that
+        case SystemCall: return [symbol hasPrefix:@"Wyve$Memory_"] ? @"" : @"reaches out of the program";
+        case FunctionCall: break;
+    }
+    Fun *f = d.made; String *why = @"";
+    if ([Threads hasRounds:f]) { return @"is a parallel loop itself"; }
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each];
+    for (Code *c in each) {
+        if (c.kind == StoreCode) { for (Param *p in f.params) { if ([p.name isEqualToString:c.name]) { why = @"writes to an array"; } } }
+        if (c.kind == AllocCode || c.kind == JoinCode || c.kind == GrowCode) { why = @"makes a string or an array"; }
+    }
+    if (why.length > 0) { return why; }
+    for (Code *c in each) {
+        if (c.kind != CallCode) { continue; }
+        String *its = [Threads loud:c.call.symbol in:linked seen:seen];
+        if (its.length > 0) { return its; }
+    }
+    return @"";
+}
++ (UInt64)weight:(Val *)v
+{
+    UInt64 n = 1;
+    switch (v.kind) {
+        case BinVal: case CmpVal: n = 3; break;
+        case NegVal: case MathVal: case ConvVal: case BitsVal: n = 2; break;
+        case LoadVal: n = 5; break;
+        case EightVal: n = 12; break;
+        case VarVal: case LitVal: case FmaVal: case SizeVal: break;
+    }
+    for (Val *p in v.parts) { n += [Threads weight:p]; }
+    return n;
+}
++ (UInt64)weighAll:(Array<Code *> *)each
+{
+    UInt64 n = 0;
+    for (Code *c in each) {
+        switch (c.kind) {
+            case IfCode: case WhileCode: n += 3; break;
+            case SetCode: case GiveCode: n += 1; break;
+            case AllocCode: n += 5; continue;
+            case CallCode: for (Argument *a in c.call.args) { n += [Threads weight:a.value] + 2; } n += 5 + 4 * c.call.checks.count; break;
+            case StoreCode: case RetCode: case PartCode: case HandCode: case NameCode: case BytesCode: case JoinCode: case GrowCode: case AssumeCode: case OpenCode: case CloseCode: n += 5; break;
+        }
+        for (Val *v in c.values) { n += [Threads weight:v]; }
+    }
+    return n;
+}
++ (UInt64)work:(Fun *)f in:(Linked *)linked deep:(UInteger)deep
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each]; BOOL loops = NO; UInt64 n = [Threads weighAll:each];
+    for (Code *c in each) {
+        if (c.kind == WhileCode) { loops = YES; }
+        if (c.kind != CallCode || deep == 0) { continue; }
+        Callable *d = [linked find:c.call.symbol];
+        if (d) { if (d.made) { n += [Threads work:d.made in:linked deep:deep - 1]; } }
+    }
+    // how often a loop goes round is not known, so it counts for some
+    return loops ? n * 32 : n;
+}
++ (void)share:(Fun *)f in:(Linked *)linked program:(Flat *)p into:(MutableArray<Fun *> *)found
+{
+    BOOL adds = [Threads adds:f];
+    if (![Threads hasRounds:f] && !adds) { return; }
+    // never without a word: a loop that is not looked at would be done by one thread, and nobody would know
+    Fun *g = [Threads roundOf:f in:linked]; Calling *k = [Threads firstCall:f];
+    if (!g) { [p wrong:[String stringWithFormat:@"the rounds of `%@` were not found (a bug in wyvec)", f.selector] line:f.line]; return; }
+    if (g.hands.count > 0) { [p wrong:@"an array that grows cannot do so in a parallel loop: which round comes first is open" line:g.line]; return; }
+    Turns *r = [[Turns alloc] init]; r.program = p; r.linked = linked; r.made = g; r.set = [MutableArray array]; r.touches = [MutableArray array]; [Turns sets:g.body into:r.set];
+    MutableArray<Fact> *known = [MutableArray array]; [r codes:g.body known:known];
+    if ([r failed]) { return; }
+    MutableArray<String *> *written = [MutableArray array];
+    for (Touch a in r.touches) {
+        if (!a.writes) { continue; }
+        for (Touch b in r.touches) {
+            if (![b.array isEqualToString:a.array]) { continue; }
+            if ([Stands are:a.stand apartFrom:b.stand]) { continue; }
+            [p wrong:[String stringWithFormat:@"two rounds of this loop may meet in `%@`: one writes there, and it is not shown that no other one %@ the same place", a.array, b.writes ? @"writes to" : @"reads"] line:g.line
+                note:@"a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`"];
+            return;
+        }
+        if (![written containsObject:a.array]) { [written addObject:a.array]; }
+    }
+    if (adds && written.count > 0) { [p wrong:[String stringWithFormat:@"this block gives a value to add, and cannot write to `%@`: do that in `forCount:body:`", written[0]] line:g.line]; return; }
+    // what is found is put into another one first, so that no loop is told of anything if one may not be shared
+    Fun *told = [[Fun alloc] init]; told.symbol = f.symbol; told.isApart = !adds; told.weight = adds ? 0 : [Threads work:g in:linked deep:3];
+    for (UInteger i = 0; i < MIN(k.names.count, k.args.count); i++) {
+        Argument *a = k.args[i]; String *n = k.names[i];
+        if (!a.isPointer) { continue; }
+        // by the names that they have in `f`
+        if (!adds && [written containsObject:n]) { [told.written addObject:a.name]; }
+        if (a.value.kind != LitVal || a.value.bits != 0) { continue; }
+        // the arrays of which a round only touches `i` to `i + most`: one question for all rounds is enough there
+        UInt64 most = 0; BOOL isNear = YES; BOOL any = NO;
+        for (Touch u in r.touches) {
+            if (![u.array isEqualToString:n]) { continue; }
+            any = YES; Stand s = u.stand;
+            if (!s.isKnown || s.kind != NumberStep || s.step != 1 || s.rest != RangeRest || s.low < 0 || s.high >= 65536 || s.high < 0) { isNear = NO; continue; }
+            if ((UInt64)s.high > most) { most = (UInt64)s.high; }
+        }
+        if (isNear && any) { [told.within addObject:(Count){.name = a.name, .count = most}]; }
+    }
+    [found addObject:told];
+}
++ (void)run:(Linked *)linked program:(Flat *)p
+{
+    MutableArray<Fun *> *found = [MutableArray array]; MutableArray<Fun *> *where = [MutableArray array];
+    // those that call the program's own blocks first: a mistake is told where that is
+    for (int k = 0; k < 2; k++) {
+        for (Callable *d in linked.all) {
+            if (!d.made) { continue; }
+            Fun *g = [Threads roundOf:d.made in:linked]; BOOL own = NO;
+            if (g) { own = ![g.interface isEqualToString:@"Wyve$Parallel"]; }
+            if (own != (k == 0)) { continue; }
+            UInteger had = found.count; [Threads share:d.made in:linked program:p into:found];
+            if (p.mistakes.count > 0) { return; }
+            if (found.count > had) { [where addObject:d.made]; }
+        }
+    }
+    for (UInteger i = 0; i < found.count; i++) { Fun *f = where[i]; Fun *told = found[i]; f.isApart = told.isApart; f.written = told.written; f.weight = told.weight; f.within = told.within; }
+}
+@end
