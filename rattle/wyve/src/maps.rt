@@ -14,17 +14,39 @@ use crate::walk::*;
 pub const MAP: &str = "Wyve$Map_";
 /// The same for a `Dictionary`, which only gets another as a whole.
 pub const KEPT: &str = "Wyve$KeptMap_";
+/// The struct for a `MutableArray<String *> *`, and for an `Array`: `sources/texts.wyv`
+pub const TEXTS: &str = "Wyve$Texts_";
+pub const KEPT_TEXTS: &str = "Wyve$KeptTexts_";
+
 /// `@{…}` where a property gets it: keys and values, one after the other
 pub const KEYS: &str = "#keys";
 /// Before the type of what an array holds
 const MANY: &str = "[]";
 
 pub fn is_map(ty: &str) -> bool {
-    ty.starts_with(MAP) || ty.starts_with(KEPT)
+    ty.starts_with(MAP) || ty.starts_with(KEPT) || is_texts(ty)
+}
+
+fn is_texts(ty: &str) -> bool {
+    ty.starts_with(TEXTS) || ty.starts_with(KEPT_TEXTS)
 }
 
 fn is(ts: &[Token], i: usize, s: &str) -> bool {
     ts.get(i).map_or(false, |t| t.is_symbol(s))
+}
+
+/// The attributes of a property without `copy`, as each struct has its own, and without `strong`, which prints the same.
+fn without_copy(told: Vec<Token>, line: u64) -> Vec<Token> {
+    let left: Vec<Token> = told.into_iter().filter(|t| !t.is_symbol("(") && !t.is_symbol(")") && !t.is_symbol(",") && !t.is_word("copy") && !t.is_word("strong")).collect();
+    let mut out = Vec::new();
+    for (k, t) in left.iter().enumerate() {
+        out.push(Token { kind: Kind::Symbol(if k == 0 { "(" } else { "," }), line });
+        out.push(t.clone());
+    }
+    if !left.is_empty() {
+        out.push(Token { kind: Kind::Symbol(")"), line });
+    }
+    out
 }
 
 /// The tokens of a file with that struct for each property that is a dictionary. Its name, and the type of the values, comes after
@@ -49,6 +71,21 @@ pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token
             told.push(ts[i.min(ts.len() - 1)].clone());
             i += 1;
         }
+        let has = |k: usize, w: &str| ts.get(k).map_or(false, |t| t.is_word(w));
+        if (has(i, "MutableArray") || has(i, "Array")) && is(&ts, i + 1, "<") && has(i + 2, "String") && is(&ts, i + 3, "*") && is(&ts, i + 4, ">") && is(&ts, i + 5, "*") {
+            let changes = has(i, "MutableArray");
+            if changes && told.iter().any(|t| t.is_word("strong")) {
+                return Err(mistake(line, String::from("`strong` would be one array in two structs, and a struct is a value: leave it out, and each has its own")));
+            }
+            out.append(&mut without_copy(told, line));
+            let name = format!("{}String", if changes { TEXTS } else { KEPT_TEXTS });
+            if !found.iter().any(|f| f.0 == name) {
+                found.push((name.clone(), String::from("String")));
+            }
+            out.push(Token { kind: Kind::Word(name), line });
+            i += 6;
+            continue;
+        }
         let changes = ts.get(i).map_or(false, |t| t.is_word("MutableDictionary"));
         if !(changes || ts.get(i).map_or(false, |t| t.is_word("Dictionary"))) || !is(&ts, i + 1, "<") {
             out.append(&mut told);
@@ -57,15 +94,7 @@ pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token
         if changes && told.iter().any(|t| t.is_word("strong")) {
             return Err(mistake(line, String::from("`strong` would be one dictionary in two structs, and a struct is a value: leave it out, and each has its own")));
         }
-        // each has its own, which is what `copy` says
-        let left: Vec<Token> = told.into_iter().filter(|t| !t.is_symbol("(") && !t.is_symbol(")") && !t.is_symbol(",") && !t.is_word("copy") && !t.is_word("strong")).collect();
-        for (k, t) in left.iter().enumerate() {
-            out.push(Token { kind: Kind::Symbol(if k == 0 { "(" } else { "," }), line });
-            out.push(t.clone());
-        }
-        if !left.is_empty() {
-            out.push(Token { kind: Kind::Symbol(")"), line });
-        }
+        out.append(&mut without_copy(told, line));
         i += 2;
         // the type of the keys may be left out
         if ts.get(i).map_or(false, |t| t.is_word("String")) && is(&ts, i + 1, "*") && is(&ts, i + 2, ",") {
@@ -101,6 +130,10 @@ pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token
 pub fn source(found: &[(String, String)]) -> String {
     let mut out = String::new();
     for (name, of) in found.iter() {
+        if is_texts(name) {
+            out.push_str(&include_str!("sources/texts.wyv").replace("KEEPING", include_str!("sources/map_text.wyv")).replace("TEXTS", name));
+            continue;
+        }
         let is_text = of == "String";
         let held = if is_text { "UInteger" } else { of.as_str() };
         let none = match held {
@@ -154,6 +187,35 @@ fn renamed(s: &str) -> Option<&'static str> {
     })
 }
 
+/// The same for an array of strings: its own methods. Any other is one of an array that is made of it.
+fn renamed_text(s: &str) -> Option<&'static str> {
+    Some(match s {
+        "objectAtIndex:" => "textAt:",
+        "firstObject" => "first",
+        "lastObject" => "last",
+        "count" => "many",
+        _ => return changing_text(s),
+    })
+}
+
+/// Those that change it.
+fn changing_text(s: &str) -> Option<&'static str> {
+    Some(match s {
+        "addObject:" => "add:",
+        "addObjectsFromArray:" => "addAll:",
+        "insertObject:atIndex:" => "insert:at:",
+        "removeObjectAtIndex:" => "dropAt:",
+        "removeLastObject" => "dropLast",
+        "removeObject:" => "drop:",
+        "removeAllObjects" => "clear",
+        "exchangeObjectAtIndex:withObjectAtIndex:" => "swap:with:",
+        "sort" => "order",
+        _ => return None,
+    })
+}
+
+const OWN_TEXT: [&str; 15] = ["put:at:", "textAt:", "first", "last", "many", "add:", "addAll:", "setAll:", "insert:at:", "dropAt:", "dropLast", "drop:", "clear", "swap:with:", "order"];
+
 struct Maps<'a> {
     program: &'a Program,
     count: u64,
@@ -201,6 +263,20 @@ impl<'a> Maps<'a> {
         self.program.part(ty, "kValues").map_or(String::new(), |t| String::from(t.trim_start_matches("[+").trim_end_matches(']')))
     }
 
+    /// `ps[i].names`, with what is in the subscript seen to.
+    fn inner(&self, env: &Holds, line: u64, to: &Expr) -> E<Expr> {
+        Ok(match to {
+            Expr::Index(x, i) => Expr::Index(x.clone(), Box::new(self.expr(env, line, i)?)),
+            to => to.clone(),
+        })
+    }
+
+    /// The array of strings in a struct that the loop with this counter goes through, and what each is called.
+    fn walked(&self, env: &Holds, i: &str) -> Option<(String, String)> {
+        let (a, x) = i.strip_prefix(".each.")?.rsplit_once('.')?;
+        if self.whole(env, &var(a)).map_or(false, |t| is_texts(&t)) { Some((String::from(a), String::from(x))) } else { None }
+    }
+
     fn is_many(&self, env: &Holds, x: &str) -> bool {
         lookup(env, &head_of(x)).map_or(false, |t| t.starts_with(MANY))
     }
@@ -221,7 +297,18 @@ impl<'a> Maps<'a> {
         for a in e.parts() {
             es.push(self.expr(env, line, a)?);
         }
-        let e = e.rebuilt(es);
+        let mut e = e.rebuilt(es);
+        // as an argument, an array of strings is one that is made of it
+        if let Expr::Call(_, _, args) | Expr::Send(_, _, args) = &mut e {
+            for a in args.iter_mut() {
+                if self.whole(env, a).map_or(false, |t| is_texts(&t)) {
+                    *a = self.message(a.clone(), "all", Vec::new());
+                }
+            }
+        }
+        if let Some(e) = self.of_texts(env, &e) {
+            return Ok(e);
+        }
         if matches!(&e, Expr::Call(k, _, _) if k == KEYS) {
             return wrong(line, String::from("give this dictionary a name first: `Wyve$Dictionary<int> *d = @{…};`"));
         }
@@ -268,6 +355,52 @@ impl<'a> Maps<'a> {
         })
     }
 
+    /// What is asked of an array of strings in a struct. `None`: this is something else.
+    fn of_texts(&self, env: &Holds, e: &Expr) -> Option<Expr> {
+        let ask = |to: Expr, s: &str, args: Vec<Expr>| {
+            if let Some(own) = renamed_text(s).or(OWN_TEXT.iter().find(|m| **m == s).copied()) {
+                return self.message(to, own, args);
+            }
+            if s == "all" || s.starts_with("all__") {
+                return self.message(to, s, args);
+            }
+            Expr::Send(Box::new(self.message(to, "all", Vec::new())), String::from(s), args)
+        };
+        // `count`, or `lastObject.length`
+        let along = |to: Expr, rest: &str| {
+            let (f, more) = rest.split_once('.').unwrap_or((rest, ""));
+            renamed_text(f).filter(|_| ["count", "firstObject", "lastObject"].contains(&f)).map(|m| self.field(self.message(to, m, Vec::new()), more))
+        };
+        match e {
+            Expr::Var(x) => {
+                let (d, ty, rest) = self.split(env, x, false)?;
+                if is_texts(&ty) { along(var(&d), &rest) } else { None }
+            }
+            Expr::Index(x, i) => {
+                let many = self.is_many(env, x);
+                let (d, ty, rest) = self.split(env, x, many)?;
+                if !is_texts(&ty) {
+                    return None;
+                }
+                if many { along(Expr::Index(d, i.clone()), &rest) } else { Some(self.field(self.message(var(&d), "textAt:", vec![(**i).clone()]), &rest)) }
+            }
+            Expr::Call(x, s, args) if self.whole(env, &var(x)).map_or(false, |t| is_texts(&t)) => Some(ask(var(x), s, args.clone())),
+            Expr::Send(to, s, args) if self.whole(env, to).map_or(false, |t| is_texts(&t)) => {
+                if s == "#character:" { Some(self.message((**to).clone(), "textAt:", args.clone())) } else { Some(ask((**to).clone(), s, args.clone())) }
+            }
+            _ => None,
+        }
+    }
+
+    /// Does something in these statements change the array of strings `x`, or give what it is in another value?
+    fn changes(&self, x: &str, body: &[Stmt]) -> bool {
+        body.iter().any(|s| match s {
+            Stmt::Do(Expr::Call(y, f, _), _) if y == x => changing_text(f).is_some() || f.starts_with("replaceObject"),
+            Stmt::Set(y, _, _, _) | Stmt::Assign(y, _, _, _, _) if y == x || y == &head_of(x) => true,
+            s => s.bodies().iter().any(|b| self.changes(x, b)),
+        })
+    }
+
     fn known(&self, line: u64, s: &str) -> E<&'static str> {
         // the second time these are what they are to be
         if s == format!("allKeys{INTO}") {
@@ -284,6 +417,15 @@ impl<'a> Maps<'a> {
 
     /// `d[key] = e`, `d[key] += e`, or `d[key].x = e`.
     fn put(&mut self, to: Expr, ty: &str, rest: &str, key: Expr, add: bool, e: Expr, line: u64) -> E<Vec<Stmt>> {
+        if ty.starts_with(KEPT_TEXTS) {
+            return wrong(line, String::from("this array does not change; make the property a `Wyve$MutableArray<Wyve$String *>`"));
+        }
+        if is_texts(ty) {
+            if add || !rest.is_empty() {
+                return wrong(line, String::from("a string has no `+`: `[a stringByAppendingString:b]`"));
+            }
+            return Ok(vec![Stmt::Do(self.message(to, "put:at:", vec![e, key]), line)]);
+        }
         if ty.starts_with(KEPT) {
             return wrong(line, String::from("this dictionary does not change; make the property a `Wyve$MutableDictionary`"));
         }
@@ -342,11 +484,117 @@ impl<'a> Maps<'a> {
                         Expr::Send(to, f, _) => self.whole(&env, to).map(|t| (t, f)),
                         _ => None,
                     };
+                    if let (Some((t, f)), Expr::Call(_, _, args) | Expr::Send(_, _, args)) = (&to, e) {
+                        let own = OWN_TEXT.contains(&f.as_str()) || f.starts_with("all__");
+                        if is_texts(t) && f.as_str() == "replaceObjectAtIndex:withObject:" && args.len() == 2 {
+                            let place = match e {
+                                Expr::Call(x, _, _) => var(x),
+                                Expr::Send(to, _, _) => self.inner(&env, line, to)?,
+                                _ => continue,
+                            };
+                            let (i, v) = (self.expr(&env, line, &args[0])?, self.expr(&env, line, &args[1])?);
+                            out.append(&mut self.put(place, t, "", i, false, v, line)?);
+                            continue;
+                        }
+                        if let (true, "addObjectsFromArray:", [Expr::Call(list, _, all)]) = (t.starts_with(TEXTS), f.as_str(), args.as_slice()) {
+                            if list == "#list" {
+                                for one in all.iter() {
+                                    let add = match e {
+                                        Expr::Send(to, _, _) => Expr::Send(to.clone(), String::from("addObject:"), vec![one.clone()]),
+                                        Expr::Call(x, _, _) => Expr::Call(x.clone(), String::from("addObject:"), vec![one.clone()]),
+                                        _ => continue,
+                                    };
+                                    out.push(Stmt::Do(self.expr(&env, line, &add)?, line));
+                                }
+                                continue;
+                            }
+                        }
+                        // what else is asked goes to a copy, and a change of that would be lost
+                        if is_texts(t) && !own && changing_text(f).is_none() {
+                            return unsupported(line, format!("`{f}` on an array of strings in a struct: take a copy, `[… mutableCopy]`, and put it back"));
+                        }
+                    }
                     if let Some((t, f)) = to {
+                        if t.starts_with(KEPT_TEXTS) && changing_text(f).is_some() {
+                            return wrong(line, String::from("this array does not change; make the property a `Wyve$MutableArray<Wyve$String *>`"));
+                        }
                         if t.starts_with(KEPT) && ["setObject:forKey:", "removeObjectForKey:", "removeAllObjects"].contains(&f.as_str()) {
                             return wrong(line, String::from("this dictionary does not change; make the property a `Wyve$MutableDictionary`"));
                         }
                     }
+                }
+                // `p.names = xs;`
+                Stmt::Set(x, false, e, _) if self.whole(&env, &var(x)).map_or(false, |t| is_texts(&t)) && self.whole(&env, e) != self.whole(&env, &var(x)) => {
+                    self.count += 1;
+                    let xs = format!("made${}", self.count);
+                    let text = || String::from("Wyve$String");
+                    // what is given is copied
+                    let e = match e {
+                        Expr::Send(list, f, _) if (f == "mutableCopy" || f == "copy") && matches!(&**list, Expr::Call(l, _, _) if l == "#list") => &**list,
+                        e => e,
+                    };
+                    match e {
+                        Expr::Call(list, _, all) if list == "#list" => {
+                            out.push(Stmt::Growing(text(), xs.clone(), Expr::Int(8), line));
+                            for one in all.iter() {
+                                let one = self.expr(&env, line, one)?;
+                                out.push(Stmt::Do(Expr::Call(xs.clone(), String::from("addObject:"), vec![one]), line));
+                            }
+                        }
+                        Expr::Call(a, f, _) if a == "Wyve$MutableArray" && (f == "array" || f == "new") => {
+                            out.push(Stmt::Do(self.message(var(x), "clear", Vec::new()), line));
+                            continue;
+                        }
+                        Expr::Var(_) if self.whole(&env, e).is_none() => {
+                            out.push(Stmt::Do(self.message(var(x), "setAll:", vec![e.clone()]), line));
+                            continue;
+                        }
+                        e => {
+                            let e = if self.whole(&env, e).is_some() { self.message(e.clone(), "all", Vec::new()) } else { self.expr(&env, line, e)? };
+                            out.push(Stmt::Pointer(text(), xs.clone(), e, line));
+                        }
+                    }
+                    out.push(Stmt::Do(self.message(var(x), "setAll:", vec![var(&xs)]), line));
+                    continue;
+                }
+                Stmt::Return(Some(e), _) if self.whole(&env, e).map_or(false, |t| is_texts(&t)) => {
+                    out.push(Stmt::Return(Some(self.message(e.clone(), "all", Vec::new())), line));
+                    continue;
+                }
+                // `Array<String *> *xs = p.names;` has what is there now
+                Stmt::Pointer(ty, x, e, _) if struct_in(ty) == "Wyve$String" => {
+                    let (from, copied) = match e {
+                        Expr::Call(d, f, _) if f == "mutableCopy" || f == "copy" => (var(d), true),
+                        Expr::Send(d, f, _) if f == "mutableCopy" || f == "copy" => ((**d).clone(), true),
+                        e => (e.clone(), false),
+                    };
+                    if self.whole(&env, &from).map_or(false, |t| is_texts(&t)) {
+                        if ty.starts_with("mutable ") && !copied && !x.contains('$') {
+                            return unsupported(line, format!("another name for an array of strings in a struct: take a copy, `[… mutableCopy]`. `{x}`"));
+                        }
+                        out.push(Stmt::Pointer(ty.clone(), x.clone(), self.message(from, "all", Vec::new()), line));
+                        env.insert(0, (x.clone(), format!("{MANY}Wyve$String")));
+                        continue;
+                    }
+                }
+                // `for (String *s in p.names)`
+                Stmt::Loop(i, lo, sub, _, b, _) if self.walked(&env, i).is_some() => {
+                    let (a, one) = self.walked(&env, i).unwrap();
+                    if self.changes(&a, b) {
+                        return wrong(line, format!("`{a}` cannot change while a `for (… in …)` goes through it"));
+                    }
+                    self.count += 1;
+                    let (count, at) = (format!("many${}", self.count), format!("at${}", self.count));
+                    let mut b = b.clone();
+                    if let Some(first) = b.first_mut() {
+                        *first = Stmt::Record(String::from("Wyve$String"), one, vec![self.message(var(&a), "textAt:", vec![var(&at)])], false, line);
+                    }
+                    let b = self.stmts(&env, &b)?;
+                    out.push(Stmt::If(Expr::Bool(true), vec![
+                        Stmt::Declare(Number::UInt64, count.clone(), self.message(var(&a), "many", Vec::new()), line),
+                        Stmt::Loop(at, *lo, *sub, var(&count), b, line),
+                    ], Vec::new(), line));
+                    continue;
                 }
                 // `p.sums = d;`
                 Stmt::Set(x, false, e, _) if self.whole(&env, &var(x)).is_some() && self.whole(&env, e).is_none() => {

@@ -1,0 +1,64 @@
+@interface TEXTS : Struct
+@property MutableArray<Byte> *kText;
+@property MutableArray<UInteger> *kValues;
+@property UInteger kLimit;
+- (UInteger)many;
+- (String *)textAt:(UInteger)k;
+- (String *)first;
+- (String *)last;
+- (void)put:(String *)s at:(UInteger)i;
+- (void)add:(String *)s;
+- (void)addAll:(Array<String *> *)xs;
+- (void)setAll:(Array<String *> *)xs;
+- (void)insert:(String *)s at:(UInteger)i;
+- (void)dropAt:(UInteger)i;
+- (void)dropLast;
+- (void)drop:(String *)s;
+- (void)swap:(UInteger)i with:(UInteger)j;
+- (void)clear;
+- (void)order;
+- (MutableArray<String *> *)all;
+@end
+@implementation TEXTS
+KEEPING
+- (UInteger)many { return self.kValues.count; }
+- (String *)first { return [self textAt:0]; }
+- (String *)last { return [self textAt:self.kValues.count - 1]; }
+- (void)put:(String *)s at:(UInteger)i { [self keep:s at:i]; }
+- (void)add:(String *)s {
+    [self.kValues addObject:0];
+    [self keep:s at:self.kValues.count - 1];
+}
+- (void)addAll:(Array<String *> *)xs { for (String *s in xs) { [self add:s]; } }
+- (void)setAll:(Array<String *> *)xs { [self clear]; [self addAll:xs]; }
+- (void)insert:(String *)s at:(UInteger)i {
+    // this stops the program if the place is past the end
+    UInteger left = self.kValues.count - i;
+    [self.kValues addObject:0];
+    for (UInteger k = 0; k < left; k++) { self.kValues[i + left - k] = self.kValues[i + left - k - 1]; }
+    self.kValues[i] = 0;
+    [self keep:s at:i];
+}
+- (void)dropAt:(UInteger)i {
+    UInteger left = self.kValues.count - 1 - i;
+    for (UInteger k = 0; k < left; k++) { self.kValues[i + k] = self.kValues[i + k + 1]; }
+    [self.kValues removeLastObject];
+}
+- (void)dropLast { [self.kValues removeLastObject]; }
+- (void)drop:(String *)s {
+    UInteger n = self.kValues.count;
+    for (UInteger k = 0; k < n; k++) { if ([[self textAt:n - 1 - k] isEqualToString:s]) { [self dropAt:n - 1 - k]; } }
+}
+- (void)swap:(UInteger)i with:(UInteger)j {
+    UInteger v = self.kValues[i];
+    self.kValues[i] = self.kValues[j];
+    self.kValues[j] = v;
+}
+- (void)clear { [self.kValues removeAllObjects]; [self.kText removeAllObjects]; }
+- (void)order { MutableArray<String *> *xs = [self all]; [xs sort]; [self setAll:xs]; }
+- (MutableArray<String *> *)all {
+    MutableArray<String *> *xs = [MutableArray array];
+    for (UInteger i = 0; i < self.kValues.count; i++) { [xs addObject:[self textAt:i]]; }
+    return xs;
+}
+@end
