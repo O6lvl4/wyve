@@ -2245,6 +2245,30 @@ fn declared_in(s: &Stmt, level: usize) -> Option<(String, String)> {
     })
 }
 
+/// A name that is known cannot be declared again, whatever it is: also not further inside.
+fn declared_once(known: &mut Vec<String>, body: &[Stmt]) -> E<()> {
+    let before = known.len();
+    for s in body.iter() {
+        let new = declared_in(s, 0).map(|d| d.0).filter(|x| !x.starts_with('.') && !x.contains('$'));
+        if let Some(x) = &new {
+            if known.contains(x) {
+                return wrong(s.line(), format!("`{x}` is already defined"));
+            }
+        }
+        let is_loop = matches!(s, Stmt::Loop(..));
+        known.extend(new.clone().filter(|_| is_loop));
+        for b in s.bodies() {
+            declared_once(known, b)?;
+        }
+        if is_loop && new.is_some() {
+            known.pop();
+        }
+        known.extend(new.filter(|_| !is_loop));
+    }
+    known.truncate(before);
+    Ok(())
+}
+
 fn kinds_in(level: usize, body: &[Stmt], out: &mut Kinds) {
     for s in body.iter() {
         if let Some((x, kind)) = declared_in(s, level) {
@@ -2265,9 +2289,11 @@ fn kinds_in(level: usize, body: &[Stmt], out: &mut Kinds) {
 impl Program {
     /// With a name of its own for each variable that shares one with another kind of variable, so that no pass after this one can take
     /// one for the other.
-    pub fn apart(mut self) -> Program {
+    pub fn apart(mut self) -> E<Program> {
         for (_, defs, _) in self.impls.iter_mut() {
-            for (_, b) in defs.iter_mut() {
+            for (d, b) in defs.iter_mut() {
+                let mut known = d.params.iter().map(|p| p.name.clone()).collect();
+                declared_once(&mut known, b)?;
                 let mut kinds: Kinds = Vec::new();
                 kinds_in(0, b, &mut kinds);
                 // the names of the compiler's own are made for one variable each
@@ -2277,7 +2303,7 @@ impl Program {
                 }
             }
         }
-        self
+        Ok(self)
     }
 }
 

@@ -131,11 +131,18 @@ int main(void)
         } } } Log(@"%d %d", s, last.ok ? last.value.key : -1);
     }
     {
-        // shadowed
-        Result<Node *> *r = [Pools make:4];
-        { int r = 5;
-        Log(@"%d", r);
-        } if (r.ok) { Log(@"%d", r.value.key);
+        // one name, for a number and for a result, in both orders
+        {
+            int r = 5;
+            Log(@"%d", r);
+        }
+        {
+            Result<Node *> *r = [Pools make:4];
+            if (r.ok) { Log(@"%d", r.value.key); }
+        }
+        {
+            int r = 6;
+            Log(@"%d", r);
         }
     }
     return 0;
