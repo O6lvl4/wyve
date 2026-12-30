@@ -754,6 +754,29 @@ impl<'a> Sweep<'a> {
                 Val::Fma(*t, Box::new(a), Box::new(b), Box::new(self.calm(c)?))
             }
             Val::Math(t @ (Number::Float | Number::Double), f, a) => Val::Math(*t, *f, Box::new(self.calm(a)?)),
+            // A number with a point: it leaves a note if it does not fit, or is none. The bounds are the nearest that the type can hold
+            Val::Conv(f @ (Number::Float | Number::Double), t @ (T | L | U | WORD | Number::Byte), a) if !goes_back && self.big.is_none() => {
+                let x = self.calm(a)?;
+                let x = self.named(*f, x);
+                let number = |k: f64| Val::Lit(*f, if *f == Number::Float { (k as f32).to_bits() as u64 } else { k.to_bits() });
+                let (low, high) = match *t {
+                    T if *f == Number::Float => (cmp(*f, Op::Ge, x.clone(), number(-2147483648.0)), 2147483648.0),
+                    T => (cmp(*f, Op::Gt, x.clone(), number(-2147483649.0)), 2147483648.0),
+                    L => (cmp(*f, Op::Ge, x.clone(), number(-9223372036854775808.0)), 9223372036854775808.0),
+                    U => (cmp(*f, Op::Gt, x.clone(), number(-1.0)), 4294967296.0),
+                    WORD => (cmp(*f, Op::Gt, x.clone(), number(-1.0)), 18446744073709551616.0),
+                    _ => (cmp(*f, Op::Gt, x.clone(), number(-1.0)), 256.0),
+                };
+                let odd = format!(".odd.{}", self.names);
+                self.names += 1;
+                self.notes += 1;
+                let fits = branch(low, branch(cmp(*f, Op::Lt, x.clone(), number(high)), put(T, &odd, lit(T, 0)), Code::Skip), Code::Skip);
+                self.before.push(put(T, &odd, lit(T, 1 << 31)));
+                self.before.push(fits);
+                self.note = true;
+                self.before.push(put(T, NOTE, int(Op::BitOr, var(T, NOTE), var(T, &odd))));
+                Val::Conv(*f, *t, Box::new(Val::Math(*f, MathOp::Held, Box::new(x))))
+            }
             Val::Conv(f @ (Number::Byte | T), t @ (T | L | Number::Float | Number::Double), a)
             | Val::Conv(f @ Number::Byte, t @ (U | WORD), a)
             | Val::Conv(f @ U, t @ (L | WORD), a)

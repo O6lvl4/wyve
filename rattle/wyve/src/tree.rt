@@ -100,7 +100,9 @@ impl Op {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum MathOp { Sqrt, Floor, Ceil, Trunc, Round, Fabs, Abs, Unforeseen, Mostly, Seldom, Ahead,
     /// How many bits of a number without a sign are 1. No source has a word for it: `bits.rt` finds the loops that count them
-    Ones }
+    Ones,
+    /// That a number with a point fits where it is converted to, or that a note has been left: then what comes of it does not matter
+    Held }
 
 impl MathOp {
     pub fn name(self) -> &'static str {
@@ -108,7 +110,7 @@ impl MathOp {
             MathOp::Sqrt => "sqrt", MathOp::Floor => "floor", MathOp::Ceil => "ceil", MathOp::Trunc => "trunc",
             MathOp::Round => "round", MathOp::Fabs => "fabs", MathOp::Abs => "abs",
             MathOp::Unforeseen => "__builtin_unpredictable", MathOp::Mostly => "#mostly", MathOp::Seldom => "#seldom", MathOp::Ahead => "#ahead",
-            MathOp::Ones => "#ones",
+            MathOp::Ones => "#ones", MathOp::Held => "#held",
         }
     }
 
@@ -119,7 +121,7 @@ impl MathOp {
 
     /// Does it only say something, about a condition or about when to calculate? It is what it is given.
     pub fn is_hint(self) -> bool {
-        matches!(self, MathOp::Unforeseen | MathOp::Mostly | MathOp::Seldom | MathOp::Ahead)
+        matches!(self, MathOp::Unforeseen | MathOp::Mostly | MathOp::Seldom | MathOp::Ahead | MathOp::Held)
     }
 }
 
