@@ -269,33 +269,61 @@ nothing:
   ret ptr null
 }
 
-; what is in front of the first place that is even enough becomes a block of its own, and is free
+; The smallest block that has room from an even enough place on. What is in front of that place becomes a block of its own, and is free.
 define internal i32 @wyve_bare_posix_memalign(ptr %out, i64 %align, i64 %n) nounwind {
   %need = call i64 @wyve_bare_need(i64 %n)
   %never = icmp eq i64 %need, 0
-  br i1 %never, label %nothing, label %get
-get:
-  %extra = add i64 %align, 32
-  %all = add i64 %n, %extra
-  %raw = call ptr @wyve_bare_malloc(i64 %all)
-  %none = icmp eq ptr %raw, null
-  br i1 %none, label %nothing, label %place
-place:
-  %a = ptrtoint ptr %raw to i64
-  %back = sub i64 0, %a
+  br i1 %never, label %nothing, label %ask
+ask:
   %mask = sub i64 %align, 1
+  %ready = load i1, ptr @wyve_bare_ready
+  br i1 %ready, label %from, label %start
+start:
+  call void @wyve_bare_start()
+  br label %from
+from:
+  %first = load ptr, ptr @wyve_bare_free
+  br label %look
+look:
+  %c = phi ptr [ %first, %from ], [ %c.after, %one ]
+  %b = phi ptr [ null, %from ], [ %b.now, %one ]
+  %size = phi i64 [ -1, %from ], [ %size.now, %one ]
+  %lead = phi i64 [ 0, %from ], [ %lead.now, %one ]
+  %over = icmp eq ptr %c, null
+  br i1 %over, label %found, label %one
+one:
+  %c.size = load i64, ptr %c
+  %c.at = ptrtoint ptr %c to i64
+  %a = add i64 %c.at, 16
+  %back = sub i64 0, %a
   %off = and i64 %back, %mask
+  ; a block has 32 bytes or more
   %zero = icmp eq i64 %off, 0
   %few = icmp ult i64 %off, 32
   %off.more = add i64 %off, %align
   %lead.some = select i1 %few, i64 %off.more, i64 %off
-  %lead = select i1 %zero, i64 0, i64 %lead.some
-  %b = getelementptr i8, ptr %raw, i64 -16
-  %h = load i64, ptr %b
-  %size = and i64 %h, -16
+  %c.lead = select i1 %zero, i64 0, i64 %lead.some
+  %over.lead = icmp ugt i64 %c.size, %c.lead
+  %rest = sub i64 %c.size, %c.lead
+  %enough = icmp uge i64 %rest, %need
+  %fits = and i1 %over.lead, %enough
+  %smaller = icmp ult i64 %c.size, %size
+  %is = and i1 %fits, %smaller
+  %b.now = select i1 %is, ptr %c, ptr %b
+  %size.now = select i1 %is, i64 %c.size, i64 %size
+  %lead.now = select i1 %is, i64 %c.lead, i64 %lead
+  %c.next = getelementptr i8, ptr %c, i64 16
+  %c.after = load ptr, ptr %c.next
+  br label %look
+found:
+  %none = icmp eq ptr %b, null
+  br i1 %none, label %nothing, label %place
+place:
+  call void @wyve_bare_unlink(ptr %b)
   %t = getelementptr i8, ptr %b, i64 %lead
   %t.size = sub i64 %size, %lead
-  br i1 %zero, label %fine, label %split
+  %even = icmp eq i64 %lead, 0
+  br i1 %even, label %fine, label %split
 split:
   %t.used = or i64 %t.size, 1
   store i64 %t.used, ptr %t
