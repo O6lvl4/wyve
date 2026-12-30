@@ -46,7 +46,7 @@ int main(void)
     int wrong = 0, fit[7] = {0}, not[7] = {0};
     for (int t = 0; t < 42000; t++) {
         int k = t % 7, kx = any() % 8, ky = any() % 8;
-        size_t wide = any() % (any() % 8 ? 20 : 75), rows = any() % 40, mid = any() % (any() % 8 ? 10 : 70), n = 0, m = 0;
+        size_t wide = any() % (any() % 8 ? 20 : t % 7 == 0 || t % 7 == 5 ? 300 : 75), rows = any() % (wide > 90 ? 12 : 40), mid = any() % (any() % 8 ? 10 : 70), n = 0, m = 0;
         for (int i = 0; i < 4000; i++) { x[i] = number(kx); y[i] = number(ky); bytes[i] = (uint8_t)any(); }
         bad = 0;
         switch (k) {

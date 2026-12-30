@@ -5,7 +5,7 @@
 //!
 //! **Subscripts** only get larger with `r` and `c`. So all are within if the last one is, and that is asked once, before.
 //!
-//! **Sums** of up to 64 numbers fit in any order if the numbers are small. Whether they were is noted in one number for each row, and
+//! **Sums** of up to 256 numbers fit in any order if the numbers are small. Whether they were is noted in one number for each row, and
 //! asked before the row stores anything. If one was not, this row and those after it are taken as they are written.
 
 use crate::parallel::WITHIN;
@@ -15,10 +15,8 @@ use crate::typed::*;
 
 const WORD: Number = Number::UInt64;
 const T: Number = Number::Int;
-/// The longest row
-const LONGEST: u64 = 64;
-/// How large what is added may be, so that so many are at most 2^30
-const MOST: i128 = (1 << 30) / LONGEST as i128;
+/// The longest row on Arm, and elsewhere: Arm has an instruction with which longer rows are quicker by themselves
+const LONGEST: (u64, u64) = (64, 256);
 /// What the numbers of a row have in common, by names that no program can write
 const LARGE: &str = ".nest.large";
 const STOP: &str = ".nest.stop";
@@ -204,7 +202,10 @@ fn reach(e: &Val, most: i128) -> i128 {
 
 /// What may go before `while (c) b`, a loop over rows: it takes those that are short and within, as long as their numbers are
 /// small, and moves on. The loop as it is does the rest.
-pub fn nested(c: &Val, b: &Code) -> Option<Code> {
+pub fn nested(c: &Val, b: &Code, arm: bool) -> Option<Code> {
+    let longest = if arm { LONGEST.0 } else { LONGEST.1 };
+    // how large what is added may be, so that so many are at most 2^30
+    let most = (1i128 << 30) / longest as i128;
     let (row, 0, rows) = until(c)? else { return None };
     let all = without_step(b, row)?;
     let mut parts = Vec::new();
@@ -267,7 +268,7 @@ pub fn nested(c: &Val, b: &Code) -> Option<Code> {
         turn.push(Code::Set(T, x.clone(), of(T, Op::Wrap, var(T, x), e)));
     }
     // how large the numbers may be
-    let fits = |bits: &u32| turn.iter().all(|s| matches!(s, Code::Set(_, _, Val::Bin(_, _, _, e)) if reach(e, 1 << *bits) <= MOST));
+    let fits = |bits: &u32| turn.iter().all(|s| matches!(s, Code::Set(_, _, Val::Bin(_, _, _, e)) if reach(e, 1 << *bits) <= most));
     let bits = [24u32, 20, 16, 14, 12, 11, 10, 8].into_iter().find(fits)?;
     let mut before = Vec::new();
     for s in parts[..at].iter().filter(|s| !starts(s)) {
@@ -303,7 +304,7 @@ pub fn nested(c: &Val, b: &Code) -> Option<Code> {
         asked = branch(cmp(WORD, Op::Lt, last(at, &names), Val::Size(a.clone(), len.clone())), asked, Code::Skip);
     }
     // neither is 0, so there is a last one
-    let some = cmp(WORD, Op::Lt, end(wide), u64_of(LONGEST));
+    let some = cmp(WORD, Op::Lt, end(wide), u64_of(longest));
     Some(branch(cmp(WORD, Op::Lt, uv(row), rows.clone()), branch(some, asked, Code::Skip), Code::Skip))
 }
 
