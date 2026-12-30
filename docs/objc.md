@@ -5,8 +5,8 @@ decision and not an accident. What is not here and does not work as in Objective
 
 ## The same
 
-Interfaces, categories, class extensions, methods and messages, `self`, properties with `nonatomic`, `readonly`, `copy`, `strong` and
-`assign`, `_x`, getters and setters as calls or with a dot, `typedef struct`, `{1, 2}`, `{.x = 1}`, `(Point){1, 2}`, `{0}`, enumerations, `const`,
+Interfaces, categories, class extensions, methods and messages, `self`, properties with `nonatomic`, `readonly`, `copy`, `strong`, `retain`,
+`assign`, `getter=` and `setter=`, `_x`, getters and setters as calls or with a dot, `typedef struct`, `{1, 2}`, `{.x = 1}`, `(Point){1, 2}`, `{0}`, enumerations, `const`,
 `static … const`, `if (n)`, `while (1)`, `if`, `for`, `for … in`, `while`, `do`, `switch`, `? :`, blocks as arguments and in variables, `int xs[2][3]`,
 `Array<Array<int> *> *`, `auto`, `__auto_type`, `@autoreleasepool`, `@"…"`, `@[…]`, `@{…}`,
 subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self = [super init]`,
@@ -36,6 +36,7 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self
 | A category cannot replace a method that is there | Objective-C runs either of the two |
 | `[rows addObject:row]` copies the row. Then `rows[0]` is that copy, and a `MutableArray<int> *r = rows[0];` is the same as `rows[0]` | Whatever is put in an array is a copy: numbers, structs, strings and arrays. In Objective-C both would be the same array |
 | A variable keeps the block that it is given first, and no method returns one | Which block a call runs is known when compiling, so it costs nothing |
+| No `weak`, `atomic`, `retain`, `release`, `dealloc`, `__block`, `__weak` or `__strong` | Nothing is counted or becomes `nil`, a struct is not locked, and a block has copies. The message says what to write |
 | No properties of a class | They would be variables outside of methods |
 | `i++` is a statement, not a value | So that it is plain what comes first |
 | No `&x`, `*p`, `sizeof` or `goto` | A method returns what it makes, a struct if that is more than one value |
