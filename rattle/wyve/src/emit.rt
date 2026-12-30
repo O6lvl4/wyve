@@ -2508,7 +2508,8 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     if names.iter().any(|n| n.starts_with("wyve_pool_")) {
         let keeps = names.contains("wyve_pool_aside");
         let (raw, moves) = (names.contains("wyve_pool_alloc_raw"), keeps || names.contains("wyve_pool_stretch"));
-        add(sources::POOL, &mut names, &mut more);
+        let is_linux = !on.mac && !on.wasm && !on.bare;
+        add(&sources::POOL.replace("LARGE", if is_linux { sources::POOL_LARGE } else { "" }), &mut names, &mut more);
         if raw {
             add(sources::POOL_RAW, &mut names, &mut more);
         }

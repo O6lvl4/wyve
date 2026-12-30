@@ -7029,6 +7029,16 @@ int main(void) { Log(@"%d %d %zu", [T has:@"b"], [T has:@"c"], [T made].count); 
         f.write_text(text.replace("containsObject:n]", "mutableCopy]")); rc, out = run(WYVEC, "check", f); expect(rc != 0 and "does not return an array" in out, (rc, out))
 tests["return what a literal is asked"] = asks_a_literal
 
+def large_pages():
+    """On Linux the pool asks for pages of 2 MB for what is large, and nowhere else."""
+    src = "int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < 3000000; i++) { [xs addObject:i]; } Log(@\"%zu %d\", xs.count, xs[2999999]); } return 0; }\n"
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text(src); rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "3000000 2999999\n"), (rc, out))
+        for target, asks in (([], sys.platform == "linux"), (["--target", "wasm32-wasip1"], False)):
+            rc, out = run(WYVEC, "build", f, *target, "-o", Path(d) / "a.ll"); expect(rc == 0, out); ir = (Path(d) / "a.ll").read_text()
+            expect(("@madvise(" in ir) == asks and "LARGE" not in ir, f"{target}: madvise {'@madvise(' in ir}")
+tests["large pages"] = large_pages
+
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
 # purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does
