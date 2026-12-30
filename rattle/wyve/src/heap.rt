@@ -747,6 +747,11 @@ impl Program {
                 return unsupported(c.line, format!("more than 4096 bytes in an object: `{}` has {}", c.name, k.size));
             }
             for p in k.places.iter() {
+                let set = format!("set{}{}:", p.name[..1].to_uppercase(), &p.name[1..]);
+                let own = self.impls.iter().filter(|i| i.0 == c.name).flat_map(|i| i.1.iter()).find(|d| d.0.method && (d.0.selector == p.name || d.0.selector == set));
+                if let Some(d) = own {
+                    return unsupported(d.0.line, format!("a method `{}` for the property `{}` of an `Object`", d.0.selector, p.name));
+                }
                 if let Held::Strong(t) | Held::Weak(t) = &p.held {
                     if !kinds.iter().any(|k| k.name == *t) {
                         return wrong(c.line, format!("`{}` of `{}` is no object: there is no `@interface {t} : Object`", p.name, c.name));
