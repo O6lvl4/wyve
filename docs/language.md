@@ -666,7 +666,7 @@ An array that is given to the property goes where the old one was, if there is r
 likes, and needs no more memory than for the longest one. What a method is passed stays what it was: in `[player take:player.items]`
 it is a copy if `take:` changes `player`.
 
-So can a dictionary, of numbers, strings, or structs that have only numbers:
+So can a dictionary, of numbers, strings, or structs:
 
 ```objc
 @property MutableDictionary<int> *wins;        // empty at first
@@ -696,7 +696,18 @@ for (String *s in player.names) { … }
 
 For what sorts it by a block, take a copy, `[player.names mutableCopy]`, and put it back.
 
-An array of arrays, and an array or a dictionary of structs that have strings, arrays or structs in them, cannot be properties yet.
+The elements can have strings, arrays and dictionaries themselves, as deep as you like. Each struct still has its own:
+
+```objc
+@property MutableArray<Player> *players;       // each with a name and an array of items
+
+[team.players addObject:player];               // copies `player`, with what is in it
+team.players[0].name = @"Ann";
+[team.players[0].items addObject:3];
+Team other = team;                             // has players of its own
+```
+
+A struct cannot have an array of its own kind, and an array of arrays cannot be a property yet.
 
 ## Devices
 
