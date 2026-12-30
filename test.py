@@ -2647,7 +2647,7 @@ def still():
 
 def signs():
     """Whether a number that is known fits on top of others is asked of their signs on x86, and of the largest elsewhere. Both, on any machine."""
-    for ask in ("many", "small"):
+    for ask in ("plain", "small"):
         rc, out = run(WYVEC, "oracle", HERE / "tests/signs.wyv", env={"WYVE_ASK": ask}); expect(rc == 0, f"{ask}: {out}")
         rc, ll = run(WYVEC, "build", HERE / "tests/signs.wyv", env={"WYVE_ASK": ask}); expect(rc == 0 and bool(re.search(r"\.most\.\d+ = alloca", ll.split("@D_a_count_(", 1)[1].split("\n}\n")[0])) == (ask == "small"), ask)
 
