@@ -60,7 +60,7 @@ int main(void)
         // so large that all of it together just fits, or just does not
         size_t much = k == 0 ? from : k == 1 ? 4 : k == 2 ? 5 : k == 3 ? n : k == 4 ? 3 * to : k == 5 ? 2 : 2 * n;
         double most = 2147483647.0 / (much ? much : 1);
-        if (k == 0 || k == 3) most = __builtin_sqrt(most);
+        if (k == 0 || k == 3) { double q = 1; for (int b = 1 << 15; b > 0; b /= 2) if ((q + b) * (q + b) <= most) q += b; most = q; }
         int way = any() % 5, near = most < 2e9 ? (int)most : 2000000000;
         for (size_t i = 0; i < 4000; i++) one[i] = way == 0 ? (int)(any() % 100) - 50 : way == 1 ? near - (int)(any() % 3) : way == 2 ? (any() % 2 ? near : -near) : way == 3 ? near / 2 + (int)(any() % (near / 2 + 1)) : near + (int)(any() % 4) - 2;
         if (any() % 8 == 0) one[any() % (n + 1)] = any() % 2 ? INT32_MAX : INT32_MIN;
