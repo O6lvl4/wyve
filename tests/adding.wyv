@@ -1,0 +1,72 @@
+// Loops that add to arrays that are properties: what an array says of itself is in variables while they run.
+@interface Box : Struct
+@property (nonatomic) MutableArray<int> *items;
+@property (nonatomic) MutableArray<int> *others;
+@property (nonatomic) MutableArray<double> *halves;
+@property (nonatomic) int seen;
+- (void)take:(Array<int> *)xs;
+- (int)find:(int)x in:(Array<int> *)xs;
+@end
+
+@implementation Box
+- (void)take:(Array<int> *)xs { for (int x in xs) { [_items addObject:x]; self.seen += 1; } }
+- (int)find:(int)x in:(Array<int> *)xs
+{
+    for (int y in xs) { [_items addObject:y]; if (y == x) { return (int)_items.count; } }
+    return -1;
+}
+@end
+
+@interface T
++ (Int64)sum:(Array<int> *)xs;
+@end
+@implementation T
++ (Int64)sum:(Array<int> *)xs { Int64 s = 0; for (UInteger i = 0; i < xs.count; i++) { s = s * 31 % 1000003 + xs[i]; } return s; }
+@end
+
+int main(void) {
+    MutableArray<int> *xs = [MutableArray array];
+    for (int i = 0; i < 100; i++) { [xs addObject:i * 7 % 31]; }
+    Box a;
+    for (int x in xs) { [a.items addObject:x]; }
+    Log(@"all %zu %lld", a.items.count, [T sum:a.items]);
+    // two of one struct, one of them now and then, and of another type
+    Box b;
+    for (int x in xs) { if (x % 3 == 0) { [b.others addObject:x]; } [b.items addObject:x + 1]; [b.halves addObject:0.5 * (double)x]; }
+    Log(@"two %zu %zu %zu %lld %lld %.1f", b.items.count, b.others.count, b.halves.count, [T sum:b.items], [T sum:b.others], b.halves[99]);
+    // of two structs, and more to what is there
+    for (int i = 0; i < 40; i++) { [a.items addObject:i]; [b.items addObject:-i]; }
+    Log(@"more %zu %zu %lld %lld", a.items.count, b.items.count, [T sum:a.items], [T sum:b.items]);
+    // out of the loop, and on to its next round
+    Box c;
+    for (int i = 0; i < 100; i++) { if (i == 7) { continue; } if (i == 20) { break; } [c.items addObject:i]; }
+    Log(@"some %zu %lld", c.items.count, [T sum:c.items]);
+    // loops in loops, and no round at all
+    Box d;
+    for (int i = 0; i < 12; i++) { for (int j = 0; j < i; j++) { [d.items addObject:i * j]; } if (i % 4 == 0) { [d.others addObject:i]; } }
+    for (int i = 0; i < d.seen; i++) { [d.halves addObject:1.0]; }
+    Log(@"in %zu %zu %zu %lld", d.items.count, d.others.count, d.halves.count, [T sum:d.items]);
+    // what the loop asks of the array itself
+    Box e;
+    while (e.items.count < 10) { [e.items addObject:(int)e.items.count * 2]; }
+    for (int i = 0; i < 20; i++) { [e.items addObject:e.items[(UInteger)i] + 1]; }
+    for (int i = 0; i < 5; i++) { [e.items removeLastObject]; [e.items addObject:i]; [e.items addObject:i]; }
+    Log(@"asks %zu %lld", e.items.count, [T sum:e.items]);
+    // a copy of it, and the struct as a whole
+    Box f = e;
+    for (int i = 0; i < 9; i++) { [f.items addObject:i]; if (i == 4) { e = f; } }
+    Log(@"copies %zu %zu %lld", e.items.count, f.items.count, [T sum:f.items]);
+    [f take:xs];
+    int at = [f find:14 in:xs];
+    Log(@"self %d %d %zu %lld", f.seen, at, f.items.count, [T sum:f.items]);
+    // taken out before, so that there is room
+    [f.items removeAllObjects];
+    for (int x in xs) { [f.items addObject:x]; }
+    Log(@"again %zu %lld", f.items.count, [T sum:f.items]);
+    // within a pool, and with one in it
+    Box g;
+    @autoreleasepool { for (int x in xs) { [g.items addObject:x]; } }
+    for (int i = 0; i < 30; i++) { @autoreleasepool { [g.items addObject:i]; } }
+    Log(@"pools %zu %lld", g.items.count, [T sum:g.items]);
+    return 0;
+}

@@ -14,6 +14,10 @@
 + (int)early:(int)n;
 @async
 + (Int64)earlies:(int)n;
+@async
++ (String *)spell:(int)n;
+@async
++ (Int64)spells:(int)n;
 @end
 @implementation T
 + (int)once:(int)n { await [Async sleepForTimeInterval:0.000001 * (double)(n * 7 % 1000)]; return n ^ 3; }
@@ -33,6 +37,27 @@
     auto all = [T tree:6];
     if (n % 2 == 0) { return n; }
     return await all;
+}
+// with a string, or stopped while it has one; every hundredth is larger than the first piece of its memory
++ (String *)spell:(int)n
+{
+    String *s = [String stringWithFormat:@"%d", n];
+    if (n % 100 == 0) { for (int i = 0; i < 8; i++) { s = [s stringByAppendingString:[s stringByAppendingString:s]]; } }
+    await [Async sleepForTimeInterval:0.0];
+    return s;
+}
++ (Int64)spells:(int)n
+{
+    Int64 all = 0;
+    for (int i = 0; i < n; i++) {
+        @autoreleasepool {
+            auto one = [T spell:i];
+            auto two = [T spell:i + 1];
+            if (i % 3 == 0) { continue; }
+            all += (Int64)(await one).length + (Int64)(await two).length;
+        }
+    }
+    return all;
 }
 + (Int64)earlies:(int)n { Int64 s = 0; for (int i = 0; i < n; i++) { s += (Int64)await [T early:2 * i]; } return s; }
 @end

@@ -35,6 +35,7 @@ pub mod matrix;
 pub mod number;
 pub mod objects;
 pub mod waits;
+pub mod sweep;
 pub mod mutable;
 pub mod nested;
 pub mod opt;

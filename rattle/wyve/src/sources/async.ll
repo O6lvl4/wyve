@@ -454,3 +454,18 @@ define weak_odr hidden zeroext i1 @Wyve$Async_takeBool_of_(i64 %place, i64 %task
   %v = load i1, ptr %p
   ret i1 %v
 }
+
+define weak_odr hidden void @Wyve$Async_giveAt_string_(ptr %promise, i64 %place, ptr %text.bytes, i64 %text.length) nounwind alwaysinline {
+  %at = add i64 %place, 2
+  %p = getelementptr i64, ptr %promise, i64 %at
+  store ptr %text.bytes, ptr %p
+  %n = getelementptr i64, ptr %p, i64 1
+  store i64 %text.length, ptr %n
+  ret void
+}
+
+define weak_odr hidden void @Wyve$Async_bytesAt_into_count_(i64 %address, ptr %into, i64 %count) nounwind alwaysinline {
+  %from = inttoptr i64 %address to ptr
+  call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %count, i1 false)
+  ret void
+}
