@@ -1393,6 +1393,39 @@ def bare_heap():
         for text, says in [(clock.replace(up, up + " MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; ticks.count += xs.count;"), "`clockDidFire` is called by an interrupt and takes memory:"),
                            (deep + clock.replace(up, up + " ticks.count += [Deep of:3];"), "`clockDidFire` is called by an interrupt and takes memory by way of `below:`")]:
             rc, out = built(text, "--heap"); expect(rc == REFUSED and says in out, out)
+def cortex_m():
+    """A Cortex-M4: interrupts, and memory to take. In QEMU where there is one."""
+    at, thumb = EX / "cortex-m", "thumbv7em-none-eabihf"
+    clock = (at / "clock.wyv").read_text(); up = "    ticks.count += 1;\n"; expect(up in clock, clock)
+    head = clock[:clock.index("@interface Ticks")]; memory = (EX / "bare/memory.wyv").read_text(); rest = memory[memory.index("@interface Node"):]
+    port = "    UART *uart = [UART at:0x09000000];\n"; expect(port in rest, rest); memory = head + rest.replace(port, "    UART *uart = [UART at:0x40004000];\n    [uart start];\n")
+    # the other types of what is shared, and what waits
+    steps = clock.replace(up, up + "    ticks.few += 2; ticks.few -= 1; ticks.count += 5; ticks.count -= 5; ticks.wide += 4294967296; ticks.wide -= 1;\n    @synchronized (ticks) { ticks.both += 1; }\n").replace(
+        "@property (atomic) UInteger count;\n", "@property (atomic) UInteger count;\n@property (atomic) UInt32 few;\n@property (atomic) UInt64 wide;\n@property (nonatomic) UInt32 both;\n").replace(
+        '    [uart print:@"done\\n"];\n', '    UInteger both = 0;\n    @synchronized (ticks) { both = ticks.both; }\n    if (ticks.few == 3 && ticks.wide == 12884901885 && both == 3) { [uart print:@"done\\n"]; }\n')
+    expect(steps.count("both") > 4, steps)
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        def built(text, *how): (d / "t.wyv").write_text(text); return run(WYVEC, "build", d / "t.wyv", "--bare", *how, "--target", thumb, "-o", d / "t.ll")
+        for text, how in [(clock, []), (steps, []), (memory, ["--heap"])]:
+            rc, out = built(text, *how); expect(rc == 0, out); ir = (d / "t.ll").read_text()
+            expect(ir.startswith(f'target triple = "{thumb}"\n') and "aarch64" not in ir and "daif" not in ir and "atomic i64" not in ir and not re.search(r"atomicrmw \w+ ptr \S+ i64", ir), "not for this processor")
+        rc, out = built(memory); expect(rc == REFUSED and "memory from a pool" in out, out)
+        rc, out = built(clock.replace(up, up + "        MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; ticks.count += xs.count;\n"), "--heap"); expect(rc == REFUSED and "takes memory" in out, out)
+        wide = clock.replace("UInteger seen = 0;", "UInteger seen = 0; UInt64 w = 5; seen = w;")
+        for how, wanted in [(["--target", thumb], REFUSED), ([], OK)]:
+            (d / "t.wyv").write_text(wide); rc, out = run(WYVEC, "check", d / "t.wyv", *how); expect(rc == wanted and (rc == OK or "UInteger is needed here" in out), out)
+        lacks = [t for t in ("qemu-system-arm", "llvm-irlink", "clang") if not shutil.which(t)]
+        expect(not lacks or "boots" not in sys.argv, f"not here: {lacks}")
+        if lacks: return
+        rc, out = run("clang", f"--target={thumb}", "-mcpu=cortex-m4", "-c", at / "start.S", "-o", d / "start.o"); expect(rc == 0, out)
+        kept = memory.replace("        @autoreleasepool {", "        {"); ticks = "tick\ntick\ntick\ndone\n"
+        for text, how, wanted in [(clock, [], (0, ticks)), (steps, [], (0, ticks)), (clock.replace("@interrupt(8", "@interrupt(9"), [], (133, "")),
+                                  (memory, ["--heap"], (0, "4 words, `be` 2 times\n20700 after 200 turns\n")), (kept, ["--heap"], (133, "4 words, `be` 2 times\n"))]:
+            rc, out = built(text, *how); expect(rc == 0, out)
+            rc, out = run("llvm-irlink", d / "t.ll", d / "start.o", "--target", thumb, "--cpu", "cortex-m4", "--link-arg", f"-T{at / 'mps2.ld'}", "-o", d / "t.elf"); expect(rc == 0, out)
+            got = run("timeout", "20", "qemu-system-arm", "-M", "mps2-an386", "-nographic", "-semihosting", "-kernel", d / "t.elf"); expect(got == wanted, (got, wanted))
+
 def clangd_reads():
     """The files that `wyvec clangd` makes; read by clangd where there is one."""
     with tempfile.TemporaryDirectory() as d:
@@ -6485,7 +6518,7 @@ for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "ever
 tests |= {"init": init, "oracle: init.wyv": lambda: oracle(HERE / "tests/init.wyv"), "dictionaries of strings": worded, "oracle: worded.wyv": lambda: oracle(HERE / "tests/worded.wyv"), "counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
 tests |= {"strings from what grows": handing, "oracle: handing.wyv": lambda: oracle(HERE / "tests/handing.wyv")}
 tests |= {"strings stay": staying, "oracle: staying.wyv": lambda: oracle(HERE / "tests/staying.wyv")}
-tests |= {"memory without a system": bare_heap}
+tests |= {"memory without a system": bare_heap, "a Cortex-M4": cortex_m}
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "debugger": debugger, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for how, broken_ones in ("steps", SCAN_SABOTAGE), ("masked", MASKED_SABOTAGE):
     for s in broken_ones: tests[f"C catches: {s[0]}"] = lambda s=s, how=how: scan_catches(*s, env={"WYVE_SCAN": how})
@@ -6523,6 +6556,37 @@ def quick_builds():
         rc, out = run(WYVEC, "run", f, "--quick"); expect(rc in (132, 133) and "run-time checks" in out, (rc, out))
         rc, out = run(WYVEC, "check", f, "--release"); expect(rc == 2 and "usage" in out, (rc, out))
 tests["quick builds"] = quick_builds
+
+def counting_by_choice():
+    """`if ([all has:x]) { n += 1; }` counts right, stops where the number is full, and has no jump that the processor has to guess."""
+    top = """@interface F
++ (int)count:(Array<int> *)xs of:(Set<int> *)all from:(int)n;
++ (Int64)less:(Array<int> *)xs of:(Set<int> *)all;
++ (int)texts:(Array<String *> *)xs as:(String *)s;
+@end
+@implementation F
++ (int)count:(Array<int> *)xs of:(Set<int> *)all from:(int)n { for (int x in xs) { if ([all containsObject:x]) { n += 3; } } return n; }
++ (Int64)less:(Array<int> *)xs of:(Set<int> *)all { Int64 n = 0; for (int x in xs) { BOOL has = [all containsObject:x]; if (has) { n += -2; } if (!has) { n += 1; } } return n; }
++ (int)texts:(Array<String *> *)xs as:(String *)s { int n = 0; for (String *x in xs) { if ([x isEqualToString:s]) { n++; } else { n += 100; } if ([x hasPrefix:s]) { n += 10000; } } return n; }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Array<int> *xs = @[@1, @2, @3, @4, @5, @6, @7]; Set<int> *all = [Set setWithObjects:2, 4, 6, 9, nil]; Array<String *> *ss = @[@"a", @"ab", @"b", @"a"];
+        Log(@"%d %lld %d", [F count:xs of:all from:5], [F less:xs of:all], [F texts:ss as:@"a"]);
+        Log(@"%d", [F count:xs of:all from:2147483638]);
+        Log(@"%d", [F count:xs of:all from:2147483639]);
+    }
+    return 0;
+}
+"""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text(top)
+        for how in ([], ["--quick"]):
+            rc, out = run(WYVEC, "run", f, *how); expect(rc in (132, 133) and out.startswith("14 -2 30202\n2147483647\nwyvec: "), (rc, out))
+        rc, ir = run(WYVEC, "build", f); expect(rc == 0, ir)
+        body = re.search(r"^define [^\n]*@F_count_.*?^}", ir, re.S | re.M)[0]; expect(".counts" in body, body)
+tests["counting by choice"] = counting_by_choice
 
 def property_wholes():
     """A range, or all of some, taken out of an array that is a property, and another put in its place."""
@@ -6875,6 +6939,18 @@ define i32 @own_get(ptr %t) {
   ret i32 %r
 }
 """
+def words_shared():
+    """A `Shared` where an address has 32 bits: its `UInteger` has as many and stops at their end, and its `UInt64` is no `UInteger`."""
+    text = lambda body: "@interface T : Shared\n@property (atomic) UInt64 wide;\n@property (atomic) UInteger count;\n@end\nint main(void)\n{\n    T *t = [T shared];\n    t.wide = 5000000000; t.count = 4000000000;\n    " + body + "\n    return 0;\n}\n"
+    with tempfile.TemporaryDirectory() as d:
+        f, ll = Path(d) / "a.wyv", Path(d) / "a.ll"
+        f.write_text(text("UInteger a = t.wide;")); rc, out = run(WYVEC, "check", f, "--target", "wasm32-wasip1"); expect(rc == REFUSED and "UInteger is needed here" in out and "$" not in out, out)
+        rc, out = run(WYVEC, "check", f); expect(rc == OK, out)
+        f.write_text("@interface D : Device\n@property UInteger x;\n@end\nint main(void) { D *d = [D at:4096]; return d.x > 3 ? 1 : 0; }\n"); rc, out = run(WYVEC, "check", f, "--target", "wasm32-wasip1"); expect(rc == REFUSED and "say `UInt32` or `UInt64`" in out, out)
+        if not all(shutil.which(t) for t in ("llvm-irlink", "node")): return
+        for body, wanted in [('t.wide += 5000000000; UInt64 w = t.wide; UInteger c = t.count; Log(@"%zu %zu", w, c + 1);', (b"10000000000 4000000001\n", False)), ('Log(@"on"); t.count += 400000000; Log(@"past");', (b"on\n", True))]:
+            f.write_text(text(body)); rc, out = for_wasi(f, ll); expect(rc == 0, out); got = in_wasi(linked_for_wasi(ll), cwd=d); expect(got[1:] == wanted, (body, got))
+
 def wasi_c():
     """For C a `UInteger` is a `size_t` in WebAssembly too, and an `Integer` a `ssize_t`; also of a function that Wyve itself calls."""
     with tempfile.TemporaryDirectory() as d:
@@ -7035,6 +7111,41 @@ def own_pools():
             expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
 tests["own pools"] = own_pools
 
+def own_arrays_structs():
+    """The array of an object, given to a method of a struct that changes it, against a model with lists."""
+    r = {"all": 0, "own": []}; fixed, parts, numbers, next_fixed, next_numbers = [], [], [], [], []
+    def param(xs): xs.append(f"p{r['all']}"); r["all"] += 1
+    for _ in range(3):
+        param(fixed); param(next_fixed); param(r["own"]); k = r["all"]
+        parts.append([k, f"part {k}"]); next_numbers.append(k * 2); parts[0][0] += 100; r["all"] += len(parts) + len(next_numbers)
+        param(fixed); fixed.pop(0)
+    fixed.append("other"); fixed.append("other"); fixed.append("p0"); plain = []; param(plain); plain.append("other")
+    lines = [*fixed, *(f"{k} {n}" for k, n in parts), f"{next_fixed[-1]} {next_numbers[2]} {len(numbers)} {plain[0]} {plain[1]}",
+        f"{50 + 1000 * (len(parts) + 1)} {len(fixed[0]) + len('late 49') + parts[0][0]} 1 0 fresh", f"{r['all']} {len(r['own'])} 30 1"]
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", HERE / "tests/own_arrays_structs.wyv", *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out.splitlines()) == (0, lines), (out, lines))
+tests["own arrays given to structs"] = own_arrays_structs
+
+STRUCTS_IN_STRUCTS = """l102 1 1020000000000 | 102 type 102 1 25.50 202 | -102 other 0 0.50 0
+l2 1 20000000000 | 7 changed, and longer than it was before 0 0.50 202 | -2 other 1 0.50 0
+l50 1 500000000000 | 50 type 50 0 12.50 200 | -50 other 0 0.50 0
+l3 0 30000000000 | 77 type 50 0 7.50 200 | -3 other 1 3.00 0
+l101 0 1010000000000 | 101 type 101 0 25.25 201 | -101 other 0 0.50 0
+l102 1 1020000000000 | 102 type 102 1 25.50 202 | -102 other 0 0.50 0
+l0 1 0 | 0 type 0 1 3.00 200 | 0 other 0 0.50 0
+10 3.00 6
+"""
+
+def structs_in_structs_of_objects():
+    """An object has an array of structs with structs in them, three deep, and each part of them can be read and set."""
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", HERE / "tests/structs_in_structs_of_objects.wyv", *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, STRUCTS_IN_STRUCTS), out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; rest = "@interface O : Object\n@property (strong) MutableArray<A> *as;\n@end\n@implementation O\n@end\nint main(void) { O *o = [[O alloc] init]; Log(@\"%d\", o.as == nil); return 0; }\n"
+        for top in ("typedef struct { B b; } A;\ntypedef struct { int k; A a; } B;\n", "typedef struct { int k; A a; } A;\n", "@interface W : Struct\n@property MutableArray<int> *xs;\n@end\n@interface A : Struct\n@property W w;\n@end\n"):
+            f.write_text(top + rest); rc, out = run(WYVEC, "check", f); expect(rc in (1, 3) and "no number, no string and no struct" in out, (top, rc, out))
+tests["structs in structs of objects"] = structs_in_structs_of_objects
+
 def choices_of_numbers():
     # a number that does not fit is told of as it is without the choice
     top = "int main(void) { UInt64 n = 4096; BOOL one = YES; Log(@\"%llu\", "
@@ -7189,7 +7300,7 @@ words_given = sys.argv[1:]
 catches = lambda n: n.startswith(("oracle catches", "C catches"))
 if "quick" in words_given: tests = {n: t for n, t in tests.items() if not catches(n)}
 # `boots`: the programs without a system, and it is an error if there is no QEMU to start them in
-if "boots" in words_given: tests = {"devices": devices}
+if "boots" in words_given: tests = {"devices": devices, "a Cortex-M4": cortex_m}
 if "catches" in words_given: tests = {n: t for n, t in tests.items() if catches(n)}
 # How many seconds the longest took on a machine of GitHub's, with three others beside them. They begin first, and the
 # parts are made as long as each other by it. It need not be exact: a test that is not here counts as a short one.
@@ -7217,7 +7328,7 @@ divided = set(tests)
 
 # `wasi`: every program, too. The two that are left out call libraries of C that are not there
 if "wasi" in words_given:
-    tests = {"wasi": wasi, "wasi: with files": wasi_files, "wasi: products": wasi_products, "wasi: words of 32 bits": wasi_words, "wasi: functions of C": wasi_c} | {f"wasi: {p.name}": lambda p=p: wasi_as_here(p) for p in [*sorted((HERE / "tests").glob("*.wyv")), *sorted(EX.glob("*.wyv"))]
+    tests = {"wasi": wasi, "wasi: with files": wasi_files, "wasi: products": wasi_products, "wasi: words of 32 bits": wasi_words, "wasi: functions of C": wasi_c, "wasi: what is shared": words_shared} | {f"wasi: {p.name}": lambda p=p: wasi_as_here(p) for p in [*sorted((HERE / "tests").glob("*.wyv")), *sorted(EX.glob("*.wyv"))]
                               if "int main(" in p.read_text() and p.name not in ("notes.wyv", "things.wyv")}
 
 late = [n for n in tests if n not in divided and "wasi" not in words_given]

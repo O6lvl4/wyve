@@ -1210,6 +1210,8 @@ pub struct Machine {
     pub bare: bool,
     /// Is it WebAssembly? Then the first addresses are memory as any other.
     pub wasm: bool,
+    /// Is it a Cortex-M? Then `bare` holds, too.
+    pub thumb: bool,
 }
 
 /// The loop that ends with the block at `q`, if one does: from where on.
@@ -2554,7 +2556,7 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     }
     let packs: Vec<String> = names.iter().filter_map(|n| n.strip_prefix("wyve_packed_").map(|h| String::from(h))).collect();
     for how in packs {
-        add(&packed::function(&how, !on.x86 && !on.wasm, on.x86), &mut names, &mut more);
+        add(&packed::function(&how, !on.x86 && !on.wasm && !on.thumb, on.x86), &mut names, &mut more);
     }
     if names.contains("wyve_eight") || names.contains("wyve_eight_taken") {
         add(sources::EIGHT, &mut names, &mut more);
@@ -2568,7 +2570,7 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     if names.iter().any(|n| n.starts_with("wyve_c_")) {
         add(sources::C, &mut names, &mut more);
     }
-    let asked: Vec<&str> = sources::system(q.prints, on.bare).into_iter().filter(|s| names.contains(s.0)).map(|s| s.1).collect();
+    let asked: Vec<&str> = sources::system(q.prints, on.bare, on.thumb).into_iter().filter(|s| names.contains(s.0)).map(|s| s.1).collect();
     for t in asked.into_iter() {
         let (lock, unlock) = if on.mac {
             ("call void @os_unfair_lock_lock(ptr @wyve_shared_lock)", "call void @os_unfair_lock_unlock(ptr @wyve_shared_lock)")

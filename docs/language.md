@@ -1021,6 +1021,11 @@ wyve_heap_end = .;
   same size.
 - It is for one processor.
 
+For a Cortex-M4 or M7 with a unit for floats there is `--target thumbv7em-none-eabihf`, with or without `--heap`:
+[`examples/cortex-m`](../examples/cortex-m/README.md). An address has 32 bits there, and so have [`Integer` and `UInteger`](#types).
+`wyvec check f.wyv --target thumbv7em-none-eabihf` asks for the same on any machine. A step with a `UInt64` of a `Shared`
+keeps interrupts waiting for that moment, as the processor has none of 64 bits; one with a `UInteger` or a `UInt32` does not.
+
 ### WebAssembly
 
 `wyvec build f.wyv --target wasm32-wasip1 -o f.ll` makes the IR of a program for WebAssembly with WASI, the same on every machine.
@@ -1162,7 +1167,7 @@ as long as it has them. `MutableArray<id<Shape>> *` holds objects of several typ
 `@[a, b]`. An `Array<Node *> *` is one that is not changed through this name. A subscript that is out of range, and `nil` as an element, stop the program. To sort them, or
 to search with a block, is not there yet.
 
-Arrays of numbers, of strings, and of structs of those can be properties as well: `@property (strong) MutableArray<int> *lines;`. The object has the array: `lexer.lines[i]`,
+Arrays of numbers, of strings, and of structs of those, also with such structs in them, can be properties as well: `@property (strong) MutableArray<int> *lines;`. The object has the array: `lexer.lines[i]`,
 `[lexer.lines addObject:3]` and `for (int x in lexer.lines)` are about that one, and two objects can have the same. A variable of such a type is an array of its own as
 everywhere, so it gets a copy: `Array<int> *xs = lexer.lines;`, or `[lexer.lines mutableCopy]` for one that changes. A method that takes an `Array<int> *` gets a copy too.
 One that takes a `MutableArray<int> *` gets the array itself, `[Lexer read:source into:parser.tokens]`, and changes it: the compiler makes a version of the method for that. What

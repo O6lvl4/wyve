@@ -4,6 +4,8 @@
 //! the linker is given. There is one processor and no thread, so what each thread has elsewhere is there once. And as the memory of
 //! a small machine is small, less is taken at a time.
 //!
+//! A Cortex-M is such a machine whose addresses have 32 bits, as in WebAssembly: `--target thumbv7em-none-eabihf`. See `for_thumb`.
+//!
 //! An interrupt may come while the program is in the middle of taking memory. So nothing that one calls may take any: `taking`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -34,8 +36,25 @@ fn declared(l: &str) -> Option<&str> {
     l.strip_prefix("declare ")?.split('@').nth(1)?.split('(').next()
 }
 
-/// `ir`, a module for a machine without a system, with memory to take.
-pub fn with_heap(ir: &str) -> String {
+/// The target that is a Cortex-M4 or M7 with a unit for floats, as Rust and LLVM call it
+pub const THUMB: &str = "thumbv7em-none-eabihf";
+
+/// `bare_memory.ll` where the `size_t` of C has 32 bits, and what stands between it and a program, which counts with 64.
+fn narrow_memory() -> String {
+    let mut s = sources::BARE_MEMORY.replace(", i64 %n) nounwind \"no-builtins\" {\n", ", i32 %n.c) nounwind \"no-builtins\" {\n  %n = zext i32 %n.c to i64\n");
+    for (gives, name, second) in [("i32", "memcmp", "ptr"), ("ptr", "memchr", "i32")] {
+        s.push_str(&format!("\ndefine internal {gives} @wyve_bare_{name}(ptr %a, {second} %b, i64 %n) nounwind alwaysinline {{\n  %n.c = trunc i64 %n to i32\n  %r = call {gives} @{name}(ptr %a, {second} %b, i32 %n.c)\n  ret {gives} %r\n}}\n"));
+    }
+    s
+}
+
+/// `ir` says that it is for a Cortex-M.
+pub fn for_thumb(ir: &str) -> String {
+    format!("target triple = \"{THUMB}\"\n{ir}")
+}
+
+/// `ir`, a module for a machine without a system, with memory to take. `thumb`: a Cortex-M.
+pub fn with_heap(ir: &str, thumb: bool) -> String {
     let mut s = String::new();
     for l in ir.split('\n') {
         if let Some(name) = declared(l) {
@@ -60,7 +79,14 @@ pub fn with_heap(ir: &str) -> String {
         s = s.replace(&format!("@{c}("), &format!("@{own}("));
     }
     s.push_str(sources::BARE_HEAP);
-    s.push_str(sources::BARE_MEMORY);
+    if thumb {
+        for name in MEMORY.iter() {
+            s = s.replace(&format!("@{name}("), &format!("@wyve_bare_{name}("));
+        }
+        s.push_str(&narrow_memory());
+    } else {
+        s.push_str(sources::BARE_MEMORY);
+    }
     for (name, text) in [("@llvm.umax.i64(", "declare i64 @llvm.umax.i64(i64, i64)"), ("@llvm.umul.with.overflow.i64(", "declare {i64, i1} @llvm.umul.with.overflow.i64(i64, i64)"),
         ("@llvm.memset.p0.i64(", "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)"),
         ("@llvm.memcpy.p0.p0.i64(", "declare void @llvm.memcpy.p0.p0.i64(ptr noalias nocapture writeonly, ptr noalias nocapture readonly, i64, i1 immarg)"),

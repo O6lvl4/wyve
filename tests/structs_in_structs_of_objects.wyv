@@ -1,0 +1,70 @@
+// An object with an array of structs that have structs in them.
+typedef struct { BOOL isConst; double weight; } How;
+typedef struct { int kind; String *name; How how; Byte last; } Type;
+@interface Param : Struct
+@property String *label;
+@property BOOL first;
+@property Type type;
+@property Type other;
+@property Int64 line;
+@end
+
+@interface Sig : Object
+@property (strong) MutableArray<Param> *params;
+@property (strong) MutableArray<How> *ways;
+@end
+@implementation Sig
+@end
+
+@interface Make
++ (Param)param:(int)k;
++ (void)add:(int)k to:(MutableArray<Param> *)ps;
++ (void)show:(Param)p;
+@end
+@implementation Make
++ (Param)param:(int)k
+{
+    Param p = [Param new];
+    p.label = [String stringWithFormat:@"l%d", k]; p.first = k % 2 == 0; p.line = (Int64)k * 10000000000;
+    p.type.kind = k; p.type.name = [String stringWithFormat:@"type %d", k]; p.type.how.isConst = k % 3 == 0; p.type.how.weight = k / 4.0; p.type.last = (Byte)(k % 50 + 200);
+    p.other.kind = -k; p.other.name = @"other"; p.other.how.weight = 0.5;
+    return p;
+}
++ (void)add:(int)k to:(MutableArray<Param> *)ps { [ps addObject:[Make param:k]]; ps[0].type.how.weight += 1.0; }
++ (void)show:(Param)p
+{
+    Log(@"%@ %d %lld | %d %@ %d %.2f %d | %d %@ %d %.2f %d", p.label, p.first, p.line, p.type.kind, p.type.name, p.type.how.isConst, p.type.how.weight, (int)p.type.last,
+        p.other.kind, p.other.name, p.other.how.isConst, p.other.how.weight, (int)p.other.last);
+}
+@end
+
+int main(void)
+{
+    @autoreleasepool {
+        Sig *s = [[Sig alloc] init];
+        s.params = [MutableArray array]; s.ways = [MutableArray array];
+        for (int i = 0; i < 20; i++) { @autoreleasepool { [s.params addObject:[Make param:i]]; } }
+        for (int i = 0; i < 3; i++) { [Make add:100 + i to:s.params]; }
+        [s.params removeObjectAtIndex:1];
+        [s.params insertObject:[Make param:50] atIndex:2];
+        while (s.params.count > 6) { [s.params removeObjectAtIndex:4]; }
+        s.params[1].type.kind += 5;
+        s.params[1].type.name = @"changed, and longer than it was before";
+        s.params[1].other.how.isConst = YES;
+        // a struct in one, whole
+        Type t = s.params[2].type;
+        t.kind = 77; t.how.weight = 7.5;
+        s.params[3].type = t;
+        s.params[3].other.how = s.params[0].type.how;
+        [s.ways addObject:s.params[0].type.how];
+        t.name = @"not in the array";
+        Param kept = s.params[0];
+        s.params[0] = s.params[5];
+        for (Param p in s.params) { [Make show:p]; }
+        [Make show:kept];
+        int same = 0;
+        for (int i = 0; i < (int)s.params.count; i++) { if ([s.params[i].type.name isEqualToString:@"type 50"] && s.params[i].type.how.weight > 1.0) { same += (int)s.params[i].other.name.length; } }
+        Log(@"%d %.2f %d", same, s.ways[0].weight, (int)s.params.count);
+    }
+    return 0;
+}
