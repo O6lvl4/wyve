@@ -6357,10 +6357,33 @@ def wasi_files():
                 expect((rc, out, stopped) == (here.returncode, here.stdout, False), (f.name, [x[:20] for x in args], here.returncode, here.stdout[-200:], rc, out[-200:]))
             one, other = left(a), left(b); expect(one == other, (f.name, [n for n in one.keys() | other.keys() if one.get(n, 0) != other.get(n, 0)][:9]))
 
+def wasi_products():
+    """Products of 64 bits in WebAssembly, which has a way of its own to see that they fit: against whole numbers without an end."""
+    whole = sorted({s * ((1 << k) + d) for k in (0, 1, 2, 15, 30, 31, 32, 33, 34, 47, 62, 63, 64) for d in (-1, 0, 1) for s in (1, -1)} | {3037000499, 3037000500, 4294967295 * 2147483649})
+    script = """(async () => { Error.stackTraceLimit = 0; const { WASI } = require("wasi"), w = new WASI({ version: "preview1" });
+        const x = (await WebAssembly.instantiate(require("fs").readFileSync(process.argv[1]), w.getImportObject())).instance.exports;
+        const all = JSON.parse(process.argv[2]).map(BigInt); let n = 0, bad = [];
+        for (const [f, low, high, as] of [[x.M_signed_by_, -(2n ** 63n), 2n ** 63n - 1n, BigInt.asIntN], [x.M_unsigned_by_, 0n, 2n ** 64n - 1n, BigInt.asUintN]]) {
+            const ours = all.filter(v => low <= v && v <= high);
+            for (const a of ours) for (const b of ours) {
+                let got; try { got = as(64, f(a, b)); } catch (e) { got = null; }
+                const p = a * b, want = low <= p && p <= high ? p : null; n++;
+                if (got !== want) bad.push([String(a), String(b), String(got)]);
+            } }
+        console.log(n, JSON.stringify(bad.slice(0, 5))); })()"""
+    with tempfile.TemporaryDirectory() as d:
+        f, ll, wasm = Path(d) / "a.wyv", Path(d) / "a.ll", Path(d) / "a.wasm"
+        f.write_text("@interface M\n+ (Int64)signed:(Int64)a by:(Int64)b;\n+ (UInt64)unsigned:(UInt64)a by:(UInt64)b;\n@end\n@implementation M\n+ (Int64)signed:(Int64)a by:(Int64)b { return a * b; }\n"
+            "+ (UInt64)unsigned:(UInt64)a by:(UInt64)b { return a * b; }\n@end\nint main(void) { return 0; }\n")
+        rc, out = for_wasi(f, ll); expect(rc == 0, out)
+        rc, out = run("llvm-irlink", ll, "--target", "wasm32-wasip1", "--export", "M_signed_by_", "--export", "M_unsigned_by_", "-o", wasm); expect(rc == 0, out)
+        rc, out = run("node", "--no-warnings", "-e", script, wasm, json.dumps([str(v) for v in whole])); n, _, bad = out.partition(" ")
+        expect(rc == 0 and int(n) > 5000 and bad.strip() == "[]", (rc, out[:400]))
+
 tests["wasi"] = wasi
 # `wasi`: every program, too. The two that are left out call libraries of C that are not there
 if "wasi" in words_given:
-    tests = {"wasi": wasi, "wasi: with files": wasi_files} | {f"wasi: {p.name}": lambda p=p: wasi_as_here(p) for p in [*sorted((HERE / "tests").glob("*.wyv")), *sorted(EX.glob("*.wyv"))]
+    tests = {"wasi": wasi, "wasi: with files": wasi_files, "wasi: products": wasi_products} | {f"wasi: {p.name}": lambda p=p: wasi_as_here(p) for p in [*sorted((HERE / "tests").glob("*.wyv")), *sorted(EX.glob("*.wyv"))]
                               if "int main(" in p.read_text() and p.name not in ("notes.wyv", "things.wyv")}
 
 took = {}
