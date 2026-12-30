@@ -466,7 +466,8 @@
     BOOL isText = [m.of isEqualToString:@"String"]; String *held = isText ? @"UInteger" : m.of; String *key = @"";
     // `Wyve$Map_$int_Ball`
     String *rest = [m.name substringFromIndex:[m.name hasPrefix:@"Wyve$Map_"] ? 9 : 13];
-    if ([rest hasPrefix:@"$"]) {
+    BOOL hasKey = [rest hasPrefix:@"$"];
+    if (hasKey) {
         UInteger end = 1;
         while (end < rest.length && rest[end] != '_') { end += 1; }
         key = [rest substringFrom:1 length:end - 1];
@@ -477,7 +478,7 @@
     else if ([@[@"int", @"Integer", @"UInteger", @"Int32", @"Int64", @"UInt64", @"UInt32", @"Byte", @"float", @"double"] containsObject:held]) {
         none = [String stringWithFormat:@"%@ none = 0;", held]; adds = !isText;
     }
-    String *text = key.length > 0 ? texts.mapNumbers : texts.map;
+    String *text = hasKey ? texts.mapNumbers : texts.map;
     String *extra = @""; String *keeping = @""; String *noneGiven = @"return @\"\";"; String *at = @"[self textAt:k]"; String *atNext = @"[self textAt:i + 1]";
     String *put = @"[self keep:v at:k];"; String *clear = @"    [self.kText removeAllObjects];\n"; String *value = @"String *";
     if (isText) { extra = @"@property MutableArray<Byte> *kText;\n@property UInteger kLimit;\n- (String *)textAt:(UInteger)k;\n"; keeping = texts.mapText; }
@@ -501,13 +502,13 @@
     }
     text = [text stringByReplacingOccurrencesOfString:@"ADDS" withString:declared];
     text = [text stringByReplacingOccurrencesOfString:@"ADDING" withString:defined];
-    Number n = key.length > 0 ? [Holder key:key] : NoNumber;
+    Number n = hasKey ? [Holder key:key] : NoNumber;
     String *hash = @"UInt64 h = ((UInt64)(key & 0xFFFFFFFF) * 0x9E3779B1) ^ ((UInt64)((key >> 32) & 0xFFFFFFFF) * 0x85EBCA77); h = (h ^ (h >> 32)) & 0xFFFFFFFF;";
     if (n == IntNumber || n == ByteNumber || n == UInt32Number) { hash = @"UInt64 h = ((UInt64)((Int64)key & 0xFFFFFFFF) * 0x9E3779B1) & 0xFFFFFFFF; h = h ^ (h >> 16);"; }
     text = [text stringByReplacingOccurrencesOfString:@"HASH" withString:hash];
     text = [text stringByReplacingOccurrencesOfString:@"NONE" withString:none];
     text = [text stringByReplacingOccurrencesOfString:@"MAP" withString:m.name];
-    text = [text stringByReplacingOccurrencesOfString:@"TYPE" withString:key.length > 0 ? key : @"String *"];
+    text = [text stringByReplacingOccurrencesOfString:@"TYPE" withString:hasKey ? key : @"String *"];
     return [text stringByReplacingOccurrencesOfString:@"HELD" withString:held];
 }
 /// The structs that `read:lines:` found, and those that these need, which are found on the way
