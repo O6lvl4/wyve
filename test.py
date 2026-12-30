@@ -10,6 +10,9 @@ OK, REFUSED, UNSUPPORTED = 0, 1, 3
 os.environ["WYVE_CACHE"] = ""
 
 def run(*args, env={}):
+    # the tests are about what `exe` and `lib` make; `quick_builds` is about the other
+    if len(args) > 2 and args[:2] == (WYVEC, "run") and "--quick" not in args: args = (*args, "--release")
+    if args[:2] == (WYVEC, "run"): args = [a for a in args if a != "--quick"]
     p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=100, env={**os.environ, **env})
     return p.returncode, p.stdout + p.stderr
 
@@ -3737,6 +3740,134 @@ tests["shared by threads"] = shared_by_threads
 tests["parallel loops"] = parallel_loops
 tests["work that waits"] = waits
 tests |= {"loops over arrays": sweeps, "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
+NODES = """8 nodes, 4 deep, 60 is there
+no 65
+80 over 50, 50 below 80
+70 1
+20
+still 80
+80, and 20 left
+10 below 20
+10 below none
+77 76
+1102530
+"""
+
+def objects():
+    """Trees, lists, what is weak, and what goes when."""
+    rc, out = run(WYVEC, "run", HERE / "tests/nodes.wyv"); expect((rc, out) == (0, NODES), out)
+
+def links_model():
+    """What `links.wyv` prints, with a count of owners for each."""
+    class Item:
+        def __init__(self, id): self.id, self.x, self.y, self.z, self.n = id, None, None, None, 0
+    a, w, out = [None] * 12, [None] * 12, []
+    seed = seen = 0; seed = 12345; dead = set()
+    def lose(i):
+        if i is None: return
+        i.n -= 1
+        if i.n == 0:
+            dead.add(i.id); lose(i.x); lose(i.y)
+    def put(get, set_, v):
+        if v is not None: v.n += 1
+        old = get(); set_(v); return old
+    there = lambda i: i if i is not None and i.id not in dead else None
+    num = lambda i: i.id if there(i) else 0
+    for i in range(1, 60001):
+        seed = (seed * 1103515245 + 12345) % 2**31; r = seed // 65536
+        op, s, t = r % 12, r // 12 % 12, r // 144 % 12; lost = []
+        def slot(k, v):
+            if v is not None: v.n += 1
+            lost.append(a[k]); a[k] = v
+        def prop(o, f, v):
+            if v is not None: v.n += 1
+            lost.append(getattr(o, f)); setattr(o, f, v)
+        if op < 3: slot(s, Item(i))
+        elif op == 3: slot(s, a[t])
+        elif op == 4: slot(s, None)
+        elif op == 5 and a[s]: prop(a[s], "x", a[t])
+        elif op == 6 and a[s]: prop(a[s], "y", a[t])
+        elif op == 7 and a[s]: a[s].z = a[t]
+        elif op == 8: w[s] = a[t]
+        elif op == 9 and a[t]: slot(s, a[t].x)
+        elif op == 10: was = a[s]; slot(s, a[t]); slot(t, was)
+        elif op == 11 and a[s]: prop(a[s], "x", None)
+        for o in lost: lose(o)
+        for k in range(12):
+            here = num(a[k]) + 3 * num(w[k])
+            if a[k]: here += 5 * num(a[k].z) + 7 * num(a[k].x)
+            seen = (seen * 31 + here) % 4294967291
+        if i % 6000 == 0: out.append(f"{seen}\n")
+    return "".join(out)
+
+def links():
+    """What is weak is empty just when nobody has it any more, whatever is given to whom."""
+    rc, out = run(WYVEC, "run", HERE / "tests/links.wyv"); expect((rc, out) == (0, links_model()), out)
+
+def queue_memory():
+    """What is made and dropped again and again takes no more memory, whether or not it was made in the pool."""
+    src = """@interface Link : Object
+@property int value;
+@property (strong) Link *next;
+@end
+@implementation Link
+@end
+int main(void)
+{
+    Link *first = [[Link alloc] init];
+    Link *last = first;
+    Link *head = [[Link alloc] init];
+    head.next = first;
+    Int64 sum = 0;
+    for (int i = 1; i <= 5000000; i++) {
+        @autoreleasepool {
+            Link *l = [[Link alloc] init];
+            l.value = i;
+            last.next = l;
+            last = l;
+            head.next = head.next.next;
+            sum += (Int64)head.next.value;
+        }
+    }
+    Log(@"%lld", sum);
+    return 0;
+}
+"""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); (d / "a.wyv").write_text(src)
+        rc, out = run(WYVEC, "exe", d / "a.wyv", "-o", d / "a"); expect(rc == 0, out)
+        # 5 million of them are 160 MB
+        rc, out = run("sh", "-c", f"ulimit -v 100000 2>/dev/null; {d / 'a'}" if sys.platform == "linux" else str(d / "a")); expect((rc, out) == (0, "12500002500000\n"), f"{rc} {out}")
+        if sys.platform == "darwin":
+            most = subprocess.run(["/usr/bin/time", "-l", d / "a"], capture_output=True, text=True).stderr
+            expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 40_000_000, most)
+
+OBJECT_REFUSALS = [
+    ("Node n = [[Node alloc] init];", "is an object: write `Node *n"),
+    ("Node *n = [[Leaf alloc] init];", "this is a `Leaf`, and not a `Node`"),
+    ("Node *n = [[Node alloc] init]; n.left = [[Leaf alloc] init];", "this is a `Leaf`, and not a `Node`"),
+    ("Node *n = [[Node alloc] init]; n.size = 3;", "has no property `size`"),
+    ("Node *n = [[Node alloc] init]; n.total = 3;", "is `readonly`"),
+    ("Node *n = [[Node alloc] init]; [n grow];", "`grow`"),
+    ("Node *n = [[Node alloc] init]; int k = n + 1;", "an object"),
+    ("Node *n = [[Node alloc] init]; Leaf *l = [[Leaf alloc] init]; if (n == l) { return 1; }", "same type"),
+]
+
+def objects_refused():
+    """What an object is not, is said."""
+    head = "@interface Leaf : Object\n@end\n@implementation Leaf\n@end\n@interface Node : Object\n@property int key;\n@property (readonly) int total;\n@property (strong) Node *left;\n@end\n@implementation Node\n@end\n"
+    with tempfile.TemporaryDirectory() as d:
+        src = Path(d) / "a.wyv"
+        for body, want in OBJECT_REFUSALS:
+            src.write_text(head + "int main(void) { " + body + " return 0; }\n")
+            rc, out = run(WYVEC, "check", src); expect(rc == 1 and want in out, f"{body}: {out}")
+        src.write_text(head.replace("@implementation Node\n", "@implementation Node\n- (int)total { return 3; }\n") + "int main(void) { return 0; }\n")
+        rc, out = run(WYVEC, "check", src); expect(rc != 0 and "a method `total` for the property" in out, f"{rc} {out}")
+        # empty at first, and it stops where a property of nothing is asked for
+        src.write_text(head + "int main(void) { Node *n; if (n) { return 2; } n = [[Node alloc] init]; Log(@\"%d\", n.key); return n.left.key; }\n")
+        rc, out = run(WYVEC, "run", src); expect(rc not in (0, 2) and out.startswith("0\n"), f"{rc} {out}")
+
+tests |= {"objects": objects, "links of objects": links, "memory of objects": queue_memory, "objects refused": objects_refused}
 tests |= {"functions of C": foreign, "objects of C": objects_of_c, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}
@@ -5305,6 +5436,24 @@ for asked_part in [a for a in words_given if "/" in a]:
     for group in [caught] + [[n] for n in tests if n not in caught]:
         k = sums.index(min(sums)); parts[k] += group; sums[k] += sum(SECONDS.get(n, 1.5) for n in group)
     tests = {n: tests[n] for n in tests if n in parts[part - 1]}
+
+def quick_builds():
+    """What `run` makes, and `exe --quick`, prints what the fast one does, stops where it does, and has one form of each loop."""
+    files = [f for d in ("tests", "examples") for f in sorted((HERE / d).glob("*.wyv")) if "int main(void)" in f.read_text()]
+    def one(f):
+        # some print bytes that are no text
+        a, b = [subprocess.run([WYVEC, "run", f, *how], capture_output=True, stdin=subprocess.DEVNULL, timeout=100) for how in (["--release"], [])]
+        expect((a.returncode, a.stdout, a.stderr) == (b.returncode, b.stdout, b.stderr), (f.name, a.returncode, b.returncode, a.stdout[-200:], b.stdout[-200:], b.stderr[-200:]))
+    with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, files))
+    expect(len(files) > 50, len(files))
+    with tempfile.TemporaryDirectory() as d:
+        f, e = Path(d) / "a.wyv", Path(d) / "a"
+        f.write_text("int main(void) { MutableArray<int> *xs = [MutableArray array]; [xs addObject:1]; int i = (int)xs.count + 2; Log(@\"%d\", xs[i]); return 0; }\n")
+        for how in (["--quick"], []):
+            rc, out = run(WYVEC, "exe", f, *how, "-o", e); expect(rc == 0, out); expect(run(e)[0] != 0, how)
+        rc, out = run(WYVEC, "run", f, "--quick"); expect(rc in (132, 133) and "run-time checks" in out, (rc, out))
+        rc, out = run(WYVEC, "check", f, "--release"); expect(rc == 2 and "usage" in out, (rc, out))
+tests["quick builds"] = quick_builds
 
 took = {}
 def timed(name, t):
