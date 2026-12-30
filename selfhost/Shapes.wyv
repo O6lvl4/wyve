@@ -10,7 +10,7 @@
 typedef enum { NoShape, NumberShape, TextShape, StructShape } ShapeKind;
 
 /// What a field is: a number, a string, or a struct by its name
-@interface Shape : Struct
+@interface FieldShape : Struct
 @property ShapeKind kind;
 @property Number number;
 @property String *name;
@@ -52,7 +52,7 @@ typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
 /// What a method with this selector returns, if that is a number
 - (Number)numberOf:(String *)selector of:(String *)type;
 - (BOOL)isChanging:(String *)selector of:(String *)type;
-- (Shape)field:(String *)path of:(String *)type;
+- (FieldShape)field:(String *)path of:(String *)type;
 /// The one with zeros in it
 - (Expr *)zero:(String *)type;
 - (Expr *)zeros:(String *)type deep:(UInteger)deep;
@@ -152,14 +152,14 @@ typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
     return NoNumber;
 }
 - (BOOL)isChanging:(String *)selector of:(String *)type { return [self.changing has:selector of:type]; }
-- (Shape)field:(String *)path of:(String *)type
+- (FieldShape)field:(String *)path of:(String *)type
 {
-    WayEnd e = [self walk:type way:[path componentsSeparatedByString:@"."]]; Shape none = {.kind = NoShape, .number = NoNumber, .name = @""};
-    if (e.kind == StructEnd) { return (Shape){.kind = StructShape, .number = NoNumber, .name = e.name}; }
-    if (e.kind == TextEnd) { return (Shape){.kind = TextShape, .number = NoNumber, .name = @""}; }
+    WayEnd e = [self walk:type way:[path componentsSeparatedByString:@"."]]; FieldShape none = {.kind = NoShape, .number = NoNumber, .name = @""};
+    if (e.kind == StructEnd) { return (FieldShape){.kind = StructShape, .number = NoNumber, .name = e.name}; }
+    if (e.kind == TextEnd) { return (FieldShape){.kind = TextShape, .number = NoNumber, .name = @""}; }
     if (e.kind != OtherEnd) { return none; }
     Named *n = [self.program structNamed:type];
-    if (n) { for (Field f in n.fields) { if ([f.name isEqualToString:path]) { return (Shape){.kind = NumberShape, .number = f.number, .name = @""}; } } }
+    if (n) { for (Field f in n.fields) { if ([f.name isEqualToString:path]) { return (FieldShape){.kind = NumberShape, .number = f.number, .name = @""}; } } }
     return none;
 }
 - (Expr *)zeros:(String *)type deep:(UInteger)deep
@@ -171,7 +171,7 @@ typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
         // the fields as they are written
         String *x = [Walk head:f.name];
         if ([seen containsObject:x]) { continue; }
-        [seen addObject:x]; Shape s = [self field:x of:type];
+        [seen addObject:x]; FieldShape s = [self field:x of:type];
         [all.parts addObject:s.kind == StructShape ? [self zeros:s.name deep:deep - 1] : s.kind == TextShape ? [Ways text:@""] : s.kind == NumberShape ? [Shapes none:s.number] : [Expr make:IntExpr number:0]];
     }
     return all;
