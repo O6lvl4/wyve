@@ -1,8 +1,9 @@
-// Dictionaries as properties.
+// Dictionaries, and arrays of strings, as properties.
 @interface Team : Struct
 @property (nonatomic, copy) MutableDictionary<String *, int> *wins;
 @property MutableDictionary<String *> *colours;
 @property Dictionary<double> *odds;
+@property MutableArray<String *> *players;
 - (void)won:(String *)who;
 - (int)total;
 @end
@@ -35,5 +36,10 @@ int main(void) {
     Log(@"%lu %lu", teams[0].wins.count, teams[1].wins.count);
     a.odds = @{@"Ann": 0.5};
     Log(@"%.2f %d", a.odds[@"Ann"], [a.odds containsKey:@"Ann"]);
+    a.players = @[@"Bob", @"Ann"];
+    [a.players sort];
+    Team c = a;
+    [c.players addObject:@"Cy"];
+    Log(@"%@ %lu %@", [c.players componentsJoinedByString:@","], a.players.count, c.players.lastObject);
     return 0;
 }

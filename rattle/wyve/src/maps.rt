@@ -455,12 +455,103 @@ impl<'a> Maps<'a> {
         Stmt::Loop(String::from(".nth"), 0, 0, count, vec![to(key, value)], line)
     }
 
+    /// `p.names = xs;`, or `ps[i].names = xs;`: `to` gets all that is in `e`.
+    fn give_names(&mut self, env: &Holds, to: &Expr, e: &Expr, line: u64, out: &mut Vec<Stmt>) -> E<()> {
+
+        self.count += 1;
+        let xs = format!("made${}", self.count);
+        let text = || String::from("Wyve$String");
+        // what is given is copied
+        let e = match e {
+            Expr::Send(list, f, _) if (f == "mutableCopy" || f == "copy") && matches!(&**list, Expr::Call(l, _, _) if l == "#list") => &**list,
+            e => e,
+        };
+        match e {
+            Expr::Call(list, _, all) if list == "#list" => {
+                out.push(Stmt::Growing(text(), xs.clone(), Expr::Int(8), line));
+                for one in all.iter() {
+                    let one = self.expr(env, line, one)?;
+                    out.push(Stmt::Do(Expr::Call(xs.clone(), String::from("addObject:"), vec![one]), line));
+                }
+            }
+            Expr::Call(a, f, _) if a == "Wyve$MutableArray" && (f == "array" || f == "new") => {
+                out.push(Stmt::Do(self.message(to.clone(), "clear", Vec::new()), line));
+                return Ok(());
+            }
+            Expr::Var(_) if self.whole(env, e).is_none() => {
+                out.push(Stmt::Do(self.message(to.clone(), "setAll:", vec![e.clone()]), line));
+                return Ok(());
+            }
+            e => {
+                let e = if self.whole(env, e).is_some() { self.message(e.clone(), "all", Vec::new()) } else { self.expr(env, line, e)? };
+                out.push(Stmt::Pointer(text(), xs.clone(), e, line));
+            }
+        }
+        out.push(Stmt::Do(self.message(to.clone(), "setAll:", vec![var(&xs)]), line));
+        return Ok(());
+        Ok(())
+    }
+
+    /// `p.sums = d;`
+    fn give_all(&mut self, env: &Holds, to: &Expr, e: &Expr, line: u64, out: &mut Vec<Stmt>) -> E<()> {
+        let mut made: Option<(String, String)> = None;
+
+        let from = match e {
+            Expr::Call(d, _, all) if d == KEYS => {
+                self.count += 1;
+                let d = format!("made${}", self.count);
+                let ty = self.whole(env, &to.clone()).unwrap();
+                let of = self.held_in(&ty);
+                out.push(Stmt::Growing(format!("dictionary {of}"), d.clone(), Expr::Int(0), line));
+                for two in all.chunks(2) {
+                    out.push(Stmt::Assign(d.clone(), self.expr(env, line, &two[0])?, false, self.expr(env, line, &two[1])?, line));
+                }
+                made = Some((d.clone(), format!("dictionary {of}")));
+                d
+            }
+            Expr::Var(d) => d.clone(),
+            Expr::Call(d, f, _) if (f == "mutableCopy" || f == "copy") && lookup(env, d).is_some() => d.clone(),
+            Expr::Call(d, f, _) if d == "Wyve$MutableDictionary" && (f == "dictionary" || f == "new") => {
+                out.push(Stmt::Do(self.message(to.clone(), "clear", Vec::new()), line));
+                return Ok(());
+            }
+            _ => return unsupported(line, String::from("give this dictionary a name first")),
+        };
+        if !made.as_ref().map(|m| &m.1).or(lookup(env, &from)).map_or(false, |t| t.starts_with("dictionary ")) {
+            return wrong(line, format!("`{from}` is no dictionary"));
+        }
+        let ask = |s: &str| Expr::Call(from.clone(), String::from(s), vec![var(".nth")]);
+        let add = |k: Expr, v: Expr| Stmt::Do(self.message(to.clone(), "put:forKey:", vec![v, k]), line);
+        out.push(Stmt::Do(self.message(to.clone(), "clear", Vec::new()), line));
+        out.push(self.filling(&add, var(&count_name(&from)), ask("keyAtIndex:"), ask("valueAtIndex:"), line));
+        return Ok(());
+        Ok(())
+    }
+
+    fn give(&mut self, env: &Holds, to: &Expr, e: &Expr, line: u64, out: &mut Vec<Stmt>) -> E<()> {
+        let is_names = self.whole(env, to).map_or(false, |t| is_texts(&t));
+        if is_names { self.give_names(env, to, e, line, out) } else { self.give_all(env, to, e, line, out) }
+    }
+
     fn stmts(&mut self, env: &Holds, body: &[Stmt]) -> E<Vec<Stmt>> {
         let mut env = env.clone();
         let mut out = Vec::new();
         for s in body.iter() {
             let line = s.line();
             match s {
+                // `ps[i].names = xs;`
+                Stmt::Assign(x, i, false, e, _) if self.is_many(&env, x) && !matches!(i, Expr::Call(inside, _, _) if inside == INSIDE)
+                    && self.whole(&env, &Expr::Index(x.clone(), Box::new(i.clone()))).is_some() => {
+                    let there = Expr::Index(x.clone(), Box::new(i.clone()));
+                    if self.whole(&env, e) != self.whole(&env, &there) {
+                        self.count += 1;
+                        let at = format!("at${}", self.count);
+                        let mut all = vec![Stmt::Declare(Number::UInt64, at.clone(), crate::grid::wide(&self.expr(&env, line, i)?), line)];
+                        self.give(&env, &Expr::Index(x.clone(), Box::new(var(&at))), e, line, &mut all)?;
+                        out.push(Stmt::If(Expr::Bool(true), all, Vec::new(), line));
+                        continue;
+                    }
+                }
                 Stmt::Assign(x, i, add, e, _) => {
                     let e = self.expr(&env, line, e)?;
                     let many = self.is_many(&env, x);
@@ -523,38 +614,9 @@ impl<'a> Maps<'a> {
                         }
                     }
                 }
-                // `p.names = xs;`
-                Stmt::Set(x, false, e, _) if self.whole(&env, &var(x)).map_or(false, |t| is_texts(&t)) && self.whole(&env, e) != self.whole(&env, &var(x)) => {
-                    self.count += 1;
-                    let xs = format!("made${}", self.count);
-                    let text = || String::from("Wyve$String");
-                    // what is given is copied
-                    let e = match e {
-                        Expr::Send(list, f, _) if (f == "mutableCopy" || f == "copy") && matches!(&**list, Expr::Call(l, _, _) if l == "#list") => &**list,
-                        e => e,
-                    };
-                    match e {
-                        Expr::Call(list, _, all) if list == "#list" => {
-                            out.push(Stmt::Growing(text(), xs.clone(), Expr::Int(8), line));
-                            for one in all.iter() {
-                                let one = self.expr(&env, line, one)?;
-                                out.push(Stmt::Do(Expr::Call(xs.clone(), String::from("addObject:"), vec![one]), line));
-                            }
-                        }
-                        Expr::Call(a, f, _) if a == "Wyve$MutableArray" && (f == "array" || f == "new") => {
-                            out.push(Stmt::Do(self.message(var(x), "clear", Vec::new()), line));
-                            continue;
-                        }
-                        Expr::Var(_) if self.whole(&env, e).is_none() => {
-                            out.push(Stmt::Do(self.message(var(x), "setAll:", vec![e.clone()]), line));
-                            continue;
-                        }
-                        e => {
-                            let e = if self.whole(&env, e).is_some() { self.message(e.clone(), "all", Vec::new()) } else { self.expr(&env, line, e)? };
-                            out.push(Stmt::Pointer(text(), xs.clone(), e, line));
-                        }
-                    }
-                    out.push(Stmt::Do(self.message(var(x), "setAll:", vec![var(&xs)]), line));
+                // `p.names = xs;` and `p.sums = d;`
+                Stmt::Set(x, false, e, _) if self.whole(&env, &var(x)).is_some() && self.whole(&env, e) != self.whole(&env, &var(x)) => {
+                    self.give(&env, &var(x), e, line, &mut out)?;
                     continue;
                 }
                 Stmt::Return(Some(e), _) if self.whole(&env, e).map_or(false, |t| is_texts(&t)) => {
@@ -594,38 +656,6 @@ impl<'a> Maps<'a> {
                         Stmt::Declare(Number::UInt64, count.clone(), self.message(var(&a), "many", Vec::new()), line),
                         Stmt::Loop(at, *lo, *sub, var(&count), b, line),
                     ], Vec::new(), line));
-                    continue;
-                }
-                // `p.sums = d;`
-                Stmt::Set(x, false, e, _) if self.whole(&env, &var(x)).is_some() && self.whole(&env, e).is_none() => {
-                    let from = match e {
-                        Expr::Call(d, _, all) if d == KEYS => {
-                            self.count += 1;
-                            let d = format!("made${}", self.count);
-                            let ty = self.whole(&env, &var(x)).unwrap();
-                            let of = self.held_in(&ty);
-                            out.push(Stmt::Growing(format!("dictionary {of}"), d.clone(), Expr::Int(0), line));
-                            for two in all.chunks(2) {
-                                out.push(Stmt::Assign(d.clone(), self.expr(&env, line, &two[0])?, false, self.expr(&env, line, &two[1])?, line));
-                            }
-                            env.insert(0, (d.clone(), format!("dictionary {of}")));
-                            d
-                        }
-                        Expr::Var(d) => d.clone(),
-                        Expr::Call(d, f, _) if (f == "mutableCopy" || f == "copy") && lookup(&env, d).is_some() => d.clone(),
-                        Expr::Call(d, f, _) if d == "Wyve$MutableDictionary" && (f == "dictionary" || f == "new") => {
-                            out.push(Stmt::Do(self.message(var(x), "clear", Vec::new()), line));
-                            continue;
-                        }
-                        _ => return unsupported(line, String::from("give this dictionary a name first")),
-                    };
-                    if !lookup(&env, &from).map_or(false, |t| t.starts_with("dictionary ")) {
-                        return wrong(line, format!("`{from}` is no dictionary"));
-                    }
-                    let ask = |s: &str| Expr::Call(from.clone(), String::from(s), vec![var(".nth")]);
-                    let to = |k: Expr, v: Expr| Stmt::Do(self.message(var(x), "put:forKey:", vec![v, k]), line);
-                    out.push(Stmt::Do(self.message(var(x), "clear", Vec::new()), line));
-                    out.push(self.filling(&to, var(&count_name(&from)), ask("keyAtIndex:"), ask("valueAtIndex:"), line));
                     continue;
                 }
                 // `MutableDictionary<int> *d = [p.sums mutableCopy];`
