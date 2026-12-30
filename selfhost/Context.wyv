@@ -138,6 +138,7 @@
 - (void)wrong:(String *)why;
 - (void)wrong:(String *)why note:(String *)note;
 - (void)wrong:(String *)why code:(String *)code;
+- (void)wrong:(String *)why note:(String *)note code:(String *)code;
 - (void)cannot:(String *)why;
 - (void)cannot:(String *)why note:(String *)note;
 /// Is there a mistake? Then what the functions here return means nothing.
@@ -361,6 +362,7 @@
 }
 - (void)wrong:(String *)why { [self put:why note:@"" code:@"" yes:NO]; }
 - (void)wrong:(String *)why note:(String *)note { [self put:why note:note code:@"" yes:NO]; }
+- (void)wrong:(String *)why note:(String *)note code:(String *)code { [self put:why note:note code:code yes:NO]; }
 - (void)wrong:(String *)why code:(String *)code { [self put:why note:@"" code:code yes:NO]; }
 - (void)cannot:(String *)why { [self put:why note:@"" code:@"" yes:YES]; }
 - (void)cannot:(String *)why note:(String *)note { [self put:why note:note code:@"" yes:YES]; }
@@ -534,7 +536,7 @@
     String *first = [selector substringToIndex:end]; MutableString *notes = [MutableString string];
     for (UInteger i = 0; i < self.callees.sigs.count; i++) {
         if (![self.callees.interfaces[i] isEqualToString:type] || ![self.callees.sigs[i].first isEqualToString:first]) { continue; }
-        [notes appendFormat:@"%@the labels of `%@` are `%@`", notes.length > 0 ? @" " : @"", first, self.callees.sigs[i].selector];
+        [notes appendFormat:@"%@the labels of `%@` are `%@`", notes.length > 0 ? @"\n" : @"", first, self.callees.sigs[i].selector];
     }
     [self wrong:[String stringWithFormat:@"no kernel or function `%@` in @interface %@", selector, type] note:[notes copy]];
     return 0;

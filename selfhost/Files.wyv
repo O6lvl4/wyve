@@ -123,6 +123,8 @@
 @property (copy) String *why;
 @property UInteger whyLine;
 @property (copy) String *note;
+/// Is it right, and only not supported?
+@property BOOL isMissing;
 /// Is it something that the system said?
 @property BOOL bySystem;
 - (instancetype)init;
@@ -289,7 +291,7 @@
     if (![there containsObject:name]) {
         MutableArray<String *> *notes = [MutableArray array]; String *small = [name lowercaseString];
         for (String *n in there) { if ([[n lowercaseString] isEqualToString:small]) { [notes addObject:[String stringWithFormat:@"there is one called `%@`", n]]; } }
-        return [self wrong:none line:line note:[notes componentsJoinedByString:@" "]];
+        return [self wrong:none line:line note:[notes componentsJoinedByString:@"\n"]];
     }
     UInteger p = [self packageOf:folder real:[Path parent:real or:@"/"]];
     if ([self failed]) { return 0; }
@@ -498,12 +500,12 @@
         }
         if (has) {
             [h.out removeAllObjects];
-            if (![h fixed:f.tokens]) { return [self wrong:h.why line:h.whyLine]; }
+            if (![h fixed:f.tokens]) { self.isMissing = h.unsupported; return [self wrong:h.why line:h.whyLine]; }
             [f take:h.out];
         }
         if (holds) {
             [h.out removeAllObjects];
-            if (![h read:f.tokens lines:lines]) { return [self wrong:h.why line:h.whyLine]; }
+            if (![h read:f.tokens lines:lines]) { self.isMissing = h.unsupported; return [self wrong:h.why line:h.whyLine]; }
             [f take:h.out];
         }
         if (has || holds) {
@@ -522,11 +524,11 @@
                 if (![text containsString:@"Result<"]) { continue; }
                 Lexer lexer = [Lexer new]; lexer.text = text; lexer.line = 1; lexer.inside = YES;
                 [r.out removeAllObjects];
-                if (![lexer readAll] || ![r read:lexer.tokens]) { return [self wrong:r.why line:r.whyLine]; }
+                if (![lexer readAll] || ![r read:lexer.tokens]) { self.isMissing = r.isMissing; return [self wrong:r.why line:r.whyLine]; }
             }
             if ([f uses:@"Result"]) {
                 isUser = YES; [r.out removeAllObjects];
-                if (![r read:f.tokens]) { return [self wrong:r.why line:r.whyLine]; }
+                if (![r read:f.tokens]) { self.isMissing = r.isMissing; return [self wrong:r.why line:r.whyLine]; }
                 [f take:r.out];
             }
         }
@@ -577,7 +579,7 @@
                 Lexer lexer = [Lexer new]; lexer.text = more.text; lexer.line = [Loader firstLine:j]; lexer.inside = YES;
                 if (![lexer readAll]) { [self wrong:lexer.why line:lexer.whyLine]; return; }
                 Resulter r = [Resulter new];
-                if (![r read:lexer.tokens]) { [self wrong:r.why line:r.whyLine]; return; }
+                if (![r read:lexer.tokens]) { self.isMissing = r.isMissing; [self wrong:r.why line:r.whyLine]; return; }
                 [more take:r.out];
                 [self.files addObject:more];
             }

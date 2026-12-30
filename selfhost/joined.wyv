@@ -17,7 +17,7 @@
 {
     UInteger k = line >> 32; String *shown = path;
     if (k > 0 && k < all.files.count) { shown = all.files[k].shown; }
-    Log(@"%@:%zu wrong %@ | %@", shown, line & 0xffffffff, why, note);
+    Log(@"%@:%zu wrong %@ | %@", shown, line & 0xffffffff, why, [Written inLine:note]);
 }
 + (void)file:(String *)path sources:(String *)sources
 {

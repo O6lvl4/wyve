@@ -119,7 +119,7 @@
     if (!g) {
         if (isSeveral) {
             [p wrong:[String stringWithFormat:@"`%@` takes one subscript here", a] line:line
-                note:@"in a method that it is passed to, `int xs[2][3]` is one array of 6 for a character of a string in an array, give the string a name first"];
+                note:@"in a method that it is passed to, `int xs[2][3]` is one array of 6\nfor a character of a string in an array, give the string a name first"];
         }
         return i;
     }

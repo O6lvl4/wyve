@@ -86,7 +86,7 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
 + (void)writeAt:(Where)x;
 
 - (void)wrong:(String *)why;
-- (void)add:(String *)why line:(UInteger)line note:(String *)note;
+- (void)add:(String *)why line:(UInteger)line note:(String *)note code:(String *)code;
 - (BOOL)failed;
 /// `nil` if there is no parameter by that name
 - (Param *)param:(String *)x;
@@ -197,7 +197,7 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
 }
 
 - (void)wrong:(String *)why { [self.program wrong:why line:self.at]; }
-- (void)add:(String *)why line:(UInteger)line note:(String *)note { [self.program.mistakes addObject:(Four){.a = [Written message:why], .b = note, .line = line}]; }
+- (void)add:(String *)why line:(UInteger)line note:(String *)note code:(String *)code { [self.program.mistakes addObject:(Four){.a = [Written message:why], .b = note, .c = code, .line = line}]; }
 - (BOOL)failed { return self.program.mistakes.count > 0; }
 - (Param *)param:(String *)x { for (Param *p in self.sig.params) { if ([p.name isEqualToString:x]) { return p; } } return nil; }
 - (Where)place:(Expr *)e
@@ -255,7 +255,7 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
 {
     Put *p = [[Put alloc] init]; p.name = s.name; p.line = s.line; self.at = s.line;
     if (s.kind == SetStmt) {
-        if (self.counter.length > 0 && [self.counter isEqualToString:s.name]) { [self wrong:[String stringWithFormat:@"cannot assign to loop variable `%@`: induction variables are immutable", s.name]]; }
+        if (self.counter.length > 0 && [self.counter isEqualToString:s.name]) { [self.program wrong:[String stringWithFormat:@"cannot assign to loop variable `%@`: induction variables are immutable", s.name] line:self.at note:@"" code:@"WVN072"]; }
         else if ([self param:s.name]) { [self wrong:[String stringWithFormat:@"cannot assign to parameter `%@`", s.name]]; }
         else { [self wrong:[String stringWithFormat:@"`%@` is not defined", s.name]]; }
         return p;
@@ -368,20 +368,20 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
 - (void)explain
 {
     Contracts *k = self.sig.contracts; BOOL hasLoop = NO;
-    for (Turn *s in self.turns) { if (![self isSmall:s]) { [self add:@"a constant of 2^61 or more in a subscript or loop bound" line:s.line note:@""]; } }
-    for (Turn *s in self.turns) { for (Put *p in s.puts) { if (![p.value divides]) { [self add:@"division by a literal zero" line:p.line note:@""]; } } }
+    for (Turn *s in self.turns) { if (![self isSmall:s]) { [self add:@"a constant of 2^61 or more in a subscript or loop bound" line:s.line note:@"" code:@""]; } }
+    for (Turn *s in self.turns) { for (Put *p in s.puts) { if (![p.value divides]) { [self add:@"division by a literal zero" line:p.line note:@"" code:@"WVN071"]; } } }
     [self explainBounds];
     if (k.airborne) {
-        if (!k.hasEffect) { [self add:@"@profile(airborne) requires @effect" line:self.line note:@""]; }
+        if (!k.hasEffect) { [self add:@"@profile(airborne) requires @effect" line:self.line note:@"" code:@"WVN080"]; }
         for (Turn *s in self.turns) {
             if ([self isLimited:s]) { continue; }
-            [self add:[String stringWithFormat:@"@profile(airborne) requires a ceiling for the loop over `%@`", s.counter] line:s.line note:[String stringWithFormat:@"add @limit(%@: <maximum>)", s.limit]];
+            [self add:[String stringWithFormat:@"@profile(airborne) requires a ceiling for the loop over `%@`", s.counter] line:s.line note:[String stringWithFormat:@"add @limit(%@: <maximum>)", s.limit] code:@"WVN080"];
         }
     }
     if (k.hasEffect) { [self explainEffect]; }
     if (!k.vectorizes) { return; }
     for (Turn *s in self.turns) { if (s.isLoop) { hasLoop = YES; } }
-    if (!hasLoop) { [self add:@"vectorization required, but the kernel has no loop" line:self.line note:@""]; }
+    if (!hasLoop) { [self add:@"vectorization required, but the kernel has no loop" line:self.line note:@"" code:@"WVN010"]; }
     for (Turn *s in self.turns) { if (s.isLoop) { [self explainLoop:s]; [self explainAlias:s]; } }
 }
 - (void)explainBounds
@@ -397,7 +397,7 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
                 if ([told containsObject:why]) { continue; }
                 [told addObject:[Written message:why]];
                 [self add:why line:p.line note:n.length > 0 ? [String stringWithFormat:@"provable: `%@[%@ + c]` in a loop `%@ + s < %@` with 0 <= start + c and c <= s", t.name, i, i, n]
-                    : [String stringWithFormat:@"add @bounds(%@: <length parameter>)", t.name]];
+                    : [String stringWithFormat:@"add @bounds(%@: <length parameter>)", t.name] code:n.length > 0 ? @"WVN070" : @"WVN080"];
             }
         }
     }
@@ -413,8 +413,8 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
                 if (isWrite ? [k.writes containsObject:x] || [written containsObject:x] : [k.reads containsObject:x] || [read containsObject:x]) { continue; }
                 if (isWrite) { [written addObject:x]; } else { [read addObject:x]; }
                 String *verb = isWrite ? @"written" : @"read"; BOOL isOther = isWrite ? [k.reads containsObject:x] : [k.writes containsObject:x];
-                if (isOther) { [self add:[String stringWithFormat:@"effect violation: `%@` is %@, but the contract declares only %@(%@)", x, verb, isWrite ? @"reads" : @"writes", x] line:p.line note:note]; }
-                else { [self add:[String stringWithFormat:@"effect violation: `%@` is %@, but the contract does not declare %@(%@)", x, verb, isWrite ? @"writes" : @"reads", x] line:p.line note:note]; }
+                if (isOther) { [self add:[String stringWithFormat:@"effect violation: `%@` is %@, but the contract declares only %@(%@)", x, verb, isWrite ? @"reads" : @"writes", x] line:p.line note:note code:@"WVN003"]; }
+                else { [self add:[String stringWithFormat:@"effect violation: `%@` is %@, but the contract does not declare %@(%@)", x, verb, isWrite ? @"writes" : @"reads", x] line:p.line note:note code:@"WVN003"]; }
             }
         }
     }
@@ -424,7 +424,7 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
     String *note = @"remove @vectorize(require) or restructure the recurrence";
     for (Put *a in s.puts) {
         if (!a.moves) {
-            [self add:[String stringWithFormat:@"vectorization required, but `%@` is written at a loop-invariant subscript (every iteration writes the same location)", a.name] line:a.line note:note];
+            [self add:[String stringWithFormat:@"vectorization required, but `%@` is written at a loop-invariant subscript (every iteration writes the same location)", a.name] line:a.line note:note code:@"WVN014"];
             continue;
         }
         // the element that the round before this one writes
@@ -436,10 +436,10 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
                 if (![t.name isEqualToString:a.name] || [Kernel is:[t at] same:[a at]] || (isWrite && b.line < a.line)) { continue; }
                 String *here = [String stringWithFormat:@"%@[%@]", t.name, [Kernel shown:[a at] by:s.counter]]; String *there = [String stringWithFormat:@"%@[%@]", t.name, [Kernel shown:[t at] by:s.counter]];
                 UInteger line = a.line > b.line ? a.line : b.line;
-                if (isWrite) { [self add:[String stringWithFormat:@"vectorization required, but the loop carries an output dependence: `%@` is written at %@ and %@", t.name, here, there] line:line note:note]; }
+                if (isWrite) { [self add:[String stringWithFormat:@"vectorization required, but the loop carries an output dependence: `%@` is written at %@ and %@", t.name, here, there] line:line note:note code:@"WVN014"]; }
                 else if ([Kernel is:[t at] same:last]) {
-                    [self add:[String stringWithFormat:@"vectorization required, but the loop carries a dependence: %@ reads %@ written in the previous iteration", here, there] line:line note:note];
-                } else { [self add:[String stringWithFormat:@"vectorization required, but the loop carries a dependence: `%@` is written at %@ and read at %@", t.name, here, there] line:line note:note]; }
+                    [self add:[String stringWithFormat:@"vectorization required, but the loop carries a dependence: %@ reads %@ written in the previous iteration", here, there] line:line note:note code:@"WVN014"];
+                } else { [self add:[String stringWithFormat:@"vectorization required, but the loop carries a dependence: `%@` is written at %@ and read at %@", t.name, here, there] line:line note:note code:@"WVN014"]; }
             }
         }
     }
@@ -454,7 +454,7 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
                 if ([q isEqualToString:a.name] || [self isAlone:q] || [self isAlone:a.name]) { continue; }
                 for (NamePair p in seen) { if (([p.first isEqualToString:q] && [p.second isEqualToString:a.name]) || ([p.first isEqualToString:a.name] && [p.second isEqualToString:q])) { isTold = YES; } }
                 if (isTold) { continue; }
-                [self add:[String stringWithFormat:@"vectorization required, but cannot prove `%@` and `%@` do not alias", a.name, q] line:a.line note:@"add `restrict` to the parameter declarations"];
+                [self add:[String stringWithFormat:@"vectorization required, but cannot prove `%@` and `%@` do not alias", a.name, q] line:a.line note:@"add `restrict` to the parameter declarations" code:@"WVN012"];
                 [seen addObject:(NamePair){.first = a.name, .second = q}];
             }
         }

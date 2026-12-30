@@ -258,10 +258,10 @@
 + (String *)help:(Accel)a
 {
     switch (a) {
-        case OuterAccel: return @"@bounds(a: depth * rows, b: depth * columns, c: rows * stride), with `c` `restrict`, and for p < depth, for i < rows, for j < columns:   c[i * stride + column + j] = fma(a[p * rows + i], b[p * columns + j], c[i * stride + column + j]);";
-        case ProductAccel: return @"@bounds(a: rows * inner, b: inner * columns, c: rows * columns), with `c` `restrict`, and for i < rows, for j < columns:   float sum = 0.0f;   for p < inner: sum = fma(a[i * inner + p], b[p * columns + j], sum);   c[i * columns + j] = sum;";
-        case ScanAccel: case NearAccel: case OrderAccel: return @"@bounds(a: n, b: n) on arrays of Wyve$Byte, and no more than this, with one or more tests:   for (Wyve$UInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }   or with `||` in place of each `&&`, and   return n;";
-        case NoAccel: case TransposeAccel: return @"@bounds(a: rows * columns, out: columns * rows), with `out` `restrict`, and for p < columns, for i < rows:   out[p * rows + i] = a[i * columns + p];";
+        case OuterAccel: return @"@bounds(a: depth * rows, b: depth * columns, c: rows * stride), with `c` `restrict`, and\nfor p < depth, for i < rows, for j < columns:\n  c[i * stride + column + j] = fma(a[p * rows + i], b[p * columns + j], c[i * stride + column + j]);";
+        case ProductAccel: return @"@bounds(a: rows * inner, b: inner * columns, c: rows * columns), with `c` `restrict`, and\nfor i < rows, for j < columns:\n  float sum = 0.0f;\n  for p < inner: sum = fma(a[i * inner + p], b[p * columns + j], sum);\n  c[i * columns + j] = sum;";
+        case ScanAccel: case NearAccel: case OrderAccel: return @"@bounds(a: n, b: n) on arrays of Wyve$Byte, and no more than this, with one or more tests:\n  for (Wyve$UInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }\n  or with `||` in place of each `&&`, and\n  return n;";
+        case NoAccel: case TransposeAccel: return @"@bounds(a: rows * columns, out: columns * rows), with `out` `restrict`, and\nfor p < columns, for i < rows:\n  out[p * rows + i] = a[i * columns + p];";
     }
 }
 @end
