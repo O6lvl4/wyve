@@ -10,7 +10,7 @@ use crate::maps::is_map;
 use crate::program::*;
 use crate::sources;
 use crate::surface::mapped_all;
-use crate::tables::has_copy;
+use crate::tables::{has_copy, numbers_of};
 use crate::texts::{lists_source, on_strings, with_selves};
 use crate::tree::*;
 use crate::selves::changing_in;
@@ -303,6 +303,12 @@ impl Program {
         text.push_str(&format::source(&used));
         if tables {
             text.push_str(sources::PRELUDE_TABLES);
+        }
+        for t in KEY_TYPES.iter() {
+            let name = numbers_of(*t);
+            if self.has(&|b| any_expr(b, &|e| matches!(e, Expr::Call(x, _, _) if *x == name))) {
+                text.push_str(&sources::numbers_for(*t));
+            }
         }
         if tables || !self.lists.is_empty() || self.has(&has_copy) {
             text.push_str(sources::PRELUDE_COPY);

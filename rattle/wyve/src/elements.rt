@@ -97,10 +97,10 @@ impl<'a> Elements<'a> {
             Expr::Call(x, f, args) if args.is_empty() => (x.as_str(), f.as_str()),
             _ => return None,
         };
-        let ty = lookup(names, d)?.strip_prefix("{")?;
+        let (by, ty) = keys_of(lookup(names, d)?.strip_prefix("{")?);
         let ty = if ty == BOX { "Wyve$String" } else { ty };
         match f {
-            "allKeys" => Some((String::from(d), String::from("Wyve$String"), "keyAtIndex:")),
+            "allKeys" => Some((String::from(d), String::from(by.map_or("Wyve$String", |t| t.name())), "keyAtIndex:")),
             "allValues" => Some((String::from(d), String::from(ty), "valueAtIndex:")),
             _ => None,
         }
@@ -208,9 +208,9 @@ impl<'a> Elements<'a> {
             return unsupported(line, format!("looking for a place in `{}`: give it a name first, `Wyve$Array<…> *all = {};`", all, all));
         }
         // of the keys of a dictionary there need not be a copy for these
-        if let (Some((d, _, "keyAtIndex:")), [v]) = (self.all_of(names, &to), args.as_slice()) {
+        if let (Some((d, of, "keyAtIndex:")), [v]) = (self.all_of(names, &to), args.as_slice()) {
             match s {
-                "componentsJoinedByString:" => return Ok(Expr::Call(d, String::from("#joined:"), vec![v.clone()])),
+                "componentsJoinedByString:" if of == "Wyve$String" => return Ok(Expr::Call(d, String::from("#joined:"), vec![v.clone()])),
                 "containsObject:" => return Ok(Expr::Call(d, String::from("containsKey:"), vec![v.clone()])),
                 _ => {}
             }
@@ -247,6 +247,13 @@ impl<'a> Elements<'a> {
         if s == "setObject:forKey:" && lookup(names, x).is_some_and(|t| t.starts_with('{')) {
             let (v, k) = (self.expr(names, line, &args[0])?, self.expr(names, line, &args[1])?);
             return Ok(Some(Stmt::Assign(x.clone(), k, false, v, line)));
+        }
+        // `[xs addObjectsFromArray:d.allKeys]` needs no array of them
+        if let ("addObjectsFromArray:", [from]) = (s, args.as_slice()) {
+            if let Some((d, _, one)) = self.all_of(names, from) {
+                let add = Expr::Call(x.clone(), String::from("addObject:"), vec![Expr::Call(d.clone(), String::from(one), vec![var(".nth")])]);
+                return Ok(Some(Stmt::Loop(String::from(".nth"), 0, 0, var(&format!("{d}.count")), vec![Stmt::Do(add, line)], line)));
+            }
         }
         let of = match self.of_array(names, &var(x)) {
             Some((of, true)) if of != "Wyve$String" || s == "removeObject:" => of,
@@ -385,6 +392,8 @@ impl<'a> Elements<'a> {
                     }
                 }
             }
+            let walked = keyed_walk(&names, s)?;
+            let s = walked.as_ref().unwrap_or(s);
             let mut es = Vec::new();
             for e in s.exprs() {
                 es.push(self.expr(&names, line, e)?);
@@ -419,6 +428,21 @@ impl<'a> Elements<'a> {
         }
         Ok(out)
     }
+}
+
+/// `for (int k in d)`, where the keys of `d` are numbers: the parser takes `k` for `d[i]`, as in an array.
+fn keyed_walk(names: &Names, s: &Stmt) -> E<Option<Stmt>> {
+    let Stmt::Loop(i, a, b, n, body, line) = s else { return Ok(None) };
+    let Some((d, one)) = i.strip_prefix(".each.").and_then(|r| r.rsplit_once('.')) else { return Ok(None) };
+    let Some(key) = lookup(names, d).and_then(|t| t.strip_prefix("{")).and_then(|t| keys_of(t).0) else { return Ok(None) };
+    let mut body = body.clone();
+    match body.first_mut() {
+        Some(first) if matches!(first, Stmt::Declare(t, _, _, _) if *t == key) || matches!(first, Stmt::Record(t, _, _, _, _) if t == "#auto" || t == "#same") => {
+            *first = first.rebuilt(vec![Expr::Call(String::from(d), String::from("keyAtIndex:"), vec![var(i)])], Vec::new());
+        }
+        _ => return wrong(*line, format!("the keys of `{d}` are `{}`: `for ({} {one} in {d})`", key.name(), key.name())),
+    }
+    Ok(Some(Stmt::Loop(i.clone(), *a, *b, n.clone(), body, *line)))
 }
 
 /// The functions that look for something, one for each type.

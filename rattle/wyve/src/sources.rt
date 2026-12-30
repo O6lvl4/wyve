@@ -63,6 +63,13 @@ pub fn order_for(ty: &str, size: u64) -> String {
     )
 }
 
+/// What a dictionary needs whose keys are numbers of this type.
+pub fn numbers_for(t: Number) -> String {
+    let small = matches!(t, Number::Int | Number::Byte);
+    let hash = if small { "Wyve$UInt64 h = (Wyve$UInt64)((Wyve$Int64)key & 0xFFFFFFFF) * 0x9E3779B1;" } else { "Wyve$UInt64 h = ((Wyve$UInt64)(key & 0xFFFFFFFF) * 0x9E3779B1) ^ ((Wyve$UInt64)((key >> 32) & 0xFFFFFFFF) * 0x85EBCA77);" };
+    of(include_str!("sources/numbers.wyv"), t.name()).replace("HASH", hash)
+}
+
 /// The same for strings.
 pub const ORDER_STRINGS: &str = include_str!("sources/order_strings.wyv");
 

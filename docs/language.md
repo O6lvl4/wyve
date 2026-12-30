@@ -477,10 +477,21 @@ groups[name].rows++;                                 // starts from a struct wit
 if (groups[@"Tokyo"].rows > 10) { … }                // asking adds nothing
 ```
 
-The keys are strings. They are copied. Without sorting, `0` to `count - 1` is the
+The keys can be whole numbers, too: `int`, `Int64`, `UInteger`, `UInt64` or `Byte`.
+
+```objc
+MutableDictionary<int, int> *seen = [MutableDictionary dictionary];
+seen[year] += 1;
+for (int year in seen) { Log(@"%d: %d", year, seen[year]); }
+```
+
+Taking a key out of one of these is as fast with a million keys as with ten: the last key goes to its place, so the order changes. One
+cannot be in a struct yet.
+
+Keys that are strings are copied. Without sorting, `0` to `count - 1` is the
 order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`.
-`[sums removeObjectForKey:key];` takes one out, and does nothing if it is not there. The others keep their order, so it takes longer
-the more keys there are.
+`[sums removeObjectForKey:key];` takes one out, and does nothing if it is not there. Where the keys are strings,
+the others keep their order, so it takes longer the more keys there are.
 
 `d.allKeys` and `d.allValues`, or `[d allKeys]`, are arrays of what is there at that time. So a loop can change the dictionary that
 the keys are from, which `for (String *key in d)` cannot:

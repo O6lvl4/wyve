@@ -3498,6 +3498,44 @@ GATHERINGS = [('[f addObject:@"q"];', 1, CHANGELESS), ("[T grow:f];", 1, CHANGEL
 tests["sets"] = gatherings
 tests["oracle: gathered.wyv"] = lambda: oracle(HERE / "tests/gathered.wyv")
 tests["oracle: walked.wyv"] = lambda: oracle(HERE / "tests/walked.wyv")
+def number_keys():
+    """Dictionaries with numbers for keys. The first has what Foundation says of the same changes."""
+    rc, out = run(WYVEC, "run", HERE / "tests/number_keys.wyv"); expect(rc == 0 and out == (HERE / "tests/number_keys.txt").read_text(), out[:2000])
+    top = ('typedef struct { float x; int hits; } P;\n@interface T\n+ (MutableDictionary<int, int> *)made:(int)n;\n+ (void)add:(MutableDictionary<int, int> *)d;\n@end\n@implementation T\n'
+           '+ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }\n'
+           '+ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }\n@end\nint main(void) { @autoreleasepool { ')
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            f = Path(d) / f"{k}.wyv"; f.write_text(top + NUMBER_KEYS[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want, says), (rc, out) in zip(NUMBER_KEYS, pool.map(one, range(len(NUMBER_KEYS)))): expect(rc == want and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
+        f = Path(d) / "p.wyv"; f.write_text("@interface Q : Struct\n@property MutableDictionary<int, int> *d;\n@end\nint main(void) { return 0; }\n"); rc, out = run(WYVEC, "run", f)
+        expect(rc == UNSUPPORTED and "in a struct whose keys" in out, out)
+NEW = "MutableDictionary<int, int> *d = [MutableDictionary dictionary]; "
+NUMBER_KEYS = [
+    # the last key goes where one is taken out
+    (NEW + 'd[5] = 50; d[-7] = 70; d[0] = 1; d[5] += 5; d[9] += 9; Print(@"%zu %d %d %d;", d.count, d[5], d[-7], d[1234]); [d removeObjectForKey:5]; [d removeObjectForKey:55]; '
+     'for (int k in d) { Print(@" %d=%d", k, d[k]); } [d removeAllObjects]; Log(@"; %zu %d %d", d.count, d[0], [d containsKey:0]);', 0, "4 55 70 0; 9=9 -7=70 0=1; 0 0 0\n"),
+    (NEW + '[d setObject:3 forKey:4]; Log(@"%d %d %d", [d objectForKey:4], [d keyAtIndex:0], [d valueAtIndex:0]);', 0, "3 4 3\n"),
+    ('Dictionary<int, double> *d = @{3: 0.5, 1: 1.5}; Array<int> *k = d.allKeys; Array<double> *v = d.allValues; Array<UInteger> *o = [d indexesSortedByKey]; '
+     'for (int x in d.allKeys) { Print(@"%d ", x); } Log(@"%zu %d %.1f %zu", k.count, k[1], v[1], o[0]);', 0, "3 1 2 1 1.5 1\n"),
+    ('MutableDictionary<int, String *> *d = [@{1: @"one", 2: @"two"} mutableCopy]; d[3] = @"three"; Print(@"%@ %zu", d[1], d[2].length); for (int k in d) { Print(@" %d%@", k, d[k]); } '
+     '[d enumerateKeysAndObjectsUsingBlock:^(int k, String *v, BOOL *stop) { Print(@" %d:%@", k, v); }]; Log(@"");', 0, "one 3 1one 2two 3three 1:one 2:two 3:three\n"),
+    ('MutableDictionary<Int64, P> *d = [MutableDictionary dictionary]; d[10000000000] = (P){1.5f, 2}; d[10000000000].hits += 3; d[-1].x = 2; Print(@"%d %.1f ", d[10000000000].hits, d[-1].x); '
+     '[d removeObjectForKey:10000000000]; Log(@"%zu %.1f %d", d.count, d[-1].x, d[7].hits);', 0, "5 2.0 1 2.0 0\n"),
+    ('MutableDictionary<int, int> *d = [T made:4]; [T add:d]; MutableDictionary<int, int> *e = [d mutableCopy]; e[3] = 0; Log(@"%zu %d %d %d", d.count, d[3], d[100], e[3]);', 0, "5 9 7 0\n"),
+    ('MutableDictionary<UInteger, BOOL> *d = [MutableDictionary dictionary]; d[18446744073709551615] = YES; UInteger i = 3; d[i] = YES; Log(@"%d %d %zu", d[18446744073709551615], d[4], d.count);', 0, "1 0 2\n"),
+    ('MutableDictionary<Byte, int> *d = [MutableDictionary dictionary]; String *s = @"banana"; for (UInteger i = 0; i < s.length; i++) { d[s[i]] += 1; } Log(@"%d %d %zu", d[\'a\'], d[\'n\'], d.count);', 0, "3 2 3\n"),
+    (NEW + "d[2] = 20; Array<int> *a = @[2, 1, 2]; [a enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { Print(@\"%d \", d[x]); d[x] += 1; }]; Log(@\"%d\", d[2]);", 0, "20 0 21 22\n"),
+    (NEW + 'd[5] = 1; d[3] = 9; MutableArray<int> *k = [d.allKeys mutableCopy]; [k addObjectsFromArray:d.allValues]; [k sort]; for (int x in k) { Print(@"%d", x); } Log(@"");', 0, "1359\n"),
+    ('MutableDictionary<int> *d = [@{@"a": 2, @"b": 1} mutableCopy]; MutableArray<int> *v = [d.allValues mutableCopy]; [v sort]; Log(@"%d", v[0]);', 0, "1\n"),
+    (NEW + 'd[@"a"] = 1;', 1, "a string"), (NEW + "d[1.5] = 1;", 1, "not int"), (NEW + "Int64 k = 5000000000; d[k] = 1;", 1, "`k` is Int64"),
+    ("Dictionary<int, int> *d = @{1: 1, 1: 2};", 1, "in here twice"), ("Dictionary<int, int> *d = @{1: 1}; d[2] = 1;", 1, "`d` does not change"),
+    (NEW + "d[1] = 1; for (int k in d) { d[k + 1] = 1; }", 1, "cannot change while"), (NEW + "for (String *k in d) { }", 1, "the keys of `d` are `int`"),
+    ("MutableDictionary<double, int> *d = [MutableDictionary dictionary];", UNSUPPORTED, "`double` for keys"),
+    ("MutableDictionary<int> *d = [MutableDictionary dictionary]; [T add:d];", 1, "")]
+tests["number keys"] = number_keys
+tests["oracle: number_keys.wyv"] = lambda: oracle(HERE / "tests/number_keys.wyv")
 def folders():
     with tempfile.TemporaryDirectory() as d:
         d = Path(d); exe = d / "p"; rc, out = run(WYVEC, "exe", HERE / "tests/folders.wyv", "-o", exe); expect(rc == 0, out)

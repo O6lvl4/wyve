@@ -1,0 +1,25 @@
+int main(void)
+{
+    // random changes; every now and then all that is in it, by the order of the keys
+    UInt64 seed = 11;
+    MutableDictionary<int, int> *d = [MutableDictionary dictionary];
+    MutableDictionary<Int64, String *> *t = [MutableDictionary dictionary];
+    for (int round = 0; round < 6000; round++) {
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+        int what = (int)((seed >> 5) % 8); int k = (int)((seed >> 9) % 300) - 150; Int64 w = (Int64)k * 5000000007;
+        if (what < 3) { d[k] = round; }
+        if (what == 3) { d[k] += 1; }
+        if (what > 4) { [d removeObjectForKey:k]; [t removeObjectForKey:w]; }
+        if (what < 4) { t[w] = [String stringWithFormat:@"%d", round]; }
+        if (round % 1500 == 1499 && what < 4) { [d removeAllObjects]; }
+        if (round % 97 == 0) {
+            MutableArray<int> *ks = [d.allKeys mutableCopy]; [ks sort];
+            int sum = 0;
+            for (int x in ks) { sum = (sum * 31 + x * 7 + d[x]) % 1000003; }
+            for (int x in d) { if (![d containsKey:x]) { Log(@"lost %d", x); } }
+            Log(@"%lu %d %lu %d", d.count, sum, t.count, [t containsKey:w]);
+            if ([t containsKey:w]) { Log(@"%@", t[w]); }
+        }
+    }
+    return 0;
+}
