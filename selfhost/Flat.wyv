@@ -245,7 +245,7 @@
     [Writer text:c.symbol]; [Writer text:c.link]; [Writer names:c.objects]; [Writer number:c.givesPlace ? 1 : 0];
     [Writer number:c.isTask ? 1 : 0]; if (c.isTask) { [Writer number:c.task]; }
     [Writer number:c.isHere ? 1 : 0];
-    Passed *f = s.passed; BOOL isPassed = NO;
+    Passing *f = s.passed; BOOL isPassed = NO;
     if (f) { isPassed = ![f isNone]; }
     [Writer number:isPassed ? 1 : 0];
     if (!isPassed) { return; }
@@ -474,7 +474,7 @@
     c.isTask = [self yes]; if (c.isTask) { c.task = [self number]; }
     c.isHere = [self yes];
     if (![self yes]) { return s; }
-    Passed *f = [[Passed alloc] init]; s.passed = f; n = [self word]; f.gift = [Numbers named:n];
+    Passing *f = [[Passing alloc] init]; s.passed = f; n = [self word]; f.gift = [Numbers named:n];
     count = [self number]; for (UInt64 i = 0; i < count; i++) { n = [self word]; [f.also addObject:[Numbers named:n]]; }
     count = [self number]; for (UInt64 i = 0; i < count; i++) { NamePair b = [NamePair new]; b.first = [self word]; b.second = [self word]; [f.shape addObject:b]; }
     [self names:f.values]; [self names:f.strings];

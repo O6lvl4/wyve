@@ -88,7 +88,7 @@
 /// An array the function can grow: where it is, how much there is room for, how much is in it
 - (void)growing:(Sig *)s
 {
-    Flat *p = self.program; Passed *f = s.passed;
+    Flat *p = self.program; Passing *f = s.passed;
     for (Param *q in s.params) { String *t = [Flattened held:q how:@"growing"]; if (t.length > 0) { [f.grows addObject:(NamePair){.first = q.name, .second = t}]; } }
     if (f.grows.count == 0) { return; }
     if (s.contracts.hasEffect) { [p unsupported:@"a function with an @effect cannot grow arrays yet" line:s.line]; return; }
@@ -109,7 +109,7 @@
 /// One it only reads: where it is, and how much is in it
 - (void)reading:(Sig *)s
 {
-    MutableArray<Param *> *params = [MutableArray array]; Passed *f = s.passed;
+    MutableArray<Param *> *params = [MutableArray array]; Passing *f = s.passed;
     for (Param *q in s.params) {
         String *t = [Flattened held:q how:@"reading"]; String *count = [q.name stringByAppendingString:@".count"];
         if (t.length == 0) { [params addObject:q]; continue; }
@@ -124,7 +124,7 @@
 /// A struct as its fields, and a string as its bytes and a length. `wide` gets the names that each parameter is passed by, with an empty one after the last.
 - (void)parameters:(Sig *)s wide:(MutableArray<NamePair> *)wide
 {
-    MutableArray<Param *> *all = [MutableArray array]; Passed *f = s.passed; Flat *p = self.program;
+    MutableArray<Param *> *all = [MutableArray array]; Passing *f = s.passed; Flat *p = self.program;
     for (Param *q in s.params) {
         String *x = q.name; NamePair shape = {.first = x, .second = @""};
         if (q.typeName.length == 0) { [all addObject:q]; [wide addObject:(NamePair){.first = x, .second = x}]; }
@@ -149,7 +149,7 @@
 }
 - (void)gift:(Sig *)s
 {
-    Passed *f = s.passed;
+    Passing *f = s.passed;
     if (s.gift == NumberGiven) { f.gift = s.number; }
     if (s.gift != StructGiven) { return; }
     Named *n = [self.program structNamed:s.of]; UInteger count = n ? n.fields.count : 0;
@@ -163,7 +163,7 @@
 /// A string brings its length along, and as nothing can write to one, reading it is no news.
 - (void)contracts:(Sig *)s wide:(Array<NamePair> *)wide
 {
-    Contracts *c = s.contracts; Passed *f = s.passed;
+    Contracts *c = s.contracts; Passing *f = s.passed;
     if (c.hasEffect) {
         MutableArray<String *> *all = [MutableArray array]; MutableArray<String *> *reads = [MutableArray array]; MutableArray<String *> *writes = [MutableArray array];
         for (String *x in c.reads) { [Flattened widen:x by:wide out:all]; }
@@ -186,7 +186,7 @@
     if (p.mistakes.count > 0) { return; }
     for (Param *q in s.params) { if ([q.name isEqualToString:@"self"]) { [p wrong:@"`self` is the struct a method is called on, and no other parameter" line:s.line]; return; } }
     if (s.isMethod && !isText && ![p structNamed:name]) { [p wrong:[String stringWithFormat:@"a `-` method belongs to a struct: `@interface %@ : Wyve$Struct`, or use `+`", name] line:s.line]; return; }
-    s.contracts = [s.contracts copied]; s.passed = [[Passed alloc] init];
+    s.contracts = [s.contracts copied]; s.passed = [[Passing alloc] init];
     if (s.isMethod) {
         Param *this = [Param of:(Type){.number = NoNumber, .name = isText ? @"Wyve$String" : name, .isPointer = !isText, .isConst = !isText && !changes}]; this.name = @"self";
         MutableArray<Param *> *params = [MutableArray array]; [params addObject:this]; [params addObjectsFromArray:s.params]; s.params = params;
