@@ -1,0 +1,563 @@
+//! `dump stage <pass> <folder> <file>…`: the program before and after one of the passes of `flatten.rt`, for that pass in Wyve to be held
+//! against. Each value is a line, a list has how many there are in front, and what may be missing a 0 or a 1, so that it can be read back.
+//!
+//! The order of the passes is that of `settled` and `unfolded`. That it is the same is seen to by `dump stage - - <file>…`, which compares what
+//! comes out in the end.
+
+use std::fs;
+use wyve::flatten::*;
+use wyve::lex::{Kind, Mistake, Token};
+use wyve::load::Files;
+use wyve::program::*;
+use wyve::tree::*;
+
+type Out = Vec<String>;
+
+fn text(s: &str, out: &mut Out) {
+    out.push(String::from(s));
+}
+
+fn number(n: u64, out: &mut Out) {
+    out.push(n.to_string());
+}
+
+fn yes(b: bool, out: &mut Out) {
+    text(if b { "1" } else { "0" }, out);
+}
+
+fn all<T>(xs: &[T], out: &mut Out, one: &dyn Fn(&T, &mut Out)) {
+    number(xs.len() as u64, out);
+    for x in xs.iter() {
+        one(x, out);
+    }
+}
+
+fn names(xs: &[String], out: &mut Out) {
+    all(xs, out, &|x, o| text(x, o));
+}
+
+fn maybe<T>(x: &Option<T>, out: &mut Out, one: &dyn Fn(&T, &mut Out)) {
+    yes(x.is_some(), out);
+    if let Some(x) = x {
+        one(x, out);
+    }
+}
+
+fn bytes(b: &[u8], out: &mut Out) {
+    out.push(b.iter().map(|b| format!("{b:02x}")).collect());
+}
+
+/// The kinds of a token are numbered as in `Lexer.wyv`, and what is said to a block comes last.
+fn token(t: &Token, out: &mut Out) {
+    number(t.line, out);
+    match &t.kind {
+        Kind::End => text("end", out),
+        Kind::Text(b) => {
+            text("text", out);
+            bytes(b, out);
+        }
+        Kind::At(n) => ["at", n.as_str()].iter().for_each(|s| text(s, out)),
+        Kind::Word(n) => ["word", n.as_str()].iter().for_each(|s| text(s, out)),
+        Kind::Import(n) => ["import", n.as_str()].iter().for_each(|s| text(s, out)),
+        Kind::Symbol(n) => ["symbol", *n].iter().for_each(|s| text(s, out)),
+        Kind::Int(n) => {
+            text("int", out);
+            number(*n, out);
+        }
+        Kind::Float(n) => {
+            text("float", out);
+            number(*n as u64, out);
+        }
+        Kind::Double(n) => {
+            text("double", out);
+            number(*n, out);
+        }
+        Kind::Said(b) => {
+            text("said", out);
+            all(b, out, &stmt);
+        }
+    }
+}
+
+fn expr(e: &Expr, out: &mut Out) {
+    let parts: Vec<&Expr> = match e {
+        Expr::Int(n) => {
+            text("int", out);
+            return number(*n, out);
+        }
+        Expr::Float(n) => {
+            text("float", out);
+            return number(*n as u64, out);
+        }
+        Expr::Double(n) => {
+            text("double", out);
+            return number(*n, out);
+        }
+        Expr::Bool(b) => {
+            text("bool", out);
+            return yes(*b, out);
+        }
+        Expr::Text(b) => {
+            text("text", out);
+            return bytes(b, out);
+        }
+        Expr::Var(x) => {
+            text("var", out);
+            return text(x, out);
+        }
+        Expr::Block(ps, body, line) => {
+            text("block", out);
+            number(*line, out);
+            all(ps, out, &|p, o| {
+                text(&p.0, o);
+                text(&p.1, o);
+            });
+            return all(body, out, &token);
+        }
+        Expr::Index(x, i) => {
+            text("at", out);
+            text(x, out);
+            vec![&**i]
+        }
+        Expr::Binary(op, a, b) => {
+            text("binary", out);
+            // two have the sign of the shifts, and are something else
+            text(match op {
+                Op::Pack => "pack",
+                Op::Unpack => "unpack",
+                op => op.sign(),
+            }, out);
+            vec![&**a, &**b]
+        }
+        Expr::Neg(a) => {
+            text("neg", out);
+            vec![&**a]
+        }
+        Expr::Not(a) => {
+            text("not", out);
+            vec![&**a]
+        }
+        Expr::Fma(a, b, c) => {
+            text("fma", out);
+            vec![&**a, &**b, &**c]
+        }
+        Expr::Cond(a, b, c) => {
+            text("if", out);
+            vec![&**a, &**b, &**c]
+        }
+        Expr::Cast(t, a) => {
+            text("as", out);
+            text(t.name(), out);
+            vec![&**a]
+        }
+        Expr::Call(x, s, args) => {
+            ["call", x.as_str(), s.as_str()].iter().for_each(|s| text(s, out));
+            args.iter().collect()
+        }
+        Expr::Send(to, s, args) => {
+            ["send", s.as_str()].iter().for_each(|s| text(s, out));
+            std::iter::once(&**to).chain(args.iter()).collect()
+        }
+    };
+    all(&parts, out, &|p, o| expr(p, o));
+}
+
+/// The kind, the line, the name, the type, the number, the flag and two numbers, then how each expression is shown, the expressions, and the
+/// statements inside, twice
+fn stmt(s: &Stmt, out: &mut Out) {
+    type Parts<'a> = (&'a str, u64, &'a str, &'a str, &'a str, bool, u64, u64, Vec<String>, Vec<&'a Expr>, &'a [Stmt], &'a [Stmt]);
+    let none = Vec::new;
+    let (kind, line, x, ty, n, flag, low, sub, pieces, exprs, a, b): Parts = match s {
+        Stmt::Log(ps, l) => ("log", *l, "", "", "none", false, 0, 0, ps.iter().map(|p| p.0.key()).collect(), ps.iter().map(|p| &p.1).collect(), &[], &[]),
+        Stmt::Assign(x, i, add, e, l) => ("assign", *l, x, "", "none", *add, 0, 0, none(), vec![i, e], &[], &[]),
+        Stmt::Set(x, add, e, l) => ("set", *l, x, "", "none", *add, 0, 0, none(), vec![e], &[], &[]),
+        Stmt::Declare(n, x, e, l) => ("declare", *l, x, "", n.name(), false, 0, 0, none(), vec![e], &[], &[]),
+        Stmt::If(c, a, b, l) => ("when", *l, "", "", "none", false, 0, 0, none(), vec![c], a, b),
+        Stmt::While(c, a, b, l) => ("while", *l, "", "", "none", false, 0, 0, none(), vec![c], a, b),
+        Stmt::Return(e, l) => ("return", *l, "", "", "none", false, 0, 0, none(), e.iter().collect(), &[], &[]),
+        Stmt::Do(e, l) => ("do", *l, "", "", "none", false, 0, 0, none(), vec![e], &[], &[]),
+        Stmt::Leave(stay, l) => ("leave", *l, "", "", "none", *stay, 0, 0, none(), Vec::new(), &[], &[]),
+        Stmt::Record(ty, x, es, braces, l) => ("record", *l, x, ty, "none", *braces, 0, 0, none(), es.iter().collect(), &[], &[]),
+        Stmt::Records(ty, x, e, l) => ("records", *l, x, ty, "none", false, 0, 0, none(), vec![e], &[], &[]),
+        Stmt::Pointer(ty, x, e, l) => ("pointer", *l, x, ty, "none", false, 0, 0, none(), vec![e], &[], &[]),
+        Stmt::Growing(ty, x, e, l) => ("growing", *l, x, ty, "none", false, 0, 0, none(), vec![e], &[], &[]),
+        Stmt::Pool(a, l) => ("pool", *l, "", "", "none", false, 0, 0, none(), Vec::new(), a, &[]),
+        Stmt::Buffer(n, x, e, l) => ("buffer", *l, x, "", n.name(), false, 0, 0, none(), vec![e], &[], &[]),
+        Stmt::Loop(x, low, sub, e, a, l) => ("loop", *l, x, "", "none", false, *low, *sub, none(), vec![e], a, &[]),
+    };
+    text(kind, out);
+    number(line, out);
+    [x, ty, n].iter().for_each(|s| text(s, out));
+    yes(flag, out);
+    number(low, out);
+    number(sub, out);
+    names(&pieces, out);
+    all(&exprs, out, &|e, o| expr(e, o));
+    all(a, out, &stmt);
+    all(b, out, &stmt);
+}
+
+fn sig(s: &Sig, out: &mut Out) {
+    number(s.line, out);
+    yes(s.method, out);
+    text(&s.selector, out);
+    text(&s.first, out);
+    let (kind, n, how, of) = match &s.gives {
+        Gives::Nothing => (0, "none", "", ""),
+        Gives::Value(n) => (1, n.name(), "", ""),
+        Gives::Array(n) => (2, n.name(), "", ""),
+        Gives::String => (3, "none", "", ""),
+        Gives::Struct(n) => (4, "none", "", n.as_str()),
+        Gives::Held(how, n) => (5, "none", how.as_str(), n.as_str()),
+    };
+    number(kind, out);
+    [n, how, of].iter().for_each(|s| text(s, out));
+    all(&s.params, out, &|p, o| {
+        let (n, name, pointer, fixed) = match &p.ty {
+            Type::Value(n) => (n.name(), "", false, false),
+            Type::Pointer(n, fixed) => (n.name(), "", true, *fixed),
+            Type::Record(n, pointer, fixed) => ("none", n.as_str(), *pointer, *fixed),
+        };
+        [p.name.as_str(), n, name].iter().for_each(|s| text(s, o));
+        [pointer, fixed, p.noalias].iter().for_each(|b| yes(*b, o));
+    });
+    names(&s.fixed, out);
+    yes(s.is_private, out);
+    let c = &s.contracts;
+    names(&c.seen, out);
+    maybe(&c.effect, out, &|e, o| {
+        names(&e.0, o);
+        names(&e.1, o);
+    });
+    maybe(&c.vectorize, out, &|v, o| {
+        number(v.0.unwrap_or(0), o);
+        number(v.1.unwrap_or(0), o);
+    });
+    all(&c.bounds, out, &|b, o| {
+        text(&b.0, o);
+        text(&b.1, o);
+    });
+    for counts in [&c.limits, &c.aligns] {
+        all(counts, out, &|b, o| {
+            text(&b.0, o);
+            number(b.1, o);
+        });
+    }
+    yes(c.airborne, out);
+    let accel = match c.accel {
+        None => 0,
+        Some(Accel::Outer) => 1,
+        Some(Accel::Transpose) => 2,
+        Some(Accel::Product) => 3,
+        Some(Accel::Scan) => 4,
+        Some(Accel::Near) => 5,
+        Some(Accel::Order) => 6,
+    };
+    number(accel, out);
+    number(c.threads, out);
+    let (percent, size, line) = c.peak.as_ref().map_or((0, 0, 0), |g| (g.percent, g.size.unwrap_or(0), g.line));
+    [percent, size, line].iter().for_each(|n| number(*n, out));
+    yes(c.reassoc, out);
+    maybe(&c.interrupt, out, &|i, o| {
+        number(i.0, o);
+        number(i.1, o);
+    });
+    text(c.symbol.as_deref().unwrap_or(""), out);
+    text(c.link.as_deref().unwrap_or(""), out);
+    names(&c.objects, out);
+    yes(c.gives_place, out);
+    maybe(&c.task, out, &|n, o| number(*n, o));
+    yes(c.here, out);
+}
+
+fn interfaces(xs: &[(String, Vec<Sig>, u64)], out: &mut Out) {
+    all(xs, out, &|i, o| {
+        text(&i.0, o);
+        number(i.2, o);
+        all(&i.1, o, &sig);
+    });
+}
+
+fn pairs(xs: &[(String, String)], out: &mut Out) {
+    all(xs, out, &|p, o| {
+        text(&p.0, o);
+        text(&p.1, o);
+    });
+}
+
+fn threes(xs: &[(String, String, String)], out: &mut Out) {
+    all(xs, out, &|p, o| [&p.0, &p.1, &p.2].iter().for_each(|s| text(s, o)));
+}
+
+fn devices(xs: &[wyve::devices::Device], out: &mut Out) {
+    all(xs, out, &|d, o| {
+        text(&d.0, o);
+        yes(d.1.shared, o);
+        number(d.1.start, o);
+        names(&d.1.guarded, o);
+        all(&d.1.registers, o, &|r, o| {
+            text(&r.0, o);
+            number(r.1, o);
+            number(r.2, o);
+            yes(r.3, o);
+        });
+    });
+}
+
+/// Each part has its name in front, so that a difference is found.
+pub fn program(p: &Program) -> String {
+    let mut lines: Out = Vec::new();
+    let out = &mut lines;
+    let named = |n: &str, out: &mut Out| text(&format!("== {n}"), out);
+    named("interfaces", out);
+    interfaces(&p.ifaces, out);
+    named("implementations", out);
+    all(&p.impls, out, &|i, o| {
+        text(&i.0, o);
+        number(i.2, o);
+        all(&i.1, o, &|d, o| {
+            sig(&d.0, o);
+            all(&d.1, o, &stmt);
+        });
+    });
+    named("extensions", out);
+    interfaces(&p.extensions, out);
+    named("structs", out);
+    all(&p.structs, out, &|s, o| {
+        text(&s.0, o);
+        all(&s.1, o, &|f, o| {
+            text(&f.0, o);
+            text(f.1.name(), o);
+        });
+    });
+    named("parts", out);
+    threes(&p.parts, out);
+    named("texts", out);
+    pairs(&p.texts, out);
+    named("lists", out);
+    threes(&p.lists, out);
+    named("layouts", out);
+    all(&p.layouts, out, &|l, o| {
+        text(&l.0, o);
+        all(&l.1, o, &|n, o| number(*n, o));
+        number(l.2, o);
+    });
+    named("readonly", out);
+    pairs(&p.readonly, out);
+    named("shared", out);
+    pairs(&p.shared, out);
+    named("sets", out);
+    all(&p.sets, out, &|s, o| {
+        text(&s.0, o);
+        yes(s.1, o);
+    });
+    named("listings", out);
+    all(&p.listings, out, &|l, o| {
+        [&l.0, &l.1, &l.2].iter().for_each(|s| text(s, o));
+        yes(l.3, o);
+    });
+    named("columnar", out);
+    names(&p.columnar, out);
+    named("devices", out);
+    devices(&p.devices, out);
+    named("driven", out);
+    devices(&p.driven, out);
+    named("interrupts", out);
+    all(&p.interrupts, out, &|i, o| {
+        number(i.number, o);
+        number(i.at, o);
+        text(&i.iface, o);
+        text(&i.selector, o);
+        number(i.line, o);
+    });
+    named("heap", out);
+    all(&p.heap, out, &|c, o| {
+        text(&c.name, o);
+        number(c.line, o);
+        all(&c.fields, o, &|f, o| {
+            text(&f.0, o);
+            text(f.1.name(), o);
+            text(f.2.as_deref().unwrap_or(""), o);
+        });
+    });
+    named("objects", out);
+    names(&p.objects, out);
+    named("here", out);
+    names(&p.here, out);
+    named("constants", out);
+    all(&p.constants_of, out, &|f, o| {
+        all(f, o, &|c, o| {
+            text(&c.0, o);
+            expr(&c.1, o);
+        })
+    });
+    named("giving", out);
+    all(&p.giving, out, &|g, o| [&g.0, &g.1, &g.2, &g.3].iter().for_each(|s| text(s, o)));
+    named("early", out);
+    names(&p.early, out);
+    named("protocols", out);
+    interfaces(&p.protocols, out);
+    let lined = |xs: &[(String, String, u64)], out: &mut Out| {
+        all(xs, out, &|k, o| {
+            text(&k.0, o);
+            text(&k.1, o);
+            number(k.2, o);
+        })
+    };
+    let single = |xs: &[(String, u64)], out: &mut Out| {
+        all(xs, out, &|k, o| {
+            text(&k.0, o);
+            number(k.1, o);
+        })
+    };
+    named("keeps", out);
+    lined(&p.keeps, out);
+    named("asked", out);
+    all(&p.asked, out, &|a, o| {
+        text(&a.0, o);
+        text(&a.1, o);
+        yes(a.2, o);
+    });
+    named("anys", out);
+    single(&p.anys, out);
+    named("rows", out);
+    single(&p.rows, out);
+    named("optional", out);
+    single(&p.optional, out);
+    named("forwards", out);
+    lined(&p.forwards, out);
+    named("flags", out);
+    // `answers` is what `answered` keeps for the blocks: only whether it is there
+    [p.owns_strings, p.has_letters, p.x86, p.masked, p.narrow, p.reads_all, p.answers.is_some()].iter().for_each(|b| yes(*b, out));
+    text("== end", out);
+    lines.push(String::new());
+    lines.join("\n")
+}
+
+fn mistakes(ms: &[Mistake]) -> String {
+    ms.iter().map(|m| format!("wrong {} {} {} | {}\n", m.line, m.unsupported as u8, m.message, m.notes.join(" "))).collect()
+}
+
+/// One pass after the other, of which some are written down.
+struct Chain<'a> {
+    /// Their names, with commas between them
+    wanted: &'a str,
+    /// The name, what went in and what came out
+    kept: Vec<(String, String, String)>,
+    /// How many passes there were, for the list of their names
+    names: Vec<String>,
+}
+
+impl<'a> Chain<'a> {
+    fn step(&mut self, name: &str, p: Program, f: &dyn Fn(Program) -> E<Program>) -> E<Program> {
+        self.names.push(String::from(name));
+        if !self.wanted.split(',').any(|w| w == name) {
+            return f(p);
+        }
+        let before = program(&p);
+        let made = f(p);
+        let after = match &made {
+            Ok(p) => program(p),
+            Err(ms) => mistakes(ms),
+        };
+        self.kept.push((String::from(name), before, after));
+        // nothing after the last of them is asked for
+        if self.kept.len() == self.wanted.split(',').count() {
+            return Err(Vec::new());
+        }
+        made
+    }
+
+    /// `settled`, and then `unfolded`. The second time a pass has a 2 after its name.
+    fn run(&mut self, p: Program) -> E<Program> {
+        let p = self.step("apart", p, &|p| p.apart())?;
+        let p = self.step("computed", p, &|p| p.computed())?;
+        let p = self.step("answered", p, &|p| p.answered())?;
+        let p = self.step("without_waits", p, &|p| p.without_waits())?;
+        let p = self.step("without_objects", p, &|p| p.without_objects())?;
+        let p = self.step("asked_of", p, &|p| p.asked_of())?;
+        let p = self.step("recorded", p, &|p| p.recorded())?;
+        let p = self.step("grouped", p, &|p| p.grouped())?;
+        let p = self.step("braced", p, &|p| p.braced())?;
+        let p = self.step("owned", p, &|p| p.owned(false))?;
+        let p = self.step("without_literals", p, &|p| p.without_literals())?;
+        let p = self.step("described", p, &|p| p.described())?;
+        let p = self.step("driven", p, &|p| p.driven())?;
+        let p = self.step("fixed", p, &|p| p.fixed())?;
+        let p = self.step("ends_on_the_way", p, &|p| p.ends_on_the_way())?;
+        let p = self.step("called", p, &|p| p.called())?;
+        let p = self.step("nested", p, &|p| p.nested())?;
+        let p = self.step("lending", p, &|p| p.lending())?;
+        let p = self.step("mapped", p, &|p| p.mapped())?;
+        let p = self.step("gathered", p, &|p| p.gathered())?;
+        let p = self.step("lettered", p, &|p| p.lettered())?;
+        let p = self.step("without_dots", p, &|p| Ok(p.without_dots()))?;
+        let p = self.step("results", p, &|p| p.results())?;
+        let p = self.step("listed_results", p, &|p| p.listed_results())?;
+        let p = self.step("aliased", p, &|p| Ok(p.aliased()))?;
+        let p = self.step("handed", p, &|p| p.handed())?;
+        let p = self.step("rowed", p, &|p| p.rowed())?;
+        let p = self.step("boxed", p, &|p| Ok(p.boxed()))?;
+        let written = p.clone();
+        let p = self.step("gridded", p, &|p| p.gridded())?;
+        let p = self.step("surfaced", p, &|p| Ok(p.surfaced(&written)))?;
+        let p = self.step("owned2", p, &|p| p.owned(true))?;
+        let p = self.step("conform", p, &|p| p.conform())?;
+        let p = self.step("reassociated", p, &|p| p.reassociated())?;
+        let p = self.step("settle", p, &|p| p.settle())?;
+        let p = self.step("unblock", p, &|p| p.unblock().map(|r| r.0))?;
+        let p = self.step("apart2", p, &|p| p.apart())?;
+        let p = self.step("no_waits", p, &|p| p.no_waits())?;
+        let p = self.step("without_objects2", p, &|p| p.without_objects())?;
+        let p = self.step("asked_of2", p, &|p| p.asked_of())?;
+        let p = self.step("recorded2", p, &|p| p.recorded())?;
+        let p = self.step("grouped2", p, &|p| p.grouped())?;
+        let p = self.step("without_literals2", p, &|p| p.without_literals())?;
+        let p = self.step("described2", p, &|p| p.described())?;
+        let p = self.step("fixed2", p, &|p| p.fixed())?;
+        let p = self.step("mapped2", p, &|p| p.mapped())?;
+        let p = self.step("gathered2", p, &|p| p.gathered())?;
+        let p = self.step("lettered2", p, &|p| p.lettered())?;
+        let p = self.step("without_dots2", p, &|p| Ok(p.without_dots()))?;
+        let p = self.step("results2", p, &|p| p.results())?;
+        let p = self.step("listed_results2", p, &|p| p.listed_results())?;
+        let p = self.step("aliased2", p, &|p| Ok(p.aliased()))?;
+        let p = self.step("handed2", p, &|p| p.handed())?;
+        let p = self.step("elements", p, &|p| p.elements())?;
+        let p = self.step("rowed2", p, &|p| p.rowed())?;
+        let p = self.step("boxed2", p, &|p| Ok(p.boxed()))?;
+        let p = self.step("gridded2", p, &|p| p.gridded())?;
+        self.step("surfaced2", p, &|p| Ok(p.surfaced(&written)))
+    }
+}
+
+/// With `-` for the pass: is the chain here that of the compiler?
+pub fn stage(wanted: &str, folder: &str, at: usize, path: &str, out: &mut String) {
+    let mut files = Files::none();
+    let read = files.load(path);
+    let joined = match read {
+        Ok(()) => files.join(),
+        Err(_) => return,
+    };
+    let p = match joined {
+        Ok(j) => Program::of(j),
+        Err(_) => return,
+    };
+    let mut chain = Chain { wanted, kept: Vec::new(), names: Vec::new() };
+    if wanted == "-" {
+        let said = |r: E<Program>| match r {
+            Ok(p) => program(&p),
+            Err(ms) => mistakes(&ms),
+        };
+        let theirs = said(p.clone().unfolded().map(|r| r.0));
+        let mine = said(chain.run(p));
+        out.push_str(&format!("{path} {}\n", if mine == theirs { "the same" } else { "OTHER" }));
+        return;
+    }
+    let _ = chain.run(p);
+    for (name, before, after) in chain.kept {
+        let _ = fs::write(format!("{folder}/{at}.{name}.before"), before);
+        let _ = fs::write(format!("{folder}/{at}.{name}.after"), after);
+        out.push_str(&format!("{at} {name} {path}\n"));
+    }
+}

@@ -1,0 +1,59 @@
+// The way to a value: `ps[i].xs[j]` is the name `ps.xs` and the subscripts `i` and `j`. What several passes do with it.
+
+#import "Tree.wyv"
+#import "Program.wyv"
+
+/// `name`, and the subscripts from the left
+@interface Way : Object
+@property (copy) String *name;
+@property (strong) MutableArray<Expr *> *subscripts;
+@end
+@implementation Way
+- (instancetype)init { self.name = @""; self.subscripts = [MutableArray array]; return self; }
+@end
+
+@interface Ways
+/// Nil for what is no way
++ (Way *)of:(Expr *)e;
++ (Expr *)field:(String *)f of:(Expr *)e;
++ (Stmt *)place:(String *)x of:(Expr *)e line:(UInteger)line;
++ (Expr *)rebuilt:(Expr *)e parts:(Array<Expr *> *)parts;
++ (Expr *)variable:(String *)x;
++ (Expr *)text:(String *)s;
+/// Is `x` the name `r`, or something in it, as `r.count`?
++ (BOOL)is:(String *)x in:(String *)r;
+@end
+@implementation Ways
++ (Expr *)variable:(String *)x { return [Expr make:VarExpr name:x]; }
++ (Expr *)text:(String *)s { return [Expr make:TextExpr name:s]; }
++ (BOOL)is:(String *)x in:(String *)r { return [x hasPrefix:r] && (x.length == r.length || x[r.length] == '.'); }
++ (Way *)of:(Expr *)e
+{
+    if (e.kind == IndexExpr) { Way *w = [[Way alloc] init]; w.name = e.name; Expr *i = e.parts[0]; [w.subscripts addObject:i]; return w; }
+    if (e.kind != SendExpr) { return nil; }
+    Way *w = [Ways of:e.parts[0]];
+    if (!w) { return nil; }
+    if ([e.selector isEqualToString:@"#character:"] && e.parts.count == 2) { Expr *i = e.parts[1]; [w.subscripts addObject:i]; return w; }
+    if ([e.selector hasPrefix:@"."] && e.parts.count == 1) { w.name = [w.name stringByAppendingString:e.selector]; return w; }
+    return nil;
+}
+/// The same kind with other parts, as many as it has
++ (Expr *)rebuilt:(Expr *)e parts:(Array<Expr *> *)parts
+{
+    if (e.parts.count == 0) { return e; }
+    Expr *new = [Expr make:e.kind number:e.number];
+    new.name = e.name; new.selector = e.selector; new.op = e.op; new.type = e.type; new.line = e.line;
+    for (Expr *p in parts) { [new.parts addObject:p]; }
+    return new;
+}
++ (Expr *)field:(String *)f of:(Expr *)e
+{
+    String *more = [@"." stringByAppendingString:f];
+    if (e.kind == VarExpr) { return [Ways variable:[e.name stringByAppendingString:more]]; }
+    if (e.kind == IndexExpr) { Expr *new = [Ways rebuilt:e parts:e.parts]; new.name = [e.name stringByAppendingString:more]; return new; }
+    if (e.kind == SendExpr && [e.selector hasPrefix:@"."] && e.parts.count == 1) { return [Expr send:[e.selector stringByAppendingString:more] to:e.parts[0]]; }
+    return [Expr send:more to:e];
+}
+/// A name for the place where `e` is, worked out once
++ (Stmt *)place:(String *)x of:(Expr *)e line:(UInteger)line { return [Stmt make:RecordStmt type:@"#place" name:x of:e line:line]; }
+@end
