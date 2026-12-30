@@ -79,6 +79,26 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends qemu-system-arm lld
       - run: python3 test.py boots
 
+  # Each program in WebAssembly, where an address has 32 bits.
+  wasi:
+    needs: rattle
+    if: needs.rattle.outputs.passed != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rattle-bin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
+      - run: |
+          rustup toolchain install 1.100.0 --profile minimal -c llvm-tools -t wasm32-wasip1; rustup default 1.100.0
+          cargo install --locked --git https://github.com/wyve-lang/llvm-irlink --rev 9e473234b8007a6bd20cd88c0d479285e8217376
+      - run: python3 test.py wasi
+
   # Would the tests notice code that is broken? It is about them and not about wyvec, so it runs when asked for:
   #   gh workflow run ci.yml --ref BRANCH
   catches:
@@ -111,13 +131,13 @@ jobs:
 
   # One name for all of them. The name is an old one: passed.py looks for it.
   lean-core:
-    needs: [rattle, part, race, bare]
+    needs: [rattle, part, race, bare, wasi]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - run: |
-          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }} ${{ needs.bare.result }}" in
-            "success false success success success") ;;
-            "success true skipped skipped skipped") echo "The same files have passed before." ;;
+          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }}" in
+            "success false success success success success") ;;
+            "success true skipped skipped skipped skipped") echo "The same files have passed before." ;;
             *) exit 1 ;;
           esac

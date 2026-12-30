@@ -105,6 +105,7 @@ How to build it is in [`rattle/`](rattle/README.md).
 | `wyvec check f.wyv` | Checks the contracts |
 | `wyvec build f.wyv -o f.ll` | Writes LLVM IR |
 | `wyvec build f.wyv --bare -o f.ll` | The same for a machine without an operating system: [an example](examples/bare/README.md) |
+| `wyvec build f.wyv --target wasm32-wasip1 -o f.ll` | The same for [WebAssembly](docs/language.md#webassembly) |
 | `wyvec run f.wyv` | Runs the program, or its kernels on sample data. It is built quickly; `--release` builds it as `exe` does |
 | `wyvec exe f.wyv -o f` | Makes an executable that is as fast as can be; `--quick` builds it as `run` does |
 | `wyvec exe f.wyv --debug -o f` | The same for a debugger, and slower: [Debugging](docs/debugging.md) |
