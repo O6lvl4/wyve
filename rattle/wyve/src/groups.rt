@@ -2,13 +2,23 @@
 //! struct is (`nested.rt`). Here `d[key]` becomes `d[key].items`, wherever the dictionary is: in a variable, a parameter or a struct.
 //! So a copy of the dictionary has arrays of its own, and `[d[key] addObject:x]` makes an array for a key that was not there.
 
+use crate::conform::renamed_all;
 use crate::lex::{Kind, Token};
-use crate::maps::{after, passed, Holds, KEYS, MANY};
-use crate::nested::{is_row, ITEMS, KEPT_ROW, ROW};
+use crate::maps::{after, passed, Holds, MANY};
+use crate::nested::ITEMS;
 use crate::parse::{AT, INSIDE, P};
 use crate::program::*;
 use crate::tree::*;
 use crate::walk::*;
+
+/// What the struct is called, before the type of what is in the arrays, and where these do not change. That is for this pass to see
+/// to: after it there is only the first, so that a dictionary with either can be had as a `Dictionary<Array<…> *>`.
+pub const GROUP: &str = "Wyve$Group_";
+pub const KEPT_GROUP: &str = "Wyve$KeptGroup_";
+
+pub fn is_group(ty: &str) -> bool {
+    ty.starts_with(GROUP) || ty.starts_with(KEPT_GROUP)
+}
 
 /// The tokens of a file with that struct for each array that a dictionary holds. The struct, and what is in it, come after `found`.
 pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token>> {
@@ -39,7 +49,7 @@ pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token
         if !is(end, ">") || !is(end + 1, "*") || !is(end + 2, ">") {
             continue;
         }
-        let name = format!("{}{of}", if has(at, "MutableArray") { ROW } else { KEPT_ROW });
+        let name = format!("{}{of}", if has(at, "MutableArray") { GROUP } else { KEPT_GROUP });
         if !found.iter().any(|f| f.0 == name) {
             found.push((name.clone(), of));
         }
@@ -58,14 +68,25 @@ fn items(e: Expr) -> Expr {
     Expr::Send(Box::new(e), format!(".{ITEMS}"), Vec::new())
 }
 
+/// What changes an array where it is.
+const CHANGING: [&str; 11] = ["addObject:", "addObjectsFromArray:", "insertObject:atIndex:", "removeObjectAtIndex:", "removeLastObject", "removeAllObjects",
+    "removeObject:", "exchangeObjectAtIndex:withObjectAtIndex:", "setArray:", "removeObjectsInArray:", "replaceObjectAtIndex:withObject:"];
+
+/// A type as it is in the program, not as it was written.
+fn other_type(of: &str) -> String {
+    let own = format!("Wyve${of}");
+    if of == "String" || Number::named(&own).is_some() { own } else { String::from(of) }
+}
+
 struct Groups<'a> {
     program: &'a Program,
+    count: u64,
 }
 
 impl<'a> Groups<'a> {
     /// Of a path to a dictionary of arrays, up to that and what comes after. With `many` there is an array on the way, whose
     /// subscript is written behind the path.
-    fn split(&self, env: &Holds, x: &str, many: bool) -> Option<(String, String)> {
+    fn split(&self, env: &Holds, x: &str, many: bool) -> Option<(String, String, String)> {
         let mut parts = x.split('.');
         let head = parts.next()?;
         let mut ty = lookup(env, head)?.clone();
@@ -78,7 +99,7 @@ impl<'a> Groups<'a> {
             }
             if let Some(t) = ty.strip_prefix("dictionary ") {
                 let rest: Vec<&str> = parts.collect();
-                return if is_row(keys_of(t).1) && !open { Some((path, rest.join("."))) } else { None };
+                return if is_group(keys_of(t).1) && !open { Some((path, rest.join("."), String::from(keys_of(t).1))) } else { None };
             }
             if let (true, Some(t)) = (open, ty.clone().strip_prefix('[')) {
                 ty = String::from(t.trim_start_matches('+').trim_end_matches(']'));
@@ -86,9 +107,9 @@ impl<'a> Groups<'a> {
             }
             let f = parts.next()?;
             ty = self.program.part(&ty, f)?.clone();
-            // `Wyve$Map_Wyve$Row_int`, `Wyve$Map_$int_Wyve$Row_int`
+            // `Wyve$Map_Wyve$Group_int`, `Wyve$Map_$int_Wyve$Group_int`
             if crate::maps::is_map(&ty) {
-                if let Some(of) = ty.find("_Wyve$").map(|i| String::from(&ty[i + 1..])).filter(|of| is_row(of)) {
+                if let Some(of) = ty.find("_Wyve$").map(|i| String::from(&ty[i + 1..])).filter(|of| is_group(of)) {
                     ty = format!("dictionary {of}");
                 }
             }
@@ -97,16 +118,13 @@ impl<'a> Groups<'a> {
     }
 
     /// The path to the array for the key that comes behind `x`: `d.items` for `d`, and `d.items.count` for `d.count`.
-    fn into(&self, env: &Holds, x: &str) -> Option<String> {
-        let (path, rest) = self.split(env, x, false)?;
-        if rest == ITEMS || rest.starts_with("row$items.") {
+    fn behind(&self, env: &Holds, x: &str) -> Option<String> {
+        let (path, rest, _) = self.split(env, x, false)?;
+        // this comes here twice
+        if rest == ITEMS || rest.starts_with("row$items.") || rest.starts_with("kValues") {
             return None;
         }
-        // one of all that there are, not the one for a key
-        if let Some(more) = rest.strip_prefix("allValues") {
-            return Some(format!("{path}.allValues.{ITEMS}{more}"));
-        }
-        if rest.starts_with("allKeys") {
+        if rest.starts_with("allKeys") || rest.starts_with("allValues") {
             return None;
         }
         Some(if rest.is_empty() { format!("{path}.{ITEMS}") } else { format!("{path}.{ITEMS}.{rest}") })
@@ -120,13 +138,56 @@ impl<'a> Groups<'a> {
         }
     }
 
+    /// Is there an array for the key? For a condition, which `d[key]` may be.
+    fn truth(&self, env: &Holds, e: &Expr) -> Expr {
+        let has = |k: &Expr| vec![self.expr(env, k)];
+        match e {
+            Expr::Index(x, k) => match self.split(env, x, false) {
+                Some((d, rest, _)) if rest.is_empty() && !matches!(&**k, Expr::Call(at, _, _) if at == AT) => Expr::Call(d, String::from("containsKey:"), has(k)),
+                _ => self.expr(env, e),
+            },
+            Expr::Call(d, f, all) if f == "objectForKey:" && self.is_whole(env, &Expr::Var(d.clone())) => Expr::Call(d.clone(), String::from("containsKey:"), has(&all[0])),
+            Expr::Send(to, f, all) if f == "#character:" && self.is_whole(env, to) => Expr::Send(Box::new(self.place(env, to)), String::from("containsKey:"), has(&all[0])),
+            Expr::Not(a) => Expr::Not(Box::new(self.truth(env, a))),
+            // `d[key] == nil`
+            Expr::Binary(op, a, b) if matches!(op, Op::Eq | Op::Ne) && matches!(&**b, Expr::Var(n) if n == "nil") && self.is_array(env, a) => {
+                let there = self.truth(env, a);
+                if *op == Op::Ne { there } else { Expr::Not(Box::new(there)) }
+            }
+            Expr::Binary(op, a, b) if matches!(op, Op::Eq | Op::Ne) => Expr::Binary(*op, Box::new(self.expr(env, a)), Box::new(self.expr(env, b))),
+            Expr::Binary(op, a, b) if matches!(op, Op::And | Op::Or) => Expr::Binary(*op, Box::new(self.truth(env, a)), Box::new(self.truth(env, b))),
+            e => self.expr(env, e),
+        }
+    }
+
+    /// Is it the array for a key?
+    fn is_array(&self, env: &Holds, e: &Expr) -> bool {
+        match e {
+            Expr::Index(x, k) => self.split(env, x, false).map_or(false, |f| f.1.is_empty()) && !matches!(&**k, Expr::Call(at, _, _) if at == AT),
+            Expr::Call(d, f, _) => f == "objectForKey:" && self.is_whole(env, &Expr::Var(d.clone())),
+            Expr::Send(to, f, _) => f == "#character:" && self.is_whole(env, to),
+            _ => false,
+        }
+    }
+
+    /// `ps[i].d`, with what is in the subscript seen to.
+    fn place(&self, env: &Holds, e: &Expr) -> Expr {
+        match e {
+            Expr::Index(x, i) => index(x, self.expr(env, i)),
+            e => e.clone(),
+        }
+    }
+
     fn expr(&self, env: &Holds, e: &Expr) -> Expr {
+        match e {
+            Expr::Not(_) => return self.truth(env, e),
+            Expr::Binary(op, _, _) if matches!(op, Op::And | Op::Or | Op::Eq | Op::Ne) => return self.truth(env, e),
+            Expr::Cond(c, a, b) => return Expr::Cond(Box::new(self.truth(env, c)), Box::new(self.expr(env, a)), Box::new(self.expr(env, b))),
+            _ => {}
+        }
         // in `ps[i].d[key]` what the subscript is behind is no array yet
         let first = match e {
-            Expr::Send(to, _, _) if self.is_whole(env, to) => match &**to {
-                Expr::Index(x, i) => Some(index(x, self.expr(env, i))),
-                to => Some(to.clone()),
-            },
+            Expr::Send(to, _, _) if self.is_whole(env, to) => Some(self.place(env, to)),
             _ => None,
         };
         let es = e.parts().into_iter().enumerate().map(|(k, a)| match &first {
@@ -135,7 +196,7 @@ impl<'a> Groups<'a> {
         }).collect();
         let e = e.rebuilt(es);
         match &e {
-            Expr::Index(x, i) => match self.into(env, x) {
+            Expr::Index(x, i) => match self.behind(env, x) {
                 Some(y) => match &**i {
                     // `d[key][j]`, and `d[key][j].k`
                     Expr::Call(at, _, two) if at == AT && two.len() == 2 => {
@@ -151,30 +212,153 @@ impl<'a> Groups<'a> {
                 None => e,
             },
             Expr::Call(d, f, all) if f == "objectForKey:" && self.is_whole(env, &Expr::Var(d.clone())) => index(&format!("{d}.{ITEMS}"), all[0].clone()),
-            Expr::Call(d, f, _) if f == "valueAtIndex:" && self.is_whole(env, &Expr::Var(d.clone())) => items(e),
-            Expr::Send(_, f, _) if first.is_some() && (f == "#character:" || f == "objectForKey:" || f == "valueAtIndex:") => items(e),
+            Expr::Send(_, f, _) if first.is_some() && (f == "#character:" || f == "objectForKey:") => items(e),
             _ => e,
         }
     }
 
-    /// `d = @{key: array, …}`: one after the other.
-    fn keyed(&self, env: &Holds, x: &str, all: &[Expr], line: u64) -> Vec<Stmt> {
-        all.chunks(2).map(|p| Stmt::Assign(format!("{x}.{ITEMS}"), self.expr(env, &p[0]), false, self.expr(env, &p[1]), line)).collect()
+    /// What an array for a key is given: a copy need not be made of what is copied anyway.
+    fn given(&self, env: &Holds, e: &Expr) -> Expr {
+        match e {
+            Expr::Send(l, f, _) if f == "mutableCopy" || f == "copy" => self.expr(env, l),
+            Expr::Call(x, f, all) if all.is_empty() && (f == "mutableCopy" || f == "copy") && lookup(env, x).map_or(false, |t| t.starts_with(MANY)) => Expr::Var(x.clone()),
+            e => self.expr(env, e),
+        }
     }
 
-    fn stmts(&self, env: &Holds, body: &[Stmt]) -> E<Vec<Stmt>> {
+    /// `d[key] = e;`
+    fn give(&self, env: &Holds, x: &str, key: &Expr, e: &Expr, line: u64) -> Stmt {
+        Stmt::Assign(format!("{x}.{ITEMS}"), self.expr(env, key), false, self.given(env, e), line)
+    }
+
+    /// The key that comes first, second, and so on, as a variable, and with it the array: for `d.allValues[i]`.
+    fn nth(&mut self, env: &Holds, e: &Expr, line: u64, out: &mut Vec<Stmt>) -> Option<Expr> {
+        let (d, i) = match e {
+            Expr::Index(x, i) => (String::from(x.strip_suffix(".allValues")?), &**i),
+            Expr::Call(d, f, all) if f == "valueAtIndex:" => (d.clone(), &all[0]),
+            _ => return None,
+        };
+        let (path, rest, _) = self.split(env, &d, false)?;
+        if !rest.is_empty() || matches!(i, Expr::Call(at, _, _) if at == AT) {
+            return None;
+        }
+        self.count += 1;
+        let key = format!("key${}", self.count);
+        let named = if path.contains('.') || self.key_of(env, &path).is_some() { "keyAtIndex:" } else { "#at:" };
+        let ask = Expr::Call(path.clone(), String::from(named), vec![self.expr(env, i)]);
+        out.push(match self.key_of(env, &path) {
+            Some(t) => Stmt::Declare(t, key.clone(), ask, line),
+            None => Stmt::Record(String::from("Wyve$String"), key.clone(), vec![ask], false, line),
+        });
+        Some(index(&format!("{path}.{ITEMS}"), Expr::Var(key)))
+    }
+
+    /// What the keys are, if that is not strings.
+    fn key_of(&self, env: &Holds, path: &str) -> Option<Number> {
+        let mut parts = path.split('.');
+        let mut ty = lookup(env, parts.next()?)?.clone();
+        for f in parts {
+            ty = self.program.part(&ty, f)?.clone();
+        }
+        match ty.strip_prefix("dictionary ") {
+            Some(t) => keys_of(t).0,
+            None => crate::maps::key_named(&ty),
+        }
+    }
+
+    /// `[d[key] sort]` and what else is not done in place: on a copy, which then is the array.
+    fn aside(&mut self, there: &Expr, held: &str, f: &str, all: Vec<Expr>, line: u64) -> Option<Stmt> {
+        let of = held.strip_prefix(GROUP)?;
+        let own = f.starts_with("sort") || ["insertObject:atIndex:", "removeObjectAtIndex:", "removeObject:", "exchangeObjectAtIndex:withObjectAtIndex:", "setArray:", "removeObjectsInArray:", "replaceObjectAtIndex:withObject:"].contains(&f);
+        let (x, key) = match there {
+            Expr::Index(x, key) if own => (x, key),
+            _ => return None,
+        };
+        self.count += 1;
+        let copy = format!("copy${}", self.count);
+        let old = format!("old${}", self.count);
+        let add = Stmt::Do(Expr::Call(copy.clone(), String::from("addObjectsFromArray:"), vec![Expr::Var(old.clone())]), line);
+        let of = other_type(of);
+        Some(Stmt::If(Expr::Bool(true), vec![
+            Stmt::Pointer(of.clone(), old, there.clone(), line),
+            Stmt::Growing(of, copy.clone(), Expr::Int(8), line),
+            add,
+            Stmt::Do(Expr::Call(copy.clone(), String::from(f), all), line),
+            Stmt::Assign(x.clone(), (**key).clone(), false, Expr::Var(copy.clone()), line),
+        ], Vec::new(), line))
+    }
+
+    fn kept<T>(&self, held: &str, line: u64) -> E<T> {
+        let of = held.trim_start_matches(KEPT_GROUP);
+        let of = if of == "String" { "String *" } else { of };
+        wrong(line, format!("the arrays in this dictionary do not change: give the key another one, or make it a `Wyve$MutableDictionary<Wyve$MutableArray<{of}> *> *`"))
+    }
+
+    fn stmts(&mut self, env: &Holds, body: &[Stmt]) -> E<Vec<Stmt>> {
         let mut env = env.clone();
         let mut out = Vec::new();
         for s in body.iter() {
             let line = s.line();
             match s {
                 Stmt::Do(Expr::Call(d, f, all), _) if f == "setObject:forKey:" && self.is_whole(&env, &Expr::Var(d.clone())) => {
-                    out.append(&mut self.keyed(&env, d, &[all[1].clone(), all[0].clone()], line));
+                    out.push(self.give(&env, d, &all[1], &all[0], line));
                     continue;
+                }
+                // a change of one of the arrays
+                Stmt::Do(Expr::Send(to, f, all), _) if CHANGING.contains(&f.as_str()) || f.starts_with("sort") => {
+                    let held = match &**to {
+                        Expr::Index(x, _) => self.split(&env, x, false).filter(|f| f.1.is_empty() || f.1 == ITEMS).map(|f| f.2),
+                        Expr::Send(d, f, _) if f == "#character:" || f == "objectForKey:" => match &**d {
+                            Expr::Var(x) => self.split(&env, x, false).map(|f| f.2),
+                            Expr::Index(x, _) => self.split(&env, x, true).map(|f| f.2),
+                            _ => None,
+                        },
+                        Expr::Call(d, f, _) if f == "objectForKey:" => self.split(&env, d, false).map(|f| f.2),
+                        _ => None,
+                    };
+                    if let Some(held) = held {
+                        if held.starts_with(KEPT_GROUP) {
+                            return self.kept(&held, line);
+                        }
+                        let there = self.expr(&env, to);
+                        let all: Vec<Expr> = all.iter().map(|a| self.expr(&env, a)).collect();
+                        let done = self.aside(&there, &held, f, all.clone(), line);
+                        out.push(done.unwrap_or(Stmt::Do(Expr::Send(Box::new(there), f.clone(), all), line)));
+                        continue;
+                    }
+                }
+                // `for (Array<int> *xs in d.allValues)` goes through the keys
+                Stmt::Loop(i, lo, sub, Expr::Var(n), b, _) if n.strip_suffix(".allValues.#").map_or(false, |d| self.is_whole(&env, &Expr::Var(String::from(d)))) => {
+                    self.count += 1;
+                    let to = format!("nth${}", self.count);
+                    let same = |x: &str| if x == i { to.clone() } else { String::from(x) };
+                    let b = self.stmts(&env, &renamed_all(&same, b))?;
+                    let d = n.trim_end_matches(".allValues.#");
+                    out.push(Stmt::Loop(to, *lo, *sub, Expr::Var(format!("{d}.count")), b, line));
+                    continue;
+                }
+                Stmt::Pointer(ty, x, e, _) => {
+                    let mut first = Vec::new();
+                    if let Some(there) = self.nth(&env, e, line, &mut first) {
+                        out.append(&mut first);
+                        out.push(Stmt::Pointer(ty.clone(), x.clone(), there, line));
+                        if let Some(h) = after(&env, s) {
+                            env.insert(0, h);
+                        }
+                        continue;
+                    }
                 }
                 Stmt::Assign(x, i, add, e, _) => {
                     let is_inside = matches!(i, Expr::Call(inside, _, _) if inside == INSIDE);
-                    if let Some(y) = self.into(&env, x) {
+                    if let Some(y) = self.behind(&env, x) {
+                        let is_two = is_inside || matches!(i, Expr::Call(at, _, _) if at == AT);
+                        if let (true, Some((_, _, held))) = (is_two, self.split(&env, x, false).filter(|f| f.2.starts_with(KEPT_GROUP))) {
+                            return self.kept(&held, line);
+                        }
+                        if !is_two && !*add && y.ends_with(ITEMS) {
+                            out.push(self.give(&env, y.trim_end_matches(ITEMS).trim_end_matches('.'), i, e, line));
+                            continue;
+                        }
                         let i = match self.expr(&env, i) {
                             Expr::Call(at, no, two) if at == AT && two.len() == 2 => Expr::Call(String::from(INSIDE), no, two),
                             i => i,
@@ -188,7 +372,12 @@ impl<'a> Groups<'a> {
                 }
                 _ => {}
             }
-            let es = s.exprs().into_iter().map(|e| self.expr(&env, e)).collect();
+            let all_values = |e: &Expr| matches!(e, Expr::Index(x, _) if x.contains(".allValues") && self.split(&env, x, false).is_some());
+            if s.exprs().iter().any(|e| e.any(&all_values)) {
+                return unsupported(line, String::from("one of `allValues` without a name: give it one first, as in `Wyve$Array<int> *xs = d.allValues[i];`"));
+            }
+            let asks = matches!(s, Stmt::If(_, _, _, _) | Stmt::While(_, _, _, _));
+            let es = s.exprs().into_iter().enumerate().map(|(k, e)| if asks && k == 0 { self.truth(&env, e) } else { self.expr(&env, e) }).collect();
             let mut bodies = Vec::new();
             for b in s.bodies() {
                 bodies.push(self.stmts(&env, b)?);
@@ -202,14 +391,69 @@ impl<'a> Groups<'a> {
     }
 }
 
+/// With `Wyve$Group_int` for `Wyve$KeptGroup_int` in all types.
+struct Alike;
+
+impl Alike {
+    fn name(&self, t: &str) -> String {
+        t.replace(KEPT_GROUP, GROUP)
+    }
+
+    fn sig(&self, s: &mut Sig) {
+        for p in s.params.iter_mut() {
+            if let Type::Record(t, _, _) = &mut p.ty {
+                *t = self.name(t);
+            }
+        }
+        if let Gives::Struct(t) | Gives::Held(_, t) = &mut s.gives {
+            *t = self.name(t);
+        }
+    }
+
+    fn expr(&self, e: &Expr) -> Expr {
+        let e = e.rebuilt(e.parts().into_iter().map(|a| self.expr(a)).collect());
+        match e {
+            Expr::Call(x, f, all) if x.contains(KEPT_GROUP) => Expr::Call(self.name(&x), f, all),
+            e => e,
+        }
+    }
+
+    fn stmts(&self, b: &[Stmt]) -> Vec<Stmt> {
+        b.iter().map(|s| {
+            let s = s.rebuilt(s.exprs().into_iter().map(|e| self.expr(e)).collect(), s.bodies().into_iter().map(|b| self.stmts(b)).collect());
+            match s {
+                Stmt::Record(t, x, es, zero, l) => Stmt::Record(self.name(&t), x, es, zero, l),
+                Stmt::Records(t, x, e, l) => Stmt::Records(self.name(&t), x, e, l),
+                Stmt::Pointer(t, x, e, l) => Stmt::Pointer(self.name(&t), x, e, l),
+                Stmt::Growing(t, x, e, l) => Stmt::Growing(self.name(&t), x, e, l),
+                s => s,
+            }
+        }).collect()
+    }
+}
+
+/// `all` with these names, and the first of those that have the same.
+fn alike<T>(all: Vec<T>, name: &dyn Fn(&mut T) -> String) -> Vec<T> {
+    let mut names: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for mut x in all {
+        let n = name(&mut x);
+        if !names.contains(&n) {
+            names.push(n);
+            out.push(x);
+        }
+    }
+    out
+}
+
 impl Program {
     /// The program without dictionaries of arrays.
     pub fn grouped(mut self) -> E<Program> {
-        if !self.parts.iter().any(|p| is_row(&p.0)) {
+        if !self.parts.iter().any(|p| is_group(&p.0)) {
             return Ok(self);
         }
         let mut all = Vec::new();
-        let g = Groups { program: &self };
+        let mut g = Groups { program: &self, count: 0 };
         for (n, defs, line) in self.impls.iter() {
             let mut new = Vec::new();
             for (d, b) in defs.iter() {
@@ -218,6 +462,26 @@ impl Program {
             all.push((n.clone(), new, *line));
         }
         self.impls = all;
-        Ok(self)
+        Ok(self.without_kept())
+    }
+
+    fn without_kept(mut self) -> Program {
+        let a = Alike;
+        let of = |n: &mut String| { *n = a.name(n); n.clone() };
+        for i in self.ifaces.iter_mut() {
+            i.1.iter_mut().for_each(|s| a.sig(s));
+        }
+        for i in self.impls.iter_mut() {
+            for d in i.1.iter_mut() {
+                a.sig(&mut d.0);
+                d.1 = a.stmts(&d.1);
+            }
+        }
+        self.ifaces = alike(self.ifaces, &|i| of(&mut i.0));
+        self.impls = alike(self.impls, &|i| of(&mut i.0));
+        self.structs = alike(self.structs, &|s| of(&mut s.0));
+        self.parts = alike(self.parts, &|p| { of(&mut p.2); format!("{}.{}", of(&mut p.0), p.1) });
+        self.lists = alike(self.lists, &|p| { of(&mut p.2); format!("{}.{}", of(&mut p.0), p.1) });
+        self
     }
 }

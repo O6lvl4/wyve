@@ -49,5 +49,5 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self
 
 ## Not there yet
 
-Arrays of arrays of strings where the inner ones change, arrays of arrays of arrays, dictionaries of arrays,
+Arrays of arrays of strings where the inner ones change, arrays of arrays of arrays, arrays of dictionaries,
 and all of `int xs[2][3]`, or an array of arrays, in a block.

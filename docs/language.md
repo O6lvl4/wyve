@@ -513,6 +513,22 @@ groups[name].rows++;                                 // starts from a struct wit
 if (groups[@"Tokyo"].rows > 10) { … }                // asking adds nothing
 ```
 
+An array or a dictionary in the struct is changed there as well: `[groups[name].sums addObject:3];`, `groups[name].sums[0] = 4;`.
+
+Or arrays, which puts things into groups:
+
+```objc
+MutableDictionary<String *, MutableArray<int> *> *byName = [MutableDictionary dictionary];
+[byName[name] addObject:3];                          // makes an array for a key that is new
+if (!byName[@"Bo"]) { byName[@"Bo"] = @[1, 2]; }
+for (String *key in byName) { for (int x in byName[key]) { … } }
+```
+
+In Objective-C the second line does nothing for a new key, as `byName[name]` is `nil` there. Each key has an array of its own: `byName[a] = byName[b];`
+copies what is in it. The arrays in a `MutableDictionary<String *, Array<int> *> *` do not change, and a key gets another one as a whole.
+A method that takes a `Dictionary<String *, Array<int> *> *` can be passed either. `[byName[key] sort]`, and to insert or remove an element,
+take a copy of the array first.
+
 The keys can be whole numbers, too: `int`, `Int64`, `UInteger`, `UInt64`, `UInt32` or `Byte`.
 
 ```objc
