@@ -195,9 +195,59 @@ const HANDED: &str = "{ptr, i64, i64}";
 /// The first that is too many elements.
 const TOO_MANY: &str = "4611686018427387904";
 
+/// From how many arrays that it can grow on, a function gets for each only the place where the caller keeps it. Three values in and three
+/// back for each are more than there are registers, and a method hands on what `self` has to the next one.
+const ONE_PLACE: usize = 3;
+
+/// The arrays that `f` gets by their places: the how manieth of those it hands back, and what it is called.
+fn in_places(f: &Fun) -> Vec<(usize, String)> {
+    if f.hands.len() < ONE_PLACE || f.task.is_some() || f.here || f.accel.is_some() || f.apart.is_some() || !f.within.is_empty() || is_twice(f) {
+        return Vec::new();
+    }
+    let firsts: Vec<String> = f.hands.iter().filter(|x| home_in(f, &x.0).map_or(true, |h| h.1 == 0)).map(|x| base_in(f, &x.0)).collect();
+    let there = |x: String| f.params.iter().any(|p| base_in(f, &p.name) == x);
+    let out: Vec<(usize, String)> = firsts.into_iter().enumerate().filter(|x| ["in", "room", "had"].iter().all(|w| there(format!(".{w}.{}", x.1)))).collect();
+    if out.len() < ONE_PLACE { Vec::new() } else { out }
+}
+
+/// Is the parameter `x` a part of what a place holds: of which array, and which part?
+fn part_of_place(places: &[(usize, String)], x: &str) -> Option<(usize, usize)> {
+    for (j, b) in places.iter() {
+        for (k, w) in [".in.", ".room.", ".had."].iter().enumerate() {
+            if x.strip_prefix(w) == Some(b.as_str()) {
+                return Some((*j, k));
+            }
+        }
+    }
+    None
+}
+
+/// Where a field's array really is, as in `Text::home`.
+fn home_in<'a>(f: &'a Fun, x: &str) -> Option<(&'a Record, usize)> {
+    for r in f.records.iter() {
+        if r.columns {
+            continue;
+        }
+        if let Some(field) = x.strip_prefix(r.base.as_str()).and_then(|x| x.strip_prefix(".")) {
+            if let Some(k) = r.fields.iter().position(|f| f.0 == field) {
+                return Some((r, k));
+            }
+        }
+    }
+    None
+}
+
+fn base_in(f: &Fun, x: &str) -> String {
+    home_in(f, x).map_or(String::from(x), |h| h.0.base.clone())
+}
+
 /// The text of one function.
 struct Text<'a> {
     f: &'a Fun,
+    /// What it gets by its place.
+    places: Vec<(usize, String)>,
+    /// Which functions that it calls get arrays so: which of the arrays they hand back, and what each parameter that is a part of one is.
+    placed: HashMap<String, (Vec<usize>, Vec<(String, usize, usize)>)>,
     binds: Vec<Bind>,
     bound: HashSet<String>,
     elems: HashMap<String, Number>,
@@ -208,7 +258,7 @@ struct Text<'a> {
 }
 
 impl<'a> Text<'a> {
-    fn new(f: &'a Fun) -> Text<'a> {
+    fn new(f: &'a Fun, near: Near) -> Text<'a> {
         let mut literals: Vec<(String, Vec<u8>)> = Vec::new();
         f.body.each(&mut |c| if let Code::Lit(_, x, d) = c {
             if !literals.iter().any(|l| l.0 == *x && l.1 == *d) {
@@ -216,8 +266,23 @@ impl<'a> Text<'a> {
             }
         });
         let binds = f.body.binds();
+        let mut placed = HashMap::new();
+        for c in f.body.calls().iter() {
+            if placed.contains_key(&c.fun) {
+                continue;
+            }
+            let g = match near(&c.fun) {
+                Some(g) => g,
+                None => continue,
+            };
+            let places = in_places(g);
+            if !places.is_empty() {
+                let parts = g.params.iter().filter_map(|p| part_of_place(&places, &base_in(g, &p.name)).map(|q| (p.name.clone(), q.0, q.1))).collect();
+                placed.insert(c.fun.clone(), (places.iter().map(|q| q.0).collect(), parts));
+            }
+        }
         let bound = binds.iter().map(|b| b.0.clone()).collect();
-        Text { f, binds, bound, elems: f.elems(), calls: f.body.calls(), named: f.body.named(), literals, out: Vec::new() }
+        Text { f, places: in_places(f), placed, binds, bound, elems: f.elems(), calls: f.body.calls(), named: f.body.named(), literals, out: Vec::new() }
     }
 
     fn line(&mut self, s: String) {
@@ -233,17 +298,7 @@ impl<'a> Text<'a> {
     /// Where a field's array really is: in which array of structs, and which field. In columns it is an array like any
     /// other.
     fn home(&self, x: &str) -> Option<(&'a Record, usize)> {
-        for r in self.f.records.iter() {
-            if r.columns {
-                continue;
-            }
-            if let Some(field) = x.strip_prefix(r.base.as_str()).and_then(|x| x.strip_prefix(".")) {
-                if let Some(k) = r.fields.iter().position(|f| f.0 == field) {
-                    return Some((r, k));
-                }
-            }
-        }
-        None
+        home_in(self.f, x)
     }
 
     /// The one pointer behind an array: its own, or that of the structs it is a field of.
@@ -736,15 +791,34 @@ impl<'a> Text<'a> {
             self.guard(&format!("%.g{tag}"), &format!("{tag}b"));
         }
         // fields of one array of structs go together, as the pointer to its first
+        let (places, parts) = self.placed.get(&c.fun).cloned().unwrap_or((Vec::new(), Vec::new()));
+        let part = |j: usize| c.names.get(j).and_then(|n| parts.iter().find(|q| q.0 == *n)).map(|q| (q.1, q.2));
+        // where the callee finds an array and puts it back: where this function got it from, if it did, and nothing has to be moved
+        let backs: Vec<(Bind, String)> = c.takes.iter().filter(|t| self.is_first(&t.0.0)).cloned().collect();
+        let place = |t: &Text, j: usize| {
+            // only if it is this array that is passed there
+            let is_passed = |x: &str| args.iter().enumerate().any(|(i, a)| part(i) == Some((j, 0)) && matches!(a, Given::Ptr(y, _) if t.base(y) == x));
+            let own = backs.get(j).filter(|_| places.contains(&j)).and_then(|b| { let x = t.base(&b.0.0); t.places.iter().find(|q| q.1 == x && is_passed(&x)) });
+            own.map_or(format!("%.back.{j}"), |q| format!("%.hand.{}", q.0))
+        };
         let mut texts: Vec<String> = Vec::new();
         for (j, a) in args.iter().enumerate() {
             match a {
+                Given::Val(t, v) if part(j).is_some() => {
+                    let (h, k) = part(j).unwrap_or((0, 0));
+                    let at = place(self, h);
+                    self.line(format!("%.z{l}.{j}.p = getelementptr {HANDED}, ptr {at}, i64 0, i32 {k}"));
+                    self.line(format!("store {} {}, ptr %.z{l}.{j}.p", text_of(*t), opnd(l, v)));
+                }
                 Given::Val(t, v) => texts.push(format!("{} {}", passed(*t), opnd(l, v))),
                 Given::Ptr(x, v) if self.is_first(x) => {
                     let (start, _) = self.fetch(x, "", &format!("{l}.p{j}"));
                     let at = self.address(self.elem_of(x), x, &start, &opnd(l, v));
                     self.line(format!("%.a{l}.{j} = {at}"));
-                    texts.push(format!("ptr %.a{l}.{j}"));
+                    match part(j) {
+                        Some((h, _)) => self.line(format!("store ptr %.a{l}.{j}, ptr {}", place(self, h))),
+                        None => texts.push(format!("ptr %.a{l}.{j}")),
+                    }
                 }
                 _ => {}
             }
@@ -756,9 +830,8 @@ impl<'a> Text<'a> {
             _ => returned(c.ret),
         };
         // where the callee puts what it hands back
-        let backs: Vec<&(Bind, String)> = c.takes.iter().filter(|t| self.is_first(&t.0.0)).collect();
         for j in 0..backs.len() {
-            texts.push(format!("ptr %.back.{j}"));
+            texts.push(format!("ptr {}", place(self, j)));
         }
         let call = format!("call {}{ty} @{}({})", keeping(&c.fun), c.fun, texts.join(", "));
         match (&c.bind, &c.dst) {
@@ -784,11 +857,12 @@ impl<'a> Text<'a> {
             }
             _ => self.line(call),
         }
-        for (j, ((x, _, _), n)) in backs.into_iter().enumerate() {
-            self.line(format!("%.tp{l}.{j} = load ptr, ptr %.back.{j}"));
-            self.line(format!("%.tn{l}.{j}.p = getelementptr {HANDED}, ptr %.back.{j}, i64 0, i32 1"));
+        for (j, ((x, _, _), n)) in backs.iter().enumerate() {
+            let at = place(self, j);
+            self.line(format!("%.tp{l}.{j} = load ptr, ptr {at}"));
+            self.line(format!("%.tn{l}.{j}.p = getelementptr {HANDED}, ptr {at}, i64 0, i32 1"));
             self.line(format!("%.tn{l}.{j} = load i64, ptr %.tn{l}.{j}.p"));
-            self.line(format!("%.tc{l}.{j}.p = getelementptr {HANDED}, ptr %.back.{j}, i64 0, i32 2"));
+            self.line(format!("%.tc{l}.{j}.p = getelementptr {HANDED}, ptr {at}, i64 0, i32 2"));
             self.line(format!("%.tc{l}.{j} = load i64, ptr %.tc{l}.{j}.p"));
             let base = self.base(x);
             self.put_array(&base, &format!("%.tp{l}.{j}"), &format!("%.tn{l}.{j}"));
@@ -1558,7 +1632,7 @@ impl<'a> Inlined<'a> {
 /// Locals start at zero, as in the model; every use follows an assignment. With `md`, also the metadata, numbered from
 /// there on.
 fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<String>) {
-    let mut t = Text::new(f);
+    let mut t = Text::new(f, near);
     let args: Vec<(Number, &String)> = f.params.iter().filter_map(|p| p.ty.scalar().map(|t| (t, &p.name))).collect();
     // a parameter that is assigned to has its place already
     let mut locals = locals_of(&f.body);
@@ -1571,7 +1645,8 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
     };
     let unit = if on.sme { sme_of(f) } else { None };
     let plain = if unit.is_none() && f.accel == Some(Accel::Product) { matrix::product(f) } else { None };
-    let mut params: Vec<String> = f.params.iter().filter_map(|p| t.param(p)).collect();
+    let places = t.places.clone();
+    let mut params: Vec<String> = f.params.iter().filter(|p| part_of_place(&places, &t.base(&p.name)).is_none()).filter_map(|p| t.param(p)).collect();
     let hands = f.hands.iter().filter(|x| t.is_first(&x.0)).count();
     params.extend((0..hands).map(|j| format!("ptr noalias %.hand.{j}")));
     let params = params.join(", ");
@@ -1627,6 +1702,9 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
         s.push_str(&whole_load_text(f, bytes, turned));
         return (s, told.marks);
     }
+    for (j, x) in places.iter() {
+        s.push_str(&format!("  %.in.{x} = load ptr, ptr %.hand.{j}\n  %.room.{x}.p = getelementptr {HANDED}, ptr %.hand.{j}, i64 0, i32 1\n  %.room.{x} = load i64, ptr %.room.{x}.p\n  %.had.{x}.p = getelementptr {HANDED}, ptr %.hand.{j}, i64 0, i32 2\n  %.had.{x} = load i64, ptr %.had.{x}.p\n"));
+    }
     let on_stack: Vec<(String, u64, String)> = f.bufs.iter().filter(|b| t.is_first(&b.name))
         .filter_map(|b| t.on_stack(b).map(|(n, ty)| (t.base(&b.name), n, ty))).collect();
     for (x, n, ty) in on_stack.iter() {
@@ -1635,13 +1713,25 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
     for (t, x) in args.iter() {
         s.push_str(&format!("  {} = alloca {}\n", slot(*t, x), text_of(*t)));
     }
-    for (t, x) in locals.iter() {
+    // what it got by its place stays there, so nothing has to be moved for a call that gets it as well
+    let stays: Vec<(usize, String, String)> = places.iter().filter_map(|(j, x)| {
+        let (_, n) = f.hands.iter().filter(|h| t.is_first(&h.0)).nth(*j)?;
+        let bound = t.binds.iter().any(|b| t.base(&b.0) == *x) && locals.iter().any(|v| *v == (Number::UInt64, n.clone()));
+        if bound { Some((*j, x.clone(), n.clone())) } else { None }
+    }).collect();
+    let is_kept = |v: &(Number, String)| v.0 == Number::UInt64 && stays.iter().any(|q| q.2 == v.1);
+    for (j, x, n) in stays.iter() {
+        for (k, to) in [format!("%.ptr.{x}"), format!("%.len.{x}"), slot(Number::UInt64, n)].iter().enumerate() {
+            s.push_str(&format!("  {to} = getelementptr {HANDED}, ptr %.hand.{j}, i64 0, i32 {k}\n"));
+        }
+    }
+    for (t, x) in locals.iter().filter(|v| !is_kept(v)) {
         s.push_str(&format!("  {} = alloca {}\n", slot(*t, x), text_of(*t)));
     }
     for (t, x) in args.iter() {
         s.push_str(&format!("  store {} %{x}, ptr {}\n", text_of(*t), slot(*t, x)));
     }
-    for (t, x) in locals.iter() {
+    for (t, x) in locals.iter().filter(|v| !is_kept(v)) {
         let zero = match t {
             Number::Float | Number::Double => "0.0",
             Number::Bool => "false",
@@ -1649,7 +1739,7 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
         };
         s.push_str(&format!("  store {} {zero}, ptr {}\n", text_of(*t), slot(*t, x)));
     }
-    let mut bound: Vec<String> = Vec::new();
+    let mut bound: Vec<String> = stays.iter().map(|q| q.1.clone()).collect();
     for b in t.binds.iter() {
         let x = t.base(&b.0);
         if !bound.contains(&x) {
@@ -2099,7 +2189,7 @@ fn shared_out(f: &Fun, a: &Apart, text: &str) -> String {
     let more = &list[2..];
     let types: Vec<String> = more.iter().map(|p| kind(p)).collect();
     let job = format!("{{{}}}", if types.is_empty() { String::from("i64") } else { types.join(", ") });
-    let t = Text::new(f);
+    let t = Text::new(f, &|_| None);
     // where each array starts and ends; the fields of a struct are in one
     let mut spans: Vec<(String, bool)> = Vec::new();
     let mut ask = String::new();

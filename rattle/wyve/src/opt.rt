@@ -963,10 +963,10 @@ fn rounds(how: Asking, s: &Code, known: &Ranges) -> Code {
         }
         Code::If(c, a, b) => branch(c.clone(), rounds(how, a, known), rounds(how, b, known)),
         Code::While(c, b) => {
-            if let Some(all) = swept(c, b) {
+            if let Some(all) = swept(c, b, how != Asking::Small) {
                 return all;
             }
-            if let Some(first) = sought(c, b) {
+            if let Some(first) = sought(c, b, how != Asking::Small) {
                 // `i` may be anywhere after that
                 return seq(first, looked(how, c, b, &Vec::new()));
             }

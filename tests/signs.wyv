@@ -1,0 +1,16 @@
+@interface D
+@bounds(xs: n)
++ (void)a:(int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (void)b:(int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (void)c:(int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (void)d:(int *)xs count:(UInteger)n;
+@end
+@implementation D
++ (void)a:(int *)xs count:(UInteger)n { for (UInteger i = 0; i < n; i++) { xs[i] = xs[i] + 7; } }
++ (void)b:(int *)xs count:(UInteger)n { for (UInteger i = 0; i < n; i++) { xs[i] = xs[i] - 7; } }
++ (void)c:(int *)xs count:(UInteger)n { for (UInteger i = 0; i < n; i++) { xs[i] = 7 - xs[i]; } }
++ (void)d:(int *)xs count:(UInteger)n { for (UInteger i = 0; i < n; i++) { if (xs[i] > 3) { xs[i] = xs[i] + 2147483640; } } }
+@end

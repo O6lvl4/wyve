@@ -62,6 +62,8 @@ struct Sweep<'a> {
     names: usize,
     /// The `int`s that stay the same and are known not to be below 0
     raised: Vec<String>,
+    /// Are signs to be asked about, and not the largest? A program for any x86 has no instruction for the larger of two
+    signs: bool,
     /// Is it in a branch?
     inside: bool,
     /// How many notes it takes, and which
@@ -393,6 +395,21 @@ impl<'a> Sweep<'a> {
                     let e = self.calm(if first { b } else { a })?;
                     let e = self.named(T, e);
                     let k = if first { &**a } else { &**b };
+                    // `x + k` with a `k` that is not below 0 does not fit if the sign goes from 0 to 1
+                    let up = match k {
+                        Val::Lit(_, k) => (*k as u32 as i32).signum(),
+                        Val::Var(_, x) if self.raised.contains(x) => 1,
+                        _ => 0,
+                    };
+                    if self.signs && *op != Op::Mul && up != 0 && !(first && *op == Op::Sub) {
+                        let r = self.named(T, if first { int(to, k.clone(), e.clone()) } else { int(to, e.clone(), k.clone()) });
+                        let not = |x: &Val| int(Op::BitXor, x.clone(), lit(T, u32::MAX as u64));
+                        let odd = if (up > 0) == (*op == Op::Add) { int(Op::BitAnd, not(&e), r.clone()) } else { int(Op::BitAnd, e, not(&r)) };
+                        self.notes += 1;
+                        self.note = true;
+                        self.before.push(put(T, NOTE, int(Op::BitOr, var(T, NOTE), odd)));
+                        return Some(r);
+                    }
                     self.most_and_least(&e, *op, k, first);
                     return Some(if first { int(to, k.clone(), e) } else { int(to, e, k.clone()) });
                 }
@@ -586,7 +603,7 @@ fn all_within(w: &Sweep, then: Code) -> Code {
 }
 
 /// `while (c) b` as a loop that asks nothing in its rounds, and next to it as it is, for when that cannot be.
-pub fn swept(c: &Val, b: &Code) -> Option<Code> {
+pub fn swept(c: &Val, b: &Code, signs: bool) -> Option<Code> {
     let (i, less, h) = until(c)?;
     let all = without_step(b, i)?;
     let mut count = 0;
@@ -615,7 +632,7 @@ pub fn swept(c: &Val, b: &Code) -> Option<Code> {
     }).map(|v| v.1.clone()).collect();
     let most = totals.iter().map(|x| times(&all, x)).max().unwrap_or(1);
     let mut w = Sweep {
-        i, set, totals, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: raised(&still), inside: false, notes: 0, note: false, wide: false,
+        i, set, totals, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: raised(&still), signs, inside: false, notes: 0, note: false, wide: false,
         factors: false, starts: Vec::new(), ends: Vec::new(),
     };
     if !w.rests(h) || most > 4 {
@@ -766,7 +783,7 @@ fn renamed(e: &Val, names: &[(String, Val)]) -> Val {
 /// the rounds that it has moved past, in a loop that has nothing to look for.
 ///
 /// C reads one element after the other, as there may be none after the one that is looked for. Here it is known how many there are.
-pub fn sought(c: &Val, b: &Code) -> Option<Code> {
+pub fn sought(c: &Val, b: &Code, signs: bool) -> Option<Code> {
     let mut all = Vec::new();
     listed(b, &mut all);
     // with `break` the condition is in a variable, and is asked at the end of each round
@@ -828,7 +845,7 @@ pub fn sought(c: &Val, b: &Code) -> Option<Code> {
         set.push((t, x.clone()));
     });
     let mut w = Sweep {
-        i, set, totals: Vec::new(), beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: Vec::new(), inside: false, notes: 0, note: false, wide: false,
+        i, set, totals: Vec::new(), beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: Vec::new(), signs, inside: false, notes: 0, note: false, wide: false,
         factors: false, starts: Vec::new(), ends: Vec::new(),
     };
     if !w.rests(h) {
@@ -868,7 +885,7 @@ pub fn sought(c: &Val, b: &Code) -> Option<Code> {
         let mut round: Vec<Code> = first.iter().chain(after.iter()).map(|s| (*s).clone()).collect();
         round.push(set_word(i, bin(Op::Add, uv(i), u64_of(1))));
         let round = all_then(round, Code::Skip);
-        let rounds = swept(&below, &round).unwrap_or(repeat(below, round));
+        let rounds = swept(&below, &round, signs).unwrap_or(repeat(below, round));
         let last = bin(Op::Wrap, uv(i), bin(Op::Min, bin(Op::WrapSub, uv(REST), uv(i)), u64_of(AHEAD)));
         // that loop has names of its own for what stands beside `i`
         let part = seq_all(&w, &still, seq(looks(last, set_word(REST, u64_of(0))), seq(set_word(END, uv(i)), seq(set_word(i, uv(FROM)), rounds))));
