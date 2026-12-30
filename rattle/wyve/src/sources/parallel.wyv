@@ -2,6 +2,12 @@
 @interface Wyve$Parallel
 + (void)forCount:(Wyve$UInteger)count body:(void (^)(Wyve$UInteger i))body;
 + (void)rounds:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(void (^)(Wyve$UInteger i))body;
++ (double)sumFloat64Count:(Wyve$UInteger)count body:(double (^)(Wyve$UInteger i))body;
++ (double)partFloat64:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(double (^)(Wyve$UInteger i))body;
++ (double)leafFloat64:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(double (^)(Wyve$UInteger i))body;
++ (Wyve$Int64)sumInt64Count:(Wyve$UInteger)count body:(Wyve$Int64 (^)(Wyve$UInteger i))body;
++ (Wyve$Int64)partInt64:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(Wyve$Int64 (^)(Wyve$UInteger i))body;
++ (Wyve$Int64)leafInt64:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(Wyve$Int64 (^)(Wyve$UInteger i))body;
 @end
 
 @implementation Wyve$Parallel
@@ -11,6 +17,108 @@
 + (void)rounds:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(void (^)(Wyve$UInteger i))body
 {
     for (Wyve$UInteger i = from; i < to; i++) { body(i); }
+}
+
+// What it is has nothing to do with threads: `count` alone says where the pieces are, and in what order they are added.
++ (double)sumFloat64Count:(Wyve$UInteger)count body:(double (^)(Wyve$UInteger i))body
+{
+    Wyve$UInteger size = 4096;
+    while (count / size >= 512) { size *= 2; }
+    if (count <= size) { return [Wyve$Parallel partFloat64:0 to:count body:body]; }
+    double parts[513];
+    Wyve$UInteger many = (count - 1) / size + 1;
+    [Wyve$Parallel rounds:0 to:many body:^(Wyve$UInteger k) {
+        Wyve$UInteger from = k * size;
+        parts[k] = [Wyve$Parallel partFloat64:from to:from + MIN(count - from, size) body:body];
+    }];
+    while (many > 1) {
+        for (Wyve$UInteger k = 0; k < many / 2; k++) { parts[k] = parts[2 * k] + parts[2 * k + 1]; }
+        if (many % 2 == 1) { parts[many / 2] = parts[many - 1]; }
+        many = (many + 1) / 2;
+    }
+    return parts[0];
+}
+
+// Half of it and the other half, down to 1024 at a time: so what is lost in rounding hardly grows with the length.
++ (double)partFloat64:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(double (^)(Wyve$UInteger i))body
+{
+    if (to - from <= 1024) { return [Wyve$Parallel leafFloat64:from to:to body:body]; }
+    Wyve$UInteger half = 1024;
+    while (half * 2 < to - from) { half *= 2; }
+    return [Wyve$Parallel partFloat64:from to:from + half body:body] + [Wyve$Parallel partFloat64:from + half to:to body:body];
+}
+
+// Eight sums side by side, for vectors of any size, and then the halves of those.
++ (double)leafFloat64:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(double (^)(Wyve$UInteger i))body
+{
+    double s0 = 0.0; double s1 = 0.0; double s2 = 0.0; double s3 = 0.0; double s4 = 0.0; double s5 = 0.0; double s6 = 0.0; double s7 = 0.0;
+    Wyve$UInteger i = from;
+    while (i < to) {
+        if (to - i < 8) { break; }
+        s0 += body(i + 0);
+        s1 += body(i + 1);
+        s2 += body(i + 2);
+        s3 += body(i + 3);
+        s4 += body(i + 4);
+        s5 += body(i + 5);
+        s6 += body(i + 6);
+        s7 += body(i + 7);
+        i += 8;
+    }
+    double rest = 0.0;
+    while (i < to) { rest += body(i); i += 1; }
+    return (((s0 + s4) + (s2 + s6)) + ((s1 + s5) + (s3 + s7))) + rest;
+}
+
+// What it is has nothing to do with threads: `count` alone says where the pieces are, and in what order they are added.
++ (Wyve$Int64)sumInt64Count:(Wyve$UInteger)count body:(Wyve$Int64 (^)(Wyve$UInteger i))body
+{
+    Wyve$UInteger size = 4096;
+    while (count / size >= 512) { size *= 2; }
+    if (count <= size) { return [Wyve$Parallel partInt64:0 to:count body:body]; }
+    Wyve$Int64 parts[513];
+    Wyve$UInteger many = (count - 1) / size + 1;
+    [Wyve$Parallel rounds:0 to:many body:^(Wyve$UInteger k) {
+        Wyve$UInteger from = k * size;
+        parts[k] = [Wyve$Parallel partInt64:from to:from + MIN(count - from, size) body:body];
+    }];
+    while (many > 1) {
+        for (Wyve$UInteger k = 0; k < many / 2; k++) { parts[k] = parts[2 * k] + parts[2 * k + 1]; }
+        if (many % 2 == 1) { parts[many / 2] = parts[many - 1]; }
+        many = (many + 1) / 2;
+    }
+    return parts[0];
+}
+
+// Half of it and the other half, down to 1024 at a time: so what is lost in rounding hardly grows with the length.
++ (Wyve$Int64)partInt64:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(Wyve$Int64 (^)(Wyve$UInteger i))body
+{
+    if (to - from <= 1024) { return [Wyve$Parallel leafInt64:from to:to body:body]; }
+    Wyve$UInteger half = 1024;
+    while (half * 2 < to - from) { half *= 2; }
+    return [Wyve$Parallel partInt64:from to:from + half body:body] + [Wyve$Parallel partInt64:from + half to:to body:body];
+}
+
+// Eight sums side by side, for vectors of any size, and then the halves of those.
++ (Wyve$Int64)leafInt64:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(Wyve$Int64 (^)(Wyve$UInteger i))body
+{
+    Wyve$Int64 s0 = 0; Wyve$Int64 s1 = 0; Wyve$Int64 s2 = 0; Wyve$Int64 s3 = 0; Wyve$Int64 s4 = 0; Wyve$Int64 s5 = 0; Wyve$Int64 s6 = 0; Wyve$Int64 s7 = 0;
+    Wyve$UInteger i = from;
+    while (i < to) {
+        if (to - i < 8) { break; }
+        s0 += body(i + 0);
+        s1 += body(i + 1);
+        s2 += body(i + 2);
+        s3 += body(i + 3);
+        s4 += body(i + 4);
+        s5 += body(i + 5);
+        s6 += body(i + 6);
+        s7 += body(i + 7);
+        i += 8;
+    }
+    Wyve$Int64 rest = 0;
+    while (i < to) { rest += body(i); i += 1; }
+    return (((s0 + s4) + (s2 + s6)) + ((s1 + s5) + (s3 + s7))) + rest;
 }
 
 @end
