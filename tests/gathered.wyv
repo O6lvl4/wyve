@@ -1,0 +1,65 @@
+// Sets of strings. `gathered.txt` is what Apple's Foundation printed for the same program.
+@interface T : Struct
+@property int k;
++ (void)show:(Set<String *> *)s;
++ (void)grow:(MutableSet<String *> *)s;
++ (MutableSet<String *> *)letters:(String *)text;
+@end
+@implementation T
++ (void)show:(Set<String *> *)s
+{
+    Array<String *> *all = [s.allObjects sortedArrayUsingSelector:@selector(compare:)];
+    Log(@"%zu: %@", s.count, [all componentsJoinedByString:@" "]);
+}
++ (void)grow:(MutableSet<String *> *)s { [s addObject:@"grown"]; }
++ (MutableSet<String *> *)letters:(String *)text
+{
+    MutableSet<String *> *s = [MutableSet set];
+    for (UInteger i = 0; i < text.length; i++) { [s addObject:[text substringWithRange:MakeRange(i, 1)]]; }
+    return s;
+}
+@end
+int main(void)
+{
+    @autoreleasepool {
+        MutableSet<String *> *s = [MutableSet set];
+        [s addObject:@"b"]; [s addObject:@"a"]; [s addObject:@"b"];
+        [T show:s];
+        Log(@"%d %d", [s containsObject:@"a"], [s containsObject:@"z"]);
+        [s removeObject:@"a"]; [s removeObject:@"never"];
+        [T grow:s];
+        [T show:s];
+        Set<String *> *fixed = [Set setWithArray:@[@"x", @"y", @"x", @"b"]];
+        [T show:fixed];
+        MutableSet<String *> *copy = [fixed mutableCopy];
+        [copy unionSet:s]; [T show:copy];
+        [copy minusSet:fixed]; [T show:copy];
+        [copy removeAllObjects]; [copy unionSet:fixed]; [copy addObject:@"q"]; [copy intersectSet:s]; [T show:copy];
+        Array<String *> *names = @[@"n1", @"n2", @"n1"];
+        MutableSet<String *> *n = [[MutableSet alloc] initWithArray:names];
+        Array<String *> *more = @[@"n3", @"n2"]; [n addObjectsFromArray:more];
+        Log(@"%d %d %d %d", [copy isSubsetOfSet:s], [s isSubsetOfSet:copy], [s intersectsSet:fixed], [n intersectsSet:fixed]);
+        MutableSet<String *> *one = [T letters:@"hello world"];
+        MutableSet<String *> *two = [T letters:@"dlrow olleh"];
+        Log(@"%d %d", [one isEqualToSet:two], [one isEqualToSet:n]);
+        [T show:one];
+        UInteger bytes = 0;
+        for (String *x in one) { bytes += x.length; }
+        Log(@"%zu", bytes);
+        void (^add)(String *) = ^void(String *x) { [n addObject:x]; };
+        add(@"in a block"); add(@"n1");
+        int (^has)(String *) = ^int(String *x) { return [n containsObject:x] ? (int)n.count : -1; };
+        Log(@"%d %d", has(@"n3"), has(@"n4"));
+        UInteger seed = 3;
+        for (int i = 0; i < 3000; i++) {
+            @autoreleasepool {
+                seed = (seed * 1103515245 + 12345) & 0xFFFFFFFF;
+                String *key = [String stringWithFormat:@"%d", (int)((seed >> 7) % 200)];
+                if ((seed >> 20) % 3 == 0) { [n removeObject:key]; } else { [n addObject:key]; }
+            }
+        }
+        [T show:n];
+        [n removeAllObjects]; [T show:n];
+    }
+    return 0;
+}
