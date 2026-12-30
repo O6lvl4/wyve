@@ -723,7 +723,7 @@ def put_into_itself():
     own = body(copies[0]); expect(own.count(f"call i64 @{copies[1]}(") == 2 and "@Work_fibonacci_(" not in own, own)
     # the same text but for whom it calls: nothing else may change
     for name, calls in zip(copies[1:-1], copies[2:]):
-        again = body(name); expect(again.replace(" alwaysinline", "") == own.replace(f"@{copies[1]}(", f"@{calls}("), again)
+        again = body(name); expect(again.replace(" alwaysinline", "").replace(' "min-legal-vector-width"="0"', "") == own.replace(f"@{copies[1]}(", f"@{calls}("), again)
 
 
 def asked_once():

@@ -1910,7 +1910,7 @@ impl<'a, 'b> Bounded<'a, 'b> {
             Val::Conv(WORD, t @ (T | U | L), e) => match along(e, self.w.i) {
                 // a number that follows `i`: the last one is the largest. The mask changes nothing then, and tells LLVM that it fits
                 Some((by, more, e)) if by > 0 => {
-                    let most: u64 = match t {
+                    let most: u64 = match *t {
                         T => (1 << 31) - 1,
                         U => (1 << 32) - 1,
                         _ => (1 << 62) - 1,
