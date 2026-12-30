@@ -1,0 +1,75 @@
+// Protocols with properties, protocols that take in others, and a type that is given one by a category.
+@protocol Named
+@property (nonatomic, readonly) String *name;
+@end
+
+@protocol Loud <Named>
+@property (nonatomic) float gain;
+- (float)play:(float)x;
+@end
+
+@protocol Placed
+@property (nonatomic, readonly) Point at;
+@property (nonatomic, readonly) int x, y;
+@end
+
+@interface Point : Struct
+@property (nonatomic) int k;
+@end
+@implementation Point
+@end
+
+@interface Speaker : Struct <Loud>
+@property (nonatomic, copy) String *name;
+@property (nonatomic) float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+@end
+
+// `name` is worked out, and `gain` is two methods
+@interface Tape : Struct <Loud>
+@property (nonatomic) int side;
+@end
+@implementation Tape
+- (String *)name { return _side == 0 ? @"side A" : @"side B"; }
+- (float)gain { return 0.5f; }
+- (void)setGain:(float)gain { _side = (int)gain; }
+- (float)play:(float)x { return x + self.gain; }
+@end
+
+@interface Dot : Struct
+@property (nonatomic) Point at;
+@property (nonatomic) int x;
+@end
+@implementation Dot
+@end
+@interface Dot (Places) <Placed, Named>
+- (int)y;
+@end
+@implementation Dot (Places)
+- (int)y { return _x * 2; }
+- (String *)name { return @"dot"; }
+@end
+
+@interface T
++ (void)say:(id<Named>)it;
++ (float)try:(id<Loud>)it with:(float)x;
++ (int)where:(id<Placed>)it;
+@end
+@implementation T
++ (void)say:(id<Named>)it { Log(@"%@ %zu", it.name, it.name.length); }
++ (float)try:(id<Loud>)it with:(float)x { [T say:it]; return [it play:x] + it.gain + [it gain]; }
++ (int)where:(id<Placed>)it { return it.at.k * 100 + it.x * 10 + [it y]; }
+@end
+
+int main(void) {
+    Speaker s = {@"left", 2.0f};
+    Tape t = {1};
+    Dot d = {{3}, 4};
+    Log(@"%.1f", [T try:s with:4.0f]);
+    Log(@"%.1f", [T try:t with:4.0f]);
+    [T say:d];
+    Log(@"%d", [T where:d]);
+    return 0;
+}

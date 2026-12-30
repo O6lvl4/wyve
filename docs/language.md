@@ -1029,8 +1029,11 @@ What is passed is a copy, as with any struct. Its type has to be plain to see: a
 
 A protocol can say `@bounds` and `@effect` of its methods. A type that declares such a method itself has to promise the same.
 
-Not there yet: an array, a variable or a property of `id<Player>`, `@optional`, `@property` and `+` methods in a protocol, a protocol
-that takes in another, and a category that adds one to a type.
+A protocol can have properties, `@property (nonatomic, readonly) String *name;`. A type has one if it has such a property, or a method of that name; without
+`readonly`, one that can be set. `@protocol Loud <Named>` takes in what `Named` declares, so what is `Loud` is `Named` as well. And a category can say it of a
+struct that is there: `@interface Dot (Names) <Named>`.
+
+Not there yet: an array, a variable or a property of `id<Player>`, and `@optional` and `+` methods in a protocol.
 
 ## Results
 
