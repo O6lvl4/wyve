@@ -25,8 +25,18 @@ pub const TASK: &str = ".task.";
 /// Where the methods are that the emitter and the runtime know.
 pub const WAITS: &str = "Wyve$Async";
 
+/// The symbol of what takes a string out of a task
+pub const TEXT_OF_TASK: &str = "Wyve$Tasks_stringAt_of_";
+
 /// What comes after the name of the method for who waits at once.
 pub const HERE: &str = "$here";
+
+/// The type of strings, and where they are taken out of a task.
+const TEXT: &str = "Wyve$String";
+const TASKS: &str = "Wyve$Tasks";
+
+/// What a task gives, with the way to it: a number, or a string.
+type Leaves = Vec<(String, Option<Number>)>;
 
 type Env = Vec<(String, Option<Started>)>;
 
@@ -115,16 +125,17 @@ impl Waits {
         self.sigs.iter().filter(|x| x.0 == *i).find_map(|x| x.1.iter().find(|m| m.selector == *s && m.contracts.task.is_some()))
     }
 
-    /// The numbers that a struct is made of, each with the way to it. `None`: there is something else in it.
-    fn leaves(&self, ty: &str, way: &str, out: &mut Vec<(String, Number)>) -> bool {
+    /// The numbers and strings that a struct is made of. No: there is something else in it.
+    fn leaves(&self, ty: &str, way: &str, out: &mut Leaves) -> bool {
         let Some(fields) = lookup(&self.structs, ty) else { return false };
         for (f, t) in fields.iter() {
             let to = format!("{way}.{f}");
             match self.parts.iter().find(|p| p.0 == ty && p.1 == *f) {
+                Some(p) if p.2 == TEXT => out.push((to, None)),
                 Some(p) => if !self.leaves(&p.2, &to, out) {
                     return false;
                 },
-                None => out.push((to, *t)),
+                None => out.push((to, Some(*t))),
             }
         }
         true
@@ -149,12 +160,21 @@ impl Waits {
         let mut all = Vec::new();
         for (f, t) in lookup(&self.structs, ty).into_iter().flatten() {
             match self.parts.iter().find(|p| p.0 == ty && p.1 == *f) {
+                Some(p) if p.2 == TEXT => all.push(self.text(here, place, at, out, line)),
                 Some(p) => all.push(self.taken(here, &p.2, place, at, out, line)),
                 None => all.push(self.number(here, *t, place, at, out, line)),
             }
         }
         let x = here.name(".got");
         out.push(Stmt::Record(String::from(ty), x.clone(), all, true, line));
+        Expr::Var(x)
+    }
+
+    fn text(&self, here: &mut Here, place: &str, at: &mut u64, out: &mut Vec<Stmt>, line: u64) -> Expr {
+        let x = here.name(".got");
+        let copy = Expr::Call(String::from(TASKS), String::from("stringAt:of:"), vec![Expr::Int(*at), number_in(place)]);
+        out.push(Stmt::Record(String::from(TEXT), x.clone(), vec![copy], false, line));
+        *at += 2;
         Expr::Var(x)
     }
 
@@ -191,6 +211,7 @@ impl Waits {
         out.push(Stmt::Do(told(String::from("waitFor:"), vec![number_in(&s.place)]), line));
         let got = match &s.gives {
             Gives::Value(t) => Some(self.number(here, *t, &s.place, &mut 0, out, line)),
+            Gives::String => Some(self.text(here, &s.place, &mut 0, out, line)),
             Gives::Struct(t) => Some(self.taken(here, t, &s.place, &mut 0, out, line)),
             _ => None,
         };
@@ -246,6 +267,7 @@ impl Waits {
         let s = match gives {
             Gives::Value(t) => Stmt::Declare(*t, x.clone(), e, line),
             Gives::Struct(t) => Stmt::Record(t.clone(), x.clone(), vec![e], false, line),
+            Gives::String => Stmt::Record(String::from(TEXT), x.clone(), vec![e], false, line),
             _ => {
                 out.push(Stmt::Do(e, line));
                 return None;
@@ -259,7 +281,11 @@ impl Waits {
     fn task(&self, iface: &str, d: &Sig, gives: &Gives, line: u64) -> Vec<Stmt> {
         let mut here = Here { may: true, gives: gives.clone(), made: 0 };
         let mut out = Vec::new();
-        let args = d.params.iter().map(|p| Expr::Var(p.name.clone())).collect();
+        // who started it goes on, and may change what the string was taken from
+        let args = d.params.iter().map(|p| match &p.ty {
+            Type::Record(t, _, _) if t == TEXT => Expr::Send(Box::new(Expr::Var(p.name.clone())), String::from("stringByAppendingString:"), vec![Expr::Text(Vec::new())]),
+            _ => Expr::Var(p.name.clone()),
+        }).collect();
         let call = Expr::Call(String::from(iface), format!("{}{HERE}", d.selector), args);
         if let Some(Expr::Var(x)) = self.kept(&mut here, ".given", gives, call, &mut out, line) {
             let mut leaves = Vec::new();
@@ -267,11 +293,17 @@ impl Waits {
                 Gives::Struct(t) => {
                     self.leaves(t, &x, &mut leaves);
                 }
-                Gives::Value(t) => leaves.push((x, *t)),
+                Gives::Value(t) => leaves.push((x, Some(*t))),
+                Gives::String => leaves.push((x, None)),
                 _ => {}
             }
-            for (k, (x, t)) in leaves.into_iter().enumerate() {
-                out.push(Stmt::Do(told(format!("give{}:at:", word_of(t)), vec![Expr::Var(x), Expr::Int(k as u64)]), line));
+            let mut k = 0;
+            for (x, t) in leaves.into_iter() {
+                out.push(Stmt::Do(match t {
+                    Some(t) => told(format!("give{}:at:", word_of(t)), vec![Expr::Var(x), Expr::Int(k)]),
+                    None => told(String::from("giveAt:string:"), vec![Expr::Int(k), Expr::Var(x)]),
+                }, line));
+                k += if t.is_some() { 1 } else { 2 };
             }
         }
         out.push(Stmt::Return(Some(zero()), line));
@@ -294,11 +326,13 @@ impl Waits {
                         let is = match &s.gives {
                             Gives::Value(t) => String::from(t.name()),
                             Gives::Struct(t) => t.clone(),
+                            Gives::String => String::from(TEXT),
                             _ => String::from("void"),
                         };
                         if let Some(said) = ty.strip_prefix(ASYNC) {
                             if said != is {
-                                return wrong(l, format!("this gives an `Async<{is}> *`, and not an `Async<{said}> *`"));
+                                let star = |t: &str| if t == TEXT { " *" } else { "" };
+                                return wrong(l, format!("this gives an `Async<{is}{}> *`, and not an `Async<{said}{}> *`", star(&is), star(said)));
                             }
                         }
                         if !any_expr(&body[i + 1..], &|e| waits_for(e, x)) {
@@ -349,11 +383,6 @@ impl Waits {
             if let Stmt::Loop(i, _, _, _, _, _) = s {
                 inner.insert(0, (i.clone(), None));
             }
-            if let (Stmt::Pool(b, _), true) = (s, here.may) {
-                if any_expr(b, &|e| is_await(e) || self.task_of(e).is_some()) {
-                    return unsupported(l, String::from("`await` within `@autoreleasepool`, and starting something there"));
-                }
-            }
             let bodies: E<Vec<Vec<Stmt>>> = s.bodies().into_iter().map(|b| self.body(&inner, here, &open, if is_loop { open.len() } else { inside }, b)).collect();
             match s {
                 Stmt::Record(_, x, _, _, _) | Stmt::Records(_, x, _, _) | Stmt::Pointer(_, x, _, _) | Stmt::Growing(_, x, _, _) | Stmt::Declare(_, x, _, _) | Stmt::Buffer(_, x, _, _) => {
@@ -385,27 +414,35 @@ impl Waits {
         for p in s.params.iter() {
             let ok = match &p.ty {
                 Type::Value(_) => true,
-                Type::Record(t, false, _) => self.leaves(t, "", &mut Vec::new()),
+                Type::Record(t, _, _) if t == TEXT => true,
+                Type::Record(t, false, _) => {
+                    let mut all = Vec::new();
+                    self.leaves(t, "", &mut all) && all.iter().all(|l| l.1.is_some())
+                }
                 _ => false,
             };
             if !ok {
-                return unsupported(l, format!("passing `{}` to an `@async` method, other than a number or a struct of numbers,", p.name));
+                return unsupported(l, format!("passing `{}` to an `@async` method, other than a number, a string or a struct of numbers,", p.name));
             }
         }
         let mut leaves = Vec::new();
         let ok = match &s.gives {
             Gives::Nothing => true,
             Gives::Value(t) => {
-                leaves.push((String::new(), *t));
+                leaves.push((String::new(), Some(*t)));
+                true
+            }
+            Gives::String => {
+                leaves.push((String::new(), None));
                 true
             }
             Gives::Struct(t) => self.leaves(t, "", &mut leaves),
             _ => false,
         };
         if !ok {
-            return unsupported(l, format!("returning anything but a number or a struct of numbers from an `@async` method, as `{}`,", s.shown()));
+            return unsupported(l, format!("returning anything but a number, a string or a struct of those from an `@async` method, as `{}`,", s.shown()));
         }
-        s.contracts.task = Some(leaves.len() as u64);
+        s.contracts.task = Some(leaves.iter().map(|l| if l.1.is_some() { 1 } else { 2 }).sum());
         s.gives = Gives::Value(Number::UInt64);
         Ok(s)
     }

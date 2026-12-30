@@ -540,6 +540,8 @@ pub enum Sys {
     /// A task that is done after some time, and what is done with any: wait for it, stop it, and what the emitter makes of
     /// `return` and `await`
     TaskSleep, TaskWait, TaskDrop, TaskGive(Number), TaskTake(Number),
+    /// The same for a string, which takes two places, and a copy of what is there
+    TaskGiveText, TaskText,
 }
 
 /// Where each is declared in the prelude.
@@ -590,6 +592,8 @@ pub const SYSTEM: &[(Sys, &str, &str)] = &[
     (Sys::TaskSleep, "Wyve$Async", "sleepForTimeInterval:"),
     (Sys::TaskWait, "Wyve$Async", "waitFor:"),
     (Sys::TaskDrop, "Wyve$Async", "drop:"),
+    (Sys::TaskGiveText, "Wyve$Async", "giveAt:string:"),
+    (Sys::TaskText, "Wyve$Async", "bytesAt:into:count:"),
     (Sys::TaskGive(Number::Int), "Wyve$Async", "giveInt32:at:"),
     (Sys::TaskTake(Number::Int), "Wyve$Async", "takeInt32:of:"),
     (Sys::TaskGive(Number::UInt32), "Wyve$Async", "giveUInt32:at:"),
@@ -622,21 +626,22 @@ impl Sys {
     pub fn takes(self) -> bool {
         matches!(
             self,
-            Sys::Print | Sys::Complain | Sys::OpenToRead | Sys::Create | Sys::OpenToAppend | Sys::Write | Sys::Exists | Sys::Remove | Sys::MakeFolder | Sys::Environment | Sys::Folder
+            Sys::Print | Sys::Complain | Sys::OpenToRead | Sys::Create | Sys::OpenToAppend | Sys::Write | Sys::Exists | Sys::Remove | Sys::MakeFolder | Sys::Environment | Sys::Folder | Sys::TaskGiveText
         )
     }
 
     /// Does it fill `into`?
     pub fn fills(self) -> bool {
-        matches!(self, Sys::Read | Sys::Input | Sys::Argument | Sys::Environment | Sys::Folder | Sys::TextAt)
+        matches!(self, Sys::Read | Sys::Input | Sys::Argument | Sys::Environment | Sys::Folder | Sys::TextAt | Sys::TaskText)
     }
 
     pub fn nums(self) -> &'static [(&'static str, Number)] {
         match self {
             Sys::Left | Sys::Read | Sys::Write | Sys::Close => &[("file", Number::Int64)],
             Sys::ArgumentLength | Sys::Argument => &[("index", Number::UInt64)],
-            Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::TextAt => &[("address", Number::UInt64)],
+            Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::TextAt | Sys::TaskText => &[("address", Number::UInt64)],
             Sys::SharedRelease => &[("value", Number::UInt64)],
+            Sys::TaskGiveText => &[("place", Number::UInt64)],
             Sys::TaskSleep => &[("seconds", Number::Double)],
             Sys::TaskWait | Sys::TaskDrop => &[("task", Number::UInt64)],
             Sys::TaskTake(_) => &[("place", Number::UInt64), ("task", Number::UInt64)],
@@ -656,7 +661,7 @@ impl Sys {
 
     pub fn ret(self) -> Option<Number> {
         match self {
-            Sys::Print | Sys::Complain | Sys::DeviceWrite(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) | Sys::SharedRelease | Sys::Wait | Sys::Exit | Sys::TaskWait | Sys::TaskDrop | Sys::TaskGive(_) => None,
+            Sys::Print | Sys::Complain | Sys::DeviceWrite(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) | Sys::SharedRelease | Sys::Wait | Sys::Exit | Sys::TaskWait | Sys::TaskDrop | Sys::TaskGive(_) | Sys::TaskGiveText | Sys::TaskText => None,
             Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::SharedPlace | Sys::SharedHold | Sys::TaskSleep | Sys::Random => Some(Number::UInt64),
             Sys::TaskTake(t) => Some(t),
             _ => Some(Number::Int64),
@@ -673,7 +678,7 @@ impl Sys {
     }
 
     pub fn is_task(self) -> bool {
-        matches!(self, Sys::TaskSleep | Sys::TaskWait | Sys::TaskDrop | Sys::TaskGive(_) | Sys::TaskTake(_))
+        matches!(self, Sys::TaskSleep | Sys::TaskWait | Sys::TaskDrop | Sys::TaskGive(_) | Sys::TaskTake(_) | Sys::TaskGiveText | Sys::TaskText)
     }
 
     /// Is it a step with something that is `Shared`?

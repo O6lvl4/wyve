@@ -13,7 +13,7 @@ use crate::sources;
 use crate::tell::{shown_name, tell_all};
 use crate::tree::*;
 use crate::typed::*;
-use crate::waits::{HERE, TASK, WAITS};
+use crate::waits::{HERE, TASK, TEXT_OF_TASK, WAITS};
 use crate::walk::{length_name, lookup};
 use crate::whole::calls_of;
 use std::collections::{BTreeMap, BTreeSet};
@@ -1317,7 +1317,10 @@ fn task_begins(f: &Fun) -> String {
 
 /// The lines of its body, where to wait is to be cut there, and to return is to tell who waits. `places` has the numbers of
 /// what it started: if it is stopped while it waits, so are those.
-fn task_text(lines: &[String], places: &[String]) -> String {
+/// A pool belongs to a thread, and others would open and close theirs while this one waits. So it has one of its own, which
+/// takes the place of the thread's while it runs.
+fn task_text(lines: &[String], places: &[String], pooled: bool) -> String {
+    let swap = if pooled { "  call void @wyve_async_pool_swap(ptr %.pool)\n" } else { "" };
     let wait = format!("call void @{}(i64 ", Sys::TaskWait.symbol());
     let give = format!("call void @{WAITS}_give");
     let mut s = String::new();
@@ -1330,9 +1333,11 @@ fn task_text(lines: &[String], places: &[String]) -> String {
 .wait{k}:
   %.save{k} = call token @llvm.coro.save(ptr %.self)
   call void @wyve_async_await(i64 {h}, ptr %.self)
-  %.cut{k} = call i8 @llvm.coro.suspend(token %.save{k}, i1 false)
-  switch i8 %.cut{k}, label %.out [i8 0, label %.on{k}
+{swap}  %.cut{k} = call i8 @llvm.coro.suspend(token %.save{k}, i1 false)
+  switch i8 %.cut{k}, label %.out [i8 0, label %.again{k}
                                    i8 1, label %.clean]
+.again{k}:
+{swap}  br label %.on{k}
 .on{k}:
 "));
         } else if l.starts_with("ret ") {
@@ -1343,8 +1348,9 @@ fn task_text(lines: &[String], places: &[String]) -> String {
             s.push_str(&lines_of(std::slice::from_ref(l)));
         }
     }
-    s.push_str(".done:
-  %.last = call token @llvm.coro.save(ptr %.self)
+    s.push_str(".done:\n");
+    s.push_str(swap);
+    s.push_str("  %.last = call token @llvm.coro.save(ptr %.self)
   call void @wyve_async_done(ptr %.promise)
   %.over = call i8 @llvm.coro.suspend(token %.last, i1 true)
   switch i8 %.over, label %.out [i8 0, label %.trap
@@ -1353,6 +1359,9 @@ fn task_text(lines: &[String], places: &[String]) -> String {
 ");
     for (i, x) in places.iter().enumerate() {
         s.push_str(&format!("  %.left{i} = load i64, ptr %{x}\n  call void @{}(i64 %.left{i})\n", Sys::TaskDrop.symbol()));
+    }
+    if pooled {
+        s.push_str("  call void @wyve_async_pool_end(ptr %.pool)\n");
     }
     s.push_str("  %.frame = call ptr @llvm.coro.free(token %.id, ptr %.self)
   %.bytes = call i64 @llvm.coro.size.i64()
@@ -1487,6 +1496,10 @@ impl<'a> Inlined<'a> {
             format!("store i64 %{own}h, ptr %{place}"),
             format!("call void @{}(i64 %{own}h)", Sys::TaskWait.symbol()),
         ];
+        if f.gives.is_some() {
+            out.push(format!("%{own}s = call {ty} @{TEXT_OF_TASK}(i64 0, i64 %{own}h)"));
+            out.push(format!("store {ty} %{own}s, ptr %{own}ret"));
+        }
         let fields: Vec<Number> = f.ret.iter().chain(f.also.iter()).copied().collect();
         if !fields.is_empty() {
             out.push(format!("%{own}hp = inttoptr i64 %{own}h to ptr"));
@@ -1661,8 +1674,13 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
     if f.task.is_some() {
         let mut c = Inlined { on, near, inside: vec![f.symbol.clone()], count: 0, lines: 0, room: Vec::new(), places: places_of(f, "") };
         let lines = c.all(&t.out);
+        // does it make strings or arrays, or get some?
+        let pooled = lines.iter().any(|l| l.contains("@wyve_pool_") || l.contains("{ptr, i64}") || l.contains("%.back."));
+        if pooled {
+            s.push_str("  %.pool = alloca [4 x ptr], align 16\n  call void @wyve_async_pool_begin(ptr %.pool)\n  call void @wyve_async_pool_swap(ptr %.pool)\n");
+        }
         s.push_str(&lines_of(&c.room));
-        s.push_str(&task_text(&lines, &c.places));
+        s.push_str(&task_text(&lines, &c.places, pooled));
     } else {
         s.push_str(&lines_of(&t.out));
     }
@@ -2230,6 +2248,13 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         globals(names, text);
         more.push(String::from(text));
     };
+    if names.iter().any(|n| n.starts_with("wyve_async_") || n.starts_with("Wyve$Async_")) {
+        let flush = if q.prints { "call void @wyve_out_flush()" } else { "" };
+        add(&sources::ASYNC.replace("CLOCK", if on.mac { "6" } else { "1" }).replace("FLUSH", flush), &mut names, &mut more);
+    }
+    if names.contains("wyve_async_pool_swap") {
+        add(sources::ASYNC_POOL, &mut names, &mut more);
+    }
     if names.iter().any(|n| n.starts_with("wyve_pool_")) {
         let keeps = names.contains("wyve_pool_aside");
         let (raw, moves) = (names.contains("wyve_pool_alloc_raw"), keeps || names.contains("wyve_pool_stretch"));
@@ -2259,10 +2284,6 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
             add(sources::CORES, &mut names, &mut more);
         }
         add(&sources::LOOP.replace("CORES", cores).replace("PAUSE", pause).replace("CLOCK", if on.mac { "6" } else { "1" }), &mut names, &mut more);
-    }
-    if names.iter().any(|n| n.starts_with("wyve_async_") || n.starts_with("Wyve$Async_")) {
-        let flush = if q.prints { "call void @wyve_out_flush()" } else { "" };
-        add(&sources::ASYNC.replace("CLOCK", if on.mac { "6" } else { "1" }).replace("FLUSH", flush), &mut names, &mut more);
     }
     if names.contains("wyve_expf") {
         add(sources::EXP, &mut names, &mut more);
