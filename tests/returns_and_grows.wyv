@@ -1,0 +1,45 @@
+// Methods that add to an array in their struct and return an array.
+@interface In : Struct
+@property MutableArray<int> *xs;
+- (int)more;
+@end
+@implementation In
+- (int)more { [self.xs addObject:1]; return (int)self.xs.count; }
+@end
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+@property In in;
+@property String *s;
+@property int n;
+- (Array<int> *)a:(int)x;
+- (MutableArray<int> *)b;
+- (Array<double> *)c;
+- (Array<int> *)e;
+- (String *)f:(String *)s;
+- (Array<int> *)g:(UInteger)n;
+- (Array<int> *)h;
+@end
+@implementation P
+- (Array<int> *)a:(int)x { [self.xs addObject:x]; return self.xs; }
+- (MutableArray<int> *)b { [self.names addObject:@"q"]; MutableArray<int> *o = [MutableArray array]; [o addObject:(int)self.names.count]; return o; }
+- (Array<double> *)c { self.d[@"z"] += 1; MutableArray<double> *o = [MutableArray array]; for (String *k in self.d.allKeys) { [o addObject:(double)self.d[k] / 2]; } return o; }
+- (Array<int> *)e { int k = [self.in more]; return @[k, k + 1]; }
+- (String *)f:(String *)s { [self.names addObject:s]; self.s = [s stringByAppendingString:@"!"]; return [String stringWithFormat:@"%@%lu", self.s, self.names.count]; }
+- (Array<int> *)g:(UInteger)n { if (n == 0) { return @[]; } Array<int> *r = [self g:n - 1]; [self.xs addObject:(int)n]; MutableArray<int> *o = [r mutableCopy]; [o addObject:(int)n]; return o; }
+- (Array<int> *)h { self.n += 1; return @[self.n]; }
+@end
+int main(void) {
+    P p = [P new];
+    Array<int> *a = [p a:3]; Array<int> *b = [p a:4]; Log(@"%zu %zu %d %zu", a.count, b.count, b[1], [p a:5].count);
+    Log(@"%d %d", [p b][0], p.b[0]);
+    for (int i = 0; i < 2; i++) { for (double x in [p c]) { Log(@"%.1f", x); } }
+    Log(@"%d %d %zu", p.e[1], [p e][0], p.in.xs.count);
+    Log(@"%@ %@ %@", [p f:@"a"], [p f:@"b"], p.s);
+    Log(@"%zu %zu", [p g:4].count, p.xs.count);
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    Array<int> *z = [ps[0] a:9]; Log(@"%d %zu %zu %d", z.lastObject, ps[0].xs.count, p.xs.count, [ps[0] h][0]);
+    @autoreleasepool { Array<int> *q = [ps[0] a:10]; Log(@"%zu", q.count); }
+    return 0;
+}

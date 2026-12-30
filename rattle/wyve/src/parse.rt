@@ -1110,7 +1110,11 @@ impl Parser {
         if noalias {
             self.skip();
         }
-        let fixed = t.is_word("const") && matches!(ty, Type::Value(_));
+        let fixed = t.is_word("const") && match &ty {
+            Type::Value(_) => true,
+            Type::Record(n, is_pointer, _) => !is_pointer && n != "Wyve$String" && !n.starts_with(crate::protocols::ANY),
+            Type::Pointer(_, _) => false,
+        };
         self.expect(")")?;
         let is_pointer = match &ty {
             Type::Pointer(_, _) => true,

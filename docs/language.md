@@ -204,6 +204,8 @@ in hexadecimal or as `'a'`.
   any `UInteger`. In C it is more than nearly all of them. Sums of the two still take a cast.
 - Operands and arguments are worked out from left to right.
 - A parameter can be assigned to, unless it is a length in `@bounds`.
+- A struct that is passed is the method's own copy. `a.n = 5;`, `[a.xs addObject:1];` and `[a up];` change that one, and what was
+  passed stays as it was. A block cannot change a struct from outside it.
 - `const int x = 1;` cannot be changed after that. Neither can a `const` struct, array or parameter.
 - `010` is octal, so 8. `.5`, `1.5F` and `@"one " @"two"` are as in C.
 - `int a;` is 0 at first, `BOOL b;` is `NO`, `String *s;` is empty, and so is each field of `Ball b;`. In C such a variable

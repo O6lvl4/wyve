@@ -573,9 +573,21 @@ impl Program {
     pub fn handed(mut self) -> E<Program> {
         // an array of numbers can also be returned as it is, but not one that is another's
         let mut as_well: Vec<(String, String)> = Vec::new();
+        // nor from a method that may add to an array in its struct
+        let mut p = Program { impls: Vec::new(), ..self.clone() };
+        if self.impls.iter().any(|i| i.1.iter().any(|d| d.0.method && matches!(d.0.gives, Gives::Array(_)))) {
+            // the first time they are still among the parts
+            let more = self.parts.iter().filter_map(|p| Some((p.0.clone(), p.1.clone(), String::from(p.2.strip_prefix("[")?.trim_end_matches(']')))));
+            p.lists.extend(more);
+            if !p.lists.is_empty() {
+                p.impls = self.impls.clone();
+            }
+        }
+        let changing = p.mutated().map_or(Vec::new(), |p| p.changing());
+        let adds = |n: &String, d: &Sig| d.method && changing.iter().any(|c| c.0 == *n && c.1 == d.selector);
         for (n, defs, _) in self.impls.iter() {
             for (d, b) in defs.iter() {
-                if matches!(d.gives, Gives::Array(_)) && d.contracts.effect.is_none() && (does_grow(d) || gives_read(d, b)) {
+                if matches!(d.gives, Gives::Array(_)) && d.contracts.effect.is_none() && (does_grow(d) || adds(n, d) || gives_read(d, b)) {
                     as_well.push((n.clone(), d.selector.clone()));
                 }
             }
@@ -635,6 +647,8 @@ impl Program {
             }
         }
         let mut all = Vec::new();
+        // what is returned goes by the name that it has in the method, in the @interface, too
+        let mut outs: Vec<(String, String, String)> = Vec::new();
         let mut g = Given { program: &self, giving: &giving, plain: &plain, count: 0 };
         for (n, defs, line) in self.impls.iter() {
             let mut new = Vec::new();
@@ -657,6 +671,7 @@ impl Program {
                         None => returned(kind, &of, None, false, out, &b)?,
                     };
                     d.params.push(param(kind, &of, out));
+                    outs.push((n.clone(), d.selector.clone(), String::from(out)));
                     d.selector.push_str(INTO);
                     d.gives = Gives::Nothing;
                 }
@@ -677,10 +692,11 @@ impl Program {
             all.push((n.clone(), new, *line));
         }
         self.impls = all;
-        for (_, sigs, _) in self.ifaces.iter_mut().chain(self.extensions.iter_mut()) {
+        for (n, sigs, _) in self.ifaces.iter_mut().chain(self.extensions.iter_mut()) {
             for s in sigs.iter_mut() {
                 if let Gives::Held(kind, of) = s.gives.clone() {
-                    s.params.push(param(whole_kind(&kind), &of, OUT));
+                    let out = outs.iter().find(|o| o.0 == *n && o.1 == s.selector).map_or(OUT, |o| o.2.as_str());
+                    s.params.push(param(whole_kind(&kind), &of, out));
                     s.selector.push_str(INTO);
                     s.gives = Gives::Nothing;
                 }
