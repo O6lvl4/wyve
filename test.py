@@ -3679,6 +3679,38 @@ GATHERINGS = [('[f addObject:@"q"];', 1, CHANGELESS), ("[T grow:f];", 1, CHANGEL
 tests["sets"] = gatherings
 tests["oracle: gathered.wyv"] = lambda: oracle(HERE / "tests/gathered.wyv")
 tests["oracle: walked.wyv"] = lambda: oracle(HERE / "tests/walked.wyv")
+def literals():
+    """`@[…]`, `@{…}` and `[Set setWithArray:…]` as an argument, without a name."""
+    top = ('typedef struct { int k; String *name; } P;\n@interface T\n+ (int)sum:(Array<int> *)a;\n+ (UInteger)many:(Array<String *> *)a;\n+ (int)first:(Array<P> *)a;\n+ (int)of:(Dictionary<int> *)d;\n'
+           '+ (int)nums:(Dictionary<int, String *> *)d;\n+ (BOOL)in:(Set<String *> *)s;\n+ (int)next:(MutableArray<int> *)a;\n+ (int)of:(int)k in:(Array<int> *)a;\n+ (void)grow:(MutableArray<int> *)a;\n@end\n'
+           '@implementation T\n+ (int)sum:(Array<int> *)a { int s = 0; for (int x in a) { s += x; } return s; }\n+ (UInteger)many:(Array<String *> *)a { return a.count; }\n+ (int)first:(Array<P> *)a { return a[0].k; }\n'
+           '+ (int)of:(Dictionary<int> *)d { return d[@"a"]; }\n+ (int)nums:(Dictionary<int, String *> *)d { return (int)d[2].length; }\n+ (BOOL)in:(Set<String *> *)s { return [s containsObject:@"a"]; }\n'
+           '+ (int)next:(MutableArray<int> *)a { [a addObject:9]; return (int)a.count; }\n+ (int)of:(int)k in:(Array<int> *)a { return a[0] * 10 + k; }\n+ (void)grow:(MutableArray<int> *)a { [a addObject:1]; }\n@end\n'
+           'int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; '
+           'MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; ')
+    with tempfile.TemporaryDirectory() as t:
+        def one(k):
+            f = Path(t) / f"{k}.wyv"; f.write_text(top + LITERALS[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want, says), (rc, out) in zip(LITERALS, pool.map(one, range(len(LITERALS)))): expect(rc == want and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
+ANOTHER_TIME = "would be worked out at another time"
+LITERALS = [
+    ('Log(@"%d %zu %d %d %d", [T sum:@[1, 2, i]], [T many:@[@"a", @"b"]], [T first:@[(P){3, @"x"}]], [T of:@{@"a": 5}], [T nums:@{2: @"abc"}]);', 0, "7 2 3 5 3\n"),
+    ('Log(@"%d %d %d", [T in:[Set setWithArray:@[@"a"]]], [T sum:@[]], [T sum:@[1]] + [T sum:@[2]]);', 0, "1 0 3\n"),
+    ('[xs addObjectsFromArray:@[3, 4]]; [xs addObjectsFromArray:@[5, xs[0]]]; Log(@"%zu %d %d %d", xs.count, xs[3], [xs isEqualToArray:@[3, 4, 5, 3]], [xs isEqualToArray:@[3]]);', 0, "4 3 1 0\n"),
+    # to itself as well
+    ('[ss addObjectsFromArray:@[@"p", @"q"]]; Array<String *> *q = @[@"r"]; [ss addObjectsFromArray:q]; [ss addObjectsFromArray:ss]; Log(@"%zu %@ %d", ss.count, [ss componentsJoinedByString:@""], [ss isEqualToArray:@[@"p"]]);', 0, "6 pqrpqr 0\n"),
+    ('[s addObjectsFromArray:@[1, 1, 2]]; [s unionSet:[Set setWithArray:@[2, 3]]]; Array<int> *a = @[7]; [s unionSet:[Set setWithArray:a]]; Log(@"%zu %d", s.count, [s containsObject:7]);', 0, "4 1\n"),
+    ('[d addEntriesFromDictionary:@{@"a": 1, @"b": 2}]; Dictionary<int> *e = @{@"a": 5}; [d addEntriesFromDictionary:e]; [d addEntriesFromDictionary:d]; Log(@"%zu %d %d", d.count, d[@"a"], d[@"b"]);', 0, "2 5 2\n"),
+    ('Log(@"%@ %d", [@[@"a", @"b"] componentsJoinedByString:@"-"], [@[1, 2] containsObject:2]); for (int x in @[5, 6]) { Print(@"%d ", x); } Log(@"");', 0, "a-b 1\n5 6 \n"),
+    ('int n = 0; while (n < [T sum:@[1, 2]]) { n++; } if (i > 3 && [T sum:@[1, 2]] == 3) { Log(@"%d", n); }', 0, "3\n"),
+    ('Array<int> *a = @[1, 2]; [a enumerateObjectsUsingBlock:^(int x, UInteger k, BOOL *stop) { Print(@"%d ", [T sum:@[x, 10]]); }]; Log(@"%d", [T of:[T next:xs] in:@[i, 2]]);', 0, "11 12 41\n"),
+    # a name in front of the statement would change what is in them
+    ("Log(@\"%d\", [T of:[T next:xs] in:@[(int)xs.count]]);", 1, ANOTHER_TIME), ("if (xs.count > 0 && [T sum:@[xs[0]]] > 0) { }", 1, ANOTHER_TIME),
+    ("int n = 0; while ([T sum:@[n, 1]] < 5) { n++; }", 1, ANOTHER_TIME),
+    ("[T grow:@[1]];", 1, "give this array a name first"), ('Log(@"%d", [T sum:@[@"a"]]);', 1, "a string"), ('Array<String *> *q = @[@"p"]; [q addObjectsFromArray:ss];', 1, "`q` does not change"),
+    ('Dictionary<double> *e = @{@"a": 1.0}; [d addEntriesFromDictionary:e];', 1, "the same keys and values"), ('Dictionary<int> *f = @{@"a": 1}; [f addEntriesFromDictionary:@{@"b": 2}];', 1, "`f` does not change")]
+tests["literals as arguments"] = literals
 def number_sets():
     """Sets of numbers. The first has what Foundation says of the same changes."""
     rc, out = run(WYVEC, "run", HERE / "tests/number_sets.wyv"); expect(rc == 0 and out == (HERE / "tests/number_sets.txt").read_text(), out[:2000])

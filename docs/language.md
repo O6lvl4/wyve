@@ -380,7 +380,10 @@ MutableArray<int> *primes = [@[2, 3, 5] mutableCopy];
 for (String *s in @[@"one", @"two"]) { … }
 ```
 
-The elements are values, so there is no `@1`. Elsewhere in an expression a literal needs a name first.
+The elements are values, so there is no `@1`. A literal can be passed as it is, and so can
+`@{…}` and `[Set setWithArray:…]`: `[T sum:@[1, 2, n]]`, `[xs addObjectsFromArray:@[3, 4]]`, `[@[@"a", @"b"] componentsJoinedByString:@"-"]`. It is made
+in front of the statement. Where that would change what is in it, after a method was called in the same statement, behind `&&`, `||` or `?` or in the
+condition of a loop, it needs a name first; one of constants never does.
 
 Strings go in arrays as well:
 
@@ -507,7 +510,8 @@ Array<String *> *names = d.allKeys;
 for (String *key in d.allKeys) { if (d[key] == 0) { [d removeObjectForKey:key]; } }
 ```
 
-`[d objectForKey:key]` and `[d setObject:value forKey:key];` are `d[key]` and `d[key] = value;`. Like an array that grows, a dictionary takes new keys in an
+`[d objectForKey:key]` and `[d setObject:value forKey:key];` are `d[key]` and `d[key] = value;`. `[d addEntriesFromDictionary:other];` puts all
+of another one with the same types into `d`. Like an array that grows, a dictionary takes new keys in an
 `@autoreleasepool` inside its own as well. The hash is the same
 in every run, so somebody who chooses the keys can make it slow.
 
