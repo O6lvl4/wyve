@@ -410,8 +410,9 @@ Their bytes are copied, into one piece of memory for the whole array. `names[0] 
 `names[0][1]` is a `Byte` of it.
 
 A string that was taken out, `String *first = names[0];`, stays as it is when the array is sorted, emptied or filled again, and so
-does the key of a dictionary. For that, the bytes of what is removed stay in memory until the pool closes: a program that adds and removes
-strings for long does so in an `@autoreleasepool` of its own. `[String stringWithBytes:bytes length:n]` is a copy.
+does the key of a dictionary. The bytes of what is removed or replaced are used again, unless a string that was taken out may still be in
+use when another goes in: then they stay in memory until the pool closes. So `String *s = names[0];` belongs into the block that needs it,
+and not in front of a loop that adds and removes for long and uses `s`. They stay, too, in an array that a method changes for its caller. `[String stringWithBytes:bytes length:n]` is a copy.
 
 Arrays can hold arrays:
 
@@ -426,7 +427,8 @@ rows[1] = @[4];                                      // a row can be replaced, b
 
 A row can hold numbers, structs or strings. All rows lie in one piece of memory, one after the other, so `Array<int> *row = rows[i];` costs
 nothing, and `row` stays as it is whatever happens to `rows`. For that, a row that was removed or replaced takes up its memory until the pool closes.
-Methods can take and return such an array. A block cannot see one from outside yet.
+Methods can take and return such an array. A block sees one from outside, its rows, and an array like `int cells[2][3]`. It can write to an element where a
+method could, but not yet add to such an array, take from it or sort a row.
 
 Where the rows are to change as well, both are a `MutableArray`:
 

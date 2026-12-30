@@ -2586,6 +2586,11 @@ impl Parser {
                 let t = self.peek();
                 return fail(t.line, format!("{} outside a `switch`", t.kind.shown()));
             }
+            if let Kind::Said(mut facts) = self.peek().kind {
+                self.skip();
+                all.append(&mut facts);
+                continue;
+            }
             all.append(&mut self.stmt()?);
         }
     }

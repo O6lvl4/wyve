@@ -9,8 +9,8 @@
 
 use crate::blocks::{grows_in, has_block};
 use crate::grid::{both, try_parts, wide, within};
-use crate::lex::Kind;
-use crate::parse::{blank_of, AT};
+use crate::lex::Token;
+use crate::parse::{blank_of, Parser, AT};
 use crate::program::*;
 use crate::surface::{mapped, mapped_all};
 use crate::tree::*;
@@ -215,16 +215,108 @@ fn expr(rs: &Rows, line: u64, e: &Expr) -> E<Expr> {
             let x = go(x)?;
             Ok(Expr::Send(Box::new(x), s.clone(), args(rs, line, s, all)?))
         }
-        Expr::Block(_, body, _) => {
-            for (x, _) in rs.iter() {
-                if body.iter().any(|t| matches!(&t.kind, Kind::Word(w) if w == x)) {
-                    return unsupported(line, format!("`{x}`, an array of arrays or a row of one, inside of a block"));
-                }
-            }
-            Ok(e.clone())
+        Expr::Block(ps, body, l) => {
+            let facts = facts_for(rs, ps, body, *l)?;
+            Ok(if facts.is_empty() { e.clone() } else { Expr::Block(ps.clone(), with_facts(body, &facts, *l), *l) })
         }
         e => try_parts(e, &mut |a| expr(rs, line, a)),
     }
+}
+
+/// What `fact` says of rows, and of a row: before what is in them, whether there can be more, and whether they can change.
+const ROWS_FACT: &str = "#rows:";
+const ROW_FACT: &str = "#row:";
+const HOME_FACT: &str = "#home:";
+
+fn flag(yes: bool) -> char {
+    if yes { '1' } else { '0' }
+}
+
+fn rows_fact(x: &str, t: &str, yes: bool, own: bool, line: u64) -> Stmt {
+    fact(&format!("{ROWS_FACT}{}{}{t}", flag(yes), flag(own)), x, parts_of(x).into_iter().map(|x| named(x)).collect(), line)
+}
+
+/// What a block has to know of the rows that it names.
+fn facts_for(rs: &Rows, ps: &[(String, String)], body: &[Token], line: u64) -> E<Vec<Stmt>> {
+    let mut out: Vec<Stmt> = Vec::new();
+    let read = Parser::new(body.to_vec()).stmts().unwrap_or(Vec::new());
+    for (k, (x, r)) in rs.iter().enumerate() {
+        if matches!(r, Row::Taking(..)) || !says(body, x) || ps.iter().any(|p| p.1 == *x) || rs[..k].iter().any(|o| o.0 == *x) {
+            continue;
+        }
+        if let Some(l) = resized(rs, x, matches!(r, Row::Rows(..)), &read) {
+            return unsupported(l, format!("to add to, take from or sort `{x}`, an array of arrays or a row of one, in a block: an array of its own can take what the block finds. This"));
+        }
+        match r {
+            Row::Rows(t, yes, own) => out.push(rows_fact(x, t, *yes, *own, line)),
+            Row::View(t, items, start, many, home) => {
+                let mut of = vec![var(items), start.clone(), many.clone()];
+                if let Some((y, i, can)) = home {
+                    of.push(Expr::Call(format!("{HOME_FACT}{}", flag(*can)), y.clone(), vec![i.clone()]));
+                }
+                out.push(fact(&format!("{ROW_FACT}{t}"), x, of, line));
+            }
+            Row::Taking(..) => {}
+        }
+    }
+    Ok(out)
+}
+
+/// The name that a fact is about, and what it is.
+fn told(s: &Stmt) -> Option<(String, Row)> {
+    let (what, x, of) = match s {
+        Stmt::Do(Expr::Call(what, x, of), _) => (what, x, of),
+        _ => return None,
+    };
+    if let Some(t) = what.strip_prefix(ROWS_FACT) {
+        return Some((x.clone(), Row::Rows(String::from(&t[2..]), t.starts_with('1'), t[1..].starts_with('1'))));
+    }
+    let t = what.strip_prefix(ROW_FACT)?;
+    let items = match &of[0] {
+        Expr::Var(items) => items.clone(),
+        _ => return None,
+    };
+    let home = match of.get(3) {
+        Some(Expr::Call(can, y, i)) => Some((y.clone(), i[0].clone(), can.ends_with('1'))),
+        _ => None,
+    };
+    Some((x.clone(), Row::View(String::from(t), items, of[1].clone(), of[2].clone(), home)))
+}
+
+/// The line on which `x` gets more or less or another order, or on which one of its rows does or is replaced. `rows`: `x` has some.
+fn resized(rs: &Rows, x: &str, rows: bool, body: &[Stmt]) -> Option<u64> {
+    let does = |f: &str| ["addObject:", "addObjectsFromArray:", "insertObject:atIndex:", "removeLastObject", "removeAllObjects", "removeObjectAtIndex:", "sort", "sortUsingComparator:"].contains(&f);
+    let is_x = |a: &Expr| matches!(a, Expr::Var(y) if y == x);
+    let grown = |e: &Expr| match e {
+        Expr::Call(y, f, _) if y == x => does(f),
+        Expr::Send(to, f, _) if rows && does(f) => matches!(&**to, Expr::Index(y, i) if y == x && !has_several(i)),
+        Expr::Call(_, s, all) | Expr::Send(_, s, all) => match lookup(rs, &taking_name(s)) {
+            Some(Row::Taking(some, own)) => all.iter().enumerate().any(|(k, a)| is_x(a) && (some.contains(&k) || own.contains(&k))),
+            _ => false,
+        },
+        _ => false,
+    };
+    for s in body.iter() {
+        if matches!(s, Stmt::Assign(a, i, _, _, _) if rows && a == x && !has_several(i)) || s.exprs().iter().any(|e| e.any(&grown)) {
+            return Some(s.line());
+        }
+        let mut inner: Vec<u64> = s.bodies().iter().filter_map(|b| resized(rs, x, rows, b)).collect();
+        for e in s.exprs() {
+            inner.extend(in_blocks(rs, x, rows, e));
+        }
+        if let Some(l) = inner.first() {
+            return Some(*l);
+        }
+    }
+    None
+}
+
+/// The same in the blocks of an expression.
+fn in_blocks(rs: &Rows, x: &str, rows: bool, e: &Expr) -> Option<u64> {
+    if let Expr::Block(_, body, _) = e {
+        return resized(rs, x, rows, &Parser::new(body.clone()).stmts().unwrap_or(Vec::new()));
+    }
+    e.parts().iter().find_map(|a| in_blocks(rs, x, rows, a))
 }
 
 /// An argument: rows are passed as the four arrays they are, a row as a part of one.
@@ -690,6 +782,15 @@ fn stmts(rs: &Rows, body: &[Stmt]) -> E<Vec<Stmt>> {
     let mut rs = rs.clone();
     let mut out = Vec::new();
     for s in body.iter() {
+        if let Some(known) = told(s) {
+            rs.insert(0, known);
+            continue;
+        }
+        // a fact for another pass
+        if matches!(s, Stmt::Do(Expr::Call(what, _, _), _) if what.starts_with('#')) {
+            out.push(s.clone());
+            continue;
+        }
         let with_row = with_row(&rs, s);
         let s = with_row.as_ref().unwrap_or(s);
         if let Some(all) = asked_first(&rs, s) {
@@ -1016,7 +1117,16 @@ impl Program {
             for (d, b) in defs.iter_mut() {
                 let mut rs = sig(d);
                 rs.extend_from_slice(&all);
+                // what comes to a block from around it is passed with how much is in it
+                let around: Vec<String> = b.iter().filter_map(|s| told(s)).flat_map(|(x, r)| match r {
+                    Row::View(_, items, _, _, _) => vec![items],
+                    _ => parts_of(&x).to_vec(),
+                }).collect();
                 *b = stmts(&rs, b)?;
+                if !around.is_empty() {
+                    let many: Vec<(String, Expr)> = around.iter().map(|x| (count_name(x), named(many_of(x)))).collect();
+                    *b = subst_all(b, &many);
+                }
             }
         }
         Ok(self)
