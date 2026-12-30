@@ -28,6 +28,8 @@ const L: Number = Number::Int64;
 const SWEEP: u64 = 1024;
 /// Below so many a sum does not try first whether none is below 0: if one is, that was for nothing.
 const SURE: u64 = 256;
+/// The first run of a longer one is so short: if some are below 0 it is likely that one of these is.
+const TRY: u64 = 64;
 /// With how many to go it is worth it.
 const SOME: u64 = 16;
 
@@ -38,6 +40,8 @@ const LARGE: &str = ".large";
 /// What a run of numbers comes to, and how many they are
 const RUN: &str = ".run";
 const ROW: &str = ".row";
+/// The longest that the next run may be
+const CAP: &str = ".cap";
 /// The same for what is multiplied
 const LARGE_FACTOR: &str = ".large.factor";
 const END: &str = ".end";
@@ -766,9 +770,10 @@ fn in_runs(s: &str, i: &str, a: &str, at: &Val, b: &Code) -> Code {
         seq(set_word(RUN, Val::Run(String::from(a), String::from(WITHIN), Box::new(at.clone()), Box::new(uv(ROW)), more as u32)), small)
     };
     let slowly = seq(repeat(below(END), b.clone()), next(1));
-    let row = set_word(ROW, bin(Op::Min, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SWEEP)));
+    let row = set_word(ROW, bin(Op::Min, bin(Op::WrapSub, uv(UNTIL), uv(i)), uv(CAP)));
+    let row = seq(row, set_word(CAP, u64_of(SWEEP)));
     let turn = branch(is(0), run(0, false, 1), branch(is(1), run(1 << 20, true, 2), slowly));
-    let first = branch(cmp(WORD, Op::Lt, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SURE)), next(1), next(0));
+    let first = branch(cmp(WORD, Op::Lt, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SURE)), seq(next(1), set_word(CAP, u64_of(SWEEP))), seq(next(0), set_word(CAP, u64_of(TRY))));
     seq(first, repeat(below(UNTIL), seq(row, seq(set_word(END, bin(Op::Wrap, uv(i), uv(ROW))), turn))))
 }
 
