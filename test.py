@@ -9,6 +9,11 @@ WYVEC = Path(os.environ.get("WYVEC", HERE / "build/wyvec")).resolve()
 OK, REFUSED, UNSUPPORTED = 0, 1, 3
 os.environ["WYVE_CACHE"] = ""
 
+if sys.platform == "linux":
+    # Many programs here are meant to stop with a signal. For each of them the system would write down all of its memory, which kept some machines
+    # of CI busy for ten minutes. If that goes to a program, as on Ubuntu, a limit of 0 does not turn it off: 1 does.
+    import resource; resource.setrlimit(resource.RLIMIT_CORE, (1, 1) if resource.getrlimit(resource.RLIMIT_CORE)[1] != 0 else (0, 0))
+
 def run(*args, env={}):
     # the tests are about what `exe` and `lib` make; `quick_builds` is about the other
     if len(args) > 2 and args[:2] == (WYVEC, "run") and "--quick" not in args: args = (*args, "--release")
@@ -479,8 +484,8 @@ SABOTAGE = [
    r"\4  \5 = call float @llvm.fma.f32(float \2, float \3, float \6)"),
 ]
 FN_SABOTAGE = [
-  ("no index check", "icmp uge i64 %.r4.0, %n", "icmp uge i64 0, 1"),
-  ("index check off by one", "icmp uge i64 %.r4.0, %n", "icmp ugt i64 %.r4.0, %n"),
+  ("no index check", re.compile(r"icmp uge i64 %\.r\d+\.0, %n"), "icmp uge i64 0, 1"),
+  ("index check off by one", re.compile(r"icmp uge i64 (%\.r\d+\.0), %n"), r"icmp ugt i64 \1, %n"),
   ("wrong result", re.compile(r"ret i64 %\.r\d+\.0"), "ret i64 0"),
   ("wrong comparison", re.compile(r"icmp eq i32 (%\.r\d+\.1, %\.r\d+\.2)"), r"icmp sle i32 \1"),
   ("endless loop", re.compile(r"(add i64 %\.r\d+\.0), 1\n(  store i64 \S+ ptr %\.s\.i64\.i\n)"), r"\1, 0\n\2"),
@@ -6515,6 +6520,7 @@ PROGRAMS = {
     'same_name_blocks': '@0\n2\n1\n@1\n1\n@2\n7 1\n2\n@3\nq\n4\n8\n@4\nq\n7\n@5\nq\n12\n@6\nq\n3 4\n@7\nq\n3 4\n@8\nq\n3 5 1\n@9\n3\n36\n@10\n3\n5\n@11\n3\n3\n@12\n3\nab1\nab2\n@13\n8\n10\nout 1\n@14\n10\n11\n2\n@15\n5\n2\ns1\n',
     'same_name_words': '@0\nq\n1003\n@1\nq\n10\n@2\nq\n11\n@3\nq\n28\n@4\nq\n1 2\n@5\nq\n1003 1002\n@6\nq\n17\n@7\nq\n5\n@8\nq\n23\n@9\nq\nm 2\nm\n@10\nq\n4 -2\n@11\n1\n4 6\n@12\n1\n7\n@13\n1\n3\n',
     'inside_blocks': '@0\n1\n@1\n3\n@2\n1 2\n@3\n1\n@4\n1 4\n@5\na\n@6\n7\n@7\n2 3\n@8\n1 2\n@9\n1\n@10\n1\n@11\nq\n3\n@12\n2\n@13\nq\n@14\na\n0 a\n@15\na\nb\na-b\n@16\nxy\n@17\n(\n    7,\n    8\n) (\n    5\n) n4\n',
+    'loops_over_renamed': 'view a\nview b\ncount a 1\ncount b 2\nsize 3\nname n\nnumber 7\nkey a\nkey b\n2\nin a block a\nin a block b\n',
     'choices_in_objects': 'ab!\nz!\nAB\nAB\nsay one\nabone ab\nsay AB\nab AB\nabonex 6\n',
     'choices_in_strings': '@0\ncdef\n@1\nab\n@2\nbcd\n@3\n99\n@4\n99\n@5\nef\na\n@6\ncdef\n@7\nc\n@8\nc\n@9\nc\n@10\nC\n@11\n7 2\n@12\nbc\n0\n@13\nbc\nbc\n@14\ny\n@15\nbcd\n@16\ny\n@17\n1\n@18\nab\n',
     'program_bank': '1 0 0\nann has 45 left\ncid: error 1\nbob has 5 left\nfrom ann +30\ntaken -25\n50 in 2 accounts\n',
@@ -7494,7 +7500,7 @@ def large_pages():
         f = Path(d) / "a.wyv"; f.write_text(src); rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "3000000 2999999\n"), (rc, out))
         for target, asks in (([], sys.platform == "linux"), (["--target", "wasm32-wasip1"], False)):
             rc, out = run(WYVEC, "build", f, *target, "-o", Path(d) / "a.ll"); expect(rc == 0, out); ir = (Path(d) / "a.ll").read_text()
-            expect(("@madvise(" in ir) == asks and "LARGE" not in ir, f"{target}: madvise {'@madvise(' in ir}")
+            expect(("@madvise(" in ir) == asks == ("i64 134217664, i64 %asks" in ir) and not re.search("LARGE|LONG|WHOLE|ROOM|FIRST|KEPT", ir), f"{target}: madvise {'@madvise(' in ir}")
 tests["large pages"] = large_pages
 
 def static_programs():

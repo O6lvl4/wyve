@@ -33,21 +33,21 @@ type Types = Vec<(String, String)>;
 /// What is known of protocols once their methods are there for each type. The blocks are read later, and ask as well.
 #[derive(Clone)]
 pub struct Answers {
-    protocols: Vec<(String, Vec<Sig>, u64)>,
-    keeps: Vec<(String, String, u64)>,
+    pub protocols: Vec<(String, Vec<Sig>, u64)>,
+    pub keeps: Vec<(String, String, u64)>,
     /// The methods that take an `id<Player>`, as they were written
     general: Vec<(String, Sig)>,
     /// All methods, by their types
-    methods: Vec<(String, Sig)>,
-    parts: Vec<(String, String, String)>,
+    pub methods: Vec<(String, Sig)>,
+    pub parts: Vec<(String, String, String)>,
     /// The interfaces on `Object`: a `Diesel *` is one of them, and not an array
-    objects: Vec<String>,
+    pub objects: Vec<String>,
     /// The properties that a protocol asks for, and that can be set
-    settable: Vec<(String, String)>,
-    anys: Vec<(String, u64)>,
-    optional: Vec<(String, u64)>,
+    pub settable: Vec<(String, String)>,
+    pub anys: Vec<(String, u64)>,
+    pub optional: Vec<(String, u64)>,
     /// All properties, by their types
-    names: Vec<(String, String)>,
+    pub names: Vec<(String, String)>,
 }
 
 /// That `x` was asked whether it has the method, and does: a name for that in `Types`
