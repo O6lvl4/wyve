@@ -1848,7 +1848,7 @@ define weak_odr hidden void {thunk}(ptr %.job, i64 {from}, i64 {to}) nounwind {{
 {take}  call void {part}({params})
   ret void
 }}
-{text}", f.selector, first * 16)
+{text}", f.selector, (640000 / a.weight.max(1)).max(2))
 }
 
 /// The text of a definition, with metadata from number `md` on. `whole` is for the one place where it is defined, and
