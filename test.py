@@ -3257,7 +3257,7 @@ WITH_MOVABLE = [
     ('[a.xs removeLastObject]; P b = a; [b.xs addObject:1]; [a.xs addObject:2]; Log(@"%d %d", a.xs[2], b.xs[2]);', '2 1'),
     ('UInteger i = 0; [ps[i].xs addObject:4]; i = 1; Log(@"%zu", ps[0].xs.count);', '4'),
     ('MutableArray<int> *m = a.xs; a.xs = @[1]; [m addObject:4];', '!by another name'),
-    ('MutableArray<int> *m = ps[0].xs; [m addObject:4];', '!write it out'),
+    ('MutableArray<int> *m = ps[0].xs; [m addObject:4]; Log(@"%zu %zu", ps[0].xs.count, a.xs.count);', '4 3'),
     ('MutableArray<int> *m = a.xs; [m removeLastObject]; for (UInteger i = 0; i < m.count; i++) { m[i] += 1; } Log(@"%d %d %zu", a.xs[0], ps[0].xs[0], a.xs.count);', '6 5 2'),
     ('a.xs = [ps[0].xs copy]; a.xs[0] = 1; Log(@"%d %d", a.xs[0], ps[0].xs[0]);', '1 5'),
     ('a.xs = [[MutableArray alloc] initWithCapacity:4]; [a.xs addObject:1]; Log(@"%zu", a.xs.count);', '1'),
