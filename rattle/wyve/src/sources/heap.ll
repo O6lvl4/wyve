@@ -363,7 +363,7 @@ define linkonce_odr i64 @Wyve$Heap_mark() nounwind alwaysinline {
 }
 
 ; What was noted since goes, if nobody has it now, and with it what only that had.
-define linkonce_odr void @Wyve$Heap_drain_(i64 %mark) nounwind noinline {
+define linkonce_odr void @Wyve$Heap_drain_(i64 %mark) nounwind inlinehint {
   %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
   %p.many = getelementptr i8, ptr %h, i64 8
   br label %next

@@ -136,6 +136,33 @@ fn laid_out(c: &Class) -> Kind {
     Kind { name: c.name.clone(), places, size: ((at + 7) / 8 * 8).max(16), strong }
 }
 
+/// An object that is made here, without the note that nobody has it: for one that somebody has before anything can ask. Were that
+/// not so, it would only stay for longer.
+fn had(e: Expr) -> Expr {
+    match e {
+        Expr::Call(i, s, mut all) if i == HEAP && s == "note:" && all.len() == 1 => all.remove(0),
+        // `[[Node alloc] initWithKey:3]`
+        Expr::Call(i, s, mut all) if s.starts_with("init") && !all.is_empty() => {
+            let made = had(all.remove(0));
+            all.insert(0, made);
+            Expr::Call(i, s, all)
+        }
+        e => e,
+    }
+}
+
+/// Does `x` get another value, or is there another `x`? To set a property of it is neither.
+fn is_changed(x: &str, body: &[Stmt]) -> bool {
+    let mut others = Vec::new();
+    declares(body, &mut others);
+    others.iter().any(|y| y == x) || body.iter().any(|s| matches!(s, Stmt::Set(y, _, _, _) if y == x) || s.bodies().iter().any(|b| is_changed(x, b)))
+}
+
+/// Can it leave what is around it, by `return`, `break` or `continue`?
+fn goes_out(body: &[Stmt]) -> bool {
+    body.iter().any(|s| matches!(s, Stmt::Return(_, _) | Stmt::Leave(_, _)) || s.bodies().iter().any(|b| goes_out(b)))
+}
+
 fn has_pool(body: &[Stmt]) -> bool {
     body.iter().any(|s| matches!(s, Stmt::Pool(_, _)) || s.bodies().iter().any(|b| has_pool(b)))
 }
@@ -596,7 +623,8 @@ impl Method<'_> {
                 let e = self.plain(env, e, line)?;
                 if add { Expr::Binary(Op::Add, Box::new(self.heap.read(from.clone(), &p).0), Box::new(e)) } else { e }
             }
-            Held::Strong(t) | Held::Weak(t) => self.of_type(env, t, e, line)?,
+            Held::Strong(t) => had(self.of_type(env, t, e, line)?),
+            Held::Weak(t) => self.of_type(env, t, e, line)?,
             Held::Text if add => return wrong(line, String::from("a string has no `+=`: `[s stringByAppendingString:t]` makes one of two")),
             Held::Text => self.plain(env, e, line)?,
         };
@@ -627,6 +655,30 @@ impl Method<'_> {
         }
     }
 
+    /// Does a `strong` property get the object in `x`, whatever way `body` goes?
+    fn is_given(&self, env: &Env, x: &str, body: &[Stmt]) -> bool {
+        for (k, s) in body.iter().enumerate() {
+            match s {
+                Stmt::Set(p, false, Expr::Var(y), l) if y == x => {
+                    if let Ok(Some((_, _, p))) = self.property(env, p, *l) {
+                        if matches!(p.held, Held::Strong(_)) {
+                            return true;
+                        }
+                    }
+                }
+                Stmt::If(_, a, b, _) => if self.is_given(env, x, a) && self.is_given(env, x, b) {
+                    return true;
+                },
+                _ => {}
+            }
+            let one = &body[k..k + 1];
+            if goes_out(one) || is_changed(x, one) {
+                return false;
+            }
+        }
+        false
+    }
+
     /// `from`: which of `pools` are in the innermost loop
     /// `after`: the names that are used after this, or in another round of a loop around it
     fn body(&self, env: &Env, pools: &Pools, from: usize, depth: usize, after: &[String], body: &[Stmt]) -> E<Vec<Stmt>> {
@@ -648,7 +700,12 @@ impl Method<'_> {
                 Stmt::Pointer(t, x, e, _) if self.heap.object(t).is_some() => {
                     let e = match e {
                         Expr::Call(n, _, _) if n == NOTHING => int(0),
-                        e => self.of_type(&env, t, e, l)?,
+                        e => {
+                            let e = self.of_type(&env, t, e, l)?;
+                            let mut known = env.clone();
+                            known.insert(0, (x.clone(), Some(t.clone())));
+                            if self.is_given(&known, x, &body[k + 1..]) { had(e) } else { e }
+                        }
                     };
                     if self.is_task {
                         return unsupported(l, String::from("an object in an `@async` method"));
