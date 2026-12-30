@@ -142,7 +142,7 @@ pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, bool)>) -> P<Vec<Token>>
 pub fn source(found: &[(String, bool)], objects: &[String]) -> String {
     let mut out = String::new();
     for (name, star) in found.iter() {
-        let ty = if *star && objects.contains(name) { String::from("UInt64 ") } else if *star { format!("{name} *") } else { format!("{name} ") };
+        let ty = if *star && objects.contains(name) { String::from("UInteger ") } else if *star { format!("{name} *") } else { format!("{name} ") };
         let of = format!("{RESULT}{name}");
         let list = name.strip_prefix("Array_").map(|t| (t, "list")).or(name.strip_prefix("MutableArray_").map(|t| (t, "listThatChanges")));
         if let Some((t, how)) = list {
