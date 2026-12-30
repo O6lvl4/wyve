@@ -1302,6 +1302,29 @@ fn few_text() -> String {
     s
 }
 
+/// `orderShort:` for a program that any x86 may run: with masked loads where there are some, which `__cpu_model` knows from the start
+/// of the program, as for `__builtin_cpu_supports` of C. The bits are those of `avx512vl` and `avx512bw`.
+fn at_start(own: &str, plain: &str, params: &str) -> String {
+    format!("
+define weak_odr hidden i32 {own}.masked({params}) nounwind noinline \"target-features\"=\"+avx512f,+avx512vl,+avx512bw,+bmi,+bmi2,+avx2\" {{
+.entry:
+{}
+define weak_odr hidden i32 {own}({params}) nounwind alwaysinline {{
+.entry:
+  %.cpu = load i32, ptr getelementptr inbounds (i8, ptr @__cpu_model, i64 12), align 4
+  %.both = and i32 %.cpu, 3145728
+  %.has = icmp eq i32 %.both, 3145728
+  br i1 %.has, label %.masked, label %.plain
+.masked:
+  %.r = call i32 {own}.masked({params})
+  ret i32 %.r
+.plain:
+  %.s = call i32 {plain}({params})
+  ret i32 %.s
+}}
+", few_text())
+}
+
 /// An `@async` method is a coroutine of LLVM, which cuts it into pieces where it waits. All that it has lives in its frame.
 /// It has one from the start, as who calls it goes on when this waits. The promise is what `async.ll` says it is.
 fn task_begins(f: &Fun) -> String {
@@ -2163,6 +2186,12 @@ fn def_text(d: &Def, on: Machine, md: usize, whole: bool, near: Near) -> (String
                 let part = format!("@{}.part", f.symbol);
                 if let Some((params, text)) = renamed(f, &emit_fn(f, on, None, near).0, &part) {
                     return (format!("{}{text}", asked_once(f, &format!("@{}", f.symbol), &part, &params)), Vec::new());
+                }
+            }
+            if f.symbol == "Wyve$String__orderShort_" && on.x86 && !on.masked && !on.bare {
+                let part = format!("@{}.plain", f.symbol);
+                if let Some((params, text)) = renamed(f, &emit_fn(f, on, None, near).0, &part) {
+                    return (format!("{}{text}", at_start(&format!("@{}", f.symbol), &part, &params)), Vec::new());
                 }
             }
             if whole && is_twice(f) {
