@@ -15,6 +15,7 @@
 //! tells that. Then nothing may be stored, as that could not go back.
 
 use crate::emit::home_in;
+use crate::packed::{is_known_division, Words, DOT, ENOUGH};
 use crate::parallel::WITHIN;
 use crate::range::range;
 use crate::typed::*;
@@ -51,6 +52,8 @@ const END: &str = ".end";
 const FINE: &str = ".fine";
 const KIND: &str = ".kind";
 const UNTIL: &str = ".until";
+/// How far the rounds go that are taken sixteen at a time, with what `packed.rt` has
+const PACKED: &str = ".packed";
 
 /// What stands beside `i` in a subscript: nothing, a value that stays, or a number that is taken away.
 #[derive(Clone, PartialEq)]
@@ -868,6 +871,7 @@ pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Cod
     if w.ways.is_empty() || !(asks || forks || !w.beside.is_empty() || !matches!(h, Val::Var(_, _)) || less > 0) {
         return None;
     }
+    let many = if pairs && long.is_empty() { packed(f, &mut w, &all) } else { None };
     let body = seq(body, set_word(i, bin(Op::Wrap, uv(i), u64_of(1))));
     let below = |x: &str| cmp(WORD, Op::Lt, uv(i), uv(x));
     let quick = if w.totals.is_empty() {
@@ -886,6 +890,10 @@ pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Cod
             Some(what) => in_runs(&w.totals[0], i, &what, b),
             None => in_parts(&w, i, &from, &body, b, most),
         }
+    };
+    let quick = match many {
+        Some(many) => seq(many, quick),
+        None => quick,
     };
     let mut asked = all_within(&w, set_word(FINE, u64_of(1)));
     if !long.is_empty() {
@@ -1052,6 +1060,96 @@ fn in_runs(s: &str, i: &str, what: &What, b: &Code) -> Code {
     let long = seq(next(0), set_word(CAP, u64_of(TRY)));
     let first = branch(cmp(WORD, Op::Lt, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SURE)), short, long);
     seq(first, repeat(below(UNTIL), seq(row, seq(set_word(END, bin(Op::Wrap, uv(i), uv(ROW))), turn))))
+}
+
+/// The array, and where in it a store or a load is, if its elements lie next to each other.
+fn element_of(f: &Fun, w: &mut Sweep, a: &str, n: &str, at: &Val) -> Option<Place> {
+    // the fields of an array of structs do not
+    if home_in(f, a).is_some() {
+        return None;
+    }
+    Some((String::from(a), String::from(WITHIN), w.place(a, n, at)?))
+}
+
+/// The words for `e`, an `int`.
+fn words_of(f: &Fun, w: &mut Sweep, e: &Val, out: &mut Words) -> Option<()> {
+    match e {
+        Val::Load(T, a, n, at) => out.element(element_of(f, w, a, n, at)?),
+        Val::Lit(T, k) => out.known(*k),
+        e if w.stays(e) => out.held(e),
+        Val::Math(T, m, a) => {
+            words_of(f, w, a, out)?;
+            out.math(*m)?;
+        }
+        Val::Bin(T, op, a, b) => {
+            let mut steps = Vec::new();
+            let x = steps_of(e, &mut steps);
+            if steps.iter().any(|s| s.0 == Op::WrapMul) {
+                let (lo, hi) = span_for(&steps)?;
+                words_of(f, w, x, out)?;
+                out.steps(lo, hi, &steps);
+                return Some(());
+            }
+            if matches!(op, Op::Div | Op::Rem) && !is_known_division(*op, b) {
+                return None;
+            }
+            words_of(f, w, a, out)?;
+            words_of(f, w, b, out)?;
+            out.op(*op)?;
+        }
+        _ => return None,
+    }
+    Some(())
+}
+
+/// The statement of a body that does nothing else. Marks and what is told to LLVM do nothing.
+fn only_one(s: &Code) -> Option<&Code> {
+    let mut all = Vec::new();
+    listed(s, &mut all);
+    if all.len() == 1 { all.pop() } else { None }
+}
+
+/// What may go before the rounds of `body`: it takes sixteen of them at a time as far as that goes, if there are enough, and moves
+/// `i` on. The rounds that are left do the rest.
+fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
+    let i = String::from(w.i);
+    let left = bin(Op::WrapSub, uv(UNTIL), uv(&i));
+    let sixteens = |n: Val| bin(Op::BitAnd, n, u64_of(!15));
+    let enough = |then: Code| branch(cmp(WORD, Op::Ge, left.clone(), u64_of(ENOUGH)), then, Code::Skip);
+    let on = set_word(&i, bin(Op::Wrap, uv(&i), uv(ROW)));
+    match only_one(body)? {
+        Code::Store(T, a, n, at, e) if w.totals.is_empty() => {
+            let to = element_of(f, w, a, n, at)?;
+            let mut words = Words::new();
+            words_of(f, w, e, &mut words)?;
+            let how = words.text()?;
+            if words.from.is_empty() {
+                return None;
+            }
+            let said = Packed { said: String::from(RUN), to: Some(to), from: words.from, with: words.with, count: uv(ROW), how };
+            // 0: they are done, 1: something does not fit, and 2: nothing is done yet
+            let stop = put(T, NOTE, int(Op::Add, lit(T, i32::MAX as u64), lit(T, 1)));
+            let below = |k: u64| cmp(WORD, Op::Lt, uv(RUN), u64_of(k));
+            let then = branch(below(1), on, branch(below(2), stop, Code::Skip));
+            Some(enough(seq(set_word(ROW, sixteens(left.clone())), seq(Code::Packed(said), then))))
+        }
+        Code::Set(T, s, e) if w.totals.as_slice() == [s.clone()] => {
+            let Val::Bin(T, Op::Mul, a, b) = added(s, e)? else { return None };
+            let (Val::Load(T, a, n, at), Val::Load(T, b, m, to)) = (&**a, &**b) else { return None };
+            let from = vec![element_of(f, w, a, n, at)?, element_of(f, w, b, m, to)?];
+            let said = Packed { said: String::from(RUN), to: None, from, with: vec![var(T, s)], count: uv(ROW), how: String::from(DOT) };
+            // 2^31 more than the sum, or 2^32 if the numbers are not small
+            let sum = of(L, Op::WrapSub, Val::Conv(WORD, L, Box::new(uv(RUN))), lit(L, 1 << 31));
+            let done = seq(put(T, s, Val::Conv(L, T, Box::new(sum))), on);
+            let fits = cmp(WORD, Op::Lt, uv(RUN), u64_of(1 << 32));
+            // if the first ones are not small, it is likely that others are not either: then these are all that was for nothing
+            let row = set_word(ROW, bin(Op::Min, bin(Op::WrapSub, uv(PACKED), uv(&i)), uv(CAP)));
+            let turn = seq(row, seq(Code::Packed(said), seq(branch(fits, done, set_word(PACKED, uv(&i))), set_word(CAP, u64_of(4096)))));
+            let start = seq(set_word(PACKED, bin(Op::Wrap, uv(&i), sixteens(left.clone()))), set_word(CAP, u64_of(ENOUGH)));
+            Some(enough(seq(start, repeat(cmp(WORD, Op::Lt, uv(&i), uv(PACKED)), turn))))
+        }
+        _ => None,
+    }
 }
 
 /// How many rounds of a search are looked at together.

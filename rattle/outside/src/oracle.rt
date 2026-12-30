@@ -472,14 +472,14 @@ impl<'a> Frame<'a> {
             all.push(at);
         }
         let to = if p.to.is_some() { Some(all.remove(0)) } else { None };
-        let number = |m: &Mem, l: Loc| -> R<i32> { Ok(m.get(l)? as u32 as i32) };
         let Some(to) = to else {
-            let mut both = vec![Vec::new(), Vec::new()];
-            for k in 0..2 {
-                // the same array twice is one place
-                for l in all[k.min(all.len() - 1)].iter() {
-                    both[k].push(number(m, *l)?);
+            let mut both = Vec::new();
+            for x in all.iter() {
+                let mut xs = Vec::new();
+                for l in x.iter() {
+                    xs.push(m.get(*l)? as u32 as i32);
                 }
+                both.push(xs);
             }
             return Ok(packed::dotted(with[0], &both[0], &both[1]));
         };
@@ -492,7 +492,7 @@ impl<'a> Frame<'a> {
         for j in 0..n as usize {
             let mut xs = Vec::new();
             for x in all.iter() {
-                xs.push(number(m, x[j])?);
+                xs.push(m.get(x[j])? as u32 as i32);
             }
             match packed::worked(&p.how, &xs, &with) {
                 Some(r) => m.set(to[j], r as u32 as u64)?,

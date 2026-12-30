@@ -52,6 +52,11 @@ extern void MoreSums_middle_with_into_count_(const int *, const int *, int *, si
 static int v_middle(int x, int y) { return P(x, y) / 2; }
 extern void MoreSums_chosen_with_into_count_(const int *, const int *, int *, size_t);
 static int v_chosen(int x, int y) { return y > 0 ? M(2, P(x, 5)) : y; }
+extern void MoreSums_joined_with_into_count_(const int *, const int *, int *, size_t);
+static int v_joined(int x, int y) { return P(S(x, y) % 7, A(y)); }
+extern void MoreSums_lifted_with_into_count_(const int *, const int *, int *, size_t);
+static int held;
+static int v_lifted(int x, int y) { return S(held, x); }
 extern void MoreSums_each_into_count_(const int *, int *, size_t);
 struct spot { int x, y; };
 extern int MoreSums_spots_with_count_(const struct spot *, const int *, size_t), MoreSums_far_count_(const struct spot *, size_t), MoreSums_products_count_(const struct spot *, size_t);
@@ -70,6 +75,13 @@ static int number(int kind)
     default: return (int)(any() % (1u << 27)) - (1 << 26);
     }
 }
+// Something else may have left the mark for what does not fit, which the loops ask about on Arm. It has to change nothing
+static void mark(void)
+{
+#ifdef __aarch64__
+    if (any() % 4 == 0) __asm__ volatile("msr fpsr, %0" :: "r"((uint64_t)1 << 27));
+#endif
+}
 // so that no system keeps a record of each crash
 static void stopped(int how) { (void)how; _exit(3); }
 #define STOPS(call) ({ fflush(stdout); pid_t p = fork(); if (p == 0) { signal(SIGTRAP, stopped); signal(SIGILL, stopped); call; _exit(0); } int how; waitpid(p, &how, 0); WIFEXITED(how) && WEXITSTATUS(how) == 3; })
@@ -86,6 +98,15 @@ int main(void)
         int64_t far = narrow[k] ? INT32_MAX : INT64_MAX, from[] = {0, 0, 0, far / 2, -far / 2, far - 100, -far - 1};
         int64_t start = from[any() % 7];
         bad = 0;
+        // where the factors stop to be small, and with a sum that is close to its limit
+        if (k == 5 && r % 4 == 1) {
+            for (size_t i = 0; i < n; i++) { x[i] = (int)(any() % 4096) - 2048; y[i] = (int)(any() % 4096) - 2048; }
+            if (r % 3) for (size_t i = 0; i < n; i++) { x[i] = r % 7 ? 2047 : -2048; y[i] = any() % 64 ? -2048 : 2047; }
+            if (n > 0 && r % 5 == 0) x[any() % n] = any() % 2 ? 2048 : -2049;
+            int64_t near[] = {1 << 30, (1 << 30) - 1, -(1 << 30), -(1 << 30) - 1, 0};
+            start = near[any() % 5];
+        }
+        mark();
         int64_t s = c[k](x, y, n, start);
         if (!bad) { fit[k]++; wrong += w[k](x, y, n, start) != s; }
         else if (not[k] < 60) { not[k]++; wrong += !STOPS({ volatile int64_t v = w[k](x, y, n, start); (void)v; }); }
@@ -104,17 +125,19 @@ int main(void)
         }
         wrong += (MoreSums_spots_with_count_(ps, x, n) != apart) + (MoreSums_far_count_(ps, n) != far) + (MoreSums_products_count_(ps, n) != all);
     }
-    int (*v[])(int, int) = {v_scaled, v_turned, v_shifted, v_added, v_middle, v_chosen};
-    void (*e[])(const int *, const int *, int *, size_t) = {MoreSums_scaled_with_into_count_, MoreSums_turned_with_into_count_, MoreSums_shifted_with_into_count_, MoreSums_added_with_into_count_, MoreSums_middle_with_into_count_, MoreSums_chosen_with_into_count_};
-    int fits[6] = {0}, stops[6] = {0};
+    int (*v[])(int, int) = {v_scaled, v_turned, v_shifted, v_added, v_middle, v_chosen, v_joined, v_lifted};
+    void (*e[])(const int *, const int *, int *, size_t) = {MoreSums_scaled_with_into_count_, MoreSums_turned_with_into_count_, MoreSums_shifted_with_into_count_, MoreSums_added_with_into_count_, MoreSums_middle_with_into_count_, MoreSums_chosen_with_into_count_, MoreSums_joined_with_into_count_, MoreSums_lifted_with_into_count_};
+    int fits[8] = {0}, stops[8] = {0};
     // the least and the largest that fit, and those next to them
     int edges[] = {715827882, 715827883, -715827882, -715827883, -429496728, -429496727, -429496729, 429496731, 429496730, 429496732, -1, 0, 1, 1073741818, 1073741819, 1073741820, INT32_MAX, INT32_MIN, 1073741824, -1073741824, -1073741825, 1073741823};
     for (int r = 0; r < 40000; r++) {
-        size_t n = any() % 200;
-        int k = r % 6, kx = any() % 8, ky = any() % 8, same = any() % 2;
+        size_t n = any() % (any() % 4 ? 200 : 900);
+        int k = r % 8, kx = any() % 8, ky = any() % 8, same = any() % 2;
         for (size_t i = 0; i < n; i++) { x[i] = number(kx); y[i] = number(ky); if (k == 2 && r % 4) x[i] = any() % 1000 + 1073741900; }
         if (n > 0 && r % 3) { int at = any() % n; x[at] = edges[any() % 22]; if (r % 3 == 1) y[at] = edges[any() % 22]; }
         static int want[5000];
+        held = n > 1 ? y[1] : 7;
+        mark();
         bad = 0;
         for (size_t i = 0; i < n; i++) want[i] = v[k](x[i], y[i]);
         if (bad) { if (stops[k] < 60) { stops[k]++; wrong += !STOPS(e[k](x, y, out, n)); } continue; }
@@ -122,9 +145,22 @@ int main(void)
         e[k](x, y, same ? x : out, n);
         for (size_t i = 0; i < n; i++) wrong += (same ? x : out)[i] != want[i];
     }
+    // into the array that is read, some places on or back: a round may need what one before it wrote
+    for (int r = 0; r < 8000; r++) {
+        static int a[2000], b[2000];
+        size_t n = any() % 900, on = any() % 40, back = any() % 2;
+        for (size_t i = 0; i < 1000; i++) { a[i] = b[i] = number(1); y[i] = number(1); }
+        const int *from = b + (back ? on : 0);
+        int *to = b + (back ? 0 : on), *plain = a + (back ? 0 : on);
+        const int *plain_from = a + (back ? on : 0);
+        // so that nothing gets too large
+        for (size_t i = 0; i < n; i++) plain[i] = v_joined(plain_from[i], y[i]);
+        MoreSums_joined_with_into_count_(from, y, to, n);
+        for (size_t i = 0; i < 1000; i++) wrong += a[i] != b[i];
+    }
     int enough = not[9] >= 60;
     for (int k = 0; k < 9; k++) enough = enough && fit[k] > 300 && not[k] >= 60;
-    for (int k = 0; k < 6; k++) enough = enough && fits[k] > 100 && stops[k] >= 60;
+    for (int k = 0; k < 8; k++) enough = enough && fits[k] > 100 && stops[k] >= 60;
     printf("%d wrong, %s\n", wrong, enough ? "enough of both" : "too few");
     return wrong != 0;
 }

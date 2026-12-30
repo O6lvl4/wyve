@@ -1111,6 +1111,7 @@ fn locals_of(c: &Code) -> Vec<(Number, String)> {
         let word = Number::UInt64;
         match c {
             Code::Set(t, x, _) => add(*t, x.clone()),
+            Code::Packed(p) => add(word, p.said.clone()),
             Code::Hand(_, _, more) => for (t, x) in more.iter() {
                 add(*t, x.clone());
             },
