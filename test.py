@@ -2516,6 +2516,34 @@ def named_by_chance(k):
             text, want = program(seed); f.write_text(text)
             rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, f"seed {seed}: {out[:600]}")
 
+def strings_passed_on():
+    """A loop that only reads the strings of its elements, and passes them on, takes no memory for them."""
+    src = """typedef struct { int kind; String *text; } Tok;
+@interface T
++ (BOOL)has:(String *)word;
++ (int)uses:(Array<Tok> *)ts;
+@end
+@implementation T
++ (BOOL)has:(String *)word { return [word isEqualToString:@"x"]; }
++ (int)uses:(Array<Tok> *)ts
+{
+    int n = 0;
+    for (Tok t in ts) { n += t.kind; if (t.kind == 1 && [T has:t.text]) { return -1; } }
+    return n;
+}
+@end
+int main(void)
+{
+    MutableArray<Tok> *ts = [MutableArray array]; for (int i = 0; i < 1000; i++) { [ts addObject:(Tok){i % 2, @"some longer text for this"}]; }
+    int n = 0; for (int i = 0; i < 8000; i++) { n += [T uses:ts]; }
+    Log(@"%d", n); return 0;
+}
+"""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text(src); rc, out = run(WYVEC, "exe", f, "-o", f"{d}/a"); expect(rc == 0, out)
+        # a copy of each string would come to 100 MB and more
+        status, most, out = most_of(f"{d}/a"); expect(status == 0 and out == "4000000\n" and most < 20, (status, out, f"{most:.0f} MB"))
+
 def named_uses(k):
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"
@@ -6798,6 +6826,7 @@ for k in range(CHANCE_PARTS):
 for k in range(NAMED_PARTS):
     tests[f"strings in structs, by chance {k}"] = lambda k=k: named_by_chance(k)
     tests[f"strings in structs, uses {k}"] = lambda k=k: named_uses(k)
+tests["strings in structs that are passed on, memory"] = strings_passed_on
 for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
