@@ -256,7 +256,7 @@
         [self call:s of:of];
         if ([s isEqualToString:@"new"]) { [self call:@"init" of:of]; }
         BOOL sets = NO;
-        if (s.length > 4 && [s hasPrefix:@"set"] && [s hasSuffix:@":"]) { sets = [self isStrong:[String stringWithFormat:@".%@%@", [[s substringFromIndex:3 length:1] lowercaseString], [s substringFromIndex:4 length:s.length - 5]]]; }
+        if (s.length > 4 && [s hasPrefix:@"set"] && [s hasSuffix:@":"]) { sets = [self isStrong:[String stringWithFormat:@".%@%@", [[s substringFrom:3 length:1] lowercaseString], [s substringFrom:4 length:s.length - 5]]]; }
         if ([x hasPrefix:@"^"] || [x hasPrefix:@"Wyve$Task"] || [x hasPrefix:@"Wyve$Parallel"] || sets || [self givesToChange:e]) { is = YES; }
         if ([Seeing isChanging:s]) { if ([self isStrong:x] || (isObject && ![s hasPrefix:@"add"] && ![s hasPrefix:@"insert"])) { is = YES; } }
     }

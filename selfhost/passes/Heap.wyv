@@ -2179,7 +2179,7 @@
         if (!found) { Named *in = [p interfaceNamed:v.of]; [self wrong:[String stringWithFormat:@"`%@` of `%@` gets the array of an object to change, and is not written here", v.selector, v.of] line:in ? in.line : 1]; return; }
         Method *one = [Method with:[found.sig copied]]; [one.body addObjectsFromArray:found.body]; Sig *s = one.sig; s.selector = [Heap own:v.selector which:v.which];
         if (s.params.count == 1) { s.first = [s.selector substringToIndex:s.selector.length - 1]; }
-        for (String *i in [v.which componentsSeparatedByString:@"_"]) { Param *q = s.params[(UInteger)i.intValue]; if (q.typeName.length > 0) { q.typeName = [[q.typeName hasPrefix:@"growing "] ? @"vals$" : @"fixv$" stringByAppendingString:[Things last:q.typeName]]; } }
+        for (String *i in [v.which componentsSeparatedByString:@"_"]) { Param *q = s.params[(UInteger)i.intValue]; if (q.typeName.length > 0) { q.typeName = [String stringWithFormat:@"%@%@", [q.typeName hasPrefix:@"growing "] ? @"vals$" : @"fixv$", [Things last:q.typeName]]; } }
         for (Named *n in p.interfaces) { if ([n.name isEqualToString:v.of]) { [n.sigs addObject:[s copied]]; break; } }
         [self settle:one of:v.of];
         if ([self failed]) { return; }
