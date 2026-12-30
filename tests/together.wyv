@@ -1,0 +1,26 @@
+// Structs with `strong` strings whose methods change the array that they are in. Tested by `strong strings, together` in test.py.
+@interface P : Struct
+@property (strong) String *s;
+- (void)f:(MutableArray<P> *)ps;
+- (void)g:(MutableArray<P> *)ps;
+- (void)k:(MutableArray<Q> *)qs;
+@end
+@interface Q : Struct
+@property P p;
+@end
+@interface T
++ (void)h:(MutableArray<Q> *)qs;
++ (void)all:(Array<P> *)a into:(MutableArray<P> *)b;
+@end
+@implementation P
+- (void)f:(MutableArray<P> *)ps { ps[0].s = [String stringWithFormat:@"long enough %d", 12345]; Log(@"%@", self.s); }
+- (void)g:(MutableArray<P> *)ps { [self f:ps]; Log(@"%@", self.s); }
+- (void)k:(MutableArray<Q> *)qs { qs[0].p.s = [String stringWithFormat:@"another long one %d", 678]; Log(@"%@", self.s); }
+@end
+@implementation T
++ (void)h:(MutableArray<Q> *)qs { [qs[0].p k:qs]; }
++ (void)all:(Array<P> *)a into:(MutableArray<P> *)b { [b[0] f:b]; [a[0] g:b]; for (P x in a) { Log(@"%@", x.s); } }
+@end
+int main(void) {
+    P p = {@"a"}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps[0] g:ps]; [T all:ps into:ps]; [p g:ps]; [p f:ps];
+    MutableArray<Q> *qs = [MutableArray array]; [qs addObject:(Q){p}]; [T h:qs]; return 0; }

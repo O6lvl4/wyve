@@ -24,7 +24,7 @@
     return n == least ? 9223372036854775807 : -n;
 }
 - (Integer)integerValue { return (Integer)[self longLongValue]; }
-- (float)floatValue { return (float)[self doubleValue]; }
+- (float)floatValue { return [self nearestFloat]; }
 - (BOOL)boolValue
 {
     UInteger i = 0;

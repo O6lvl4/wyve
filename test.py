@@ -1702,6 +1702,44 @@ def formats():
                                  ('Log(@"%5d", 1.0);', 1, "`%5d` needs an `int`"), ('Log(@"%05x", 1.0);', 1, "`%05x` needs a whole number"), ('Log(@"%-+8.3f", 1);', 1, "`%-+8.3f` needs a `float`"), ('Log(@"%5%");', 1, "unknown"), ('@autoreleasepool { String s = [String stringWithFormat:@"%05d|%-3c|%+.1f|%x", -7, (Byte)122, 2.5, -1]; Log(@"%@ %zu", s, s.length); }', 0, "-0007|z  |+2.5|ffffffff 23"), ('@autoreleasepool { String s = [String stringWithFormat:@"%05x", 1.0]; Log(@"%@", s); }', 1, "`%05x` needs a whole number")]:
             f.write_text("int main(void) { " + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f); expect(rc == code and said in out, f"{body}: {rc} {out}")
 
+def limits():
+    """What has no type of its own gets one that it fits, on both sides."""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "l.wyv"
+        f.write_text("const BOOL big = IntegerMax > 0;\nint main(void) {\n    BOOL c = big; Integer a = c ? IntegerMax : 0; UInteger u = c ? UIntegerMax : 0; Byte b = c ? 3 : 4; Log(@\"%d %zu %d\", a, u, (int)b);\n"
+            + "".join(f'    if ({e}) {{ Print(@"1"); }} else {{ Print(@"0"); }}\n' for e in ["IntegerMax > 0", "UIntegerMax > 0", "INT64_MAX == 0", "0 > IntegerMin", "5000000000 > 3", "IntegerMax / 2 > 0", "MAX(IntegerMax, 0) > 0", "INT_MIN < 0", "IntegerMax - 1"]) + "    return 0;\n}\n")
+        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "9223372036854775807 18446744073709551615 3\n110111111", out)
+        f.write_text("int main(void) { if (UIntegerMax > -1) { return 1; } return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "does not fit" in out, out)
+
+def nearest_floats():
+    """`floatValue` rounds once: right between two floats, the digits that a `double` has no room for decide. Against C's `strtof`."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); f = d / "f.wyv"; f.write_text("@interface F\n+ (float)number:(String *)text;\n@end\n@implementation F\n+ (float)number:(String *)text { return [text floatValue]; }\n@end\n")
+        lib = d / ("f.dylib" if sys.platform == "darwin" else "f.so"); rc, out = run(WYVEC, "lib", f, "-o", lib); expect(rc == 0, out)
+        rc, out = run(sys.executable, HERE / "tests/floats.py", lib, 60000); expect(rc == 0, out)
+
+def together():
+    """`self` can be in the array that a method changes, with a `strong` string and through several calls; and elsewhere, in another pool."""
+    rc, out = run(WYVEC, "run", HERE / "tests/together.wyv"); expect(rc == 0 and out == TOGETHER, out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "t.wyv"; f.write_text(APART); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "a\ninner 3\nlong enough 9\nlong enough 9\n", out)
+TOGETHER = 'long enough 12345\nlong enough 12345\nlong enough 12345\nlong enough 12345\nlong enough 12345\nlong enough 12345\na\na\na\na\n'
+APART = """@interface P : Struct
+@property (strong) String *s;
+- (void)f:(MutableArray<P> *)ps;
+@end
+@implementation P
+- (void)f:(MutableArray<P> *)ps { ps[0].s = [String stringWithFormat:@"long enough %d", 9]; Log(@"%@", self.s); }
+@end
+int main(void) {
+    P p = {@"a"}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [p f:ps];
+    @autoreleasepool { P in = {[String stringWithFormat:@"inner %d", 3]}; [in f:ps]; }
+    Log(@"%@", ps[0].s);
+    @autoreleasepool { MutableArray<P> *own = [MutableArray array]; [own addObject:p]; own[0].s = ps[0].s; Log(@"%@", own[0].s); }
+    return 0;
+}
+"""
+
 def tiny_literals():
     """Tiny numbers are rounded once, as those that are read while the program runs, and no exponent is too much."""
     tiny = ["4.e-39", "9.1e-42", "1.4e-45", "7.1e-46", "2.2250738585072011e-308", "8.44e-323", "2.5e-324", "1e-99999999999999999999", "0e99999999999999999999"]
@@ -3527,6 +3565,7 @@ tests["files, folders, environment"] = system_calls
 tests["foundation"] = foundation
 tests["results"] = results
 tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
+tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
 tests["oracle: foundation.wyv"] = lambda: oracle(HERE / "tests/foundation.wyv")
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'
