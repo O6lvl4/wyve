@@ -7,6 +7,7 @@ use crate::given::INTO;
 use crate::lex::{mistake, other_name, Kind, Token};
 use crate::groups::is_group;
 use crate::nested::{self, is_row};
+use crate::records::is_record;
 use crate::parse::{INSIDE, P};
 use crate::program::*;
 use crate::tree::*;
@@ -58,7 +59,7 @@ fn without_copy(told: Vec<Token>, line: u64) -> Vec<Token> {
 /// The tokens of a file with that struct for each property that is a dictionary. Its name, and the type of the values, comes after
 /// `found`.
 pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token>> {
-    let ts = crate::groups::spelled(ts, found)?;
+    let ts = crate::records::spelled(crate::groups::spelled(ts, found)?, found)?;
     let mut out: Vec<Token> = Vec::new();
     let mut i = 0;
     while i < ts.len() {
@@ -164,7 +165,10 @@ pub fn source(found: &[(String, String)]) -> String {
     for (name, of) in found.iter().filter(|f| is_row(&f.0) || is_group(&f.0)) {
         out.push_str(&nested::source(name, of, &mut all));
     }
-    for (name, of) in all.iter().filter(|f| !is_row(&f.0) && !is_group(&f.0)) {
+    for (name, of) in found.iter().filter(|f| is_record(&f.0)) {
+        out.push_str(&crate::records::source(name, of, &mut all));
+    }
+    for (name, of) in all.iter().filter(|f| !is_row(&f.0) && !is_group(&f.0) && !is_record(&f.0)) {
         if is_texts(name) {
             out.push_str(&include_str!("sources/texts.wyv").replace("KEEPING", include_str!("sources/map_text.wyv")).replace("TEXTS", name));
             continue;
@@ -1028,8 +1032,18 @@ impl<'a> Maps<'a> {
                     out.push(Stmt::Return(Some(self.message(e.clone(), "all", Vec::new())), line));
                     continue;
                 }
+                // `for (String *key in ps[i].sums)`
+                Stmt::Pointer(ty, x, e, _) if !ty.contains(' ') && self.whole(&env, e).map_or(false, |t| !is_texts(&t)) => {
+                    let to = match e {
+                        Expr::Index(a, i) => Expr::Index(a.clone(), Box::new(self.expr(&env, line, i)?)),
+                        e => e.clone(),
+                    };
+                    out.push(Stmt::Pointer(ty.clone(), x.clone(), self.message(to, "allKeys", Vec::new()), line));
+                    env.insert(0, (x.clone(), format!("{MANY}{ty}")));
+                    continue;
+                }
                 // `Array<String *> *xs = p.names;` has what is there now
-                Stmt::Pointer(ty, x, e, _) if struct_in(ty) == "Wyve$String" => {
+                Stmt::Pointer(ty, x, e, _) if struct_in(ty) == "Wyve$String" && !ty.starts_with("dictionary ") && !ty.starts_with("keys ") => {
                     let (from, copied) = match e {
                         Expr::Call(d, f, _) if f == "mutableCopy" || f == "copy" => (var(d), true),
                         Expr::Send(d, f, _) if f == "mutableCopy" || f == "copy" => ((**d).clone(), true),

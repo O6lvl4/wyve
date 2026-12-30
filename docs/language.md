@@ -529,6 +529,20 @@ copies what is in it. The arrays in a `MutableDictionary<String *, Array<int> *>
 A method that takes a `Dictionary<String *, Array<int> *> *` can be passed either. `[byName[key] sort]`, and to insert or remove an element,
 take a copy of the array first.
 
+And an array can hold dictionaries:
+
+```objc
+Array<Dictionary<String *, String *> *> *people = @[@{@"name": @"Ann", @"at": @"Oslo"}, @{@"name": @"Bo"}];
+for (Dictionary<String *, String *> *one in people) { Log(@"%@", one[@"name"]); }
+
+MutableArray<MutableDictionary<String *, int> *> *rows = [MutableArray array];
+[rows addObject:@{@"a": 1}];                         // a copy, which can change
+rows[0][@"b"] = 2;
+for (MutableDictionary<String *, int> *row in rows) { row[@"c"] = 3; }   // changes those in the array
+```
+
+Each place has a dictionary of its own, too. A name outside of a loop, `Dictionary<String *, int> *first = rows[0];`, keeps what is there at that time.
+
 The keys can be whole numbers, too: `int`, `Int64`, `UInteger`, `UInt64`, `UInt32` or `Byte`.
 
 ```objc

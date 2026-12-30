@@ -8,6 +8,7 @@ use crate::maps::{after, passed, Holds, MANY};
 use crate::nested::ITEMS;
 use crate::parse::{AT, INSIDE, P};
 use crate::program::*;
+use crate::records::typed_in;
 use crate::tree::*;
 use crate::walk::*;
 
@@ -106,7 +107,7 @@ impl<'a> Groups<'a> {
                 open = false;
             }
             let f = parts.next()?;
-            ty = self.program.part(&ty, f)?.clone();
+            ty = typed_in(self.program, &ty, f)?;
             // `Wyve$Map_Wyve$Group_int`, `Wyve$Map_$int_Wyve$Group_int`
             if crate::maps::is_map(&ty) {
                 if let Some(of) = ty.find("_Wyve$").map(|i| String::from(&ty[i + 1..])).filter(|of| is_group(of)) {
@@ -200,10 +201,8 @@ impl<'a> Groups<'a> {
                 Some(y) => match &**i {
                     // `d[key][j]`, and `d[key][j].k`
                     Expr::Call(at, _, two) if at == AT && two.len() == 2 => {
-                        let (path, more) = match y.find("row$items.") {
-                            Some(k) => (String::from(&y[..k + ITEMS.len()]), String::from(&y[k + ITEMS.len()..])),
-                            None => (y, String::new()),
-                        };
+                        let own = self.split(env, x, false).map_or(0, |f| f.0.len() + 1 + ITEMS.len());
+                        let (path, more) = (String::from(&y[..own]), String::from(&y[own..]));
                         let one = Expr::Send(Box::new(index(&path, two[0].clone())), String::from("#character:"), vec![two[1].clone()]);
                         if more.is_empty() { one } else { Expr::Send(Box::new(one), more, Vec::new()) }
                     }
@@ -392,11 +391,14 @@ impl<'a> Groups<'a> {
 }
 
 /// With `Wyve$Group_int` for `Wyve$KeptGroup_int` in all types.
-struct Alike;
+struct Alike {
+    from: &'static str,
+    to: &'static str,
+}
 
 impl Alike {
     fn name(&self, t: &str) -> String {
-        t.replace(KEPT_GROUP, GROUP)
+        t.replace(self.from, self.to)
     }
 
     fn sig(&self, s: &mut Sig) {
@@ -413,7 +415,7 @@ impl Alike {
     fn expr(&self, e: &Expr) -> Expr {
         let e = e.rebuilt(e.parts().into_iter().map(|a| self.expr(a)).collect());
         match e {
-            Expr::Call(x, f, all) if x.contains(KEPT_GROUP) => Expr::Call(self.name(&x), f, all),
+            Expr::Call(x, f, all) if x.contains(self.from) => Expr::Call(self.name(&x), f, all),
             e => e,
         }
     }
@@ -462,11 +464,11 @@ impl Program {
             all.push((n.clone(), new, *line));
         }
         self.impls = all;
-        Ok(self.without_kept())
+        Ok(self.without_kept(KEPT_GROUP, GROUP))
     }
 
-    fn without_kept(mut self) -> Program {
-        let a = Alike;
+    pub fn without_kept(mut self, from: &'static str, to: &'static str) -> Program {
+        let a = Alike { from, to };
         let of = |n: &mut String| { *n = a.name(n); n.clone() };
         for i in self.ifaces.iter_mut() {
             i.1.iter_mut().for_each(|s| a.sig(s));

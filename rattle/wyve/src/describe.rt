@@ -46,6 +46,9 @@ impl<'a> Describe<'a> {
         if ty.starts_with('[') {
             return unsupported(line, String::from("showing an array of arrays with `%@`"));
         }
+        if crate::records::is_record(ty) {
+            return unsupported(line, String::from("`%@` of an array of dictionaries: go through it, and show each"));
+        }
         if crate::groups::is_group(ty) {
             return unsupported(line, String::from("`%@` of a dictionary of arrays: go through the keys, and show `d[key]`"));
         }

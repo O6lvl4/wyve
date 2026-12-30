@@ -2219,20 +2219,22 @@ impl Parser {
             Kind::Word(n) => n.clone(),
             _ => String::new(),
         };
-        // `for (Wyve$Array<int> *row in rows)`
-        if ty == "Wyve$Array" || ty == "Wyve$MutableArray" {
+        // `for (Wyve$Array<int> *row in rows)`, and `for (Wyve$Dictionary<int> *one in all)`
+        let keyed = ty == "Wyve$Dictionary" || ty == "Wyve$MutableDictionary";
+        if ty == "Wyve$Array" || ty == "Wyve$MutableArray" || keyed {
             let kind = ty;
             self.skip();
-            let ty = self.holds()?;
+            let ty = if keyed { self.holds_by(true)? } else { self.holds()? };
             self.expect("*")?;
             let x = self.name("a loop variable")?;
             if !self.is_word("in") {
-                return fail(line, format!("for the rows of an array, write `for ({kind}<{ty}> *{x} in …)`"));
+                let what = if keyed { "dictionaries" } else { "rows" };
+                return fail(line, format!("for the {what} of an array, write `for ({kind}<{ty}> *{x} in …)`"));
             }
             self.skip();
             // `for (… in [T f])` gives it a name
             let mut before = Vec::new();
-            let a = if self.is("[") {
+            let a = if self.is("[") && !keyed {
                 let a = format!("these${x}");
                 let own = if kind == "Wyve$MutableArray" { "+" } else { "" };
                 before.push(Stmt::Pointer(format!("[{own}{ty}]"), a.clone(), self.expr()?, line));
@@ -2243,7 +2245,12 @@ impl Parser {
             };
             self.expect(")")?;
             let i = format!(".each.{a}.{x}");
-            let ty = if kind == "Wyve$MutableArray" { format!("mutable {ty}") } else { ty };
+            let ty = match kind.as_str() {
+                "Wyve$MutableArray" => format!("mutable {ty}"),
+                "Wyve$Dictionary" => format!("keys {ty}"),
+                "Wyve$MutableDictionary" => format!("dictionary {ty}"),
+                _ => ty,
+            };
             let mut body = vec![Stmt::Pointer(ty, x, Expr::Index(a.clone(), boxed(var(&i))), line)];
             body.append(&mut self.body()?);
             let round = Stmt::Loop(i, 0, 0, Expr::Var(format!("{a}.#")), body, line);
@@ -3486,8 +3493,14 @@ impl Parser {
             self.expect(";")?;
             return Ok(made);
         }
+        // `= v[i];`
+        let mut past = 1;
+        while self.symbol_at(past, ".") && self.some_word_at(past + 1) {
+            past += 2;
+        }
+        let is_one = self.some_word_at(0) && self.symbol_at(past, "[");
         // from a call that returns one
-        if self.is("[") && !self.word_at(1, "Wyve$MutableDictionary") && !(self.symbol_at(1, "[") && self.word_at(2, "Wyve$MutableDictionary")) {
+        if is_one || self.is("[") && !self.word_at(1, "Wyve$MutableDictionary") && !(self.symbol_at(1, "[") && self.word_at(2, "Wyve$MutableDictionary")) {
             let e = self.expr()?;
             self.expect(";")?;
             return Ok(vec![Stmt::Pointer(format!("dictionary {ty}"), x, e, line)]);
