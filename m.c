@@ -1,24 +1,39 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
-#include <sys/resource.h>
-typedef uint64_t U; typedef int64_t I;
-I Bench_tree_pri_count_find_(const int*,const unsigned*,U,int),Bench_treap_pri_count_(const int*,const unsigned*,U),Bench_queue_(U);
-extern I Plain_tree_pri_count_find_(const int*,const unsigned*,U,int),Plain_treap_pri_count_(const int*,const unsigned*,U);
-typedef struct T{int key;unsigned pri;struct T*l,*r;}T; typedef struct L{I v;struct L*next;}L;
-static void put(T*at,int k){for(;;){if(k<at->key){if(!at->l){T*m=calloc(1,sizeof*m);m->key=k;m->pri=(unsigned)k/3;at->l=m;return;}at=at->l;}else if(k>at->key){if(!at->r){T*m=calloc(1,sizeof*m);m->key=k;m->pri=(unsigned)k/3;at->r=m;return;}at=at->r;}else return;}}
-static I sum(T*n){return n?sum(n->l)+n->key+sum(n->r):0;} static void drop(T*n){if(n){drop(n->l);drop(n->r);free(n);}}
-__attribute__((noinline)) static I tree(const int*a,const unsigned*b,U n,int rounds){T*r=calloc(1,sizeof*r);r->key=a[0];r->pri=(unsigned)a[0]/3;for(U i=1;i<n;i++)put(r,a[i]);I s=0;for(int q=0;q<rounds;q++)for(U i=0;i<n;i++){T*at=r;int k=a[i];while(at->key!=k)at=k<at->key?at->l:at->r;s+=at->pri;}s=rounds?s:sum(r);drop(r);return s;}
-static T*into(T*n,int k,unsigned p){if(!n){T*m=calloc(1,sizeof*m);m->key=k;m->pri=p;return m;}if(k<n->key){T*c=into(n->l,k,p);if(c!=n->l)n->l=c;if(c->pri>n->pri){n->l=c->r;c->r=n;return c;}}else if(k>n->key){T*c=into(n->r,k,p);if(c!=n->r)n->r=c;if(c->pri>n->pri){n->r=c->l;c->l=n;return c;}}return n;}
-__attribute__((noinline)) static I treap(const int*a,const unsigned*b,U n){T*r=0;for(U i=0;i<n;i++)r=into(r,a[i],b[i]);I s=sum(r);drop(r);return s;}
-__attribute__((noinline)) static I queue(U n){L*h=calloc(1,sizeof*h),*last=calloc(1,sizeof*last);h->next=last;I s=0;for(U i=0;i<n;i++){L*m=calloc(1,sizeof*m);m->v=i;last->next=m;last=m;L*f=h->next;s+=f->v;h->next=f->next;free(f);}return s;}
+typedef uint64_t U; typedef int64_t I; typedef uint32_t W;
+#define NI __attribute__((noinline))
+#define AI static inline __attribute__((always_inline))
 static double now(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1e9+t.tv_nsec;}
-int main(void){U ns[]={1000,30000,1000000};int R[]={100,15,3};for(int z=0;z<3;z++){U n=ns[z];int*a=malloc(4*n);unsigned*b=malloc(4*n);for(U i=0;i<n;i++){a[i]=arc4random()>>1;b[i]=arc4random();}
- double t[8]; for(int i=0;i<8;i++)t[i]=1e18; I g[8];int P=z==2?4:z==1?15:100;
- for(int p=0;p<P;p++)for(int q=0;q<8;q++){double s=now();
-  g[q]=q==0?tree(a,b,n,0):q==1?Bench_tree_pri_count_find_(a,b,n,0):q==2?treap(a,b,n):q==3?Bench_treap_pri_count_(a,b,n):q==4?tree(a,b,n,1):q==5?Bench_tree_pri_count_find_(a,b,n,1):q==6?tree(a,b,n,1+R[z]):Bench_tree_pri_count_find_(a,b,n,1+R[z]);
-  s=now()-s;if(s<t[q])t[q]=s;}
- double c=(t[6]-t[4])/n/R[z],w=(t[7]-t[5])/n/R[z]; int same=1; for(int q=0;q<8;q+=2)same&=g[q]==g[q+1];
- printf("row %8llu build C %6.1f Wyve %.2f   turned C %6.1f Wyve %.2f   find C %6.1f Wyve %.2f %s\n",n,t[0]/n,t[1]/t[0],t[2]/n,t[3]/t[2],c,w/c,same?"":"WRONG");}
- U n=5000000;double c=1e18,w=1e18;I x=0,y=0;for(int p=0;p<4;p++){double s=now();x=queue(n);s=(now()-s)/n;if(s<c)c=s;s=now();y=Bench_queue_(n);s=(now()-s)/n;if(s<w)w=s;}printf("row queue C %.1f Wyve %.2f %s\n",c,w/c,x==y?"":"WRONG");}
+AI U hash(int k){U h=(U)(W)((W)k*0x9E3779B1u);return h^(h>>16);}
+typedef struct{U room,n;U*slots;int*keys;I*vals;int g;}D;
+typedef W v16 __attribute__((ext_vector_type(16),aligned(4))); typedef W v8 __attribute__((ext_vector_type(8)));
+AI U one(const D*d,int k){U h=hash(k),l=d->room-1,at=h&l;while(d->slots[at]){if(d->slots[at]>>32==h)return (W)d->slots[at];at=(at+1)&l;}return 0;}
+AI U grp(const D*d,int k){U h=hash(k),l=d->room-1,at=h&l&~7ull;for(;;){v16 v=*(const v16*)(d->slots+at);
+ v8 lo=__builtin_shufflevector(v,v,0,2,4,6,8,10,12,14),hi=__builtin_shufflevector(v,v,1,3,5,7,9,11,13,15);
+ v8 r=lo&(v8)(hi==(W)h);U x=__builtin_reduce_or(r);if(__builtin_expect((x!=0)|(d->slots[at+7]==0),1))return x;at=(at+8)&l;}}
+// a group is filled from its front, so how many are taken tells which is free
+AI U room8(const U*slots,U l,U at){for(;;){v16 v=*(const v16*)(slots+at);v8 lo=__builtin_shufflevector(v,v,0,2,4,6,8,10,12,14);W c=-__builtin_reduce_add((v8)(lo!=0));if(__builtin_expect(c<8,1))return at+c;at=(at+8)&l;}}
+static void note(D*d){memset(d->slots,0,8*d->room);U l=d->room-1;for(U k=1;k<d->n;k++){U h=hash(d->keys[k]),at=h&l;if(d->g)at=room8(d->slots,l,at&~7ull);else while(d->slots[at])at=(at+1)&l;d->slots[at]=h<<32|k;}}
+#define GROW if((d->n+1)*2>d->room){d->room*=2;d->slots=realloc(d->slots,8*d->room);note(d);}
+#define NEW d->slots[at]=h<<32|d->n;d->keys[d->n]=k;d->vals[d->n]=0;return d->n++;
+AI U p1(D*d,int k){GROW U x=one(d,k);if(x)return x;U h=hash(k),l=d->room-1,at=h&l;while(d->slots[at])at=(at+1)&l;NEW}
+AI U p8(D*d,int k){GROW U x=grp(d,k);if(x)return x;U h=hash(k),l=d->room-1,at=room8(d->slots,l,h&l&~7ull);NEW}
+static D*make(U n,int g){D*d=calloc(1,sizeof*d);d->g=g;d->room=16;d->slots=calloc(16,8);d->keys=malloc(4*n+8);d->vals=malloc(8*n+16);d->vals[0]=0;d->n=1;return d;}
+NI void f1(D*d,const int*k,U n){for(U i=0;i<n;i++)d->vals[p1(d,k[i])]=i+1;}
+NI void f8(D*d,const int*k,U n){for(U i=0;i<n;i++)d->vals[p8(d,k[i])]=i+1;}
+NI I s1(D*d,const int*a,U n){U s=0;for(U i=0;i<n;i++)s+=d->vals[one(d,a[i])];return s;}
+NI I s8(D*d,const int*a,U n){U s=0;for(U i=0;i<n;i++)s+=d->vals[grp(d,a[i])];return s;}
+static void drop(D*d){free(d->slots);free(d->keys);free(d->vals);free(d);}
+extern void*r_make(const int*,U);extern I r_find(void*,const int*,U);extern void r_free(void*);
+static U seed=88172645463325252u;static W any(void){seed^=seed<<13;seed^=seed>>7;seed^=seed<<17;return seed>>16;}
+int main(void){U ns[]={10,100,1000,7000,30000,200000,1000000};
+ for(int z=0;z<7;z++){U n=ns[z],m=n<20000?20000:n;int*k=malloc(4*n),*A[3];D*c=make(n,0);for(U i=0;i<n;i++){do k[i]=any();while(one(c,k[i]));p1(c,k[i]);}drop(c);
+ for(int q=0;q<3;q++){A[q]=malloc(4*m);for(U i=0;i<m;i++)A[q][i]=q==0||(q==2&&any()&1)?k[any()%n]:(int)any();}
+ double t[3][4];for(int i=0;i<12;i++)t[i/4][i%4]=1e18;int P=n>100000?8:60;void*o[3]={0};
+ for(int p=0;p<P;p++)for(int i=0;i<3;i++){if(o[i]){if(i==2)r_free(o[i]);else drop(o[i]);}
+  double s=now();if(i==2)o[2]=r_make(k,n);else{o[i]=make(n,i);(i?f8:f1)(o[i],k,n);}s=(now()-s)/n;if(s<t[i][3])t[i][3]=s;
+  for(int q=0;q<3;q++){s=now();volatile I v=i==2?r_find(o[2],A[q],m):(i?s8:s1)(o[i],A[q],m);s=(now()-s)/m;if(s<t[i][q])t[i][q]=s;if(i&&v!=s1(o[0],A[q],m))puts("WRONG");}}
+ const char*nm[]={"now","eight","Rust"};for(int i=0;i<3;i++)printf("row %7llu %-6s there %6.2f  not %6.2f  half %6.2f  build %6.2f\n",(unsigned long long)n,nm[i],t[i][0],t[i][1],t[i][2],t[i][3]);}}
