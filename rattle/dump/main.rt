@@ -1,6 +1,8 @@
 #![dialect(Rust)]
-//! What a part of the compiler makes of a file, for `selfhost/` to be held against: `dump joined <file>…`, `dump loads [--narrow] <file>…`, `dump packages <file>…`, `dump passes <file>…`, `dump modules <file>…`, `dump exprs <file>…`, and
+//! What a part of the compiler makes of a file, for `selfhost/` to be held against: `dump stage <pass> <folder> <file>…`, `dump joined <file>…`, `dump loads [--narrow] <file>…`, `dump packages <file>…`, `dump passes <file>…`, `dump modules <file>…`, `dump exprs <file>…`, and
 //! `dump tokens [--inside] [--names [--narrow] [--own <type>]…] <file>…`.
+
+mod stages;
 
 use std::env;
 use std::fs;
@@ -483,6 +485,17 @@ fn show_joined(path: &str, out: &mut String) {
 }
 
 fn main() {
+    if env::args().nth(1).is_some_and(|a| a == "stage") {
+        let all: Vec<String> = env::args().skip(2).collect();
+        let mut out = String::new();
+        if let [pass, folder, files @ ..] = all.as_slice() {
+            for (at, f) in files.iter().enumerate() {
+                stages::stage(pass, folder, at, f, &mut out);
+            }
+        }
+        let _ = io::stdout().write_all(out.as_bytes());
+        return;
+    }
     let as_joined = env::args().nth(1).is_some_and(|a| a == "joined");
     let as_loads = env::args().nth(1).is_some_and(|a| a == "loads");
     let as_packages = env::args().nth(1).is_some_and(|a| a == "packages");
