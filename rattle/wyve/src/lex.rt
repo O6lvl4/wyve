@@ -323,10 +323,10 @@ impl Lexer {
         if word.is_empty() {
             return self.wrong(String::from("expected directive name after `@`"));
         }
-        let named = word == "symbol" && self.peek(0) == Some('(') && self.peek(1) == Some('"');
+        let named = (word == "symbol" || word == "link") && self.peek(0) == Some('(') && self.peek(1) == Some('"');
         self.push(Kind::At(word));
         if named {
-            // the name of a function of C, which is no string: `@symbol("write")`
+            // a name of C, which is no string: `@symbol("write")`, `@link("sqlite3")`
             self.at += 2;
             let mut name = String::new();
             while let Some(c) = self.peek(0) {
