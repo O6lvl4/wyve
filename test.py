@@ -7032,6 +7032,41 @@ def own_pools():
             expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
 tests["own pools"] = own_pools
 
+def own_arrays_structs():
+    """The array of an object, given to a method of a struct that changes it, against a model with lists."""
+    r = {"all": 0, "own": []}; fixed, parts, numbers, next_fixed, next_numbers = [], [], [], [], []
+    def param(xs): xs.append(f"p{r['all']}"); r["all"] += 1
+    for _ in range(3):
+        param(fixed); param(next_fixed); param(r["own"]); k = r["all"]
+        parts.append([k, f"part {k}"]); next_numbers.append(k * 2); parts[0][0] += 100; r["all"] += len(parts) + len(next_numbers)
+        param(fixed); fixed.pop(0)
+    fixed.append("other"); fixed.append("other"); fixed.append("p0"); plain = []; param(plain); plain.append("other")
+    lines = [*fixed, *(f"{k} {n}" for k, n in parts), f"{next_fixed[-1]} {next_numbers[2]} {len(numbers)} {plain[0]} {plain[1]}",
+        f"{50 + 1000 * (len(parts) + 1)} {len(fixed[0]) + len('late 49') + parts[0][0]} 1 0 fresh", f"{r['all']} {len(r['own'])} 30 1"]
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", HERE / "tests/own_arrays_structs.wyv", *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out.splitlines()) == (0, lines), (out, lines))
+tests["own arrays given to structs"] = own_arrays_structs
+
+STRUCTS_IN_STRUCTS = """l102 1 1020000000000 | 102 type 102 1 25.50 202 | -102 other 0 0.50 0
+l2 1 20000000000 | 7 changed, and longer than it was before 0 0.50 202 | -2 other 1 0.50 0
+l50 1 500000000000 | 50 type 50 0 12.50 200 | -50 other 0 0.50 0
+l3 0 30000000000 | 77 type 50 0 7.50 200 | -3 other 1 3.00 0
+l101 0 1010000000000 | 101 type 101 0 25.25 201 | -101 other 0 0.50 0
+l102 1 1020000000000 | 102 type 102 1 25.50 202 | -102 other 0 0.50 0
+l0 1 0 | 0 type 0 1 3.00 200 | 0 other 0 0.50 0
+10 3.00 6
+"""
+
+def structs_in_structs_of_objects():
+    """An object has an array of structs with structs in them, three deep, and each part of them can be read and set."""
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", HERE / "tests/structs_in_structs_of_objects.wyv", *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, STRUCTS_IN_STRUCTS), out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; rest = "@interface O : Object\n@property (strong) MutableArray<A> *as;\n@end\n@implementation O\n@end\nint main(void) { O *o = [[O alloc] init]; Log(@\"%d\", o.as == nil); return 0; }\n"
+        for top in ("typedef struct { B b; } A;\ntypedef struct { int k; A a; } B;\n", "typedef struct { int k; A a; } A;\n", "@interface W : Struct\n@property MutableArray<int> *xs;\n@end\n@interface A : Struct\n@property W w;\n@end\n"):
+            f.write_text(top + rest); rc, out = run(WYVEC, "check", f); expect(rc in (1, 3) and "no number, no string and no struct" in out, (top, rc, out))
+tests["structs in structs of objects"] = structs_in_structs_of_objects
+
 def choices_of_numbers():
     # a number that does not fit is told of as it is without the choice
     top = "int main(void) { UInt64 n = 4096; BOOL one = YES; Log(@\"%llu\", "

@@ -1,0 +1,93 @@
+// An array that is a property of an object, given to a method of a struct that changes it: nothing is copied.
+@interface Part : Struct
+@property int k;
+@property String *name;
+@end
+
+@interface Sig : Object
+@property (strong) MutableArray<String *> *fixed;
+@property (strong) MutableArray<Part> *parts;
+@property (strong) MutableArray<int> *numbers;
+@property (strong) Sig *next;
+@end
+
+@interface Reader : Struct
+@property int all;
+@property MutableArray<String *> *own;
+- (void)param:(MutableArray<String *> *)xs;
+- (int)part:(int)k into:(MutableArray<Part> *)xs and:(MutableArray<int> *)ns;
+- (void)read:(Sig *)s;
+- (void)deeper:(MutableArray<String *> *)xs;
+- (int)replace:(MutableArray<String *> *)xs parts:(MutableArray<Part> *)ps of:(Sig *)s;
+@end
+
+// the same selector, and something else is done
+@interface Other : Struct
+@property Reader reader;
+@property int seen;
+- (void)param:(MutableArray<String *> *)xs;
+- (void)through:(Sig *)s;
+@end
+
+@implementation Sig
+@end
+
+@implementation Reader
+- (void)param:(MutableArray<String *> *)xs { [xs addObject:[String stringWithFormat:@"p%d", self.all]]; self.all += 1; }
+- (int)part:(int)k into:(MutableArray<Part> *)xs and:(MutableArray<int> *)ns
+{
+    Part p = [Part new];
+    p.k = k; p.name = [String stringWithFormat:@"part %d", k];
+    [xs addObject:p]; [ns addObject:k * 2]; xs[0].k += 100;
+    return (int)xs.count + (int)ns.count;
+}
+- (void)deeper:(MutableArray<String *> *)xs { [self param:xs]; [xs removeObjectAtIndex:0]; }
+// the object lets go of its arrays while they are in use here
+- (int)replace:(MutableArray<String *> *)xs parts:(MutableArray<Part> *)ps of:(Sig *)s
+{
+    @autoreleasepool { s.fixed = [MutableArray array]; s.parts = [MutableArray array]; [s.fixed addObject:@"fresh"]; }
+    for (int i = 0; i < 100; i++) { @autoreleasepool { Sig *t = [[Sig alloc] init]; t.fixed = [MutableArray array]; [t.fixed addObject:[String stringWithFormat:@"filler %d", i]]; } }
+    for (int i = 0; i < 50; i++) { [xs addObject:[String stringWithFormat:@"late %d", i]]; }
+    Part p = [Part new]; p.k = 1; p.name = @"late"; [ps addObject:p];
+    self.all += (int)xs[0].length + (int)xs.lastObject.length + ps[0].k;
+    return (int)xs.count + (int)ps.count * 1000;
+}
+- (void)read:(Sig *)s
+{
+    [self param:s.fixed];
+    [self param:s.next.fixed];
+    [self param:self.own];
+    self.all += [self part:self.all into:s.parts and:s.next.numbers];
+    [self deeper:s.fixed];
+}
+@end
+
+@implementation Other
+- (void)param:(MutableArray<String *> *)xs { [xs addObject:@"other"]; self.seen += 10; }
+- (void)through:(Sig *)s { [self param:s.fixed]; [self.reader param:s.fixed]; }
+@end
+
+int main(void)
+{
+    @autoreleasepool {
+        Sig *s = [[Sig alloc] init];
+        s.next = [[Sig alloc] init];
+        s.fixed = [MutableArray array]; s.parts = [MutableArray array]; s.numbers = [MutableArray array];
+        s.next.fixed = [MutableArray array]; s.next.parts = [MutableArray array]; s.next.numbers = [MutableArray array];
+        Reader r = [Reader new];
+        Other o = [Other new];
+        for (int i = 0; i < 3; i++) { @autoreleasepool { [r read:s]; } }
+        [o param:s.fixed];
+        [o through:s];
+        MutableArray<String *> *plain = [MutableArray array];
+        [r param:plain]; [o param:plain];
+        for (int i = 0; i < (int)s.fixed.count; i++) { Log(@"%@", s.fixed[i]); }
+        for (int i = 0; i < (int)s.parts.count; i++) { Log(@"%d %@", s.parts[i].k, s.parts[i].name); }
+        Log(@"%@ %d %d %@ %@", s.next.fixed.lastObject, s.next.numbers[2], (int)s.numbers.count, plain[0], plain[1]);
+        int before = r.all, had = (int)s.fixed.count, count = [r replace:s.fixed parts:s.parts of:s];
+        Log(@"%d %d %d %d %@", count - had, r.all - before, (int)s.fixed.count, (int)s.parts.count, s.fixed[0]);
+        r.all = before;
+        Log(@"%d %d %d %d", r.all, (int)r.own.count, o.seen, o.reader.all);
+    }
+    return 0;
+}
