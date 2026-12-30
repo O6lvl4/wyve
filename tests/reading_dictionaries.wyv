@@ -1,0 +1,43 @@
+// Dictionaries that a method only reads, and the order of one by its strings. Tested by `reading dictionaries` in test.py.
+@interface P : Struct
+@property int k;
+@property String *s;
+@end
+@interface A : Struct
+@property MutableDictionary<int> *w;
+- (int)total:(Dictionary<int> *)d;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)c;
++ (int)again:(Dictionary<String *, int> *)c;
++ (String *)of:(Dictionary<String *> *)c key:(String *)k;
++ (String *)struct:(Dictionary<P> *)c;
++ (void)change:(MutableDictionary<int> *)c;
++ (Dictionary<int> *)make;
++ (void)both:(Dictionary<int> *)from into:(MutableDictionary<int> *)to;
+@end
+@implementation A
+- (int)total:(Dictionary<int> *)d { return [T sum:d] + (int)d.count; }
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)c { int s = 0; for (String *k in c) { s += c[k]; } return s; }
++ (int)again:(Dictionary<String *, int> *)c { Array<UInteger> *o = [c indexesSortedByValue]; return [T sum:c] * 10 + [c valueAtIndex:o[0]] + (int)c.allKeys.count + ([c containsKey:@"a"] ? 100 : 0); }
++ (String *)of:(Dictionary<String *> *)c key:(String *)k { return c[k]; }
++ (String *)struct:(Dictionary<P> *)c { return c[@"p"].s; }
++ (void)change:(MutableDictionary<int> *)c { c[@"new"] = 5; }
++ (Dictionary<int> *)make { return @{@"m": 9}; }
++ (void)both:(Dictionary<int> *)from into:(MutableDictionary<int> *)to { for (String *k in from) { to[k] += from[k]; } }
+@end
+int main(void) {
+    Dictionary<int> *d = @{@"a": 1, @"b": 2}; MutableDictionary<int> *m = [d mutableCopy]; m[@"c"] = 3; [T change:m];
+    Log(@"%d %d %d %d", [T sum:d], [T sum:m], [T again:d], [T again:m]);
+    Dictionary<String *> *s = @{@"x": @"ex"}; Log(@"%@%@", [T of:s key:@"x"], [T of:s key:@"y"]);
+    MutableDictionary<P> *p = [MutableDictionary dictionary]; p[@"p"] = (P){1, @"in"}; Log(@"%@", [T struct:p]);
+    Dictionary<int> *made = [T make]; Log(@"%d", [T sum:made]); [T both:d into:m]; Log(@"%d", [T sum:m]);
+    A a; a.w[@"q"] = 4; Log(@"%d", [a total:d]);
+    int (^of)(int) = ^(int i) { return i + [T sum:d]; }; Log(@"%d", of(1));
+    MutableDictionary<String *> *names = [MutableDictionary dictionary]; Array<UInteger> *none = [names indexesSortedByValue]; Log(@"%zu", none.count);
+    names[@"1"] = @"pear"; names[@"2"] = @"fig"; names[@"3"] = @"pear"; names[@"4"] = @""; names[@"5"] = @"pea"; names[@"6"] = @"fig"; names[@"2"] = @"plum";
+    Array<UInteger> *order = [names indexesSortedByValue]; for (UInteger i in order) { Print(@"%@=%@ ", [names keyAtIndex:i], [names valueAtIndex:i]); } Log(@"");
+    return 0;
+}

@@ -350,29 +350,27 @@ impl<'a> Tables<'a> {
                     continue;
                 }
             };
-            let cannot = || wrong(line, format!("`{}` is a `Wyve$Dictionary`, which cannot be passed yet; make it a `Wyve$MutableDictionary`", x));
+            // one that does not change can only be read, and `+ 0` keeps it from being taken for one that can grow
+            let given = |a: String, changes: bool| if changes { var(&a) } else { bin(Op::Add, var(&a), Expr::Int(0)) };
             match self.lookup(x) {
-                Some(Table::Values(_, false) | Table::Structs(_, false)) => return cannot(),
-                Some(Table::Values(_, true)) => {
+                Some(Table::Values(_, changes)) => {
                     for p in ["keys", "ends", "values", "slots"].iter() {
                         if *p != "keys" || self.key_type(x).is_none() {
-                            out.push(var(&part(x, p)));
+                            out.push(given(part(x, p), *changes));
                         }
                     }
                 }
-                Some(Table::Structs(_, true)) => {
+                Some(Table::Structs(_, changes)) => {
                     if self.key_type(x).is_none() {
-                        out.push(var(&part(x, "keys")));
+                        out.push(given(part(x, "keys"), *changes));
                     }
-                    out.push(var(&part(x, "ends")));
-                    out.push(var(&structs_of(x)));
-                    out.push(var(&part(x, "slots")));
+                    for a in [part(x, "ends"), structs_of(x), part(x, "slots")] {
+                        out.push(given(a, *changes));
+                    }
                 }
                 Some(Table::Strings(changes)) => {
-                    // one that does not change can only be read, and `+ 0` keeps it from being taken for one that can grow
                     for p in ["keys", "ends"].iter() {
-                        let v = var(&part(x, p));
-                        out.push(if *changes { v } else { bin(Op::Add, v, Expr::Int(0)) });
+                        out.push(given(part(x, p), *changes));
                     }
                 }
                 None => out.push(self.expr(line, a)?),
@@ -475,6 +473,9 @@ impl<'a> Tables<'a> {
         }
         let ops = match &kind {
             Table::Strings(_) => {
+                if s == "#order" && count == 0 {
+                    return Ok(table("sortKeys:used:ends:count:", counted(&[&keys, &ends])));
+                }
                 if s == "componentsJoinedByString:" && count == 1 {
                     let mut all = counted(&[&keys, &ends]);
                     all.push(one());
@@ -513,7 +514,7 @@ impl<'a> Tables<'a> {
                 ("indexesSortedByValue", 0) => {
                     return match &kind {
                         Table::Values(t, _) => Ok(table(&format!("{}Order:count:", word_of(*t)), counted(&[&values]))),
-                        Table::Structs(s, _) if s == BOX => unsupported(line, String::from("sorting a dictionary by strings that are its values")),
+                        Table::Structs(s, _) if s == BOX => unsupported(line, String::from("the order of a dictionary by its strings, in the middle of something: give it a name first, `Wyve$Array<Wyve$UInteger> *order = [… indexesSortedByValue];`")),
                         _ => wrong(line, String::from("structs have no order of their own: put them in an array, and sort that with `sortUsingComparator:`")),
                     }
                 }
@@ -859,11 +860,11 @@ pub fn sig_tables<'a>(shapes: &'a Shapes, s: &Sig) -> E<(Sig, Tables<'a>)> {
             _ if t == "Wyve$String" => Table::Strings(!is_const),
             Some(n) => {
                 arrays.push((part(&p.name, "values"), t));
-                Table::Values(n, true)
+                Table::Values(n, !is_const)
             }
             None if shapes.has(t) => {
                 arrays.push((structs_of(&p.name), t));
-                Table::Structs(String::from(t), true)
+                Table::Structs(String::from(t), !is_const)
             }
             None => return unsupported(s.line, format!("a dictionary of `{}`", t)),
         };

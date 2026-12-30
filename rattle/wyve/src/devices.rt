@@ -83,7 +83,27 @@ fn read(x: &str, r: &Register, shared: bool) -> Expr {
     if r.1 == 8 { Expr::Cast(Number::Byte, Box::new(e)) } else { e }
 }
 
+/// `[Ticks shared].count`: the type and the property.
+fn shared_field<'a>(ds: &'a [Device], env: &[(String, String)], e: &'a Expr) -> Option<(&'a Device, &'a Register)> {
+    let Expr::Send(to, f, all) = e else { return None };
+    match &**to {
+        Expr::Call(t, s, none) if s == "shared" && none.is_empty() && all.is_empty() && lookup(env, t).is_none() => {
+            let d = ds.iter().find(|d| d.0 == *t && d.1.shared)?;
+            // a field is written with its point, a method without arguments is not
+            let f = f.strip_prefix('.').unwrap_or(f);
+            Some((d, d.1.registers.iter().find(|r| r.0 == f)?))
+        }
+        _ => None,
+    }
+}
+
 fn in_expr(ds: &[Device], env: &[(String, String)], e: &Expr) -> Expr {
+    if let Some((d, r)) = shared_field(ds, env, e) {
+        let all = ask(true, String::from("place"), Vec::new());
+        let at = d.1.start + r.2;
+        let e = ask(true, format!("read{}:", r.1), vec![if at == 0 { all } else { Expr::Binary(Op::Add, Box::new(all), Box::new(Expr::Int(at))) }]);
+        return if r.1 == 8 { Expr::Cast(Number::Byte, Box::new(e)) } else { e };
+    }
     match e {
         Expr::Var(p) => match register(ds, env, p) {
             Some((x, r, shared)) => read(&x, r, shared),
@@ -164,8 +184,8 @@ impl Around<'_> {
         match self.bare(env, held, p) {
             None => Ok(()),
             Some((x, f)) => {
-                let mut m = crate::lex::mistake(line, format!("`{f}` is `nonatomic`, and an interrupt could come in the middle"));
-                m.notes.push(format!("`@synchronized ({x}) {{ … }}` around it makes interrupts wait"));
+                let mut m = crate::lex::mistake(line, format!("`{f}` is `nonatomic`, and an interrupt or another thread could come in the middle"));
+                m.notes.push(format!("`@synchronized ({x}) {{ … }}` around it makes them wait"));
                 Err(vec![m])
             }
         }
@@ -189,6 +209,11 @@ impl Around<'_> {
         match e {
             Expr::Var(p) => self.seen(env, held, p, line)?,
             Expr::Call(x, f, all) if all.is_empty() => self.seen(env, held, &format!("{x}.{f}"), line)?,
+            Expr::Send(_, _, _) => if let Some((d, r)) = shared_field(self.ds, env, e) {
+                if !self.interrupted && !held.contains(&d.0) && d.1.guarded.contains(&r.0) {
+                    return wrong(line, format!("`{0}` is `nonatomic`: give `[{1} shared]` a name, and read it within `@synchronized` on that", r.0, d.0));
+                }
+            },
             _ => {}
         }
         for a in e.parts() {
@@ -201,7 +226,7 @@ impl Around<'_> {
     fn synchronized(&self, env: &[(String, String)], held: &[String], x: &str, body: &[Stmt], l: u64) -> E<Stmt> {
         let t = match lookup(env, x) {
             Some(t) if lookup(self.ds, t).map_or(false, |d| d.shared) => t.clone(),
-            _ => return wrong(l, format!("`{x}` is no `Shared`, so no interrupt can change it, and there is nothing to wait for")),
+            _ => return wrong(l, format!("`{x}` is no `Shared`, so nobody else can change it, and there is nothing to wait for")),
         };
         if leaves(false, body) {
             return unsupported(l, String::from("leaving `@synchronized` in the middle: note what was found in a variable, and leave after its `}`"));
@@ -258,10 +283,11 @@ fn in_body(around: &Around, held: &[String], env: &[(String, String)], body: &[S
                 let again = |e: &Expr| match e {
                     Expr::Var(q) => q == p,
                     Expr::Call(y, f, all) => all.is_empty() && format!("{y}.{f}") == *p,
+                    Expr::Send(_, _, _) => shared_field(ds, &env, e).map_or(false, |(d, q)| d.0 == owner(&env, p) && q.0 == r.0),
                     _ => false,
                 };
                 if e.any(&again) {
-                    let mut m = crate::lex::mistake(l, format!("`{}` of `{}` is read and then written here, and an interrupt could change it in between", r.0, owner(&env, p)));
+                    let mut m = crate::lex::mistake(l, format!("`{}` of `{}` is read and then written here, and an interrupt or another thread could change it in between", r.0, owner(&env, p)));
                     m.notes.push(String::from("`+=`, `-=`, `++` and `--` are one step each"));
                     return Err(vec![m]);
                 }

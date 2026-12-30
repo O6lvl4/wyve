@@ -1481,6 +1481,12 @@ impl<'a> Ctx<'a> {
         if sig.flat.values.iter().any(|v| v == p) {
             // a struct by value is its fields
             match a {
+                // an array of one, by now
+                Expr::Var(x) if x == "self" && self.value(x).is_none() && self.record(x).is_some_and(|own| own.ty == r.ty) => {
+                    if let Some(own) = self.record(x) {
+                        out.extend(r.fields.iter().map(|f| Expr::Index(own.field(&f.0), Box::new(Expr::Int(0)))));
+                    }
+                }
                 Expr::Var(x) => {
                     let own = match self.value(x) {
                         Some(own) => own,

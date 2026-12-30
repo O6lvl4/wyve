@@ -298,9 +298,11 @@ found.firstObject; found.lastObject; [found objectAtIndex:0];
 [[found indexOfObject:4] valueOr:0];            // a `Result<UInteger> *`: the first that is equal, or the error `NotFound`
 [found removeObject:4];                         // all that are equal
 [found exchangeObjectAtIndex:0 withObjectAtIndex:1];
+[found isEqualToArray:other];                   // as many, and each equal to the one in its place
+Array<int> *part = [found subarrayWithRange:MakeRange(1, 2)];   // a copy, with a name or after `return`
 ```
 
-An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for. Arrays of arrays do not have these methods yet.
+An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for or compared. Arrays of arrays do not have these methods yet.
 
 It can also grow in an `@autoreleasepool` inside the one it is from. If it had to move there, it moves out when that pool closes,
 also by `break` or `return`. That happens only when its room was used up, so not in each round of a loop:
@@ -322,6 +324,8 @@ A function can grow what it is passed, and the caller sees it. The same goes for
 ```
 
 Such a function cannot have an `@effect`, or be called from C yet.
+
+One that only reads a dictionary takes a `Dictionary<int> *`, and can be passed either kind.
 
 A method returns arrays and dictionaries as in Objective-C:
 
@@ -465,7 +469,8 @@ capitals[@"France"] = @"Paris";
 if (capitals[name].length) Log(@"%@", capitals[name]);
 ```
 
-The type of the keys can be left out: `MutableDictionary<String *> *`. Such a dictionary cannot be sorted by its values. What a
+The type of the keys can be left out: `MutableDictionary<String *> *`. `[capitals indexesSortedByValue]` puts them in order by their bytes, and
+needs a name of its own. What a
 string took stays in use until the pool closes, also when another took its place.
 
 Or a struct:
@@ -670,7 +675,7 @@ An array that is given to the property goes where the old one was, if there is r
 likes, and needs no more memory than for the longest one. What a method is passed stays what it was: in `[player take:player.items]`
 it is a copy if `take:` changes `player`.
 
-So can a dictionary, of numbers, strings, or structs that have only numbers:
+So can a dictionary, of numbers, strings, or structs:
 
 ```objc
 @property MutableDictionary<int> *wins;        // empty at first
@@ -700,7 +705,18 @@ for (String *s in player.names) { … }
 
 For what sorts it by a block, take a copy, `[player.names mutableCopy]`, and put it back.
 
-An array of arrays, and an array or a dictionary of structs that have strings, arrays or structs in them, cannot be properties yet.
+The elements can have strings, arrays and dictionaries themselves, as deep as you like. Each struct still has its own:
+
+```objc
+@property MutableArray<Player> *players;       // each with a name and an array of items
+
+[team.players addObject:player];               // copies `player`, with what is in it
+team.players[0].name = @"Ann";
+[team.players[0].items addObject:3];
+Team other = team;                             // has players of its own
+```
+
+A struct cannot have an array of its own kind, and an array of arrays cannot be a property yet.
 
 ## Devices
 
@@ -791,13 +807,17 @@ Where several values only make sense together, they are `nonatomic`, and `@synch
 
 In Objective-C `nonatomic` is a promise to be careful. Here a `nonatomic` property of a `Shared` is refused anywhere but inside of
 `@synchronized` on it, and in the method that an interrupt calls, as no other one comes until that is done. This is also why nothing
-else can call such a method. The braces cannot be left by `return`, or by a `break` of a loop around them. This is for one processor:
-interrupts wait, other processors would not.
+else can call such a method. The braces cannot be left by `return`, or by a `break` of a loop around them. With `--bare` this is for one
+processor: interrupts wait, other processors would not.
 
 `[Processor waitForInterrupt]` sleeps until there was one. It can return earlier, so it belongs in a loop that asks for what it
 waits for: `while (ticks.count < 3) { [Processor waitForInterrupt]; }`.
 
-`@interrupt`, `Shared` and `Processor` are only for programs that are built with `--bare`. An interrupt that no method waits for stops
+In a program with a system the same `Shared` is for threads: a step is one step for all of them, in one order that all see alike, and
+`@synchronized` has the other threads wait. There is one lock for everything that is `Shared`, so two threads can never wait for each
+other for ever. Wyve starts no threads by itself yet: they are those of a program in C that calls a library made of this.
+
+`@interrupt` and `Processor` are only for programs that are built with `--bare`. An interrupt that no method waits for stops
 the program.
 
 ### Without a system
@@ -911,7 +931,10 @@ int (^scaled)(int) = ^(int x) { return x * factor; };
 As in Objective-C it goes on with the `factor` there was when it was made. The variable cannot be given another block later.
 What takes a block can call it or pass it on, but not return it, so nothing outlives what it refers to. A function that takes a block is compiled once for each it
 gets, with no pointer to a function: LLVM can put the block into the loop. C cannot call such a
-function, and `-` methods cannot take blocks.
+function.
+
+A `-` method can take one as well, `[shelf each:^(int i) { … }]`. A block in a method reads `self` and `_x`: as a struct is a value, it has a copy
+of what `self` is when the block is made, and cannot change it. It can return a string or a struct, too: `String *(^name)(int) = ^(int i) { … };`.
 
 These take a block that can end the walk, as in Objective-C. Each is a statement of its own, and `return` goes on with the next one:
 

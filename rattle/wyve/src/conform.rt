@@ -300,10 +300,22 @@ impl Program {
         Ok((out, starts, up(at, align), align))
     }
 
-    /// Is there no string and no array in the struct, nor in those inside it? The elements would have a text of their own.
-    fn is_flat(&self, deep: usize, ty: &str) -> bool {
-        deep > 0 && !self.texts.iter().any(|t| t.0 == ty) && !self.lists.iter().any(|l| l.0 == ty)
-            && self.parts.iter().filter(|p| p.0 == ty).all(|p| self.is_flat(deep - 1, &p.2))
+    /// How deep strings and arrays are inside the struct: 0 with none, 1 with a string or an array of numbers, 2 with an
+    /// array of structs of those. None if it is in itself.
+    pub fn depth(&self, ty: &str, seen: &[String]) -> Option<usize> {
+        if seen.iter().any(|s| s == ty) {
+            return None;
+        }
+        let mut deeper = seen.to_vec();
+        deeper.push(String::from(ty));
+        let mut n = if self.texts.iter().any(|t| t.0 == ty) { 1 } else { 0 };
+        for p in self.parts.iter().filter(|p| p.0 == ty) {
+            n = n.max(self.depth(&p.2, &deeper)?);
+        }
+        for l in self.lists.iter().filter(|l| l.0 == ty) {
+            n = n.max(1 + self.depth(l.2.trim_start_matches("+"), &deeper)?);
+        }
+        Some(n)
     }
 
     /// Puts the fields of the structs inside others in their place.
@@ -329,8 +341,8 @@ impl Program {
             if self.fields(t).is_none() {
                 return wrong(line, format!("`{}` is not a type", t));
             }
-            if !self.is_flat(self.structs.len() + 1, t) {
-                return unsupported(line, format!("`{}`, an array in a struct, of structs that have strings or arrays themselves", f));
+            if self.depth(t, &[]).is_none() {
+                return unsupported(line, format!("`{}`, an array of `{}`, which has such an array itself", f, t));
             }
         }
         if !self.texts.is_empty() {
