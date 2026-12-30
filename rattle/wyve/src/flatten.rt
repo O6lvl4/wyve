@@ -604,7 +604,7 @@ impl Program {
             }
         }
         let (p, sorts) = self.unfolded()?;
-        let (p, tables) = p.mutated()?.with_mine()?.measured().tabled()?;
+        let (p, tables) = p.with_counts().mutated()?.with_mine()?.measured().tabled()?;
         let mut p = p.listed()?.texted()?.copied();
         let mine = p.impls.len();
         // a dictionary in a struct uses the same functions

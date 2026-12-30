@@ -114,7 +114,7 @@ impl<'a> Book<'a> {
                     (self.structure("", end - at, &inside), end - at, at)
                 }
             };
-            members.push(self.add(format!("!DIDerivedType(tag: DW_TAG_member, name: \"{}\", baseType: !{ty}, size: {bits}, offset: {at})", quoted(n))));
+            members.push(self.add(format!("!DIDerivedType(tag: DW_TAG_member, name: \"{}\", baseType: !{ty}, size: {bits}, offset: {at})", quoted(crate::counts::plain_name(n)))));
         }
         let members = self.list(&members);
         self.add(format!("!DICompositeType(tag: DW_TAG_structure_type, name: \"{}\", size: {size}, elements: !{members})", quoted(name)))
@@ -411,7 +411,7 @@ fn declares(book: &mut Book<'_>, held: Vec<Held>, types: &HashMap<&str, &str>, s
         let own = if name.ends_with(".count") || name.ends_with(".length") { ", flags: DIFlagArtificial" } else { "" };
         let name = second(name);
         let name = if own.is_empty() { name.clone() } else { format!("__{}", name.replace(".", "_")) };
-        book.add(format!("!DILocalVariable(name: \"{}\", scope: !{scope}, file: !{file}, line: {line}, type: !{ty}{own})", quoted(&name)))
+        book.add(format!("!DILocalVariable(name: \"{}\", scope: !{scope}, file: !{file}, line: {line}, type: !{ty}{own})", quoted(crate::counts::plain_name(&name))))
     };
     let mut say = |book: &mut Book<'_>, place: &str, name: &str, ty: usize, how: &str| {
         let v = variable(book, name, ty);
