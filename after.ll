@@ -156,7 +156,7 @@ define i32 @B_sum_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
 .L39:
   %.r39.0 = load i64, ptr %.s.i64.i
   %.p39.1 = getelementptr inbounds i32, ptr %xs, i64 %.r39.0
-  %.r39.1 = load i32, ptr %.p39.1, align 4
+  %.r39.1 = load i32, ptr %.p39.1, align 4, !noundef !{}
   store i32 %.r39.1, ptr %.s.i32..swept.0
   br label %.L41
 .L41:
@@ -202,7 +202,7 @@ define i32 @B_sum_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
 .L48:
   %.r48.0 = load i64, ptr %.s.i64.i
   %.p48.1 = getelementptr inbounds i32, ptr %xs, i64 %.r48.0
-  %.r48.1 = load i32, ptr %.p48.1, align 4
+  %.r48.1 = load i32, ptr %.p48.1, align 4, !noundef !{}
   store i32 %.r48.1, ptr %.s.i32..swept.0
   br label %.L50
 .L50:
@@ -498,13 +498,13 @@ define i32 @B_dot_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
 .L41:
   %.r41.0 = load i64, ptr %.s.i64.i
   %.p41.1 = getelementptr inbounds i32, ptr %xs, i64 %.r41.0
-  %.r41.1 = load i32, ptr %.p41.1, align 4
+  %.r41.1 = load i32, ptr %.p41.1, align 4, !noundef !{}
   store i32 %.r41.1, ptr %.s.i32..swept.0
   br label %.L43
 .L43:
   %.r43.0 = load i64, ptr %.s.i64.i
   %.p43.1 = getelementptr inbounds i32, ptr %ys, i64 %.r43.0
-  %.r43.1 = load i32, ptr %.p43.1, align 4
+  %.r43.1 = load i32, ptr %.p43.1, align 4, !noundef !{}
   store i32 %.r43.1, ptr %.s.i32..swept.1
   br label %.L44
 .L44:
@@ -588,8 +588,8 @@ define i32 @B_dot_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
   br label %.L33
 .L39:
   %.r39.0 = load i64, ptr %.s.i64..kind
-  %.r39.1 = icmp eq i64 %.r39.0, 1
-  br i1 %.r39.1, label %.L60, label %.L61, !prof !25
+  %.r39.1 = icmp ult i64 %.r39.0, 2
+  br i1 %.r39.1, label %.L60, label %.L61
 .L60:
   %.r60.0 = load i64, ptr %.s.i64.i
   %.r60.1 = load i64, ptr %.s.i64..end
@@ -598,13 +598,13 @@ define i32 @B_dot_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
 .L63:
   %.r63.0 = load i64, ptr %.s.i64.i
   %.p63.1 = getelementptr inbounds i32, ptr %xs, i64 %.r63.0
-  %.r63.1 = load i32, ptr %.p63.1, align 4
+  %.r63.1 = load i32, ptr %.p63.1, align 4, !noundef !{}
   store i32 %.r63.1, ptr %.s.i32..swept.0
   br label %.L65
 .L65:
   %.r65.0 = load i64, ptr %.s.i64.i
   %.p65.1 = getelementptr inbounds i32, ptr %ys, i64 %.r65.0
-  %.r65.1 = load i32, ptr %.p65.1, align 4
+  %.r65.1 = load i32, ptr %.p65.1, align 4, !noundef !{}
   store i32 %.r65.1, ptr %.s.i32..swept.1
   br label %.L66
 .L66:
@@ -696,13 +696,13 @@ define i32 @B_dot_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
 .L83:
   %.r83.0 = load i64, ptr %.s.i64.i
   %.p83.1 = getelementptr inbounds i32, ptr %xs, i64 %.r83.0
-  %.r83.1 = load i32, ptr %.p83.1, align 4
+  %.r83.1 = load i32, ptr %.p83.1, align 4, !noundef !{}
   store i32 %.r83.1, ptr %.s.i32..swept.0
   br label %.L85
 .L85:
   %.r85.0 = load i64, ptr %.s.i64.i
   %.p85.1 = getelementptr inbounds i32, ptr %ys, i64 %.r85.0
-  %.r85.1 = load i32, ptr %.p85.1, align 4
+  %.r85.1 = load i32, ptr %.p85.1, align 4, !noundef !{}
   store i32 %.r85.1, ptr %.s.i32..swept.1
   br label %.L86
 .L86:
@@ -1076,13 +1076,13 @@ define i64 @B_sumsq64_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %b
 .L41:
   %.r41.0 = load i64, ptr %.s.i64.i
   %.p41.1 = getelementptr inbounds i32, ptr %xs, i64 %.r41.0
-  %.r41.1 = load i32, ptr %.p41.1, align 4
+  %.r41.1 = load i32, ptr %.p41.1, align 4, !noundef !{}
   store i32 %.r41.1, ptr %.s.i32..swept.0
   br label %.L43
 .L43:
   %.r43.0 = load i64, ptr %.s.i64.i
   %.p43.1 = getelementptr inbounds i32, ptr %xs, i64 %.r43.0
-  %.r43.1 = load i32, ptr %.p43.1, align 4
+  %.r43.1 = load i32, ptr %.p43.1, align 4, !noundef !{}
   store i32 %.r43.1, ptr %.s.i32..swept.1
   br label %.L44
 .L44:
@@ -1154,13 +1154,13 @@ define i64 @B_sumsq64_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %b
 .L56:
   %.r56.0 = load i64, ptr %.s.i64.i
   %.p56.1 = getelementptr inbounds i32, ptr %xs, i64 %.r56.0
-  %.r56.1 = load i32, ptr %.p56.1, align 4
+  %.r56.1 = load i32, ptr %.p56.1, align 4, !noundef !{}
   store i32 %.r56.1, ptr %.s.i32..swept.0
   br label %.L58
 .L58:
   %.r58.0 = load i64, ptr %.s.i64.i
   %.p58.1 = getelementptr inbounds i32, ptr %xs, i64 %.r58.0
-  %.r58.1 = load i32, ptr %.p58.1, align 4
+  %.r58.1 = load i32, ptr %.p58.1, align 4, !noundef !{}
   store i32 %.r58.1, ptr %.s.i32..swept.1
   br label %.L59
 .L59:
@@ -1671,7 +1671,7 @@ define i64 @B_sum64_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
   %.r30.0 = load i64, ptr %.s.long.s
   %.r30.1 = load i64, ptr %.s.i64.i
   %.p30.2 = getelementptr inbounds i32, ptr %xs, i64 %.r30.1
-  %.r30.2 = load i32, ptr %.p30.2, align 4
+  %.r30.2 = load i32, ptr %.p30.2, align 4, !noundef !{}
   %.r30.3 = sext i32 %.r30.2 to i64
   %.r30.4 = add i64 %.r30.0, %.r30.3
   store i64 %.r30.4, ptr %.s.long.s
@@ -1878,7 +1878,7 @@ define i32 @B_sumabs_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
 .L39:
   %.r39.0 = load i64, ptr %.s.i64.i
   %.p39.1 = getelementptr inbounds i32, ptr %xs, i64 %.r39.0
-  %.r39.1 = load i32, ptr %.p39.1, align 4
+  %.r39.1 = load i32, ptr %.p39.1, align 4, !noundef !{}
   store i32 %.r39.1, ptr %.s.i32..swept.0
   br label %.L41
 .L41:
@@ -1937,7 +1937,7 @@ define i32 @B_sumabs_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
 .L50:
   %.r50.0 = load i64, ptr %.s.i64.i
   %.p50.1 = getelementptr inbounds i32, ptr %xs, i64 %.r50.0
-  %.r50.1 = load i32, ptr %.p50.1, align 4
+  %.r50.1 = load i32, ptr %.p50.1, align 4, !noundef !{}
   store i32 %.r50.1, ptr %.s.i32..swept.0
   br label %.L52
 .L52:
@@ -2261,13 +2261,13 @@ define i32 @B_sumdiff_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %b
 .L41:
   %.r41.0 = load i64, ptr %.s.i64.i
   %.p41.1 = getelementptr inbounds i32, ptr %xs, i64 %.r41.0
-  %.r41.1 = load i32, ptr %.p41.1, align 4
+  %.r41.1 = load i32, ptr %.p41.1, align 4, !noundef !{}
   store i32 %.r41.1, ptr %.s.i32..swept.0
   br label %.L43
 .L43:
   %.r43.0 = load i64, ptr %.s.i64.i
   %.p43.1 = getelementptr inbounds i32, ptr %ys, i64 %.r43.0
-  %.r43.1 = load i32, ptr %.p43.1, align 4
+  %.r43.1 = load i32, ptr %.p43.1, align 4, !noundef !{}
   store i32 %.r43.1, ptr %.s.i32..swept.1
   br label %.L44
 .L44:
@@ -2344,13 +2344,13 @@ define i32 @B_sumdiff_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %b
 .L56:
   %.r56.0 = load i64, ptr %.s.i64.i
   %.p56.1 = getelementptr inbounds i32, ptr %xs, i64 %.r56.0
-  %.r56.1 = load i32, ptr %.p56.1, align 4
+  %.r56.1 = load i32, ptr %.p56.1, align 4, !noundef !{}
   store i32 %.r56.1, ptr %.s.i32..swept.0
   br label %.L58
 .L58:
   %.r58.0 = load i64, ptr %.s.i64.i
   %.p58.1 = getelementptr inbounds i32, ptr %ys, i64 %.r58.0
-  %.r58.1 = load i32, ptr %.p58.1, align 4
+  %.r58.1 = load i32, ptr %.p58.1, align 4, !noundef !{}
   store i32 %.r58.1, ptr %.s.i32..swept.1
   br label %.L59
 .L59:
@@ -2714,7 +2714,7 @@ define i32 @B_sumbytes_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %
 .L39:
   %.r39.0 = load i64, ptr %.s.i64.i
   %.p39.1 = getelementptr inbounds i8, ptr %bs, i64 %.r39.0
-  %.r39.1 = load i8, ptr %.p39.1, align 1
+  %.r39.1 = load i8, ptr %.p39.1, align 1, !noundef !{}
   %.r39.2 = zext i8 %.r39.1 to i32
   store i32 %.r39.2, ptr %.s.i32..swept.0
   br label %.L41
@@ -2761,7 +2761,7 @@ define i32 @B_sumbytes_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %
 .L48:
   %.r48.0 = load i64, ptr %.s.i64.i
   %.p48.1 = getelementptr inbounds i8, ptr %bs, i64 %.r48.0
-  %.r48.1 = load i8, ptr %.p48.1, align 1
+  %.r48.1 = load i8, ptr %.p48.1, align 1, !noundef !{}
   %.r48.2 = zext i8 %.r48.1 to i32
   store i32 %.r48.2, ptr %.s.i32..swept.0
   br label %.L50
@@ -3048,7 +3048,7 @@ define i32 @B_countif_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %b
 .L39:
   %.r39.0 = load i64, ptr %.s.i64.i
   %.p39.1 = getelementptr inbounds i32, ptr %xs, i64 %.r39.0
-  %.r39.1 = load i32, ptr %.p39.1, align 4
+  %.r39.1 = load i32, ptr %.p39.1, align 4, !noundef !{}
   %.r39.2 = icmp sgt i32 %.r39.1, 100
   br i1 %.r39.2, label %.L41, label %.L42
 .L41:
@@ -3089,7 +3089,7 @@ define i32 @B_countif_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %b
 .L48:
   %.r48.0 = load i64, ptr %.s.i64.i
   %.p48.1 = getelementptr inbounds i32, ptr %xs, i64 %.r48.0
-  %.r48.1 = load i32, ptr %.p48.1, align 4
+  %.r48.1 = load i32, ptr %.p48.1, align 4, !noundef !{}
   %.r48.2 = icmp sgt i32 %.r48.1, 100
   br i1 %.r48.2, label %.L50, label %.L51
 .L50:
@@ -3383,13 +3383,13 @@ define i32 @B_sumif_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
 .L39:
   %.r39.0 = load i64, ptr %.s.i64.i
   %.p39.1 = getelementptr inbounds i32, ptr %xs, i64 %.r39.0
-  %.r39.1 = load i32, ptr %.p39.1, align 4
+  %.r39.1 = load i32, ptr %.p39.1, align 4, !noundef !{}
   %.r39.2 = icmp sgt i32 %.r39.1, 100
   br i1 %.r39.2, label %.L41, label %.L42
 .L41:
   %.r41.0 = load i64, ptr %.s.i64.i
   %.p41.1 = getelementptr inbounds i32, ptr %xs, i64 %.r41.0
-  %.r41.1 = load i32, ptr %.p41.1, align 4
+  %.r41.1 = load i32, ptr %.p41.1, align 4, !noundef !{}
   store i32 %.r41.1, ptr %.s.i32..swept.0
   br label %.L43
 .L43:
@@ -3437,13 +3437,13 @@ define i32 @B_sumif_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
 .L50:
   %.r50.0 = load i64, ptr %.s.i64.i
   %.p50.1 = getelementptr inbounds i32, ptr %xs, i64 %.r50.0
-  %.r50.1 = load i32, ptr %.p50.1, align 4
+  %.r50.1 = load i32, ptr %.p50.1, align 4, !noundef !{}
   %.r50.2 = icmp sgt i32 %.r50.1, 100
   br i1 %.r50.2, label %.L52, label %.L53
 .L52:
   %.r52.0 = load i64, ptr %.s.i64.i
   %.p52.1 = getelementptr inbounds i32, ptr %xs, i64 %.r52.0
-  %.r52.1 = load i32, ptr %.p52.1, align 4
+  %.r52.1 = load i32, ptr %.p52.1, align 4, !noundef !{}
   store i32 %.r52.1, ptr %.s.i32..swept.0
   br label %.L54
 .L54:
@@ -3691,14 +3691,14 @@ define i32 @B_max_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
 .L20:
   %.r20.0 = load i64, ptr %.s.i64.i
   %.p20.1 = getelementptr inbounds i32, ptr %xs, i64 %.r20.0
-  %.r20.1 = load i32, ptr %.p20.1, align 4
+  %.r20.1 = load i32, ptr %.p20.1, align 4, !noundef !{}
   %.r20.2 = load i32, ptr %.s.i32.m
   %.r20.3 = icmp sgt i32 %.r20.1, %.r20.2
   br i1 %.r20.3, label %.L22, label %.L23
 .L22:
   %.r22.0 = load i64, ptr %.s.i64.i
   %.p22.1 = getelementptr inbounds i32, ptr %xs, i64 %.r22.0
-  %.r22.1 = load i32, ptr %.p22.1, align 4
+  %.r22.1 = load i32, ptr %.p22.1, align 4, !noundef !{}
   store i32 %.r22.1, ptr %.s.i32.m
   br label %.L21
 .L23:
@@ -3907,13 +3907,13 @@ define i32 @B_add_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
 .L23:
   %.r23.0 = load i64, ptr %.s.i64.i
   %.p23.1 = getelementptr inbounds i32, ptr %xs, i64 %.r23.0
-  %.r23.1 = load i32, ptr %.p23.1, align 4
+  %.r23.1 = load i32, ptr %.p23.1, align 4, !noundef !{}
   store i32 %.r23.1, ptr %.s.i32..swept.0
   br label %.L25
 .L25:
   %.r25.0 = load i64, ptr %.s.i64.i
   %.p25.1 = getelementptr inbounds i32, ptr %ys, i64 %.r25.0
-  %.r25.1 = load i32, ptr %.p25.1, align 4
+  %.r25.1 = load i32, ptr %.p25.1, align 4, !noundef !{}
   store i32 %.r25.1, ptr %.s.i32..swept.1
   br label %.L26
 .L26:
@@ -4101,7 +4101,7 @@ define i32 @B_scale_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
 .L23:
   %.r23.0 = load i64, ptr %.s.i64.i
   %.p23.1 = getelementptr inbounds i32, ptr %xs, i64 %.r23.0
-  %.r23.1 = load i32, ptr %.p23.1, align 4
+  %.r23.1 = load i32, ptr %.p23.1, align 4, !noundef !{}
   store i32 %.r23.1, ptr %.s.i32..swept.0
   br label %.L25
 .L25:
@@ -4316,13 +4316,13 @@ define i32 @B_mean2_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
 .L23:
   %.r23.0 = load i64, ptr %.s.i64.i
   %.p23.1 = getelementptr inbounds i32, ptr %xs, i64 %.r23.0
-  %.r23.1 = load i32, ptr %.p23.1, align 4
+  %.r23.1 = load i32, ptr %.p23.1, align 4, !noundef !{}
   store i32 %.r23.1, ptr %.s.i32..swept.0
   br label %.L25
 .L25:
   %.r25.0 = load i64, ptr %.s.i64.i
   %.p25.1 = getelementptr inbounds i32, ptr %ys, i64 %.r25.0
-  %.r25.1 = load i32, ptr %.p25.1, align 4
+  %.r25.1 = load i32, ptr %.p25.1, align 4, !noundef !{}
   store i32 %.r25.1, ptr %.s.i32..swept.1
   br label %.L26
 .L26:
@@ -4767,14 +4767,14 @@ define i32 @B_same_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, 
   %.r29.1 = load i64, ptr %.s.i64..at
   %.r29.2 = add i64 %.r29.0, %.r29.1
   %.p29.3 = getelementptr inbounds i32, ptr %xs, i64 %.r29.2
-  %.r29.3 = load i32, ptr %.p29.3, align 4
+  %.r29.3 = load i32, ptr %.p29.3, align 4, !noundef !{}
   %.r29.4 = load i64, ptr %.s.i64..beside.0
   %.r29.5 = load i64, ptr %.s.i64.i
   %.r29.6 = load i64, ptr %.s.i64..at
   %.r29.7 = add i64 %.r29.5, %.r29.6
   %.r29.8 = add i64 %.r29.4, %.r29.7
   %.p29.9 = getelementptr inbounds i32, ptr %xs, i64 %.r29.8
-  %.r29.9 = load i32, ptr %.p29.9, align 4
+  %.r29.9 = load i32, ptr %.p29.9, align 4, !noundef !{}
   %.r29.10 = icmp ne i32 %.r29.3, %.r29.9
   br i1 %.r29.10, label %.L31, label %.L32
 .L31:
@@ -5032,11 +5032,11 @@ define i32 @B_bubble_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
 .L43:
   %.r43.0 = load i64, ptr %.s.i64.i
   %.p43.1 = getelementptr inbounds i32, ptr %xs, i64 %.r43.0
-  %.r43.1 = load i32, ptr %.p43.1, align 4
+  %.r43.1 = load i32, ptr %.p43.1, align 4, !noundef !{}
   %.r43.2 = load i64, ptr %.s.i64.i
   %.r43.3 = sub i64 %.r43.2, 1
   %.p43.4 = getelementptr inbounds i32, ptr %xs, i64 %.r43.3
-  %.r43.4 = load i32, ptr %.p43.4, align 4
+  %.r43.4 = load i32, ptr %.p43.4, align 4, !noundef !{}
   %.r43.5 = icmp slt i32 %.r43.1, %.r43.4
   br i1 %.r43.5, label %.L45, label %.L46
 .L45:
@@ -5077,11 +5077,11 @@ define i32 @B_bubble_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
 .L52:
   %.r52.0 = load i64, ptr %.s.i64.i
   %.p52.1 = getelementptr inbounds i32, ptr %xs, i64 %.r52.0
-  %.r52.1 = load i32, ptr %.p52.1, align 4
+  %.r52.1 = load i32, ptr %.p52.1, align 4, !noundef !{}
   %.r52.2 = load i64, ptr %.s.i64.i
   %.r52.3 = sub i64 %.r52.2, 1
   %.p52.4 = getelementptr inbounds i32, ptr %xs, i64 %.r52.3
-  %.r52.4 = load i32, ptr %.p52.4, align 4
+  %.r52.4 = load i32, ptr %.p52.4, align 4, !noundef !{}
   %.r52.5 = icmp slt i32 %.r52.1, %.r52.4
   br i1 %.r52.5, label %.L54, label %.L55
 .L54:
