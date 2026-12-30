@@ -1118,7 +1118,30 @@ for (Node *n = root; n != nil; n = n.left) { Log(@"%d", n.key); }
 Only the `strong` properties are counted, no variable is, and in a program without an `@autoreleasepool` nothing is. An object takes 8
 bytes more than its properties, and a `weak` property takes 16.
 
-Not yet: arrays, dictionaries and structs in an object, objects in an array or a struct, in a block, and in an `@async` method.
+An array of objects is an object itself, as in Objective-C:
+
+```objc
+@interface Node : Object
+@property int key;
+@property (strong) MutableArray<Node *> *children;
+@end
+
+node.children = [MutableArray array];
+[node.children addObject:child];
+for (Node *n in node.children) { sum += n.key; }
+```
+
+It is passed as what it is and not as a copy, can be `strong` or `weak`, and is `nil` at first. It has its elements as a `strong` property has its object: they stay
+as long as it has them. `MutableArray<id<Shape>> *` holds objects of several types. There are `count`, `xs[i]`, `firstObject`, `lastObject`, `addObject:`,
+`insertObject:atIndex:`, `removeObjectAtIndex:`, `removeLastObject`, `removeAllObjects`, `removeObject:`, `containsObject:`, `addObjectsFromArray:`, `copy`, `mutableCopy` and
+`@[a, b]`. An `Array<Node *> *` is one that is not changed through this name. A subscript that is out of range, and `nil` as an element, stop the program. To sort them, or
+to search with a block, is not there yet.
+
+Not yet: arrays of numbers and structs, dictionaries and structs in an object, objects in a dictionary or a struct, and in an `@async` method.
+
+A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
+`@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once
+would be counted wrong.
 
 ## Blocks
 
@@ -1282,7 +1305,7 @@ there, one without the method, the program stops.
 
 An optional method is not passed on by `forwardingTargetForSelector:`.
 
-Not there yet: an array of `id<Player>`, `id<Player>` in a struct, `+` methods in a protocol, and properties that are `@optional`.
+Not there yet: `id<Player>` in a struct, `+` methods in a protocol, and properties that are `@optional`.
 
 ## Results
 

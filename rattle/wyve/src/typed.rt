@@ -583,7 +583,7 @@ pub enum Sys {
     /// What `heap.rt` makes of the objects of a program
     HeapMake, HeapNote, HeapHold, HeapLose, HeapRelease, HeapOwn, HeapSee, HeapSeen, HeapMark, HeapDrain, HeapRead(Number), HeapWrite(Number),
     /// A string of an object: another one for it, its order beside one, a byte, and a copy
-    HeapGiveText, HeapCompare, HeapByte, HeapText,
+    HeapGrow, HeapGiveText, HeapCompare, HeapByte, HeapText,
     /// The object that a message goes to, which has to be there
     HeapThere,
     /// `HeapDrain`, but not what these see
@@ -649,6 +649,7 @@ pub const SYSTEM: &[(Sys, &str, &str)] = &[
     (Sys::HeapMark, "Wyve$Heap", "mark"),
     (Sys::HeapDrain, "Wyve$Heap", "drain:"),
     (Sys::HeapDrainBut, "Wyve$Heap", "drain:but:and:and:and:"),
+    (Sys::HeapGrow, "Wyve$Heap", "grow:"),
     (Sys::HeapGiveText, "Wyve$Heap", "giveAt:offset:string:"),
     (Sys::HeapCompare, "Wyve$Heap", "compareAt:offset:string:"),
     (Sys::HeapByte, "Wyve$Heap", "byte:at:offset:"),
@@ -735,7 +736,7 @@ impl Sys {
             Sys::TaskGive(Number::Bool) => &[("value", Number::Bool), ("place", Number::UInt64)],
             Sys::Exit => &[("code", Number::Int64)],
             Sys::HeapMake => &[("kind", Number::UInt64), ("size", Number::UInt64), ("strong", Number::UInt64)],
-            Sys::HeapNote | Sys::HeapThere | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease => &[("object", Number::UInt64)],
+            Sys::HeapNote | Sys::HeapThere | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease | Sys::HeapGrow => &[("object", Number::UInt64)],
             Sys::HeapOwn | Sys::HeapSee => &[("object", Number::UInt64), ("place", Number::UInt64), ("offset", Number::UInt64)],
             Sys::HeapSeen | Sys::HeapRead(_) | Sys::HeapGiveText | Sys::HeapCompare => &[("place", Number::UInt64), ("offset", Number::UInt64)],
             Sys::HeapByte => &[("index", Number::UInt64), ("place", Number::UInt64), ("offset", Number::UInt64)],
@@ -760,7 +761,7 @@ impl Sys {
             Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::SharedPlace | Sys::SharedHold | Sys::TaskSleep | Sys::Random => Some(Number::UInt64),
             Sys::TaskTake(t) | Sys::HeapRead(t) => Some(t),
             Sys::HeapMake | Sys::HeapNote | Sys::HeapThere | Sys::HeapSeen | Sys::HeapMark => Some(Number::UInt64),
-            Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease | Sys::HeapOwn | Sys::HeapSee | Sys::HeapDrain | Sys::HeapDrainBut | Sys::HeapWrite(_) | Sys::HeapGiveText | Sys::HeapText => None,
+            Sys::HeapGrow | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease | Sys::HeapOwn | Sys::HeapSee | Sys::HeapDrain | Sys::HeapDrainBut | Sys::HeapWrite(_) | Sys::HeapGiveText | Sys::HeapText => None,
             Sys::HeapCompare => Some(Number::Int),
             Sys::HeapByte => Some(Number::Byte),
             _ => Some(Number::Int64),
@@ -778,7 +779,7 @@ impl Sys {
 
     /// Has it to do with the objects of the program?
     pub fn is_heap(self) -> bool {
-        matches!(self, Sys::HeapMake | Sys::HeapNote | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease | Sys::HeapOwn | Sys::HeapSee | Sys::HeapSeen | Sys::HeapMark | Sys::HeapDrain | Sys::HeapRead(_) | Sys::HeapWrite(_)
+        matches!(self, Sys::HeapGrow | Sys::HeapMake | Sys::HeapNote | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease | Sys::HeapOwn | Sys::HeapSee | Sys::HeapSeen | Sys::HeapMark | Sys::HeapDrain | Sys::HeapRead(_) | Sys::HeapWrite(_)
             | Sys::HeapGiveText | Sys::HeapCompare | Sys::HeapByte | Sys::HeapText | Sys::HeapThere | Sys::HeapDrainBut)
     }
 

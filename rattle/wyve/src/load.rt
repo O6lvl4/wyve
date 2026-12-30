@@ -1258,7 +1258,8 @@ impl Files {
                     return fail(*line, format!("`{}` is already defined", n));
                 }
             }
-            let ts = crate::protocols::at_places(self.renamed(f, &find, &spell, &everywhere)?, &mut m.anys);
+            let ts = crate::lists::at_places(self.renamed(f, &find, &spell, &everywhere)?, &mut m.rows, &mut m.anys);
+            let ts = crate::protocols::at_places(ts, &mut m.anys);
             if let Some((line, n)) = crate::protocols::misplaced(&ts) {
                 return fail(line, format!("an `id<{n}>` can be a parameter, `(id<{n}>)x`, or an object: a property of an `Object`, a variable, or what a method returns"));
             }

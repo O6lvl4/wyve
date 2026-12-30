@@ -13,6 +13,7 @@
 
 use crate::conform::struct_in;
 use crate::lex::{Kind, Token};
+use crate::lists::held_by;
 use crate::parse::Parser;
 use crate::program::*;
 use crate::tree::*;
@@ -139,7 +140,7 @@ fn shown(t: &str) -> String {
 
 impl Answers {
     fn is_object(&self, t: &str) -> bool {
-        t.starts_with(OBJECT) || self.objects.iter().any(|o| o == t)
+        t.starts_with(OBJECT) || held_by(t).is_some() || self.objects.iter().any(|o| o == t)
     }
 
     /// What a variable of this type is, as `Types` has it.
@@ -199,6 +200,7 @@ impl Answers {
         let known = match e {
             Expr::Text(_) => Some(String::from("Wyve$String")),
             Expr::Var(x) => path(x),
+            Expr::Index(x, _) if self.element(env, x).is_some() => self.element(env, x),
             Expr::Index(x, _) => path(x).and_then(|t| t.strip_prefix("[").map(|t| struct_in(t.trim_end_matches(']').trim_start_matches('+')))),
             Expr::Cond(_, a, b) => self.type_of(env, a).or_else(|| self.type_of(env, b)),
             Expr::Call(x, s, all) => {
@@ -212,6 +214,9 @@ impl Answers {
             }
             Expr::Send(to, s, _) => {
                 let of = self.type_of(env, to)?;
+                if let Some(t) = held_by(&of).filter(|_| ["#character:", "objectAtIndex:", ".lastObject", ".firstObject", "lastObject", "firstObject"].contains(&s.as_str())) {
+                    return Some(String::from(t));
+                }
                 if s.starts_with(".") {
                     self.along(of, s)
                 } else if s == "init" && self.method(&of, s, true).is_none() {
@@ -223,6 +228,24 @@ impl Answers {
             _ => None,
         };
         known.filter(|t| !t.is_empty())
+    }
+
+    /// What `car.wheels[i]` is, or `car.wheels[i].tyre`, which the parser has as `car.wheels.tyre` and `i`.
+    fn element(&self, env: &Types, x: &str) -> Option<String> {
+        let (head, rest) = x.split_at(x.find('.').unwrap_or(x.len()));
+        let mut ty = lookup(env, head)?.clone();
+        let mut left = rest.trim_start_matches('.');
+        loop {
+            if let Some(t) = held_by(&ty) {
+                return self.along(String::from(t), left);
+            }
+            let (f, after) = left.split_once('.').unwrap_or((left, ""));
+            if f.is_empty() {
+                return None;
+            }
+            ty = self.along(ty, f)?;
+            left = after;
+        }
     }
 
     fn is_number(&self, env: &Types, e: &Expr) -> bool {
@@ -329,11 +352,16 @@ impl Answers {
             }
             Expr::Block(ps, body, _) => {
                 // it is read again later; here only what it does with an `id<Player>` counts
-                if env.iter().any(|v| v.1.starts_with(ANY)) {
+                let is_about = env.iter().any(|v| self.is_object(&v.1) && says(body, &v.0)) || self.objects.iter().any(|o| says(body, o));
+                if is_about || env.iter().any(|v| v.1.starts_with(ANY)) {
                     if let Ok(b) = Parser::new(body.clone()).stmts() {
                         let mut inside: Types = ps.iter().map(|p| (p.1.clone(), p.0.clone())).collect();
                         inside.extend_from_slice(env);
-                        self.body(&inside, &b)?;
+                        let new = self.body(&inside, &b)?;
+                        // later nobody knows what is an object
+                        if is_about {
+                            return Ok(read_block(ps, new, line));
+                        }
                     }
                 }
                 return Ok(e.clone());
@@ -635,7 +663,7 @@ pub fn at_places(ts: Vec<Token>, found: &mut Vec<(String, u64)>) -> Vec<Token> {
         };
         let is_named = matches!(ts.get(i + 4).map(|t| &t.kind), Some(Kind::Word(_)));
         let starts = [";", "{", "}", ")"].iter().any(|s| is(i - 1, s)) || matches!(&ts[i - 1].kind, Kind::At(w) if w == "property")
-            || is(i - 1, "(") && ts[i - 2].is_word("for") && is(i + 5, "=");
+            || is(i - 1, "(") && ts[i - 2].is_word("for") && (is(i + 5, "=") || ts.get(i + 5).is_some_and(|t| t.is_word("in")));
         let is_result = is(i - 1, "(") && (is(i - 2, "-") || is(i - 2, "+")) && is(i + 4, ")");
         if is_named && starts || is_result {
             let line = ts[i].line;
