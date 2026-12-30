@@ -4745,6 +4745,50 @@ def object_arrays():
         def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(top + ways[k][0] + " return 0; }\n"); return run(WYVEC, "run", f)
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             for (code, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect((rc not in (0, 1) if want is None else rc == want) and (says in out if rc else out == says) and "$" not in out, f"{code}: {rc} {out}")
+def objects_beside_strings():
+    """What tidies up the strings of a struct lets no object go, so a method that has the name of one of its methods is as any other."""
+    program = """@interface Node : Object
+@property int value;
+@property (strong) MutableArray<Node *> *parts;
++ (Node *)make:(int)value;
+- (Node *)copied;
+- (void)add:(int)v;
+@end
+@implementation Node
+- (void)add:(int)v { self.value += v; }
++ (Node *)make:(int)value { Node *n = [[Node alloc] init]; n.value = value; n.parts = [MutableArray array]; return n; }
+- (Node *)copied
+{
+    Node *new = [Node make:0]; [new add:self.value];
+    for (Node *p in self.parts) { [new.parts addObject:[p copied]]; }
+    return new;
+}
+@end
+@interface Names : Struct
+@property MutableArray<String *> *all;
+- (void)set:(String *)s;
+- (int)value;
+@end
+@implementation Names
+- (int)value { [self set:@"x"]; return 1; }
+- (void)set:(String *)s { [self.all addObject:s]; self.all[0] = [s stringByAppendingString:@"!"]; }
+@end
+int main(void)
+{
+    Node *n = [Node make:1]; [n.parts addObject:[Node make:2]]; [n.parts addObject:[Node make:3]];
+    Names names = [Names new];
+    for (int i = 0; i < 3000; i++) { [names set:[String stringWithFormat:@"name %d", i]]; n = [n copied]; }
+    int sum = 0;
+    for (Node *p in n.parts) { sum += p.value; }
+    Log(@"%d %@ %zu", sum, names.all[0], names.all.count);
+    return 0;
+}
+"""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for text in (program, program.replace("i < 3000; i++) {", "i < 3000; i++) @autoreleasepool {")):
+            f.write_text(text); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "5 name 2999! 3000\n", (rc, out))
+tests["objects beside strings"] = objects_beside_strings
 tests["arrays of objects"] = object_arrays
 def object_arrays_by_chance():
     sys.path.insert(0, str(HERE / "tests")); from random_object_arrays import check
