@@ -6898,6 +6898,19 @@ def kinds_of_objects():
         f.write_text(top + "int main(void)\n{\n    " + 'id<Expr> e = [U make:1]; Add *a = (Add *)e; Log(@"not here %d", a == nil);' + "\n    return 0;\n}\n"); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1) and out.startswith("wyvec: the program was stopped"), (rc, out))
 tests["kinds of objects"] = kinds_of_objects
 
+def own_pools():
+    """What a method makes for itself goes when it returns, and what it gives to others stays."""
+    s = 0
+    for t in range(100000): s = (s + (999 ^ t) + (t % 1100 + 1 if t % 1100 < 1000 else t)) % 1000003
+    want = f"51999 name 299 of many name 17 of many! name 5 of many 300\nm3 m299 v297 m299-x 4 set 299\n2.0 3819000\n{s}\n"
+    with tempfile.TemporaryDirectory() as d:
+        exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/own_pools.wyv", "-o", exe); expect(rc == 0, out)
+        rc, out = run(exe, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, want), out)
+        if sys.platform == "darwin":
+            most = subprocess.run(["/usr/bin/time", "-l", exe], capture_output=True, text=True).stderr
+            expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
+tests["own pools"] = own_pools
+
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
 # purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does

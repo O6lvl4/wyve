@@ -3621,7 +3621,40 @@ fn refused<T>(line: u64, message: &str, notes: &[&str]) -> E<T> {
     Err(vec![m])
 }
 
+/// Can nothing that the method makes be seen by who called it? It gives a number or nothing, and what it gets is numbers, and arrays
+/// that it only reads.
+fn keeps_to_itself(iface: &str, s: &Sig) -> bool {
+    let k = &s.contracts;
+    let is_ours = !iface.starts_with("Wyve$") && !iface.contains("any$") && !iface.starts_with("WYVProgram") && !crate::load::is_prelude(iface);
+    is_ours && matches!(s.gives, Gives::Value(_) | Gives::Nothing) && s.flat.also.is_empty() && s.flat.grows.is_empty()
+        && k.task.is_none() && !k.here && k.accel.is_none() && k.interrupt.is_none() && k.symbol.is_none() && !k.gives_place
+        && s.params.iter().all(|p| matches!(&p.ty, Type::Value(_) | Type::Pointer(_, true) | Type::Record(_, _, true)))
+}
+
+/// Does it take memory that stays when it returns?
+fn leaves_memory(b: &Code) -> bool {
+    let mut found = false;
+    b.each(&mut |c| match c {
+        Code::Alloc(0, _, _, _) | Code::Join(0, _, _, _, _, _) | Code::Grow(0, _, _, _) => found = true,
+        Code::Call(c) => found = found || matches!(&c.bind, Some((_, _, 0))) || c.takes.iter().any(|t| t.0.2 == 0),
+        _ => {}
+    });
+    found
+}
+
+/// The function of a method. What it makes for itself goes when it returns, as with ARC: it has a pool of its own then, which nobody can
+/// tell but by the memory.
 pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s: &Sig, body: &[Stmt], line: u64, marks: Marks) -> E<Fun> {
+    let f = elab_in(all, consts, iface, symbol, s, body, line, marks, false)?;
+    if keeps_to_itself(iface, s) && leaves_memory(&f.body) {
+        if let Ok(g) = elab_in(all, consts, iface, symbol, s, body, line, marks, true) {
+            return Ok(g);
+        }
+    }
+    Ok(f)
+}
+
+fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s: &Sig, body: &[Stmt], line: u64, marks: Marks, has_pool: bool) -> E<Fun> {
     let k = &s.contracts;
     let structs = all.structs;
     if k.vectorize.is_some() || k.airborne || !k.limits.is_empty() {
@@ -3756,7 +3789,13 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
         c.add_var(count, Number::UInt64, false);
     }
     resets(rest, &mut c.resets);
-    let mut b = c.stmts(rest)?;
+    let mut b = if has_pool {
+        let mut c = c.clone();
+        c.pools = 1;
+        seq(Code::Open(0, Vec::new()), seq(c.stmts(rest)?, Code::Close(0, Vec::new()))).keeping(0)
+    } else {
+        c.stmts(rest)?
+    };
     if !hands.is_empty() {
         b = b.handing(&hands);
         if s.flat.ret.is_none() {
