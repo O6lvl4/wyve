@@ -333,6 +333,7 @@ impl<'a> Sweep<'a> {
             Val::Var(_, x) => x != self.i && !self.is_set(x),
             Val::Lit(_, _) => true,
             Val::Bin(WORD, Op::Add | Op::Sub | Op::Mul | Op::Wrap | Op::WrapSub | Op::WrapMul, a, b) => self.rests(a) && self.rests(b),
+            Val::Bin(WORD, Op::Div | Op::Shr, a, k) => self.rests(a) && matches!(&**k, Val::Lit(_, 1..=63)),
             _ => false,
         }
     }
@@ -349,8 +350,8 @@ impl<'a> Sweep<'a> {
             _ => (None, at),
         };
         let (beside, to) = match at {
-            at if self.i == TURN => {
-                let (base, by) = far_from(at)?;
+            at if self.i == TURN || self.across(at).is_some() => {
+                let (base, by) = if self.i == TURN { far_from(at)? } else { self.across(at)? };
                 if !self.rests(&base) {
                     return None;
                 }
@@ -363,8 +364,8 @@ impl<'a> Sweep<'a> {
                 };
                 let from = uv(&beside_name(k));
                 (Beside::Far(k, by), match by {
-                    Some(by) => bin(Op::Wrap, from, bin(Op::WrapMul, uv(TURN), u64_of(by))),
-                    None => bin(Op::WrapSub, from, uv(TURN)),
+                    Some(by) => bin(Op::Wrap, from, bin(Op::WrapMul, uv(self.i), u64_of(by))),
+                    None => bin(Op::WrapSub, from, uv(self.i)),
                 })
             }
             e if is_var(e, self.i) => (Beside::Nothing, uv(self.i)),
@@ -402,6 +403,48 @@ impl<'a> Sweep<'a> {
             self.ways.push(way);
         }
         Some(to)
+    }
+
+    /// `e - i`, and `i * 2` with something that stays beside it: where it would be for an `i` of 0, and how far each round goes. What
+    /// does not go round has no place then, as each array is shorter than 2^62.
+    fn across(&self, at: &Val) -> Option<(Val, Option<u64>)> {
+        let known = |k: &Val| matches!(k, Val::Lit(WORD, k) if *k < 1 << 32);
+        // `n - 1`, which goes round if there is none
+        let from = |e: &Val| match e {
+            Val::Var(WORD, _) | Val::Lit(WORD, _) if self.rests(e) => Some(e.clone()),
+            Val::Bin(WORD, Op::Sub | Op::WrapSub, a, k) if matches!(&**a, Val::Var(WORD, _)) && self.rests(a) && known(k) => Some(bin(Op::WrapSub, (**a).clone(), (**k).clone())),
+            _ => None,
+        };
+        let times = |e: &Val| match e {
+            Val::Bin(WORD, Op::Mul | Op::WrapMul, a, b) => match (&**a, &**b) {
+                (Val::Lit(WORD, by @ 2..=65536), i) | (i, Val::Lit(WORD, by @ 2..=65536)) if is_var(i, self.i) => Some(*by),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(by) = times(at) {
+            return Some((u64_of(0), Some(by)));
+        }
+        let Val::Bin(WORD, op, a, b) = at else { return None };
+        match op {
+            Op::Sub | Op::WrapSub if is_var(b, self.i) => Some((from(a)?, None)),
+            // `n - i - 1`
+            Op::Sub | Op::WrapSub if known(b) => match &**a {
+                Val::Bin(WORD, Op::Sub | Op::WrapSub, n, i) if is_var(i, self.i) && matches!(&**n, Val::Var(WORD, _)) && self.rests(n) => {
+                    Some((bin(Op::WrapSub, (**n).clone(), (**b).clone()), None))
+                }
+                _ => None,
+            },
+            Op::Add | Op::Wrap => {
+                let (by, e) = match (times(a), times(b)) {
+                    (Some(by), _) => (by, b),
+                    (_, Some(by)) => (by, a),
+                    _ => return None,
+                };
+                if matches!(&**e, Val::Var(WORD, _) | Val::Lit(WORD, _)) && self.rests(e) { Some(((**e).clone(), Some(by))) } else { None }
+            }
+            _ => None,
+        }
     }
 
     fn named(&mut self, t: Number, e: Val) -> Val {
@@ -945,7 +988,9 @@ fn all_within(w: &Sweep, then: Code) -> Code {
                     Some(by) => bin(Op::Div, bin(Op::WrapSub, bin(Op::WrapSub, size.clone(), u64_of(1)), k.clone()), u64_of(*by)),
                     None => k.clone(),
                 };
-                branch(cmp(WORD, Op::Lt, k, size), fits(bin(Op::Wrap, room, u64_of(1)), asked), Code::Skip)
+                // where it goes down, the first round is the farthest
+                let far = if by.is_none() { bin(Op::WrapSub, k, uv(w.i)) } else { k };
+                branch(cmp(WORD, Op::Lt, far, size), fits(bin(Op::Wrap, room, u64_of(1)), asked), Code::Skip)
             }
             // `i` is no less than `k` from the start, and so is where it ends
             Beside::Less(k) => branch(cmp(WORD, Op::Ge, uv(w.i), u64_of(*k)), branch(cmp(WORD, Op::Le, bin(Op::WrapSub, uv(UNTIL), u64_of(*k)), size), asked, Code::Skip), Code::Skip),
@@ -989,12 +1034,136 @@ fn counted(s: &Code, names: &[(String, Val)]) -> Code {
     }
 }
 
+/// A loop that counts with an `int`, and only reads at places it says: the same with a `UInteger`.
+pub struct Unsigned {
+    /// Only then: neither where it begins nor where it ends is below 0, or 2^30 or more
+    pub fits: Vec<Val>,
+    pub first: Code,
+    pub test: Val,
+    pub body: Code,
+    pub last: Code,
+}
+
+/// `e` with the subscripts of `i` by `at`, which is one more where it goes down: so it does not go below 0. `None`: `i` is read in
+/// another way.
+fn placed_by(e: &Val, i: &str, at: &str, down: bool) -> Option<Val> {
+    let of = |a: &Val| placed_by(a, i, at, down).map(|a| Box::new(a));
+    Some(match e {
+        Val::Conv(T, WORD, a) if reads(a, i) => {
+            let (op, k) = match &**a {
+                Val::Var(T, x) if x == i => (Op::Add, 0),
+                Val::Bin(T, op @ (Op::Add | Op::Sub | Op::Wrap | Op::WrapSub), x, k) if matches!(&**x, Val::Var(T, x) if x == i) => match &**k {
+                    Val::Lit(T, k) if *k < 1 << 16 => (*op, *k as i64),
+                    _ => return None,
+                },
+                _ => return None,
+            };
+            let k = if matches!(op, Op::Add | Op::Wrap) { k } else { -k } - if down { 1 } else { 0 };
+            match k {
+                0 => uv(at),
+                k if k > 0 => bin(Op::Add, uv(at), u64_of(k as u64)),
+                k => bin(Op::Sub, uv(at), u64_of(-k as u64)),
+            }
+        }
+        e if !reads(e, i) => e.clone(),
+        Val::Bin(t, op, a, b) => Val::Bin(*t, *op, of(a)?, of(b)?),
+        Val::Cmp(t, op, a, b) => Val::Cmp(*t, *op, of(a)?, of(b)?),
+        Val::Neg(t, a) => Val::Neg(*t, of(a)?),
+        Val::Math(t, f, a) => Val::Math(*t, *f, of(a)?),
+        Val::Conv(a, b, e) => Val::Conv(*a, *b, of(e)?),
+        Val::Load(t, a, n, e) => Val::Load(*t, a.clone(), n.clone(), of(e)?),
+        _ => return None,
+    })
+}
+
+fn body_by(s: &Code, i: &str, at: &str, down: bool) -> Option<Code> {
+    let of = |e: &Val| placed_by(e, i, at, down);
+    Some(match s {
+        Code::Set(t, x, e) => put(*t, x, of(e)?),
+        Code::Store(t, a, n, k, e) => Code::Store(*t, a.clone(), n.clone(), of(k)?, of(e)?),
+        Code::Seq(a, b) => joined(body_by(a, i, at, down)?, body_by(b, i, at, down)?),
+        Code::If(c, a, b) => branch(of(c)?, body_by(a, i, at, down)?, body_by(b, i, at, down)?),
+        _ => Code::Skip,
+    })
+}
+
+pub fn unsigned(c: &Val, b: &Code) -> Option<Unsigned> {
+    let Val::Cmp(T, op, x, end) = c else { return None };
+    let Val::Var(T, i) = &**x else { return None };
+    let mut all = Vec::new();
+    listed(b, &mut all);
+    let (Code::Set(T, y, Val::Bin(T, step @ (Op::Add | Op::Sub), a, by)), rest) = all.split_last()? else { return None };
+    let Val::Lit(T, by) = &**by else { return None };
+    let down = *step == Op::Sub;
+    if y != i || !matches!(&**a, Val::Var(T, a) if a == i) || !matches!(*by, 1..=65536) || down && *by != 1 {
+        return None;
+    }
+    let mut count = 0;
+    let mut set = vec![i.clone()];
+    for s in rest.iter() {
+        if !is_simple(s, &mut count) {
+            return None;
+        }
+        each_set(s, &mut |_, x, _| set.push(x.clone()));
+    }
+    if count == 0 || set[1..].contains(i) || !is_still(end, &set) || matches!(&**end, Val::Load(_, _, _, _)) {
+        return None;
+    }
+    // the first number past the end: with one more where it goes down
+    let more = match (down, op) {
+        (false, Op::Lt) | (true, Op::Ge) => 0,
+        (false, Op::Le) | (true, Op::Gt) => 1,
+        _ => return None,
+    };
+    let at = format!(".unsigned.{i}");
+    let round = rest.iter().try_fold(Code::Skip, |all, s| Some(joined(all, body_by(s, i, &at, down)?)))?;
+    let word = |e: &Val| Val::Conv(T, WORD, Box::new(e.clone()));
+    let now = var(T, i);
+    let to = format!(".end.{i}");
+    let start = if down { bin(Op::Wrap, word(&now), u64_of(1)) } else { word(&now) };
+    let step = set_word(&at, bin(if down { Op::Sub } else { Op::Add }, uv(&at), u64_of(*by)));
+    let back = Val::Conv(WORD, T, Box::new(uv(&at)));
+    Some(Unsigned {
+        fits: vec![
+            cmp(T, Op::Ge, now.clone(), lit(T, 0)), cmp(T, Op::Lt, now, lit(T, 1 << 30)),
+            cmp(T, Op::Ge, (**end).clone(), lit(T, 0)), cmp(T, Op::Lt, (**end).clone(), lit(T, 1 << 30)),
+        ],
+        first: seq(set_word(&at, start), set_word(&to, bin(Op::Wrap, word(end), u64_of(more)))),
+        test: cmp(WORD, if down { Op::Gt } else { Op::Lt }, uv(&at), uv(&to)),
+        body: seq(round, step),
+        last: put(T, i, if down { int(Op::Sub, back, lit(T, 1)) } else { back }),
+    })
+}
+
+/// `i <= e` as `i < e + 1`: the new end by a name of its own, what that is, and the test. Only if `e` is less than 2^62.
+pub fn up_to(c: &Val, b: &Code) -> Option<(String, Val, Val)> {
+    let (i, e) = match c {
+        Val::Cmp(WORD, Op::Le, i, e) | Val::Cmp(WORD, Op::Ge, e, i) => (&**i, &**e),
+        _ => return None,
+    };
+    let Val::Var(WORD, x) = i else { return None };
+    let mut stays = match e {
+        Val::Var(WORD, y) => y != x,
+        Val::Lit(WORD, _) => true,
+        _ => return None,
+    };
+    each_set(b, &mut |_, y, _| stays = stays && !matches!(e, Val::Var(_, e) if e == y));
+    if !stays {
+        return None;
+    }
+    let to = format!(".upto.{x}");
+    Some((to.clone(), bin(Op::Wrap, e.clone(), u64_of(1)), cmp(WORD, Op::Lt, i.clone(), uv(&to))))
+}
+
 /// `while (i > e) { …; i -= 1; }` and `while (i < e) { …; i += 2; }`, by loops that count their rounds from 0: all that `swept` knows
 /// holds for these.
 pub fn turned(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
     let mut all = Vec::new();
     listed(b, &mut all);
-    let (Code::Set(WORD, i, step), rest) = all.split_last()? else { return None };
+    let down = |s: &Code| matches!(s, Code::Set(WORD, i, Val::Bin(WORD, Op::Sub | Op::WrapSub, a, k)) if is_var(a, i) && **k == u64_of(1));
+    // `while (i > 0) { i--; … }`: `i` is one less in each round then
+    let is_first = all.first().map_or(false, |s| down(s));
+    let (Code::Set(WORD, i, step), rest) = (if is_first { all.split_first()? } else { all.split_last()? }) else { return None };
     let Val::Bin(WORD, op, a, by) = step else { return None };
     let Val::Lit(WORD, by) = &**by else { return None };
     if !is_var(a, i) {
@@ -1046,7 +1215,9 @@ pub fn turned(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Co
     let names = [(i.clone(), now)];
     let round = rest.iter().rev().fold(set_word(TURN, bin(Op::Wrap, uv(TURN), u64_of(1))), |then, s| joined(counted(s, &names), then));
     let quick = swept(f, &cmp(WORD, Op::Lt, uv(TURN), uv(TURNS)), &round, signs, pairs)?;
-    let quick = all_then(vec![set_word(BEGAN, uv(i)), set_word(TURNS, turns), set_word(TURN, u64_of(0)), quick], set_word(i, last));
+    let began = if is_first { bin(Op::WrapSub, uv(i), u64_of(1)) } else { uv(i) };
+    let last = if is_first { end.clone() } else { last };
+    let quick = all_then(vec![set_word(BEGAN, began), set_word(TURNS, turns), set_word(TURN, u64_of(0)), quick], set_word(i, last));
     // the loop itself is left for numbers that are no places, and has no round after that
     Some(seq(branch(c.clone(), small(uv(i), small(end.clone(), quick)), Code::Skip), repeat(c.clone(), b.clone())))
 }
@@ -1128,7 +1299,7 @@ pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Cod
         return None;
     }
     // what lies next to each other comes one after the other only in a loop that goes up by one
-    let is_near = i != TURN;
+    let is_near = !w.ways.iter().any(|x| matches!(x.2, Beside::Far(_, _)));
     // `s += xs[i]` and nothing else
     let run = match (only_set(&all), w.totals.as_slice()) {
         (Some((x, e)), [s]) if pairs && is_near && x == s => added(s, e).and_then(|e| run_of(e, elements(&body))),
@@ -1191,7 +1362,7 @@ pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Cod
     first.extend(holds(&still));
     first.push(asked);
     let many = all_then(first, Code::Skip);
-    let enough = cmp(WORD, Op::Ge, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(if in_steps { 1 } else if is_dot { FEW } else { SOME }));
+    let enough = cmp(WORD, Op::Ge, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(if in_steps { 1 } else if is_dot { FEW } else if !is_near && !pairs { 2 * SOME } else { SOME }));
     let look = branch(below(UNTIL), branch(enough, many, Code::Skip), Code::Skip);
     // what `i + k < e` works out once in any case
     let to = set_word(UNTIL, h.clone());
