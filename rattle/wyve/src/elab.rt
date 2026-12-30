@@ -2,6 +2,7 @@
 //! As with kernels, `verify` has the last word.
 
 use std::rc::Rc;
+use crate::elements::PLACE;
 use crate::blocks::{grows_in, has_block};
 use crate::constants::{common, exact, of_both, widens, worked, written, Settled};
 use crate::flatten::{filled_of, place_of, room_of};
@@ -3021,6 +3022,12 @@ impl<'a> Ctx<'a> {
                     return c.err(String::from("a `switch` takes a whole number"));
                 }
                 self.stmt(&Stmt::Declare(t.unwrap_or(Number::Int), x.clone(), e, *line))
+            }
+            // a subscript, worked out before it is used
+            Stmt::Record(ty, x, es, _, line) if ty == PLACE => {
+                let e = es.first().cloned().unwrap_or(ei(0));
+                let c = self.at(*line);
+                self.stmt(&Stmt::Declare(Number::UInt64, x.clone(), c.place(&e), *line))
             }
             // strings and structs have their type by now: see `surface.rt`
             // what an array of numbers that grows has where the next one goes, or 0 if there is no room: see `texts.rt`

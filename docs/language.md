@@ -835,8 +835,19 @@ for (Array<int> *row in grid.rows) { … }
 grid.rows = @[@[1], @[2, 3]];
 ```
 
-All rows at once have no other name and are no argument: pass a row, `[Words sum:grid.rows[0]]`, or the struct. In `grids[i].rows[j][k] = 1` put the
-struct in a variable first, and then back.
+All rows at once have no other name and are no argument: pass a row, `[Words sum:grid.rows[0]]`, or the struct. In an array of such structs they are
+`grids[i].rows[j][k]`.
+
+There may be as many arrays on the way as there are, each with its subscript, and dictionaries with their keys. What is at the end is read, changed and
+gone through where it is, and nothing on the way is copied:
+
+```objc
+int a = levels[0].rooms[1].doors[2];
+levels[0].rooms[1].doors[2] += 5;
+[levels[0].rooms[i].doors addObject:7];
+[byName[@"cellar"].rooms[0].doors removeObjectAtIndex:0];
+for (int door in levels[0].rooms.lastObject.doors) { … }
+```
 
 ## Devices
 

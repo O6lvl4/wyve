@@ -2,8 +2,10 @@
 //! what comes after, and `[xs containsObject:e]` is a function that is there once for each type that is asked for.
 
 use crate::blocks::parsed;
+use crate::parse::INSIDE;
 use crate::program::*;
 use crate::surface::BOX;
+use crate::texts::way_of;
 use crate::tree::*;
 use crate::walk::*;
 
@@ -44,6 +46,8 @@ struct Elements<'a> {
     asked: Vec<(String, Ask)>,
     /// How many copies have been made for loops
     copies: u64,
+    /// Only `lastObject` and `firstObject` with something after them, before the passes that look at what is after
+    early: bool,
     /// The parameters of the function
     passed: Vec<String>,
 }
@@ -66,24 +70,24 @@ pub fn held(ty: &Type) -> Option<String> {
 
 impl<'a> Elements<'a> {
     /// What `x`, a variable with fields after it, holds. Of an array of structs with a field after it: what each has there.
-    fn holds(&self, names: &Names, x: &str, element: bool) -> Option<String> {
+    fn holds(&self, names: &Names, x: &str, subscripts: usize) -> Option<String> {
         let mut parts = x.split('.');
         let mut ty = lookup(names, parts.next()?)?.clone();
-        let mut open = element;
+        let mut open = subscripts;
         // of an array of structs, the first on the way: `ps.xs` for `ps[i].xs`, `p.balls.xs` for `p.balls[i].xs`
         let one = |ty: &String| ty.strip_prefix("[").map(|t| String::from(t.trim_start_matches('+').trim_end_matches(']')));
-        if let (true, Some(t)) = (open, one(&ty)) {
+        if let (true, Some(t)) = (open > 0, one(&ty)) {
             ty = t;
-            open = false;
-        } else if let (true, Some(t)) = (open && x.contains('.'), ty.strip_prefix('{').map(|t| String::from(keys_of(t).1))) {
+            open -= 1;
+        } else if let (true, Some(t)) = (open > 0 && x.contains('.'), ty.strip_prefix('{').map(|t| String::from(keys_of(t).1))) {
             // `d[key].xs`
             ty = t;
-            open = false;
+            open -= 1;
         }
         for f in parts {
-            if let (true, Some(t)) = (open, one(&ty)) {
+            if let (true, Some(t)) = (open > 0, one(&ty)) {
                 ty = t;
-                open = false;
+                open -= 1;
             }
             let p = self.program;
             ty = match (p.lists.iter().find(|l| l.0 == ty && l.1 == f), p.parts.iter().find(|q| q.0 == ty && q.1 == f)) {
@@ -92,14 +96,19 @@ impl<'a> Elements<'a> {
                 _ => return None,
             };
         }
-        if open { None } else { Some(ty) }
+        if open > 0 { None } else { Some(ty) }
     }
 
     /// The elements of the array `e`, and whether it can grow, if it is one that goes by a name.
     fn of_array(&self, names: &Names, e: &Expr) -> Option<(String, bool)> {
         let ty = match e {
-            Expr::Var(x) => self.holds(names, x, false)?,
-            Expr::Index(a, _) if a.contains('.') => self.holds(names, a, true)?,
+            Expr::Var(x) => self.holds(names, x, 0)?,
+            Expr::Index(a, _) if a.contains('.') => self.holds(names, a, 1)?,
+            // `ps[i].rows[j].items`
+            Expr::Send(_, f, none) if f.starts_with('.') && none.is_empty() => {
+                let (x, ways) = way_of(e)?;
+                self.holds(names, &x, ways.len())?
+            }
             _ => return None,
         };
         let of = ty.strip_prefix("[")?;
@@ -165,6 +174,73 @@ impl<'a> Elements<'a> {
         }
     }
 
+    /// `e` with a subscript for each `lastObject` and `firstObject` on the way, as in `ps.lastObject.items[i]`, where it is known what
+    /// all that comes before them is.
+    fn spelled(&self, names: &Names, e: &Expr) -> Option<Expr> {
+        let is_end = |f: &str| f == "lastObject" || f == "firstObject";
+        let mut steps = Vec::new();
+        let mut pending = None;
+        steps_of(e, &mut steps, &mut pending)?;
+        // the last one is seen to later
+        let left = if self.early { steps.pop_if(|s| matches!(s, Step::Field(f) if is_end(f))) } else { None };
+        if !steps.iter().any(|s| matches!(s, Step::Field(f) if is_end(f))) {
+            return None;
+        }
+        let mut steps = steps.into_iter();
+        let head = match steps.next()? {
+            Step::Field(x) => x,
+            Step::At(_) => return None,
+        };
+        let mut ty = Some(lookup(names, &head)?.clone());
+        let mut e = var(&head);
+        // of an array, or a dictionary, one of them
+        let one = |ty: &Option<String>| {
+            let t = ty.as_ref()?;
+            let of = t.strip_prefix('[').map(|t| t.trim_start_matches('+').trim_end_matches(']')).or(t.strip_prefix('{').map(|t| keys_of(t).1))?;
+            Some(String::from(of))
+        };
+        for s in steps {
+            let f = match s {
+                Step::At(i) => {
+                    if let Some(first) = pending.take() {
+                        e = self.at(&e, first);
+                        ty = one(&ty);
+                    }
+                    e = self.at(&e, i);
+                    ty = one(&ty);
+                    continue;
+                }
+                Step::Field(f) => f,
+            };
+            if let (Some(of), true) = (one(&ty), pending.is_some()) {
+                e = self.at(&e, pending.take()?);
+                ty = Some(of);
+            }
+            if is_end(&f) {
+                let of = one(&ty).filter(|_| !ty.as_ref().is_some_and(|t| t.starts_with('{')))?;
+                if self.early && !self.program.parts.iter().any(|q| q.0 == of) {
+                    return None;
+                }
+                let many = if self.early { with_field(e.clone(), "count") } else { self.many(&e) };
+                e = self.at(&e, if f == "firstObject" { Expr::Int(0) } else { last(many) });
+                ty = Some(of);
+                continue;
+            }
+            e = with_field(e, &f);
+            ty = ty.and_then(|t| match self.program.lists.iter().find(|l| l.0 == t && l.1 == f) {
+                Some(l) => Some(format!("[{}", l.2)),
+                None => self.program.parts.iter().find(|q| q.0 == t && q.1 == f).map(|q| q.2.clone()),
+            });
+        }
+        if let Some(i) = pending {
+            e = self.at(&e, i);
+        }
+        Some(match left {
+            Some(Step::Field(f)) => with_field(e, &f),
+            _ => e,
+        })
+    }
+
     /// `ps[i].items.lastObject`
     fn ending(&self, names: &Names, e: Expr) -> Expr {
         if let Expr::Index(x, i) = &e {
@@ -186,6 +262,18 @@ impl<'a> Elements<'a> {
             es.push(self.expr(names, line, a)?);
         }
         let e = e.rebuilt(es);
+        if let Some(e) = self.spelled(names, &e) {
+            return Ok(e);
+        }
+        if self.early {
+            return Ok(match e {
+                Expr::Send(to, s, mut all) if s == "#character:" && matches!(&*to, Expr::Var(_)) => match *to {
+                    Expr::Var(x) => Expr::Index(x, Box::new(all.remove(0))),
+                    to => Expr::Send(Box::new(to), s, all),
+                },
+                e => e,
+            });
+        }
         if let Expr::Index(_, _) = &e {
             return Ok(self.ending(names, e));
         }
@@ -279,6 +367,7 @@ impl<'a> Elements<'a> {
     fn change(&mut self, names: &Names, line: u64, e: &Expr) -> E<Option<Stmt>> {
         let (x, s, args) = match e {
             Expr::Call(x, s, args) => (x, s.as_str(), args),
+            Expr::Send(to, s, args) => return self.change_in(names, line, to, s, args),
             _ => return Ok(None),
         };
         if s == "setObject:forKey:" && lookup(names, x).is_some_and(|t| t.starts_with('{')) {
@@ -306,49 +395,93 @@ impl<'a> Elements<'a> {
         for a in args.iter() {
             all.push(self.expr(names, line, a)?);
         }
-        let place = |n: &str, e: Expr| Stmt::Declare(Number::UInt64, String::from(n), e, line);
-        let set = |i: Expr, e: Expr| Stmt::Assign(x.clone(), i, false, e, line);
-        let element = |i: Expr| Expr::Index(x.clone(), Box::new(i));
-        let named = |e: Expr| match Number::named(&of) {
-            Some(t) => Stmt::Declare(t, String::from(".one"), e, line),
-            None => Stmt::Record(of.clone(), String::from(".one"), vec![e], false, line),
+        self.changed(line, &of, &var(x), s, all)
+    }
+
+    /// The same for `[ps[i].items removeObjectAtIndex:j]`, however many subscripts there are.
+    fn change_in(&mut self, names: &Names, line: u64, to: &Expr, s: &str, args: &[Expr]) -> E<Option<Stmt>> {
+        let own = ["removeObjectAtIndex:", "insertObject:atIndex:", "removeObject:", "exchangeObjectAtIndex:withObjectAtIndex:", "replaceObjectAtIndex:withObject:"];
+        let of = match self.of_array(names, to) {
+            Some((of, true)) if of != "Wyve$String" && own.contains(&s) => of,
+            _ => return Ok(None),
         };
-        let count = || var(&format!("{}.count", x));
-        let (at, left, k) = (|| var(".at"), || var(".left"), || var(".nth"));
+        let mut first = Vec::new();
+        let known = |e: &Expr| matches!(e, Expr::Int(_) | Expr::Text(_)) || matches!(e, Expr::Var(x) if !x.contains('.'));
+        let by_key = |x: &str| lookup(names, x.split('.').next().unwrap_or(x)).is_some_and(|t| t.starts_with('{'));
+        if way_of(to).is_some_and(|(x, ways)| by_key(&x) && !known(&ways[0])) {
+            return unsupported(line, format!("`{s}` where the key is worked out: put the key in a variable first"));
+        }
+        let to = self.expr(names, line, to)?;
+        let to = held_ways(&to, &known, line, &mut first);
+        let mut all = Vec::new();
+        for a in args.iter() {
+            all.push(self.expr(names, line, a)?);
+        }
+        let done = self.changed(line, &of, &to, s, all)?;
+        Ok(done.map(|d| if first.is_empty() { d } else {
+            first.push(d);
+            Stmt::If(Expr::Bool(true), first, Vec::new(), line)
+        }))
+    }
+
+    fn changed(&self, line: u64, of: &str, to: &Expr, s: &str, all: Vec<Expr>) -> E<Option<Stmt>> {
+        let place = |n: &str, e: Expr| place(n, e, line);
+        let set = |i: Expr, e: Expr| match to {
+            Expr::Var(x) => Stmt::Assign(x.clone(), i, false, e, line),
+            to => {
+                let (x, mut ways) = way_of(to).unwrap_or((String::new(), Vec::new()));
+                ways.push(i);
+                Stmt::Assign(x, Expr::Call(String::from(INSIDE), String::new(), ways), false, e, line)
+            }
+        };
+        let tell = |s: &str, all: Vec<Expr>| match to {
+            Expr::Var(x) => Expr::Call(x.clone(), String::from(s), all),
+            to => Expr::Send(Box::new(to.clone()), String::from(s), all),
+        };
+        let element = |i: Expr| self.at(to, i);
+        let named = |e: Expr| match Number::named(of) {
+            Some(t) => Stmt::Declare(t, String::from(".one"), e, line),
+            None => Stmt::Record(String::from(of), String::from(".one"), vec![e], false, line),
+        };
+        let count = || match to {
+            Expr::Var(x) => var(&format!("{}.count", x)),
+            to => self.many(to),
+        };
+        let (at, left, k) = (|| var(".spot"), || var(".left"), || var(".nth"));
         let one = || Expr::Int(1);
         // `.left` stops the program if the place is past the end
         let out = match (s, all.as_slice()) {
             ("removeObjectAtIndex:", [i]) => {
                 let here = || both(Op::Add, at(), k());
                 vec![
-                    place(".at", i.clone()),
+                    place(".spot", i.clone()),
                     place(".left", both(Op::Sub, both(Op::Sub, count(), one()), at())),
                     Stmt::Loop(String::from(".nth"), 0, 0, left(), vec![set(here(), element(both(Op::Add, here(), one())))], line),
-                    Stmt::Do(Expr::Call(x.clone(), String::from("removeLastObject"), Vec::new()), line),
+                    Stmt::Do(tell("removeLastObject", Vec::new()), line),
                 ]
             }
             ("insertObject:atIndex:", [e, i]) => {
                 let here = || both(Op::Sub, both(Op::Add, at(), left()), k());
                 vec![
                     named(e.clone()),
-                    place(".at", i.clone()),
+                    place(".spot", i.clone()),
                     place(".left", both(Op::Sub, count(), at())),
-                    Stmt::Do(Expr::Call(x.clone(), String::from("addObject:"), vec![var(".one")]), line),
+                    Stmt::Do(tell("addObject:", vec![var(".one")]), line),
                     Stmt::Loop(String::from(".nth"), 0, 0, left(), vec![set(here(), element(both(Op::Sub, here(), one())))], line),
                     set(at(), var(".one")),
                 ]
             }
             // all that are equal, from the end
             ("removeObject:", [e]) => {
-                let same = match Number::named(&of) {
+                let same = match Number::named(of) {
                     Some(_) => both(Op::Eq, element(var(".i")), var(".one")),
                     None if of == "Wyve$String" => {
-                        Expr::Send(Box::new(Expr::Call(x.clone(), String::from("#at:"), vec![var(".i")])), String::from("isEqualToString:"), vec![var(".one")])
+                        Expr::Send(Box::new(tell("#at:", vec![var(".i")])), String::from("isEqualToString:"), vec![var(".one")])
                     }
                     None => return unsupported(line, format!("looking for a `{}`: a struct has no order and no equality of its own; go through the array", of)),
                 };
-                let gone = Expr::Call(x.clone(), String::from("removeObjectAtIndex:"), vec![var(".i")]);
-                let gone = self.change(names, line, &gone)?.unwrap_or(Stmt::Do(gone, line));
+                let gone = tell("removeObjectAtIndex:", vec![var(".i")]);
+                let gone = self.changed(line, of, to, "removeObjectAtIndex:", vec![var(".i")])?.unwrap_or(Stmt::Do(gone, line));
                 vec![
                     named(e.clone()),
                     place(".all", count()),
@@ -360,7 +493,7 @@ impl<'a> Elements<'a> {
             }
             ("exchangeObjectAtIndex:withObjectAtIndex:", [i, j]) => vec![
                 // not `.to`, which copying a struct uses
-                place(".at", i.clone()),
+                place(".spot", i.clone()),
                 place(".with", j.clone()),
                 named(element(at())),
                 set(at(), element(var(".with"))),
@@ -377,6 +510,21 @@ impl<'a> Elements<'a> {
         let mut out = Vec::new();
         for s in body.iter() {
             let line = s.line();
+            if self.early {
+                let mut es = Vec::new();
+                for e in s.exprs() {
+                    es.push(self.expr(&names, line, e)?);
+                }
+                let mut bodies = Vec::new();
+                for b in s.bodies() {
+                    bodies.push(self.stmts(names.clone(), b)?);
+                }
+                out.push(s.rebuilt(es, bodies));
+                if let Some((x, ty)) = declared(&names, s) {
+                    names.insert(0, (x, ty));
+                }
+                continue;
+            }
             if let Stmt::Do(e, _) = s {
                 if let Some(s) = self.change(&names, line, e)? {
                     out.push(s);
@@ -460,23 +608,94 @@ impl<'a> Elements<'a> {
                 _ => s.clone(),
             };
             out.push(s.rebuilt(es, bodies));
-            let here = match s {
-                Stmt::Record(t, x, _, _, _) if !t.starts_with('#') => Some((x, t.clone())),
-                Stmt::Records(t, x, _, _) => Some((x, format!("[{}", t))),
-                Stmt::Pointer(t, x, _, _) if t == "mutable Wyve$String" => Some((x, String::from("[+Wyve$String"))),
-                Stmt::Pointer(t, x, _, _) if !t.contains(' ') => Some((x, format!("[{}", t))),
-                Stmt::Growing(t, x, _, _) if t.starts_with("dictionary ") => Some((x, format!("{{{}", &t["dictionary ".len()..]))),
-                Stmt::Growing(t, x, _, _) if !t.contains(' ') && t != "fixed" && t != "frozen" => Some((x, format!("[+{}", t))),
-                // from here on it does not change
-                Stmt::Growing(t, x, _, _) if t == "fixed" || t == "frozen" => lookup(&names, x).and_then(|t| t.strip_prefix("[+")).map(|t| (x, format!("[{t}"))),
-                Stmt::Buffer(t, x, _, _) => Some((x, format!("[{}", t.name()))),
-                _ => None,
-            };
-            if let Some((x, ty)) = here {
-                names.insert(0, (x.clone(), ty));
+            if let Some((x, ty)) = declared(&names, s) {
+                names.insert(0, (x, ty));
             }
         }
         Ok(out)
+    }
+}
+
+/// The variable that `s` declares, and what it holds.
+fn declared(names: &Names, s: &Stmt) -> Option<(String, String)> {
+    let here = match s {
+        Stmt::Record(t, x, _, _, _) if !t.starts_with('#') => Some((x, t.clone())),
+        Stmt::Records(t, x, _, _) => Some((x, format!("[{}", t))),
+        Stmt::Pointer(t, x, _, _) if t == "mutable Wyve$String" => Some((x, String::from("[+Wyve$String"))),
+        Stmt::Pointer(t, x, _, _) if !t.contains(' ') => Some((x, format!("[{}", t))),
+        Stmt::Growing(t, x, _, _) if t.starts_with("dictionary ") => Some((x, format!("{{{}", &t["dictionary ".len()..]))),
+        Stmt::Growing(t, x, _, _) if !t.contains(' ') && t != "fixed" && t != "frozen" => Some((x, format!("[+{}", t))),
+        // from here on it does not change
+        Stmt::Growing(t, x, _, _) if t == "fixed" || t == "frozen" => lookup(names, x).and_then(|t| t.strip_prefix("[+")).map(|t| (x, format!("[{t}"))),
+        Stmt::Buffer(t, x, _, _) => Some((x, format!("[{}", t.name()))),
+        _ => None,
+    };
+    here.map(|(x, ty)| (x.clone(), ty))
+}
+
+/// What `place` declares: a number that is a subscript, so that an `int` can be one, and a `double` cannot.
+pub const PLACE: &str = "#place";
+
+pub fn place(x: &str, e: Expr, line: u64) -> Stmt {
+    Stmt::Record(String::from(PLACE), String::from(x), vec![e], false, line)
+}
+
+/// One step on the way to something in an array.
+enum Step {
+    Field(String),
+    At(Expr),
+}
+
+/// The steps of `ps[i].rows[j].items`. The subscript in `Expr::Index` is for the first array on its path, wherever that is: it goes
+/// to `pending`.
+fn steps_of(e: &Expr, steps: &mut Vec<Step>, pending: &mut Option<Expr>) -> Option<()> {
+    let fields = |x: &str| x.split('.').map(|f| Step::Field(String::from(f))).collect::<Vec<Step>>();
+    match e {
+        Expr::Var(x) => steps.append(&mut fields(x)),
+        Expr::Index(x, i) => {
+            steps.append(&mut fields(x));
+            *pending = Some((**i).clone());
+        }
+        Expr::Send(to, s, args) => {
+            steps_of(to, steps, pending)?;
+            match (s.as_str(), args.as_slice()) {
+                ("#character:", [i]) => steps.push(Step::At(i.clone())),
+                (f, []) if f.starts_with('.') => steps.append(&mut fields(&f[1..])),
+                _ => return None,
+            }
+        }
+        _ => return None,
+    }
+    Some(())
+}
+
+/// `e` with a field after it.
+pub fn with_field(e: Expr, f: &str) -> Expr {
+    match e {
+        Expr::Var(x) => Expr::Var(format!("{x}.{f}")),
+        Expr::Index(a, i) => Expr::Index(format!("{a}.{f}"), i),
+        Expr::Send(to, s, none) if s.starts_with('.') && none.is_empty() => Expr::Send(to, format!("{s}.{f}"), none),
+        e => Expr::Send(Box::new(e), format!(".{f}"), Vec::new()),
+    }
+}
+
+/// `ps[f(i)].items` with a name for each subscript that is worked out, so that it is worked out once.
+fn held_ways(e: &Expr, known: &dyn Fn(&Expr) -> bool, line: u64, first: &mut Vec<Stmt>) -> Expr {
+    let mut hold = |i: &Expr, first: &mut Vec<Stmt>| {
+        if known(i) {
+            return i.clone();
+        }
+        let x = format!(".way{}", first.len());
+        first.push(place(&x, i.clone(), line));
+        var(&x)
+    };
+    match e {
+        Expr::Index(a, i) => Expr::Index(a.clone(), Box::new(hold(i, first))),
+        Expr::Send(to, s, args) => {
+            let to = held_ways(to, known, line, first);
+            Expr::Send(Box::new(to), s.clone(), args.iter().map(|a| hold(a, first)).collect())
+        }
+        e => e.clone(),
     }
 }
 
@@ -535,9 +754,18 @@ fn source(types: &[(String, Ask)]) -> String {
 }
 
 impl Program {
-    pub fn elements(mut self) -> E<Program> {
+    /// `ps.lastObject.rows[i]` as `ps[ps.count - 1].rows[i]`.
+    pub fn ends_on_the_way(self) -> E<Program> {
+        self.with_elements(true)
+    }
+
+    pub fn elements(self) -> E<Program> {
+        self.with_elements(false)
+    }
+
+    fn with_elements(mut self, early: bool) -> E<Program> {
         let mut all = Vec::new();
-        let mut asked = Elements { program: &self, asked: Vec::new(), copies: 0, passed: Vec::new() };
+        let mut asked = Elements { program: &self, asked: Vec::new(), copies: 0, early, passed: Vec::new() };
         for (n, defs, line) in self.impls.iter() {
             let mut out = Vec::new();
             for (d, b) in defs.iter() {

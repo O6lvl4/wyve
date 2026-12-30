@@ -114,6 +114,15 @@ pub fn blank_of(t: Number) -> Expr {
     }
 }
 
+/// Is nothing called in it?
+fn steady(e: &Expr) -> bool {
+    match e {
+        Expr::Call(_, _, _) | Expr::Block(_, _, _) => false,
+        Expr::Send(_, s, _) if s != "#character:" && !s.starts_with('.') => false,
+        e => e.parts().iter().all(|a| steady(a)),
+    }
+}
+
 /// Can it be worked out twice?
 fn is_simple(e: &Expr) -> bool {
     match e {
@@ -1607,6 +1616,10 @@ impl Parser {
         if y != x && self.took("[") {
             let e = self.expr()?;
             self.expect("]")?;
+            // `p.rows.lastObject[i]` is not `p.rows[i].lastObject`: see `Elements::spelled`
+            if y.split('.').any(|f| f == "lastObject" || f == "firstObject") {
+                return self.field_of(Expr::Send(boxed(Expr::Var(y)), String::from("#character:"), vec![e]));
+            }
             let z = self.field(y.clone())?;
             // `p.balls[i].hits[j]`
             if self.took("[") {
@@ -2311,6 +2324,30 @@ impl Parser {
             self.skip();
             // `for (… in [T f])` gives it a name
             let mut before = Vec::new();
+            // `for (Array<int> *row in ps[i].rows)`: each time the next one of them
+            if self.is_element() {
+                let all = self.expr()?;
+                self.expect(")")?;
+                if !steady(&all) {
+                    return fail(line, String::from("a call on the way to what the loop goes through: put its result in a variable first"));
+                }
+                let nth = format!("nth${}", self.at);
+                let ty = match kind.as_str() {
+                    "Wyve$MutableArray" => format!("mutable {ty}"),
+                    "Wyve$Dictionary" => format!("keys {ty}"),
+                    "Wyve$MutableDictionary" => format!("dictionary {ty}"),
+                    _ => ty,
+                };
+                let count = match &all {
+                    Expr::Index(a, i) => Expr::Index(format!("{a}.count"), i.clone()),
+                    Expr::Send(to, f, none) if f.starts_with('.') && none.is_empty() => Expr::Send(to.clone(), format!("{f}.count"), Vec::new()),
+                    e => Expr::Send(boxed(e.clone()), String::from(".count"), Vec::new()),
+                };
+                let one = Expr::Send(boxed(all), String::from("#character:"), vec![var(&nth)]);
+                let mut body = vec![Stmt::Pointer(ty, x, one, line)];
+                body.append(&mut self.body()?);
+                return Ok(Stmt::Loop(nth, 0, 0, count, body, line));
+            }
             let a = if self.is("[") && !keyed {
                 let a = format!("these${x}");
                 let own = if kind == "Wyve$MutableArray" { "+" } else { "" };

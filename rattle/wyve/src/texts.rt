@@ -105,16 +105,39 @@ impl Shapes {
         matches!(self.walk_to(&self.lists, ty, &path_of(f)), Got::Text)
     }
 
-    /// What the array that is this field is of.
-    pub fn item(&self, ty: &str, f: &str) -> Option<String> {
-        let (own, last) = match f.rsplit_once('.') {
-            Some((way, last)) => match self.walk(ty, &path_of(way)) {
-                Got::Struct(s) => (s, last),
-                _ => return None,
-            },
-            None => (String::from(ty), f),
-        };
-        self.items.iter().find(|l| l.0 == own && l.1 == last).map(|l| String::from(l.2.trim_start_matches('+')))
+    /// What the array at the end of this way is of, or the number there. On the way there may be arrays of structs.
+    pub fn item(&self, ty: &str, way: &str) -> Option<String> {
+        let mut own = String::from(ty);
+        let mut parts = way.split('.').peekable();
+        while let Some(f) = parts.next() {
+            let is_last = parts.peek().is_none();
+            if let Some(l) = self.items.iter().find(|l| l.0 == own && l.1 == f) {
+                own = String::from(l.2.trim_start_matches('+'));
+                if is_last {
+                    return Some(own);
+                }
+            } else if let Some(p) = self.parts.iter().find(|p| p.0 == own && p.1 == f) {
+                own = p.2.clone();
+            } else {
+                return lookup(&self.structs, &own).and_then(|fs| lookup(fs, f)).filter(|_| is_last).map(|t| String::from(t.name()));
+            }
+        }
+        None
+    }
+
+    /// How many arrays there are on this way.
+    pub fn arrays_on(&self, ty: &str, way: &str) -> usize {
+        let mut own = String::from(ty);
+        let mut n = 0;
+        for f in way.split('.') {
+            if let Some(l) = self.items.iter().find(|l| l.0 == own && l.1 == f) {
+                own = String::from(l.2.trim_start_matches('+'));
+                n += 1;
+            } else if let Some(p) = self.parts.iter().find(|p| p.0 == own && p.1 == f) {
+                own = p.2.clone();
+            }
+        }
+        n
     }
 
     pub fn has(&self, ty: &str) -> bool {
@@ -2038,6 +2061,21 @@ impl Alias {
     }
 }
 
+/// The names for arrays of `of`, and how many pools each is in.
+fn pointers_to(of: &str, level: usize, body: &[Stmt], out: &mut Vec<(String, usize)>) {
+    for s in body.iter() {
+        if let Stmt::Pointer(t, x, _, _) = s {
+            if t.strip_prefix("mutable ").unwrap_or(t) == of {
+                out.push((x.clone(), level));
+            }
+        }
+        let deeper = if let Stmt::Pool(_, _) = s { level + 1 } else { level };
+        for b in s.bodies() {
+            pointers_to(of, deeper, b, out);
+        }
+    }
+}
+
 /// With the structs, and arrays of them, that are in `names` by another name in each pool: what a name is with is worked out
 /// once for a function.
 fn by_level(names: &[String], level: usize, body: &[Stmt]) -> Vec<Stmt> {
@@ -2111,7 +2149,7 @@ fn is_given(p: &str, path: &str, b: &[Stmt]) -> bool {
 }
 
 /// `ps[i].rows[j].items` as the names on the way, `ps.rows.items`, and the subscripts.
-fn way_of(e: &Expr) -> Option<(String, Vec<Expr>)> {
+pub fn way_of(e: &Expr) -> Option<(String, Vec<Expr>)> {
     match e {
         Expr::Index(a, i) => Some((a.clone(), vec![(**i).clone()])),
         Expr::Send(to, s, args) => {
@@ -2708,7 +2746,14 @@ impl<'a> Texts<'a> {
         let mut all = self.holders.clone();
         self.declared(0, &owned, &mut all);
         let in_two = |h: &(String, Holder)| self.shapes.has_text(&h.1.ty) && all.iter().any(|o| o.0 == h.0 && o.1.level != h.1.level);
-        let twice = without_twice(all.iter().filter(|h| in_two(h)).map(|h| h.0.clone()).collect());
+        let mut twice: Vec<String> = all.iter().filter(|h| in_two(h)).map(|h| h.0.clone()).collect();
+        // other names for these arrays, which `aliased` makes structs of
+        if let (true, Some(of)) = (self.of_lists(), &self.shapes.elem) {
+            let mut others = Vec::new();
+            pointers_to(of, 0, &owned, &mut others);
+            twice.extend(others.iter().filter(|o| others.iter().any(|p| p.0 == o.0 && p.1 != o.1)).map(|o| o.0.clone()));
+        }
+        let twice = without_twice(twice);
         let owned = if twice.is_empty() { owned } else { by_level(&twice, 0, &owned) };
         let body = owned.as_slice();
         let mut named = None;
@@ -2876,6 +2921,19 @@ impl Program {
             shapes.elem = Some(String::from(element_of(&t)));
             shapes.changes = t.starts_with("+");
             self = self.without(&shapes)?;
+            // `ps[i].balls[j].place`, once it is known where the ball is
+            let field = |e: Expr| match e {
+                Expr::Send(to, f, none) if f.starts_with('.') && none.is_empty() => match *to {
+                    Expr::Index(a, i) if a.starts_with(".rooms_") => Expr::Index(format!("{a}{f}"), i),
+                    to => send(to, &f, none),
+                },
+                e => e,
+            };
+            for i in self.impls.iter_mut() {
+                for d in i.1.iter_mut() {
+                    d.1 = mapped_all(&field, &d.1);
+                }
+            }
         }
         Ok(self)
     }
