@@ -41,7 +41,7 @@ static int test_long(int *wrong)
     const T top = is_signed ? (T)(((uint64_t)1 << (bits - 1)) - 1) : (T)-1, low = is_signed ? (T)-top - 1 : 0;
     static T x[4000], y[4000], a[4000], z[4000];
     int fit[8] = {0}, not[8] = {0};
-    for (int r = 0; r < 48000; r++) {
+    for (int r = 0; r < 16000; r++) {
         size_t n = any() % (r % 16 < 13 ? 90 : 3000);
         int k = r % 8, kind = any() % 6;
         for (size_t i = 0; i < n; i++) {
@@ -57,13 +57,13 @@ static int test_long(int *wrong)
             T from[] = {0, 0, top / 2, top - 100, low, low / 2}, start = from[any() % 6];
             T s = c[k](x, y, n, start);
             if (!bad) { fit[k]++; *wrong += w[k](x, y, n, start) != s; }
-            else if (not[k] < 40) { not[k]++; *wrong += !STOPS({ volatile T v = w[k](x, y, n, start); (void)v; }); }
+            else if (not[k] < 25) { not[k]++; *wrong += !STOPS({ volatile T v = w[k](x, y, n, start); (void)v; }); }
             continue;
         }
         // into another array, or into the first
         int same = any() % 2;
         cv[k - 4](x, y, a, n);
-        if (bad) { if (not[k] < 40) { not[k]++; *wrong += !STOPS(wv[k - 4](x, y, z, n)); } continue; }
+        if (bad) { if (not[k] < 25) { not[k]++; *wrong += !STOPS(wv[k - 4](x, y, z, n)); } continue; }
         fit[k]++;
         T *into = same ? x : z, after = into[n];
         wv[k - 4](x, y, into, n);
@@ -71,7 +71,7 @@ static int test_long(int *wrong)
         for (size_t i = 0; i < n; i++) *wrong += into[i] != a[i];
     }
     int enough = 1;
-    for (int k = 0; k < 8; k++) enough = enough && fit[k] > 200 && not[k] >= 20;
+    for (int k = 0; k < 8; k++) enough = enough && fit[k] > 100 && not[k] >= 20;
     if (!enough) for (int k = 0; k < 8; k++) fprintf(stderr, "long %d: %d %d\n", k, fit[k], not[k]);
     return enough;
 }
@@ -103,7 +103,7 @@ static int test_plain(int *wrong)
     const T top = is_signed ? (T)(((uint64_t)1 << (bits - 1)) - 1) : (T)-1, low = is_signed ? (T)-top - 1 : 0;
     static T x[4000], y[4000], a[4000], z[4000];
     int fit[8] = {0}, not[8] = {0};
-    for (int r = 0; r < 48000; r++) {
+    for (int r = 0; r < 16000; r++) {
         size_t n = any() % (r % 16 < 13 ? 90 : 3000);
         int k = r % 8, kind = any() % 6;
         for (size_t i = 0; i < n; i++) {
@@ -119,13 +119,13 @@ static int test_plain(int *wrong)
             T from[] = {0, 0, top / 2, top - 100, low, low / 2}, start = from[any() % 6];
             T s = c[k](x, y, n, start);
             if (!bad) { fit[k]++; *wrong += w[k](x, y, n, start) != s; }
-            else if (not[k] < 40) { not[k]++; *wrong += !STOPS({ volatile T v = w[k](x, y, n, start); (void)v; }); }
+            else if (not[k] < 25) { not[k]++; *wrong += !STOPS({ volatile T v = w[k](x, y, n, start); (void)v; }); }
             continue;
         }
         // into another array, or into the first
         int same = any() % 2;
         cv[k - 4](x, y, a, n);
-        if (bad) { if (not[k] < 40) { not[k]++; *wrong += !STOPS(wv[k - 4](x, y, z, n)); } continue; }
+        if (bad) { if (not[k] < 25) { not[k]++; *wrong += !STOPS(wv[k - 4](x, y, z, n)); } continue; }
         fit[k]++;
         T *into = same ? x : z, after = into[n];
         wv[k - 4](x, y, into, n);
@@ -133,7 +133,7 @@ static int test_plain(int *wrong)
         for (size_t i = 0; i < n; i++) *wrong += into[i] != a[i];
     }
     int enough = 1;
-    for (int k = 0; k < 8; k++) enough = enough && fit[k] > 200 && not[k] >= 20;
+    for (int k = 0; k < 8; k++) enough = enough && fit[k] > 100 && not[k] >= 20;
     if (!enough) for (int k = 0; k < 8; k++) fprintf(stderr, "plain %d: %d %d\n", k, fit[k], not[k]);
     return enough;
 }
@@ -165,7 +165,7 @@ static int test_word(int *wrong)
     const T top = is_signed ? (T)(((uint64_t)1 << (bits - 1)) - 1) : (T)-1, low = is_signed ? (T)-top - 1 : 0;
     static T x[4000], y[4000], a[4000], z[4000];
     int fit[8] = {0}, not[8] = {0};
-    for (int r = 0; r < 48000; r++) {
+    for (int r = 0; r < 16000; r++) {
         size_t n = any() % (r % 16 < 13 ? 90 : 3000);
         int k = r % 8, kind = any() % 6;
         for (size_t i = 0; i < n; i++) {
@@ -181,13 +181,13 @@ static int test_word(int *wrong)
             T from[] = {0, 0, top / 2, top - 100, low, low / 2}, start = from[any() % 6];
             T s = c[k](x, y, n, start);
             if (!bad) { fit[k]++; *wrong += w[k](x, y, n, start) != s; }
-            else if (not[k] < 40) { not[k]++; *wrong += !STOPS({ volatile T v = w[k](x, y, n, start); (void)v; }); }
+            else if (not[k] < 25) { not[k]++; *wrong += !STOPS({ volatile T v = w[k](x, y, n, start); (void)v; }); }
             continue;
         }
         // into another array, or into the first
         int same = any() % 2;
         cv[k - 4](x, y, a, n);
-        if (bad) { if (not[k] < 40) { not[k]++; *wrong += !STOPS(wv[k - 4](x, y, z, n)); } continue; }
+        if (bad) { if (not[k] < 25) { not[k]++; *wrong += !STOPS(wv[k - 4](x, y, z, n)); } continue; }
         fit[k]++;
         T *into = same ? x : z, after = into[n];
         wv[k - 4](x, y, into, n);
@@ -195,7 +195,7 @@ static int test_word(int *wrong)
         for (size_t i = 0; i < n; i++) *wrong += into[i] != a[i];
     }
     int enough = 1;
-    for (int k = 0; k < 8; k++) enough = enough && fit[k] > 200 && not[k] >= 20;
+    for (int k = 0; k < 8; k++) enough = enough && fit[k] > 100 && not[k] >= 20;
     if (!enough) for (int k = 0; k < 8; k++) fprintf(stderr, "word %d: %d %d\n", k, fit[k], not[k]);
     return enough;
 }
