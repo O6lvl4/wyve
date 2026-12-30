@@ -1829,7 +1829,29 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
     }
 }
 
-/// A loop in which some places are not known, but how far they can be: that is asked once, before it.
+/// `i * by + more` for two numbers below 2^20, and the same without a question whether it goes round: `i` is below 2^40.
+fn along(e: &Val, i: &str) -> Option<(u64, u64, Val)> {
+    const SMALL: u64 = 1 << 20;
+    let (by, more, e) = match e {
+        Val::Var(WORD, x) if x == i => (1, 0, e.clone()),
+        Val::Lit(WORD, k) => (0, *k, e.clone()),
+        Val::Bin(WORD, Op::Add | Op::Wrap, a, b) => {
+            let (a, b) = (along(a, i)?, along(b, i)?);
+            (a.0 + b.0, a.1 + b.1, bin(Op::Wrap, a.2, b.2))
+        }
+        Val::Bin(WORD, Op::Mul | Op::WrapMul, a, b) => {
+            let (a, b) = (along(a, i)?, along(b, i)?);
+            if a.0 > 0 && b.0 > 0 {
+                return None;
+            }
+            (a.0 * b.1 + b.0 * a.1, a.1 * b.1, bin(Op::WrapMul, a.2, b.2))
+        }
+        _ => return None,
+    };
+    if by < SMALL && more < SMALL { Some((by, more, e)) } else { None }
+}
+
+/// A loop in which some places or numbers are not known, but how far they can be: that is asked once, before it.
 struct Bounded<'a, 'b> {
     w: &'b mut Sweep<'a>,
     /// Those that go up by no more than so much in a round, and whether one is read after that
@@ -1885,6 +1907,22 @@ impl<'a, 'b> Bounded<'a, 'b> {
             }
             Val::Neg(t, a) => Val::Neg(*t, Box::new(self.value(a))),
             Val::Math(t, f, a) => Val::Math(*t, *f, Box::new(self.value(a))),
+            Val::Conv(WORD, t @ (T | U | L), e) => match along(e, self.w.i) {
+                // a number that follows `i`: the last one is the largest. The mask changes nothing then, and tells LLVM that it fits
+                Some((by, more, e)) if by > 0 => {
+                    let most: u64 = match *t {
+                        T => (1 << 31) - 1,
+                        U => (1 << 32) - 1,
+                        _ => (1 << 62) - 1,
+                    };
+                    let until = cmp(WORD, Op::Le, uv(UNTIL), u64_of((most - more) / by));
+                    if !self.asks.contains(&until) {
+                        self.asks.push(until);
+                    }
+                    Val::Conv(WORD, *t, Box::new(bin(Op::And, e, u64_of(most))))
+                }
+                _ => Val::Conv(WORD, *t, Box::new(self.value(e))),
+            },
             Val::Conv(a, b, e) => Val::Conv(*a, *b, Box::new(self.value(e))),
             e => e.clone(),
         }
