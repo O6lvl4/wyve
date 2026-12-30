@@ -32,6 +32,8 @@
 + (double)first:(int)n;
 @async
 + (Int64)many:(Int64)a and:(float)b at:(Point)p yes:(BOOL)yes;
+@async
++ (UInt32)small:(UInt32)n;
 + (int)twice:(int)n;
 @end
 
@@ -97,6 +99,7 @@
     await [Async sleepForTimeInterval:-1.0];
     return yes ? a + (Int64)b + (Int64)p.x + (Int64)p.y : 0;
 }
++ (UInt32)small:(UInt32)n { await [Async sleepForTimeInterval:0.0]; return n + 1; }
 @end
 
 int main(void)
@@ -116,6 +119,8 @@ int main(void)
     Log(@"%d", await [Net fibonacci:15]);
     Log(@"%.1f", await [Net first:7]);
     Log(@"%d", (int)await [Net many:4000000000 - 3999999990 and:2.5f at:(Point){3, 4.0} yes:YES]);
+    auto small = [Net small:4000000000];
+    Log(@"%zu", (UInteger)await small);
     if (await [Net number:[Net twice:4] after:0.0] == 8) { Log(@"eight"); }
     return 0;
 }

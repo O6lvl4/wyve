@@ -78,6 +78,8 @@
 + (void)drop:(Wyve$UInt64)task;
 + (void)giveInt32:(int)value at:(Wyve$UInt64)place;
 + (int)takeInt32:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (void)giveUInt32:(Wyve$UInt32)value at:(Wyve$UInt64)place;
++ (Wyve$UInt32)takeUInt32:(Wyve$UInt64)place of:(Wyve$UInt64)task;
 + (void)giveUInt64:(Wyve$UInt64)value at:(Wyve$UInt64)place;
 + (Wyve$UInt64)takeUInt64:(Wyve$UInt64)place of:(Wyve$UInt64)task;
 + (void)giveFloat:(float)value at:(Wyve$UInt64)place;

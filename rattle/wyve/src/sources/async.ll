@@ -350,6 +350,21 @@ define weak_odr hidden i32 @Wyve$Async_takeInt32_of_(i64 %place, i64 %task) noun
   ret i32 %v
 }
 
+define weak_odr hidden void @Wyve$Async_giveUInt32_at_(ptr %promise, i32 %value, i64 %place) nounwind alwaysinline {
+  %at = add i64 %place, 2
+  %p = getelementptr i64, ptr %promise, i64 %at
+  store i32 %value, ptr %p
+  ret void
+}
+
+define weak_odr hidden i32 @Wyve$Async_takeUInt32_of_(i64 %place, i64 %task) nounwind alwaysinline {
+  %h = inttoptr i64 %task to ptr
+  %at = add i64 %place, 4
+  %p = getelementptr i64, ptr %h, i64 %at
+  %v = load i32, ptr %p
+  ret i32 %v
+}
+
 define weak_odr hidden void @Wyve$Async_giveUInt64_at_(ptr %promise, i64 %value, i64 %place) nounwind alwaysinline {
   %at = add i64 %place, 2
   %p = getelementptr i64, ptr %promise, i64 %at
