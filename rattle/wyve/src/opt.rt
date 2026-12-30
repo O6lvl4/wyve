@@ -3,6 +3,7 @@
 //! while the numbers are small.
 
 use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know, Ranges, Span};
+use crate::sweep::swept;
 use crate::tell::{last_mark, mark, unmarked};
 use crate::tree::{MathOp, Number, Op};
 use crate::typed::*;
@@ -962,6 +963,9 @@ fn rounds(how: Asking, s: &Code, known: &Ranges) -> Code {
         }
         Code::If(c, a, b) => branch(c.clone(), rounds(how, a, known), rounds(how, b, known)),
         Code::While(c, b) => {
+            if let Some(all) = swept(c, b) {
+                return all;
+            }
             if let Some(l) = small(b) {
                 let turn = turns(ROUNDS, c, b, &mut all_in(WORD, &l, (0, (1 << 32) - 1)));
                 if sums_of(&turn).is_empty() {

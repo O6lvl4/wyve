@@ -2649,10 +2649,14 @@ impl<'a> Texts<'a> {
         self.homes = homes;
         self.settle_homes(body);
         let mut body = self.stmts(body)?;
+        if self.change() && Number::named(&self.holding()).is_some() {
+            body = kept_apart(&self.holding(), &mut 0, &body);
+        }
         let caller = self.caller();
         let needs = self.used.contains(&caller);
-        // `main` has no caller to get one from: it makes its own, after the buffers, which come first
-        if needs && self.own.2 == "main" {
+        // `main` has no caller to get one from, and that of a task may be gone before it: such a one makes its own, after the
+        // buffers, which come first
+        if needs && (self.own.2 == "main" || s.contracts.task.is_some()) {
             let mut i = 0;
             while i < body.len() && matches!(body[i], Stmt::Buffer(_, _, _, _) | Stmt::Records(_, _, _, _)) {
                 i += 1;
@@ -2850,6 +2854,169 @@ impl Program {
 /// `int` of `+int`.
 fn element_of(t: &str) -> &str {
     t.strip_prefix("+").unwrap_or(t)
+}
+
+// Loops that add
+//
+// The number of an array says where it is, how much room it has and how much is in it. `addT:to:into:` takes it apart for each
+// element and puts it together again, and LLVM cannot see that the first two stay the same. So a loop that does nothing else
+// with `p.xs` than to add to it has the three in variables, and `p.xs` gets its number when the loop is over.
+
+/// What is said in them, a subscript as `xs[]`, but for the additions to numbers of `ty` arrays: those are in `adds`, by
+/// what they add to and into what.
+fn said_in(ty: &str, body: &[Stmt], said: &mut Vec<String>, adds: &mut Vec<(String, String)>) -> bool {
+    for s in body.iter() {
+        if let Some((x, text, e)) = adding(ty, s) {
+            adds.push((x, text));
+            said_by(e, said);
+            continue;
+        }
+        match s {
+            // the array has to be whole there
+            Stmt::Return(..) | Stmt::Pool(..) => return false,
+            Stmt::Set(x, _, _, _) => said.push(x.clone()),
+            Stmt::Assign(a, _, _, _, _) => said.push(format!("{a}[]")),
+            _ => {}
+        }
+        for e in s.exprs() {
+            said_by(e, said);
+        }
+        for b in s.bodies() {
+            if !said_in(ty, b, said, adds) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn said_by(e: &Expr, said: &mut Vec<String>) {
+    match e {
+        Expr::Var(x) => said.push(x.clone()),
+        Expr::Index(a, _) => said.push(format!("{a}[]")),
+        Expr::Call(x, _, _) => said.push(x.clone()),
+        _ => {}
+    }
+    for p in e.parts() {
+        said_by(p, said);
+    }
+}
+
+/// `x = [Wyve$Rooms addT:e to:x into:text];`
+fn adding<'a>(ty: &str, s: &'a Stmt) -> Option<(String, String, &'a Expr)> {
+    match s {
+        Stmt::Set(x, false, Expr::Call(rooms, f, all), _) if rooms == "Wyve$Rooms" && *f == format!("add{ty}:to:into:") => match all.as_slice() {
+            [e, Expr::Var(y), Expr::Var(text)] if x == y => Some((x.clone(), text.clone(), e)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The three variables of one array.
+struct Apart {
+    x: String,
+    text: String,
+    start: String,
+    many: String,
+    room: String,
+}
+
+impl Apart {
+    fn shifted(&self, op: Op, e: Expr, n: u64) -> Expr {
+        both(op, e, Expr::Int(n))
+    }
+
+    /// They get what the number says. No room at all is 0.
+    fn taken(&self, line: u64, first: bool) -> Vec<Stmt> {
+        let x = || var(&self.x);
+        let k = self.shifted(Op::BitAnd, self.shifted(Op::Shr, x(), 28), 31);
+        let start = self.shifted(Op::Shl, self.shifted(Op::Shr, x(), 33), 2);
+        let many = self.shifted(Op::BitAnd, x(), 268435455);
+        let room = self.shifted(Op::BitAnd, both(Op::Shl, Expr::Int(2), k), 4294967292);
+        [(&self.start, start), (&self.many, many), (&self.room, room)].into_iter().map(|(y, e)| {
+            if first { Stmt::Declare(Number::UInt64, y.clone(), e, line) } else { Stmt::Set(y.clone(), false, e, line) }
+        }).collect()
+    }
+
+    fn whole(&self) -> Expr {
+        both(Op::BitOr, self.shifted(Op::Shl, self.shifted(Op::Shr, var(&self.x), 28), 28), var(&self.many))
+    }
+
+    fn body(&self, ty: &str, t: Number, body: &[Stmt]) -> Vec<Stmt> {
+        body.iter().map(|s| match adding(ty, s) {
+            Some((x, _, e)) if x == self.x => {
+                let l = s.line();
+                let (one, at) = (String::from(".one"), String::from(".at"));
+                let there = vec![
+                    Stmt::Declare(Number::UInt64, at.clone(), both(Op::Add, var(&self.start), var(&self.many)), l),
+                    Stmt::Assign(self.text.clone(), var(&at), false, var(&one), l),
+                    Stmt::Set(self.many.clone(), false, self.shifted(Op::Add, var(&self.many), 1), l),
+                ];
+                let more = Expr::Call(String::from("Wyve$Rooms"), format!("more{ty}:to:into:"), vec![var(&one), self.whole(), var(&self.text)]);
+                let mut longer = vec![Stmt::Set(self.x.clone(), false, more, l)];
+                longer.append(&mut self.taken(l, false));
+                block(vec![Stmt::Declare(t, one, e.clone(), l), Stmt::If(both(Op::Lt, var(&self.many), var(&self.room)), there, longer, l)], l)
+            }
+            _ => s.with(&|e| e.clone(), &|b| self.body(ty, t, b)),
+        }).collect()
+    }
+}
+
+/// With each loop as said above, the outermost that can be. `n` counts the arrays.
+fn kept_apart(ty: &str, n: &mut usize, body: &[Stmt]) -> Vec<Stmt> {
+    let t = match Number::named(ty) {
+        Some(t) => t,
+        None => return body.to_vec(),
+    };
+    let mut out = Vec::new();
+    for s in body.iter() {
+        let mut new = s.clone();
+        let mut all: Vec<Apart> = Vec::new();
+        if matches!(s, Stmt::Loop(..) | Stmt::While(..)) {
+            let (mut said, mut adds) = (Vec::new(), Vec::new());
+            if said_in(ty, std::slice::from_ref(s), &mut said, &mut adds) {
+                for (x, text) in without_twice_of(adds) {
+                    let head = head_of(&x);
+                    if said.iter().any(|y| *y == head || *y == x || y.starts_with(&format!("{x}.")) || *y == text || y.starts_with(&format!("{text}."))) {
+                        continue;
+                    }
+                    *n += 1;
+                    all.push(Apart { x, text, start: format!(".start{n}"), many: format!(".many{n}"), room: format!(".room{n}") });
+                }
+            }
+        }
+        if all.is_empty() {
+            let mut bodies = Vec::new();
+            for b in s.bodies() {
+                bodies.push(kept_apart(ty, n, b));
+            }
+            out.push(s.rebuilt(s.exprs().into_iter().cloned().collect(), bodies));
+            continue;
+        }
+        let l = s.line();
+        let mut first = Vec::new();
+        let mut last = Vec::new();
+        for a in all.iter() {
+            first.append(&mut a.taken(l, true));
+            new = a.body(ty, t, &[new]).remove(0);
+            last.push(Stmt::Set(a.x.clone(), false, a.whole(), l));
+        }
+        first.push(new);
+        first.append(&mut last);
+        out.push(block(first, l));
+    }
+    out
+}
+
+fn without_twice_of(all: Vec<(String, String)>) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for a in all {
+        if !out.contains(&a) {
+            out.push(a);
+        }
+    }
+    out
 }
 
 const ROOMS: [(&str, &str); 5] = [("+ (Wyve$UInteger)addT:(T)one to:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text", "
