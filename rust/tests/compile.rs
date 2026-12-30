@@ -85,6 +85,17 @@ fn libraries_of_c() {
     assert_eq!(compile(text, Target::Aarch64AppleDarwin).unwrap().links, ["m"]);
 }
 
+/// The IR is for any processor of the kind, and not for the one that compiles it.
+#[test]
+fn what_every_processor_has() {
+    let text = "@interface T\n+ (int)f;\n@end\n@implementation T\n+ (int)f { if (@available(NAME, tested)) { return 41; } else { return 42; } }\n@end\nint main(void) { return [T f]; }\n";
+    let gives = |name: &str, n: &str, t| {
+        compile(&text.replace("NAME", name), t).unwrap_or_else(|e| panic!("{e}")).ir.contains(n)
+    };
+    assert!(gives("arm64", "41", Target::Aarch64Linux) && !gives("arm64", "41", Target::Wasm32Wasip1));
+    assert!(gives("sme", "42", Target::Aarch64AppleDarwin));
+}
+
 /// From Wyve to a program that runs, in one process.
 #[test]
 fn with_llvm_irlink() {

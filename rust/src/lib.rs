@@ -130,13 +130,15 @@ fn work(
 ) -> Result<Module, Error> {
     let wasm = target == Target::Wasm32Wasip1;
     files.narrow = wasm;
+    // what every processor of the kind has, by the names of `@available`
+    let here = if wasm { Vec::new() } else { vec![String::from("arm64")] };
     let read = match load(&mut files, name) {
         Err(Stop::System(why)) => return Err(alone(name, why)),
         Err(Stop::Wrong(m)) => Err(vec![m]),
         Ok(()) => files.join().map_err(|m| vec![m]),
     };
     let checked = read
-        .map(|j| Program { narrow: wasm, ..Program::of(j) })
+        .map(|j| Program { narrow: wasm, here: here.clone(), ..Program::of(j) })
         .and_then(|p| p.clone().checked().map(|prog| (links(&p), prog)));
     let (links, prog) = checked.map_err(|ms| Error { mistakes: ms.iter().map(|m| said(&files, m, name)).collect() })?;
     let ir = match target {
