@@ -1,0 +1,113 @@
+// What puts an array into a text, for each type of element: as text that is read like the rest of the prelude. Does what `rooms_source` and `lists_of` in
+// `texts.rt` do.
+
+#import "Tree.wyv"
+
+@interface Rooms
+/// With what is made for the arrays of these types, those with a `+` for such that change. `less`: is something taken out of one?
++ (String *)lists:(Array<String *> *)all less:(BOOL)less;
++ (String *)rooms:(Array<String *> *)types less:(BOOL)less;
++ (String *)of:(String *)text type:(String *)type;
++ (String *)word:(Number)n;
++ (Array<String *> *)sigs;
++ (Array<String *> *)bodies;
++ (String *)more;
++ (String *)numbers;
+@end
+@implementation Rooms
++ (Array<String *> *)sigs
+{
+    return @[@"@bounds(from: n, to: n) + (void)layT:(const T *)from to:(T *)to count:(Wyve$UInteger)n",
+        @"+ (Wyve$UInteger)addT:(T)one to:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text",
+        @"+ (Wyve$UInteger)moreT:(T)one to:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text",
+        @"+ (Wyve$UInteger)allT:(Wyve$Array<T> *)xs to:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text",
+        @"+ (Wyve$UInteger)setT:(Wyve$Array<T> *)xs over:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text",
+        @"+ (Wyve$UInteger)putT:(Wyve$Array<T> *)xs into:(Wyve$MutableArray<T> *)text"];
+}
+/// The number of an array that changes is where its place begins, by fours, in 31 bits; how much room it has, `2 << k`, as `k` in 5, where 0 is none; and
+/// how much is in it, up to 2^27, in 28. One without room left gets a place with twice as much at the end of the text.
++ (Array<String *> *)bodies
+{
+    return @[@"\n{\n    for (Wyve$UInteger i = 0; i < n; i++) { T one = from[i]; to[i] = one; }\n}\n",
+        @"\n{\n    Wyve$UInteger n = v & 268435455;\n    Wyve$UInteger k = (v >> 28) & 31;\n    // with no room at all this is 2, and the place that begins at 0 may be another's\n    if (k > 0 && n < ((Wyve$UInteger)2 << k)) {\n        // by a name its check is one question, and not three\n        Wyve$UInteger at = ((v >> 33) << 2) + n;\n        text[at] = one;\n        return v + 1;\n    }\n    return [Wyve$Rooms moreT:one to:v into:text];\n}\n",
+        @"\n{\n    Wyve$UInteger n = v & 268435455;\n    Wyve$UInteger k = (v >> 28) & 31;\n    Wyve$UInteger start = (v >> 33) << 2;\n    Wyve$UInteger wanted = (Wyve$UInteger)2 << (k + 1);\n    // these stop a program with an array, or a text, that is too long\n    Wyve$UInteger a = 134217728 - wanted;\n    Wyve$UInteger b = 8589934588 - text.count;\n    // the last one can stay where it is\n    if (k == 0 || start + n != text.count) {\n        Wyve$UInteger to = text.count;\n        [text add$room:n];\n        for (Wyve$UInteger i = 0; i < n; i++) { T moved = text[start + i]; text[to + i] = moved; }\n        start = to;\n    }\n    // nobody reads what is after the last one\n    [text add$room:wanted - n];\n    text[start + n] = one;\n    return ((start >> 2) << 33) | ((k + 1) << 28) | (n + 1);\n}\n",
+        @"\n{\n    Wyve$UInteger now = v;\n    Wyve$UInteger i = 0;\n    while (i < xs.count) {\n        Wyve$UInteger n = now & 268435455;\n        Wyve$UInteger k = (now >> 28) & 31;\n        Wyve$UInteger room = k > 0 ? (Wyve$UInteger)2 << k : 0;\n        Wyve$UInteger left = xs.count - i;\n        if (n < room) {\n            // what there is room for. That it lies in both is asked once, and then not for each\n            Wyve$UInteger many = left < room - n ? left : room - n;\n            Wyve$UInteger to = ((now >> 33) << 2) + n;\n            [Wyve$Rooms layT:xs + i to:text + to count:many];\n            now += many;\n            i += many;\n        } else {\n            T one = xs[i];\n            now = [Wyve$Rooms moreT:one to:now into:text];\n            i += 1;\n        }\n    }\n    return now;\n}\n",
+        @"\n{\n    Wyve$UInteger k = (v >> 28) & 31;\n    if (k > 0 && xs.count <= ((Wyve$UInteger)2 << k)) {\n        // it may be the same one, but never a later part of it\n        Wyve$UInteger start = (v >> 33) << 2;\n        for (Wyve$UInteger i = 0; i < xs.count; i++) { text[start + i] = xs[i]; }\n        return ((v >> 28) << 28) | xs.count;\n    }\n    return [Wyve$Rooms putT:xs into:text];\n}\n",
+        @"\n{\n    Wyve$UInteger n = xs.count;\n    if (n == 0) { return 0; }\n    Wyve$UInteger a = 134217728 - n;\n    Wyve$UInteger k = 1;\n    while (((Wyve$UInteger)2 << k) < n) { k += 1; }\n    Wyve$UInteger to = text.count;\n    Wyve$UInteger b = 8589934588 - to;\n    for (T one in xs) { [text addObject:one]; }\n    [text add$room:((Wyve$UInteger)2 << k) - n];\n    return ((to >> 2) << 33) | (k << 28) | n;\n}\n"];
+}
+/// `moreT:to:into:` for numbers, which are copied all at once
++ (String *)more { return @"\n{\n    Wyve$UInteger n = v & 268435455;\n    Wyve$UInteger k = (v >> 28) & 31;\n    Wyve$UInteger start = (v >> 33) << 2;\n    Wyve$UInteger wanted = (Wyve$UInteger)2 << (k + 1);\n    // these stop a program with an array, or a text, that is too long\n    Wyve$UInteger a = 134217728 - wanted;\n    Wyve$UInteger b = 8589934588 - text.count;\n    // the last one can stay where it is\n    if (k == 0 || start + n != text.count) {\n        Wyve$UInteger to = text.count;\n        if (n > 0) { [text add$part:start count:n]; }\n        start = to;\n    }\n    [text add$room:wanted - n];\n    text[start + n] = one;\n    return ((start >> 2) << 33) | ((k + 1) << 28) | (n + 1);\n}\n"; }
+/// `allT:to:into:` for numbers: what there is room for is copied at once, and then one more makes room.
++ (String *)numbers { return @"\n{\n    Wyve$UInteger now = v;\n    Wyve$UInteger i = 0;\n    while (i < xs.count) {\n        Wyve$UInteger n = now & 268435455;\n        Wyve$UInteger k = (now >> 28) & 31;\n        Wyve$UInteger room = k > 0 ? (Wyve$UInteger)2 << k : 0;\n        Wyve$UInteger left = xs.count - i;\n        if (n < room) {\n            Wyve$UInteger many = left < room - n ? left : room - n;\n            [Wyve$Copy WORD:xs + i to:text + (((now >> 33) << 2) + n) count:many];\n            now += many;\n            i += many;\n        } else {\n            now = [Wyve$Rooms moreT:xs[i] to:now into:text];\n            i += 1;\n        }\n    }\n    return now;\n}\n"; }
+/// `T` is the only word with that letter.
++ (String *)of:(String *)text type:(String *)type { return [text stringByReplacingOccurrencesOfString:@"T" withString:type]; }
++ (String *)word:(Number)n
+{
+    switch (n) {
+        case IntNumber: return @"int";
+        case Int64Number: return @"int64";
+        case UInt32Number: return @"uint32";
+        case FloatNumber: return @"float";
+        case DoubleNumber: return @"double";
+        case ByteNumber: return @"byte";
+        case BoolNumber: return @"bool";
+        default: return @"uint64";
+    }
+}
++ (String *)rooms:(Array<String *> *)types less:(BOOL)less
+{
+    if (types.count == 0 && !less) { return @""; }
+    MutableString *s = [MutableString string]; Array<String *> *sigs = [Rooms sigs]; Array<String *> *bodies = [Rooms bodies]; [s appendString:@"\n@interface Wyve$Rooms\n"];
+    if (less) { [s appendString:@"+ (Wyve$UInteger)less:(Wyve$UInteger)v;\n+ (Wyve$UInteger)less:(Wyve$UInteger)v by:(Wyve$UInteger)n;\n"]; }
+    for (String *t in types) { for (String *sig in sigs) { [s appendString:[Rooms of:sig type:t]]; [s appendString:@";\n"]; } }
+    // as `allT:to:into:`, for the characters of a string
+    BOOL hasBytes = [types containsObject:@"Wyve$Byte"]; String *text = @"+ (Wyve$UInteger)text:(Wyve$String *)s to:(Wyve$UInteger)v into:(Wyve$MutableArray<Wyve$Byte> *)text";
+    if (hasBytes) { [s appendString:text]; [s appendString:@";\n"]; }
+    [s appendString:@"@end\n@implementation Wyve$Rooms\n"];
+    if (hasBytes) {
+        String *body = [Rooms of:[Rooms numbers] type:@"Wyve$Byte"]; body = [body stringByReplacingOccurrencesOfString:@"WORD:xs" withString:@"byte:s.bytes"];
+        body = [body stringByReplacingOccurrencesOfString:@"xs.count" withString:@"s.length"]; body = [body stringByReplacingOccurrencesOfString:@"xs[i]" withString:@"s[i]"];
+        [s appendString:text]; [s appendString:body];
+    }
+    if (less) {
+        [s appendString:@"+ (Wyve$UInteger)less:(Wyve$UInteger)v\n{\n"];
+        [s appendString:@"    // stops a program that takes something out of an empty one\n    Wyve$UInteger left = (v & 268435455) - 1;\n"];
+        [s appendString:@"    return ((v >> 28) << 28) | left;\n}\n"];
+        [s appendString:@"+ (Wyve$UInteger)less:(Wyve$UInteger)v by:(Wyve$UInteger)n\n{\n    Wyve$UInteger left = (v & 268435455) - n;\n    return ((v >> 28) << 28) | left;\n}\n"];
+    }
+    for (String *t in types) {
+        Number n = [Numbers named:t]; BOOL isNumber = n != NoNumber && n != BoolNumber;
+        for (UInteger i = 0; i < sigs.count; i++) {
+            // a contract is said once, where it is declared
+            String *sig = sigs[i]; String *body = bodies[i]; UInteger from = 0;
+            while (![[sig substringFromIndex:from] hasPrefix:@"+ ("]) { from += 1; }
+            [s appendString:[Rooms of:[sig substringFromIndex:from] type:t]];
+            if (isNumber && [sig containsString:@"moreT:"]) { body = [Rooms more]; }
+            else if (isNumber && [sig containsString:@"allT:"]) { [s appendString:[[Rooms of:[Rooms numbers] type:t] stringByReplacingOccurrencesOfString:@"WORD" withString:[Rooms word:n]]]; continue; }
+            [s appendString:[Rooms of:body type:t]];
+        }
+    }
+    [s appendString:@"@end\n"];
+    return [s copy];
+}
++ (String *)lists:(Array<String *> *)all less:(BOOL)less
+{
+    MutableArray<String *> *rooms = [MutableArray array]; MutableArray<String *> *types = [MutableArray array]; MutableString *s = [MutableString string];
+    for (String *t in all) { if ([t hasPrefix:@"+"]) { [rooms addObject:[t substringFromIndex:1]]; } else { [types addObject:t]; } }
+    [s appendString:[Rooms rooms:rooms less:less]];
+    if (types.count == 0) { return [s copy]; }
+    [s appendString:@"\n@interface Wyve$Lists\n"];
+    for (String *t in types) { [s appendString:[Rooms of:@"+ (Wyve$UInteger)putT:(Wyve$Array<T> *)xs into:(Wyve$MutableArray<T> *)text;\n" type:t]]; }
+    [s appendString:@"@end\n@implementation Wyve$Lists\n"];
+    for (String *t in types) {
+        BOOL atOnce = ![t isEqualToString:@"BOOL"] && [Numbers named:t] != NoNumber;
+        [s appendString:[Rooms of:@"+ (Wyve$UInteger)putT:(Wyve$Array<T> *)xs into:(Wyve$MutableArray<T> *)text" type:t]];
+        [s appendString:@"\n{\n    Wyve$UInteger n = xs.count;\n    if (n == 0) { return 0; }\n    Wyve$UInteger at = text.count;\n"];
+        [s appendString:@"    Wyve$UInteger a = 268435455 - n;\n    Wyve$UInteger b = 68719476735 - at;\n    "];
+        if (atOnce) { [s appendString:@"[text addObjectsFromArray:xs];"]; } else { [s appendString:[Rooms of:@"for (T one in xs) { [text addObject:one]; }" type:t]]; }
+        [s appendString:@"\n    return (at << 28) | n;\n}\n"];
+    }
+    [s appendString:@"@end\n"];
+    return [s copy];
+}
+@end

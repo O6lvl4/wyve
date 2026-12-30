@@ -1,0 +1,146 @@
+// Loops that add to an array in a struct. The number of an array says where it is, how much room it has and how much is in it. `addT:to:into:` takes it
+// apart for each element and puts it together again, and LLVM cannot see that the first two stay the same. So a loop that does nothing else with `p.xs`
+// than to add to it has the three in variables, and `p.xs` gets its number when the loop is over, or before it returns. Does what `kept_apart` in
+// `texts.rt` does.
+
+#import "../Tree.wyv"
+#import "../Program.wyv"
+#import "../Ways.wyv"
+#import "../Storage.wyv"
+
+/// The array `x` in `text`, and the numbers of its three variables
+@interface Addend : Struct
+@property String *x;
+@property String *text;
+@property UInteger number;
+@end
+
+@interface Adding : Object
+/// What the arrays are of: each type has a pass of its own over the body, which counts the arrays
+@property (copy) String *type;
+@property UInteger count;
+/// What is said in a loop, a subscript as `xs[]`, but for the additions: those are in `adds`
+@property (strong) MutableArray<String *> *said;
+@property (strong) MutableArray<Addend> *adds;
+- (instancetype)init;
++ (MutableArray<Stmt *> *)loops:(Array<Stmt *> *)body of:(String *)type;
+- (Expr *)added:(Stmt *)s;
+- (void)saidBy:(Expr *)e;
+- (BOOL)saidIn:(Array<Stmt *> *)body;
+- (Expr *)start:(Addend)a;
+- (Expr *)many:(Addend)a;
+- (Expr *)room:(Addend)a;
+- (void)take:(Addend)a first:(BOOL)first line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (Expr *)whole:(Addend)a;
+- (void)body:(Array<Stmt *> *)body of:(Addend)a out:(MutableArray<Stmt *> *)out;
+- (void)loops:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+@implementation Adding
+- (instancetype)init { self.type = @""; self.said = [MutableArray array]; self.adds = [MutableArray array]; return self; }
++ (MutableArray<Stmt *> *)loops:(Array<Stmt *> *)body of:(String *)type
+{
+    Adding *a = [[Adding alloc] init]; a.type = type; MutableArray<Stmt *> *out = [MutableArray array]; [a loops:body out:out];
+    return out;
+}
+/// What `x = [Wyve$Rooms addT:e to:x into:text];` adds, or `nil`
+- (Expr *)added:(Stmt *)s
+{
+    if (s.kind != SetStmt || s.flag) { return nil; }
+    Expr *e = s.exprs[0];
+    if (e.kind != CallExpr || e.parts.count != 3 || ![e.name isEqualToString:@"Wyve$Rooms"] || ![e.selector isEqualToString:[String stringWithFormat:@"add%@:to:into:", self.type]]) { return nil; }
+    return [e.parts[1] isName:s.name] && e.parts[2].kind == VarExpr ? e.parts[0] : nil;
+}
+- (void)saidBy:(Expr *)e
+{
+    if (e.kind == VarExpr || e.kind == CallExpr) { [self.said addObject:e.name]; }
+    if (e.kind == IndexExpr) { [self.said addObject:[e.name stringByAppendingString:@"[]"]]; }
+    for (Expr *p in e.parts) { [self saidBy:p]; }
+}
+- (BOOL)saidIn:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        Expr *e = [self added:s];
+        if (e) { [self.adds addObject:(Addend){.x = s.name, .text = s.exprs[0].parts[2].name, .number = 0}]; [self saidBy:e]; continue; }
+        // the array is made whole before that, so what it returns may say anything
+        if (s.kind == ReturnStmt) { continue; }
+        // the array has to be whole there
+        if (s.kind == PoolStmt) { return NO; }
+        if (s.kind == SetStmt) { [self.said addObject:s.name]; }
+        if (s.kind == AssignStmt) { [self.said addObject:[s.name stringByAppendingString:@"[]"]]; }
+        for (Expr *a in s.exprs) { [self saidBy:a]; }
+        if (![self saidIn:s.body]) { return NO; }
+        if (![self saidIn:s.other]) { return NO; }
+    }
+    return YES;
+}
+- (Expr *)start:(Addend)a { return [Ways variable:[String stringWithFormat:@".start%llu_%@", (UInt64)a.number, self.type]]; }
+- (Expr *)many:(Addend)a { return [Ways variable:[String stringWithFormat:@".many%llu_%@", (UInt64)a.number, self.type]]; }
+- (Expr *)room:(Addend)a { return [Ways variable:[String stringWithFormat:@".room%llu_%@", (UInt64)a.number, self.type]]; }
+/// They get what the number says. No room at all is 0.
+- (void)take:(Addend)a first:(BOOL)first line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    Expr *x = [Ways variable:a.x]; Expr *k = [Expr make:BitAnd of:[Expr make:ShiftRight of:x and:[Parts number:28]] and:[Parts number:31]];
+    Expr *start = [Parts startOf:x changes:YES]; Expr *many = [Expr make:BitAnd of:x and:[Parts number:268435455]];
+    Expr *room = [Expr make:BitAnd of:[Expr make:Pack of:[Parts number:2] and:k] and:[Parts number:4294967292]];
+    Array<Expr *> *names = @[[self start:a], [self many:a], [self room:a]]; Array<Expr *> *values = @[start, many, room];
+    for (UInteger i = 0; i < 3; i++) { [out addObject:first ? [Stmt declare:UInt64Number name:names[i].name of:values[i] line:line] : [Stmt set:names[i].name to:values[i] line:line]]; }
+}
+- (Expr *)whole:(Addend)a
+{
+    return [Expr make:BitOr of:[Expr make:Pack of:[Expr make:ShiftRight of:[Ways variable:a.x] and:[Parts number:28]] and:[Parts number:28]] and:[self many:a]];
+}
+- (void)body:(Array<Stmt *> *)body of:(Addend)a out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        UInteger l = s.line; Expr *e = [self added:s];
+        if (e && [s.name isEqualToString:a.x]) {
+            Expr *one = [Ways variable:@".one"]; Expr *many = [self many:a]; Number n = [Numbers named:self.type]; Stmt *when = [Stmt when:[Expr make:Less of:many and:[self room:a]] line:l];
+            [when.body addObject:[Stmt declare:UInt64Number name:@".at" of:[Expr make:Add of:[self start:a] and:many] line:l]];
+            [when.body addObject:[[[Stmt make:AssignStmt name:a.text line:l] with:[Ways variable:@".at"]] with:one]];
+            [when.body addObject:[Stmt set:many.name to:[Expr make:Add of:many and:[Parts number:1]] line:l]];
+            [when.other addObject:[Stmt set:a.x to:[Parts call:@"Wyve$Rooms" selector:[String stringWithFormat:@"more%@:to:into:", self.type] with:@[one, [self whole:a], [Ways variable:a.text]]] line:l]];
+            [self take:a first:NO line:l out:when.other];
+            Stmt *first = n == NoNumber ? [Stmt make:RecordStmt type:self.type name:@".one" of:e line:l] : [Stmt declare:n name:@".one" of:e line:l];
+            [out addObject:[Parts block:@[first, when] line:l]];
+            continue;
+        }
+        if (s.kind == ReturnStmt) { [out addObject:[Parts block:@[[Stmt set:a.x to:[self whole:a] line:l], s] line:l]]; continue; }
+        Stmt *new = [Walk copy:s];
+        for (Expr *p in s.exprs) { [new.exprs addObject:p]; }
+        [self body:s.body of:a out:new.body]; [self body:s.other of:a out:new.other]; [out addObject:new];
+    }
+}
+/// With each loop as said above, the outermost that can be
+- (void)loops:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        MutableArray<Addend> *all = [MutableArray array];
+        if (s.kind == LoopStmt || s.kind == WhileStmt) {
+            self.said = [MutableArray array]; self.adds = [MutableArray array];
+            if ([self saidIn:@[s]]) {
+                for (UInteger i = 0; i < self.adds.count; i++) {
+                    Addend a = self.adds[i]; String *head = [Walk head:a.x]; BOOL known = NO;
+                    for (UInteger j = 0; j < i; j++) { if ([self.adds[j].x isEqualToString:a.x] && [self.adds[j].text isEqualToString:a.text]) { known = YES; } }
+                    for (String *y in self.said) { if (!known) { known = [y isEqualToString:head] || [Ways is:y in:a.x] || [Ways is:y in:a.text]; } }
+                    if (known) { continue; }
+                    self.count += 1; a.number = self.count; [all addObject:a];
+                }
+            }
+        }
+        UInteger l = s.line;
+        if (all.count == 0) {
+            Stmt *new = [Walk copy:s];
+            for (Expr *e in s.exprs) { [new.exprs addObject:e]; }
+            [self loops:s.body out:new.body]; [self loops:s.other out:new.other]; [out addObject:new];
+            continue;
+        }
+        Stmt *new = s; MutableArray<Stmt *> *made = [MutableArray array];
+        for (Addend a in all) {
+            [self take:a first:YES line:l out:made]; MutableArray<Stmt *> *one = [MutableArray array]; [self body:@[new] of:a out:one]; new = one[0];
+        }
+        [made addObject:new];
+        for (Addend a in all) { [made addObject:[Stmt set:a.x to:[self whole:a] line:l]]; }
+        [out addObject:[Parts block:made line:l]];
+    }
+}
+@end

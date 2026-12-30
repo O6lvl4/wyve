@@ -1,0 +1,1729 @@
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    p.xs = 3;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    p.ys = 2.5;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    p.name = 3;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    p.name = 1 + 2;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    p.xs = @"a";
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    p.ys[0] = 1;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    p.zs[0] = 1;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    p.name += @"a";
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    p.xs += p.xs;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    p.name.length = 3;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    [p.ys addObject:1];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    [p.xs sort];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    [p.xs removeObjectAtIndex:0];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    Log(@"%d", ps.k);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    Log(@"%@", ps.name);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    Log(@"%d", ps.xs[0]);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    p.name[0] = 65;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    [ps addObject:p]; ps[0].name[0] = 65;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    Array<int> *a = p.ys; a[0] = 3;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    MutableArray<int> *a = p.xs; a[0] = 3; Log(@"%zu", a.count);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    p.ys = nil;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    p.ys = @[1, 2]; p.zs = @[3]; [p.xs addObjectsFromArray:p.ys]; Log(@"%zu %d", p.xs.count, p.zs[0]);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    Array<int> *a = @[1]; p.xs = [a mutableCopy]; p.ys = [p.xs copy]; Log(@"%d", p.ys.lastObject);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    P q = p; q.name = @"m"; [q.xs addObject:2]; Log(@"%@ %@ %zu %zu", p.name, q.name, p.xs.count, q.xs.count);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    [ps addObject:p]; [ps addObject:ps[0]]; ps[0] = p; ps[1].name = @"x"; P q = ps[1]; p = q; [ps removeLastObject]; [ps addObject:q]; Log(@"%@", ps[1].name);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    for (int x in p.xs) { [p.xs addObject:x]; } for (int x in p.ys) { Log(@"%d", x); } for (UInteger j = 0; j < p.xs.count; j++) { Log(@"%d", p.xs[j]); } while (p.ys.count > 3) { i += p.ys[0]; }
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    [r.es addObject:(E){1, 2}]; r.es[0].a = 4; [r.es[0] grow]; E e = r.es[0]; r.es[0] = e; [rs addObject:r]; rs[0].es[0].b = 2; [rs[0].es[0] grow]; [rs[0] go]; Log(@"%d %.1f %@", rs[0].es[0].a, rs[0].es[0].b, [rs[0] word]);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    [r take:p.xs]; [r take:p.ys]; Array<int> *a = p.xs; [r take:a]; Log(@"%zu", a.count);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    for (int j = 0; j < 5; j++) { [p.xs addObject:j]; if (j == 9) { return 1; } } for (int j = 0; j < 5; j++) { [p.xs addObject:p.k]; [r.es addObject:(E){j, 1}]; } Log(@"%zu", p.xs.count);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    @autoreleasepool { P q = p; q.name = [p.name stringByAppendingString:@"x"]; q.xs = [p.xs mutableCopy]; [ps addObject:q]; @autoreleasepool { P s = q; s.name = @"z"; Log(@"%@", s.name); } } @autoreleasepool { P q = {.k = 2}; Log(@"%d %@", q.k, q.name); }
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    String *s = p.name; p.name = @"other"; Log(@"%@ %@", s, p.name); String *t = [p.name substringToIndex:1]; p.name = t; Log(@"%c %zu", p.name[0], p.name.length);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    [p.xs removeLastObject]; [p.xs removeAllObjects]; [p.xs removeObjectsInRange:MakeRange(0, 0)]; [ps[i].xs addObject:3]; [ps[i + 0].xs removeAllObjects]; ps[i].xs[0] += 2;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    Q q = {.one = p, .ps = ps, .n = 1}; [q.ps addObject:p]; [q.ps[0].xs addObject:3]; q.ps[0].xs[0] = 4; q.one.name = @"o"; q.ps[0] = q.one; P w = q.ps[0]; Log(@"%@ %d", w.name, w.xs[0]);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    int (^f)(int) = ^int(int a) { P q = p; [q.xs addObject:a]; return q.xs[0]; }; Log(@"%d", f(2));
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    const char *c = p.name.UTF8String; Log(@"%d", c[0]);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    Array<int> *a = p.xs; [p.xs addObject:1]; Log(@"%zu", a.count); Array<int> *b = p.ys; p = (P){.k = 2}; Log(@"%zu", b.count);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+@interface T
++ (P)make:(String *)s;
++ (String *)name:(P)p;
++ (void)put:(P)p into:(MutableArray<P> *)ps;
++ (Array<int> *)of:(P)p;
++ (void)change:(MutableArray<P> *)ps with:(Array<int> *)xs;
++ (void)rename:(P)p;
++ (BOOL)join:(MutableArray<P> *)a and:(MutableArray<P> *)b;
+@end
+@implementation T
++ (P)make:(String *)s { P p = {.k = 1, .name = s}; [p.xs addObject:3]; return p; }
++ (String *)name:(P)p { return p.name; }
++ (void)put:(P)p into:(MutableArray<P> *)ps { [ps addObject:p]; }
++ (Array<int> *)of:(P)p { return p.xs; }
++ (void)change:(MutableArray<P> *)ps with:(Array<int> *)xs { [ps[0].xs addObject:xs[0]]; ps[0].name = @"c"; }
++ (void)rename:(P)p { p.name = @"r"; [p.xs addObject:1]; Log(@"%@", p.name); }
++ (BOOL)join:(MutableArray<P> *)a and:(MutableArray<P> *)b { a[0] = b[0]; b[0].name = [a[0].name stringByAppendingString:@"!"]; return YES; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    P q = [T make:@"a"]; [ps addObject:q]; [ps addObject:[T make:@"b"]]; [T put:p into:ps]; p = [T make:[T name:ps[0]]]; Log(@"%@ %@ %d", p.name, [T name:p], [T of:p][0]);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+@interface T
++ (P)make:(String *)s;
++ (String *)name:(P)p;
++ (void)put:(P)p into:(MutableArray<P> *)ps;
++ (Array<int> *)of:(P)p;
++ (void)change:(MutableArray<P> *)ps with:(Array<int> *)xs;
++ (void)rename:(P)p;
++ (BOOL)join:(MutableArray<P> *)a and:(MutableArray<P> *)b;
+@end
+@implementation T
++ (P)make:(String *)s { P p = {.k = 1, .name = s}; [p.xs addObject:3]; return p; }
++ (String *)name:(P)p { return p.name; }
++ (void)put:(P)p into:(MutableArray<P> *)ps { [ps addObject:p]; }
++ (Array<int> *)of:(P)p { return p.xs; }
++ (void)change:(MutableArray<P> *)ps with:(Array<int> *)xs { [ps[0].xs addObject:xs[0]]; ps[0].name = @"c"; }
++ (void)rename:(P)p { p.name = @"r"; [p.xs addObject:1]; Log(@"%@", p.name); }
++ (BOOL)join:(MutableArray<P> *)a and:(MutableArray<P> *)b { a[0] = b[0]; b[0].name = [a[0].name stringByAppendingString:@"!"]; return YES; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    [ps addObject:p]; [T change:ps with:ps[0].xs]; Log(@"%zu", ps[0].xs.count);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+@interface T
++ (P)make:(String *)s;
++ (String *)name:(P)p;
++ (void)put:(P)p into:(MutableArray<P> *)ps;
++ (Array<int> *)of:(P)p;
++ (void)change:(MutableArray<P> *)ps with:(Array<int> *)xs;
++ (void)rename:(P)p;
++ (BOOL)join:(MutableArray<P> *)a and:(MutableArray<P> *)b;
+@end
+@implementation T
++ (P)make:(String *)s { P p = {.k = 1, .name = s}; [p.xs addObject:3]; return p; }
++ (String *)name:(P)p { return p.name; }
++ (void)put:(P)p into:(MutableArray<P> *)ps { [ps addObject:p]; }
++ (Array<int> *)of:(P)p { return p.xs; }
++ (void)change:(MutableArray<P> *)ps with:(Array<int> *)xs { [ps[0].xs addObject:xs[0]]; ps[0].name = @"c"; }
++ (void)rename:(P)p { p.name = @"r"; [p.xs addObject:1]; Log(@"%@", p.name); }
++ (BOOL)join:(MutableArray<P> *)a and:(MutableArray<P> *)b { a[0] = b[0]; b[0].name = [a[0].name stringByAppendingString:@"!"]; return YES; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    [ps addObject:p]; if ([T of:ps[0]].count > 0 && ps.count > 0) { [T change:ps with:ps[0].xs]; } while (ps.count > 1) { [T change:ps with:ps[0].xs]; }
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+@interface T
++ (P)make:(String *)s;
++ (String *)name:(P)p;
++ (void)put:(P)p into:(MutableArray<P> *)ps;
++ (Array<int> *)of:(P)p;
++ (void)change:(MutableArray<P> *)ps with:(Array<int> *)xs;
++ (void)rename:(P)p;
++ (BOOL)join:(MutableArray<P> *)a and:(MutableArray<P> *)b;
+@end
+@implementation T
++ (P)make:(String *)s { P p = {.k = 1, .name = s}; [p.xs addObject:3]; return p; }
++ (String *)name:(P)p { return p.name; }
++ (void)put:(P)p into:(MutableArray<P> *)ps { [ps addObject:p]; }
++ (Array<int> *)of:(P)p { return p.xs; }
++ (void)change:(MutableArray<P> *)ps with:(Array<int> *)xs { [ps[0].xs addObject:xs[0]]; ps[0].name = @"c"; }
++ (void)rename:(P)p { p.name = @"r"; [p.xs addObject:1]; Log(@"%@", p.name); }
++ (BOOL)join:(MutableArray<P> *)a and:(MutableArray<P> *)b { a[0] = b[0]; b[0].name = [a[0].name stringByAppendingString:@"!"]; return YES; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    [T rename:p]; Log(@"%@", p.name); MutableArray<P> *qs = [MutableArray array]; [ps addObject:p]; [qs addObject:p]; [T join:ps and:qs]; [T join:ps and:ps]; Log(@"%@", qs[0].name);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property (strong) Array<int> *zs;
+@property (strong) String *tag;
+@end
+@interface Q : Struct
+@property P one;
+@property MutableArray<P> *ps;
+@property int n;
+@end
+@interface E : Struct
+@property int a;
+@property float b;
+- (void)grow;
+@end
+@implementation E
+- (void)grow { self.a += 1; }
+@end
+@interface R : Struct
+@property MutableArray<E> *es;
+@property int k;
+- (void)go;
+- (String *)word;
+- (void)take:(Array<int> *)ys;
+@end
+@implementation R
+- (void)go { E e = {1, 2}; [self.es addObject:e]; }
+- (String *)word { return @"w"; }
+- (void)take:(Array<int> *)ys { self.k += ys[0]; }
+@end
+@interface T
++ (P)make:(String *)s;
++ (String *)name:(P)p;
++ (void)put:(P)p into:(MutableArray<P> *)ps;
++ (Array<int> *)of:(P)p;
++ (void)change:(MutableArray<P> *)ps with:(Array<int> *)xs;
++ (void)rename:(P)p;
++ (BOOL)join:(MutableArray<P> *)a and:(MutableArray<P> *)b;
+@end
+@implementation T
++ (P)make:(String *)s { P p = {.k = 1, .name = s}; [p.xs addObject:3]; return p; }
++ (String *)name:(P)p { return p.name; }
++ (void)put:(P)p into:(MutableArray<P> *)ps { [ps addObject:p]; }
++ (Array<int> *)of:(P)p { return p.xs; }
++ (void)change:(MutableArray<P> *)ps with:(Array<int> *)xs { [ps[0].xs addObject:xs[0]]; ps[0].name = @"c"; }
++ (void)rename:(P)p { p.name = @"r"; [p.xs addObject:1]; Log(@"%@", p.name); }
++ (BOOL)join:(MutableArray<P> *)a and:(MutableArray<P> *)b { a[0] = b[0]; b[0].name = [a[0].name stringByAppendingString:@"!"]; return YES; }
+@end
+int main(void)
+{
+    Array<int> *none = @[4, 5]; P p = {.k = 1, .name = @"n", .xs = [MutableArray array], .ys = none, .zs = none, .tag = @"t"}; MutableArray<P> *ps = [MutableArray array]; int i = 0; R r = {.es = [MutableArray array], .k = 1}; MutableArray<R> *rs = [MutableArray array];
+    @autoreleasepool { MutableArray<P> *qs = [MutableArray array]; [qs addObject:p]; [ps addObject:p]; [T join:ps and:qs]; Log(@"%@", ps[0].name); }
+    return 0;
+}

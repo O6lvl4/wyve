@@ -1,0 +1,229 @@
+// The program without strings and arrays in structs. Does what `listed` and `texted` in `texts.rt` do, with what `Stored.wyv` does for each function.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Program.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+#import "../Join.wyv"
+#import "../Shapes.wyv"
+#import "../Storage.wyv"
+#import "../Rooms.wyv"
+#import "../Templates.wyv"
+#import "Settled.wyv"
+#import "Stored.wyv"
+
+@interface Texts
++ (void)listed:(Flat *)p;
++ (void)texted:(Flat *)p;
++ (void)unlisted:(Flat *)p;
++ (BOOL)is:(String *)type field:(String *)f sharedIn:(Flat *)p;
++ (Flat *)copy:(Flat *)p;
++ (Sig *)boxed:(Sig *)s of:(String *)iface shapes:(Shapes *)shapes grown:(Grown *)grown;
++ (Selectors *)selectors:(Flat *)p shapes:(Shapes *)shapes grown:(Grown *)grown;
++ (Grown *)growing:(Flat *)p shapes:(Shapes *)shapes;
++ (BOOL)keepsToItself:(Sig *)s of:(String *)iface;
++ (void)without:(Shapes *)shapes in:(Flat *)p;
++ (Expr *)joined:(Expr *)e;
++ (void)joined:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+@implementation Texts
+/// With the string that it gives in a struct, if the function can make an array longer
++ (Sig *)boxed:(Sig *)s of:(String *)iface shapes:(Shapes *)shapes grown:(Grown *)grown
+{
+    if (shapes.elem.length > 0 || shapes.changes || s.gift != StringGiven) { return s; }
+    BOOL grows = [grown has:[Target of:iface sig:s].key];
+    for (Param *p in s.params) { if ([p.typeName hasPrefix:@"growing "]) { grows = YES; } }
+    if (!grows) { return s; }
+    Sig *new = [s copied]; new.gift = StructGiven; new.of = @"$given";
+    return new;
+}
++ (Selectors *)selectors:(Flat *)p shapes:(Shapes *)shapes grown:(Grown *)grown
+{
+    Selectors *all = [[Selectors alloc] init];
+    for (UInteger i = p.interfaces.count; i > 0; i--) {
+        Named *n = p.interfaces[i - 1];
+        for (UInteger k = n.sigs.count; k > 0; k--) { [all add:[Target of:n.name sig:[Texts boxed:n.sigs[k - 1] of:n.name shapes:shapes grown:grown]]]; }
+    }
+    return all;
+}
+/// The methods that make a text of `shapes` longer, and the parameters that are only read and in some call are with such a text
++ (Grown *)growing:(Flat *)p shapes:(Shapes *)shapes
+{
+    Grown *grown = [[Grown alloc] init]; Selectors *sigs = [Texts selectors:p shapes:shapes grown:grown];
+    // after the first round, only what calls a method of which something was found in the last one can find more
+    Places *news = nil;
+    while (YES) {
+        Grown *more = [[Grown alloc] init]; Places *found = [[Places alloc] init]; BOOL any = NO;
+        for (String *k in grown.methods.names) { [more add:k]; }
+        for (String *k in grown.together) { [more.together addObject:k]; }
+        for (Named *n in p.implementations) {
+            for (Method *m in n.methods) {
+                BOOL looks = !news;
+                if (news) {
+                    Places *all = news; looks = [all find:m.sig.selector] >= 0;
+                    if (!looks) { looks = [Bodies any:m.body from:0 is:^BOOL(Expr *e) { if (e.kind == CallExpr || e.kind == SendExpr) { return [all find:e.selector] >= 0; } return NO; }]; }
+                }
+                if (!looks) { continue; }
+                Target *own = [Target of:n.name sig:m.sig]; Stored *t = [Stored in:p shapes:shapes sigs:sigs grown:grown own:own]; MutableArray<Stmt *> *out = [MutableArray array];
+                BOOL needs = [t function:m.body out:out];
+                if (p.mistakes.count > 0) { return grown; }
+                if (needs && ![more has:own.key]) { [more add:own.key]; [found add:m.sig.selector]; any = YES; }
+                for (String *k in t.met) {
+                    if ([more.together containsObject:k]) { continue; }
+                    [more.together addObject:k]; any = YES;
+                    // the key, a space, the sign, the selector, a space and the name
+                    Array<String *> *words = [k componentsSeparatedByString:@" "]; [found add:[words[1] substringFromIndex:1]];
+                }
+            }
+        }
+        if (!any) { return grown; }
+        grown = more; news = found; sigs = [Texts selectors:p shapes:shapes grown:grown];
+    }
+    return grown;
+}
+/// Is there nothing in what it gives, and nothing in what it gets, that could be a struct with a text?
++ (BOOL)keepsToItself:(Sig *)s of:(String *)iface
+{
+    if ([iface hasPrefix:@"Wyve$"] || [iface containsString:@"any$"] || [iface hasPrefix:@"WYVProgram"] || [Joiner isPrelude:iface]) { return NO; }
+    Contracts *k = s.contracts;
+    if (s.isMethod || (s.gift != NumberGiven && s.gift != NothingGiven) || k.isTask || k.isHere || k.accel != NoAccel || k.interrupts || k.symbol.length > 0 || k.givesPlace) { return NO; }
+    for (Param *p in s.params) {
+        String *t = p.typeName;
+        if (t.length == 0) { if (p.isPointer && !p.isConst) { return NO; } continue; }
+        if ([t isEqualToString:@"Wyve$String"]) { continue; }
+        if (![t hasPrefix:@"reading "]) { return NO; }
+        if ([Numbers named:[t substringFromIndex:8]] == NoNumber) { return NO; }
+    }
+    return YES;
+}
+/// The program without the strings, or the arrays, that `shapes` has
++ (void)without:(Shapes *)shapes in:(Flat *)p
+{
+    Grown *grown = [Texts growing:p shapes:shapes]; BOOL hasNew = NO;
+    if (p.mistakes.count > 0) { return; }
+    // what a method has in its own structs only goes into the text of its caller, and nobody looks at it there any more. With a pool around all of it,
+    // the text is the method's own
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) {
+            if (![Texts keepsToItself:m.sig of:n.name]) { continue; }
+            if (![grown has:[Target of:n.name sig:m.sig].key]) { continue; }
+            if (m.body.count == 1) { if (m.body[0].kind == PoolStmt) { continue; } }
+            Stmt *pool = [Stmt make:PoolStmt name:@"" line:m.sig.line]; pool.body = m.body; m.body = [MutableArray array]; [m.body addObject:pool]; hasNew = YES;
+        }
+    }
+    if (hasNew) { grown = [Texts growing:p shapes:shapes]; if (p.mistakes.count > 0) { return; } }
+    Selectors *sigs = [Texts selectors:p shapes:shapes grown:grown]; MutableArray<Sig *> *made = [MutableArray array]; MutableArray<Method *> *bodies = [MutableArray array];
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) {
+            Target *own = [Target of:n.name sig:[Texts boxed:m.sig of:n.name shapes:shapes grown:grown]]; Stored *t = [Stored in:p shapes:shapes sigs:sigs grown:grown own:own];
+            Sig *sig = [t signature];
+            if (p.mistakes.count > 0) { return; }
+            Method *new = [Method with:sig]; [t function:m.body out:new.body];
+            if (p.mistakes.count > 0) { return; }
+            [bodies addObject:new];
+        }
+    }
+    for (Named *n in p.interfaces) {
+        for (Sig *s in n.sigs) {
+            Target *own = [Target of:n.name sig:[Texts boxed:s of:n.name shapes:shapes grown:grown]]; [made addObject:[[Stored in:p shapes:shapes sigs:sigs grown:grown own:own] signature]];
+            if (p.mistakes.count > 0) { return; }
+        }
+    }
+    UInteger at = 0;
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { m.sig = bodies[at].sig; m.body = bodies[at].body; at += 1; } }
+    at = 0;
+    for (Named *n in p.interfaces) { MutableArray<Sig *> *all = [MutableArray array]; for (UInteger i = 0; i < n.sigs.count; i++) { [all addObject:made[at]]; at += 1; } n.sigs = all; }
+}
+/// `ps[i].balls[j].place`, once it is known where the ball is
++ (Expr *)joined:(Expr *)was
+{
+    if (was.parts.count == 0) { return was; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in was.parts) { [parts addObject:[Texts joined:a]]; }
+    Expr *e = [Ways rebuilt:was parts:parts];
+    if (e.kind != SendExpr || e.parts.count != 1 || ![e.selector hasPrefix:@"."]) { return e; }
+    Expr *to = e.parts[0];
+    return to.kind == IndexExpr && [to.name hasPrefix:@".rooms_"] ? [Parts index:[to.name stringByAppendingString:e.selector] at:to.parts[0]] : e;
+}
++ (void)joined:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { [new.exprs addObject:[Texts joined:e]]; }
+        [Texts joined:s.body out:new.body]; [Texts joined:s.other out:new.other]; [out addObject:new];
+    }
+}
+/// What is changed here is there twice
++ (Flat *)copy:(Flat *)p
+{
+    Flat *q = [[Flat alloc] init]; q.sources = p.sources; q.parts = p.parts; q.texts = p.texts; q.shared = p.shared; q.readonly = p.readonly; q.columnar = p.columnar;
+    for (Four l in p.lists) { [q.lists addObject:l]; }
+    for (Named *n in p.structs) { [q.structs addObject:n]; }
+    for (Named *n in p.interfaces) { Named *new = [Named called:n.name line:n.line]; for (Sig *s in n.sigs) { [new.sigs addObject:s]; } [q.interfaces addObject:new]; }
+    for (Named *n in p.implementations) {
+        Named *new = [Named called:n.name line:n.line]; [q.implementations addObject:new];
+        for (Method *m in n.methods) { Method *one = [Method with:m.sig]; one.body = m.body; [new.methods addObject:one]; }
+    }
+    return q;
+}
++ (void)unlisted:(Flat *)p
+{
+    // an array of structs that have arrays before those: what is made for it here copies its elements, and that is then seen to like all other copies of
+    // such structs
+    MutableArray<String *> *types = [MutableArray array]; MutableArray<String *> *early = [MutableArray array]; MutableArray<int> *deep = [MutableArray array];
+    for (Four l in p.lists) {
+        if ([types containsObject:l.c]) { continue; }
+        int d = [Settled depth:[l.c hasPrefix:@"+"] ? [l.c substringFromIndex:1] : l.c in:p seen:@[]]; UInteger at = 0; d = MAX(d, 0);
+        while (at < types.count && deep[at] >= d) { at += 1; }
+        [types insertObject:l.c atIndex:at]; [deep insertObject:d atIndex:at];
+    }
+    for (UInteger i = 0; i < types.count; i++) { if (deep[i] > 0) { [early addObject:types[i]]; } }
+    if (early.count > 0) { [Templates add:[Rooms lists:early less:NO] to:p]; p.early = early; if (p.mistakes.count > 0) { return; } }
+    for (String *t in types) {
+        BOOL changes = [t hasPrefix:@"+"]; String *name = [Stored listName:changes ? [t substringFromIndex:1] : t changes:changes]; Named *n = [Named called:name line:1];
+        [n.fields addObject:(Field){.name = @"$is", .number = UInt64Number, .of = @""}]; [p.structs addObject:n]; [p.lists addObject:(Four){.a = name, .b = @"$is", .c = t}];
+        [p.interfaces addObject:[Named called:name line:1]];
+    }
+    for (String *t in types) {
+        Shapes *shapes = [Shapes of:p]; MutableArray<Four> *texts = [MutableArray array];
+        for (Four l in p.lists) { if ([l.c isEqualToString:t]) { [texts addObject:(Four){.a = l.a, .b = l.b}]; } }
+        shapes.texts = texts; shapes.changes = [t hasPrefix:@"+"]; shapes.elem = shapes.changes ? [t substringFromIndex:1] : t; [Texts without:shapes in:p];
+        if (p.mistakes.count > 0) { return; }
+        for (Named *n in p.implementations) { for (Method *m in n.methods) { MutableArray<Stmt *> *out = [MutableArray array]; [Texts joined:m.body out:out]; m.body = out; } }
+    }
+}
++ (BOOL)is:(String *)type field:(String *)f sharedIn:(Flat *)p { for (Four s in p.shared) { if ([s.a isEqualToString:type] && [s.b isEqualToString:f]) { return YES; } } return NO; }
+/// Each struct owns its arrays, but those that are `strong`. So one that does not change is held like one that does, and a new one goes to where the old
+/// one was. That nothing changes it is seen to first.
++ (void)listed:(Flat *)p
+{
+    MutableArray<Four> *lists = [MutableArray array]; BOOL any = NO;
+    for (Four l in p.lists) {
+        Four new = l;
+        if (![l.c hasPrefix:@"+"]) { if (![Texts is:l.a field:l.b sharedIn:p]) { new.c = [@"+" stringByAppendingString:l.c]; any = YES; } }
+        [lists addObject:new];
+    }
+    if (any) {
+        Flat *q = [Texts copy:p]; [Texts unlisted:q];
+        for (Four m in q.mistakes) { [p.mistakes addObject:m]; }
+        if (p.mistakes.count > 0) { return; }
+        p.lists = lists;
+    }
+    [Texts unlisted:p];
+}
+/// Strings that each struct has for itself come first; the others are with a text that only gets longer, as are strings in arrays.
++ (void)texted:(Flat *)p
+{
+    if (p.texts.count == 0) { return; }
+    MutableArray<Four> *owned = [MutableArray array]; MutableArray<Four> *others = [MutableArray array];
+    for (Four f in p.texts) { if ([f.a isEqualToString:@"$given"] || [Texts is:f.a field:f.b sharedIn:p]) { [others addObject:f]; } else { [owned addObject:f]; } }
+    if (owned.count > 0) {
+        Shapes *shapes = [Shapes of:p]; shapes.texts = owned; shapes.changes = YES; [Texts without:shapes in:p];
+        if (p.mistakes.count > 0) { return; }
+        p.texts = others; p.ownsStrings = YES;
+    }
+    if (others.count > 0) { [Texts without:[Shapes of:p] in:p]; }
+}
+@end

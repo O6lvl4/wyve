@@ -197,7 +197,7 @@ pub fn why(m: &Program, files: &Files, file: &str, on: emit::Machine, only: Opti
         }
         // an array that can grow is always passed by a program in Wyve, which has all of its parts right
         for p in r.promises.iter().filter(|p| !p.starts_with("`.in.") && !["kBytes", "kEnds", "kValues", "kSlots", "kText", "kLimit"].iter().any(|k| p.contains(&format!(".{k}`")))) {
-            println!("  the caller sees to it that {p}");
+            println!("{}", as_written(&format!("  the caller sees to it that {p}")));
         }
     }
     Ok(0)

@@ -1,0 +1,1570 @@
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { a.k = 3; return a.k + b.n; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { a.k = 3; return a.k + b.n; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { a.b.n = 3; a.k += 1; b.n = 2; return a.b.n + b.n; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { a.b.n = 3; a.k += 1; b.n = 2; return a.b.n + b.n; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { [a more]; return a.sum; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { [a more]; return a.sum; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { [a.b grow]; [b twice]; return [a.b look] + b.n; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { [a.b grow]; [b twice]; return [a.b look] + b.n; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { [a calls]; return a.bs[0].n; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { [a calls]; return a.bs[0].n; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { [a.bs[0] grow]; return a.bs[0].n; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { [a.bs[0] grow]; return a.bs[0].n; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { a.bs[0].n = 4; return a.bs[0].n; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { a.bs[0].n = 4; return a.bs[0].n; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { [a.bs addObject:b]; return (int)a.bs.count; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { [a.bs addObject:b]; return (int)a.bs.count; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { [a.bs removeAllObjects]; return (int)a.bs.count; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { [a.bs removeAllObjects]; return (int)a.bs.count; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { [a.bs[0] look]; return [a sum] + [b look]; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { [a.bs[0] look]; return [a sum] + [b look]; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { [b pass]; return [T read:a]; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { [b pass]; return [T read:a]; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { a.b = b; b.name = @"x"; return (int)a.b.name.length + (int)b.name.length; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { a.b = b; b.name = @"x"; return (int)a.b.name.length + (int)b.name.length; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { A c = a; c.k = 3; [c more]; return a.k; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { A c = a; c.k = 3; [c more]; return a.k; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { for (int i = 0; i < 3; i++) { a.k += i; if (i > 1) { [b grow]; } } return a.k + b.n; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { for (int i = 0; i < 3; i++) { a.k += i; if (i > 1) { [b grow]; } } return a.k + b.n; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { while (a.k < 9) { a.k += 1; } return a.k; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { while (a.k < 9) { a.k += 1; } return a.k; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { int (^g)(int) = ^(int x) { return x + a.k; }; a.k = 4; return g(1); }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { int (^g)(int) = ^(int x) { return x + a.k; }; a.k = 4; return g(1); }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { int (^g)(A) = ^(A c) { c.k = 3; return c.k; }; return g(a) + a.k; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { int (^g)(A) = ^(A c) { c.k = 3; return c.k; }; return g(a) + a.k; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { int (^g)(A) = ^(A c) { [c.b grow]; return c.b.n; }; return g(a); }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { int (^g)(A) = ^(A c) { [c.b grow]; return c.b.n; }; return g(a); }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { MutableArray<int> *xs = [MutableArray array]; for (B x in a.bs) { [xs addObject:x.n]; } a.k = xs[0]; return a.k; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { MutableArray<int> *xs = [MutableArray array]; for (B x in a.bs) { [xs addObject:x.n]; } a.k = xs[0]; return a.k; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(A)a and:(B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(A)a and:(B)b { b.n = b.n > 1 ? a.k : 3; b.name = b.n > 1 ? @"a" : b.name; return (int)b.name.length; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface B : Struct
+@property int n;
+@property String *name;
+- (void)grow;
+- (void)twice;
+- (int)look;
+- (void)pass;
+@end
+@interface A : Struct
+@property B b;
+@property int k;
+@property MutableArray<B> *bs;
+- (void)more;
+- (int)sum;
+- (void)calls;
+@end
+@interface T
++ (void)change:(A *)a;
++ (int)read:(A)a;
++ (int)f:(const A)a and:(const B)b;
+@end
+@implementation B
+- (void)grow { self.n += 1; }
+- (void)twice { [self grow]; [self grow]; }
+- (int)look { return self.n; }
+- (void)pass { B b = self; [b grow]; }
+@end
+@implementation A
+- (void)more { [self.b grow]; }
+- (int)sum { return self.k + [self.b look]; }
+- (void)calls { [self more]; if (self.k > 1) { [self.bs[0] twice]; } }
+@end
+@implementation T
++ (void)change:(A *)a { a.k = 3; }
++ (int)read:(A)a { return a.k; }
++ (int)f:(const A)a and:(const B)b { b.n = b.n > 1 ? a.k : 3; b.name = b.n > 1 ? @"a" : b.name; return (int)b.name.length; }
+@end
+int main(void) { A a = {.k = 2}; B b = {1}; [a.bs addObject:b]; Log(@"%d", [T f:a and:b]); return 0; }
+//////// 
+@interface P : Struct
+@property int x;
+- (void)go:(P)other;
+- (int)with:(P)other;
+@end
+@implementation P
+- (void)go:(P)other { other.x += self.x; self.x = other.x; }
+- (int)with:(P)other { [other go:self]; return other.x; }
+@end
+int main(void) { P a = {1}; P b = {2}; [a go:b]; Log(@"%d %d %d", a.x, b.x, [a with:b]); return 0; }

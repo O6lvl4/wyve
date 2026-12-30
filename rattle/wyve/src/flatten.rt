@@ -470,7 +470,7 @@ impl Program {
     /// program with the names and fields that were written, and the third what is declared before arrays that methods return go
     /// where the caller has a place for them.
     pub fn settled(self) -> E<(Program, Program, Program)> {
-        let p = self.apart()?.computed()?.answered()?.without_waits()?.without_objects()?.asked_of()?.recorded()?.grouped()?.braced()?.owned(false)?.without_literals()?.described()?.driven()?.fixed()?.ends_on_the_way()?.called()?.nested()?.lending()?.mapped()?.gathered()?.lettered()?;
+        let p = self.apart()?.computed()?.answered()?.finite()?.without_waits()?.without_objects()?.asked_of()?.recorded()?.grouped()?.braced()?.owned(false)?.without_literals()?.described()?.driven()?.fixed()?.ends_on_the_way()?.called()?.nested()?.lending()?.mapped()?.gathered()?.lettered()?;
         let mut declared = p.clone();
         declared.impls = Vec::new();
         let p = p.without_dots().results()?.listed_results()?.aliased().handed()?.rowed()?.boxed();
@@ -605,7 +605,7 @@ impl Program {
     pub fn flat(self) -> E<(Program, usize)> {
         self.named_apart()?;
         let (p, sorts) = self.unfolded()?;
-        let (p, tables) = p.mutated()?.with_mine()?.measured().tabled()?;
+        let (p, tables) = p.with_counts().mutated()?.with_mine()?.measured().tabled()?;
         let mut p = p.listed()?.texted()?.copied();
         let mine = p.impls.len();
         p.with_prelude(tables, &sorts)?;
