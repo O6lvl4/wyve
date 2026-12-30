@@ -203,6 +203,7 @@ impl Answers {
             Expr::Index(x, _) if self.element(env, x).is_some() => self.element(env, x),
             Expr::Index(x, _) => path(x).and_then(|t| t.strip_prefix("[").map(|t| struct_in(t.trim_end_matches(']').trim_start_matches('+')))),
             Expr::Cond(_, a, b) => self.type_of(env, a).or_else(|| self.type_of(env, b)),
+            Expr::Call(x, t, _) if x == crate::parse::AS_CLASS => Some(t.clone()),
             Expr::Call(x, s, all) => {
                 if lookup(env, &head_of(x)).is_some() {
                     self.given_by(&path(x)?, s, true)
@@ -291,7 +292,7 @@ impl Answers {
     fn asked(&self, line: u64, ty: Option<String>, selector: &str) -> E<()> {
         if let Some(p) = ty.as_ref().and_then(|t| only(t)) {
             let is_object = ty.as_ref().is_some_and(|t| t.starts_with(OBJECT)) || self.a_struct(p).is_none();
-            let is_set = selector == "isEqual:" || self.settable.iter().any(|s| s.0 == p && crate::heap::setter_of(&s.1) == selector);
+            let is_set = selector == "isEqual:" || crate::parse::IS_KIND.contains(&selector) || self.settable.iter().any(|s| s.0 == p && crate::heap::setter_of(&s.1) == selector);
             if !(is_object && is_set) && self.method(ty.as_ref().unwrap(), selector, true).is_none() {
                 return wrong(line, format!("the protocol `{p}` has no `- {selector}`, and more is not known of an `id<{p}>`"));
             }

@@ -6667,6 +6667,25 @@ def block_objects():
             for (line, says), (rc, out) in zip(wrong, pool.map(one, range(len(wrong)))): expect(rc != 0 and says in out and "$" not in out, (line, rc, out))
 tests["blocks with objects as parameters"] = block_objects
 
+def kinds_of_objects():
+    """`[e isKindOfClass:[Add class]]`, and `(Add *)e`, which stops where `e` is another type."""
+    rc, out = run(WYVEC, "run", HERE / "tests/kinds_of_objects.wyv"); expect((rc, out) == (0, "1 0 1 1\n0 0 1\n3 1 1\n8\n1 6\n1 8\n1 1\n"), (rc, out))
+    top = (HERE / "tests/kinds_of_objects.wyv").read_text().split("int main(void)")[0]
+    wrong = [
+        ('Number *n = [[Number alloc] init]; Add *a = (Add *)n; Log(@"%d", a == nil);', 'never'),
+        ('Number *n = [[Number alloc] init]; Log(@"%d", [n isKindOfClass:[Add class]]);', 'never'),
+        ('id<Expr> e = [U make:1]; Other *o = (Other *)e; Log(@"%d", o == nil);', 'never'),
+        ('int k = 3; Add *a = (Add *)k; Log(@"%d", a == nil);', 'only an object'),
+        ('id<Expr> e = [U make:1]; Log(@"%d", [e isKindOfClass:e]);', 'takes a type of objects'),
+        ('id<Expr> e = [U make:1]; Log(@"%d", (Nothing *)e == nil);', 'only an object'),
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for line, says in wrong:
+            f.write_text(top + "int main(void)\n{\n    " + line + "\n    return 0;\n}\n"); rc, out = run(WYVEC, "check", f); expect(rc != 0 and says in out and "$" not in out, (line, rc, out))
+        f.write_text(top + "int main(void)\n{\n    " + 'id<Expr> e = [U make:1]; Add *a = (Add *)e; Log(@"not here %d", a == nil);' + "\n    return 0;\n}\n"); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1) and out.startswith("wyvec: the program was stopped"), (rc, out))
+tests["kinds of objects"] = kinds_of_objects
+
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
 # purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does

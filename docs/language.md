@@ -1315,6 +1315,17 @@ An optional method is not passed on by `forwardingTargetForSelector:`.
 
 Not there yet: `id<Player>` in a struct, `+` methods in a protocol, and properties that are `@optional`.
 
+Which type is behind an `id<Expr>` can be asked, for a tree with a type for each kind of node:
+
+```objc
+if ([e isKindOfClass:[Add class]]) {
+    Add *sum = (Add *)e;
+    …
+}
+```
+
+`(Add *)e` stops the program where `e` is another type; Objective-C goes on with the wrong one. `nil` is of no type, and stays `nil`.
+
 ## Results
 
 What can fail returns a `Result<T> *`: a value, or an `Error` that says why there is none.

@@ -16,7 +16,7 @@ use crate::conform::struct_in;
 use crate::format::pieces_of;
 use crate::objects::NOTHING;
 use crate::lists::{as_kind, does_change, has_values, held_by as held_in, methods_for, CHANGING, KEPT, LISTS};
-use crate::parse::{ends_there, Parser};
+use crate::parse::{ends_there, Parser, AS_CLASS, IS_KIND};
 use crate::protocols::OBJECT;
 use crate::program::*;
 use crate::results::RESULT;
@@ -110,6 +110,8 @@ struct Method<'a> {
     of: Option<String>,
     gives: &'a Gives,
     is_task: bool,
+    /// Is it made for one of the types that an `id<Engine>` can be? Then it may ask for another
+    is_version: bool,
 }
 
 fn int(n: u64) -> Expr {
@@ -364,6 +366,20 @@ impl Heap {
 
     fn declared(&self, t: &str, selector: &str, method: bool) -> Option<&Sig> {
         self.sigs.iter().filter(|i| i.0 == t).find_map(|i| i.1.iter().find(|s| s.method == method && s.selector == selector))
+    }
+
+    /// The number of the type `t`, by which an object that is only known as `is` can be asked whether it is one. Nothing if it is one.
+    fn number(&self, is: &str, t: &str, line: u64) -> E<Option<u64>> {
+        if is == t {
+            return Ok(None);
+        }
+        if !is_any(is) || self.kind(t).is_some() && !self.is_kept(t, is) {
+            return wrong(line, format!("a `{is} *` is never a `{t} *`"));
+        }
+        match self.kinds.iter().position(|k| k.name == t) {
+            Some(k) => Ok(Some(k as u64)),
+            None => wrong(line, format!("there is no object `{t}`")),
+        }
     }
 
     /// `[Node alloc]`
@@ -846,6 +862,19 @@ impl Method<'_> {
         if let Some(done) = self.of_list(env, &to, &ty, selector, all, line)? {
             return Ok(done);
         }
+        if IS_KIND.contains(&selector) && all.len() == 1 {
+            let of = match &all[0] {
+                Expr::Call(t, s, none) if s == "class" && none.is_empty() && lookup(env, t).is_none() && self.heap.kind(t).is_some() => t,
+                _ => return wrong(line, format!("`{selector}` takes a type of objects here, `[Node class]`")),
+            };
+            if self.is_version && !is_any(&ty) && ty != *of {
+                return Ok((Expr::Binary(Op::And, Box::new(is_there(to.0)), Box::new(Expr::Bool(false))), None));
+            }
+            return Ok((match self.heap.number(&ty, of, line)? {
+                Some(k) => Expr::Call(String::from(ANYS), String::from("is$:"), vec![to.0, int(k)]),
+                None => is_there(to.0),
+            }, None));
+        }
         if is_any(&ty) && selector == crate::parse::RESPONDS {
             if let Some(Expr::Text(b)) = all.first() {
                 return Ok((Expr::Call(ty, responding(&String::from_utf8_lossy(b)), vec![to.0]), None));
@@ -1031,7 +1060,7 @@ impl Method<'_> {
         let mut inside: Env = ps.iter().map(|p| (p.1.clone(), self.heap.object(&p.0).filter(|_| p.0.starts_with("* ")).map(|t| String::from(t)))).collect();
         let ps: Vec<(String, String)> = ps.iter().map(|p| (String::from(&self.heap.numbers(&format!("^{}", p.0))[1..]), p.1.clone())).collect();
         inside.extend_from_slice(env);
-        let m = Method { heap: self.heap, of: self.of.clone(), gives, is_task: self.is_task };
+        let m = Method { heap: self.heap, of: self.of.clone(), gives, is_task: self.is_task, is_version: self.is_version };
         Ok(read_block(&ps, m.body(&inside, &Vec::new(), 0, 0, &[], &b)?, *l))
     }
 
@@ -1057,6 +1086,23 @@ impl Method<'_> {
                     Some((from, _, p)) => self.heap.read(from, &p),
                     None => (e.clone(), None),
                 })
+            }
+            // `(Add *)e`
+            Expr::Call(to, t, all) if to == AS_CLASS => {
+                if is_nil(&all[0]) {
+                    return Ok((int(0), Some(t.clone())));
+                }
+                let (e, is) = match self.typed(env, &all[0], line)? {
+                    (e, Some(is)) => (e, is),
+                    (_, None) => return wrong(line, format!("only an object can be taken for a `{t} *`, and this is none")),
+                };
+                if self.is_version && !is_any(&is) && is != *t && self.heap.kind(t).is_some() {
+                    return Ok((Expr::Cond(Box::new(is_there(e)), Box::new(ask("there:", vec![int(0)])), Box::new(int(0))), Some(t.clone())));
+                }
+                Ok((match self.heap.number(&is, t, line)? {
+                    Some(k) => Expr::Call(String::from(ANYS), String::from("as$:"), vec![e, int(k)]),
+                    None => e,
+                }, Some(t.clone())))
             }
             Expr::Not(a) => Ok((Expr::Not(boxed(self.asked(env, a, line)?)), None)),
             Expr::Binary(op @ (Op::And | Op::Or), a, b) => Ok((Expr::Binary(*op, boxed(self.asked(env, a, line)?), boxed(self.asked(env, b, line)?)), None)),
@@ -1618,6 +1664,10 @@ fn no_objects(heap: &[Kind], body: &[Stmt]) -> E<()> {
         if s.exprs().iter().any(|e| e.any(&in_block)) || matches!(s, Stmt::Record(t, _, _, _, _) if t.starts_with('^') && points(heap, t)) {
             return unsupported(s.line(), String::from("a pointer as the parameter of a block"));
         }
+        let cast = |e: &Expr| matches!(e, Expr::Call(to, t, _) if to == AS_CLASS && !heap.iter().any(|k| k.name == *t));
+        if s.exprs().iter().any(|e| e.any(&cast)) {
+            return wrong(s.line(), String::from("only an object can be taken for another type by `(Node *)x`, one with an `@interface Node : Wyve$Object`"));
+        }
         if let Stmt::Pointer(ty, x, e, l) = s {
             let made = match e {
                 Expr::Send(to, _, _) => matches!(&**to, Expr::Call(t, s, _) if t == ty && s == "#make"),
@@ -1679,6 +1729,15 @@ fn beside(counts: bool) -> (Vec<Sig>, Vec<Def>) {
             Stmt::Do(ask(how, vec![address(var("e"), OBJECT), var("to"), var("at")]), 1),
         ]));
     }
+    // `is$:` and `as$:`, of `nil` too: that is of no type, and stays `nil`
+    let there = || is_there(address(var("e"), OBJECT));
+    let is_one = || two(Op::Eq, two(Op::Shr, var("e"), int(ABOVE)), var("kind"));
+    all.push((numbered("is$:", &["e", "kind"], Gives::Value(Number::Bool)), vec![Stmt::Return(Some(two(Op::And, there(), is_one())), 1)]));
+    let stops = Stmt::Do(ask("there:", vec![int(0)]), 1);
+    all.push((numbered("as$:", &["e", "kind"], Gives::Value(Number::UInt64)), vec![
+        Stmt::If(two(Op::And, there(), Expr::Not(Box::new(is_one()))), vec![stops], Vec::new(), 1),
+        Stmt::Return(Some(address(var("e"), OBJECT)), 1),
+    ]));
     (all.iter().map(|d| d.0.clone()).collect(), all)
 }
 
@@ -1994,7 +2053,7 @@ impl Program {
                         *b = starting_self(b);
                     }
                 }
-                let m = Method { heap: &heap, of, gives: &d.gives, is_task: d.contracts.task.is_some() || d.contracts.here };
+                let m = Method { heap: &heap, of, gives: &d.gives, is_task: d.contracts.task.is_some() || d.contracts.here, is_version: d.selector.contains(crate::protocols::VERSION) };
                 *b = m.body(&env, &Vec::new(), 0, 0, &[], b)?;
                 *d = heap.plain(n, d)?;
             }

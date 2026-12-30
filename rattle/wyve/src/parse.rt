@@ -162,6 +162,10 @@ fn is_other_bool(n: &str) -> bool {
 }
 
 pub const RESPONDS: &str = "respondsToSelector:";
+/// `[e isKindOfClass:[Add class]]`. There is no inheritance, so the two are the same
+pub const IS_KIND: [&str; 2] = ["isKindOfClass:", "isMemberOfClass:"];
+/// The interface that `(Add *)e` is a call of, with the type as the selector
+pub const AS_CLASS: &str = "#as";
 const FORWARDING: &str = "forwardingTargetForSelector";
 
 /// Not a type of the language: a struct, if there is one of that name.
@@ -1705,6 +1709,11 @@ impl Parser {
         self.skip();
         let t = self.peek();
         if let Kind::Word(n) = &t.kind {
+            // `(Add *)e`: `heap.rt` knows whether that is an object
+            if may_be_struct(n) && self.symbol_at(1, "*") && self.symbol_at(2, ")") {
+                self.at += 3;
+                return Ok(Expr::Call(String::from(AS_CLASS), n.clone(), vec![self.unary()?]));
+            }
             if !may_be_struct(n) {
                 let ty = type_named(t.line, n, "type")?;
                 self.skip();
@@ -1714,8 +1723,8 @@ impl Parser {
         }
         let e = self.expr()?;
         self.expect(")")?;
-        // `(await user).id`
-        if self.symbol_at(0, ".") && matches!(&e, Expr::Call(a, _, _) if a == AWAIT) {
+        // `(await user).id`, and `((Add *)e).a`
+        if self.symbol_at(0, ".") && matches!(&e, Expr::Call(a, _, _) if a == AWAIT || a == AS_CLASS) {
             let f = self.field(String::new())?;
             return Ok(Expr::Send(boxed(e), f, Vec::new()));
         }
