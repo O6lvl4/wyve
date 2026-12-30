@@ -210,7 +210,9 @@ pub fn nested(c: &Val, b: &Code) -> Option<Code> {
     let mut parts = Vec::new();
     listed(&all, &mut parts);
     let at = parts.iter().position(|s| matches!(s, Code::While(_, _)))?;
-    if at == 0 || parts.len() > 12 {
+    // nothing else is taken here, and a row may be all of a long program
+    let is_one = |s: &&Code| matches!(s, Code::Set(_, _, _) | Code::Store(_, _, _, _, _));
+    if at == 0 || parts.len() > 12 || parts.iter().filter(|s| is_one(s)).count() != parts.len() - 1 {
         return None;
     }
     let Code::While(q, inner) = parts[at] else { return None };
@@ -218,6 +220,12 @@ pub fn nested(c: &Val, b: &Code) -> Option<Code> {
     // the row starts at its beginning
     let starts = |s: &&Code| matches!(s, Code::Set(WORD, x, Val::Lit(WORD, 0)) if x == each);
     if parts[..at].iter().filter(|s| starts(s)).count() != 1 || each == row {
+        return None;
+    }
+    let step = without_step(inner, each)?;
+    let mut sums = Vec::new();
+    listed(&step, &mut sums);
+    if sums.is_empty() || sums.len() > 4 || !sums.iter().all(|s| is_one(s)) {
         return None;
     }
     let mut set: Vec<(Number, String)> = Vec::new();
@@ -239,12 +247,6 @@ pub fn nested(c: &Val, b: &Code) -> Option<Code> {
     let flat = without_loop(&parts, at, inner);
     brought(&flat, &mut Vec::new(), &n.set, &mut from);
     if !from.is_empty() {
-        return None;
-    }
-    let step = without_step(inner, each)?;
-    let mut sums = Vec::new();
-    listed(&step, &mut sums);
-    if sums.is_empty() || sums.len() > 4 {
         return None;
     }
     let mut totals: Vec<&String> = Vec::new();
