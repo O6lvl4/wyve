@@ -316,6 +316,16 @@ for (int x in [found reverseObjectEnumerator]) { … }            // from the en
 [found setArray:other];
 ```
 
+A block picks what stays, and a dictionary gives its keys in the order of its values:
+
+```objc
+Array<int> *large = [found filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x) { return x > 3; }]];
+Array<String *> *best = [sums keysSortedByValueUsingComparator:^(double a, double b) { return b > a ? 1 : b < a ? -1 : 0; }];
+```
+
+Such an array needs no name where it is used at once: `[[xs arrayByAddingObject:3] lastObject]`, `[T sum:[xs sortedArrayUsingSelector:@selector(compare:)]]`. As with a
+literal, it has to have one where it would be made at another time.
+
 An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for or compared. Arrays of arrays do not have these methods yet.
 
 It can also grow in an `@autoreleasepool` inside the one it is from. If it had to move there, it moves out when that pool closes,
@@ -1109,7 +1119,7 @@ parameter keeps the string it was passed.
 
 | | Takes |
 |---|---|
-| `%@` | `String *` |
+| `%@` | `String *`, an array, a dictionary, a set, or a struct with a `- (String *)description` |
 | `%d` | `int`, `Int64`, `UInt32`, or `BOOL` as 1 or 0 |
 | `%zu`, `%u` | `UInteger`, `UInt32` |
 | `%x`, `%X` | A whole number, in hexadecimal |
@@ -1118,6 +1128,18 @@ parameter keeps the string it was passed.
 
 A number takes a width and the flags `-`, `0`, `+` and space before its letter, as in C: `%5d`,
 `%-8.2f`, `%08x`. The widest is 999.
+
+`%@` shows an array, a dictionary or a set as Foundation does, and so do `[xs description]` and `xs.description`:
+
+```objc
+Log(@"%@", ages);        // {
+                         //     Ann = 31;
+                         //     "Bo B" = 27;
+                         // }
+```
+
+What is not only letters and digits is in quotes. A dictionary whose keys are strings is in their order. Letters outside of ASCII stay readable, which they do not in
+Foundation. Arrays of arrays cannot be shown yet.
 
 `stringWithFormat:` makes a string of the same, in the open pool:
 
