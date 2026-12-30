@@ -1,6 +1,6 @@
 """Holds the functions of the type check that are written in Wyve against those in Rattle: `dump typed` writes down what the check gets and what
-comes of it. `funs.wyv` reads both and writes them again, which has to give the same: then `Typed.wyv` has a place for all there is. With
-`--check` it checks the functions itself, and what comes of each has to be the same, down to the mistakes, but for those that it says `later` to:
+comes of it. `funs.wyv` reads both and writes them again, which has to give the same: then `Typed.wyv` has a place for all there is. What
+`Ready.wyv` does before the check is worked out from the program, not read. With `--check` it checks the functions itself, and what comes of each has to be the same, down to the mistakes, but for those that it says `later` to:
 there is something in them that is not written in Wyve yet. Besides the programs that there are, this gets some with expressions made at random.
 
     wyvec exe selfhost/funs.wyv -o funs        and rattle/dump, built as rattle/wyvec is
@@ -19,13 +19,24 @@ NAMES = {"int": ["a", "v.x", "xs[a]", "ps[c].x", "p[c]", "ps[1].x"], "Int64": ["
          "UInt64": ["w"], "Byte": ["e", "s[c]", "s[0]"], "BOOL": ["f", "YES", "NO"], "float": ["g", "2.5f", "sqrtf(g)"], "double": ["h", "v.y", "0.5", "ps[c].y", "sqrt(h)", "fabs(h)"]}
 NUMBERS = ["0", "1", "2", "7", "31", "32", "255", "256", "2147483647", "2147483648", "4294967295", "4294967296", "9223372036854775807", "9223372036854775808",
            "18446744073709551615", "16777217", "9007199254740993"]
-PARAMS = "(int)a b:(Int64)b c:(UInteger)c d:(UInt32)d w:(UInt64)w e:(Byte)e f:(BOOL)f g:(float)g h:(double)h xs:(Array<int> *)xs s:(String *)s v:(P)v ps:(Array<P> *)ps p:(const int *)p n:(UInteger)n"
+PARAMS = "(int)a b:(Int64)b c:(UInteger)c d:(UInt32)d w:(UInt64)w e:(Byte)e f:(BOOL)f g:(float)g h:(double)h xs:(Array<int> *)xs s:(String *)s v:(P)v ps:(Array<P> *)ps ws:(Array<W> *)ws w0:(W)w0 p:(const int *)p n:(UInteger)n"
 
 def number(r): return r.choice(NUMBERS[:7] if r.random() < .7 else NUMBERS)
+
+CALLS = {"int": ["[T add:{int} to:{int}]", "[v sum:{int}]", "[v grow:{int}]", "[ps[{UInteger}] sum:{int}]", "[ws[{UInteger}].at sum:{int}]", "[ws[{UInteger}].at grow:{int}]", "[T of:v]",
+                 "[T of:ps[{UInteger}]]", "[T make:{int}].x", "[w0.at sum:{int}]", "[[T make:{int}] sum:{int}]", "[T first:xs]", "[T many:p n:n]", "[T many:p + 1 n:{UInteger}]"],
+         "double": ["[T half:{double}]", "[T make:{int}].y", "[T wrap:v].at.y", "w0.at.y"], "UInteger": ["[T size:s]", "[T size:@\"abc\"]", "[s length]", "[T wide:{UInteger}]"],
+         "BOOL": ["[T is:{int}]", "({BOOL} && {BOOL})", "({BOOL} || {BOOL})", "!{BOOL}", "({BOOL} && {int})", "!{int}", "[s isEqualToString:@\"abc\"]"], "float": ["[T low:{float}]"],
+         "Byte": ["[T byte:{Byte}]"], "Int64": ["[T far:{Int64}]"], "UInt32": ["[T bits:{UInt32}]"], "UInt64": ["[T all:{UInt64}]"]}
 
 def expression(r, t, deep):
     """Mostly of the type `t`, so that not every one of them is a mistake"""
     if r.random() < .05: t = r.choice(TYPES)
+    if deep > 0 and r.random() < r.calls:
+        if r.random() < .3:
+            test = expression(r, "BOOL", deep - 1) if r.random() < .85 else expression(r, t, deep - 1) + " ?: " + expression(r, t, deep - 1)
+            return f"({test})" if " ?: " in test else f"({test} ? {expression(r, t, deep - 1)} : {expression(r, t, deep - 1)})"
+        return re.sub(r"{(\w+)}", lambda m: expression(r, m[1], deep - 1), r.choice(CALLS[t]))
     if deep == 0 or r.random() < .2:
         return ("-" if r.random() < .2 else "") + number(r) if t != "BOOL" and r.random() < .3 else r.choice(NAMES[t])
     q, whole, one = r.random(), t not in ("float", "double"), lambda: expression(r, t, deep - 1)
@@ -47,12 +58,94 @@ def statement(r, names):
     other = f" else {{ {statement(r, names[:])} }}" if r.random() < .5 else ""
     return f'if ({expression(r, r.choice(["BOOL", t]), 2)}) {{ {statement(r, names[:])} }}{other}'
 
+TARGETS = """@interface P : Struct
+@property int x;
+@property double y;
+- (int)sum:(int)n;
+- (int)grow:(int)n;
+@end
+@implementation P
+- (int)sum:(int)n { return self.x + n; }
+- (int)grow:(int)n { self.x += n; return n; }
+@end
+@interface W : Struct
+@property P at;
+@property int k;
+@end
+@interface T
++ (int)add:(int)a to:(int)b;
++ (int)of:(P)p;
++ (P)make:(int)n;
++ (W)wrap:(P)p;
++ (int)first:(Array<int> *)xs;
+@bounds(p: n)
++ (int)many:(const int *)p n:(UInteger)n;
++ (double)half:(double)x;
++ (UInteger)size:(String *)s;
++ (UInteger)wide:(UInteger)n;
++ (BOOL)is:(int)n;
++ (float)low:(float)x;
++ (Byte)byte:(Byte)b;
++ (Int64)far:(Int64)n;
++ (UInt32)bits:(UInt32)n;
++ (UInt64)all:(UInt64)n;"""
+DONE = """@implementation T
++ (int)add:(int)a to:(int)b { return a + b; }
++ (int)of:(P)p { return p.x; }
++ (P)make:(int)n { return (P){.x = n, .y = 0.5}; }
++ (W)wrap:(P)p { return (W){.at = p, .k = 1}; }
++ (int)first:(Array<int> *)xs { return xs[0]; }
++ (int)many:(const int *)p n:(UInteger)n { return p[n - 1]; }
++ (double)half:(double)x { return x / 2; }
++ (UInteger)size:(String *)s { return s.length; }
++ (UInteger)wide:(UInteger)n { return n; }
++ (BOOL)is:(int)n { return n > 0; }
++ (float)low:(float)x { return x; }
++ (Byte)byte:(Byte)b { return b; }
++ (Int64)far:(Int64)n { return n; }
++ (UInt32)bits:(UInt32)n { return n; }
++ (UInt64)all:(UInt64)n { return n; }"""
+
+def block(r, names, loops, deep):
+    """Statements in braces, with loops in loops, and ways out of them"""
+    own, out = names[:], []
+    one = lambda: r.choice(["a", "3", "xs[c]", "grow[c]", "v.x", "a + 1", "ps[1].x", "p[0]", "l", *own])
+    # most of it is right, so that what comes after it is looked at, too
+    asks = lambda: r.choice(["f", f"{one()} > {one()}", f"{one()} % 2 == 0", "xs.count > c", "h < 2", "s[0] == 65", "grow.count > c"] + [f"!(a < {one()})", "a > 1 && f"] * (r.random() < .1)) if r.random() < .97 else expression(r, "BOOL", 1)
+    does = lambda: r.choice([f"a {r.choice(['+=', '-=', '='])} {one()};", f"l = a * {one()};", "c += 1;", "h += 0.5;", "f = a > 2;", f"int m{r.randrange(100000)} = {one()};"]) if r.random() < .97 else statement(r, own)
+    for _ in range(r.randint(1, 3)):
+        q, i = r.random(), f"i{r.randrange(100000)}"
+        inner = lambda more, *known: block(r, own + list(known), loops + more, deep - 1)
+        if deep == 0 or q < .25: out.append(does())
+        elif q < .5:
+            to = r.choice(["3", "a", "n", "c", "xs.count", "grow.count", "grow.count", "(int)grow.count", "(int)xs.count", "s.length", "ps.count", "b", "2147483648", "v.x", "a + 1"]); step = r.choice([f"{i}++"] * 5 + [f"{i} += 2", f"{i} = {i} - 1"])
+            t = "int" if to in ("3", "a", "(int)xs.count", "(int)grow.count", "v.x", "a + 1") or r.random() < .3 else r.choice(["UInteger", "int"])
+            out.append(f'for ({t} {i} = {r.choice("0012")}; {i} {r.choice(["<"] * 6 + ["<=", "!="])} {to}; {step}) {inner(1, *([i] if t == "int" else []))}')
+        elif q < .56: out.append(f"for (int x{i} in xs) {inner(1, 'x' + i)}" if r.random() < .8 else f"for (P x{i} in ps) {inner(1, 'x' + i + '.x')}")
+        elif q < .66: out.append(f'while ({r.choice([asks(), "YES", f"({asks()} && {asks()})"])}) {inner(1)}')
+        elif q < .7: out.append(f'do {inner(1)} while ({asks()});')
+        elif q < .75: out.append(f'@autoreleasepool {inner(0)}')
+        elif q < .8: out.append(inner(0))
+        elif q < .85: out.append(f'if ({asks()} && {asks()}) {inner(0)}')
+        elif q < .9: out.append(f'if ({asks()} || {asks()}) {{ return {r.choice(["0", "a", "-1", "1 + a"])}; }}')
+        else: out.append(f'if ({asks()}) {{ {does()} {r.choice(["break", "continue"]) if loops or r.random() < .1 else "return 0"}; }}')
+    return "{ " + " ".join(out) + " }"
+
+def looping(seed):
+    """The same with loops. Fewer functions, so that one mistake does not hide the others"""
+    r, declared, bodies = random.Random(seed), [], []; r.calls = seed % 3 * .15
+    for i in range(25):
+        head = f"+ (int)f{i}:{PARAMS} grow:(MutableArray<int> *)grow" + r.choice(["", " all:(MutableArray<P> *)all"]); declared.append(f"@bounds(p: n)\n{head};")
+        arrays = "".join(r.sample(["int k[4]; ", "const int t[] = {1, -2, 3}; ", "const double u[2] = {1, 2.5}; ", "P q[3]; ", "Byte m[n + 1]; ", "const float w1[] = {-1.5f, %s}; " % r.choice(["3", "3", "16777217"])], r.choice([0, 0, 1, 2])))
+        bodies.append(f"{head} {{ {arrays}int l = 1; {block(r, [], 0, 3)} {r.choice(['return a;'] * 12 + ['', 'while (YES) { }'])} }}")
+    return "\n".join([TARGETS, *declared, "@end", DONE, *bodies, "@end"])
+
 def made(seed):
-    r, declared, bodies = random.Random(seed), [], []
+    r, declared, bodies = random.Random(seed), [], []; r.calls = seed % 2 * .35
     for i in range(25):
         t, names = r.choice(TYPES), []; head = f"+ ({t})f{i}:{PARAMS}"; declared.append(f"@bounds(p: n)\n{head};")
         bodies.append(f'{head} {{ {" ".join(statement(r, names) for _ in range(r.randint(0, 3)))} return {expression(r, t, 3)}; }}')
-    return "\n".join(["@interface P : Struct\n@property int x;\n@property double y;\n@end\n@interface T", *declared, "@end\n@implementation T", *bodies, "@end"])
+    return "\n".join([TARGETS, *declared, "@end", DONE, *bodies, "@end"])
 
 def functions_of(text):
     """What comes of each function, by its name"""
@@ -62,7 +155,7 @@ def functions_of(text):
 def written():
     files = sorted(p for d in ("tests", "examples", "bench") for p in (ROOT / d).rglob("*.wyv") if not {"invalid", "planned"} & set(p.parts))
     small = [t for f in [*sorted((ROOT / "selfhost").glob("aimed*.txt")), ROOT / "selfhost/small.txt"] for t in f.read_text().rstrip("\n").split("\n//////// \n")]
-    return files, small + [made(i) for i in range(200)]
+    return files, small + [made(i) for i in range(200)] + [looping(i) for i in range(100)]
 
 def held(n, files, d):
     """What is different in these files, and how many programs, functions, and functions with a mistake there are"""
@@ -77,7 +170,7 @@ def held(n, files, d):
             at = next((k for k in range(min(len(got), len(there))) if got[k] != there[k]), min(len(got), len(there)))
             shown = lambda x: b" / ".join(x[max(0, at - 5):at + 4]).decode()[:500]
             return f"line {at + 1} of what comes out of {f}\n  Wyve:   {shown(got)}\n  Rattle: {shown(there)}\n{mine.stderr.decode()[-300:]}", (0, 0, 0, 0)
-        text = after.read_bytes(); programs += 1; functions += text.count(b"\n== ") + text.startswith(b"== "); wrong += text.count(b"\nwrong ")
+        text = b"\n" + after.read_bytes().partition(b"== whole\n")[0]; programs += 1; functions += text.count(b"\n== "); wrong += text.count(b"\nwrong ")
         mine = subprocess.run([FUNS, "--check", str(before)], capture_output=True, timeout=600); got, there = functions_of(mine.stdout), functions_of(text)
         for x, right in there.items():
             own = got.get(x, b"nothing")
