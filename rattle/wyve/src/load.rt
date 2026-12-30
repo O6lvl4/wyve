@@ -884,6 +884,7 @@ impl Files {
         let has_own = own.iter().any(|w| w == "Result");
         let count = self.files.len();
         let mut users = Vec::new();
+        let lines = self.files.iter().any(|f| crate::records::has_lines(&f.tokens));
         for k in 0..count {
             let mut is_user = false;
             if self.files[k].tokens.iter().any(|t| t.is_word("struct") || matches!(&t.kind, Kind::At(n) if n == "property")) {
@@ -894,7 +895,7 @@ impl Files {
             if self.files[k].tokens.iter().any(|t| ["MutableDictionary", "Dictionary", "MutableArray", "Array"].iter().any(|w| t.is_word(w))) {
                 let before = maps.len();
                 let ts = std::mem::take(&mut self.files[k].tokens);
-                self.files[k].tokens = maps::spelled(ts, &mut maps)?;
+                self.files[k].tokens = maps::spelled(ts, lines, &mut maps)?;
                 is_user = is_user || maps.len() > before || self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if maps::is_map(w) || nested::is_row(w) || crate::groups::is_group(w) || crate::records::is_record(w)));
             }
             if has_own {

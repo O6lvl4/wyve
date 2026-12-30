@@ -58,8 +58,8 @@ fn without_copy(told: Vec<Token>, line: u64) -> Vec<Token> {
 
 /// The tokens of a file with that struct for each property that is a dictionary. Its name, and the type of the values, comes after
 /// `found`.
-pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token>> {
-    let ts = crate::records::spelled(crate::groups::spelled(ts, found)?, found)?;
+pub fn spelled(ts: Vec<Token>, lines: bool, found: &mut Vec<(String, String)>) -> P<Vec<Token>> {
+    let ts = crate::records::spelled(crate::groups::spelled(ts, found)?, lines, found)?;
     let mut out: Vec<Token> = Vec::new();
     let mut i = 0;
     let mut own: Option<usize> = None;
@@ -599,7 +599,21 @@ impl<'a> Maps<'a> {
         lookup(env, &head_of(x)).map_or(false, |t| t.starts_with(MANY) || t.starts_with("dictionary ") && x.contains('.')) || self.split(env, x, false).is_none() && self.split(env, x, true).is_some()
     }
 
-    fn message(&self, to: Expr, s: &str, args: Vec<Expr>) -> Expr {
+    fn message(&self, to: Expr, s: &str, mut args: Vec<Expr>) -> Expr {
+        // a place in an array of strings may be an `int`, as with any other
+        let places: &[usize] = match s {
+            "textAt:" | "dropAt:" => &[0],
+            "insert:at:" | "put:at:" => &[1],
+            "swap:with:" => &[0, 1],
+            _ => &[],
+        };
+        for k in places.iter() {
+            if let Some(a) = args.get_mut(*k) {
+                if !matches!(a, Expr::Cast(Number::UInt64, _)) {
+                    *a = crate::grid::wide(a);
+                }
+            }
+        }
         match to {
             Expr::Var(x) => Expr::Call(x, String::from(s), args),
             to => Expr::Send(Box::new(to), String::from(s), args),

@@ -2603,7 +2603,7 @@ IN_GROWN = [("m[0][2] = 1;", None), ("m[0][n - 2] = 1;", None), ("[m[1] addObjec
     ("Array<int> *r = m[0]; [r addObject:9];", "there is no `addObject:`"), ("Array<int> *r = m[0]; r[0] = 9;", "`r` is a row that does not change"), ("MutableArray<int> *r = m[0]; [m removeAllObjects];", "`r` is a row of `m`"),
     ("MutableArray<int> *r = m[0]; m[0] = @[1];", "`r` is a row of `m`"), ("MutableArray<int> *r = m[0]; [T grow:m];", "could take rows out of `m`"), ("for (Array<int> *r in m) { [m removeLastObject]; }", "`r` is a row of `m`"),
     ("[T grow:rows];", "those of `rows` do not change"), ("MutableArray<int> *c = rows[0];", "the rows of `rows` do not change"), ("[rows[0] addObject:3];", "a row of `rows` does not change"),
-    ("[m[0] shuffle];", "there is no `shuffle`"), ("MutableArray<MutableArray<String *> *> *w = [MutableArray array];", "arrays of strings that can grow"), ("Array<MutableArray<int> *> *w = @[@[1]];", "rows that can change in an array that does not")]
+    ("[m[0] shuffle];", "there is no `shuffle`"), ("Array<MutableArray<int> *> *w = @[@[1]];", "rows that can change in an array that does not")]
 def grown_rows():
     rc, out = run(WYVEC, "run", HERE / "tests/growrows.wyv"); expect(rc == 0 and out == GROWN, out)
     with tempfile.TemporaryDirectory() as d:
@@ -5205,8 +5205,8 @@ WITH_BY_KEY_IN_ARRAYS = [
     ('B b; [b.v addObject:d]; for (Dictionary<int> *r in b.v) { for (String *k in r) { Log(@"%@ %d", k, r[k]); } }', 'a 1'),
     ('[v addObject:d]; if ([v[0] containsKey:@"a"] && ![v[0] containsKey:@"b"]) { Log(@"yes"); }', 'yes'),
     ('for (int i = 0; i < 300; i++) { @autoreleasepool { MutableDictionary<int> *e = [MutableDictionary dictionary]; e[@"i"] = i; e[[String stringWithFormat:@"k%d", i % 7]] = 1; [v addObject:e]; } } int t = 0; for (Dictionary<int> *r in v) { t += r[@"i"] + r[@"k3"]; } Log(@"%d %lu", t, v.count);', '44893 300'),
-    ('MutableArray<Dictionary<int> *> *w = [MutableArray array]; [w addObject:d]; w[0][@"a"] = 3;', '!do not change'),
-    ('MutableArray<Dictionary<int> *> *w = [MutableArray array]; [w addObject:d]; [w[0] removeAllObjects];', '!do not change'),
+    ('MutableArray<Dictionary<int> *> *w = [MutableArray array]; [w addObject:d]; w[0][@"a"] = 3;', '!does not change'),
+    ('MutableArray<Dictionary<int> *> *w = [MutableArray array]; [w addObject:d]; [w[0] removeAllObjects];', '!does not change'),
     ('Log(@"%d", v[0][@"a"]);', '!run-time checks'),
     ('[v addObject:d]; MutableDictionary<int> *r = v[0]; r[@"a"] = 2;', '!mutableCopy'),
     ('Log(@"%@", v);', '!`%@` of an array of dictionaries'),
@@ -5300,6 +5300,47 @@ def parts_as_arguments():
             (body, want), f = WITH_PART_AS_ARGUMENT[j], Path(d) / f"g{j}.wyv"; f.write_text(PART_AS_ARGUMENT + PART_AS_ARGUMENT_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
             expect((rc != 0 and want[1:] in out and "rooms" not in out) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(WITH_PART_AS_ARGUMENT))))
+
+LINES_THAT_GROW = '@interface U\n+ (int)all:(Array<Array<String *> *> *)v;\n+ (void)add:(MutableArray<MutableArray<String *> *> *)v;\n+ (MutableArray<MutableArray<String *> *> *)made;\n+ (int)one:(Array<String *> *)r;\n@end\n@implementation U\n+ (int)all:(Array<Array<String *> *> *)v { int t = 0; for (Array<String *> *r in v) { for (String *s in r) { t += (int)s.length; } } return t * 10 + (int)v.count; }\n+ (void)add:(MutableArray<MutableArray<String *> *> *)v { [v addObject:@[@"q"]]; [v[0] addObject:@"zz"]; }\n+ (MutableArray<MutableArray<String *> *> *)made { MutableArray<MutableArray<String *> *> *v = [MutableArray array]; [v addObject:@[@"m", @"n"]]; return v; }\n+ (int)one:(Array<String *> *)r { return (int)r.count; }\n@end\n'
+LINES_THAT_GROW_MAIN = 'int main(void) { MutableArray<MutableArray<String *> *> *v = [MutableArray array]; '
+WITH_LINES_THAT_GROW = [
+    ('[v addObject:[MutableArray array]]; [v[0] addObject:@"a"]; [v[0] addObject:@"bc"]; Log(@"%zu %@ %zu", v[0].count, v[0][1], v.count);', '2 bc 1'),
+    ('[v addObject:@[@"a", @"b"]]; [v[0] addObject:@"c"]; Log(@"%@", [v[0] componentsJoinedByString:@"-"]);', 'a-b-c'),
+    ('MutableArray<String *> *r = [MutableArray array]; [r addObject:@"a"]; [v addObject:r]; [r addObject:@"b"]; Log(@"%zu %zu", v[0].count, r.count);', '1 2'),
+    ('[v addObject:@[@"a", @"b"]]; [v addObject:@[@"c"]]; for (Array<String *> *r in v) { for (String *s in r) { Print(@"%@ ", s); } Print(@"%zu; ", r.count); } Log(@"");', 'a b 2; c 1; '),
+    ('[v addObject:@[@"a"]]; [v addObject:@[@"c"]]; for (MutableArray<String *> *r in v) { [r addObject:@"x"]; } Log(@"%zu %@", v[1].count, v[1][1]);', '2 x'),
+    ('[v addObject:@[@"a", @"b"]]; for (String *s in v[0]) { Print(@"%@", s); } Log(@"");', 'ab'),
+    ('[v addObject:@[@"a", @"b"]]; v[0][1] = @"longer than before"; Log(@"%@", v[0][1]);', 'longer than before'),
+    ('[v addObject:@[@"a", @"b"]]; v[0] = @[@"z"]; Log(@"%zu %@", v[0].count, v[0][0]);', '1 z'),
+    ('[v addObject:@[@"a"]]; [v addObject:v[0]]; [v[1] addObject:@"b"]; Log(@"%zu %zu", v[0].count, v[1].count);', '1 2'),
+    ('[v addObject:@[@"a"]]; [v addObject:@[@"b"]]; [v removeObjectAtIndex:0]; [v[0] removeLastObject]; Log(@"%zu %zu", v.count, v[0].count);', '1 0'),
+    ('[v addObject:@[@"a"]]; Array<String *> *r = v[0]; Log(@"%@ %zu", r[0], r.count);', 'a 1'),
+    ('[v addObject:@[@"abc"]]; [U add:v]; Log(@"%d %d", [U all:v], [U one:v[0]]);', '62 2'),
+    ('MutableArray<MutableArray<String *> *> *w = [U made]; [w[0] addObject:@"o"]; Log(@"%d", [U all:w]);', '31'),
+    ('[v addObject:@[@"b", @"a"]]; [v[0] sort]; Log(@"%@", v[0][0]);', 'a'),
+    ('[v addObject:@[@"b", @"a"]]; [v.lastObject addObject:@"c"]; Log(@"%@", v.lastObject.lastObject);', 'c'),
+    ('[v addObject:@[@"b", @"a"]]; Log(@"%d %d", [v[0] containsObject:@"a"], [v[0] containsObject:@"z"]);', '1 0'),
+    ('for (String *l in [@"a b\\nc" componentsSeparatedByString:@"\\n"]) { [v addObject:[[l componentsSeparatedByString:@" "] mutableCopy]]; } Log(@"%zu %@", v.count, v[0][1]);', '2 b'),
+    ('Array<Array<String *> *> *w = @[@[@"a", @"b"], @[@"c"]]; Log(@"%d %@", [U all:w], w[1][0]);', '32 c'),
+    ('MutableArray<MutableArray<int> *> *n = [MutableArray array]; [n addObject:@[@1, @2]]; [n[0] addObject:3]; Log(@"%zu %d", n[0].count, n[0][2]);', '3 3'),
+    ('Array<Array<String *> *> *w = @[@[@"a"]]; [w[0] addObject:@"b"];', '!'),
+    ('MutableArray<Array<String *> *> *w = [MutableArray array]; [w addObject:@[@"a"]]; [w[0] addObject:@"b"];', '!does not change'),
+    ('[v addObject:@[@"a"]]; Log(@"%@", v[0][3]);', '!run-time checks'),
+    ('[v addObject:@[@"a"]]; MutableArray<String *> *r = v[0]; [r addObject:@"b"];', '!mutableCopy'),
+    ('[v addObject:@[@"a", @"b"]]; int i = 1; v[i - 1][i] = @"c"; [v[0] removeObjectAtIndex:i - 1]; Log(@"%@", v[0][i - 1]);', 'c'),
+]
+def lines_that_grow(k):
+    """Arrays of arrays of strings that all can grow: their uses, what is refused, and random programs."""
+    sys.path.insert(0, str(HERE / "tests")); from random_lines import program
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (body, want), f = WITH_LINES_THAT_GROW[j], Path(d) / f"g{j}.wyv"; f.write_text(LINES_THAT_GROW + LINES_THAT_GROW_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            clean = not any(w in out for w in ("Wyve$", "row$", "Line_", "kValues"))
+            expect((rc != 0 and want[1:] in out and clean) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
+        def by_chance(seed):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_LINES_THAT_GROW), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
 
 def exchanged():
     """Two elements of an array of structs change places, and one of the array itself is inserted; and a name in a pool and outside."""
@@ -5443,6 +5484,7 @@ for k in range(CHANCE_PARTS):
     tests[f"arrays in structs in dictionaries {k}"] = lambda k=k: groups(k)
     tests[f"dictionaries of arrays {k}"] = lambda k=k: arrays_by_key(k)
     tests[f"arrays of dictionaries {k}"] = lambda k=k: by_key_in_arrays(k)
+    tests[f"rows of strings that grow {k}"] = lambda k=k: lines_that_grow(k)
     tests[f"number keys as properties {k}"] = lambda k=k: numbers_in(k)
     tests[f"arrays of arrays as properties, uses {k}"] = lambda k=k: rows_in(k)
     tests[f"arrays of arrays as properties, by chance {k}"] = lambda k=k: rows_by_chance(k)

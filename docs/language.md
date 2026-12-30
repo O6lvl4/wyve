@@ -458,7 +458,7 @@ MutableArray<int> *row = next[a];                 // the same row, and no copy
 ```
 
 A row whose room is used up moves to the end of the memory, with room for twice as many; its old place is free again when the pool closes. While
-`row` is there, no rows can be taken out of `next` or replaced; that is an error when compiling. The rows can hold numbers or structs, not strings yet. `[next[a] sort]` puts
+`row` is there, no rows can be taken out of `next` or replaced; that is an error when compiling. The rows can hold strings as well: then `row` keeps what is there when it gets its name, and in `for (MutableArray<String *> *row in next)` it is the one in the array. `[next[a] sort]` puts
 one in order, and so does `sortUsingComparator:`.
 `[xs mutableCopy]` makes an array of its own from any other.
 
