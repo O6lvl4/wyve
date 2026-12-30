@@ -1,0 +1,176 @@
+// Formats, as in `[String stringWithFormat:@"%d", n]`, taken apart. Does what `format.rt` does.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+
+/// Text, or what is to be filled in
+@interface Piece : Struct
+@property BOOL isText;
+@property String *text;
+/// How the name of the function that fills it in says it: `d`, `f2`, `w8p1s`
+@property String *key;
+@property BOOL takesString;
+@property UInteger width;
+@property BOOL isLeft;
+@end
+
+@interface Format : Struct
+@property MutableArray<Piece> *pieces;
+@property String *why;
+@property UInteger whyLine;
+- (BOOL)wrong:(String *)why line:(UInteger)line;
+- (BOOL)split:(String *)text line:(UInteger)line;
+- (Expr *)fill:(Array<Expr *> *)args line:(UInteger)line;
++ (String *)digitsOf:(String *)text from:(UInteger)from;
++ (UInteger)valueOf:(String *)digits most:(UInteger)most;
++ (String *)withoutZeros:(String *)digits;
++ (String *)keyAt:(UInteger)i of:(String *)text;
++ (UInteger)lengthAt:(UInteger)i of:(String *)text;
++ (String *)hexadecimal:(String *)text;
+@end
+@implementation Format
+- (BOOL)wrong:(String *)why line:(UInteger)line { if (self.why.length == 0) { self.why = why; self.whyLine = line; } return NO; }
++ (String *)digitsOf:(String *)text from:(UInteger)from
+{
+    UInteger end = from;
+    while (end < text.length && [Letters isDigit:text[end]]) { end += 1; }
+    return [text substringFrom:from length:end - from];
+}
+/// The number, or one more than `most` if it is over that
++ (UInteger)valueOf:(String *)digits most:(UInteger)most
+{
+    UInteger n = 0;
+    for (UInteger i = 0; i < digits.length && n <= most; i++) { n = n * 10 + (UInteger)(digits[i] - '0'); }
+    return MIN(n, most + 1);
+}
++ (String *)withoutZeros:(String *)digits
+{
+    UInteger i = 0;
+    while (i < digits.length && digits[i] == '0') { i += 1; }
+    return [digits substringFromIndex:i];
+}
+/// How long the letters are that say a kind: `d`, `lld`, `zu`. 0 if there are none.
++ (UInteger)lengthAt:(UInteger)i of:(String *)text
+{
+    if (i >= text.length) { return 0; }
+    Byte c = text[i];
+    if (c == 'd' || c == 'i' || c == 'u' || c == 'c' || c == 'f' || c == 'g' || c == 'x' || c == 'X') { return 1; }
+    UInteger longs = c == 'z' ? 1 : 0;
+    if (c == 'l') { longs = i + 1 < text.length && text[i + 1] == 'l' ? 2 : 1; }
+    if (longs == 0 || i + longs >= text.length) { return 0; }
+    Byte d = text[i + longs];
+    return d == 'd' || d == 'u' || d == 'x' || d == 'X' || (d == 'i' && c == 'l') ? longs + 1 : 0;
+}
++ (String *)keyAt:(UInteger)i of:(String *)text
+{
+    switch (text[i]) {
+        case 'd': case 'i': return @"d";
+        case 'u': return @"u";
+        case 'c': return @"c";
+        case 'f': return @"f6";
+        case 'g': return @"g6";
+        case 'x': return @"h";
+        default: return @"H";
+    }
+}
+/// The pieces come into `pieces`. If it gives NO, `why` says what is wrong.
+- (BOOL)split:(String *)text line:(UInteger)line
+{
+    MutableString *plain = [MutableString string]; UInteger at = 0; UInteger from = 0;
+    while (at < text.length) {
+        Byte b = text[at]; at += 1;
+        if (b != '%') { continue; }
+        [plain appendString:[text substringFrom:from length:at - 1 - from]]; from = at;
+        UInteger start = at; UInteger flags = 0; UInteger i = at;
+        while (i < text.length) {
+            Byte c = text[i]; UInteger bit = c == '-' ? 1 : c == '0' ? 2 : c == '+' ? 4 : c == ' ' ? 8 : 0;
+            if (bit == 0) { break; }
+            flags = flags | bit; i += 1;
+        }
+        String *wide = [Format digitsOf:text from:i]; i += wide.length;
+        Piece p = [Piece new]; UInteger length = [Format lengthAt:i of:text];
+        if (length > 0) { p.key = [Format keyAt:i + length - 1 of:text]; }
+        if (length == 0 && i < text.length && text[i] == '.') {
+            String *ds = [Format digitsOf:text from:i + 1]; UInteger end = i + 1 + ds.length;
+            if (ds.length > 0 && end < text.length && (text[end] == 'f' || text[end] == 'g')) {
+                BOOL isShort = text[end] == 'g'; UInteger n = [Format valueOf:ds most:20];
+                if (n > 20) {
+                    String *shown = [Format withoutZeros:ds];
+                    return [self wrong:isShort ? [String stringWithFormat:@"`%%.%@g`: at most 20 digits", shown] : [String stringWithFormat:@"`%%.%@f`: at most 20 places", shown] line:line];
+                }
+                p.key = isShort ? [String stringWithFormat:@"g%zu", n] : [String stringWithFormat:@"f%zu", n]; length = ds.length + 2;
+            }
+        }
+        if (i > start && i < text.length && text[i] == '@') {
+            if ((flags & 14) != 0) { return [self wrong:@"`%@` takes a width and `-` for the left, as in `%-8@`, and no `0`, `+` or space" line:line]; }
+            p.key = @"s"; p.takesString = YES; length = 1;
+        }
+        if (length > 0) {
+            at = i + length;
+            if (i != start) {
+                UInteger width = [Format valueOf:wide most:999];
+                if (width > 999) { return [self wrong:[String stringWithFormat:@"a number is at most 999 wide in a format, and this asks for %@", [Format withoutZeros:wide]] line:line]; }
+                p.width = width; p.isLeft = flags % 2 == 1; p.key = [String stringWithFormat:@"w%zup%zu%@", width, flags, p.key];
+            } else { p.isLeft = YES; }
+        } else {
+            Byte next = i == start && i < text.length ? text[i] : 0;
+            if (next == '%') { at = i + 1; [plain appendString:@"%"]; from = at; continue; }
+            if (next != '@') {
+                UInteger k = start;
+                while (k < text.length && k < start + 6) {
+                    Byte c = text[k];
+                    if (!([Letters isInWord:c] && c != '_') && c != '.' && c != '-' && c != '+' && c != '#') { break; }
+                    k += 1;
+                }
+                return [self wrong:[String stringWithFormat:@"unknown `%%%@` in a format; there are `%%@` for a string, `%%d`, `%%zu` for a `Wyve$UInteger`, `%%x`, `%%f`, `%%.2f`, `%%g`, `%%c` for a `Wyve$Byte`, and `%%%%`", [text substringFrom:start length:k - start]] line:line];
+            }
+            at = i + 1; p.key = @"s"; p.takesString = YES; p.isLeft = YES;
+        }
+        if (plain.length > 0) { Piece t = [Piece new]; t.isText = YES; t.text = [plain copy]; [self.pieces addObject:t]; [plain setString:@""]; }
+        [self.pieces addObject:p]; from = at;
+    }
+    [plain appendString:[text substringFromIndex:from]];
+    if (plain.length > 0) { Piece t = [Piece new]; t.isText = YES; t.text = [plain copy]; [self.pieces addObject:t]; }
+    return YES;
+}
++ (String *)hexadecimal:(String *)text
+{
+    MutableString *s = [MutableString string];
+    for (UInteger i = 0; i < text.length; i++) { [s appendFormat:@"%02x", (int)text[i]]; }
+    return [s copy];
+}
+/// The format with its values. Strings that are written out become part of it.
+- (Expr *)fill:(Array<Expr *> *)args line:(UInteger)line
+{
+    UInteger wanted = 0;
+    for (Piece p in self.pieces) { if (!p.isText) { wanted += 1; } }
+    if (wanted != args.count) {
+        [self wrong:[String stringWithFormat:@"this format takes %zu value%@, and %zu %@ given", wanted, wanted == 1 ? @"" : @"s", args.count, args.count == 1 ? @"is" : @"are"] line:line];
+        return [Expr make:IntExpr number:0];
+    }
+    MutableArray<Piece> *out = [MutableArray array]; Expr *made = [Expr call:@"Wyve$Format" selector:@""]; UInteger next = 0;
+    for (Piece piece in self.pieces) {
+        Piece p = piece;
+        if (!p.isText) {
+            Expr *e = args[next]; next += 1;
+            if (e.kind == TextExpr && p.takesString) {
+                String *text = e.name; String *room = @"";
+                if (text.length < p.width) { room = [@"" stringByPaddingToLength:p.width - text.length withString:@" " startingAtIndex:0]; }
+                p.isText = YES; p.text = p.isLeft ? [text stringByAppendingString:room] : [room stringByAppendingString:text];
+            } else { [made.parts addObject:e]; }
+        }
+        if (p.isText && out.count > 0 && out[out.count - 1].isText) { out[out.count - 1].text = [out[out.count - 1].text stringByAppendingString:p.text]; }
+        else { [out addObject:p]; }
+    }
+    if (made.parts.count == 0) { return [Expr make:TextExpr name:out.count > 0 ? out[0].text : @""]; }
+    MutableString *selector = [MutableString string];
+    for (Piece p in out) {
+        if (selector.length > 0) { [selector appendString:@"_"]; }
+        if (p.isText) { [selector appendString:@"x"]; [selector appendString:[Format hexadecimal:p.text]]; } else { [selector appendString:p.key]; }
+    }
+    [selector appendString:@":"];
+    for (UInteger i = 1; i < made.parts.count; i++) { [selector appendString:@"and:"]; }
+    made.selector = [selector copy];
+    return made;
+}
+@end

@@ -1,0 +1,722 @@
+// The parser. Does what `parse.rt` does, down to the words and lines of its messages: so far the types and the expressions.
+//
+// After the first mistake it is at the end of the text: whatever is read from there on finds nothing, and what that would say is not kept.
+// So no method has to ask whether another one has failed.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Format.wyv"
+
+@interface Known
++ (BOOL)isKeyword:(String *)word;
++ (String *)insteadOf:(String *)word;
++ (BOOL)mayBeStruct:(String *)word;
++ (Op)operator:(String *)symbol level:(int)level;
++ (BOOL)opens:(Token)t;
+@end
+@implementation Known
++ (BOOL)isKeyword:(String *)word
+{
+    return [@[@"await", @"async", @"auto", @"for", @"return", @"const", @"void", @"float", @"double", @"char", @"long", @"Wyve$Byte", @"Wyve$Int64", @"Wyve$UInt64", @"int",
+              @"BOOL", @"YES", @"NO", @"if", @"else", @"while", @"shuffle", @"break", @"continue", @"goto"] containsObject:word];
+}
+/// C's names for types whose size or sign C leaves open: what to write instead. Nothing for any other word.
++ (String *)insteadOf:(String *)word
+{
+    if ([word isEqualToString:@"char"]) { return @"`Wyve$Byte`, 0 to 255"; }
+    if ([word isEqualToString:@"long"]) { return @"`Wyve$Int64`, 64 bits everywhere"; }
+    if ([word isEqualToString:@"short"]) { return @"`int`"; }
+    if ([word isEqualToString:@"unsigned"] || [word isEqualToString:@"size_t"]) { return @"`Wyve$UInteger`"; }
+    if ([word isEqualToString:@"unichar"]) { return @"`Wyve$Byte`"; }
+    return @"";
+}
+/// Not a type of the language: a struct, if there is one of that name
++ (BOOL)mayBeStruct:(String *)word { return [Numbers named:word] == NoNumber && [Known insteadOf:word].length == 0; }
+/// The operator of so loose a level, as in C
++ (Op)operator:(String *)s level:(int)level
+{
+    Byte c = s[0]; BOOL one = s.length == 1;
+    switch (level) {
+        case 0: return [s isEqualToString:@"||"] ? Or : NoOp;
+        case 1: return [s isEqualToString:@"&&"] ? And : NoOp;
+        case 2: return one && c == '|' ? BitOr : NoOp;
+        case 3: return one && c == '^' ? BitXor : NoOp;
+        case 4: return one && c == '&' ? BitAnd : NoOp;
+        case 5: return [s isEqualToString:@"=="] ? Equal : [s isEqualToString:@"!="] ? NotEqual : NoOp;
+        case 6: return one && c == '<' ? Less : one && c == '>' ? Greater : [s isEqualToString:@"<="] ? LessEqual : [s isEqualToString:@">="] ? GreaterEqual : NoOp;
+        case 7: return [s isEqualToString:@"<<"] ? ShiftLeft : [s isEqualToString:@">>"] ? ShiftRight : NoOp;
+        case 8: return one && c == '+' ? Add : one && c == '-' ? Sub : NoOp;
+        default: return one && c == '*' ? Mul : one && c == '/' ? Div : one && c == '%' ? Rem : NoOp;
+    }
+}
++ (BOOL)opens:(Token)t { return t.kind == SymbolToken && ([t.text isEqualToString:@"{"] || [t.text isEqualToString:@"@{"]); }
+@end
+
+@interface Parser : Struct
+@property MutableArray<Token> *tokens;
+@property UInteger at;
+/// The first mistake, and what is said below it
+@property String *why;
+@property UInteger whyLine;
+@property String *note;
+- (void)reset:(UInteger)at;
+- (void)wrong:(String *)why line:(UInteger)line;
+- (void)wrong:(String *)why line:(UInteger)line note:(String *)note;
+- (void)unsupported:(String *)what line:(UInteger)line;
+- (Expr *)nothing;
+- (Token)ahead:(UInteger)on;
+- (Token)next;
+- (void)skip:(UInteger)count;
+- (BOOL)is:(String *)symbol on:(UInteger)on;
+- (BOOL)isWord:(String *)word on:(UInteger)on;
+- (BOOL)isSomeWordOn:(UInteger)on;
+- (BOOL)is:(String *)symbol;
+- (BOOL)isWord:(String *)word;
+- (BOOL)took:(String *)symbol;
+- (void)expect:(String *)symbol;
+- (String *)label;
+- (String *)name:(String *)what;
+- (Number)number:(String *)name what:(String *)what line:(UInteger)line;
+- (BOOL)lists:(String *)stop count:(UInteger)count;
+- (void)list:(String *)stop into:(Expr *)e;
+- (void)more:(Expr *)e;
+// types
+- (String *)keyType;
+- (String *)rowType:(BOOL)keys;
+- (String *)held:(BOOL)keys;
+- (String *)holds:(BOOL)keys;
+- (String *)member:(String *)name;
+- (String *)typeWord;
+- (Type)blockType:(String *)gives named:(BOOL)named;
+- (Type)type;
+// expressions
+- (String *)fields:(String *)a;
+- (Expr *)expression;
+- (Expr *)subscripts:(Expr *)i;
+- (void)braces:(Expr *)e;
+- (Expr *)innerBraces;
+- (Expr *)operand:(int)level;
+- (Expr *)level:(int)level;
+- (Expr *)stepInside;
+- (Expr *)sizeOf;
+- (Expr *)unary;
+- (Expr *)named:(UInteger)line;
+- (Expr *)bracketed;
+- (Expr *)keyed:(UInteger)line;
+- (Expr *)block:(UInteger)line;
+- (Expr *)message:(UInteger)line;
+- (Expr *)formatOf:(String *)method line:(UInteger)line;
+- (Expr *)sorted:(String *)method line:(UInteger)line;
+- (Expr *)selector;
+- (Expr *)fieldOf:(Expr *)made;
+- (Expr *)placeOf:(Expr *)made;
+@end
+@implementation Parser
+- (void)reset:(UInteger)at { self.at = at; self.why = @""; self.whyLine = 0; self.note = @""; }
+- (void)wrong:(String *)why line:(UInteger)line { [self wrong:why line:line note:@""]; }
+- (void)wrong:(String *)why line:(UInteger)line note:(String *)note
+{
+    if (self.why.length == 0) { self.why = why; self.whyLine = line; self.note = note; }
+    self.at = self.tokens.count;
+}
+- (void)unsupported:(String *)what line:(UInteger)line { [self wrong:[String stringWithFormat:@"%@ is not implemented yet", what] line:line]; }
+/// What stands for an expression after a mistake
+- (Expr *)nothing { return [Expr make:IntExpr number:0]; }
+- (Token)ahead:(UInteger)on
+{
+    if (self.at + on < self.tokens.count) { return self.tokens[self.at + on]; }
+    Token end = [Token new]; end.kind = EndToken;
+    return end;
+}
+- (Token)next { Token t = [self ahead:0]; [self skip:1]; return t; }
+- (void)skip:(UInteger)count { self.at = MIN(self.at + count, self.tokens.count); }
+- (BOOL)is:(String *)symbol on:(UInteger)on { return self.at + on < self.tokens.count && [self.tokens[self.at + on] isSymbol:symbol]; }
+- (BOOL)isWord:(String *)word on:(UInteger)on { return self.at + on < self.tokens.count && [self.tokens[self.at + on] isWord:word]; }
+- (BOOL)isSomeWordOn:(UInteger)on { return self.at + on < self.tokens.count && self.tokens[self.at + on].kind == WordToken; }
+- (BOOL)is:(String *)symbol { return [self is:symbol on:0]; }
+- (BOOL)isWord:(String *)word { return [self isWord:word on:0]; }
+/// Takes the symbol if it is next
+- (BOOL)took:(String *)symbol
+{
+    if (![self is:symbol on:0]) { return NO; }
+    self.at += 1;
+    return YES;
+}
+- (void)expect:(String *)symbol
+{
+    Token t = [self next];
+    if (![t isSymbol:symbol]) { [self wrong:[String stringWithFormat:@"expected `%@`, found %@", symbol, [t shown]] line:t.line]; }
+}
+/// A selector label. As in Objective-C it may be any word: `in:`, `for:`, `if:`.
+- (String *)label
+{
+    Token t = [self next];
+    if (t.kind != WordToken) { [self wrong:[String stringWithFormat:@"expected a selector label, found %@", [t shown]] line:t.line]; return @""; }
+    return t.text;
+}
+/// The name of a parameter, variable or interface, which may not be a keyword
+- (String *)name:(String *)what
+{
+    Token t = [self next];
+    if (t.kind != WordToken) { [self wrong:[String stringWithFormat:@"expected %@, found %@", what, [t shown]] line:t.line]; return @""; }
+    if ([Known isKeyword:t.text]) { [self wrong:[String stringWithFormat:@"`%@` is reserved; expected %@", t.text, what] line:t.line]; return @""; }
+    return t.text;
+}
+- (Number)number:(String *)name what:(String *)what line:(UInteger)line
+{
+    Number n = [Numbers named:name];
+    if (n != NoNumber) { return n; }
+    String *other = [Known insteadOf:name];
+    if ([name isEqualToString:@"bool"] || [name isEqualToString:@"_Bool"]) { [self wrong:[String stringWithFormat:@"write `BOOL` for `%@`", name] line:line]; }
+    else if ([name isEqualToString:@"unichar"]) { [self wrong:@"there is no `unichar`: a string is made of the bytes of UTF-8, so write `Wyve$Byte`" line:line]; }
+    else if (other.length > 0) { [self wrong:[String stringWithFormat:@"`%@` differs between machines in C; write %@", name, other] line:line]; }
+    else { [self unsupported:[String stringWithFormat:@"%@ `%@`", what, name] line:line]; }
+    return IntNumber;
+}
+/// Between a bracket and the one that ends it, is there another item? A comma may come last.
+- (BOOL)lists:(String *)stop count:(UInteger)count
+{
+    if (count > 0 && ![self took:@","]) { [self expect:stop]; return NO; }
+    return ![self took:stop];
+}
+- (void)list:(String *)stop into:(Expr *)e
+{
+    UInteger count = 0;
+    while ([self lists:stop count:count]) { [e.parts addObject:[self expression]]; count += 1; }
+}
+/// Expressions with commas between them
+- (void)more:(Expr *)e
+{
+    [e.parts addObject:[self expression]];
+    while ([self took:@","]) { [e.parts addObject:[self expression]]; }
+}
+
+// Types
+
+/// `int, ` if a dictionary has numbers for keys, and nothing if it has strings
+- (String *)keyType
+{
+    if ([self isWord:@"Wyve$String"] && [self is:@"," on:1]) { [self skip:2]; }
+    Token t = [self ahead:0];
+    if (t.kind != WordToken || ![self is:@"," on:1]) { return @""; }
+    if (![Numbers isKey:[Numbers named:t.text]]) {
+        [self unsupported:[String stringWithFormat:@"a dictionary with `%@` for keys: they are strings or whole numbers", t.text] line:t.line]; return @"";
+    }
+    [self skip:2];
+    return [t.text stringByAppendingString:@", "];
+}
+/// `Wyve$Array<int> *` between the `<` and `>` of an array is `[int]`. Nothing if there is no array.
+- (String *)rowType:(BOOL)keys
+{
+    Token n = [self ahead:0];
+    if (n.kind != WordToken || ![self is:@"<" on:1]) { return @""; }
+    if ([n.text isEqualToString:@"Wyve$MutableDictionary"] || [n.text isEqualToString:@"Wyve$Dictionary"]) { [self unsupported:@"an array of dictionaries" line:n.line]; return @""; }
+    BOOL changes = [n.text isEqualToString:@"Wyve$MutableArray"];
+    if (!changes && ![n.text isEqualToString:@"Wyve$Array"]) { return @""; }
+    [self skip:2];
+    Token t = [self next];
+    if (t.kind != WordToken) { [self wrong:@"expected what the arrays hold" line:t.line]; return @""; }
+    if ([self is:@"<"]) { [self unsupported:@"an array of arrays of arrays" line:n.line]; return @""; }
+    if ([Known insteadOf:t.text].length > 0) { [self number:t.text what:@"type" line:t.line]; }
+    [self expect:@">"]; [self expect:@"*"];
+    if (changes && [t.text isEqualToString:@"Wyve$String"]) { [self unsupported:@"an array of arrays of strings that can grow themselves" line:n.line]; }
+    if (keys) { [self unsupported:@"a dictionary of arrays" line:[self ahead:0].line]; }
+    [self expect:@">"];
+    return [String stringWithFormat:@"[%@%@]", changes ? @"+" : @"", t.text];
+}
+/// What stands between `<` and `>` after the name of a container
+- (String *)held:(BOOL)keys
+{
+    [self expect:@"<"];
+    String *by = keys ? [self keyType] : @""; String *row = [self rowType:keys];
+    if (row.length > 0) { return row; }
+    Token t = [self next];
+    if (t.kind != WordToken) { [self wrong:@"expected what it holds" line:t.line]; return @""; }
+    [self expect:@">"];
+    return [by stringByAppendingString:t.text];
+}
+/// `<int>`, after the name of a kind of array
+- (String *)holds:(BOOL)keys
+{
+    [self expect:@"<"];
+    String *by = keys ? [self keyType] : @""; String *row = [self rowType:keys];
+    if (row.length > 0) { return row; }
+    Token t = [self next];
+    if (t.kind != WordToken) { [self wrong:@"expected what the array holds" line:t.line]; return @""; }
+    if ([Known insteadOf:t.text].length > 0) { [self number:t.text what:@"type" line:t.line]; }
+    [self expect:@">"];
+    return [by stringByAppendingString:t.text];
+}
+/// What a set is: a dictionary whose values say nothing
+- (String *)member:(String *)name
+{
+    UInteger line = [self ahead:0].line;
+    if (![self is:@"<"]) { [self wrong:[String stringWithFormat:@"a set of what? `%@<Wyve$String *> *` says it", name] line:line]; return @""; }
+    String *of = [self holds:NO]; String *what = [name isEqualToString:@"Wyve$Set"] ? @"$fixed" : @"$member";
+    if ([of isEqualToString:@"Wyve$String"]) { return what; }
+    if (![Numbers isKey:[Numbers named:of]]) { [self unsupported:[String stringWithFormat:@"a set of `%@`: it can hold strings and whole numbers", of] line:line]; return @""; }
+    return [String stringWithFormat:@"%@, %@", of, what];
+}
+/// The name of a type that is a value: a number, a struct or a string
+- (String *)typeWord
+{
+    Token t = [self next];
+    if (t.kind != WordToken) { [self wrong:[String stringWithFormat:@"expected a type, found %@", [t shown]] line:t.line]; return @""; }
+    if ([Known insteadOf:t.text].length > 0) { [self number:t.text what:@"type" line:t.line]; }
+    return t.text;
+}
+/// ` (^)(Ball a, Ball b)`, after what the block returns. It is a struct called `^int|Ball|Ball`.
+- (Type)blockType:(String *)gives named:(BOOL)named
+{
+    Type t = [Type new]; UInteger line = [self ahead:0].line;
+    [self expect:@"("]; [self expect:@"^"];
+    if (named) { [self name:@"a name for the type"]; }
+    else if ([self isSomeWordOn:0]) { [self wrong:[String stringWithFormat:@"the name comes after the type: `(%@ (^)(…))%@`", gives, [self ahead:0].text] line:line]; }
+    [self expect:@")"]; [self expect:@"("];
+    if ([self isWord:@"void"]) { [self skip:1]; }
+    MutableString *name = [MutableString string]; [name appendString:@"^"]; [name appendString:gives];
+    UInteger count = 0;
+    while (![self is:@")"] && self.why.length == 0) {
+        if (count > 0) { [self expect:@","]; }
+        count += 1;
+        String *of = [self typeWord];
+        [name appendString:[self took:@"*"] ? @"|* " : @"|"]; [name appendString:of];
+        if ([self isSomeWordOn:0]) { [self skip:1]; }
+    }
+    [self expect:@")"];
+    t.name = [name copy];
+    return t;
+}
+- (Type)type
+{
+    Type made = [Type new]; Token t = [self next]; BOOL isConst = [t isWord:@"const"];
+    if (isConst) { t = [self next]; }
+    String *n = t.text;
+    if (t.kind != WordToken) { [self wrong:[String stringWithFormat:@"expected a type, found %@", [t shown]] line:t.line]; return made; }
+    if ([n isEqualToString:@"void"] && [self is:@"("]) { return [self blockType:n named:NO]; }
+    if ([n hasPrefix:@"Wyve$"]) {
+        BOOL isMutable = [n isEqualToString:@"Wyve$MutableArray"]; BOOL isMap = [n isEqualToString:@"Wyve$MutableDictionary"]; made.isPointer = YES;
+        if (isMutable || isMap) {
+            if (isConst) { [self unsupported:[String stringWithFormat:@"a `const` `%@`", n] line:t.line]; return made; }
+            String *held = [self held:isMap]; [self expect:@"*"];
+            made.name = [isMutable ? @"growing " : @"dictionary " stringByAppendingString:held];
+            return made;
+        }
+        if ([n isEqualToString:@"Wyve$Set"] || [n isEqualToString:@"Wyve$MutableSet"]) {
+            String *held = [self member:n]; [self expect:@"*"];
+            made.name = [@"dictionary " stringByAppendingString:held];
+            return made;
+        }
+        if ([n isEqualToString:@"Wyve$MutableString"]) { [self expect:@"*"]; made.name = @"growing $letters"; return made; }
+        BOOL isArray = [n isEqualToString:@"Wyve$Array"];
+        if (isArray || [n isEqualToString:@"Wyve$Dictionary"]) {
+            if (isConst) { [self wrong:[String stringWithFormat:@"a `%@` is only read as it is: leave out the `const`", n] line:t.line]; return made; }
+            String *held = [self held:!isArray]; [self expect:@"*"];
+            made.name = [isArray ? @"reading " : @"dictionary " stringByAppendingString:held]; made.isConst = YES;
+            return made;
+        }
+        made.isPointer = NO;
+    }
+    if ([Known mayBeStruct:n]) {
+        if ([self is:@"("] && [self is:@"^" on:1]) { return [self blockType:n named:NO]; }
+        // `Node *(^)(int)`
+        if ([self is:@"*"] && [self is:@"(" on:1] && [self is:@"^" on:2]) { [self skip:1]; return [self blockType:[@"* " stringByAppendingString:n] named:NO]; }
+        // a struct, if it is anything; that is settled once the whole file is read
+        made.name = n; made.isPointer = [self took:@"*"];
+        // where C puts an object: `(Database **)database`
+        if (made.isPointer && [self took:@"*"]) { made.name = [@"& " stringByAppendingString:n]; return made; }
+        made.isConst = isConst;
+        return made;
+    }
+    made.number = [self number:n what:@"type" line:t.line];
+    if ([self is:@"("]) { return [self blockType:n named:NO]; }
+    if ([self took:@"*"]) { made.isPointer = YES; made.isConst = isConst; }
+    return made;
+}
+
+// Expressions
+
+/// `a`, and `.b.c` if that follows
+- (String *)fields:(String *)a
+{
+    String *all = a;
+    while ([self took:@"."]) { all = [String stringWithFormat:@"%@.%@", all, [self name:@"a field name"]]; }
+    return all;
+}
+- (Expr *)expression
+{
+    Expr *c = [self level:0];
+    if (![self took:@"?"]) { return c; }
+    // `a ?: b` is `a ? a : b`, but works `a` out once
+    Expr *a = [self is:@":"] ? [Expr make:VarExpr name:@"#same"] : [self expression];
+    [self expect:@":"];
+    return [[[Expr make:CondExpr of:c] with:a] with:[self expression]];
+}
+/// What follows `xs[i]`: more subscripts, if it has more than one length
+- (Expr *)subscripts:(Expr *)i
+{
+    if (![self is:@"["]) { return i; }
+    Expr *all = [[Expr call:@"#at" selector:@""] with:i];
+    while ([self took:@"["]) { [all.parts addObject:[self expression]]; [self expect:@"]"]; }
+    return all;
+}
+/// What a struct is made of, up to the `}`: values in their order, `.x = 1` for one by its name, and braces for a struct inside
+- (void)braces:(Expr *)e
+{
+    UInteger count = 0;
+    while ([self lists:@"}" count:count]) {
+        count += 1;
+        if ([self is:@"{"]) { [e.parts addObject:[self innerBraces]]; continue; }
+        if (![self took:@"."]) { [e.parts addObject:[self expression]]; continue; }
+        Expr *one = [Expr call:[@"#field " stringByAppendingString:[self name:@"a field name"]] selector:@"#make"];
+        [self expect:@"="];
+        [one.parts addObject:[self is:@"{"] ? [self innerBraces] : [self expression]];
+        [e.parts addObject:one];
+    }
+}
+- (Expr *)innerBraces { [self skip:1]; Expr *e = [Expr call:@"#braces" selector:@"#make"]; [self braces:e]; return e; }
+- (Expr *)operand:(int)level { return level < 9 ? [self level:level + 1] : [self unary]; }
+- (Expr *)level:(int)level
+{
+    Expr *a = [self operand:level];
+    if (level == 9 && ([self is:@"++"] || [self is:@"--"])) { return [self stepInside]; }
+    while (self.at < self.tokens.count && self.tokens[self.at].kind == SymbolToken) {
+        Op op = [Known operator:self.tokens[self.at].text level:level];
+        if (op == NoOp) { break; }
+        [self skip:1];
+        a = [Expr make:op of:a and:[self operand:level]];
+    }
+    return a;
+}
+- (Expr *)stepInside
+{
+    Token t = [self ahead:0];
+    [self wrong:[String stringWithFormat:@"%@ inside of an expression: give it a line of its own, so that it is plain what comes first", [t shown]] line:t.line];
+    return [self nothing];
+}
+/// `sizeof(xs) / sizeof(xs[0])`, how many there are in `int xs[4]`
+- (Expr *)sizeOf
+{
+    Token xs = [self ahead:2]; UInteger many = 0;
+    if (xs.kind == WordToken && [self is:@"(" on:1] && [self is:@")" on:3] && [self is:@"/" on:4] && [self isWord:@"sizeof" on:5] && [self is:@"(" on:6]) {
+        Token zero = [self ahead:9];
+        if ([self isWord:xs.text on:7] && zero.kind == IntToken && zero.number == 0 && [self is:@"[" on:8] && [self is:@"]" on:10] && [self is:@")" on:11]) { many = 12; }
+        else if ([self isWord:xs.text on:8] && [self is:@"*" on:7] && [self is:@")" on:9]) { many = 10; }
+    }
+    if (many > 0) { [self skip:many]; return [Expr make:VarExpr name:[xs.text stringByAppendingString:@".#first"]]; }
+    [self wrong:@"there is no `sizeof`: nothing here is counted in bytes, and an array knows its `count`. How many there are in `int xs[4]` is `sizeof(xs) / sizeof(xs[0])`" line:[self ahead:0].line];
+    return [self nothing];
+}
+- (Expr *)unary
+{
+    Token t = [self ahead:0];
+    if (t.kind == WordToken && [t.text isEqualToString:@"await"]) { [self skip:1]; return [[Expr call:@"#await" selector:@""] with:[self unary]]; }
+    if (t.kind == WordToken && [t.text isEqualToString:@"sizeof"]) { return [self sizeOf]; }
+    if (t.kind == SymbolToken) {
+        String *s = t.text;
+        if ([s isEqualToString:@"["]) { return [self message:t.line]; }
+        if ([s isEqualToString:@"("]) { return [self bracketed]; }
+        if ([s isEqualToString:@"++"] || [s isEqualToString:@"--"]) { return [self stepInside]; }
+        // where C puts an object, `&db`, and nothing else
+        if ([self took:@"&"]) { return [[Expr call:@"#address" selector:@""] with:[Expr make:VarExpr name:[self isSomeWordOn:0] ? [self name:@"a variable"] : @""]]; }
+        if ([self took:@"-"]) { return [Expr make:NegExpr of:[self unary]]; }
+        if ([self took:@"+"]) { return [self unary]; }
+        if ([self took:@"!"]) { return [Expr make:NotExpr of:[self unary]]; }
+        // `~a` is `a ^ -1`; what works out the types gives the -1 its width
+        if ([self took:@"~"]) { Expr *a = [self unary]; return [Expr make:BitXor of:a and:[Expr make:NegExpr of:[Expr make:IntExpr number:1]]]; }
+        // a row of an array of arrays; anywhere else there has to be a name
+        if ([self took:@"@["]) { Expr *e = [Expr call:@"#list" selector:@""]; [self list:@"]" into:e]; return e; }
+        if ([s isEqualToString:@"@{"]) { return [self keyed:t.line]; }
+        if ([s isEqualToString:@"^"]) { return [self block:t.line]; }
+        [self wrong:[String stringWithFormat:@"expected an expression, found `%@`", s] line:t.line];
+        return [self nothing];
+    }
+    switch (t.kind) {
+        case IntToken: [self skip:1]; return [Expr make:IntExpr number:t.number];
+        case FloatToken: [self skip:1]; return [Expr make:FloatExpr number:t.number];
+        case DoubleToken: [self skip:1]; return [Expr make:DoubleExpr number:t.number];
+        case TextToken: [self skip:1]; return [self fieldOf:[Expr make:TextExpr name:t.text]];
+        case WordToken: {
+            BOOL yes = [t.text isEqualToString:@"YES"];
+            if (yes || [t.text isEqualToString:@"NO"]) { [self skip:1]; return [Expr make:BoolExpr number:yes ? 1 : 0]; }
+            return [self named:t.line];
+        }
+        default: break;
+    }
+    if (t.kind == AtToken && [t.text isEqualToString:@"available"]) {
+        [self wrong:@"`@available` is the whole condition of an `if`, as in Objective-C" line:t.line note:@"`if (@available(znver4)) { … }`"];
+    } else { [self wrong:[String stringWithFormat:@"expected an expression, found %@", [t shown]] line:t.line]; }
+    return [self nothing];
+}
+/// What begins with a name that is no type's
+- (Expr *)named:(UInteger)line
+{
+    String *x = [self name:@"an expression"]; BOOL yes = [x isEqualToString:@"true"];
+    if (yes || [x isEqualToString:@"false"]) { [self wrong:[String stringWithFormat:@"write `%@` for `%@`", yes ? @"YES" : @"NO", x] line:line]; return [self nothing]; }
+    if ([self took:@"("]) {
+        if ([x isEqualToString:@"fma"] || [x isEqualToString:@"fmaf"]) {
+            Expr *e = [Expr make:FmaExpr of:[self expression]]; [self expect:@","];
+            [e.parts addObject:[self expression]]; [self expect:@","];
+            [e.parts addObject:[self expression]]; [self expect:@")"];
+            return e;
+        }
+        Expr *e = [Expr call:[@"^" stringByAppendingString:x] selector:@""];
+        [self list:@")" into:e];
+        if ([x isEqualToString:@"arc4random"] && e.parts.count == 0) { e.name = @"Wyve$Random"; e.selector = @"one"; return e; }
+        if ([x isEqualToString:@"arc4random_uniform"] && e.parts.count == 1) { e.name = @"Wyve$Random"; e.selector = @"below:"; return e; }
+        return [self fieldOf:e];
+    }
+    if ([self took:@"["]) {
+        Expr *e = [self expression];
+        if ([self is:@":"]) { [self unsupported:@"a slice" line:line]; return [self nothing]; }
+        [self expect:@"]"];
+        e = [self subscripts:e];
+        String *y = [self fields:x]; Expr *one = [[Expr make:IndexExpr name:y] with:e];
+        if (y.length == x.length || ![self took:@"["]) { return one; }
+        Expr *i = [self expression]; [self expect:@"]"];
+        // and on: `ps[i].rows[j][k]`, `ps[i].rows[j].items[k]`
+        return [self fieldOf:[[Expr send:@"#character:" to:one] with:i]];
+    }
+    String *y = [self fields:x];
+    if (y.length == x.length || ![self took:@"["]) { return [Expr make:VarExpr name:y]; }
+    // a character of a string in a struct
+    Expr *e = [self expression]; [self expect:@"]"];
+    // `p.rows.lastObject[i]` is not `p.rows[i].lastObject`
+    String *dotted = [String stringWithFormat:@".%@.", y];
+    if ([dotted containsString:@".lastObject."] || [dotted containsString:@".firstObject."]) { return [self fieldOf:[[Expr send:@"#character:" to:[Expr make:VarExpr name:y]] with:e]]; }
+    Expr *one = [[Expr make:IndexExpr name:[self fields:y]] with:e];
+    if (![self took:@"["]) { return one; }
+    // `p.balls[i].hits[j]`
+    Expr *i = [self expression]; [self expect:@"]"];
+    return [self fieldOf:[[Expr send:@"#character:" to:one] with:i]];
+}
+/// What begins with `(`
+- (Expr *)bracketed
+{
+    // `(Ball){1, 2, 3}`
+    if ([self isSomeWordOn:1] && [self is:@")" on:2] && [self is:@"{" on:3]) {
+        [self skip:1];
+        Expr *e = [Expr call:[self label] selector:@"#make"]; [self skip:2]; [self braces:e];
+        return e;
+    }
+    [self skip:1];
+    Token t = [self ahead:0];
+    if (t.kind == WordToken) {
+        BOOL own = [Known mayBeStruct:t.text];
+        // `(Add *)e`
+        if (own && [self is:@"*" on:1] && [self is:@")" on:2]) { [self skip:3]; return [[Expr call:@"#as" selector:t.text] with:[self unary]]; }
+        if (!own) {
+            Number n = [self number:t.text what:@"type" line:t.line]; [self skip:1]; [self expect:@")"];
+            Expr *e = [Expr make:CastExpr of:[self unary]]; e.type = n;
+            return e;
+        }
+    }
+    Expr *e = [self expression]; [self expect:@")"];
+    // `(await user).id`, and `((Add *)e).a`
+    if ([self is:@"."] && e.kind == CallExpr && ([e.name isEqualToString:@"#await"] || [e.name isEqualToString:@"#as"])) { return [Expr send:[self fields:@""] to:e]; }
+    return e;
+}
+/// `@{key: value, …}`
+- (Expr *)keyed:(UInteger)line
+{
+    [self expect:@"@{"];
+    Expr *e = [Expr call:@"#keys" selector:@""]; UInteger count = 0;
+    while ([self lists:@"}" count:count]) {
+        [e.parts addObject:[self expression]]; [self expect:@":"]; [e.parts addObject:[self expression]];
+        count += 1;
+    }
+    for (UInteger i = 0; i < e.parts.count; i += 2) {
+        Expr *k = e.parts[i];
+        for (UInteger j = 0; j < i && (k.kind == TextExpr || k.kind == IntExpr); j += 2) {
+            Expr *other = e.parts[j];
+            if (other.kind == k.kind && other.number == k.number && [other.name isEqualToString:k.name]) { [self wrong:@"a key is in here twice" line:line]; }
+        }
+    }
+    return e;
+}
+/// `^(int a, Ball b) { … }`. What it returns follows from what it is passed to, but may be said.
+- (Expr *)block:(UInteger)line
+{
+    [self skip:1];
+    Expr *e = [[Expr alloc] init]; e.kind = BlockExpr; e.line = line;
+    if ([self isSomeWordOn:0]) { [self skip:1]; [self took:@"*"]; }
+    if ([self took:@"("]) {
+        if ([self isWord:@"void"]) { [self skip:1]; }
+        UInteger count = 0;
+        while ([self lists:@")" count:count]) {
+            BlockParam p = [BlockParam new]; p.type = [self typeWord];
+            if ([self took:@"*"]) { p.type = [@"* " stringByAppendingString:p.type]; }
+            p.name = [self name:@"a name for what the block gets"];
+            [e.params addObject:p]; count += 1;
+            // the second that a predicate gets in Objective-C, `Dictionary *bindings`, has nothing in it
+            if ([self is:@","] && [self isWord:@"Wyve$Dictionary" on:1] && [self is:@"*" on:2] && [self is:@")" on:4]) { [self skip:4]; }
+        }
+    }
+    [self expect:@"{"];
+    UInteger depth = 1;
+    while (depth > 0 && self.at < self.tokens.count) {
+        Token t = [self next];
+        if ([Known opens:t]) { depth += 1; } else if ([t isSymbol:@"}"]) { depth -= 1; }
+        [e.body addObject:t];
+    }
+    return e;
+}
+/// What `stringWithFormat:` makes, from its `:` to the `]`
+- (Expr *)formatOf:(String *)method line:(UInteger)line
+{
+    [self expect:@":"];
+    Token f = [self next];
+    if (f.kind != TextToken) {
+        if ([method isEqualToString:@"stringWithFormat"]) { [self wrong:@"the format of `stringWithFormat:` must be a literal, as it is read by the compiler; for a string, `[Wyve$String stringWithFormat:@\"%@\", name]`" line:f.line]; }
+        else {
+            [self wrong:[String stringWithFormat:@"the format of `%@:` must be a literal, as it is read by the compiler; for a string, `%@String:`", method, [method substringToIndex:method.length - 6]] line:f.line];
+        }
+        return [self nothing];
+    }
+    Expr *given = [Expr call:@"" selector:@""];
+    if ([self took:@","]) { [self more:given]; }
+    [self expect:@"]"];
+    if (self.why.length > 0) { return [self nothing]; }
+    Format format = [Format new];
+    [format split:f.text line:f.line];
+    if (format.why.length > 0) { [self wrong:format.why line:format.whyLine]; return [self nothing]; }
+    Expr *made = [format fill:given.parts line:line];
+    if (format.why.length > 0) { [self wrong:format.why line:format.whyLine]; }
+    return made;
+}
+/// `sortUsingSelector:@selector(compare:)` and the like, from the `:` to the `]`, without what it is sent to
+- (Expr *)sorted:(String *)method line:(UInteger)line
+{
+    String *how = @"the order is `@selector(compare:)`, or `@selector(caseInsensitiveCompare:)` for strings; `…UsingComparator:` takes a block that says any other";
+    Expr *e = [Expr call:@"" selector:@""];
+    [self expect:@":"];
+    Token t = [self next];
+    if (t.kind != AtToken || ![t.text isEqualToString:@"selector"] || ![self took:@"("]) { [self wrong:how line:line]; return e; }
+    String *by = [self label];
+    [self expect:@":"]; [self expect:@")"]; [self expect:@"]"];
+    BOOL sorts = [method isEqualToString:@"sortUsingSelector"];
+    if ([method isEqualToString:@"keysSortedByValueUsingSelector"]) {
+        if (![by isEqualToString:@"compare"]) {
+            [self wrong:@"the values go by `@selector(compare:)`; `keysSortedByValueUsingComparator:` takes a block that says any other order" line:line];
+        }
+        e.selector = @"#keysSortedByValue";
+    } else if ([by isEqualToString:@"compare"]) { e.selector = sorts ? @"sort" : @"sortedArray"; }
+    else if ([by isEqualToString:@"caseInsensitiveCompare"]) {
+        Expr *b = [[Expr alloc] init]; b.kind = BlockExpr; b.line = line;
+        for (String *w in @[@"return", @"[", @"a", @"caseInsensitiveCompare", @":", @"b", @"]", @";", @"}"]) {
+            Token one = [Token new]; one.kind = [Letters startsWord:w[0]] ? WordToken : SymbolToken; one.text = w; one.line = line;
+            [b.body addObject:one];
+        }
+        Token end = [Token new]; end.kind = EndToken; end.line = line; [b.body addObject:end];
+        for (String *x in @[@"a", @"b"]) { BlockParam p = [BlockParam new]; p.type = @"Wyve$String"; p.name = x; [b.params addObject:p]; }
+        e.selector = sorts ? @"sortUsingComparator:" : @"sortedArrayUsingComparator:"; [e.parts addObject:b];
+    } else { [self wrong:how line:line]; }
+    return e;
+}
+/// What begins with `[`
+- (Expr *)message:(UInteger)line
+{
+    [self skip:1];
+    Expr *to = nil; String *head = @""; Token t = [self ahead:0]; BOOL isWord = t.kind == WordToken;
+    if (t.kind == TextToken) { [self skip:1]; to = [Expr make:TextExpr name:t.text]; }
+    else if ([t isSymbol:@"["] && [self isSomeWordOn:1] && [self isWord:@"alloc" on:2] && [self is:@"]" on:3]) {
+        // `[[Ball alloc] initWithX:3]`: a struct of zeros, which the method then fills
+        String *type = [self ahead:1].text; [self skip:4];
+        Token f = [self ahead:0];
+        if (f.kind != WordToken || ![f.text hasPrefix:@"init"]) { [self wrong:[String stringWithFormat:@"after `[%@ alloc]` comes an `init`", type] line:f.line]; }
+        to = [Expr call:type selector:@"#make"];
+    }
+    // `[[a trimmed] intValue]`, and `[name(3) length]`, where `name` is a block
+    else if ([t isSymbol:@"["] || [t isSymbol:@"@["] || [t isSymbol:@"@{"] || [t isSymbol:@"("] || (isWord && [self is:@"(" on:1])) { to = [self unary]; }
+    else if (isWord && [t.text isEqualToString:@"Wyve$Array"]) {
+        [self skip:1];
+        String *no = @"an `Wyve$Array` does not change, so nothing could fill one of zeros: write";
+        if ([self isWord:@"arrayWithLength"]) { [self wrong:[String stringWithFormat:@"%@ `[Wyve$MutableArray arrayWithLength:n]`", no] line:line]; }
+        String *how = [String stringWithFormat:@"`[Wyve$MutableArray<%@> arrayWithLength:n]`", [self holds:NO]];
+        BOOL sized = [self isWord:@"arrayWithLength"];
+        [self wrong:sized ? [String stringWithFormat:@"%@ %@", no, how] : [String stringWithFormat:@"expected `@[…]`, or %@", how] line:[self ahead:0].line];
+        return [self nothing];
+    }
+    else if (isWord && [t.text isEqualToString:@"Wyve$MutableArray"]) {
+        // `[Wyve$MutableArray<int> array]`, as a row
+        [self skip:1];
+        String *type = [self is:@"<"] ? [self holds:NO] : @"";
+        if ([self isWord:@"arrayWithLength"]) {
+            if (type.length == 0) { [self wrong:@"an array of what? `[Wyve$MutableArray<int> arrayWithLength:n]` says it" line:[self ahead:0].line]; }
+            [self skip:1]; [self expect:@":"];
+            Expr *e = [[Expr call:type selector:@"alloc:"] with:[self expression]]; [self expect:@"]"];
+            return e;
+        }
+        head = t.text;
+    }
+    else if (isWord && [Numbers named:t.text] != NoNumber) { [self skip:1]; head = t.text; }
+    else { head = [self fields:[self name:@"an interface or a struct"]]; }
+    if ([self took:@"["]) {
+        Expr *i = [self expression]; [self expect:@"]"];
+        i = [self subscripts:i];
+        // `[ps[i].rows[j].items addObject:e]`
+        to = [self placeOf:[[Expr make:IndexExpr name:[self fields:head]] with:i]];
+    }
+    // `[ball energy]`, or `[ball moveBy:dt]`
+    String *selector = [self label];
+    if ([selector isEqualToString:@"alloc"]) {
+        String *of = head.length == 0 ? @"int" : head;
+        if ([Numbers named:of] == NoNumber) { [self wrong:[String stringWithFormat:@"`[%@ alloc]` goes with an `init`: `[[%@ alloc] init]`", of, of] line:line]; }
+        [self wrong:[String stringWithFormat:@"nothing is allocated by itself here: a pool holds arrays, and `[Wyve$MutableArray<%@> arrayWithLength:n]` makes one", of] line:line];
+        return [self nothing];
+    }
+    if ([selector isEqualToString:@"stringWithFormat"] && ([head isEqualToString:@"Wyve$String"] || [head isEqualToString:@"Wyve$MutableString"])) {
+        return [self fieldOf:[self formatOf:selector line:line]];
+    }
+    Expr *e = to == nil ? [Expr call:head selector:selector] : [Expr send:selector to:to];
+    if ([selector hasSuffix:@"UsingSelector"] && ([selector isEqualToString:@"sortUsingSelector"] || [selector isEqualToString:@"sortedArrayUsingSelector"] || [selector isEqualToString:@"keysSortedByValueUsingSelector"])) {
+        Expr *how = [self sorted:selector line:line];
+        e.selector = how.selector;
+        for (Expr *a in how.parts) { [e.parts addObject:a]; }
+        return [self fieldOf:e];
+    }
+    // appends what `stringWithFormat:` makes
+    if ([selector isEqualToString:@"stringByAppendingFormat"] || [selector isEqualToString:@"appendFormat"]) {
+        [e.parts addObject:[self formatOf:selector line:line]];
+        e.selector = [[selector substringToIndex:selector.length - 6] stringByAppendingString:@"String:"];
+        return [self fieldOf:e];
+    }
+    if (![self took:@"]"]) {
+        while (YES) {
+            [self expect:@":"];
+            selector = [selector stringByAppendingString:@":"];
+            [e.parts addObject:[selector isEqualToString:@"respondsToSelector:"] ? [self selector] : [self expression]];
+            if ([self is:@":"]) { continue; }
+            if (![self isSomeWordOn:0]) { break; }
+            selector = [selector stringByAppendingString:[self label]];
+        }
+        [self expect:@"]"];
+        e.selector = selector;
+    }
+    if ([head isEqualToString:@"super"] && ![selector isEqualToString:@"init"]) { [self wrong:@"there is no inheritance, so all that `super` has is `init`" line:line]; }
+    return [self fieldOf:e];
+}
+/// `@selector(play:to:)`, as a string
+- (Expr *)selector
+{
+    Token t = [self ahead:0];
+    if (t.kind != AtToken || ![t.text isEqualToString:@"selector"]) { [self wrong:@"which method is asked for is said here: `@selector(play:)`" line:t.line]; return [self nothing]; }
+    [self skip:1]; [self expect:@"("];
+    String *all = @"";
+    while (self.why.length == 0 && ![self took:@")"]) { all = [all stringByAppendingString:[self took:@":"] ? @":" : [self label]]; }
+    return [Expr make:TextExpr name:all];
+}
+/// A field of what is returned, if one is asked for
+- (Expr *)fieldOf:(Expr *)made
+{
+    if ([self is:@"."]) { return [self placeOf:[Expr send:[self fields:@""] to:made]]; }
+    return [self placeOf:made];
+}
+/// An element of what is returned
+- (Expr *)placeOf:(Expr *)made
+{
+    if (![self took:@"["]) { return made; }
+    Expr *i = [self expression]; [self expect:@"]"];
+    return [self fieldOf:[[Expr send:@"#character:" to:made] with:i]];
+}
+@end
