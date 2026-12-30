@@ -2617,11 +2617,11 @@ def stretching():
     """What a function grows is made longer where it is if nothing else leads to it, wherever that function is called from. `s` is another name."""
     ways = lambda ll: set(re.findall(r"@wyve_pool_stretch\(ptr %\S+, i64 %\S+, i64 %\S+, i1 (\w+)\)", ll.split("@G_more_(", 1)[1].split("\n}\n")[0]))
     f = HERE / "tests/stretching.wyv"
-    rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "abc 203 Zbcx\n", out)
+    rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "abc 203 90 120\n", out)
     rc, ll = run(WYVEC, "build", f); expect(rc == 0 and ways(ll) == {"false"}, f"with another name: {ways(ll)}")
     with tempfile.TemporaryDirectory() as d:
-        g = Path(d) / "one.wyv"; g.write_text(f.read_text().replace("    String *s = t;\n", "").replace("%@ %d %@\", s, ", "%d %@\", "))
-        rc, out = run(WYVEC, "run", g); expect(rc == 0 and out == "203 Zbcx\n", out)
+        g = Path(d) / "one.wyv"; g.write_text(f.read_text().replace("    String *s = t;\n", "").replace("%@ %d %d %d\", s, ", "%d %d %d\", "))
+        rc, out = run(WYVEC, "run", g); expect(rc == 0 and out == "203 90 120\n", out)
         rc, ll = run(WYVEC, "build", g); expect(rc == 0 and ways(ll) == {"true"}, f"with one name: {ways(ll)}")
 
 def chosen_at_start():

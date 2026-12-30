@@ -7,11 +7,11 @@
 + (void)deeper:(MutableString *)t { [G more:t]; }
 @end
 int main(void) {
-    MutableString *t = [MutableString stringWithString:@"abc"];
+    MutableString *t = [MutableString string]; [t appendString:@"abc"];
     String *s = t;
     [G deeper:t];
-    MutableString *u = [MutableString stringWithString:@"abc"];
+    MutableString *u = [MutableString string]; [u appendString:@"abc"];
     [G deeper:u];
-    Log(@"%@ %d %@", s, (int)t.length, [u substringToIndex:4]);
+    Log(@"%@ %d %d %d", s, (int)t.length, (int)[u characterAtIndex:0], (int)[u characterAtIndex:3]);
     return 0;
 }
