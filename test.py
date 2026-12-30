@@ -7214,6 +7214,31 @@ def own_pools_structs():
                 expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
 tests["own pools of structs"] = own_pools_structs
 
+def own_rounds():
+    """What a round of a loop makes goes with the round, and what is for later stays, against a model: this took 261 MB."""
+    t, k = 0, 0
+    def leaving(n):
+        s = 0
+        for i in range(n):
+            t = str(i * 7)
+            if t.startswith("3"): continue
+            s += 2 * (len(t) + 1)
+            if len(t) > 4: return s * 10 + len(t)
+            if i == 5000: break
+        return s
+    for i in range(100000):
+        k = (k + (7 ^ i)) % 1000; t = (t + (3 ^ i ^ 1) + (1 ^ i) + (2 ^ i) + (1 if i % 3 == 0 else 5 ^ i) + 40 + k) % 1000003
+    for i in range(100000): t = (t + len(str(i))) % 1000003
+    want = f"kept 0 kept 4 KEPT 1 kept 4 6\n-{''.join(map(str, range(100)))} 10 81 {leaving(100000)}\n{t} {k}\n"
+    with tempfile.TemporaryDirectory() as d:
+        for how in ([], ["--quick"]):
+            exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/own_rounds.wyv", *how, "-o", exe); expect(rc == 0, out)
+            rc, out = run(exe, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, want), out)
+            if sys.platform == "darwin":
+                most = subprocess.run(["/usr/bin/time", "-l", exe], capture_output=True, text=True).stderr
+                expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
+tests["own rounds"] = own_rounds
+
 def loop_without_a_type():
     """`for (* *x in xs)` is told of where it stands."""
     with tempfile.TemporaryDirectory() as d:
