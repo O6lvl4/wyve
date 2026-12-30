@@ -1066,7 +1066,7 @@ impl<'a> Sweep<'a> {
                         let to = if most { Op::Max } else { Op::Min };
                         self.before.push(Code::Set(T, x.clone(), Val::Bin(T, to, Box::new(var(T, &x)), Box::new(e.clone()))));
                         let pair = if first { (k.clone(), Box::new(var(T, &x))) } else { (Box::new(var(T, &x)), k.clone()) };
-                        self.ends.push(Code::Set(T, String::from(NOTE), Val::Bin(T, *op, pair.0, pair.1)));
+                        self.ends.push(Code::Set(T, String::from(".swept"), Val::Bin(T, *op, pair.0, pair.1)));
                     }
                 }
                 let pair = if first { (k.clone(), Box::new(e)) } else { (Box::new(e), k.clone()) };
@@ -1125,8 +1125,8 @@ fn beside_name(k: usize) -> String {
 /// `while (i < h) b`, a loop over arrays that asks nothing in its rounds, so that LLVM can take several at once.
 ///
 /// Whether all subscripts are within is asked before. `xs[i] + k` that does not fit an `int` leaves a note, and at the end it stops
-/// if there is one. Of a `k` that stays as it is, the largest and the least `xs[i]` tell. Nothing that it does before can be seen from outside, as it neither prints nor calls anything, and how
-/// many rounds there are does not depend on the numbers. A sum is another matter, as what does not fit there depends on the
+/// if there is one. Of a `k` that stays as it is, the largest and the least `xs[i]` tell. Nothing that it does before can be
+/// seen from outside, as it neither prints nor calls anything, and how many rounds there are does not depend on the numbers. A sum is another matter, as what does not fit there depends on the
 /// order. So of `s += e` it notes how large the `e` are: 1024 of them from -2^20 to 2^20 on an `s` from -2^30 to 2^30 fit in any
 /// order. If they are not, these rounds are done again, one after the other. It is taken first that none is below 0, as one
 /// step less tells that.

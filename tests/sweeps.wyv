@@ -1,0 +1,60 @@
+// Loops over arrays of `int` that ask at the end what a plain one asks in each round: see sweeps.c, which has the plain ones.
+@interface S
+@bounds(xs: n)
++ (int)sum:(const int *)xs count:(UInteger)n from:(int)s;
+@bounds(xs: n, ys: n)
++ (int)both:(const int *)xs and:(const int *)ys count:(UInteger)n;
+@bounds(xs: n, ys: n)
++ (int)apart:(const int *)xs from:(const int *)ys count:(UInteger)n;
+@bounds(xs: n)
++ (void)add:(int *)xs by:(int)k count:(UInteger)n;
+@bounds(xs: n)
++ (void)less:(int *)xs by:(int)k count:(UInteger)n;
+@bounds(xs: n)
++ (void)turn:(int *)xs in:(int)k count:(UInteger)n;
+@bounds(xs: n)
++ (void)next:(int *)xs count:(UInteger)n;
+@bounds(xs: n, ys: n, zs: n)
++ (void)put:(const int *)xs and:(const int *)ys into:(int *)zs count:(UInteger)n;
+@bounds(xs: size, zs: size)
++ (void)grid:(const int *)xs into:(int *)zs size:(UInteger)size rows:(UInteger)rows cols:(UInteger)cols by:(int)k;
+@bounds(xs: size, out: rows)
++ (void)rows:(const int *)xs into:(int *)out size:(UInteger)size rows:(UInteger)rows cols:(UInteger)cols;
+@bounds(xs: size)
++ (void)scale:(double *)xs size:(UInteger)size rows:(UInteger)rows cols:(UInteger)cols by:(double)k;
+@bounds(xs: n)
++ (int)bytes:(const Byte *)xs count:(UInteger)n from:(int)s;
+@end
+@implementation S
++ (int)sum:(const int *)xs count:(UInteger)n from:(int)s { for (UInteger i = 0; i < n; i++) { s += xs[i]; } return s; }
++ (int)both:(const int *)xs and:(const int *)ys count:(UInteger)n
+{
+    int a = 0; int b = 5;
+    for (UInteger i = 0; i < n; i++) { a += xs[i]; b += ys[i]; }
+    return a ^ b;
+}
++ (int)apart:(const int *)xs from:(const int *)ys count:(UInteger)n
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) { s += xs[i] - ys[i]; }
+    return s;
+}
++ (void)add:(int *)xs by:(int)k count:(UInteger)n { for (UInteger i = 0; i < n; i++) { xs[i] += k; } }
++ (void)less:(int *)xs by:(int)k count:(UInteger)n { for (UInteger i = 0; i < n; i++) { xs[i] -= k; } }
++ (void)turn:(int *)xs in:(int)k count:(UInteger)n { for (UInteger i = 0; i < n; i++) { xs[i] = k - xs[i]; } }
++ (void)next:(int *)xs count:(UInteger)n { for (UInteger i = 0; i < n; i++) { int x = xs[i]; xs[i] = x + 1 - 3; } }
++ (void)put:(const int *)xs and:(const int *)ys into:(int *)zs count:(UInteger)n { for (UInteger i = 0; i < n; i++) { zs[i] = xs[i] + ys[i] - 7; } }
++ (void)grid:(const int *)xs into:(int *)zs size:(UInteger)size rows:(UInteger)rows cols:(UInteger)cols by:(int)k
+{
+    for (UInteger r = 0; r < rows; r++) { for (UInteger c = 0; c < cols; c++) { zs[r * cols + c] = xs[r * cols + c] + k; } }
+}
++ (void)rows:(const int *)xs into:(int *)out size:(UInteger)size rows:(UInteger)rows cols:(UInteger)cols
+{
+    for (UInteger r = 0; r < rows; r++) { int s = 0; for (UInteger c = 0; c < cols; c++) { s += xs[r * cols + c]; } out[r] = s; }
+}
++ (void)scale:(double *)xs size:(UInteger)size rows:(UInteger)rows cols:(UInteger)cols by:(double)k
+{
+    for (UInteger r = 0; r < rows; r++) { for (UInteger c = 0; c < cols; c++) { xs[r * cols + c] *= k; } }
+}
++ (int)bytes:(const Byte *)xs count:(UInteger)n from:(int)s { for (UInteger i = 0; i < n; i++) { s += (int)xs[i]; } return s; }
+@end
