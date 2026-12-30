@@ -4,7 +4,10 @@
 
 typedef enum { NoNumber, IntNumber, UInt64Number, FloatNumber, DoubleNumber, ByteNumber, Int64Number, BoolNumber, UInt32Number, WideNumber } Number;
 
-typedef enum { Add, Sub, Mul, Div, Rem, Less, LessEqual, Greater, GreaterEqual, Equal, NotEqual, BitAnd, BitOr, BitXor, ShiftLeft, ShiftRight, And, Or, NoOp } Op;
+typedef enum { Add, Sub, Mul, Div, Rem, Less, LessEqual, Greater, GreaterEqual, Equal, NotEqual, BitAnd, BitOr, BitXor, ShiftLeft, ShiftRight, And, Or, NoOp,
+    // no source can say these: `+`, `-` and `*` that go round at the end, two shifts of what is put into one number, and what `MIN`, `MAX` and
+    // `copysign` are
+    WrapAdd, WrapSub, WrapMul, Pack, Unpack, Least, Most, Like } Op;
 
 typedef enum { IntExpr, FloatExpr, DoubleExpr, TextExpr, BoolExpr, VarExpr, IndexExpr, BinaryExpr, NegExpr, NotExpr, FmaExpr, CondExpr, CastExpr, CallExpr, SendExpr, BlockExpr } ExprKind;
 
@@ -13,6 +16,7 @@ typedef enum { IntExpr, FloatExpr, DoubleExpr, TextExpr, BoolExpr, VarExpr, Inde
 + (BOOL)isKey:(Number)n;
 + (String *)nameOf:(Number)n;
 + (String *)signOf:(Op)op;
++ (Op)opOf:(String *)sign;
 @end
 @implementation Numbers
 + (Number)named:(String *)name
@@ -38,6 +42,13 @@ typedef enum { IntExpr, FloatExpr, DoubleExpr, TextExpr, BoolExpr, VarExpr, Inde
         case ByteNumber: return @"Wyve$Byte"; case Int64Number: return @"Wyve$Int64"; case BoolNumber: return @"BOOL"; case UInt32Number: return @"Wyve$UInt32"; case WideNumber: return @"Wyve$Wide";
     }
 }
++ (Op)opOf:(String *)sign
+{
+    Array<Op> *all = @[Add, Sub, Mul, Div, Rem, Less, LessEqual, Greater, GreaterEqual, Equal, NotEqual, BitAnd, BitOr, BitXor, ShiftLeft, ShiftRight, And, Or,
+        WrapAdd, WrapSub, WrapMul, Pack, Unpack, Least, Most, Like];
+    for (UInteger i = 0; i < all.count; i++) { Op op = all[i]; if ([[Numbers signOf:op] isEqualToString:sign]) { return op; } }
+    return NoOp;
+}
 + (String *)signOf:(Op)op
 {
     switch (op) {
@@ -46,6 +57,8 @@ typedef enum { IntExpr, FloatExpr, DoubleExpr, TextExpr, BoolExpr, VarExpr, Inde
         case Equal: return @"=="; case NotEqual: return @"!=";
         case BitAnd: return @"&"; case BitOr: return @"|"; case BitXor: return @"^"; case ShiftLeft: return @"<<"; case ShiftRight: return @">>";
         case And: return @"&&"; case Or: return @"||"; case NoOp: return @"?";
+        case WrapAdd: return @"?+"; case WrapSub: return @"?-"; case WrapMul: return @"?*"; case Pack: return @"pack"; case Unpack: return @"unpack";
+        case Least: return @"MIN"; case Most: return @"MAX"; case Like: return @"copysign";
     }
 }
 @end
@@ -93,6 +106,9 @@ typedef enum { NothingGiven, NumberGiven, NumberArray, StringGiven, StructGiven,
 @property Number type;
 @property (strong) MutableArray<Expr *> *parts;
 @property (strong) MutableArray<BlockParam> *params;
+/// Statements that a pass puts in front of the body of a block, which is read later: a token `@#said` there has the number of a
+/// `PoolStmt` with them
+@property (strong) MutableArray<Stmt *> *said;
 @property (strong) MutableArray<Token> *body;
 @property UInteger line;
 + (Expr *)make:(ExprKind)kind number:(UInt64)number;
@@ -115,6 +131,7 @@ typedef enum { NothingGiven, NumberGiven, NumberArray, StringGiven, StructGiven,
 - (instancetype)init
 {
     self.name = @""; self.selector = @""; self.parts = [MutableArray array]; self.params = [MutableArray array]; self.body = [MutableArray array];
+    self.said = [MutableArray array];
     return self;
 }
 + (Expr *)make:(ExprKind)kind number:(UInt64)number { Expr *e = [[Expr alloc] init]; e.kind = kind; e.number = number; return e; }

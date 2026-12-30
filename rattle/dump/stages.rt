@@ -121,7 +121,12 @@ fn expr(e: &Expr, out: &mut Out) {
         }
         Expr::Binary(op, a, b) => {
             text("binary", out);
-            text(op.sign(), out);
+            // two have the sign of the shifts, and are something else
+            text(match op {
+                Op::Pack => "pack",
+                Op::Unpack => "unpack",
+                op => op.sign(),
+            }, out);
             vec![&**a, &**b]
         }
         Expr::Neg(a) => {

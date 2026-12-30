@@ -60,6 +60,13 @@ typedef enum { NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, Nea
 @property (copy) String *symbol;
 @property (copy) String *link;
 @property BOOL isTask;
+/// Of an `@async` method, when that is counted: how many values it gives, and whether it is the way for who waits at once
+@property BOOL isCounted;
+@property UInt64 task;
+@property BOOL isHere;
+/// Of a function of C: which numbers stand for something that has to be there, and whether it returns where something is
+@property (strong) MutableArray<String *> *objects;
+@property BOOL givesPlace;
 /// The names of all that is said
 @property (strong) MutableArray<String *> *seen;
 + (Contracts *)none;
@@ -67,6 +74,7 @@ typedef enum { NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, Nea
 @implementation Contracts
 - (instancetype)init
 {
+    self.objects = [MutableArray array];
     self.reads = [MutableArray array]; self.writes = [MutableArray array]; self.bounds = [MutableArray array]; self.limits = [MutableArray array]; self.aligns = [MutableArray array];
     self.seen = [MutableArray array]; self.symbol = @""; self.link = @""; self.threads = 1;
     return self;
