@@ -1749,6 +1749,16 @@ def elements():
                                  ("Array<int> *a = @[1], b = @[2];", 1, "expected `;`, found `,`"), ("int i = -1; int xs[2]; xs[i] += abs(-3) + [@\"4\" intValue];", 133, "")]:
             f.write_text(in_main(body)); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1, 3) if code == 133 else rc == code and says in out, f"{body}: {rc} {out}")
 
+def array_parts():
+    """`subarrayWithRange:` makes an array of its own and stops the program past the end; `isEqualToArray:` compares lengths and elements."""
+    rc, out = run(WYVEC, "run", HERE / "tests/subarrays.wyv"); expect(rc == 0 and out == '2 2 3 0 3 9 6 3\nbb-c\n1 8\n3 1 0\n1 1 0\n2 1 1\n1\nb c y y\n', out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "p.wyv"
+        for body, says in [("Array<int> *b = [a subarrayWithRange:MakeRange(3, 2)];", None), ("Array<int> *b = [a subarrayWithRange:MakeRange(5, 0)];", None), ("Array<int> *b = [a subarrayWithRange:MakeRange(UIntegerMax, 2)];", None),
+                           ('Log(@"%zu", [a subarrayWithRange:MakeRange(0, 1)].count);', "give it a name first"), ("Array<double> *d = @[1.0]; BOOL k = [a isEqualToArray:d];", "one is an array of `int`"),
+                           ("Array<B> *d = @[]; BOOL k = [d isEqualToArray:d];", "a struct has no equality")]:
+            f.write_text("typedef struct { int k; } B;\n" + in_main("Array<int> *a = @[1, 2, 3, 4]; " + body)); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1, 3) if says is None else rc in (1, 3) and says in out, f"{body}: {rc} {out}")
+
 def nearest_floats():
     """`floatValue` rounds once: right between two floats, the digits that a `double` has no room for decide. Against C's `strtof`."""
     with tempfile.TemporaryDirectory() as d:
@@ -3654,7 +3664,7 @@ tests["files, folders, environment"] = system_calls
 tests["foundation"] = foundation
 tests["results"] = results
 tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
-tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
+tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
 tests["oracle: foundation.wyv"] = lambda: oracle(HERE / "tests/foundation.wyv")
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'

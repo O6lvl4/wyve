@@ -298,9 +298,11 @@ found.firstObject; found.lastObject; [found objectAtIndex:0];
 [[found indexOfObject:4] valueOr:0];            // a `Result<UInteger> *`: the first that is equal, or the error `NotFound`
 [found removeObject:4];                         // all that are equal
 [found exchangeObjectAtIndex:0 withObjectAtIndex:1];
+[found isEqualToArray:other];                   // as many, and each equal to the one in its place
+Array<int> *part = [found subarrayWithRange:MakeRange(1, 2)];   // a copy, with a name or after `return`
 ```
 
-An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for. Arrays of arrays do not have these methods yet.
+An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for or compared. Arrays of arrays do not have these methods yet.
 
 It can also grow in an `@autoreleasepool` inside the one it is from. If it had to move there, it moves out when that pool closes,
 also by `break` or `return`. That happens only when its room was used up, so not in each round of a loop:
