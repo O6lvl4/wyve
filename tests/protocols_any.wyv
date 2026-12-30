@@ -1,0 +1,136 @@
+// A property, a variable or a result that is an `id<Shape>`: an object of which only the protocol is known.
+
+@class Square;
+
+@protocol Named
+@property (copy) String *name;
+@end
+
+@class Square;
+
+@protocol Shape <Named>
+@property int times;
+- (int)area;
+- (int)areaBy:(int)scale plus:(int)more;
+- (void)grow:(int)by;
+- (BOOL)isLike:(Square *)other;
+@end
+
+@interface Square : Object <Shape>
+@property (copy) String *name;
+@property int times;
+@property int side;
+@end
+
+@interface Oblong : Object <Shape>
+@property int times;
+@property (copy) String *name;
+@property int width;
+@property int height;
+@end
+
+@interface Pair : Object <Shape>
+@property (copy) String *name;
+@property int times;
+@property (strong) id<Shape> first;
+@property (strong) id<Shape> second;
+@property (weak) id<Named> owner;
+@property BOOL isOpen;
+@end
+
+@implementation Square
+- (int)area { self.times += 1; return self.side * self.side; }
+- (int)areaBy:(int)scale plus:(int)more { return [self area] * scale + more; }
+- (void)grow:(int)by { self.side += by; }
+- (BOOL)isLike:(Square *)other { return other == self; }
+@end
+
+@implementation Oblong
+- (int)area { self.times += 1; return self.width * self.height; }
+- (int)areaBy:(int)scale plus:(int)more { return [self area] * scale + more + 1000; }
+- (void)grow:(int)by { self.width += by; }
+- (BOOL)isLike:(Square *)other { return other.side == self.width; }
+@end
+
+@implementation Pair
+- (int)area { self.times += 1; return [self.first area] + (self.second ? [self.second area] : 0); }
+- (int)areaBy:(int)scale plus:(int)more { return [self area] * scale + more; }
+- (void)grow:(int)by { [self.first grow:by]; if (self.second) { [self.second grow:by]; } }
+- (BOOL)isLike:(Square *)other { return self.first == other; }
+@end
+
+@interface Make
++ (Square *)square:(int)side;
++ (Oblong *)oblong:(int)width by:(int)height;
++ (id<Shape>)either:(BOOL)isSquare of:(int)size;
++ (Pair *)pair:(id<Shape>)first with:(id<Shape>)second;
++ (id<Shape>)larger:(id<Shape>)a or:(id<Shape>)b;
++ (void)show:(id<Named>)one;
++ (int)sum:(id<Shape>)a and:(id<Shape>)b;
+@end
+
+@implementation Make
++ (Square *)square:(int)side { Square *s = [[Square alloc] init]; s.side = side; s.name = @"square"; return s; }
++ (Oblong *)oblong:(int)width by:(int)height { Oblong *o = [[Oblong alloc] init]; o.width = width; o.height = height; o.name = @"oblong"; return o; }
++ (id<Shape>)either:(BOOL)isSquare of:(int)size { return isSquare ? [Make square:size] : [Make oblong:size by:2]; }
++ (Pair *)pair:(id<Shape>)first with:(id<Shape>)second
+{
+    Pair *p = [[Pair alloc] init];
+    p.first = first;
+    p.second = second;
+    p.name = @"pair";
+    return p;
+}
++ (id<Shape>)larger:(id<Shape>)a or:(id<Shape>)b
+{
+    @autoreleasepool {
+        id<Shape> best = a;
+        Pair *both = [Make pair:a with:b];
+        if ([both.second area] > [both.first area]) { best = both.second; }
+        return best;
+    }
+}
++ (void)show:(id<Named>)one { Log(@"%@ %d", one.name, (int)one.name.length); }
++ (int)sum:(id<Shape>)a and:(id<Shape>)b { return [a area] + [b area]; }
+@end
+
+int main(void)
+{
+    id<Shape> none;
+    id<Shape> one = [Make square:3];
+    id<Shape> two = [Make oblong:4 by:5];
+    Log(@"%d %d %d", none == nil, one != nil, one == two);
+    Log(@"%d %d", [one area], [two areaBy:2 plus:1]);
+    Pair *pair = [Make pair:one with:two];
+    pair.owner = pair;
+    Log(@"%d %d %d", [pair area], pair.first.times, pair.second.times);
+    pair.first.times = 40;
+    pair.second.times += 5;
+    [pair.first setTimes:one.times + 1];
+    Log(@"%d %d", one.times, two.times);
+    [pair grow:1];
+    Log(@"%d %d", [one area], [two area]);
+    pair.second = [Make pair:[Make square:2] with:nil];
+    Log(@"%d %@ %@", [pair area], pair.second.name, pair.owner.name);
+    pair.second.name = @"other";
+    [Make show:pair.second];
+    [Make show:pair.owner];
+    [Make show:[Make larger:one or:pair]];
+    Log(@"%d %d %d", [Make sum:one and:two], [Make sum:pair.first and:[Make square:1]], [[Make either:NO of:9] area]);
+    Square *same = [Make square:16];
+    pair.first = same;
+    Log(@"%d %d %d %d", pair.first == same, one == same, [pair isLike:same], [pair.first isEqual:same]);
+    int all = 0;
+    for (int i = 0; i < 6; i++) {
+        @autoreleasepool {
+            id<Shape> s = [Make either:i % 2 == 0 of:i];
+            if (i == 3) { pair.second = s; }
+            if (i == 4) { pair.owner = s; Log(@"%d", pair.owner != nil); }
+            all += [s area];
+        }
+    }
+    Log(@"%d %d %d", all, [pair.second area], pair.owner == nil);
+    pair.second = nil;
+    Log(@"%d", !pair.second);
+    return [pair.second area];
+}

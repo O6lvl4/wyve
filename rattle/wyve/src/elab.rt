@@ -394,6 +394,25 @@ fn allocated(body: &[Stmt], out: &mut Vec<(String, String)>) {
     }
 }
 
+/// Does it return, with nothing to work out?
+fn is_short_return(s: &Stmt) -> bool {
+    match s {
+        Stmt::Return(None, _) | Stmt::Return(Some(Expr::Int(_) | Expr::Bool(_) | Expr::Var(_)), _) => true,
+        Stmt::Return(Some(Expr::Neg(k)), _) => matches!(&**k, Expr::Int(_)),
+        _ => false,
+    }
+}
+
+/// Is there arithmetic in it, or an element, which can stop the program?
+fn can_stop(e: &Expr) -> bool {
+    let here = match e {
+        Expr::Index(_, _) => true,
+        Expr::Binary(op, _, _) => matches!(op, Op::Add | Op::Sub | Op::Mul),
+        _ => false,
+    };
+    here || e.parts().iter().any(|p| can_stop(p))
+}
+
 /// Can it jump out of the block it is in?
 fn leaves(s: &Stmt) -> bool {
     match s {
@@ -807,6 +826,7 @@ impl<'a> Ctx<'a> {
                 common(self.ty_of(a), self.ty_of(b)).or(Some(of_both(a, b)))
             }
             Expr::Call(i, _, _) if i == "#mixed" => Some(Number::Bool),
+            Expr::Call(i, _, _) if i == EIGHT => Some(Number::UInt64),
             Expr::Call(i, s, _) if i == "Wyve$Bits" => bits_op(s).map(|o| o.1),
             Expr::Call(_, _, _) if hint_of(e).is_some() => Some(Number::Bool),
             Expr::Call(i, s, args) if i == MATH => Some(match (s == "abs", args.first().and_then(|a| self.ty_of(a))) {
@@ -1012,6 +1032,17 @@ impl<'a> Ctx<'a> {
                 }
                 Ok(Val::Bits(from, t, self.boxed(from, &args[0])?))
             }
+            Expr::Call(i, _, args) if i == EIGHT => match args.as_slice() {
+                [Expr::Var(a), at, rest @ ..] if t == Number::UInt64 && rest.len() < 2 => {
+                    let len = self.array(a, t, false)?;
+                    let h = match rest.first() {
+                        Some(h) => Some(self.boxed(t, h)?),
+                        None => None,
+                    };
+                    Ok(Val::Eight(a.clone(), len, self.boxed(t, at)?, h))
+                }
+                _ => self.not_one(t),
+            },
             Expr::Call(i, s, args) if i == MATH => self.math(t, s, &args[0]),
             Expr::Fma(a, b, d) if self.ty_of(e) == Some(t) => Ok(Val::Fma(t, self.boxed(t, a)?, self.boxed(t, b)?, self.boxed(t, d)?)),
             Expr::Bool(yes) if t == Number::Bool => Ok(truth(*yes)),
@@ -2219,7 +2250,8 @@ impl<'a> Ctx<'a> {
                     inner.add_var(x.clone(), Number::Bool, false);
                 }
                 Expr::Index(a, i) => {
-                    if let Some(r) = inner.array_of_structs(a).cloned() {
+                    // or of structs that it is in, as `self.libs`
+                    if let Some(r) = inner.record(a) {
                         for (f, t) in r.fields.iter() {
                             pre.push(Code::Set(*t, format!("{}.{}", x, f), inner.expr(*t, &Expr::Index(r.field(f), i.clone()))?));
                         }
@@ -3121,6 +3153,13 @@ impl<'a> Ctx<'a> {
                         Expr::Binary(Op::And, p, q) => {
                             let inner = Stmt::If((**q).clone(), a.clone(), Vec::new(), *line);
                             return self.stmt(&Stmt::If((**p).clone(), vec![inner], Vec::new(), *line));
+                        }
+                        // `if (n < 8 || i > n - 8) { return 0; }` is two tests that return: in a variable, LLVM
+                        // does not see what holds after them, and asks again at each element
+                        Expr::Binary(Op::Or, p, q) if can_stop(q) && matches!(&a[..], [one] if is_short_return(one)) => {
+                            let first = Stmt::If((**p).clone(), a.clone(), Vec::new(), *line);
+                            let second = Stmt::If((**q).clone(), a.clone(), Vec::new(), *line);
+                            return Ok((c.stmts(&[first, second])?, c));
                         }
                         _ => {}
                     }

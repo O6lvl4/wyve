@@ -63,8 +63,20 @@ fn unnumbered(message: String) -> String {
     out
 }
 
+/// `any$Engine *` as it is written, `id<Engine>`
+fn as_id(message: String) -> String {
+    let mut parts = message.split("any$");
+    let mut out = String::from(parts.next().unwrap_or(""));
+    for p in parts {
+        let end = p.find(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$').unwrap_or(p.len());
+        let rest = &p[end..];
+        out.push_str(&format!("id<{}>{}", &p[..end], rest.strip_prefix(" *").unwrap_or(rest)));
+    }
+    out
+}
+
 pub fn mistake(line: u64, message: String) -> Mistake {
-    Mistake { message: unnumbered(message), line, notes: Vec::new(), code: None, unsupported: false }
+    Mistake { message: as_id(unnumbered(message)), line, notes: Vec::new(), code: None, unsupported: false }
 }
 
 /// Lines of the first file are numbered from 1, those of the next from here on, and so on.

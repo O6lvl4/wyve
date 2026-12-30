@@ -11,7 +11,8 @@ use outside::fetch;
 use wyve::header;
 use wyve::lex::Mistake;
 use wyve::load::{exists, file_name, file_stem, join, parent, Files, Stop};
-use wyve::opt::{best, one_form};
+use wyve::emit::Scatter;
+use wyve::opt::{best, one_form, Asking};
 use outside::oracle::{every_cpu, levels, others, words};
 use wyve::packages::MANIFEST;
 use outside::peak::peak;
@@ -20,13 +21,14 @@ use outside::system::*;
 use wyve::tree::*;
 use wyve::typed::*;
 use wyve::walk::lookup;
+use wyve::wasi;
 use outside::why::{compared, plural, reports, why, Report};
 use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 
 const VERSION: &str = "0.5.0";
 const MAIN: &str = "WYVProgram_main";
-const COMMANDS: [&str; 16] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare"];
-const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release]\n       wyvec exe <file.wyv> [--debug | --quick] -o <program>\n       wyvec build <file.wyv> --bare -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
+const COMMANDS: [&str; 17] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare", "wasi"];
+const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release]\n       wyvec exe <file.wyv> [--debug | --quick] -o <program>\n       wyvec build <file.wyv> --bare -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
 
 /// How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches and puts more calls in
 /// place, but it also writes out all rounds of a loop of up to twenty, which is slower: the limit for that is the one of
@@ -65,7 +67,7 @@ fn machine() -> emit::Machine {
 fn machine_for(unit: bool) -> emit::Machine {
     let x86 = is_x86();
     let cpu = Cpu::here(x86);
-    emit::Machine { sme: unit && has_sme(), x86, masked: cpu.is_masked(), full: cpu.is_full(), asking: cpu.asking(x86), scatter: cpu.scatter(x86), mac: is_mac(), bare: false }
+    emit::Machine { sme: unit && has_sme(), x86, masked: cpu.is_masked(), full: cpu.is_full(), asking: cpu.asking(x86), scatter: cpu.scatter(x86), mac: is_mac(), bare: false, wasm: false }
 }
 
 /// Has it something that a matrix unit could do?
@@ -86,12 +88,13 @@ fn improved(p: &Prog) -> Prog {
     best(p, Cpu::here(is_x86()).asking(is_x86()))
 }
 
-fn program_of(files: &Files) -> Result<Program, Vec<Mistake>> {
+/// `wasm`: for WebAssembly, whatever this machine is
+fn program_of(files: &Files, wasm: bool) -> Result<Program, Vec<Mistake>> {
     match files.join() {
         Ok(j) => {
-            let mut p = Program { x86: is_x86(), masked: Cpu::here(is_x86()).is_masked(), ..Program::of(j) };
+            let mut p = Program { x86: is_x86() && !wasm, masked: Cpu::here(is_x86()).is_masked() && !wasm, ..Program::of(j) };
             // what the CPU has that is compiled for, if `@available` asks
-            if !p.askers().is_empty() {
+            if !p.askers().is_empty() && !wasm {
                 p.here = cpu_present();
             }
             Ok(p)
@@ -468,7 +471,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
         (Some(dir), "run", _) if has_text => early(dir, &dir.file("p"), true, many, quick)?,
         _ => Early::none(),
     };
-    let read = read.and_then(|_| program_of(&files));
+    let read = read.and_then(|_| program_of(&files, cmd == "wasi"));
     let checked: Result<(Program, Prog), Vec<Mistake>> = read.and_then(|m| m.clone().checked().map(|p| (m, p)));
     let (module, prog) = match checked {
         Ok(p) => p,
@@ -518,7 +521,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
         ("build", to) => write(to, whole()),
         // the IR with the `main` that the system calls, if there is one; `exe` adds it by itself
         ("program", Some(to)) => {
-            let q = emit::Part { linked: false, own: improved(&prog), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints: emit::prints(&prog), args: false, main: has_main };
+            let q = emit::Part { linked: false, own: improved(&prog), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints: emit::prints(&prog), args: emit::uses_args(&prog), main: has_main };
             write(Some(to), emit::emit_part(file, &q, machine_for(wants_unit(&prog))))
         }
         ("bare", Some(to)) => {
@@ -534,6 +537,24 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
                 eprintln!("error: with `--bare` there is no system, and this program {n}");
             }
             if needs.is_empty() { write(Some(to), text) } else { Ok(1) }
+        }
+        // the same IR whatever machine this is
+        ("wasi", Some(to)) => {
+            let on = emit::Machine { sme: false, x86: false, masked: false, full: false, asking: Asking::Plain, scatter: Scatter::Free, mac: false, bare: false, wasm: true };
+            let q = emit::Part { linked: false, own: best(&prog, on.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints: emit::prints(&prog), args: emit::uses_args(&prog), main: has_main };
+            if prog.iter().any(|d| matches!(&d.1, Def::Sys(op) if op.is_device())) {
+                eprintln!("error: this program uses a device, and WebAssembly has no registers at an address");
+                return Ok(1);
+            }
+            match wasi::for_wasi(&emit::emit_part(file, &q, on)) {
+                Ok(text) => write(Some(to), text),
+                Err(names) => {
+                    for n in names.iter() {
+                        eprintln!("error: this program needs `{n}` of C's library, which `wasm32-wasip1` does not have or Wyve cannot use there yet");
+                    }
+                    Ok(1)
+                }
+            }
         }
         ("debug-program", Some(to)) => write(Some(to), debugged(file, &files, &module, &prog)?),
         ("exe" | "debug", Some(_)) if !has_main => {
@@ -726,7 +747,7 @@ fn compare(dir: &Folder, first: &str, second: &str, first_name: &str) -> S<i32> 
         let m = match files.load(f) {
             Err(Stop::System(e)) => return Err(e),
             Err(Stop::Wrong(m)) => Err(vec![m]),
-            Ok(()) => program_of(&files),
+            Ok(()) => program_of(&files, false),
         };
         match m.and_then(|m| m.clone().checked().map(|_| m)) {
             Err(ms) => {
@@ -836,10 +857,11 @@ fn command_line() {
         ["clangd", folder] => ends(clangd(folder), 1),
         ["diff", f] => ends(diff(f, "HEAD"), 2),
         ["diff", f, since] => ends(diff(f, since), 2),
-        [c, f] if !["evidence", "exe", "lib", "xcode", "program", "debug", "debug-program", "bare"].contains(c) => (*c, *f, None),
+        [c, f] if !["evidence", "exe", "lib", "xcode", "program", "debug", "debug-program", "bare", "wasi"].contains(c) => (*c, *f, None),
         ["why", f, only] => ("why", *f, Some(*only)),
         ["build", f, "--program", "-o", o] => ("program", *f, Some(*o)),
         ["build", f, "--bare", "-o", o] => ("bare", *f, Some(*o)),
+        ["build", f, "--target", "wasm32-wasip1", "-o", o] => ("wasi", *f, Some(*o)),
         ["build", f, "--program", "--debug", "-o", o] => ("debug-program", *f, Some(*o)),
         ["exe", f, "--debug", "-o", o] => ("debug", *f, Some(*o)),
         [c, f, "-o", o] if ["build", "header", "xcode", "exe", "lib", "evidence"].contains(c) => (*c, *f, Some(*o)),

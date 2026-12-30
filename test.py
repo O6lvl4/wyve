@@ -728,9 +728,9 @@ def asked_once():
     # eight rounds without a check, then one with the wider question, then one as it is written
     expect(body.count("4294967296") == 1 and body.count("shl i64") == 9 and body.count("umul.with.overflow") == 1, body)
     # numbers with a sign: a loop for long lists, with eight rounds, one with a question of its own, and the same again for
-    # the last seven, and one for short lists, where eight stand twice, after 17 rounds that need no question
+    # the last seven, and one for short lists, where eight stand once, after 17 rounds that need no question
     body = ir.split("@Work_sumOf_(", 1)[1].split("\n}\n")[0]
-    expect((body.count("68719476736"), body.count(" mul i64"), body.count("smul.with.overflow")) == (3, 45, 4), body)
+    expect((body.count("68719476736"), body.count(" mul i64"), body.count("smul.with.overflow")) == (2, 36, 3), body)
 
 
 def signed_once():
@@ -1886,7 +1886,7 @@ def blocks_and_self():
     rc, out = run(WYVEC, "run", HERE / "tests/owned_blocks.wyv"); expect(rc == 0 and out == '3 6 3 6 6 9 \n5 69\n15 4\n105 100\n4203 10\n18 100 200 1500 \n5 many many \n2\n2 1 \n4 made 12\na- -b- -c-3 6 8\n', out)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "b.wyv"; none = "^(int i) { }"; says = '^(int i) { Print(@"%d", i); }'
-        for body, main, code, want in [("[self each:^(int i) { self.x = i; }];", "", 1, "copy of `self`"), ("[self each:^(int i) { _x += i; }];", "", 1, "copy of `self`"), ("[self each:^(int i) { [self up]; }];", "", 1, "may change `self`"),
+        for body, main, code, want in [("[self each:^(int i) { self.x = i; }];", "", 1, "copy of `self`"), ("[self each:^(int i) { _x += i; }];", "", 1, "copy of `self`"), ("[self each:^(int i) { [self up]; }];", "", 1, "copy of `self`"),
                                        ("", "B b; [b each:3];", 1, "needs a block"), ("", f"B b; [b up:{none}];", 1, "takes no block"), ("", f"B b; C c = {{4}}; [c each:{says}]; [b each:{says}];", 0, "50"),
                                        ("", f"[[T one] each:{none}];", 1, "more than one type"), ("", "B b; [b each:^(int i, int j) { }];", 1, "this block is a"), ("", f"[B each:{none}];", 1, "takes no block")]:
             f.write_text(SELF_AND_BLOCKS.replace("BODY", body).replace("MAIN", main)); rc, out = run(WYVEC, "run", f); expect(rc == code and want in out, f"{body}{main}: {rc} {out}")
@@ -2222,13 +2222,13 @@ NO_PLAYERS = {
     "no struct": (PLAYER + "@interface X <Player>\n@end\n", 1, 'only a struct or an object can be a `Player`'),
     "twice": (PLAYER + PLAYER + SPEAKER + bus("return [to play:x];"), 1, 'already defined'),
     "name of a struct": (PLAYER + "@interface Player : Struct \n@property float gain;\n@end\n@implementation Player\n- (float)play:(float)x { return x * _gain; }\n- (float)own { return 1; }\n@end\n", 1, 'already a protocol'),
-    "variable": (PLAYER + SPEAKER + "int main(void) { Speaker s = {2.0f}; id<Player> p = s; return 0; }\n", 1, 'only the type of a parameter'),
-    "array": (PLAYER + SPEAKER + "int main(void) { Speaker s = {2.0f}; MutableArray<id<Player>> *p = [MutableArray array]; return 0; }\n", 1, 'only the type of a parameter'),
+    "variable": (PLAYER + SPEAKER + "int main(void) { Speaker s = {2.0f}; id<Player> p = s; return 0; }\n", 1, 'no object is a `Player`'),
+    "array": (PLAYER + SPEAKER + "int main(void) { Speaker s = {2.0f}; MutableArray<id<Player>> *p = [MutableArray array]; return 0; }\n", 1, 'an `id<Player>` can be a parameter'),
     "star": (PLAYER + SPEAKER + bus("return 0;", "id<Player> *"), 1, 'has no `*`'),
     "two": (PLAYER + SPEAKER + bus("return 0;", "id<Player, Player>"), 3, 'more than one protocol'),
-    "returned": (PLAYER + SPEAKER + "@interface Y\n+ (id<Player>)y;\n@end\n", 1, 'only the type of a parameter'),
-    "property": (PLAYER + SPEAKER + "@interface Y : Struct\n@property id<Player> y;\n@end\n", 1, 'only the type of a parameter'),
-    "optional": ("@protocol Q\n@optional\n- (void)x;\n@end\n", 3, '`@optional`'),
+    "returned": (PLAYER + SPEAKER + "@interface Y\n+ (id<Player>)y;\n@end\n", 1, 'no object is a `Player`'),
+    "property": (PLAYER + SPEAKER + "@interface Y : Struct\n@property id<Player> y;\n@end\n", 3, 'an `id<…>` in a struct'),
+    "optional": ("@protocol Q\n@optional\n@property int x;\n@end\n", 3, 'a property that is `@optional`'),
     "plus": ("@protocol Q\n+ (void)x;\n@end\n", 3, '`+` method in a protocol'),
     "vectorize": ("@protocol Q\n@vectorize(require)\n- (void)x;\n@end\n", 1, 'is up to each type'),
     "mistake inside": (PLAYER + SPEAKER + bus("return y;") + "int main(void) { Speaker s = {2.0f};  return 0; }\n", 1, '`y` is not defined'),
@@ -2745,6 +2745,32 @@ def clang_reads():
         shutil.copytree(EX, d / "examples"); shutil.copytree(HERE / "tests", d / "tests")
         files = sorted([*(d / "examples").glob("*.wyv"), *(d / "tests").glob("*.wyv"), *(d / "tests/import").rglob("*.wyv")]); expect(len(files) > 80, len(files))
         bad = [l.replace(f"{d}/", "") for f in files for l in wrong(f)]; expect(not bad, "not Objective-C's syntax:\n" + "\n".join(bad[:20]))
+
+def either_returns():
+    """`if (a || b) { return … }` is two tests that return, so what holds after them is seen; `b` is asked only where `a` is not."""
+    src = """@interface G
+@bounds(xs: n)
++ (int)at:(const int *)xs count:(UInteger)n from:(UInteger)i;
+@bounds(xs: n)
++ (int)two:(const int *)xs count:(UInteger)n from:(UInteger)i;
+@end
+@implementation G
++ (int)at:(const int *)xs count:(UInteger)n from:(UInteger)i { if (i >= n || xs[i] == 0) { return -1; } return xs[i]; }
++ (int)two:(const int *)xs count:(UInteger)n from:(UInteger)i { if (n < 2 || i > n - 2) { return 0; } return xs[i] + xs[i + 1]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:5]; [xs addObject:0]; [xs addObject:7];
+    Log(@"%d %d %d %d", [G at:xs count:xs.count from:0], [G at:xs count:xs.count from:1], [G at:xs count:xs.count from:2], [G at:xs count:xs.count from:3]);
+    Log(@"%d %d %d %d", [G two:xs count:xs.count from:0], [G two:xs count:xs.count from:1], [G two:xs count:xs.count from:2], [G two:xs count:1 from:0]);
+    return 0;
+}
+"""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "g.wyv"; f.write_text(src); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "5 -1 7 -1\n5 7 0 0\n", f"{rc} {out}")
+        rc, ir = run(WYVEC, "build", f, env={"WYVE_CACHE": "0"}); expect(rc == 0, ir)
+        for name in ("G_at", "G_two"):
+            body = re.search(rf"^define[^\n]*@{name}_count_\w*\(.*?^}}", ir, re.M | re.S)[0]; expect("alloca i1" not in body, f"{name}: the condition is kept in a variable")
 
 def said_otherwise():
     """One meaning in several words is one loop: what is fast must not hang on how it is spelled."""
@@ -3371,8 +3397,8 @@ def owned_strings():
             expect(said[0] == said[1] and (k >= 0 or said[0] == OWNED_STRINGS), (k, said[0][:500], said[1][:500]))
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(-1, 30)))
         f = Path(d) / "a.wyv"
-        f.write_text("@interface P : Struct\n@property String *s;\n@end\n@interface T\n+ (int)f:(P)p;\n@end\n@implementation T\n+ (int)f:(P)p { p.s = @\"a\"; return 1; }\n@end\n" + in_main("P p = [P new]; [T f:p];"))
-        rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and "use a variable of your own" in out, out)
+        f.write_text("@interface P : Struct\n@property String *s;\n@end\n@interface T\n+ (int)f:(P)p;\n@end\n@implementation T\n+ (int)f:(const P)p { p.s = @\"a\"; return 1; }\n@end\n" + in_main("P p = [P new]; [T f:p];"))
+        rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and "`p` is `const`" in out, out)
 
 def most_of(exe):
     """How a program ends, the most memory it had, in MB, and what it prints. On Linux that counts what the one had that started it, and
@@ -3746,7 +3772,7 @@ for k, (code, how) in {"property": ("@interface P : Struct\n@property (nonatomic
     INLINE["struct: " + k] = (code + T_USES, how, None)
 INLINE["nested: in itself"] = ("typedef struct { B b; } A;\ntypedef struct { int k; A a; } B;\nint main(void) { return 0; }\n", REFUSED, None)
 INLINE["returning: no such type"] = ("@interface T\n+ (Bal)b;\n@end\n@implementation T\n+ (Bal)b { return 1; }\n@end\n", REFUSED, None)
-for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'kept', 'empty', 'value: element', 'value: past', 'sort: reads itself', 'sort: strings'] else REFUSED, None)
+for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'kept', 'empty', 'value: element', 'value: past', 'value: changes', 'value: changed by method', 'sort: reads itself', 'sort: strings'] else REFUSED, None)
 INLINE["syntax: switches in a case"] = (in_main("int a = 1; switch (a) { case 1: switch (a + 1) { case 2: do { do { a = 5; } while (NO); } while (NO); return 0; default: return 8; } default: a = 2; }"), OK, None)
 INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: while (x < 3) { x++; if (x == 2) { break; } } break; default: x = 9; }"), OK, None)
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
@@ -4510,7 +4536,7 @@ tests["objects: nil"] = no_object
 def objects_by_chance():
     """The same steps in Python, which counts owners as Objective-C does."""
     sys.path.insert(0, str(HERE / "tests")); from random_objects import check
-    for seed, protocol in ((1, False), (2, False), (3, True)): same, says = check(WYVEC, seed, 25, protocol); expect(same, says)
+    for seed, protocol in ((1, False), (2, False), (3, "protocol"), (4, "any"), (5, "blocks")): same, says = check(WYVEC, seed, 25, protocol); expect(same, says)
 tests["objects by chance"] = objects_by_chance
 def objects_by_protocol():
     """An object as an `id<Engine>`: `nil` can be passed and asked for, and a message to it stops. A struct is never `nil`."""
@@ -4534,6 +4560,80 @@ def objects_by_protocol():
             for (more, code, call, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))):
                 expect(rc not in (0, 1) and out.startswith(says) if want is None else rc == want and (out == says if rc == 0 else says in out), f"{code} {call}: {rc} {out}")
 tests["objects by protocol"] = objects_by_protocol
+def any_object():
+    """`id<Engine>` as a property, a variable and a result: which type it is, is known as it runs, and no table is asked."""
+    rc, out = run(WYVEC, "run", HERE / "tests/protocols_any.wyv")
+    want = "1 1 0\n9 1041\n29 2 2\n41 7\n16 25\n20 pair pair\nother 5\npair 4\npair 4\n41 17 18\n1 0 1 1\n1\n38 6 1\n1\n"; expect(rc not in (0, 1) and out.startswith(want) and "\n0\n" not in out, f"{rc} {out}")
+    top = "@protocol Engine\n@property int used;\n- (int)power;\n@end\n@interface D : Object <Engine>\n@property int used;\n@end\n@implementation D\n- (int)power { return 5; }\n@end\n"
+    top += "@interface G : Struct <Engine>\n@property int used;\n@end\n@implementation G\n- (int)power { return 6; }\n@end\n@interface X : Object\n@property (strong) id<Engine> e;\n@end\n@implementation X\n@end\n"
+    top += "@interface K\n+ (int)of:(id<Engine>)e;\n@end\n@implementation K\n+ (int)of:(id<Engine>)e { return [e power]; }\n@end\n"
+    ways = [("x.e = d; x.e.used = 8; Log(@\"%d %d %d\", [K of:g], [K of:x.e], d.used);", 0, "6 5 8\n"), ("x.e = x;", 1, "`X` does not say that it is a `Engine`"), ("x.e = 3;", 1, "this is no object, and an `id<Engine>` is one"),
+        ("x.e = g;", 1, "this is no object, and an `id<Engine>` is one"), ("x.e = d; D *y = x.e;", 1, "this is a `id<Engine>`, and not a `D`"), ("[x.e go];", 1, "has no `- go`"),
+        ("Log(@\"%d\", x.e.size);", 1, "`id<Engine>` has no property `size`"), ("Log(@\"%d\", x.e == x);", 1, "is never a"), ("id<Other> a = d;", 1, "there is no `@protocol Other`"),
+        ("Array<id<Engine>> *a = @[d];", 1, "")]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(top + "int main(void) { D *d = [[D alloc] init]; X *x = [[X alloc] init]; G g = {1}; " + ways[k][0] + " return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (code, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect(rc == want and (out == says if rc == 0 else says in out) and "any$" not in out, f"{code}: {rc} {out}")
+tests["objects: any of a protocol"] = any_object
+def by_dot():
+    """`car.lost` calls a method that has a pool: what that lets go is held, as with `[car lost]`."""
+    rc, out = run(WYVEC, "run", HERE / "tests/objects_by_dot.wyv"); expect(rc == 0 and out == "1 1 70\n2 2 80\n6 12 3 90\n5 5 70\n6 6 80\n6 12 7 90\n", out)
+tests["objects: a method by a dot"] = by_dot
+def forwarding():
+    """`forwardingTargetForSelector:` writes the methods that are missing, and what it says is all it can say."""
+    rc, out = run(WYVEC, "run", HERE / "tests/forwarding.wyv"); expect(rc not in (0, 1) and out.startswith("memory 3 3 20\n5 3 20\n9 7 4\n10 memory\n2 0.0\n"), f"{rc} {out}")
+    top = "@protocol Engine\n@property int used;\n- (int)power:(int)x;\n@end\n@interface D : BASE <Engine>\n@property int used;\n@end\n@implementation D\n- (int)power:(int)x { return x * 5; }\n@end\n"
+    car = "@interface Car : Object KEEPS\n@property (strong) D *engine;\n@property int size;\n@end\n@implementation Car\nBODY\n@end\nint main(void) { return 0; }\n"
+    to = "- (id)forwardingTargetForSelector:(SEL)s { CODE }"
+    ways = [("<Engine>", to.replace("CODE", "return self.engine;"), 0, ""), ("<Engine>", to.replace("CODE", "return _engine;"), 0, ""), ("<Engine>", "", 1, "has no `- used`, `- power:`"),
+        ("", to.replace("CODE", "return self.engine;"), 1, "keeps no protocol"), ("<Engine>", to.replace("CODE", "return self.size;"), 1, "has no property `size` that is an object"),
+        ("<Engine>", to.replace("CODE", "return self.motor;"), 1, "has no property `motor`"), ("<Engine>", to.replace("CODE", "if (self.size) { return self.engine; } return nil;"), 3, "only return one property"),
+        ("<Engine>", to.replace("CODE", "return self.engine;") * 2, 1, "says twice")]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(top.replace("BASE", "Object") + car.replace("KEEPS", ways[k][0]).replace("BODY", ways[k][1])); return run(WYVEC, "check", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (keeps, body, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect(rc == want and says in out, f"{keeps} {body}: {rc} {out}")
+        # a struct that passes on is the struct that it passes on to; what it would set would be a copy
+        struct = "@protocol Engine\n- (int)power:(int)x;\n@end\n@interface D : Struct <Engine>\n@property int used;\n@end\n@implementation D\n- (int)power:(int)x { return x * _used; }\n@end\n@interface Car : Struct <Engine>\n@property D engine;\n@end\n@implementation Car\n" + to.replace("CODE", "return self.engine;") + "\n@end\n@interface T\n+ (int)of:(Car)c x:(int)x;\n@end\n@implementation T\n+ (int)of:(Car)c x:(int)x { return CALL; }\n@end\n"; bodies = []
+        f = Path(d) / "s.wyv"
+        for call in ("[c power:x]", "[c.engine power:x]"):
+            f.write_text(struct.replace("CALL", call)); rc, out = run(WYVEC, "build", f, "-o", Path(d) / "s.ll"); expect(rc == 0, out)
+            rc, out = run(os.environ.get("WYVE_CLANG", "clang"), "-O2", "-S", "-emit-llvm", "-Wno-override-module", "-o", "-", Path(d) / "s.ll"); expect(rc == 0, out)
+            bodies.append(re.sub(r"%[\w.$]+", "%", re.sub(r"^[\w.$]+:.*\n", "", re.search(r"^define [^\n]*@T_of_x_\(.*?^}", out, re.M | re.S)[0], flags=re.M)))
+        expect("call i32" not in bodies[0] and bodies[0] == bodies[1], "\n".join(bodies))
+        f.write_text(top.replace("BASE", "Struct") + car.replace(": Object KEEPS", ": Struct <Engine>").replace("(strong) D *", "D ").replace("BODY", to.replace("CODE", "return self.engine;")))
+        rc, out = run(WYVEC, "check", f); expect(rc == 1 and "has no `- used`" in out, f"{rc} {out}")
+tests["forwarding"] = forwarding
+def optional():
+    """An `@optional` method is only called where it was asked for, and what a type does not have leaves no code."""
+    rc, out = run(WYVEC, "run", HERE / "tests/optional.wyv"); want = "dot 10\n2101 1008 994 1011\n2200 0 -10 0\n-1 1300 -1 -5 13\n1 0\n1008\n3414 0\nstops\n"; expect(rc not in (0, 1) and out.startswith(want), f"{rc} {out}")
+    top = "@protocol L\n- (int)one;\n@optional\n- (int)two;\n- (int)of:(int)x;\n@end\n@interface A : Object <L>\n@end\n@implementation A\n- (int)one { return 1; }\n- (int)two { return 2; }\n@end\n@interface B : Object <L>\n@end\n@implementation B\n- (int)one { return 3; }\n@end\n"
+    top += "@interface V : Object\n@property (weak) id<L> l;\n@end\n@implementation V\n@end\n@interface T\n+ (int)go:(id<L>)l with:(V *)v;\n@end\n@implementation T\n+ (int)go:(id<L>)l with:(V *)v { BODY }\n@end\nint main(void) { A *a = [[A alloc] init]; B *b = [[B alloc] init]; V *v = [[V alloc] init]; v.l = a; Log(@\"%d %d\", [T go:a with:v], [T go:b with:v]); return 0; }\n"
+    first = "ask before, `if (["; two = "respondsToSelector:@selector(two)]"
+    ways = [("return [l two];", 1, first), ("return l.two;", 1, first), ("return [v.l two];", 1, first), (f"if ([l {two}) {{ return [l two]; }} return 0;", 0, "2 0\n"), (f"return [l {two} ? l.two : 5;", 0, "2 5\n"),
+        (f"if ([l {two} || [l one] > 0) {{ return [l two]; }} return 0;", 1, first), (f"if (![l {two} || [l two] == 9) {{ return 4; }} return [l two];", 0, "2 4\n"), (f"if ([l {two}) {{ return [v.l two]; }} return 0;", 1, first),
+        (f"if ([l {two}) {{ return 1; }} else {{ return [l two]; }}", 1, first), (f"if ([v.l {two}) {{ v.l = nil; return [v.l two]; }} return 0;", 1, first), (f"v.l = nil; if ([v.l {two}) {{ return [v.l two]; }} return 6;", 0, "6 6\n"),
+        (f"if (![v.l {two}) {{ return 0; }} return [v.l two];", 0, "2 2\n"), ("if ([v.l respondsToSelector:@selector(of:)]) { return [v.l of:3]; } return 8;", 0, "8 8\n"), ("if ([l respondsToSelector:@selector(of:)]) { return [l of:3]; } return 8;", 0, "8 8\n"),
+        ("return [l respondsToSelector:@selector(three)];", 1, "has no `- three`"), ("return [l respondsToSelector:two];", 1, "`@selector(play:)`"), ("return [l respondsToSelector:@selector(one)] ? 1 : 0;", 0, "1 1\n")]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(top.replace("BODY", ways[k][0])); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (code, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect(rc == want and (says in out if rc else out == says), f"{code}: {rc} {out}")
+tests["optional methods"] = optional
+def objects_in_blocks():
+    """A block has the objects that it names, and they stay while it can be called. What could take one away from under it is refused."""
+    rc, out = run(WYVEC, "run", HERE / "tests/objects_in_blocks.wyv"); expect(rc == 0 and out == "7 22\n9 300 3\n309\n336\n32103\n3 2 1\n100\n100\n10 1 1\n12 1 1\n", f"{rc} {out}")
+    top = "@interface D : Object\n@property int size;\n@end\n@implementation D\n@end\n@interface T\n+ (void)run:(void (^)(int))body;\n+ (int)pool;\n@end\n@implementation T\n+ (void)run:(void (^)(int))body { body(1); }\n+ (int)pool { @autoreleasepool { D *d = [[D alloc] init]; d.size = 4; return d.size; } }\n@end\nint main(void) { D *d = [[D alloc] init]; d.size = 2; "
+    ways = [("[T run:^(int i) { d.size += i; }]; Log(@\"%d\", d.size);", 0, "3\n"), ("[T run:^(int i) { d = nil; }];", 1, "a block gets a copy of `d`"), ("[T run:^(int i) { d.size = [T pool]; }];", 3, "in a block with objects"),
+        ("[T run:^(int i) { @autoreleasepool { D *e = d; e.size = 3; } }];", 3, "in a block with objects"), ("[T run:^(int i) { Log(@\"%d\", [T pool]); }];", 0, "4\n"),
+        ("[Parallel forCount:3 body:^(UInteger i) { d.size += 1; }];", 3, "`Parallel`"), ("[T run:^(int i) { D *e = d; [T run:^(int k) { e.size += k + i; }]; }]; Log(@\"%d\", d.size);", 0, "4\n"), ("[T run:^(int i) { d.width = 1; }];", 1, "has no property `width`"),
+        ("[T run:^(int i) { D *none; if (i == 1 && none == nil && d) { Log(@\"%d\", d == none); } }];", 0, "0\n")]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(top + ways[k][0] + " return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (code, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect(rc == want and (says in out if rc else out == says) and "$" not in out, f"{code}: {rc} {out}")
+tests["objects in blocks"] = objects_in_blocks
 def chosen_keys():
     """`d[c ? a : b]`, wherever a dictionary or a set takes a key."""
     with tempfile.TemporaryDirectory() as d:
@@ -4731,6 +4831,37 @@ NUMBER_KEYS = [
     ("MutableDictionary<double, int> *d = [MutableDictionary dictionary];", UNSUPPORTED, "`double` for keys"),
     ("MutableDictionary<int> *d = [MutableDictionary dictionary]; [T add:d];", 1, "")]
 tests["number keys"] = number_keys
+
+def shared_hashes(k):
+    """Keys that are of one hash, of one group of eight slots, or of the last group, put in, taken out and looked for by chance."""
+    rng = random.Random(k); low = 0xFFFFFFFF; ty = ["Int64", "int", "UInt64"][k % 3]
+    def hashed(x):
+        if ty == "int": h = (x & low) * 0x9E3779B1 & low; return h ^ h >> 16
+        h = (x & low) * 0x9E3779B1 ^ (x >> 32 & low) * 0x85EBCA77; return (h ^ h >> 32) & low
+    seen, pairs, near = {}, [], []
+    for _ in range(400000):
+        x = rng.getrandbits(32 if ty == "int" else 64); h = hashed(x)
+        if seen.setdefault(h, x) != x and ty != "int": pairs += [seen[h], x]
+        if h >> 3 & 127 in (0, 5, 126, 127): near.append(x)
+    expect(len(pairs) > 10 or ty == "int", "no two of one hash")
+    for size, ops in ((30, 400), (700, 1500)):
+        keys = list(dict.fromkeys(pairs[:20] + near[:size] + [0, 1])); bits = 32 if ty == "int" else 64
+        shown = [x - (1 << bits) if ty != "UInt64" and x >> bits - 1 else x for x in keys]
+        d, ops, out = {}, [(rng.choices((0, 1, 2), (5, 2, 4) if i < ops / 2 else (2, 5, 4))[0], rng.randrange(len(keys))) for i in range(ops)], []
+        for i, (o, x) in enumerate(ops):
+            if o == 0: d[x] = i + 1
+            elif o == 1: d.pop(x, None)
+            else: out.append(d.get(x, 0))
+        out += [len(d)] + [d.get(x, 0) for x in range(len(keys))]
+        text = (f"int main(void)\n{{\n    @autoreleasepool {{\n        MutableDictionary<{ty}, int> *d = [MutableDictionary dictionary];\n"
+                f"        Array<{ty}> *keys = @[{', '.join('(-9223372036854775807 - 1)' if x == -1 << 63 else '(-2147483647 - 1)' if x == -1 << 31 and ty == 'int' else str(x) for x in shown)}];\n        Array<int> *ops = @[{', '.join(str(o * 100000 + x) for o, x in ops)}];\n"
+                "        for (UInteger i = 0; i < ops.count; i++) {\n            int o = ops[i] / 100000;\n            " + ty + " k = keys[(UInteger)(ops[i] % 100000)];\n"
+                "            if (o == 0) { d[k] = (int)i + 1; } else if (o == 1) { [d removeObjectForKey:k]; } else { Print(@\"%d \", d[k]); }\n        }\n"
+                "        Print(@\"%zu \", d.count);\n        for (UInteger i = 0; i < keys.count; i++) { Print(@\"%d \", d[keys[i]]); }\n    }\n    return 0;\n}\n")
+        with tempfile.TemporaryDirectory() as at:
+            f = Path(at) / "s.wyv"; f.write_text(text); rc, got = run(WYVEC, "run", f)
+            want = "".join(f"{x} " for x in out); expect(rc == 0 and got == want, f"{ty} {size}: {rc} {got[:300]} instead of {want[:300]}")
+for k in range(3): tests[f"number keys of one hash {k}"] = lambda k=k: shared_hashes(k)
 tests["oracle: number_keys.wyv"] = lambda: oracle(HERE / "tests/number_keys.wyv")
 def folders():
     with tempfile.TemporaryDirectory() as d:
@@ -5958,11 +6089,88 @@ def parts():
         rc, out = run(WYVEC, "run", f); expect(rc != 0 and "run-time checks" in out, out)
 tests |= {"structs in self": parts, "oracle: parts.wyv": lambda: oracle(HERE / "tests/parts.wyv")}
 tests |= {"returned arrays": giving_whole, "oracle: giving.wyv": lambda: oracle(HERE / "tests/giving.wyv")}
+PASSED_STRUCTS = '5 2 1\n6 3 1\n7 1\n11 3 1 n\n5 3 1\n12 0 2\n54 8 4\n62 100 1\n62 1\n3\n7\n3 1\n3\n7\n3 1\n3 5\n2 1\n8 1\n17 1 1 q 3 n\n4 8 3 1 3\n4 6 4\n2112 3 1\nn!! 3 n 1\n54\n40 4\n8 2\n14 1 2\n44 3 1\n11\n'
+def passed_structs():
+    """A struct that is passed is the method's own copy, and can be changed, but not a `const` one, nor what a block was made with."""
+    rc, out = run(WYVEC, "run", HERE / "tests/passed_structs.wyv"); expect(rc == 0 and out == PASSED_STRUCTS, out)
+    text = """@interface A : Struct
+@property int n;
+@property MutableArray<int> *xs;
+- (void)up;
+@end
+@interface U
++ (int)f:(const A)a;
+@end
+@implementation A
+- (void)up { self.n += 1; }
+@end
+@implementation U
++ (int)f:(const A)a { BODY return a.n; }
+@end
+int main(void) { A a = [A new]; MAIN return [U f:a]; }
+"""
+    copy = "a block gets a copy of `a`"
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "p.wyv"
+        for body, main, want in [("a.n = 5;", "", "`a` is `const`"), ("[a up];", "", "`a` is `const`"), ("if (a.n > 0) { [a.xs addObject:1]; }", "", "`a` is `const`"),
+                                 ("A b = [A new]; a = b;", "", "`a` is `const`"), ("", "void (^b)(void) = ^{ a.n = 3; }; b();", copy),
+                                 ("", "void (^b)(void) = ^{ [a up]; }; b();", copy), ("", "void (^b)(void) = ^{ [a.xs addObject:3]; }; b();", copy)]:
+            f.write_text(text.replace("BODY", body).replace("MAIN", main)); rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and want in out, f"{body}{main}: {rc} {out}")
+
+PROGRAMS = {
+    'program_lru': '1\n-1 3 c d a\na,c,d 10\n',
+    'program_calc': '1 + 2 * 3 => 7.00\n(1 + 2) * 3 => 9.00\n-x * (4 - 1.5) => -5.00\n10 / 4 - 1 => 1.50\n2 * pi => 6.28\n(1 +  => error\n1 2 => error\n',
+    'program_routes': 'tokyo 0\nnagoya 350\nosaka 530\nkanazawa 450\nhiroshima 860\n860\n',
+    'program_orders': '<Cid: 3 lines, 1220> #big #new\n<Ann: 2 lines, 1160>\n<Bob: 1 lines, 1100>\n<Cid: 3 lines, 610> discount=50% #big #new / 1220\ncup 2\npen 14\n',
+    'returns_and_grows': '1 2 4 3\n1 2\n0.5\n1.0\n2 2 2\na!3 b!4 b!\n4 7\n9 8 7 1\n9\n',
+}
+def whole_programs():
+    """Programs as one would write them in Objective-C, and what they print."""
+    def one(p): rc, out = run(WYVEC, "run", HERE / f"tests/{p[0]}.wyv"); expect(rc == 0 and out == p[1], (p[0], rc, out[:500]))
+    with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, PROGRAMS.items()))
+
+def copies_into_properties():
+    """`c.ts = [m mutableCopy];` for arrays of numbers and of structs, with and without arrays and strings in them, and a block that reads an array that a call returned."""
+    types = ["typedef struct { int a; int b; } T;", "@interface T : Struct\n@property String *s;\n@end", "@interface T : Struct\n@property MutableArray<int> *ys;\n@property String *s;\n@end"]
+    lines = [("c.ts = [m mutableCopy];", "1 2 0"), ("cs[0].ts = [m mutableCopy]; c = cs[0];", "1 2 1"), ("c.ts = [c.ts mutableCopy]; [c.ts addObject:t]; c.ts = [c.ts mutableCopy];", "1 2 0"),
+             ("C e = {.ts = [m mutableCopy], .us = [m copy]}; c = e;", "2 2 0"), ("c.us = m; c.ts = [c.us mutableCopy];", "2 2 0"), ("cs[0].ts = [m mutableCopy]; c.us = [cs[0].ts copy];", "1 2 1")]
+    text = """TYPE
+@interface C : Struct
+@property MutableArray<T> *ts;
+@property (copy) Array<T> *us;
+@end
+@interface U
++ (Array<T> *)f:(MutableArray<T> *)ys;
+@end
+@implementation U
++ (Array<T> *)f:(MutableArray<T> *)ys { [ys addObject:ys[0]]; return ys; }
+@end
+@interface M
+MAINS
+@end
+@implementation M
+BODIES
+@end
+int main(void) { CALLS return 0; }
+"""
+    body = """+ (void)NAME {
+    C c = [C new]; MutableArray<C> *cs = [MutableArray array]; [cs addObject:c]; MutableArray<T> *m = [MutableArray array]; T t = [T new]; [m addObject:t];
+    LINE [m addObject:t]; Log(@"%zu %zu %zu", c.ts.count + c.us.count, m.count, cs[0].ts.count);
+    Array<T> *d = [U f:m]; void (^b)(UInteger) = ^(UInteger i) { T one = d[i]; Log(@"%zu", d.count); }; b(0);
+}"""
+    text = text.replace("MAINS", "\n".join(f"+ (void)c{k};" for k in range(len(lines)))).replace("CALLS", " ".join(f"[M c{k}];" for k in range(len(lines))))
+    text = text.replace("BODIES", "\n".join(body.replace("NAME", f"c{k}").replace("LINE", l[0]) for k, l in enumerate(lines))); want = "".join(l[1] + "\n3\n" for l in lines)
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"c{k}.wyv"; f.write_text(text.replace("TYPE", types[k])); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, (types[k], out[:500]))
+        with concurrent.futures.ThreadPoolExecutor(3) as pool: list(pool.map(one, range(3)))
+
+tests |= {"whole programs": whole_programs, "copies into properties": copies_into_properties} | {f"oracle: {p}.wyv": (lambda p=p: oracle(HERE / f"tests/{p}.wyv")) for p in PROGRAMS}
+tests |= {"structs that are passed": passed_structs, "oracle: passed_structs.wyv": lambda: oracle(HERE / "tests/passed_structs.wyv")}
 tests |= {"methods of arrays": lists, "oracle: lists.wyv": lambda: oracle(HERE / "tests/lists.wyv")}
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}
 tests |= {"arrays that do not change": fixed, "oracle: fixed.wyv": lambda: oracle(HERE / "tests/fixed.wyv")}
 tests |= {"rows by number": rows_at, "oracle: rowsat.wyv": lambda: oracle(HERE / "tests/rowsat.wyv"), "totals": totals, "oracle: totals.wyv": lambda: oracle(HERE / "tests/totals.wyv")}
-tests["the prelude is plain"] = plain_prelude; tests["the prelude is read when it is called"] = late_prelude; tests["auto"] = autos; tests["oracle: auto.wyv"] = lambda: oracle(HERE / "tests/auto.wyv"); tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "tests/names.wyv"); tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
+tests["either returns"] = either_returns; tests["the prelude is plain"] = plain_prelude; tests["the prelude is read when it is called"] = late_prelude; tests["auto"] = autos; tests["oracle: auto.wyv"] = lambda: oracle(HERE / "tests/auto.wyv"); tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "tests/names.wyv"); tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
 tests |= {"rows that change": grown_rows, "oracle: growrows.wyv": lambda: oracle(HERE / "tests/growrows.wyv"), "rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
 tests["a clang that waits"] = early_clang
 tests["@available"] = available
@@ -6050,35 +6258,6 @@ for s in SLICE_SABOTAGE:
 for p in [*sorted(EX.glob("*.wyv")), *sorted(EX.glob("invalid/*.wyv"))]:
     tests[f"example: {p.relative_to(EX)}"] = lambda p=p: example(p)
 
-# `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
-# purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does
-# only those.
-words_given = sys.argv[1:]
-catches = lambda n: n.startswith(("oracle catches", "C catches"))
-if "quick" in words_given: tests = {n: t for n, t in tests.items() if not catches(n)}
-# `boots`: the programs without a system, and it is an error if there is no QEMU to start them in
-if "boots" in words_given: tests = {"devices": devices}
-if "catches" in words_given: tests = {n: t for n, t in tests.items() if catches(n)}
-# How many seconds the longest took on a machine of GitHub's, with three others beside them. They begin first, and the
-# parts are made as long as each other by it. It need not be exact: a test that is not here counts as a short one.
-SECONDS = {"sorting.wyv: as in C": 40, "arrays as properties": 20, "string variables": 26, "oracle: strings.wyv": 26, "headers agree": 40, "oracle: nested.wyv": 26,
-        "in pieces: sorting.wyv": 26, "small numbers with a sign": 29, "oracle: blocks.wyv": 23, "nested": 18, "formats": 43, "data": 21, "oracle: product.wyv": 20,
-        "oracle: literals.wyv": 19, "packages": 32, "evidence: airborne": 18, "oracle: pools.wyv": 18, "oracle: data.wyv": 16, "strings in structs": 15, "blocks": 35,
-        "oracle: matrix.wyv without a matrix unit": 14, "counting": 13, "widening": 13, "oracle: methods.wyv in columns": 13, "oracle: output.wyv": 12, "rows that change": 12,
-        "dictionaries of structs": 12, "oracle: product.wyv without a matrix unit": 12, "evidence: validated": 20, "arrays that change as properties": 44, "@available": 40, "strings that structs own": 50, "said otherwise": 34,
-        "clang reads the syntax": 26, "oracle: maps.wyv": 25, "rows": 19, "debugger": 18, "oracle: library.wyv": 20, "oracle: walked.wyv": 15, "oracle: matrix.wyv": 12, "files, input, arguments": 12, "grids": 11}
-SECONDS.update({f"strings in structs, by chance {k}": 25 for k in range(NAMED_PARTS)})
-for t, n in [("methods of dictionaries, by chance", 65), ("structs with arrays in arrays as properties, by chance", 50), ("structs in structs in arrays as properties", 40), ("growing in an inner pool, by chance", 45), ("arrays of arrays as properties, uses", 12), ("number keys as properties", 15), ("arrays of arrays as properties, by chance", 40), ("structs with arrays in arrays as properties, uses", 12), ("methods of arrays, by chance", 25), ("arrays that grow as properties, by chance", 20), ("arrays as properties, uses", 20), ("returned arrays, uses", 15), ("dictionaries as properties, uses", 25), ("arrays of strings as properties, uses", 25), ("dictionaries as properties, by chance", 50), ("returned arrays, by chance", 15), ("arrays as properties, given by methods", 15)]:
-    SECONDS.update({f"{t} {k}": n for k in range(CHANCE_PARTS)})
-tests = {n: tests[n] for n in sorted(tests, key=lambda n: -SECONDS.get(n, 0))}
-for asked_part in [a for a in words_given if "/" in a]:
-    part, of = map(int, asked_part.split("/"))
-    # those that break one source stay together, as they share its expectations
-    caught = [n for n in tests if n.startswith("oracle catches")]
-    parts = [[] for _ in range(of)]; sums = [0] * of
-    for group in [caught] + [[n] for n in tests if n not in caught]:
-        k = sums.index(min(sums)); parts[k] += group; sums[k] += sum(SECONDS.get(n, 1.5) for n in group)
-    tests = {n: tests[n] for n in tests if n in parts[part - 1]}
 
 def quick_builds():
     """What `run` makes, and `exe --quick`, prints what the fast one does, stops where it does, and has one form of each loop."""
@@ -6274,6 +6453,154 @@ def pairs_of_kinds():
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, enumerate((a, b, how) for how in ("{", "@autoreleasepool {") for a in KINDS for b in KINDS)))
 tests["one name for two kinds, all pairs"] = pairs_of_kinds
 tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_wholes.wyv": lambda: oracle(HERE / "tests/property_wholes.wyv")}
+
+# What Wyve cannot use in WASI yet: tasks that wait
+NOT_IN_WASI = {"nanosleep"}
+RUN_WASI = """const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
+const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." } });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject())
+    .then(m => { process.exitCode = w.start(m.instance); }, e => { console.error(e); process.exitCode = 99; });"""
+def for_wasi(path, ll): return run(WYVEC, "build", path, "--target", "wasm32-wasip1", "-o", ll)
+def linked_for_wasi(ll):
+    rc, out = run("llvm-irlink", ll, "--target", "wasm32-wasip1", "-o", ll.with_suffix(".wasm")); expect(rc == 0, out); return ll.with_suffix(".wasm")
+def in_wasi(wasm, *args, cwd, stdin=b"", env=None):
+    """What a program does in WebAssembly: how it ends, what it prints, and whether it was stopped. It sees the folder `cwd`."""
+    p = subprocess.run(["node", "--no-warnings", "-e", RUN_WASI, wasm, *args], input=stdin, capture_output=True, timeout=120, cwd=cwd, env=env)
+    return p.returncode, p.stdout, b"RuntimeError: unreachable" in p.stderr
+
+def wasi_as_here(path):
+    """In WebAssembly a program does what it does here, or wyvec says what is not there."""
+    with tempfile.TemporaryDirectory() as d:
+        ll, exe = Path(d) / "p.ll", Path(d) / "p"
+        rc, out = for_wasi(path, ll)
+        if rc:
+            lacks = set(re.findall(r"needs `(\w+)` of C's library", out))
+            expect(rc == REFUSED and (lacks and lacks <= NOT_IN_WASI or "uses a device" in out), out); return
+        rc, out = run(WYVEC, "exe", path, "--quick", "-o", exe); expect(rc == 0, out)
+        a, b = Path(d) / "a", Path(d) / "b"; a.mkdir(); b.mkdir()
+        here = subprocess.run([exe], capture_output=True, timeout=120, stdin=subprocess.DEVNULL, cwd=a)
+        rc, out, stopped = in_wasi(linked_for_wasi(ll), cwd=b)
+        expect(out == here.stdout and (stopped if here.returncode < 0 else rc == here.returncode), (here.returncode, here.stdout[-300:], rc, out[-300:], stopped))
+
+def wasi():
+    """The IR for WebAssembly, and what cannot be done there."""
+    with tempfile.TemporaryDirectory() as d:
+        f, ll = Path(d) / "a.wyv", Path(d) / "a.ll"
+        rc, out = for_wasi(HERE / "tests/nodes.wyv", ll); expect(rc == 0, out); ir = ll.read_text()
+        expect(ir.startswith('target triple = "wasm32-unknown-wasip1"\n') and "declare ptr @malloc(i32)" in ir and "@malloc(i64" not in ir, ir[:300])
+        expect("null_pointer_is_valid" not in ir and "@signal" not in ir, "nobody asks whether an object is there")
+        for p, what in [("waits", "`nanosleep`"), ("devices", "uses a device")]:
+            rc, out = for_wasi(HERE / f"tests/{p}.wyv", ll); expect(rc == REFUSED and what in out, (p, out))
+        rc, out = run(WYVEC, "build", f, "--target", "wasm64-wasip1", "-o", ll); expect(rc == 2, out)
+        if not all(shutil.which(t) for t in ("llvm-irlink", "node")):
+            expect("wasi" not in sys.argv, "llvm-irlink or node is not here"); return
+        # the first addresses are memory there: only a check stops a program that reads a property of nothing
+        for line in ('Log(@"%d", n.next.key);', "n.next.key = 1;"):
+            f.write_text("@interface N : Object\n@property int key;\n@property (strong) N *next;\n@end\n@implementation N\n@end\nint main(void)\n{\n    N *n = [[N alloc] init];\n    Log(@\"%d\", n.key);\n    " + line + "\n    return 0;\n}\n")
+            rc, out = for_wasi(f, ll); expect(rc == 0, out)
+            got = in_wasi(linked_for_wasi(ll), cwd=d); expect(got[1:] == (b"0\n", True), (line, got))
+        f.write_text("@interface T\n+ (UInteger)f:(UInteger)n;\n@end\n@implementation T\n+ (UInteger)f:(UInteger)n { MutableArray<int> *xs = [MutableArray arrayWithCapacity:n]; [xs addObject:1]; return xs.count; }\n@end\n"
+            "int main(void)\n{\n    Log(@\"%zu\", [T f:4]);\n    Log(@\"%zu\", [T f:4294967300]);\n    return 0;\n}\n")
+        rc, out = for_wasi(f, ll)
+        if rc == 0:
+            # more memory than an address can tell is not cut down to a few bytes
+            got = in_wasi(linked_for_wasi(ll), cwd=d); expect(got[1:] == (b"1\n", True), got)
+        else: expect(False, out)
+
+def wasi_files():
+    """Files, folders, input, arguments and the environment in WebAssembly: each program beside the one for here, each in a folder of its own."""
+    many = [f"name-{i}" for i in range(3000)]; data = bytes((i * i + 7 * i) % 251 for i in range(3000001))
+    csv = "id,region,note,amount\r\n" + "".join(f'{i},"Tokyo, {i % 7}","a, b",{i % 1000}.25\r\n' for i in range(20000))
+    def fill(at):
+        for n in ("some/sub", "none", "many"): (at / n).mkdir(parents=True)
+        for n in ["b", ".h", "..x", "...", "a b", "é", "x" * 255]: (at / "some" / n).write_text("")
+        for n in many: (at / "many" / n).write_text("")
+        for n, b in [("in", data), ("empty", b""), ("65536", data[:65536]), ("t.csv", csv.encode()), ("log", b"was ")]: (at / n).write_bytes(b)
+    programs = {
+        HERE / "tests/files.wyv": [(a, b"") for a in (["copy", "in", "out"], ["copy", "empty", "out"], ["copy", "65536", "some/new"], ["copy", "nowhere", "out"], ["copy", "none", "out"], ["copy", "", "out"], ["copy", "x" * 5000, "out"],
+            ["copy", "in", "none"], ["open", "log"], ["open", "nowhere"], ["append", "log", "added"], ["append", "new", "x"], ["append", "none", "x"], [], ["a", "", "b c", "波"])]
+            + [(["numbers"], b"4\n38\n"), (["input"], b"a\nb\n\nc"), (["input"], b""), (["input"], b"l" * 1000 + b"\n" + b"r" * 100000)],
+        HERE / "tests/folders.wyv": [(["some", "none", "many", "some/b", "nowhere", ""], b"")],
+        HERE / "tests/system.wyv": [([], b"")],
+        EX / "csvsum.wyv": [(["t.csv", "region", "amount"], b""), (["t.csv", "region", "none"], b""), (["nowhere", "a", "b"], b"")]}
+    env = {k: v for k, v in os.environ.items() if k != "NONE"} | {"SHORT": "abz", "EMPTY": "", "LONG": "a" * 9999 + "z"}
+    left = lambda at: {str(p.relative_to(at)): p.read_bytes() if p.is_file() else None for p in at.rglob("*")}
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); a, b = d / "a", d / "b"; fill(a); fill(b)
+        for f, calls in programs.items():
+            rc, out = for_wasi(f, d / "p.ll"); expect(rc == 0, out); wasm = linked_for_wasi(d / "p.ll")
+            rc, out = run(WYVEC, "exe", f, "--quick", "-o", d / "p"); expect(rc == 0, out)
+            for args, stdin in calls:
+                here = subprocess.run([d / "p", *args], input=stdin, capture_output=True, timeout=60, cwd=a, env=env)
+                rc, out, stopped = in_wasi(wasm, *args, cwd=b, stdin=stdin, env=env)
+                expect((rc, out, stopped) == (here.returncode, here.stdout, False), (f.name, [x[:20] for x in args], here.returncode, here.stdout[-200:], rc, out[-200:]))
+            one, other = left(a), left(b); expect(one == other, (f.name, [n for n in one.keys() | other.keys() if one.get(n, 0) != other.get(n, 0)][:9]))
+
+def wasi_products():
+    """Products of 64 bits in WebAssembly, which has a way of its own to see that they fit: against whole numbers without an end."""
+    whole = sorted({s * ((1 << k) + d) for k in (0, 1, 2, 15, 30, 31, 32, 33, 34, 47, 62, 63, 64) for d in (-1, 0, 1) for s in (1, -1)} | {3037000499, 3037000500, 4294967295 * 2147483649})
+    script = """(async () => { Error.stackTraceLimit = 0; const { WASI } = require("wasi"), w = new WASI({ version: "preview1" });
+        const x = (await WebAssembly.instantiate(require("fs").readFileSync(process.argv[1]), w.getImportObject())).instance.exports;
+        const all = JSON.parse(process.argv[2]).map(BigInt); let n = 0, bad = [];
+        for (const [f, low, high, as] of [[x.M_signed_by_, -(2n ** 63n), 2n ** 63n - 1n, BigInt.asIntN], [x.M_unsigned_by_, 0n, 2n ** 64n - 1n, BigInt.asUintN]]) {
+            const ours = all.filter(v => low <= v && v <= high);
+            for (const a of ours) for (const b of ours) {
+                let got; try { got = as(64, f(a, b)); } catch (e) { got = null; }
+                const p = a * b, want = low <= p && p <= high ? p : null; n++;
+                if (got !== want) bad.push([String(a), String(b), String(got)]);
+            } }
+        console.log(n, JSON.stringify(bad.slice(0, 5))); })()"""
+    with tempfile.TemporaryDirectory() as d:
+        f, ll, wasm = Path(d) / "a.wyv", Path(d) / "a.ll", Path(d) / "a.wasm"
+        f.write_text("@interface M\n+ (Int64)signed:(Int64)a by:(Int64)b;\n+ (UInt64)unsigned:(UInt64)a by:(UInt64)b;\n@end\n@implementation M\n+ (Int64)signed:(Int64)a by:(Int64)b { return a * b; }\n"
+            "+ (UInt64)unsigned:(UInt64)a by:(UInt64)b { return a * b; }\n@end\nint main(void) { return 0; }\n")
+        rc, out = for_wasi(f, ll); expect(rc == 0, out)
+        rc, out = run("llvm-irlink", ll, "--target", "wasm32-wasip1", "--export", "M_signed_by_", "--export", "M_unsigned_by_", "-o", wasm); expect(rc == 0, out)
+        rc, out = run("node", "--no-warnings", "-e", script, wasm, json.dumps([str(v) for v in whole])); n, _, bad = out.partition(" ")
+        expect(rc == 0 and int(n) > 5000 and bad.strip() == "[]", (rc, out[:400]))
+
+tests["wasi"] = wasi
+# New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
+# `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
+# purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does
+# only those.
+words_given = sys.argv[1:]
+catches = lambda n: n.startswith(("oracle catches", "C catches"))
+if "quick" in words_given: tests = {n: t for n, t in tests.items() if not catches(n)}
+# `boots`: the programs without a system, and it is an error if there is no QEMU to start them in
+if "boots" in words_given: tests = {"devices": devices}
+if "catches" in words_given: tests = {n: t for n, t in tests.items() if catches(n)}
+# How many seconds the longest took on a machine of GitHub's, with three others beside them. They begin first, and the
+# parts are made as long as each other by it. It need not be exact: a test that is not here counts as a short one.
+SECONDS = {"sorting.wyv: as in C": 40, "arrays as properties": 20, "string variables": 26, "oracle: strings.wyv": 26, "headers agree": 40, "oracle: nested.wyv": 26,
+        "in pieces: sorting.wyv": 26, "small numbers with a sign": 29, "oracle: blocks.wyv": 23, "nested": 18, "formats": 43, "data": 21, "oracle: product.wyv": 20,
+        "oracle: literals.wyv": 19, "packages": 32, "evidence: airborne": 18, "oracle: pools.wyv": 18, "oracle: data.wyv": 16, "strings in structs": 15, "blocks": 35,
+        "oracle: matrix.wyv without a matrix unit": 14, "counting": 13, "widening": 13, "oracle: methods.wyv in columns": 13, "oracle: output.wyv": 12, "rows that change": 12,
+        "dictionaries of structs": 12, "oracle: product.wyv without a matrix unit": 12, "evidence: validated": 20, "arrays that change as properties": 44, "@available": 40, "strings that structs own": 50, "said otherwise": 34,
+        "clang reads the syntax": 26, "oracle: maps.wyv": 25, "rows": 19, "debugger": 18, "oracle: library.wyv": 20, "oracle: walked.wyv": 15, "oracle: matrix.wyv": 12, "files, input, arguments": 12, "grids": 11}
+SECONDS.update({f"strings in structs, by chance {k}": 25 for k in range(NAMED_PARTS)})
+for t, n in [("methods of dictionaries, by chance", 65), ("structs with arrays in arrays as properties, by chance", 50), ("structs in structs in arrays as properties", 40), ("growing in an inner pool, by chance", 45), ("arrays of arrays as properties, uses", 12), ("number keys as properties", 15), ("arrays of arrays as properties, by chance", 40), ("structs with arrays in arrays as properties, uses", 12), ("methods of arrays, by chance", 25), ("arrays that grow as properties, by chance", 20), ("arrays as properties, uses", 20), ("returned arrays, uses", 15), ("dictionaries as properties, uses", 25), ("arrays of strings as properties, uses", 25), ("dictionaries as properties, by chance", 50), ("returned arrays, by chance", 15), ("arrays as properties, given by methods", 15)]:
+    SECONDS.update({f"{t} {k}": n for k in range(CHANCE_PARTS)})
+SECONDS |= {"quick builds": 140, "one name for two kinds, all pairs": 100}
+SECONDS |= {f"one name for several kinds, by chance {k}": 55 for k in range(4)}
+tests = {n: tests[n] for n in sorted(tests, key=lambda n: -SECONDS.get(n, 0))}
+for asked_part in [a for a in words_given if "/" in a]:
+    part, of = map(int, asked_part.split("/"))
+    # those that break one source stay together, as they share its expectations
+    caught = [n for n in tests if n.startswith("oracle catches")]
+    parts = [[] for _ in range(of)]; sums = [0] * of
+    for group in [caught] + [[n] for n in tests if n not in caught]:
+        k = sums.index(min(sums)); parts[k] += group; sums[k] += sum(SECONDS.get(n, 1.5) for n in group)
+    tests = {n: tests[n] for n in tests if n in parts[part - 1]}
+divided = set(tests)
+
+# `wasi`: every program, too. The two that are left out call libraries of C that are not there
+if "wasi" in words_given:
+    tests = {"wasi": wasi, "wasi: with files": wasi_files, "wasi: products": wasi_products} | {f"wasi: {p.name}": lambda p=p: wasi_as_here(p) for p in [*sorted((HERE / "tests").glob("*.wyv")), *sorted(EX.glob("*.wyv"))]
+                              if "int main(" in p.read_text() and p.name not in ("notes.wyv", "things.wyv")}
+
+late = [n for n in tests if n not in divided and "wasi" not in words_given]
+if late: sys.exit(f"these tests are added after the tests are divided, and would run on each machine: {late}")
 
 took = {}
 def timed(name, t):

@@ -86,6 +86,11 @@ pub fn sets_for(t: Number) -> String {
     of(include_str!("sources/number_sets.wyv"), t.name())
 }
 
+/// Two keys may have the same hash: then it is another one, or what is joined of several. Rarely, so that these are looked at one by one.
+const NEARLY: &str = "if (k == 0) { return 0; }
+    if (k >= count || keys[k] != key) { return [Wyve$NumbersTYPE one:key in:keys count:count slots:slots room:room]; }
+    ";
+
 /// What a dictionary needs whose keys are numbers of this type. Two that are no longer than the hash never have the same.
 pub fn numbers_for(t: Number) -> String {
     let small = matches!(t, Number::Int | Number::UInt32 | Number::Byte);
@@ -94,7 +99,7 @@ pub fn numbers_for(t: Number) -> String {
     } else {
         "Wyve$UInt64 h = ((Wyve$UInt64)(key & 0xFFFFFFFF) * 0x9E3779B1) ^ ((Wyve$UInt64)((key >> 32) & 0xFFFFFFFF) * 0x85EBCA77); return (h ^ (h >> 32)) & 0xFFFFFFFF;"
     };
-    of(include_str!("sources/numbers.wyv"), t.name()).replace("HASH", hash)
+    of(&include_str!("sources/numbers.wyv").replace("FIND", if small { "" } else { NEARLY }), t.name()).replace("HASH", hash)
         .replace("SAME", if small { "" } else { " && keys[k] == key" }).replace("FOUND", if small { "" } else { " && keys[here] == key" })
 }
 
@@ -167,6 +172,8 @@ pub fn few_apart(x86: bool, name: &str, two: bool) -> String {
     out
 }
 
+pub const EIGHT: &str = include_str!("sources/eight.ll");
+
 /// `x86`: two steps and the addition there, as it has no such instruction. Only tests take it there.
 pub fn few_sum(x86: bool) -> String {
     let mut out = String::new();
@@ -203,10 +210,10 @@ pub const ASYNC_POOL: &str = include_str!("sources/async_pool.ll");
 ///
 /// With a system below, nobody has to ask whether an object is there before a property of it is read or written: nothing is ever
 /// at the first addresses, so the machine stops the program. LLVM is told that such an address may be used, and so does not take
-/// what follows for impossible. Without a system there may be something, and it is asked.
-pub fn heap(bare: bool) -> String {
+/// what follows for impossible. Without a system there may be something, and in WebAssembly there is, so it is asked: `asks`.
+pub fn heap(asks: bool) -> String {
     let text = include_str!("sources/heap.ll");
-    if bare {
+    if asks {
         return String::from(text);
     }
     text.replace(" nounwind alwaysinline {\n  %none = icmp eq i64 %place, 0\n  br i1 %none, label %trap, label %fine\nfine:\n",
@@ -255,6 +262,11 @@ pub fn system(prints: bool, bare: bool) -> Vec<(&'static str, &'static str)> {
 
 pub fn declarations() -> Vec<(&'static str, &'static str)> {
     list(include_str!("sources/declarations.ll"))
+}
+
+/// What goes between a program and the C of WASI, by the name of the function: see `wasi.rt`
+pub fn wasi() -> Vec<(&'static str, &'static str)> {
+    list(include_str!("sources/wasi.ll"))
 }
 
 pub const ORACLE: &str = include_str!("sources/oracle.c");

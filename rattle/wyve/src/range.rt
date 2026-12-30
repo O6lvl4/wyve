@@ -111,7 +111,7 @@ pub fn range(e: &Val, known: &Ranges) -> Span {
             if is_whole(*from) && is_whole(*to) && within(s, *to) { s } else { span_of(*to) }
         }
         Val::Lit(t, _) | Val::Neg(t, _) | Val::Fma(t, _, _, _) | Val::Math(t, _, _) | Val::Bits(_, t, _) | Val::Load(t, _, _, _) => span_of(*t),
-        Val::Size(_, _) | Val::Run(_, _, _, _, _) | Val::Apart(_, _, _) => span_of(Number::UInt64),
+        Val::Size(_, _) | Val::Run(_, _, _, _, _) | Val::Apart(_, _, _) | Val::Eight(_, _, _, _) => span_of(Number::UInt64),
         Val::Cmp(_, _, _, _) => (0, 0),
     }
 }
@@ -138,6 +138,7 @@ pub fn bare(e: &Val, known: &Ranges) -> Val {
         Val::Bits(from, to, a) => Val::Bits(*from, *to, of(a)),
         Val::Load(t, arr, len, i) => Val::Load(*t, arr.clone(), len.clone(), of(i)),
         Val::Apart(a, b, m) => Val::Apart((a.0.clone(), a.1.clone(), of(&a.2)), b.as_ref().map(|b| (b.0.clone(), b.1.clone(), of(&b.2))), of(m)),
+        Val::Eight(arr, len, i, h) => Val::Eight(arr.clone(), len.clone(), of(i), h.as_ref().map(|h| of(h))),
         Val::Run(arr, len, i, m, k) => Val::Run(arr.clone(), len.clone(), of(i), of(m), *k),
         Val::Var(_, _) | Val::Lit(_, _) | Val::Size(_, _) => e.clone(),
     }
