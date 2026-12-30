@@ -7143,6 +7143,21 @@ int main(void) { @autoreleasepool {
             expect(rc != 0 and "may write through `b`" in out, (rc, out))
 tests["an array from one of its places on"] = array_from_a_place
 
+def own_arrays_structs():
+    """The array of an object, given to a method of a struct that changes it, against a model with lists."""
+    r = {"all": 0, "own": []}; fixed, parts, numbers, next_fixed, next_numbers = [], [], [], [], []
+    def param(xs): xs.append(f"p{r['all']}"); r["all"] += 1
+    for _ in range(3):
+        param(fixed); param(next_fixed); param(r["own"]); k = r["all"]
+        parts.append([k, f"part {k}"]); next_numbers.append(k * 2); parts[0][0] += 100; r["all"] += len(parts) + len(next_numbers)
+        param(fixed); fixed.pop(0)
+    fixed.append("other"); fixed.append("other"); fixed.append("p0"); plain = []; param(plain); plain.append("other")
+    lines = [*fixed, *(f"{k} {n}" for k, n in parts), f"{next_fixed[-1]} {next_numbers[2]} {len(numbers)} {plain[0]} {plain[1]}",
+        f"{50 + 1000 * (len(parts) + 1)} {len(fixed[0]) + len('late 49') + parts[0][0]} 1 0 fresh", f"{r['all']} {len(r['own'])} 30 1"]
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", HERE / "tests/own_arrays_structs.wyv", *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out.splitlines()) == (0, lines), (out, lines))
+tests["own arrays given to structs"] = own_arrays_structs
+
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
 # purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does

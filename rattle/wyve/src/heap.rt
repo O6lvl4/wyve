@@ -1382,7 +1382,9 @@ impl Method<'_> {
                 }
                 let given = self.arguments(env, s, all, line)?;
                 let is_there = lookup(env, to).is_none() && self.heap.declared(to, selector, false).is_some();
-                let selector = &self.version(if is_there { Some(to.as_str()) } else { None }, s, selector, &given, line)?;
+                // a struct's method, where it is known which struct that is
+                let whose = if is_there { Some(to.clone()) } else { self.struct_of(env, to).filter(|t| self.heap.declared(t, selector, true).is_some()) };
+                let selector = &self.version(whose.as_deref(), s, selector, &given, line)?;
                 self.apart(&all.iter().collect::<Vec<&Expr>>(), &given, line)?;
                 let gives = s.and_then(|s| self.heap.given(&s.gives));
                 Ok((Expr::Call(to.clone(), selector.clone(), given.into_iter().map(|g| g.0).collect()), gives))
