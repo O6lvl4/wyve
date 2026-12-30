@@ -35,7 +35,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 @end
 
 /// What a name stands for, as far as passing it on goes
-@interface Meaning : Object
+@interface Standing : Object
 @property (copy) String *name;
 @property KeptKind kind;
 /// Of a value: its type, as in `Type`
@@ -47,13 +47,13 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 @property (copy) String *of;
 @property BOOL isConst;
 @property (strong) Runs *runs;
-+ (Meaning *)named:(String *)name type:(Type)t;
-+ (Meaning *)named:(String *)name kind:(KeptKind)kind of:(String *)of;
-+ (Meaning *)named:(String *)name runs:(Runs *)r;
-+ (Meaning *)of:(Param *)p;
++ (Standing *)named:(String *)name type:(Type)t;
++ (Standing *)named:(String *)name kind:(KeptKind)kind of:(String *)of;
++ (Standing *)named:(String *)name runs:(Runs *)r;
++ (Standing *)of:(Param *)p;
 - (void)be:(Type)t;
 - (Type)type;
-- (Meaning *)called:(String *)name;
+- (Standing *)called:(String *)name;
 /// The struct or number it is, or that it holds
 - (String *)held;
 - (void)params:(MutableArray<Param *> *)out;
@@ -63,11 +63,11 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 
 /// The names in reach. The innermost comes first.
 @interface Near : Object
-@property (strong) MutableArray<Meaning *> *all;
+@property (strong) MutableArray<Standing *> *all;
 + (Near *)none;
-- (Meaning *)find:(String *)name;
+- (Standing *)find:(String *)name;
 - (Near *)copied;
-- (void)first:(Meaning *)k;
+- (void)first:(Standing *)k;
 /// What `x`, as it is written, is called here: `apart` gave names of their own to variables that shared one, but it does not look into blocks
 - (String *)meant:(String *)x;
 @end
@@ -96,7 +96,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 @interface Passed : Object
 @property (copy) String *name;
 @property (strong) Runs *runs;
-@property (strong) MutableArray<Meaning *> *with;
+@property (strong) MutableArray<Standing *> *with;
 @end
 @implementation Passed
 @end
@@ -141,7 +141,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 - (Expr *)about:(Expr *)block in:(Near *)env;
 - (BOOL)anyTakes:(String *)selector;
 - (String *)sentTo:(Expr *)to selector:(String *)s in:(Near *)env line:(UInteger)line;
-- (Runs *)block:(Expr *)block type:(String *)type at:(Site *)spot in:(Near *)env captures:(MutableArray<Meaning *> *)captures;
+- (Runs *)block:(Expr *)block type:(String *)type at:(Site *)spot in:(Near *)env captures:(MutableArray<Standing *> *)captures;
 - (Expr *)version:(String *)x to:(Expr *)to selector:(String *)s args:(Array<Expr *> *)args at:(Site *)spot in:(Near *)env line:(UInteger)line;
 - (Expr *)expression:(Expr *)e at:(Site *)spot in:(Near *)env line:(UInteger)line;
 - (Expr *)single:(BOOL)isShort of:(Expr *)e;
@@ -162,23 +162,23 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 @end
 
 @implementation Meaning
-+ (Meaning *)named:(String *)name type:(Type)t { Meaning *k = [[Meaning alloc] init]; k.name = name; k.kind = ValueKept; [k be:t]; k.of = @""; return k; }
-+ (Meaning *)named:(String *)name kind:(KeptKind)kind of:(String *)of { Meaning *k = [[Meaning alloc] init]; k.name = name; k.kind = kind; k.typeName = @""; k.of = of; return k; }
-+ (Meaning *)named:(String *)name runs:(Runs *)r { Meaning *k = [Meaning named:name kind:BlockKept of:@""]; k.runs = r; return k; }
-+ (Meaning *)of:(Param *)p
++ (Standing *)named:(String *)name type:(Type)t { Standing *k = [[Standing alloc] init]; k.name = name; k.kind = ValueKept; [k be:t]; k.of = @""; return k; }
++ (Standing *)named:(String *)name kind:(KeptKind)kind of:(String *)of { Standing *k = [[Standing alloc] init]; k.name = name; k.kind = kind; k.typeName = @""; k.of = of; return k; }
++ (Standing *)named:(String *)name runs:(Runs *)r { Standing *k = [Standing named:name kind:BlockKept of:@""]; k.runs = r; return k; }
++ (Standing *)of:(Param *)p
 {
-    String *t = p.typeName; Meaning *k = nil;
+    String *t = p.typeName; Standing *k = nil;
     if (t.length == 0) {
-        if (!p.isPointer) { return [Meaning named:p.name type:[p type]]; }
-        k = [Meaning named:p.name kind:ArrayKept of:[Numbers nameOf:p.number]]; k.isConst = p.isConst; return k;
+        if (!p.isPointer) { return [Standing named:p.name type:[p type]]; }
+        k = [Standing named:p.name kind:ArrayKept of:[Numbers nameOf:p.number]]; k.isConst = p.isConst; return k;
     }
-    if ([t hasPrefix:@"growing "]) { return [Meaning named:p.name kind:GrowingKept of:[t substringFromIndex:8]]; }
-    if ([t hasPrefix:@"reading "]) { k = [Meaning named:p.name kind:ArrayKept of:[t substringFromIndex:8]]; k.isConst = YES; return k; }
-    if ([t hasPrefix:@"dictionary "] || !p.isPointer) { return [Meaning named:p.name type:[p type]]; }
-    k = [Meaning named:p.name kind:ArrayKept of:t]; k.isConst = p.isConst;
+    if ([t hasPrefix:@"growing "]) { return [Standing named:p.name kind:GrowingKept of:[t substringFromIndex:8]]; }
+    if ([t hasPrefix:@"reading "]) { k = [Standing named:p.name kind:ArrayKept of:[t substringFromIndex:8]]; k.isConst = YES; return k; }
+    if ([t hasPrefix:@"dictionary "] || !p.isPointer) { return [Standing named:p.name type:[p type]]; }
+    k = [Standing named:p.name kind:ArrayKept of:t]; k.isConst = p.isConst;
     return k;
 }
-- (Meaning *)called:(String *)name { Meaning *k = [Meaning named:name kind:self.kind of:self.of]; [k be:[self type]]; k.isConst = self.isConst; k.runs = self.runs; return k; }
+- (Standing *)called:(String *)name { Standing *k = [Standing named:name kind:self.kind of:self.of]; [k be:[self type]]; k.isConst = self.isConst; k.runs = self.runs; return k; }
 - (void)be:(Type)t { self.number = t.number; self.typeName = t.name; self.isPointer = t.isPointer; self.isLocked = t.isConst; }
 - (Type)type { return (Type){.number = self.number, .name = self.typeName, .isPointer = self.isPointer, .isConst = self.isLocked}; }
 - (String *)held { return self.kind == ValueKept ? self.typeName : self.of; }
@@ -204,16 +204,16 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 
 @implementation Near
 + (Near *)none { Near *r = [[Near alloc] init]; r.all = [MutableArray array]; return r; }
-- (Meaning *)find:(String *)name { for (Meaning *k in self.all) { if ([k.name isEqualToString:name]) { return k; } } return nil; }
-- (Near *)copied { Near *r = [Near none]; for (Meaning *k in self.all) { [r.all addObject:k]; } return r; }
-- (void)first:(Meaning *)k { [self.all insertObject:k atIndex:0]; }
+- (Standing *)find:(String *)name { for (Standing *k in self.all) { if ([k.name isEqualToString:name]) { return k; } } return nil; }
+- (Near *)copied { Near *r = [Near none]; for (Standing *k in self.all) { [r.all addObject:k]; } return r; }
+- (void)first:(Standing *)k { [self.all insertObject:k atIndex:0]; }
 - (String *)meant:(String *)x
 {
     UInteger end = 0;
     while (end < x.length && x[end] != '.' && x[end] != '$') { end += 1; }
     if (end == 0) { return x; }
     String *head = [x substringToIndex:end];
-    for (Meaning *k in self.all) {
+    for (Standing *k in self.all) {
         if (![k.name hasPrefix:head]) { continue; }
         String *more = [k.name substringFromIndex:end]; BOOL isIt = more.length == 0;
         if ([more hasPrefix:@"$as"] && more.length > 3) { isIt = YES; for (UInteger i = 3; i < more.length; i++) { if (![Letters isDigit:more[i]]) { isIt = NO; } } }
@@ -291,7 +291,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 /// What a block calls the `self` of the method around it, `this$`: a struct like any other from there, so it gets a copy
 + (void)this:(String *)type of:(Sig *)s into:(Near *)env
 {
-    if (s.isMethod) { [env.all addObject:[Meaning named:@"this$" type:(Type){.number = NoNumber, .name = [type isEqualToString:@"WYVString_added"] ? @"Wyve$String" : type, .isPointer = NO, .isConst = NO}]]; }
+    if (s.isMethod) { [env.all addObject:[Standing named:@"this$" type:(Type){.number = NoNumber, .name = [type isEqualToString:@"WYVString_added"] ? @"Wyve$String" : type, .isPointer = NO, .isConst = NO}]]; }
 }
 /// In the method itself that is `self`.
 + (void)self:(Sig *)s in:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
@@ -343,7 +343,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 /// The block with a name of its own for `self`, and for `_x`
 - (Expr *)about:(Expr *)block in:(Near *)env
 {
-    Meaning *this = [env find:@"this$"];
+    Standing *this = [env find:@"this$"];
     if (!this) { return block; }
     Named *type = [self.program structNamed:this.typeName];
     Expr *new = [Expr make:BlockExpr number:0]; new.line = block.line; [new.said addObjectsFromArray:block.said];
@@ -373,7 +373,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 /// The interface with the `-` method `s` that takes a block, for what it is sent to
 - (String *)sentTo:(Expr *)to selector:(String *)s in:(Near *)env line:(UInteger)line
 {
-    Meaning *k = nil; String *known = @"";
+    Standing *k = nil; String *known = @"";
     if (to.kind == VarExpr || to.kind == IndexExpr) { k = [env find:to.kind == VarExpr && [to.name isEqualToString:@"self"] ? @"this$" : to.name]; }
     if (k) { if (k.kind == ValueKept ? k.typeName.length > 0 : to.kind == IndexExpr && k.kind != BlockKept) { known = [k held]; } }
     if ([known isEqualToString:@"Wyve$String"]) { known = @"WYVString_added"; }
@@ -393,7 +393,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     return @"";
 }
 /// The function that a block becomes, in the interface and the implementation around it
-- (Runs *)block:(Expr *)written type:(String *)type at:(Site *)spot in:(Near *)env captures:(MutableArray<Meaning *> *)captures
+- (Runs *)block:(Expr *)written type:(String *)type at:(Site *)spot in:(Near *)env captures:(MutableArray<Standing *> *)captures
 {
     Expr *block = [self about:written in:env]; UInteger line = block.line; Flat *p = self.program;
     self.count += 1; UInteger number = self.count;
@@ -424,7 +424,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
         if (!self.answers) { self.answers = [Answered from:p.answers]; }
         Answered *a = self.answers; Reach *reach = [[Reach alloc] init]; reach.all = [MutableArray array]; UInteger many = env.all.count;
         for (UInteger i = many; i > 0; i--) {
-            Meaning *k = env.all[i - 1]; String *seen = @"";
+            Standing *k = env.all[i - 1]; String *seen = @"";
             if (k.kind == ValueKept && k.typeName.length > 0) { seen = [a seenAs:k.typeName pointer:k.isPointer]; }
             if (k.kind == ArrayKept || k.kind == GrowingKept) { seen = [a seenAs:k.of pointer:YES]; }
             [reach add:k.name as:seen];
@@ -456,11 +456,11 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     }
     if ([used containsObject:@"self"]) { [p unsupported:@"`self` in a block: put what it needs of it in a variable first" line:line]; return nil; }
     // what was said last of a name is what it is
-    MutableArray<Meaning *> *around = [MutableArray array];
-    for (Meaning *k in env.all) {
+    MutableArray<Standing *> *around = [MutableArray array];
+    for (Standing *k in env.all) {
         if (![used containsObject:k.name] || [own containsObject:k.name]) { continue; }
         BOOL there = NO;
-        for (Meaning *a in around) { if ([a.name isEqualToString:k.name]) { there = YES; } }
+        for (Standing *a in around) { if ([a.name isEqualToString:k.name]) { there = YES; } }
         if (!there) { [around addObject:k]; }
     }
     for (String *x in self.unknown) {
@@ -469,40 +469,40 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     }
     MutableArray<String *> *changed = [MutableArray array]; [Pair sets:body from:0 into:changed];
     for (String *x in changed) {
-        for (Meaning *a in around) {
+        for (Standing *a in around) {
             if (![a.name isEqualToString:x]) { continue; }
             [self wrong:[String stringWithFormat:@"a block gets a copy of `%@`, so it cannot change it; what it finds can go in an array that grows", [x isEqualToString:@"this$"] ? @"self" : x] line:line];
             return nil;
         }
     }
-    MutableArray<Meaning *> *brought = [MutableArray array];
-    for (Meaning *k in around) {
+    MutableArray<Standing *> *brought = [MutableArray array];
+    for (Standing *k in around) {
         if (k.kind == BlockKept) { continue; }
         if (k.kind == GrowingKept) {
             BOOL grows = [Unblock grows:k.name in:body];
             if (!grows) {
                 // strings lie elsewhere: a function that only reads an array of them takes it as `Wyve$Array<Wyve$String *> *`
-                if ([k.of isEqualToString:@"Wyve$String"]) { [brought addObject:[Meaning named:k.name type:(Type){.number = NoNumber, .name = @"reading Wyve$String", .isPointer = YES, .isConst = YES}]]; }
-                else { [brought addObject:[Meaning named:k.name kind:ArrayKept of:k.of]]; }
+                if ([k.of isEqualToString:@"Wyve$String"]) { [brought addObject:[Standing named:k.name type:(Type){.number = NoNumber, .name = @"reading Wyve$String", .isPointer = YES, .isConst = YES}]]; }
+                else { [brought addObject:[Standing named:k.name kind:ArrayKept of:k.of]]; }
                 continue;
             }
         }
         [brought addObject:k];
     }
     // a block that is called in this one brings along what it needs
-    MutableArray<Meaning *> *more = [MutableArray array];
-    for (Meaning *k in around) {
+    MutableArray<Standing *> *more = [MutableArray array];
+    for (Standing *k in around) {
         if (k.kind != BlockKept) { continue; }
         for (Expr *e in k.runs.more) {
             if (e.kind != VarExpr) { continue; }
-            Meaning *c = [env find:e.name];
+            Standing *c = [env find:e.name];
             if (!c) { continue; }
             BOOL there = NO;
-            for (Meaning *b in brought) { if ([b.name isEqualToString:e.name]) { there = YES; } }
+            for (Standing *b in brought) { if ([b.name isEqualToString:e.name]) { there = YES; } }
             if (!there) { [more addObject:c]; }
         }
     }
-    for (Meaning *m in more) { [brought addObject:m]; }
+    for (Standing *m in more) { [brought addObject:m]; }
     String *first = [String stringWithFormat:@"%@$block%lu", spot.first, number]; Sig *sig = [Sig named:first line:line]; sig.first = first;
     Number gives = [Numbers named:ret];
     if ([ret isEqualToString:@"void"]) { sig.gift = NothingGiven; }
@@ -511,21 +511,21 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     else if ([p structNamed:ret]) { sig.gift = StructGiven; sig.of = ret; }
     else { [p unsupported:[String stringWithFormat:@"a block that returns a `%@`", ret] line:line]; return nil; }
     Near *inside = [Near none];
-    for (BlockParam q in block.params) { Param *one = [Param of:[Unblock typeNamed:q.type]]; one.name = q.name; [sig.params addObject:one]; [inside.all addObject:[Meaning named:q.name type:[one type]]]; }
+    for (BlockParam q in block.params) { Param *one = [Param of:[Unblock typeNamed:q.type]]; one.name = q.name; [sig.params addObject:one]; [inside.all addObject:[Standing named:q.name type:[one type]]]; }
     // an array that comes along has the length it is passed with, whatever it is where it is from
     MutableArray<String *> *names = [MutableArray array]; MutableArray<Expr *> *lengths = [MutableArray array];
-    for (Meaning *k in brought) {
+    for (Standing *k in brought) {
         [k params:sig.params]; [k bounds:sig.contracts]; [inside.all addObject:k];
         if (k.kind == ValueKept && k.typeName.length > 0 && !k.isPointer) { [sig.fixed addObject:k.name]; }
         if (k.kind != ArrayKept) { continue; }
         for (String *how in @[@".count", @".length"]) { [names addObject:[k.name stringByAppendingString:how]]; [lengths addObject:[Ways variable:[k.name stringByAppendingString:@".#"]]]; }
     }
-    for (Meaning *k in env.all) { if (k.kind == BlockKept) { [inside.all addObject:k]; } }
+    for (Standing *k in env.all) { if (k.kind == BlockKept) { [inside.all addObject:k]; } }
     MutableArray<Stmt *> *made = [MutableArray array]; [self statements:body at:[Site at:spot.at of:spot.type first:first] in:inside out:made];
     if ([self failed]) { return nil; }
     Added *a = [[Added alloc] init]; a.at = spot.at; a.type = spot.type; a.method = [Method with:sig]; [Pair put:names values:lengths into:made from:0 out:a.method.body];
     [self.made addObject:a];
-    for (Meaning *k in brought) { [captures addObject:k]; }
+    for (Standing *k in brought) { [captures addObject:k]; }
     Runs *r = [[Runs alloc] init]; r.type = spot.type; r.selector = first; r.arity = block.params.count; r.more = [MutableArray array];
     return r;
 }
@@ -547,21 +547,21 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
             if ([self failed]) { return nil; }
             [out addObject:made]; [kept addObject:p]; continue;
         }
-        UInteger k = blocks.count + 1; Runs *runs = nil; MutableArray<Meaning *> *captures = [MutableArray array];
+        UInteger k = blocks.count + 1; Runs *runs = nil; MutableArray<Standing *> *captures = [MutableArray array];
         if (a.kind == BlockExpr) { runs = [self block:a type:p.typeName at:spot in:env captures:captures]; if ([self failed]) { return nil; } }
         if (a.kind == VarExpr) {
             // passed on: what it brings has names here already
-            Meaning *f = [env find:a.name];
+            Standing *f = [env find:a.name];
             if (f) { if (f.kind == BlockKept) {
                 runs = f.runs;
-                for (Expr *e in f.runs.more) { if (e.kind == VarExpr) { Meaning *h = [env find:e.name]; if (h) { [captures addObject:[h called:e.name]]; } } }
+                for (Expr *e in f.runs.more) { if (e.kind == VarExpr) { Standing *h = [env find:e.name]; if (h) { [captures addObject:[h called:e.name]]; } } }
             } }
         }
         if (!runs) { [self wrong:[String stringWithFormat:@"`%@` of `%@` needs a block, `^(…) { … }`", p.name, s] line:line]; return nil; }
         // two that began as one variable, at different times, stay apart
         Passed *new = [[Passed alloc] init]; new.name = p.name; new.runs = runs; new.with = [MutableArray array]; MutableArray<String *> *begun = [MutableArray array];
         for (UInteger j = 0; j < captures.count; j++) {
-            Meaning *c = captures[j]; [c args:brought]; UInteger end = 0; String *whole = c.name;
+            Standing *c = captures[j]; [c args:brought]; UInteger end = 0; String *whole = c.name;
             while (end < whole.length && whole[end] != '$') { end += 1; }
             String *first = [whole substringToIndex:end];
             String *name = [begun containsObject:first] ? [String stringWithFormat:@"%@$%lu$again%lu", first, k, j] : [String stringWithFormat:@"%@$%lu", first, k];
@@ -588,11 +588,11 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     }
     if (!found) { [self wrong:[String stringWithFormat:@"`%@` is declared in @interface %@ but never implemented", s, x] line:callee.line]; return nil; }
     Near *inside = [Near none]; Sig *sig = [callee copied]; sig.selector = first; sig.first = first; sig.contracts = [Unblock copy:callee.contracts];
-    for (Passed *b in blocks) { Runs *r = [b.runs bare]; for (Meaning *k in b.with) { [k args:r.more]; } [inside.all addObject:[Meaning named:b.name runs:r]]; }
+    for (Passed *b in blocks) { Runs *r = [b.runs bare]; for (Standing *k in b.with) { [k args:r.more]; } [inside.all addObject:[Standing named:b.name runs:r]]; }
     [sig.params removeAllObjects];
-    for (Param *p in kept) { [inside.all addObject:[Meaning of:p]]; [sig.params addObject:p]; }
+    for (Param *p in kept) { [inside.all addObject:[Standing of:p]]; [sig.params addObject:p]; }
     [Unblock this:x of:callee into:inside];
-    for (Passed *b in blocks) { for (Meaning *k in b.with) { [k params:sig.params]; [k bounds:sig.contracts]; [inside.all addObject:k]; } }
+    for (Passed *b in blocks) { for (Standing *k in b.with) { [k params:sig.params]; [k bounds:sig.contracts]; [inside.all addObject:k]; } }
     UInteger saved = self.count; self.count = 0; MutableArray<Stmt *> *body = [MutableArray array];
     [self statements:found.body at:[Site at:at of:x first:first] in:inside out:body];
     self.count = saved;
@@ -624,7 +624,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 /// `f(…)`, which is a block, or one of the functions that are always there
 - (Expr *)function:(String *)f args:(Array<Expr *> *)args at:(Site *)spot in:(Near *)env line:(UInteger)line
 {
-    Meaning *k = [env find:f];
+    Standing *k = [env find:f];
     if (k) {
         if (k.kind == BlockKept) {
             if (args.count != k.runs.arity) { [self wrong:[String stringWithFormat:@"the block `%@` takes %lu arguments, not %lu", f, k.runs.arity, args.count] line:line]; return nil; }
@@ -677,7 +677,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     String *x = e.name; String *s = e.selector;
     if ([x hasPrefix:@"^"]) { return [self function:[env meant:[x substringFromIndex:1]] args:e.parts at:spot in:env line:line]; }
     if ([s isEqualToString:@"sortUsingComparator:"] && e.parts.count == 1) { return [self sort:x by:e.parts[0] at:spot in:env line:line]; }
-    Meaning *k = [env find:x];
+    Standing *k = [env find:x];
     if ([s isEqualToString:@"sort"] && e.parts.count == 0 && k) {
         if ((k.kind == ArrayKept || k.kind == GrowingKept) && [Numbers named:k.of] != NoNumber) { [self sorted:k.of]; }
     }
@@ -697,7 +697,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 /// `[xs sortUsingComparator:by]`
 - (Expr *)sort:(String *)x by:(Expr *)by at:(Site *)spot in:(Near *)env line:(UInteger)line
 {
-    Meaning *k = [env find:x]; BOOL isArray = NO;
+    Standing *k = [env find:x]; BOOL isArray = NO;
     if (k) { isArray = k.kind == ArrayKept || k.kind == GrowingKept; }
     if (!isArray) { [self wrong:[String stringWithFormat:@"`%@` is not an array", x] line:line]; return nil; }
     if (k.kind == ArrayKept && k.isConst) { [self wrong:[String stringWithFormat:@"`%@` is `const`, so it cannot be sorted", x] line:line]; return nil; }
@@ -742,13 +742,13 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 {
     String *x = s.name; UInteger l = s.line; Expr *e = s.exprs[0];
     if ([env find:x]) { [self wrong:[String stringWithFormat:@"`%@` is already defined", x] line:l]; return; }
-    if (e.kind == VarExpr) { Meaning *k = [env find:e.name]; if (k) { if (k.kind == BlockKept) { [env first:[Meaning named:x runs:k.runs]]; return; } } }
+    if (e.kind == VarExpr) { Standing *k = [env find:e.name]; if (k) { if (k.kind == BlockKept) { [env first:[Standing named:x runs:k.runs]]; return; } } }
     if (e.kind != BlockExpr) { [self wrong:[String stringWithFormat:@"`%@` needs a block, `^(…) { … }`", x] line:l]; return; }
-    MutableArray<Meaning *> *captures = [MutableArray array]; Runs *r = [self block:e type:s.type at:spot in:env captures:captures];
+    MutableArray<Standing *> *captures = [MutableArray array]; Runs *r = [self block:e type:s.type at:spot in:env captures:captures];
     if ([self failed]) { return; }
-    MutableArray<Meaning *> *kept = [MutableArray array]; [kept addObject:[Meaning named:x runs:r]];
-    for (Meaning *c in captures) {
-        BOOL isCopy = c.kind == ValueKept && !c.isPointer; Meaning *k = isCopy ? [c called:[String stringWithFormat:@"%@$%@", c.name, x]] : c;
+    MutableArray<Standing *> *kept = [MutableArray array]; [kept addObject:[Standing named:x runs:r]];
+    for (Standing *c in captures) {
+        BOOL isCopy = c.kind == ValueKept && !c.isPointer; Standing *k = isCopy ? [c called:[String stringWithFormat:@"%@$%@", c.name, x]] : c;
         if (isCopy) {
             Stmt *copy = c.typeName.length > 0 ? [Stmt make:RecordStmt type:c.typeName name:k.name of:[Ways variable:c.name] line:l] : [Stmt declare:c.number name:k.name of:[Ways variable:c.name] line:l];
             [out addObject:copy];
@@ -757,7 +757,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
         // an array stays what it is, also if this block only reads it
         if (isCopy) { [kept addObject:k]; } else if (![env find:k.name]) { [kept addObject:k]; }
     }
-    for (Meaning *k in env.all) { [kept addObject:k]; }
+    for (Standing *k in env.all) { [kept addObject:k]; }
     env.all = kept;
 }
 - (Number)given:(String *)type method:(BOOL)method selector:(String *)s
@@ -780,7 +780,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     if (e.kind == VarExpr) {
         String *x = e.name;
         if ([x hasSuffix:@".count"] || [x hasSuffix:@".length"] || [x hasSuffix:@".#"]) { return UInt64Number; }
-        String *head = [Walk head:x]; Meaning *k = [env find:[head isEqualToString:@"self"] ? @"this$" : head];
+        String *head = [Walk head:x]; Standing *k = [env find:[head isEqualToString:@"self"] ? @"this$" : head];
         if (!k) { return NoNumber; }
         if (k.kind != ValueKept) { return NoNumber; }
         if (head.length == x.length) { return k.isPointer ? NoNumber : k.number; }
@@ -790,7 +790,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
         return NoNumber;
     }
     if (e.kind == IndexExpr) {
-        Meaning *k = [env find:e.name];
+        Standing *k = [env find:e.name];
         if (!k) { return NoNumber; }
         if (k.kind == ArrayKept || k.kind == GrowingKept) { return [Numbers named:k.of]; }
         return k.kind == ValueKept && !k.isPointer && [k.typeName isEqualToString:@"Wyve$String"] ? ByteNumber : NoNumber;
@@ -805,10 +805,10 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
         return e.op == Least || e.op == Most ? [Constants common:a and:b] : [Constants worked:a and:b];
     }
     if (e.kind == CallExpr) {
-        Meaning *k = [env find:e.name];
+        Standing *k = [env find:e.name];
         if (k) { return k.kind == ValueKept && k.typeName.length > 0 && !k.isPointer ? [self given:k.typeName method:YES selector:e.selector] : NoNumber; }
         if (![e.name isEqualToString:@"self"]) { return [self given:e.name method:NO selector:e.selector]; }
-        Meaning *this = [env find:@"this$"];
+        Standing *this = [env find:@"this$"];
         return this ? [self given:this.typeName method:YES selector:e.selector] : NoNumber;
     }
     return NoNumber;
@@ -818,31 +818,31 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 {
     String *t = s.type; String *x = s.name;
     switch (s.kind) {
-        case DeclareStmt: [env first:[Meaning named:x type:(Type){.number = s.number, .name = @"", .isPointer = NO, .isConst = NO}]]; break;
+        case DeclareStmt: [env first:[Standing named:x type:(Type){.number = s.number, .name = @"", .isPointer = NO, .isConst = NO}]]; break;
         case RecordStmt:
-            if (![t hasPrefix:@"#"]) { [env first:[Meaning named:x type:(Type){.number = NoNumber, .name = t, .isPointer = NO, .isConst = NO}]]; break; }
+            if (![t hasPrefix:@"#"]) { [env first:[Standing named:x type:(Type){.number = NoNumber, .name = t, .isPointer = NO, .isConst = NO}]]; break; }
             if ([t isEqualToString:@"#auto"]) {
                 Number n = NoNumber;
                 if (s.exprs.count > 0) { n = [self numberOf:s.exprs[0] in:env]; }
-                if (n == NoNumber) { [self.unknown addObject:x]; } else { [env first:[Meaning named:x type:(Type){.number = n, .name = @"", .isPointer = NO, .isConst = NO}]]; }
+                if (n == NoNumber) { [self.unknown addObject:x]; } else { [env first:[Standing named:x type:(Type){.number = n, .name = @"", .isPointer = NO, .isConst = NO}]]; }
             }
             break;
-        case RecordsStmt: [env first:[Meaning named:x kind:ArrayKept of:t]]; break;
-        case BufferStmt: [env first:[Meaning named:x kind:ArrayKept of:[Numbers nameOf:s.number]]]; break;
+        case RecordsStmt: [env first:[Standing named:x kind:ArrayKept of:t]]; break;
+        case BufferStmt: [env first:[Standing named:x kind:ArrayKept of:[Numbers nameOf:s.number]]]; break;
         case PointerStmt:
-            if ([t isEqualToString:@"Wyve$String"] || [t isEqualToString:@"mutable Wyve$String"]) { [env first:[Meaning named:x kind:GrowingKept of:@"Wyve$String"]]; }
-            else { [env first:[Meaning named:x kind:ArrayKept of:t]]; }
+            if ([t isEqualToString:@"Wyve$String"] || [t isEqualToString:@"mutable Wyve$String"]) { [env first:[Standing named:x kind:GrowingKept of:@"Wyve$String"]]; }
+            else { [env first:[Standing named:x kind:ArrayKept of:t]]; }
             break;
         case GrowingStmt: {
-            Meaning *k = [env find:x];
+            Standing *k = [env find:x];
             if ([t isEqualToString:@"fixed"]) {
                 // a block may read it: also what a call returned, or what is held as it was made
-                if (k) { if (k.kind == ArrayKept || (k.kind == GrowingKept && ![k.of isEqualToString:@"Wyve$String"])) { Meaning *n = [Meaning named:x kind:ArrayKept of:k.of]; n.isConst = YES; [env first:n]; } }
+                if (k) { if (k.kind == ArrayKept || (k.kind == GrowingKept && ![k.of isEqualToString:@"Wyve$String"])) { Standing *n = [Standing named:x kind:ArrayKept of:k.of]; n.isConst = YES; [env first:n]; } }
             } else if ([t isEqualToString:@"frozen"]) {
                 // a dictionary, too
-                if (k) { if (k.kind == ValueKept && k.isPointer && !k.isLocked && [k.typeName hasPrefix:@"dictionary "]) { Type c = [k type]; c.isConst = YES; [env first:[Meaning named:x type:c]]; } }
-            } else if ([t hasPrefix:@"dictionary "]) { [env first:[Meaning named:x type:(Type){.number = NoNumber, .name = t, .isPointer = YES, .isConst = NO}]]; }
-            else { [env first:[Meaning named:x kind:GrowingKept of:t]]; }
+                if (k) { if (k.kind == ValueKept && k.isPointer && !k.isLocked && [k.typeName hasPrefix:@"dictionary "]) { Type c = [k type]; c.isConst = YES; [env first:[Standing named:x type:c]]; } }
+            } else if ([t hasPrefix:@"dictionary "]) { [env first:[Standing named:x type:(Type){.number = NoNumber, .name = t, .isPointer = YES, .isConst = NO}]]; }
+            else { [env first:[Standing named:x kind:GrowingKept of:t]]; }
             break;
         }
         default: break;
@@ -856,14 +856,14 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
         UInteger l = s.line;
         if (s.kind == RecordStmt && [s.type hasPrefix:@"^"] && s.exprs.count == 1) { [self variable:s at:spot in:env out:out]; continue; }
         if (s.kind == SetStmt) {
-            Meaning *k = [env find:s.name];
+            Standing *k = [env find:s.name];
             if (k) { if (k.kind == BlockKept) { [self wrong:[String stringWithFormat:@"`%@` keeps the block that it has: which one a call runs is known when compiling", s.name] line:l]; return; } }
         }
         Stmt *new = [Walk copy:s];
         for (Expr *e in s.exprs) { Expr *made = [self expression:e at:spot in:env line:l]; [new.exprs addObject:made]; }
         if ([self failed]) { return; }
         Near *inside = env;
-        if (s.kind == LoopStmt) { inside = [env copied]; [inside first:[Meaning named:s.name type:[Unblock typeNamed:@"Wyve$UInt64"]]]; }
+        if (s.kind == LoopStmt) { inside = [env copied]; [inside first:[Standing named:s.name type:[Unblock typeNamed:@"Wyve$UInt64"]]]; }
         [self statements:s.body at:spot in:inside out:new.body]; [self statements:s.other at:spot in:inside out:new.other];
         [out addObject:new]; [self after:s in:env];
     }
@@ -877,7 +877,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     if (!declared) { [self wrong:[String stringWithFormat:@"`%@` is not declared in @interface %@", d.selector, n.name] line:d.line]; return; }
     MutableArray<Expr *> *args = [MutableArray array]; Near *env = [Near none];
     for (Param *p in d.params) {
-        [env.all addObject:[Meaning of:p]];
+        [env.all addObject:[Standing of:p]];
         if (![Unblock isBlockType:p.typeName]) { [args addObject:[Ways variable:p.name]]; continue; }
         MutableArray<String *> *types = [MutableArray array]; [Unblock types:p.typeName into:types]; String *ret = types[0]; String *text = @"";
         if ([ret isEqualToString:@"void"]) { text = @"}"; }
@@ -909,7 +909,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
             if ([Unblock takes:m.sig]) { continue; }
             if (!takes) { if (![Unblock hasWork:m.body]) { [out.methods addObject:m]; continue; } }
             self.count = 0; Near *env = [Near none]; MutableArray<Stmt *> *body = [MutableArray array];
-            for (Param *q in m.sig.params) { [env.all addObject:[Meaning of:q]]; }
+            for (Param *q in m.sig.params) { [env.all addObject:[Standing of:q]]; }
             [Unblock this:n.name of:m.sig into:env];
             [self statements:m.body at:[Site at:at of:n.name first:[Unblock stem:m.sig]] in:env out:body];
             if ([self failed]) { return; }
