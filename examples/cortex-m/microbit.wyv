@@ -1,0 +1,120 @@
+// The BBC micro:bit, with an nRF51822 (Cortex-M0): what a program needs of such a board.
+
+/// The serial port. What starts something is a register that 1 is written to, and what has happened is one that is 1.
+@interface UART : Device
+@offset(0x008)
+@property UInt32 startSending;
+@offset(0x11C)
+@property UInt32 sent;
+@offset(0x500)
+@property UInt32 enabled;
+@offset(0x50C)
+@property UInt32 pin;
+@offset(0x51C)
+@property UInt32 data;
+@offset(0x524)
+@property UInt32 speed;
+@end
+
+/// The pins
+@interface Pins : Device
+@offset(0x508)
+@property UInt32 set;
+@offset(0x518)
+@property UInt32 areOutputs;
+@end
+
+@interface Port
++ (void)open;
++ (void)print:(String *)text;
+@end
+
+@implementation Port
+
+/// 115,200 bits in a second, on pin 24, which goes to the USB port of the board.
++ (void)open
+{
+    Pins *pins = [Pins at:0x50000000];
+    pins.set = 1 << 24;
+    pins.areOutputs = 1 << 24;
+    UART *uart = [UART at:0x40002000];
+    uart.pin = 24;
+    uart.speed = 0x01D7E000;
+    uart.enabled = 4;
+    uart.startSending = 1;
+}
+
++ (void)print:(String *)text
+{
+    UART *uart = [UART at:0x40002000];
+    for (UInteger i = 0; i < text.length; i++) {
+        uart.sent = 0;
+        uart.data = text[i];
+        while (uart.sent == 0) { }
+    }
+}
+
+@end
+
+/// What the interrupt tells the program.
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+/// Which interrupts the processor takes.
+@interface Interrupts : Device
+@property UInt32 enabled;
+@end
+
+/// The first timer, which counts up a million times in a second here, and sends interrupt 8 when it has got to `end`.
+@interface Timer : Device
+@property UInt32 start;
+@offset(0x140)
+@property UInt32 atEnd;
+@offset(0x200)
+@property UInt32 shortcuts;
+@offset(0x304)
+@property UInt32 interrupts;
+@offset(0x508)
+@property UInt32 width;
+@offset(0x510)
+@property UInt32 halvings;
+@offset(0x540)
+@property UInt32 end;
+
+@interrupt(8, at: 0x40008000)
+- (void)timerDidFire;
+@end
+
+@implementation Timer
+
+- (void)timerDidFire
+{
+    self.atEnd = 0;
+    Ticks *ticks = [Ticks shared];
+    ticks.count += 1;
+}
+
+@end
+
+@interface Clock
++ (void)start;
+@end
+
+@implementation Clock
+
+/// Ten times in a second.
++ (void)start
+{
+    Interrupts *interrupts = [Interrupts at:0xE000E100];
+    interrupts.enabled = 1 << 8;
+    Timer *timer = [Timer at:0x40008000];
+    timer.width = 3;        // 32 bits
+    timer.halvings = 4;     // of 16 million
+    timer.end = 100000;
+    timer.shortcuts = 1;    // from 0 again when it is there
+    timer.interrupts = 1 << 16;
+    timer.start = 1;
+}
+
+@end
