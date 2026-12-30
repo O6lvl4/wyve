@@ -31,6 +31,16 @@ void free(void* p) {
     while (used && !blocks[used - 1].at) used--;
     return; }
 }
+/* A copy that is as long as the function may read, with a page nobody may touch right after it, or right before. */
+static void* edge(const void* from, size_t bytes, int before) {
+  size_t page = (size_t)sysconf(_SC_PAGESIZE), whole = (bytes + page - 1) / page * page + 2 * page;
+  char* all = mmap(0, whole, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+  if (all == MAP_FAILED) _exit(45);
+  char* at = before ? all + page : all + whole - page - bytes;
+  memcpy(at, from, bytes);
+  if (mprotect(all, page, PROT_NONE) || mprotect(all + whole - page, page, PROT_NONE)) _exit(45);
+  return at;
+}
 static float bits(uint32_t b) { float f; memcpy(&f, &b, 4); return f; }
 static double dbits(uint64_t b) { double f; memcpy(&f, &b, 8); return f; }
 /* step: bytes from one `got` to the next; size: bytes per element; fp: any NaN is as good as another */
