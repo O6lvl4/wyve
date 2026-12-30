@@ -29,6 +29,25 @@ pub enum Val {
     /// The sum of so many `int`s of an array from a place on, each with this added and then taken without a sign, in 64 bits.
     /// Only `sweep` makes one, where it is known that all are there
     Run(String, String, Box<Val>, Box<Val>, u32),
+    /// Eight slots of a hash table at once, from a place on: see `eight_of`. Without a hash it is how many of them are taken
+    Eight(String, String, Box<Val>, Option<Box<Val>>),
+}
+
+/// A slot is a hash times 2^32 plus a number, or 0. This is the number of the one with the hash `h`, or of several, joined bit by
+/// bit, plus 2^32 if the last of the eight is empty.
+pub fn eight_of(slots: &[u64], h: Option<u64>) -> u64 {
+    match h {
+        None => slots.iter().filter(|s| **s as u32 != 0).count() as u64,
+        Some(h) => {
+            let mut out = if slots.last().map_or(false, |s| *s == 0) { 1u64 << 32 } else { 0 };
+            for s in slots.iter() {
+                if (*s >> 32) as u32 == h as u32 {
+                    out |= *s as u32 as u64;
+                }
+            }
+            out
+        }
+    }
 }
 
 pub fn var(t: Number, x: &str) -> Val {
@@ -206,6 +225,8 @@ impl Val {
             Val::Bin(_, _, a, b) | Val::Cmp(_, _, a, b) | Val::Run(_, _, a, b, _) => vec![&**a, &**b],
             Val::Neg(_, a) | Val::Math(_, _, a) | Val::Conv(_, _, a) | Val::Bits(_, _, a) | Val::Load(_, _, _, a) => vec![&**a],
             Val::Fma(_, a, b, c) => vec![&**a, &**b, &**c],
+            Val::Eight(_, _, a, Some(h)) => vec![&**a, &**h],
+            Val::Eight(_, _, a, None) => vec![&**a],
             Val::Var(_, _) | Val::Lit(_, _) | Val::Size(_, _) => Vec::new(),
         }
     }
@@ -217,6 +238,9 @@ impl Val {
         }
         if let Val::Run(a, n, _, _, _) = self {
             out.push((a.clone(), Number::Int, n.clone()));
+        }
+        if let Val::Eight(a, n, _, _) = self {
+            out.push((a.clone(), Number::UInt64, n.clone()));
         }
         for e in self.parts() {
             e.loads(out);
