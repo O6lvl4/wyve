@@ -34,6 +34,7 @@ pub mod number;
 pub mod objects;
 pub mod waits;
 pub mod mutable;
+pub mod groups;
 pub mod nested;
 pub mod opt;
 pub mod packages;

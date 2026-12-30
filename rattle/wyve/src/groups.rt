@@ -1,0 +1,210 @@
+//! A dictionary of arrays is a dictionary of structs, each with one array, `items`: the one that a row of an array of arrays in a
+//! struct is (`nested.rt`). Here `d[key]` becomes `d[key].items`, wherever the dictionary is: in a variable, a parameter or a struct.
+//! So a copy of the dictionary has arrays of its own, and `[d[key] addObject:x]` makes an array for a key that was not there.
+
+use crate::lex::{Kind, Token};
+use crate::maps::{after, passed, Holds, KEYS, MANY};
+use crate::nested::{is_row, ITEMS, KEPT_ROW, ROW};
+use crate::parse::{INSIDE, P};
+use crate::program::*;
+use crate::tree::*;
+use crate::walk::*;
+
+/// The tokens of a file with that struct for each array that a dictionary holds. The struct, and what is in it, come after `found`.
+pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token>> {
+    let has = |k: usize, w: &str| ts.get(k).map_or(false, |t| t.is_word(w));
+    let is = |k: usize, s: &str| ts.get(k).map_or(false, |t| t.is_symbol(s));
+    let word = |k: usize| match ts.get(k) {
+        Some(Token { kind: Kind::Word(n), .. }) => Some(n.clone()),
+        _ => None,
+    };
+    let mut out: Vec<Token> = Vec::new();
+    let mut i = 0;
+    while i < ts.len() {
+        out.push(ts[i].clone());
+        i += 1;
+        if !(has(i - 1, "MutableDictionary") || has(i - 1, "Dictionary")) || !is(i, "<") {
+            continue;
+        }
+        // where the type of the values begins
+        let at = if is(i + 2, ",") { i + 3 } else if is(i + 2, "*") && is(i + 3, ",") { i + 4 } else { i + 1 };
+        if !(has(at, "MutableArray") || has(at, "Array")) || !is(at + 1, "<") {
+            continue;
+        }
+        let of = match word(at + 2) {
+            Some(n) if !is(at + 3, "<") => n,
+            _ => continue,
+        };
+        let end = if of == "String" && is(at + 3, "*") { at + 4 } else { at + 3 };
+        if !is(end, ">") || !is(end + 1, "*") || !is(end + 2, ">") {
+            continue;
+        }
+        let name = format!("{}{of}", if has(at, "MutableArray") { ROW } else { KEPT_ROW });
+        if !found.iter().any(|f| f.0 == name) {
+            found.push((name.clone(), of));
+        }
+        out.extend(ts[i..at].iter().cloned());
+        out.push(Token { kind: Kind::Word(name), line: ts[at].line });
+        i = end + 2;
+    }
+    Ok(out)
+}
+
+fn index(x: &str, i: Expr) -> Expr {
+    Expr::Index(String::from(x), Box::new(i))
+}
+
+fn items(e: Expr) -> Expr {
+    Expr::Send(Box::new(e), format!(".{ITEMS}"), Vec::new())
+}
+
+struct Groups<'a> {
+    program: &'a Program,
+}
+
+impl<'a> Groups<'a> {
+    /// Of a path to a dictionary of arrays, up to that and what comes after. With `many` there is an array on the way, whose
+    /// subscript is written behind the path.
+    fn split(&self, env: &Holds, x: &str, many: bool) -> Option<(String, String)> {
+        let mut parts = x.split('.');
+        let head = parts.next()?;
+        let mut ty = lookup(env, head)?.clone();
+        let mut path = String::from(head);
+        let mut open = many;
+        loop {
+            if let (true, Some(t)) = (open, ty.clone().strip_prefix(MANY)) {
+                ty = String::from(t);
+                open = false;
+            }
+            if let Some(t) = ty.strip_prefix("dictionary ") {
+                let rest: Vec<&str> = parts.collect();
+                return if is_row(keys_of(t).1) && !open { Some((path, rest.join("."))) } else { None };
+            }
+            if let (true, Some(t)) = (open, ty.clone().strip_prefix('[')) {
+                ty = String::from(t.trim_start_matches('+').trim_end_matches(']'));
+                open = false;
+            }
+            let f = parts.next()?;
+            ty = self.program.part(&ty, f)?.clone();
+            // `Wyve$Map_Wyve$Row_int`, `Wyve$Map_$int_Wyve$Row_int`
+            if crate::maps::is_map(&ty) {
+                if let Some((_, of)) = ty.split_once("_Wyve$").map(|p| (p.0, format!("Wyve${}", p.1))).or(ty.split_once("_").and_then(|p| p.1.split_once("_Wyve$")).map(|p| (p.0, format!("Wyve${}", p.1)))) {
+                    if is_row(&of) {
+                        ty = format!("dictionary {of}");
+                    }
+                }
+            }
+            path = format!("{path}.{f}");
+        }
+    }
+
+    /// The path to the array for the key that comes behind `x`: `d.items` for `d`, and `d.items.count` for `d.count`.
+    fn into(&self, env: &Holds, x: &str) -> Option<String> {
+        let (path, rest) = self.split(env, x, false)?;
+        if rest == ITEMS || rest.starts_with("row$items.") {
+            return None;
+        }
+        // one of all that there are, not the one for a key
+        if let Some(more) = rest.strip_prefix("allValues") {
+            return Some(format!("{path}.allValues.{ITEMS}{more}"));
+        }
+        if rest.starts_with("allKeys") {
+            return None;
+        }
+        Some(if rest.is_empty() { format!("{path}.{ITEMS}") } else { format!("{path}.{ITEMS}.{rest}") })
+    }
+
+    fn is_whole(&self, env: &Holds, e: &Expr) -> bool {
+        match e {
+            Expr::Var(x) => self.split(env, x, false).map_or(false, |f| f.1.is_empty()),
+            Expr::Index(x, _) => self.split(env, x, true).map_or(false, |f| f.1.is_empty()),
+            _ => false,
+        }
+    }
+
+    fn expr(&self, env: &Holds, e: &Expr) -> Expr {
+        // in `ps[i].d[key]` what the subscript is behind is no array yet
+        let first = match e {
+            Expr::Send(to, _, _) if self.is_whole(env, to) => match &**to {
+                Expr::Index(x, i) => Some(index(x, self.expr(env, i))),
+                to => Some(to.clone()),
+            },
+            _ => None,
+        };
+        let es = e.parts().into_iter().enumerate().map(|(k, a)| match &first {
+            Some(to) if k == 0 => to.clone(),
+            _ => self.expr(env, a),
+        }).collect();
+        let e = e.rebuilt(es);
+        match &e {
+            Expr::Index(x, i) => match self.into(env, x) {
+                Some(y) => index(&y, (**i).clone()),
+                None => e,
+            },
+            Expr::Call(d, f, all) if f == "objectForKey:" && self.is_whole(env, &Expr::Var(d.clone())) => index(&format!("{d}.{ITEMS}"), all[0].clone()),
+            Expr::Call(d, f, _) if f == "valueAtIndex:" && self.is_whole(env, &Expr::Var(d.clone())) => items(e),
+            Expr::Send(_, f, _) if first.is_some() && (f == "#character:" || f == "objectForKey:" || f == "valueAtIndex:") => items(e),
+            _ => e,
+        }
+    }
+
+    /// `d = @{key: array, …}`: one after the other.
+    fn keyed(&self, env: &Holds, x: &str, all: &[Expr], line: u64) -> Vec<Stmt> {
+        all.chunks(2).map(|p| Stmt::Assign(format!("{x}.{ITEMS}"), self.expr(env, &p[0]), false, self.expr(env, &p[1]), line)).collect()
+    }
+
+    fn stmts(&self, env: &Holds, body: &[Stmt]) -> E<Vec<Stmt>> {
+        let mut env = env.clone();
+        let mut out = Vec::new();
+        for s in body.iter() {
+            let line = s.line();
+            match s {
+                Stmt::Do(Expr::Call(d, f, all), _) if f == "setObject:forKey:" && self.is_whole(&env, &Expr::Var(d.clone())) => {
+                    out.append(&mut self.keyed(&env, d, &[all[1].clone(), all[0].clone()], line));
+                    continue;
+                }
+                Stmt::Assign(x, i, add, e, _) => {
+                    let is_inside = matches!(i, Expr::Call(inside, _, _) if inside == INSIDE);
+                    if let Some(y) = self.into(&env, x) {
+                        out.push(Stmt::Assign(y, self.expr(&env, i), *add, self.expr(&env, e), line));
+                        continue;
+                    }
+                    if is_inside && self.split(&env, x, true).map_or(false, |f| f.1.is_empty()) {
+                        return unsupported(line, String::from("an array for a key of a dictionary in an element: put the element in a variable first, and then back"));
+                    }
+                }
+                _ => {}
+            }
+            let es = s.exprs().into_iter().map(|e| self.expr(&env, e)).collect();
+            let mut bodies = Vec::new();
+            for b in s.bodies() {
+                bodies.push(self.stmts(&env, b)?);
+            }
+            out.push(s.rebuilt(es, bodies));
+            if let Some(h) = after(&env, s) {
+                env.insert(0, h);
+            }
+        }
+        Ok(out)
+    }
+}
+
+impl Program {
+    /// The program without dictionaries of arrays.
+    pub fn grouped(mut self) -> E<Program> {
+        if !self.lists.iter().any(|l| is_row(&l.0)) && !self.structs.iter().any(|s| is_row(&s.0)) {
+            return Ok(self);
+        }
+        let mut all = Vec::new();
+        let g = Groups { program: &self };
+        for (n, defs, line) in self.impls.iter() {
+            let mut new = Vec::new();
+            for (d, b) in defs.iter() {
+                new.push((d.clone(), g.stmts(&passed(n, d), b)?));
+            }
+            all.push((n.clone(), new, *line));
+        }
+        self.impls = all;
+        Ok(self)
+    }
+}
