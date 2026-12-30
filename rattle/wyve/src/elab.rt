@@ -499,6 +499,31 @@ fn one_of(ty: &str) -> String {
     format!(".one.{}", ty)
 }
 
+/// The places for one struct of each type, `.one.Ball.x`. All functions have the same, and most use none.
+pub struct Ones {
+    records: Vec<Record>,
+    arrays: HashMap<String, (Param, String)>,
+}
+
+impl Ones {
+    pub fn of(structs: &[(String, Fields)]) -> Ones {
+        let records: Vec<Record> = structs.iter().map(|(ty, fs)| Record { base: one_of(ty), ty: ty.clone(), fields: fs.clone(), columns: false, layout: None }).collect();
+        let mut arrays = HashMap::new();
+        for r in records.iter() {
+            for (f, t) in r.fields.iter() {
+                let (name, length) = (r.field(f), size_name(&r.field(f)));
+                arrays.insert(name.clone(), (Param { name, ty: Type::Pointer(*t, false), noalias: true }, length));
+            }
+        }
+        Ones { records, arrays }
+    }
+
+    /// Those that `x` could be in.
+    fn with(&self, x: &str) -> &[Record] {
+        if x.starts_with(".one.") { &self.records } else { &[] }
+    }
+}
+
 /// A struct's array, or a `.n.` of one, that waits for a method.
 fn waiting(there: &str, f: &str) -> (String, String) {
     let x = format!("{}.{}", there, f);
@@ -541,6 +566,7 @@ struct Ctx<'a> {
     callees: &'a [Callee],
     /// Where those with each selector are among them, in order
     by_selector: &'a HashMap<&'a str, Vec<usize>>,
+    ones: &'a Ones,
     sig: &'a Sig,
     consts: &'a [(String, Expr)],
     structs: &'a [(String, Fields)],
@@ -650,7 +676,7 @@ impl<'a> Ctx<'a> {
     }
 
     fn array_of_structs(&self, x: &str) -> Option<&Record> {
-        self.records.iter().find(|r| r.base == x)
+        self.records.iter().chain(self.ones.with(x).iter()).find(|r| r.base == x)
     }
 
     /// `x`, or the array of its first field.
@@ -675,7 +701,12 @@ impl<'a> Ctx<'a> {
     }
 
     fn array_named(&self, x: &str) -> Option<&Param> {
-        self.arrays.iter().find(|p| p.name == x)
+        self.arrays.iter().find(|p| p.name == x).or_else(|| self.ones.arrays.get(x).map(|a| &a.0))
+    }
+
+    /// What says how long the array `x` is.
+    fn length_of(&self, x: &str) -> Option<&String> {
+        lookup(&self.lens, x).or_else(|| self.ones.arrays.get(x).map(|a| &a.1))
     }
 
     fn is_param(&self, x: &str) -> bool {
@@ -789,7 +820,7 @@ impl<'a> Ctx<'a> {
     }
 
     fn record(&self, x: &str) -> Option<Record> {
-        self.among(&self.records, x)
+        self.among(&self.records, x).or_else(|| self.among(self.ones.with(x), x))
     }
 
     fn value(&self, x: &str) -> Option<Record> {
@@ -946,7 +977,7 @@ impl<'a> Ctx<'a> {
                 }
             }
         }
-        match lookup(&self.lens, arr) {
+        match self.length_of(arr) {
             Some(n) => Ok(n.clone()),
             None => self.cannot_note(format!("a function needs the length of `{}` to check its accesses", arr),
                 vec![format!("add @bounds({}: <length parameter>)", arr)]),
@@ -1194,7 +1225,7 @@ impl<'a> Ctx<'a> {
         if lookup(&self.levels, &first).is_some() {
             return Ok(uv(&length_name(x)));
         }
-        let n = match lookup(&self.lens, &first) {
+        let n = match self.length_of(&first) {
             Some(n) => n,
             None => return self.err(format!("how long `{}` is, is not known: it needs @bounds({}: <length parameter>), or it is no array", x, x)),
         };
@@ -1547,7 +1578,7 @@ impl<'a> Ctx<'a> {
                 None => return self.err(format!("`{}` is not defined", x)),
             };
             let of_struct = shape.iter().any(|s| s.1.as_ref().map_or(false, |r| r.has(&p.name)));
-            if !of_struct && self.records.iter().any(|r| !self.columnar.contains(&r.ty) && r.has(&x)) {
+            if !of_struct && self.records.iter().chain(self.ones.with(&x).iter()).any(|r| !self.columnar.contains(&r.ty) && r.has(&x)) {
                 return self.err_note(format!("`{}` is not an array of its own: its values lie between the other fields", x),
                     vec![String::from("@layout(columns) on the struct would make it one")]);
             }
@@ -1625,7 +1656,7 @@ impl<'a> Ctx<'a> {
                 None if sig.contracts.symbol.is_some() => continue,
                 None => return self.cannot(format!("calling `{}` needs @bounds on its parameter `{}`", selector, p.name)),
             };
-            match lookup(&self.lens, x) {
+            match self.length_of(x) {
                 Some(len) => checks.push((p.name.clone(), n.clone(), len.clone())),
                 None => return self.cannot(format!("passing `{}` on needs its length: add @bounds({}: <length parameter>)", x, x)),
             }
@@ -1670,7 +1701,7 @@ impl<'a> Ctx<'a> {
                         }
                     }
                 }
-                let before = lookup(&self.lens, l);
+                let before = self.length_of(l);
                 for c in checks.iter_mut() {
                     if Some(&c.2) == before {
                         c.2 = size_name(&y);
@@ -1920,6 +1951,13 @@ impl<'a> Ctx<'a> {
 
     /// Something else may lead to `x` now.
     fn lose(&mut self, x: &str) {
+        // the program has only one list of these, so what is so here only goes in front of it
+        if let Some((one, length)) = self.ones.arrays.get(x) {
+            if !self.arrays.iter().any(|p| p.name == x) {
+                self.arrays.push(one.clone());
+                self.lens.push((String::from(x), length.clone()));
+            }
+        }
         for p in self.arrays.iter_mut() {
             if p.name == x {
                 p.noalias = false;
@@ -1958,7 +1996,7 @@ impl<'a> Ctx<'a> {
                 return Ok((seq(code, Code::Lit(self.pools, own, text.clone())), self.clone()));
             }
         }
-        let len = match lookup(&self.lens, &v.bytes) {
+        let len = match self.length_of(&v.bytes) {
             Some(len) => len,
             None => return self.err(String::from("this string has no known length")),
         };
@@ -3061,7 +3099,7 @@ impl<'a> Ctx<'a> {
                         });
                     }
                     let n = if lookup(&c.levels, x).is_some() { length_name(x) } else {
-                        match lookup(&c.lens, x) {
+                        match c.length_of(x) {
                             Some(n) => n.clone(),
                             None => return c.err(format!("sorting `{}` needs its length: add @bounds({}: <length parameter>)", x, x)),
                         }
@@ -3116,7 +3154,7 @@ impl<'a> Ctx<'a> {
             return c.err(String::from("what a pool holds is gone when it closes: make outside it the string that is to be returned"));
         }
         c.lives(&v.bytes)?;
-        match lookup(&c.lens, &v.bytes) {
+        match c.length_of(&v.bytes) {
             Some(len) => {
                 let last = Code::RetPart(v.bytes.clone(), len.clone(), off, n);
                 Ok((all_then(all, last), c))
@@ -3151,11 +3189,11 @@ impl<'a> Ctx<'a> {
         if p.ty.is_const() && !c.is_own_array(&x) {
             return c.err(format!("`{}` is `const`, and what is returned may be written to", x));
         }
-        if c.records.iter().any(|r| r.has(&x)) {
+        if c.records.iter().chain(c.ones.with(&x).iter()).any(|r| r.has(&x)) {
             return c.cannot(String::from("returning a field of an array of structs"));
         }
         c.lives(&x)?;
-        let len = match lookup(&c.lens, &x) {
+        let len = match c.length_of(&x) {
             Some(len) => len.clone(),
             None => return c.err(format!("returning `{}` needs its length: add @bounds({}: <length parameter>)", x, x)),
         };
@@ -3725,6 +3763,7 @@ pub struct Shared<'a> {
     pub callees: &'a [Callee],
     /// Where those with each selector are among them, in order
     pub by_selector: &'a HashMap<&'a str, Vec<usize>>,
+    pub ones: &'a Ones,
     pub narrow: bool,
 }
 
@@ -3816,7 +3855,7 @@ fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s
     // a parameter is a variable like any other, but for a length, which the checks go by
     let is_length = |x: &str| k.bounds.iter().any(|b| b.1 == x || factors(&b.1).map_or(false, |f| f.0 == x || f.1 == x));
     let mut c = Ctx {
-        callees: all.callees, by_selector: all.by_selector, sig: s, consts, structs, parts: all.parts, columnar: all.columnar,
+        callees: all.callees, by_selector: all.by_selector, ones: all.ones, sig: s, consts, structs, parts: all.parts, columnar: all.columnar,
         arrays: Kept::of(s.params.iter().filter(|p| p.ty.elem().is_some()).cloned().collect()),
         lens: Kept::of(k.bounds.clone()), vars: Kept::of(Vec::new()), line, temp: String::from(".c"), depth: 0, jump: None,
         records: Kept::of(Vec::new()), values: Kept::of(Vec::new()), strings: Kept::of(Vec::new()), literals: Kept::of(Vec::new()), pools: 0, levels: Kept::of(Vec::new()),
@@ -3897,15 +3936,6 @@ fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s
         add_buf(&mut c, &mut bufs, name.clone(), Number::Byte, u64_of(text.len() as u64), text.clone(), true);
         c.literals.push((text, name));
     }
-    // somewhere to put a struct from a variable, for the types that turn out to need it
-    let ones: Vec<Record> = structs.iter().map(|(ty, fs)| Record { base: one_of(ty), ty: ty.clone(), fields: fs.clone(), columns: false, layout: None }).collect();
-    for r in ones.iter() {
-        for (f, t) in r.fields.iter() {
-            c.arrays.push(Param { name: r.field(f), ty: Type::Pointer(*t, false), noalias: true });
-            c.lens.push((r.field(f), size_name(&r.field(f))));
-        }
-        c.records.push(r.clone());
-    }
     // the arrays it can grow get a name that can move, and all but the callers' own checks see only that
     let mut first: Vec<Code> = Vec::new();
     let mut hands: Vec<(String, String)> = Vec::new();
@@ -3952,13 +3982,13 @@ fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s
         _ => None,
     }).collect();
     let mut records = c.records.to_vec();
-    for r in ones.iter() {
-        if r.names().iter().any(|x| passed.contains(x.as_str())) {
+    // somewhere to put a struct from a variable, for the types that turned out to need it
+    if passed.iter().any(|x| x.starts_with(".one.")) {
+        for r in all.ones.records.iter().filter(|r| r.names().iter().any(|x| passed.contains(x.as_str()))) {
             for (f, t) in r.fields.iter() {
                 bufs.push(Buf { name: r.field(f), elem: *t, len: u64_of(1), data: Vec::new() });
             }
-        } else {
-            records.retain(|o| o.base != r.base);
+            records.push(r.clone());
         }
     }
     let mut made = Vec::new();
