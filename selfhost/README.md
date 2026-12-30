@@ -78,11 +78,14 @@ of the comparison:
     rattle/dump typed <folder> <file>…            what the check gets and what comes of it, for each program
     python3 selfhost/funs.py funs dump            holds the check in Wyve against that, for all programs and some made at random
 
+[`Proved.wyv`](Proved.wyv) is the last check, of a whole program: every access is checked against the length that the caller vouches for, and every call is allowed. A program that has come so far has nothing
+wrong in it, so `dump proved` changes one thing in some of its functions, and [`last.py`](last.py) asks both about these, too.
+
 ## The whole way
 
 [`wyvec.wyv`](wyvec.wyv) goes from the files to the checked functions, and needs nothing from Rattle but the texts of the library in `rattle/wyve/src/sources`. [`Parsed.wyv`](Parsed.wyv) makes the
 program for the passes of what the parser gave, [`Chain.wyv`](Chain.wyv) runs them in their order, and [`Overall.wyv`](Overall.wyv) checks all methods of the program, and of the library's those that
-are called. As in Rattle it first reads only what the program names of the library, and all of it if there is a mistake. `later` stands for what is not written yet.
+are called. As in Rattle it first reads only what the program names of the library, and all of it if there is a mistake.
 
 A method with an `@autoreleasepool` needs a name that no other method has: whoever calls one by that name counts as calling a pool, and may not do so in the condition of a loop.
 

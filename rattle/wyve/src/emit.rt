@@ -11,6 +11,7 @@ use crate::opt::Asking;
 use crate::matrix;
 use crate::packed;
 use crate::sources;
+use crate::texts::at_once;
 use crate::tell::{shown_name, tell_all};
 use crate::tree::*;
 use crate::typed::*;
@@ -164,6 +165,11 @@ fn len_text(n: &str) -> String {
     }
 }
 
+/// Is `a` below `b`, by the numbers themselves?
+fn is_below(a: &str, b: &str) -> bool {
+    matches!((a.parse::<u64>(), b.parse::<u64>()), (Ok(a), Ok(b)) if a < b)
+}
+
 /// A struct as LLVM lays it out, which is as C does.
 fn record_text(r: &Record) -> String {
     match &r.layout {
@@ -257,6 +263,8 @@ struct Text<'a> {
     /// The arrays that are never null: see `is_steady`
     steady: HashSet<String>,
     literals: Vec<(String, Vec<u8>)>,
+    /// The lengths of buffers that are a number, by their names
+    sizes: HashMap<String, u64>,
     out: Vec<String>,
 }
 
@@ -285,7 +293,12 @@ impl<'a> Text<'a> {
             }
         }
         let bound = binds.iter().map(|b| b.0.clone()).collect();
-        let mut t = Text { f, places: in_places(f), placed, binds, bound, elems: f.elems(), calls: f.body.calls(), named: f.body.named(), steady: HashSet::new(), literals, out: Vec::new() };
+        let sizes = f.bufs.iter().filter_map(|b| match &b.len {
+            _ if !b.data.is_empty() => Some((size_name(&b.name), b.data.len() as u64 / bytes_of(b.elem))),
+            Val::Lit(_, n) => Some((size_name(&b.name), *n)),
+            _ => None,
+        }).collect();
+        let mut t = Text { f, places: in_places(f), placed, binds, bound, elems: f.elems(), calls: f.body.calls(), named: f.body.named(), steady: HashSet::new(), literals, sizes, out: Vec::new() };
         let handed: HashSet<String> = f.hands.iter().map(|h| t.base(&h.0)).collect();
         t.steady = handed.into_iter().filter(|x| t.is_steady(x)).collect();
         t
@@ -325,11 +338,16 @@ impl<'a> Text<'a> {
         self.home(x).map_or(bytes_of(t), |h| record_bytes(h.0))
     }
 
+    /// A length by its name, or the number that it is.
+    fn length(&self, len: &str) -> String {
+        self.sizes.get(len).map_or_else(|| len_text(len), |n| n.to_string())
+    }
+
     /// Where an array starts and how long it is. One bound along the way is in slots, which this loads.
     fn fetch(&mut self, arr: &str, len: &str, tag: &str) -> (String, String) {
         let base = self.base(arr);
         if !self.bound.contains(arr) {
-            return (format!("%{base}"), len_text(len));
+            return (format!("%{base}"), self.length(len));
         }
         self.line(format!("%.d{tag} = load ptr, ptr %.ptr.{base}"));
         self.line(format!("%.z{tag} = load i64, ptr %.len.{base}"));
@@ -357,7 +375,8 @@ impl<'a> Text<'a> {
     fn index(&mut self, t: Number, arr: &str, len: &str, i: &str, tag: &str) {
         let known = len == crate::parallel::WITHIN;
         let (start, len) = self.fetch(arr, len, tag);
-        if !known {
+        // a struct in memory is an array of one, and its place is known to be there
+        if !known && !is_below(i, &len) {
             self.line(format!("%.o{tag} = icmp uge i64 {i}, {len}"));
             self.guard(&format!("%.o{tag}"), tag);
         }
@@ -367,6 +386,13 @@ impl<'a> Text<'a> {
 
     /// `op` with an overflow test, through LLVM's intrinsic.
     fn overflowing(&mut self, sign: &str, op: &str, ty: &str, d: &str, a: &str, b: &str, tag: &str) {
+        // with a 0 there is nothing to test
+        if b == "0" && op != "mul" {
+            return self.line(format!("{d} = add {ty} {a}, 0"));
+        }
+        if op == "mul" && (a == "0" || b == "0") {
+            return self.line(format!("{d} = add {ty} 0, 0"));
+        }
         // of a subtraction without a sign, LLVM can only drop the test if it is a comparison
         if sign == "u" && op == "sub" {
             self.line(format!("%.o{tag} = icmp ult {ty} {a}, {b}"));
@@ -416,8 +442,11 @@ impl<'a> Text<'a> {
             }
             Op::Shl | Op::Shr => {
                 let how = if op == Op::Shl { "shl" } else if is_signed(t) { "ashr" } else { "lshr" };
-                self.line(format!("%.o{tag} = icmp uge {ty} {b}, {}", 8 * bytes_of(t)));
-                self.guard(&format!("%.o{tag}"), tag);
+                let bits = 8 * bytes_of(t);
+                if !is_below(b, &bits.to_string()) {
+                    self.line(format!("%.o{tag} = icmp uge {ty} {b}, {bits}"));
+                    self.guard(&format!("%.o{tag}"), tag);
+                }
                 self.line(format!("{d} = {how} {ty} {a}, {b}"));
             }
             _ => self.line(format!("{d} = {name} {ty} {a}, {b}")),
@@ -849,7 +878,7 @@ impl<'a> Text<'a> {
             // off + n <= len, without overflow
             let len = match c.passed(x) {
                 Some(a) => self.fetch(a, len, &tag).1,
-                None => len_text(len),
+                None => self.length(len),
             };
             let n = match factors(n) {
                 None if n == "1" => n.clone(),
@@ -2479,9 +2508,41 @@ pub fn opened(ir: &str) -> String {
 }
 
 pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
+    part_text(file, q, on, &declarations(std::slice::from_ref(q), on))
+}
+
+/// The same for several pieces of one program, on several threads.
+pub fn emit_parts(file: &str, all: &[Part], on: Machine) -> Vec<String> {
+    let known = declarations(all, on);
+    at_once(all, &|q| q.own.iter().chain(q.copied.iter()).map(|d| def_weight(&d.1)).sum(), &|q| part_text(file, q, on, &known))
+}
+
+/// What the function `x` is among those of a piece.
+fn near_in<'a>(q: &'a Part, x: &str) -> Option<&'a Fun> {
+    [&q.own, &q.copied, &q.declared].into_iter().find_map(|p| lookup(p, x)).and_then(|d| if let Def::Fun(f) = d { Some(f) } else { None })
+}
+
+/// How the functions that are defined elsewhere are declared, by name. That takes the whole text of each, so it is done once
+/// and not for each piece that calls them.
+fn declarations(all: &[Part], on: Machine) -> HashMap<String, String> {
+    let plain = Machine { sme: false, ..on };
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut todo: Vec<(&Part, &String, &Def)> = Vec::new();
+    for q in all.iter() {
+        for (x, d) in q.declared.iter() {
+            if seen.insert(x.as_str()) {
+                todo.push((q, x, d));
+            }
+        }
+    }
+    let made = at_once(&todo, &|a| def_weight(a.2), &|a| declaration(&def_text(a.2, plain, 0, false, &|x| near_in(a.0, x)).0));
+    todo.into_iter().map(|a| a.1.clone()).zip(made).collect()
+}
+
+fn part_text(file: &str, q: &Part, on: Machine, known: &HashMap<String, String>) -> String {
     let plain = Machine { sme: false, ..on };
     let file: String = file.chars().map(|c| if c == '\n' || c == '\r' { ' ' } else { c }).collect();
-    let near: Near = &|x| [&q.own, &q.copied, &q.declared].into_iter().find_map(|p| lookup(p, x)).and_then(|d| if let Def::Fun(f) = d { Some(f) } else { None });
+    let near: Near = &|x| near_in(q, x);
     let mut texts = vec![format!("; generated by wyvec\n; source: {file}\n")];
     let mut mds: Vec<String> = Vec::new();
     for (f, d) in q.own.iter() {
@@ -2498,8 +2559,8 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         texts.push(t.replace("\ndefine ", "\ndefine available_externally "));
         mds.extend(m);
     }
-    for (_, d) in q.declared.iter() {
-        texts.push(declaration(&def_text(d, plain, 0, false, near).0));
+    for (x, _) in q.declared.iter() {
+        texts.push(known.get(x).cloned().unwrap_or(String::new()));
     }
     let mut names = BTreeSet::new();
     for t in texts.iter() {

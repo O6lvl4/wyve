@@ -531,14 +531,15 @@ impl Program {
             if from.is_empty() {
                 continue;
             }
-            let Some(mine) = self.impls.iter_mut().find(|i| i.0 == *name) else {
+            let Some(first) = self.impls.iter().position(|i| i.0 == *name) else {
                 self.impls.push((name.clone(), from, *line));
                 continue;
             };
             for d in from {
-                match mine.1.iter_mut().find(|m| m.0.is_same(&d.0)) {
+                // it may be in a category, which has an @implementation of its own
+                match self.impls.iter_mut().filter(|i| i.0 == *name).flat_map(|i| i.1.iter_mut()).find(|m| m.0.is_same(&d.0)) {
                     Some(m) => m.1 = d.1,
-                    None => mine.1.push(d),
+                    None => self.impls[first].1.push(d),
                 }
             }
         }

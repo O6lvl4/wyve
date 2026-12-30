@@ -18,6 +18,7 @@
 #import "passes/Closed.wyv"
 #import "passes/Computed.wyv"
 #import "passes/Conform.wyv"
+#import "passes/Counted.wyv"
 #import "passes/Described.wyv"
 #import "passes/Dots.wyv"
 #import "passes/Driven.wyv"
@@ -96,6 +97,7 @@
     if ([pass isEqualToString:@"owned"]) { [Owned run:p]; return YES; }
     if ([pass isEqualToString:@"reassociated"]) { [Lanes run:p]; return YES; }
     if ([pass isEqualToString:@"recorded"]) { [Recorded run:p]; return YES; }
+    if ([pass isEqualToString:@"with_counts"]) { [Counted run:p]; return YES; }
     if ([pass isEqualToString:@"results"]) { [Checked run:p]; return YES; }
     if ([pass isEqualToString:@"rowed"]) { [Rowed run:p]; return YES; }
     if ([pass isEqualToString:@"settle"]) { [Settled run:p]; return YES; }
@@ -166,7 +168,7 @@
     p.written = written;
     if (![Chain row:@[@"surfaced"] on:p]) { return; }
     [Copies sortsInBlocks:p];
-    if (![Chain row:@[@"mutated", @"with_mine", @"measured", @"tabled", @"listed", @"texted", @"copied"] on:p]) { return; }
+    if (![Chain row:@[@"with_counts", @"mutated", @"with_mine", @"measured", @"tabled", @"listed", @"texted", @"copied"] on:p]) { return; }
     p.mine = p.implementations.count; [Chain row:@[@"with_prelude", @"flattened"] on:p];
 }
 @end

@@ -2644,7 +2644,7 @@ CATEGORY = {"has it": ("String", "- (UInteger)indexOf:(Byte)b", "return 1;", "is
     "a string changes": ("String", "- (void)a", "self = @\"b\";", "cannot assign to parameter `self`"), "missing": ("String", "- (int)a", None, "in @interface String but never implemented"),
     "readonly": ("B", "- (void)a", "self.x = 2;", "is `readonly`"), "fine": ("B", "- (int)a", "_x = 2; return self.x;", None), "fine, a string": ("String", "- (UInteger)a", "return self.length;", None)}
 def categories():
-    rc, out = run(WYVEC, "run", HERE / "tests/category.wyv"); expect(rc == 0 and out == "8 103 7\n4 0 1\nnever nevernever yes 1\n", out)
+    rc, out = run(WYVEC, "run", HERE / "tests/category.wyv"); expect(rc == 0 and out == "5 2 6\n8 103 7\n4 0 1\nnever nevernever yes 1\n", out)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"
         for k, (type, sig, body, want) in CATEGORY.items():
@@ -4080,7 +4080,7 @@ def room_to_spare():
                 expect(rc != 0 if w is None else (rc == 0 and out == w), f"{how} {c}: {rc} {out!r}, not {w!r}")
             expect(80 < stops < 250, f"{stops} stops")
 
-tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", False), "loops by other steps": lambda: one_step("other_steps", False), "side by side": lambda: one_step("side_by_side", False), "halving": lambda: one_step("halving", False), "loops in loops, asked once": lambda: one_step("known_nests", False), "short loops in loops": lambda: one_step("written_out", True), "numbers that follow the place": lambda: one_step("following", False), "vectors of any width": any_width, "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
+tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", False), "loops by other steps": lambda: one_step("other_steps", False), "side by side": lambda: one_step("side_by_side", False), "halving": lambda: one_step("halving", False), "stores where a test says so": lambda: one_step("kept_stores", False), "loops in loops, asked once": lambda: one_step("known_nests", False), "short loops in loops": lambda: one_step("written_out", True), "numbers that follow the place": lambda: one_step("following", False), "vectors of any width": any_width, "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
 NODES = """8 nodes, 4 deep, 60 is there
 no 65
 80 over 50, 50 below 80

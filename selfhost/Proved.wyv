@@ -1,0 +1,311 @@
+// The last word on functions, before anything is made of them: every access is checked against the length that the caller vouches for, `@effect` names every
+// array that is touched, every call is allowed, and every array is used as what it holds. Does what `verify.rt` does.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Typed.wyv"
+#import "Looping.wyv"
+#import "Kernels.wyv"
+
+/// Something with a symbol that can be called: a function, a kernel, a function of C, or what the system does
+@interface Callable : Object
+@property (copy) String *symbol;
+@property (strong) MutableArray<Param *> *params;
+@property (strong) MutableArray<NamePair> *bounds;
+@property Number gives;
+@property BOOL hasEffect;
+@property (strong) MutableArray<String *> *reads;
+@property (strong) MutableArray<String *> *writes;
+/// A kernel can only be called when all that it touches has a length.
+@property BOOL isCallable;
+/// `nil` if it is something else
+@property (strong) Fun *made;
+- (instancetype)init;
++ (Callable *)function:(Fun *)f symbol:(String *)symbol;
++ (Callable *)kernel:(Kernel *)k symbol:(String *)symbol;
+/// A function of C, or one of the system, as it is declared
++ (Callable *)declared:(Sig *)s gives:(Number)t symbol:(String *)symbol;
+@end
+
+/// The arrays that are read and written, each with the length it is checked against, and with what it holds
+@interface Used : Object
+@property (strong) MutableArray<NamePair> *reads;
+@property (strong) MutableArray<NamePair> *writes;
+@property (strong) MutableArray<Typed> *touches;
+@property (strong) MutableArray<NamePair> *joins;
+@property (strong) MutableArray<String *> *constants;
+@property (strong) MutableArray<Code *> *calls;
+/// NO if something is taken for granted that only the optimizer finds out
+@property BOOL isFrank;
+- (instancetype)init;
+- (void)value:(Val *)v;
+- (void)whole:(String *)x;
+- (void)code:(Code *)c;
+@end
+
+@interface Proved : Object
+@property (strong) MutableArray<Callable *> *all;
+@property (strong) MutableDictionary<String *, Callable *> *places;
+- (instancetype)init;
+- (void)add:(Callable *)d;
+/// Says what is wrong, if something is. Nothing but a call to a kernel should be: the check comes before this.
+- (void)run:(Flat *)p;
+/// Is every array used, and passed on, as what it holds?
+- (BOOL)isTyped:(Fun *)f;
+/// Do the fields of an array of structs go to a call together, and for the same struct? One pointer stands for all of them.
+- (BOOL)isTogether:(Fun *)f;
+- (BOOL)isProved:(Fun *)f;
+/// May it make this call? Every length that is relied on there is checked against one that is relied on here, and what is touched there is named here.
+- (BOOL)may:(Fun *)f call:(Calling *)c lengths:(Dictionary<String *, String *> *)lengths;
+/// Does it only ever return by handing back what it says, or, if that is nothing, never?
++ (BOOL)handsWell:(Fun *)f each:(Array<Code *> *)each;
+/// What an array of the function holds, by its name
++ (void)elements:(Fun *)f each:(Array<Code *> *)each into:(MutableDictionary<String *, String *> *)out;
++ (BOOL)isField:(String *)x of:(Fun *)f;
++ (BOOL)isBuffer:(String *)x of:(Fun *)f;
+/// Is each of these among those that are passed for the names in `own`, or a buffer?
++ (BOOL)are:(Array<String *> *)names of:(Calling *)c in:(Array<String *> *)own of:(Fun *)f;
++ (BOOL)are:(Array<NamePair> *)all in:(Dictionary<String *, String *> *)lengths;
+@end
+
+@implementation Callable
+- (instancetype)init
+{
+    self.symbol = @""; self.params = [MutableArray array]; self.bounds = [MutableArray array]; self.reads = [MutableArray array]; self.writes = [MutableArray array]; self.isCallable = YES;
+    return self;
+}
++ (Callable *)function:(Fun *)f symbol:(String *)symbol
+{
+    Callable *d = [[Callable alloc] init]; d.symbol = symbol; d.made = f; d.gives = f.gives; d.hasEffect = f.hasEffect; [d.params addObjectsFromArray:f.params]; [d.bounds addObjectsFromArray:f.bounds];
+    [d.reads addObjectsFromArray:f.reads]; [d.writes addObjectsFromArray:f.writes];
+    return d;
+}
++ (Callable *)kernel:(Kernel *)k symbol:(String *)symbol
+{
+    Callable *d = [Callable declared:k.sig gives:NoNumber symbol:symbol]; Contracts *w = k.sig.contracts; d.hasEffect = w.hasEffect; d.isCallable = [k isCallable];
+    [d.reads addObjectsFromArray:w.reads]; [d.writes addObjectsFromArray:w.writes];
+    return d;
+}
++ (Callable *)declared:(Sig *)s gives:(Number)t symbol:(String *)symbol
+{
+    // it has no effect, so that nothing with an `@effect` can ask for anything
+    Callable *d = [[Callable alloc] init]; d.symbol = symbol; d.gives = t; [d.params addObjectsFromArray:s.params]; [d.bounds addObjectsFromArray:s.contracts.bounds];
+    return d;
+}
+@end
+
+@implementation Used
+- (instancetype)init
+{
+    self.reads = [MutableArray array]; self.writes = [MutableArray array]; self.touches = [MutableArray array]; self.joins = [MutableArray array]; self.constants = [MutableArray array];
+    self.calls = [MutableArray array]; self.isFrank = YES;
+    return self;
+}
+- (void)value:(Val *)v
+{
+    if (v.kind == LoadVal || v.kind == EightVal) {
+        [self.reads addObject:(NamePair){.first = v.name, .second = v.limit}]; [self.touches addObject:(Typed){.type = v.kind == LoadVal ? v.type : UInt64Number, .name = v.name, .level = 0}];
+    }
+    for (Val *p in v.parts) { [self value:p]; }
+}
+- (void)whole:(String *)x { [self.reads addObject:(NamePair){.first = x, .second = [Code size:x]}]; }
+- (void)code:(Code *)c
+{
+    for (Val *v in c.values) { [self value:v]; }
+    switch (c.kind) {
+        case StoreCode: [self.writes addObject:(NamePair){.first = c.name, .second = c.limit}]; [self.touches addObject:(Typed){.type = c.type, .name = c.name, .level = 0}]; break;
+        case CallCode: for (Argument *a in c.call.args) { [self value:a.value]; } [self.calls addObject:c]; break;
+        case PartCode: [self.reads addObject:(NamePair){.first = c.name, .second = c.limit}]; break;
+        case HandCode: for (NamePair x in c.arrays) { [self whole:x.first]; } break;
+        case NameCode: [self.reads addObject:(NamePair){.first = c.of, .second = c.limit}]; [self.touches addObject:(Typed){.type = c.type, .name = c.of, .level = 0}]; break;
+        case JoinCode: {
+            MutableArray<NamePair> *two = [MutableArray array]; [two addObject:(NamePair){.first = c.of, .second = c.limit}]; [two addObject:(NamePair){.first = c.with, .second = c.other}];
+            for (NamePair x in two) { [self.reads addObject:x]; [self.joins addObject:x]; [self.touches addObject:(Typed){.type = ByteNumber, .name = x.first, .level = 0}]; }
+            break;
+        }
+        case GrowCode: [self whole:c.name]; [self.touches addObject:(Typed){.type = c.type, .name = c.name, .level = 0}]; break;
+        case OpenCode: case CloseCode: for (Typed t in c.kept) { [self whole:t.name]; [self.touches addObject:t]; } break;
+        case BytesCode: [self.constants addObject:c.name]; break;
+        case AssumeCode: self.isFrank = NO; break;
+        case SetCode: case IfCode: case WhileCode: case RetCode: case GiveCode: case AllocCode: break;
+    }
+}
+@end
+
+@implementation Proved
+- (instancetype)init { self.all = [MutableArray array]; self.places = [MutableDictionary dictionary]; return self; }
+/// The first by a symbol is the one that is called.
+- (void)add:(Callable *)d { [self.all addObject:d]; if (!self.places[d.symbol]) { self.places[d.symbol] = d; } }
+- (void)run:(Flat *)p
+{
+    MutableArray<Fun *> *odd = [MutableArray array];
+    for (Callable *d in self.all) {
+        Fun *f = d.made;
+        if (!f) { continue; }
+        if (![self isProved:f]) {
+            [p.mistakes addObject:(Four){.a = @"a call here is to a kernel that cannot be called yet", .b = @"a callable kernel has @bounds on every array, and takes no other `Wyve$UInteger`", .line = f.line, .yes = YES}];
+        } else if (![self isTyped:f] || ![self isTogether:f]) { [odd addObject:f]; }
+    }
+    if (p.mistakes.count > 0) { return; }
+    for (Fun *f in odd) { [p.mistakes addObject:(Four){.a = [String stringWithFormat:@"`%@` was refused, and wyvec cannot say why (a bug in wyvec)", f.selector], .b = @"", .line = f.line}]; }
+}
++ (void)elements:(Fun *)f each:(Array<Code *> *)each into:(MutableDictionary<String *, String *> *)out
+{
+    // what is put there last is what counts: the first of a name, and buffers before all others
+    MutableArray<Typed> *binds = [MutableArray array]; [Coded binds:each into:binds];
+    for (UInteger i = f.params.count; i > 0; i--) { Param *p = f.params[i - 1]; if (p.isPointer && p.number != NoNumber) { out[p.name] = [Numbers nameOf:p.number]; } }
+    for (UInteger i = binds.count; i > 0; i--) { Typed b = binds[i - 1]; out[b.name] = [Numbers nameOf:b.type]; }
+    for (UInteger i = f.buffers.count; i > 0; i--) { Buffer *b = f.buffers[i - 1]; out[b.name] = [Numbers nameOf:b.type]; }
+}
++ (BOOL)isBuffer:(String *)x of:(Fun *)f { for (Buffer *b in f.buffers) { if ([b.name isEqualToString:x]) { return YES; } } return NO; }
+/// Of one that is no array of its own
++ (BOOL)isField:(String *)x of:(Fun *)f { for (Fields *r in f.records) { if (!r.isColumns && [r has:x]) { return YES; } } return NO; }
++ (BOOL)handsWell:(Fun *)f each:(Array<Code *> *)each
+{
+    BOOL isNone = f.hands.count == 0 && f.also.count == 0;
+    if (!isNone && (f.givesArray != NoNumber || (f.gives == NoNumber && f.also.count > 0))) { return NO; }
+    for (Code *c in each) {
+        if (c.kind == RetCode || c.kind == GiveCode || c.kind == PartCode) { if (!isNone) { return NO; } continue; }
+        if (c.kind != HandCode) { continue; }
+        UInteger first = c.gives ? 1 : 0;
+        if (isNone || c.arrays.count != f.hands.count || (c.gives ? c.kept[0].type : NoNumber) != f.gives || c.kept.count - first != f.also.count) { return NO; }
+        for (UInteger i = 0; i < f.hands.count; i++) { if (![c.arrays[i].first isEqualToString:f.hands[i].first] || ![c.arrays[i].second isEqualToString:f.hands[i].second]) { return NO; } }
+        for (UInteger i = 0; i < f.also.count; i++) { if (c.kept[first + i].type != f.also[i]) { return NO; } }
+    }
+    return YES;
+}
+/// There is one element for each place in what the check thinks of, which could not tell. The addresses of the machine depend on it.
+- (BOOL)isTyped:(Fun *)f
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each]; Used *u = [[Used alloc] init];
+    for (Code *c in each) { [u code:c]; }
+    MutableDictionary<String *, String *> *holds = [MutableDictionary dictionary]; [Proved elements:f each:each into:holds];
+    for (Typed t in u.touches) { String *held = holds[t.name]; if (![held isEqualToString:[Numbers nameOf:t.type]]) { return NO; } }
+    for (NamePair w in u.writes) {
+        if ([u.constants containsObject:w.first]) { return NO; }
+        for (Buffer *b in f.buffers) { if (b.bytes.count > 0 && [b.name isEqualToString:w.first]) { return NO; } }
+    }
+    if (f.hands.count == 0) {
+        for (Code *c in each) {
+            if (c.kind != PartCode && c.kind != HandCode) { continue; }
+            MutableArray<String *> *back = [MutableArray array];
+            if (c.kind == PartCode) { [back addObject:c.name]; } else { for (NamePair a in c.arrays) { [back addObject:a.first]; } }
+            for (String *x in back) { String *held = holds[x]; if (![(held.length > 0 ? held : @"none") isEqualToString:[Numbers nameOf:f.givesArray]]) { return NO; } }
+        }
+    }
+    if (![Proved handsWell:f each:each]) { return NO; }
+    // copied whole, from arrays that were passed, which cannot be gone
+    for (NamePair j in u.joins) {
+        BOOL isThere = NO;
+        for (NamePair b in f.bounds) { if ([b.first isEqualToString:j.first] && [b.second isEqualToString:j.second]) { isThere = YES; } }
+        if (!isThere) { return NO; }
+    }
+    for (Code *k in u.calls) {
+        Calling *c = k.call; Callable *d = self.places[c.symbol];
+        if (!d) { return NO; }
+        for (Param *q in d.params) {
+            if (!q.isPointer || q.number == NoNumber) { continue; }
+            String *x = [c passed:q.name];
+            if (x.length == 0) { return NO; }
+            String *held = holds[x];
+            if (![held isEqualToString:[Numbers nameOf:q.number]]) { return NO; }
+        }
+        Fun *g = d.made; UInteger hands = g ? g.hands.count : 0; UInteger also = g ? g.also.count : 0;
+        if (c.takes.count != hands || c.also.count != also) { return NO; }
+        for (UInteger i = 0; i < also; i++) { if (c.also[i].type != g.also[i]) { return NO; } }
+        if (hands == 0) { continue; }
+        // what is handed back is of the types that are taken
+        MutableArray<Code *> *inside = [MutableArray array]; [Coded each:g.body into:inside]; MutableDictionary<String *, String *> *its = [MutableDictionary dictionary]; [Proved elements:g each:inside into:its];
+        for (UInteger i = 0; i < hands; i++) { String *held = its[g.hands[i].first]; if (![held isEqualToString:[Numbers nameOf:c.takes[i].type]]) { return NO; } }
+    }
+    return YES;
+}
+- (BOOL)isTogether:(Fun *)f
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each];
+    for (Code *k in each) {
+        if (k.kind != CallCode) { continue; }
+        Calling *c = k.call; Callable *d = self.places[c.symbol]; Fun *g = nil;
+        if (d) { g = d.made; }
+        if (!g) { for (String *a in c.names) { String *x = [c passed:a]; if ([Proved isField:x of:f]) { return NO; } } continue; }
+        for (Fields *q in g.records) {
+            BOOL isParam = NO;
+            for (Param *a in g.params) { if ([q has:a.name]) { isParam = YES; } }
+            if (!isParam) { continue; }
+            BOOL isPassed = NO;
+            for (Fields *r in f.records) {
+                if (![r.type isEqualToString:q.type] || r.isColumns != q.isColumns || r.all.count != q.all.count) { continue; }
+                BOOL isSame = YES;
+                for (UInteger i = 0; i < q.all.count; i++) {
+                    Typed mine = r.all[i]; Typed its = q.all[i]; String *x = [c passed:[q field:its.name]];
+                    if (mine.type != its.type || ![mine.name isEqualToString:its.name] || ![x isEqualToString:[r field:mine.name]]) { isSame = NO; break; }
+                }
+                if (isSame) { isPassed = YES; break; }
+            }
+            if (!isPassed) { return NO; }
+        }
+        // no field goes anywhere by itself, unless it is an array of its own
+        for (Param *a in g.params) {
+            BOOL inStruct = NO;
+            for (Fields *q in g.records) { if ([q has:a.name]) { inStruct = YES; } }
+            String *x = [c passed:a.name];
+            if (!inStruct && [Proved isField:x of:f]) { return NO; }
+        }
+    }
+    return YES;
+}
++ (BOOL)are:(Array<String *> *)names of:(Calling *)c in:(Array<String *> *)own of:(Fun *)f
+{
+    for (String *x in names) { String *a = [c passed:x]; if (a.length == 0 || (![own containsObject:a] && ![Proved isBuffer:a of:f])) { return NO; } }
+    return YES;
+}
+- (BOOL)may:(Fun *)f call:(Calling *)c lengths:(Dictionary<String *, String *> *)lengths
+{
+    Callable *d = self.places[c.symbol];
+    if (!d) { return NO; }
+    Fun *g = d.made;
+    if (c.names.count != d.params.count || c.args.count != c.names.count || c.gives != d.gives || !d.isCallable) { return NO; }
+    for (UInteger i = 0; i < c.names.count; i++) { if (![c.names[i] isEqualToString:d.params[i].name]) { return NO; } }
+    if (c.hasResult) { if (d.gives == NoNumber || d.gives != c.result[0].type) { return NO; } }
+    if (c.hasArray) { if (!g) { return NO; } if (g.givesArray == NoNumber || g.givesArray != c.array[0].type) { return NO; } }
+    if (c.takes.count > 0) { if (!g) { return NO; } if (g.hands.count == 0) { return NO; } }
+    for (NamePair b in d.bounds) {
+        String *n = lengths[[c passed:b.first]]; BOOL isAsked = NO;
+        if (n.length == 0) { return NO; }
+        for (Fits k in c.checks) { if ([k.name isEqualToString:b.first] && [k.limit isEqualToString:b.second] && [k.within isEqualToString:n]) { isAsked = YES; } }
+        if (!isAsked) { return NO; }
+    }
+    if (!f.hasEffect) { return YES; }
+    if (!d.hasEffect) { return NO; }
+    BOOL reads = [Proved are:d.reads of:c in:f.reads of:f]; BOOL writes = [Proved are:d.writes of:c in:f.writes of:f];
+    return reads && writes;
+}
++ (BOOL)are:(Array<NamePair> *)all in:(Dictionary<String *, String *> *)lengths { for (NamePair q in all) { String *n = lengths[q.first]; if (n.length == 0 || ![n isEqualToString:q.second]) { return NO; } } return YES; }
+- (BOOL)isProved:(Fun *)f
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each]; Used *u = [[Used alloc] init];
+    for (Code *c in each) { [u code:c]; }
+    // every array that it may touch: what was passed, its own buffers, and what is bound along the way. The first of a name is the one that counts
+    MutableDictionary<String *, String *> *lengths = [MutableDictionary dictionary]; MutableArray<Typed> *binds = [MutableArray array]; [Coded binds:each into:binds];
+    for (UInteger i = binds.count; i > 0; i--) { String *x = binds[i - 1].name; lengths[x] = [Code size:x]; }
+    for (UInteger i = f.buffers.count; i > 0; i--) { String *x = f.buffers[i - 1].name; lengths[x] = [Code size:x]; }
+    for (UInteger i = f.bounds.count; i > 0; i--) { NamePair b = f.bounds[i - 1]; lengths[b.first] = b.second; }
+    BOOL reads = [Proved are:u.reads in:lengths]; BOOL writes = [Proved are:u.writes in:lengths];
+    if (!u.isFrank || !reads || !writes) { return NO; }
+    if (f.hasEffect) {
+        for (NamePair q in u.reads) { if (![f.reads containsObject:q.first] && ![Proved isBuffer:q.first of:f]) { return NO; } }
+        for (NamePair q in u.writes) { if (![f.writes containsObject:q.first] && ![Proved isBuffer:q.first of:f]) { return NO; } }
+    }
+    for (Code *k in u.calls) { if (![self may:f call:k.call lengths:lengths]) { return NO; } }
+    // buffers are new names, and their lengths read no memory
+    MutableSet<String *> *names = [MutableSet set]; MutableSet<String *> *sizes = [MutableSet set];
+    for (NamePair b in f.bounds) { [names addObject:b.first]; [sizes addObject:b.second]; }
+    for (Buffer *b in f.buffers) {
+        Used *of = [[Used alloc] init]; [of value:b.count]; String *n = [Code size:b.name];
+        if (of.reads.count > 0 || [names containsObject:b.name] || [sizes containsObject:n]) { return NO; }
+        [names addObject:b.name]; [sizes addObject:n];
+    }
+    return [Coded bindsWell:f each:each] && [Coded returnsWell:f each:each];
+}
+@end

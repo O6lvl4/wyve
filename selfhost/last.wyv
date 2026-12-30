@@ -1,0 +1,45 @@
+// Reads what `dump proved` writes: all that a program has when it is checked, and some of its functions with something changed in them. Prints for each what
+// `Proved.wyv` says of it, which `last.py` holds against what `verify.rt` says.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Typed.wyv"
+#import "Proved.wyv"
+
+@interface Last
++ (void)file:(Reading *)r;
++ (void)show:(Fun *)f symbol:(String *)symbol in:(Proved *)all;
+@end
+@implementation Last
++ (void)show:(Fun *)f symbol:(String *)symbol in:(Proved *)all { Print(@"%@ %d %d %d\n", symbol, [all isTyped:f], [all isTogether:f], [all isProved:f]); }
++ (void)file:(Reading *)r
+{
+    Proved *all = [[Proved alloc] init]; UInt64 count = [r number];
+    for (UInt64 i = 0; i < count; i++) {
+        String *symbol = [r word]; String *kind = [r word];
+        if ([kind isEqualToString:@"fun"]) { [all add:[Callable function:[r function] symbol:symbol]]; continue; }
+        Callable *d = [[Callable alloc] init]; d.symbol = symbol; UInt64 params = [r number];
+        for (UInt64 k = 0; k < params; k++) { Param *p = [r param]; [d.params addObject:p]; }
+        [r pairs:d.bounds]; d.gives = [r type]; d.hasEffect = [r yes];
+        if (d.hasEffect) { [r names:d.reads]; [r names:d.writes]; }
+        d.isCallable = [r yes]; [all add:d];
+    }
+    for (Callable *d in all.all) { if (d.made) { [Last show:d.made symbol:d.symbol in:all]; } }
+    UInt64 changed = [r number];
+    for (UInt64 i = 0; i < changed; i++) { String *symbol = [r word]; Fun *f = [r function]; [Last show:f symbol:symbol in:all]; }
+}
+@end
+
+int main(void)
+{
+    Array<String *> *paths = ProcessInfo.arguments;
+    for (UInteger i = 1; i < paths.count; i++) {
+        @autoreleasepool {
+            Result<String *> *text = [String stringWithContentsOfFile:paths[i]];
+            if (!text.ok) { return 1; }
+            Reading *r = [[Reading alloc] init]; [r take:text.value]; [Last file:r];
+        }
+    }
+    return 0;
+}

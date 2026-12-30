@@ -122,7 +122,9 @@
         Named *mine = [Copies find:n.name of:p.implementations];
         if (!mine) { mine = [Named called:n.name line:n.line]; for (Method *m in from) { [mine.methods addObject:m]; } [p.implementations addObject:mine]; continue; }
         for (Method *m in from) {
-            Method *old = [Copies find:m.sig in:mine.methods];
+            // it may be in a category, which has an `@implementation` of its own
+            Method *old = nil;
+            for (Named *i in p.implementations) { if (!old && [i.name isEqualToString:n.name]) { old = [Copies find:m.sig in:i.methods]; } }
             if (old) { old.body = m.body; } else { [mine.methods addObject:m]; }
         }
     }

@@ -32,8 +32,6 @@
     Whole *w = [[Whole alloc] init]; w.files = files;
     if (![w join]) { Joiner *j = w.joiner; [Compiler complain:j.why line:j.whyLine note:j.note]; return; }
     Flat *p = [Parsed from:w sources:sources];
-    // `with_counts` is not written here yet
-    for (Named *s in p.structs) { for (Field f in s.fields) { if ([f.name isEqualToString:@"count"] || [f.name hasSuffix:@".count"]) { Log(@"later"); return; } } }
     Flat *again = [Copies program:p bodies:YES]; Overall *o = [Compiler check:p all:NO];
     if ([o failed]) { o = [Compiler check:again all:YES]; }
     if ([o failed]) { [Writer program:o.program]; return; }

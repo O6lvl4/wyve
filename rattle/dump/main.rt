@@ -3,6 +3,7 @@
 //! `dump tokens [--inside] [--names [--narrow] [--own <type>]…] <file>…`.
 
 mod stages;
+mod proved;
 mod typed;
 
 use std::env;
@@ -503,11 +504,12 @@ fn main() {
         let _ = io::stdout().write_all(out.as_bytes());
         return;
     }
-    if env::args().nth(1).is_some_and(|a| a == "typed") {
+    if env::args().nth(1).is_some_and(|a| a == "typed" || a == "proved") {
+        let is_typed = env::args().nth(1).is_some_and(|a| a == "typed");
         let all: Vec<String> = env::args().skip(2).collect();
         if let [folder, files @ ..] = all.as_slice() {
             for (at, f) in files.iter().enumerate() {
-                typed::written(folder, at, f);
+                if is_typed { typed::written(folder, at, f) } else { proved::written(folder, at, f) }
             }
         }
         return;

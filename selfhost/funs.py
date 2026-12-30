@@ -225,21 +225,16 @@ def files_of(text):
     return {p[0].decode(): p[1].rstrip(b"\n") if len(p) > 1 else b"" for p in parts}
 
 def whole(files):
-    """The same for the whole way, from the files on: what is different, and how many programs there are, and how many are not done in Wyve yet"""
+    """The same for the whole way, from the files on: what is different, if anything is"""
     mine, theirs = (files_of(subprocess.run([*c, *map(str, files)], capture_output=True, timeout=600).stdout) for c in ([FRONT, str(ROOT / "rattle/wyve/src/sources")], [DUMP, "checked"]))
-    later = 0
     for f in map(str, files):
         got, there = mine.get(f, b"nothing"), theirs.get(f)
-        if there is None: return f"the one in Rattle says nothing of {f}", (0, 0)
-        if got == b"later": later += 1; continue
-        if b"\nlater" in got and not there.startswith((b"wrong", b"not read")):
-            a, b = functions_of(got), functions_of(there); late = {x for x, y in a.items() if y == b"later"}; later += bool(late)
-            got, there = (b"\n".join(b"== " + x + b"\n" + y for x, y in t.items() if x not in late) for t in (a, b))
+        if there is None: return f"the one in Rattle says nothing of {f}"
         if got != there:
             a, b = got.split(b"\n"), there.split(b"\n"); at = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
             shown = lambda x: b" / ".join(x[max(0, at - 5):at + 4]).decode()[:500]
-            return f"line {at + 1} of what comes of {f}\n  Wyve:   {shown(a)}\n  Rattle: {shown(b)}", (0, 0)
-    return None, (len(files), later)
+            return f"line {at + 1} of what comes of {f}\n  Wyve:   {shown(a)}\n  Rattle: {shown(b)}"
+    return None
 
 with tempfile.TemporaryDirectory() as d:
     files, small = written(); total = [0] * 5
@@ -252,7 +247,7 @@ with tempfile.TemporaryDirectory() as d:
     if FRONT:
         with ThreadPoolExecutor(4) as pool:
             seen = list(pool.map(lambda n: whole(files[n * 20:n * 20 + 20]), range((len(files) + 19) // 20)))
-        for other, _ in seen:
+        for other in seen:
             if other: sys.exit(other)
-        print(f"{sum(n for _, (n, _) in seen)} programs go the whole way, from the file on, and come out the same; in {sum(k for _, (_, k) in seen)} something is not done in Wyve yet")
+        print(f"{len(files)} programs go the whole way, from the file on, and come out the same")
     print(f"{total[0]} programs with {total[1]} functions and {total[4]} kernels, the same; {total[2]} have a mistake. {total[3]} are checked in Wyve")
