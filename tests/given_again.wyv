@@ -1,0 +1,134 @@
+// A variable that is given another array, dictionary or set.
+@interface P : Struct
+@property int a;
+@property MutableArray<int> *xs;
+@property (strong) String *name;
+@end
+
+@interface U
++ (MutableArray<int> *)turned:(Array<int> *)a;
++ (MutableArray<int> *)same:(MutableArray<int> *)a;
++ (MutableArray<String *> *)words:(MutableArray<String *> *)a;
++ (MutableArray<P> *)ps:(MutableArray<P> *)a;
+@end
+
+@implementation U
++ (MutableArray<int> *)turned:(Array<int> *)a
+{
+    MutableArray<int> *r = [MutableArray array];
+    for (int i = (int)a.count - 1; i >= 0; i--) { [r addObject:a[i]]; }
+    return r;
+}
++ (MutableArray<int> *)same:(MutableArray<int> *)a { return a; }
++ (MutableArray<String *> *)words:(MutableArray<String *> *)a { return a; }
++ (MutableArray<P> *)ps:(MutableArray<P> *)a { return a; }
+@end
+
+@interface T
++ (void)t0;
++ (void)t1;
++ (void)t2;
++ (void)t3;
++ (void)t4;
++ (void)t5;
++ (void)t6;
++ (void)t7;
++ (void)t8;
++ (void)t9;
++ (void)t10;
++ (void)t11;
++ (void)t12;
++ (void)t13;
+@end
+
+@implementation T
++ (void)t0
+{
+    MutableArray<MutableArray<int> *> *rows = [MutableArray array];
+    MutableArray<int> *row = [MutableArray array]; for (int i = 0; i < 6; i++) { [row addObject:i]; if (row.count == 2) { [rows addObject:row]; row = [MutableArray array]; } } Log(@"%d %d %d", (int)row.count, rows[0][1], rows[1][0]);
+}
++ (void)t1
+{
+    MutableArray<int> *cur = [@[0] mutableCopy]; for (int i = 0; i < 4; i++) { MutableArray<int> *next = [MutableArray array]; for (int x in cur) { [next addObject:x]; } [next addObject:i]; cur = next; } Log(@"%d %d", (int)cur.count, cur[4]);
+}
++ (void)t2
+{
+    MutableArray<String *> *a = [@[@"x"] mutableCopy]; for (int i = 0; i < 2; i++) { MutableArray<String *> *b = [MutableArray array]; for (String *s in a) { [b addObject:[s stringByAppendingString:@"y"]]; [b addObject:@"yy"]; } a = b; } Log(@"%d %@", (int)a.count - 1, a[3]);
+}
++ (void)t3
+{
+    MutableArray<String *> *a = [@[@"a"] mutableCopy];
+    String *f = a[0]; a = [@[@"b"] mutableCopy];
+    Log(@"%@ %@", f, a[0]);
+}
++ (void)t4
+{
+    MutableArray<int> *a = [@[1, 2, 3] mutableCopy]; if (a.count > 2) a = [@[4] mutableCopy]; else a = [MutableArray new];
+    Log(@"%d %d", (int)a.count, a[0]);
+}
++ (void)t5
+{
+    MutableArray<int> *a = [@[1, 2, 3] mutableCopy]; a = [U turned:a];
+    Log(@"%d %d %d", a[0], a[1], a[2]);
+}
++ (void)t6
+{
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; d = [@{@"b": 2} mutableCopy];
+    Log(@"%d %d", (int)d.count, d[@"b"]);
+}
++ (void)t7
+{
+    MutableArray<P> *v = [MutableArray array]; for (int i = 0; i < 3; i++) { MutableArray<P> *w = [MutableArray array]; for (P e in v) { [w addObject:e]; } if (i < 2) { P p = {i, [MutableArray array], @"n"}; [p.xs addObject:9]; [w addObject:p]; } v = w; } Log(@"%d %d %d", (int)v.count, v[1].a, v[0].xs[0]);
+}
++ (void)t8
+{
+    MutableArray<MutableArray<int> *> *g = [MutableArray array]; [g addObject:[@[1, 2] mutableCopy]]; { MutableArray<MutableArray<int> *> *h = [MutableArray array]; [h addObject:[@[7] mutableCopy]]; g = h; } Log(@"%d %d %d", (int)g.count, 0, g[0][0]);
+}
++ (void)t9
+{
+    MutableSet<int> *s = [MutableSet set]; for (int i = 0; i < 3; i++) { MutableSet<int> *t = [MutableSet set]; [t addObject:i]; [t addObject:4]; s = t; } Log(@"%d %d", (int)s.count, s.allObjects[1]);
+}
++ (void)t10
+{
+    MutableArray<int> *cur = [@[1, 2, 3] mutableCopy]; for (int i = 0; i < 2; i++) { MutableArray<int> *next = [U turned:cur]; cur = next; } Log(@"%d %d %d", cur[0], cur[1], cur[2]);
+}
++ (void)t11
+{
+    MutableArray<String *> *cur = [@[@"a", @"b"] mutableCopy];
+    MutableArray<String *> *old = [U words:cur]; cur = [@[@"c"] mutableCopy];
+    Log(@"%d %@ %@ %d %@", (int)old.count, old[0], old[1], (int)cur.count, cur[0]);
+}
++ (void)t12
+{
+    MutableArray<P> *cur = [MutableArray array];
+    P p = {7, [MutableArray array], @"n"}; [cur addObject:p];
+    MutableArray<P> *old = [U ps:cur]; cur = [MutableArray array];
+    P q = {2, [MutableArray array], @"m"}; [cur addObject:q];
+    Log(@"%d %@ %d %d %d", (int)old.count, old[0].name, old[0].a, (int)cur.count, cur[0].a);
+}
++ (void)t13
+{
+    MutableArray<int> *cur = [@[1, 2] mutableCopy];
+    MutableArray<int> *old = [U same:cur]; cur = [@[8] mutableCopy];
+    Log(@"%d %d %d %d", (int)old.count, old[0], cur[0], old[1]);
+}
+@end
+
+int main(void)
+{
+    [T t0];
+    [T t1];
+    [T t2];
+    [T t3];
+    [T t4];
+    [T t5];
+    [T t6];
+    [T t7];
+    [T t8];
+    [T t9];
+    [T t10];
+    [T t11];
+    [T t12];
+    [T t13];
+    return 0;
+}

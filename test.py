@@ -4829,7 +4829,7 @@ GIVES = [
     ('', '', '[T names:3 of:4];', '!no kernel or function `names:of:`'),
     ('', '', 'String *s = [T names:3];', '!what the call returns is not a string'),
     ('', '', 'Log(@"%@", [T names:3]);', '(\n    n0,\n    n1,\n    n2\n)'),
-    ('', '', 'MutableArray<String *> *a = [T names:1]; a = [T names:2];', '!stays the array that it is'),
+    ('', '', 'MutableArray<String *> *a = [T names:1]; a = [T names:2]; Log(@"%lu %@", a.count, a[1]);', '2 n1'),
     ('+ (Array<P> *)f;', '+ (Array<P> *)f { return @[]; }', 'Log(@"%d", [T f][0].k);', '!run-time checks'),
 ]
 GIVING = 'typedef struct { int k; } Q;\n@interface P : Struct\n@property int k;\n@property String *name;\n@property MutableArray<int> *xs;\n- (Array<int> *)more;\n- (Array<String *> *)words;\n@end\n@implementation P\n- (Array<int> *)more { return @[self.k, 2]; }\n- (Array<String *> *)words { return @[@"w", self.name]; }\n@end\n@interface T\n+ (MutableArray<String *> *)names:(int)n;\n' + "SAYS\n@end\n@implementation T\n" + '+ (MutableArray<String *> *)names:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"n%d", i]]; } return r; }\n' + "DOES\n@end\nint main(void) { @autoreleasepool { USES } return 0; }\n"
@@ -5793,6 +5793,82 @@ def one_name():
 
 
 tests["one name for variables of different kinds"] = one_name
+
+
+def with_objects():
+    """`arrayWithObject:`, `setWithObjects:` and their like"""
+    for how in ("--quick", "--release"):
+        rc, out = run(*([WYVEC, "run", HERE / "tests/with_objects.wyv"] if how == "--release" else ["env", WYVEC, "run", HERE / "tests/with_objects.wyv"]))
+        expect((rc, out) == (0, "2 4 c 3 7\n3 40 1 4 2 n\n30 50 3\n1 2 1 0\n7 1\n"), (how, rc, out))
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for line, says in (("Array<int> *a = [Array arrayWithObjects:1, 2];", "and then `nil`"), ("Set<int> *a = [Set setWithObjects:1];", "and then `nil`"),
+                           ("Array<int> *a = [Array arrayWithObject:@\"x\"];", "error")):
+            f.write_text("int main(void)\n{\n    " + line + "\n    return 0;\n}\n")
+            rc, out = run(WYVEC, "check", f)
+            expect(rc != 0 and says in out and "$" not in out and "3" in out, (line, rc, out))
+
+
+tests["arrays and sets with these objects"] = with_objects
+
+
+def given_again():
+    """`cur = next;` and `row = [MutableArray array];`, and where somebody else holds one of the two"""
+    want = '0 1 2\n5 3\n3 yy\na b\n1 4\n3 2 1\n1 2\n2 1 9\n1 0 7\n2 4\n1 2 3\n2 a b 1 c\n1 n 7 1 2\n2 1 8 2\n'
+    for how in ("--quick", "--release"):
+        rc, out = run(*([WYVEC, "run", HERE / "tests/given_again.wyv"] if how == "--release" else ["env", WYVEC, "run", HERE / "tests/given_again.wyv"]))
+        expect((rc, out) == (0, want), (how, rc, out))
+    make, s = "[U make:2]", "MutableArray<int> *s = [@[1] mutableCopy]; "
+    wrong = [
+        (s + f"MutableArray<int> *u = s; s = {make};", "it has another name"), (s + f"MutableArray<int> *u = {make}; s = u; [u addObject:3];", "take a copy, `s = [u mutableCopy];`"),
+        (s + f"MutableArray<int> *u = {make}; for (int i = 0; i < 2; i++) {{ s = u; }}", "take a copy"), (s + f"for (int x in s) {{ s = {make}; }}", "a loop goes through `s`"),
+        (s + f"for (int x in s) s = {make};", "a loop goes through `s`"), (s + f'void (^b)(void) = ^{{ Log(@"%d", s[0]); }}; s = {make}; b();', "a block uses it"),
+        (s + f"int *p = &s[0]; s = {make};", "there is a pointer to it"), (s + f"Array<int> *w = [s subarrayWithRange:MakeRange(0, 1)]; s = {make};", "a part of it has one"),
+        (s + f"int c = 1; s = c > 0 ? {make} : {make};", "by an `if`"), (s + f"for (int i = 0; i < 3; s = {make}) {{ i++; }}", "by a line of its own"),
+        ("Array<int> *s = @[1]; s = @[2];", "make `s` a `MutableArray`"), ("P p = [P new]; " + s + "s = p.xs;", "take a copy, `s = [p.xs mutableCopy];`"),
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        head = ("@interface P : Struct\n@property MutableArray<int> *xs;\n@end\n@interface U\n+ (MutableArray<int> *)make:(int)n;\n+ (void)change:(MutableArray<int> *)a;\n@end\n@implementation U\n"
+                "+ (MutableArray<int> *)make:(int)n { return [@[n] mutableCopy]; }\n+ (void)change:(MutableArray<int> *)a { GIVE }\n@end\nint main(void)\n{\n    LINE\n    return 0;\n}\n")
+        for give, line, says in [("[a addObject:1];", l, w) for l, w in wrong] + [("a = [U make:1];", "", "`a` was passed")]:
+            f.write_text(head.replace("GIVE", give).replace("LINE", line))
+            rc, out = run(WYVEC, "check", f)
+            expect(rc != 0 and says in out and "$" not in out, (line, rc, out))
+
+
+tests["variables given another array"] = given_again
+
+
+def in_braces():
+    """arrays of strings and dictionaries in the braces of a struct"""
+    want = 'a 3 b\na a 1 2\n2 1\n2 1\nx s 2\nv 4 0\nw 1\nk9 1\nx\nx\nx\nx\nx s\n2\n2\n3 z\n'
+    for how in ("--quick", "--release"):
+        rc, out = run(*([WYVEC, "run", HERE / "tests/braces.wyv"] if how == "--release" else ["env", WYVEC, "run", HERE / "tests/braces.wyv"]))
+        expect((rc, out) == (0, want), (how, rc, out))
+
+
+tests["arrays of strings in braces"] = in_braces
+
+
+def set_properties():
+    """sets as properties, and what they do not have"""
+    want = '2 1 0 1\n1 0 1\n2 3\na b\nb 2\n7\n2 1 5\n2 1\n1 2 3\n22 12\n1 0\n1 2 0\n0 3\n50 1 0\n1 0 1 7\n0 1\n2 1\n'
+    for how in ("--quick", "--release"):
+        rc, out = run(*([WYVEC, "run", HERE / "tests/set_properties.wyv"] if how == "--release" else ["env", WYVEC, "run", HERE / "tests/set_properties.wyv"]))
+        expect((rc, out) == (0, want), (how, rc, out))
+    head = "@interface R : Struct\n@property MutableSet<String *> *names;\n@property MutableSet<int> *nums;\n@property Set<int> *few;\n@property MutableDictionary<String *, BOOL> *d;\n@end\nint main(void)\n{\n    R r = [R new];\n    LINE\n    return 0;\n}\n"
+    wrong = [("[r.few addObject:1];", "make the property a `MutableSet`"), ("[r.names unionSet:r.names];", "a set of a struct as an argument"), ('r.names[@"a"] = YES;', "`addObject:` puts something into it"),
+             ('Log(@"%@", r.names);', "`MutableSet<String *>`"), ("[r.names addObject:3];", "must be a string"), ("[r.nums sort];", "there is no `sort`"), ('[r.d addObject:@"a"];', "there is no `addObject:`"),
+             ("MutableSet<int> *s = r.nums; [s addObject:1];", "take a copy")]
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for line, says in wrong:
+            f.write_text(head.replace("LINE", line)); rc, out = run(WYVEC, "check", f)
+            expect(rc != 0 and says in out and "$" not in out and "Member_" not in out, (line, rc, out))
+
+
+tests["sets as properties"] = set_properties
 tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_wholes.wyv": lambda: oracle(HERE / "tests/property_wholes.wyv")}
 
 took = {}

@@ -240,6 +240,8 @@ __attribute__((objc_root_class)) @interface Struct
 + (Predicate *)predicateWithBlock:(id)block;
 @end
 @interface Array<T> : Struct
++ (instancetype)arrayWithObject:(T)object;
++ (instancetype)arrayWithObjects:(T)first, ...;
 @property(readonly) String *description;
 @property(readonly) UInteger length;
 @property(readonly) T firstObject;
@@ -269,6 +271,7 @@ __attribute__((objc_root_class)) @interface Struct
 - (instancetype)initWithCapacity:(UInteger)capacity;
 + (MutableArray<T> *)array;
 - (void)setObject:(T)object atIndexedSubscript:(UInteger)index;
++ (instancetype)arrayWithArray:(Array<T> *)others;
 + (MutableArray<T> *)arrayWithCapacity:(UInteger)capacity;
 + (MutableArray<T> *)arrayWithLength:(UInteger)length;
 - (void)addObject:(T)object;
@@ -316,6 +319,8 @@ __attribute__((objc_root_class)) @interface Struct
 @property(readonly) String *description;
 + (instancetype)set;
 + (instancetype)setWithArray:(Array<T> *)objects;
++ (instancetype)setWithObject:(T)object;
++ (instancetype)setWithObjects:(T)first, ...;
 + (instancetype)setWithSet:(Set<T> *)other;
 - (instancetype)initWithArray:(Array<T> *)objects;
 - (instancetype)initWithSet:(Set<T> *)other;
