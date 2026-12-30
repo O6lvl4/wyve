@@ -462,7 +462,7 @@ typedef enum { SkimLook, EachLook, OnceLook, OverLook, LinedLook, MaskedLook, La
 - (void)onLike:(Emitted *)e { self.isX86 = e.isX86; self.isMasked = e.isMasked; self.isFull = e.isFull; self.tests = [MutableArray array]; self.lines = [MutableArray array]; }
 + (Scanned *)of:(Fun *)f by:(Emitted *)e
 {
-    Counted *c = [Counted in:f.body at:0]; Scanned *s = [[Scanned alloc] init]; [s onLike:e]; s.n = c.end; s.isAny = c.inside.count > 1; s.isWide = f.accel == 4; s.isFar = f.accel == 6;
+    Counting *c = [Counting in:f.body at:0]; Scanned *s = [[Scanned alloc] init]; [s onLike:e]; s.n = c.end; s.isAny = c.inside.count > 1; s.isWide = f.accel == 4; s.isFar = f.accel == 6;
     for (Code *first in c.inside) {
         Code *at = first;
         while (at.kind == IfCode) {
