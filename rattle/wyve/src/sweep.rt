@@ -33,6 +33,9 @@ const SWEEP: u64 = 1024;
 const SURE: u64 = 256;
 /// The first run of a longer one is so short: if some are below 0 it is likely that one of these is.
 const TRY: u64 = 64;
+/// The same for numbers with 64 bits, of which so few tell enough of the signs
+const LONG_SURE: u64 = 100;
+const LONG_TRY: u64 = 4;
 /// With how many to go it is worth it.
 const SOME: u64 = 16;
 /// Stores of up to so many have a way of their own on x86. With more, what LLVM does with the ones at the end hardly counts, and where
@@ -1765,8 +1768,8 @@ fn in_rows(w: &Sweep, i: &str, s: &str, body: &Code, b: &Code) -> Code {
     if t != L || w.factors {
         return seq(set_word(CAP, u64_of(SWEEP)), repeat(below(UNTIL), first(any)));
     }
-    let is_long = cmp(WORD, Op::Ge, left(), u64_of(SURE));
-    let start = seq(set_word(KIND, u64_of(1)), branch(is_long, seq(set_word(KIND, u64_of(0)), set_word(CAP, u64_of(TRY))), Code::Skip));
+    let is_long = cmp(WORD, Op::Ge, left(), u64_of(LONG_SURE));
+    let start = seq(set_word(KIND, u64_of(1)), branch(is_long, seq(set_word(KIND, u64_of(0)), set_word(CAP, u64_of(LONG_TRY))), Code::Skip));
     let raised = turns(&without_room(body), 51, seq(set_word(i, uv(BIG_FROM)), set_word(KIND, u64_of(1))));
     let turn = branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), raised, any);
     seq(set_word(CAP, u64_of(SWEEP)), seq(start, repeat(below(UNTIL), first(turn))))

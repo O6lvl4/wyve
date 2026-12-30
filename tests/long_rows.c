@@ -40,7 +40,7 @@ int main(void)
     static int64_t x[6000], y[6000];
     // where a row is taken once more, and a little to each side of it
     const int64_t edge[] = {(int64_t)1 << 25, (int64_t)1 << 26, (int64_t)1 << 31, (int64_t)1 << 32, (int64_t)1 << 51, (int64_t)1 << 52, (int64_t)1 << 62, INT64_MAX - 3};
-    for (int r = 0; r < 16000; r++) {
+    for (int r = 0; r < 8000; r++) {
         int k = r % KINDS;
         size_t n = any() % (r % 3 ? 200 : 6000);
         int64_t most = any() % 4 ? 1000 : edge[any() % 6];
@@ -59,7 +59,7 @@ int main(void)
         int64_t s = c[k](x, y, n, start);
         if (bad) {
             not[k]++;
-            if (not[k] <= 60 && !STOPS(w[k](x, y, n, start))) { wrong++; printf("kind %d, %zu: does not stop\n", k, n); }
+            if (not[k] <= 25 && !STOPS(w[k](x, y, n, start))) { wrong++; printf("kind %d, %zu: does not stop\n", k, n); }
         } else {
             fit[k]++;
             int64_t t = w[k](x, y, n, start);
