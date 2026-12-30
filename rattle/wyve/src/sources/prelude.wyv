@@ -71,8 +71,7 @@
 
 // Work that waits, by the numbers that stand for it: see `waits.rt`.
 @interface Wyve$Async
-@async
-+ (void)sleepForTimeInterval:(double)seconds;
++ (Wyve$UInt64)sleepForTimeInterval:(double)seconds;
 + (void)waitFor:(Wyve$UInt64)task;
 + (void)drop:(Wyve$UInt64)task;
 + (void)giveInt32:(int)value at:(Wyve$UInt64)place;

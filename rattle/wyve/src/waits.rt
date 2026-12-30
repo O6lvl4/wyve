@@ -84,6 +84,16 @@ fn drop_all(open: &[(String, String)], line: u64) -> Vec<Stmt> {
     open.iter().rev().flat_map(|o| drop_one(&o.0, line)).collect()
 }
 
+/// `[Async sleepForTimeInterval:seconds]`. The prelude, which comes later, has it as what is left of it.
+fn sleep() -> Sig {
+    let seconds = Param { name: String::from("seconds"), ty: Type::Value(Number::Double), noalias: false };
+    let contracts = Contracts { task: Some(0), ..Contracts::none() };
+    Sig {
+        selector: String::from("sleepForTimeInterval:"), first: String::from("sleepForTimeInterval"), params: vec![seconds], gives: Gives::Nothing,
+        contracts, line: 1, method: false, fixed: Vec::new(), is_private: false, flat: Flat::none(),
+    }
+}
+
 fn is_await(e: &Expr) -> bool {
     matches!(e, Expr::Call(a, _, _) if a == AWAIT)
 }
@@ -370,7 +380,8 @@ impl Waits {
 impl Program {
     /// Without `@async` and `await`.
     pub fn without_waits(mut self) -> E<Program> {
-        let sigs: Vec<(String, Vec<Sig>)> = self.ifaces.iter().map(|i| (i.0.clone(), i.1.clone())).collect();
+        let mut sigs: Vec<(String, Vec<Sig>)> = self.ifaces.iter().map(|i| (i.0.clone(), i.1.clone())).collect();
+        sigs.push((String::from(WAITS), vec![sleep()]));
         let w = Waits { sigs, structs: self.structs.clone(), parts: self.parts.clone() };
         for (n, defs, _) in self.impls.iter_mut() {
             for (d, b) in defs.iter_mut() {
@@ -406,7 +417,8 @@ impl Program {
 
     /// The bodies of blocks are read when nothing else is left: there is no way to wait in one, and so none to start something.
     pub fn no_waits(self) -> E<Program> {
-        let sigs: Vec<(String, Vec<Sig>)> = self.ifaces.iter().map(|i| (i.0.clone(), i.1.clone())).collect();
+        let mut sigs: Vec<(String, Vec<Sig>)> = self.ifaces.iter().map(|i| (i.0.clone(), i.1.clone())).collect();
+        sigs.push((String::from(WAITS), vec![sleep()]));
         let w = Waits { sigs, structs: Vec::new(), parts: Vec::new() };
         for (_, defs, _) in self.impls.iter() {
             for (_, b) in defs.iter() {
