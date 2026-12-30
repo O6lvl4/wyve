@@ -1220,6 +1220,10 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
                 let e = added(s, e)?;
                 sum_words(f, w, e, &mut words)?;
                 if let Some(c) = some {
+                    // to count needs no question about how large the numbers are, and LLVM does that well
+                    if matches!(e, Val::Lit(_, _)) {
+                        return None;
+                    }
                     let Val::Cmp(T, op, a, b) = c else { return None };
                     // the same with the two in the other order
                     let (op, a, b) = match op {
