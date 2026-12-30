@@ -1908,7 +1908,8 @@ impl<'a, 'b> Bounded<'a, 'b> {
                 let a = self.body(a);
                 branch(c, a, self.body(b))
             }
-            s => s.clone(),
+            // marks, and what is told to LLVM, which is asked before the loop here
+            _ => Code::Skip,
         }
     }
 }
