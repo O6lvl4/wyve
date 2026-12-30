@@ -5246,6 +5246,17 @@ def quick_builds():
         rc, out = run(WYVEC, "check", f, "--release"); expect(rc == 2 and "usage" in out, (rc, out))
 tests["quick builds"] = quick_builds
 
+def property_wholes():
+    """A range, or all of some, taken out of an array that is a property, and another put in its place."""
+    rc, out = run(WYVEC, "run", HERE / "tests/property_wholes.wyv")
+    expect(rc == 0 and out == "1 4 5 n2 n3 n4 n5 1 2 3 \n1 2 3 4 5 n1 n2 n3 n4 n5 1 2 3 4 5 \n1 5 n2 n4 1 2 3 \n4 9 7 x y 1 2 3 \nx y 1 2 3 \n1 2 3 4 5 n1 n2 n3 n4 n5 1 2 3 4 5 \n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for body, says in (("[b.xs removeObjectsInRange:MakeRange(1, 1)];", "run-time checks"), ("[b.ys removeObjectsInRange:MakeRange(0, 1)];", "does not change")):
+            f.write_text("@interface B : Struct\n@property MutableArray<int> *xs;\n@property Array<int> *ys;\n@end\n" + in_main("B b = [B new]; [b.xs addObject:1]; " + body)); rc, out = run(WYVEC, "run", f)
+            expect(rc != 0 and says in out, (rc, out))
+tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_wholes.wyv": lambda: oracle(HERE / "tests/property_wholes.wyv")}
+
 took = {}
 def timed(name, t):
     start = time.monotonic()
