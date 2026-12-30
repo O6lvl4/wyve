@@ -471,6 +471,7 @@ impl Method<'_> {
         for (i, f) in fields.iter().enumerate() {
             let p = match self.place(&ty, f) {
                 Some(p) => p.clone(),
+                None if *f == "#" => return wrong(line, format!("a `{ty}` is no array, and `for (… in …)` goes through one")),
                 None => return wrong(line, format!("`{ty}` has no property `{f}`")),
             };
             if i + 1 == fields.len() {

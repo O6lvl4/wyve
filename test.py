@@ -4530,7 +4530,7 @@ NIL = [('Log(@"%d %d %d %d", [T f:nil], [T f:n], m == nil, nil != n); m = n.k > 
        ('n.b = [T g:6]; for (N *e = n, *f = nil; e != nil; e = e.b) { if (f) { Log(@"%d %d", f.k, e.k); continue; } f = e; }', 0, "4 6\n"),
        ('Log(@"%@", n);', 1, "and it has none"), ('D *d = nil; Log(@"%@", d);', 1, "run-time checks"), ('D *d = [D new]; Log(@"%@ %d", d, [String stringWithFormat:@"%5@|", d].length == 6);', 0, "d 1\n"),
        ('auto x = nil; Log(@"%d", n.k);', 1, "the type of `x` is not clear here"), ('N *q = n, r; Log(@"%d", q.k);', 1, "expected `;`, found `,`"),
-       ('Log(@"%d", m.k);', 1, "run-time checks"), ('for (N *e in n) { }', 1, "after `N`"),
+       ('Log(@"%d", m.k);', 1, "run-time checks"), ('for (N *e in n) { }', 1, "a `N` is no array"),
        *[(x, 1, "there is no `nil`") for x in ('int x = nil; Log(@"%d", x);', 'Log(@"%d", nil == nil);', 'if (n.k == nil) Log(@"x");', 'if (nil) Log(@"x");')]]
 tests["objects: nil"] = no_object
 def objects_by_chance():
