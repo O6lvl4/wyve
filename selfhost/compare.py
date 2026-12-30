@@ -1,15 +1,15 @@
 """Holds what is written in Wyve here against the compiler in Rattle: both print what they make of a text, and it has to be the same.
 
-    wyvec exe selfhost/tokens.wyv -o tokens        the same for packages.wyv, passes.wyv, exprs.wyv and modules.wyv, and rattle/dump, built as rattle/wyvec is
-    python3 selfhost/compare.py tokens packages passes exprs modules dump [SEED [HOW MANY BROKEN TEXTS]]
+    wyvec exe selfhost/tokens.wyv -o tokens        the same for packages.wyv, loads.wyv, passes.wyv, exprs.wyv and modules.wyv, and rattle/dump, built as rattle/wyvec is
+    python3 selfhost/compare.py tokens packages loads passes exprs modules dump [SEED [HOW MANY BROKEN TEXTS]]
 """
-import random, re, subprocess, sys, tempfile
+import hashlib, os, random, re, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TOKENS, PACKAGES, PASSES, EXPRS, MODULES, DUMP = (str(Path(p).resolve()) for p in sys.argv[1:7])
-R = random.Random(int(sys.argv[7]) if len(sys.argv) > 7 else 1)
-MANY = int(sys.argv[8]) if len(sys.argv) > 8 else 6000
+TOKENS, PACKAGES, LOADS, PASSES, EXPRS, MODULES, DUMP = (str(Path(p).resolve()) for p in sys.argv[1:8])
+R = random.Random(int(sys.argv[8]) if len(sys.argv) > 8 else 1)
+MANY = int(sys.argv[9]) if len(sys.argv) > 9 else 6000
 
 # what is put into a text to break it
 BITS = ["'","\\","\"","@","@\"","/*","*/","//","#","#import ","#import \"a\"","#pragma mark x","#pragma x","#define N","#if","@[","@{","@(","@'","@1","@YES","@symbol(\"a","@link(\"b\")","0x","0x1.8p1","0x1p","1e","1e+","08","0777","1.5f","2ull","2abc","usize","é","'é'","'\\é'","'\\n'","''","'''","'a","\\q","$","a$b","\t","\r","…","\n","`","~","?",".5",".","..","<<=","&&","|=","^=","0x1.p-3f","0xffffffffffffffff","0x1ffffffffffffffff","18446744073709551615","18446744073709551616","01777777777777777777777","02777777777777777777777","1e400","1e-400","1e39f","3.4028235e38f","3.4028236e38f","@\"a\" @\"b\"","@\"\\n\\0\\\"x\"","@\"é\\t\""]
@@ -205,6 +205,50 @@ def package():
         return "// Made\n" * R.randrange(2) + "".join(c([f"{address()} {version()} {digest()}"] * 9 + ["", "  ", "//", " // x", "a b"]) + c(["\n"] * 9 + [" \n", "\r\n"]) for _ in range(R.randrange(4)))
     return "\n".join("/".join(c(["", ".", "..", "a", "b.wyv", "Package.wyv", "é"]) for _ in range(R.randrange(1, 7))) if R.random() < .7 else version() for _ in range(12))
 
+def content(imports):
+    """A small file with these imports, that declares some types and uses some, its own, those of others and the library's."""
+    c = R.choice; name = lambda: c(["Ball", "Box", "World", "Kind", "Speed", "Range", "Result", "Error", "Number", "FileManager", "Set", "Arguments"] if R.random() < .15 else ["Ball", "Box", "World", "Kind", "Speed"])
+    held = lambda: c([name(), "int", "Ball *", "Array<int> *", "Array<String *> *", "MutableSet<int> *", "Dictionary<String *, Ball> *", "Result<Ball> *", "Result<String *> *", "Date *", "Range", "Array<Array<int> *> *"])
+    declare = lambda: c([lambda: f"@interface {name()} : {c(['Struct', 'Struct', 'Object'])}\n@property {held()} a;\n- ({held()})m:({held()})x;\n@end", lambda: f"typedef enum {{ {c(['Red', 'Blue'])}, Green }} {name()};", lambda: f"typedef {c(['int', 'Ball', 'Speed', 'Box'])} {name()};",
+        lambda: f"typedef struct {{ {name()} b; int xs[{c('0244')}]; }} {name()};", lambda: f"const int {c(['N', 'M'])} = 4;"])()
+    use = lambda: c([lambda: f"{held()} v = [x f];", lambda: "NSString *s = [String stringWithContentsOfFile:p].value;", lambda: "Array<String *> *all = [[ProcessInfo processInfo] arguments];", lambda: "[[FileManager defaultManager] contentsOfDirectoryAtPath:p];",
+        lambda: "double t = ProcessInfo.systemUptime;", lambda: "Range r = [s rangeOfString:t].value; r = MakeRange(1, 2);", lambda: f"Number *n = {c(['d[k]', '@1'])};", lambda: "Number *n;", lambda: "for (Number *n in xs) { }", lambda: "[xs enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { n += x; }];",
+        lambda: "[xs enumerateObjectsUsingBlock:f];", lambda: "switch (k) { case Red: break; case Green: break; }", lambda: "Date *d = [Date date];", lambda: "return [Result value:3];", lambda: "[s stringByTrimmingCharactersInSet:[CharacterSet whitespaceCharacterSet]];", lambda: "xs = [ys copy];",
+        lambda: "auto e = Error; n = arc4random();", lambda: "[s caseInsensitiveCompare:t]; [s integerValue]; [s lastPathComponent];"])()
+    return "\n".join(imports) + "\n" + "\n".join(declare() for _ in range(R.randrange(3))) + (f"\n@implementation {name()}\n- ({held()})m:({held()})x {{ {' '.join(use() for _ in range(R.randrange(1, 4)))} }}\n@end" if R.random() < .7 else "") + "\n" + c(["", "", "", "'", "/*"] if R.random() < .06 else [""])
+
+def project(d):
+    """Files that import each other and packages, right or nearly, in the folder `d`: the file to begin with."""
+    c = R.choice; most = lambda right, wrong: c(right) if R.random() < .95 else c(wrong)
+    put = lambda path, text: (path.parent.mkdir(parents=True, exist_ok=True), path.write_text(text, newline=""))
+    names = ["main.wyv", "a.wyv", "b.wyv", "sub/c.wyv"][:R.randint(1, 4)]; packages = R.sample(["Physics", "Sound", "Waves"], c([0, 0, 1, 2, 3, 3])); renamed = lambda: c([f" ({most(['Ball', 'Box'], ['1', ''])} {most(['as'], ['is'])} {most(['Mine', 'Ball', 'Other'], [''])}{c(['', ', World as W', ','] if R.random() < .3 else [''])})"] + [""] * 3)
+    def file(here, others, needs):
+        out = [f'#import "{os.path.relpath(o, os.path.dirname(here) or ".")}"' for o in R.sample(others, R.randint(0, min(2, len(others))))]
+        if R.random() < .12: out.append(c(['#import "none.wyv"', '#import "/etc/hosts.wyv"', '#import "a.txt"', '#import ".wyv"', '#import "A.wyv"', '#import "Package.wyv"', '#import "../out.wyv"', f'#import "./{os.path.basename(here)}"', '#import "sub"', '#import "folder.wyv"', *out]))
+        out += [f"@import {n}{renamed()};" for n in R.sample(needs, R.randint(0, len(needs)))]
+        if R.random() < .06: out.append(c(["@import Nothing;", "@import Game;", "@import ;", "@import Physics", *[f"@import {n};" for n in needs]]))
+        return content(out)
+    versions = {n: (f"1.{R.randrange(4)}.0", f"1.{R.randrange(3)}.0") for n in packages}; fetched = {n for n in packages if R.random() < .4}
+    def requires(who): return "".join(f"@requires {n} " + (f'{versions[n][1]} from:@"a.b/{n.lower()}"\n' if n in fetched else f'at:@"{most(["../" * who + n], ["nowhere", "."])}"\n') for n in packages if R.random() < .93)
+    put(d / "out.wyv", content([])); (d / "game/folder.wyv").mkdir(parents=True)
+    lock = []
+    for k, n in enumerate(packages):
+        folder = d / f"store/a.b/{n.lower()}@{versions[n][0]}" if n in fetched else d / "game" / n
+        others = [f"{x}.wyv" for x in "xy"][:R.randint(1, 2)] if R.random() < .97 else []; needs = packages if R.random() < .15 else packages[k + 1:]
+        put(folder / "Package.wyv", f"@package {most([n], ['Game', 'String', 'Other'])}\n" + (requires(1) if R.random() < .8 else "") + most(["@end\n"], [""]))
+        for o in others: put(folder / o, file(o, [x for x in others if x != o], needs) + c(["", "", "", "int main(void) { return 0; }\n"]))
+        if n in fetched:
+            if R.random() < .3: put(folder / "deep/note.txt", "x\n")
+            files = sorted((str(f.relative_to(folder)).encode(), f.read_bytes()) for f in folder.rglob("*") if f.is_file())
+            all = hashlib.sha256(b"".join(hashlib.sha256(t).hexdigest().encode() + b"  " + p + b"\n" for p, t in files)).hexdigest()
+            if R.random() < .95: lock.append(f"a.b/{n.lower()} {versions[n][0]} sha256:{all if R.random() < .93 else '0' * 64}\n")
+            if R.random() < .03: put(folder / "new.wyv", "")
+    if packages or R.random() < .3: put(d / "game/Package.wyv", f"@package Game\n{requires(0)}@end\n")
+    if lock or R.random() < .1: put(d / "game/Package.lock", "".join(lock) + most([""], ["what\n"]))
+    if R.random() < .05: put(d / "game/sub/Package.wyv", "@package Inner\n@end\n")
+    for n in names: put(d / "game" / n, file(n, [x for x in names if x != n], packages))
+    return d / "game/main.wyv"
+
 def altered(texts):
     """A real program with a word less, twice, or another one in its place."""
     all = WORDS.findall(R.choice(texts)); i = R.randrange(len(all)); j = R.randrange(len(all))
@@ -215,8 +259,8 @@ def altered(texts):
     else: all[i], all[j] = all[j], all[i]
     return "".join(all)
 
-def same(what, files, *how, part="tokens"):
-    mine, theirs = (subprocess.run([*tool, *how, *map(str, files)], capture_output=True, timeout=300) for tool in ([*{"passes": [PASSES, str(ROOT / "rattle/wyve/src/sources")]}.get(part, [{"tokens": TOKENS, "exprs": EXPRS, "modules": MODULES, "packages": PACKAGES}.get(part)])], [DUMP, part]))
+def same(what, files, *how, part="tokens", say=True):
+    mine, theirs = (subprocess.run([*tool, *how, *map(str, files)], capture_output=True, timeout=300) for tool in ([*{"passes": [PASSES, str(ROOT / "rattle/wyve/src/sources")], "loads": [LOADS, str(ROOT / "rattle/wyve/src/sources")]}.get(part, [{"tokens": TOKENS, "exprs": EXPRS, "modules": MODULES, "packages": PACKAGES}.get(part)])], [DUMP, part]))
     if mine.returncode: sys.exit(f"{what}: mine stopped with {mine.returncode}: {mine.stderr.decode()[-300:]}")
     a, b = mine.stdout.split(b"\n"), theirs.stdout.split(b"\n")
     for i, (x, y) in enumerate(zip(a, b)):
@@ -227,13 +271,14 @@ def same(what, files, *how, part="tokens"):
             sys.exit(f"{what}: {file}\n  Wyve:   {x.decode()[:600]}\n  Rattle: {y.decode()[:600]}\n{text[:6000]}")
     if len(a) != len(b): sys.exit(f"{what}: one says more than the other")
     wrong = [l.split(b" wrong ", 1)[1] for l in a if b" wrong " in l]; kinds = {re.sub(rb"`[^`]*`", b"`", l) for l in wrong}
-    print(f"{what}: {len(files)} files, {len(a)} lines, the same; {len(wrong)} with a mistake, of {len(kinds)} kinds")
+    if say: print(f"{what}: {len(files)} files, {len(a)} lines, the same; {len(wrong)} with a mistake, of {len(kinds)} kinds")
 
 programs = sorted(p for d in ("tests", "examples", "bench") for p in (ROOT / d).rglob("*.wyv"))
 same("programs", programs)
 same("programs, with the names", programs, "--names")
 same("programs, for 32 bits", programs, "--names", "--narrow", "--own", "Object", "--own", "Set")
 same("what comes before the parser", programs, part="passes")
+same("with all that they import", programs, part="loads"); same("the same for 32 bits", programs[::9], "--narrow", part="loads")
 same("as packages, and their hashes", programs, part="packages")
 same("an expression, a type and a statement from each token", programs, part="exprs")
 same("whole programs", programs, part="modules")
@@ -251,6 +296,13 @@ with tempfile.TemporaryDirectory() as d:
     for i in range(MANY * 4):
         described.append(Path(d) / f"package{i}.wyv"); described[-1].write_text(package(), newline="")
     same("what is written about packages", described, part="packages")
+    # fetched packages have one place for all, so there is a run for each few
+    projects = [project(Path(d) / f"project{i}") for i in range(MANY)]
+    for i, p in enumerate(projects):
+        if (p.parent.parent / "store").exists(): (Path(d) / f"project{i}").rename(Path(d) / f"fetched{i}")
+    os.environ["WYVE_PACKAGES"] = str(Path(d) / "nowhere"); same("files that import each other", [p for p in projects if p.exists()], part="loads")
+    for f in sorted(Path(d).glob("fetched*"))[:MANY // 10]:
+        os.environ["WYVE_PACKAGES"] = str(f / "store"); same("packages that were fetched", [f / "game/main.wyv"], part="loads", say=False)
     exprs = []
     for i in range(MANY):
         exprs.append(Path(d) / f"expr{i}.wyv"); exprs[-1].write_text(";\n".join(R.choice([expression, expression, type_of])() for _ in range(8)) + "\n", newline="")

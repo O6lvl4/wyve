@@ -1,5 +1,5 @@
 #![dialect(Rust)]
-//! What a part of the compiler makes of a file, for `selfhost/` to be held against: `dump packages <file>…`, `dump passes <file>…`, `dump modules <file>…`, `dump exprs <file>…`, and
+//! What a part of the compiler makes of a file, for `selfhost/` to be held against: `dump loads [--narrow] <file>…`, `dump packages <file>…`, `dump passes <file>…`, `dump modules <file>…`, `dump exprs <file>…`, and
 //! `dump tokens [--inside] [--names [--narrow] [--own <type>]…] <file>…`.
 
 use std::env;
@@ -408,7 +408,47 @@ fn show_packages(text: &str, out: &mut String) {
     }
 }
 
+/// The files that a program has, what they see of each other, and their tokens when all is known that these need.
+fn show_loads(path: &str, narrow: bool, out: &mut String) {
+    let mut all = load::Files::none();
+    all.narrow = narrow;
+    match all.load(path) {
+        Ok(()) => {}
+        Err(load::Stop::System(_)) => {
+            out.push_str("system\n");
+            return;
+        }
+        Err(load::Stop::Wrong(m)) => {
+            let (shown, line) = all.found_at(&m, path);
+            out.push_str(&format!("{shown}:{line} wrong {} | {}\n", m.message, m.notes.join(" ")));
+            return;
+        }
+    }
+    for p in all.packages.iter() {
+        out.push_str(&format!("package {} {} {} {} {} of", p.name, p.unique, p.shown, p.real, p.fetched.is_some() as u8));
+        for j in p.face.iter() {
+            out.push_str(&format!(" {j}"));
+        }
+        out.push_str("\n");
+    }
+    for f in all.files.iter() {
+        out.push_str(&format!("file {} {} {} sees", f.shown, f.real, f.package.map_or("-", |p| all.packages[p].unique.as_str())));
+        for j in f.sees.iter() {
+            out.push_str(&format!(" {j}"));
+        }
+        for i in f.packages.iter() {
+            out.push_str(&format!(" {} {} {}", i.package, i.line, i.to));
+            for (a, b) in i.renamed.iter() {
+                out.push_str(&format!(" {a} as {b}"));
+            }
+        }
+        out.push_str("\n");
+        show_tokens(&f.tokens, out);
+    }
+}
+
 fn main() {
+    let as_loads = env::args().nth(1).is_some_and(|a| a == "loads");
     let as_packages = env::args().nth(1).is_some_and(|a| a == "packages");
     let passes = env::args().nth(1).is_some_and(|a| a == "passes");
     let exprs = env::args().nth(1).is_some_and(|a| a == "exprs");
@@ -440,6 +480,11 @@ fn main() {
                 continue;
             }
             _ => {}
+        }
+        if as_loads {
+            out.push_str(&format!("== {path}\n"));
+            show_loads(&path, narrow, &mut out);
+            continue;
         }
         let text = match fs::read_to_string(&path) {
             Ok(t) => t,
