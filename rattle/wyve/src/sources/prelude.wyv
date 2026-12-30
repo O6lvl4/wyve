@@ -56,6 +56,8 @@
 + (Wyve$Int64)folder:(Wyve$String *)text into:(Wyve$Byte *)into count:(Wyve$UInteger)count;
 @bounds(into: count)
 + (Wyve$Int64)environment:(Wyve$String *)text into:(Wyve$Byte *)into count:(Wyve$UInteger)count;
++ (void)leave:(Wyve$Int64)code;
++ (Wyve$UInt64)random;
 @bounds(into: count)
 + (Wyve$Int64)textAt:(Wyve$UInt64)address into:(Wyve$Byte *)into count:(Wyve$UInteger)count;
 + (Wyve$Int64)argumentCount;

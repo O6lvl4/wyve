@@ -924,7 +924,7 @@ impl Rewriting {
             }
             let of_lib = |f: &str| match f {
                 "sin" | "cos" | "tan" | "atan" | "log" | "tanh" | "exp" => 1,
-                "pow" | "atan2" => 2,
+                "pow" | "atan2" | "fmod" => 2,
                 _ => 0,
             };
             let is_short = f.ends_with('f') && of_lib(&f[..f.len() - 1]) > 0;
@@ -940,7 +940,7 @@ impl Rewriting {
                 }
                 return Ok(Expr::Call(String::from(LIB), String::from(plain), given));
             }
-            let known = ["asin", "acos", "sinh", "cosh", "log2", "log10", "exp2", "cbrt", "hypot", "fmin", "fmax", "fmod"];
+            let known = ["asin", "acos", "sinh", "cosh", "log2", "log10", "exp2", "cbrt", "hypot", "fmin", "fmax"];
             let ran = match lookup(env, f) {
                 None if known.iter().any(|k| *k == f) => {
                     return unsupported(line, format!("calling `{}` is not implemented yet", f))

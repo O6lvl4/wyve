@@ -182,6 +182,8 @@ in hexadecimal or as `'a'`.
   least one, which has no opposite.
 - `M_PI`, `M_E`, `M_SQRT2` and the others of C, `INT_MAX`, `INT_MIN`, `INT64_MAX`, `IntegerMax`, `UIntegerMax`, `DBL_MAX`,
   `FLT_EPSILON`, `INFINITY` and `NAN` are there without an `@import`. A constant of your own with such a name goes before it.
+- `fmod(x, y)` and `fmodf(x, y)` give what is left of `x`, exactly, as in C. `arc4random()` and `arc4random_uniform(n)` give a `UInteger` that nobody
+  can guess, below 2^32 or below `n`. `exit(code);` ends the program after what was printed is out; nothing behind it is reached.
 - `sin`, `cos`, `tan`, `atan`, `atan2(y, x)`, `exp`, `log`, `tanh` and `pow(x, y)` give a `float` for `float`s and else a
   `double`; `sinf(x)` and its like are there for a `float`, too. They are worked out here, not by the system, so they give
   the same on every machine: at most 1 unit in the last place off, for angles of any size, and nearly always the closest
@@ -303,6 +305,12 @@ found.firstObject; found.lastObject; [found objectAtIndex:0];
 [found exchangeObjectAtIndex:0 withObjectAtIndex:1];
 [found isEqualToArray:other];                   // as many, and each equal to the one in its place
 Array<int> *part = [found subarrayWithRange:MakeRange(1, 2)];   // a copy, with a name or after `return`
+Array<int> *more = [found arrayByAddingObject:7];               // so are these, and arrayByAddingObjectsFromArray:
+Array<int> *turned = [[found reverseObjectEnumerator] allObjects];
+for (int x in [found reverseObjectEnumerator]) { … }            // from the end, without a copy
+[found removeObjectsInRange:MakeRange(0, 2)];                   // what comes after moves down
+[found removeObjectsInArray:other];                             // all that are equal to one of those
+[found setArray:other];
 ```
 
 An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for or compared. Arrays of arrays do not have these methods yet.
@@ -697,8 +705,9 @@ player.colours = @{@"Ann": @"red"};
 Player other = player;                         // has a dictionary of its own
 ```
 
-It has what every dictionary has but the sorted indexes. To pass one to a method, or to give it a name, take a copy: `[player.wins mutableCopy]`; and
-`player.wins = d;` copies what is in `d`. Strings that were replaced do not pile up: their room is used again.
+It has what every dictionary has but the sorted indexes. A method that takes a `Dictionary` gets it as it is, `[Words total:player.wins]`, and nothing
+is copied. For one that takes a `MutableDictionary`, or for another name, take a copy: `[player.wins mutableCopy]`. `player.wins = d;` copies
+what is in `d`. Strings that were replaced do not pile up: their room is used again.
 
 An array of strings can be a property in the same way:
 
@@ -722,10 +731,26 @@ The elements can have strings, arrays and dictionaries themselves, as deep as yo
 [team.players addObject:player];               // copies `player`, with what is in it
 team.players[0].name = @"Ann";
 [team.players[0].items addObject:3];
+for (int item in team.players[0].items) { … }   // as they are when the loop begins
 Team other = team;                             // has players of its own
 ```
 
-A struct cannot have an array of its own kind, and an array of arrays cannot be a property yet.
+A struct cannot have an array of its own kind.
+
+An array of arrays can be a property as well, two deep:
+
+```objc
+@property MutableArray<MutableArray<int> *> *rows;
+
+[grid.rows addObject:@[1, 2, 3]];              // copies the row
+grid.rows[0][1] = 5;
+[grid.rows[0] addObject:4];
+for (Array<int> *row in grid.rows) { … }
+grid.rows = @[@[1], @[2, 3]];
+```
+
+All rows at once have no other name and are no argument: pass a row, `[Words sum:grid.rows[0]]`, or the struct. In `grids[i].rows[j][k] = 1` put the
+struct in a variable first, and then back.
 
 ## Devices
 
@@ -940,7 +965,7 @@ int (^scaled)(int) = ^(int x) { return x * factor; };
 As in Objective-C it goes on with the `factor` there was when it was made. The variable cannot be given another block later.
 What takes a block can call it or pass it on, but not return it, so nothing outlives what it refers to. A function that takes a block is compiled once for each it
 gets, with no pointer to a function: LLVM can put the block into the loop. C cannot call such a
-function.
+function. What is made for a block has no name outside of the module, so nothing is left of it where it was put in place.
 
 A `-` method can take one as well, `[shelf each:^(int i) { … }]`. A block in a method reads `self` and `_x`: as a struct is a value, it has a copy
 of what `self` is when the block is made, and cannot change it. It can return a string or a struct, too: `String *(^name)(int) = ^(int i) { … };`.
@@ -1145,6 +1170,22 @@ The rounds may be done by several threads at once, and what comes out is what th
 - **A small loop stays on its thread**, and costs one comparison more than a plain one. A longer one is started here, and shared
   out when it has taken some microseconds. So `n` can be anything.
 - If a check stops one round, the program stops.
+
+### Sums
+
+```objc
+double dot = [Parallel sumFloat64Count:n body:^double(UInteger i) { return xs[i] * ys[i]; }];
+Int64 total = [Parallel sumInt64Count:n body:^Int64(UInteger i) { return (Int64)xs[i]; }];
+```
+
+**The result has the same bits with any number of threads, on any machine.** How `n` is cut up is part of the meaning, and nothing else
+decides it: pieces of at most 1,024 numbers (4,096 of `Int64`), each added in eight lanes (sixteen) that are joined by halves, and then the pieces in pairs. So a sum of
+`double` is not what a plain loop gives to the last bit, and is usually closer to the true one, as less is lost in rounding.
+
+An `Int64` sum that does not fit stops the program, also where only a part of it does not fit. The block gives the value to add, and
+cannot write to arrays.
+
+### Threads
 
 There is one thread for each fast core on a Mac, and for each core on Linux; `WYVE_THREADS=4` sets another number. They start with the
 first loop that needs them and wait for the next one. With `--bare` it is a plain loop.
