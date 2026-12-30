@@ -5,7 +5,7 @@ decision and not an accident. To begin, there is [a first program](start.md). Wh
 
 ## The same
 
-Interfaces, categories, class extensions, methods and messages, `self`, properties with `nonatomic`, `readonly`, `copy`, `strong`, `retain`,
+Interfaces, categories, class extensions with properties of their own, `{ int _count; }` in an `@implementation`, methods and messages, `self`, properties with `nonatomic`, `readonly`, `copy`, `strong`, `retain`,
 `assign`, `getter=` and `setter=`, `_x`, getters and setters as calls or with a dot, `typedef struct`, `{1, 2}`, `{.x = 1}`, `(Point){1, 2}`, `{0}`, enumerations, `const`,
 `static … const`, `if (n)`, `while (1)`, `if`, `for`, `for … in`, `while`, `do`, `switch`, `? :`, blocks as arguments and in variables, `int xs[2][3]`,
 `Array<Array<int> *> *`, `auto`, `__auto_type`, `@autoreleasepool`, `@"…"`, `@[…]`, `@{…}`,
