@@ -1743,6 +1743,42 @@ def array_parts():
                            ("Array<B> *d = @[]; BOOL k = [d isEqualToArray:d];", "a struct has no equality")]:
             f.write_text("typedef struct { int k; } B;\n" + in_main("Array<int> *a = @[1, 2, 3, 4]; " + body)); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1, 3) if says is None else rc in (1, 3) and says in out, f"{body}: {rc} {out}")
 
+SELF_AND_BLOCKS = """@interface B : Struct
+@property int x;
+- (void)each:(void (^)(int))f;
+- (void)go;
+- (void)up;
+@end
+@interface C : Struct
+@property int x;
+- (void)each:(void (^)(int))f;
+@end
+@interface T
++ (B)one;
+@end
+@implementation B
+- (void)each:(void (^)(int))f { f(self.x); }
+- (void)up { self.x += 1; }
+- (void)go { BODY }
+@end
+@implementation C
+- (void)each:(void (^)(int))f { f(self.x + 1); }
+@end
+@implementation T
++ (B)one { return (B){1}; }
+@end
+int main(void) { MAIN return 0; }
+"""
+def blocks_and_self():
+    """`-` methods take blocks, a block reads a copy of `self`, blocks return strings and structs, and `self` is passed by its value."""
+    rc, out = run(WYVEC, "run", HERE / "tests/owned_blocks.wyv"); expect(rc == 0 and out == '3 6 3 6 6 9 \n5 69\n15 4\n105 100\n4203 10\n18 100 200 1500 \n5 many many \n2\n2 1 \n4 made 12\na- -b- -c-3 6 8\n', out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "b.wyv"; none = "^(int i) { }"; says = '^(int i) { Print(@"%d", i); }'
+        for body, main, code, want in [("[self each:^(int i) { self.x = i; }];", "", 1, "copy of `self`"), ("[self each:^(int i) { _x += i; }];", "", 1, "copy of `self`"), ("[self each:^(int i) { [self up]; }];", "", 1, "may change `self`"),
+                                       ("", "B b; [b each:3];", 1, "needs a block"), ("", f"B b; [b up:{none}];", 1, "takes no block"), ("", f"B b; C c = {{4}}; [c each:{says}]; [b each:{says}];", 0, "50"),
+                                       ("", f"[[T one] each:{none}];", 1, "more than one type"), ("", "B b; [b each:^(int i, int j) { }];", 1, "this block is a"), ("", f"[B each:{none}];", 1, "takes no block")]:
+            f.write_text(SELF_AND_BLOCKS.replace("BODY", body).replace("MAIN", main)); rc, out = run(WYVEC, "run", f); expect(rc == code and want in out, f"{body}{main}: {rc} {out}")
+
 def nearest_floats():
     """`floatValue` rounds once: right between two floats, the digits that a `double` has no room for decide. Against C's `strtof`."""
     with tempfile.TemporaryDirectory() as d:
@@ -3597,7 +3633,7 @@ tests["files, folders, environment"] = system_calls
 tests["foundation"] = foundation
 tests["results"] = results
 tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
-tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: parts.wyv"] = lambda: oracle(HERE / "tests/parts.wyv"); tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
+tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: parts.wyv"] = lambda: oracle(HERE / "tests/parts.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
 tests["oracle: foundation.wyv"] = lambda: oracle(HERE / "tests/foundation.wyv")
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'

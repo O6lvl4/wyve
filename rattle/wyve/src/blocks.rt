@@ -10,6 +10,7 @@
 //!     + (void)each$…:(int *)xs … low$1:(int)low$1                        `each:do:`, for this block
 //!       { … body(xs[i]); … }    →    { … [T f$block1:xs[i] low:low$1]; … }
 
+use crate::conform::ADDED_TO_STRINGS;
 use crate::lex::{tokens, Kind, Mistake, Token};
 use crate::parse::Parser;
 use crate::program::*;
@@ -137,6 +138,20 @@ fn bounds_of(held: &Held, x: &str) -> Vec<(String, String)> {
         Held::Array(_, _) => vec![(String::from(x), format!("{}$n", x))],
         _ => Vec::new(),
     }
+}
+
+/// What a block calls the `self` of the method around it: a struct like any other from there, so it gets a copy.
+const THIS: &str = "this$";
+
+/// What a method, or a block in one, has under that name.
+fn this_of(iface: &str, method: bool) -> Scope {
+    let iface = if iface == ADDED_TO_STRINGS { "Wyve$String" } else { iface };
+    if method { vec![(String::from(THIS), Held::Value(Type::Record(String::from(iface), false, false)))] } else { Vec::new() }
+}
+
+/// In the method itself that is `self`.
+fn with_self(method: bool, body: Vec<Stmt>) -> Vec<Stmt> {
+    if method { subst_all(&body, &[(String::from(THIS), Expr::Var(String::from("self")))]) } else { body }
 }
 
 /// What is passed for them where it is called `x`.
@@ -558,8 +573,58 @@ impl Rewriting {
         Ok(())
     }
 
+    /// The body of a block with a name of its own for `self`, and for `_x`.
+    fn about_this(&self, env: &Scope, ps: &[(String, String)], toks: &[Token]) -> Vec<Token> {
+        let ty = match lookup(env, THIS) {
+            Some(Held::Value(Type::Record(n, _, _))) => n,
+            _ => return toks.to_vec(),
+        };
+        let fields = lookup(&self.structs, ty);
+        let mut out: Vec<Token> = Vec::new();
+        for t in toks.iter() {
+            let is_name = !out.last().is_some_and(|l| l.is_symbol("."));
+            match &t.kind {
+                Kind::Word(w) if w == "self" && is_name => out.push(name(THIS, t.line)),
+                Kind::Word(w) if is_name && w.starts_with('_') && !ps.iter().any(|p| p.1 == *w) && lookup(env, w).is_none()
+                    && fields.is_some_and(|fs| fs.iter().any(|f| head_of(&f.0) == w[1..])) => {
+                    out.push(name(THIS, t.line));
+                    out.push(sym(".", t.line));
+                    out.push(name(&w[1..], t.line));
+                }
+                _ => out.push(t.clone()),
+            }
+        }
+        out
+    }
+
+    /// The interface with the `-` method `s` that takes a block, for what it is sent to.
+    fn sent_to(&self, env: &Scope, line: u64, to: &Expr, s: &str) -> E<String> {
+        let known = match to {
+            Expr::Var(x) if x == "self" => lookup(env, THIS),
+            Expr::Var(x) | Expr::Index(x, _) => lookup(env, x),
+            _ => None,
+        };
+        let known = match known {
+            Some(Held::Value(Type::Record(t, _, _))) => Some(t.clone()),
+            Some(Held::Array(t, _) | Held::Growing(t)) if matches!(to, Expr::Index(..)) => Some(t.clone()),
+            _ => None,
+        };
+        // the methods that a program has added to strings are elsewhere
+        let known = known.map(|t| if t == "Wyve$String" { String::from(ADDED_TO_STRINGS) } else { t });
+        let all: Vec<&String> = self.ifaces.iter().filter(|i| i.1.iter().any(|d| d.method && d.selector == s && takes_block(d))).map(|i| &i.0).collect();
+        match (known, all.as_slice()) {
+            (Some(t), all) if all.contains(&&t) => Ok(t),
+            (Some(t), _) if t == ADDED_TO_STRINGS => wrong(line, format!("`{}` of `Wyve$String` takes no block", s)),
+            (Some(t), _) => wrong(line, format!("`{}` of `{}` takes no block", s, t)),
+            (None, [one]) => Ok((*one).clone()),
+            (None, []) => wrong(line, format!("no `-` method `{}` takes a block", s)),
+            (None, _) => wrong(line, format!("more than one type has a `{}` that takes a block: give what it is sent to a name first", s)),
+        }
+    }
+
     /// The function that a block becomes, in the interface and the @implementation around it.
     fn block_as(&mut self, place: &Place, env: &Scope, ret: &str, types: &[String], ps: &[(String, String)], toks: &[Token], line: u64) -> E<(Ran, Vec<Capture>)> {
+        let toks = &self.about_this(env, ps, toks);
         self.count += 1;
         let n = self.count;
         let has: Vec<String> = ps.iter().map(|p| p.0.clone()).collect();
@@ -584,6 +649,7 @@ impl Rewriting {
         let mut changed = Vec::new();
         sets(&body, &mut changed);
         if let Some(x) = changed.iter().find(|x| around.iter().any(|c| c.0 == **x)) {
+            let x = if x == THIS { "self" } else { x.as_str() };
             return wrong(line, format!("a block gets a copy of `{}`, so it cannot change it; what it finds can go in an array that grows", x));
         }
         let mut captures: Vec<Capture> = Vec::new();
@@ -620,6 +686,8 @@ impl Rewriting {
         } else {
             match Number::named(ret) {
                 Some(t) => Gives::Value(t),
+                None if ret == "Wyve$String" => Gives::String,
+                None if lookup(&self.structs, ret).is_some() => Gives::Struct(String::from(ret)),
                 None => return unsupported(line, format!("a block that returns a `{}`", ret)),
             }
         };
@@ -652,14 +720,16 @@ impl Rewriting {
     /// The call `[x s args]` with a block among its arguments, to a version of what it calls for just that
     /// block.
     fn version(&mut self, place: &Place, env: &Scope, line: u64, x: &str, s: &str, args: &[Expr]) -> E<Expr> {
-        let callee = self.ifaces.iter().find(|i| i.0 == x).and_then(|i| i.1.iter().find(|d| d.selector == s && takes_block(d))).cloned();
+        self.version_for(place, env, line, x, None, s, args)
+    }
+
+    /// The same for a `-` method, which is sent to `to`.
+    fn version_for(&mut self, place: &Place, env: &Scope, line: u64, x: &str, to: Option<&Expr>, s: &str, args: &[Expr]) -> E<Expr> {
+        let callee = self.ifaces.iter().find(|i| i.0 == x).and_then(|i| i.1.iter().find(|d| d.selector == s && d.method == to.is_some() && takes_block(d))).cloned();
         let callee = match callee {
             Some(c) => c,
             None => return wrong(line, format!("`{}` of `{}` takes no block", s, x)),
         };
-        if callee.method {
-            return unsupported(line, String::from("a `-` method that takes a block"));
-        }
         if callee.params.len() != args.len() {
             return wrong(line, format!("`{}` takes {} arguments", s, callee.params.len()));
         }
@@ -716,7 +786,11 @@ impl Rewriting {
         let which: Vec<String> = blocks.iter().map(|b| format!("{}_{}", b.1.iface, b.1.selector)).collect();
         let first = format!("{}${}", stem(&callee), which.join("_"));
         out.append(&mut brought);
-        let call = Expr::Call(String::from(x), first.clone(), out);
+        let call = match to {
+            None => Expr::Call(String::from(x), first.clone(), out),
+            Some(Expr::Var(y)) => Expr::Call(y.clone(), first.clone(), out),
+            Some(e) => Expr::Send(Box::new(self.expr(place, env, line, e)?), first.clone(), out),
+        };
         let version = (String::from(x), first.clone());
         if self.versions.contains(&version) {
             return Ok(call);
@@ -746,6 +820,7 @@ impl Rewriting {
             inside.push((f.clone(), Held::Block(ran)));
         }
         inside.append(&mut scope_of(&kept));
+        inside.append(&mut this_of(x, callee.method));
         let mut sig = callee.clone();
         sig.selector = first.clone();
         sig.first = first.clone();
@@ -761,6 +836,7 @@ impl Rewriting {
         self.count = 0;
         let body = self.stmts(&Place { at, iface: String::from(x), first }, inside, &body)?;
         self.count = saved;
+        let body = with_self(callee.method, body);
         self.made.push(Made { place: at, iface: String::from(x), sig, body });
         Ok(call)
     }
@@ -777,8 +853,9 @@ impl Rewriting {
         match e {
             Expr::Block(_, _, _) => wrong(line, String::from("a block can only be passed, or given to a variable of its type: it cannot be returned, or put in an array")),
             Expr::Send(x, s, args) => {
-                if args.iter().any(is_block) {
-                    return unsupported(line, String::from("a `-` method that takes a block"));
+                if args.iter().any(is_block) || self.ifaces.iter().any(|i| i.1.iter().any(|d| d.method && d.selector == *s && takes_block(d))) {
+                    let of = self.sent_to(env, line, x, s)?;
+                    return self.version_for(place, env, line, &of, Some(x), s, args);
                 }
                 let x = self.expr(place, env, line, x)?;
                 Ok(Expr::Send(Box::new(x), s.clone(), self.exprs(place, env, line, args)?))
@@ -884,6 +961,13 @@ impl Rewriting {
             Some(i) => i.1.iter().any(|d| d.selector == s && takes_block(d)),
             None => false,
         };
+        if lookup(env, x).is_some() || x == "self" || x.contains('.') {
+            if args.iter().any(is_block) || self.ifaces.iter().any(|i| i.1.iter().any(|d| d.method && d.selector == s && takes_block(d))) {
+                let to = Expr::Var(String::from(x));
+                let of = self.sent_to(env, line, &to, s)?;
+                return self.version_for(place, env, line, &of, Some(&to), s, args);
+            }
+        }
         if takes || args.iter().any(is_block) {
             return self.version(place, env, line, x, s, args);
         }
@@ -1086,7 +1170,9 @@ impl Program {
                 }
                 r.count = 0;
                 let place = Place { at, iface: n.clone(), first: stem(d) };
-                out.push((d.clone(), r.stmts(&place, scope_of(&d.params), b)?));
+                let mut env = scope_of(&d.params);
+                env.append(&mut this_of(n, d.method));
+                out.push((d.clone(), with_self(d.method, r.stmts(&place, env, b)?)));
             }
             impls.push((n.clone(), out, *l));
         }
@@ -1108,6 +1194,8 @@ impl Program {
                             let text = match ret.as_str() {
                                 "void" => String::from("}"),
                                 "BOOL" => String::from("return NO; }"),
+                                "Wyve$String" => String::from("return @\"\"; }"),
+                                t if Number::named(t).is_none() => format!("return ({}){{0}}; }}", t),
                                 _ => format!("return ({})0; }}", ret),
                             };
                             let mut ts = tokens(&text, d.line).map_err(|m| vec![m])?;
@@ -1119,7 +1207,10 @@ impl Program {
                 }
                 r.count = 0;
                 let place = Place { at, iface: n.clone(), first: format!("{}$unused", stem(d)) };
-                r.version(&place, &scope_of(&d.params), d.line, n, &d.selector, &args)?;
+                let mut env = scope_of(&d.params);
+                env.append(&mut this_of(n, d.method));
+                let this = Expr::Var(String::from("self"));
+                r.version_for(&place, &env, d.line, n, if d.method { Some(&this) } else { None }, &d.selector, &args)?;
             }
         }
         // the versions of what is in the prelude have an @implementation of their own

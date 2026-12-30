@@ -943,6 +943,9 @@ impl Parser {
             return unsupported(line, "a `Wyve$Dictionary` as a parameter; `Wyve$MutableDictionary` can be one. This");
         }
         if may_be_struct(&n) {
+            if self.is("(") && self.symbol_at(1, "^") {
+                return self.block_type(&n, false);
+            }
             // a struct, if it is anything; that is settled once the whole file is read
             let pointer = self.took("*");
             return Ok(Type::Record(n, pointer, is_const));
@@ -1363,7 +1366,7 @@ impl Parser {
         if self.took("(") {
             if x != "fma" && x != "fmaf" {
                 let args = self.listed_exprs(")")?;
-                return Ok(Expr::Call(format!("^{}", x), String::new(), args));
+                return self.field_of(Expr::Call(format!("^{}", x), String::new(), args));
             }
             let a = self.expr()?;
             self.expect(",")?;
@@ -1485,6 +1488,8 @@ impl Parser {
             }
             // `[[a trimmed] intValue]`
             Kind::Symbol(s) if s == "[" || s == "@[" || s == "(" => to = Some(self.unary()?),
+            // `[name(3) length]`, where `name` is a block
+            Kind::Word(_) if self.symbol_at(1, "(") => to = Some(self.unary()?),
             Kind::Word(n) if n == "Wyve$Array" => {
                 self.skip();
                 let no = "an `Wyve$Array` does not change, so nothing could fill one of zeros: write";

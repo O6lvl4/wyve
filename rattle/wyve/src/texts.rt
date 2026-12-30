@@ -2026,7 +2026,7 @@ impl<'a> Texts<'a> {
             e => e,
         };
         let changes = |_: &str, f: &str| self.shapes.changing.iter().any(|c| c.1 == f);
-        !changes_self(&changes, &mapped_all(&to_self, &renamed_all(&me, b)))
+        !changes_self(&changes, &|_, _| false, &mapped_all(&to_self, &renamed_all(&me, b)))
     }
 
     /// Are the arrays in `p`, a struct or an array of them, neither changed nor passed to what may change them in `b`?
@@ -2047,7 +2047,7 @@ impl<'a> Texts<'a> {
         };
         let changes = |_: &str, f: &str| self.shapes.changing.iter().any(|c| c.1 == f);
         // numbers in it may change, which the look for methods would take for more
-        !changes_self(&changes, &mapped_all(&to_self, &only_calls(&renamed_all(&me, b))))
+        !changes_self(&changes, &|_, _| false, &mapped_all(&to_self, &only_calls(&renamed_all(&me, b))))
     }
 
     /// Is something in `p` other than a number given a value?
