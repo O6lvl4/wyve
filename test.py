@@ -2142,6 +2142,18 @@ def frees_everywhere():
             seen += len(owned)
     expect(seen > 5)
 
+def asked_first():
+    """To ask whether something can be read takes nothing out of it: a pipe has its first letter only once."""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text("""int main(int argc, char **argv) {
+    String *path = ProcessInfo.arguments[1]; BOOL can = [File isReadableFileAtPath:path]; Result<String *> *all = [String stringWithContentsOfFile:path];
+    Log(@"%d %d %@", can, all.ok, all.ok ? all.value : @"-"); return 0;
+}
+"""); rc, out = run(WYVEC, "exe", f, "-o", Path(d) / "a"); expect(rc == 0, out)
+        said = lambda how: subprocess.run(["bash", "-c", how], cwd=d, capture_output=True, text=True, timeout=30).stdout
+        expect(said("./a <(printf '{abc}')") == "1 1 {abc}\n", said("./a <(printf '{abc}')"))
+        expect(said("./a .; ./a none; printf x > one; ./a one") == "0 0 -\n0 0 -\n1 1 x\n", "a folder, nothing, and a file")
+
 def files():
     """Files, standard input and arguments: against Python, and where things go wrong."""
     with tempfile.TemporaryDirectory() as d:
@@ -3884,7 +3896,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "whole arrays of structs": adding_many, "two names for a pool": beside, "keeping strings": keeping, "adding structs in loops": adding_structs, "adding until it returns": adding_until, "seeking": seeking, "signs": signs, "what stays the same": still, "oracle: still.wyv": lambda: oracle(HERE / "tests/still.wyv"), "seeking, and adding up": seeking_sums, "oracle: seeking_sums.wyv": lambda: oracle(HERE / "tests/seeking_sums.wyv"), "oracle: seeking.wyv": lambda: oracle(HERE / "tests/seeking.wyv"), "oracle: adding_until.wyv": lambda: oracle(HERE / "tests/adding_until.wyv"), "oracle: adding_structs.wyv": lambda: oracle(HERE / "tests/adding_structs.wyv"), "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "asked before it is read": asked_first, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "whole arrays of structs": adding_many, "two names for a pool": beside, "keeping strings": keeping, "adding structs in loops": adding_structs, "adding until it returns": adding_until, "seeking": seeking, "signs": signs, "what stays the same": still, "oracle: still.wyv": lambda: oracle(HERE / "tests/still.wyv"), "seeking, and adding up": seeking_sums, "oracle: seeking_sums.wyv": lambda: oracle(HERE / "tests/seeking_sums.wyv"), "oracle: seeking.wyv": lambda: oracle(HERE / "tests/seeking.wyv"), "oracle: adding_until.wyv": lambda: oracle(HERE / "tests/adding_until.wyv"), "oracle: adding_structs.wyv": lambda: oracle(HERE / "tests/adding_structs.wyv"), "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
@@ -3949,6 +3961,13 @@ def room_to_spare():
         elif what == 2:
             if n > count or not all(fits(sum(xs[:i])) for i in range(n + 1)): return None
             said = [sum(xs[:n])]
+        elif what == 4:
+            rows = [xs[i * k:i * k + k] for i in range(n)]
+            if k and n * k > count or n > len(out) or not all(fits(sum(r[:i])) for r in rows for i in range(k + 1)): return None
+            out[:n] = [sum(r) for r in rows]
+        elif what == 5:
+            if n > max(count, 1): return None
+            said = [xs.index(max(xs[:n])) if n else 0]
         else:
             if n > max(count, 1): return None
             said = [sum(xs[i + 1] < xs[i] for i in range(n - 1))]
@@ -3956,9 +3975,10 @@ def room_to_spare():
         for x in out: h = rem(h * 31 + rem(x, 1000), 1000003)
         return "".join(f"{v}\n" for v in [*said, h])
     r = random.Random(7); cases = []
-    for _ in range(300):
-        n = r.choice([0, 1, 15, 16, 17, 31, 33, 47, 79, 80, 81, 100, 127, 128, 129, 200, 255]); what, k = r.randrange(4), r.choice([0, 1, 2, 16, 40])
-        count = max(0, min(300, n + (k if what == 1 else 0) + r.choice([0, 0, 0, 1, 5, 45, -1, -1, -3])))
+    for _ in range(400):
+        n = r.choice([0, 1, 15, 16, 17, 31, 33, 47, 79, 80, 81, 100, 127, 128, 129, 200, 255]); what, k = r.randrange(6), r.choice([0, 1, 2, 16, 40])
+        if what == 4: k = r.choice([1, 3, 4, 7]); n //= k
+        count = max(0, min(300, (n * k if what == 4 else n + (k if what == 1 else 0)) + r.choice([0, 0, 0, 1, 5, 45, -1, -1, -3])))
         cases.append((what, n, count, k, r.choice([-1, -1, -1, max(n - 1, 0), n, r.randrange(400)]), r.choice([715827882, 715827883, 2**31 - 1, -715827882, -715827883, -2**31])))
     for how in ("pairs", "small", "plain"):
         with tempfile.TemporaryDirectory() as d:
@@ -3972,7 +3992,7 @@ def room_to_spare():
             for c, (rc, out) in zip(cases, got):
                 w = want(*c); stops += w is None
                 expect(rc != 0 if w is None else (rc == 0 and out == w), f"{how} {c}: {rc} {out!r}, not {w!r}")
-            expect(50 < stops < 200, f"{stops} stops")
+            expect(80 < stops < 250, f"{stops} stops")
 
 tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
 NODES = """8 nodes, 4 deep, 60 is there
