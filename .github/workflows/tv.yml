@@ -54,7 +54,7 @@ jobs:
       - name: clang's output is right, and damaged output is refused
         run: |
           for f in tests/airborne.wyv examples/saxpy.wyv examples/stencil.wyv experiment/tv/arith.wyv; do
-            echo "== $f"; python3 experiment/tv/tv.py "$f" --broken --n 0,3,7,9,11,15,17,19,33,35 || exit 1
+            echo "== $f"; python3 experiment/tv/tv.py "$f" --broken --n 0,3,7,9,11,15,17,19,33,35 --exact 1,2 || exit 1
           done
       - name: evidence takes the result in
         run: |
