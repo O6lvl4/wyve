@@ -872,7 +872,8 @@ fn late(c: &Val, b: &Code, slow: &Code) -> Option<Code> {
     // four at a time, which makes up for the note: so there is one question of the loop's for four of the body's
     let four = seq(seq(turn.clone(), turn.clone()), seq(turn.clone(), turn.clone()));
     // `left` alone would not tell LLVM that `i` is below `h`, and each load would be checked
-    let fast = repeat(c.clone(), branch(left(i, h, 4), four, turn));
+    // The rest is a loop of its own: with one end for both LLVM made a jump of the last `if` of the four.
+    let fast = repeat(c.clone(), branch(left(i, h, 4), four, repeat(c.clone(), turn)));
     let large = cmp(T, Op::Ne, int(Op::Shr, var(T, LATE), Val::Lit(T, 28)), Val::Lit(T, 0));
     let few = seq(keep, seq(fast, branch(large, seq(back, slow.clone()), Code::Skip)));
     Some(branch(left(i, h, FEW), slow.clone(), few))
