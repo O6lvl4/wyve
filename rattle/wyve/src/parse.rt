@@ -47,8 +47,8 @@ fn not_needed(word: &str) -> Option<&'static str> {
     })
 }
 
-const KEYWORDS: [&str; 24] = [
-    "await",
+const KEYWORDS: [&str; 25] = [
+    "await", "async",
     "auto", "for", "return", "const", "void", "float", "double", "char", "long", "Wyve$Byte", "Wyve$Int64", "Wyve$UInt64", "int",
     "BOOL", "YES", "NO", "if", "else", "while", "shuffle", "break", "continue", "goto",
 ];
