@@ -769,12 +769,18 @@ impl<'a> Text<'a> {
             Some(Given::Val(Number::UInt64, v)) => opnd(l, v),
             _ => String::from("; no such length"),
         };
+        let mut asked: BTreeSet<(String, String, String, String)> = BTreeSet::new();
         for (j, (x, n, len)) in c.checks.iter().enumerate() {
             let tag = format!("{l}.q{j}");
             let off = match given(x, false) {
                 Some(Given::Ptr(_, v)) => opnd(l, v),
                 _ => String::from("; no such pointer"),
             };
+            // the fields of one array of structs are as many, and are asked about once
+            let whose = c.passed(x).map_or(String::new(), |a| if self.bound.contains(a) { self.base(a) } else { String::new() });
+            if !asked.insert((whose, len.clone(), n.clone(), off.clone())) {
+                continue;
+            }
             // off + n <= len, without overflow
             let len = match c.passed(x) {
                 Some(a) => self.fetch(a, len, &tag).1,
@@ -788,10 +794,22 @@ impl<'a> Text<'a> {
                     format!("%.k{tag}")
                 }
             };
-            self.line(format!("%.f{tag} = icmp ugt i64 {off}, {len}"));
-            self.guard(&format!("%.f{tag}"), &format!("{tag}a"));
-            self.line(format!("%.e{tag} = sub i64 {len}, {off}"));
-            self.line(format!("%.g{tag} = icmp ugt i64 {n}, %.e{tag}"));
+            // a struct is passed as so many arrays of one element: what the numbers say by themselves is not asked
+            let number = |v: &str| v.parse::<u64>().ok();
+            if let (Some(off), Some(n), Some(len)) = (number(&off), number(&n), number(&len)) {
+                if off <= len && n <= len - off {
+                    continue;
+                }
+            }
+            let left = if number(&off) == Some(0) {
+                len
+            } else {
+                self.line(format!("%.f{tag} = icmp ugt i64 {off}, {len}"));
+                self.guard(&format!("%.f{tag}"), &format!("{tag}a"));
+                self.line(format!("%.e{tag} = sub i64 {len}, {off}"));
+                format!("%.e{tag}")
+            };
+            self.line(format!("%.g{tag} = icmp ugt i64 {n}, {left}"));
             self.guard(&format!("%.g{tag}"), &format!("{tag}b"));
         }
         // fields of one array of structs go together, as the pointer to its first
