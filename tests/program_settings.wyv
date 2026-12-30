@@ -1,0 +1,48 @@
+// A file of settings in sections, with the lines that make no sense.
+@interface Section : Struct
+@property String *name;
+@property MutableDictionary<String *, String *> *values;
+@end
+@interface Config : Struct
+@property MutableArray<Section> *sections;
+@property MutableArray<String *> *errors;
+- (instancetype)initWithText:(String *)text;
+- (String *)get:(String *)path or:(String *)other;
+- (int)number:(String *)path or:(int)other;
+@end
+@implementation Config
+- (instancetype)initWithText:(String *)text {
+    self = [super init];
+    if (self) {
+        Array<String *> *lines = [text componentsSeparatedByString:@"\n"];
+        [lines enumerateObjectsUsingBlock:^(String *l, UInteger i, BOOL *stop) { if ([l hasPrefix:@"!"]) { *stop = YES; } }];
+        for (UInteger i = 0; i < lines.count; i++) {
+            String *line = [lines[i] stringByTrimmingCharactersInSet:[CharacterSet whitespaceCharacterSet]];
+            if (line.length == 0 || [line hasPrefix:@"#"]) { continue; }
+            if ([line hasPrefix:@"["] && [line hasSuffix:@"]"]) {
+                Section s = [Section new]; s.name = [line substringWithRange:MakeRange(1, line.length - 2)]; [self.sections addObject:s];
+                continue;
+            }
+            Array<String *> *parts = [line componentsSeparatedByString:@"="];
+            if (parts.count != 2 || self.sections.count == 0) { [self.errors addObject:[String stringWithFormat:@"line %lu: %@", i + 1, line]]; continue; }
+            String *key = [parts[0] stringByTrimmingCharactersInSet:[CharacterSet whitespaceCharacterSet]];
+            self.sections[self.sections.count - 1].values[key] = [parts[1] stringByTrimmingCharactersInSet:[CharacterSet whitespaceCharacterSet]];
+        }
+    }
+    return self;
+}
+- (String *)get:(String *)path or:(String *)other {
+    Array<String *> *p = [path componentsSeparatedByString:@"."];
+    for (Section s in self.sections) { if ([s.name isEqualToString:p[0]] && [s.values containsKey:p[1]]) { return s.values[p[1]]; } }
+    return other;
+}
+- (int)number:(String *)path or:(int)other { String *s = [self get:path or:@""]; return s.length > 0 ? s.intValue : other; }
+@end
+int main(void) {
+    Config c = [[Config alloc] initWithText:@"# test\n[net]\nhost = example.org\n port=80 \nbad line\n\n[ui]\nsize = 12\n"];
+    Log(@"%@ %d %d %@", [c get:@"net.host" or:@"?"], [c number:@"net.port" or:1], [c number:@"ui.depth" or:7], [c get:@"x.y" or:@"none"]);
+    Log(@"%lu %@", c.sections.count, c.errors.firstObject);
+    c.sections[0].values[@"port"] = @"8080"; [c.sections[1].values removeObjectForKey:@"size"];
+    Log(@"%d %lu %@", [c number:@"net.port" or:1], c.sections[1].values.count, [[c.sections.firstObject.values.allKeys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@","]);
+    return 0;
+}
