@@ -3,6 +3,7 @@
 //! `dump tokens [--inside] [--names [--narrow] [--own <type>]…] <file>…`.
 
 mod stages;
+mod after;
 mod proved;
 mod typed;
 
@@ -504,12 +505,16 @@ fn main() {
         let _ = io::stdout().write_all(out.as_bytes());
         return;
     }
-    if env::args().nth(1).is_some_and(|a| a == "typed" || a == "proved") {
-        let is_typed = env::args().nth(1).is_some_and(|a| a == "typed");
+    if env::args().nth(1).is_some_and(|a| a == "typed" || a == "proved" || a == "after") {
+        let what = env::args().nth(1).unwrap_or_default();
         let all: Vec<String> = env::args().skip(2).collect();
         if let [folder, files @ ..] = all.as_slice() {
             for (at, f) in files.iter().enumerate() {
-                if is_typed { typed::written(folder, at, f) } else { proved::written(folder, at, f) }
+                match what.as_str() {
+                    "typed" => typed::written(folder, at, f),
+                    "proved" => proved::written(folder, at, f),
+                    _ => after::written(folder, at, f),
+                }
             }
         }
         return;

@@ -1,0 +1,81 @@
+// A whole program after the check: all that has a symbol, in the order of the program. What is done with it then is in `Unused.wyv`, `Alone.wyv`, `Threads.wyv`
+// and `Proved.wyv`.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Kernels.wyv"
+
+typedef enum { FunctionCall, KernelCall, ForeignCall, SystemCall } CallKind;
+/// Something with a symbol that can be called: a function, a kernel, a function of C, or what the system does
+@interface Callable : Object
+@property (copy) String *symbol;
+@property (copy) String *selector;
+@property CallKind kind;
+@property (strong) MutableArray<Param *> *params;
+@property (strong) MutableArray<NamePair> *bounds;
+@property Number gives;
+@property BOOL hasEffect;
+@property (strong) MutableArray<String *> *reads;
+@property (strong) MutableArray<String *> *writes;
+/// A kernel can only be called when all that it touches has a length.
+@property BOOL isCallable;
+/// `nil` if it is something else
+@property (strong) Fun *made;
+- (instancetype)init;
++ (Callable *)function:(Fun *)f symbol:(String *)symbol;
++ (Callable *)kernel:(Kernel *)k symbol:(String *)symbol;
+/// A function of C, or one of the system, as it is declared
++ (Callable *)declared:(Sig *)s gives:(Number)t symbol:(String *)symbol;
+@end
+
+@interface Linked : Object
+@property (strong) MutableArray<Callable *> *all;
+/// The first by a symbol, which is the one that is called
+@property (strong) MutableDictionary<String *, Callable *> *places;
+- (instancetype)init;
+- (void)add:(Callable *)d;
+/// `nil` if there is none
+- (Callable *)find:(String *)symbol;
+/// With others in place of all of them
+- (void)take:(Array<Callable *> *)all;
+/// All calls in these, the ones inside of it after it
++ (void)calls:(Array<Code *> *)body into:(MutableArray<Calling *> *)out;
+@end
+
+@implementation Callable
+- (instancetype)init
+{
+    self.symbol = @""; self.selector = @""; self.params = [MutableArray array]; self.bounds = [MutableArray array]; self.reads = [MutableArray array]; self.writes = [MutableArray array]; self.isCallable = YES;
+    return self;
+}
++ (Callable *)function:(Fun *)f symbol:(String *)symbol
+{
+    Callable *d = [[Callable alloc] init]; d.symbol = symbol; d.made = f; d.selector = f.selector; d.gives = f.gives; d.hasEffect = f.hasEffect; [d.params addObjectsFromArray:f.params]; [d.bounds addObjectsFromArray:f.bounds];
+    [d.reads addObjectsFromArray:f.reads]; [d.writes addObjectsFromArray:f.writes];
+    return d;
+}
++ (Callable *)kernel:(Kernel *)k symbol:(String *)symbol
+{
+    Callable *d = [Callable declared:k.sig gives:NoNumber symbol:symbol]; Contracts *w = k.sig.contracts; d.hasEffect = w.hasEffect; d.isCallable = [k isCallable]; d.kind = KernelCall;
+    [d.reads addObjectsFromArray:w.reads]; [d.writes addObjectsFromArray:w.writes];
+    return d;
+}
++ (Callable *)declared:(Sig *)s gives:(Number)t symbol:(String *)symbol
+{
+    // it has no effect, so that nothing with an `@effect` can ask for anything
+    Callable *d = [[Callable alloc] init]; d.symbol = symbol; d.gives = t; d.selector = s.selector; d.kind = s.contracts.symbol.length > 0 ? ForeignCall : SystemCall; [d.params addObjectsFromArray:s.params]; [d.bounds addObjectsFromArray:s.contracts.bounds];
+    return d;
+}
+@end
+
+@implementation Linked
+- (instancetype)init { self.all = [MutableArray array]; self.places = [MutableDictionary dictionary]; return self; }
+- (void)add:(Callable *)d { [self.all addObject:d]; if (!self.places[d.symbol]) { self.places[d.symbol] = d; } }
+- (Callable *)find:(String *)symbol { return self.places[symbol]; }
+- (void)take:(Array<Callable *> *)all { self.all = [MutableArray array]; self.places = [MutableDictionary dictionary]; for (Callable *d in all) { [self add:d]; } }
++ (void)calls:(Array<Code *> *)body into:(MutableArray<Calling *> *)out
+{
+    for (Code *c in body) { if (c.kind == CallCode) { [out addObject:c.call]; } [Linked calls:c.body into:out]; [Linked calls:c.otherwise into:out]; }
+}
+@end
