@@ -205,7 +205,7 @@ in hexadecimal or as `'a'`.
   holds anything. An array says what it is, `= [MutableArray array]`, and so does a `const`.
 - `const double xs[] = {1.5, 2.5};` in a function, with all its numbers written out, is a part of the program: nothing is
   made or filled when the function runs.
-- `int a = 1, b = 2;` declares both. Comments are `// …` and `/* … */`.
+- `int a = 1, b = 2;` declares both, and so does `Array<int> *a = @[1], *b = @[2];`. Comments are `// …` and `/* … */`.
 
 `for (UInteger i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
 changed inside. In a function `for (int i = 0; i < n; i++)` is as fast, if neither `i` nor `n` changes inside; else each
@@ -388,7 +388,8 @@ for (String *name in names) { Log(@"%@", name); }
 String *all = [names componentsJoinedByString:@", "];
 ```
 
-Their bytes are copied, into one piece of memory for the whole array. `names[0] = @"Osaka";` puts another in the place of one.
+Their bytes are copied, into one piece of memory for the whole array. `names[0] = @"Osaka";` puts another in the place of one, and
+`names[0][1]` is a `Byte` of it.
 
 A string that was taken out, `String *first = names[0];`, stays as it is when the array is sorted, emptied or filled again, and so
 does the key of a dictionary. For that, the bytes of what is removed stay in memory until the pool closes: a program that adds and removes

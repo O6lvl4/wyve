@@ -2223,14 +2223,14 @@ impl<'a> Ctx<'a> {
                     if !runs(i) {
                         return None;
                     }
-                    return Some(vec![Stmt::Declare(size, x.clone(), i.clone(), *l), Stmt::Assign(a.clone(), Expr::Var(x), *add, e.clone(), *l)]);
+                    return Some(vec![Stmt::Declare(size, x.clone(), self.place(i), *l), Stmt::Assign(a.clone(), Expr::Var(x), *add, e.clone(), *l)]);
                 }
                 if !(runs(i) || *add && has_call(e)) {
                     return None;
                 }
                 let t = self.array_named(a)?.ty.elem()?;
                 Some(vec![
-                    Stmt::Declare(t, x.clone(), fit(e, t), *l), Stmt::Declare(size, y.clone(), i.clone(), *l),
+                    Stmt::Declare(t, x.clone(), fit(e, t), *l), Stmt::Declare(size, y.clone(), self.place(i), *l),
                     Stmt::Assign(a.clone(), Expr::Var(y), *add, Expr::Var(x), *l),
                 ])
             }
