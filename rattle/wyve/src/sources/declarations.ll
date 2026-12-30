@@ -2,8 +2,6 @@
 declare void @llvm.trap()
 ;;;; @llvm.assume
 declare void @llvm.assume(i1)
-;;;; @llvm.threadlocal.address.p0
-declare nonnull ptr @llvm.threadlocal.address.p0(ptr nonnull)
 ;;;; @llvm.memset.p0.i64
 declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)
 ;;;; @llvm.memcpy.p0.p0.i64
