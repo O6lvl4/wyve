@@ -315,11 +315,12 @@ impl<'a> Elements<'a> {
                 ]
             }
             ("exchangeObjectAtIndex:withObjectAtIndex:", [i, j]) => vec![
+                // not `.to`, which copying a struct uses
                 place(".at", i.clone()),
-                place(".to", j.clone()),
+                place(".with", j.clone()),
                 named(element(at())),
-                set(at(), element(var(".to"))),
-                set(var(".to"), var(".one")),
+                set(at(), element(var(".with"))),
+                set(var(".with"), var(".one")),
             ],
             ("replaceObjectAtIndex:withObject:", [i, e]) => return Ok(Some(set(i.clone(), e.clone()))),
             _ => return Ok(None),

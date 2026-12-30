@@ -1930,24 +1930,43 @@ impl Alias {
     }
 }
 
-/// With the element that is inserted, `.one`, by another name in each pool: what a name is with is worked out once for a
-/// function.
-fn by_level(level: usize, body: &[Stmt]) -> Vec<Stmt> {
+/// With the structs, and arrays of them, that are in `names` by another name in each pool: what a name is with is worked out
+/// once for a function.
+fn by_level(names: &[String], level: usize, body: &[Stmt]) -> Vec<Stmt> {
+    let new = |x: &str| if x.starts_with('.') { format!("{x}{level}") } else { format!("{x}$in{level}") };
+    let mut mine: Vec<String> = Vec::new();
     let mut out = Vec::new();
     for s in body.iter() {
         let deeper = if let Stmt::Pool(_, _) = s { level + 1 } else { level };
-        let bodies = s.bodies().iter().map(|b| by_level(deeper, b)).collect();
-        out.push(match s {
-            Stmt::Record(ty, x, es, list, l) if x == ".one" && level > 0 => Stmt::Record(ty.clone(), format!(".one{level}"), es.clone(), *list, *l),
+        let bodies = s.bodies().iter().map(|b| by_level(names, deeper, b)).collect();
+        let is_one = |x: &String| level > 0 && names.contains(x);
+        let s = match s {
+            Stmt::Record(t, x, es, list, l) if is_one(x) => {
+                mine.push(x.clone());
+                Stmt::Record(t.clone(), new(x), es.clone(), *list, *l)
+            }
+            Stmt::Records(t, x, e, l) if is_one(x) => {
+                mine.push(x.clone());
+                Stmt::Records(t.clone(), new(x), e.clone(), *l)
+            }
+            Stmt::Pointer(t, x, e, l) if is_one(x) => {
+                mine.push(x.clone());
+                Stmt::Pointer(t.clone(), new(x), e.clone(), *l)
+            }
+            Stmt::Growing(t, x, e, l) if is_one(x) => {
+                mine.push(x.clone());
+                Stmt::Growing(t.clone(), new(x), e.clone(), *l)
+            }
             s => s.rebuilt(s.exprs().into_iter().cloned().collect(), bodies),
-        });
+        };
+        out.push(s);
     }
-    if level == 0 || !body.iter().any(|s| matches!(s, Stmt::Record(_, x, _, _, _) if x == ".one")) {
+    if mine.is_empty() {
         return out;
     }
-    let name = |x: &str| match x.strip_prefix(".one") {
-        Some(rest) if rest.is_empty() || rest.starts_with('.') => format!(".one{level}{rest}"),
-        _ => String::from(x),
+    let name = |x: &str| match mine.iter().find(|m| x.strip_prefix(m.as_str()).map_or(false, |rest| rest.is_empty() || rest.starts_with('.') || rest.starts_with('$'))) {
+        Some(m) => format!("{}{}", new(m), &x[m.len()..]),
+        None => String::from(x),
     };
     renamed_all(&name, &out)
 }
@@ -2077,6 +2096,8 @@ impl<'a> Texts<'a> {
         let me = |x: &str| if self.head(x) == p { format!("self{}", &x[p.len()..]) } else { String::from(x) };
         let to_self = |e: Expr| match e {
             Expr::Call(x, f, all) if self.head(&x) == "self" => send(index("self", Expr::Int(0)), &f, all),
+            // that gets a copy
+            Expr::Call(x, f, all) if f == "addObject:" && matches!(all.as_slice(), [Expr::Var(y)] if y == "self") => Expr::Call(x, f, Vec::new()),
             Expr::Send(x, f, all) => match *x {
                 Expr::Index(a, i) if self.head(&a) == "self" => send(Expr::Index(String::from("self"), i), &f, all),
                 x => send(x, &f, all),
@@ -2517,7 +2538,12 @@ impl<'a> Texts<'a> {
     /// One function, and whether it needs a `.chars`.
     fn function(&mut self, s: &Sig, body: &[Stmt]) -> E<(Vec<Stmt>, bool)> {
         self.holders = self.params(&self.own, s);
-        let owned = by_level(0, &self.with_own(s, body));
+        let owned = self.with_own(s, body);
+        let mut all = self.holders.clone();
+        self.declared(0, &owned, &mut all);
+        let in_two = |h: &(String, Holder)| self.shapes.has_text(&h.1.ty) && all.iter().any(|o| o.0 == h.0 && o.1.level != h.1.level);
+        let twice = without_twice(all.iter().filter(|h| in_two(h)).map(|h| h.0.clone()).collect());
+        let owned = if twice.is_empty() { owned } else { by_level(&twice, 0, &owned) };
         let body = owned.as_slice();
         let mut named = None;
         if self.of_lists() || self.change() {
