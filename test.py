@@ -7058,6 +7058,33 @@ int main(void) { Log(@"%d %d %zu", [T has:@"b"], [T has:@"c"], [T made].count); 
         f.write_text(text.replace("containsObject:n]", "mutableCopy]")); rc, out = run(WYVEC, "check", f); expect(rc != 0 and "does not return an array" in out, (rc, out))
 tests["return what a literal is asked"] = asks_a_literal
 
+READ_IN_PLACE = """1 0 0 -1 0
+1 1 0 0 0
+0 0 0 -1 1
+1 0 0 1 0
+5 0 0 1 0
+1 1 0 0 0
+0 t0 1 0.0 5 1 0 250
+7 t1 0 0.5 0 0 1 251
+14 t2 0 1.0 5 1 2 252
+21 t3 0 1.5 0 0 3 253
+1 1 3
+1 another and longer name than it was 7
+a z 0
+"""
+
+def read_in_place():
+    """A string or a field in an array of an object is read where it is, and what is asked of it stays right."""
+    with tempfile.TemporaryDirectory() as d:
+        exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/read_in_place.wyv", "-o", exe); expect(rc == 0, out)
+        rc, out = run(exe, env={"MallocScribble": "1"}); expect((rc, out) == (0, READ_IN_PLACE), out)
+        rc, out = run(exe, "x"); expect(rc not in (0, 1) and "not here" not in out, out)
+        f = Path(d) / "b.wyv"; top = "@interface L : Object\n@property (strong) MutableArray<String *> *names;\n@end\n@implementation L\n@end\n@interface T\n+ (int)n:(L *)l;\n@end\n@implementation T\n"
+        f.write_text(top + '+ (int)n:(L *)l { return [l.names[0] isEqualToString:@"a"] ? (int)l.names[1].length : 0; }\n@end\nint main(void) { L *l = [[L alloc] init]; Log(@"%d", [T n:l]); return 0; }\n')
+        rc, ir = run(WYVEC, "build", f); expect(rc == 0, ir)
+        body = re.search(r"^define [^\n]*@T_n_.*?^}", ir, re.S | re.M)[0]; expect("stringAt" not in body and "_in_at_" not in body, body)
+tests["read in place"] = read_in_place
+
 def large_pages():
     """On Linux the pool asks for pages of 2 MB for what is large, and nowhere else."""
     src = "int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < 3000000; i++) { [xs addObject:i]; } Log(@\"%zu %d\", xs.count, xs[2999999]); } return 0; }\n"

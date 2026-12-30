@@ -107,6 +107,8 @@ struct Heap {
     /// What arrays of objects hold that is a number, and the fields of the structs that others hold
     numbers: Vec<String>,
     fields: Vec<(String, String)>,
+    /// Where in an element each field is, by the type and the name; a number or a string has one, without a name
+    spots: Vec<(String, Place)>,
     /// The methods that are needed once more, for an array of an object: of which type, the selector, whether it has a `self`, and
     /// which of what it takes are such arrays
     wanted: std::cell::RefCell<Vec<(String, String, bool, Vec<usize>)>>,
@@ -559,6 +561,15 @@ impl Heap {
     }
 }
 
+/// Is nothing done in it but to read?
+fn only_reads(e: &Expr) -> bool {
+    !e.any(&|e| match e {
+        Expr::Call(to, s, _) => !(to == "Wyve$Heap" && s.starts_with("read") || to == "Wyve$Objects"),
+        Expr::Send(..) | Expr::Block(..) => true,
+        _ => false,
+    })
+}
+
 impl Method<'_> {
     /// What is asked of a string of an object, without a copy where that can be: `[n.name isEqualToString:s]`, or `n.name.length`.
     fn of_text(&self, from: Expr, p: &Place, selector: &str, mut all: Vec<Expr>) -> Expr {
@@ -569,8 +580,7 @@ impl Method<'_> {
             ("isEqualToString:" | "isEqual:" | "compare:", 1) => {
                 let mut to = at(from);
                 to.append(&mut all);
-                let order = ask("compareAt:offset:string:", to);
-                if selector == "compare:" { order } else { Expr::Binary(Op::Eq, Box::new(order), Box::new(int(0))) }
+                if selector == "compare:" { ask("compareAt:offset:string:", to) } else { Expr::Call(String::from("Wyve$Objects"), String::from("at:offset:isString:"), to) }
             }
             ("#character:" | "characterAtIndex:", 1) => {
                 all.append(&mut at(from));
@@ -811,6 +821,31 @@ impl Method<'_> {
         }
         let of = held_in(&t).filter(|_| !has_values(&t)).map(|t| String::from(t));
         Ok((Expr::Call(methods_for(&t), String::from("in:at:"), vec![list.0, self.place_in(env, i, line)?]), of))
+    }
+
+    /// Where `field` of an element is, so that it is read alone and not with all that the element has. Empty is for a number or a string.
+    fn spot(&self, env: &Env, list: &Typed, field: &str, i: &Expr, line: u64) -> E<Option<(Expr, Place)>> {
+        let t = match &list.1 {
+            Some(t) if has_values(t) && !is_keyed(t) => t,
+            _ => return Ok(None),
+        };
+        let of = held_in(t).unwrap_or("");
+        Ok(match self.heap.spots.iter().find(|s| s.0 == of && s.1.name == field) {
+            Some(s) => Some((Expr::Call(methods_for(t), String::from("in:spot:"), vec![list.0.clone(), self.place_in(env, i, line)?]), s.1.clone())),
+            None => None,
+        })
+    }
+
+    /// The string in an array of an object that `e` is: `lexer.names[i]`, or `lexer.tokens[i].text`.
+    fn text_at(&self, env: &Env, e: &Expr, line: u64) -> E<Option<(Expr, Place)>> {
+        let (x, i) = match e {
+            Expr::Index(x, i) => (x, i),
+            _ => return Ok(None),
+        };
+        Ok(match self.array_in(env, x, line)? {
+            Some((list, rest)) => self.spot(env, &list, rest, i, line)?.filter(|s| s.1.held == Held::Text),
+            None => None,
+        })
     }
 
     /// The same for a dictionary.
@@ -1355,6 +1390,15 @@ impl Method<'_> {
             // `n.name[i]`
             Expr::Index(x, i) => {
                 if let Some((list, rest)) = self.array_in(env, x, line)? {
+                    if !rest.is_empty() {
+                        if let Some((from, p)) = self.spot(env, &list, rest, i, line)? {
+                            return Ok(self.heap.read(from, &p));
+                        }
+                        let of = if rest == "length" { Some("") } else { rest.strip_suffix(".length") };
+                        if let Some((from, p)) = of.map_or(Ok(None), |f| self.spot(env, &list, f, i, line))?.filter(|s| s.1.held == Held::Text) {
+                            return Ok((self.of_text(from, &p, "length", Vec::new()), None));
+                        }
+                    }
                     let one = self.element(env, list, i, line)?;
                     if one.1.is_none() && !rest.is_empty() {
                         return Ok((Expr::Send(boxed(one.0), format!(".{rest}"), Vec::new()), None));
@@ -1368,6 +1412,13 @@ impl Method<'_> {
                 }, None))
             }
             Expr::Send(to, selector, all) => {
+                if let Some((from, p)) = self.text_at(env, to, line)? {
+                    let given: Vec<Expr> = self.arguments(env, None, all, line)?.into_iter().map(|g| g.0).collect();
+                    // what is worked out between could change the array
+                    if given.iter().all(|g| only_reads(g)) {
+                        return Ok((self.of_text(from, &p, selector, given), None));
+                    }
+                }
                 let made = self.typed(env, to, line)?;
                 if made.1.is_some() {
                     return self.sent(env, e, made, selector, all, line);
@@ -2194,6 +2245,10 @@ impl Program {
         let held = self.arrays_of_values(&mut kinds)?;
         let numbers: Vec<String> = held.iter().filter(|e| e.parts[0].0.is_empty()).map(|e| e.name.clone()).collect();
         let fields: Vec<(String, String)> = held.iter().flat_map(|e| e.parts.iter().filter(|p| !p.0.is_empty()).map(move |p| (e.name.clone(), p.0.clone()))).collect();
+        let spots: Vec<(String, Place)> = held.iter().flat_map(|e| e.parts.iter().filter_map(move |p| {
+            let held = if p.2 == "Text" { Held::Text } else { Held::Number(Number::named(&p.1)?) };
+            Some((e.name.clone(), Place { name: p.0.clone(), held, offset: p.3, kind: None, by: None }))
+        })).collect();
         self.for_any(&mut kinds)?;
         let is_heap = |of: &str| kinds.iter().any(|k| of.rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$').any(|w| w == k.name));
         for (t, f, of) in self.parts.iter() {
@@ -2221,7 +2276,7 @@ impl Program {
         };
         let is_parallel = self.impls.iter().any(|i| !i.0.starts_with("Wyve$") && i.1.iter().any(|d| any_expr(&d.1, &cores)));
         let heap = Heap {
-            kinds, sigs, readonly: self.readonly.clone(), counts, drains, x86: self.x86, parts: self.parts.clone(), keeps: self.keeps.clone(), is_parallel, numbers, fields,
+            kinds, sigs, readonly: self.readonly.clone(), counts, drains, x86: self.x86, parts: self.parts.clone(), keeps: self.keeps.clone(), is_parallel, numbers, fields, spots,
             wanted: std::cell::RefCell::new(Vec::new()),
         };
         let written = if held.is_empty() { Vec::new() } else { self.impls.clone() };
