@@ -30,10 +30,18 @@ fn last(many: Expr) -> Expr {
     both(Op::Sub, many, Expr::Int(1))
 }
 
+/// What is asked of an array.
+#[derive(Clone, Copy, PartialEq)]
+enum Ask {
+    Contains,
+    PlaceOf,
+    Equals,
+}
+
 struct Elements<'a> {
     program: &'a Program,
-    /// The types that something is looked for in arrays of, and whether the place is asked for
-    asked: Vec<(String, bool)>,
+    /// The types of arrays that something is asked of, and what
+    asked: Vec<(String, Ask)>,
     /// How many copies have been made for loops
     copies: u64,
     /// The parameters of the function
@@ -222,13 +230,30 @@ impl<'a> Elements<'a> {
         Ok(match (s.strip_prefix('.').unwrap_or(s), args.as_slice()) {
             ("objectAtIndex:", [i]) => self.at(&to, i.clone()),
             ("firstObject", []) => self.at(&to, Expr::Int(0)),
+            ("subarrayWithRange:", [_]) => {
+                let held = if of == "Wyve$String" { "Wyve$String *" } else { &of };
+                return wrong(line, format!("a part of an array is a new one: give it a name first, `Wyve$Array<{held}> *part = [… subarrayWithRange:…];`"));
+            }
+            ("isEqualToArray:", [v]) => {
+                if Number::named(&of).is_none() && of != "Wyve$String" {
+                    return unsupported(line, format!("comparing arrays of `{}`: a struct has no equality of its own; go through both", of));
+                }
+                if let Some((other, _)) = self.of_array(names, v).filter(|o| o.0 != of) {
+                    return wrong(line, format!("one is an array of `{}`, and the other of `{}`", of, other));
+                }
+                let ask = (of.clone(), Ask::Equals);
+                if !self.asked.contains(&ask) {
+                    self.asked.push(ask);
+                }
+                Expr::Call(String::from(FIND), format!("{}:equals:", of), vec![to, v.clone()])
+            }
             ("lastObject", []) => self.at(&to, last(self.many(&to))),
             ("containsObject:" | "indexOfObject:", [v]) => {
                 if Number::named(&of).is_none() && of != "Wyve$String" {
                     return unsupported(line, format!("looking for a `{}`: a struct has no order and no equality of its own; go through the array", of));
                 }
                 let place = s == "indexOfObject:";
-                let ask = (of.clone(), place);
+                let ask = (of.clone(), if place { Ask::PlaceOf } else { Ask::Contains });
                 if !self.asked.contains(&ask) {
                     self.asked.push(ask);
                 }
@@ -422,10 +447,13 @@ impl<'a> Elements<'a> {
 }
 
 /// The functions that look for something, one for each type.
-fn source(types: &[(String, bool)]) -> String {
-    let sig = |(t, place): &(String, bool)| {
+fn source(types: &[(String, Ask)]) -> String {
+    let sig = |(t, ask): &(String, Ask)| {
         let held = if t == "Wyve$String" { "Wyve$String *" } else { t.as_str() };
-        let (gives, label) = if *place { ("Wyve$Result_UInteger", "placeOf") } else { ("BOOL", "contains") };
+        if *ask == Ask::Equals {
+            return format!("+ (BOOL){}:(Wyve$Array<{}> *)xs equals:(Wyve$Array<{}> *)other", t, held, held);
+        }
+        let (gives, label) = if *ask == Ask::PlaceOf { ("Wyve$Result_UInteger", "placeOf") } else { ("BOOL", "contains") };
         format!("+ ({}){}:(Wyve$Array<{}> *)xs {}:({})one", gives, t, held, label, held)
     };
     let mut s = format!("@interface {}\n", FIND);
@@ -435,8 +463,13 @@ fn source(types: &[(String, bool)]) -> String {
     s.push_str(&format!("@end\n@implementation {}\n", FIND));
     for t in types.iter() {
         let same = if t.0 == "Wyve$String" { "[xs[i] isEqualToString:one]" } else { "xs[i] == one" };
+        if t.1 == Ask::Equals {
+            let differs = if t.0 == "Wyve$String" { "![xs[i] isEqualToString:other[i]]" } else { "xs[i] != other[i]" };
+            s.push_str(&format!("{}\n{{\n    if (xs.count != other.count) {{ return NO; }}\n    for (Wyve$UInteger i = 0; i < xs.count; i++) {{ if ({}) {{ return NO; }} }}\n    return YES;\n}}\n", sig(t), differs));
+            continue;
+        }
         // a result is its error, of which `NotFound` is the first, and the value
-        let (found, none) = if t.1 { ("(Wyve$Result_UInteger){0, i}", "(Wyve$Result_UInteger){1}") } else { ("YES", "NO") };
+        let (found, none) = if t.1 == Ask::PlaceOf { ("(Wyve$Result_UInteger){0, i}", "(Wyve$Result_UInteger){1}") } else { ("YES", "NO") };
         s.push_str(&format!("{}\n{{\n    for (Wyve$UInteger i = 0; i < xs.count; i++) {{ if ({}) {{ return {}; }} }}\n    return {};\n}}\n", sig(t), same, found, none));
     }
     s.push_str("@end\n");
