@@ -4,7 +4,7 @@
 //! the linker is given. There is one processor and no thread, so what each thread has elsewhere is there once. And as the memory of
 //! a small machine is small, less is taken at a time.
 //!
-//! A Cortex-M is such a machine whose addresses have 32 bits, as in WebAssembly: `--target thumbv7em-none-eabihf`. See `for_thumb`.
+//! A Cortex-M is such a machine whose addresses have 32 bits, as in WebAssembly: `--target thumbv7em-none-eabihf` and the like. See `for_thumb`.
 //!
 //! An interrupt may come while the program is in the middle of taking memory. So nothing that one calls may take any: `taking`.
 
@@ -37,8 +37,14 @@ fn declared(l: &str) -> Option<&str> {
     l.strip_prefix("declare ")?.split('@').nth(1)?.split('(').next()
 }
 
-/// The target that is a Cortex-M4 or M7 with a unit for floats, as Rust and LLVM call it
-pub const THUMB: &str = "thumbv7em-none-eabihf";
+/// The least of them, a Cortex-M0: no step of it both reads and writes, and it does not divide
+const LEAST: &str = "thumbv6m-none-eabi";
+/// The targets that are a Cortex-M, as Rust and LLVM call them: a Cortex-M4 or M7 with a unit for floats, a Cortex-M3, and a Cortex-M0
+pub const THUMBS: [&str; 3] = ["thumbv7em-none-eabihf", "thumbv7m-none-eabi", LEAST];
+
+pub fn is_thumb(target: &str) -> bool {
+    THUMBS.contains(&target)
+}
 
 /// `bare_memory.ll` where the `size_t` of C has 32 bits, and what stands between it and a program, which counts with 64.
 fn narrow_memory() -> String {
@@ -49,9 +55,34 @@ fn narrow_memory() -> String {
     s
 }
 
-/// `ir` says that it is for a Cortex-M.
-pub fn for_thumb(ir: &str) -> String {
-    format!("target triple = \"{THUMB}\"\n{ir}")
+/// Nothing is moved from one side of it to the other. There is one processor, so no more is asked for.
+const STAYS: &str = "  call void asm sideeffect \"\", \"~{memory}\"()";
+
+/// A line of a function for a Cortex-M0: LLVM would call a library for what is atomic. To read or to write a number is one step
+/// anyway. For what does both, interrupts wait.
+fn without_atomics(l: &str) -> String {
+    for (atomic, plain) in [("load atomic ", "load volatile "), ("store atomic ", "store volatile ")] {
+        if l.contains(atomic) {
+            return format!("{STAYS}\n{}\n{STAYS}", l.replace(atomic, plain).replace(" seq_cst,", ","));
+        }
+    }
+    let parts = l.split_once(" = atomicrmw ").and_then(|(old, r)| {
+        let (op, r) = r.split_once(" ptr ")?;
+        let (at, r) = r.split_once(", ")?;
+        let (what, align) = r.split_once(" seq_cst, ")?;
+        let (ty, _) = what.split_once(' ')?;
+        Some(format!("  %step.was = call i32 asm sideeffect \"mrs $0, primask\\0Acpsid i\", \"=r,~{{memory}}\"()\n{old} = load volatile {ty}, ptr {at}, {align}\n  %step.now = {op} {ty} {}, {}\n  store volatile {ty} %step.now, ptr {at}, {align}\n  call void asm sideeffect \"msr primask, $0\", \"r,~{{memory}}\"(i32 %step.was)", old.trim_start(), what.strip_prefix(ty).unwrap_or("").trim_start()))
+    });
+    parts.unwrap_or(String::from(l))
+}
+
+/// `ir` for the Cortex-M that `target` is.
+pub fn for_thumb(ir: &str, target: &str) -> String {
+    if target != LEAST {
+        return format!("target triple = \"{target}\"\n{ir}");
+    }
+    let lines: Vec<String> = ir.split('\n').map(without_atomics).collect();
+    format!("target triple = \"{target}\"\n{}", lines.join("\n"))
 }
 
 /// Asks for an object: where the table of kinds is looked at first, how many bytes it has, and what it owns.
