@@ -1,5 +1,5 @@
 #![dialect(Rust)]
-//! What a part of the compiler makes of a file, for `selfhost/` to be held against: `dump passes <file>…`, `dump modules <file>…`, `dump exprs <file>…`, and
+//! What a part of the compiler makes of a file, for `selfhost/` to be held against: `dump packages <file>…`, `dump passes <file>…`, `dump modules <file>…`, `dump exprs <file>…`, and
 //! `dump tokens [--inside] [--names [--narrow] [--own <type>]…] <file>…`.
 
 use std::env;
@@ -7,6 +7,7 @@ use std::fs;
 use std::io::{self, Write};
 use wyve::lex::{own_tokens, program_tokens, raw_tokens, Kind, Mistake, Token};
 use wyve::load;
+use wyve::packages;
 use wyve::parse::{Parser, P};
 use wyve::{closed, enumerate, results};
 use wyve::tree::{Accel, Expr, Field, Gives, Module, Number, Sig, Stmt, Type};
@@ -361,7 +362,39 @@ fn show_passes(ts: Vec<Token>, out: &mut String) -> P<()> {
     Ok(())
 }
 
+/// What a text says as a `Package.wyv` and as a `Package.lock`, its hash, and what each of its lines is as a path, an address and a version.
+fn show_packages(text: &str, out: &mut String) {
+    out.push_str(&format!("hash {}\n", packages::sha256(text.as_bytes())));
+    match packages::read_manifest(text, 1) {
+        Ok(m) => {
+            out.push_str(&format!("package {} from {} to {}\n", m.name, m.address.unwrap_or(String::new()), m.last));
+            for n in m.needs.iter() {
+                out.push_str(&match &n.origin {
+                    packages::Origin::Folder(f) => format!("needs {} {} at {f}\n", n.name, n.line),
+                    packages::Origin::Address(a, v) => format!("needs {} {} {} of {a}\n", n.name, n.line, v.shown()),
+                });
+            }
+        }
+        Err(m) => out.push_str(&format!("{} wrong {}\n", m.line, m.message)),
+    }
+    match packages::read_lock(text) {
+        Ok(all) => for l in all.iter() {
+            out.push_str(&format!("locked {} {} {}\n", l.address, l.version.shown(), l.hash));
+        },
+        Err(e) => out.push_str(&format!("1 wrong {e}\n")),
+    }
+    let mut before = "";
+    for l in text.split('\n') {
+        let (v, w) = (packages::Version::read(l), packages::Version::read(before));
+        let at_most = matches!((&v, &w), (Some(v), Some(w)) if v.at_most(w));
+        out.push_str(&format!("{} | {} | {} | {} | {} {} {}\n", load::tidy(l), load::parent_or(l, "none"), load::file_name(l).unwrap_or(String::new()),
+            load::join(before, l), packages::address_ok(l) as u8, v.is_some() as u8, at_most as u8));
+        before = l;
+    }
+}
+
 fn main() {
+    let as_packages = env::args().nth(1).is_some_and(|a| a == "packages");
     let passes = env::args().nth(1).is_some_and(|a| a == "passes");
     let exprs = env::args().nth(1).is_some_and(|a| a == "exprs");
     let mut out = String::new();
@@ -401,6 +434,10 @@ fn main() {
             }
         };
         out.push_str(&format!("== {path}\n"));
+        if as_packages {
+            show_packages(&text, &mut out);
+            continue;
+        }
         let read = if inside { own_tokens(&text, 1) } else { raw_tokens(&text, 1) };
         let tokens = match read.and_then(|ts| if names { program_tokens(&own, &ts, narrow) } else { Ok(ts) }) {
             Ok(ts) => ts,

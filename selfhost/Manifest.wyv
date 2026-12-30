@@ -1,0 +1,234 @@
+// What is written down about packages: `Package.wyv`, `Package.lock` and versions. Does what `packages.rt` does; its hash is in `Hash.wyv`.
+
+#import "Lexer.wyv"
+#import "Names.wyv"
+#import "Tree.wyv"
+#import "Parser.wyv"
+
+@interface Version : Struct
+@property UInt64 major;
+@property UInt64 minor;
+@property UInt64 patch;
+/// Is it one? `1.4.0`, and no other way to write it
+@property BOOL ok;
+- (String *)shown;
+- (BOOL)atMost:(Version)other;
++ (Version)read:(String *)s;
+@end
+@implementation Version
+- (String *)shown { return [String stringWithFormat:@"%llu.%llu.%llu", self.major, self.minor, self.patch]; }
+- (BOOL)atMost:(Version)other
+{
+    if (self.major != other.major) { return self.major < other.major; }
+    if (self.minor != other.minor) { return self.minor < other.minor; }
+    return self.patch <= other.patch;
+}
++ (Version)read:(String *)s
+{
+    Version none = [Version new]; Version v = [Version new];
+    UInteger part = 0; UInteger digits = 0; UInt64 n = 0; UInt64 most = 0xffffffffffffffff;
+    for (UInteger i = 0; i <= s.length; i++) {
+        if (i == s.length || s[i] == '.') {
+            if (digits == 0 || part > 2) { return none; }
+            if (part == 0) { v.major = n; } else if (part == 1) { v.minor = n; } else { v.patch = n; }
+            part += 1; digits = 0; n = 0;
+            continue;
+        }
+        Byte c = s[i];
+        // no `01`
+        if (![Letters isDigit:c] || (digits > 0 && n == 0)) { return none; }
+        UInt64 d = (UInt64)(c - '0');
+        if (n > (most - d) / 10) { return none; }
+        n = n * 10 + d; digits += 1;
+    }
+    v.ok = part == 3;
+    return v;
+}
+@end
+
+/// Where a required package is: in a folder, or at least this version of what is at the address
+@interface Need : Struct
+@property String *name;
+@property String *folder;
+@property String *address;
+@property Version version;
+@property BOOL isFolder;
+@property UInteger line;
+@end
+
+@interface Locked : Struct
+@property String *address;
+@property Version version;
+@property String *hash;
+@end
+
+@interface Manifest : Struct
+@property String *name;
+@property String *address;
+@property MutableArray<Need> *needs;
+/// The line of `@end`
+@property UInteger last;
+@property String *why;
+@property UInteger whyLine;
+@property String *note;
++ (BOOL)isAddress:(String *)s;
++ (BOOL)isText:(String *)s;
++ (BOOL)isVersion:(String *)w;
++ (String *)versionsAsText:(String *)text;
++ (String *)lock:(String *)text into:(MutableArray<Locked> *)out;
+@end
+@implementation Manifest
+/// A host and a path, `github.com/someone/physics`. It becomes a part of file names and of a command, so what may be in it is little.
++ (BOOL)isAddress:(String *)s
+{
+    if (s.length > 200) { return NO; }
+    Array<String *> *parts = [s componentsSeparatedByString:@"/"];
+    if (parts.count < 2 || ![parts[0] containsString:@"."]) { return NO; }
+    for (String *p in parts) {
+        if (p.length == 0 || p[0] == '.' || p[0] == '-' || p[p.length - 1] == '.') { return NO; }
+        for (UInteger i = 0; i < p.length; i++) { if (![Letters isInWord:p[i]] && p[i] != '-' && p[i] != '.') { return NO; } }
+    }
+    return YES;
+}
+/// Is it UTF-8? `@"\xff"` is not.
++ (BOOL)isText:(String *)s
+{
+    UInteger i = 0;
+    while (i < s.length) {
+        Byte c = s[i];
+        if (c < 0x80) { i += 1; continue; }
+        if (c < 0xc2 || c > 0xf4) { return NO; }
+        UInteger width = c < 0xe0 ? 2 : c < 0xf0 ? 3 : 4;
+        if (i + width > s.length) { return NO; }
+        // the shortest way to write it, none of the halves of UTF-16, and none above the last there is
+        Byte low = c == 0xe0 ? 0xa0 : c == 0xf0 ? 0x90 : 0x80; Byte high = c == 0xed ? 0x9f : c == 0xf4 ? 0x8f : 0xbf;
+        if (s[i + 1] < low || s[i + 1] > high) { return NO; }
+        for (UInteger k = 2; k < width; k++) { if (s[i + k] < 0x80 || s[i + k] > 0xbf) { return NO; } }
+        i += width;
+    }
+    return YES;
+}
++ (BOOL)isVersion:(String *)w
+{
+    UInteger dots = 0;
+    for (UInteger i = 0; i < w.length; i++) {
+        if (w[i] == '.') { dots += 1; } else if (![Letters isDigit:w[i]]) { return NO; }
+    }
+    return dots == 2;
+}
+/// `1.10.0` would be read as numbers, and 1.10 is not 1.1: this puts quotes around it.
++ (String *)versionsAsText:(String *)text
+{
+    MutableArray<String *> *lines = [MutableArray array];
+    for (String *l in [text componentsSeparatedByString:@"\n"]) {
+        if (![[l stringByTrimmingWhitespace] hasPrefix:@"@requires"]) { [lines addObject:l]; continue; }
+        MutableArray<String *> *words = [MutableArray array];
+        for (String *w in [l componentsSeparatedByString:@" "]) {
+            if ([Manifest isVersion:w]) { [words addObject:[String stringWithFormat:@"@\"%@\"", w]]; } else { [words addObject:w]; }
+        }
+        [lines addObject:[words componentsJoinedByString:@" "]];
+    }
+    return [lines componentsJoinedByString:@"\n"];
+}
+/// Which versions `Package.lock` has, and what is wrong with it, or `@""`
++ (String *)lock:(String *)text into:(MutableArray<Locked> *)out
+{
+    UInteger number = 0;
+    for (String *l in [text componentsSeparatedByString:@"\n"]) {
+        number += 1;
+        if ([l stringByTrimmingWhitespace].length == 0 || [l hasPrefix:@"//"]) { continue; }
+        Array<String *> *parts = [l componentsSeparatedByString:@" "]; Locked one = [Locked new]; BOOL ok = parts.count == 3;
+        if (ok) {
+            one.address = parts[0]; one.version = [Version read:parts[1]];
+            ok = one.version.ok && [Manifest isAddress:parts[0]] && [parts[2] hasPrefix:@"sha256:"] && parts[2].length == 71;
+        }
+        if (ok) {
+            one.hash = [parts[2] substringFromIndex:7];
+            for (UInteger i = 0; i < one.hash.length; i++) { Byte c = one.hash[i]; if (![Letters isDigit:c] && (c < 'a' || c > 'f')) { ok = NO; } }
+        }
+        if (!ok) { return [String stringWithFormat:@"line %zu of Package.lock is not one that wyvec wrote; `wyvec fetch` makes it anew if you delete it", number]; }
+        [out addObject:one];
+    }
+    return @"";
+}
+@end
+
+@interface Parser (Manifests)
+- (String *)textFor:(String *)what;
+- (String *)address;
+- (Manifest)manifest;
+@end
+@implementation Parser (Manifests)
+- (String *)textFor:(String *)what
+{
+    Token t = [self next];
+    if (t.kind != TextToken) { [self wrong:[what stringByAppendingString:@", `@\"…\"`"] line:t.line]; return @""; }
+    if (![Manifest isText:t.text]) { [self wrong:@"this is not text" line:t.line]; return @""; }
+    return t.text;
+}
+- (String *)address
+{
+    UInteger line = [self ahead:0].line; String *s = [self textFor:@"`from:` needs an address"];
+    if (self.why.length == 0 && ![Manifest isAddress:s]) { [self wrong:[String stringWithFormat:@"`%@` is not an address like `github.com/someone/physics`", s] line:line]; }
+    return s;
+}
+/// `@package Game from:@"…"`, then the packages it requires, and `@end`
+- (Manifest)manifest
+{
+    Manifest m = [Manifest new];
+    Token t = [self next];
+    if (t.kind != AtToken || ![t.text isEqualToString:@"package"]) { [self wrong:@"`Package.wyv` starts with `@package` and a name" line:t.line]; return m; }
+    m.name = [self name:@"the package's name"];
+    if ([self isWord:@"from"]) { [self skip:1]; [self expect:@":"]; m.address = [self address]; }
+    while (self.why.length == 0) {
+        Token one = [self next];
+        if (one.kind == AtToken && [one.text isEqualToString:@"end"]) { m.last = one.line; break; }
+        if (one.kind != AtToken || ![one.text isEqualToString:@"requires"]) {
+            [self wrong:[String stringWithFormat:@"expected `@requires` or `@end`, found %@", [one shown]] line:one.line]; return m;
+        }
+        Need n = [Need new]; n.line = one.line; n.name = [self name:@"the name of a package"];
+        if (self.why.length > 0) { return m; }
+        Token how = [self ahead:0];
+        if ([how isWord:@"at"]) {
+            [self skip:1]; [self expect:@":"]; n.isFolder = YES; n.folder = [self textFor:@"`at:` needs a folder"];
+        } else if (how.kind == TextToken) {
+            // `versionsAsText:` made it one
+            String *v = [self textFor:@"a version"];
+            if (self.why.length > 0) { return m; }
+            n.version = [Version read:v];
+            if (!n.version.ok) { [self wrong:@"a version is three numbers, `1.4.0`" line:one.line]; return m; }
+            Token f = [self next];
+            if (![f isWord:@"from"]) { [self wrong:@"expected `from:` and an address after the version" line:f.line]; return m; }
+            [self expect:@":"]; n.address = [self address];
+        } else { [self wrong:@"expected `at:` and a folder, or a version like `1.4.0` and `from:`" line:how.line]; return m; }
+        if (self.why.length > 0) { return m; }
+        for (Need x in m.needs) {
+            if ([x.name isEqualToString:n.name]) { [self wrong:[String stringWithFormat:@"`%@` is required twice", n.name] line:one.line]; return m; }
+        }
+        [m.needs addObject:n];
+    }
+    if (self.why.length > 0) { return m; }
+    Token end = [self next];
+    if (end.kind != EndToken) { [self wrong:[String stringWithFormat:@"expected the end of the file, found %@", [end shown]] line:end.line]; }
+    return m;
+}
+@end
+
+@interface Manifests
++ (Manifest)read:(String *)text line:(UInteger)line;
+@end
+@implementation Manifests
+/// Reads a `Package.wyv` whose first line has this number. If something is wrong, `why` says what.
++ (Manifest)read:(String *)text line:(UInteger)line
+{
+    Lexer lexer = [Lexer new]; lexer.text = [Manifest versionsAsText:text]; lexer.line = line; lexer.inside = YES;
+    if (![lexer readAll]) { Manifest none = [Manifest new]; none.why = lexer.why; none.whyLine = lexer.whyLine; return none; }
+    Namer names = [Namer new];
+    [names readOwn:lexer.tokens];
+    Parser p = [Parser new];
+    for (Token t in names.tokens) { [p.tokens addObject:t]; }
+    Manifest m = [p manifest];
+    m.why = p.why; m.whyLine = p.whyLine; m.note = p.note;
+    return m;
+}
+@end
