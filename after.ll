@@ -16,6 +16,7 @@ define i32 @Z_ge_count_(ptr %xs, i64 %n) nounwind align 64 {
   %.s.i64..until = alloca i64
   %.s.i64..beside.0 = alloca i64
   %.s.i64..cap = alloca i64
+  %.s.i64..kind = alloca i64
   %.s.i64..end = alloca i64
   %.s.i64..was..turn = alloca i64
   %.s.i32..large = alloca i32
@@ -23,7 +24,6 @@ define i32 @Z_ge_count_(ptr %xs, i64 %n) nounwind align 64 {
   %.s.i32..large.product = alloca i32
   %.s.i32..was.s = alloca i32
   %.s.i32..swept.0 = alloca i32
-  %.s.i64..kind = alloca i64
   store i64 %n, ptr %.s.i64.n
   store i32 0, ptr %.s.i32.s
   store i32 0, ptr %.s.i32.i
@@ -36,6 +36,7 @@ define i32 @Z_ge_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i64 0, ptr %.s.i64..until
   store i64 0, ptr %.s.i64..beside.0
   store i64 0, ptr %.s.i64..cap
+  store i64 0, ptr %.s.i64..kind
   store i64 0, ptr %.s.i64..end
   store i64 0, ptr %.s.i64..was..turn
   store i32 0, ptr %.s.i32..large
@@ -43,7 +44,6 @@ define i32 @Z_ge_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i32 0, ptr %.s.i32..large.product
   store i32 0, ptr %.s.i32..was.s
   store i32 0, ptr %.s.i32..swept.0
-  store i64 0, ptr %.s.i64..kind
   br label %.L0
 .L1:
   br label %.trap
@@ -194,6 +194,7 @@ define i32 @Z_ge_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i64 64, ptr %.s.i64..cap
   br label %.L46
 .L50:
+  store i64 1, ptr %.s.i64..kind
   br label %.L46
 .L48:
   br label %.L46
@@ -564,6 +565,7 @@ define i32 @Z_while_count_(ptr %xs, i64 %n) nounwind align 64 {
   %.s.i64..until = alloca i64
   %.s.i64..beside.0 = alloca i64
   %.s.i64..cap = alloca i64
+  %.s.i64..kind = alloca i64
   %.s.i64..end = alloca i64
   %.s.i64..was..turn = alloca i64
   %.s.i32..large = alloca i32
@@ -571,7 +573,6 @@ define i32 @Z_while_count_(ptr %xs, i64 %n) nounwind align 64 {
   %.s.i32..large.product = alloca i32
   %.s.i32..was.s = alloca i32
   %.s.i32..swept.0 = alloca i32
-  %.s.i64..kind = alloca i64
   store i64 %n, ptr %.s.i64.n
   store i32 0, ptr %.s.i32.s
   store i64 0, ptr %.s.i64.i
@@ -582,6 +583,7 @@ define i32 @Z_while_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i64 0, ptr %.s.i64..until
   store i64 0, ptr %.s.i64..beside.0
   store i64 0, ptr %.s.i64..cap
+  store i64 0, ptr %.s.i64..kind
   store i64 0, ptr %.s.i64..end
   store i64 0, ptr %.s.i64..was..turn
   store i32 0, ptr %.s.i32..large
@@ -589,7 +591,6 @@ define i32 @Z_while_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i32 0, ptr %.s.i32..large.product
   store i32 0, ptr %.s.i32..was.s
   store i32 0, ptr %.s.i32..swept.0
-  store i64 0, ptr %.s.i64..kind
   br label %.L0
 .L1:
   br label %.trap
@@ -693,6 +694,7 @@ define i32 @Z_while_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i64 64, ptr %.s.i64..cap
   br label %.L32
 .L36:
+  store i64 1, ptr %.s.i64..kind
   br label %.L32
 .L34:
   br label %.L32
@@ -990,6 +992,7 @@ define i32 @Z_intup_count_(ptr %xs, i64 %n) nounwind align 64 {
   %.s.i64..until = alloca i64
   %.s.i64..beside.0 = alloca i64
   %.s.i64..cap = alloca i64
+  %.s.i64..kind = alloca i64
   %.s.i64..end = alloca i64
   %.s.i64..was..turn = alloca i64
   %.s.i32..large = alloca i32
@@ -997,7 +1000,6 @@ define i32 @Z_intup_count_(ptr %xs, i64 %n) nounwind align 64 {
   %.s.i32..large.product = alloca i32
   %.s.i32..was.s = alloca i32
   %.s.i32..swept.0 = alloca i32
-  %.s.i64..kind = alloca i64
   store i64 %n, ptr %.s.i64.n
   store i32 0, ptr %.s.i32.s
   store i32 0, ptr %.s.i32.i
@@ -1010,6 +1012,7 @@ define i32 @Z_intup_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i64 0, ptr %.s.i64..until
   store i64 0, ptr %.s.i64..beside.0
   store i64 0, ptr %.s.i64..cap
+  store i64 0, ptr %.s.i64..kind
   store i64 0, ptr %.s.i64..end
   store i64 0, ptr %.s.i64..was..turn
   store i32 0, ptr %.s.i32..large
@@ -1017,7 +1020,6 @@ define i32 @Z_intup_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i32 0, ptr %.s.i32..large.product
   store i32 0, ptr %.s.i32..was.s
   store i32 0, ptr %.s.i32..swept.0
-  store i64 0, ptr %.s.i64..kind
   br label %.L0
 .L1:
   br label %.trap
@@ -1188,6 +1190,7 @@ define i32 @Z_intup_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i64 64, ptr %.s.i64..cap
   br label %.L46
 .L50:
+  store i64 1, ptr %.s.i64..kind
   br label %.L46
 .L48:
   br label %.L46
@@ -2394,6 +2397,7 @@ define i32 @Z_two_count_(ptr %xs, i64 %n) nounwind align 64 {
   %.s.i64..until = alloca i64
   %.s.i64..beside.0 = alloca i64
   %.s.i64..cap = alloca i64
+  %.s.i64..kind = alloca i64
   %.s.i64..end = alloca i64
   %.s.i64..was.i = alloca i64
   %.s.i32..large = alloca i32
@@ -2401,7 +2405,6 @@ define i32 @Z_two_count_(ptr %xs, i64 %n) nounwind align 64 {
   %.s.i32..large.product = alloca i32
   %.s.i32..was.s = alloca i32
   %.s.i32..swept.0 = alloca i32
-  %.s.i64..kind = alloca i64
   store i64 %n, ptr %.s.i64.n
   store i32 0, ptr %.s.i32.s
   store i64 0, ptr %.s.i64.j
@@ -2413,6 +2416,7 @@ define i32 @Z_two_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i64 0, ptr %.s.i64..until
   store i64 0, ptr %.s.i64..beside.0
   store i64 0, ptr %.s.i64..cap
+  store i64 0, ptr %.s.i64..kind
   store i64 0, ptr %.s.i64..end
   store i64 0, ptr %.s.i64..was.i
   store i32 0, ptr %.s.i32..large
@@ -2420,7 +2424,6 @@ define i32 @Z_two_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i32 0, ptr %.s.i32..large.product
   store i32 0, ptr %.s.i32..was.s
   store i32 0, ptr %.s.i32..swept.0
-  store i64 0, ptr %.s.i64..kind
   br label %.L0
 .L1:
   br label %.trap
@@ -2552,6 +2555,7 @@ define i32 @Z_two_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i64 64, ptr %.s.i64..cap
   br label %.L37
 .L41:
+  store i64 1, ptr %.s.i64..kind
   br label %.L37
 .L39:
   br label %.L37
@@ -2889,6 +2893,7 @@ define i32 @Z_mirror_count_(ptr %xs, i64 %n) nounwind align 64 {
   %.s.i64..until = alloca i64
   %.s.i64..beside.0 = alloca i64
   %.s.i64..cap = alloca i64
+  %.s.i64..kind = alloca i64
   %.s.i64..end = alloca i64
   %.s.i64..was.i = alloca i64
   %.s.i32..large = alloca i32
@@ -2896,7 +2901,6 @@ define i32 @Z_mirror_count_(ptr %xs, i64 %n) nounwind align 64 {
   %.s.i32..large.product = alloca i32
   %.s.i32..was.s = alloca i32
   %.s.i32..swept.0 = alloca i32
-  %.s.i64..kind = alloca i64
   store i64 %n, ptr %.s.i64.n
   store i32 0, ptr %.s.i32.s
   store i64 0, ptr %.s.i64.i
@@ -2904,6 +2908,7 @@ define i32 @Z_mirror_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i64 0, ptr %.s.i64..until
   store i64 0, ptr %.s.i64..beside.0
   store i64 0, ptr %.s.i64..cap
+  store i64 0, ptr %.s.i64..kind
   store i64 0, ptr %.s.i64..end
   store i64 0, ptr %.s.i64..was.i
   store i32 0, ptr %.s.i32..large
@@ -2911,7 +2916,6 @@ define i32 @Z_mirror_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i32 0, ptr %.s.i32..large.product
   store i32 0, ptr %.s.i32..was.s
   store i32 0, ptr %.s.i32..swept.0
-  store i64 0, ptr %.s.i64..kind
   br label %.L0
 .L1:
   br label %.trap
@@ -2998,6 +3002,7 @@ define i32 @Z_mirror_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i64 64, ptr %.s.i64..cap
   br label %.L23
 .L27:
+  store i64 1, ptr %.s.i64..kind
   br label %.L23
 .L25:
   br label %.L23
@@ -3871,6 +3876,7 @@ define i32 @Z_half_count_(ptr %xs, i64 %n) nounwind align 64 {
   %.s.i64..beside.0 = alloca i64
   %.s.i64..beside.1 = alloca i64
   %.s.i64..cap = alloca i64
+  %.s.i64..kind = alloca i64
   %.s.i64..end = alloca i64
   %.s.i64..was.i = alloca i64
   %.s.i32..large = alloca i32
@@ -3880,7 +3886,6 @@ define i32 @Z_half_count_(ptr %xs, i64 %n) nounwind align 64 {
   %.s.i32..swept.0 = alloca i32
   %.s.i32..swept.1 = alloca i32
   %.s.i32..swept.2 = alloca i32
-  %.s.i64..kind = alloca i64
   store i64 %n, ptr %.s.i64.n
   store i32 0, ptr %.s.i32.s
   store i64 0, ptr %.s.i64.i
@@ -3889,6 +3894,7 @@ define i32 @Z_half_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i64 0, ptr %.s.i64..beside.0
   store i64 0, ptr %.s.i64..beside.1
   store i64 0, ptr %.s.i64..cap
+  store i64 0, ptr %.s.i64..kind
   store i64 0, ptr %.s.i64..end
   store i64 0, ptr %.s.i64..was.i
   store i32 0, ptr %.s.i32..large
@@ -3898,7 +3904,6 @@ define i32 @Z_half_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i32 0, ptr %.s.i32..swept.0
   store i32 0, ptr %.s.i32..swept.1
   store i32 0, ptr %.s.i32..swept.2
-  store i64 0, ptr %.s.i64..kind
   br label %.L0
 .L1:
   br label %.trap
@@ -4010,6 +4015,7 @@ define i32 @Z_half_count_(ptr %xs, i64 %n) nounwind align 64 {
   store i64 64, ptr %.s.i64..cap
   br label %.L26
 .L30:
+  store i64 1, ptr %.s.i64..kind
   br label %.L26
 .L28:
   br label %.L26
