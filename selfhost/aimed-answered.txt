@@ -1,0 +1,7126 @@
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    d.used = 3; Log(@"%d %d %d", [T run:d], [T run:l], [T deep:d]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d %d", [T area:s], [T two:s and:c]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:[T sq:3]]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T run:[T make]]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T run:d.twin]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T run:nil]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:nil]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:3]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s.side]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s.xs]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s.xs[0]]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:d]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T run:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Pt p; Log(@"%d", [T area:p]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:@"abc"]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:q]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s.side > 2 ? s : s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T run:s.side > 2 ? d : nil]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    MutableArray<Sq> *ss = [MutableArray array]; [ss addObject:s]; Log(@"%d %d", [T area:ss[0]], [T area:ss.lastObject]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    MutableArray<Sq> *ss = [MutableArray array]; Log(@"%d", [T area:ss]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Car *r = [Car new]; r.engine = d; Log(@"%d", [r drive:l by:3]); Log(@"%d %d", r.engine.power, [T run:r.engine]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Car *r = [Car new]; [r.all addObject:d]; Log(@"%d %d", [T run:r.all[0]], [T run:r.all.lastObject]); for (id<Engine> e in r.all) { Log(@"%d", [T run:e]); }
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    id<Engine> e = d; Log(@"%d %@", e.power, [T name:e]); e.used = 4; [e add:3]; [e setUsed:5];
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    id<Engine> e = d; e.left = 4;
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    id<Engine> e = d; Log(@"%d", [e boost:3]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    id<Engine> e = d; Log(@"%d", e.spare);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    id<Engine> e = d; if ([e respondsToSelector:@selector(spare)]) { Log(@"%d", e.spare); } else { Log(@"none"); }
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    id<Engine> e = d; if (![e respondsToSelector:@selector(spare)]) { return 1; } Log(@"%d", e.spare); e = l; Log(@"%d", e.spare);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    id<Engine> e = d; int k = [e respondsToSelector:@selector(boost:)] && e.power > 1 ? [e boost:1] : 0; Log(@"%d", k);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    id<Engine> e = d; while ([e respondsToSelector:@selector(boost:)] && [e boost:1] > 3) { e = l; }
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Car *r = [Car new]; r.engine = d; if ([r.engine respondsToSelector:@selector(boost:)]) { Log(@"%d", [r.engine boost:3]); } r.engine = l; Log(@"%d", [r.engine boost:3]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Car *r = [Car new]; if ([r.engine respondsToSelector:@selector(boost:)]) { r.engine = l; Log(@"%d", [r.engine boost:3]); }
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    id<Engine> e = d; [e fly]; Log(@"%d", e.power);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    id<Engine> e = d; if ([e respondsToSelector:@selector(fly)]) { return 1; }
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    if ([d respondsToSelector:@selector(boost:)]) { return [d boost:1]; } return 2;
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    if ([l respondsToSelector:@selector(boost:)]) { return 1; } Log(@"%d", l.used);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    if ([l respondsToSelector:@selector(spare)]) { return 1; } else { return 2; }
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    if ([s respondsToSelector:@selector(area)]) { Log(@"%d", s.area); } else { return 1; } Log(@"x");
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    if ([s.xs respondsToSelector:@selector(area)]) { return 1; }
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    int k = 3; if ([k respondsToSelector:@selector(area)]) { return 1; }
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    id<Engine> e = d; if ([e respondsToSelector:@selector(power)]) { return 1; }
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    id<Shape> h = c; if (h == c || [h isEqual:c]) { Log(@"%d", [T area:h]); } if (!h) { return 1; } if (h && c) { return 2; }
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    id<Shape> h = s;
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    int (^f)(int) = ^int(int k) { return [T run:d] + k; }; Log(@"%d", f(2));
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    int (^f)(Diesel *) = ^int(Diesel *z) { return [T run:z] + [T area:s]; }; Log(@"%d", f(d));
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T run:(Diesel *)d]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d %d", [T run:[[Diesel alloc] init]], [T run:[Diesel new]]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T run:d.twin.twin]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Shape>)s;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Shape>)s { id<Shape> t = s; return [t area]; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Shape>)s;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Shape>)s { s = nil; return 1; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Shape>)s;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Shape>)s { return [s fly]; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Shape>)s;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Shape>)s { return s.area + [s area]; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Engine>)e;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Engine>)e { e.used = 3; e.used += 2; return e.used; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Engine>)e;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Engine>)e { e.left = 3; return e.left; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Engine>)e;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Engine>)e { e = nil; return 1; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Engine>)e;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Engine>)e { return [e boost:3]; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Engine>)e;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Engine>)e { if ([e respondsToSelector:@selector(spare)]) { return e.spare; } if (![e respondsToSelector:@selector(boost:)]) { return 0; } return [e boost:1]; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Engine>)e;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Engine>)e { if (e && [e respondsToSelector:@selector(spare)] && e.spare > 2) { return 1; } else if (!e || e.power > 1) { return 2; } return 3; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Engine>)e;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Engine>)e { if (!([e respondsToSelector:@selector(spare)] || e.power > 1)) { return 1; } return [e respondsToSelector:@selector(spare)] ? e.spare : 4; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Engine>)e;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Engine>)e { int k = 0; for (int i = 0; i < 3; i++) { if (![e respondsToSelector:@selector(spare)]) { continue; } k += e.spare; } return k; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Engine>)e;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Engine>)e { while (![e respondsToSelector:@selector(spare)]) { return 1; } return 2; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Shape>)s;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Shape>)s { return s ? [s area] : 0; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Shape>)s;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Shape>)s { if (s != nil) { return 1; } return s == nil ? 3 : 2; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Shape>)s;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Shape>)s { Sq q = s; return q.side; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Shape>)s;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Shape>)s { int (^f)(void) = ^int(void) { return [s area]; }; return f(); }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Shape>)s;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Shape>)s { int (^f)(void) = ^int(void) { return [s fly]; }; return f(); }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Shape>)s or:(id<Engine>)e;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Shape>)s or:(id<Engine>)e { return [T area:s] + [T run:e]; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Shape>)s or:(id<Shape>)e;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Shape>)s or:(id<Shape>)e { return [T two:s and:e] + [T in:e or:s]; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Named>)n;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Named>)n { return [T run:n]; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Nothing>)n;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Nothing>)n { return 1; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(Array<id<Engine>> *)n;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(Array<id<Engine>> *)n { return [T run:n[0]] + n[1].power; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (void)in:(id<Shape>)s;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (void)in:(id<Shape>)s { @autoreleasepool { Log(@"%d", s.area); } }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol Named
+- (String *)title;
+@end
+@protocol Engine <Named>
+- (int)power;
+- (void)add:(int)n;
+@property int used;
+@property (readonly) int left;
+@optional
+- (int)boost:(int)k;
+- (int)spare;
+@end
+@interface Diesel : Object <Engine>
+@property int used;
+@property int left;
+@property (strong) Diesel *twin;
+- (int)boost:(int)k;
+@end
+@implementation Diesel
+- (int)power { return self.used + 1; }
+- (void)add:(int)n { self.used += n; }
+- (String *)title { return @"diesel"; }
+- (int)boost:(int)k { return k; }
+@end
+@interface Electric : Object <Engine>
+@property int used;
+@property int left;
+@property int spare;
+@end
+@implementation Electric
+- (int)power { return 2; }
+- (void)add:(int)n { }
+- (String *)title { return @"electric"; }
+@end
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+@property MutableArray<int> *xs;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * _side; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)area { return 3 * self.r; }
+@end
+@interface Pt : Struct
+@property int x;
+@end
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (strong) MutableArray<id<Engine>> *all;
+- (int)drive:(id<Engine>)e by:(int)k;
+@end
+@implementation Car
+- (int)drive:(id<Engine>)e by:(int)k { [e add:k]; self.engine = e; return e.power + e.used; }
+@end
+@interface T
++ (int)run:(id<Engine>)e;
++ (int)area:(id<Shape>)s;
++ (int)two:(id<Shape>)a and:(id<Shape>)b;
++ (String *)name:(id<Named>)n;
++ (int)deep:(id<Engine>)e;
++ (Diesel *)make;
++ (Sq)sq:(int)k;
++ (int)in:(id<Engine>)e;
+@end
+@implementation T
++ (int)run:(id<Engine>)e { if (!e) { return 0; } if ([e respondsToSelector:@selector(boost:)]) { return [e boost:2]; } return e.power; }
++ (int)area:(id<Shape>)s { if (s == nil) { return 0; } return [s area]; }
++ (int)two:(id<Shape>)a and:(id<Shape>)b { return [T area:a] + [T area:b] + (a && b ? 1 : 0); }
++ (String *)name:(id<Named>)n { return n.title; }
++ (int)deep:(id<Engine>)e { return [T run:e] + (int)[T name:e].length; }
++ (Diesel *)make { return [Diesel new]; }
++ (Sq)sq:(int)k { Sq s; s.side = k; return s; }
++ (int)in:(id<Engine>)e { return (int)e.title.length + (int)[[e title] uppercaseString].length; }
+@end
+int main(void)
+{
+    Diesel *d = [Diesel new]; Electric *l = [Electric new]; Sq s; s.side = 2; Ci *c = [Ci new];
+    Log(@"%d", [T area:s]);
+    return 0;
+}
+
+//////// 
+@protocol P
+- (int)f:(int)k;
+@end
+@interface A : Object <P>
+@property int x;
+@end
+@implementation A
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P
+- (int)f:(int)k;
+@end
+@interface A : Struct <P>
+@property int x;
+@end
+@implementation A
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P
+- (int)f:(int)k;
+@end
+@interface A : Object <P>
+@property int x;
+@end
+@implementation A
+- (int)f:(int)k { return k; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P
+- (int)f:(int)k;
+@end
+@interface A : Object <P>
+@property int x;
+- (int)f:(int)k;
+@end
+@implementation A
+- (int)f:(int)k { return k; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P
+- (int)f:(int)k;
+@end
+@interface A : Object <P>
+@property int x;
+- (float)f:(int)k;
+@end
+@implementation A
+- (float)f:(int)k { return 1.0f; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P
+- (int)f:(int)k;
+@end
+@interface A : Object <P>
+@property int x;
+- (int)f:(float)k;
+@end
+@implementation A
+- (int)f:(float)k { return 1; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P
+- (int)f:(int)k;
+@end
+@interface A : Object <Q>
+@property int x;
+@end
+@implementation A
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P
+- (int)f:(int)k;
+@end
+@interface A : Object <P, Q>
+@property int x;
+@end
+@implementation A
+- (int)f:(int)k { return k; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P <P>
+- (int)f;
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P <Q>
+- (int)f;
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol Q
+- (float)f;
+@end
+@protocol P <Q>
+- (int)f;
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol Q
+- (int)f;
+@end
+@protocol P <Q>
+- (int)f;
+- (int)g;
+@end
+@interface A : Object <P>
+@property int x;
+@end
+@implementation A
+- (int)f { return 1; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P
+@property int v;
+@end
+@interface A : Object <P>
+@property (readonly) int v;
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P
+@property int v;
+@end
+@interface A : Object <P>
+@property float v;
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P
+@property int v;
+@end
+@interface A : Struct <P>
+@property int v;
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P
+@property int v;
+@end
+@interface A : Object <P>
+@property int x;
+@end
+@implementation A
+- (int)v { return 1; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P
+@property int v;
+@end
+@interface A : Object <P>
+@property int x;
+@end
+@implementation A
+- (int)v { return 1; }
+- (void)setV:(int)v { self.x = v; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P
+@property (copy) String *v;
+@property (strong) A *a;
+@end
+@interface A : Object <P>
+@property (copy) String *v;
+@property (weak) A *a;
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P
+@bounds(xs: n)
+- (int)f:(const int *)xs count:(UInteger)n;
+@end
+@interface A : Struct <P>
+@property int x;
+@bounds(a: m)
+- (int)f:(const int *)a count:(UInteger)m;
+@end
+@implementation A
+- (int)f:(const int *)a count:(UInteger)m { return a[0]; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P
+@bounds(xs: n)
+- (int)f:(const int *)xs count:(UInteger)n other:(UInteger)o;
+@end
+@interface A : Struct <P>
+@property int x;
+@bounds(a: o)
+- (int)f:(const int *)a count:(UInteger)m other:(UInteger)o;
+@end
+@implementation A
+- (int)f:(const int *)a count:(UInteger)m other:(UInteger)o { return 1; }
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P
+- (int)f:(int)k;
+@end
+@interface A
++ (int)g;
+@end
+@implementation A
++ (int)g { return 1; }
+@end
+@interface B : Object <P>
+@property (strong) A *a;
+@end
+int main(void) { return 0; }
+
+//////// 
+@protocol P
+- (int)f:(int)k;
+@end
+@interface In : Object <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@property (strong) In *inner;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.inner; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+
+//////// 
+@protocol P
+@property int v;
+@end
+@interface In : Object <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@property (strong) In *inner;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.inner; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+
+//////// 
+@protocol P
+@property (readonly) int v;
+- (void)g;
+@end
+@interface In : Object <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@property (strong) In *inner;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.inner; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+
+//////// 
+@protocol P
+- (int)f:(int)k;
+@end
+@interface In : Struct <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.inner; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+
+//////// 
+@protocol P
+@property int v;
+@end
+@interface In : Struct <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.inner; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+
+//////// 
+@protocol P
+@property (readonly) int v;
+- (void)g;
+@end
+@interface In : Struct <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.inner; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+
+//////// 
+@protocol P
+- (int)f:(int)k;
+@end
+@interface In : Object <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@property (strong) In *inner;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.x; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+
+//////// 
+@protocol P
+@property int v;
+@end
+@interface In : Object <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@property (strong) In *inner;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.x; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+
+//////// 
+@protocol P
+@property (readonly) int v;
+- (void)g;
+@end
+@interface In : Object <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@property (strong) In *inner;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.x; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+
+//////// 
+@protocol P
+- (int)f:(int)k;
+@end
+@interface In : Struct <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.x; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+
+//////// 
+@protocol P
+@property int v;
+@end
+@interface In : Struct <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.x; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+
+//////// 
+@protocol P
+@property (readonly) int v;
+- (void)g;
+@end
+@interface In : Struct <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.x; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+
+//////// 
+@protocol P
+- (int)f:(int)k;
+@end
+@interface In : Object <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@property (strong) In *inner;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.none; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+
+//////// 
+@protocol P
+@property int v;
+@end
+@interface In : Object <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@property (strong) In *inner;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.none; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+
+//////// 
+@protocol P
+@property (readonly) int v;
+- (void)g;
+@end
+@interface In : Object <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@property (strong) In *inner;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.none; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+
+//////// 
+@protocol P
+- (int)f:(int)k;
+@end
+@interface In : Struct <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.none; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+
+//////// 
+@protocol P
+@property int v;
+@end
+@interface In : Struct <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.none; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+
+//////// 
+@protocol P
+@property (readonly) int v;
+- (void)g;
+@end
+@interface In : Struct <P>
+@property int v;
+- (int)f:(int)k;
+- (void)g;
+@end
+@implementation In
+- (int)f:(int)k { return k; }
+- (void)g { }
+@end
+@interface A : Object <P>
+@property int x;
+@end
+@implementation A
+- (id)forwardingTargetForSelector:(SEL)selector { return self.none; }
+@end
+int main(void) { A *a = [A new]; Log(@"%d", a.x); return 0; }
+//////// 
+@protocol Shape
+- (int)area;
+@end
+@interface Sq : Struct <Shape>
+@property int side;
+- (int)area;
+@end
+@implementation Sq
+- (int)area { return self.side * self.side; }
+@end
+@interface T
++ (int)see:(id<Shape>)s;
+@end
+@implementation T
++ (int)see:(id<Shape>)s { return [s area]; }
+@end
+int main(void) {
+    return [T see:nil];
+}
