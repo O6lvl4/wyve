@@ -1,0 +1,839 @@
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    Log(@"%d %d %d", [T sum:@[1, 2]], [T sum:@[k, k + 1]], [T words:@[@"a", @"b"]]); k = [p sum:@[k]];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    Log(@"%d %d", [T size:@{@"a": 1, @"b": k}], [T many:[Set setWithArray:@[@"a", @"b"]]]); k = [T many:[Set set]] + [T many:[Set setWithArray:ws]];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    Log(@"%d", [T next] + [T sum:@[[T next]]]);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    Log(@"%d", [T next] + [T sum:@[k, 2]]);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    if (k > 1 && [T sum:@[1, 2]] > 2) { k = 3; } if (k > 1 && [T sum:@[k]] > 2) { k = 4; }
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    while ([T sum:@[1]] > k) { k += 1; }
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    while ([T sum:@[k]] > 9) { k += 1; }
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    k = [T words:d.allKeys] + [T sum:d.allValues]; k = [T words:[d allKeys]];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    k = [T next] + [T words:d.allKeys];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    k = [T sum:[xs arrayByAddingObject:4]]; k = [T sum:[xs sortedArrayUsingSelector:@selector(compare:)]]; k = [T sum:[f arrayByAddingObject:k]] + [T sum:[f arrayByAddingObject:7]];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    k = [T next] + [T sum:[xs arrayByAddingObject:4]];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    k = [T sum:[xs subarrayWithRange:MakeRange(0, 1)]]; k = (int)[xs arrayByAddingObject:4].count; k = [xs arrayByAddingObject:4][0]; k = (int)[[xs arrayByAddingObject:4] arrayByAddingObject:5].count;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    [xs addObjectsFromArray:@[1, 2]]; [ws addObjectsFromArray:@[@"p"]]; [ws addObjectsFromArray:ws]; [ws addObjectsFromArray:d.allKeys]; [xs setArray:@[7]]; [xs setArray:f]; [xs setArray:xs]; [xs removeObjectsInArray:@[7]]; [xs removeObjectsInArray:xs]; [ws removeObjectsInArray:@[@"w"]];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    [xs addObjectsFromArray:f]; [xs removeObjectsInRange:MakeRange(0, 1)]; [ws removeObjectsInRange:MakeRange(0, 1)]; [p.xs setArray:@[1, 2]]; [p.names setArray:@[@"a"]]; [p.names removeObjectsInRange:MakeRange(0, 1)]; [p.xs removeObjectsInArray:f];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    d[k > 1 ? @"a" : @"b"] = 3; Log(@"%d", d[k > 1 ? @"a" : @"b"]); [d removeObjectForKey:k > 1 ? @"a" : @"b"]; if ([s containsObject:k > 1 ? @"a" : @"b"]) { k = 1; } p.d[k > 1 ? @"a" : @"b"] = 4;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    k = [T next] + d[k > 1 ? @"a" : @"b"];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    [d addEntriesFromDictionary:@{@"z": 9}]; MutableDictionary<String *, int> *e = [MutableDictionary dictionary]; [d addEntriesFromDictionary:e];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    MutableDictionary<String *, double> *e = [MutableDictionary dictionary]; [d addEntriesFromDictionary:e];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    [s unionSet:[Set setWithArray:@[@"a"]]]; [s addObjectsFromArray:@[@"q", @"r"]]; if ([s isEqualToSet:[Set setWithArray:ws]]) { k = 2; } if ([xs isEqualToArray:@[1]]) { k = 3; }
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    k = [T grow:@[1, 2]];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    Log(@"%@ %@ %@", d.allKeys, @[1, 2], [xs arrayByAddingObject:k]); for (String *q in [T keys:d or:k > 1]) { Log(@"%@", q); } Log(@"%@", [@[@"a", @"b"] componentsJoinedByString:@"-"]);
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    k = [T sum:[xs filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x) { return x > 1; }]]]; k = [T words:[d keysSortedByValueUsingSelector:@selector(compare:)]]; k = [T sum:[[xs reverseObjectEnumerator] allObjects]];
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    k = k > 1 ? [T sum:@[1, 2]] : 0; k = k > 1 ? [T words:d.allKeys] : 0;
+    return 0;
+}
+//////// 
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+- (int)sum:(Array<int> *)a;
+@end
+@implementation P
+- (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)words:(Array<String *> *)a;
++ (int)size:(Dictionary<String *, int> *)d;
++ (int)many:(Set<String *> *)s;
++ (int)grow:(MutableArray<int> *)a;
++ (int)next;
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int n = 0; for (int x in a) { n += x; } return n; }
++ (int)words:(Array<String *> *)a { return (int)a.count; }
++ (int)size:(Dictionary<String *, int> *)d { return (int)d.count; }
++ (int)many:(Set<String *> *)s { return (int)s.count; }
++ (int)grow:(MutableArray<int> *)a { [a addObject:1]; return a[0]; }
++ (int)next { return 4; }
++ (Array<String *> *)keys:(Dictionary<String *, int> *)d or:(BOOL)c { return c ? d.allKeys : @[@"a", @"b"]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; MutableArray<String *> *ws = [MutableArray array]; [ws addObject:@"w"]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"k"] = 1;
+    MutableSet<String *> *s = [MutableSet set]; Array<int> *f = @[5, 6]; int k = 2; P p = {.xs = [MutableArray array], .names = [MutableArray array], .d = [MutableDictionary dictionary]};
+    void (^g)(int) = ^(int x) { int z = [T sum:@[x, 2]] + [T words:d.allKeys]; Log(@"%d", z); MutableArray<int> *q = [MutableArray array]; [q addObjectsFromArray:@[x]]; [q setArray:@[1]]; }; g(1);
+    return 0;
+}

@@ -1,0 +1,87 @@
+// Searches in the middle: see halving.c.
+@interface Halving
+@bounds(xs: n, ys: n)
++ (Int64)lower:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high;
+@bounds(xs: n, ys: n)
++ (Int64)upper:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high;
+@bounds(xs: n, ys: n)
++ (Int64)found:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high;
+@bounds(xs: n, ys: n)
++ (Int64)last:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high;
+@bounds(xs: n, ys: n)
++ (Int64)inInts:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high;
+@bounds(xs: n, ys: n)
++ (Int64)halfInts:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high;
+@bounds(xs: n, ys: n)
++ (Int64)counted:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high;
+@bounds(xs: n, ys: n)
++ (Int64)beside:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high;
+@bounds(xs: n, ys: n)
++ (Int64)other:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high;
+@end
+
+@implementation Halving
++ (Int64)lower:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high
+{
+    int s = 0;
+    UInteger r = 0;
+    UInteger lo = from; UInteger hi = to; while (lo < hi) { UInteger mid = lo + (hi - lo) / 2; if (xs[mid] < key) { lo = mid + 1; } else { hi = mid; } } r = lo;
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)upper:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high
+{
+    int s = 0;
+    UInteger r = 0;
+    UInteger lo = from; UInteger hi = to; while (lo < hi) { UInteger mid = (lo + hi) / 2; if (xs[mid] <= key) { lo = mid + 1; } else { hi = mid; } } r = lo ^ (hi * 1);
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)found:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high
+{
+    int s = 0;
+    UInteger r = 0;
+    UInteger lo = from; UInteger hi = to; while (lo < hi) { UInteger mid = lo + (hi - lo) / 2; if (xs[mid] == key) { return (Int64)mid; } if (xs[mid] < key) { lo = mid + 1; } else { hi = mid; } } r = 99999;
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)last:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high
+{
+    int s = 0;
+    UInteger r = 0;
+    UInteger lo = from; UInteger hi = to; while (lo <= hi) { UInteger mid = lo + (hi - lo) / 2; if (xs[mid] < key) { lo = mid + 1; } else { hi = mid - 1; } } r = lo;
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)inInts:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high
+{
+    int s = 0;
+    UInteger r = 0;
+    int lo = low; int hi = high; while (lo <= hi) { int mid = lo + (hi - lo) / 2; if (xs[(UInteger)mid] == key) { return (Int64)mid; } if (xs[(UInteger)mid] < key) { lo = mid + 1; } else { hi = mid - 1; } } s = lo - hi;
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)halfInts:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high
+{
+    int s = 0;
+    UInteger r = 0;
+    int lo = low; int hi = high; while (lo < hi) { int mid = (lo + hi) / 2; if (xs[(UInteger)mid] + ys[(UInteger)mid] < key) { lo = mid + 1; } else { hi = mid; } } s = lo;
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)counted:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high
+{
+    int s = 0;
+    UInteger r = 0;
+    UInteger lo = from; UInteger hi = to; while (lo < hi) { UInteger mid = lo + (hi - lo) / 2; s += xs[mid]; r = mid; if (ys[mid] > 0) { lo = mid + 1; } else { hi = mid; } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)beside:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high
+{
+    int s = 0;
+    UInteger r = 0;
+    UInteger lo = from; UInteger hi = to; while (lo < hi) { UInteger mid = lo + (hi - lo) / 2; if (xs[mid] < xs[mid + 1]) { lo = mid + 1; } else { hi = mid; } } r = lo;
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)other:(const int *)xs with:(const int *)ys count:(UInteger)n key:(int)key from:(UInteger)from to:(UInteger)to low:(int)low high:(int)high
+{
+    int s = 0;
+    UInteger r = 0;
+    UInteger lo = from; UInteger hi = to; while (lo < hi) { UInteger mid = lo + (hi - lo) / 2; if (xs[mid] < key) { lo = mid + 2; } else { hi = mid; } } r = lo;
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
+@end

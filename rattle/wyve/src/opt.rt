@@ -3,9 +3,10 @@
 //! while the numbers are small.
 
 use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know, Ranges, Span};
+use crate::halved::halved;
 use crate::most::placed;
 use crate::nest::nested;
-use crate::sweep::{sought, swept, turned, unsigned, up_to};
+use crate::sweep::{alone, sought, swept, turned, unsigned, up_to};
 use crate::tell::{last_mark, mark, unmarked};
 use crate::tree::{MathOp, Number, Op};
 use crate::typed::*;
@@ -968,12 +969,23 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
         }
         Code::If(c, a, b) => branch(c.clone(), rounds(f, how, a, known), rounds(f, how, b, known)),
         Code::While(c, b) => {
+            if let Some(all) = halved(c, b) {
+                return all;
+            }
             if let Some(u) = unsigned(c, b) {
                 let all = rounds(f, how, &repeat(u.test.clone(), u.body.clone()), &Vec::new());
                 if all != looked(f, how, &u.test, &u.body, &Vec::new()) {
                     let quick = seq(u.first, seq(all, u.last));
                     let quick = u.fits.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
                     // it is over then, if it was that
+                    return seq(branch(c.clone(), quick, Code::Skip), looked(f, how, c, b, &Vec::new()));
+                }
+            }
+            if let Some(u) = alone(c, b) {
+                let all = rounds(f, how, &repeat(c.clone(), u.body.clone()), &Vec::new());
+                if all != looked(f, how, c, &u.body, &Vec::new()) {
+                    let quick = u.first.into_iter().rev().fold(seq(all, u.last), |then, s| seq(s, then));
+                    let quick = u.fits.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
                     return seq(branch(c.clone(), quick, Code::Skip), looked(f, how, c, b, &Vec::new()));
                 }
             }
