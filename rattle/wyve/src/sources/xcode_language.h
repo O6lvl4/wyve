@@ -268,6 +268,30 @@ __attribute__((objc_root_class)) @interface Struct
 - (void)removeObjectForKey:(K)key;
 - (void)removeAllObjects;
 @end
+@class MutableSet<T>;
+@interface Set<T> : Struct
++ (instancetype)set;
++ (instancetype)setWithArray:(Array<T> *)objects;
++ (instancetype)setWithSet:(Set<T> *)other;
+- (instancetype)initWithArray:(Array<T> *)objects;
+- (instancetype)initWithSet:(Set<T> *)other;
+@property(readonly) UInteger count;
+@property(readonly) Array<T> *allObjects;
+- (BOOL)containsObject:(T)object;
+- (BOOL)isSubsetOfSet:(Set<T> *)other;
+- (BOOL)isEqualToSet:(Set<T> *)other;
+- (BOOL)intersectsSet:(Set<T> *)other;
+- (MutableSet<T> *)mutableCopy;
+@end
+@interface MutableSet<T> : Set<T>
+- (void)addObject:(T)object;
+- (void)addObjectsFromArray:(Array<T> *)objects;
+- (void)removeObject:(T)object;
+- (void)removeAllObjects;
+- (void)unionSet:(Set<T> *)other;
+- (void)minusSet:(Set<T> *)other;
+- (void)intersectSet:(Set<T> *)other;
+@end
 // what `@[…]` and `@{…}` are
 @interface NSArray<T> : MutableArray<T>
 + (instancetype)arrayWithObjects:(const T[])objects count:(UInteger)count;

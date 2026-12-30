@@ -322,6 +322,18 @@ impl<'a> Given<'a> {
                     }
                     true
                 }
+                // a copy of the keys of a dictionary: they get a name first
+                Stmt::Pointer(ty, x, Expr::Call(y, f, _), _) if (f == "mutableCopy" || f == "copy") && ty.ends_with("Wyve$String") && y.ends_with(".allKeys") => {
+                    self.count += 1;
+                    let keys = format!("given${}", self.count);
+                    out.push(Stmt::Pointer(String::from("Wyve$String"), keys.clone(), var(y), line));
+                    out.push(new_one("array", "Wyve$String", x, line));
+                    out.append(&mut filled("array", "Wyve$String", &var(&keys), x, line));
+                    if !ty.starts_with("mutable ") {
+                        out.push(Stmt::Growing(String::from("frozen"), x.clone(), Expr::Int(0), line));
+                    }
+                    true
+                }
                 Stmt::Pointer(ty, x, e, _) => self.declared(&names, ty, x, e, line, &mut out)?,
                 Stmt::Record(ty, x, es, _, _) if ty == "#auto" && es.len() == 1 => self.declared(&names, ty, x, &es[0], line, &mut out)?,
                 Stmt::Set(x, _, e, _) if !x.contains('.') && self.target(&names, e).is_some() => {

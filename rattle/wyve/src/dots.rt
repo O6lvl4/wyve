@@ -11,6 +11,8 @@ use crate::walk::*;
 const TEXT: &str = "Wyve$String";
 /// Before the type of what an array holds
 const MANY: &str = "[]";
+/// The type of a dictionary
+const TABLE: &str = "{}";
 
 /// What has been read of a path: a name with fields, maybe of an element, or any other value.
 enum Read {
@@ -138,6 +140,12 @@ impl Program {
         let names: Vec<&str> = x.split('.').collect();
         let rest = &names[1..];
         let start = Read::Path(String::from(names[0]), i.cloned());
+        // `d.allKeys[i]`
+        if let (Some(i), Some(&"allKeys"), Some(TABLE)) = (i, rest.first(), lookup(env, names[0]).map(|t| t.as_str())) {
+            let one = Expr::Call(String::from(names[0]), String::from("keyAtIndex:"), vec![i.clone()]);
+            let (r, t, _) = self.along(Read::Value(one), Some(String::from(TEXT)), &rest[1..]);
+            return (r, t, true);
+        }
         if let (Some(i), true) = (i, !rest.is_empty()) {
             let (ty, method) = match lookup(env, names[0]) {
                 Some(t) => (t.as_str(), true),
@@ -302,7 +310,7 @@ impl Program {
 /// What a variable of this type holds, for `env`. Of a dictionary nothing is known here.
 fn held(t: &str, many: bool) -> String {
     if t.contains("dictionary") {
-        return String::new();
+        return String::from(TABLE);
     }
     let ty = struct_in(t);
     if many || t.contains(' ') { format!("{MANY}{ty}") } else { ty }

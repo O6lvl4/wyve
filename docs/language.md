@@ -425,6 +425,23 @@ A row whose room is used up moves to the end of the memory, with room for twice 
 `row` is there, no rows can be taken out of `next` or replaced; that is an error when compiling. The rows can hold numbers or structs, not strings yet.
 `[xs mutableCopy]` makes an array of its own from any other.
 
+## Sets
+
+```objc
+MutableSet<String *> *seen = [MutableSet set];
+[seen addObject:name];
+if ([seen containsObject:@"end"]) { … }
+for (String *one in seen) { Log(@"%@", one); }
+
+Set<String *> *words = [Set setWithArray:@[@"if", @"else"]];
+```
+
+A `Set` does not change, and a `MutableSet` does: `removeObject:`, `removeAllObjects`, `addObjectsFromArray:`, `unionSet:`, `minusSet:` and `intersectSet:`. Both
+have `count`, `allObjects`, `isSubsetOfSet:`, `isEqualToSet:`, `intersectsSet:` and `mutableCopy`. What is in one stays in the order in which it came, where Foundation
+promises no order.
+
+There are only sets of strings yet, and none in a struct. A set needs a name before it can be passed on.
+
 ## Dictionaries
 
 ```objc
@@ -658,7 +675,21 @@ Player other = player;                         // has a dictionary of its own
 It has what every dictionary has but the sorted indexes. To pass one to a method, or to give it a name, take a copy: `[player.wins mutableCopy]`; and
 `player.wins = d;` copies what is in `d`. Strings that were replaced do not pile up: their room is used again.
 
-An array of strings or of arrays cannot be a property yet.
+An array of strings can be a property in the same way:
+
+```objc
+@property MutableArray<String *> *names;       // or Array<String *> *
+
+[player.names addObject:@"Ann"];
+player.names[0] = @"Bob";
+player.names = @[@"a", @"b"];
+for (String *s in player.names) { … }
+[Words longest:player.names];                  // is passed a copy
+```
+
+For what sorts it by a block, take a copy, `[player.names mutableCopy]`, and put it back.
+
+An array of arrays, and an array or a dictionary of structs that have strings, arrays or structs in them, cannot be properties yet.
 
 ## Devices
 

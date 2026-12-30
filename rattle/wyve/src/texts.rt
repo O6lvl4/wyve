@@ -1498,6 +1498,8 @@ impl<'a> Texts<'a> {
             None => String::from(if self.change() { "m$names" } else { ".m" }),
             Some(e) => format!("m${}_{}", if self.change() { "rooms" } else { "items" }, e),
         };
+        // what a name is with is worked out once for a function, so two types have two names
+        let m = format!("{m}_{}", ty.replace('$', "_"));
         let mut all = vec![Stmt::Record(String::from(ty), m.clone(), vec![e], false, line)];
         all.append(&mut self.moved(&m, ty, &h, want, own, dest, line)?);
         all.push(last(var(&m)));
