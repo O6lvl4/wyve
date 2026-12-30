@@ -1,7 +1,7 @@
 """Arrays of objects, by chance: random_object_arrays.py WYVEC SEED PROGRAMS
 
-The same steps run in Python, whose lists count what they have as those of Wyve do. What is owned has to be the same; what is only
-seen may stay until a pool ends, but is never gone earlier, and never another."""
+The same steps run in Python, whose lists count what they have as those of Wyve do. What is owned has to be the same. What is only
+seen may stay until a pool ends, and may be gone if it is only a variable that has it; but it is never another."""
 import gc, random, subprocess, sys, tempfile, weakref
 from pathlib import Path
 TOP = """@protocol Item
@@ -100,16 +100,26 @@ def program(seed):
         for _ in range(r.randrange(1, 6)): step(0, "    ")
         x, a = r.choice(["xs", "ys", "zs"]), r.choice("abc"); out.append(("w", "}")); out.append(("w", f"[T show:{x} and:{a}];")); out.append(("p", f"    show({x}, {a})"))
     return "\n".join(l for w, l in out if w == "w"), "def go(show):\n    a = b = c = xs = ys = zs = None\n" + "\n".join(l for w, l in out if w == "p")
+def reaches(all, w):
+    """Is `w` owned by one of these, or by what they own?"""
+    todo, seen = [x for x in all if x], set()
+    while todo:
+        x = todo.pop()
+        if x is w: return True
+        if id(x) in seen: continue
+        seen.add(id(x)); todo += x if isinstance(x, Many) else [x.kids] if x.kids else []
+    return False
 def expected(seed):
     lines, env = [], {"Item": Item, "Many": Many, "weakref": weakref}; exec(program(seed)[1], env)
     def show(xs, a):
         s = 0
         for x in xs or []: s = (s * 7 + x.sum(3)) % 100003
-        w = a and a.away and a.away(); lines.append(f"{-1 if xs is None else len(xs)} {s} {a.sum(3) if a else 0} | {w.key if w else 0}")
+        w = a and a.away and a.away(); lines.append(f"{-1 if xs is None else len(xs)} {s} {a.sum(3) if a else 0} | {w.key if w else 0}{'' if reaches([xs, a], w) else '?'}")
     env["go"](show); return lines
 def fits(x, y):
+    # what only a variable has (`5?`) may be gone, as Wyve does not keep it for one that is not used any more
     if x == y or "|" not in x or "|" not in y: return x == y
-    (a, p), (b, q) = x.split("|"), y.split("|"); return a == b and q.strip() == "0"
+    (a, p), (b, q) = x.split("|"), y.split("|"); return a == b and (q.strip() in ("0?", p.strip() + "?") or q.endswith("?") and p.strip() == "0")
 def check(wyvec, seed, many):
     gc.disable(); names = [f"p{k}" for k in range(many)]
     text = TOP + HEAD + "".join(f"+ (void){n};\n" for n in names) + "@end\n@implementation T\n" + BODY

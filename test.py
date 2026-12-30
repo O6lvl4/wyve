@@ -3926,7 +3926,7 @@ def one_step(name, runs):
             p = subprocess.run([d / "s"], capture_output=True, text=True, timeout=120); expect(p.stdout == "0 wrong, enough of both\n", p.stdout + p.stderr)
         rc, out = run(WYVEC, "oracle", HERE / f"tests/{name}.wyv", env={"WYVE_ASK": how, "WYVE_OWN": "1"}); expect(rc == 0 and out.count("bit-exact") == 3, out)
 
-tests |= {"loops over arrays": sweeps, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "loops over rows": lambda: one_step("nests", True), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
+tests |= {"loops over arrays": sweeps, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
 NODES = """8 nodes, 4 deep, 60 is there
 no 65
 80 over 50, 50 below 80
@@ -4802,7 +4802,8 @@ tests["objects beside strings"] = objects_beside_strings
 tests["arrays of objects"] = object_arrays
 def object_arrays_by_chance():
     sys.path.insert(0, str(HERE / "tests")); from random_object_arrays import check
-    for seed in (1, 2): same, says = check(WYVEC, seed, 25); expect(same, says)
+    # in the program of seed 7005 only a variable that is not used any more has an object that another one sees
+    for seed, many in ((1, 25), (2, 25), (7005, 4)): same, says = check(WYVEC, seed, many); expect(same, says)
 tests["arrays of objects by chance"] = object_arrays_by_chance
 def arrays_in_objects():
     """An array of numbers or structs as a property of an object: the object has it, and a variable gets a copy."""
