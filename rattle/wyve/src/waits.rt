@@ -4,6 +4,9 @@
 //! wait, and then its caller goes on. `await` waits until it is done, and then takes the values out of it, one for each field
 //! of a struct. Where the scope ends in which it was started, by whatever way, it is dropped: if it still waits for something,
 //! it stops there, with all that it started itself. So nothing goes on that nobody waits for.
+//! Each such method is there twice. `userFor:$here` gives what the source returns, and is for `await [Network userFor:1]`, which
+//! needs no task: in a coroutine it is written into its caller, with all places where it waits, and in `main` it is a call.
+//! `userFor:` is the task: it calls the other, and gives the values to who waits.
 //! What is left of it here is arrays of one number, and calls of `Wyve$Async`, before any other pass sees the program. The
 //! emitter makes a coroutine of LLVM of a function with `task`.
 
@@ -22,6 +25,9 @@ pub const TASK: &str = ".task.";
 /// Where the methods are that the emitter and the runtime know.
 pub const WAITS: &str = "Wyve$Async";
 
+/// What comes after the name of the method for who waits at once.
+pub const HERE: &str = "$here";
+
 type Env = Vec<(String, Option<Started>)>;
 
 /// The array with the number of what was started, and what it gives.
@@ -37,10 +43,10 @@ struct Waits {
     parts: Vec<(String, String, String)>,
 }
 
-/// The body that is gone through: may it wait, does it give its values to who waits for it, and how many names it has made.
+/// The body that is gone through: may it wait, what does it return, and how many names it has made.
 struct Here {
     may: bool,
-    task: Option<Gives>,
+    gives: Gives,
     made: usize,
 }
 
@@ -163,6 +169,14 @@ impl Waits {
         if !here.may {
             return wrong(line, String::from("only an `@async` method and `main` can wait: write `@async` over the declaration of this one too"));
         }
+        if let (Some(s), Expr::Call(i, f, args)) = (self.task_of(of), of) {
+            if i != WAITS {
+                let gives = s.gives.clone();
+                let args: E<Vec<Expr>> = args.iter().map(|a| self.expr(env, here, a, out, line)).collect();
+                let call = Expr::Call(i.clone(), format!("{f}{HERE}"), args?);
+                return Ok(self.kept(here, ".got", &gives, call, out, line));
+            }
+        }
         let (s, own) = match of {
             Expr::Var(x) => match lookup(env, x) {
                 Some(Some(s)) => (s.clone(), false),
@@ -225,24 +239,42 @@ impl Waits {
         }
     }
 
-    /// Gives `e` to who waits.
-    fn given(&self, here: &mut Here, gives: &Gives, e: Expr, out: &mut Vec<Stmt>, line: u64) {
-        let x = here.name(".given");
-        let mut leaves = Vec::new();
-        match gives {
-            Gives::Value(t) => {
-                out.push(Stmt::Declare(*t, x.clone(), e, line));
-                leaves.push((x, *t));
+    /// Works `e` out now, and gives the variable that has it, unless it gives nothing.
+    fn kept(&self, here: &mut Here, what: &str, gives: &Gives, e: Expr, out: &mut Vec<Stmt>, line: u64) -> Option<Expr> {
+        let x = here.name(what);
+        let s = match gives {
+            Gives::Value(t) => Stmt::Declare(*t, x.clone(), e, line),
+            Gives::Struct(t) => Stmt::Record(t.clone(), x.clone(), vec![e], false, line),
+            _ => {
+                out.push(Stmt::Do(e, line));
+                return None;
             }
-            Gives::Struct(t) => {
-                out.push(Stmt::Record(t.clone(), x.clone(), vec![e], false, line));
-                self.leaves(t, &x, &mut leaves);
+        };
+        out.push(s);
+        Some(Expr::Var(x))
+    }
+
+    /// The task: it does the same as the method for who waits at once, and then gives the values to who waits.
+    fn task(&self, iface: &str, d: &Sig, gives: &Gives, line: u64) -> Vec<Stmt> {
+        let mut here = Here { may: true, gives: gives.clone(), made: 0 };
+        let mut out = Vec::new();
+        let args = d.params.iter().map(|p| Expr::Var(p.name.clone())).collect();
+        let call = Expr::Call(String::from(iface), format!("{}{HERE}", d.selector), args);
+        if let Some(Expr::Var(x)) = self.kept(&mut here, ".given", gives, call, &mut out, line) {
+            let mut leaves = Vec::new();
+            match gives {
+                Gives::Struct(t) => {
+                    self.leaves(t, &x, &mut leaves);
+                }
+                Gives::Value(t) => leaves.push((x, *t)),
+                _ => {}
             }
-            _ => {}
+            for (k, (x, t)) in leaves.into_iter().enumerate() {
+                out.push(Stmt::Do(told(format!("give{}:at:", word_of(t)), vec![Expr::Var(x), Expr::Int(k as u64)]), line));
+            }
         }
-        for (k, (x, t)) in leaves.into_iter().enumerate() {
-            out.push(Stmt::Do(told(format!("give{}:at:", word_of(t)), vec![Expr::Var(x), Expr::Int(k as u64)]), line));
-        }
+        out.push(Stmt::Return(Some(zero()), line));
+        out
     }
 
     /// `open` is what was started around it, the first one first, and from `inside` on it is so in the innermost loop.
@@ -292,22 +324,16 @@ impl Waits {
                         Some(e) => Some(self.expr(&env, here, e, &mut out, l)?),
                         None => None,
                     };
-                    if let Some(gives) = here.task.clone() {
-                        if let Some(e) = e {
-                            self.given(here, &gives, e, &mut out, l);
+                    let e = match e {
+                        // it may need what is stopped now, so that comes first
+                        Some(e) if !open.is_empty() => {
+                            let gives = here.gives.clone();
+                            self.kept(here, ".given", &gives, e, &mut out, l)
                         }
-                        out.append(&mut drop_all(&open, l));
-                        out.push(Stmt::Return(Some(zero()), l));
-                    } else if let (Some(e), false) = (&e, open.is_empty()) {
-                        // `main` gives an `int`
-                        let x = here.name(".given");
-                        out.push(Stmt::Declare(Number::Int, x.clone(), e.clone(), l));
-                        out.append(&mut drop_all(&open, l));
-                        out.push(Stmt::Return(Some(Expr::Var(x)), l));
-                    } else {
-                        out.append(&mut drop_all(&open, l));
-                        out.push(Stmt::Return(e, l));
-                    }
+                        e => e,
+                    };
+                    out.append(&mut drop_all(&open, l));
+                    out.push(Stmt::Return(e, l));
                     continue;
                 }
                 Stmt::While(c, _, _, _) | Stmt::Loop(_, _, _, c, _, _) if c.any(&is_await) => {
@@ -391,33 +417,36 @@ impl Program {
         sigs.push((String::from(WAITS), vec![sleep()]));
         let w = Waits { sigs, structs: self.structs.clone(), parts: self.parts.clone() };
         for (n, defs, _) in self.impls.iter_mut() {
+            let mut tasks: Vec<Def> = Vec::new();
             for (d, b) in defs.iter_mut() {
                 let task = w.sigs.iter().filter(|x| x.0 == *n).find_map(|x| x.1.iter().find(|s| s.is_same(d) && s.contracts.task.is_some()));
                 if task.is_none() && d.contracts.task.is_some() {
                     return wrong(d.line, String::from("`@async` belongs in the @interface, like the other contracts"));
                 }
                 let env: Env = d.params.iter().map(|p| (p.name.clone(), None)).collect();
-                let mut here = Here { may: task.is_some() || d.selector == "main", task: task.map(|s| s.gives.clone()), made: 0 };
-                let mut done = w.body(&env, &mut here, &Vec::new(), 0, b)?;
+                let mut here = Here { may: task.is_some() || d.selector == "main", gives: d.gives.clone(), made: 0 };
+                *b = w.body(&env, &mut here, &Vec::new(), 0, b)?;
                 if let Some(s) = task {
-                    if s.gives != d.gives {
-                        continue;
+                    if s.gives == d.gives {
+                        let line = b.last().map_or(d.line, |s| s.line());
+                        tasks.push((Sig { gives: Gives::Value(Number::UInt64), ..d.clone() }, w.task(n, d, &s.gives, line)));
+                        d.selector.push_str(HERE);
                     }
-                    if !b.last().map_or(false, |s| ends_there(s)) {
-                        if s.gives != Gives::Nothing {
-                            return wrong(d.line, String::from("not every path returns a value"));
-                        }
-                        done.push(Stmt::Return(Some(zero()), b.last().map_or(d.line, |s| s.line())));
-                    }
-                    d.gives = Gives::Value(Number::UInt64);
                 }
-                *b = done;
             }
+            defs.append(&mut tasks);
         }
         for (_, sigs, _) in self.ifaces.iter_mut().chain(self.extensions.iter_mut()) {
+            let mut own = Vec::new();
             for s in sigs.iter_mut() {
-                *s = w.plain(s)?;
+                let plain = w.plain(s)?;
+                if s.contracts.task.is_some() {
+                    let contracts = Contracts { here: true, ..Contracts::none() };
+                    own.push(Sig { selector: format!("{}{HERE}", s.selector), contracts, ..s.clone() });
+                }
+                *s = plain;
             }
+            sigs.append(&mut own);
         }
         Ok(self)
     }

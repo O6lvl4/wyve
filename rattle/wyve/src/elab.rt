@@ -3610,7 +3610,7 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
     let fun = Fun {
         iface: String::from(iface), selector: s.selector.clone(), symbol: String::from(symbol), params: s.params.clone(), ret: s.flat.ret,
         gives, hands, also: s.flat.also.clone(), effect: k.effect.clone(), bounds: k.bounds.clone(), bufs, body: b, accel: k.accel,
-        threads: k.threads, task: k.task, apart: None, within: Vec::new(), records, line, peak: k.peak.clone(), marked: false,
+        threads: k.threads, task: k.task, here: k.here, apart: None, within: Vec::new(), records, line, peak: k.peak.clone(), marked: false,
     };
     // a pool belongs to the thread, and others would open and close theirs while this one waits
     let mut pooled = false;
@@ -3621,12 +3621,12 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
     });
     let bytes = |b: &Buf| 8 * fun.records.iter().find(|r| r.names().contains(&b.name)).map_or(1, |r| r.fields.len() as u64);
     let wide = fun.bufs.iter().any(|b| b.data.is_empty() && !matches!(&b.len, Val::Lit(_, n) if *n <= 4096 / bytes(b)));
-    if fun.task.is_some() && wide {
+    if (fun.task.is_some() || fun.here) && wide {
         let mut m = mistake(line, String::from("an array of more than 4096 bytes, or of a length that is not known here, in an `@async` method"));
         m.unsupported = true;
         return Err(vec![m]);
     }
-    if fun.task.is_some() && pooled {
+    if (fun.task.is_some() || fun.here) && pooled {
         let mut m = mistake(line, String::from("making strings or arrays in an `@async` method: do it in a method without `@async`, and call that. It"));
         m.unsupported = true;
         return Err(vec![m]);

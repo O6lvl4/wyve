@@ -729,7 +729,7 @@ pub fn is_language_name(name: &str) -> bool {
 
 /// Without the names that the compiler gives to what a call returns: see `given.rt`.
 fn unhidden(text: &str) -> String {
-    let mut text = text.replace(INTO, "").replace("$value", ".value");
+    let mut text = text.replace(INTO, "").replace(crate::waits::HERE, "").replace("$value", ".value");
     for (name, said) in [("given$", "what the call returns"), ("returned$", "what is returned"), ("other$", "what is returned"), ("made$", "what is returned"), ("these$", "what the loop goes through")] {
         while let Some(i) = text.find(name) {
             let rest = &text[i + name.len()..];
