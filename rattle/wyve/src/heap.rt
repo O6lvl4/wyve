@@ -1755,6 +1755,11 @@ impl Method<'_> {
                     out.push(Stmt::Loop(i.clone(), *lo, *sub, hi, self.body(&inner, pools, pools.len(), depth + 1, &later, b)?, l));
                     continue;
                 }
+                // nothing can go in it
+                Stmt::Pool(b, _) if !self.heap.counts => {
+                    out.push(Stmt::Pool(self.body(&env, pools, from, depth + 1, &later, b)?, l));
+                    continue;
+                }
                 Stmt::Pool(b, _) => {
                     let mark = format!(".mark{depth}_{k}");
                     let kept = seen(&env, &later);
@@ -2277,7 +2282,8 @@ impl Program {
         let mut sigs: Vec<(String, Vec<Sig>)> = self.ifaces.iter().chain(self.extensions.iter()).map(|i| (i.0.clone(), i.1.clone())).collect();
         sigs.extend(self.impls.iter().map(|i| (i.0.clone(), i.1.iter().map(|d| d.0.clone()).collect())));
         let defs = || self.impls.iter().flat_map(|i| i.1.iter());
-        let mut drains: Vec<String> = defs().filter(|d| has_pool(&d.1)).map(|d| d.0.selector.clone()).collect();
+        // the struct for a dictionary or for strings in a struct tidies up in a pool, in which there is no object
+        let mut drains: Vec<String> = self.impls.iter().filter(|i| !crate::maps::is_map(&i.0)).flat_map(|i| i.1.iter()).filter(|d| has_pool(&d.1)).map(|d| d.0.selector.clone()).collect();
         let counts = !drains.is_empty();
         loop {
             let more: Vec<String> = defs().filter(|d| !drains.contains(&d.0.selector) && any_calling(&d.1, &drains))
