@@ -3,12 +3,15 @@
 
 use crate::elements::held;
 use crate::given::filled;
-use crate::maps::KEYS;
+use crate::maps::{KEYS, TEXTS};
 use crate::parse::{listed_as, makes_array, makes_keys, Parser};
 use crate::program::*;
 use crate::sets::{FIXED, MEMBER, PUT};
 use crate::tree::*;
 use crate::walk::*;
+
+/// What changes an array as a whole, and is said here by what changes one element
+const WHOLE: [&str; 3] = ["setArray:", "removeObjectsInArray:", "removeObjectsInRange:"];
 
 /// The variables and what they hold: as in `elements.rt`
 pub type Names = Vec<(String, String)>;
@@ -167,9 +170,25 @@ impl<'a> Literals<'a> {
         if all.all(|t| t.as_ref() == Some(&first)) { Some(first) } else { None }
     }
 
+    /// What the array `p.xs` is of, if it is one that can change.
+    fn in_field(&self, names: &Names, x: &str) -> Option<String> {
+        let mut parts = x.split('.');
+        let mut ty = lookup(names, parts.next()?)?;
+        for f in parts {
+            ty = self.program.part(ty, f)?;
+        }
+        if ty.starts_with(TEXTS) {
+            return Some(String::from(TEXT));
+        }
+        ty.strip_prefix("[+").map(|t| String::from(t.trim_end_matches(']'))).filter(|_| x.contains('.'))
+    }
+
     fn wants(&self, names: &Names, to: Option<&str>, s: &str, k: usize) -> Option<String> {
         let Some(x) = to else { return self.takes(None, s, k) };
         let Some(ty) = lookup(names, x).or(lookup(&self.made, x)) else {
+            if WHOLE.contains(&s) {
+                return self.in_field(names, x).map(|of| format!("[{of}"));
+            }
             let own = String::from(x);
             return if self.program.iface(x).is_some() { self.takes(Some(&own), s, k) } else { None };
         };
@@ -374,7 +393,7 @@ impl<'a> Literals<'a> {
     fn changed(&mut self, xs: &str, of: &str, m: &str, e: &Expr, line: u64) -> Option<Vec<Stmt>> {
         let call = |s: &str, all: Vec<Expr>| Stmt::Do(Expr::Call(String::from(xs), String::from(s), all), line);
         let both = |op: Op, a: Expr, b: Expr| Expr::Binary(op, Box::new(a), Box::new(b));
-        let at = |x: &str, i: Expr| if of == TEXT { Expr::Call(String::from(x), String::from("#at:"), vec![i]) } else { Expr::Index(String::from(x), Box::new(i)) };
+        let at = |x: &str, i: Expr| if of == TEXT && !x.contains('.') { Expr::Call(String::from(x), String::from("#at:"), vec![i]) } else { Expr::Index(String::from(x), Box::new(i)) };
         self.count += 1;
         let name = |s: &str| format!("{s}${}", self.count);
         let loop_to = |i: &str, n: Expr, s: Stmt| Stmt::Loop(String::from(i), 0, 0, n, vec![s], line);
@@ -475,8 +494,9 @@ impl<'a> Literals<'a> {
                 }
             }
             if let Stmt::Do(Expr::Call(xs, m, all), _) = &new {
-                if let (Some(of), [e]) = (lookup(&names, xs).and_then(|t| t.strip_prefix("[+")), all.as_slice()) {
-                    if let Some(mut made) = self.changed(xs, of, m, e, line) {
+                let of = lookup(&names, xs).and_then(|t| t.strip_prefix("[+")).map(|t| String::from(t)).or(self.in_field(&names, xs).filter(|_| WHOLE.contains(&m.as_str())));
+                if let (Some(of), [e]) = (of, all.as_slice()) {
+                    if let Some(mut made) = self.changed(xs, &of, m, e, line) {
                         out.append(&mut made);
                         continue;
                     }
