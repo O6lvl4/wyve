@@ -1,0 +1,49 @@
+// A `? :` between elements of arrays and dictionaries that are properties, and between numbers that are put into an array.
+@interface P : Struct
+@property int k;
+@property String *s;
+@property MutableArray<int> *xs;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@property MutableDictionary<P> *d;
+@property MutableArray<String *> *ws;
+@property MutableArray<UInteger> *us;
+@end
+@interface T
++ (int)sum:(P)p;
++ (int)add:(Array<int> *)xs;
++ (int)all:(Array<P> *)xs;
++ (Q)q;
+@end
+@implementation T
++ (int)sum:(P)p { return p.k * 10 + (int)p.xs.count; }
++ (int)add:(Array<int> *)xs { int t = 0; for (int x in xs) { t += x; } return t; }
++ (int)all:(Array<P> *)xs { int t = 0; for (P x in xs) { t += x.k; } return t; }
++ (Q)q { Q q = {0}; P v = {3, @"a"}; [v.xs addObject:7]; [q.ps addObject:v]; v.k = 4; [q.ps addObject:v]; v.k = 5; q.d[@"k"] = v; q.p = v; [q.ws addObject:@"w"]; return q; }
+@end
+int main(void) {
+    { Log(@"@0"); Q q = [T q]; BOOL y = YES; Log(@"%d", [T sum:y ? q.ps[0] : q.ps[1]]); }
+    { Log(@"@1"); Q q = [T q]; BOOL y = NO; Log(@"%d", [T sum:y ? q.d[@"k"] : q.ps[1]]); }
+    { Log(@"@2"); Q q = [T q]; BOOL y = YES; Log(@"%d", [T sum:y ? q.d[@"k"] : q.d[@"j"]]); }
+    { Log(@"@3"); Q q = [T q]; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:q]; BOOL y = YES; Log(@"%d", [T sum:y ? qs[0].ps[1] : qs[0].ps[0]]); }
+    { Log(@"@4"); Q q = [T q]; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:q]; BOOL y = YES; Log(@"%d", [T sum:y ? qs[0].d[@"k"] : qs[0].d[@"j"]]); }
+    { Log(@"@5"); Q q = [T q]; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:q]; BOOL y = YES; Log(@"%d", [T sum:y ? qs[0].p : qs[0].ps[0]]); }
+    { Log(@"@6"); Q q = [T q]; BOOL y = YES; Log(@"%d", y && [T sum:y ? q.ps[0] : q.d[@"k"]] == 31); }
+    { Log(@"@7"); Q q = [T q]; BOOL y = YES; P v = {1, @"x"}; [q.ps addObject:y ? v : q.ps[0]]; q.ps[0] = y ? q.ps[1] : v; q.d[@"z"] = y ? q.ps[2] : v; Log(@"%d %d %d", q.ps[2].k, q.ps[0].k, q.d[@"z"].k); }
+    { Log(@"@8"); Q q = [T q]; BOOL y = YES; P v = {1, @"x"}; [q.ps insertObject:y ? v : q.ps[0] atIndex:y ? 0 : 1]; [q.ps replaceObjectAtIndex:1 withObject:y ? v : q.ps[0]]; Log(@"%d %d", q.ps[0].k, q.ps[1].k); }
+    { Log(@"@9"); Q q = [T q]; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:q]; BOOL y = YES; P v = {1, @"x"}; [qs[0].ps addObject:y ? v : qs[0].ps[1]]; Log(@"%d", qs[0].ps[2].k); }
+    { Log(@"@10"); Q q = [T q]; BOOL y = YES; [q.ws addObject:y ? q.ws[0] : @"n"]; Log(@"%@", q.ws[1]); }
+    { Log(@"@11"); MutableArray<UInteger> *us = [MutableArray array]; BOOL yes = YES; [us addObject:yes ? 3 : 4]; Log(@"%zu", us[0]); }
+    { Log(@"@12"); MutableArray<UInteger> *us = [@[1, 2] mutableCopy]; BOOL yes = YES; us[0] = yes ? 3 : 4; Log(@"%zu", us[0]); }
+    { Log(@"@13"); MutableArray<UInteger> *us = [@[1, 2] mutableCopy]; BOOL yes = YES; [us insertObject:yes ? 3 : 4 atIndex:yes ? 1 : 0]; Log(@"%zu", us[1]); }
+    { Log(@"@14"); MutableArray<UInteger> *us = [@[1, 2] mutableCopy]; BOOL yes = YES; [us replaceObjectAtIndex:yes ? 1 : 0 withObject:yes ? 3 : 4]; Log(@"%zu", us[1]); }
+    { Log(@"@15"); Q q = {0}; BOOL yes = YES; [q.us addObject:yes ? 3 : 4]; q.us[0] = yes ? 5 : 6; [q.us insertObject:yes ? 3 : 4 atIndex:yes ? 0 : 1]; Log(@"%zu %zu", q.us[0], q.us[1]); }
+    { Log(@"@16"); MutableArray<double> *us = [MutableArray array]; BOOL yes = YES; [us addObject:yes ? 3 : 4]; [us addObject:yes ? 0.5 : 4]; Log(@"%.1f %.1f", us[0], us[1]); }
+    { Log(@"@17"); Log(@"%zu", @"abc".length); }
+    { Log(@"@18"); Log(@"%zu", [@"abc" length]); }
+    { Log(@"@19"); Q q = {0}; P v = {3, @"a"}; BOOL yes = YES; [q.ps addObject:yes ? v : v]; [q.ps insertObject:yes ? v : v atIndex:0]; Log(@"%zu %@", q.ps.count, q.ps[0].s); }
+    { Log(@"@20"); Q q = {0}; P v = {3, @"a"}; [q.ps addObject:v]; q.d[@"k"] = v; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:q]; BOOL yes = YES; P r = yes ? qs[0].d[@"k"] : q.ps[0]; P t = yes ? qs[0].ps[0] : qs[0].d[@"k"]; [qs[0].ps addObject:yes ? v : r]; Log(@"%d %@ %zu", r.k, t.s, qs[0].ps.count); }
+    return 0;
+}
