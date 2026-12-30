@@ -852,6 +852,23 @@ impl Files {
                 f.tokens = out;
             }
         }
+        // a number in an object is the number: `Number *n = xs[0];` and `for (Number *n in xs)`
+        if !own.iter().any(|w| w == "Number") {
+            for f in self.files.iter_mut() {
+                let ts = &mut f.tokens;
+                let mut i = 0;
+                while i < ts.len() {
+                    if ts[i].is_word("Number") && is_symbol(ts, i + 1, "*") {
+                        if !(is_symbol(ts, i + 3, "=") || ts.get(i + 3).map_or(false, |t| t.is_word("in"))) {
+                            fail(ts[i].line, String::from("there is no `Number`: a number needs no object here, so write its type, as in `Array<int> *`, `Dictionary<String *, double> *` or `(int)n`"))?;
+                        }
+                        ts[i].kind = Kind::Word(String::from("auto"));
+                        ts.remove(i + 1);
+                    }
+                    i += 1;
+                }
+            }
+        }
         if !own.iter().any(|w| w == "Arguments") {
             for f in self.files.iter_mut() {
                 let ts = std::mem::take(&mut f.tokens);

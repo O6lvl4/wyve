@@ -963,7 +963,7 @@ is worked out once for each element instead of once for each comparison; such an
 ```
 
 A block sees the variables around it. As in Objective-C it gets copies of numbers, strings and structs,
-and cannot change those; there is no `__block`. Arrays and dictionaries are the ones outside, and what
+and cannot change those. A `__block` variable is for the blocks that walk, further down. Arrays and dictionaries are the ones outside, and what
 it finds can go there. What a block returns follows from where it is passed.
 
 A block is written where it is passed, or given to a variable:
@@ -981,7 +981,7 @@ function. What is made for a block has no name outside of the module, so nothing
 A `-` method can take one as well, `[shelf each:^(int i) { … }]`. A block in a method reads `self` and `_x`: as a struct is a value, it has a copy
 of what `self` is when the block is made, and cannot change it. It can return a string or a struct, too: `String *(^name)(int) = ^(int i) { … };`.
 
-These take a block that can end the walk, as in Objective-C. Each is a statement of its own, and `return` goes on with the next one:
+These take a block that can end the walk, as in Objective-C, and such a block can change a `__block` variable. Each is a statement of its own, and `return` goes on with the next one:
 
 ```objc
 [names enumerateObjectsUsingBlock:^(String *name, UInteger i, BOOL *stop) {
@@ -1098,7 +1098,7 @@ parameter keeps the string it was passed.
 
 | | Takes |
 |---|---|
-| `%@` | `String *`, an array, a dictionary, a set, or a struct with a `- (String *)description` |
+| `%@` | `String *`, a number, an array, a dictionary, a set, or a struct with a `- (String *)description` |
 | `%d` | `int`, `Int64`, `UInt32`, or `BOOL` as 1 or 0 |
 | `%zu`, `%u` | `UInteger`, `UInt32` |
 | `%x`, `%X` | A whole number, in hexadecimal |
@@ -1118,6 +1118,8 @@ Log(@"%@", ages);        // {
                          //     "Bo B" = 27;
                          // }
 ```
+
+`[xs componentsJoinedByString:@", "]` puts numbers together as well as strings, and a `description` need not be declared.
 
 What is not only letters and digits is in quotes. A dictionary whose keys are strings is in their order. Letters outside of ASCII stay readable, which they do not in
 Foundation. Arrays of arrays cannot be shown yet.

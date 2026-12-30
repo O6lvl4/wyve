@@ -40,7 +40,7 @@ pub struct Accessor {
 /// What Objective-C says of a variable that a block or a counter needs to know, and why it is not here.
 fn not_needed(word: &str) -> Option<&'static str> {
     Some(match word {
-        "__block" => "there is no `__block`: a block gets a copy of a number, a string or a struct, and cannot change what is outside. What it finds can go into an array or a dictionary",
+        "__block" => "`__block` is for the blocks of `enumerateObjectsUsingBlock:` and the like: any other gets a copy of a number, a string or a struct, and cannot change what is outside. What it finds can go into an array or a dictionary",
         "__weak" | "__unsafe_unretained" => "nothing here becomes `nil`, and nothing is counted: leave it out",
         "__strong" | "__autoreleasing" => "leave it out: whatever has a name stays as long as the name does",
         _ => return None,

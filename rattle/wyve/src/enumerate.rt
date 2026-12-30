@@ -1,6 +1,6 @@
 //! `[xs enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { … }];` and the like, as a loop that calls the block. What the
 //! block says by `*stop = YES;` is what it returns here, so all that holds of blocks holds of this one: it sees what is around
-//! it, and changes nothing there but arrays.
+//! it, and changes nothing there but arrays. One that uses a `__block` variable is the body of the loop itself.
 //!
 //! This is done to the tokens, before anything is parsed.
 
@@ -108,6 +108,70 @@ fn name_of(p: &[Token]) -> Option<String> {
     }
 }
 
+/// Does a block start at this `^`, rather than an exclusive or, or the name of a block, as in `(^f)`?
+fn starts_block(ts: &[Token], i: usize) -> bool {
+    let after = i > 0 && match &ts[i - 1].kind {
+        Kind::Word(w) => w != "return",
+        Kind::Symbol(s) => *s == ")" || *s == "]" || *s == "}",
+        _ => true,
+    };
+    ts[i].is_symbol("^") && !after && !(i > 0 && is(ts, i - 1, "(") && is(ts, i + 2, ")"))
+}
+
+/// The variable of the `__block` at `i`, and where it ends.
+fn shared(ts: &[Token], i: usize) -> Option<(String, usize)> {
+    let end = (i..ts.len()).find(|k| ["=", ";", "[", ","].iter().any(|s| ts[*k].is_symbol(s)))?;
+    let name = match &ts[end - 1].kind {
+        Kind::Word(w) => w.clone(),
+        _ => return None,
+    };
+    let mut deep = 0;
+    for k in i..ts.len() {
+        if opens(&ts[k]) {
+            deep += 1;
+        }
+        if closes(&ts[k]) {
+            deep -= 1;
+            if deep < 0 {
+                return Some((name, k));
+            }
+        }
+    }
+    None
+}
+
+const BLOCK: &str = "__block";
+
+/// The first `__block` variable around `start` that is in these tokens.
+fn changed(ts: &[Token], start: usize, body: &[Token]) -> Option<String> {
+    let all = (0..start).filter(|i| ts[*i].is_word(BLOCK)).filter_map(|i| shared(ts, i)).filter(|s| s.1 > start);
+    all.map(|s| s.0).find(|x| body.iter().any(|t| t.is_word(x)))
+}
+
+/// Without `__block`, which no block is left for that is not a loop now.
+fn unmarked(ts: Vec<Token>) -> P<Vec<Token>> {
+    for i in (0..ts.len()).filter(|i| ts[*i].is_word(BLOCK)) {
+        let (x, end) = match shared(&ts, i) {
+            Some(s) => s,
+            None => return Ok(ts),
+        };
+        for k in (i..end).filter(|k| starts_block(&ts, *k)) {
+            let shut = (k..end).find(|e| ts[*e].is_symbol("{")).and_then(|e| end_of(&ts, e)).unwrap_or(k);
+            if ts[k..shut].iter().any(|t| t.is_word(&x)) {
+                return Err(mistake(ts[k].line, format!("only the blocks of `{EACH}:` and the like can use `{x}`, which is `__block`: any other gets a copy, and cannot change what is outside")));
+            }
+        }
+    }
+    Ok(ts.into_iter().filter(|t| !t.is_word(BLOCK)).collect())
+}
+
+/// Where the loop that starts at `k` ends.
+fn loop_end(body: &[Token], k: usize) -> usize {
+    let from = if is(body, k + 1, "(") { end_of(body, k + 1).unwrap_or(k) + 1 } else { k + 1 };
+    let end = if is(body, from, "{") { end_of(body, from) } else { (from..body.len()).find(|e| body[*e].is_symbol(";")) };
+    end.unwrap_or(body.len())
+}
+
 /// The tokens with loops for all of these that `takes` lets through.
 pub fn looped(ts: Vec<Token>, takes: &dyn Fn(&str) -> bool) -> P<Vec<Token>> {
     let mut ts = ts;
@@ -145,6 +209,80 @@ pub fn looped(ts: Vec<Token>, takes: &dyn Fn(&str) -> bool) -> P<Vec<Token>> {
         }
         let (block, at, one, says) = (format!("each${line}${count}"), format!("at${line}${count}"), format!("one${line}${count}"), format!("stop${line}${count}"));
         let mut w = Writer { line, out: ts[..start].to_vec() };
+        if let Some(x) = changed(&ts, start, &ts[shut + 2..end]) {
+            // the block is the body of the loop, so that it can change what is outside
+            w.put("{ BOOL");
+            w.word(&says);
+            w.put("= NO ;");
+            if how == EACH {
+                w.put("UInteger");
+                w.word(&at);
+                w.put("=");
+                w.out.push(Token { kind: Kind::Int(0), line });
+                w.put(";");
+            }
+            w.put("for (");
+            w.all(&params[0]);
+            w.put("in");
+            if how == LINES {
+                w.put("[");
+            }
+            w.all(of);
+            if how == LINES {
+                w.put("linesOfText ]");
+            }
+            w.put(") { if (");
+            w.word(&says);
+            w.put(") { break ; }");
+            if how != LINES {
+                w.all(&params[1]);
+                w.put("=");
+                if how == EACH {
+                    w.word(&at);
+                    w.put(";");
+                    w.word(&at);
+                    w.put("+=");
+                    w.out.push(Token { kind: Kind::Int(1), line });
+                } else {
+                    w.all(of);
+                    w.put("[");
+                    w.all(&params[0][params[0].len() - 1..]);
+                    w.put("]");
+                }
+                w.put("; {");
+            } else {
+                w.put("{");
+            }
+            let body = &ts[shut + 2..end];
+            let mut k = 0;
+            let (mut inside, mut own) = (0, 0);
+            while k < body.len() {
+                if starts_block(body, k) {
+                    own = own.max((k..body.len()).find(|e| body[*e].is_symbol("{")).and_then(|e| end_of(body, e)).unwrap_or(k));
+                }
+                if ["for", "while", "do"].iter().any(|l| body[k].is_word(l)) {
+                    inside = inside.max(loop_end(body, k));
+                }
+                if body[k].is_symbol("*") && is(body, k + 2, "=") && body.get(k + 1).map_or(false, |t| t.is_word(&stop)) {
+                    w.word(&says);
+                    k += 2;
+                    continue;
+                }
+                if body[k].is_word("return") && k >= own {
+                    if k < inside {
+                        return Err(mistake(body[k].line, format!("`return` in a loop, in a block that uses `{x}`, which is `__block`: leave the loop with `break` first")));
+                    }
+                    w.put("continue");
+                } else {
+                    w.out.push(body[k].clone());
+                }
+                k += 1;
+            }
+            w.put("} } }");
+            w.all(&ts[end + 3..]);
+            ts = w.out;
+            continue;
+        }
         // `{ BOOL (^each)(int, UInteger) = ^BOOL(int x, UInteger i) { BOOL stop = NO; … return stop; };`
         w.put("{ BOOL ( ^");
         w.word(&block);
@@ -237,5 +375,5 @@ pub fn looped(ts: Vec<Token>, takes: &dyn Fn(&str) -> bool) -> P<Vec<Token>> {
         w.all(&ts[end + 3..]);
         ts = w.out;
     }
-    Ok(ts)
+    unmarked(ts)
 }
