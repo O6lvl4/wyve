@@ -481,6 +481,7 @@ FN_SABOTAGE = [
   ("wrong result", "ret i64 %.r6.0", "ret i64 0"),
   ("wrong comparison", "icmp eq i32 %.r4.1, %.r4.2", "icmp sle i32 %.r4.1, %.r4.2"),
   ("endless loop", "add i64 %.r5.0, 1", "add i64 %.r5.0, 0"),
+  ("reads past the end", re.compile(r"(= sub i64 %\S+), 16\n(  store i64 \S+, ptr \S*\.\.last\n)"), r"\1, 0\n\2"),
 ]
 ARITH_SABOTAGE = [
   ("wrapping sum", "@llvm.sadd.with.overflow.i32(i32", "@llvm.uadd.with.overflow.i32(i32"),
