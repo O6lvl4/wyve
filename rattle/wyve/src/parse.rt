@@ -1418,6 +1418,10 @@ impl Parser {
                 self.expect("]")?;
                 let inside = self.field(String::new())?;
                 let there = Expr::Send(boxed(Expr::Index(y, boxed(e))), String::from("#character:"), vec![i]);
+                // `ps[i].rows[j][k]`
+                if inside.is_empty() && self.is("[") {
+                    return self.place_of(there);
+                }
                 return Ok(if inside.is_empty() { there } else { Expr::Send(boxed(there), inside, Vec::new()) });
             }
             return Ok(Expr::Index(y, boxed(e)));
@@ -1429,7 +1433,7 @@ impl Parser {
             self.expect("]")?;
             let z = self.field(y.clone())?;
             // `p.balls[i].hits[j]`
-            if z != y && self.took("[") {
+            if self.took("[") {
                 let i = self.expr()?;
                 self.expect("]")?;
                 let inside = self.field(String::new())?;
@@ -1875,7 +1879,7 @@ impl Parser {
             let i = self.expr()?;
             self.expect("]")?;
             let whole = self.field(n.clone())?;
-            let is_inner = whole != n && index.is_none() && self.took("[");
+            let is_inner = index.is_none() && self.took("[");
             n = whole;
             index = Some(match index {
                 Some(first) => Expr::Call(String::from(INSIDE), String::new(), vec![first, i]),
@@ -1888,6 +1892,9 @@ impl Parser {
                 }
                 None => i,
             });
+        }
+        if n.contains('.') && self.is("[") {
+            return unsupported(line, "three subscripts in what gets a value: put the element in a variable first, and then back");
         }
         let now = match &index {
             Some(Expr::Call(inside, _, both)) if inside == INSIDE => {
@@ -2123,7 +2130,8 @@ impl Parser {
                 before.push(Stmt::Pointer(format!("[{own}{ty}]"), a.clone(), self.expr()?, line));
                 a
             } else {
-                self.name("an array")?
+                let a = self.name("an array")?;
+                self.field(a)?
             };
             self.expect(")")?;
             let i = format!(".each.{a}.{x}");

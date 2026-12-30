@@ -69,10 +69,18 @@ impl<'a> Elements<'a> {
     fn holds(&self, names: &Names, x: &str, element: bool) -> Option<String> {
         let mut parts = x.split('.');
         let mut ty = lookup(names, parts.next()?)?.clone();
-        if element {
-            ty = String::from(ty.strip_prefix("[")?.trim_start_matches('+'));
+        let mut open = element;
+        // of an array of structs, the first on the way: `ps.xs` for `ps[i].xs`, `p.balls.xs` for `p.balls[i].xs`
+        let one = |ty: &String| ty.strip_prefix("[").map(|t| String::from(t.trim_start_matches('+').trim_end_matches(']')));
+        if let (true, Some(t)) = (open, one(&ty)) {
+            ty = t;
+            open = false;
         }
         for f in parts {
+            if let (true, Some(t)) = (open, one(&ty)) {
+                ty = t;
+                open = false;
+            }
             let p = self.program;
             ty = match (p.lists.iter().find(|l| l.0 == ty && l.1 == f), p.parts.iter().find(|q| q.0 == ty && q.1 == f)) {
                 (Some(l), _) => format!("[{}", l.2),
@@ -80,7 +88,7 @@ impl<'a> Elements<'a> {
                 _ => return None,
             };
         }
-        Some(ty)
+        if open { None } else { Some(ty) }
     }
 
     /// The elements of the array `e`, and whether it can grow, if it is one that goes by a name.

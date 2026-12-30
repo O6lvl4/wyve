@@ -5,6 +5,7 @@
 use crate::conform::struct_in;
 use crate::given::INTO;
 use crate::lex::{mistake, Kind, Token};
+use crate::nested::{self, is_row};
 use crate::parse::{INSIDE, P};
 use crate::program::*;
 use crate::tree::*;
@@ -21,7 +22,7 @@ pub const KEPT_TEXTS: &str = "Wyve$KeptTexts_";
 /// `@{…}` where a property gets it: keys and values, one after the other
 pub const KEYS: &str = "#keys";
 /// Before the type of what an array holds
-const MANY: &str = "[]";
+pub const MANY: &str = "[]";
 
 pub fn is_map(ty: &str) -> bool {
     ty.starts_with(MAP) || ty.starts_with(KEPT) || is_texts(ty)
@@ -86,6 +87,12 @@ pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token
             i += 6;
             continue;
         }
+        if let Some((mut ty, end)) = nested::spelled(&ts, i, found)? {
+            out.append(&mut told);
+            out.append(&mut ty);
+            i = end;
+            continue;
+        }
         let changes = ts.get(i).map_or(false, |t| t.is_word("MutableDictionary"));
         if !(changes || ts.get(i).map_or(false, |t| t.is_word("Dictionary"))) || !is(&ts, i + 1, "<") {
             out.append(&mut told);
@@ -126,10 +133,23 @@ pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token
     Ok(out)
 }
 
+/// The struct for an array of strings, as the type of a property.
+pub fn spelled_texts(changes: bool, found: &mut Vec<(String, String)>) -> String {
+    let name = format!("{}String", if changes { TEXTS } else { KEPT_TEXTS });
+    if !found.iter().any(|f| f.0 == name) {
+        found.push((name.clone(), String::from("String")));
+    }
+    name
+}
+
 /// The structs for these.
 pub fn source(found: &[(String, String)]) -> String {
     let mut out = String::new();
-    for (name, of) in found.iter() {
+    let mut all = found.to_vec();
+    for (name, of) in found.iter().filter(|f| is_row(&f.0)) {
+        out.push_str(&nested::source(name, of, &mut all));
+    }
+    for (name, of) in all.iter().filter(|f| !is_row(&f.0)) {
         if is_texts(name) {
             out.push_str(&include_str!("sources/texts.wyv").replace("KEEPING", include_str!("sources/map_text.wyv")).replace("TEXTS", name));
             continue;
@@ -164,7 +184,7 @@ pub fn source(found: &[(String, String)]) -> String {
     out
 }
 
-type Holds = Vec<(String, String)>;
+pub type Holds = Vec<(String, String)>;
 
 fn var(x: &str) -> Expr {
     Expr::Var(String::from(x))
@@ -699,24 +719,7 @@ impl<'a> Maps<'a> {
                 bodies.push(self.stmts(&env, b)?);
             }
             out.push(s.rebuilt(es, bodies));
-            let here = match s {
-                Stmt::Record(t, x, es, _, _) if t == "#auto" || t == "#same" => {
-                    let ty = match es.first() {
-                        Some(Expr::Index(a, _)) => lookup(&env, a).and_then(|t| t.strip_prefix(MANY)).map(|t| String::from(t)),
-                        Some(Expr::Var(a)) => lookup(&env, a).cloned(),
-                        _ => None,
-                    };
-                    Some((x.clone(), ty.unwrap_or(String::new())))
-                }
-                Stmt::Record(t, x, _, _, _) => Some((x.clone(), struct_in(t))),
-                Stmt::Growing(t, _, _, _) if t == "frozen" || t == "fixed" => None,
-                Stmt::Growing(t, x, _, _) if t.starts_with("dictionary ") => Some((x.clone(), t.clone())),
-                Stmt::Pointer(t, x, _, _) if t.starts_with("dictionary ") || t.starts_with("keys ") => Some((x.clone(), format!("dictionary {}", struct_in(t)))),
-                Stmt::Records(t, x, _, _) | Stmt::Pointer(t, x, _, _) | Stmt::Growing(t, x, _, _) => Some((x.clone(), format!("{MANY}{}", struct_in(t)))),
-                Stmt::Declare(_, x, _, _) | Stmt::Buffer(_, x, _, _) => Some((x.clone(), String::new())),
-                _ => None,
-            };
-            if let Some(h) = here {
+            if let Some(h) = after(&env, s) {
                 env.insert(0, h);
             }
         }
@@ -724,8 +727,29 @@ impl<'a> Maps<'a> {
     }
 }
 
+/// The name that `s` gives, and what it is.
+pub fn after(env: &Holds, s: &Stmt) -> Option<(String, String)> {
+    match s {
+        Stmt::Record(t, x, es, _, _) if t == "#auto" || t == "#same" => {
+            let ty = match es.first() {
+                Some(Expr::Index(a, _)) => lookup(env, a).and_then(|t| t.strip_prefix(MANY)).map(|t| String::from(t)),
+                Some(Expr::Var(a)) => lookup(env, a).cloned(),
+                _ => None,
+            };
+            Some((x.clone(), ty.unwrap_or(String::new())))
+        }
+        Stmt::Record(t, x, _, _, _) => Some((x.clone(), struct_in(t))),
+        Stmt::Growing(t, _, _, _) if t == "frozen" || t == "fixed" => None,
+        Stmt::Growing(t, x, _, _) if t.starts_with("dictionary ") => Some((x.clone(), t.clone())),
+        Stmt::Pointer(t, x, _, _) if t.starts_with("dictionary ") || t.starts_with("keys ") => Some((x.clone(), format!("dictionary {}", struct_in(t)))),
+        Stmt::Records(t, x, _, _) | Stmt::Pointer(t, x, _, _) | Stmt::Growing(t, x, _, _) => Some((x.clone(), format!("{MANY}{}", struct_in(t)))),
+        Stmt::Declare(_, x, _, _) | Stmt::Buffer(_, x, _, _) => Some((x.clone(), String::new())),
+        _ => None,
+    }
+}
+
 /// The variables that a method begins with.
-fn passed(iface: &str, s: &Sig) -> Holds {
+pub fn passed(iface: &str, s: &Sig) -> Holds {
     let mut env: Holds = Vec::new();
     for p in s.params.iter() {
         env.push((p.name.clone(), match &p.ty {
