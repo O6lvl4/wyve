@@ -1,0 +1,62 @@
+// Loops that do something with each element until they find what ends them.
+@interface Until
+@bounds(xs: n)
++ (Int64)sum:(const int *)xs count:(UInteger)n what:(int)x;
+@bounds(xs: n)
++ (int)small:(const int *)xs count:(UInteger)n what:(int)x;
+@bounds(xs: n)
++ (int)split:(const int *)xs count:(UInteger)n what:(int)x;
+@bounds(xs: n, fs: n)
++ (double)halves:(const int *)xs and:(const double *)fs count:(UInteger)n what:(int)x;
+@bounds(xs: n)
++ (int)steps:(const int *)xs count:(UInteger)n what:(int)x;
+@bounds(xs: n)
++ (Int64)from:(UInteger)a in:(const int *)xs count:(UInteger)n what:(int)x;
+@bounds(xs: n)
++ (int)largest:(const int *)xs count:(UInteger)n what:(int)x;
+@bounds(xs: n)
++ (UInteger)copy:(int *)xs count:(UInteger)n what:(int)x;
++ (UInteger)each:(Array<int> *)xs what:(int)x;
++ (int)past:(UInteger)n what:(int)x;
++ (UInteger)digits:(String *)s;
+@end
+@implementation Until
++ (Int64)sum:(const int *)xs count:(UInteger)n what:(int)x { Int64 s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] == x) { break; } s += xs[i]; } return s; }
+// stops the program if it does not fit
++ (int)small:(const int *)xs count:(UInteger)n what:(int)x { int s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] == x) { return s; } s += xs[i]; } return s - 1; }
+// several things, some of them now and then
++ (int)split:(const int *)xs count:(UInteger)n what:(int)x { int a = 0; int b = 0; UInteger k = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] == x) { break; } if (xs[i] > 300) { a += xs[i]; } else { b += 1; } k += 2; } return a * 3 + b + (int)k; }
+// these have to be added in their order
++ (double)halves:(const int *)xs and:(const double *)fs count:(UInteger)n what:(int)x { double s = 0.0; for (UInteger i = 0; i < n; i++) { if (xs[i] == x) { break; } s = s * 0.5 + fs[i]; } return s; }
+// the neighbour, both in what ends it and in what it does
++ (int)steps:(const int *)xs count:(UInteger)n what:(int)x { int s = 0; if (n < 3) { return -1; } for (UInteger i = 0; i < n - 2; i++) { if (xs[i + 1] == x) { return s; } int d = xs[i + 2] - xs[i]; s += d & 7; } return s + 1000; }
++ (Int64)from:(UInteger)a in:(const int *)xs count:(UInteger)n what:(int)x { Int64 s = 5; for (UInteger i = a; i < n; i++) { int y = xs[i]; if (y == x) { break; } int z = y * 2; s += z; } return s; }
++ (int)largest:(const int *)xs count:(UInteger)n what:(int)x { int m = -1; for (UInteger i = 0; i < n; i++) { if (xs[i] == x) { return m; } if (xs[i] > m) { m = xs[i]; } } return m + 10000; }
+// it writes to where it looks, so each round may end the next one
++ (UInteger)copy:(int *)xs count:(UInteger)n what:(int)x { UInteger k = 0; for (UInteger i = 0; i < n - 1; i++) { if (xs[i] == x) { break; } xs[i + 1] = xs[i] - 1; k += 1; } return k; }
++ (UInteger)each:(Array<int> *)xs what:(int)x { UInteger k = 0; for (int y in xs) { if (y == x) { return k; } k++; } return k + 500; }
++ (int)past:(UInteger)n what:(int)x { int xs[40]; for (UInteger i = 0; i < 40; i++) { xs[i] = (int)i * 3; } int s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] == x) { return s; } s += xs[i]; } return -1; }
++ (UInteger)digits:(String *)s { UInteger v = 0; for (UInteger i = 0; i < s.length; i++) { if (s[i] < '0' || s[i] > '9') { break; } v = v * 10 + (UInteger)(s[i] - '0'); } return v; }
+@end
+int main(void) {
+    MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < 2600; i++) { [xs addObject:i * 7 % 2609]; }
+    MutableArray<double> *fs = [MutableArray array]; for (int i = 0; i < 2600; i++) { [fs addObject:(double)(i % 13) / 4.0]; }
+    UInteger ns[9] = {0, 1, 8, 24, 25, 41, 100, 1100, 2600};
+    Int64 a = 0; Int64 b = 0; Int64 c = 0; Int64 d = 0; Int64 e = 0; Int64 f = 0; Int64 g = 0; double h = 0.0;
+    for (UInteger k = 0; k < 9; k++) { UInteger n = ns[k]; for (UInteger j = 0; j < 2600; j += j < 60 ? 1 : 97) {
+        int x = xs[j];
+        a = (a * 31 + [Until sum:xs count:n what:x]) % 1000003; b = (b * 31 + (Int64)[Until small:xs count:n what:x]) % 1000003; c = (c * 31 + (Int64)[Until split:xs count:n what:x]) % 1000003;
+        d = (d * 31 + (Int64)[Until steps:xs count:n what:x]) % 1000003; e = (e * 31 + [Until from:j / 3 in:xs count:n what:x]) % 1000003; f = (f * 31 + (Int64)[Until largest:xs count:n what:x]) % 1000003;
+        g = (g * 31 + (Int64)[Until each:xs what:x]) % 1000003; h = h * 0.25 + [Until halves:xs and:fs count:n what:x];
+    } }
+    Log(@"%lld %lld %lld %lld %lld %lld %lld %.6f", a, b, c, d, e, f, g, h);
+    MutableArray<int> *ys = [MutableArray array]; for (int i = 0; i < 90; i++) { [ys addObject:60 - i * 3]; }
+    Log(@"%zu %d %d", [Until copy:ys count:90 what:17], ys[43], ys[44]);
+    Log(@"%zu %zu %zu", [Until digits:@"1234567"], [Until digits:@"000000000000000000000000000000000000000042 and more"], [Until digits:@""]);
+    // too much for an `int`, but only after what is looked for
+    MutableArray<int> *big = [MutableArray array]; for (int i = 0; i < 200; i++) { [big addObject:i < 100 ? i + 1 : 2000000000]; }
+    Log(@"%d %d %d", [Until small:big count:100 what:0], [Until small:big count:200 what:100], [Until past:1000 what:60]);
+    big[150] = 7;
+    Log(@"%d", [Until small:big count:200 what:7000]);
+    return 0;
+}

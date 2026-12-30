@@ -3,6 +3,7 @@
 
 use crate::tree::{Accel, MathOp, Goal, Number, Op, Param, Record, Type};
 use crate::walk::lookup;
+use std::collections::{HashMap, HashSet};
 
 /// A value.
 #[derive(Clone, PartialEq, Debug)]
@@ -356,12 +357,12 @@ impl Call {
         None
     }
 
-    /// Is one of these passed? With `places`, only for an array that the callee can grow.
-    fn passes(&self, xs: &[String], places: bool) -> bool {
+    /// Is an array passed that is one of these? With `places`, only for an array that the callee can grow.
+    fn passes(&self, one: &dyn Fn(&String) -> bool, places: bool) -> bool {
         if !places {
-            return self.args.iter().any(|a| matches!(a, Arg::Ptr(p, _) if xs.contains(p)));
+            return self.args.iter().any(|a| matches!(a, Arg::Ptr(p, _) if one(p)));
         }
-        self.names.iter().zip(self.args.iter()).any(|(n, a)| is_place(n) && matches!(a, Arg::Ptr(p, _) if xs.contains(p)))
+        self.names.iter().zip(self.args.iter()).any(|(n, a)| is_place(n) && matches!(a, Arg::Ptr(p, _) if one(p)))
     }
 }
 
@@ -380,19 +381,29 @@ impl Fun {
         if self.effect.is_some() {
             return false;
         }
-        let mut fixed: Vec<(String, String)> = self.bounds.clone();
-        fixed.extend(self.bufs.iter().map(|b| (b.name.clone(), size_name(&b.name))));
-        let mut seen: Vec<&Bind> = Vec::new();
+        let mut names: HashSet<String> = HashSet::new();
+        let mut sizes: HashSet<String> = HashSet::new();
+        for q in self.bounds.iter() {
+            names.insert(q.0.clone());
+            sizes.insert(q.1.clone());
+        }
+        for b in self.bufs.iter() {
+            names.insert(b.name.clone());
+            sizes.insert(size_name(&b.name));
+        }
+        let mut seen: HashMap<&String, &Bind> = HashMap::new();
         for b in binds.iter() {
-            if seen.contains(&b) {
+            if let Some(s) = seen.get(&b.0) {
+                if *s != b {
+                    return false;
+                }
                 continue;
             }
             // two names have the same size only if they are the same
-            let n = size_name(&b.0);
-            if fixed.iter().any(|q| q.0 == b.0 || q.1 == n) || seen.iter().any(|s| s.0 == b.0) {
+            if names.contains(&b.0) || sizes.contains(&size_name(&b.0)) {
                 return false;
             }
-            seen.push(b);
+            seen.insert(&b.0, b);
         }
         true
     }
@@ -406,32 +417,33 @@ impl Fun {
     pub fn returns_ok(&self) -> bool {
         // arrays that may lead there: these, and what a call returned that was passed one, or handed back
         // when it came for one that can grow
-        let mut tied: Vec<String> = self.bufs.iter().map(|b| b.name.clone()).collect();
+        let mut tied: HashSet<String> = self.bufs.iter().map(|b| b.name.clone()).collect();
         for b in self.bounds.iter() {
             if !self.yields(&b.0) {
-                tied.push(b.0.clone());
+                tied.insert(b.0.clone());
             }
         }
         let calls = self.body.calls();
         let names = self.body.named();
         // no array of bytes leads into one of numbers: a pointer is neither cast nor stored
-        let holding = |all: &[String], t: Number| -> Vec<String> { all.iter().filter(|x| self.elem(x).map_or(true, |u| u == t)).cloned().collect() };
+        let elems = self.elems();
+        let holds = |x: &String, t: Number| elems.get(x).map_or(true, |u| *u == t);
         loop {
             let before = tied.len();
             for (x, a) in names.iter() {
                 if tied.contains(a) && !tied.contains(x) {
-                    tied.push(x.clone());
+                    tied.insert(x.clone());
                 }
             }
             for c in calls.iter() {
                 if let Some(b) = &c.bind {
-                    if !tied.contains(&b.0) && c.passes(&holding(&tied, b.1), false) {
-                        tied.push(b.0.clone());
+                    if !tied.contains(&b.0) && c.passes(&|p: &String| tied.contains(p) && holds(p, b.1), false) {
+                        tied.insert(b.0.clone());
                     }
                 }
                 for (b, _) in c.takes.iter() {
-                    if !tied.contains(&b.0) && c.passes(&holding(&tied, b.1), true) {
-                        tied.push(b.0.clone());
+                    if !tied.contains(&b.0) && c.passes(&|p: &String| tied.contains(p) && holds(p, b.1), true) {
+                        tied.insert(b.0.clone());
                     }
                 }
             }
@@ -440,6 +452,24 @@ impl Fun {
             }
         }
         !self.body.returns().iter().any(|x| tied.contains(x))
+    }
+
+    /// What each array of this function holds, for whoever asks more than once.
+    pub fn elems(&self) -> HashMap<String, Number> {
+        let mut out = HashMap::new();
+        for p in self.params.iter().rev() {
+            if let Some(t) = p.ty.elem() {
+                out.insert(p.name.clone(), t);
+            }
+        }
+        // the first of a name is the one that counts
+        for b in self.body.binds().iter().rev() {
+            out.insert(b.0.clone(), b.1);
+        }
+        for b in self.bufs.iter().rev() {
+            out.insert(b.name.clone(), b.elem);
+        }
+        out
     }
 
     /// What an array of this function holds.
@@ -546,6 +576,10 @@ pub enum Sys {
     TaskGiveText, TaskText,
     /// What `heap.rt` makes of the objects of a program
     HeapMake, HeapNote, HeapHold, HeapLose, HeapRelease, HeapOwn, HeapSee, HeapSeen, HeapMark, HeapDrain, HeapRead(Number), HeapWrite(Number),
+    /// A string of an object: another one for it, its order beside one, a byte, and a copy
+    HeapGiveText, HeapCompare, HeapByte, HeapText,
+    /// The object that a message goes to, which has to be there
+    HeapThere,
 }
 
 /// Where each is declared in the prelude.
@@ -597,6 +631,7 @@ pub const SYSTEM: &[(Sys, &str, &str)] = &[
     (Sys::Wait, "Wyve$Processor", "waitForInterrupt"),
     (Sys::HeapMake, "Wyve$Heap", "make:size:strong:"),
     (Sys::HeapNote, "Wyve$Heap", "note:"),
+    (Sys::HeapThere, "Wyve$Heap", "there:"),
     (Sys::HeapHold, "Wyve$Heap", "hold:"),
     (Sys::HeapLose, "Wyve$Heap", "lose:"),
     (Sys::HeapRelease, "Wyve$Heap", "release:"),
@@ -605,6 +640,10 @@ pub const SYSTEM: &[(Sys, &str, &str)] = &[
     (Sys::HeapSeen, "Wyve$Heap", "seenAt:offset:"),
     (Sys::HeapMark, "Wyve$Heap", "mark"),
     (Sys::HeapDrain, "Wyve$Heap", "drain:"),
+    (Sys::HeapGiveText, "Wyve$Heap", "giveAt:offset:string:"),
+    (Sys::HeapCompare, "Wyve$Heap", "compareAt:offset:string:"),
+    (Sys::HeapByte, "Wyve$Heap", "byte:at:offset:"),
+    (Sys::HeapText, "Wyve$Heap", "bytesAt:into:count:"),
     (Sys::HeapRead(Number::Bool), "Wyve$Heap", "readBool:offset:"),
     (Sys::HeapWrite(Number::Bool), "Wyve$Heap", "writeBool:at:offset:"),
     (Sys::HeapRead(Number::Byte), "Wyve$Heap", "readByte:offset:"),
@@ -658,20 +697,20 @@ impl Sys {
     pub fn takes(self) -> bool {
         matches!(
             self,
-            Sys::Print | Sys::Complain | Sys::OpenToRead | Sys::Create | Sys::OpenToAppend | Sys::Write | Sys::Exists | Sys::Remove | Sys::MakeFolder | Sys::Environment | Sys::Folder | Sys::TaskGiveText
+            Sys::Print | Sys::Complain | Sys::OpenToRead | Sys::Create | Sys::OpenToAppend | Sys::Write | Sys::Exists | Sys::Remove | Sys::MakeFolder | Sys::Environment | Sys::Folder | Sys::TaskGiveText | Sys::HeapGiveText | Sys::HeapCompare
         )
     }
 
     /// Does it fill `into`?
     pub fn fills(self) -> bool {
-        matches!(self, Sys::Read | Sys::Input | Sys::Argument | Sys::Environment | Sys::Folder | Sys::TextAt | Sys::TaskText)
+        matches!(self, Sys::Read | Sys::Input | Sys::Argument | Sys::Environment | Sys::Folder | Sys::TextAt | Sys::TaskText | Sys::HeapText)
     }
 
     pub fn nums(self) -> &'static [(&'static str, Number)] {
         match self {
             Sys::Left | Sys::Read | Sys::Write | Sys::Close => &[("file", Number::Int64)],
             Sys::ArgumentLength | Sys::Argument => &[("index", Number::UInt64)],
-            Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::TextAt | Sys::TaskText => &[("address", Number::UInt64)],
+            Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::TextAt | Sys::TaskText | Sys::HeapText => &[("address", Number::UInt64)],
             Sys::SharedRelease => &[("value", Number::UInt64)],
             Sys::TaskGiveText => &[("place", Number::UInt64)],
             Sys::TaskSleep => &[("seconds", Number::Double)],
@@ -687,9 +726,10 @@ impl Sys {
             Sys::TaskGive(Number::Bool) => &[("value", Number::Bool), ("place", Number::UInt64)],
             Sys::Exit => &[("code", Number::Int64)],
             Sys::HeapMake => &[("kind", Number::UInt64), ("size", Number::UInt64), ("strong", Number::UInt64)],
-            Sys::HeapNote | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease => &[("object", Number::UInt64)],
+            Sys::HeapNote | Sys::HeapThere | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease => &[("object", Number::UInt64)],
             Sys::HeapOwn | Sys::HeapSee => &[("object", Number::UInt64), ("place", Number::UInt64), ("offset", Number::UInt64)],
-            Sys::HeapSeen | Sys::HeapRead(_) => &[("place", Number::UInt64), ("offset", Number::UInt64)],
+            Sys::HeapSeen | Sys::HeapRead(_) | Sys::HeapGiveText | Sys::HeapCompare => &[("place", Number::UInt64), ("offset", Number::UInt64)],
+            Sys::HeapByte => &[("index", Number::UInt64), ("place", Number::UInt64), ("offset", Number::UInt64)],
             Sys::HeapDrain => &[("mark", Number::UInt64)],
             Sys::HeapWrite(Number::Bool) => &[("value", Number::Bool), ("place", Number::UInt64), ("offset", Number::UInt64)],
             Sys::HeapWrite(Number::Byte) => &[("value", Number::Byte), ("place", Number::UInt64), ("offset", Number::UInt64)],
@@ -709,8 +749,10 @@ impl Sys {
             Sys::Print | Sys::Complain | Sys::DeviceWrite(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) | Sys::SharedRelease | Sys::Wait | Sys::Exit | Sys::TaskWait | Sys::TaskDrop | Sys::TaskGive(_) | Sys::TaskGiveText | Sys::TaskText => None,
             Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::SharedPlace | Sys::SharedHold | Sys::TaskSleep | Sys::Random => Some(Number::UInt64),
             Sys::TaskTake(t) | Sys::HeapRead(t) => Some(t),
-            Sys::HeapMake | Sys::HeapNote | Sys::HeapSeen | Sys::HeapMark => Some(Number::UInt64),
-            Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease | Sys::HeapOwn | Sys::HeapSee | Sys::HeapDrain | Sys::HeapWrite(_) => None,
+            Sys::HeapMake | Sys::HeapNote | Sys::HeapThere | Sys::HeapSeen | Sys::HeapMark => Some(Number::UInt64),
+            Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease | Sys::HeapOwn | Sys::HeapSee | Sys::HeapDrain | Sys::HeapWrite(_) | Sys::HeapGiveText | Sys::HeapText => None,
+            Sys::HeapCompare => Some(Number::Int),
+            Sys::HeapByte => Some(Number::Byte),
             _ => Some(Number::Int64),
         }
     }
@@ -726,7 +768,8 @@ impl Sys {
 
     /// Has it to do with the objects of the program?
     pub fn is_heap(self) -> bool {
-        matches!(self, Sys::HeapMake | Sys::HeapNote | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease | Sys::HeapOwn | Sys::HeapSee | Sys::HeapSeen | Sys::HeapMark | Sys::HeapDrain | Sys::HeapRead(_) | Sys::HeapWrite(_))
+        matches!(self, Sys::HeapMake | Sys::HeapNote | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease | Sys::HeapOwn | Sys::HeapSee | Sys::HeapSeen | Sys::HeapMark | Sys::HeapDrain | Sys::HeapRead(_) | Sys::HeapWrite(_)
+            | Sys::HeapGiveText | Sys::HeapCompare | Sys::HeapByte | Sys::HeapText | Sys::HeapThere)
     }
 
     pub fn is_task(self) -> bool {

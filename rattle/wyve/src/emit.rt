@@ -16,7 +16,7 @@ use crate::typed::*;
 use crate::waits::{HERE, TASK, TEXT_OF_TASK, WAITS};
 use crate::walk::{length_name, lookup};
 use crate::whole::calls_of;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Lines, all but labels set in.
 pub fn lines_of(lines: &[String]) -> String {
@@ -199,6 +199,8 @@ const TOO_MANY: &str = "4611686018427387904";
 struct Text<'a> {
     f: &'a Fun,
     binds: Vec<Bind>,
+    bound: HashSet<String>,
+    elems: HashMap<String, Number>,
     calls: Vec<Call>,
     named: Vec<(String, String)>,
     literals: Vec<(String, Vec<u8>)>,
@@ -213,7 +215,9 @@ impl<'a> Text<'a> {
                 literals.push((x.clone(), d.clone()));
             }
         });
-        Text { f, binds: f.body.binds(), calls: f.body.calls(), named: f.body.named(), literals, out: Vec::new() }
+        let binds = f.body.binds();
+        let bound = binds.iter().map(|b| b.0.clone()).collect();
+        Text { f, binds, bound, elems: f.elems(), calls: f.body.calls(), named: f.body.named(), literals, out: Vec::new() }
     }
 
     fn line(&mut self, s: String) {
@@ -263,7 +267,7 @@ impl<'a> Text<'a> {
     /// Where an array starts and how long it is. One bound along the way is in slots, which this loads.
     fn fetch(&mut self, arr: &str, len: &str, tag: &str) -> (String, String) {
         let base = self.base(arr);
-        if !self.binds.iter().any(|b| b.0 == arr) {
+        if !self.bound.contains(arr) {
             return (format!("%{base}"), len_text(len));
         }
         self.line(format!("%.d{tag} = load ptr, ptr %.ptr.{base}"));
@@ -286,7 +290,7 @@ impl<'a> Text<'a> {
     }
 
     fn elem_of(&self, x: &str) -> &'static str {
-        self.f.elem(x).map_or("; no such array", |t| stored(t))
+        self.elems.get(x).map_or("; no such array", |t| stored(*t))
     }
 
     fn index(&mut self, t: Number, arr: &str, len: &str, i: &str, tag: &str) {
@@ -2322,7 +2326,10 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         add(&sources::LOOP.replace("CORES", cores).replace("PAUSE", pause).replace("CLOCK", if on.mac { "6" } else { "1" }), &mut names, &mut more);
     }
     if names.iter().any(|n| n.starts_with("Wyve$Heap_")) {
-        add(sources::HEAP, &mut names, &mut more);
+        add(&sources::heap(on.bare), &mut names, &mut more);
+        if q.main && q.prints && !on.bare {
+            add(&sources::HEAP_STOP.replace("BUS", if on.mac { "10" } else { "7" }), &mut names, &mut more);
+        }
     }
     if names.contains("wyve_expf") {
         add(sources::EXP, &mut names, &mut more);
@@ -2358,7 +2365,9 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         }
     }
     if q.main {
-        more.push(String::from(sources::main_for(q.prints, q.args)));
+        let main = sources::main_for(q.prints, q.args);
+        let call = "  %r = call i32 @WYVProgram_main()\n";
+        more.push(if names.contains("signal") { main.replace(call, &format!("  call void @wyve_heap_watch()\n{call}")) } else { String::from(main) });
     }
     // the functions of C, unless wyvec calls the same one: then it is declared already, and a call says its own types
     let mut declared: Vec<&str> = Vec::new();

@@ -70,7 +70,7 @@ fn items(e: Expr) -> Expr {
 }
 
 /// What changes an array where it is.
-const CHANGING: [&str; 11] = ["addObject:", "addObjectsFromArray:", "insertObject:atIndex:", "removeObjectAtIndex:", "removeLastObject", "removeAllObjects",
+pub const CHANGING: [&str; 11] = ["addObject:", "addObjectsFromArray:", "insertObject:atIndex:", "removeObjectAtIndex:", "removeLastObject", "removeAllObjects",
     "removeObject:", "exchangeObjectAtIndex:withObjectAtIndex:", "setArray:", "removeObjectsInArray:", "replaceObjectAtIndex:withObject:"];
 
 /// A type as it is in the program, not as it was written.

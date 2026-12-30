@@ -39,10 +39,7 @@ def program(seed):
         return {x: d[x] for x in order}
 
     def show(n):
-        # an array of structs in a struct is no argument yet
-        kinds = ("int, " if number else "") + ("String *" if text else "int")
-        b.append("[Tell all:v];" if n == "v" else 'for (Dictionary<%s> *d in b.v) { Print(@"%%lu:", d.count); for (%s k in d) { Print(@"%s=%s ", k, d[k]); } } Log(@"%%lu", b.v.count);'
-                 % (kinds, "int" if number else "String *", "%d" if number else "%@", "%@" if text else "%d"))
+        b.append(f"[Tell all:{n}];")
         out.append("".join(f"{len(d)}:" + "".join(f"{k}={x} " for k, x in d.items()) for d in all_[n]) + str(len(all_[n])))
 
     for step in range(r.randint(20, 40)):

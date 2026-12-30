@@ -458,7 +458,7 @@ MutableArray<int> *row = next[a];                 // the same row, and no copy
 ```
 
 A row whose room is used up moves to the end of the memory, with room for twice as many; its old place is free again when the pool closes. While
-`row` is there, no rows can be taken out of `next` or replaced; that is an error when compiling. The rows can hold numbers or structs, not strings yet. `[next[a] sort]` puts
+`row` is there, no rows can be taken out of `next` or replaced; that is an error when compiling. The rows can hold strings as well: then `row` keeps what is there when it gets its name, and in `for (MutableArray<String *> *row in next)` it is the one in the array. `[next[a] sort]` puts
 one in order, and so does `sortUsingComparator:`.
 `[xs mutableCopy]` makes an array of its own from any other.
 
@@ -792,6 +792,9 @@ It has what every dictionary has but the sorted indexes. A method that takes a `
 is copied. For one that takes a `MutableDictionary`, or for another name, take a copy: `[player.wins mutableCopy]`. `player.wins = d;` copies
 what is in `d`. Strings that were replaced do not pile up: their room is used again.
 
+An array that is a property is an argument for an `Array` as it is, `[Bank total:self.accounts]`, also one of structs, whatever these have in them. Nothing is
+copied. Where a method takes a `MutableArray`, take a copy and put it back.
+
 An array of strings can be a property in the same way:
 
 ```objc
@@ -1032,18 +1035,20 @@ for (Node *n = root; n != nil; n = n.left) { Log(@"%d", n.key); }
 ```
 
 - `Node *n;` and a property start empty, which is `nil`: `n.left = nil;` empties one, and a method can take and return it. `if (n)` and
-  `n != nil` ask, and `==` asks whether two are the same one. A property of `nil` stops the program, where Objective-C goes on with 0.
-  Nothing else can be `nil`.
+  `n != nil` ask, and `==` asks whether two are the same one. Nothing else can be `nil`.
+- A property of `nil` stops the program, if what is read is used, and so does a message to `nil`. Objective-C goes on with 0.
 - What a `strong` property has stays, and a property that says neither is `strong`. What is `weak` is empty when the object is gone.
 - An object that no `strong` property has goes at the end of the `@autoreleasepool`, but not while a variable sees it that is still used.
   Where there is none around it, it stays until the program ends, so a loop that makes and drops many needs one inside.
 - Two that have each other by `strong` stay: make one of them `weak`, as in Objective-C.
 - In its own methods `_key` is `self.key`, and sets what is `readonly`.
+- `@property (copy) String *name;` is a string of its own, which goes with the object. Reading it makes a copy, but `length`, `compare:`,
+  `isEqualToString:` and `n.name[i]` look at it where it is.
 
 Only the `strong` properties are counted, no variable is, and in a program without an `@autoreleasepool` nothing is. An object takes 8
 bytes more than its properties, and a `weak` property takes 16.
 
-Not yet: strings, arrays and structs in an object, objects in an array or a struct, in a block, in an `@async` method, and one that keeps a
+Not yet: arrays, dictionaries and structs in an object, objects in an array or a struct, in a block, in an `@async` method, and one that keeps a
 protocol.
 
 ## Blocks
