@@ -7131,6 +7131,14 @@ int main(void) { @autoreleasepool {
             expect(rc != 0 and "may write through `b`" in out, (rc, out))
 tests["an array from one of its places on"] = array_from_a_place
 
+def cores_in_one_form():
+    """Loops on several cores do the same in a program that `run` builds, where each loop has one form."""
+    with tempfile.TemporaryDirectory() as d:
+        for how in ([], ["--quick"]):
+            exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/cores.wyv", *how, "-o", exe); expect(rc == 0, out)
+            rc, out = run(exe); expect((rc, out) == (0, "6000015.0 12000000\n"), out)
+tests["cores in one form"] = cores_in_one_form
+
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
 # purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does
