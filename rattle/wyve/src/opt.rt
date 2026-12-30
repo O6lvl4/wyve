@@ -1047,6 +1047,8 @@ pub fn one_form(p: &Prog) -> Prog {
             if f.accel.is_none() {
                 f.body = opt(&f.body, &Vec::new(), false);
             }
+            // there is no copy that asks once for all rounds: `opened` makes those
+            f.within.clear();
         }
     }
     out
