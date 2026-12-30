@@ -173,6 +173,9 @@ fn target_flags(main: bool) -> Vec<String> {
     if let Some(cpu) = setting("WYVE_CPU").filter(|c| !c.is_empty()) {
         flags.push(format!("-m{}={cpu}", if is_x86() { "arch" } else { "cpu" }));
     }
+    if is_x86() && !Cpu::here(true).gathers() {
+        flags.push(String::from("-mno-gather"));
+    }
     // on Linux a shared library has to be made of code that can lie anywhere
     if !main && !is_mac() {
         flags.push(String::from("-fPIC"));

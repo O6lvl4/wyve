@@ -786,6 +786,15 @@ def structs_by_cpu():
     expect(said == {"four": [True, False], "one": [False, True], "free": [False, False]}, said)
 
 
+def without_gather():
+    """How a table is read differs with the CPU, and what comes out never."""
+    with tempfile.TemporaryDirectory() as d:
+        src = Path(d) / "a.wyv"; body = "".join(f"    for (int i = 0; i < 64; i++) {{ out[i] = {f}(xs[i]); }}\n    for (int i = 0; i < 64; i++) {{ Log(@\"%.12f\", out[i]); }}\n" for f in ("exp", "log"))
+        src.write_text("int main(void)\n{\n    double xs[64]; double out[64];\n    for (int i = 0; i < 64; i++) { xs[i] = 0.37 * (double)(i + 1); }\n" + body + "    return 0;\n}\n")
+        seen = {how: run(WYVEC, "run", src, env={"WYVE_GATHER": how, "WYVE_CPU": "native", "WYVE_CACHE": "0"}) for how in ("no", "yes")}
+        expect(seen["no"][0] == 0 and seen["no"] == seen["yes"] and len(seen["no"][1].split()) == 128, seen)
+
+
 def early_clang():
     """clang is started before the source is checked. It must not leave anything behind when there is nothing to compile."""
     good = (HERE / "bench/blood/work.wyv").read_text()
@@ -3227,6 +3236,7 @@ tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["hints about jumps"] = hints
 tests["said otherwise"] = said_otherwise
+tests["without gather"] = without_gather
 tests |= {"functions of C": foreign, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}
