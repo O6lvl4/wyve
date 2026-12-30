@@ -1,0 +1,261 @@
+// A struct that is passed is the method's own copy, which it can change: a field, an array, a dictionary or a struct in it, or by
+// a message. What it came from stays as it was. `caseN` prints what `fN` gives, and then the struct that was passed.
+typedef struct { int kind; int size; } V;
+@interface A : Struct
+@property int n;
+@property String *name;
+@property MutableArray<int> *xs;
+@property MutableDictionary<String *, int> *d;
+@property V v;
+- (void)up;
+- (int)with:(A)other;
+- (int)down:(A)other;
+@end
+
+@interface M : Struct
+@property MutableArray<V> *cells;
+@property V libs;
+@property A a;
+@property MutableArray<MutableArray<int> *> *rows;
+@property MutableArray<String *> *names;
+@property MutableArray<A> *as;
+- (void)look;
+- (V)one:(V)a item:(V)v;
+- (V)two:(int)n;
+- (int)sum:(A)a item:(V)v;
+@end
+
+@interface U
++ (V)f1:(V)a;
++ (void)case1;
++ (V)f2:(V)a;
++ (void)case2;
++ (V)f3:(V)a;
++ (void)case3;
++ (int)f4:(A)a;
++ (void)case4;
++ (int)f5:(A)a;
++ (void)case5;
++ (int)f6:(A)a;
++ (void)case6;
++ (int)f7:(A)a n:(int)n;
++ (void)case7;
++ (void)case8;
++ (int)f9:(A)a;
++ (void)case9;
++ (int)f10:(A)a;
++ (void)case10;
++ (void)case11;
++ (void)case12;
++ (void)case13;
++ (void)case14;
++ (void)case15;
++ (int)f16:(A)a;
++ (void)add:(MutableArray<int> *)ys;
++ (void)case16;
++ (int)f17:(A)a;
++ (void)case17;
++ (int)f18:(M)q;
++ (void)case18;
++ (void)case19;
++ (void)case20;
++ (int)f21:(A)a b:(A)b;
++ (void)case21;
++ (A)f22:(A)a;
++ (void)case22;
++ (int)f23:(A)a;
++ (void)case23;
++ (int)f24:(A)a;
++ (void)case24;
++ (void)case25;
++ (int)f26:(A)a;
++ (void)case26;
++ (int)f27:(M)q;
++ (void)case27;
++ (int)f28:(const V)a b:(const A)b s:(const String *)s;
++ (void)case28;
+@end
+
+@implementation A
+- (void)up { self.n += 1; [self.xs addObject:self.n]; }
+- (int)down:(A)other { if (other.n <= 0) { return (int)other.xs.count; } other.n -= 1; [other.xs addObject:self.n]; [self up]; return [self down:other]; }
+- (int)with:(A)other { other.n += self.n; [other.xs addObject:1]; self.n = 100; return other.n * 10 + (int)other.xs.count; }
+@end
+
+@implementation M
+- (V)one:(V)a item:(V)v { return v; }
+- (void)look { self.libs = [self one:self.libs item:[self two:3]]; V c = [self one:self.libs item:[self two:5]]; self.libs.kind = c.size; }
+- (V)two:(int)n { V v = {4, n}; [self.cells addObject:v]; return v; }
+- (int)sum:(A)a item:(V)v { return a.n + (int)a.xs.count + v.size; }
+@end
+
+@implementation U
++ (V)f1:(V)a { a.kind = 5; return a; }
++ (V)f2:(V)a { a.kind += 5; a.size++; return a; }
++ (V)f3:(V)a { V b = {7, 8}; a = b; return a; }
++ (int)f4:(A)a { a.n = 9; [a.xs addObject:1]; a.name = @"zz"; return a.n + (int)a.xs.count; }
++ (int)f5:(A)a { [a up]; [a up]; return a.xs[2]; }
++ (int)f6:(A)a { a.v.size = 4; a.d[@"k"] = 8; return a.v.size + a.d[@"k"]; }
++ (int)f7:(A)a n:(int)n { if (n > 1) { a.xs[0] = 50; } n = 4; return a.xs[0] + n; }
++ (int)f9:(A)a { for (int i = 0; i < 3; i++) { a.n += i; } @autoreleasepool { [a.xs addObject:2]; } return a.n * 10 + (int)a.xs.count; }
++ (int)f10:(A)a { void (^b)(void) = ^{ Log(@"%d", a.n); }; a.n = 7; b(); return a.n; }
++ (int)f16:(A)a { [U add:a.xs]; return (int)a.xs.count; }
++ (void)add:(MutableArray<int> *)ys { [ys addObject:3]; }
++ (int)f17:(A)a { MutableArray<int> *b = a.xs; [b addObject:7]; [b addObject:8]; return a.xs[2]; }
++ (int)f18:(M)q {
+    [q.rows[0] addObject:5]; q.rows[0][0] = 9; [q.names addObject:@"x"]; q.names[0] = @"yy"; [q.as[0] up]; q.as[0].name = @"k"; return q.rows[0][0] + (int)q.rows[0].count + (int)q.names[0].length + q.as[0].n;
+}
++ (int)f21:(A)a b:(A)b { a.n = 1; [b.xs addObject:1]; b.n = a.n + 1; return a.n * 10 + b.n + (int)a.xs.count * 100 + (int)b.xs.count * 1000; }
++ (A)f22:(A)a { [a.xs addObject:9]; a.name = [a.name stringByAppendingString:@"!"]; return a; }
++ (int)f23:(A)a { int (^add)(int) = ^(int k) { return a.n + k; }; a.n = 50; return add(1) + a.n; }
++ (int)f24:(A)a {
+    for (int i = 0; i < 2; i++) { int a2 = i; a.n += a2; if (i == 1) { continue; } [a.xs addObject:i]; } [a.xs sortUsingComparator:^(int x, int y) { return x < y ? OrderedAscending : x > y ? OrderedDescending : OrderedSame; }]; return a.xs[0] + a.n * 10;
+}
++ (int)f26:(A)a { [a.d removeObjectForKey:@"k"]; a.d[@"z"] += 4; [a.d removeObjectForKey:@"q"]; return (int)a.d.count * 10 + a.d[@"z"]; }
++ (int)f27:(M)q { q.a.n = 40; [q.a.xs addObject:1]; [q.a up]; return q.a.n + (int)q.a.xs.count; }
++ (int)f28:(const V)a b:(const A)b s:(const String *)s { return a.kind + b.n + b.xs[0] + (int)s.length; }
++ (void)case1 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    V w = [U f1:v]; Log(@"%d %d %d", w.kind, w.size, v.kind);
+}
++ (void)case2 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    V w = [U f2:v]; Log(@"%d %d %d", w.kind, w.size, v.kind);
+}
++ (void)case3 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    V w = [U f3:v]; Log(@"%d %d", w.kind, v.kind);
+}
++ (void)case4 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    Log(@"%d %d %zu %@", [U f4:a], a.n, a.xs.count, a.name);
+}
++ (void)case5 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    Log(@"%d %d %zu", [U f5:a], a.n, a.xs.count);
+}
++ (void)case6 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    Log(@"%d %d %d", [U f6:a], a.v.size, a.d[@"k"]);
+}
++ (void)case7 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    Log(@"%d %d %d", [U f7:a n:2], [U f7:a n:0], a.xs[0]);
+}
++ (void)case8 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    Log(@"%d %d %zu", [a with:a], a.n, a.xs.count);
+}
++ (void)case9 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    MutableArray<A> *v2 = [MutableArray array]; [v2 addObject:a]; Log(@"%d %zu", [U f9:v2[0]], v2[0].xs.count);
+}
++ (void)case10 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    Log(@"%d", [U f10:a]);
+}
++ (void)case11 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    m.libs = [m one:m.libs item:[m two:3]]; Log(@"%d %zu", m.libs.size, m.cells.count);
+}
++ (void)case12 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    V c = [m one:m.libs item:[m two:3]]; Log(@"%d", c.size);
+}
++ (void)case13 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    Log(@"%d", [m sum:m.a item:[m two:3]]);
+}
++ (void)case14 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    MutableArray<M> *ms = [MutableArray array]; [ms addObject:m]; V c = [ms[0] one:ms[0].libs item:[ms[0] two:3]]; Log(@"%d %zu", c.size, ms[0].cells.count);
+}
++ (void)case15 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    [m look]; Log(@"%d %d", m.libs.size, m.libs.kind);
+}
++ (void)case16 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    Log(@"%d %zu", [U f16:a], a.xs.count);
+}
++ (void)case17 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    Log(@"%d %zu", [U f17:a], a.xs.count);
+}
++ (void)case18 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    MutableArray<int> *r = [@[@1] mutableCopy]; [m.rows addObject:r]; [m.names addObject:@"q"]; [m.as addObject:a]; Log(@"%d %d %zu %@ %d %@", [U f18:m], m.rows[0][0], m.rows[0].count, m.names[0], m.as[0].n, m.as[0].name);
+}
++ (void)case19 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    A z = [A new]; z.n = 5; Log(@"%d %d %d %zu %zu", [z down:a], z.n, a.n, a.xs.count, z.xs.count);
+}
++ (void)case20 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    Log(@"%d %d %zu", [a down:a], a.n, a.xs.count);
+}
++ (void)case21 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    Log(@"%d %d %zu", [U f21:a b:a], a.n, a.xs.count);
+}
++ (void)case22 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    A b = [U f22:a]; b = [U f22:b]; Log(@"%@ %zu %@ %zu", b.name, b.xs.count, a.name, a.xs.count);
+}
++ (void)case23 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    Log(@"%d", [U f23:a]);
+}
++ (void)case24 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    Log(@"%d %d", [U f24:a], a.xs[0]);
+}
++ (void)case25 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    void (^b)(A) = ^(A q) { q.n = 8; [q.xs addObject:2]; Log(@"%d %zu", q.n, q.xs.count); }; b(a);
+}
++ (void)case26 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    Log(@"%d %zu %d", [U f26:a], a.d.count, a.d[@"k"]);
+}
++ (void)case27 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    Log(@"%d %d %zu", [U f27:m], m.a.n, m.a.xs.count);
+}
++ (void)case28 {
+    A a = [A new]; a.n = 3; a.name = @"n"; [a.xs addObject:4]; a.d[@"k"] = 2; V v = {1, 2}; M m = [M new]; m.libs = v; m.a = a;
+    Log(@"%d", [U f28:v b:a s:@"abc"]);
+}
+@end
+
+int main(void) {
+    [U case1];
+    [U case2];
+    [U case3];
+    [U case4];
+    [U case5];
+    [U case6];
+    [U case7];
+    [U case8];
+    [U case9];
+    [U case10];
+    [U case11];
+    [U case12];
+    [U case13];
+    [U case14];
+    [U case15];
+    [U case16];
+    [U case17];
+    [U case18];
+    [U case19];
+    [U case20];
+    [U case21];
+    [U case22];
+    [U case23];
+    [U case24];
+    [U case25];
+    [U case26];
+    [U case27];
+    [U case28];
+    return 0;
+}
