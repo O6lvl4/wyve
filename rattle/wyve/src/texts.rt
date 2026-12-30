@@ -2902,7 +2902,9 @@ impl<'a> Texts<'a> {
         if !self.change() || !changes || in_library(&self.own.0) || one_text(&self.own.0) {
             return body.to_vec();
         }
-        let mine: Vec<&(String, Holder)> = self.holders.iter().filter(|h| h.1.single && h.0 != "self" && self.shapes.has_text(&h.1.ty)).collect();
+        let mine: Vec<&(String, Holder)> = self.holders.iter().filter(|h| h.1.single && h.0 != "self" && self.shapes.has_text(&h.1.ty))
+            // that has its own already
+            .filter(|h| !body.iter().any(|s| matches!(s, Stmt::Record(_, x, _, _, _) if x.strip_suffix(crate::selves::MINE) == Some(h.0.as_str())))).collect();
         let mark = if self.of_lists() { format!("$own_{}", self.holding()) } else { String::from("$own_names") };
         let name = |x: &str| match mine.iter().find(|h| h.0 == head_of(x)) {
             Some(h) => format!("{}{}{}", h.0, mark, &x[h.0.len()..]),

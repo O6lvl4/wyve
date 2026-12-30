@@ -1886,7 +1886,7 @@ def blocks_and_self():
     rc, out = run(WYVEC, "run", HERE / "tests/owned_blocks.wyv"); expect(rc == 0 and out == '3 6 3 6 6 9 \n5 69\n15 4\n105 100\n4203 10\n18 100 200 1500 \n5 many many \n2\n2 1 \n4 made 12\na- -b- -c-3 6 8\n', out)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "b.wyv"; none = "^(int i) { }"; says = '^(int i) { Print(@"%d", i); }'
-        for body, main, code, want in [("[self each:^(int i) { self.x = i; }];", "", 1, "copy of `self`"), ("[self each:^(int i) { _x += i; }];", "", 1, "copy of `self`"), ("[self each:^(int i) { [self up]; }];", "", 1, "may change `self`"),
+        for body, main, code, want in [("[self each:^(int i) { self.x = i; }];", "", 1, "copy of `self`"), ("[self each:^(int i) { _x += i; }];", "", 1, "copy of `self`"), ("[self each:^(int i) { [self up]; }];", "", 1, "copy of `self`"),
                                        ("", "B b; [b each:3];", 1, "needs a block"), ("", f"B b; [b up:{none}];", 1, "takes no block"), ("", f"B b; C c = {{4}}; [c each:{says}]; [b each:{says}];", 0, "50"),
                                        ("", f"[[T one] each:{none}];", 1, "more than one type"), ("", "B b; [b each:^(int i, int j) { }];", 1, "this block is a"), ("", f"[B each:{none}];", 1, "takes no block")]:
             f.write_text(SELF_AND_BLOCKS.replace("BODY", body).replace("MAIN", main)); rc, out = run(WYVEC, "run", f); expect(rc == code and want in out, f"{body}{main}: {rc} {out}")
@@ -3370,8 +3370,8 @@ def owned_strings():
             expect(said[0] == said[1] and (k >= 0 or said[0] == OWNED_STRINGS), (k, said[0][:500], said[1][:500]))
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(-1, 30)))
         f = Path(d) / "a.wyv"
-        f.write_text("@interface P : Struct\n@property String *s;\n@end\n@interface T\n+ (int)f:(P)p;\n@end\n@implementation T\n+ (int)f:(P)p { p.s = @\"a\"; return 1; }\n@end\n" + in_main("P p = [P new]; [T f:p];"))
-        rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and "use a variable of your own" in out, out)
+        f.write_text("@interface P : Struct\n@property String *s;\n@end\n@interface T\n+ (int)f:(P)p;\n@end\n@implementation T\n+ (int)f:(const P)p { p.s = @\"a\"; return 1; }\n@end\n" + in_main("P p = [P new]; [T f:p];"))
+        rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and "`p` is `const`" in out, out)
 
 def most_of(exe):
     """How a program ends, the most memory it had, in MB, and what it prints. On Linux that counts what the one had that started it, and
@@ -5935,6 +5935,35 @@ def parts():
         rc, out = run(WYVEC, "run", f); expect(rc != 0 and "run-time checks" in out, out)
 tests |= {"structs in self": parts, "oracle: parts.wyv": lambda: oracle(HERE / "tests/parts.wyv")}
 tests |= {"returned arrays": giving_whole, "oracle: giving.wyv": lambda: oracle(HERE / "tests/giving.wyv")}
+PASSED_STRUCTS = '5 2 1\n6 3 1\n7 1\n11 3 1 n\n5 3 1\n12 0 2\n54 8 4\n62 100 1\n62 1\n3\n7\n3 1\n3\n7\n3 1\n3 5\n2 1\n8 1\n17 1 1 q 3 n\n4 8 3 1 3\n4 6 4\n2112 3 1\nn!! 3 n 1\n54\n40 4\n8 2\n14 1 2\n44 3 1\n11\n'
+def passed_structs():
+    """A struct that is passed is the method's own copy, and can be changed, but not a `const` one, nor what a block was made with."""
+    rc, out = run(WYVEC, "run", HERE / "tests/passed_structs.wyv"); expect(rc == 0 and out == PASSED_STRUCTS, out)
+    text = """@interface A : Struct
+@property int n;
+@property MutableArray<int> *xs;
+- (void)up;
+@end
+@interface U
++ (int)f:(const A)a;
+@end
+@implementation A
+- (void)up { self.n += 1; }
+@end
+@implementation U
++ (int)f:(const A)a { BODY return a.n; }
+@end
+int main(void) { A a = [A new]; MAIN return [U f:a]; }
+"""
+    copy = "a block gets a copy of `a`"
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "p.wyv"
+        for body, main, want in [("a.n = 5;", "", "`a` is `const`"), ("[a up];", "", "`a` is `const`"), ("if (a.n > 0) { [a.xs addObject:1]; }", "", "`a` is `const`"),
+                                 ("A b = [A new]; a = b;", "", "`a` is `const`"), ("", "void (^b)(void) = ^{ a.n = 3; }; b();", copy),
+                                 ("", "void (^b)(void) = ^{ [a up]; }; b();", copy), ("", "void (^b)(void) = ^{ [a.xs addObject:3]; }; b();", copy)]:
+            f.write_text(text.replace("BODY", body).replace("MAIN", main)); rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and want in out, f"{body}{main}: {rc} {out}")
+
+tests |= {"structs that are passed": passed_structs, "oracle: passed_structs.wyv": lambda: oracle(HERE / "tests/passed_structs.wyv")}
 tests |= {"methods of arrays": lists, "oracle: lists.wyv": lambda: oracle(HERE / "tests/lists.wyv")}
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}
 tests |= {"arrays that do not change": fixed, "oracle: fixed.wyv": lambda: oracle(HERE / "tests/fixed.wyv")}

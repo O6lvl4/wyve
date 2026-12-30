@@ -541,6 +541,11 @@ pub fn parsed(text: &str) -> E<Module> {
     })
 }
 
+/// That a block may not change what it was made with.
+pub fn not_in_a_block(x: &str) -> String {
+    format!("a block gets a copy of `{}`, so it cannot change it; what it finds can go in an array that grows", x)
+}
+
 impl Rewriting {
     fn sorted(&mut self, ty: &str) {
         self.sorts.retain(|t| t != ty);
@@ -669,7 +674,7 @@ impl Rewriting {
         sets(&body, &mut changed);
         if let Some(x) = changed.iter().find(|x| around.iter().any(|c| c.0 == **x)) {
             let x = if x == THIS { "self" } else { x.as_str() };
-            return wrong(line, format!("a block gets a copy of `{}`, so it cannot change it; what it finds can go in an array that grows", x));
+            return wrong(line, not_in_a_block(x));
         }
         let mut captures: Vec<Capture> = Vec::new();
         for (x, h) in around.iter() {
@@ -725,9 +730,11 @@ impl Rewriting {
             }
         }
         inside.extend(env.iter().filter(|c| matches!(c.1, Held::Block(_))).cloned());
+        // what comes along stays as it was
+        let fixed = captures.iter().filter(|c| matches!(&c.1, Held::Value(Type::Record(_, false, _)))).map(|c| c.0.clone()).collect();
         let sig = Sig {
             selector: first.clone(), first: first.clone(), params, gives, contracts, line, method: false,
-            fixed: Vec::new(), is_private: false, flat: Flat::none()
+            fixed, is_private: false, flat: Flat::none()
         };
         let there = Place { at: place.at, iface: place.iface.clone(), first: first.clone() };
         let body = self.stmts(&there, inside, &body)?;
