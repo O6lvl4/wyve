@@ -3834,6 +3834,18 @@ def exact_math():
         bad = m.failures(lib); expect(not bad, f"{len(bad)}: {bad[:4]}")
         f.write_text(in_main('Log(@"%d %.3f", (int)hypotf(3.0f, 4.0f), log2(8.0)); double x = hypot(1.0);')); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "takes two numbers" in out, out)
 tests["asin, sinh, log2 and others, against 50 digits"] = exact_math
+ENUM_TOP = 'typedef enum : int { KindA, KindB } Kind;\ntypedef enum : int { ColorRed, ColorBlue } Color;\n@interface P : Struct\n@property Kind kind;\n@property (nonatomic) Color color, other;\n@end\n@implementation P\n@end\n@interface T\n+ (int)f:(Kind)k and:(Color)c;\n@end\n@implementation T\n+ (int)f:(Kind)k and:(Color)c { BODY return k + c; }\n@end\n'
+ENUM_BAD = ['Kind k = ColorBlue;', 'Kind k = KindA; k = ColorRed;', 'Kind k = KindA; if (k == ColorBlue) { n = 1; }', 'P p = [P new]; p.kind = ColorBlue;', 'P p = [P new]; if (p.other != KindB) { n = 2; }', 'Kind k = KindA; while (n < 3) { n++; if (n == 2) { k = ColorRed; } }', 'Kind a = KindA, b = KindB; a = ColorBlue;']
+ENUM_GOOD = ['Kind k = KindB; k = KindA; n = k;', 'Kind k = 1; Color c = ColorBlue; if (c == ColorBlue && k == KindB) { n = 5; }', '{ Kind k = KindA; n = k; } { int k = ColorBlue; n = k; k = ColorRed; }', 'Kind k = (int)ColorBlue; n = k;', 'P p = [P new]; p.kind = KindB; p.color = ColorBlue; n = p.kind;', 'int k = KindA; k = ColorBlue; n = k;', 'Kind k = n > 0 ? KindA : KindB; n = k;']
+def other_enumerations():
+    """A variable, a parameter or a property of one enumeration takes no name of another."""
+    with tempfile.TemporaryDirectory() as d:
+        def says(i, main, method=""):
+            f = Path(d) / f"a{i}.wyv"; f.write_text(ENUM_TOP.replace("BODY", method) + "int main(void) { int n = 0; " + main + ' Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }'); return run(WYVEC, "check", f)
+        for i, (main, method) in enumerate([(b, "") for b in ENUM_BAD] + [("", "k = ColorRed;"), ("", "if (c == KindA) { return 1; }")]):
+            rc, out = says(i, main, method); expect(rc == 1 and "is needed here; `(int)" in out, (main, method, out))
+        for i, main in enumerate(ENUM_GOOD): rc, out = says(100 + i, main); expect(rc == 0, (main, out))
+tests["names of another enumeration"] = other_enumerations
 def made_arrays():
     """Arrays that are made of others, and what changes more than one element."""
     top = ('typedef struct { int k; String *name; } P;\nint main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; '
