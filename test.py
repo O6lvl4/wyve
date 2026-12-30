@@ -4692,6 +4692,22 @@ def strings_in_objects():
     sys.path.insert(0, str(HERE / "tests")); from random_strings_in_objects import check
     for seed in (1, 2): same, says = check(WYVEC, seed); expect(same, says)
 tests["strings in arrays of objects"] = strings_in_objects
+def object_dictionaries():
+    """`MutableDictionary<String *, Node *> *` is an object that has its keys and its objects, in the order in which they came."""
+    rc, out = run(WYVEC, "run", HERE / "tests/object_dictionaries.wyv")
+    want = "10 2 1 13\n100 1 7\n55 1\nkey 0=0 key 7=55 key 14=2 key 21=3 key 28=4 5 55234\n2 3255234 7 7\n0 1 b\n1 1\n3\n"; expect(rc not in (0, 1) and out.startswith(want), f"{rc} {out}")
+    top = "@interface N : Object\n@property int key;\n@end\n@implementation N\n@end\n@interface M : Object\n@end\n@implementation M\n@end\nint main(void) { N *n = [[N alloc] init]; n.key = 4; MutableDictionary<String *, N *> *d = [MutableDictionary dictionary]; d[@\"a\"] = n; "
+    ways = [("Log(@\"%d %d\", d[@\"a\"].key, d[@\"b\"] == nil);", 0, "4 1\n"), ("Log(@\"%d\", d[@\"b\"].key);", None, ""), ("d[@\"a\"] = nil;", None, ""), ("d[@\"a\"] = [[M alloc] init];", 1, "this is a `M`, and not a `N`"),
+        ("Dictionary<String *, N *> *e = d; e[@\"a\"] = n;", 1, "does not change"), ("Dictionary<String *, N *> *e = d; [e removeAllObjects];", 1, "does not change"), ("MutableDictionary<String *, M *> *e = d;", 1, "and not a `MutableDictionary<String *, M *> *`"),
+        ("MutableDictionary<String *, Q *> *e = [MutableDictionary dictionary];", 1, "`Q` is no object"), ("[d keysSortedByValueUsingSelector:@selector(compare:)];", 3, "of a dictionary of objects"), ("d.count = 2;", 1, "`readonly`"),
+        ("MutableDictionary<N *> *e = [d mutableCopy]; [e removeObjectForKey:@\"a\"]; Log(@\"%d %d\", (int)d.count, (int)e.count);", 0, "1 0\n"), ("MutableDictionary<N *> *none; Log(@\"%d\", (int)none.count);", None, "")]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(top + ways[k][0] + " return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (code, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect((rc not in (0, 1) if want is None else rc == want) and (says in out if rc else out == says) and "$" not in out, f"{code}: {rc} {out}")
+    sys.path.insert(0, str(HERE / "tests")); from random_object_dictionaries import check
+    for seed in (1, 2): same, says = check(WYVEC, seed); expect(same, says)
+tests["dictionaries of objects"] = object_dictionaries
 def chosen_keys():
     """`d[c ? a : b]`, wherever a dictionary or a set takes a key."""
     with tempfile.TemporaryDirectory() as d:

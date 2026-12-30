@@ -22,9 +22,19 @@ pub const STRONG: u64 = 65535 * 65536;
 pub const VALUES: &str = "vals$";
 pub const FIXED: &str = "fixv$";
 
-/// The type of the elements, if `t` is such an array
+/// `MutableDictionary<String *, Node *> *`, and `Dictionary<String *, Node *> *`: an object that has three arrays, one of the keys, one of the
+/// objects in the same order, and one of numbers, in which a key is looked for. See `KEYED_METHODS`.
+pub const KEYED: &str = "dict$";
+pub const KEYED_FIXED: &str = "dicf$";
+pub const DICTIONARIES: &str = "Wyve$Keyed";
+
+pub fn is_keyed(t: &str) -> bool {
+    t.starts_with(KEYED) || t.starts_with(KEYED_FIXED)
+}
+
+/// The type of the elements, if `t` is such an array, or a dictionary
 pub fn held_by(t: &str) -> Option<&str> {
-    [CHANGING, KEPT, VALUES, FIXED].iter().find_map(|s| t.strip_prefix(*s))
+    [CHANGING, KEPT, VALUES, FIXED, KEYED, KEYED_FIXED].iter().find_map(|s| t.strip_prefix(*s))
 }
 
 /// Does it hold numbers or structs?
@@ -33,11 +43,14 @@ pub fn has_values(t: &str) -> bool {
 }
 
 pub fn does_change(t: &str) -> bool {
-    t.starts_with(CHANGING) || t.starts_with(VALUES)
+    t.starts_with(CHANGING) || t.starts_with(VALUES) || t.starts_with(KEYED)
 }
 
 /// The type of one with the same elements that does not change, or does
 pub fn as_kind(t: &str, changes: bool) -> String {
+    if is_keyed(t) {
+        return format!("{}{}", if changes { KEYED } else { KEYED_FIXED }, held_by(t).unwrap_or(""));
+    }
     let start = match (has_values(t), changes) {
         (true, true) => VALUES,
         (true, false) => FIXED,
@@ -49,6 +62,9 @@ pub fn as_kind(t: &str, changes: bool) -> String {
 
 /// The interface with the methods for it
 pub fn methods_for(t: &str) -> String {
+    if is_keyed(t) {
+        return String::from(DICTIONARIES);
+    }
     if has_values(t) { format!("{LISTS}${}", held_by(t).unwrap_or("").replace('$', "_")) } else { String::from(LISTS) }
 }
 
@@ -66,15 +82,19 @@ pub fn at_places(ts: Vec<Token>, found: &mut Vec<(String, u64)>, anys: &mut Vec<
         let start = match word(i) {
             Some("Wyve$MutableArray") if is(i + 1, "<") => CHANGING,
             Some("Wyve$Array") if is(i + 1, "<") => KEPT,
+            Some("Wyve$MutableDictionary") if is(i + 1, "<") => KEYED,
+            Some("Wyve$Dictionary") if is(i + 1, "<") => KEYED_FIXED,
             _ => "",
         };
+        // the type of the keys may be left out, and a string has no `*` here any more
+        let at = if is_keyed(start) && word(i + 2) == Some("Wyve$String") && is(i + 3, ",") { i + 4 } else { i + 2 };
         // what it holds, and where that ends
-        let of = match word(i + 2) {
-            Some("id") if !start.is_empty() && is(i + 3, "<") && (is(i + 5, ">>") || is(i + 5, ">") && is(i + 6, ">")) => word(i + 4).map(|p| {
+        let of = match word(at) {
+            Some("id") if !start.is_empty() && is(at + 1, "<") && (is(at + 3, ">>") || is(at + 3, ">") && is(at + 4, ">")) => word(at + 2).map(|p| {
                 anys.push((String::from(p), line));
-                (format!("{OBJECT}{p}"), if is(i + 5, ">>") { i + 6 } else { i + 7 })
+                (format!("{OBJECT}{p}"), if is(at + 3, ">>") { at + 4 } else { at + 5 })
             }),
-            Some(n) if !start.is_empty() && !n.starts_with("Wyve$") && is(i + 3, "*") && is(i + 4, ">") => Some((String::from(n), i + 5)),
+            Some(n) if !start.is_empty() && !n.starts_with("Wyve$") && is(at + 1, "*") && is(at + 2, ">") => Some((String::from(n), at + 3)),
             _ => None,
         };
         match of {
@@ -320,4 +340,140 @@ pub fn methods_of_values(t: &Element) -> String {
         }
     }
     format!("@interface {whose}\n{heads}@end\n@implementation {whose}\n{bodies}@end\n")
+}
+
+/// What is done with a dictionary of objects. A place in `slots` is 0, or one more than the number of the key; there are at least a quarter
+/// more places than keys, and a power of two.
+pub fn methods_of_dictionaries(counts: bool) -> String {
+    let own = if counts { "own" } else { "writeUInt64" };
+    let text = r#"
+@interface Wyve$Keyed
++ (Wyve$UInt64)count:(Wyve$UInt64)d;
++ (Wyve$UInt64)in:(Wyve$UInt64)d find:(Wyve$String *)key;
++ (Wyve$UInt64)in:(Wyve$UInt64)d get:(Wyve$String *)key;
++ (void)in:(Wyve$UInt64)d note:(Wyve$String *)key as:(Wyve$UInt64)k;
++ (void)in:(Wyve$UInt64)d room:(Wyve$UInt64)room;
++ (Wyve$UInt64)in:(Wyve$UInt64)d put:(Wyve$String *)key value:(Wyve$UInt64)e;
++ (void)in:(Wyve$UInt64)d remove:(Wyve$String *)key;
++ (void)removeAll:(Wyve$UInt64)d;
++ (Wyve$String *)in:(Wyve$UInt64)d at:(Wyve$UInt64)i;
++ (Wyve$UInt64)in:(Wyve$UInt64)d addAll:(Wyve$UInt64)other;
++ (Wyve$UInt64)in:(Wyve$UInt64)d keys:(Wyve$UInt64)list;
++ (Wyve$UInt64)in:(Wyve$UInt64)d values:(Wyve$UInt64)list;
+@end
+
+@implementation Wyve$Keyed
+
++ (Wyve$UInt64)count:(Wyve$UInt64)d
+{
+    Wyve$UInt64 keys = [Wyve$Heap readUInt64:d offset:8];
+    return keys == 0 ? 0 : [Wyve$Heap readUInt64:keys offset:16];
+}
+
++ (Wyve$UInt64)in:(Wyve$UInt64)d find:(Wyve$String *)key
+{
+    Wyve$UInt64 slots = [Wyve$Heap readUInt64:d offset:24];
+    if (slots == 0) { return 0; }
+    Wyve$UInt64 all = [Wyve$Heap readUInt64:slots offset:8];
+    Wyve$UInt64 last = [Wyve$Heap readUInt64:slots offset:16] - 1;
+    Wyve$UInt64 keys = [Wyve$Heap readUInt64:[Wyve$Heap readUInt64:d offset:8] offset:8];
+    Wyve$UInt64 i = [Wyve$Table hash:key] & last;
+    while (YES) {
+        Wyve$UInt64 k = [Wyve$Heap readUInt32:all offset:i * 4];
+        if (k == 0) { return 0; }
+        if ([Wyve$Heap readUInt64:keys offset:(k - 1) * 16 + 8] == key.length && [Wyve$Heap compareAt:keys offset:(k - 1) * 16 string:key] == 0) { return k; }
+        i = (i + 1) & last;
+    }
+    return 0;
+}
+
++ (Wyve$UInt64)in:(Wyve$UInt64)d get:(Wyve$String *)key
+{
+    Wyve$UInt64 k = [Wyve$Keyed in:d find:key];
+    return k == 0 ? 0 : [Wyve$List in:[Wyve$Heap readUInt64:d offset:16] at:k - 1];
+}
+
++ (void)in:(Wyve$UInt64)d note:(Wyve$String *)key as:(Wyve$UInt64)k
+{
+    Wyve$UInt64 slots = [Wyve$Heap readUInt64:d offset:24];
+    Wyve$UInt64 all = [Wyve$Heap readUInt64:slots offset:8];
+    Wyve$UInt64 last = [Wyve$Heap readUInt64:slots offset:16] - 1;
+    Wyve$UInt64 i = [Wyve$Table hash:key] & last;
+    while ([Wyve$Heap readUInt32:all offset:i * 4] != 0) { i = (i + 1) & last; }
+    [Wyve$Heap writeUInt32:(Wyve$UInt32)k at:all offset:i * 4];
+}
+
+// the places again, for all keys that there are
++ (void)in:(Wyve$UInt64)d room:(Wyve$UInt64)room
+{
+    Wyve$UInt64 slots = [Wyve$Heap readUInt64:d offset:24];
+    Wyve$UInt64 has = [Wyve$Heap readUInt64:slots offset:16];
+    Wyve$UInt64 all = [Wyve$Heap readUInt64:slots offset:8];
+    for (Wyve$UInt64 i = 0; i < has; i++) { [Wyve$Heap writeUInt32:0 at:all offset:i * 4]; }
+    while (has < room) { [Wyve$List$Wyve_UInt32 in:slots add:0]; has += 1; }
+    Wyve$UInt64 count = [Wyve$Keyed count:d];
+    for (Wyve$UInt64 k = 0; k < count; k++) { [Wyve$Keyed in:d note:[Wyve$Keyed in:d at:k] as:k + 1]; }
+}
+
++ (Wyve$UInt64)in:(Wyve$UInt64)d put:(Wyve$String *)key value:(Wyve$UInt64)e
+{
+    [Wyve$Heap there:e & 72057594037927935];
+    Wyve$UInt64 k = [Wyve$Keyed in:d find:key];
+    if (k != 0) { [Wyve$List in:[Wyve$Heap readUInt64:d offset:16] at:k - 1 put:e]; return d; }
+    if ([Wyve$Heap readUInt64:d offset:24] == 0) {
+        [Wyve$Heap OWN:[Wyve$Heap make:1 size:48 strong:4294836224] at:d offset:8];
+        [Wyve$Heap OWN:[Wyve$Heap make:2 size:32 strong:4294901760] at:d offset:16];
+        [Wyve$Heap OWN:[Wyve$Heap make:3 size:32 strong:65536] at:d offset:24];
+        [Wyve$Keyed in:d room:8];
+    }
+    Wyve$UInt64 count = [Wyve$Keyed count:d];
+    Wyve$UInt64 room = [Wyve$Heap readUInt64:[Wyve$Heap readUInt64:d offset:24] offset:16];
+    if ((count + 1) * 4 > room * 3) { [Wyve$Keyed in:d room:room * 2]; }
+    [Wyve$List$Wyve_String in:[Wyve$Heap readUInt64:d offset:8] add:key];
+    [Wyve$List in:[Wyve$Heap readUInt64:d offset:16] add:e];
+    [Wyve$Keyed in:d note:key as:count + 1];
+    return d;
+}
+
++ (void)in:(Wyve$UInt64)d remove:(Wyve$String *)key
+{
+    Wyve$UInt64 k = [Wyve$Keyed in:d find:key];
+    if (k == 0) { return; }
+    [Wyve$List$Wyve_String in:[Wyve$Heap readUInt64:d offset:8] removeAt:k - 1];
+    [Wyve$List in:[Wyve$Heap readUInt64:d offset:16] removeAt:k - 1];
+    [Wyve$Keyed in:d room:0];
+}
+
++ (void)removeAll:(Wyve$UInt64)d
+{
+    if ([Wyve$Heap readUInt64:d offset:24] == 0) { return; }
+    [Wyve$List$Wyve_String removeAll:[Wyve$Heap readUInt64:d offset:8]];
+    [Wyve$List removeAll:[Wyve$Heap readUInt64:d offset:16]];
+    [Wyve$Keyed in:d room:0];
+}
+
++ (Wyve$String *)in:(Wyve$UInt64)d at:(Wyve$UInt64)i { return [Wyve$List$Wyve_String in:[Wyve$Heap readUInt64:d offset:8] at:i]; }
+
++ (Wyve$UInt64)in:(Wyve$UInt64)d addAll:(Wyve$UInt64)other
+{
+    Wyve$UInt64 count = [Wyve$Keyed count:other];
+    for (Wyve$UInt64 i = 0; i < count; i++) { [Wyve$Keyed in:d put:[Wyve$Keyed in:other at:i] value:[Wyve$List in:[Wyve$Heap readUInt64:other offset:16] at:i]]; }
+    return d;
+}
+
++ (Wyve$UInt64)in:(Wyve$UInt64)d keys:(Wyve$UInt64)list
+{
+    if ([Wyve$Keyed count:d] == 0) { return list; }
+    return [Wyve$List$Wyve_String in:list addAll:[Wyve$Heap readUInt64:d offset:8]];
+}
+
++ (Wyve$UInt64)in:(Wyve$UInt64)d values:(Wyve$UInt64)list
+{
+    if ([Wyve$Keyed count:d] == 0) { return list; }
+    return [Wyve$List in:list addAll:[Wyve$Heap readUInt64:d offset:16]];
+}
+
+@end
+"#;
+    text.replace("OWN", own)
 }

@@ -1142,7 +1142,11 @@ Arrays of numbers, of strings, and of structs of those can be properties as well
 everywhere, so it gets a copy: `Array<int> *xs = lexer.lines;`, or `[lexer.lines mutableCopy]` for one that changes. A method that takes an `Array<int> *` gets a copy too. What
 would change a copy unnoticed is an error.
 
-Not yet: dictionaries and structs in an object, objects in a dictionary or a struct, and in an `@async` method.
+A dictionary of objects is an object in the same way, `MutableDictionary<String *, Node *> *`, as a variable and as a property. `d[@"a"]` is `nil` where there is no such key.
+There are `d[key] = n`, `objectForKey:`, `setObject:forKey:`, `removeObjectForKey:`, `removeAllObjects`, `addEntriesFromDictionary:`, `count`, `allKeys`, `allValues`, `copy`,
+`mutableCopy`, `@{@"a": n}` and `for (String *key in d)`. The keys stay in the order in which they came, so to take one out looks at all of them.
+
+Not yet: dictionaries of numbers and structs in an object, whole numbers as the keys of objects, structs in an object, objects in a struct, and in an `@async` method.
 
 A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
 `@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once

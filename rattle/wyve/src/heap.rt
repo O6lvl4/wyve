@@ -15,7 +15,7 @@
 use crate::conform::struct_in;
 use crate::format::pieces_of;
 use crate::objects::NOTHING;
-use crate::lists::{as_kind, does_change, has_values, held_by as held_in, methods_for, CHANGING, KEPT, LISTS};
+use crate::lists::{as_kind, is_keyed, DICTIONARIES, KEYED, does_change, has_values, held_by as held_in, methods_for, CHANGING, KEPT, LISTS};
 use crate::parse::{ends_there, Parser, AS_CLASS, IS_KIND};
 use crate::protocols::OBJECT;
 use crate::program::*;
@@ -393,6 +393,14 @@ impl Heap {
 
     fn read(&self, from: Expr, p: &Place) -> Typed {
         if let Some(t) = p.by.as_ref().and_then(|t| held_in(t)) {
+            let any = p.by.clone().unwrap_or(String::new());
+            if is_keyed(&any) {
+                let ask = |s: &str, all: Vec<Expr>| Expr::Call(String::from(DICTIONARIES), String::from(s), all);
+                return match &p.held {
+                    Held::Weak(t) => (ask(if p.name == "allKeys" { "in:keys:" } else { "in:values:" }, vec![from, self.made(t)]), Some(t.clone())),
+                    _ => (ask("count:", vec![from]), None),
+                };
+            }
             let how = if p.name == "lastObject" { "last:" } else { "first:" };
             let whose = methods_for(p.by.as_ref().map_or("", |t| t.as_str()));
             return (Expr::Call(whose, String::from(how), vec![from]), if matches!(p.held, Held::Weak(_)) { Some(String::from(t)) } else { None });
@@ -630,7 +638,36 @@ impl Method<'_> {
     fn list(&self, env: &Env, t: &str, e: &Expr, line: u64) -> E<Expr> {
         let of = held_in(t).unwrap_or("");
         let on = |list: Expr, selector: &str, e: Expr| Expr::Call(methods_for(t), String::from(selector), vec![list, e]);
-        let is_it = |o: &str| held_in(o) == Some(of) && has_values(o) == has_values(t);
+        let is_it = |o: &str| held_in(o) == Some(of) && has_values(o) == has_values(t) && is_keyed(o) == is_keyed(t);
+        if is_keyed(t) {
+            let made = match e {
+                Expr::Call(to, s, _) => (to == "Wyve$MutableDictionary" || to == "Wyve$Dictionary" || to == t) && (s == "dictionary" || s == "new" || s == "dictionaryWithCapacity:"),
+                Expr::Send(to, s, _) => s == "init" && matches!(&**to, Expr::Call(l, s, _) if s == "#make" && (l == "Wyve$MutableDictionary" || l == t)),
+                _ => false,
+            };
+            if made {
+                return Ok(self.heap.made(t));
+            }
+            let given = match e {
+                Expr::Send(to, s, none) if none.is_empty() && (s == "mutableCopy" || s == "copy") => &**to,
+                e => e,
+            };
+            // `@{@"a": n}`
+            if let Expr::Call(to, _, all) = given {
+                if to == crate::maps::KEYS {
+                    let mut made = self.heap.made(t);
+                    let mut after = Vec::new();
+                    for two in all.chunks(2) {
+                        let value = self.of_type(env, of, &two[1], line)?;
+                        after.push((int(0), None));
+                        after.push((value.clone(), Some(String::from(of))));
+                        made = Expr::Call(String::from(DICTIONARIES), String::from("in:put:value:"), vec![made, self.plain(env, &two[0], line)?, value]);
+                    }
+                    self.apart(&all.iter().collect::<Vec<&Expr>>(), &after, line)?;
+                    return Ok(made);
+                }
+            }
+        }
         match e {
             Expr::Call(to, s, all) if (to == "Wyve$MutableArray" || to == "Wyve$Array" || held_in(to).is_some()) && (s == "array" || s == "new" || s == "arrayWithCapacity:" && all.len() == 1) => {
                 if held_in(to).is_some_and(|o| o != of) {
@@ -695,6 +732,9 @@ impl Method<'_> {
                 None => x.len(),
             };
             match self.receiver(env, &x[..end], line)? {
+                // `d.allKeys[0]` is not `d[0].allKeys`
+                Some((_, Some(t))) if held_in(&t).is_some() && end < x.len() && self.place(&t, x[end + 1..].split('.').next().unwrap_or(""))
+                    .is_some_and(|p| matches!(&p.held, Held::Weak(o) if held_in(o).is_some())) => {}
                 Some((e, Some(t))) if held_in(&t).is_some() => return Ok(Some(((e, Some(t)), x[end..].trim_start_matches('.')))),
                 Some(_) => {}
                 None => return Ok(None),
@@ -708,8 +748,45 @@ impl Method<'_> {
 
     fn element(&self, env: &Env, list: Typed, i: &Expr, line: u64) -> E<Typed> {
         let t = list.1.clone().unwrap_or(String::new());
+        if is_keyed(&t) {
+            let key = self.plain(env, i, line)?;
+            return Ok((Expr::Call(String::from(DICTIONARIES), String::from("in:get:"), vec![list.0, key]), held_in(&t).map(|t| String::from(t))));
+        }
         let of = held_in(&t).filter(|_| !has_values(&t)).map(|t| String::from(t));
         Ok((Expr::Call(methods_for(&t), String::from("in:at:"), vec![list.0, self.place_in(env, i, line)?]), of))
+    }
+
+    /// The same for a dictionary.
+    fn of_dictionary(&self, env: &Env, to: &Typed, ty: &str, of: &str, selector: &str, all: &[Expr], line: u64) -> E<Option<Typed>> {
+        let d = to.0.clone();
+        let ask = |s: &str, all: Vec<Expr>| Expr::Call(String::from(DICTIONARIES), String::from(s), all);
+        if ["setObject:forKey:", "setValue:forKey:", "removeObjectForKey:", "removeAllObjects", "addEntriesFromDictionary:"].contains(&selector) && !does_change(ty) {
+            return wrong(line, format!("a `{ty} *` does not change: `{} *` is one that does", as_kind(ty, true)));
+        }
+        let mut before: Vec<&Expr> = all.iter().collect();
+        let mut after: Vec<Typed> = all.iter().map(|_| (int(0), None)).collect();
+        let nothing = Expr::Int(0);
+        before.push(&nothing);
+        after.push(to.clone());
+        let done = match (selector, all.len()) {
+            ("#character:" | "objectForKey:" | "objectForKeyedSubscript:", 1) => self.element(env, to.clone(), &all[0], line)?,
+            ("#at:" | "keyAtIndex:", 1) => (ask("in:at:", vec![d, self.place_in(env, &all[0], line)?]), None),
+            ("setObject:forKey:" | "setValue:forKey:", 2) => {
+                after[0].1 = Some(String::from(of));
+                (ask("in:put:value:", vec![d, self.plain(env, &all[1], line)?, had(self.of_type(env, of, &all[0], line)?)]), None)
+            }
+            ("removeObjectForKey:", 1) => (ask("in:remove:", vec![d, self.plain(env, &all[0], line)?]), None),
+            ("removeAllObjects", 0) => (ask("removeAll:", vec![d]), None),
+            ("addEntriesFromDictionary:", 1) => (ask("in:addAll:", vec![d, self.of_type(env, &as_kind(ty, false), &all[0], line)?]), None),
+            ("mutableCopy" | "copy", 0) => {
+                let new = as_kind(ty, selector == "mutableCopy");
+                (ask("in:addAll:", vec![self.heap.made(&new), d]), Some(new))
+            }
+            _ if selector.starts_with('.') || ["count", "allKeys", "allValues", "isEqual:"].contains(&selector) => return Ok(None),
+            _ => return unsupported(line, format!("`{selector}` of a dictionary of objects")),
+        };
+        self.apart(&before, &after, line)?;
+        Ok(Some(done))
     }
 
     /// `[xs addObject:e]` and the like, if `ty` is an array of objects.
@@ -721,6 +798,9 @@ impl Method<'_> {
         let changing = ["addObject:", "removeLastObject", "removeAllObjects", "removeObjectAtIndex:", "insertObject:atIndex:", "replaceObjectAtIndex:withObject:", "removeObject:", "addObjectsFromArray:"];
         if !does_change(ty) && changing.contains(&selector) {
             return wrong(line, format!("an `{ty} *` does not change: `{} *` is one that does", as_kind(ty, true)));
+        }
+        if is_keyed(ty) {
+            return self.of_dictionary(env, to, ty, &of, selector, all, line);
         }
         let list = to.0.clone();
         let one = |k: usize| self.held_as(env, ty, &all[k], line);
@@ -1431,6 +1511,13 @@ impl Method<'_> {
                                 return wrong(l, format!("an `{ty} *` does not change: `{} *` is one that does", as_kind(&ty, true)));
                             }
                             let mut new = had(self.held_as(&env, &ty, e, l)?);
+                            if is_keyed(&ty) {
+                                let key = self.plain(&env, i, l)?;
+                                out.append(&mut each("hold:", &around, l));
+                                out.push(Stmt::Do(Expr::Call(String::from(DICTIONARIES), String::from("in:put:value:"), vec![list.0, key, new]), l));
+                                out.append(&mut each("release:", &around, l));
+                                continue;
+                            }
                             let at = self.place_in(&env, i, l)?;
                             if *add {
                                 if !steady(&list.0) || !steady(&at) {
@@ -1756,7 +1843,13 @@ impl Program {
     /// The types of arrays of numbers and structs that are properties of objects, and what those hold.
     fn arrays_of_values(&mut self, kinds: &mut Vec<Kind>) -> E<Vec<crate::lists::Element>> {
         let mut all: Vec<crate::lists::Element> = Vec::new();
-        for c in self.heap.clone().iter() {
+        let mut classes = self.heap.clone();
+        // a dictionary has an array of its keys, and one of numbers
+        if let Some(r) = self.rows.iter().find(|r| is_keyed(&r.0)) {
+            let fields = ["Wyve$String", "Wyve$UInt32"].iter().map(|n| (String::from(*n), Number::UInt64, Some(format!("strong {}{n}", crate::lists::VALUES)))).collect();
+            classes.push(Class { name: String::from("Wyve$Dictionary"), fields, line: r.1 });
+        }
+        for c in classes.iter() {
             for (f, _, of) in c.fields.iter() {
                 let of = of.as_ref().map_or("", |o| o.as_str());
                 let t = match of.strip_prefix("strong ").or(of.strip_prefix("weak ")).filter(|t| has_values(t)) {
@@ -1827,6 +1920,21 @@ impl Program {
             let of = String::from(held_in(&t).unwrap_or(""));
             if !is_any(&of) && !kinds[..many].iter().any(|k| k.name == of) {
                 return wrong(line, format!("`{of}` is no object: there is no `@interface {of} : Wyve$Object`"));
+            }
+            if is_keyed(&t) {
+                for changes in [true, false] {
+                    let name = as_kind(&t, changes);
+                    if kinds.iter().any(|k| k.name == name) {
+                        continue;
+                    }
+                    let one = |f: &str, held: Held| Place { name: String::from(f), held, offset: 0, kind: None, by: Some(name.clone()) };
+                    for f in ["count", "allKeys", "allValues"] {
+                        self.readonly.push((name.clone(), String::from(f)));
+                    }
+                    let places = vec![one("count", Held::Number(Number::UInt64)), one("#", Held::Number(Number::UInt64)),
+                        one("allKeys", Held::Weak(format!("{}Wyve$String", crate::lists::FIXED))), one("allValues", Held::Weak(format!("{KEPT}{of}")))];
+                    kinds.push(Kind { places, size: 32, strong: 3, name });
+                }
             }
             for start in [CHANGING, KEPT] {
                 let name = format!("{start}{of}");
@@ -2079,6 +2187,11 @@ impl Program {
             let mut m = crate::blocks::parsed(&crate::lists::methods(counts))?;
             self.ifaces.append(&mut m.ifaces);
             self.impls.append(&mut m.impls);
+            if self.rows.iter().any(|r| r.0.starts_with(KEYED) || is_keyed(&r.0)) {
+                let mut m = crate::blocks::parsed(&crate::lists::methods_of_dictionaries(counts))?;
+                self.ifaces.append(&mut m.ifaces);
+                self.impls.append(&mut m.impls);
+            }
             self.rows = Vec::new();
         }
         self.readonly.retain(|r| heap.kind(&r.0).is_none());

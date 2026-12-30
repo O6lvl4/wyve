@@ -215,7 +215,7 @@ impl Answers {
             }
             Expr::Send(to, s, _) => {
                 let of = self.type_of(env, to)?;
-                if let Some(t) = held_by(&of).filter(|_| ["#character:", "objectAtIndex:", ".lastObject", ".firstObject", "lastObject", "firstObject"].contains(&s.as_str())) {
+                if let Some(t) = held_by(&of).filter(|_| ["#character:", "objectAtIndex:", "objectForKey:", ".lastObject", ".firstObject", "lastObject", "firstObject"].contains(&s.as_str())) {
                     return Some(String::from(t));
                 }
                 if s.starts_with(".") {
