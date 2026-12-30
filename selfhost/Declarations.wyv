@@ -1107,7 +1107,7 @@
             for (Register r in d.registers) { if ([r.name isEqualToString:f.name]) { [self wrong:[String stringWithFormat:@"duplicate register in `%@`", d.name] line:here]; } }
             if (t.locked) { NamePair r = [NamePair new]; r.first = d.name; r.second = f.name; [m.readonly addObject:r]; }
             if (isGuarded) { [d.guarded addObject:f.name]; }
-            Register r = [Register new]; r.name = f.name; r.bits = size * 8; r.at = at;
+            Register r = [Register new]; r.name = f.name; r.bits = size * 8; r.at = at; r.isWide = f.number == WideNumber;
             [d.registers addObject:r];
             at += size;
         }

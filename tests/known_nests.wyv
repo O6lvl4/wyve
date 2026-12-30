@@ -1,0 +1,87 @@
+// Loops in loops, of which it is asked once whether all places are within: see known_nests.c.
+@interface Known
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)turn:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)grid:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)product:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)triangle:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)sorted:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)packs:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)odd:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)back:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)before:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@end
+
+@implementation Known
++ (Int64)turn:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger a = 0; a < to; a++) { for (UInteger b = 0; b < from; b++) { ys[b * to + a] = xs[a * from + b]; } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)grid:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger a = 1; a + 1 < to; a++) { for (UInteger b = 1; b + 1 < from; b++) { ys[a * from + b] = xs[a * from + b - 1] + xs[a * from + b + 1] - xs[a * from + b - from] + xs[a * from + b + from]; } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)product:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger a = 0; a < from; a++) { for (UInteger b = 0; b < from; b++) { int t = 0; for (UInteger q = 0; q < from; q++) { t += xs[a * from + q] * xs[q * from + b]; } ys[a * from + b] = t; } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)triangle:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger a = 0; a < to; a++) { for (UInteger b = a + 1; b < to; b++) { if (xs[a] + xs[b] == 0) { s += 1; } else { ys[b] = xs[a]; } } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)sorted:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger a = 0; a < 3; a++) { for (UInteger b = 0; b + 1 < to; b++) { if (ys[b] > ys[b + 1]) { int t = ys[b]; ys[b] = ys[b + 1]; ys[b + 1] = t; r += 1; } } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)packs:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger a = 0; a < to; a++) { UInteger t = a + 2; for (UInteger b = t; b < m; b++) { int v = xs[b - t] + (int)a; if (v > ys[b]) { ys[b] = v; } } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)odd:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    UInteger k = 0; for (UInteger a = 0; a < to; a++) { for (UInteger b = 0; b < from; b++) { if (xs[a * from + b] > 0) { ys[k] = xs[a * from + b]; k += 1; } } r += k; }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)back:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger a = 0; a < to; a++) { UInteger b = from; while (b > 0) { b -= 1; ys[a * from + b] = xs[a * from + b] - 1; } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)before:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger a = 0; a < to; a++) { for (UInteger b = 0; b < from; b++) { int e = xs[a * from + b]; if (b > 0) { e += xs[a * from + b - 1]; } ys[a * from + b] = e; } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
+@end

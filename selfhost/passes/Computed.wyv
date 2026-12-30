@@ -76,7 +76,7 @@
         if (!i) { continue; }
         BOOL known = NO;
         for (Sig *m in i.sigs) { if (m.isMethod == s.isMethod && [m.selector isEqualToString:s.selector]) { known = YES; } }
-        if (!known) { [i.sigs addObject:s]; }
+        if (!known) { [i.sigs addObject:[s copied]]; }
     }
 }
 @end
