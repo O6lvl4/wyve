@@ -420,8 +420,9 @@ Their bytes are copied, into one piece of memory for the whole array. `names[0] 
 `names[0][1]` is a `Byte` of it.
 
 A string that was taken out, `String *first = names[0];`, stays as it is when the array is sorted, emptied or filled again, and so
-does the key of a dictionary. For that, the bytes of what is removed stay in memory until the pool closes: a program that adds and removes
-strings for long does so in an `@autoreleasepool` of its own. `[String stringWithBytes:bytes length:n]` is a copy.
+does the key of a dictionary. The bytes of what is removed or replaced are used again, unless a string that was taken out may still be in
+use when another goes in: then they stay in memory until the pool closes. So `String *s = names[0];` belongs into the block that needs it,
+and not in front of a loop that adds and removes for long and uses `s`. They stay, too, in an array that a method changes for its caller. `[String stringWithBytes:bytes length:n]` is a copy.
 
 Arrays can hold arrays:
 
