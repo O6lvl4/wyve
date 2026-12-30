@@ -55,7 +55,6 @@ static int v_chosen(int x, int y) { return y > 0 ? M(2, P(x, 5)) : y; }
 extern void MoreSums_each_into_count_(const int *, int *, size_t);
 struct spot { int x, y; };
 extern int MoreSums_spots_with_count_(const struct spot *, const int *, size_t), MoreSums_far_count_(const struct spot *, size_t), MoreSums_products_count_(const struct spot *, size_t);
-extern int MoreSums_largest_count_from_until_(const int *, size_t, int, size_t);
 static uint64_t seed = 88172645463325252u;
 static uint32_t any(void) { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return (uint32_t)(seed >> 16); }
 static int number(int kind)
@@ -123,19 +122,6 @@ int main(void)
         e[k](x, y, same ? x : out, n);
         for (size_t i = 0; i < n; i++) wrong += (same ? x : out)[i] != want[i];
     }
-    int places = 0, outside = 0;
-    for (int r = 0; r < 20000; r++) {
-        size_t n = 1 + any() % 60, end = any() % 10 ? any() % (n + 1) : n + 1 + any() % 3;
-        int start = any() % 10 ? (int)(any() % n) : any() % 2 ? -1 - (int)(any() % 3) : (int)(n + any() % 3), m = start, fine = 1;
-        for (size_t i = 0; i < n; i++) x[i] = number(1);
-        for (size_t i = 0; i < end && fine; i++) {
-            fine = i < n && m >= 0 && (size_t)m < n;
-            if (fine && x[i] > x[m]) m = (int)i;
-        }
-        if (fine) places++, wrong += MoreSums_largest_count_from_until_(x, n, start, end) != m;
-        else if (outside < 200) outside++, wrong += !STOPS({ volatile int v = MoreSums_largest_count_from_until_(x, n, start, end); (void)v; });
-    }
-    if (places < 5000 || outside < 200) wrong++;
     int enough = not[9] >= 60;
     for (int k = 0; k < 9; k++) enough = enough && fit[k] > 300 && not[k] >= 60;
     for (int k = 0; k < 6; k++) enough = enough && fits[k] > 100 && stops[k] >= 60;

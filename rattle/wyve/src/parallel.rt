@@ -526,7 +526,7 @@ fn without_in(e: &Val, arrays: &[String]) -> Val {
 }
 
 /// `c` without the question whether a place is within, for these arrays.
-pub fn without(c: &Code, arrays: &[String]) -> Code {
+fn without(c: &Code, arrays: &[String]) -> Code {
     let of = |e: &Val| without_in(e, arrays);
     match c {
         Code::Seq(a, b) => Code::Seq(Box::new(without(a, arrays)), Box::new(without(b, arrays))),
