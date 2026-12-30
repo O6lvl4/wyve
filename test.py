@@ -4212,6 +4212,39 @@ def rows_by_chance(k):
             expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, 32, CHANCE_PARTS)))
 
+HANDED = '@interface B : Struct\n@property int k;\n@property String *s;\n@end\n@implementation B\n@end\n@interface T : Struct\n@property MutableDictionary<int> *w;\n@property Dictionary<String *> *c;\n@property MutableDictionary<B> *b;\n- (int)over:(Dictionary<int> *)d;\n- (void)take:(Dictionary<int> *)d;\n- (int)own;\n- (String *)called:(String *)k;\n@end\n@implementation T\n- (int)over:(Dictionary<int> *)d { return (int)d.count * 10 + (int)self.w.count; }\n- (void)take:(Dictionary<int> *)d { for (String *k in d.allKeys) { self.w[k] += d[k]; } }\n- (String *)called:(String *)k { return self.c[k]; }\n- (int)own { return [U total:self.w]; }\n@end\n@interface U\n+ (int)total:(Dictionary<int> *)d;\n+ (int)twice:(Dictionary<int> *)d by:(int)n;\n+ (int)both:(Dictionary<int> *)a and:(Dictionary<int> *)b;\n+ (int)fact:(Dictionary<int> *)d depth:(int)n;\n+ (void)add:(MutableDictionary<int> *)d;\n+ (String *)colours:(Dictionary<String *> *)d;\n+ (int)balls:(Dictionary<B> *)d;\n+ (Array<String *> *)keys:(Dictionary<int> *)d;\n+ (int)copied:(Dictionary<int> *)d;\n@end\n@implementation U\n+ (int)total:(Dictionary<int> *)d { int t = 0; for (String *k in d.allKeys) { t += d[k]; } for (int v in d.allValues) { t += v; } return t / 2; }\n+ (int)twice:(Dictionary<int> *)d by:(int)n { return [U total:d] * n; }\n+ (int)both:(Dictionary<int> *)a and:(Dictionary<int> *)b { return [U total:a] * 100 + [U total:b] + (int)a.count; }\n+ (int)fact:(Dictionary<int> *)d depth:(int)n { return n == 0 ? d[@"a"] : [U fact:d depth:n - 1] + 1; }\n+ (void)add:(MutableDictionary<int> *)d { d[@"z"] = 9; }\n+ (String *)colours:(Dictionary<String *> *)d { return [d[@"x"] stringByAppendingString:d[@"y"]]; }\n+ (int)balls:(Dictionary<B> *)d { B b = d[@"q"]; return b.k + (int)b.s.length + d[@"q"].k; }\n+ (Array<String *> *)keys:(Dictionary<int> *)d { Array<String *> *all = d.allKeys; return all; }\n+ (int)copied:(Dictionary<int> *)d { MutableDictionary<int> *m = [d mutableCopy]; m[@"new"] = 5; return (int)m.count * 10 + (int)d.count; }\n@end\nint main(void) { T t; t.w[@"a"] = 4; t.w[@"b"] = 5; MutableDictionary<int> *e = [MutableDictionary dictionary]; e[@"a"] = 100; T u; u.w[@"a"] = 7; MutableArray<T> *ts = [MutableArray array]; [ts addObject:t]; '
+WITH_HANDED = [
+    ('Log(@"%d %d", [U total:t.w], [U total:e]);', '9 100'),
+    ('Log(@"%d", [U twice:t.w by:3]);', '27'),
+    ('Log(@"%d %d %d", [U both:t.w and:u.w], [U both:t.w and:e], [U both:e and:t.w]);', '909 1002 10010'),
+    ('Log(@"%d", [U fact:t.w depth:3]);', '7'),
+    ('Log(@"%d %d", [t over:u.w], [t over:t.w]);', '12 22'),
+    ('[t take:u.w]; Log(@"%d %d", t.w[@"a"], u.w[@"a"]);', '11 7'),
+    ('[t take:t.w]; Log(@"%d %d %lu", t.w[@"a"], t.w[@"b"], t.w.count);', '8 10 2'),
+    ('Log(@"%d", [t own]);', '9'),
+    ('Log(@"%d %d", [U total:ts[0].w], [ts[0] over:u.w]);', '9 12'),
+    ('t.c = @{@"x": @"re", @"y": @"d"}; Log(@"%@", [U colours:t.c]);', 'red'),
+    ('B b; b.k = 3; b.s = @"four"; t.b[@"q"] = b; Log(@"%d", [U balls:t.b]);', '10'),
+    ('Array<String *> *k = [U keys:t.w]; Log(@"%lu %@", k.count, k[1]);', '2 b'),
+    ('Log(@"%d %lu", [U copied:t.w], t.w.count);', '32 2'),
+    ('int s = 0; for (int i = 0; i < 3; i++) { t.w[@"a"] = i; s += [U total:t.w]; } Log(@"%d", s);', '18'),
+    ('if ([U total:t.w] == 9 && [t over:t.w] > 1) { Log(@"yes"); }', 'yes'),
+    ('[U add:t.w];', '!as an argument'),
+    ('[U total:t.c];', '!'),
+    ('[U colours:t.w];', '!'),
+    ('T z; Log(@"%d", [U total:z.w]);', '0'),
+    ('t.c = @{@"x": @"re"}; Log(@"%@", [t called:@"x"]);', 're'),
+]
+def handed_maps(k):
+    """A dictionary that is a property as an argument: a method that only reads it is there in a version for that."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (body, want), f = WITH_HANDED[j], Path(d) / f"h{j}.wyv"; f.write_text(HANDED + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            clean = not any(w in out for w in ("Wyve$", "WYV", "$held", "kValues"))
+            expect((rc != 0 and want[1:] in out and clean) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_HANDED), CHANCE_PARTS)))
+        f = Path(d) / "a.wyv"; f.write_text(HANDED + "Log(@\"%d\", [U total:t.w]); return 0; }\n"); rc, out = run(WYVEC, "header", f); expect(rc == 0 and "held" not in out, out)
+
 def exchanged():
     """Two elements of an array of structs change places, and one of the array itself is inserted; and a name in a pool and outside."""
     with tempfile.TemporaryDirectory() as d:
@@ -4307,6 +4340,7 @@ for k in range(CHANCE_PARTS):
     tests[f"arrays of strings as properties, uses {k}"] = lambda k=k: names_in(k)
     tests[f"dictionaries as properties, by chance {k}"] = lambda k=k: maps_by_chance(k)
     tests[f"structs with arrays in arrays as properties, uses {k}"] = lambda k=k: nested(k)
+    tests[f"dictionaries of structs as arguments {k}"] = lambda k=k: handed_maps(k)
     tests[f"arrays of arrays as properties, uses {k}"] = lambda k=k: rows_in(k)
     tests[f"arrays of arrays as properties, by chance {k}"] = lambda k=k: rows_by_chance(k)
     tests[f"growing in an inner pool, by chance {k}"] = lambda k=k: pools_by_chance(k)

@@ -691,8 +691,9 @@ player.colours = @{@"Ann": @"red"};
 Player other = player;                         // has a dictionary of its own
 ```
 
-It has what every dictionary has but the sorted indexes. To pass one to a method, or to give it a name, take a copy: `[player.wins mutableCopy]`; and
-`player.wins = d;` copies what is in `d`. Strings that were replaced do not pile up: their room is used again.
+It has what every dictionary has but the sorted indexes. A method that takes a `Dictionary` gets it as it is, `[Words total:player.wins]`, and nothing
+is copied. For one that takes a `MutableDictionary`, or for another name, take a copy: `[player.wins mutableCopy]`. `player.wins = d;` copies
+what is in `d`. Strings that were replaced do not pile up: their room is used again.
 
 An array of strings can be a property in the same way:
 
