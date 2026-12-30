@@ -1170,6 +1170,9 @@ A block sees the variables around it. As in Objective-C it gets copies of number
 and cannot change those. A `__block` variable is for the blocks that walk, further down. Arrays and dictionaries are the ones outside, and what
 it finds can go there. What a block returns follows from where it is passed.
 
+A block can get objects and return them: `- (void)each:(void (^)(Node *n))body;`, `Node *(^way)(Node *)` as a parameter. It has to be the same
+type of object as is passed.
+
 A block is written where it is passed, or given to a variable:
 
 ```objc

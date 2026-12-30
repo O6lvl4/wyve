@@ -92,6 +92,8 @@ struct Heap {
     /// The methods in which one ends
     drains: Vec<String>,
     x86: bool,
+    /// The structs in structs
+    parts: Vec<(String, String, String)>,
     /// Which type, or protocol, is which protocol
     keeps: Vec<(String, String, u64)>,
     /// Does it use several cores?
@@ -268,6 +270,23 @@ fn start_of(env: &Env, path: &str) -> String {
     if (path == inside || path.strip_prefix(inside.as_str()).is_some_and(|rest| rest.starts_with('.'))) && object_in(env, &head).is_some() { inside } else { head }
 }
 
+/// The name beside `x` in an `Env` that has the type of the struct `x`
+fn kind_of(x: &str) -> String {
+    format!("#{x}")
+}
+
+fn at_line(what: String, line: u64) -> Vec<crate::lex::Mistake> {
+    vec![crate::lex::mistake(line, what)]
+}
+
+/// What a block of the type `^* Node|int` returns, if it is an object.
+fn returned_by(block: &str) -> Gives {
+    match block[1..].split('|').next() {
+        Some(t) if t.starts_with("* ") => Gives::Struct(String::from(t)),
+        _ => Gives::Nothing,
+    }
+}
+
 /// The variables that see an object, each once, and only those that are used in what comes: one that is not needs nobody to stay.
 fn seen(env: &Env, later: &[String]) -> Vec<Expr> {
     let mut names: Vec<String> = Vec::new();
@@ -320,6 +339,12 @@ impl Heap {
     fn object<'a>(&self, t: &'a str) -> Option<&'a str> {
         let t = t.strip_prefix("* ").unwrap_or(t);
         self.kind(t).map(|_| t)
+    }
+
+    /// `^void|* Node` with numbers for the objects.
+    fn numbers(&self, block: &str) -> String {
+        let one = |t: &str| String::from(if t.starts_with("* ") && self.object(t).is_some() { Number::UInt64.name() } else { t });
+        format!("^{}", block[1..].split('|').map(|t| one(t)).collect::<Vec<String>>().join("|"))
     }
 
     fn given(&self, g: &Gives) -> Option<String> {
@@ -420,7 +445,9 @@ impl Heap {
         let mut s = s.clone();
         for p in s.params.iter_mut() {
             if let Type::Record(t, many, _) = &p.ty {
-                if self.object(t).is_some() {
+                if t.starts_with('^') {
+                    p.ty = Type::Record(self.numbers(t), *many, false);
+                } else if self.object(t).is_some() {
                     if !*many {
                         return wrong(s.line, format!("a `{t}` is an object: write `({t} *){}`", p.name));
                     }
@@ -710,6 +737,13 @@ impl Method<'_> {
                 Type::Record(t, _, _) => self.heap.object(t),
                 _ => None,
             });
+            if let Some(Type::Record(t, _, _)) = s.and_then(|s| s.params.get(i)).map(|p| &p.ty) {
+                if t.starts_with('^') {
+                    self.fits(env, a, t, line)?;
+                    out.push((self.block(env, a, &returned_by(t), line)?, None));
+                    continue;
+                }
+            }
             if let Some(w) = wants.filter(|w| is_any(w) || held_in(w).is_some()) {
                 out.push((self.of_type(env, w, a, line)?, Some(String::from(w))));
                 continue;
@@ -873,18 +907,12 @@ impl Method<'_> {
                         return gives(Some(s));
                     }
                 }
-                gives(self.giving(s))
+                gives(self.called(env, Some(to), s).ok()?)
             }
-            Expr::Send(_, s, _) => gives(self.giving(s)),
+            Expr::Send(_, s, _) => gives(self.called(env, None, s).ok()?),
             Expr::Cond(_, a, _) => self.result(env, a),
             _ => None,
         }
-    }
-
-    /// A method by its name that gives a result with an object
-    fn giving(&self, selector: &str) -> Option<&Sig> {
-        let about = |s: &Sig| matches!(&s.gives, Gives::Struct(t) if self.heap.in_result(t).is_some());
-        self.heap.sigs.iter().find_map(|i| i.1.iter().find(|s| s.selector == selector && about(s)))
     }
 
     /// What is asked of a result with an object, and what makes one.
@@ -918,6 +946,61 @@ impl Method<'_> {
             },
             _ => Ok(None),
         }
+    }
+
+    /// Does a block, or the name of one, get and return the objects that `wants` says? Later they are numbers.
+    fn fits(&self, env: &Env, e: &Expr, wants: &str, line: u64) -> E<()> {
+        let is = match e {
+            Expr::Block(ps, _, _) => ps.iter().fold(String::from("^#"), |all, p| format!("{all}|{}", p.0)),
+            Expr::Var(x) => match lookup(env, &format!("^{x}")) {
+                Some(Some(t)) => t.clone(),
+                _ => return Ok(()),
+            },
+            _ => return Ok(()),
+        };
+        let (a, b): (Vec<&str>, Vec<&str>) = (is[1..].split('|').collect(), wants[1..].split('|').collect());
+        let object = |t: &str| t.starts_with("* ");
+        let differs = a.len() != b.len() || a.iter().zip(b.iter()).any(|(x, y)| x != y && *x != "#" && (object(x) || object(y)));
+        if !differs || !a.iter().chain(b.iter()).any(|t| object(t)) {
+            return Ok(());
+        }
+        let shown = |all: &[&str]| all[1..].iter().map(|t| t.strip_prefix("* ").map_or(String::from(*t), |t| format!("{t} *"))).collect::<Vec<String>>().join(", ");
+        let ret = |t: &str| match t.strip_prefix("* ") {
+            _ if a[0] == "#" || a[0] == b[0] => String::new(),
+            Some(t) => format!("{t} *"),
+            None => format!("{t} "),
+        };
+        wrong(line, format!("this block is a `{}^({})`, and is passed where a `{}^({})` is expected", ret(a[0]), shown(&a), ret(b[0]), shown(&b)))
+    }
+
+    /// A block, of which `gives` says what it returns, if that is an object.
+    fn block(&self, env: &Env, e: &Expr, gives: &Gives, line: u64) -> E<Expr> {
+        let Expr::Block(ps, body, l) = e else { return self.plain(env, e, line) };
+        let is_own = |x: &str| self.of.as_ref().is_some_and(|t| x == "self" || x.strip_prefix('_').is_some_and(|f| self.place(t, f).is_some()));
+        let named = |t: &crate::lex::Token| matches!(&t.kind, crate::lex::Kind::Word(x) if is_own(x));
+        let known = env.iter().any(|v| v.1.is_some() && says(body, &v.0)) || self.heap.kinds.iter().any(|k| says(body, &k.name)) || body.iter().any(|t| named(t));
+        let read = Parser::new(body.clone()).stmts();
+        let known = known || self.of.is_some() && read.as_ref().is_ok_and(|b| {
+            let mut names = Vec::new();
+            uses(b, &mut names);
+            names.iter().any(|x| is_own(x))
+        });
+        let known = known || ps.iter().any(|p| p.0.starts_with("* "));
+        if !known {
+            return Ok(e.clone());
+        }
+        let b = read.map_err(|m| vec![m])?;
+        if self.heap.is_parallel {
+            return unsupported(line, String::from("an object in a block, in a program with `Wyve$Parallel`: what is counted on several cores would be counted wrong. This"));
+        }
+        if self.heap.counts && (has_pool(&b) || any_calling(&b, &self.heap.drains)) {
+            return unsupported(line, String::from("an `@autoreleasepool`, or the call of a method with one, in a block with objects"));
+        }
+        let mut inside: Env = ps.iter().map(|p| (p.1.clone(), self.heap.object(&p.0).filter(|_| p.0.starts_with("* ")).map(|t| String::from(t)))).collect();
+        let ps: Vec<(String, String)> = ps.iter().map(|p| (String::from(&self.heap.numbers(&format!("^{}", p.0))[1..]), p.1.clone())).collect();
+        inside.extend_from_slice(env);
+        let m = Method { heap: self.heap, of: self.of.clone(), gives, is_task: self.is_task };
+        Ok(read_block(&ps, m.body(&inside, &Vec::new(), 0, 0, &[], &b)?, *l))
     }
 
     fn value(&self, env: &Env, e: &Expr, line: u64) -> E<Typed> {
@@ -973,30 +1056,20 @@ impl Method<'_> {
                 }
                 Ok((Expr::Cond(boxed(c), boxed(a.0), boxed(b.0)), a.1))
             }
-            Expr::Block(ps, body, l) => {
-                let is_own = |x: &str| self.of.as_ref().is_some_and(|t| x == "self" || x.strip_prefix('_').is_some_and(|f| self.place(t, f).is_some()));
-                let named = |t: &crate::lex::Token| matches!(&t.kind, crate::lex::Kind::Word(x) if is_own(x));
-                let known = env.iter().any(|v| v.1.is_some() && says(body, &v.0)) || self.heap.kinds.iter().any(|k| says(body, &k.name)) || body.iter().any(|t| named(t));
-                let read = Parser::new(body.clone()).stmts();
-                let known = known || self.of.is_some() && read.as_ref().is_ok_and(|b| {
-                    let mut names = Vec::new();
-                    uses(b, &mut names);
-                    names.iter().any(|x| is_own(x))
-                });
-                if !known {
-                    return Ok((e.clone(), None));
+            Expr::Block(_, _, _) => Ok((self.block(env, e, &Gives::Nothing, line)?, None)),
+            // `body(n)`, where a block is given to this method, or in a variable
+            Expr::Call(f, s, all) if f.starts_with('^') && lookup(env, f).is_some() => {
+                let types: Vec<&str> = lookup(env, f).and_then(|t| t.as_ref()).map_or(Vec::new(), |t| t[1..].split('|').collect());
+                let mut given = Vec::new();
+                for (i, a) in all.iter().enumerate() {
+                    given.push(match types.get(i + 1).filter(|t| t.starts_with("* ")).and_then(|t| self.heap.object(t)) {
+                        Some(t) => (self.of_type(env, t, a, line)?, Some(String::from(t))),
+                        None => (self.plain(env, a, line)?, None),
+                    });
                 }
-                let b = read.map_err(|m| vec![m])?;
-                if self.heap.is_parallel {
-                    return unsupported(line, String::from("an object in a block, in a program with `Wyve$Parallel`: what is counted on several cores would be counted wrong. This"));
-                }
-                if self.heap.counts && (has_pool(&b) || any_calling(&b, &self.heap.drains)) {
-                    return unsupported(line, String::from("an `@autoreleasepool`, or the call of a method with one, in a block with objects"));
-                }
-                let mut inside: Env = ps.iter().map(|p| (p.1.clone(), None)).collect();
-                inside.extend_from_slice(env);
-                let m = Method { heap: self.heap, of: self.of.clone(), gives: &Gives::Nothing, is_task: self.is_task };
-                Ok((read_block(ps, m.body(&inside, &Vec::new(), 0, 0, &[], &b)?, *l), None))
+                self.apart(&all.iter().collect::<Vec<&Expr>>(), &given, line)?;
+                let gives = types.first().and_then(|t| self.heap.object(t)).map(|t| String::from(t));
+                Ok((Expr::Call(f.clone(), s.clone(), given.into_iter().map(|g| g.0).collect()), gives))
             }
             Expr::Call(to, selector, _) if to == ANYS && selector.starts_with(AS) => {
                 let t = &selector[AS.len()..];
@@ -1020,7 +1093,7 @@ impl Method<'_> {
                 let s = match lookup(env, to) {
                     None => self.heap.declared(to, selector, false),
                     Some(_) => None,
-                }.or_else(|| if is_type { None } else { self.anywhere(selector) });
+                }.map_or_else(|| if is_type { Ok(None) } else { self.called(env, Some(to), selector).map_err(|m| at_line(m, line)) }, |s| Ok(Some(s)))?;
                 if is_type && s.is_none() {
                     return wrong(line, format!("`{to}` declares no `+ {selector}`"));
                 }
@@ -1046,7 +1119,7 @@ impl Method<'_> {
                 if made.1.is_some() {
                     return self.sent(env, e, made, selector, all, line);
                 }
-                let s = self.anywhere(selector);
+                let s = self.called(env, None, selector).map_err(|m| at_line(m, line))?;
                 let given = self.arguments(env, s, all, line)?;
                 let gives = s.and_then(|s| self.heap.given(&s.gives));
                 Ok((Expr::Send(boxed(made.0), selector.clone(), given.into_iter().map(|g| g.0).collect()), gives))
@@ -1058,10 +1131,39 @@ impl Method<'_> {
         }
     }
 
-    /// A method by its name, if it is not known here what it is sent to. Only one that has to do with objects matters.
-    fn anywhere(&self, selector: &str) -> Option<&Sig> {
-        let about = |s: &Sig| self.heap.given(&s.gives).is_some() || s.params.iter().any(|p| matches!(&p.ty, Type::Record(t, _, _) if self.heap.object(t).is_some()));
-        self.heap.sigs.iter().filter(|i| self.heap.kind(&i.0).is_none()).find_map(|i| i.1.iter().find(|s| s.selector == selector && about(s)))
+    /// The struct that `path` is, `p` or `p.a.b`, if it is known here.
+    fn struct_of(&self, env: &Env, path: &str) -> Option<String> {
+        let mut names = path.split('.');
+        let head = names.next()?;
+        let of = kind_of(head);
+        let found = env.iter().find(|v| v.0 == head || v.0 == of)?;
+        let mut t = found.1.clone().filter(|_| found.0 == of)?;
+        for f in names {
+            t = self.heap.parts.iter().find(|p| p.0 == t && p.1 == f).map(|p| p.2.clone())?;
+        }
+        Some(t)
+    }
+
+    /// The method of a struct that a message calls, if it has to do with objects. Where its type is not known here, there may be only
+    /// one way to take it: later the objects are numbers, and nobody asks again.
+    fn called(&self, env: &Env, to: Option<&str>, selector: &str) -> Result<Option<&Sig>, String> {
+        let has = |t: &Type| matches!(t, Type::Record(t, _, _) if self.heap.object(t).is_some() || self.heap.in_result(t).is_some() || t.starts_with('^') && self.heap.numbers(t) != *t);
+        let about = |s: &Sig| self.heap.given(&s.gives).is_some() || matches!(&s.gives, Gives::Struct(t) if self.heap.in_result(t).is_some()) || s.params.iter().any(|p| has(&p.ty));
+        if let Some(t) = to.and_then(|to| self.struct_of(env, to)) {
+            if let Some(s) = self.heap.declared(&t, selector, true) {
+                return Ok(Some(s));
+            }
+        }
+        let mut all = self.heap.sigs.iter().filter(|i| self.heap.kind(&i.0).is_none()).flat_map(|i| i.1.iter()).filter(|s| s.selector == selector);
+        let first = match all.clone().find(|s| about(s)) {
+            Some(s) => s,
+            None => return Ok(None),
+        };
+        let same = |s: &Sig| s.gives == first.gives && s.params.len() == first.params.len() && s.params.iter().zip(first.params.iter()).all(|(p, q)| p.ty == q.ty);
+        if all.all(|s| same(s)) {
+            return Ok(Some(first));
+        }
+        Err(format!("there is more than one `{selector}`, and which one this is, is not known here: give what it is sent to a variable of its type first"))
     }
 
     /// `n.left = e`, or `n.key += e`
@@ -1372,6 +1474,24 @@ impl Method<'_> {
                     }
                 }
             }
+            // `void (^visit)(Node *n) = ^(Node *n) { … };`
+            if let Stmt::Record(t, f, es, whole, _) = s {
+                let ty = match es.first() {
+                    _ if t.starts_with('^') => Some(t.clone()),
+                    Some(Expr::Block(ps, _, _)) => Some(format!("^#{}", ps.iter().map(|p| format!("|{}", p.0)).collect::<String>())),
+                    _ => None,
+                };
+                if let (Some(ty), [e]) = (ty, es.as_slice()) {
+                    self.fits(&env, e, &ty, l)?;
+                    let e = self.block(&env, e, &returned_by(&ty), l)?;
+                    out.append(&mut each("hold:", &around, l));
+                    out.push(Stmt::Record(if t.starts_with('^') { self.heap.numbers(t) } else { t.clone() }, f.clone(), vec![e], *whole, l));
+                    out.append(&mut each("release:", &around, l));
+                    env.insert(0, (f.clone(), None));
+                    env.insert(0, (format!("^{f}"), Some(ty)));
+                    continue;
+                }
+            }
             let es: E<Vec<Expr>> = s.exprs().into_iter().map(|e| self.plain(&env, e, l)).collect();
             let inside = match s {
                 Stmt::Record(t, x, es, _, _) => match self.heap.in_result(t) {
@@ -1388,6 +1508,9 @@ impl Method<'_> {
                 Stmt::Record(t, x, _, _, _) | Stmt::Records(t, x, _, _) | Stmt::Pointer(t, x, _, _) | Stmt::Growing(t, x, _, _) => {
                     if t != "frozen" && t != "fixed" {
                         env.insert(0, (x.clone(), None));
+                        if matches!(s, Stmt::Record(_, _, _, _, _)) && !t.starts_with('#') {
+                            env.insert(0, (kind_of(x), Some(t.clone())));
+                        }
                     }
                 }
                 Stmt::Declare(_, x, _, _) | Stmt::Buffer(_, x, _, _) => env.insert(0, (x.clone(), None)),
@@ -1404,9 +1527,18 @@ impl Method<'_> {
     }
 }
 
+/// Is there a pointer in the type of a block, `^void|* Ball`, or of what one gets, that is no object?
+fn points(heap: &[Kind], t: &str) -> bool {
+    t.split('|').any(|t| t.trim_start_matches('^').strip_prefix("* ").is_some_and(|t| !heap.iter().any(|k| k.name == t)))
+}
+
 /// `Ball *b = [[Ball alloc] init];` of a struct.
 fn no_objects(heap: &[Kind], body: &[Stmt]) -> E<()> {
     for s in body.iter() {
+        let in_block = |e: &Expr| matches!(e, Expr::Block(ps, _, _) if ps.iter().any(|p| points(heap, &p.0)));
+        if s.exprs().iter().any(|e| e.any(&in_block)) || matches!(s, Stmt::Record(t, _, _, _, _) if t.starts_with('^') && points(heap, t)) {
+            return unsupported(s.line(), String::from("a pointer as the parameter of a block"));
+        }
         if let Stmt::Pointer(ty, x, e, l) = s {
             let made = match e {
                 Expr::Send(to, _, _) => matches!(&**to, Expr::Call(t, s, _) if t == ty && s == "#make"),
@@ -1600,6 +1732,11 @@ impl Program {
     /// With numbers for the objects.
     pub fn without_heap(mut self) -> E<Program> {
         let mut kinds: Vec<Kind> = self.heap.iter().map(|c| laid_out(c)).collect();
+        for s in self.ifaces.iter().chain(self.extensions.iter()).flat_map(|i| i.1.iter()) {
+            if s.params.iter().any(|p| matches!(&p.ty, Type::Record(t, _, _) if t.starts_with('^') && points(&kinds, t))) {
+                return unsupported(s.line, String::from("a pointer as the parameter of a block"));
+            }
+        }
         for (_, defs, _) in self.impls.iter() {
             for (_, b) in defs.iter() {
                 no_objects(&kinds, b)?;
@@ -1663,7 +1800,7 @@ impl Program {
             _ => false,
         };
         let is_parallel = self.impls.iter().any(|i| !i.0.starts_with("Wyve$") && i.1.iter().any(|d| any_expr(&d.1, &cores)));
-        let heap = Heap { kinds, sigs, readonly: self.readonly.clone(), counts, drains, x86: self.x86, keeps: self.keeps.clone(), is_parallel };
+        let heap = Heap { kinds, sigs, readonly: self.readonly.clone(), counts, drains, x86: self.x86, parts: self.parts.clone(), keeps: self.keeps.clone(), is_parallel };
         for (n, defs, _) in self.impls.iter_mut() {
             for (d, b) in defs.iter_mut() {
                 let of = if d.method && heap.kind(n).is_some() { Some(n.clone()) } else { None };
@@ -1674,8 +1811,16 @@ impl Program {
                     Type::Record(t, _, _) => heap.object(t).map(|t| String::from(t)),
                     _ => None,
                 })).collect();
+                if d.method && of.is_none() {
+                    env.push((kind_of("self"), Some(n.clone())));
+                }
                 for p in d.params.iter() {
                     if let Type::Record(t, _, _) = &p.ty {
+                        if t.starts_with('^') {
+                            env.insert(0, (format!("^{}", p.name), Some(t.clone())));
+                        } else if heap.object(t).is_none() && !t.contains(' ') {
+                            env.insert(0, (kind_of(&p.name), Some(t.clone())));
+                        }
                         if let Some(t) = heap.in_result(t) {
                             env.insert(0, (value_of(&p.name), Some(String::from(t))));
                         }

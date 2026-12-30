@@ -6571,6 +6571,32 @@ def wasi_products():
         expect(rc == 0 and int(n) > 5000 and bad.strip() == "[]", (rc, out[:400]))
 
 tests["wasi"] = wasi
+def block_objects():
+    """Blocks that get and return objects, and the right method where two structs have one of the same name."""
+    want = "1 2 3 4 5 6 7 \n6 1\n4 4 3 9 12 15 21 \n1 -2 3 -4 5 -6 7 \n2 3 4 5 6 7 \n15\n8 4\n7 7\n108 4 0\nn1\nn2\nn3\n0\n7 7\n0 2\n1 5\n1\n2\n3\n1 2 3 4\n"
+    rc, out = run(WYVEC, "run", HERE / "tests/block_objects.wyv"); expect((rc, out) == (0, want), (rc, out))
+    top = (HERE / "tests/block_objects.wyv").read_text().split("int main(void)")[0]
+    wrong = [
+        ('Node *t = [U tree:1 to:7]; [t each:^(Other *n) { Log(@"%d", n.k); }];', 'this block is a `^(Other *)`, and is passed where a `^(Node *)` is expected'),
+        ('int (^f)(Node *) = ^(Node *n) { return n.key; }; Other *o = [[Other alloc] init]; Log(@"%d", f(o));', 'this is a `Other`, and not a `Node`'),
+        ('Node *t = [U tree:1 to:7]; Node *r = [U turn:t by:^(Node *x) { Other *o = [[Other alloc] init]; return o; }]; Log(@"%d", r.key);', 'this is a `Other`, and not a `Node`'),
+        ('void (^f)(Ball *) = ^(Ball *b) { Log(@"x"); };', 'a pointer as the parameter of a block'),
+        ('Node *t = [U tree:1 to:7]; [t each:^(Node *n) { Log(@"%d", n.nothing); }];', '`Node` has no property `nothing`'),
+        ('Node *t = [U tree:1 to:7]; [U walk:t do:^(Node *x) { Log(@"x"); } depth:1];', 'passed where a `^(Node *, int)` is expected'),
+        ('Node *t = [U tree:1 to:7]; void (^f)(Other *) = ^(Other *n) { Log(@"%d", n.k); }; [t each:f];', 'passed where a `^(Node *)`'),
+        ('void (^f)(Other *) = ^(Other *n) { Log(@"%d", n.k); }; void (^g)(Node *) = f; g(nil);', 'passed where a `^(Node *)`'),
+        ('int (^f)(Node *) = ^(Node *n) { return n.key; }; Log(@"%d", f(5));', 'this is no `Node`'),
+        ('Node *t = [U tree:1 to:7]; [t each:^(UInt64 n) { Log(@"x"); }];', 'passed where a `^(Node *)`'),
+        ('C c = [C new]; Node *n = [[Node alloc] init]; n.key = 1; Log(@"%d", [c take:n]);', 'this takes a `Other`, and not a `Node`'),
+        ('C c = [C new]; Log(@"%d", [c give:^(Node *x) { return x.key; }]);', 'passed where a `^(Other *)`'),
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            f = Path(d) / f"{k}.wyv"; f.write_text(top + "int main(void)\n{\n    " + wrong[k][0] + "\n    return 0;\n}\n"); return run(WYVEC, "check", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (line, says), (rc, out) in zip(wrong, pool.map(one, range(len(wrong)))): expect(rc != 0 and says in out and "$" not in out, (line, rc, out))
+tests["blocks with objects as parameters"] = block_objects
+
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
 # purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does

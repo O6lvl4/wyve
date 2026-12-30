@@ -996,10 +996,12 @@ impl Parser {
             }
             count += 1;
             name.push('|');
-            name.push_str(&self.type_word()?);
-            if self.is("*") {
-                return unsupported(line, "a pointer as the parameter of a block");
+            let ty = self.type_word()?;
+            // an object, which `heap.rt` sees to
+            if self.took("*") {
+                name.push_str("* ");
             }
+            name.push_str(&ty);
             if self.some_word_at(0) {
                 self.skip();
             }
@@ -1059,6 +1061,11 @@ impl Parser {
         if may_be_struct(&n) {
             if self.is("(") && self.symbol_at(1, "^") {
                 return self.block_type(&n, false);
+            }
+            // `Node *(^)(int)`
+            if self.is("*") && self.symbol_at(1, "(") && self.symbol_at(2, "^") {
+                self.skip();
+                return self.block_type(&format!("* {n}"), false);
             }
             // a struct, if it is anything; that is settled once the whole file is read
             let pointer = self.took("*");
@@ -1700,6 +1707,7 @@ impl Parser {
         self.skip();
         if self.some_word_at(0) {
             self.skip();
+            self.took("*");
         }
         let mut params = Vec::new();
         if self.took("(") {
@@ -1708,6 +1716,7 @@ impl Parser {
             }
             while self.listed(")", params.len())? {
                 let ty = self.type_word()?;
+                let ty = if self.took("*") { format!("* {ty}") } else { ty };
                 params.push((ty, self.name("a name for what the block gets")?));
                 // the second that a predicate gets in Objective-C, `Dictionary *bindings`, has nothing in it
                 if self.is(",") && self.word_at(1, "Wyve$Dictionary") && self.symbol_at(2, "*") && self.symbol_at(4, ")") {
