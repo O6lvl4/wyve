@@ -601,8 +601,14 @@ impl<'a> Tables<'a> {
 
     fn assign(&self, a: &str, i: &Expr, add: bool, e: &Expr, line: u64) -> E<Stmt> {
         let (i, inner) = match i {
-            Expr::Call(inside, _, two) if inside == INSIDE && two.len() == 2 && self.inside(a).is_some() => (&two[0], Some(self.expr(line, &two[1])?)),
-            i => (i, None),
+            Expr::Call(inside, _, two) if inside == INSIDE && two.len() > 1 && self.inside(a).is_some() => {
+                let mut rest = Vec::new();
+                for j in two[1..].iter() {
+                    rest.push(self.expr(line, j)?);
+                }
+                (&two[0], rest)
+            }
+            i => (i, Vec::new()),
         };
         let i = self.expr(line, i)?;
         let e = self.expr(line, e)?;
@@ -624,13 +630,15 @@ impl<'a> Tables<'a> {
             Some((d, _, false, _)) => frozen(&d, DICTIONARY, line),
             // `[d[key].xs addObject:e]`, `d[key].xs[j] = e` and `d[key].xs = ys`: there is a struct for the key from now on, and what is
             // done to its array is seen to in `texts.rt`
-            Some((d, s, _, f)) if self.shapes.is_list(&s, &f) || inner.is_some() => {
+            Some((d, s, _, f)) if self.shapes.is_list(&s, &f) || !inner.is_empty() => {
                 let values = structs_of(&d);
                 // what goes in, and the place, are known before there is a struct for the key
-                let (mut first, mut e, mut before) = (None, e, None);
+                let (mut first, mut e, mut before) = (None, e, Vec::new());
                 let new = match &e {
                     Expr::Call(how, f, all) if how == CHANGE && f == "addObject:" => Some(all[0].clone()),
-                    e if inner.is_some() => Some(e.clone()),
+                    Expr::Call(how, _, _) if how == CHANGE => None,
+                    // an element, or a field of one, and not all of an array
+                    e if !inner.is_empty() && inner.len() >= self.shapes.arrays_on(&s, &f) => Some(e.clone()),
                     _ => None,
                 };
                 if let Some(new) = new {
@@ -649,19 +657,22 @@ impl<'a> Tables<'a> {
                         }
                     }
                 }
-                let there = match inner {
-                    Some(j) => {
-                        before = Some(declare("$j", j, line));
-                        Expr::Call(String::from(INSIDE), String::new(), vec![var(".at"), var("$j")])
+                let there = if inner.is_empty() { var(".at") } else {
+                    let mut ways = vec![var(".at")];
+                    for j in inner {
+                        let x = if before.is_empty() { String::from("$j") } else { format!("$j{}", before.len()) };
+                        ways.push(var(&x));
+                        before.push(crate::elements::place(&x, j, line));
                     }
-                    None => var(".at"),
+                    Expr::Call(String::from(INSIDE), String::new(), ways)
                 };
                 let last = Stmt::Assign(format!("{values}.{f}"), there, add, e, line);
                 let all = self.with(&d, &values, self.shapes.zero(&s), i, line, first, last);
-                Ok(match before {
-                    Some(j) => block(vec![j, all], line),
-                    None => all,
-                })
+                if before.is_empty() {
+                    return Ok(all);
+                }
+                before.push(all);
+                Ok(block(before, line))
             }
             Some((d, s, _, f)) => self.put_struct(&d, &s, &format!(".{}", f), self.shapes.field(&s, &f), i, add, e, line),
             None => Ok(Stmt::Assign(String::from(a), i, add, e, line)),
@@ -1095,7 +1106,7 @@ fn lengths_in(not: &[String], body: &[Stmt]) -> Vec<Stmt> {
 fn of_struct(body: &[Stmt], out: &mut Vec<String>) {
     for s in body.iter() {
         match s {
-            Stmt::Record(t, x, _, _, _) if t != "Wyve$String" && t != "#same" && t != "#auto" => out.push(x.clone()),
+            Stmt::Record(t, x, _, _, _) if t != "Wyve$String" && !t.starts_with('#') => out.push(x.clone()),
             Stmt::While(_, b, _, _) => of_struct(b, out),
             s => {
                 for b in s.bodies() {

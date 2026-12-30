@@ -1164,7 +1164,7 @@ impl Rewriting {
             let array = |t: &String| Held::Array(t.clone(), false);
             let here = match s {
                 Stmt::Declare(t, x, _, _) => Some((x, Held::Value(Type::Value(*t)))),
-                Stmt::Record(t, x, _, _, _) if t != "#same" && t != "#auto" => Some((x, Held::Value(Type::Record(t.clone(), false, false)))),
+                Stmt::Record(t, x, _, _, _) if !t.starts_with('#') => Some((x, Held::Value(Type::Record(t.clone(), false, false)))),
                 Stmt::Record(t, x, es, _, _) if t == "#auto" => es.first().and_then(|e| self.number_of(&env, e)).map(|t| (x, Held::Value(Type::Value(t)))),
                 Stmt::Records(t, x, _, _) => Some((x, array(t))),
                 Stmt::Buffer(t, x, _, _) => Some((x, array(&String::from(t.name())))),
