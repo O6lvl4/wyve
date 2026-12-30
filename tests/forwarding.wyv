@@ -1,0 +1,96 @@
+// What a type does not answer itself goes to one of its properties, as `forwardingTargetForSelector:` says.
+
+@protocol Storage
+@property (readonly) int count;
+@property int limit;
+- (void)write:(int)value;
+- (int)read;
+- (String *)name;
+@end
+
+@interface Memory : Object <Storage>
+@property int count;
+@property int limit;
+@property int last;
+@end
+
+// this one counts, and passes on everything else
+@interface Counting : Object <Storage>
+@property (strong) id<Storage> inner;
+@property int writes;
+@end
+
+// and this one lets nothing negative through
+@interface Checked : Object <Storage>
+@property (strong) id<Storage> inner;
+@end
+
+@protocol Player
+- (float)play:(float)x;
+- (int)channels;
+@end
+
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+
+@interface Muted : Struct <Player>
+@property Speaker speaker;
+@end
+
+@implementation Memory
+- (void)write:(int)value { if (self.count < self.limit) { self.last = value; self.count += 1; } }
+- (int)read { return self.last; }
+- (String *)name { return @"memory"; }
+@end
+
+@implementation Counting
+- (id)forwardingTargetForSelector:(SEL)selector { return self.inner; }
+- (void)write:(int)value { self.writes += 1; [self.inner write:value]; }
+@end
+
+@implementation Checked
+- (void)write:(int)value { if (value >= 0) { [self.inner write:value]; } }
+- (id)forwardingTargetForSelector:(SEL)aSelector { return _inner; }
+@end
+
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (int)channels { return 2; }
+@end
+
+@implementation Muted
+- (id)forwardingTargetForSelector:(SEL)selector { return self.speaker; }
+- (float)play:(float)x { return 0.0f * x; }
+@end
+
+@interface Test
++ (void)fill:(id<Storage>)to;
++ (int)channels:(id<Player>)of;
+@end
+
+@implementation Test
++ (void)fill:(id<Storage>)to { to.limit = 3; for (int i = -1; i < 5; i++) { [to write:i * 10]; } Log(@"%@ %d %d %d", [to name], to.count, to.limit, [to read]); }
++ (int)channels:(id<Player>)of { return [of channels]; }
+@end
+
+int main(void)
+{
+    Memory *memory = [[Memory alloc] init];
+    Counting *counting = [[Counting alloc] init];
+    counting.inner = memory;
+    Checked *checked = [[Checked alloc] init];
+    checked.inner = counting;
+    [Test fill:checked];
+    Log(@"%d %d %d", counting.writes, memory.limit, memory.last);
+    counting.limit = 9;
+    [checked write:7];
+    Log(@"%d %d %d", memory.limit, [checked read], checked.count);
+    id<Storage> any = checked;
+    any.limit += 1;
+    Log(@"%d %@", memory.limit, any.name);
+    Muted m = {{2.0f}};
+    Log(@"%d %.1f", [Test channels:m], [m play:3.0f]);
+    counting.inner = nil;
+    return [checked read];
+}

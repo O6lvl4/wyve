@@ -161,6 +161,8 @@ fn is_other_bool(n: &str) -> bool {
     n == "bool" || n == "_Bool"
 }
 
+const FORWARDING: &str = "forwardingTargetForSelector";
+
 /// Not a type of the language: a struct, if there is one of that name.
 fn may_be_struct(n: &str) -> bool {
     Number::named(n).is_none() && not_here(n).is_none()
@@ -4020,11 +4022,52 @@ impl Parser {
                 }
                 return fail(t.line, format!("`@{}` belongs on the @interface declaration", n));
             }
+            if self.is("-") && self.symbol_at(1, "(") && self.word_at(2, "id") && self.symbol_at(3, ")") && self.word_at(4, FORWARDING) {
+                self.forwarding(m, iface)?;
+                continue;
+            }
             let s = self.sig(Contracts::none())?;
             self.gives = s.gives.clone();
             let body = self.body_of(iface, s.method)?;
             all.push((s, body));
         }
+    }
+
+    /// `- (id)forwardingTargetForSelector:(SEL)s { return self.engine; }`: no method, but what the type says of its protocols
+    fn forwarding(&mut self, m: &mut Module, iface: &str) -> P<()> {
+        let line = self.line();
+        for _ in 0..5 {
+            self.skip();
+        }
+        self.expect(":")?;
+        self.expect("(")?;
+        if self.name("`SEL`")? != "SEL" {
+            return fail(line, format!("it is `- (id){FORWARDING}:(SEL)selector`"));
+        }
+        self.expect(")")?;
+        self.name("a parameter name")?;
+        self.expect("{")?;
+        let only = "it can only return one property, `{ return self.engine; }`, as where a message goes is known when compiling. Anything else";
+        if !self.is_word("return") {
+            return unsupported(line, only);
+        }
+        self.skip();
+        let to = match self.expr()? {
+            Expr::Var(x) => match x.strip_prefix("self.").or(x.strip_prefix('_')) {
+                Some(f) if !f.contains('.') => String::from(f),
+                _ => return unsupported(line, only),
+            },
+            _ => return unsupported(line, only),
+        };
+        self.expect(";")?;
+        if !self.took("}") {
+            return unsupported(line, only);
+        }
+        if let Some(other) = m.forwards.iter().find(|f| f.0 == iface) {
+            return with_other(line, format!("`{iface}` says twice where its messages go"), other.2);
+        }
+        m.forwards.push((String::from(iface), to, line));
+        Ok(())
     }
 
     /// `{ int _count; MutableArray<int> *_values; }` of an @implementation, or of an @interface: properties that only methods see, by

@@ -1209,6 +1209,23 @@ Which type it is, is known as the program runs. All types that are an `Engine` a
 a message compares it and calls the method of that type: with one type that is a direct call, and with several about what a `switch` in C costs. Nothing is searched
 for by name. A struct cannot be kept this way, and there is no way back from an `id<Engine>` to a `Diesel *`.
 
+What a type does not answer itself can go to one of its properties:
+
+```objc
+@interface Counting : Object <Storage>
+@property (strong) id<Storage> inner;
+@property int writes;
+@end
+
+@implementation Counting
+- (id)forwardingTargetForSelector:(SEL)selector { return self.inner; }
+- (void)write:(int)value { self.writes += 1; [self.inner write:value]; }
+@end
+```
+
+The compiler writes the missing methods of the protocols that `Counting` keeps, each a message to `inner`. So it is not asked as the program runs, and can only
+return one property: an object, or in a struct also a struct. A property that can be set is not passed on to a struct, as that would set it in a copy.
+
 Not there yet: an array of `id<Player>`, `id<Player>` in a struct, and `@optional` and `+` methods in a protocol.
 
 ## Results

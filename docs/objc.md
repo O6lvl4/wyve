@@ -30,6 +30,7 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self
 | No `nil` but for an `Object`, no `isKindOfClass:`, or `id` without a protocol | Any other name always leads to something, and its type is known |
 | No inheritance or `respondsToSelector:` | Which method a call runs is known when compiling |
 | `id<Player>` as a parameter can be a struct too, without a `*`; elsewhere it is an object | The method is there once for each type that is a `Player`, so that it costs nothing |
+| `forwardingTargetForSelector:` returns one property, and is for the methods of the protocols that a type keeps; no `forwardInvocation:` | Where a message goes is known when compiling |
 | A type has all methods of its protocol: no `@optional` | Nobody asks while the program runs |
 | Overflow, a subscript out of range and division by zero stop the program | Objective-C goes on with a wrong number, or with other memory |
 | `int k = f;` with a `float f` is refused: write `(int)f` | In C the fraction is gone without a word. So is what does not fit; the cast stops the program then |

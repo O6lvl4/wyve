@@ -518,6 +518,25 @@ fn told(c: &Sig, s: &Sig) -> (Vec<(String, String)>, Option<(Vec<String>, Vec<St
     (bounds, c.contracts.effect.as_ref().map(|(r, w)| (all(r), all(w))))
 }
 
+/// The method that sets the property `s` of a protocol.
+pub fn setting(s: &Sig) -> Option<Sig> {
+    let ty = match &s.gives {
+        Gives::Value(t) => Type::Value(*t),
+        Gives::String => Type::Record(String::from("Wyve$String"), false, false),
+        Gives::Struct(t) => match t.strip_prefix("* ") {
+            Some(o) => Type::Record(String::from(o), true, false),
+            None => Type::Record(t.clone(), false, false),
+        },
+        _ => return None,
+    };
+    let mut to = s.clone();
+    to.selector = crate::heap::setter_of(&s.selector);
+    to.first = String::from(to.selector.trim_end_matches(':'));
+    to.params = vec![Param { name: String::from("to"), ty, noalias: false }];
+    to.gives = Gives::Nothing;
+    Some(to)
+}
+
 impl Program {
     /// With what protocols take in from others: who keeps one keeps those, and has what they ask for.
     fn protocols_whole(&mut self) -> E<()> {
@@ -585,10 +604,66 @@ impl Program {
         Some(locked && asked.iter().any(|only_read| !only_read))
     }
 
+    /// The type of the property that gets what `n` does not answer itself, if it says that there is one.
+    fn target(&self, n: &str) -> E<Option<(String, String)>> {
+        let (to, line) = match self.forwards.iter().find(|f| f.0 == n) {
+            Some(f) => (&f.1, f.2),
+            None => return Ok(None),
+        };
+        let of = match self.heap.iter().find(|c| c.name == n) {
+            Some(c) => c.fields.iter().find(|f| f.0 == *to).and_then(|f| f.2.as_ref()).and_then(|of| of.strip_prefix("strong ").or(of.strip_prefix("weak "))),
+            None => self.part(n, to).map(|t| t.as_str()).filter(|t| self.fields(t).is_some()),
+        };
+        match of {
+            Some(t) => Ok(Some((to.clone(), String::from(t)))),
+            None => wrong(line, format!("`{n}` has no property `{to}` that is an object or a struct, so nothing can go there")),
+        }
+    }
+
+    /// Does the type `t` answer to the method `s` of the protocol `p`?
+    fn is_answering(&self, t: &str, p: &str, s: &Sig) -> bool {
+        if let Some(q) = t.strip_prefix(OBJECT) {
+            return self.protocols.iter().any(|o| o.0 == q && o.1.iter().any(|o| o.is_same(s)));
+        }
+        self.keeps.iter().any(|k| k.0 == t && k.1 == p) || self.has_asked(t, s) == Some(false)
+            || self.ifaces.iter().chain(self.extensions.iter()).any(|i| i.0 == t && i.1.iter().any(|d| d.is_same(s)))
+            || self.impls.iter().any(|i| i.0 == t && i.1.iter().any(|d| d.0.is_same(s)))
+    }
+
+    /// The methods that pass `s` on to the property `to` of the type `t`: that one, and what sets it if it is a property that can be set.
+    fn passing_on(&self, p: &str, s: &Sig, to: &str, t: &str) -> Vec<Def> {
+        let is_property = self.asked.iter().any(|a| a.0 == p && a.1 == s.selector);
+        let can_set = self.asked.iter().any(|a| a.0 == p && a.1 == s.selector && !a.2);
+        // to set it in a struct would be to set it in a copy
+        if can_set && self.fields(t).is_some() {
+            return Vec::new();
+        }
+        let mut one = s.clone();
+        one.contracts = Contracts::none();
+        let e = if is_property {
+            Expr::Var(format!("self.{to}.{}", s.selector))
+        } else {
+            Expr::Call(format!("self.{to}"), s.selector.clone(), s.params.iter().map(|p| Expr::Var(p.name.clone())).collect())
+        };
+        let mut all = vec![(one.clone(), vec![if s.gives == Gives::Nothing { Stmt::Do(e, s.line) } else { Stmt::Return(Some(e), s.line) }])];
+        if can_set {
+            if let Some(set) = setting(s) {
+                let new = Expr::Var(set.params[0].name.clone());
+                all.push((set, vec![Stmt::Set(format!("self.{to}.{}", s.selector), false, new, s.line)]));
+            }
+        }
+        all
+    }
+
     /// Has each type what its protocols ask for? A method that is only in the @implementation is declared by the protocol.
     fn keeping_protocols(&mut self) -> E<()> {
         let keeps = self.keeps.clone();
         let protocols = self.protocols.clone();
+        for (n, _, line) in self.forwards.iter() {
+            if !keeps.iter().any(|k| k.0 == *n) {
+                return wrong(*line, format!("`{n}` keeps no protocol, and only the methods of one are passed on: `@interface {n} : … <Engine>`"));
+            }
+        }
         for (n, p, line) in keeps.iter().filter(|k| !protocols.iter().any(|q| q.0 == k.0)) {
             let protocol = match protocols.iter().find(|q| q.0 == *p) {
                 Some(q) => q,
@@ -606,6 +681,19 @@ impl Program {
                 let d = match own.as_ref().or(there.as_ref()) {
                     Some(d) => d.clone(),
                     None => {
+                        if let Some((to, t)) = self.target(n)?.filter(|(_, t)| self.is_answering(t, p, s)) {
+                            let passing = self.passing_on(p, s, &to, &t);
+                            if !passing.is_empty() {
+                                if let Some(i) = self.ifaces.iter_mut().find(|i| i.0 == *n) {
+                                    i.1.push(s.clone());
+                                    i.1.extend(passing.iter().skip(1).map(|d| d.0.clone()));
+                                }
+                                if let Some(i) = self.impls.iter_mut().find(|i| i.0 == *n) {
+                                    i.1.extend(passing);
+                                }
+                                continue;
+                            }
+                        }
                         missing.push(format!("`- {}`", s.selector));
                         continue;
                     }

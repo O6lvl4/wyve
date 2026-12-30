@@ -1179,18 +1179,7 @@ impl Program {
                 if self.protocols.iter().any(|q| q.0 == p && q.1.iter().any(|o| o.selector == set)) {
                     continue;
                 }
-                let ty = match &s.gives {
-                    Gives::Value(t) => Type::Value(*t),
-                    Gives::String => Type::Record(String::from("Wyve$String"), false, false),
-                    Gives::Struct(t) => Type::Record(String::from(&t[2..]), true, false),
-                    _ => continue,
-                };
-                let mut to = s.clone();
-                to.first = String::from(set.trim_end_matches(':'));
-                to.selector = set;
-                to.params = vec![Param { name: String::from("to"), ty, noalias: false }];
-                to.gives = Gives::Nothing;
-                sigs.push(to);
+                sigs.extend(crate::protocols::setting(s));
             }
             let mut defs = Vec::new();
             for s in sigs.iter_mut() {

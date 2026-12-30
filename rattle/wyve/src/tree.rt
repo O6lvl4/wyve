@@ -403,6 +403,8 @@ pub struct Module {
     pub asked: Vec<(String, String, bool)>,
     /// The protocols of which there is an `id<Engine>` that is no parameter, and where: see `protocols::at_places`
     pub anys: Vec<(String, u64)>,
+    /// `forwardingTargetForSelector:`: of which type, the property that gets what the type does not answer itself, and where
+    pub forwards: Vec<(String, String, u64)>,
 }
 
 impl Module {
@@ -410,7 +412,7 @@ impl Module {
         Module {
             ifaces: Vec::new(), impls: Vec::new(), extensions: Vec::new(), defs: Vec::new(), arrays: Vec::new(), enums: Vec::new(),
             structs: Vec::new(), readonly: Vec::new(), shared: Vec::new(), columnar: Vec::new(), devices: Vec::new(), interrupts: Vec::new(), heap: Vec::new(), objects: Vec::new(),
-            protocols: Vec::new(), keeps: Vec::new(), asked: Vec::new(), anys: Vec::new(),
+            protocols: Vec::new(), keeps: Vec::new(), asked: Vec::new(), anys: Vec::new(), forwards: Vec::new(),
         }
     }
 }
