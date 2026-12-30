@@ -2,6 +2,7 @@
 //! `T` that a program asks for, so it costs what the two cost. What this file sees to is that nobody reads the value without
 //! having asked whether it is there, and that nobody drops a result.
 
+use crate::heap::HEAP;
 use crate::lex::{mistake, Kind, Token};
 use crate::parse::P;
 use crate::program::*;
@@ -137,11 +138,11 @@ pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, bool)>) -> P<Vec<Token>>
     Ok(out)
 }
 
-/// The structs for these.
-pub fn source(found: &[(String, bool)]) -> String {
+/// The structs for these. Of an object there is its address in it: `heap.rt` knows of which type it is.
+pub fn source(found: &[(String, bool)], objects: &[String]) -> String {
     let mut out = String::new();
     for (name, star) in found.iter() {
-        let ty = if *star { format!("{name} *") } else { format!("{name} ") };
+        let ty = if *star && objects.contains(name) { String::from("UInt64 ") } else if *star { format!("{name} *") } else { format!("{name} ") };
         let of = format!("{RESULT}{name}");
         let list = name.strip_prefix("Array_").map(|t| (t, "list")).or(name.strip_prefix("MutableArray_").map(|t| (t, "listThatChanges")));
         if let Some((t, how)) = list {
@@ -256,6 +257,10 @@ impl Results {
     }
 
     fn expr(&self, k: &Known, e: &Expr, line: u64) -> E<Expr> {
+        // that an object stays meanwhile is asked of every result with one. Where there is none, it is 0
+        if matches!(e, Expr::Call(h, s, _) if h == HEAP && (s == "hold:" || s == "release:" || s.starts_with("drain:"))) {
+            return Ok(e.clone());
+        }
         if let Some(x) = asks(e, "ok") {
             if k.all.iter().any(|y| y == x) {
                 return Ok(Expr::Binary(Op::Eq, Box::new(Expr::Var(format!("{x}.error"))), Box::new(Expr::Int(0))));

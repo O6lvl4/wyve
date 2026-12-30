@@ -1,0 +1,72 @@
+// Arrays of strings, and of structs with strings, as properties of an object. The strings are copies that the array has.
+
+@interface Token : Struct
+@property int kind;
+@property String *text;
+@property BOOL isLast;
+@property String *file;
+@end
+
+@implementation Token
+@end
+
+@interface Lexer : Object
+@property (strong) MutableArray<Token> *tokens;
+@property (strong) MutableArray<String *> *names;
+@property (copy) Array<String *> *fixed;
+- (void)read:(String *)source;
+- (String *)all;
+@end
+
+@implementation Lexer
+- (void)read:(String *)source
+{
+    self.tokens = [MutableArray array];
+    self.names = [MutableArray array];
+    UInteger start = 0;
+    for (UInteger i = 0; i <= source.length; i++) {
+        if (i == source.length || [source characterAtIndex:i] == ' ') {
+            String *word = [source substringWithRange:MakeRange(start, i - start)];
+            Token t = {(int)i, word, i == source.length, @"main.wyv"};
+            [self.tokens addObject:t];
+            if (![self.names containsObject:word]) { [self.names addObject:word]; }
+            start = i + 1;
+        }
+    }
+}
+- (String *)all { String *s = @""; for (Token t in self.tokens) { s = [s stringByAppendingFormat:@"%@/", t.text]; } return s; }
+@end
+
+int main(void)
+{
+    Lexer *a = [[Lexer alloc] init];
+    [a read:@"the quick fox and the slow dog"];
+    Log(@"%d %d %@", (int)a.tokens.count, (int)a.names.count, [a all]);
+    Log(@"%@ %d %@ %d", a.tokens[1].text, a.tokens[1].kind, a.tokens[6].file, a.tokens[6].isLast);
+    a.tokens[1].text = @"very quick";
+    a.tokens[2].kind += 100;
+    Token t = {5, @"small", NO, @"b"};
+    [a.tokens insertObject:t atIndex:2];
+    [a.tokens removeObjectAtIndex:0];
+    [a.tokens removeLastObject];
+    a.tokens[4] = t;
+    Log(@"%@ %d %d", [a all], a.tokens[2].kind, (int)a.tokens[0].text.length);
+    [a.names removeObject:@"fox"];
+    [a.names insertObject:[@"x" stringByAppendingString:a.names[0]] atIndex:1];
+    a.names[0] = a.names.lastObject;
+    for (String *n in a.names) { Print(@"%@ ", n); }
+    Log(@"%d %d", [a.names containsObject:@"fox"], [a.names[1] isEqualToString:@"xthe"]);
+    MutableArray<Token> *own = [a.tokens mutableCopy];
+    MutableArray<String *> *words = [a.names mutableCopy];
+    [a.tokens removeAllObjects];
+    [words addObject:@"more"];
+    a.names = words;
+    a.fixed = @[@"one", @"", @"three"];
+    Log(@"%d %@ %d %@ %d", (int)own.count, own[1].text, (int)a.names.count, a.names.lastObject, (int)a.fixed[1].length);
+    int all = 0;
+    for (int k = 0; k < 3000; k++) {
+        @autoreleasepool { Lexer *b = [[Lexer alloc] init]; [b read:@"a long enough string to be somewhere else"]; b.fixed = b.names; [b.names removeObjectAtIndex:k % 5]; all += (int)b.names.count + (int)b.fixed.count + (int)b.tokens[k % 8].text.length; }
+    }
+    Log(@"%d", all);
+    return (int)a.fixed[3].length;
+}

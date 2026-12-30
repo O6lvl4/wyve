@@ -1,0 +1,52 @@
+// Words in a tree whose nodes are in one array.
+@interface Node : Struct
+@property MutableDictionary<int, int> *next;
+@property BOOL ends;
+@property int below;
+@end
+@interface Trie : Struct
+@property MutableArray<Node> *nodes;
+- (void)add:(String *)word;
+- (int)walk:(String *)prefix;
+- (BOOL)contains:(String *)word;
+- (Array<String *> *)wordsWith:(String *)prefix;
+- (void)collect:(int)at word:(String *)word into:(MutableArray<String *> *)out;
+@end
+@implementation Trie
+- (void)add:(String *)word {
+    if (self.nodes.count == 0) { [self.nodes addObject:[Node new]]; }
+    int at = 0;
+    for (Byte c in word) {
+        self.nodes[at].below++;
+        if (![self.nodes[at].next containsKey:c]) { self.nodes[at].next[c] = (int)self.nodes.count; [self.nodes addObject:[Node new]]; }
+        at = self.nodes[at].next[c];
+    }
+    self.nodes[at].ends = YES;
+}
+- (int)walk:(String *)prefix {
+    int at = 0;
+    for (Byte c in prefix) { if (![self.nodes[at].next containsKey:c]) { return -1; } at = self.nodes[at].next[c]; }
+    return at;
+}
+- (BOOL)contains:(String *)word { int at = [self walk:word]; return at >= 0 && self.nodes[at].ends; }
+- (void)collect:(int)at word:(String *)word into:(MutableArray<String *> *)out {
+    if (self.nodes[at].ends) { [out addObject:word]; }
+    MutableArray<int> *keys = [self.nodes[at].next.allKeys mutableCopy];
+    [keys sort];
+    for (int k in keys) { [self collect:self.nodes[at].next[k] word:[word stringByAppendingFormat:@"%c", (Byte)k] into:out]; }
+}
+- (Array<String *> *)wordsWith:(String *)prefix {
+    MutableArray<String *> *out = [MutableArray array];
+    int at = [self walk:prefix];
+    if (at >= 0) { [self collect:at word:prefix into:out]; }
+    return out;
+}
+@end
+int main(void) {
+    Trie t = [Trie new];
+    for (String *w in @[@"car", @"cart", @"cat", @"dog", @"do"]) { [t add:w]; }
+    Log(@"%d %d %d", [t contains:@"cat"], [t contains:@"ca"], [t contains:@"x"]);
+    Log(@"%@; %@; %lu", [[t wordsWith:@"ca"] componentsJoinedByString:@" "], [[t wordsWith:@"do"] componentsJoinedByString:@" "], [t wordsWith:@"z"].count);
+    Log(@"%d %lu", t.nodes[0].below, t.nodes.count);
+    return 0;
+}

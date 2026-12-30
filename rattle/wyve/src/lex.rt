@@ -65,6 +65,16 @@ fn unnumbered(message: String) -> String {
 
 /// `any$Engine *` as it is written, `id<Engine>`
 fn as_id(message: String) -> String {
+    let mut message = message;
+    for (start, name) in [(crate::lists::CHANGING, "MutableArray"), (crate::lists::KEPT, "Array"), (crate::lists::VALUES, "MutableArray"), (crate::lists::FIXED, "Array"), (crate::lists::KEYED, "MutableDictionary"), (crate::lists::KEYED_FIXED, "Dictionary")] {
+        while let Some(i) = message.find(start) {
+            let rest = &message[i + start.len()..];
+            let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$').unwrap_or(rest.len());
+            let star = if start == crate::lists::VALUES || start == crate::lists::FIXED { "" } else { " *" };
+            let name = if crate::lists::is_keyed(start) { format!("{name}<String *, ") } else { format!("{name}<") };
+            message = format!("{}{name}{}{star}>{}", &message[..i], &rest[..end], &rest[end..]);
+        }
+    }
     let mut parts = message.split("any$");
     let mut out = String::from(parts.next().unwrap_or(""));
     for p in parts {

@@ -1,0 +1,42 @@
+// Mean, median and bins, with blocks that choose and add up.
+@interface Bin : Struct
+@property int low;
+@property int many;
+@end
+@interface Stats : Struct
+@property MutableArray<double> *values;
+@property (readonly) double mean;
+@property (readonly) double median;
+- (Array<Bin> *)binsOf:(int)width;
+- (Stats)filtered:(BOOL (^)(double))keep;
+- (double)reduce:(double)start with:(double (^)(double a, double b))f;
+@end
+@implementation Stats
+- (double)mean { if (self.values.count == 0) { return 0; } double s = 0; for (double v in self.values) { s += v; } return s / (double)self.values.count; }
+- (double)median {
+    MutableArray<double> *sorted = [self.values mutableCopy]; [sorted sort];
+    UInteger n = sorted.count;
+    if (n == 0) { return 0; }
+    return n % 2 == 1 ? sorted[n / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
+}
+- (Array<Bin> *)binsOf:(int)width {
+    MutableDictionary<int, int> *many = [MutableDictionary dictionary];
+    for (double v in self.values) { many[(int)v / width * width]++; }
+    MutableArray<Bin> *out = [MutableArray array];
+    for (int k in many) { Bin b = {k, many[k]}; [out addObject:b]; }
+    [out sortUsingComparator:^ComparisonResult(Bin a, Bin b) { return a.low < b.low ? OrderedAscending : a.low > b.low ? OrderedDescending : OrderedSame; }];
+    return out;
+}
+- (Stats)filtered:(BOOL (^)(double))keep { Stats s = [Stats new]; for (double v in self.values) { if (keep(v)) { [s.values addObject:v]; } } return s; }
+- (double)reduce:(double)start with:(double (^)(double a, double b))f { double x = start; for (double v in self.values) { x = f(x, v); } return x; }
+@end
+int main(void) {
+    Stats s = [Stats new];
+    s.values = [@[@3.5, @12.0, @7.25, @18.0, @4.0, @11.5] mutableCopy];
+    Log(@"%.3f %.3f", s.mean, s.median);
+    for (Bin b in [s binsOf:5]) { MutableString *bar = [MutableString string]; for (int i = 0; i < b.many; i++) { [bar appendString:@"#"]; } Log(@"%2d %@", b.low, bar); }
+    double limit = 10;
+    Stats big = [s filtered:^BOOL(double v) { return v > limit; }];
+    Log(@"%lu %.2f %.1f", big.values.count, [s filtered:^BOOL(double v) { return v < limit; }].mean, [big reduce:0 with:^double(double a, double b) { return MAX(a, b); }]);
+    return 0;
+}

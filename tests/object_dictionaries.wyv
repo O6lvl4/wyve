@@ -1,0 +1,82 @@
+// Dictionaries of objects, by strings. Such a dictionary is an object itself, as an array of objects is.
+
+@protocol Symbol
+- (int)size;
+@end
+
+@interface Number : Object <Symbol>
+@property int value;
+@end
+
+@interface Scope : Object <Symbol>
+@property (strong) MutableDictionary<String *, id<Symbol>> *names;
+@property (weak) Scope *outer;
+- (id<Symbol>)find:(String *)name;
+- (void)set:(String *)name to:(int)value;
+@end
+
+@interface Test
++ (int)sum:(Dictionary<String *, Number *> *)d;
+@end
+
+@implementation Number
+- (int)size { return self.value; }
+@end
+
+@implementation Scope
+- (int)size { int all = 0; for (String *n in self.names) { all += [self.names[n] size]; } return all; }
+- (id<Symbol>)find:(String *)name
+{
+    id<Symbol> here = self.names[name];
+    if (here) { return here; }
+    return self.outer ? [self.outer find:name] : nil;
+}
+- (void)set:(String *)name to:(int)value
+{
+    if (!self.names) { self.names = [MutableDictionary dictionary]; }
+    Number *n = [[Number alloc] init];
+    n.value = value;
+    self.names[name] = n;
+}
+@end
+
+@implementation Test
++ (int)sum:(Dictionary<String *, Number *> *)d { int all = 0; for (Number *n in d.allValues) { all = all * 10 + n.value; } return all; }
+@end
+
+int main(void)
+{
+    Scope *top = [[Scope alloc] init];
+    [top set:@"x" to:1];
+    [top set:@"y" to:2];
+    Scope *inner = [[Scope alloc] init];
+    inner.outer = top;
+    [inner set:@"x" to:10];
+    top.names[@"inner"] = inner;
+    Log(@"%d %d %d %d", [[inner find:@"x"] size], [[inner find:@"y"] size], [inner find:@"z"] == nil, [top size]);
+
+    MutableDictionary<String *, Number *> *d = [MutableDictionary dictionary];
+    for (int i = 0; i < 100; i++) { Number *n = [[Number alloc] init]; n.value = i % 10; [d setObject:n forKey:[String stringWithFormat:@"key %d", i * 7 % 100]]; }
+    Log(@"%d %d %d", (int)d.count, d[@"key 7"].value, d[@"key 99"].value);
+    d[@"key 7"].value = 50;
+    d[@"key 7"].value += 5;
+    Log(@"%d %d", d[@"key 7"].value, d[@"none"] == nil);
+    for (int i = 5; i < 100; i++) { [d removeObjectForKey:[String stringWithFormat:@"key %d", i * 7 % 100]]; }
+    [d removeObjectForKey:@"none"];
+    for (String *k in d) { Print(@"%@=%d ", k, d[k].value); }
+    Log(@"%d %d", (int)d.count, [Test sum:d]);
+
+    Dictionary<String *, Number *> *two = @{@"a": d[@"key 0"], @"b": d[@"key 14"]};
+    MutableDictionary<String *, Number *> *more = [two mutableCopy];
+    more[@"a"] = d[@"key 21"];
+    [more addEntriesFromDictionary:d];
+    Log(@"%d %d %d %d", [Test sum:two], [Test sum:more], (int)more.count, (int)more.allKeys.count);
+    [d removeAllObjects];
+    Log(@"%d %d %@", (int)d.count, d[@"key 0"] == nil, more.allKeys[1]);
+    d[@"key 0"] = more[@"b"];
+    Log(@"%d %d", (int)d.count, d[@"key 0"] == more[@"b"]);
+
+    @autoreleasepool { [top.names removeObjectForKey:@"inner"]; inner = nil; }
+    Log(@"%d", [top size]);
+    return d[@"none"].value;
+}

@@ -2320,9 +2320,11 @@ impl<'a> Ctx<'a> {
                     pre.push(Code::Set(t, x.clone(), inner.expr(t, e)?));
                     inner.add_var(x.clone(), t, false);
                 }
+                // how many there are, or a field of a struct with that name
                 Expr::Var(_) => {
-                    pre.push(set(x, inner.expr(Number::UInt64, e)?));
-                    inner.add_var(x.clone(), Number::UInt64, false);
+                    let t = inner.ty_of(e).unwrap_or(Number::UInt64);
+                    pre.push(Code::Set(t, x.clone(), inner.expr(t, e)?));
+                    inner.add_var(x.clone(), t, false);
                 }
                 _ => {}
             }
