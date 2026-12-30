@@ -3574,7 +3574,7 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
     let fun = Fun {
         iface: String::from(iface), selector: s.selector.clone(), symbol: String::from(symbol), params: s.params.clone(), ret: s.flat.ret,
         gives, hands, also: s.flat.also.clone(), effect: k.effect.clone(), bounds: k.bounds.clone(), bufs, body: b, accel: k.accel,
-        threads: k.threads, records, line, peak: k.peak.clone(), marked: false,
+        threads: k.threads, apart: None, records, line, peak: k.peak.clone(), marked: false,
     };
     if !fun.binds_ok() {
         return Err(vec![mistake(line, String::from("two arrays here have one name, but another type or another pool; give one of them a name of its own"))]);

@@ -101,6 +101,9 @@ pub const TEAM: &str = include_str!("sources/team.ll");
 pub const PRINT: &str = include_str!("sources/print.ll");
 pub const EXP: &str = include_str!("sources/exp.ll");
 
+pub const LOOP: &str = include_str!("sources/loop.ll");
+pub const CORES: &str = include_str!("sources/cores.ll");
+
 pub const C: &str = include_str!("sources/c.ll");
 
 pub const ARGUMENTS: &str = include_str!("sources/arguments.ll");

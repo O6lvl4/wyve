@@ -1,0 +1,362 @@
+//! `[Parallel forCount:n body:^(UInteger i) { … }]`: the rounds of a loop, on several threads at once.
+//!
+//! The block has become a function for one round, and there is one that goes through the rounds: see `blocks.rt`. What a
+//! program means is that loop. It may be done by several threads if no round touches what another one writes, and only a loop
+//! for which that is shown here compiles. A place is shown to be a round's own if it is `k * i + c`, or `i * w + j` with `j < w`.
+//! That two arrays do not overlap cannot be known here: that is asked as the program runs, see `emit.rt`.
+
+use crate::emit::code_weight;
+use crate::lex::mistake;
+use crate::program::*;
+use crate::tree::*;
+use crate::typed::*;
+use crate::walk::lookup;
+
+pub const PARALLEL: &str = "Wyve$Parallel";
+
+/// How far apart two rounds are: so many places, or as many as a variable says that nothing changes.
+#[derive(Clone, PartialEq, Debug)]
+enum By {
+    Lit(i128),
+    Of(String),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+enum Rest {
+    /// From the one to the other
+    From(i128, i128),
+    /// From 0 to less than the variable
+    Below(String),
+    /// The variable itself
+    Named(String),
+}
+
+/// `by * i + rest`
+#[derive(Clone, PartialEq, Debug)]
+struct Spot {
+    by: Option<By>,
+    rest: Rest,
+}
+
+/// What the variables are, as far as it is known.
+type Known = Vec<((Number, String), Option<Spot>)>;
+
+struct Use {
+    array: String,
+    spot: Option<Spot>,
+    writes: bool,
+}
+
+struct Round<'a> {
+    prog: &'a Prog,
+    fun: &'a Fun,
+    /// The variables that are set somewhere in it
+    set: Vec<(Number, String)>,
+    uses: Vec<Use>,
+}
+
+fn exactly(c: i128) -> Spot {
+    Spot { by: None, rest: Rest::From(c, c) }
+}
+
+fn sum(a: Rest, b: Rest) -> Option<Rest> {
+    match (a, b) {
+        (Rest::From(a, b), Rest::From(c, d)) => Some(Rest::From(a + c, b + d)),
+        (Rest::From(0, 0), r) | (r, Rest::From(0, 0)) => Some(r),
+        _ => None,
+    }
+}
+
+/// Is none of the places that `a` gives in one round given by `b` in another one?
+fn are_apart(a: &Spot, b: &Spot) -> bool {
+    match (&a.by, &b.by) {
+        (Some(By::Lit(k)), Some(By::Lit(l))) if k == l && *k > 0 => match (&a.rest, &b.rest) {
+            (Rest::From(a, b), Rest::From(c, d)) => (b - c).max(d - a) < *k || a == b && c == d && (a - c) % *k != 0,
+            _ => false,
+        },
+        (Some(By::Of(w)), Some(By::Of(v))) => w == v && a.rest == Rest::Below(w.clone()) && b.rest == a.rest,
+        _ => false,
+    }
+}
+
+fn whole<T>(line: u64, what: &str) -> E<T> {
+    unsupported(line, format!("{what} in the block of a parallel loop"))
+}
+
+impl Round<'_> {
+    fn spot(&self, e: &Val, known: &Known) -> Option<Spot> {
+        match e {
+            Val::Var(t, x) => {
+                if let Some(s) = known.iter().find(|k| k.0 .0 == *t && k.0 .1 == *x) {
+                    return s.1.clone();
+                }
+                if self.set.iter().any(|s| s.0 == *t && s.1 == *x) || !matches!(t, Number::UInt64) {
+                    return None;
+                }
+                if self.fun.params.first().map_or(false, |p| p.name == *x) {
+                    return Some(Spot { by: Some(By::Lit(1)), rest: Rest::From(0, 0) });
+                }
+                Some(Spot { by: None, rest: Rest::Named(x.clone()) })
+            }
+            Val::Lit(Number::UInt64 | Number::Byte, n) => Some(exactly(*n as i128)),
+            Val::Lit(Number::Int, n) => Some(exactly(*n as u32 as i32 as i128)),
+            Val::Lit(Number::Int64, n) => Some(exactly(*n as i64 as i128)),
+            // it stops where the value does not fit
+            Val::Conv(Number::Byte | Number::Int | Number::Int64 | Number::UInt64, Number::UInt64, a) => self.spot(a, known),
+            Val::Bin(Number::UInt64, Op::Add, a, b) => {
+                let (a, b) = (self.spot(a, known)?, self.spot(b, known)?);
+                let by = match (a.by, b.by) {
+                    (by, None) | (None, by) => by,
+                    (Some(By::Lit(k)), Some(By::Lit(l))) => Some(By::Lit(k + l)),
+                    _ => return None,
+                };
+                Some(Spot { by, rest: sum(a.rest, b.rest)? })
+            }
+            Val::Bin(Number::UInt64, Op::Sub, a, b) => match (self.spot(a, known)?, self.spot(b, known)?) {
+                (Spot { by, rest: Rest::From(l, h) }, Spot { by: None, rest: Rest::From(m, n) }) => Some(Spot { by, rest: Rest::From(l - n, h - m) }),
+                _ => None,
+            },
+            Val::Bin(Number::UInt64, Op::Mul, a, b) => {
+                let (a, b) = (self.spot(a, known)?, self.spot(b, known)?);
+                let (a, b) = if a.by.is_some() { (a, b) } else { (b, a) };
+                match (a, b) {
+                    (Spot { by: Some(By::Lit(k)), rest: Rest::From(l, h) }, Spot { by: None, rest: Rest::From(c, d) }) if c == d && c >= 0 => {
+                        Some(Spot { by: Some(By::Lit(k * c)), rest: Rest::From(l * c, h * c) })
+                    }
+                    (Spot { by: Some(By::Lit(1)), rest: Rest::From(0, 0) }, Spot { by: None, rest: Rest::Named(w) }) => Some(Spot { by: Some(By::Of(w)), rest: Rest::From(0, 0) }),
+                    (Spot { by: None, rest: Rest::From(l, h) }, Spot { by: None, rest: Rest::From(c, d) }) if l == h && c == d => Some(exactly(l * c)),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn is_param(&self, x: &str) -> bool {
+        self.fun.params.iter().any(|p| p.name == x && p.ty.scalar().is_none())
+    }
+
+    fn reads(&mut self, e: &Val, known: &Known) {
+        if let Val::Load(_, a, _, i) = e {
+            if self.is_param(a) {
+                let spot = self.spot(i, known);
+                self.uses.push(Use { array: a.clone(), spot, writes: false });
+            }
+        }
+        for a in e.parts() {
+            self.reads(a, known);
+        }
+    }
+
+    fn knows(&self, known: &mut Known, t: Number, x: &str, spot: Option<Spot>) {
+        known.retain(|k| !(k.0 .0 == t && k.0 .1 == x));
+        known.push(((t, String::from(x)), spot));
+    }
+
+    /// `while (j < h)`: what `j` is within.
+    fn below(&self, c: &Val, known: &Known) -> Option<(String, Spot)> {
+        let Val::Cmp(Number::UInt64, Op::Lt, j, h) = c else { return None };
+        let Val::Var(_, j) = &**j else { return None };
+        let rest = match self.spot(h, known)? {
+            Spot { by: None, rest: Rest::Named(w) } => Rest::Below(w),
+            Spot { by: None, rest: Rest::From(_, h) } => Rest::From(0, h - 1),
+            _ => return None,
+        };
+        Some((j.clone(), Spot { by: None, rest }))
+    }
+
+    fn code(&mut self, c: &Code, known: &mut Known) -> E<()> {
+        let line = self.fun.line;
+        match c {
+            Code::Skip | Code::Ret | Code::Assume(_, _) | Code::Lit(_, _, _) => {}
+            Code::Seq(a, b) => {
+                self.code(a, known)?;
+                self.code(b, known)?;
+            }
+            Code::Set(t, x, e) => {
+                self.reads(e, known);
+                let spot = self.spot(e, known);
+                self.knows(known, *t, x, spot);
+            }
+            Code::Store(_, a, _, i, e) => {
+                self.reads(i, known);
+                self.reads(e, known);
+                if self.is_param(a) {
+                    let spot = self.spot(i, known);
+                    self.uses.push(Use { array: a.clone(), spot, writes: true });
+                }
+            }
+            Code::If(c, a, b) => {
+                self.reads(c, known);
+                let mut other = known.clone();
+                self.code(a, known)?;
+                self.code(b, &mut other)?;
+                let both: Known = known.iter().chain(other.iter()).map(|k| {
+                    let find = |l: &Known| l.iter().find(|o| o.0 == k.0).map(|o| o.1.clone());
+                    let same = find(known).is_some() && find(known) == find(&other);
+                    (k.0.clone(), if same { k.1.clone() } else { None })
+                }).collect();
+                known.clear();
+                for k in both {
+                    self.knows(known, k.0 .0, &k.0 .1, k.1);
+                }
+            }
+            Code::While(c, b) => {
+                let mut set = Vec::new();
+                sets_of(b, &mut set);
+                for (t, x) in set.iter() {
+                    self.knows(known, *t, x, None);
+                }
+                self.reads(c, known);
+                let mut inside = known.clone();
+                if let Some((j, spot)) = self.below(c, known) {
+                    self.knows(&mut inside, Number::UInt64, &j, Some(spot));
+                }
+                self.code(b, &mut inside)?;
+            }
+            Code::Call(k) => {
+                for a in k.args.iter() {
+                    match a {
+                        Arg::Val(_, e) => self.reads(e, known),
+                        Arg::Ptr(x, e) => {
+                            self.reads(e, known);
+                            if self.is_param(x) {
+                                self.uses.push(Use { array: x.clone(), spot: None, writes: false });
+                            }
+                        }
+                    }
+                }
+                if let Some(x) = &k.dst {
+                    self.knows(known, x.0, &x.1, None);
+                }
+                for x in k.also.iter() {
+                    self.knows(known, x.0, &x.1, None);
+                }
+                if let Some(why) = loud(self.prog, &k.fun, &mut Vec::new()) {
+                    let mut m = mistake(line, format!("a parallel loop cannot do this: `{}` {why}", shown(self.prog, &k.fun)));
+                    m.notes.push(String::from("several threads would do it at the same time"));
+                    return Err(vec![m]);
+                }
+            }
+            Code::Hand(_, xs, _) if !xs.is_empty() => return wrong(line, String::from("an array that grows cannot do so in a parallel loop: which round comes first is open")),
+            Code::Alloc(_, _, _, _) | Code::Join(_, _, _, _, _, _) | Code::Grow(_, _, _, _) => return whole(line, "making a string or an array"),
+            Code::Open(_, _) | Code::Close(_, _) => return whole(line, "`@autoreleasepool`"),
+            Code::Name(_, _, _, _, _) => return whole(line, "another name for an array"),
+            _ => return whole(line, "returning something"),
+        }
+        Ok(())
+    }
+}
+
+fn sets_of(c: &Code, out: &mut Vec<(Number, String)>) {
+    c.each(&mut |c| match c {
+        Code::Set(t, x, _) => out.push((*t, x.clone())),
+        Code::Call(k) => {
+            out.extend(k.dst.iter().cloned());
+            out.extend(k.also.iter().cloned());
+        }
+        _ => {}
+    });
+}
+
+fn shown(p: &Prog, symbol: &str) -> String {
+    match lookup(p, symbol) {
+        Some(Def::Fun(f)) => f.selector.clone(),
+        Some(Def::Kernel(k)) => k.selector.clone(),
+        Some(Def::C(f)) => f.selector.clone(),
+        _ => String::from(symbol),
+    }
+}
+
+/// Why several threads cannot call it at once, if there is a reason.
+fn loud(p: &Prog, symbol: &str, seen: &mut Vec<String>) -> Option<&'static str> {
+    if seen.iter().any(|s| s == symbol) {
+        return None;
+    }
+    seen.push(String::from(symbol));
+    let f = match lookup(p, symbol)? {
+        Def::Fun(f) => f,
+        Def::Kernel(_) => return Some("writes to an array"),
+        Def::C(_) => return Some("is a function of C, and nobody knows what it does"),
+        Def::Sys(op) => return if op.is_shared() { None } else { Some("reaches out of the program") },
+    };
+    if f.iface == PARALLEL {
+        return Some("is a parallel loop itself");
+    }
+    let mut why = None;
+    f.body.each(&mut |c| match c {
+        Code::Store(_, a, _, _, _) if f.params.iter().any(|p| p.name == *a) => why = Some("writes to an array"),
+        Code::Alloc(_, _, _, _) | Code::Join(_, _, _, _, _, _) | Code::Grow(_, _, _, _) => why = Some("makes a string or an array"),
+        _ => {}
+    });
+    why.or_else(|| f.body.calls().iter().find_map(|c| loud(p, &c.fun, seen).map(|w| w)))
+}
+
+/// The function of one round that `f` calls, if `f` goes through the rounds of a loop.
+fn round_of<'a>(p: &'a Prog, f: &Fun) -> Option<(&'a Fun, Call)> {
+    if f.iface != PARALLEL || !f.selector.starts_with("rounds$") {
+        return None;
+    }
+    let k = f.body.calls().into_iter().next()?.clone();
+    match lookup(p, &k.fun) {
+        Some(Def::Fun(g)) => Some((g, k)),
+        _ => None,
+    }
+}
+
+/// Which arrays of `f` its rounds write to, and about how much one has to do.
+fn apart(p: &Prog, f: &Fun) -> E<Option<Apart>> {
+    let Some((g, k)) = round_of(p, f) else { return Ok(None) };
+    let mut set = Vec::new();
+    sets_of(&g.body, &mut set);
+    if !g.hands.is_empty() {
+        return wrong(g.line, String::from("an array that grows cannot do so in a parallel loop: which round comes first is open"));
+    }
+    let mut r = Round { prog: p, fun: g, set, uses: Vec::new() };
+    r.code(&g.body, &mut Vec::new())?;
+    let mut written: Vec<String> = Vec::new();
+    for a in r.uses.iter().filter(|a| a.writes) {
+        for b in r.uses.iter().filter(|b| b.array == a.array) {
+            let fine = match (&a.spot, &b.spot) {
+                (Some(x), Some(y)) => are_apart(x, y),
+                _ => false,
+            };
+            if !fine {
+                let mut m = mistake(g.line, format!("two rounds of this loop may meet in `{}`: one writes there, and it is not shown that no other one {} the same place", a.array,
+                    if b.writes { "writes to" } else { "reads" }));
+                m.notes.push(String::from("a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`"));
+                return Err(vec![m]);
+            }
+        }
+        if !written.contains(&a.array) {
+            written.push(a.array.clone());
+        }
+    }
+    // by the names that they have in `f`
+    let written = k.names.iter().zip(k.args.iter()).filter(|(n, _)| written.contains(n)).filter_map(|(_, a)| match a {
+        Arg::Ptr(x, _) => Some(x.clone()),
+        Arg::Val(_, _) => None,
+    }).collect();
+    let mut loops = false;
+    g.body.each(&mut |c| loops = loops || matches!(c, Code::While(_, _)));
+    // how often an inner loop goes round is not known, so it counts for some
+    Ok(Some(Apart { written, weight: code_weight(&g.body) as u64 * if loops { 32 } else { 1 } }))
+}
+
+/// Each loop that may be done by several threads is told what it needs for that. One that may not is refused.
+pub fn shared_out(mut p: Prog) -> E<Prog> {
+    let mut found = Vec::new();
+    for (i, (_, d)) in p.iter().enumerate() {
+        if let Def::Fun(f) = d {
+            if let Some(a) = apart(&p, f)? {
+                found.push((i, a));
+            }
+        }
+    }
+    for (i, a) in found {
+        if let Def::Fun(f) = &mut p[i].1 {
+            f.apart = Some(a);
+        }
+    }
+    Ok(p)
+}

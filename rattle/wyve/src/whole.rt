@@ -156,7 +156,7 @@ fn needs_fn(columnar: &[String], s: &Sig, body: &[Stmt]) -> bool {
         Type::Pointer(Number::Float, _) => false,
         Type::Pointer(_, _) => !fields.contains(&p.name) || used.contains(&p.name),
         _ => false,
-    }) || !body.iter().all(|s| is_plain_stmt(false, s))
+    }) || s.selector.contains('$') || !body.iter().all(|s| is_plain_stmt(false, s))
 }
 
 /// `int xs[4];` may be declared anywhere, and its place is made when the function starts: all come to stand first.
@@ -557,7 +557,7 @@ impl Program {
 
     /// From what was read to a program that may be compiled.
     pub fn checked_here(self) -> E<Prog> {
-        let p = self.elab(Marks::None)?;
+        let p = crate::parallel::shared_out(self.elab(Marks::None)?)?;
         if verify(&p) {
             return Ok(p);
         }

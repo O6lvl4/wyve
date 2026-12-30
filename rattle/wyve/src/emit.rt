@@ -1658,7 +1658,7 @@ fn weight(e: &Val) -> usize {
 }
 
 /// About how much there is to compile.
-fn code_weight(c: &Code) -> usize {
+pub fn code_weight(c: &Code) -> usize {
     let mut n = 0;
     c.each(&mut |c| n += match c {
         Code::If(e, _, _) | Code::While(e, _) => weight(e) + 3,
@@ -1757,12 +1757,99 @@ fn foreign_text(d: &Def, f: &Foreign) -> String {
     format!("\n; C's `{}`\ndefine weak_odr hidden {ret} @{}({list}) nounwind alwaysinline {{\n.entry:\n{before}{end}\n}}\n", f.name, symbol_of(&f.iface, false, &f.selector))
 }
 
+/// A loop whose rounds do not meet, `text`, and in front of it what decides who does them. A small one is done right here, after one
+/// question about how many rounds there are. So is one where something that is written overlaps something else: the
+/// order of the rounds would show then.
+fn shared_out(f: &Fun, a: &Apart, text: &str) -> String {
+    let own = format!("@{}(", f.symbol);
+    let Some((before, rest)) = text.split_once("\ndefine ") else { return String::from(text) };
+    let Some((params, _)) = rest.split_once(&own).and_then(|r| r.1.split_once(") nounwind ")) else { return String::from(text) };
+    let (part, thunk) = (format!("@{}.part", f.symbol), format!("@{}.some", f.symbol));
+    let list: Vec<&str> = params.split(", ").collect();
+    let name = |p: &str| String::from(p.rsplit(' ').next().unwrap_or(""));
+    let kind = |p: &str| String::from(p.split(' ').next().unwrap_or(""));
+    // the first two are from where to where
+    let more = &list[2..];
+    let types: Vec<String> = more.iter().map(|p| kind(p)).collect();
+    let job = format!("{{{}}}", if types.is_empty() { String::from("i64") } else { types.join(", ") });
+    let t = Text::new(f);
+    // where each array starts and ends; the fields of a struct are in one
+    let mut spans: Vec<(String, bool)> = Vec::new();
+    let mut ask = String::new();
+    for (x, n) in f.bounds.iter() {
+        let base = t.base(x);
+        let writes = a.written.contains(x);
+        if let Some(s) = spans.iter_mut().find(|s| s.0 == base) {
+            s.1 = s.1 || writes;
+            continue;
+        }
+        let k = spans.len();
+        let long = match factors(n) {
+            Some((a, b)) => {
+                ask.push_str(&format!("  %.long{k} = mul i64 %{a}, %{b}\n"));
+                format!("%.long{k}")
+            }
+            None => format!("%{n}"),
+        };
+        ask.push_str(&format!("  %.end{k} = {}\n", match t.home(x) {
+            None => format!("getelementptr {}, ptr %{base}, i64 {long}", t.elem_of(x)),
+            Some((r, _)) => format!("getelementptr {}, ptr %{base}, i64 {long}", record_text(r)),
+        }));
+        spans.push((base, writes));
+    }
+    let mut ok = String::from("true");
+    let mut m = 0;
+    for i in 0..spans.len() {
+        for j in 0..i {
+            if spans[i].1 || spans[j].1 {
+                let (x, y) = (&spans[i].0, &spans[j].0);
+                ask.push_str(&format!("  %.a{m} = icmp ule ptr %.end{i}, %{y}\n  %.b{m} = icmp ule ptr %.end{j}, %{x}\n  %.c{m} = or i1 %.a{m}, %.b{m}\n  %.ok{m} = and i1 {ok}, %.c{m}\n"));
+                ok = format!("%.ok{m}");
+                m += 1;
+            }
+        }
+    }
+    let (mut put, mut take) = (String::new(), String::new());
+    for (i, p) in more.iter().enumerate() {
+        put.push_str(&format!("  %.p{i} = getelementptr {job}, ptr %.job, i64 0, i32 {i}\n  store {} {}, ptr %.p{i}\n", kind(p), name(p)));
+        take.push_str(&format!("  %.p{i} = getelementptr {job}, ptr %.job, i64 0, i32 {i}\n  {} = load {}, ptr %.p{i}\n", name(p), kind(p)));
+    }
+    let (from, to) = (name(list[0]), name(list[1]));
+    let first = (2000 / a.weight.max(1)).max(1);
+    let text = format!("{before}\ndefine {}", rest.replacen(&own, &format!("{part}("), 1));
+    format!("\n; {}: by several threads if there is enough to do
+define weak_odr hidden void {own}{params}) nounwind {{
+.entry:
+  %.job = alloca {job}
+  %.few = icmp ult i64 {to}, {}
+  br i1 %.few, label %one, label %look
+look:
+{ask}  br i1 {ok}, label %many, label %one
+many:
+{put}  call void @wyve_loop_run(ptr {thunk}, ptr %.job, i64 {to}, i64 {first})
+  ret void
+one:
+  call void {part}({params})
+  ret void
+}}
+
+define weak_odr hidden void {thunk}(ptr %.job, i64 {from}, i64 {to}) nounwind {{
+.entry:
+{take}  call void {part}({params})
+  ret void
+}}
+{text}", f.selector, first * 8)
+}
+
 /// The text of a definition, with metadata from number `md` on. `whole` is for the one place where it is defined, and
 /// not for a copy that is only there to be put in place.
 fn def_text(d: &Def, on: Machine, md: usize, whole: bool) -> (String, Vec<String>) {
     match d {
         Def::Kernel(k) => emit_kernel(k, md),
         Def::Fun(f) => {
+            if let (Some(a), false) = (&f.apart, on.bare) {
+                return (shared_out(f, a, &emit_fn(f, on, None).0), Vec::new());
+            }
             if whole && is_twice(f) {
                 return (twice(f, emit_fn(f, on, None).0, on), Vec::new());
             }
@@ -1827,6 +1914,19 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     }
     if names.iter().any(|n| n.starts_with("wyve_team_")) {
         add(sources::TEAM, &mut names, &mut more);
+    }
+    if names.contains("wyve_loop_run") {
+        let cores = if on.mac {
+            // the slower ones would be waited for
+            "call i64 @wyve_loop_cores()"
+        } else {
+            "call i64 @sysconf(i32 84)"
+        };
+        let pause = if on.x86 { "call void asm sideeffect \"pause\", \"\"()" } else { "call void @llvm.aarch64.isb(i32 15)" };
+        if on.mac {
+            add(sources::CORES, &mut names, &mut more);
+        }
+        add(&sources::LOOP.replace("CORES", cores).replace("PAUSE", pause).replace("CLOCK", if on.mac { "6" } else { "1" }), &mut names, &mut more);
     }
     if names.contains("wyve_expf") {
         add(sources::EXP, &mut names, &mut more);

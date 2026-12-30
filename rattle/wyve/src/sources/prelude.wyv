@@ -119,6 +119,12 @@
 + (Wyve$String *)lineAfter:(const Wyve$Byte *)had used:(Wyve$UInteger)used room:(Wyve$UInteger)room;
 @end
 
+// The rounds of a loop, by several threads if that is worth it: see `parallel.rt`.
+@interface Wyve$Parallel
++ (void)forCount:(Wyve$UInteger)count body:(void (^)(Wyve$UInteger i))body;
++ (void)rounds:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(void (^)(Wyve$UInteger i))body;
+@end
+
 @interface Wyve$ProcessInfo
 + (Wyve$UInteger)argumentCount;
 + (Wyve$String *)argumentAtIndex:(Wyve$UInteger)index;
@@ -738,6 +744,17 @@
     Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:(Wyve$UInteger)length];
     Wyve$Int64 got = [Wyve$System argument:index into:text count:text.length];
     return [Wyve$String stringWithBytes:text length:(Wyve$UInteger)got];
+}
+
+@end
+
+@implementation Wyve$Parallel
+
++ (void)forCount:(Wyve$UInteger)count body:(void (^)(Wyve$UInteger i))body { [Wyve$Parallel rounds:0 to:count body:body]; }
+
++ (void)rounds:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(void (^)(Wyve$UInteger i))body
+{
+    for (Wyve$UInteger i = from; i < to; i++) { body(i); }
 }
 
 @end
