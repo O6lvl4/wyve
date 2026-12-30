@@ -836,6 +836,7 @@ def waits():
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         rc, out = run(WYVEC, "run", HERE / "tests/waits.wyv"); expect((rc, out) == (0, (HERE / "tests/waits.txt").read_text()), out)
+        rc, out = run(WYVEC, "run", HERE / "tests/waits_texts.wyv"); expect((rc, out) == (0, (HERE / "tests/waits_texts.txt").read_text()), out)
         rc, out = run(WYVEC, "lib", HERE / "tests/waits_many.wyv", "-o", d / "m.o"); expect(rc == 0, out)
         subprocess.run(["clang", "-O1", "-w", HERE / "tests/waits_many.c", d / "m.o", "-lm", "-o", d / "m"], check=True)
         rc, out = run(d / "m"); expect((rc, out) == (0, "same\n"), f"{rc} {out}")
@@ -845,17 +846,24 @@ def waits():
         def seen(body="", plain="return n;", more="", done=""):
             f.write_text(head.replace("BODY", body).replace("PLAIN", plain).replace("MORE", more).replace("DONE", done)); return run(WYVEC, "check", f)
         for body in ["auto a = [T f:1]; if (await a == 1) { return await a; }", "int xs[3]; xs[0] = await [T f:2]; xs[(UInteger)await [T f:1]] += await [T f:3];", "P q = await [T p:3]; q.x = await [T f:3];",
-                     "Async<P> *q = [T p:1]; await q;", "Async<void> *a = [T v]; await a;", "do { await [T v]; } while (NO);", "int x = (await [T p:1]).x;"]:
+                     "Async<P> *q = [T p:1]; await q;", "Async<void> *a = [T v]; await a;", "do { await [T v]; } while (NO);", "int x = (await [T p:1]).x;", "@autoreleasepool { await [T v]; }"]:
             rc, out = seen(body); expect(rc == 0, f"{body}: {out}")
         for body, note in [("int a = [T f:1];", "only starts here"), ("[T f:1];", "only starts here"), ("auto a = [T f:1];", "nobody waits for `a`"), ("auto a = [T f:1]; int b = a + await a;", "may still be on its way"),
                            ("auto q = [T p:1]; int x = q.x + (await q).x;", "may still be on its way"), ("int x = await 3;", "is there already"), ("Async<P> *q = [T f:1]; await q;", "this gives an `Async<int> *`"),
-                           ("BOOL c = YES; if (c && await [T f:1] == 1) { }", "after `&&`"), ("while (await [T f:1] == 1) { }", "condition of a loop"), ("@autoreleasepool { await [T v]; }", "@autoreleasepool"),
-                           ("int x = await [T v];", "gives nothing"), ("[Parallel forCount:3 body:^(UInteger i) { await [T v]; }];", "in a block"), ("[Parallel forCount:3 body:^(UInteger i) { [T v]; }];", "in a block"), ("int await = 3;", "reserved")]:
+                           ("BOOL c = YES; if (c && await [T f:1] == 1) { }", "after `&&`"), ("while (await [T f:1] == 1) { }", "condition of a loop"), ("int x = await [T v];", "gives nothing"), ("[Parallel forCount:3 body:^(UInteger i) { await [T v]; }];", "in a block"), ("[Parallel forCount:3 body:^(UInteger i) { [T v]; }];", "in a block"), ("int await = 3;", "reserved")]:
             rc, out = seen(body); expect(rc != 0 and note in out, f"{body}: {out}")
         for plain in ("return await [T f:n];", "auto a = [T f:n]; return n;"): rc, out = seen(plain=plain); expect(rc == 1 and "only an `@async` method and `main`" in out, out)
-        for sig, body, note in [("+ (String *)s:(int)n", "return @\"a\";", "returning"), ("+ (int)s:(String *)n", "return 1;", "passing `n`"), ("- (int)s:(int)n", "return 1;", "with `-`"), ("+ (int)s:(int)n", "if (n > 1) { return 1; }", "not every path"),
-                                ("+ (int)s:(int)n", "String *a = [String stringWithFormat:@\"%d\", n]; Log(@\"%@\", a); return 1;", "making strings"), ("+ (int)s:(int)n", "int xs[2000]; xs[3] = await [T f:n]; return xs[3];", "4096 bytes")]:
+        for sig, body, note in [("+ (Array<int> *)s:(int)n", "return @[@1];", "returning"), ("+ (int)s:(int *)n", "return 1;", "passing `n`"), ("- (int)s:(int)n", "return 1;", "with `-`"), ("+ (int)s:(int)n", "if (n > 1) { return 1; }", "not every path"),
+                                ("+ (int)s:(int)n", "int xs[2000]; xs[3] = await [T f:n]; return xs[3];", "4096 bytes")]:
             rc, out = seen(more=f"@async\n{sig};\n", done=f"{sig} {{ {body} }}\n"); expect(rc != 0 and note in out, f"{sig} {body}: {out}")
+
+
+def sweeps():
+    """Loops over arrays give what the plain ones give, and stop where those do."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); rc, out = run(WYVEC, "lib", HERE / "tests/sweeps.wyv", "-o", d / "s.o"); expect(rc == 0, out)
+        subprocess.run(["clang", "-O1", "-w", HERE / "tests/sweeps.c", d / "s.o", "-lm", "-o", d / "s"], check=True)
+        rc, out = run(d / "s"); expect((rc, out) == (0, "same, and stopped\n"), f"{rc} {out}")
 
 
 def without_gather():
@@ -3416,7 +3424,7 @@ def data():
 def why():
     """`why` names the checks that LLVM left in, and only those."""
     rc, out = run(WYVEC, "why", HERE / "tests/fast.wyv")
-    expect(rc == 0 and "+[Fast sum:count:from:]: a function. 3 checks written, 2 shown to be idle and gone, 1 left; 1 loop on vectors\n  stays  line 31: `sum + xs[i]` fits `Int64`" in out, out)
+    expect(rc == 0 and "+[Fast sum:count:from:]: a function. 3 checks written, 2 shown to be idle and gone, 1 left; 2 loops on vectors\n  stays  line 31: `sum + xs[i]` fits `Int64`" in out, out)
     expect("gone " not in out, out)
     rc, one = run(WYVEC, "why", HERE / "tests/fast.wyv", "partition")
     expect(rc == 0 and one.count("  gone   ") == 4 and "stays" not in one and "[Fast sum:" not in one, one)
@@ -3671,6 +3679,7 @@ tests["without gather"] = without_gather
 tests["shared by threads"] = shared_by_threads
 tests["parallel loops"] = parallel_loops
 tests["work that waits"] = waits
+tests |= {"loops over arrays": sweeps, "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
 tests |= {"functions of C": foreign, "objects of C": objects_of_c, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}

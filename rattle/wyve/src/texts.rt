@@ -2617,8 +2617,9 @@ impl<'a> Texts<'a> {
         let mut body = self.stmts(body)?;
         let caller = self.caller();
         let needs = self.used.contains(&caller);
-        // `main` has no caller to get one from: it makes its own, after the buffers, which come first
-        if needs && self.own.2 == "main" {
+        // `main` has no caller to get one from, and that of a task may be gone before it: such a one makes its own, after the
+        // buffers, which come first
+        if needs && (self.own.2 == "main" || s.contracts.task.is_some()) {
             let mut i = 0;
             while i < body.len() && matches!(body[i], Stmt::Buffer(_, _, _, _) | Stmt::Records(_, _, _, _)) {
                 i += 1;
