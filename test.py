@@ -831,6 +831,33 @@ def parallel_loops():
         for body, note in cannot: f.write_text(head.replace("BODY", body)); rc, out = run(WYVEC, "check", f); expect(rc != 0 and note in out, f"{body}: {out}")
 
 
+def waits():
+    """Tasks that wait at the same time, that are stopped, and what is refused."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        rc, out = run(WYVEC, "run", HERE / "tests/waits.wyv"); expect((rc, out) == (0, (HERE / "tests/waits.txt").read_text()), out)
+        rc, out = run(WYVEC, "lib", HERE / "tests/waits_many.wyv", "-o", d / "m.o"); expect(rc == 0, out)
+        subprocess.run(["clang", "-O1", "-w", HERE / "tests/waits_many.c", d / "m.o", "-lm", "-o", d / "m"], check=True)
+        rc, out = run(d / "m"); expect((rc, out) == (0, "same\n"), f"{rc} {out}")
+        f = d / "t.wyv"
+        head = ("@interface P : Struct\n@property int x;\n@end\n@interface T\n@async\n+ (int)f:(int)n;\n@async\n+ (P)p:(int)n;\n@async\n+ (void)v;\nMORE+ (int)plain:(int)n;\n@end\n@implementation T\n"
+                "+ (int)f:(int)n { return n; }\n+ (P)p:(int)n { return (P){n}; }\n+ (void)v { }\nDONE+ (int)plain:(int)n { PLAIN }\n@end\nint main(void) { BODY return 0; }\n")
+        def seen(body="", plain="return n;", more="", done=""):
+            f.write_text(head.replace("BODY", body).replace("PLAIN", plain).replace("MORE", more).replace("DONE", done)); return run(WYVEC, "check", f)
+        for body in ["auto a = [T f:1]; if (await a == 1) { return await a; }", "int xs[3]; xs[0] = await [T f:2]; xs[(UInteger)await [T f:1]] += await [T f:3];", "P q = await [T p:3]; q.x = await [T f:3];",
+                     "Async<P> *q = [T p:1]; await q;", "Async<void> *a = [T v]; await a;", "do { await [T v]; } while (NO);", "int x = (await [T p:1]).x;"]:
+            rc, out = seen(body); expect(rc == 0, f"{body}: {out}")
+        for body, note in [("int a = [T f:1];", "only starts here"), ("[T f:1];", "only starts here"), ("auto a = [T f:1];", "nobody waits for `a`"), ("auto a = [T f:1]; int b = a + await a;", "may still be on its way"),
+                           ("auto q = [T p:1]; int x = q.x + (await q).x;", "may still be on its way"), ("int x = await 3;", "is there already"), ("Async<P> *q = [T f:1]; await q;", "this gives an `Async<int> *`"),
+                           ("BOOL c = YES; if (c && await [T f:1] == 1) { }", "after `&&`"), ("while (await [T f:1] == 1) { }", "condition of a loop"), ("@autoreleasepool { await [T v]; }", "@autoreleasepool"),
+                           ("int x = await [T v];", "gives nothing"), ("[Parallel forCount:3 body:^(UInteger i) { await [T v]; }];", "in a block"), ("[Parallel forCount:3 body:^(UInteger i) { [T v]; }];", "in a block"), ("int await = 3;", "reserved")]:
+            rc, out = seen(body); expect(rc != 0 and note in out, f"{body}: {out}")
+        for plain in ("return await [T f:n];", "auto a = [T f:n]; return n;"): rc, out = seen(plain=plain); expect(rc == 1 and "only an `@async` method and `main`" in out, out)
+        for sig, body, note in [("+ (String *)s:(int)n", "return @\"a\";", "returning"), ("+ (int)s:(String *)n", "return 1;", "passing `n`"), ("- (int)s:(int)n", "return 1;", "with `-`"), ("+ (int)s:(int)n", "if (n > 1) { return 1; }", "not every path"),
+                                ("+ (int)s:(int)n", "String *a = [String stringWithFormat:@\"%d\", n]; Log(@\"%@\", a); return 1;", "making strings"), ("+ (int)s:(int)n", "int xs[2000]; xs[3] = await [T f:n]; return xs[3];", "4096 bytes")]:
+            rc, out = seen(more=f"@async\n{sig};\n", done=f"{sig} {{ {body} }}\n"); expect(rc != 0 and note in out, f"{sig} {body}: {out}")
+
+
 def without_gather():
     """How a table is read differs with the CPU, and what comes out never."""
     with tempfile.TemporaryDirectory() as d:
@@ -1786,9 +1813,12 @@ def array_parts():
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "p.wyv"
         for body, says in [("Array<int> *b = [a subarrayWithRange:MakeRange(3, 2)];", None), ("Array<int> *b = [a subarrayWithRange:MakeRange(5, 0)];", None), ("Array<int> *b = [a subarrayWithRange:MakeRange(UIntegerMax, 2)];", None),
-                           ('Log(@"%zu", [a subarrayWithRange:MakeRange(0, 1)].count);', "give it a name first"), ("Array<double> *d = @[1.0]; BOOL k = [a isEqualToArray:d];", "one is an array of `int`"),
+                           ("Array<double> *d = @[1.0]; BOOL k = [a isEqualToArray:d];", "one is an array of `int`"),
                            ("Array<B> *d = @[]; BOOL k = [d isEqualToArray:d];", "a struct has no equality")]:
             f.write_text("typedef struct { int k; } B;\n" + in_main("Array<int> *a = @[1, 2, 3, 4]; " + body)); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1, 3) if says is None else rc in (1, 3) and says in out, f"{body}: {rc} {out}")
+        f.write_text(in_main('Array<int> *a = @[1, 2, 3, 4]; Log(@"%zu", [a subarrayWithRange:MakeRange(1, 2)].count);')); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "2\n", out)
+        # what is returned says of what type the numbers are
+        f.write_text("@interface T : Struct\n@property String *text;\n@property UInteger at;\n- (Byte)next;\n@end\n@implementation T\n- (Byte)next { return self.at < 3 ? [self.text characterAtIndex:self.at] : 0; }\n@end\n" + in_main('T t = {@"abc", 1}; Log(@"%c", [t next]);')); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "b\n", out)
 
 SELF_AND_BLOCKS = """@interface B : Struct
 @property int x;
@@ -2548,7 +2578,7 @@ def rows():
             expect((rc in (1, 3) and says in out) if says else rc not in (0, 1, 3), f"{body}: {rc} {out}")
 
 # forms that are worse than what they stand for, and the issue that says so
-BEHIND = {}
+BEHIND = {"Property": 391}
 def forms_cost():
     """What Objective-C lets one write costs no more than the plain loop: no call, no memory and no vectors lost. This looks at what LLVM has made of the two."""
     with tempfile.TemporaryDirectory() as d:
@@ -2558,7 +2588,7 @@ def forms_cost():
         level = re.findall(r'"([^"]+)"', re.search(r"const LEVEL: .*? = \[(.*?)\];", (HERE / "rattle/wyvec/main.rt").read_text()).group(1))
         rc, out = run(os.environ.get("WYVE_CLANG", "clang"), *level, "-S", "-emit-llvm", "-Wno-override-module", "-o", opt, ll); expect(rc == 0, out)
         made = {n: b for n, b in re.findall(r'^define [^\n]*@"?F_(\w+?)_(?:count_)?"?\(.*?\{\n(.*?)^\}', opt.read_text(), re.S | re.M)}
-    names = [n[3:] for n in made if n.startswith("new")]; expect(len(names) == 9 and all("plain" + n in made for n in names), sorted(made))
+    names = [n[3:] for n in made if n.startswith("new")]; expect(len(names) == 16 and all("plain" + n in made for n in names), sorted(made))
     calls = lambda b: {c for c in re.findall(r'\bcall [^\n]*?([@%][\w."$]+)\(', b) if not c.startswith("@llvm.")}
     vectors = lambda b: bool(re.search(r"<\d+ x (?:i\d+|float|double)>", b))
     for n in names:
@@ -3623,6 +3653,7 @@ tests["said otherwise"] = said_otherwise
 tests["without gather"] = without_gather
 tests["shared by threads"] = shared_by_threads
 tests["parallel loops"] = parallel_loops
+tests["work that waits"] = waits
 tests |= {"functions of C": foreign, "objects of C": objects_of_c, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}
