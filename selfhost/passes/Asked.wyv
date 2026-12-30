@@ -32,8 +32,6 @@
 - (instancetype)init;
 + (void)run:(Flat *)p;
 + (BOOL)gives:(Sig *)s;
-/// `y` with `new` for `was`, also in the counter of a loop
-+ (String *)name:(String *)y from:(String *)was to:(String *)new;
 - (Found *)method:(String *)m of:(String *)type;
 - (Found *)split:(String *)x;
 - (String *)named:(Found *)f line:(UInteger)line sure:(BOOL)sure;
@@ -134,19 +132,13 @@
     Found *f = [self split:path];
     if (!f) { return s; }
     String *new = [[self named:f line:s.line sure:YES] stringByAppendingString:f.rest]; String *was = path;
-    Stmt *loop = [Walk copy:s]; loop.name = [Asked name:s.name from:was to:new];
-    [loop.exprs addObject:[Ways variable:[Asked name:end.name from:was to:new]]];
+    Stmt *loop = [Walk copy:s]; loop.name = [Ways name:s.name from:was to:new];
+    [loop.exprs addObject:[Ways variable:[Ways name:end.name from:was to:new]]];
     // only what gives the variable its value is about the loop
     MutableArray<Stmt *> *head = [MutableArray array]; [head addObject:s.body[0]];
-    [Bodies rename:head from:0 by:^String *(String *y) { return [Asked name:y from:was to:new]; } loops:YES out:loop.body];
+    [Bodies rename:head from:0 by:^String *(String *y) { return [Ways name:y from:was to:new]; } loops:YES out:loop.body];
     for (UInteger k = 1; k < s.body.count; k++) { Stmt *b = s.body[k]; [loop.body addObject:b]; }
     return loop;
-}
-+ (String *)name:(String *)y from:(String *)was to:(String *)new
-{
-    String *own = [y hasPrefix:@".each."] ? [y substringFromIndex:6] : y;
-    if (![Ways is:own in:was]) { return y; }
-    return [String stringWithFormat:@"%@%@%@", own.length < y.length ? @".each." : @"", new, [own substringFromIndex:was.length]];
 }
 /// `for (String *k in [s valuesFrom:2])`: the keys of what it returns
 - (Stmt *)keys:(Stmt *)s
