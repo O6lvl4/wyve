@@ -1884,7 +1884,7 @@ fn globals(seen: &mut BTreeSet<String>, text: &str) {
 
 /// Was it made by wyvec from a function of the program, for one block or one way to pass something? No name that is
 /// written has a `$`, so nobody outside can call it.
-fn is_made(d: &Def) -> bool {
+pub fn is_made(d: &Def) -> bool {
     match d {
         Def::Fun(f) => is_own(d) && f.selector.contains('$'),
         _ => false,
@@ -1900,6 +1900,18 @@ fn kept_inside(text: &str, symbol: &str) -> String {
     for p in parts {
         let head = p.split('\n').next().unwrap_or("");
         s.push_str(if head.contains(&own) && !head.starts_with("weak_odr ") { "\ndefine internal " } else { "\ndefine " });
+        s.push_str(p);
+    }
+    s
+}
+
+/// The same module, with what `kept_inside` hides to be seen again: the oracle calls each function by itself.
+pub fn opened(ir: &str) -> String {
+    let mut parts = ir.split("\ndefine internal ");
+    let mut s = String::from(parts.next().unwrap_or(""));
+    for p in parts {
+        let symbol = p.split('@').nth(1).and_then(|r| r.split('(').next()).unwrap_or("");
+        s.push_str(if symbol.contains('$') && !symbol.contains('.') { "\ndefine " } else { "\ndefine internal " });
         s.push_str(p);
     }
     s

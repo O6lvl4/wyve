@@ -2077,6 +2077,9 @@ def made_for_blocks():
         expect(sum(h.startswith("define internal ") for h in heads) == len(made), heads)
         rc, out = run(clang, "-O2", "-S", "-emit-llvm", "-Wno-override-module", "-o", "-", ll); expect(rc == 0, out)
         left = re.findall(r"^define [^@]*@([^(]*)\(", out, re.M); expect(sorted(left) == ["Bus_both_left_right_", "Speaker__play_"], left)
+        # the oracle still calls each of them by itself, and `evidence` tries the very object that it hands out
+        for more in ([], ["--ir", ll]): rc, out = run(WYVEC, "oracle", f, *more); expect(rc == 0, f"{more}: {out}")
+        rc, out = run(WYVEC, "evidence", f, "-o", d / "out"); expect(rc == 0, out)
         f.write_text(SENT + 'int main(void) { Speaker a = {2.0f}; Speaker b = {3.0f}; Log(@"%.1f", [Bus both:4.0f left:a right:b]); return 0; }\n')
         for piece in ({}, {"WYVE_PIECE": "1", "WYVE_CACHE": ""}):
             exe = d / "s"; rc, out = run(WYVEC, "exe", f, "-o", exe, env=piece); expect(rc == 0, f"{piece}: {out}")
