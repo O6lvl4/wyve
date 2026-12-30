@@ -1104,7 +1104,12 @@ impl Rewriting {
                     Some(Held::Array(t, _)) => Some((x, Held::Array(t.clone(), true))),
                     _ => None,
                 },
-                Stmt::Growing(t, x, _, _) if t != "frozen" => {
+                // a dictionary, too
+                Stmt::Growing(t, x, _, _) if t == "frozen" => match lookup(&env, x) {
+                    Some(Held::Value(Type::Record(t, true, false))) if t.starts_with("dictionary ") => Some((x, Held::Value(Type::Record(t.clone(), true, true)))),
+                    _ => None,
+                },
+                Stmt::Growing(t, x, _, _) => {
                     let is_table = t.starts_with("dictionary ");
                     Some((x, if is_table { Held::Value(Type::Record(t.clone(), true, false)) } else { Held::Growing(t.clone()) }))
                 }

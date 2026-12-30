@@ -411,6 +411,18 @@ impl<'a> Elements<'a> {
                     }
                 }
             }
+            // `Array<UInteger> *order = [d indexesSortedByValue];` of strings: an array of them, whose order that is
+            if let Stmt::Pointer(ty, x, Expr::Call(d, f, _), _) = s {
+                if f == "indexesSortedByValue" {
+                    if let Some(all) = self.all_of(&names, &var(&format!("{d}.allValues"))).filter(|a| a.1 == "Wyve$String") {
+                        let texts = format!("sorted${x}");
+                        out.append(&mut self.gathered(&texts, &all, false, line));
+                        out.push(Stmt::Pointer(ty.clone(), x.clone(), Expr::Call(texts, String::from("#order"), Vec::new()), line));
+                        names.insert(0, (x.clone(), format!("[{ty}")));
+                        continue;
+                    }
+                }
+            }
             let mut es = Vec::new();
             for e in s.exprs() {
                 es.push(self.expr(&names, line, e)?);

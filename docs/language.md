@@ -325,6 +325,8 @@ A function can grow what it is passed, and the caller sees it. The same goes for
 
 Such a function cannot have an `@effect`, or be called from C yet.
 
+One that only reads a dictionary takes a `Dictionary<int> *`, and can be passed either kind.
+
 A method returns arrays and dictionaries as in Objective-C:
 
 ```objc
@@ -467,7 +469,8 @@ capitals[@"France"] = @"Paris";
 if (capitals[name].length) Log(@"%@", capitals[name]);
 ```
 
-The type of the keys can be left out: `MutableDictionary<String *> *`. Such a dictionary cannot be sorted by its values. What a
+The type of the keys can be left out: `MutableDictionary<String *> *`. `[capitals indexesSortedByValue]` puts them in order by their bytes, and
+needs a name of its own. What a
 string took stays in use until the pool closes, also when another took its place.
 
 Or a struct:
