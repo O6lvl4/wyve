@@ -242,28 +242,44 @@ pub struct Test {
     pub rhs: Against,
 }
 
-/// `for i < n: if (tests) return i;` and then `return n;`
+/// `for i < n: if (tests) return i;` and then `return n;`. All of the tests have to hold, or `any` of them.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Scan {
     pub i: String,
     pub n: String,
     pub tests: Vec<Test>,
+    pub any: bool,
 }
 
 impl Scan {
-    fn body(&self) -> Code {
+    fn asked(&self, t: &Test, then: Code) -> Code {
         let byte = Number::Byte;
         let element = |a: &String| Val::Load(byte, a.clone(), self.n.clone(), Box::new(uv(&self.i)));
-        let mut hit = Code::RetVal(Number::UInt64, uv(&self.i));
-        for t in self.tests.iter().rev() {
-            let rhs = match &t.rhs {
-                Against::Array(b) => element(b),
-                Against::Var(x) => var(byte, x),
-                Against::Byte(v) => Val::Lit(byte, *v as u64),
-            };
-            hit = branch(cmp(byte, t.op, element(&t.arr), rhs), hit, Code::Skip);
+        let rhs = match &t.rhs {
+            Against::Array(b) => element(b),
+            Against::Var(x) => var(byte, x),
+            Against::Byte(v) => Val::Lit(byte, *v as u64),
+        };
+        branch(cmp(byte, t.op, element(&t.arr), rhs), then, Code::Skip)
+    }
+
+    fn found(&self) -> Code {
+        Code::RetVal(Number::UInt64, uv(&self.i))
+    }
+
+    fn around(&self, round: Code) -> Code {
+        seq(count(&self.i, &self.n, round), Code::RetVal(Number::UInt64, uv(&self.n)))
+    }
+
+    /// Is `s` what this stands for?
+    fn is_body(&self, s: &Code) -> bool {
+        if !self.any {
+            return *s == self.around(self.tests.iter().rev().fold(self.found(), |hit, t| self.asked(t, hit)));
         }
-        seq(count(&self.i, &self.n, hit), Code::RetVal(Number::UInt64, uv(&self.n)))
+        // however the questions are grouped, they are asked in this order
+        let Some((_, _, round)) = first_of(s).and_then(counted) else { return false };
+        let all = steps(round);
+        all.len() == self.tests.len() && all.iter().zip(self.tests.iter()).all(|(s, t)| **s == self.asked(t, self.found())) && *s == self.around(round.clone())
     }
 
     fn fits(&self, f: &Fun) -> bool {
@@ -277,12 +293,43 @@ impl Scan {
     }
 }
 
+/// The loop, if a `return` is all that follows it.
+fn first_of(s: &Code) -> Option<&Code> {
+    match s {
+        Code::Seq(s, last) if matches!(&**last, Code::RetVal(_, _)) => Some(&**s),
+        _ => None,
+    }
+}
+
+/// What is done one after the other.
+fn steps(s: &Code) -> Vec<&Code> {
+    match s {
+        Code::Seq(a, b) => {
+            let mut all = steps(a);
+            all.extend(steps(b));
+            all
+        }
+        Code::Skip => Vec::new(),
+        _ => vec![s],
+    }
+}
+
 fn scan_in(s: &Code) -> Option<Scan> {
-    let s = match s {
-        Code::Seq(s, last) if matches!(&**last, Code::RetVal(_, _)) => &**s,
-        _ => return None,
-    };
-    let (i, n, s) = counted(s)?;
+    let (i, n, s) = counted(first_of(s)?)?;
+    let all = steps(s);
+    if all.len() > 1 {
+        // `if (a[i] == c || a[i] < d) { return i; }` is a question and a `return` for each
+        let mut tests = Vec::new();
+        for one in all.into_iter() {
+            tests.extend(tests_in(one).filter(|t| t.len() == 1)?);
+        }
+        return Some(Scan { i, n, tests, any: true });
+    }
+    Some(Scan { i, n, tests: tests_in(s)?, any: false })
+}
+
+/// The tests that lead to a `return`, one inside the other.
+fn tests_in(s: &Code) -> Option<Vec<Test>> {
     let mut tests = Vec::new();
     let mut at = s;
     while let Code::If(Val::Cmp(Number::Byte, op, a, r), b, none) = at {
@@ -298,14 +345,14 @@ fn scan_in(s: &Code) -> Option<Scan> {
         tests.push(Test { arr: loaded(a)?, op: *op, rhs });
         at = b;
     }
-    if matches!(at, Code::RetVal(_, _)) { Some(Scan { i, n, tests }) } else { None }
+    if matches!(at, Code::RetVal(_, _)) { Some(tests) } else { None }
 }
 
 pub fn scan(f: &Fun) -> Option<Scan> {
     if !matches!(f.accel, Some(Accel::Scan | Accel::Near | Accel::Order)) {
         return None;
     }
-    scan_in(&f.body).filter(|u| f.body == u.body() && u.fits(f))
+    scan_in(&f.body).filter(|u| u.is_body(&f.body) && u.fits(f))
 }
 
 pub fn is_scan(f: &Fun) -> bool {

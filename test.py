@@ -261,7 +261,9 @@ INLINE = {  # name: (source, exit code, WVN code)
   "scan: three tests":    (scan("a[i] != b[i] && a[i] >= c && b[i] < 'z'"), OK, None),
   "scan: a sum":          (scan("(int)a[i] + 1 == 5"), REFUSED, "WVN081"),
   "scan: elsewhere":      (scan("a[i + 1] == c"), REFUSED, "WVN081"),
-  "scan: either":         (scan("a[i] == c || b[i] == c"), REFUSED, "WVN081"),
+  "scan: either":         (scan("a[i] == c || b[i] == c"), OK, None),
+  "scan: both and either": (scan("(a[i] == c && b[i] == c) || a[i] < 9"), REFUSED, "WVN081"),
+  "scan: either, not at once": (scan("a[i] == c || b[i + 1] == c"), REFUSED, "WVN081"),
   "scan: returns more":   (scan(ret="i + 1"), REFUSED, "WVN081"),
   "scan: from the second": (scan(start="1"), REFUSED, "WVN081"),
   "scan: ints":           (scan("a[i] == b[i]").replace("const Byte *", "const int *"), REFUSED, "WVN081"),
@@ -560,6 +562,7 @@ SCAN_SABOTAGE = [
   ("scan: first look skips some", re.compile(r"(%\.e0\.k2 = add i64 \S+), 16"), r"\1, 17"),
   ("scan: signed", "icmp ult <16 x i8>", "icmp slt <16 x i8>"),
   ("scan: one test of two", re.compile(r"(%(\S+)\.h1 = and <16 x i1> %\S+), %\S+"), r"\1, %\2.h0"),
+  ("scan: all of them for any", re.compile(r"(\.h2 =) or (<16 x i1>)"), r"\1 and \2"),
   ("join: second part misplaced", re.compile(r"(%\.e\S+ = getelementptr inbounds i8, ptr %\.d\S+, i64) %\S+"), r"\1 0"),
   ("join: too little memory", re.compile(r"@wyve_pool_alloc_raw\(i64 %\.y\S+\)\n"), "@wyve_pool_alloc_raw(i64 1)\n"),
 ]
@@ -2752,6 +2755,12 @@ def adding_structs():
     rc, ll = run(WYVEC, "build", HERE / "tests/adding_structs.wyv"); expect(rc == 0)
     more = re.search(r"\ndefine [^\n]*@Wyve\$Rooms_moreBall_to_into_\(.*?\n}\n", ll, re.S)[0]; expect("i1 true)" in more and "i1 false)" not in more, "it moves them")
 
+def adding_many():
+    """Whole arrays of structs are added many at once, with nothing asked for each. What it prints was worked out in Python."""
+    f = HERE / "tests/adding_many.wyv"
+    rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == '0: 88 1 0 1, 0 1 0\n8: 4075929 82 58 45, 1645344 38 8\n16: 14776874 247 58 153, 12465882 97 57\n24: 116294929 870 626 325, 43332792 159 167\n32: 579042141 2527 2772 561, 102793341 214 348\n', out)
+    rc, ll = run(WYVEC, "build", f); expect(rc == 0 and "@Wyve$Rooms_layBall_to_count_(" in ll, "one after the other")
+
 def stretching():
     """What a function grows is made longer where it is if nothing else leads to it, wherever that function is called from. `s` is another name."""
     ways = lambda ll: set(re.findall(r"@wyve_pool_stretch\(ptr %\S+, i64 %\S+, i64 %\S+, i1 (\w+)\)", ll.split("@G_more_(", 1)[1].split("\n}\n")[0]))
@@ -3875,7 +3884,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "two names for a pool": beside, "keeping strings": keeping, "adding structs in loops": adding_structs, "adding until it returns": adding_until, "seeking": seeking, "signs": signs, "what stays the same": still, "oracle: still.wyv": lambda: oracle(HERE / "tests/still.wyv"), "seeking, and adding up": seeking_sums, "oracle: seeking_sums.wyv": lambda: oracle(HERE / "tests/seeking_sums.wyv"), "oracle: seeking.wyv": lambda: oracle(HERE / "tests/seeking.wyv"), "oracle: adding_until.wyv": lambda: oracle(HERE / "tests/adding_until.wyv"), "oracle: adding_structs.wyv": lambda: oracle(HERE / "tests/adding_structs.wyv"), "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "whole arrays of structs": adding_many, "two names for a pool": beside, "keeping strings": keeping, "adding structs in loops": adding_structs, "adding until it returns": adding_until, "seeking": seeking, "signs": signs, "what stays the same": still, "oracle: still.wyv": lambda: oracle(HERE / "tests/still.wyv"), "seeking, and adding up": seeking_sums, "oracle: seeking_sums.wyv": lambda: oracle(HERE / "tests/seeking_sums.wyv"), "oracle: seeking.wyv": lambda: oracle(HERE / "tests/seeking.wyv"), "oracle: adding_until.wyv": lambda: oracle(HERE / "tests/adding_until.wyv"), "oracle: adding_structs.wyv": lambda: oracle(HERE / "tests/adding_structs.wyv"), "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
@@ -3923,7 +3932,57 @@ def one_step(name, runs):
             p = subprocess.run([d / "s"], capture_output=True, text=True, timeout=120); expect(p.stdout == "0 wrong, enough of both\n", p.stdout + p.stderr)
         rc, out = run(WYVEC, "oracle", HERE / f"tests/{name}.wyv", env={"WYVE_ASK": how, "WYVE_OWN": "1"}); expect(rc == 0 and out.count("bit-exact") == 3, out)
 
-tests |= {"loops over arrays": sweeps, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "loops over rows": lambda: one_step("nests", True), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
+def room_to_spare():
+    """An array that grows has room behind its last element. A loop that asks once before all rounds has to ask for the elements, not for the room."""
+    fits = lambda v: -2**31 <= v < 2**31
+    rem = lambda a, b: abs(a) % b * (1 if a >= 0 else -1)
+    def want(what, n, count, k, at, big):
+        xs = [i * 7919 % 1000 - 500 for i in range(400)]
+        if at >= 0: xs[at] = big
+        out, said = list(range(count)), []
+        if what == 0:
+            if n > count or not all(fits(x * 3) and fits(x * 3 + 1) for x in xs[:n]): return None
+            out[:n] = [x * 3 + 1 for x in xs[:n]]
+        elif what == 1:
+            if n and n + k > count: return None
+            for i in range(n): out[i + k] = out[i] + 1
+        elif what == 2:
+            if n > count or not all(fits(sum(xs[:i])) for i in range(n + 1)): return None
+            said = [sum(xs[:n])]
+        elif what == 4:
+            rows = [xs[i * k:i * k + k] for i in range(n)]
+            if k and n * k > count or n > len(out) or not all(fits(sum(r[:i])) for r in rows for i in range(k + 1)): return None
+            out[:n] = [sum(r) for r in rows]
+        elif what == 5:
+            if n > max(count, 1): return None
+            said = [xs.index(max(xs[:n])) if n else 0]
+        else:
+            if n > max(count, 1): return None
+            said = [sum(xs[i + 1] < xs[i] for i in range(n - 1))]
+        h = 0
+        for x in out: h = rem(h * 31 + rem(x, 1000), 1000003)
+        return "".join(f"{v}\n" for v in [*said, h])
+    r = random.Random(7); cases = []
+    for _ in range(400):
+        n = r.choice([0, 1, 15, 16, 17, 31, 33, 47, 79, 80, 81, 100, 127, 128, 129, 200, 255]); what, k = r.randrange(6), r.choice([0, 1, 2, 16, 40])
+        if what == 4: k = r.choice([1, 3, 4, 7]); n //= k
+        count = max(0, min(300, (n * k if what == 4 else n + (k if what == 1 else 0)) + r.choice([0, 0, 0, 1, 5, 45, -1, -1, -3])))
+        cases.append((what, n, count, k, r.choice([-1, -1, -1, max(n - 1, 0), n, r.randrange(400)]), r.choice([715827882, 715827883, 2**31 - 1, -715827882, -715827883, -2**31])))
+    for how in ("pairs", "small", "plain"):
+        with tempfile.TemporaryDirectory() as d:
+            env = {"WYVE_ASK": how, "WYVE_CACHE": "0"}
+            if how == "pairs":
+                ll = Path(d) / "r.ll"; rc, out = run(WYVEC, "build", HERE / "tests/room_to_spare.wyv", "--program", "-o", ll, env=env)
+                expect(rc == 0 and "call i64 @wyve_packed_" in ll.read_text(), out)
+            rc, out = run(WYVEC, "exe", HERE / "tests/room_to_spare.wyv", "-o", Path(d) / "r", env=env); expect(rc == 0, out)
+            stops = 0
+            with concurrent.futures.ThreadPoolExecutor(4) as pool: got = list(pool.map(lambda c: run(Path(d) / "r", *map(str, c)), cases))
+            for c, (rc, out) in zip(cases, got):
+                w = want(*c); stops += w is None
+                expect(rc != 0 if w is None else (rc == 0 and out == w), f"{how} {c}: {rc} {out!r}, not {w!r}")
+            expect(80 < stops < 250, f"{stops} stops")
+
+tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
 NODES = """8 nodes, 4 deep, 60 is there
 no 65
 80 over 50, 50 below 80
@@ -4799,7 +4858,8 @@ tests["objects beside strings"] = objects_beside_strings
 tests["arrays of objects"] = object_arrays
 def object_arrays_by_chance():
     sys.path.insert(0, str(HERE / "tests")); from random_object_arrays import check
-    for seed in (1, 2): same, says = check(WYVEC, seed, 25); expect(same, says)
+    # in the program of seed 7005 only a variable that is not used any more has an object that another one sees
+    for seed, many in ((1, 25), (2, 25), (7005, 4)): same, says = check(WYVEC, seed, many); expect(same, says)
 tests["arrays of objects by chance"] = object_arrays_by_chance
 def arrays_in_objects():
     """An array of numbers or structs as a property of an object: the object has it, and a variable gets a copy."""
@@ -7211,6 +7271,31 @@ def own_pools_structs():
                 most = subprocess.run(["/usr/bin/time", "-l", exe], capture_output=True, text=True).stderr
                 expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
 tests["own pools of structs"] = own_pools_structs
+
+def own_rounds():
+    """What a round of a loop makes goes with the round, and what is for later stays, against a model: this took 261 MB."""
+    t, k = 0, 0
+    def leaving(n):
+        s = 0
+        for i in range(n):
+            t = str(i * 7)
+            if t.startswith("3"): continue
+            s += 2 * (len(t) + 1)
+            if len(t) > 4: return s * 10 + len(t)
+            if i == 5000: break
+        return s
+    for i in range(100000):
+        k = (k + (7 ^ i)) % 1000; t = (t + (3 ^ i ^ 1) + (1 ^ i) + (2 ^ i) + (1 if i % 3 == 0 else 5 ^ i) + 40 + k) % 1000003
+    for i in range(100000): t = (t + len(str(i))) % 1000003
+    want = f"kept 0 kept 4 KEPT 1 kept 4 6\n-{''.join(map(str, range(100)))} 10 81 {leaving(100000)}\n{t} {k}\n"
+    with tempfile.TemporaryDirectory() as d:
+        for how in ([], ["--quick"]):
+            exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/own_rounds.wyv", *how, "-o", exe); expect(rc == 0, out)
+            rc, out = run(exe, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, want), out)
+            if sys.platform == "darwin":
+                most = subprocess.run(["/usr/bin/time", "-l", exe], capture_output=True, text=True).stderr
+                expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
+tests["own rounds"] = own_rounds
 
 def loop_without_a_type():
     """`for (* *x in xs)` is told of where it stands."""

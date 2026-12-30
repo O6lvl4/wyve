@@ -571,6 +571,8 @@ struct Ctx<'a> {
     growing: Kept<(String, String, usize)>,
     /// Should every statement carry its line, for `wyvec why`?
     marks: Marks,
+    /// Does each round of a loop give back what it made?
+    by_rounds: bool,
     /// The array that is to receive what the next call returns
     into: Option<Bind>,
     /// The variable that is to receive the struct which the next call returns
@@ -2597,6 +2599,51 @@ impl<'a> Ctx<'a> {
         Ok(all_then(room, self.turns(test, b, step)?))
     }
 
+    /// The body of a loop. What a round makes for itself goes with it, as with ARC: it has a pool then, if the language lets it have one
+    /// there, which is if nothing of that is for later.
+    fn round(&self, b: &[Stmt]) -> E<Code> {
+        let plain = self.stmts(b)?;
+        if !self.by_rounds || !self.makes(&plain) || self.lengthens(&plain) {
+            return Ok(plain);
+        }
+        let mut c = self.clone();
+        c.pools += 1;
+        Ok(match c.stmts(b) {
+            Ok(code) => seq(Code::Open(self.pools, Vec::new()), seq(code, Code::Close(self.pools, Vec::new()))).keeping(self.pools),
+            Err(_) => plain,
+        })
+    }
+
+    /// Does an array from outside get longer in `code`? It would have to move out of a pool there each time that this closes.
+    fn lengthens(&self, code: &Code) -> bool {
+        let is_old = |x: &String, k: usize| k < self.pools || self.array_named(x).is_some() || self.growing.iter().any(|g| g.0 == *x);
+        let mut found = false;
+        code.each(&mut |c| match c {
+            Code::Grow(k, _, x, _) => found = found || is_old(x, *k),
+            Code::Call(c) => for ((x, _, k), _) in c.takes.iter() {
+                found = found || is_old(x, *k);
+            },
+            _ => {}
+        });
+        found
+    }
+
+    /// Does the round of a loop, `code`, take memory for something of its own? A part of a string is only read where it is.
+    fn makes(&self, code: &Code) -> bool {
+        const READS: [&str; 6] = ["substringToIndex_", "substringFromIndex_", "substringWithRange_", "substringFrom_length_", "stringByTrimmingWhitespace", "keyAt_"];
+        let is_new = |x: &String| self.array_named(x).is_none();
+        let mut found = false;
+        code.each(&mut |c| match c {
+            Code::Alloc(k, _, _, _) | Code::Join(k, _, _, _, _, _) => found = found || *k == self.pools,
+            Code::Grow(k, _, x, _) => found = found || *k == self.pools && is_new(x),
+            Code::Call(c) => if let Some((_, _, k)) = &c.bind {
+                found = found || *k == self.pools && !(c.fun.starts_with("Wyve$") && READS.iter().any(|r| c.fun.contains(r)));
+            },
+            _ => {}
+        });
+        found
+    }
+
     fn turns(&self, test: &Expr, b: &[Stmt], step: Code) -> E<Code> {
         let jumps = b.iter().any(|s| leaves(s));
         let j = format!(".j{}", self.depth);
@@ -2607,7 +2654,7 @@ impl<'a> Ctx<'a> {
         let mut n = 0;
         if !jumps && pull(&self.temp, &self.fitted(test), &mut n).0.is_empty() {
             let test = self.asked(test)?;
-            return Ok(Code::While(test, Box::new(and_then(inner.stmts(b)?, step))));
+            return Ok(Code::While(test, Box::new(and_then(inner.round(b)?, step))));
         }
         let go = |c: Code| if jumps { seq(Code::Set(Number::Int, j.clone(), Val::Lit(Number::Int, 0)), c) } else { c };
         let ask = self.asked_into(self.temp.clone(), &x, test)?;
@@ -2617,7 +2664,7 @@ impl<'a> Ctx<'a> {
             let left = cmp(Number::Int, Op::Eq, var(Number::Int, &j), Val::Lit(Number::Int, 1));
             next = branch(left, Code::Set(Number::Bool, x.clone(), truth(false)), next);
         }
-        let round = and_then(inner.stmts(b)?, next);
+        let round = and_then(inner.round(b)?, next);
         Ok(go(seq(ask, Code::While(var(Number::Bool, &x), Box::new(go(round))))))
     }
 
@@ -3688,14 +3735,20 @@ fn refused<T>(line: u64, message: &str, notes: &[&str]) -> E<T> {
     Err(vec![m])
 }
 
-/// Can nothing that the method makes be seen by who called it? It gives a number or nothing, and what it gets is numbers, and arrays
-/// that it only reads.
-fn keeps_to_itself(iface: &str, s: &Sig) -> bool {
+/// May the method have a pool of its own? What it makes and gives back cannot be in that, and is refused there. An array that it can make
+/// longer would have to move out of the pool each time.
+fn may_keep_to_itself(iface: &str, s: &Sig) -> bool {
     let k = &s.contracts;
     let is_ours = !iface.starts_with("Wyve$") && !iface.contains("any$") && !iface.starts_with("WYVProgram") && !crate::load::is_prelude(iface);
-    is_ours && matches!(s.gives, Gives::Value(_) | Gives::Nothing) && s.flat.also.is_empty() && s.flat.grows.is_empty()
+    is_ours && s.flat.grows.is_empty() && !matches!(s.gives, Gives::String | Gives::Array(_) | Gives::Held(_, _))
         && k.task.is_none() && !k.here && k.accel.is_none() && k.interrupt.is_none() && k.symbol.is_none() && !k.gives_place
-        && s.params.iter().all(|p| matches!(&p.ty, Type::Value(_) | Type::Pointer(_, true) | Type::Record(_, _, true)))
+}
+
+/// Is it a method of the program, where each round of a loop can give back what it made? A task may wait in the middle of one.
+fn gives_by_rounds(iface: &str, s: &Sig) -> bool {
+    let k = &s.contracts;
+    let is_ours = !iface.starts_with("Wyve$") && !iface.contains("any$") && !crate::load::is_prelude(iface);
+    is_ours && k.task.is_none() && !k.here && k.accel.is_none() && k.interrupt.is_none()
 }
 
 /// Does it take memory that stays when it returns, if what it calls does as `leaves` says?
@@ -3703,6 +3756,8 @@ pub fn leaves_memory(b: &Code, leaves: &dyn Fn(&crate::typed::Call) -> bool) -> 
     let mut found = false;
     b.each(&mut |c| match c {
         Code::Alloc(0, _, _, _) | Code::Join(0, _, _, _, _, _) | Code::Grow(0, _, _, _) => found = true,
+        // what is for a pool inside goes with that
+        Code::Call(c) if matches!(&c.bind, Some((_, _, k)) if *k > 0) => {}
         Code::Call(c) => found = found || leaves(c),
         _ => {}
     });
@@ -3717,16 +3772,21 @@ fn is_outermost(c: &crate::typed::Call) -> bool {
 /// The function of a method, and, where that may be of use, the same with a pool of its own: what it makes for itself goes when it
 /// returns then, as with ARC, which nobody can tell but by the memory. Which of them it is, the whole program says.
 pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s: &Sig, body: &[Stmt], line: u64, marks: Marks) -> E<(Fun, Option<Fun>)> {
-    let f = elab_in(all, consts, iface, symbol, s, body, line, marks, false)?;
-    let own = if keeps_to_itself(iface, s) && leaves_memory(&f.body, &is_outermost) {
-        elab_in(all, consts, iface, symbol, s, body, line, marks, true).ok()
+    // the loops first with rounds that give back what they made. Where that does not fit, and where there is a mistake, without
+    let one = |has_pool: bool| match elab_in(all, consts, iface, symbol, s, body, line, marks, has_pool, gives_by_rounds(iface, s)) {
+        Err(_) if gives_by_rounds(iface, s) => elab_in(all, consts, iface, symbol, s, body, line, marks, has_pool, false),
+        done => done,
+    };
+    let f = one(false)?;
+    let own = if may_keep_to_itself(iface, s) && leaves_memory(&f.body, &is_outermost) {
+        one(true).ok()
     } else {
         None
     };
     Ok((f, own))
 }
 
-fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s: &Sig, body: &[Stmt], line: u64, marks: Marks, has_pool: bool) -> E<Fun> {
+fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s: &Sig, body: &[Stmt], line: u64, marks: Marks, has_pool: bool, by_rounds: bool) -> E<Fun> {
     let k = &s.contracts;
     let structs = all.structs;
     if k.vectorize.is_some() || k.airborne || !k.limits.is_empty() {
@@ -3749,7 +3809,7 @@ fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s
         arrays: Kept::of(s.params.iter().filter(|p| p.ty.elem().is_some()).cloned().collect()),
         lens: Kept::of(k.bounds.clone()), vars: Kept::of(Vec::new()), line, temp: String::from(".c"), depth: 0, jump: None,
         records: Kept::of(Vec::new()), values: Kept::of(Vec::new()), strings: Kept::of(Vec::new()), literals: Kept::of(Vec::new()), pools: 0, levels: Kept::of(Vec::new()),
-        growing: Kept::of(Vec::new()), marks: if k.accel.is_none() { marks } else { Marks::None }, into: None, base: None, resets: Kept::of(Vec::new()),
+        growing: Kept::of(Vec::new()), marks: if k.accel.is_none() { marks } else { Marks::None }, by_rounds, into: None, base: None, resets: Kept::of(Vec::new()),
         walked: Kept::of(Vec::new()), fixed: Kept::of(Vec::new()), narrow: all.narrow && !crate::load::is_prelude(iface) && !iface.starts_with("Wyve$") && !iface.contains("any$") && k.accel.is_none(),
     };
     for p in s.params.iter() {
@@ -3939,6 +3999,7 @@ fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s
             Some(Accel::Scan | Accel::Near | Accel::Order) => refused(line, "scan required, but these are not the loops of one", &[
                 "@bounds(a: n, b: n) on arrays of Wyve$Byte, and no more than this, with one or more tests:",
                 "  for (Wyve$UInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }",
+                "  or with `||` in place of each `&&`, and",
                 "  return n;",
             ]),
             _ => refused(line, "transposition required, but these are not the loops of one", &[

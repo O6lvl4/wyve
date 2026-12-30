@@ -286,8 +286,9 @@ Memory that lives longer comes from a pool:
 ```
 
 As in Objective-C, what is made by a method like `arrayWithLength:` belongs to the innermost pool
-that is open, or, in a function that opens none, to its caller's. A method that gives back a number or nothing, and gets
-only numbers, strings and arrays it does not change, has a pool of its own: what it makes is freed when it returns, also what its structs have in their arrays. There is no `alloc`, as nothing
+that is open, or, in a function that opens none, to its caller's. What only a method itself
+uses is freed when it returns, and what only a round of a loop uses when the round is over, as if there were a pool. That is so where nothing made there
+is given back, kept for later or added to an array from outside; else it waits for the pool that is open, and an `@autoreleasepool` in the loop is of use. There is no `alloc`, as nothing
 is owned by a variable. A function may return a string, or an array or a dictionary of anything (see below),
 but not a buffer of its own. Pointers cannot be stored, and a
 name cannot be used outside its pool, so there is no way to write a use after free. A single
@@ -1684,7 +1685,8 @@ for (UInteger i = 0; i < n; i++) { if (a[i] >= low && a[i] != b[i]) { return i; 
 return n;
 ```
 
-Each test compares a `Byte` of an array, at `i`, with another, a variable or a constant.
+Each test compares a `Byte` of an array, at `i`, with another, a variable or a constant. With `||` between all of them,
+as in `if (a[i] == '"' || a[i] < 32)`, it is the first place where any of them holds; `&&` and `||` do not mix.
 It runs on 64, 16 or 8 bytes at a time, on any CPU, and never reads past the arrays. Strings
 compare and search with it. `indexOfString:` looks for the first and last byte of a word
 together; on text made to defeat that, its time grows with both lengths multiplied.

@@ -1,0 +1,40 @@
+// Whole arrays of structs, truths and strings added to arrays that are properties: with room for all, for some and for none.
+@interface Ball : Struct
+@property float x;
+@property Byte colour;
+@property double weight;
+@end
+@interface Store : Struct
+@property MutableArray<Ball> *balls;
+@property MutableArray<Ball> *others;
+@property MutableArray<BOOL> *marks;
+- (void)add:(Array<Ball> *)some;
+- (void)twice;
+- (void)take;
+- (Int64)sum;
+@end
+@implementation Store
+- (void)add:(Array<Ball> *)some { [self.balls addObjectsFromArray:some]; }
+- (void)twice { [self.balls addObjectsFromArray:self.balls]; }
+- (void)take { [self.others addObjectsFromArray:self.balls]; }
+- (Int64)sum
+{
+    Int64 s = 0, k = 1;
+    for (Ball b in self.balls) { s += ((Int64)b.x + (Int64)b.colour * 3 + (Int64)b.weight) * k; k = (k * 7 + 1) & 1023; }
+    for (Ball b in self.others) { s += ((Int64)b.x + (Int64)b.colour * 5 + (Int64)b.weight) * k; k = (k * 5 + 3) & 1023; }
+    for (BOOL m in self.marks) { s += (m ? 11 : 2) * k; k = (k * 3 + 5) & 1023; }
+    return s;
+}
+@end
+int main(void) {
+    Store s = {}, t = {};
+    MutableArray<Ball> *few = [MutableArray array]; MutableArray<BOOL> *marks = [MutableArray array];
+    for (int n = 0; n < 40; n++) {
+        [few addObject:(Ball){(float)n, (Byte)(n * 6), (double)n * 2}]; [marks addObject:n % 3 == 0];
+        [s add:few]; [t.balls addObjectsFromArray:few]; [s.marks addObjectsFromArray:marks];
+        if (n % 13 == 5) { [s twice]; [s take]; }
+        if (n % 9 == 4) { [t.balls removeObjectsInRange:MakeRange(3, t.balls.count / 2)]; [t take]; [s.balls addObjectsFromArray:t.others]; }
+        if (n % 8 == 0) { Log(@"%d: %lld %d %d %d, %lld %d %d", n, [s sum], (int)s.balls.count, (int)s.others.count, (int)s.marks.count, [t sum], (int)t.balls.count, (int)t.others.count); }
+    }
+    return 0;
+}
