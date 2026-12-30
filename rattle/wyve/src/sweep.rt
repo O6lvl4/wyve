@@ -60,6 +60,8 @@ struct Sweep<'a> {
     /// What comes before the statement at hand
     before: Vec<Code>,
     names: usize,
+    /// The `int`s that stay the same and are known not to be below 0
+    raised: Vec<String>,
     /// Is it in a branch?
     inside: bool,
     /// How many notes it takes, and which
@@ -134,6 +136,66 @@ fn each_set(s: &Code, f: &mut dyn FnMut(Number, &String, &Val)) {
 
 fn reads(e: &Val, x: &str) -> bool {
     matches!(e, Val::Var(_, y) if y == x) || e.parts().into_iter().any(|a| reads(a, x))
+}
+
+/// Does `e` stay the same in all rounds, whatever it takes to work it out? `set` is what they set, and `i`. What it loads may change.
+fn is_still(e: &Val, set: &[String]) -> bool {
+    match e {
+        Val::Var(_, x) => !set.contains(x),
+        Val::Lit(_, _) => true,
+        Val::Bin(_, _, a, b) => is_still(a, set) && is_still(b, set),
+        Val::Conv(_, _, a) | Val::Neg(_, a) => is_still(a, set),
+        _ => false,
+    }
+}
+
+/// `e` with a name for each `int` in it that is worked out anew in each round and stays the same. An `int r` that counts an outer loop
+/// is one: it is counted in 64 bits. Not in subscripts, which are looked at by themselves.
+fn held(e: &Val, set: &[String], out: &mut Vec<Val>) -> Val {
+    if matches!(e, Val::Bin(T, _, _, _) | Val::Conv(_, T, _) | Val::Neg(T, _)) && is_still(e, set) {
+        let k = out.iter().position(|x| x == e).unwrap_or(out.len());
+        if k == out.len() {
+            out.push(e.clone());
+        }
+        return var(T, &format!(".held.{k}"));
+    }
+    let mut of = |a: &Val| Box::new(held(a, set, out));
+    match e {
+        Val::Bin(t, op, a, b) if *t != WORD => {
+            let a = of(a);
+            Val::Bin(*t, *op, a, of(b))
+        }
+        Val::Cmp(t, op, a, b) if *t != WORD => {
+            let a = of(a);
+            Val::Cmp(*t, *op, a, of(b))
+        }
+        Val::Conv(f, t, a) => Val::Conv(*f, *t, of(a)),
+        Val::Neg(t, a) => Val::Neg(*t, of(a)),
+        e => e.clone(),
+    }
+}
+
+/// The same for a round, but for what is in a branch: a round may not come there, and what it works out may stop the program.
+fn held_in(s: &Code, set: &[String], out: &mut Vec<Val>) -> Code {
+    match s {
+        Code::Seq(a, b) => {
+            let a = held_in(a, set, out);
+            seq(a, held_in(b, set, out))
+        }
+        Code::Set(t, x, e) => Code::Set(*t, x.clone(), held(e, set, out)),
+        Code::Store(t, a, n, i, e) => Code::Store(*t, a.clone(), n.clone(), i.clone(), held(e, set, out)),
+        Code::If(c, a, b) => Code::If(held(c, set, out), a.clone(), b.clone()),
+        s => s.clone(),
+    }
+}
+
+/// Those that come from a number without a sign.
+fn raised(all: &[Val]) -> Vec<String> {
+    all.iter().enumerate().filter(|e| matches!(e.1, Val::Conv(WORD | Number::Byte, T, _))).map(|(k, _)| format!(".held.{k}")).collect()
+}
+
+fn holds(all: &[Val]) -> Vec<Code> {
+    all.iter().enumerate().map(|(k, e)| put(T, &format!(".held.{k}"), e.clone())).collect()
 }
 
 /// The body without its last statement, if that is `i++`.
@@ -293,6 +355,7 @@ impl<'a> Sweep<'a> {
         // with a number that is known, one of them does
         let sign = match k {
             Val::Lit(_, k) => (*k as u32 as i32).signum(),
+            Val::Var(T, x) if self.raised.contains(x) => 1,
             _ => 0,
         };
         let sign = if op == Op::Sub { -sign } else { sign };
@@ -537,6 +600,10 @@ pub fn swept(c: &Val, b: &Code) -> Option<Code> {
     if set.iter().any(|v| v.1 == *i) {
         return None;
     }
+    let mut names: Vec<String> = set.iter().map(|v| v.1.clone()).collect();
+    names.push(i.clone());
+    let mut still = Vec::new();
+    let all = held_in(&all, &names, &mut still);
     let mut from = Vec::new();
     brought(&all, &mut Vec::new(), &set, &mut from);
     let totals: Vec<String> = set.iter().filter(|(t, x)| {
@@ -548,7 +615,7 @@ pub fn swept(c: &Val, b: &Code) -> Option<Code> {
     }).map(|v| v.1.clone()).collect();
     let most = totals.iter().map(|x| times(&all, x)).max().unwrap_or(1);
     let mut w = Sweep {
-        i, set, totals, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, inside: false, notes: 0, note: false, wide: false,
+        i, set, totals, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: raised(&still), inside: false, notes: 0, note: false, wide: false,
         factors: false, starts: Vec::new(), ends: Vec::new(),
     };
     if !w.rests(h) || most > 4 {
@@ -599,6 +666,7 @@ pub fn swept(c: &Val, b: &Code) -> Option<Code> {
     let slow = repeat(c.clone(), b.clone());
     // they would be worked out in the first round, and stop there if they cannot be
     let mut first: Vec<Code> = w.beside.iter().enumerate().map(|(k, e)| set_word(&beside_name(k), e.clone())).collect();
+    first.extend(holds(&still));
     first.push(asked);
     let many = all_then(first, Code::Skip);
     let enough = cmp(WORD, Op::Ge, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SOME));
@@ -637,7 +705,8 @@ fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u6
     let few = branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), turns(body.clone(), 0xfff0_0000, 0xffff_8000, 1), turns(signed_sizes(body), 0xffe0_0000, 0xffff_0000, 2));
     let slowly = seq(repeat(below(END), b.clone()), next(1));
     first.push(branch(cmp(T, Op::Ge, size, lit(T, 0)), branch(cmp(WORD, Op::Lt, uv(KIND), u64_of(2)), few, slowly.clone()), slowly));
-    seq(next(0), repeat(below(UNTIL), all_then(first, Code::Skip)))
+    // what it was at last is where the next row begins, and so 0 in the first one
+    repeat(below(UNTIL), all_then(first, Code::Skip))
 }
 
 /// How many rounds of a search are looked at together.
@@ -759,7 +828,7 @@ pub fn sought(c: &Val, b: &Code) -> Option<Code> {
         set.push((t, x.clone()));
     });
     let mut w = Sweep {
-        i, set, totals: Vec::new(), beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, inside: false, notes: 0, note: false, wide: false,
+        i, set, totals: Vec::new(), beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: Vec::new(), inside: false, notes: 0, note: false, wide: false,
         factors: false, starts: Vec::new(), ends: Vec::new(),
     };
     if !w.rests(h) {
@@ -776,7 +845,10 @@ pub fn sought(c: &Val, b: &Code) -> Option<Code> {
         names.retain(|n| n.0 != *x);
         names.push((x.clone(), e));
     }
-    let test = w.calm(&renamed(ends, &names))?;
+    let mut moves: Vec<String> = w.set.iter().map(|v| v.1.clone()).collect();
+    moves.push(i.clone());
+    let mut still = Vec::new();
+    let test = w.calm(&held(&renamed(ends, &names), &moves, &mut still))?;
     if w.notes > 0 || w.ways.is_empty() || !w.before.is_empty() || (0..w.set.len()).any(|k| reads(&test, &w.set[k].1)) {
         return None;
     }
@@ -790,7 +862,7 @@ pub fn sought(c: &Val, b: &Code) -> Option<Code> {
     let looks = |last: Val, found: Code| seq(set_word(LAST, last), seq(repeat(cmp(WORD, Op::Lt, uv(i), uv(LAST)), turn), branch(is_found(), seq(set_word(i, bin(Op::WrapSub, uv(i), u64_of(LOOK))), found), Code::Skip)));
     let end = bin(Op::WrapSub, uv(UNTIL), u64_of(LOOK));
     let pass = if after.is_empty() {
-        seq_all(&w, all_within(&w, looks(end, Code::Skip)))
+        seq_all(&w, &still, all_within(&w, looks(end, Code::Skip)))
     } else {
         let below = cmp(WORD, Op::Lt, uv(i), uv(END));
         let mut round: Vec<Code> = first.iter().chain(after.iter()).map(|s| (*s).clone()).collect();
@@ -799,9 +871,9 @@ pub fn sought(c: &Val, b: &Code) -> Option<Code> {
         let rounds = swept(&below, &round).unwrap_or(repeat(below, round));
         let last = bin(Op::Wrap, uv(i), bin(Op::Min, bin(Op::WrapSub, uv(REST), uv(i)), u64_of(AHEAD)));
         // that loop has names of its own for what stands beside `i`
-        let part = seq_all(&w, seq(looks(last, set_word(REST, u64_of(0))), seq(set_word(END, uv(i)), seq(set_word(i, uv(FROM)), rounds))));
+        let part = seq_all(&w, &still, seq(looks(last, set_word(REST, u64_of(0))), seq(set_word(END, uv(i)), seq(set_word(i, uv(FROM)), rounds))));
         let parts = seq(set_word(REST, end), repeat(cmp(WORD, Op::Lt, uv(i), uv(REST)), seq(set_word(FROM, uv(i)), part)));
-        seq_all(&w, all_within(&w, parts))
+        seq_all(&w, &still, all_within(&w, parts))
     };
     // the first rounds, as they are but for where they end
     let close = cmp(WORD, Op::Lt, uv(i), uv(END));
@@ -836,9 +908,11 @@ pub fn sought(c: &Val, b: &Code) -> Option<Code> {
     })
 }
 
-/// What stands beside `i` in the subscripts is worked out first. The first round would do that too, and stop there if it cannot be.
-fn seq_all(w: &Sweep, then: Code) -> Code {
-    all_then(w.beside.iter().enumerate().map(|(k, e)| set_word(&beside_name(k), e.clone())).collect(), then)
+/// What stays the same, and what stands beside `i` in the subscripts, is worked out first. The first round would do that too, and stop there if it cannot be.
+fn seq_all(w: &Sweep, still: &[Val], then: Code) -> Code {
+    let mut all = holds(still);
+    all.extend(w.beside.iter().enumerate().map(|(k, e)| set_word(&beside_name(k), e.clone())));
+    all_then(all, then)
 }
 
 fn is_next(e: &Val, i: &str) -> bool {
