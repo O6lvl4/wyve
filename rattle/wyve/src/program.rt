@@ -45,6 +45,8 @@ pub struct Program {
     pub shared: Vec<(String, String)>,
     /// Are there strings that each struct has for itself?
     pub owns_strings: bool,
+    /// The names of variables that are sets, and whether those can change
+    pub sets: Vec<(String, bool)>,
     /// Are there any `MutableString`s?
     pub has_letters: bool,
     /// The results with an array in them, and the methods that return one
@@ -82,7 +84,7 @@ impl Program {
         }
         Program {
             ifaces: m.ifaces, impls: m.impls, extensions: m.extensions, structs, parts, texts: Vec::new(), lists: Vec::new(),
-            layouts: Vec::new(), readonly: m.readonly, shared: m.shared, owns_strings: false, has_letters: false, listings: Vec::new(), columnar: m.columnar, devices: m.devices, interrupts: m.interrupts, objects: m.objects, here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false,
+            layouts: Vec::new(), readonly: m.readonly, shared: m.shared, owns_strings: false, has_letters: false, sets: Vec::new(), listings: Vec::new(), columnar: m.columnar, devices: m.devices, interrupts: m.interrupts, objects: m.objects, here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false,
             later: Vec::new(), giving: Vec::new(),
         }
     }

@@ -696,7 +696,7 @@ impl Files {
         let mut users = Vec::new();
         for k in 0..count {
             let mut is_user = false;
-            if self.files[k].tokens.iter().any(|t| t.is_word("MutableDictionary") || t.is_word("Dictionary")) {
+            if self.files[k].tokens.iter().any(|t| ["MutableDictionary", "Dictionary", "MutableArray", "Array"].iter().any(|w| t.is_word(w))) {
                 let before = maps.len();
                 let ts = std::mem::take(&mut self.files[k].tokens);
                 self.files[k].tokens = maps::spelled(ts, &mut maps)?;

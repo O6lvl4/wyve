@@ -41,6 +41,7 @@ pub mod reassoc;
 pub mod results;
 pub mod rows;
 pub mod selves;
+pub mod sets;
 pub mod sources;
 pub mod surface;
 pub mod tables;
