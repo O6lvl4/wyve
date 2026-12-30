@@ -52,6 +52,17 @@
 + (BOOL)opens:(Token)t { return t.kind == SymbolToken && ([t.text isEqualToString:@"{"] || [t.text isEqualToString:@"@{"]); }
 @end
 
+/// `@property (getter=isOn) BOOL on;`
+@interface Accessor : Struct
+/// Empty until the struct is known
+@property String *of;
+@property String *field;
+@property String *type;
+@property String *getter;
+@property String *setter;
+@property UInteger line;
+@end
+
 @interface Parser : Struct
 @property MutableArray<Token> *tokens;
 @property UInteger at;
@@ -64,6 +75,10 @@
 @property MutableArray<UInteger> *oldAt;
 /// What the method whose body is read returns
 @property Gives gives;
+/// The properties of this file with `getter=` or `setter=`
+@property MutableArray<Accessor> *accessors;
+/// Are the properties those of an `Object`?
+@property BOOL onHeap;
 - (void)overwrite:(UInteger)at with:(Token)t;
 - (void)reset:(UInteger)at;
 - (void)wrong:(String *)why line:(UInteger)line;
