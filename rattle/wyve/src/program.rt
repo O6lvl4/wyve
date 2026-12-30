@@ -55,6 +55,7 @@ pub struct Program {
     /// Until `driven`, which leaves none
     pub devices: Vec<Device>,
     pub interrupts: Vec<Interrupt>,
+    pub objects: Vec<String>,
     /// What the CPU has that is compiled for, by the names of `@available`
     pub here: Vec<String>,
     /// The constants that each file sees
@@ -83,7 +84,7 @@ impl Program {
         }
         Program {
             ifaces: m.ifaces, impls: m.impls, extensions: m.extensions, structs, parts, texts: Vec::new(), lists: Vec::new(),
-            layouts: Vec::new(), readonly: m.readonly, shared: m.shared, owns_strings: false, has_letters: false, sets: Vec::new(), listings: Vec::new(), columnar: m.columnar, devices: m.devices, interrupts: m.interrupts, here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false,
+            layouts: Vec::new(), readonly: m.readonly, shared: m.shared, owns_strings: false, has_letters: false, sets: Vec::new(), listings: Vec::new(), columnar: m.columnar, devices: m.devices, interrupts: m.interrupts, objects: m.objects, here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false,
             later: Vec::new(), giving: Vec::new(),
         }
     }

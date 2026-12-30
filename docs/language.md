@@ -815,7 +815,7 @@ An interface on `CLibrary` is a set of functions that C has, and the only way to
 
 - `@symbol` is the name in C. The parameters stand in C's order, with labels of your own.
 - There is no `@implementation`: what the function does is up to C.
-- It takes and returns numbers and `BOOL`, and takes arrays of numbers. For every array `@bounds` says how long it has to be,
+- It takes and returns numbers, `BOOL` and strings, and takes arrays of numbers. For every array `@bounds` says how long it has to be,
   and it is not called with less.
 - An `int` is C's `int`, an `Int64` its `int64_t`, a `UInteger` its `size_t`, a `Byte` its `uint8_t`. A `long` of C has 64
   bits on macOS and Linux.
@@ -823,6 +823,45 @@ An interface on `CLibrary` is a set of functions that C has, and the only way to
 **Nothing can check what C does**, nor that the declaration is what C has: a wrong type, or an array that C writes beyond its
 `@bounds`, is not found. A function with `...`, such as `printf`, cannot be declared, and no error says so. Of a package,
 `wyvec add` says which functions of C it can call.
+
+A `String *` goes to C as a copy that ends in a 0, which is gone after the call; with a 0 inside, the program stops, as C would
+only see a part. What C returns as a `String *` is copied right away, since C may change it with the next call, and is empty where
+C returns `NULL`. Where C takes a pointer that you leave out, declare a `UInteger` and give 0.
+
+`@link("sqlite3")` above a function links the library that has it, as `-lsqlite3`; once in a program is enough.
+
+### Objects of C
+
+What only C knows the inside of, as `sqlite3 *`, is an interface on `CObject`:
+
+```objc
+@interface Database : CObject
+@symbol("sqlite3_close")
+- (void)dealloc;
+@symbol("sqlite3_errmsg")
+- (String *)message;
+@end
+
+@interface SQLite : CLibrary
+@link("sqlite3")
+@symbol("sqlite3_open")
++ (int)open:(String *)path into:(Database **)database;
+@end
+
+Database *db;
+if ([SQLite open:@"notes.db" into:&db] != 0) { Log(@"%@", [db message]); return 1; }
+```
+
+- `dealloc` says how one is closed, and is needed. It is called by itself where the scope of the variable ends, on every way out:
+  `return`, `break` and `continue` too. The last one opened is closed first. A program that is stopped by a check closes nothing.
+- C gives one through a `Database **`, which takes `&db`, or by returning a `Database *`. A variable that is filled again closes
+  what it had.
+- A method with `-` gets the object as C's first parameter. `[db message]` where C gave nothing stops the program;
+  `if (db)` and `if (!db)` ask.
+- It can be handed on to a method, as `(Database *)db`, which then does not close it. It cannot be copied, returned, kept in a struct
+  or an array, or used in a block yet: with two names for one, both would close it.
+
+[`examples/notes.wyv`](../examples/notes.wyv) keeps notes in a file of SQLite.
 
 What `Log` printed is kept until there is more of it or the program ends, so what C prints meanwhile can come out before it.
 

@@ -1,0 +1,75 @@
+// Notes in a file of SQLite: a library of C, whose objects are closed by themselves.
+//
+//     wyvec exe examples/notes.wyv -o notes
+//     ./notes notes.db "buy milk"
+
+@interface Database : CObject
+@symbol("sqlite3_close")
+- (void)dealloc;
+@symbol("sqlite3_errmsg")
+- (String *)message;
+@end
+
+@interface Statement : CObject
+@symbol("sqlite3_finalize")
+- (void)dealloc;
+@symbol("sqlite3_step")
+- (int)step;
+@symbol("sqlite3_column_int64")
+- (Int64)integerAt:(int)column;
+@symbol("sqlite3_column_text")
+- (String *)textAt:(int)column;
+// The last one says who frees the text; -1 has SQLite make its own copy.
+@symbol("sqlite3_bind_text")
+- (int)bind:(int)place text:(String *)text length:(int)length keeping:(Int64)how;
+@end
+
+@interface SQLite : CLibrary
+@link("sqlite3")
+@symbol("sqlite3_open")
++ (int)open:(String *)path into:(Database **)database;
+// A length of -1 is up to the end, and a `rest` of 0 leaves out what SQLite would say about more than one statement.
+@symbol("sqlite3_prepare_v2")
++ (int)prepare:(Database *)database text:(String *)text length:(int)length into:(Statement **)statement rest:(UInteger)rest;
+@end
+
+enum { Row = 100, Done = 101 };
+
+@interface Notes
++ (BOOL)add:(String *)text to:(Database *)database;
++ (BOOL)show:(Database *)database;
+@end
+
+@implementation Notes
++ (BOOL)add:(String *)text to:(Database *)database
+{
+    Statement *insert;
+    if ([SQLite prepare:database text:@"insert into notes (text) values (?)" length:-1 into:&insert rest:0] != 0) { return NO; }
+    [insert bind:1 text:text length:-1 keeping:-1];
+    return [insert step] == Done;
+}
+
++ (BOOL)show:(Database *)database
+{
+    Statement *all;
+    if ([SQLite prepare:database text:@"select id, text from notes order by id" length:-1 into:&all rest:0] != 0) { return NO; }
+    while ([all step] == Row) { Log(@"%d. %@", (int)[all integerAt:0], [all textAt:1]); }
+    return YES;
+}
+@end
+
+int main(void)
+{
+    if (ProcessInfo.argumentCount < 2) { Log(@"notes <file> [a note]…"); return 1; }
+    Database *database;
+    if ([SQLite open:[ProcessInfo argumentAtIndex:1] into:&database] != 0) { Log(@"cannot open it: %@", [database message]); return 1; }
+    Statement *table;
+    if ([SQLite prepare:database text:@"create table if not exists notes (id integer primary key, text text)" length:-1 into:&table rest:0] != 0 || [table step] != Done) {
+        Log(@"%@", [database message]);
+        return 1;
+    }
+    for (UInteger i = 2; i < ProcessInfo.argumentCount; i++) {
+        if (![Notes add:[ProcessInfo argumentAtIndex:i] to:database]) { Log(@"%@", [database message]); return 1; }
+    }
+    return [Notes show:database] ? 0 : 1;
+}

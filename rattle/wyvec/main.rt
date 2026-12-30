@@ -262,6 +262,20 @@ fn objects(dir: &Folder, file: &str, todo: &[emit::Part], main: bool) -> S<Vec<S
     Ok((0..todo.len()).map(|k| dir.file(&format!("{k}.o"))).collect())
 }
 
+/// The libraries of C that `@link` asks for, as the linker takes them.
+fn links_of(p: &Program) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for s in p.ifaces.iter().chain(p.extensions.iter()).flat_map(|i| i.1.iter()) {
+        if let Some(n) = &s.contracts.link {
+            let flag = format!("-l{n}");
+            if !out.contains(&flag) {
+                out.push(flag);
+            }
+        }
+    }
+    out
+}
+
 /// The files to link. `None`: the clang that waited has done that too.
 fn compiled(dir: &Folder, file: &str, prog: &Prog, main: bool, waiting: &mut Early) -> S<Option<Vec<String>>> {
     let total: usize = prog.iter().map(|d| emit::def_weight(&d.1)).sum();
@@ -281,17 +295,25 @@ fn compiled(dir: &Folder, file: &str, prog: &Prog, main: bool, waiting: &mut Ear
 }
 
 /// Make a program of the module at `exe`.
-fn link(dir: &Folder, exe: &str, file: &str, prog: &Prog, waiting: &mut Early) -> S<()> {
+fn link(dir: &Folder, exe: &str, file: &str, prog: &Prog, links: &[String], waiting: &mut Early) -> S<()> {
+    // the clang that waits was started before anybody knew of these
+    if !links.is_empty() {
+        waiting.cancel();
+    }
     let objs = match compiled(dir, file, prog, true, waiting)? {
         Some(o) => o,
         None => return Ok(()),
     };
-    let (first, last) = around(true, exe);
+    let (first, mut last) = around(true, exe);
+    last.extend(links.iter().cloned());
     waiting.link(&first, &objs, &last)
 }
 
 /// Make a library: an object file if the name ends in `.o`, else a shared one.
-fn library(dir: &Folder, out: &str, file: &str, prog: &Prog, waiting: &mut Early) -> S<()> {
+fn library(dir: &Folder, out: &str, file: &str, prog: &Prog, links: &[String], waiting: &mut Early) -> S<()> {
+    if !links.is_empty() {
+        waiting.cancel();
+    }
     let mut objs = match compiled(dir, file, prog, false, waiting)? {
         Some(o) => o,
         None => return Ok(()),
@@ -300,7 +322,11 @@ fn library(dir: &Folder, out: &str, file: &str, prog: &Prog, waiting: &mut Early
         objs.extend(words(&["-c", "-o", out]));
         return clang(&objs);
     }
-    let (first, last) = around(false, out);
+    let (first, mut last) = around(false, out);
+    // an object file is linked by who uses it
+    if !out.ends_with(".o") {
+        last.extend(links.iter().cloned());
+    }
     waiting.link(&first, &objs, &last)
 }
 
@@ -382,10 +408,10 @@ fn run_driver(ks: &[&Kernel]) -> String {
     s
 }
 
-fn run(dir: &Folder, file: &str, prog: &Prog, ir: &dyn Fn() -> String, waiting: &mut Early) -> S<i32> {
+fn run(dir: &Folder, file: &str, prog: &Prog, links: &[String], ir: &dyn Fn() -> String, waiting: &mut Early) -> S<i32> {
     if lookup(prog, MAIN).is_some() {
         let exe = dir.file("p");
-        link(dir, &exe, file, prog, waiting)?;
+        link(dir, &exe, file, prog, links, waiting)?;
         let code = match start(&exe, &[], None) {
             Some(r) => r.wait(),
             None => return Err(format!("cannot run {exe}")),
@@ -468,6 +494,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
         }
     };
     let has_main = lookup(&prog, MAIN).is_some();
+    let links = links_of(&module);
     match (cmd, opt) {
         ("check", _) => {
             let kernels = prog.iter().filter(|d| matches!(&d.1, Def::Kernel(_))).count();
@@ -511,7 +538,9 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
             let dir = Folder::new()?;
             let ll = dir.file("d.ll");
             said(fs::write(ll.as_str(), debugged(file, &files, &module, &prog)?), &ll)?;
-            clang(&words(&["-O0", "-g", "-Wno-override-module", "-o", to, &ll, "-lm"])).map(|_| 0)
+            let mut args = words(&["-O0", "-g", "-Wno-override-module", "-o", to, &ll, "-lm"]);
+            args.extend(links);
+            clang(&args).map(|_| 0)
         }
         ("header", to) => write(to, header::header(file, &header::declared(&prog, module))),
         ("talk", _) => {
@@ -519,9 +548,9 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
             Ok(if talk(&dir, &prog, &whole())? { 0 } else { 1 })
         }
         ("exe" | "lib" | "run", to) => match (&dir, cmd, to) {
-            (Some(dir), "exe", Some(to)) => link(dir, to, file, &prog, &mut waiting).map(|_| 0),
-            (Some(dir), "lib", Some(to)) => library(dir, to, file, &prog, &mut waiting).map(|_| 0),
-            (Some(dir), _, _) => run(dir, file, &prog, &whole, &mut waiting),
+            (Some(dir), "exe", Some(to)) => link(dir, to, file, &prog, &links, &mut waiting).map(|_| 0),
+            (Some(dir), "lib", Some(to)) => library(dir, to, file, &prog, &links, &mut waiting).map(|_| 0),
+            (Some(dir), _, _) => run(dir, file, &prog, &links, &whole, &mut waiting),
             _ => Ok(1),
         },
         ("why", only) => why(&module, &files, file, machine(), only),

@@ -1,0 +1,82 @@
+// Objects of C: every way out of a scope closes what is open there, once, the last one first.
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@end
+
+@interface Things : CLibrary
+@link("things")
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("things_there")
++ (int)count;
+@symbol("text_length")
++ (int)lengthOf:(String *)text;
+@end
+
+@interface Ways
++ (int)nameOf:(Thing *)thing;
++ (int)early:(int)n;
++ (String *)textOf:(String *)name;
++ (void)nothing:(BOOL)leaves;
+@end
+
+@implementation Ways
++ (int)nameOf:(Thing *)thing { return [thing name]; }
++ (int)early:(int)n
+{
+    Thing *a;
+    if ([Things open:@"a" into:&a] != 0) { return -1; }
+    if (n == 0) { return [a name]; }
+    Thing *b = [Thing makeOrFail:NO];
+    if (n == 1) { return [Things both:a and:b]; }
+    for (int i = 0; i < 4; i++) {
+        Thing *c = [Thing makeOrFail:NO];
+        if (i == 0) { continue; }
+        if (i == 2) { break; }
+        if (n == 3) { return [Ways nameOf:c]; }
+    }
+    return 0;
+}
++ (String *)textOf:(String *)name
+{
+    Thing *t;
+    [Things open:name into:&t];
+    return [t text:1];
+}
++ (void)nothing:(BOOL)leaves
+{
+    Thing *t = [Thing makeOrFail:NO];
+    if (leaves) { return; }
+    Print(@"stayed ");
+}
+@end
+
+int main(void)
+{
+    for (int n = 0; n < 4; n++) { Log(@"early %d: %d, %d open", n, [Ways early:n], [Things count]); }
+    Log(@"text: %@", [Ways textOf:@"日本"]);
+    [Ways nothing:YES];
+    [Ways nothing:NO];
+    Log(@"");
+    Thing *t;
+    Log(@"%d", t ? 1 : 0);
+    if ([Things open:@"none" into:&t] != 0 && !t) { Log(@"none"); }
+    // what was there is closed when it is filled again
+    [Things open:@"one" into:&t];
+    [Things open:@"two" into:&t];
+    if (t) { Log(@"%@, and none is `%@`", [t text:1], [t text:0]); }
+    t = [Thing makeOrFail:NO];
+    auto u = [Thing makeOrFail:YES];
+    Log(@"%d %d, %d open", [t name], u ? 1 : 0, [Things count]);
+    Log(@"%d %d", [Things lengthOf:@""], [Things lengthOf:@"four"]);
+    return 0;
+}
