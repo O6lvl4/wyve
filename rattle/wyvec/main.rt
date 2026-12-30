@@ -11,8 +11,7 @@ use outside::fetch;
 use wyve::header;
 use wyve::lex::Mistake;
 use wyve::load::{exists, file_name, file_stem, join, parent, Files, Stop};
-use wyve::emit::Scatter;
-use wyve::opt::{best, one_form, Asking};
+use wyve::opt::{best, one_form};
 use outside::oracle::{every_cpu, levels, others, words};
 use wyve::packages::MANIFEST;
 use outside::peak::peak;
@@ -25,7 +24,7 @@ use wyve::wasi;
 use outside::why::{compared, plural, reports, why, Report};
 use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 
-const VERSION: &str = "0.5.0";
+const VERSION: &str = "0.5.1";
 const MAIN: &str = "WYVProgram_main";
 const COMMANDS: [&str; 18] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare", "wasi", "check-wasi"];
 const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release]\n       wyvec exe <file.wyv> [--debug | --quick] -o <program>\n       wyvec build <file.wyv> --bare -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
@@ -540,24 +539,15 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
             }
             if needs.is_empty() { write(Some(to), text) } else { Ok(1) }
         }
-        // the same IR whatever machine this is
-        ("wasi", Some(to)) => {
-            let on = emit::Machine { sme: false, x86: false, masked: false, full: false, asking: Asking::Plain, scatter: Scatter::Free, mac: false, bare: false, wasm: true };
-            let q = emit::Part { linked: false, own: best(&prog, on.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: emit::prints(&prog), args: emit::uses_args(&prog), main: has_main };
-            if prog.iter().any(|d| matches!(&d.1, Def::Sys(op) if op.is_device())) {
-                eprintln!("error: this program uses a device, and WebAssembly has no registers at an address");
-                return Ok(1);
-            }
-            match wasi::for_wasi(&emit::emit_part(file, &q, on)) {
-                Ok(text) => write(Some(to), text),
-                Err(names) => {
-                    for n in names.iter() {
-                        eprintln!("error: this program needs `{n}` of C's library, which `wasm32-wasip1` does not have or Wyve cannot use there yet");
-                    }
-                    Ok(1)
+        ("wasi", Some(to)) => match wasi::module(file, &prog) {
+            Ok(text) => write(Some(to), text),
+            Err(whys) => {
+                for w in whys.iter() {
+                    eprintln!("error: {w}");
                 }
+                Ok(1)
             }
-        }
+        },
         ("debug-program", Some(to)) => write(Some(to), debugged(file, &files, &module, &prog)?),
         ("exe" | "debug", Some(_)) if !has_main => {
             eprintln!("wyvec: a program needs `int main(void) {{ … }}`");

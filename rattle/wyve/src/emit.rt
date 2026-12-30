@@ -2526,8 +2526,13 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         add(&sources::LOOP.replace("CORES", cores).replace("PAUSE", pause).replace("CLOCK", if on.mac { "6" } else { "1" }), &mut names, &mut more);
     }
     if names.iter().any(|n| n.starts_with("Wyve$Heap_")) {
-        add(&sources::heap(on.bare || on.wasm), &mut names, &mut more);
-        if q.main && q.prints && !on.bare && !on.wasm {
+        let says = q.prints && !on.bare && !on.wasm;
+        let heap = sources::heap(on.bare || on.wasm);
+        add(&if says { sources::heap_that_says(&heap) } else { heap }, &mut names, &mut more);
+        if says {
+            add(sources::HEAP_NOTHING, &mut names, &mut more);
+        }
+        if says && q.main {
             add(&sources::HEAP_STOP.replace("BUS", if on.mac { "10" } else { "7" }), &mut names, &mut more);
         }
     }

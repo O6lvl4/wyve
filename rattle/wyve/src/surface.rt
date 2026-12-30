@@ -231,6 +231,10 @@ impl Program {
     /// each with its place, if there is somebody who puts it there.
     fn emptied(&self, ty: &str, es: Vec<Expr>, path: &str, later: &mut Option<Vec<(String, Expr)>>) -> Vec<Expr> {
         let Some(fields) = self.fields(ty) else { return es };
+        // `{0}`: all of it is zero, also where a dictionary or an array comes first
+        if es == [Expr::Int(0)] {
+            return Vec::new();
+        }
         let nothing = || Expr::Call(String::from(BRACES), String::from("#make"), Vec::new());
         let mut at = 0;
         let mut out = Vec::new();
