@@ -1,0 +1,1030 @@
+// Arrays of arrays. `MutableArray<Array<int> *> *rows` is rewritten to four arrays that grow, before anything else looks at a function: `rows$items`,
+// what is in all rows, one after the other; `rows$starts`, where row `i` begins in there; `rows$counts`, how many it has; and `rows$rooms`, for how many
+// there is room. A row is copied when it is added. `Array<int> *row = rows[i];` is no copy: `row` stands for that part of `rows$items`. The rows of a
+// `MutableArray<MutableArray<int> *> *` change where they are: there `row` stands for `rows[i]`, whatever that has by then. Does what `rows.rt` does.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Program.wyv"
+#import "../Scope.wyv"
+#import "../Statements.wyv"
+#import "../Ways.wyv"
+#import "../Blocks.wyv"
+#import "../Written.wyv"
+#import "Gridded.wyv"
+#import "Heap.wyv"
+
+/// What a name is here: rows, or a part of an array
+@interface Row : Object
+@property (copy) String *name;
+@property BOOL isView;
+/// What is in it
+@property (copy) String *type;
+/// Of rows: whether there can be more of them, and whether they themselves can change
+@property BOOL grows;
+@property BOOL own;
+/// Of a part: the array, where it starts there, and how many there are
+@property (copy) String *items;
+@property (strong) Expr *start;
+@property (strong) Expr *many;
+/// Of rows that change: whose, which one it is, and whether it may be changed by this name
+@property (copy) String *home;
+@property (strong) Expr *nth;
+@property BOOL canChange;
++ (Row *)rows:(String *)name of:(String *)type grows:(BOOL)grows own:(BOOL)own;
+@end
+@implementation Row
++ (Row *)rows:(String *)name of:(String *)type grows:(BOOL)grows own:(BOOL)own
+{
+    Row *r = [[Row alloc] init]; r.name = name; r.type = type; r.grows = grows; r.own = own; r.items = @""; r.home = @"";
+    return r;
+}
+@end
+
+/// What a method takes, by its selector: which of the arguments are rows that it changes, and which have rows that it changes
+@interface Taking : Object
+@property (copy) String *selector;
+@property (strong) MutableArray<UInteger> *rows;
+@property (strong) MutableArray<UInteger> *own;
+@end
+@implementation Taking
+- (instancetype)init { self.selector = @""; self.rows = [MutableArray array]; self.own = [MutableArray array]; return self; }
+@end
+
+/// An array that is to be copied: `list`, or by its name `items` with what comes `first`. `isPart`: it is a part of that, which starts at `.rowsfirst` and
+/// has `.rowsmany`.
+@interface Copying : Object
+@property BOOL isList;
+@property BOOL isPart;
+@property (strong) MutableArray<Expr *> *list;
+@property (strong) MutableArray<Stmt *> *first;
+@property (copy) String *items;
++ (Copying *)named:(String *)items;
+@end
+@implementation Copying
+- (instancetype)init { self.items = @""; self.list = [MutableArray array]; self.first = [MutableArray array]; return self; }
++ (Copying *)named:(String *)items { Copying *c = [[Copying alloc] init]; c.items = items; return c; }
+@end
+
+/// The row `rows[i]` that gets the name `row` in front of a loop
+@interface Naming : Object
+@property (copy) String *type;
+@property (copy) String *rows;
+@property (copy) String *nth;
+@property (copy) String *row;
+- (Expr *)said:(Expr *)e;
+- (void)body:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+- (Stmt *)loop:(Stmt *)s;
+- (Stmt *)before:(Stmt *)s line:(UInteger)line;
+@end
+
+@interface Rowed : Object
+@property (strong) Flat *program;
+/// The last one of a name counts. It is never changed, but another one put in its place, so that a body can go back to that around it.
+@property (strong) MutableArray<Row *> *all;
+@property (strong) MutableArray<Taking *> *taking;
++ (void)run:(Flat *)p;
+// names and expressions
++ (String *)items:(String *)x;
++ (String *)starts:(String *)x;
++ (String *)counts:(String *)x;
++ (Array<String *> *)parts:(String *)x;
++ (String *)rowType:(String *)t;
++ (BOOL)rowsChange:(String *)t;
++ (Expr *)index:(String *)a at:(Expr *)i;
++ (Expr *)number:(UInt64)n;
++ (Expr *)count:(String *)x;
++ (Expr *)plus:(Expr *)a and:(Expr *)b;
++ (BOOL)isCount:(String *)rest;
++ (BOOL)isAt:(Expr *)i;
++ (BOOL)isCall:(Expr *)e;
++ (BOOL)isSize:(String *)selector;
++ (BOOL)isSort:(String *)selector;
++ (Stmt *)declare:(String *)x of:(Expr *)e line:(UInteger)line;
++ (Stmt *)add:(Expr *)e to:(String *)items line:(UInteger)line;
++ (Stmt *)put:(Expr *)e in:(String *)a at:(Expr *)i line:(UInteger)line;
++ (Stmt *)always:(UInteger)line;
++ (Stmt *)loop:(String *)x many:(Expr *)many line:(UInteger)line;
++ (String *)walked:(String *)counter;
++ (String *)ofRows;
++ (String *)ofRow;
+// what is known
+- (BOOL)failed;
+- (Expr *)wrong:(String *)why line:(UInteger)line of:(Expr *)e;
+- (void)know:(Row *)r;
+- (void)forget:(String *)x;
+- (Row *)named:(String *)x;
+- (Row *)at:(String *)path;
+- (Row *)whole:(String *)path;
+- (Row *)holding:(String *)x;
+- (void)free:(String *)x line:(UInteger)line;
+- (Taking *)takes:(String *)selector;
+// expressions
+- (Expr *)in:(Row *)r at:(Expr *)i line:(UInteger)line;
+- (Expr *)pure:(Expr *)e line:(UInteger)line;
+- (void)arguments:(Expr *)call into:(Expr *)new line:(UInteger)line;
+- (void)argument:(Expr *)a into:(Expr *)new line:(UInteger)line;
+- (Expr *)parts:(Expr *)e line:(UInteger)line;
+- (Expr *)index:(Expr *)e line:(UInteger)line;
+- (Expr *)call:(Expr *)e line:(UInteger)line;
+- (Expr *)expression:(Expr *)e line:(UInteger)line;
+- (Expr *)field:(Expr *)e line:(UInteger)line;
+- (String *)rowOf:(Expr *)e;
+// blocks
+- (Stmt *)fact:(Row *)r line:(UInteger)line;
+- (Row *)told:(Stmt *)s;
+- (Expr *)block:(Expr *)e;
+- (BOOL)does:(Expr *)e resize:(String *)x rows:(BOOL)rows;
+- (BOOL)any:(Expr *)e resizes:(String *)x rows:(BOOL)rows;
+- (UInteger)resized:(String *)x rows:(BOOL)rows in:(Array<Stmt *> *)body;
+- (UInteger)resizedInside:(String *)x rows:(BOOL)rows of:(Expr *)e;
+// copies and changes
+- (Copying *)part:(String *)own as:(String *)type of:(String *)items from:(Expr *)start many:(Expr *)many first:(Stmt *)first line:(UInteger)line;
+- (Copying *)source:(Expr *)e of:(String *)type line:(UInteger)line;
+- (void)copy:(Expr *)e of:(String *)type to:(String *)items line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (void)add:(Expr *)e of:(String *)type toRowOf:(String *)rows line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (void)change:(String *)rows of:(String *)type at:(Expr *)i by:(Expr *)call line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (void)sorted:(String *)rows of:(String *)type at:(Expr *)i by:(Expr *)call line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (void)row:(String *)rows of:(String *)type at:(Expr *)i by:(Expr *)call line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+// loops
+- (Row *)askedRow:(Expr *)e;
+- (Expr *)asked:(Expr *)e;
++ (BOOL)grows:(String *)x in:(Expr *)e;
++ (BOOL)body:(Array<Stmt *> *)body changes:(String *)x at:(String *)i;
+- (Naming *)naming:(Expr *)test counter:(String *)j body:(Array<Stmt *> *)body other:(Array<Stmt *> *)other;
+- (Stmt *)withRow:(Stmt *)s;
+- (void)called:(Expr *)e into:(MutableArray<Expr *> *)out;
++ (UInteger)callsIn:(Expr *)e;
++ (BOOL)hasChoice:(Expr *)e;
++ (Expr *)put:(Expr *)new for:(Expr *)old in:(Expr *)e;
++ (void)put:(Expr *)new for:(Expr *)old into:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+- (BOOL)askedFirst:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+// statements
+- (BOOL)growing:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (void)pointer:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (BOOL)message:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (BOOL)call:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (void)addRow:(Expr *)e to:(Row *)r line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (void)assign:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (void)assign:(Stmt *)s to:(Row *)r out:(MutableArray<Stmt *> *)out;
+- (void)loop:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (BOOL)special:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (void)statement:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+// methods
++ (String *)rowsIn:(Param *)p;
+- (void)take:(Sig *)s;
+- (void)sig:(Sig *)s;
+@end
+
+@implementation Naming
+- (Expr *)said:(Expr *)e
+{
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) { [parts addObject:[self said:a]]; }
+    Expr *new = [Ways rebuilt:e parts:parts];
+    if (new.kind == IndexExpr && [Ways is:new.name in:self.rows]) {
+        String *rest = [new.name substringFromIndex:self.rows.length]; Expr *i = new.parts[0];
+        if ([Rowed isAt:i] && i.parts.count == 2 && [i.parts[0] isName:self.nth]) { return [Rowed index:[self.row stringByAppendingString:rest] at:i.parts[1]]; }
+        if ([i isName:self.nth] && [Rowed isCount:rest]) { return [Rowed count:self.row]; }
+    }
+    if (new.kind == SendExpr && new.parts.count == 1 && [Rowed isSize:new.selector]) {
+        Expr *x = new.parts[0];
+        if (x.kind == IndexExpr && [x.name isEqualToString:self.rows] && [x.parts[0] isName:self.nth]) { return [Rowed count:self.row]; }
+    }
+    return new;
+}
+- (void)body:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out { for (Stmt *s in body) { [out addObject:[self loop:s]]; } }
+/// The same statement with the row by its name
+- (Stmt *)loop:(Stmt *)s
+{
+    Stmt *new = [Walk copy:s];
+    for (Expr *e in s.exprs) { [new.exprs addObject:[self said:e]]; }
+    [self body:s.body out:new.body]; [self body:s.other out:new.other];
+    return new;
+}
+/// The loop, after the row has its name
+- (Stmt *)before:(Stmt *)s line:(UInteger)line
+{
+    Stmt *all = [Rowed always:line];
+    [all.body addObject:[Stmt make:PointerStmt type:self.type name:self.row of:[Rowed index:self.rows at:[Ways variable:self.nth]] line:line]]; [all.body addObject:s];
+    return all;
+}
+@end
+
+@implementation Rowed
++ (String *)items:(String *)x { return [x stringByAppendingString:@"$items"]; }
++ (String *)starts:(String *)x { return [x stringByAppendingString:@"$starts"]; }
++ (String *)counts:(String *)x { return [x stringByAppendingString:@"$counts"]; }
++ (Array<String *> *)parts:(String *)x { return @[[Rowed items:x], [Rowed starts:x], [Rowed counts:x], [x stringByAppendingString:@"$rooms"]]; }
+/// The `int` in `[int]`, and in `[+int]`, whose rows can change; empty for what has no rows
++ (String *)rowType:(String *)t
+{
+    if (![t hasPrefix:@"["]) { return @""; }
+    UInteger from = [t hasPrefix:@"[+"] ? 2 : 1; UInteger to = [t hasSuffix:@"]"] ? t.length - 1 : t.length;
+    return [t substringFrom:from length:to - from];
+}
++ (BOOL)rowsChange:(String *)t { return [t hasPrefix:@"[+"]; }
++ (Expr *)index:(String *)a at:(Expr *)i { return [[Expr make:IndexExpr name:a] with:i]; }
++ (Expr *)number:(UInt64)n { return [Expr make:IntExpr number:n]; }
++ (Expr *)count:(String *)x { return [Ways variable:[x stringByAppendingString:@".count"]]; }
++ (Expr *)plus:(Expr *)a and:(Expr *)b { return [Expr make:Add of:a and:b]; }
++ (BOOL)isCount:(String *)rest { return [rest isEqualToString:@".count"] || [rest isEqualToString:@".length"] || [rest isEqualToString:@".#"]; }
+/// `rows[i][j]` has two of them
++ (BOOL)isAt:(Expr *)i { return i.kind == CallExpr && [i.name isEqualToString:@"#at"]; }
++ (BOOL)isCall:(Expr *)e { return e.kind == CallExpr || e.kind == SendExpr; }
++ (BOOL)isSize:(String *)selector { return [selector isEqualToString:@"count"] || [selector isEqualToString:@"length"]; }
++ (BOOL)isSort:(String *)selector { return [selector isEqualToString:@"sort"] || [selector isEqualToString:@"sortUsingComparator:"]; }
++ (Stmt *)declare:(String *)x of:(Expr *)e line:(UInteger)line { return [Stmt declare:UInt64Number name:x of:e line:line]; }
++ (Stmt *)add:(Expr *)e to:(String *)items line:(UInteger)line { return [Stmt doing:[[Expr call:items selector:@"addObject:"] with:e] line:line]; }
++ (Stmt *)put:(Expr *)e in:(String *)a at:(Expr *)i line:(UInteger)line { return [[[Stmt make:AssignStmt name:a line:line] with:i] with:e]; }
++ (Stmt *)always:(UInteger)line { return [Stmt when:[Expr make:BoolExpr number:1] line:line]; }
++ (Stmt *)loop:(String *)x many:(Expr *)many line:(UInteger)line { return [[Stmt make:LoopStmt name:x line:line] with:many]; }
+/// What the loop with this counter walks through, if it is a `for (… in …)`
++ (String *)walked:(String *)counter
+{
+    if (![counter hasPrefix:@".each."]) { return @""; }
+    UInteger to = counter.length;
+    while (to > 6 && counter[to - 1] != '.') { to -= 1; }
+    return to > 6 ? [counter substringFrom:6 length:to - 7] : @"";
+}
++ (String *)ofRows { return @"an array of arrays has `rows[i]`, `rows[i][j]`, `rows.count`, `addObject:`, `removeLastObject` and `removeAllObjects`"; }
++ (String *)ofRow { return @"a row has `row[j]` and `row.count`, can be gone through with `for`, added to another array, and passed where a `Wyve$Array<…> *` is taken"; }
+
+- (BOOL)failed { return self.program.mistakes.count > 0; }
+- (Expr *)wrong:(String *)why line:(UInteger)line of:(Expr *)e { [self.program wrong:why line:line]; return e; }
+- (void)know:(Row *)r { MutableArray<Row *> *new = [self.all mutableCopy]; [new addObject:r]; self.all = new; }
+- (void)forget:(String *)x
+{
+    if (![self named:x]) { return; }
+    MutableArray<Row *> *new = [MutableArray array];
+    for (Row *r in self.all) { if (![r.name isEqualToString:x]) { [new addObject:r]; } }
+    self.all = new;
+}
+- (Row *)named:(String *)x { for (UInteger i = self.all.count; i > 0; i--) { Row *r = self.all[i - 1]; if ([r.name isEqualToString:x]) { return r; } } return nil; }
+/// The one that `path` is, or begins with, as `x.count` does
+- (Row *)at:(String *)path { for (UInteger i = self.all.count; i > 0; i--) { Row *r = self.all[i - 1]; if ([Ways is:path in:r.name]) { return r; } } return nil; }
+- (Row *)whole:(String *)path
+{
+    Row *r = [self at:path];
+    if (!r) { return nil; }
+    return r.name.length == path.length ? r : nil;
+}
+/// A name for one of the rows of `x`, whose place would be another's if some were taken away
+- (Row *)holding:(String *)x { for (UInteger i = self.all.count; i > 0; i--) { Row *r = self.all[i - 1]; if (r.isView && r.home.length > 0 && [r.home isEqualToString:x]) { return r; } } return nil; }
+- (void)free:(String *)x line:(UInteger)line
+{
+    Row *r = [self holding:x];
+    if (r) { [self.program wrong:[String stringWithFormat:@"`%@` is a row of `%@`, so none can be taken out or replaced here", r.name, x] line:line]; }
+}
+- (Taking *)takes:(String *)selector { for (Taking *t in self.taking) { if ([t.selector isEqualToString:selector]) { return t; } } return nil; }
+
+/// Subscript `i` of a row, checked, unless it is where a `for (… in x)` is, which goes no further than there are if that does not change
+- (Expr *)in:(Row *)r at:(Expr *)i line:(UInteger)line
+{
+    if (i.kind == VarExpr && r.home.length == 0 && [i.name hasPrefix:@".each."] && [[Rowed walked:i.name] isEqualToString:r.name]) { return i; }
+    return [Subscripts within:r.many at:i line:line in:self.program];
+}
+/// What is written twice has to be there to be worked out, and not to do something.
+- (Expr *)pure:(Expr *)e line:(UInteger)line
+{
+    if (![Subscripts isPure:e]) { [self.program unsupported:@"a call in the subscript of an array of arrays: put its result in a variable first" line:line]; }
+    return e;
+}
+/// Rows are passed as the four arrays they are, a row as a part of one.
+- (void)argument:(Expr *)a into:(Expr *)new line:(UInteger)line
+{
+    if (a.kind == VarExpr) {
+        Row *r = [self whole:a.name];
+        if (r) {
+            if (r.isView) { [new.parts addObject:[Subscripts part:r.items from:r.start many:r.many]]; return; }
+            for (String *x in [Rowed parts:r.name]) { [new.parts addObject:[Ways variable:x]]; }
+            return;
+        }
+    }
+    if (a.kind == IndexExpr && ![Rowed isAt:a.parts[0]]) {
+        Row *r = [self whole:a.name]; BOOL isRow = NO;
+        if (r) { isRow = !r.isView; }
+        if (isRow) {
+            Expr *i = [Subscripts wide:[self pure:[self expression:a.parts[0] line:line] line:line]];
+            [new.parts addObject:[Subscripts part:[Rowed items:r.name] from:[Rowed index:[Rowed starts:r.name] at:i] many:[Rowed index:[Rowed counts:r.name] at:i]]];
+            return;
+        }
+    }
+    [new.parts addObject:[self expression:a line:line]];
+}
+/// Those of `call`, behind what `new` has
+- (void)arguments:(Expr *)call into:(Expr *)new line:(UInteger)line
+{
+    UInteger from = call.kind == SendExpr ? 1 : 0; Taking *t = [self takes:call.selector];
+    if (t) {
+        for (UInteger k = from; k < call.parts.count; k++) {
+            Expr *a = call.parts[k]; Row *r = a.kind == VarExpr ? [self named:a.name] : nil;
+            if (!r) { continue; }
+            if (r.isView) { continue; }
+            if ([t.own containsObject:k - from] && !r.own) {
+                [self.program wrong:[String stringWithFormat:@"`%@` changes the rows of what it is passed, and those of `%@` do not change: make it a `Wyve$MutableArray<Wyve$MutableArray<…> *> *`", call.selector, a.name] line:line];
+                return;
+            }
+            Row *held = [t.rows containsObject:k - from] ? [self holding:a.name] : nil;
+            if (held) { [self.program wrong:[String stringWithFormat:@"`%@` could take rows out of `%@`, and `%@` is one of them", call.selector, a.name, held.name] line:line]; return; }
+        }
+    }
+    for (UInteger k = from; k < call.parts.count; k++) { [self argument:call.parts[k] into:new line:line]; }
+}
+- (Expr *)parts:(Expr *)e line:(UInteger)line
+{
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) { [parts addObject:[self expression:a line:line]]; }
+    return [Ways rebuilt:e parts:parts];
+}
+- (Expr *)index:(Expr *)e line:(UInteger)line
+{
+    Row *r = [self at:e.name]; Expr *i = e.parts[0];
+    if (!r) { return [self parts:e line:line]; }
+    String *x = r.name; String *rest = [e.name substringFromIndex:x.length];
+    if (r.isView) {
+        if ([Rowed isAt:i]) { return [self wrong:[String stringWithFormat:@"`%@` takes one subscript", x] line:line of:e]; }
+        Expr *nth = [self in:r at:[self expression:i line:line] line:line];
+        return [Rowed index:[r.items stringByAppendingString:rest] at:[Rowed plus:r.start and:nth]];
+    }
+    if ([Rowed isAt:i]) {
+        if (i.parts.count != 2) { return [self wrong:[String stringWithFormat:@"`%@` takes two subscripts at most", x] line:line of:e]; }
+        Expr *row = [Subscripts wide:[self pure:[self expression:i.parts[0] line:line] line:line]]; Expr *j = [self expression:i.parts[1] line:line];
+        Expr *in = [Subscripts within:[Rowed index:[Rowed counts:x] at:row] at:j line:line in:self.program];
+        return [Rowed index:[[Rowed items:x] stringByAppendingString:rest] at:[Rowed plus:[Rowed index:[Rowed starts:x] at:row] and:in]];
+    }
+    if ([Rowed isCount:rest]) { return [Rowed index:[Rowed counts:x] at:[self expression:i line:line]]; }
+    if (rest.length > 0) { return [self wrong:[String stringWithFormat:@"a row has no field `%@`", [rest substringFromIndex:1]] line:line of:e]; }
+    return [self wrong:[String stringWithFormat:@"a row of `%@` cannot be used like this: %@", x, [Rowed ofRow]] line:line of:e];
+}
+- (Expr *)call:(Expr *)e line:(UInteger)line
+{
+    if ([e.name isEqualToString:@"#at:"]) { return e; }
+    if ([e.name isEqualToString:@"#list"]) { return [self wrong:@"give this array a name first: `Wyve$Array<int> *xs = @[…];`" line:line of:e]; }
+    Row *r = [self whole:e.name];
+    if (!r) { Expr *new = [Expr call:e.name selector:e.selector]; [self arguments:e into:new line:line]; return new; }
+    if (r.isView && [e.selector isEqualToString:@"#at:"] && e.parts.count == 1) {
+        Expr *i = [self in:r at:[self expression:e.parts[0] line:line] line:line];
+        return [[Expr call:r.items selector:e.selector] with:[Rowed plus:r.start and:i]];
+    }
+    if (e.parts.count == 0 && [Rowed isSize:e.selector]) { return [self expression:[Rowed count:r.name] line:line]; }
+    return [self wrong:[String stringWithFormat:@"%@; there is no `%@`", r.isView ? [Rowed ofRow] : [Rowed ofRows], e.selector] line:line of:e];
+}
+- (Expr *)expression:(Expr *)e line:(UInteger)line
+{
+    if ([self failed]) { return e; }
+    if (e.kind == VarExpr) {
+        Row *r = [self at:e.name];
+        if (!r) { return e; }
+        if ([Rowed isCount:[e.name substringFromIndex:r.name.length]]) { return r.isView ? r.many : [Rowed count:[Rowed starts:r.name]]; }
+        return [self wrong:[String stringWithFormat:@"`%@` cannot be used like this: %@", r.name, r.isView ? [Rowed ofRow] : [Rowed ofRows]] line:line of:e];
+    }
+    if (e.kind == IndexExpr) { return [self index:e line:line]; }
+    if (e.kind == CallExpr) { return [self call:e line:line]; }
+    if (e.kind == BlockExpr) { return [self block:e]; }
+    if (e.kind != SendExpr) { return [self parts:e line:line]; }
+    Expr *to = e.parts[0];
+    if (to.kind == IndexExpr && e.parts.count == 1 && [Rowed isSize:e.selector] && ![Rowed isAt:to.parts[0]]) {
+        Row *r = [self whole:to.name]; BOOL isRow = NO;
+        if (r) { isRow = !r.isView; }
+        if (isRow) { return [Rowed index:[Rowed counts:r.name] at:[self expression:to.parts[0] line:line]]; }
+    }
+    Expr *new = [Expr send:e.selector to:[self expression:to line:line]]; [self arguments:e into:new line:line];
+    return new;
+}
+/// What is put into a field. It may be an array, and `texts.rt` gives an `@[…]` its name.
+- (Expr *)field:(Expr *)e line:(UInteger)line { return e.kind == CallExpr && [e.name isEqualToString:@"#list"] ? [self parts:e line:line] : [self expression:e line:line]; }
+/// What a row holds, if `e` is one, or nothing
+- (String *)rowOf:(Expr *)e
+{
+    if (e.kind != VarExpr && e.kind != IndexExpr) { return @""; }
+    if (e.kind == IndexExpr && [Rowed isAt:e.parts[0]]) { return @""; }
+    Row *r = [self whole:e.name];
+    if (!r) { return @""; }
+    return r.isView == (e.kind == VarExpr) ? r.type : @"";
+}
+
+/// What a block has to know of a name, for when it is read
+- (Stmt *)fact:(Row *)r line:(UInteger)line
+{
+    if (r.isView) {
+        Expr *of = [[[[Expr call:[@"#row:" stringByAppendingString:r.type] selector:r.name] with:[Ways variable:r.items]] with:r.start] with:r.many];
+        if (r.home.length > 0) { [of.parts addObject:[[Expr call:r.canChange ? @"#home:1" : @"#home:0" selector:r.home] with:r.nth]]; }
+        return [Stmt doing:of line:line];
+    }
+    Expr *of = [Expr call:[String stringWithFormat:@"#rows:%d%d%@", r.grows ? 1 : 0, r.own ? 1 : 0, r.type] selector:r.name];
+    for (String *x in [Rowed parts:r.name]) { [of.parts addObject:[Ways variable:x]]; }
+    return [Stmt doing:of line:line];
+}
+/// What a fact says; nil for another statement
+- (Row *)told:(Stmt *)s
+{
+    if (s.kind != DoStmt) { return nil; }
+    Expr *e = s.exprs[0]; String *what = e.name;
+    if (e.kind != CallExpr) { return nil; }
+    if ([what hasPrefix:@"#rows:"]) { return [Row rows:e.selector of:[what substringFromIndex:8] grows:what[6] == '1' own:what[7] == '1']; }
+    if (![what hasPrefix:@"#row:"] || e.parts[0].kind != VarExpr) { return nil; }
+    Row *r = [Row rows:e.selector of:[what substringFromIndex:5] grows:NO own:NO]; r.isView = YES; r.items = e.parts[0].name; r.start = e.parts[1]; r.many = e.parts[2];
+    if (e.parts.count > 3) { Expr *home = e.parts[3]; r.home = home.selector; r.nth = home.parts[0]; r.canChange = [home.name hasSuffix:@"1"]; }
+    return r;
+}
+- (Expr *)block:(Expr *)e
+{
+    MutableArray<Stmt *> *facts = [MutableArray array]; MutableArray<String *> *seen = [MutableArray array]; Stmt *read = nil;
+    for (UInteger i = self.all.count; i > 0; i--) {
+        Row *r = self.all[i - 1]; BOOL isParam = NO;
+        for (BlockParam p in e.params) { if ([p.name isEqualToString:r.name]) { isParam = YES; } }
+        if (isParam || [seen containsObject:r.name] || ![Bodies block:e says:r.name]) { continue; }
+        [seen addObject:r.name];
+        if (!read) { read = [Blocks read:e]; if (read.name.length > 0) { read = [Stmt make:PoolStmt name:@"" line:0]; } }
+        UInteger line = [self resized:r.name rows:!r.isView in:read.body];
+        if (line > 0) {
+            [self.program unsupported:[String stringWithFormat:@"to add to, take from or sort `%@`, an array of arrays or a row of one, in a block: an array of its own can take what the block finds. This", r.name] line:line];
+            return e;
+        }
+        [facts addObject:[self fact:r line:e.line]];
+    }
+    return facts.count > 0 ? [Bodies block:e with:facts] : e;
+}
+- (BOOL)does:(Expr *)e resize:(String *)x rows:(BOOL)rows
+{
+    if (![Rowed isCall:e]) { return NO; }
+    Array<String *> *all = @[@"addObject:", @"addObjectsFromArray:", @"insertObject:atIndex:", @"removeLastObject", @"removeAllObjects", @"removeObjectAtIndex:", @"sort", @"sortUsingComparator:"];
+    BOOL does = [all containsObject:e.selector]; UInteger from = e.kind == SendExpr ? 1 : 0;
+    if (e.kind == CallExpr && [e.name isEqualToString:x]) { return does; }
+    if (e.kind == SendExpr && rows && does) { Expr *to = e.parts[0]; return to.kind == IndexExpr && [to.name isEqualToString:x] && ![Rowed isAt:to.parts[0]]; }
+    Taking *t = [self takes:e.selector];
+    if (!t) { return NO; }
+    for (UInteger k = from; k < e.parts.count; k++) { if ([e.parts[k] isName:x] && ([t.rows containsObject:k - from] || [t.own containsObject:k - from])) { return YES; } }
+    return NO;
+}
+/// The line on which `x` gets more or less or another order, or on which one of its rows does or is replaced; 0 if there is none. `rows`: `x` has some.
+- (UInteger)resized:(String *)x rows:(BOOL)rows in:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        if (s.kind == AssignStmt && rows && [s.name isEqualToString:x] && ![Rowed isAt:s.exprs[0]]) { return s.line; }
+        for (Expr *e in s.exprs) { if ([self any:e resizes:x rows:rows]) { return s.line; } }
+        UInteger line = [self resized:x rows:rows in:s.body];
+        if (line == 0) { line = [self resized:x rows:rows in:s.other]; }
+        for (Expr *e in s.exprs) { if (line == 0) { line = [self resizedInside:x rows:rows of:e]; } }
+        if (line > 0) { return line; }
+    }
+    return 0;
+}
+- (BOOL)any:(Expr *)e resizes:(String *)x rows:(BOOL)rows
+{
+    if ([self does:e resize:x rows:rows]) { return YES; }
+    for (Expr *a in e.parts) { if ([self any:a resizes:x rows:rows]) { return YES; } }
+    return NO;
+}
+/// The same in the blocks of an expression
+- (UInteger)resizedInside:(String *)x rows:(BOOL)rows of:(Expr *)e
+{
+    if (e.kind == BlockExpr) { Stmt *read = [Blocks read:e]; return read.name.length > 0 ? 0 : [self resized:x rows:rows in:read.body]; }
+    for (Expr *a in e.parts) { UInteger line = [self resizedInside:x rows:rows of:a]; if (line > 0) { return line; } }
+    return 0;
+}
+
+- (Copying *)part:(String *)own as:(String *)type of:(String *)items from:(Expr *)start many:(Expr *)many first:(Stmt *)first line:(UInteger)line
+{
+    Copying *c = [Copying named:items]; c.isPart = YES;
+    if (![own isEqualToString:type]) { [self.program wrong:[String stringWithFormat:@"a row of `%@` where one of `%@` is needed", own, type] line:line]; return c; }
+    if (first) { [c.first addObject:first]; }
+    [c.first addObject:[Rowed declare:@".rowsfirst" of:start line:line]]; [c.first addObject:[Rowed declare:@".rowsmany" of:many line:line]];
+    return c;
+}
+- (Copying *)source:(Expr *)e of:(String *)type line:(UInteger)line
+{
+    Copying *c = [Copying named:@".rowsmade"]; String *noRow = @"a row is an array: its name, a row of another, `@[…]`, or a call that returns one"; BOOL isCall = e.kind == CallExpr || e.kind == SendExpr;
+    BOOL isArray = e.kind == CallExpr && ([e.name isEqualToString:@"Wyve$MutableArray"] || [e.name isEqualToString:@"Wyve$Array"]);
+    if (isArray && e.parts.count == 0 && ([e.selector isEqualToString:@"array"] || [e.selector isEqualToString:@"new"])) { c.isList = YES; return c; }
+    if (e.kind == SendExpr && e.parts.count == 1 && [e.selector isEqualToString:@"init"]) {
+        Expr *t = e.parts[0];
+        if (t.kind == CallExpr && [t.selector isEqualToString:@"#make"] && ([t.name isEqualToString:@"Wyve$MutableArray"] || [t.name isEqualToString:@"Wyve$Array"])) { c.isList = YES; return c; }
+    }
+    if (e.kind == CallExpr && [e.name isEqualToString:@"#list"]) {
+        c.isList = YES;
+        for (Expr *a in e.parts) { [c.list addObject:[self expression:a line:line]]; }
+        return c;
+    }
+    if (e.kind == VarExpr) {
+        Row *r = [self at:e.name];
+        if (!r) { return [Copying named:e.name]; }
+        if (r.isView && r.name.length == e.name.length) { return [self part:r.type as:type of:r.items from:r.start many:r.many first:nil line:line]; }
+        [self.program wrong:[String stringWithFormat:@"`%@` is an array of arrays, and a row is one array", e.name] line:line];
+        return c;
+    }
+    if (e.kind == IndexExpr) {
+        Row *r = [self at:e.name]; Expr *i = e.parts[0]; BOOL isRow = NO;
+        if (r) { isRow = !r.isView && r.name.length == e.name.length; }
+        if (isRow) {
+            if ([Rowed isAt:i]) { [self.program wrong:@"this is an element, and a row is an array: `@[…]` around it makes one" line:line]; return c; }
+            Stmt *first = [Rowed declare:@".rowsrow" of:[Subscripts wide:[self expression:i line:line]] line:line]; Expr *nth = [Ways variable:@".rowsrow"]; String *x = r.name;
+            return [self part:r.type as:type of:[Rowed items:x] from:[Rowed index:[Rowed starts:x] at:nth] many:[Rowed index:[Rowed counts:x] at:nth] first:first line:line];
+        }
+        if (r || ![e.name containsString:@"."] || [Rowed isAt:i]) { [self.program wrong:noRow line:line]; return c; }
+        // an array in an element, `ps[0].xs`: it gets a name first
+        [c.first addObject:[Stmt make:PointerStmt type:type name:c.items of:[self expression:e line:line] line:line]];
+        return c;
+    }
+    if (!isCall) { [self.program wrong:noRow line:line]; return c; }
+    if ([e.selector isEqualToString:@"copy"] || [e.selector isEqualToString:@"mutableCopy"]) {
+        if (e.kind == CallExpr && e.parts.count == 0) { return [self source:[Ways variable:e.name] of:type line:line]; }
+        if (e.kind == SendExpr && e.parts.count == 1) { return [self source:e.parts[0] of:type line:line]; }
+    }
+    String *of = [type isEqualToString:@"Wyve$String"] ? @"mutable Wyve$String" : type;
+    [c.first addObject:[Stmt make:PointerStmt type:of name:c.items of:[self expression:e line:line] line:line]];
+    return c;
+}
+/// What puts the array `e` at the end of `items`
+- (void)copy:(Expr *)e of:(String *)type to:(String *)items line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    Copying *c = [self source:e of:type line:line]; Expr *j = [Ways variable:@".rowsj"];
+    if (c.isList) { for (Expr *a in c.list) { [out addObject:[Rowed add:a to:items line:line]]; } return; }
+    [out addObjectsFromArray:c.first];
+    if (!c.isPart && [Numbers named:type] != NoNumber && ![type isEqualToString:@"BOOL"]) {
+        [out addObject:[Stmt doing:[[Expr call:items selector:@"addObjectsFromArray:"] with:[Ways variable:c.items]] line:line]];
+        return;
+    }
+    Stmt *loop = [Rowed loop:@".rowsj" many:[Ways variable:c.isPart ? @".rowsmany" : [c.items stringByAppendingString:@".#"]] line:line];
+    [loop.body addObject:[Rowed add:[Rowed index:c.items at:c.isPart ? [Rowed plus:[Ways variable:@".rowsfirst"] and:j] : j] to:items line:line]];
+    [out addObject:loop];
+}
+/// `[rows[i] addObject:e]`, with the number of the row in `.rowsat`
+- (void)add:(Expr *)e of:(String *)type toRowOf:(String *)rows line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    Array<String *> *all = [Rowed parts:rows]; String *items = all[0]; String *starts = all[1]; String *counts = all[2]; String *rooms = all[3];
+    Expr *at = [Ways variable:@".rowsat"]; Expr *had = [Ways variable:@".rowshad"]; Expr *old = [Ways variable:@".rowsold"]; Expr *end = [Ways variable:@".rowsend"]; Expr *room = [Ways variable:@".rowsroom"];
+    Number t = [Numbers named:type]; Expr *blank = nil;
+    if (t != NoNumber) { [out addObject:[Stmt declare:t name:@".rowsnew" of:e line:line]]; blank = [Flow blank:t]; }
+    else { [out addObject:[Stmt make:RecordStmt type:type name:@".rowsnew" of:e line:line]]; blank = [Expr call:type selector:@"#make"]; }
+    [out addObject:[Rowed declare:@".rowshad" of:[Rowed index:counts at:at] line:line]];
+    Stmt *full = [Stmt when:[Expr make:Equal of:had and:[Rowed index:rooms at:at]] line:line];
+    [full.body addObject:[Rowed declare:@".rowsold" of:[Rowed index:starts at:at] line:line]]; [full.body addObject:[Rowed declare:@".rowsend" of:[Rowed count:items] line:line]];
+    [full.body addObject:[Rowed declare:@".rowsroom" of:[Rowed number:4] line:line]];
+    Stmt *twice = [Stmt when:[Expr make:Greater of:had and:[Rowed number:2]] line:line]; [twice.body addObject:[Stmt set:@".rowsroom" to:[Expr make:Mul of:had and:[Rowed number:2]] line:line]];
+    [full.body addObject:twice];
+    // the last one can stay where it is
+    Stmt *moved = [Stmt when:[Expr make:NotEqual of:[Rowed plus:old and:had] and:end] line:line]; Stmt *each = [Rowed loop:@".rowsj" many:had line:line];
+    [each.body addObject:[Rowed add:[Rowed index:items at:[Rowed plus:old and:[Ways variable:@".rowsj"]]] to:items line:line]];
+    [moved.body addObject:each]; [moved.body addObject:[Rowed put:end in:starts at:at line:line]]; [full.body addObject:moved];
+    Stmt *blanks = [Rowed loop:@".rowsk" many:[Expr make:Sub of:room and:had] line:line]; [blanks.body addObject:[Rowed add:blank to:items line:line]];
+    [full.body addObject:blanks]; [full.body addObject:[Rowed put:room in:rooms at:at line:line]];
+    [out addObject:full];
+    [out addObject:[Rowed put:[Ways variable:@".rowsnew"] in:items at:[Rowed plus:[Rowed index:starts at:at] and:had] line:line]];
+    [out addObject:[Rowed put:[Rowed plus:had and:[Rowed number:1]] in:counts at:at line:line]];
+}
+/// What a statement `[row f…]` does to row `i` of `rows`
+- (void)change:(String *)rows of:(String *)type at:(Expr *)i by:(Expr *)call line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    String *f = call.selector; String *counts = [Rowed counts:rows]; Stmt *all = [Rowed always:line]; Expr *at = [Ways variable:@".rowsat"];
+    UInteger from = call.kind == SendExpr ? 1 : 0; BOOL isOne = call.parts.count == from + 1;
+    [all.body addObject:[Rowed declare:@".rowsat" of:[Subscripts wide:i] line:line]]; [out addObject:all];
+    if ([f isEqualToString:@"addObject:"] && isOne) { [self add:[self expression:call.parts[from] line:line] of:type toRowOf:rows line:line out:all.body]; return; }
+    if ([f isEqualToString:@"removeLastObject"]) { [all.body addObject:[Rowed put:[Expr make:Sub of:[Rowed index:counts at:at] and:[Rowed number:1]] in:counts at:at line:line]]; return; }
+    if ([f isEqualToString:@"removeAllObjects"]) { [all.body addObject:[Rowed put:[Rowed number:0] in:counts at:at line:line]]; return; }
+    if (![f isEqualToString:@"addObjectsFromArray:"] || !isOne) {
+        [self.program wrong:[String stringWithFormat:@"a row that can change has `addObject:`, `addObjectsFromArray:`, `removeLastObject`, `removeAllObjects`, `sort` and `sortUsingComparator:`, and `row[j] = …`; there is no `%@`", f] line:line];
+        return;
+    }
+    Copying *c = [self source:call.parts[from] of:type line:line]; Expr *n = [Ways variable:@".rowsn"];
+    if (c.isList) { for (Expr *a in c.list) { Stmt *one = [Rowed always:line]; [self add:a of:type toRowOf:rows line:line out:one.body]; [all.body addObject:one]; } return; }
+    [all.body addObjectsFromArray:c.first];
+    [all.body addObject:[Rowed declare:@".rowsall" of:[Ways variable:c.isPart ? @".rowsmany" : [c.items stringByAppendingString:@".#"]] line:line]];
+    Stmt *loop = [Rowed loop:@".rowsn" many:[Ways variable:@".rowsall"] line:line]; Stmt *one = [Rowed always:line];
+    [self add:[Rowed index:c.items at:c.isPart ? [Rowed plus:[Ways variable:@".rowsfirst"] and:n] : n] of:type toRowOf:rows line:line out:one.body];
+    [loop.body addObject:one]; [all.body addObject:loop];
+}
+/// `[rows[i] sort];`, or with a comparator: a copy of the row is sorted, and put back where it was.
+- (void)sorted:(String *)rows of:(String *)type at:(Expr *)i by:(Expr *)call line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    String *row = @"sorted$row"; Expr *at = [Ways variable:@"sorted$at"]; Expr *k = [Ways variable:@".sortedk"]; MutableArray<Stmt *> *all = [MutableArray array];
+    [all addObject:[Rowed declare:@"sorted$at" of:[Subscripts wide:i] line:line]];
+    [all addObject:[Stmt make:PointerStmt type:[@"mutable " stringByAppendingString:type] name:row of:[Expr send:@"mutableCopy" to:[Rowed index:rows at:at]] line:line]];
+    Expr *sort = [Expr call:row selector:call.selector];
+    for (UInteger j = call.kind == SendExpr ? 1 : 0; j < call.parts.count; j++) { [sort.parts addObject:call.parts[j]]; }
+    [all addObject:[Stmt doing:sort line:line]];
+    Stmt *back = [Rowed loop:@".sortedk" many:[Rowed count:row] line:line];
+    [back.body addObject:[Rowed put:[Rowed index:row at:k] in:rows at:[[[Expr call:@"#at" selector:@""] with:at] with:k] line:line]]; [all addObject:back];
+    Stmt *whole = [Rowed always:line]; [self statements:all out:whole.body]; [out addObject:whole];
+}
+- (void)row:(String *)rows of:(String *)type at:(Expr *)i by:(Expr *)call line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    if ([Rowed isSort:call.selector]) { [self sorted:rows of:type at:i by:call line:line out:out]; } else { [self change:rows of:type at:i by:call line:line out:out]; }
+}
+
+// Rows that a loop goes through by number
+//
+// `for (j = 0; j < rows[i].count; j++) { … rows[i][j] … }` asks in each round where row `i` begins and how long it is, which keeps the loop off vectors.
+// While neither `i` nor `rows` changes in there, the row can have a name, as if `Array<int> *row = rows[i];` stood before the loop. The test asks for
+// `rows[i]` whatever happens, so if there is no such row the program stops in the same place.
+
+/// The first of the rows `x[i]`, by the names `x` and `i`, that are asked for whenever `e` is worked out, or nil
+- (Expr *)asked:(Expr *)e
+{
+    if (e.kind == CastExpr) { return [self asked:e.parts[0]]; }
+    if (e.kind == BinaryExpr) {
+        BOOL isPlain = e.op == Add || e.op == Sub || e.op == Mul || e.op == Div || e.op == Less || e.op == LessEqual || e.op == Greater || e.op == GreaterEqual || e.op == Equal || e.op == NotEqual;
+        if (!isPlain) { return nil; }
+        Expr *a = [self asked:e.parts[0]];
+        return a ? a : [self asked:e.parts[1]];
+    }
+    Expr *row = e.kind == SendExpr && e.parts.count == 1 ? e.parts[0] : e;
+    if (row.kind != IndexExpr) { return nil; }
+    if (row.parts[0].kind != VarExpr) { return nil; }
+    return [self askedRow:row] && ![row.parts[0].name containsString:@"."] ? row : nil;
+}
+/// The rows that `e`, with a subscript, is one of or is in; nil for something else
+- (Row *)askedRow:(Expr *)e
+{
+    Row *r = [self at:e.name];
+    if (!r) { return nil; }
+    return r.isView ? nil : r;
+}
+/// Does it change how much is in `x`, or may it, by passing `x` on?
++ (BOOL)grows:(String *)x in:(Expr *)e
+{
+    if (e.kind == BlockExpr) { return [Bodies block:e says:x]; }
+    if (e.kind == CallExpr && [e.name isEqualToString:x]) {
+        Array<String *> *all = @[@"addObject:", @"addObjectsFromArray:", @"removeLastObject", @"removeAllObjects", @"appendString:", @"insertString:atIndex:", @"deleteCharactersInRange:",
+            @"replaceCharactersInRange:withString:", @"setString:"];
+        if ([all containsObject:e.selector]) { return YES; }
+    }
+    BOOL isCall = [Rowed isCall:e]; UInteger from = e.kind == SendExpr ? 1 : 0;
+    for (UInteger k = 0; k < e.parts.count; k++) {
+        Expr *a = e.parts[k];
+        if (isCall && k >= from && a.kind == VarExpr && [[Walk head:a.name] isEqualToString:x]) { return YES; }
+        if ([Rowed grows:x in:a]) { return YES; }
+    }
+    return NO;
+}
+/// May the row `x[i]` be another one after some of these?
++ (BOOL)body:(Array<Stmt *> *)body changes:(String *)x at:(String *)i
+{
+    MutableArray<String *> *declared = [MutableArray array]; [Walk declares:body into:declared];
+    if ([declared containsObject:i] || [declared containsObject:x]) { return YES; }
+    return [Bodies anyStatement:body from:0 is:^BOOL(Stmt *s) {
+        if (s.kind == SetStmt && [[Walk head:s.name] isEqualToString:i]) { return YES; }
+        if (s.kind == AssignStmt && [[Walk head:s.name] isEqualToString:x]) { return YES; }
+        if (s.kind == RecordStmt && [s.type hasPrefix:@"^"]) { return YES; }
+        for (Expr *e in s.exprs) {
+            if ([Rowed grows:x in:e] || [Bodies any:e is:^BOOL(Expr *a) { return a.kind == BlockExpr || (a.kind == CallExpr && [a.name hasPrefix:@"^"]); }]) { return YES; }
+        }
+        return NO;
+    }];
+}
+/// For the loop with the test `test`, the counter `j` and these statements; nil if the row may change
+- (Naming *)naming:(Expr *)test counter:(String *)j body:(Array<Stmt *> *)body other:(Array<Stmt *> *)other
+{
+    Expr *asked = [self asked:test];
+    if (!asked) { return nil; }
+    Row *r = [self askedRow:asked]; String *i = asked.parts[0].name;
+    if (r.own || [i isEqualToString:j] || [Rowed body:body changes:r.name at:i] || [Rowed body:other changes:r.name at:i]) { return nil; }
+    Naming *n = [[Naming alloc] init]; n.type = r.type; n.rows = r.name; n.nth = i; n.row = [String stringWithFormat:@"%@$at$%@", r.name, i];
+    return n;
+}
+/// A loop, with the row it goes through named before it, if it is one of those
+- (Stmt *)withRow:(Stmt *)s
+{
+    if (s.kind == LoopStmt || s.kind == WhileStmt) {
+        Naming *n = [self naming:s.exprs[0] counter:s.kind == LoopStmt ? s.name : @"" body:s.body other:s.other];
+        return n ? [n before:[n loop:s] line:s.line] : s;
+    }
+    if (s.kind != IfStmt || s.other.count > 0 || s.body.count != 2) { return s; }
+    Expr *c = s.exprs[0]; Stmt *first = s.body[0]; Stmt *loop = s.body[1];
+    if (c.kind != BoolExpr || c.number != 1 || first.kind != DeclareStmt || loop.kind != WhileStmt) { return s; }
+    if (first.exprs[0].kind != IntExpr && first.exprs[0].kind != VarExpr) { return s; }
+    Naming *n = [self naming:loop.exprs[0] counter:first.name body:loop.body other:loop.other];
+    if (!n) { return s; }
+    Stmt *both = [Rowed always:s.line]; [both.body addObject:first]; [both.body addObject:[n loop:loop]];
+    return [n before:both line:s.line];
+}
+/// The subscripts with a call in them that say which row, as they are worked out
+- (void)called:(Expr *)e into:(MutableArray<Expr *> *)out
+{
+    if (e.kind == IndexExpr) {
+        Row *r = [self askedRow:e]; Expr *row = e.parts[0];
+        if (r) {
+            if ([Rowed isAt:row] && row.parts.count > 0) { row = row.parts[0]; }
+            BOOL isNew = ![Subscripts isPure:row];
+            for (Expr *o in out) { if ([o isSame:row]) { isNew = NO; } }
+            if (isNew) { [out addObject:row]; }
+        }
+    }
+    for (Expr *p in e.parts) { [self called:p into:out]; }
+}
++ (UInteger)callsIn:(Expr *)e
+{
+    UInteger n = e.kind == SendExpr || (e.kind == CallExpr && ![e.name hasPrefix:@"#"]) ? 1 : 0;
+    for (Expr *p in e.parts) { n += [Rowed callsIn:p]; }
+    return n;
+}
++ (BOOL)hasChoice:(Expr *)e
+{
+    return [Bodies any:e is:^BOOL(Expr *a) { return a.kind == CondExpr || a.kind == BlockExpr || (a.kind == BinaryExpr && (a.op == And || a.op == Or)); }];
+}
++ (Expr *)put:(Expr *)new for:(Expr *)old in:(Expr *)e
+{
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) { [parts addObject:[Rowed put:new for:old in:a]]; }
+    Expr *made = [Ways rebuilt:e parts:parts];
+    return [made isSame:old] ? new : made;
+}
+/// `int k = rows[[T find:x]][0];`: what the call gives has a name first, if nothing else in the statement is called, so that it does not matter when that
+/// is. NO: it is something else.
+- (BOOL)askedFirst:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    if (self.all.count == 0) { return NO; }
+    if (s.kind != DeclareStmt && s.kind != SetStmt && s.kind != AssignStmt && s.kind != ReturnStmt && s.kind != LogStmt && s.kind != DoStmt) { return NO; }
+    MutableArray<Expr *> *rows = [MutableArray array]; UInteger calls = 0; UInteger l = s.line;
+    if (s.kind == AssignStmt) { [self called:[Rowed index:s.name at:s.exprs[0]] into:rows]; }
+    for (Expr *e in s.exprs) {
+        [self called:e into:rows]; calls += [Rowed callsIn:e];
+        // a message that a statement is about comes after its arguments
+        if (s.kind == DoStmt && [Rowed isCall:e]) { calls -= 1; }
+        if ([Rowed hasChoice:e]) { return NO; }
+    }
+    if (rows.count != 1) { return NO; }
+    Expr *row = rows[0];
+    if ([Rowed callsIn:row] != calls) { return NO; }
+    Expr *name = [Ways variable:@"row$asked"]; Stmt *new = [Walk copy:s]; Stmt *all = [Rowed always:l];
+    for (Expr *e in s.exprs) { [new.exprs addObject:[Rowed put:name for:row in:e]]; }
+    [all.body addObject:[Rowed declare:@"row$asked" of:[Subscripts wide:row] line:l]];
+    // what is declared is there after it, too
+    if (s.kind == DeclareStmt) { [out addObject:[Stmt declare:s.number name:s.name of:[Flow blank:s.number] line:l]]; [all.body addObject:[Stmt set:s.name to:new.exprs[0] line:l]]; }
+    else { [all.body addObject:new]; }
+    [out addObject:all];
+    return YES;
+}
+
+- (BOOL)growing:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    String *x = s.name; UInteger l = s.line;
+    if ([s.type isEqualToString:@"frozen"]) {
+        Row *r = [self named:x]; BOOL isRows = NO;
+        if (r) { isRows = !r.isView; }
+        if (!isRows) { [out addObject:s]; return YES; }
+        if (r.own) { [self.program unsupported:@"rows that can change in an array that does not: make it a `Wyve$MutableArray`, by `[@[…] mutableCopy]`" line:l]; return YES; }
+        [self know:[Row rows:x of:r.type grows:NO own:NO]];
+        return YES;
+    }
+    if ([s.type hasPrefix:@"["]) {
+        String *t = [Rowed rowType:s.type]; Array<String *> *parts = [Rowed parts:x];
+        for (UInteger k = 0; k < parts.count; k++) { [out addObject:[Stmt make:GrowingStmt type:k == 0 ? t : @"Wyve$UInt64" name:parts[k] of:[Rowed number:8] line:l]]; }
+        [self know:[Row rows:x of:t grows:YES own:[Rowed rowsChange:s.type]]];
+        return YES;
+    }
+    Expr *n = [self expression:s.exprs[0] line:l];
+    if (![s.type isEqualToString:@"fixed"]) { [self forget:x]; }
+    [out addObject:[Stmt make:GrowingStmt type:s.type name:x of:n line:l]];
+    return YES;
+}
+- (void)pointer:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    String *x = s.name; String *t = s.type; UInteger l = s.line; Expr *v = s.exprs[0]; Flat *p = self.program;
+    if ([t hasPrefix:@"["]) { [p wrong:[String stringWithFormat:@"`%@` needs its rows: `@[@[…], …]`, or `[Wyve$MutableArray array]` for one that grows", x] line:l]; return; }
+    // a `MutableArray`; one of strings is seen to in `tables.rt`
+    BOOL mutable = [t hasPrefix:@"mutable "]; String *bare = mutable ? [t substringFromIndex:8] : t; BOOL isPlace = v.kind == VarExpr || v.kind == IndexExpr;
+    Row *r = isPlace ? [self whole:v.name] : nil; BOOL isRow = NO;
+    if (r) { isRow = r.isView == (v.kind == VarExpr); }
+    if (isRow) {
+        if (v.kind == IndexExpr && [Rowed isAt:v.parts[0]]) { [p wrong:@"this is an element, and not an array" line:l]; return; }
+        if (![r.type isEqualToString:bare]) { [p wrong:[String stringWithFormat:@"`%@` is to hold `%@`, and this row holds `%@`", x, bare, r.type] line:l]; return; }
+        Row *new = [Row rows:x of:bare grows:NO own:NO]; new.isView = YES; new.canChange = mutable; MutableArray<Stmt *> *first = [MutableArray array];
+        if (r.isView) {
+            if (mutable && r.home.length > 0 && !r.canChange) { [p wrong:[String stringWithFormat:@"`%@` is a `Wyve$Array`, which does not change", v.name] line:l]; return; }
+            new.items = r.items; new.start = r.start; new.many = r.many; new.home = r.home; new.nth = r.nth;
+        } else {
+            String *row = [x stringByAppendingString:@"$row"]; Expr *at = [Ways variable:row];
+            [first addObject:[Rowed declare:row of:[Subscripts wide:[self expression:v.parts[0] line:l]] line:l]];
+            new.items = [Rowed items:r.name]; new.start = [Rowed index:[Rowed starts:r.name] at:at]; new.many = [Rowed index:[Rowed counts:r.name] at:at];
+            if (r.own) { new.home = r.name; new.nth = at; }
+        }
+        if (new.home.length == 0) {
+            if (mutable) {
+                [p wrong:[String stringWithFormat:@"the rows of `%@` do not change: make it a `Wyve$MutableArray<Wyve$MutableArray<%@> *> *`, or take a copy, `[… mutableCopy]`", v.name, bare] line:l];
+                return;
+            }
+            String *a = [x stringByAppendingString:@"$from"]; String *n = [x stringByAppendingString:@"$many"];
+            [first addObject:[Rowed declare:a of:new.start line:l]]; [first addObject:[Rowed declare:n of:new.many line:l]];
+            new.start = [Ways variable:a]; new.many = [Ways variable:n];
+        }
+        [out addObjectsFromArray:first]; [self know:new];
+        return;
+    }
+    // an array in a struct is seen to in `texts.rt`
+    if (!mutable || [bare isEqualToString:@"Wyve$String"] || (isPlace && [v.name containsString:@"."] && ![self at:v.name])) {
+        [out addObject:[Stmt make:PointerStmt type:t name:x of:[self expression:v line:l] line:l]]; [self forget:x];
+        return;
+    }
+    BOOL isCopy = [v.selector isEqualToString:@"mutableCopy"] && ((v.kind == CallExpr && v.parts.count == 0) || (v.kind == SendExpr && v.parts.count == 1));
+    if (!isCopy) { [p wrong:[String stringWithFormat:@"`%@` can change, so it needs an array of its own: `[Wyve$MutableArray array]`, or `[… mutableCopy]` for a copy of another", x] line:l]; return; }
+    [out addObject:[Stmt make:GrowingStmt type:bare name:x of:[Rowed number:8] line:l]];
+    Stmt *all = [Rowed always:l]; [self copy:v of:bare to:x line:l out:all.body]; [out addObject:all]; [self forget:x];
+}
+/// `[rows[i] addObject:v]` and the like. NO: it is something else.
+- (BOOL)message:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    Expr *e = s.exprs[0]; Expr *to = e.parts[0]; UInteger l = s.line;
+    if (to.kind != IndexExpr || [Rowed isAt:to.parts[0]]) { return NO; }
+    Row *r = [self whole:to.name];
+    if (!r) { return NO; }
+    if (r.isView) { return NO; }
+    if (!r.own) { [self.program wrong:[String stringWithFormat:@"a row of `%@` does not change: make it a `Wyve$MutableArray<Wyve$MutableArray<%@> *> *`", r.name, r.type] line:l]; return YES; }
+    [self row:r.name of:r.type at:[Rowed isSort:e.selector] ? to.parts[0] : [self expression:to.parts[0] line:l] by:e line:l out:out];
+    return YES;
+}
+- (void)addRow:(Expr *)e to:(Row *)r line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    Array<String *> *parts = [Rowed parts:r.name]; String *items = parts[0]; Stmt *all = [Rowed always:line];
+    [all.body addObject:[Rowed declare:@".rowsfrom" of:[Rowed count:items] line:line]]; [self copy:e of:r.type to:items line:line out:all.body];
+    [all.body addObject:[Rowed declare:@".rowsall" of:[Expr make:Sub of:[Rowed count:items] and:[Ways variable:@".rowsfrom"]] line:line]];
+    for (UInteger k = 1; k < 4; k++) { [all.body addObject:[Rowed add:[Ways variable:k == 1 ? @".rowsfrom" : @".rowsall"] to:parts[k] line:line]]; }
+    [out addObject:all];
+}
+/// What changes rows, or a row by its name. NO: it is something else.
+- (BOOL)call:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    Expr *e = s.exprs[0]; String *f = e.selector; UInteger l = s.line; Row *r = [self named:e.name];
+    if (!r) {
+        if (![f isEqualToString:@"addObjectsFromArray:"] || e.parts.count != 1) { return NO; }
+        String *own = [self rowOf:e.parts[0]];
+        if (own.length == 0) { return NO; }
+        Stmt *all = [Rowed always:l]; [self copy:e.parts[0] of:own to:e.name line:l out:all.body]; [out addObject:all];
+        return YES;
+    }
+    if (r.isView) {
+        if (r.home.length == 0 || !r.canChange || (e.parts.count == 0 && [Rowed isSize:f])) { return NO; }
+        [self row:r.home of:r.type at:r.nth by:e line:l out:out];
+        return YES;
+    }
+    BOOL takes = [f isEqualToString:@"removeLastObject"] || [f isEqualToString:@"removeAllObjects"];
+    if (!takes && !([f isEqualToString:@"addObject:"] && e.parts.count == 1)) { return NO; }
+    if (!r.grows) { [self.program wrong:[String stringWithFormat:@"`%@` does not change; make it a `Wyve$MutableArray<…>`", r.name] line:l]; return YES; }
+    if (!takes) { [self addRow:e.parts[0] to:r line:l out:out]; return YES; }
+    [self free:r.name line:l]; Array<String *> *parts = [Rowed parts:r.name];
+    for (UInteger k = 1; k < 4; k++) { [out addObject:[Stmt doing:[Expr call:parts[k] selector:f] line:l]]; }
+    return YES;
+}
+- (void)assign:(Stmt *)s to:(Row *)r out:(MutableArray<Stmt *> *)out
+{
+    Expr *i = s.exprs[0]; Expr *v = s.exprs[1]; UInteger l = s.line; String *x = r.name; Flat *p = self.program; BOOL isAt = [Rowed isAt:i];
+    if (r.isView || isAt) {
+        if (r.isView && !(r.home.length > 0 && r.canChange)) {
+            [p wrong:[String stringWithFormat:@"`%@` is a row that does not change; one of a `Wyve$MutableArray<Wyve$MutableArray<…> *> *` does, as a `Wyve$MutableArray<…> *`", x] line:l];
+            return;
+        }
+        if (!r.isView && !r.own) {
+            [p wrong:[String stringWithFormat:@"a row of `%@` does not change: put a new one in its place, `%@[i] = …`, or make it a `Wyve$MutableArray<Wyve$MutableArray<%@> *> *`", x, x, r.type] line:l];
+            return;
+        }
+        Expr *place = [self index:[Rowed index:s.name at:i] line:l];
+        Stmt *new = [Rowed put:[self expression:v line:l] in:place.name at:place.parts[0] line:l]; new.flag = s.flag; [out addObject:new];
+        return;
+    }
+    if (s.name.length > x.length) { [p wrong:[String stringWithFormat:@"a row has no field `%@`", [s.name substringFromIndex:x.length + 1]] line:l]; return; }
+    if (!r.grows) { [p wrong:[String stringWithFormat:@"`%@` does not change; make it a `Wyve$MutableArray<…>`", x] line:l]; return; }
+    if (s.flag) { [p wrong:@"an array has no `+`" line:l]; return; }
+    [self free:x line:l];
+    Array<String *> *parts = [Rowed parts:x]; String *items = parts[0]; Stmt *all = [Rowed always:l]; Expr *to = [Ways variable:@".rowsto"];
+    [all.body addObject:[Rowed declare:@".rowsto" of:[Subscripts wide:[self expression:i line:l]] line:l]]; [all.body addObject:[Rowed declare:@".rowsfrom" of:[Rowed count:items] line:l]];
+    [self copy:v of:r.type to:items line:l out:all.body];
+    [all.body addObject:[Rowed declare:@".rowsall" of:[Expr make:Sub of:[Rowed count:items] and:[Ways variable:@".rowsfrom"]] line:l]];
+    for (UInteger k = 1; k < 4; k++) { [all.body addObject:[Rowed put:[Ways variable:k == 1 ? @".rowsfrom" : @".rowsall"] in:parts[k] at:to line:l]]; }
+    [out addObject:all];
+}
+- (void)assign:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    Row *r = [self at:s.name]; UInteger l = s.line;
+    if (r) { [self assign:s to:r out:out]; return; }
+    Expr *i = [Rowed isAt:s.exprs[0]] ? [self parts:s.exprs[0] line:l] : [self expression:s.exprs[0] line:l]; Expr *v = s.exprs[1];
+    BOOL isField = [s.name containsString:@"."] && ![Rowed isAt:i];
+    Stmt *new = [Rowed put:isField ? [self field:v line:l] : [self expression:v line:l] in:s.name at:i line:l]; new.flag = s.flag; [out addObject:new];
+}
+- (void)loop:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    // the array that must not change in there, by the name it has now
+    String *x = [Rowed walked:s.name]; Row *r = [self named:x]; String *j = s.name; MutableArray<Stmt *> *body = [MutableArray array]; BOOL isRows = NO;
+    if (r) { isRows = !r.isView; }
+    if (isRows) { j = [String stringWithFormat:@".each.%@%@", [Rowed starts:x], [s.name substringFromIndex:6 + x.length]]; }
+    if (isRows) { [Rowed put:[Ways variable:j] for:[Ways variable:s.name] into:s.body out:body]; } else { [body addObjectsFromArray:s.body]; }
+    Stmt *new = [Walk copy:s]; new.name = j; [new.exprs addObject:[self expression:s.exprs[0] line:s.line]];
+    MutableArray<Row *> *around = self.all; [self forget:s.name];
+    [self statements:body out:new.body]; self.all = around; [out addObject:new];
+}
++ (void)put:(Expr *)new for:(Expr *)old into:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        Stmt *made = [Walk copy:s];
+        for (Expr *e in s.exprs) { [made.exprs addObject:[Rowed put:new for:old in:e]]; }
+        [Rowed put:new for:old into:s.body out:made.body]; [Rowed put:new for:old into:s.other out:made.other]; [out addObject:made];
+    }
+}
+/// NO: there is nothing special about it
+- (BOOL)special:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    if (s.kind == GrowingStmt) { return [self growing:s out:out]; }
+    if (s.kind == PointerStmt) { [self pointer:s out:out]; return YES; }
+    if (s.kind == AssignStmt) { [self assign:s out:out]; return YES; }
+    if (s.kind == LoopStmt) { [self loop:s out:out]; return YES; }
+    if (s.kind == DoStmt) { Expr *e = s.exprs[0]; return e.kind == SendExpr ? [self message:s out:out] : e.kind == CallExpr && [self call:s out:out]; }
+    if (s.kind != SetStmt) { return NO; }
+    if ([self at:s.name]) { [self.program wrong:[String stringWithFormat:@"`%@` stays what it is: give the other array a name of its own", s.name] line:s.line]; return YES; }
+    if (![s.name containsString:@"."]) { return NO; }
+    Stmt *new = [Walk copy:s]; [new.exprs addObject:[self field:s.exprs[0] line:s.line]]; [out addObject:new];
+    return YES;
+}
+- (void)statement:(Stmt *)was out:(MutableArray<Stmt *> *)out
+{
+    Row *known = [self told:was];
+    if (known) { [self know:known]; return; }
+    // a fact for another pass
+    if (was.kind == DoStmt && was.exprs[0].kind == CallExpr && [was.exprs[0].name hasPrefix:@"#"]) { [out addObject:was]; return; }
+    Stmt *s = self.all.count > 0 ? [self withRow:was] : was; MutableArray<Stmt *> *first = [MutableArray array];
+    if ([self askedFirst:s out:first]) {
+        [self statements:first out:out];
+        if (s.kind == DeclareStmt) { [self forget:s.name]; }
+        return;
+    }
+    if ([self special:s out:out]) { return; }
+    Stmt *new = [Walk copy:s];
+    for (Expr *e in s.exprs) { [new.exprs addObject:[self expression:e line:s.line]]; }
+    [self statements:s.body out:new.body]; [self statements:s.other out:new.other];
+    if (s.kind == DeclareStmt || s.kind == RecordStmt || s.kind == RecordsStmt || s.kind == BufferStmt) { [self forget:s.name]; }
+    [out addObject:new];
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    MutableArray<Row *> *around = self.all;
+    for (Stmt *s in body) { if (![self failed]) { [self statement:s out:out]; } }
+    self.all = around;
+}
+
+/// The type of the rows in a parameter, `[int]` of `growing [int]`, or nothing
++ (String *)rowsIn:(Param *)p
+{
+    if (![p.typeName hasPrefix:@"growing ["] && ![p.typeName hasPrefix:@"reading ["]) { return @""; }
+    return [p.typeName substringFromIndex:8];
+}
+- (void)take:(Sig *)s
+{
+    Taking *t = nil;
+    for (UInteger k = 0; k < s.params.count; k++) {
+        Param *p = s.params[k]; String *rows = [Rowed rowsIn:p]; BOOL grows = [p.typeName hasPrefix:@"growing "]; BOOL own = [Rowed rowsChange:rows];
+        if (rows.length == 0) { continue; }
+        if (own && !grows) { [self.program unsupported:@"rows that can change in an array that does not: `Wyve$MutableArray<Wyve$MutableArray<…> *> *` has both" line:s.line]; return; }
+        if (!t) { t = [[Taking alloc] init]; t.selector = s.selector; }
+        if (grows) { [t.rows addObject:k]; }
+        if (own) { [t.own addObject:k]; }
+    }
+    if (t) { [self.taking addObject:t]; }
+}
+/// The method with four arrays for each parameter with rows, which are known then
+- (void)sig:(Sig *)s
+{
+    MutableArray<Param *> *params = [MutableArray array]; MutableArray<Row *> *found = [MutableArray array]; self.all = [MutableArray array];
+    for (Param *p in s.params) {
+        String *rows = [Rowed rowsIn:p]; BOOL grows = [p.typeName hasPrefix:@"growing "];
+        if (rows.length == 0) { [params addObject:p]; continue; }
+        String *t = [Rowed rowType:rows]; Array<String *> *parts = [Rowed parts:p.name];
+        for (UInteger k = 0; k < 4; k++) {
+            String *of = [String stringWithFormat:@"%@ %@", grows ? @"growing" : @"reading", k == 0 ? t : @"Wyve$UInt64"];
+            Param *new = [Param of:(Type){.number = NoNumber, .name = of, .isPointer = YES, .isConst = !grows}]; new.name = parts[k]; new.noalias = p.noalias; [params addObject:new];
+        }
+        [found addObject:[Row rows:p.name of:t grows:grows own:[Rowed rowsChange:rows]]];
+    }
+    s.params = params;
+    // the first of a name counts
+    for (UInteger i = found.count; i > 0; i--) { [self know:found[i - 1]]; }
+}
++ (void)run:(Flat *)p
+{
+    Rowed *r = [[Rowed alloc] init]; r.program = p; r.all = [MutableArray array]; r.taking = [MutableArray array];
+    for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { [r take:s]; } }
+    for (Named *n in p.extensions) { for (Sig *s in n.sigs) { [r take:s]; } }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { [r take:m.sig]; } }
+    if ([r failed]) { return; }
+    for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { [r sig:s]; } }
+    for (Named *n in p.extensions) { for (Sig *s in n.sigs) { [r sig:s]; } }
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) {
+            [r sig:m.sig];
+            // what comes to a block from around it is passed with how much is in it
+            MutableArray<String *> *around = [MutableArray array]; MutableArray<Stmt *> *made = [MutableArray array];
+            for (Stmt *s in m.body) {
+                Row *t = [r told:s];
+                if (t) { if (t.isView) { [around addObject:t.items]; } else { [around addObjectsFromArray:[Rowed parts:t.name]]; } }
+            }
+            [r statements:m.body out:made];
+            if ([r failed]) { return; }
+            if (around.count > 0) {
+                Seen *many = [[Seen alloc] init];
+                for (String *x in around) { [many.names addObject:[x stringByAppendingString:@".count"]]; [many.values addObject:[Ways variable:[x stringByAppendingString:@".#"]]]; }
+                MutableArray<Stmt *> *put = [MutableArray array]; [Walk put:many into:made out:put]; m.body = put;
+            } else { m.body = made; }
+        }
+    }
+}
+@end

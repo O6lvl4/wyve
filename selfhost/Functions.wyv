@@ -13,6 +13,7 @@
 #import "Calls.wyv"
 #import "Rounds.wyv"
 #import "Finish.wyv"
+#import "Giving.wyv"
 
 /// What is checked, besides what is in the `Context`
 @interface Asked : Object
@@ -298,6 +299,12 @@
             return;
         }
         case SetStmt: [self set:s into:out]; return;
+        case RecordStmt: [self record:s into:out]; return;
+        case PointerStmt: [self name:s.name array:s.exprs[0] of:s.type into:out]; return;
+        case GrowingStmt: [self grow:s into:out]; return;
+        case AssignStmt: [self assign:s into:out]; return;
+        case LogStmt: [self log:s into:out]; return;
+        case DoStmt: [self called:s into:out]; return;
         case IfStmt: {
             Expr *test = s.exprs[0]; Extent before = [self mark];
             if (s.other.count == 0 && test.kind == BoolExpr && test.number != 0) {
@@ -333,22 +340,16 @@
         }
         case ReturnStmt: {
             if (s.exprs.count == 0) {
-                if (self.sig.gift == NothingGiven) { [out addObject:[Code make:RetCode]]; self.line = was; return; }
+                if (self.sig.gift == NothingGiven) { [self close:out]; [out addObject:[Code make:RetCode]]; self.line = was; return; }
                 String *what = @"an array";
                 if (self.sig.gift == NumberGiven) { what = @"a value"; } else if (self.sig.gift == StringGiven) { what = @"a string"; }
                 else if (self.sig.gift == StructGiven) { if ([self.sig.of isEqualToString:@"$given"]) { what = @"a string"; } else { what = [String stringWithFormat:@"a `%@`", self.sig.of]; } }
                 [self wrong:[@"this function returns " stringByAppendingString:what]];
                 return;
             }
-            if (self.sig.gift == StringGiven || self.sig.gift == NumberArray || self.sig.gift == StructGiven || self.pools > 0) { self.later = YES; return; }
-            Number t = self.shape.gives;
-            if (t == NoNumber) { [self wrong:@"a `void` function returns no value"]; return; }
-            Extent e = [self mark]; Expr *left = [self ahead:[Fit fit:s.exprs[0] to:t] into:out];
-            if (self.later || [self failed]) { return; }
-            Code *c = [Code make:GiveCode]; c.type = t; Val *v = [self value:left as:t]; [c.values addObject:v]; [out addObject:c]; [self back:e];
+            [self give:s.exprs[0] into:out];
             return;
         }
-        case AssignStmt: [self assign:s into:out]; return;
         case LeaveStmt: {
             if (self.jump.length == 0) { [self wrong:s.flag ? @"`continue` outside a loop" : @"`break` outside a loop"]; return; }
             [out addObject:[Code set:IntNumber name:self.jump to:[Val lit:IntNumber bits:s.flag ? 2 : 1]]]; self.line = was;
@@ -369,7 +370,7 @@
                 while (dot > 0) { dot -= 1; if (rest[dot] == '.') { break; } }
                 [self.walked addObject:[rest substringToIndex:dot]];
             }
-            Val *iv = [Val var:UInt64Number name:s.name]; Expr *left = [Ways variable:s.name]; if (s.sub > 0) { left = [Expr make:Add of:left and:[Passing number:s.sub]]; }
+            Val *iv = [Val var:UInt64Number name:s.name]; Expr *left = [Ways variable:s.name]; if (s.sub > 0) { left = [Expr make:Add of:left and:[Bringing number:s.sub]]; }
             MutableArray<Code *> *step = [MutableArray array]; [step addObject:[Code set:UInt64Number name:s.name to:[Val make:Add of:iv and:[Val count:1]]]];
             [out addObject:[Code set:UInt64Number name:s.name to:[Val count:s.low]]]; [self rounds:[Expr make:Less of:left and:s.exprs[0]] body:s.body step:step into:out]; [self back:e];
             return;
@@ -380,38 +381,6 @@
             [Rounds keep:all pool:e.pools]; [out addObjectsFromArray:all]; self.line = was;
             return;
         }
-        case GrowingStmt: {
-            // a `const` variable, once it has its value
-            if (![s.type isEqualToString:@"fixed"]) { self.later = YES; return; }
-            [self fix:s.name]; self.line = was;
-            return;
-        }
-        case RecordStmt: {
-            if (![s.type hasPrefix:@"#"]) { self.later = YES; return; }
-            Expr *e = s.exprs.count > 0 ? s.exprs[0] : [Passing number:0];
-            if ([s.type isEqualToString:@"#slot"]) {
-                // what an array of numbers that grows has where the next one goes, or 0 if there is no room
-                if (e.kind != VarExpr) { [self wrong:@"the name of an array is needed here"]; return; }
-                String *g = [self grown:e.name];
-                if (g.length == 0) { [self wrong:[String stringWithFormat:@"`%@` does not grow", e.name]]; return; }
-                Val *many = [Val var:UInt64Number name:[g stringByAppendingString:@".count"]]; Code *c = [Code when:[Val compare:UInt64Number with:Less of:many and:[self room:e.name]]];
-                [c.body addObject:[Code set:UInt64Number name:s.name to:[Val load:UInt64Number from:e.name length:[Code size:e.name] at:many]]];
-                [c.otherwise addObject:[Code set:UInt64Number name:s.name to:[Val count:0]]]; [out addObject:c]; [self declare:s.name type:UInt64Number free:NO];
-                return;
-            }
-            Number t = [self typeOf:e];
-            if ([s.type isEqualToString:@"#place"]) { t = UInt64Number; e = [self place:e]; }
-            else if ([s.type isEqualToString:@"#same"]) {
-                if ([Plainly isFloat:t]) { [self wrong:@"a `switch` takes a whole number"]; return; }
-                if (t == NoNumber) { t = IntNumber; }
-            } else if ([s.type isEqualToString:@"#auto"]) {
-                if (t == NoNumber) { t = [Constants written:e]; }
-                if (t == NoNumber) { t = [Constants written:[Expr make:Add of:e and:[Passing number:0]]]; }
-                if (t == NoNumber) { [self wrong:[String stringWithFormat:@"the type of `%@` is not clear here: write it", s.name]]; return; }
-            } else { self.later = YES; return; }
-            [self statement:[Stmt declare:t name:s.name of:e line:s.line] into:out];
-            return;
-        }
         case BufferStmt: case RecordsStmt: [self wrong:[String stringWithFormat:@"buffer `%@` must be declared before the other statements of its function", s.name]]; return;
         default: self.later = YES; return;
     }
@@ -420,7 +389,9 @@
 {
     String *x = s.name; String *head = [Walk head:x];
     for (String *f in self.fixed) { if ([f isEqualToString:head]) { [self wrong:[String stringWithFormat:@"`%@` is `const`", head]]; return; } }
-    if ([self string:x] != nil || [self valueNamed:x] != nil) { self.later = YES; return; }
+    if ([self string:x] != nil) { [self setText:s into:out]; return; }
+    Fields *r = [self valueNamed:x];
+    if (r != nil) { [self setStruct:s of:r into:out]; return; }
     UInteger k = [self local:x];
     if (k == 0) { [self wrong:[String stringWithFormat:@"`%@` is not defined", x]]; return; }
     Local v = self.locals[k - 1];

@@ -38,7 +38,7 @@ const C_WORDS: [&str; 56] = [
 ];
 
 fn clean(x: &str) -> String {
-    x.replace(RESULT, "WYVResult_").replace(".", "_").replace("$", "_")
+    crate::counts::plain_name(x).replace(RESULT, "WYVResult_").replace(".", "_").replace("$", "_")
 }
 
 /// `text.bytes` is a name in the IR, but not in C.

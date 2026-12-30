@@ -9,6 +9,7 @@
 #import "../Scope.wyv"
 #import "../Ways.wyv"
 #import "../Inside.wyv"
+#import "../Shapes.wyv"
 
 /// A name, and the kinds of variables that it stands for. One of the compiler's own that keeps its name has none.
 @interface Meaning : Object
@@ -31,10 +32,14 @@
 
 @interface Apart : Object
 @property (strong) MutableArray<Meaning *> *all;
+/// If this is there, only structs and arrays of them are told apart, and not by the pool.
+@property (strong) Shapes *shapes;
 - (instancetype)init;
 + (void)run:(Flat *)p;
 + (NamePair)declared:(Stmt *)s level:(UInteger)level;
 + (void)once:(Array<Stmt *> *)body known:(MutableArray<String *> *)known in:(Flat *)p;
+- (NamePair)declares:(Stmt *)s level:(UInteger)level;
+- (void)mean:(String *)name as:(String *)kind;
 - (Meaning *)meaning:(String *)name;
 - (void)find:(Array<Stmt *> *)body level:(UInteger)level;
 - (String *)name:(String *)x now:(Array<NamePair> *)now;
@@ -80,16 +85,31 @@
     }
     while (known.count > before) { [known removeLastObject]; }
 }
+- (NamePair)declares:(Stmt *)s level:(UInteger)level
+{
+    if (!self.shapes) { return [Apart declared:s level:level]; }
+    switch (s.kind) {
+        case DeclareStmt: case BufferStmt: case LoopStmt: return (NamePair){.first = s.name, .second = @""};
+        case RecordStmt: case RecordsStmt: case PointerStmt: case GrowingStmt: {
+            String *kind = @"";
+            if ([self.shapes has:s.type]) { kind = s.kind == RecordStmt ? s.type : [@"*" stringByAppendingString:s.type]; }
+            return (NamePair){.first = s.name, .second = kind};
+        }
+        default: return (NamePair){.first = @"", .second = @""};
+    }
+}
+- (void)mean:(String *)name as:(String *)kind
+{
+    Meaning *m = [self meaning:name];
+    if (!m) { m = [Meaning of:name]; [self.all addObject:m]; }
+    if (![m.kinds containsObject:kind]) { [m.kinds addObject:kind]; }
+}
 - (Meaning *)meaning:(String *)name { for (Meaning *m in self.all) { if ([m.name isEqualToString:name]) { return m; } } return nil; }
 - (void)find:(Array<Stmt *> *)body level:(UInteger)level
 {
     for (Stmt *s in body) {
         NamePair d = [Apart declared:s level:level];
-        if (d.first.length > 0) {
-            Meaning *m = [self meaning:d.first];
-            if (!m) { m = [Meaning of:d.first]; [self.all addObject:m]; }
-            if (![m.kinds containsObject:d.second]) { [m.kinds addObject:d.second]; }
-        }
+        if (d.first.length > 0) { [self mean:d.first as:d.second]; }
         UInteger deeper = s.kind == PoolStmt ? level + 1 : level;
         [self find:s.body level:deeper]; [self find:s.other level:deeper];
     }
@@ -177,7 +197,7 @@
 {
     MutableArray<NamePair> *now = [was mutableCopy];
     for (Stmt *s in body) {
-        NamePair d = [Apart declared:s level:level]; String *to = @"";
+        NamePair d = [self declares:s level:level]; String *to = @"";
         if (d.first.length > 0) {
             // what comes a second time in one place says something about the same variable
             for (UInteger i = was.count; i < now.count; i++) { if (to.length == 0) { if ([now[i].first isEqualToString:d.first]) { to = now[i].second; } } }

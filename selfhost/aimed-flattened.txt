@@ -1,0 +1,213 @@
+@interface T
++ (int)f:(int)self;
+@end
+@implementation T
++ (int)f:(int)self { return self; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface T
+- (int)f;
+@end
+@implementation T
+- (int)f { return 1; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface T
+@effect(writes(xs))
++ (void)f:(MutableArray<int> *)xs;
+@end
+@implementation T
++ (void)f:(MutableArray<int> *)xs { [xs addObject:1]; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface T
++ (Array<int> *)f:(MutableArray<int> *)xs;
+@end
+@implementation T
++ (Array<int> *)f:(MutableArray<int> *)xs { [xs addObject:1]; return xs; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface T
++ (String *)f:(MutableArray<int> *)xs;
+@end
+@implementation T
++ (String *)f:(MutableArray<int> *)xs { [xs addObject:1]; return @"a"; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface T
++ (void)f:(MutableArray<int> * restrict)xs;
+@end
+@implementation T
++ (void)f:(MutableArray<int> * restrict)xs { [xs addObject:1]; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface T
++ (void)f:(MutableArray<int> *restrict)xs;
+@end
+@implementation T
++ (void)f:(MutableArray<int> *restrict)xs { [xs addObject:1]; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface T
+@bounds(xs: n)
++ (int)f:(Array<int> *)xs n:(int)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs n:(int)n { return xs[0] + n; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface T
++ (int)f:(String **)xs;
+@end
+@implementation T
++ (int)f:(String **)xs { return 1; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface T
++ (int)f:(Nope)x;
+@end
+@implementation T
++ (int)f:(Nope)x { return 1; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface T
++ (int)f:(Nope *)x;
+@end
+@implementation T
++ (int)f:(Nope *)x { return 1; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface T
++ (Nope)f:(int)x;
+@end
+@implementation T
++ (Nope)f:(int)x { return 1; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface P : Struct
+@property int x;
+@property float y;
+@end
+@implementation P
+@end
+@interface T
++ (P)f:(P)a and:(P *)b with:(const P *)c;
+@end
+@implementation T
++ (P)f:(P)a and:(P *)b with:(const P *)c { b.x = c.x; return a; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface P : Struct
+@property int x;
+@property float y;
+@end
+@implementation P
+@end
+@interface T
+@effect(reads(c, s), writes(b))
++ (void)f:(P *)b with:(const P *)c and:(String *)s;
+@end
+@implementation T
++ (void)f:(P *)b with:(const P *)c and:(String *)s { b.x = c.x + (int)s.length; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface T
+@effect(reads(s))
++ (int)f:(String *)s and:(String *)r;
+@end
+@implementation T
++ (int)f:(String *)s and:(String *)r { return (int)s.length; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface P : Struct
+@property int x;
+@property float y;
+@end
+@implementation P
+@end
+@interface T
+@bounds(a: n, b: n)
++ (void)f:(P *)a and:(const P *)b n:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P *)a and:(const P *)b n:(UInteger)n { for (UInteger i = 0; i < n; i++) { a[i].x = b[i].x; } }
+@end
+int main(void) { return 0; }
+//////// 
+@interface P : Struct
+@property int x;
+@property float y;
+@end
+@implementation P
+@end
+@interface T
++ (void)f:(MutableArray<P> *)a and:(Array<P> *)b and:(MutableArray<int> *)c and:(Array<float> *)d;
+@end
+@implementation T
++ (void)f:(MutableArray<P> *)a and:(Array<P> *)b and:(MutableArray<int> *)c and:(Array<float> *)d { [a addObject:b[0]]; [c addObject:(int)d[0]]; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface T
++ (String *)f:(const Byte *)b n:(UInteger)n;
+@end
+@implementation T
++ (String *)f:(const Byte *)b n:(UInteger)n { return [String stringWithBytes:b length:n]; }
+@end
+int main(void) { Byte b[2] = {65, 66}; Log(@"%@", [T f:b n:2]); return 0; }
+//////// 
+@interface T
++ (int)f:(const Byte *)b n:(UInteger)n;
+@end
+@implementation T
++ (int)f:(const Byte *)b n:(UInteger)n { return (int)[String stringWithBytes:b length:n].length + (int)[[String stringWithBytes:b length:n] uppercaseString].length; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface P : Struct
+@property int x;
+- (void)set:(int)k;
+- (int)get;
+- (void)by:(int)k;
+@end
+@implementation P
+- (void)set:(int)k { self.x = k; }
+- (int)get { return self.x; }
+- (void)by:(int)k { [self set:k]; if (self.x > 0) { P q = self; q.x = 1; } }
+@end
+int main(void) { P p = {1}; [p by:3]; return [p get]; }
+//////// 
+@interface String (More)
+- (int)twice;
+@end
+@implementation String (More)
+- (int)twice { return (int)self.length * 2; }
+@end
+int main(void) { return [@"ab" twice]; }
+//////// 
+@interface E : Struct
+@end
+@implementation E
+@end
+@interface T
++ (E)f:(E)e;
+@end
+@implementation T
++ (E)f:(E)e { return e; }
+@end
+int main(void) { return 0; }

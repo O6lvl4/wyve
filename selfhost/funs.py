@@ -1,7 +1,7 @@
 """Holds the functions of the type check that are written in Wyve against those in Rattle: `dump typed` writes down what the check gets and what
 comes of it. `funs.wyv` reads both and writes them again, which has to give the same: then `Typed.wyv` has a place for all there is. With
 `--check` it checks the functions itself, and what comes of each has to be the same, down to the mistakes, but for those that it says `later` to:
-there is something in them that is not written in Wyve yet. Besides the programs that there are, this gets some with expressions made at random.
+there is something in them that is not written in Wyve yet. Besides the programs that there are, this gets some with expressions and some with statements made at random.
 
     wyvec exe selfhost/funs.wyv -o funs        and rattle/dump, built as rattle/wyvec is
     python3 selfhost/funs.py funs dump
@@ -9,6 +9,7 @@ there is something in them that is not written in Wyve yet. Besides the programs
 import random, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from bodies import program
 
 ROOT = Path(__file__).resolve().parent.parent
 FUNS, DUMP = (str(Path(p).resolve()) for p in sys.argv[1:3])
@@ -121,7 +122,7 @@ def functions_of(text):
 def written():
     files = sorted(p for d in ("tests", "examples", "bench") for p in (ROOT / d).rglob("*.wyv") if not {"invalid", "planned"} & set(p.parts))
     small = [t for f in [*sorted((ROOT / "selfhost").glob("aimed*.txt")), ROOT / "selfhost/small.txt"] for t in f.read_text().rstrip("\n").split("\n//////// \n")]
-    return files, small + [made(i) for i in range(200)]
+    return files, small + [made(i) for i in range(200)] + [program(i) for i in range(150)]
 
 def held(n, files, d):
     """What is different in these files, and how many programs, functions, and functions with a mistake there are"""

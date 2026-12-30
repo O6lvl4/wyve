@@ -21,8 +21,8 @@
 + (void)check:(Reading *)r
 {
     Flat *p = [r program]; Callees *all = [[Callees alloc] init];
-    // `== end` and `== flat`, and later `== functions`
-    [r word]; [r word];
+    // `== flat`, and later `== functions`
+    [r word];
     for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { Shape *shape = [r shape]; [all add:s of:i.name shape:shape]; } }
     [r word]; UInt64 count = [r number];
     for (UInt64 i = 0; i < count; i++) {
@@ -42,9 +42,9 @@
 }
 + (void)before:(Reading *)r
 {
-    Flat *p = [r program]; [Writer program:p]; String *head = [r word];
-    // `== end`, which `program:` has written
-    head = [r word]; [Writer text:head];
+    Flat *p = [r program]; [Writer program:p];
+    // `program:` has read and written `== end`
+    String *head = [r word]; [Writer text:head];
     for (Named *i in p.interfaces) { for (UInteger k = 0; k < i.sigs.count; k++) { Shape *s = [r shape]; [Writer shape:s]; } }
     head = [r word]; [Writer text:head]; UInt64 count = [r number]; [Writer number:count];
     for (UInt64 i = 0; i < count; i++) {
