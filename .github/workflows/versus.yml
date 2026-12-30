@@ -46,4 +46,3 @@ jobs:
             one old old/build/wyvec "$cpu" "$f"; one new new/build/wyvec "$cpu" "$f"
             clang -O3 $f -o time new/experiment/seek/time.c old.o new.o; ./time; ./time
           done
-          cd "$GITHUB_WORKSPACE"; RATTLE="$R" python3 bench/race/versus.py "$b" "$a"
