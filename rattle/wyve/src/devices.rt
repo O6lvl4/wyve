@@ -89,7 +89,9 @@ fn shared_field<'a>(ds: &'a [Device], env: &[(String, String)], e: &'a Expr) -> 
     match &**to {
         Expr::Call(t, s, none) if s == "shared" && none.is_empty() && all.is_empty() && lookup(env, t).is_none() => {
             let d = ds.iter().find(|d| d.0 == *t && d.1.shared)?;
-            Some((d, d.1.registers.iter().find(|r| r.0 == *f)?))
+            // a field is written with its point, a method without arguments is not
+            let f = f.strip_prefix('.').unwrap_or(f);
+            Some((d, d.1.registers.iter().find(|r| r.0 == f)?))
         }
         _ => None,
     }
