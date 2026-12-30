@@ -71,6 +71,10 @@ pub struct Program {
     pub giving: Vec<crate::given::Giving>,
     /// The arrays in structs, by their elements, whose library is in the program already: see `unlisted`
     pub early: Vec<String>,
+    /// As in `Module`, and what `answered` makes of them for the blocks
+    pub protocols: Vec<(String, Vec<Sig>, u64)>,
+    pub keeps: Vec<(String, String, u64)>,
+    pub answers: Option<crate::protocols::Answers>,
 }
 
 impl Program {
@@ -91,6 +95,7 @@ impl Program {
             layouts: Vec::new(), readonly: m.readonly, shared: m.shared, owns_strings: false, has_letters: false, sets: Vec::new(), listings: Vec::new(), columnar: m.columnar, devices: m.devices, interrupts: m.interrupts, objects: m.objects, driven: Vec::new(), here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false,
             later: Vec::new(), giving: Vec::new(),
  early: Vec::new(),
+            protocols: m.protocols, keeps: m.keeps, answers: None,
         }
     }
 

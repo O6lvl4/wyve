@@ -2277,7 +2277,7 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         } else {
             ("%taken = call i32 @pthread_mutex_lock(ptr @wyve_shared_lock)", "%given = call i32 @pthread_mutex_unlock(ptr @wyve_shared_lock)")
         };
-        add(&t.replace("NAME_AT", if on.mac { "21" } else { "19" }).replace("UNLOCK", unlock).replace("LOCK", lock), &mut names, &mut more);
+        add(&t.replace("NAME_AT", if on.mac { "21" } else { "19" }).replace("UPTIME", if on.mac { "8" } else { "1" }).replace("UNLOCK", unlock).replace("LOCK", lock), &mut names, &mut more);
     }
     if names.contains("wyve_argc") || (q.main && q.args) {
         more.push(String::from(sources::ARGUMENTS));

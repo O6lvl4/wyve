@@ -134,7 +134,7 @@ fn is_ours(symbol: &str) -> bool {
 /// Without the methods that are not in an `@interface`: those are for their own file. `m` is the program as it was read.
 pub fn declared(p: &Prog, m: Program) -> Prog {
     let mut hidden = Vec::new();
-    if let Ok(m) = m.conform() {
+    if let Ok(m) = m.answered().and_then(|m| m.conform()) {
         for (n, sigs, _) in m.ifaces.iter() {
             hidden.extend(sigs.iter().filter(|s| s.is_private).map(|s| symbol_of(n, s.method, &s.selector)));
         }

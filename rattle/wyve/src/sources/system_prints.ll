@@ -374,6 +374,44 @@ take:
   ret i64 %value
 }
 
+;;;; Wyve$System_now
+
+define weak_odr i64 @Wyve$System_now() nounwind noinline {
+  %t = alloca [2 x i64]
+  %failed = call i32 @clock_gettime(i32 0, ptr %t)
+  %bad = icmp ne i32 %failed, 0
+  br i1 %bad, label %stop, label %take
+stop:
+  call void @llvm.trap()
+  unreachable
+take:
+  %seconds = load i64, ptr %t
+  %at = getelementptr i64, ptr %t, i64 1
+  %rest = load i64, ptr %at
+  %whole = mul i64 %seconds, 1000000000
+  %all = add i64 %whole, %rest
+  ret i64 %all
+}
+
+;;;; Wyve$System_uptime
+
+define weak_odr i64 @Wyve$System_uptime() nounwind noinline {
+  %t = alloca [2 x i64]
+  %failed = call i32 @clock_gettime(i32 UPTIME, ptr %t)
+  %bad = icmp ne i32 %failed, 0
+  br i1 %bad, label %stop, label %take
+stop:
+  call void @llvm.trap()
+  unreachable
+take:
+  %seconds = load i64, ptr %t
+  %at = getelementptr i64, ptr %t, i64 1
+  %rest = load i64, ptr %at
+  %whole = mul i64 %seconds, 1000000000
+  %all = add i64 %whole, %rest
+  ret i64 %all
+}
+
 ;;;; Wyve$System_argumentCount
 
 define weak_odr i64 @Wyve$System_argumentCount() nounwind noinline {

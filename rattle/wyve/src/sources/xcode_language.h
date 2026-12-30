@@ -347,6 +347,24 @@ __attribute__((objc_root_class)) @interface Struct
 + (UInteger)argumentCount;
 + (Array<String *> *)arguments;
 + (String *)argumentAtIndex:(UInteger)index;
+@property(class, readonly) double systemUptime;
+@end
+typedef double TimeInterval;
+@interface Date : Struct
+@property(readonly) TimeInterval timeIntervalSinceReferenceDate;
+@property(readonly) TimeInterval timeIntervalSinceNow;
+@property(readonly) TimeInterval timeIntervalSince1970;
+@property(readonly) String *description;
++ (Date *)date;
++ (Date *)dateWithTimeIntervalSinceNow:(TimeInterval)seconds;
++ (Date *)dateWithTimeIntervalSince1970:(TimeInterval)seconds;
++ (Date *)dateWithTimeIntervalSinceReferenceDate:(TimeInterval)seconds;
+- (TimeInterval)timeIntervalSinceDate:(Date *)other;
+- (Date *)dateByAddingTimeInterval:(TimeInterval)seconds;
+- (ComparisonResult)compare:(Date *)other;
+- (BOOL)isEqualToDate:(Date *)other;
+- (Date *)earlierDate:(Date *)other;
+- (Date *)laterDate:(Date *)other;
 @end
 @interface Bits : Struct
 + (UInt64)ofDouble:(double)x;

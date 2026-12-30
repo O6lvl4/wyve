@@ -1,0 +1,7 @@
+// `ProcessInfo.systemUptime`: seconds that only go forward, to measure how long something takes.
+@interface Wyve$Uptime
++ (double)systemUptime;
+@end
+@implementation Wyve$Uptime
++ (double)systemUptime { return (double)[Wyve$System uptime] / 1e9; }
+@end
