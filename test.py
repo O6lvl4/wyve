@@ -728,7 +728,7 @@ def put_into_itself():
     own = body(copies[0]); expect(own.count(f"call i64 @{copies[1]}(") == 2 and "@Work_fibonacci_(" not in own, own)
     # the same text but for whom it calls: nothing else may change
     for name, calls in zip(copies[1:-1], copies[2:]):
-        again = body(name); expect(again.replace(" alwaysinline", "") == own.replace(f"@{copies[1]}(", f"@{calls}("), again)
+        again = body(name); expect(again.replace(" alwaysinline", "").replace(' "min-legal-vector-width"="0"', "") == own.replace(f"@{copies[1]}(", f"@{calls}("), again)
 
 
 def asked_once():
@@ -2861,6 +2861,18 @@ def chosen_at_start():
         rc, out = run(WYVEC, "build", f, "--bare", "-o", Path(d) / "b.ll"); expect(rc == 0 and "__cpu_model" not in (Path(d) / "b.ll").read_text(), out)
         rc, out = run(WYVEC, "oracle", f, env={"WYVE_CPU": ""}); expect(rc == 0, out)
 
+def any_width():
+    """On x86 a function that only reads one field of each struct says that it needs no vectors of 64 bytes, and so does what is put into it. One that writes fields does not."""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "w.wyv"
+        f.write_text("@interface Spot : Struct\n@property int x;\n@property int y;\n@end\n@interface T\n@bounds(ps: n)\n+ (int)sum:(const Spot *)ps count:(UInteger)n;\n@bounds(ps: n)\n+ (void)mix:(Spot *)ps count:(UInteger)n;\n@end\n@implementation T\n"
+            "+ (int)sum:(const Spot *)ps count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s += ps[i].x; } return s; }\n"
+            "+ (void)mix:(Spot *)ps count:(UInteger)n { for (UInteger i = 0; i < n; i++) { ps[i].x = ps[i].x ^ ps[i].y; } }\n@end\n")
+        rc, ll = run(WYVEC, "build", f); expect(rc == 0, ll[:300])
+        said = lambda name: '"min-legal-vector-width"="0"' in re.search(r"^define .*@T_" + name + ".*", ll, re.M)[0]
+        expect(said("sum") == X86 and not said("mix"), ll[:300])
+        expect(all(('"min-legal-vector-width"="0"' in h) == X86 for h in re.findall(r"^define .* alwaysinline .*", ll, re.M)), ll[:300])
+
 def around():
     """What a block sees of arrays with several lengths, of arrays of arrays, and of their rows."""
     rc, out = run(WYVEC, "run", HERE / "tests/around.wyv"); expect(rc == 0 and out == "12 24\n7 9 10\n3.5\n45 55 6\n46 3437\n180\n129\n3 4\n64\n", out)
@@ -4052,7 +4064,7 @@ def room_to_spare():
                 expect(rc != 0 if w is None else (rc == 0 and out == w), f"{how} {c}: {rc} {out!r}, not {w!r}")
             expect(80 < stops < 250, f"{stops} stops")
 
-tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", False), "loops by other steps": lambda: one_step("other_steps", False), "side by side": lambda: one_step("side_by_side", False), "halving": lambda: one_step("halving", False), "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
+tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", False), "loops by other steps": lambda: one_step("other_steps", False), "side by side": lambda: one_step("side_by_side", False), "halving": lambda: one_step("halving", False), "numbers that follow the place": lambda: one_step("following", False), "vectors of any width": any_width, "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
 NODES = """8 nodes, 4 deep, 60 is there
 no 65
 80 over 50, 50 below 80

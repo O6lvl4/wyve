@@ -2641,7 +2641,51 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
             s.push_str(&format!("!{i} = {m}\n"));
         }
     }
+    if on.x86 { any_width(&s) } else { s }
+}
+
+/// LLVM takes vectors of 64 bytes unless a function says that it needs none, as clang says of C's. For numbers one after
+/// another they pay. Where a loop picks one field out of every struct and only reads, two of 32 are faster on the Intel
+/// that were measured: there is an instruction that picks from two of them at once. A function that is put into another
+/// takes the word away from it if it does not say so itself, so those that are always put into others say so, too.
+fn any_width(ir: &str) -> String {
+    let mut s = String::with_capacity(ir.len() + ir.len() / 64);
+    for (i, f) in ir.split("\ndefine ").enumerate() {
+        if i > 0 {
+            s.push_str("\ndefine ");
+        }
+        let head = f.split('\n').next().unwrap_or("");
+        if i > 0 && !is_wide(f) && (head.contains(" alwaysinline") || picks(f)) {
+            s.push_str(&f.replacen(" nounwind", " nounwind \"min-legal-vector-width\"=\"0\"", 1));
+        } else {
+            s.push_str(f);
+        }
+    }
     s
+}
+
+/// Does it name a vector of 64 bytes itself?
+fn is_wide(f: &str) -> bool {
+    ["<64 x i8>", "<32 x i16>", "<16 x i32>", "<8 x i64>", "<16 x float>", "<8 x double>"].iter().any(|t| f.contains(t))
+}
+
+/// Does it have a loop that LLVM may gather, read fields of structs, and write none?
+fn picks(f: &str) -> bool {
+    let mut fields: BTreeSet<&str> = BTreeSet::new();
+    let mut reads = false;
+    for l in f.split('\n') {
+        let l = l.trim_start();
+        if let Some((name, _)) = l.split_once(" = getelementptr inbounds { ") {
+            fields.insert(name);
+        } else if l.starts_with("store ") {
+            if l.split_once(", ptr ").map_or(false, |x| fields.contains(x.1.split(',').next().unwrap_or(""))) {
+                return false;
+            }
+        } else if let Some((_, from)) = l.split_once(" = load ") {
+            reads = reads || from.split_once(", ptr ").map_or(false, |x| fields.contains(x.1.split(',').next().unwrap_or("")));
+        }
+    }
+    reads && f.contains("!llvm.loop ")
 }
 
 pub fn prints(p: &Prog) -> bool {
