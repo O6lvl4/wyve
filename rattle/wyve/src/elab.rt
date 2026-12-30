@@ -3622,7 +3622,7 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
         }
     }
     let gives = gives_array(s);
-    if (s.flat.ret.is_some() || gives.is_some()) && !b.ends() && !body.last().map_or(false, |s| goes_on(s)) {
+    if (s.flat.ret.is_some() || gives.is_some()) && !b.ends() && !crate::given::ends(body) {
         return Err(vec![mistake(line, String::from("not every path returns a value"))]);
     }
     for r in records.iter_mut() {

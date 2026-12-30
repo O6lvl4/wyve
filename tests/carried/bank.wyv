@@ -1,0 +1,38 @@
+@interface Account : Struct
+@property (nonatomic, readonly) String *owner;
+@property (nonatomic, readonly) double balance;
+- (instancetype)initWithOwner:(String *)owner;
+- (void)deposit:(double)amount;
+- (BOOL)withdraw:(double)amount;
+@end
+@interface Account ()
+@property (nonatomic, readwrite) double balance;
+@property (nonatomic, readwrite) String *owner;
+@property (nonatomic) MutableArray<String *> *log;
+@end
+@implementation Account
+- (instancetype)initWithOwner:(String *)owner { self = [super init]; if (self) { _owner = owner; _log = [MutableArray array]; } return self; }
+- (void)note:(String *)what amount:(double)amount { [self.log addObject:[String stringWithFormat:@"%@ %.2f", what, amount]]; }
+- (void)deposit:(double)amount { self.balance += amount; [self note:@"in" amount:amount]; }
+- (BOOL)withdraw:(double)amount {
+    if (amount > self.balance) { [self note:@"refused" amount:amount]; return NO; }
+    self.balance -= amount;
+    [self note:@"out" amount:amount];
+    return YES;
+}
+- (String *)description { return [String stringWithFormat:@"%@: %.2f (%@)", _owner, _balance, [self.log componentsJoinedByString:@", "]]; }
+@end
+int main(void) { @autoreleasepool {
+    MutableDictionary<String *, Account> *accounts = [MutableDictionary dictionary];
+    for (String *name in @[@"Ann", @"Bob"]) { accounts[name] = [[Account alloc] initWithOwner:name]; }
+    [accounts[@"Ann"] deposit:100.5];
+    Account ann = accounts[@"Ann"], bob = accounts[@"Bob"];
+    BOOL ok = [ann withdraw:30.25];
+    if (ok) { ok = [bob withdraw:1]; }
+    accounts[@"Ann"] = ann; accounts[@"Bob"] = bob;
+    [accounts[@"Bob"] deposit:12];
+    Log(@"%d", ok);
+    double total = 0;
+    for (String *name in [accounts.allKeys sortedArrayUsingSelector:@selector(compare:)]) { Account a = accounts[name]; Log(@"%@", a); total += a.balance; }
+    Log(@"%.2f %@", total, [accounts containsKey:@"Cho"] ? @"yes" : @"no");
+} return 0; }
