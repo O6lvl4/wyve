@@ -438,11 +438,12 @@ fn mistakes(ms: &[Mistake]) -> String {
     ms.iter().map(|m| format!("wrong {} {} {} | {}\n", m.line, m.unsupported as u8, m.message, m.notes.join(" "))).collect()
 }
 
-/// One pass after the other, of which one is written down.
+/// One pass after the other, of which some are written down.
 struct Chain<'a> {
+    /// Their names, with commas between them
     wanted: &'a str,
-    before: Option<String>,
-    after: Option<String>,
+    /// The name, what went in and what came out
+    kept: Vec<(String, String, String)>,
     /// How many passes there were, for the list of their names
     names: Vec<String>,
 }
@@ -450,15 +451,20 @@ struct Chain<'a> {
 impl<'a> Chain<'a> {
     fn step(&mut self, name: &str, p: Program, f: &dyn Fn(Program) -> E<Program>) -> E<Program> {
         self.names.push(String::from(name));
-        if name != self.wanted {
+        if !self.wanted.split(',').any(|w| w == name) {
             return f(p);
         }
-        self.before = Some(program(&p));
+        let before = program(&p);
         let made = f(p);
-        self.after = Some(match &made {
+        let after = match &made {
             Ok(p) => program(p),
             Err(ms) => mistakes(ms),
-        });
+        };
+        self.kept.push((String::from(name), before, after));
+        // nothing after the last of them is asked for
+        if self.kept.len() == self.wanted.split(',').count() {
+            return Err(Vec::new());
+        }
         made
     }
 
@@ -537,7 +543,7 @@ pub fn stage(wanted: &str, folder: &str, at: usize, path: &str, out: &mut String
         Ok(j) => Program::of(j),
         Err(_) => return,
     };
-    let mut chain = Chain { wanted, before: None, after: None, names: Vec::new() };
+    let mut chain = Chain { wanted, kept: Vec::new(), names: Vec::new() };
     if wanted == "-" {
         let said = |r: E<Program>| match r {
             Ok(p) => program(&p),
@@ -549,9 +555,9 @@ pub fn stage(wanted: &str, folder: &str, at: usize, path: &str, out: &mut String
         return;
     }
     let _ = chain.run(p);
-    if let (Some(before), Some(after)) = (chain.before, chain.after) {
-        let _ = fs::write(format!("{folder}/{at}.before"), before);
-        let _ = fs::write(format!("{folder}/{at}.after"), after);
-        out.push_str(&format!("{at} {path}\n"));
+    for (name, before, after) in chain.kept {
+        let _ = fs::write(format!("{folder}/{at}.{name}.before"), before);
+        let _ = fs::write(format!("{folder}/{at}.{name}.after"), after);
+        out.push_str(&format!("{at} {name} {path}\n"));
     }
 }
