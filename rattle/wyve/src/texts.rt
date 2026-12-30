@@ -1096,12 +1096,14 @@ impl<'a> Texts<'a> {
         }
     }
 
-    /// What `[p.xs mutableCopy]` is a copy of: to put it anywhere makes one.
+    /// What `[p.xs mutableCopy]` or `[xs mutableCopy]` is a copy of: to put it anywhere makes one.
     fn uncopied(&self, e: &Expr) -> Expr {
         let copies = |f: &str| f == "mutableCopy" || f == "copy";
         match e {
             Expr::Call(x, f, all) if all.is_empty() && copies(f) && self.is_list(&var(x)) => var(x),
             Expr::Send(x, f, all) if all.is_empty() && copies(f) && self.is_list(x) => (**x).clone(),
+            // an array in a variable as well
+            Expr::Call(x, f, all) if all.is_empty() && copies(f) && self.of_lists() && self.at(x).is_none() && self.target(e).is_none() => var(x),
             e => e.clone(),
         }
     }

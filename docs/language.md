@@ -407,6 +407,9 @@ MutableArray<int> *primes = [@[2, 3, 5] mutableCopy];
 for (String *s in @[@"one", @"two"]) { … }
 ```
 
+`[MutableArray arrayWithObject:x]`, `[MutableArray arrayWithObjects:x, y, nil]` and `[MutableArray arrayWithArray:xs]` are other ways to write
+`[@[x] mutableCopy]`, `[@[x, y] mutableCopy]` and `[xs mutableCopy]`. The first two are there for `Array` as well.
+
 The elements are values, so there is no `@1`. A literal can be passed as it is, and so can
 `@{…}` and `[Set setWithArray:…]`: `[T sum:@[1, 2, n]]`, `[xs addObjectsFromArray:@[3, 4]]`, `[@[@"a", @"b"] componentsJoinedByString:@"-"]`. It is made
 in front of the statement. Where that would change what is in it, after a method was called in the same statement, behind `&&`, `||` or `?` or in the
@@ -472,6 +475,8 @@ for (String *one in seen) { Log(@"%@", one); }
 
 Set<String *> *words = [Set setWithArray:@[@"if", @"else"]];
 ```
+
+`[Set setWithObject:x]` and `[Set setWithObjects:x, y, nil]` are there too.
 
 A `Set` does not change, and a `MutableSet` does: `removeObject:`, `removeAllObjects`, `addObjectsFromArray:`, `unionSet:`, `minusSet:` and `intersectSet:`. Both
 have `count`, `allObjects`, `isSubsetOfSet:`, `isEqualToSet:`, `intersectsSet:` and `mutableCopy`. What is in one stays in the order in which it came, where Foundation

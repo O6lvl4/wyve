@@ -5792,6 +5792,23 @@ def one_name():
 
 
 tests["one name for variables of different kinds"] = one_name
+
+
+def with_objects():
+    """`arrayWithObject:`, `setWithObjects:` and their like"""
+    for how in ("--quick", "--release"):
+        rc, out = run(*([WYVEC, "run", HERE / "tests/with_objects.wyv"] if how == "--release" else ["env", WYVEC, "run", HERE / "tests/with_objects.wyv"]))
+        expect((rc, out) == (0, "2 4 c 3 7\n3 40 1 4 2 n\n30 50 3\n1 2 1 0\n7 1\n"), (how, rc, out))
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for line, says in (("Array<int> *a = [Array arrayWithObjects:1, 2];", "and then `nil`"), ("Set<int> *a = [Set setWithObjects:1];", "and then `nil`"),
+                           ("Array<int> *a = [Array arrayWithObject:@\"x\"];", "error")):
+            f.write_text("int main(void)\n{\n    " + line + "\n    return 0;\n}\n")
+            rc, out = run(WYVEC, "check", f)
+            expect(rc != 0 and says in out and "$" not in out and "3" in out, (line, rc, out))
+
+
+tests["arrays and sets with these objects"] = with_objects
 tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_wholes.wyv": lambda: oracle(HERE / "tests/property_wholes.wyv")}
 
 took = {}
