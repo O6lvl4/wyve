@@ -22,6 +22,7 @@
 #import "passes/Lettered.wyv"
 #import "passes/Listed.wyv"
 #import "passes/Nested.wyv"
+#import "passes/Recorded.wyv"
 #import "passes/Surface.wyv"
 
 @interface Stage
@@ -55,6 +56,7 @@
     if ([pass isEqualToString:@"listed_results"]) { [Listed run:p]; return YES; }
     if ([pass isEqualToString:@"nested"]) { [Nested run:p]; return YES; }
     if ([pass isEqualToString:@"reassociated"]) { [Lanes run:p]; return YES; }
+    if ([pass isEqualToString:@"recorded"]) { [Recorded run:p]; return YES; }
     if ([pass isEqualToString:@"results"]) { [Checked run:p]; return YES; }
     if ([pass isEqualToString:@"surfaced"]) { [Surfaced run:p]; return YES; }
     if ([pass isEqualToString:@"without_dots"]) { [Dots run:p]; return YES; }
