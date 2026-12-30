@@ -925,6 +925,7 @@ impl<'a> Ctx<'a> {
             Expr::Call(i, _, _) if i == EIGHT => Some(Number::UInt64),
             Expr::Call(i, s, _) if i == "Wyve$Bits" => self.bits_op(s).map(|o| o.1),
             Expr::Call(_, _, _) if hint_of(e).is_some() => Some(Number::Bool),
+            Expr::Call(i, s, _) if i == MATH && s == MathOp::Lowest.name() => Some(Number::Int),
             Expr::Call(i, s, args) if i == MATH => Some(match (s == "abs", args.first().and_then(|a| self.ty_of(a))) {
                 (true, t) => worked(t, None).unwrap_or(Number::Int),
                 (false, Some(Number::Float)) => Number::Float,
@@ -1185,6 +1186,17 @@ impl<'a> Ctx<'a> {
             return if t == Number::Bool { Ok(Val::Math(t, f, Box::new(self.asked(a)?))) } else { self.not_one(t) };
         }
         let own = self.ty_of(a);
+        if f == MathOp::Lowest {
+            let bits = if self.narrow { Number::Wide } else { Number::UInt64 };
+            if own.is_some_and(|own| own != bits) {
+                return self.err(format!("`{}` takes the bits of a `UInt64`, and this is a `{}`: convert it with `(UInt64)`", s, own.map_or("number", |t| shown(t))));
+            }
+            // an `int`, as in C
+            if t != Number::Int {
+                return self.not_one(t);
+            }
+            return Ok(Val::Conv(bits, t, Box::new(Val::Math(bits, f, self.boxed(bits, a)?))));
+        }
         if f == MathOp::Abs {
             match own {
                 Some(Number::Float | Number::Double) => return self.err(String::from("`abs` takes a whole number, and drops the fraction in C: `fabs` is for these")),
@@ -4045,6 +4057,7 @@ fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s
                 "  for (Wyve$UInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }",
                 "  or with `||` in place of each `&&`, and",
                 "  return n;",
+                "or `UInt64 m = 0;`, `if (a[i] == c || a[i] < d) { m |= (UInt64)1 << i; }` in the same loop, and `return m;`",
             ]),
             _ => refused(line, "transposition required, but these are not the loops of one", &[
                 "@bounds(a: rows * columns, out: columns * rows), with `out` `restrict`, and",
