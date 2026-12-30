@@ -34,8 +34,9 @@ const SURE: u64 = 256;
 const TRY: u64 = 64;
 /// With how many to go it is worth it.
 const SOME: u64 = 16;
-/// Stores of up to so many have a way of their own on x86: with more, what LLVM does with the ones at the end hardly counts
-const LONG: u64 = 1024;
+/// Stores of up to so many have a way of their own on x86. With more, what LLVM does with the ones at the end hardly counts, and where
+/// it takes sixteen at once 500 of them took half as long again in this way.
+const LONG: u64 = 256;
 /// The same for a product of two arrays, which has a way of its own for a short one
 const FEW: u64 = 8;
 
