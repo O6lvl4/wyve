@@ -4,7 +4,12 @@
 //! same as elsewhere. What differs is how C is called: its `size_t` has 32 bits. Between the two are the functions of
 //! `sources/wasi.ll`. One that gets memory says that there is none, if it is asked for more than an address can tell.
 
+use std::collections::BTreeSet;
+use crate::emit::{emit_part, prints, uses_args, Machine, Part, Scatter};
+use crate::opt::{best, Asking};
 use crate::sources;
+use crate::typed::{Def, Prog};
+use crate::walk::lookup;
 
 /// What WASI's library has as it is elsewhere
 const ALIKE: [&str; 16] = ["free", "exit", "isatty", "getenv", "pthread_mutex_lock", "pthread_mutex_unlock",
@@ -33,7 +38,7 @@ fn declared(l: &str) -> Option<&str> {
 }
 
 /// `ir`, a module for a system with addresses of 64 bits, for WASI; or the functions of C it calls that are not there.
-pub fn for_wasi(ir: &str) -> Result<String, Vec<String>> {
+fn for_wasi(ir: &str) -> Result<String, Vec<String>> {
     let bridges = sources::wasi();
     let own = sources::declarations();
     let mut missing = Vec::new();
@@ -67,4 +72,19 @@ pub fn for_wasi(ir: &str) -> Result<String, Vec<String>> {
         s.push_str("declare void @llvm.trap()\n");
     }
     Ok(s)
+}
+
+/// The IR of a program, with its `main`, the same whatever machine this is; or why there is none.
+pub fn module(file: &str, prog: &Prog) -> Result<String, Vec<String>> {
+    if prog.iter().any(|d| matches!(&d.1, Def::Sys(op) if op.is_device())) {
+        return Err(vec![String::from("this program uses a device, and WebAssembly has no registers at an address")]);
+    }
+    let on = Machine { sme: false, x86: false, masked: false, full: false, asking: Asking::Plain, scatter: Scatter::Free, mac: false, bare: false, wasm: true };
+    let q = Part {
+        linked: false, own: best(prog, on.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false,
+        prints: prints(prog), args: uses_args(prog), main: lookup(prog, "WYVProgram_main").is_some(),
+    };
+    for_wasi(&emit_part(file, &q, on)).map_err(|names| {
+        names.iter().map(|n| format!("this program needs `{n}` of C's library, which `wasm32-wasip1` does not have or Wyve cannot use there yet")).collect()
+    })
 }

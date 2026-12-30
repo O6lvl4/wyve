@@ -6922,6 +6922,23 @@ def says_nil():
             for (line, nil), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect(rc in (132, 133) and out.startswith("before\nwyve: a property of `nil`" if nil else "before\nwyvec: the program was stopped"), (line, rc, out))
 tests["a stop at nil says so"] = says_nil
 
+def asks_a_literal():
+    """`return [@[…] containsObject:x];` gives what the message does. A copy that is returned is still an array."""
+    text = """@interface T
++ (BOOL)has:(String *)n;
++ (MutableArray<int> *)made;
+@end
+@implementation T
++ (BOOL)has:(String *)n { return [@[@"a", @"b"] containsObject:n]; }
++ (MutableArray<int> *)made { return [@[4, 5] mutableCopy]; }
+@end
+int main(void) { Log(@"%d %d %zu", [T has:@"b"], [T has:@"c"], [T made].count); return 0; }
+"""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "1 0 2\n"), (rc, out))
+        f.write_text(text.replace("containsObject:n]", "mutableCopy]")); rc, out = run(WYVEC, "check", f); expect(rc != 0 and "does not return an array" in out, (rc, out))
+tests["return what a literal is asked"] = asks_a_literal
+
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
 # purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does
