@@ -69,6 +69,8 @@ pub struct Shapes {
     changes: bool,
     /// The fields that are arrays
     lists: Vec<(String, String)>,
+    /// And what each is of
+    items: Vec<(String, String, String)>,
     /// Is anything ever taken out of an array?
     removes: bool,
     /// The methods that write to `self`
@@ -88,12 +90,24 @@ fn without_twice<T: PartialEq>(all: Vec<T>) -> Vec<T> {
 impl Shapes {
     pub fn of(p: &Program) -> Shapes {
         let lists = p.lists.iter().map(|l| (l.0.clone(), l.1.clone())).collect();
-        Shapes { structs: p.structs.clone(), parts: p.parts.clone(), texts: p.texts.clone(), elem: None, changes: false, lists, removes: p.impls.iter().any(|i| i.1.iter().any(|d| removes(&d.1))), changing: p.changing() }
+        Shapes { structs: p.structs.clone(), parts: p.parts.clone(), texts: p.texts.clone(), elem: None, changes: false, lists, items: p.lists.clone(), removes: p.impls.iter().any(|i| i.1.iter().any(|d| removes(&d.1))), changing: p.changing() }
     }
 
     /// Is this field an array?
     pub fn is_list(&self, ty: &str, f: &str) -> bool {
         matches!(self.walk_to(&self.lists, ty, &path_of(f)), Got::Text)
+    }
+
+    /// What the array that is this field is of.
+    pub fn item(&self, ty: &str, f: &str) -> Option<String> {
+        let (own, last) = match f.rsplit_once('.') {
+            Some((way, last)) => match self.walk(ty, &path_of(way)) {
+                Got::Struct(s) => (s, last),
+                _ => return None,
+            },
+            None => (String::from(ty), f),
+        };
+        self.items.iter().find(|l| l.0 == own && l.1 == last).map(|l| String::from(l.2.trim_start_matches('+')))
     }
 
     pub fn has(&self, ty: &str) -> bool {
@@ -214,7 +228,7 @@ fn list_name(ty: &str, changes: bool) -> String {
 const MUTATORS: [&str; 4] = ["addObject:", "addObjectsFromArray:", "removeLastObject", "removeAllObjects"];
 
 /// `[p.xs addObject:e]` as `p.xs = #change e`, so that all who look for what changes `p` see it.
-const CHANGE: &str = "#change";
+pub const CHANGE: &str = "#change";
 
 /// A struct that is only read while the copy of it is there, so that both can have one array.
 const LENT: &str = "#lent";
@@ -260,6 +274,16 @@ fn uses_slot(e: &Expr) -> bool {
 /// Is some of it worked out only if the rest says so?
 fn has_choice(e: &Expr) -> bool {
     matches!(e, Expr::Binary(Op::And | Op::Or, _, _)) || matches!(e, Expr::Call(x, _, _) if x.starts_with('#') && x != "#make") || e.parts().iter().any(|a| has_choice(a))
+}
+
+/// Is it the same whenever it is asked? As `is_pure`, but looking for a key in a dictionary may be in it.
+fn is_plain(e: &Expr) -> bool {
+    let finds = |x: &str, s: &str| x == "Wyve$Table" && s.starts_with("find:") || x.starts_with("Wyve$Numbers") && s.starts_with("find:");
+    !e.any(&|e| match e {
+        Expr::Call(x, s, _) => !finds(x, s),
+        Expr::Send(..) | Expr::Block(..) => true,
+        _ => false,
+    })
 }
 
 /// What is made for arrays, and dictionaries, in structs. It writes only where no other struct has anything, and to what it was
@@ -900,7 +924,7 @@ impl<'a> Texts<'a> {
     }
 
     fn named(&self, v: &Expr) -> E<()> {
-        if is_pure(v) { Ok(()) } else { self.cannot(String::from("an array in a struct that has no name: put the struct in a variable first"), None) }
+        if is_plain(v) { Ok(()) } else { self.cannot(String::from("an array in a struct that has no name: put the struct in a variable first"), None) }
     }
 
     /// How much is in the array, or the string, with the number `v`.
@@ -2188,7 +2212,7 @@ impl<'a> Texts<'a> {
     fn comes_unchanged(&self, e: &Expr, b: &[Stmt]) -> bool {
         match e {
             Expr::Var(y) => self.is_unchanged(&self.head(y), b),
-            Expr::Index(a, i) => is_pure(i) && self.is_unchanged(&self.head(a), b),
+            Expr::Index(a, i) => is_plain(i) && self.is_unchanged(&self.head(a), b),
             _ => false,
         }
     }

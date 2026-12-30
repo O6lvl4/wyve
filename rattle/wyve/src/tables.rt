@@ -10,11 +10,11 @@
 //! An array of strings is the first two of these. In a dictionary of structs the values are `sums$values`,
 //! an array of those, as any that a program has; key 0 has one with zeros in it.
 
-use crate::parse::WRITTEN;
+use crate::parse::{INSIDE, WRITTEN};
 use crate::program::*;
 use crate::reuse::reusing;
 use crate::surface::{BOX, BOX_FIELD};
-use crate::texts::{Field, Shapes};
+use crate::texts::{CHANGE, Field, Shapes};
 use crate::tree::*;
 use crate::walk::*;
 use crate::lex::mistake;
@@ -600,6 +600,10 @@ impl<'a> Tables<'a> {
     }
 
     fn assign(&self, a: &str, i: &Expr, add: bool, e: &Expr, line: u64) -> E<Stmt> {
+        let (i, inner) = match i {
+            Expr::Call(inside, _, two) if inside == INSIDE && two.len() == 2 && self.inside(a).is_some() => (&two[0], Some(self.expr(line, &two[1])?)),
+            i => (i, None),
+        };
         let i = self.expr(line, i)?;
         let e = self.expr(line, e)?;
         match self.lookup(a) {
@@ -618,11 +622,46 @@ impl<'a> Tables<'a> {
         }
         match self.inside(a) {
             Some((d, _, false, _)) => frozen(&d, DICTIONARY, line),
-            Some((_, s, _, f)) if self.shapes.is_list(&s, &f) => {
-                let mut m = mistake(line, format!("giving an array to a `{}` in a dictionary", s));
-                m.unsupported = true;
-                m.notes.push(String::from("take it out, change it, and put it back"));
-                Err(vec![m])
+            // `[d[key].xs addObject:e]`, `d[key].xs[j] = e` and `d[key].xs = ys`: there is a struct for the key from now on, and what is
+            // done to its array is seen to in `texts.rt`
+            Some((d, s, _, f)) if self.shapes.is_list(&s, &f) || inner.is_some() => {
+                let values = structs_of(&d);
+                // what goes in, and the place, are known before there is a struct for the key
+                let (mut first, mut e, mut before) = (None, e, None);
+                let new = match &e {
+                    Expr::Call(how, f, all) if how == CHANGE && f == "addObject:" => Some(all[0].clone()),
+                    e if inner.is_some() => Some(e.clone()),
+                    _ => None,
+                };
+                if let Some(new) = new {
+                    if let Some(of) = self.shapes.item(&s, &f) {
+                        let v = String::from("$v");
+                        first = match Number::named(&of) {
+                            Some(t) => Some(Stmt::Declare(t, v, fit(t, &new), line)),
+                            None if self.shapes.has(&of) => Some(Stmt::Record(of, v, vec![new], false, line)),
+                            None => None,
+                        };
+                        if first.is_some() {
+                            e = match e {
+                                Expr::Call(how, f, _) if how == CHANGE => Expr::Call(how, f, vec![var("$v")]),
+                                _ => var("$v"),
+                            };
+                        }
+                    }
+                }
+                let there = match inner {
+                    Some(j) => {
+                        before = Some(declare("$j", j, line));
+                        Expr::Call(String::from(INSIDE), String::new(), vec![var(".at"), var("$j")])
+                    }
+                    None => var(".at"),
+                };
+                let last = Stmt::Assign(format!("{values}.{f}"), there, add, e, line);
+                let all = self.with(&d, &values, self.shapes.zero(&s), i, line, first, last);
+                Ok(match before {
+                    Some(j) => block(vec![j, all], line),
+                    None => all,
+                })
             }
             Some((d, s, _, f)) => self.put_struct(&d, &s, &format!(".{}", f), self.shapes.field(&s, &f), i, add, e, line),
             None => Ok(Stmt::Assign(String::from(a), i, add, e, line)),
@@ -836,6 +875,14 @@ impl<'a> Tables<'a> {
                 let mut out = no_strings(x, *l);
                 out.push(call("Wyve$Table", "split:by:to:ends:", args, *l));
                 Ok(out)
+            }
+            // `Wyve$Array<int> *xs = d[key].xs;`: the key is looked for once
+            Stmt::Pointer(ty, x, Expr::Index(a, i), l) if self.inside(a).map_or(false, |d| self.shapes.is_list(&d.1, &d.3)) => {
+                let at = format!("{x}$place");
+                match self.expr(*l, &Expr::Index(a.clone(), i.clone()))? {
+                    Expr::Index(a, i) => Ok(vec![declare(&at, *i, *l), Stmt::Pointer(ty.clone(), x.clone(), index(&a, var(&at)), *l)]),
+                    e => Ok(vec![Stmt::Pointer(ty.clone(), x.clone(), e, *l)]),
+                }
             }
             Stmt::Assign(a, i, add, e, l) => Ok(vec![self.assign(a, i, *add, e, *l)?]),
             Stmt::Do(e, l) => self.done(e, *l),

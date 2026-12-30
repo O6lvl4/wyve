@@ -304,6 +304,10 @@ impl<'a> Maps<'a> {
         let head = parts.next()?;
         let mut ty = lookup(env, head)?.clone();
         let mut open = element;
+        // what is in a dictionary is had by its key as an element is by its place
+        if let Some(t) = ty.clone().strip_prefix("dictionary ") {
+            ty = format!("{MANY}{}", keys_of(t).1);
+        }
         if let Some(t) = ty.clone().strip_prefix(MANY) {
             if !element {
                 return None;
@@ -395,7 +399,7 @@ impl<'a> Maps<'a> {
     }
 
     fn is_many(&self, env: &Holds, x: &str) -> bool {
-        lookup(env, &head_of(x)).map_or(false, |t| t.starts_with(MANY)) || self.split(env, x, false).is_none() && self.split(env, x, true).is_some()
+        lookup(env, &head_of(x)).map_or(false, |t| t.starts_with(MANY) || t.starts_with("dictionary ") && x.contains('.')) || self.split(env, x, false).is_none() && self.split(env, x, true).is_some()
     }
 
     fn message(&self, to: Expr, s: &str, args: Vec<Expr>) -> Expr {

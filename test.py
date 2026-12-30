@@ -2952,7 +2952,7 @@ WITH_HELD = [
     ('int (^g)(int) = ^(int i) { return a.xs[(UInteger)i]; }; Log(@"%d", g(1));', '6'),
     ('Array<int> *l = a.xs; int (^g)(int) = ^(int i) { return l[(UInteger)i]; }; Log(@"%d", g(1));', '6'),
     ('MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = a; P b = d[@"a"]; P c = d[@"b"]; Log(@"%d %zu", b.xs[1], c.xs.count);', '6 0'),
-    ('MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"].xs = @[4]; P b = d[@"a"]; Log(@"%d", b.xs[0]);', '!take it out'),
+    ('MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"].xs = @[4]; P b = d[@"a"]; Log(@"%d", b.xs[0]);', '4'),
     ('Array<int> *l = [a all]; Log(@"%d", l[1]);', '6'),
     ('Log(@"%@", [a words]);', '3'),
     ('P b = a.n == 0 ? a : ps[0]; Log(@"%d", b.xs[0]);', '5'),
@@ -4565,6 +4565,44 @@ def numbers_in(k):
             expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_NUMBERS_IN), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
 
+GROUPS = '@interface R : Struct\n@property MutableArray<int> *a;\n@property MutableDictionary<int> *m;\n@end\n@implementation R\n@end\n@interface U\n+ (int)sum:(Dictionary<R> *)d;\n+ (void)add:(MutableDictionary<R> *)d;\n+ (MutableDictionary<R> *)made;\n+ (int)rows:(Array<R> *)v;\n@end\n@implementation U\n+ (int)sum:(Dictionary<R> *)d { int t = 0; for (String *k in d) { R r = d[k]; for (int x in r.a) { t += x; } } return t; }\n+ (void)add:(MutableDictionary<R> *)d { R r = d[@"a"]; [r.a addObject:50]; d[@"a"] = r; }\n+ (MutableDictionary<R> *)made { MutableDictionary<R> *d = [MutableDictionary dictionary]; R r; [r.a addObject:1]; d[@"z"] = r; return d; }\n+ (int)rows:(Array<R> *)v { return v[0].m[@"k"]; }\n@end\n'
+GROUPS_MAIN = 'int main(void) { MutableDictionary<R> *d = [MutableDictionary dictionary]; R r; [r.a addObject:3]; r.m[@"k"] = 8; '
+WITH_GROUPS = [
+    ('d[@"a"] = r; Log(@"%d %lu", d[@"a"].a[0], d[@"a"].a.count);', '3 1'),
+    ('d[@"a"] = r; [d[@"a"].a addObject:4]; Log(@"%lu", d[@"a"].a.count);', '2'),
+    ('[d[@"n"].a addObject:4]; Log(@"%lu", d[@"n"].a.count);', '1'),
+    ('d[@"a"] = r; d[@"a"].a[0] = 9; Log(@"%d %d", d[@"a"].a[0], r.a[0]);', '9 3'),
+    ('d[@"a"].a = @[1, 2]; Log(@"%lu", d[@"a"].a.count);', '2'),
+    ('d[@"a"] = r; for (int x in d[@"a"].a) { Log(@"%d", x); }', '3'),
+    ('d[@"a"] = r; [U add:d]; Log(@"%d", [U sum:d]);', '53'),
+    ('MutableDictionary<R> *e = [U made]; Log(@"%d", [U sum:e]);', '1'),
+    ('d[@"a"] = r; d[@"a"].m[@"k"] += 1; Log(@"%d %lu", d[@"a"].m[@"k"], d[@"a"].m.count);', '9 1'),
+    ('MutableArray<R> *v = [MutableArray array]; [v addObject:r]; v[0].m[@"k"] += 1; v[0].m[@"q"] = 5; Log(@"%d %lu %d %d", v[0].m[@"k"], v[0].m.count, r.m[@"k"], [U rows:v]);', '9 2 8 9'),
+    ('d[@"a"] = r; MutableDictionary<R> *e = [d mutableCopy]; R q = e[@"a"]; q.a[0] = 7; e[@"a"] = q; Log(@"%d %d", d[@"a"].a[0], e[@"a"].a[0]);', '3 7'),
+    ('d[@"a"] = r; for (R q in d.allValues) { Log(@"%d", q.a[0]); }', '3'),
+    ('d[@"a"] = r; Array<int> *t = d[@"a"].a; [d[@"a"].a addObject:4]; Log(@"%lu %lu", t.count, d[@"a"].a.count);', '1 2'),
+    ('d[@"a"] = r; [d[@"b"].a addObjectsFromArray:d[@"a"].a]; Log(@"%d %d", d[@"b"].a[0], [d[@"a"].a containsObject:3]);', '3 1'),
+    ('d[@"a"] = r; [d[@"b"].a addObject:d[@"a"].a[0] + (int)d.count]; Log(@"%d", d[@"b"].a[0]);', '4'),
+    ('d[@"a"] = r; [d[@"a"].a removeLastObject]; Log(@"%lu", d[@"a"].a.count); [d removeObjectForKey:@"a"]; [d[@"a"].a addObject:1]; Log(@"%lu %d", d[@"a"].a.count, d[@"a"].a[0]);', '0\n1 1'),
+    ('Log(@"%lu %lu", d[@"q"].a.count, d.count); for (int x in d[@"q"].a) { Log(@"%d", x); }', '0 0'),
+    ('MutableDictionary<int, R> *n = [MutableDictionary dictionary]; for (int i = 0; i < 9; i++) { [n[i % 2].a addObject:i]; } Log(@"%lu %d %d", n[0].a.count, n[1].a[3], n[1].m[@"z"]);', '5 7 0'),
+    ('for (int i = 0; i < 3000; i++) { @autoreleasepool { [d[[String stringWithFormat:@"%d", i % 7]].a addObject:i]; } } int t = 0; for (String *k in d) { for (int x in d[k].a) { t += x; } } Log(@"%d %lu", t, d[@"3"].a.count);', '4498500 429'),
+    ('for (int i = 0; i < 10; i++) { String *k = [String stringWithFormat:@"%d", i % 3]; R q = d[k]; [q.a addObject:i]; d[k] = q; } Log(@"%lu %d", d[@"0"].a.count, d[@"1"].a[2]);', '4 7'),
+    ('d[@"a"] = r; Log(@"%d", d[@"a"].a[5]);', '!run-time checks'),
+    ('d[[String stringWithFormat:@"%d", 1]] = r; Log(@"%d", d[[String stringWithFormat:@"%d", 1]].a[0]);', '!put the struct in a variable first'),
+]
+def groups(k):
+    """An array or a dictionary in a struct in a dictionary, read and changed where it is: its uses, and random programs."""
+    sys.path.insert(0, str(HERE / "tests")); from random_groups import program
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (body, want), f = WITH_GROUPS[j], Path(d) / f"g{j}.wyv"; f.write_text(GROUPS + GROUPS_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            expect((rc != 0 and want[1:] in out and "Wyve$" not in out) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
+        def by_chance(seed):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_GROUPS), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
+
 def exchanged():
     """Two elements of an array of structs change places, and one of the array itself is inserted; and a name in a pool and outside."""
     with tempfile.TemporaryDirectory() as d:
@@ -4690,6 +4728,7 @@ for k in range(CHANCE_PARTS):
     tests[f"dictionaries as properties, by chance {k}"] = lambda k=k: maps_by_chance(k)
     tests[f"structs with arrays in arrays as properties, uses {k}"] = lambda k=k: nested(k)
     tests[f"dictionaries of structs as arguments {k}"] = lambda k=k: handed_maps(k)
+    tests[f"arrays in structs in dictionaries {k}"] = lambda k=k: groups(k)
     tests[f"number keys as properties {k}"] = lambda k=k: numbers_in(k)
     tests[f"arrays of arrays as properties, uses {k}"] = lambda k=k: rows_in(k)
     tests[f"arrays of arrays as properties, by chance {k}"] = lambda k=k: rows_by_chance(k)
