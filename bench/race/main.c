@@ -12,6 +12,7 @@ I c_sum(const uint8_t*, U), c_fib(int32_t), c_total(const int32_t*, U), c_order(
 void Work_scale_of_onto_count_(float, const float*, float*, U), Work_move_count_by_(Ball*, U, float), Work_sort_count_from_to_(int32_t*, U, U, U);
 void Textbook_multiply_by_into_rows_inner_columns_(const float*, const float*, float*, U, U, U);
 U Work_primesBelow_(U), Work_find_in_(const uint8_t*, U, const uint8_t*, U), Work_collatzBelow_(U), Work_hash_count_(const uint8_t*, U);
+int32_t c_largest(const uint8_t*, U), r_largest(const uint8_t*, U), Race_largestOf_count_(const uint8_t*, U); I Race_sumOf_count_(const uint8_t*, U);
 I Work_sumOf_(const uint8_t*, U), Work_fibonacci_(int32_t), Work_total_count_(const int32_t*, U);
 U Race_equal_and_starts_lengths_count_(const char*, U, const char*, U, const U*, const U*, U); I Race_order_and_starts_lengths_count_(const char*, U, const char*, U, const U*, const U*, U);
 U p_equal(const char*, const char*, const U*, const U*, U), p_find(const uint8_t*, U, const uint8_t*, U); I p_order(const char*, const char*, const U*, const U*, U);
@@ -64,9 +65,12 @@ static const char* names[] = {"scale 4096 floats", "move 4096 structs", "sum 200
   "equal, 1000 bytes, all the same", "order, 1000 bytes, all the same",
   // with one length for all, how often a loop goes round may suit one way and not another by luck
   "equal, 300-1000 bytes, all the same", "order, 300-1000 bytes, all the same", "equal, 129-300 bytes, all the same", "order, 129-300 bytes, all the same",
+  // with `int`, where a check is about 32 bits; then the sums again, spelled with `continue`
+  "largest of 12 bytes, mixed", "largest of 25 bytes, mixed", "largest of 60 bytes, mixed",
+  "sum lists of 12 bytes, in other words, mixed", "sum lists of 25 bytes, in other words, mixed", "sum lists of 60 bytes, in other words, mixed",
 #define NAMES(f, t, lo, hi) #f " of 4096 numbers", #f ", one after another",
   EACH_NUMBER(NAMES)};
-enum { LISTS = 35, SAME = 41, NUMBERS = 47 };
+enum { LISTS = 35, SAME = 41, WORDS = 47, NUMBERS = 53 };
 #define PLACES(f, t, lo, hi) AT_##f, CHAIN_##f,
 enum { BEFORE = NUMBERS - 1, EACH_NUMBER(PLACES) };
 static double na[N], nb[N], nc[N]; static float fa[N], fb[N], fc[N];
@@ -83,7 +87,7 @@ static void prepare(int t) {
     for (U i = 0; i < n; i++) { starts[i] = mixed ? rand() % 7000 : i % 64; lengths[i] = s[0] + rand() % (s[1] - s[0] + 1); } }
 #define FILL(f, t_, lo, hi) if (t == AT_##f || t == CHAIN_##f) { srand(3); for (int i = 0; i < N; i++) { na[i] = fa[i] = lo + (hi - (lo)) * (rand() / (double)RAND_MAX); nb[i] = fb[i] = 6.0 * (rand() / (double)RAND_MAX) - 3; } }
   EACH_NUMBER(FILL)
-  if (t >= SAME && t < NUMBERS) { const int* s = whole[(t - SAME) / 2]; n = L; srand(7);
+  if (t >= SAME && t < WORDS) { const int* s = whole[(t - SAME) / 2]; n = L; srand(7);
     for (U i = 0; i < n; i++) { starts[i] = rand() % 7000; lengths[i] = s[0] + rand() % (s[1] - s[0] + 1); } }
 }
 #ifdef RUST
@@ -108,6 +112,8 @@ static int run(int t, int who, I* out) { I r = 0; const uint8_t* part = (const u
   case 10: FOUR(c_multiply(A, B, C, M), Textbook_multiply_by_into_rows_inner_columns_(A, B, C, M, M, M), r_multiply(A, B, C, M), b_multiply(A, M * M, B, M * M, C, M * M, M))
   case LISTS: case LISTS + 1: case LISTS + 2: case LISTS + 3: case LISTS + 4: case LISTS + 5: {
     U size = sizes[(t - LISTS) % 3]; const uint8_t* list = t < LISTS + 3 ? text : uneven; FOUR({ EACH(c_sum); }, { EACH(Work_sumOf_); }, { EACH(r_sum); }, { EACH(b_sum); }) }
+  case WORDS: case WORDS + 1: case WORDS + 2: { U size = sizes[t - WORDS]; const uint8_t* list = uneven; FOUR({ EACH(c_largest); }, { EACH(Race_largestOf_count_); }, { EACH(r_largest); }, return 0) }
+  case WORDS + 3: case WORDS + 4: case WORDS + 5: { U size = sizes[t - WORDS - 3]; const uint8_t* list = uneven; FOUR({ EACH(c_sum); }, { EACH(Race_sumOf_count_); }, { EACH(r_sum); }, { EACH(b_sum); }) }
   // the last places may differ from the system's, which are not the same everywhere: so it is seen to four digits
 #define RUN(f, t, lo, hi) case AT_##f: FOUR(c_##f(ARRAYS_##t, OUT_##t, N), Numbers_##f##_and_into_count_(ARRAYS_##t, OUT_##t, N), r_##f(ARRAYS_##t, OUT_##t, N), return 0) \
   case CHAIN_##f: { double last; switch (who) { case CC: last = c_##f##_chain(ARRAYS_##t, N); break; case WYVE: last = Numbers_##f##Chain_and_count_(ARRAYS_##t, N); break; RUST_CHAIN(f, t) default: return 0; } *out = r = near(last); return 1; }

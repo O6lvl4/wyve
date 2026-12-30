@@ -36,6 +36,11 @@ fn quick(xs: &mut [i32]) {
     for &c in of(s, n) { if c == b',' { sum += value; value = 0; } else { value = value * 10 + c as i64 - 48; } }
     sum + value
 }
+#[no_mangle] pub unsafe extern "C" fn r_largest(s: *const u8, n: usize) -> i32 {
+    let (mut most, mut value) = (0i32, 0i32);
+    for &c in of(s, n) { if c == b',' { most = most.max(value); value = 0; } else { value = value * 10 + c as i32 - 48; } }
+    most.max(value)
+}
 #[no_mangle] pub unsafe extern "C" fn r_find(part: *const u8, m: usize, text: *const u8, n: usize) -> u64 {
     let (part, text) = (std::str::from_utf8_unchecked(of(part, m)), std::str::from_utf8_unchecked(of(text, n)));
     text.find(part).unwrap_or(n) as u64

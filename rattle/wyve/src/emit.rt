@@ -354,6 +354,10 @@ impl<'a> Text<'a> {
     fn worked(&mut self, t: Number, f: MathOp, d: &str, a: &str, tag: &str) {
         let ty = text_of(t);
         let name = f.name();
+        if f == MathOp::Ahead {
+            // LLVM puts sums in an order of its own, but not through this. It is no instruction
+            return self.line(format!("{d} = call {ty} asm \"\", \"=r,0\"({ty} {a})"));
+        }
         if f.is_hint() {
             // what it says stands at the jump: see `said_of`
             return self.line(format!("{d} = or i1 {a}, false"));
