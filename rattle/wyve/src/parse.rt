@@ -79,6 +79,8 @@ pub const AT: &str = "#at";
 /// The subscripts of `ps[i].xs[j]`, where it is changed
 pub const INSIDE: &str = "#inside";
 pub const GRID: &str = "#grid";
+/// `xs.#first` is the first length of an array in C: `grid.rt` knows if there are more.
+pub const MANY: &str = ".#first";
 /// How many strings a constant array has, and those that are written out
 pub const WRITTEN: &str = "#written";
 
@@ -1503,8 +1505,29 @@ impl Parser {
             // where C puts an object, `&db`, and nothing else: `without_objects` refuses the rest
             return Ok(Expr::Call(String::from(ADDRESS), String::new(), vec![Expr::Var(x)]));
         }
+        // `sizeof(xs) / sizeof(xs[0])`, how many there are in `int xs[4]`
         if self.is_word("sizeof") {
-            return fail(self.line(), String::from("there is no `sizeof`: nothing here is counted in bytes, and an array knows its `count`"));
+            let name = |on: usize| match self.ahead(on) {
+                Some(Token { kind: Kind::Word(x), .. }) => x.clone(),
+                _ => String::new(),
+            };
+            let xs = name(2);
+            let is = |all: &[(usize, &str)]| all.iter().all(|(on, s)| self.symbol_at(*on, s));
+            if xs != "" && is(&[(1, "("), (3, ")"), (4, "/")]) && self.word_at(5, "sizeof") && self.symbol_at(6, "(") {
+                let zero = matches!(self.ahead(9), Some(Token { kind: Kind::Int(0), .. }));
+                let many = if name(7) == xs && zero && is(&[(8, "["), (10, "]"), (11, ")")]) {
+                    12
+                } else if name(8) == xs && is(&[(7, "*"), (9, ")")]) {
+                    10
+                } else {
+                    0
+                };
+                if many > 0 {
+                    self.at += many;
+                    return Ok(Expr::Var(format!("{xs}{MANY}")));
+                }
+            }
+            return fail(self.line(), String::from("there is no `sizeof`: nothing here is counted in bytes, and an array knows its `count`. How many there are in `int xs[4]` is `sizeof(xs) / sizeof(xs[0])`"));
         }
         if self.took("-") {
             return Ok(Expr::Neg(boxed(self.unary()?)));

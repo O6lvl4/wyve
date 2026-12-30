@@ -1,0 +1,25 @@
+enum { kLimit = 60 };
+@interface M
++ (BOOL)IsPerfect:(int)n;
++ (int)Gcd:(int)a and:(int)b;
+@end
+@implementation M
++ (BOOL)IsPerfect:(int)n { int s = 0; for (int d = 1; d <= n / 2; d++) if (n % d == 0) s += d; return s == n; }
++ (int)Gcd:(int)a and:(int)b { return b == 0 ? a : [M Gcd:b and:a % b]; }
+@end
+int main(void) { @autoreleasepool {
+    BOOL composite[kLimit + 1];
+    MutableArray<int> *primes = [MutableArray array];
+    for (int i = 2; i <= kLimit; i++) {
+        if (composite[i]) continue;
+        [primes addObject:@(i)];
+        for (int j = i * i; j <= kLimit; j += i) composite[j] = YES;
+    }
+    Log(@"%@", [primes componentsJoinedByString:@","]);
+    int grid[3][4] = {{0}};
+    for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) grid[r][c] = r * c + [M Gcd:r + 4 and:c + 6];
+    for (int r = 0; r < 3; r++) { String *line = @""; for (int c = 0; c < 4; c++) line = [line stringByAppendingFormat:@"%3d", grid[r][c]]; Log(@"%@", line); }
+    for (int i = 2; i < 500; i++) if ([M IsPerfect:i]) Log(@"%d is perfect", i);
+    UInt32 bits = 0xF0F0u; int ones = 0; while (bits) { ones += (int)(bits & 1); bits >>= 1; } Log(@"%d %x 10", ones, 0xF0F0);
+    Int64 f = 1; for (int i = 1; i <= 20; i++) f *= i; Log(@"%lld", f);
+} return 0; }
