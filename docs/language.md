@@ -1103,10 +1103,12 @@ parameter keeps the string it was passed.
 | `%zu`, `%u` | `UInteger`, `UInt32` |
 | `%x`, `%X` | A whole number, in hexadecimal |
 | `%f`, `%.2f` | `float`, `double` |
+| `%g`, `%.3g` | The same with 6 or so many digits at most, as in `0.1` and `1e+06` |
 | `%c` | `Byte` |
 
 A number takes a width and the flags `-`, `0`, `+` and space before its letter, as in C: `%5d`,
-`%-8.2f`, `%08x`. The widest is 999.
+`%-8.2f`, `%08x`. The widest is 999. A string takes a width and `-`, to put a table in columns: `%-8@`,
+`%8@`. The width counts bytes, as `length` does. Foundation ignores a width for `%@`.
 
 `%@` shows an array, a dictionary or a set as Foundation does, and so do `[xs description]` and `xs.description`:
 

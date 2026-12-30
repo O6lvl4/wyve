@@ -165,8 +165,8 @@ impl<'a> Describe<'a> {
 fn one(ty: &str, x: &str) -> String {
     let text = match Number::named(ty) {
         Some(Number::Bool) => return format!("({x} ? @\"1\" : @\"0\")"),
-        Some(Number::Double) => format!("[Wyve$Shown number:{x} digits:16]"),
-        Some(Number::Float) => format!("[Wyve$Shown number:(double){x} digits:7]"),
+        Some(Number::Double) => format!("[Wyve$String stringWithFormat:@\"%.16g\", {x}]"),
+        Some(Number::Float) => format!("[Wyve$String stringWithFormat:@\"%.7g\", {x}]"),
         Some(Number::UInt64) => format!("[Wyve$String stringWithFormat:@\"%zu\", {x}]"),
         Some(_) => format!("[Wyve$String stringWithFormat:@\"%lld\", (Wyve$Int64){x}]"),
         None if ty == TEXT => String::from(x),
