@@ -12,7 +12,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: prove-${{ github.event.pull_request.number || github.sha }}
+  # of what waits on develop only the newest is run: it holds what the others do
+  group: prove-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

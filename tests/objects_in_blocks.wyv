@@ -1,0 +1,95 @@
+// A block gets the objects that it names, as they are when it is made, and what it has got stays while the block can be called.
+
+@protocol Engine
+- (int)powerAt:(int)speed;
+@end
+
+@interface Diesel : Object <Engine>
+@property int size;
+@property (strong) Diesel *next;
+@end
+
+@interface Electric : Object <Engine>
+@property int used;
+@end
+
+@interface Car : Object
+@property (strong) Diesel *diesel;
+@property (weak) Diesel *seen;
+@property (strong) id<Engine> engine;
+@property int sum;
+- (int)over:(Array<int> *)speeds;
+- (int)lost;
+@end
+
+@interface Test
++ (void)each:(int)n do:(void (^)(int))body;
++ (int)add:(int)n of:(int (^)(int))body;
++ (int)try:(id<Engine>)engine;
++ (Car *)car:(int)size;
++ (void)late:(int)size;
+@end
+
+@implementation Diesel
+- (int)powerAt:(int)speed { return self.size * speed; }
+@end
+
+@implementation Electric
+- (int)powerAt:(int)speed { self.used += 1; return 100; }
+@end
+
+@implementation Car
+- (int)over:(Array<int> *)speeds
+{
+    [Test each:(int)speeds.count do:^(int i) { self.sum += [self.engine powerAt:speeds[i]] + _diesel.size; }];
+    return self.sum;
+}
+- (int)lost { @autoreleasepool { self.diesel = nil; } return 1; }
+@end
+
+@implementation Test
++ (void)each:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
++ (int)add:(int)n of:(int (^)(int))body { int all = 0; @autoreleasepool { for (int i = 0; i < n; i++) { all += body(i); } } return all; }
++ (int)try:(id<Engine>)engine { return [Test add:3 of:^(int i) { return [engine powerAt:i]; }]; }
++ (Car *)car:(int)size { Car *c = [[Car alloc] init]; @autoreleasepool { Diesel *d = [[Diesel alloc] init]; d.size = size; c.diesel = d; } return c; }
++ (void)late:(int)size
+{
+    Car *car = [Test car:size];
+    Diesel *had = car.diesel;
+    int (^first)(int) = ^(int x) { return had.size * x; };
+    int (^f)(int) = first;
+    car.seen = had;
+    had = nil;
+    int n = [car lost];
+    BOOL isThere = car.seen != nil;
+    Log(@"%d %d %d", f(2), n, isThere);
+}
+@end
+
+int main(void)
+{
+    Diesel *d = [[Diesel alloc] init];
+    d.size = 3;
+    Electric *e = [[Electric alloc] init];
+    int (^at)(int) = ^(int x) { return [d powerAt:x] + 1; };
+    Log(@"%d %d", at(2), [Test add:4 of:at]);
+    Log(@"%d %d %d", [Test try:d], [Test try:e], e.used);
+    Car *car = [[Car alloc] init];
+    car.diesel = d;
+    car.engine = e;
+    Array<int> *speeds = @[1, 2, 3];
+    Log(@"%d", [car over:speeds]);
+    car.engine = d;
+    Log(@"%d", [car over:speeds]);
+    [Test each:4 do:^(int i) { Diesel *more = [[Diesel alloc] init]; more.size = i; more.next = car.diesel; car.diesel = more; }];
+    int all = 0;
+    for (Diesel *x = car.diesel; x; x = x.next) { all = all * 10 + x.size; }
+    Log(@"%d", all);
+    MutableArray<int> *order = [@[3, 1, 2] mutableCopy];
+    [order sortUsingComparator:^(int a, int b) { return d.size > 0 ? b - a : a - b; }];
+    Log(@"%d %d %d", order[0], order[1], order[2]);
+    id<Engine> any = e;
+    [Test each:2 do:^(int i) { Log(@"%d", [any powerAt:i]); }];
+    @autoreleasepool { [Test late:5]; [Test late:6]; }
+    return 0;
+}

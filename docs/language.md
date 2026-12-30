@@ -1010,7 +1010,8 @@ $ wasmtime hello.wasm
 ```
 
 An address has 32 bits there, and `UInteger` still has 64, so a program does the same as elsewhere. One that asks for more memory than
-there can be is stopped. Files, folders, threads and tasks that wait are not there yet, and `wyvec` refuses a program that needs them.
+there can be is stopped. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
+wait are not there yet, and `wyvec` refuses a program that needs them.
 A function of C that takes a `size_t` takes a `UInt32` there.
 
 ## Functions of C
@@ -1117,7 +1118,11 @@ for (Node *n = root; n != nil; n = n.left) { Log(@"%d", n.key); }
 Only the `strong` properties are counted, no variable is, and in a program without an `@autoreleasepool` nothing is. An object takes 8
 bytes more than its properties, and a `weak` property takes 16.
 
-Not yet: arrays, dictionaries and structs in an object, objects in an array or a struct, in a block, and in an `@async` method.
+Not yet: arrays, dictionaries and structs in an object, objects in an array or a struct, and in an `@async` method.
+
+A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
+`@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once
+would be counted wrong.
 
 ## Blocks
 

@@ -1,5 +1,13 @@
 // Sums of `int`s that are added up a run at a time where the machine can: see one_step.c.
+@interface Reading : Struct
+@property int at;
+@property int value;
+@end
+
 @interface OneStep
+// these are not next to each other
+@bounds(rs: n)
++ (int)values:(const Reading *)rs count:(UInteger)n;
 @bounds(xs: n)
 + (int)sum:(const int *)xs count:(UInteger)n from:(int)start;
 @bounds(xs: n)
@@ -9,6 +17,13 @@
 @end
 
 @implementation OneStep
++ (int)values:(const Reading *)rs count:(UInteger)n
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) { s += rs[i].value; }
+    return s;
+}
+
 + (int)sum:(const int *)xs count:(UInteger)n from:(int)start
 {
     int s = start;

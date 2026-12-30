@@ -194,7 +194,7 @@ impl Objects {
             Expr::Binary(op @ (Op::And | Op::Or), a, b) => Ok(Expr::Binary(*op, Box::new(self.asked(env, a, line)?), Box::new(self.asked(env, b, line)?))),
             Expr::Cond(c, a, b) => Ok(Expr::Cond(Box::new(self.asked(env, c, line)?), Box::new(self.expr(env, a, line)?), Box::new(self.expr(env, b, line)?))),
             Expr::Block(_, body, _) => {
-                if env.iter().any(|v| !matches!(v.1, Known::Other(_)) && body.iter().any(|t| t.is_word(&v.0))) {
+                if env.iter().any(|v| !matches!(v.1, Known::Other(_)) && says(body, &v.0)) {
                     return unsupported(line, String::from("an object of C in a block"));
                 }
                 Ok(e.clone())

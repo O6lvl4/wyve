@@ -329,11 +329,16 @@ impl Answers {
             }
             Expr::Block(ps, body, _) => {
                 // it is read again later; here only what it does with an `id<Player>` counts
-                if env.iter().any(|v| v.1.starts_with(ANY)) {
+                let is_about = env.iter().any(|v| self.is_object(&v.1) && says(body, &v.0)) || self.objects.iter().any(|o| says(body, o));
+                if is_about || env.iter().any(|v| v.1.starts_with(ANY)) {
                     if let Ok(b) = Parser::new(body.clone()).stmts() {
                         let mut inside: Types = ps.iter().map(|p| (p.1.clone(), p.0.clone())).collect();
                         inside.extend_from_slice(env);
-                        self.body(&inside, &b)?;
+                        let new = self.body(&inside, &b)?;
+                        // later nobody knows what is an object
+                        if is_about {
+                            return Ok(read_block(ps, new, line));
+                        }
                     }
                 }
                 return Ok(e.clone());
