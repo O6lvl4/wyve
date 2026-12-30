@@ -61,3 +61,10 @@ To write one:
 Shared by several passes are [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv) and [`Holds.wyv`](Holds.wyv), and `Subscripts` in [`Gridded.wyv`](passes/Gridded.wyv).
 
 What changes a pass in Rattle changes the one here, too, if there is one. What changes their order changes `stages.rt`.
+
+## The type check
+
+`dump typed` writes down what the check gets, the program after all passes, and what each function becomes. [`funs.wyv`](funs.wyv) reads that into [`Typed.wyv`](Typed.wyv) and writes it again, and
+[`funs.py`](funs.py) holds it against what was there. [`Ready.wyv`](Ready.wyv) is what comes before the types of a method: whether its contracts name what is there, its constants, its arrays, and
+whether it is a kernel. `funs.wyv` writes what that works out in place of what it read. To write the next part, do the same: work it out from the program, and write that.
+Its programs are in `aimed-ready.txt`.
