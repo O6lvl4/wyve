@@ -263,7 +263,7 @@ impl<'a> Literals<'a> {
             });
         }
         let new = e.rebuilt(es);
-        if matches!(&new, Expr::Call(_, _, _) | Expr::Send(_, _, _)) && !is_literal(&new) && !is_steady(&new) {
+        if matches!(&new, Expr::Call(_, _, _) | Expr::Send(_, _, _)) && !is_literal(&new) && !is_steady(&new) && all_of(names, &new).is_none() {
             self.acted = true;
         }
         Ok(match new {
