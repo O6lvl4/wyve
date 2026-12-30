@@ -182,6 +182,8 @@ in hexadecimal or as `'a'`.
   least one, which has no opposite.
 - `M_PI`, `M_E`, `M_SQRT2` and the others of C, `INT_MAX`, `INT_MIN`, `INT64_MAX`, `IntegerMax`, `UIntegerMax`, `DBL_MAX`,
   `FLT_EPSILON`, `INFINITY` and `NAN` are there without an `@import`. A constant of your own with such a name goes before it.
+- `fmod(x, y)` and `fmodf(x, y)` give what is left of `x`, exactly, as in C. `arc4random()` and `arc4random_uniform(n)` give a `UInteger` that nobody
+  can guess, below 2^32 or below `n`. `exit(code);` ends the program after what was printed is out; nothing behind it is reached.
 - `sin`, `cos`, `tan`, `atan`, `atan2(y, x)`, `exp`, `log`, `tanh` and `pow(x, y)` give a `float` for `float`s and else a
   `double`; `sinf(x)` and its like are there for a `float`, too. They are worked out here, not by the system, so they give
   the same on every machine: at most 1 unit in the last place off, for angles of any size, and nearly always the closest

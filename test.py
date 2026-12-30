@@ -3801,7 +3801,26 @@ GATHERINGS = [('[f addObject:@"q"];', 1, CHANGELESS), ("[T grow:f];", 1, CHANGEL
 tests["sets"] = gatherings
 tests["oracle: gathered.wyv"] = lambda: oracle(HERE / "tests/gathered.wyv")
 tests["oracle: walked.wyv"] = lambda: oracle(HERE / "tests/walked.wyv")
-def literals():
+def ways_out():
+    """`exit`, `fmod` and random numbers. What `fmod` gives for a million pairs is what C gives, as one number."""
+    top = '@interface T\n+ (int)f:(int)x;\n@end\n@implementation T\n+ (int)f:(int)x { if (x > 0) { return x; } Print(@"bye"); exit(x + 2); }\n@end\nint main(void) { @autoreleasepool { '
+    with tempfile.TemporaryDirectory() as t:
+        def one(k):
+            f = Path(t) / f"{k}.wyv"; f.write_text(top + WAYS_OUT[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want, says), (rc, out) in zip(WAYS_OUT, pool.map(one, range(len(WAYS_OUT)))): expect(rc == want and (says in out if rc == 1 else out == says), f"{body}: {rc} {out[:400]}")
+        # a block by that name goes before it
+        f = Path(t) / "own.wyv"; f.write_text('int main(void) { void (^exit)(int) = ^void(int x) { Log(@"own %d", x); }; exit(4); return 0; }\n'); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "own 4\n", out)
+    rc, out = run(WYVEC, "run", HERE / "tests/remainders.wyv"); expect(rc == 0 and out == (HERE / "tests/remainders.txt").read_text(), out[:2000])
+WAYS_OUT = [
+    ('Log(@"a"); if ([ProcessInfo argumentCount] < 100) { exit(3); } Log(@"b");', 3, "a\n"), ('Print(@"%d ", [T f:2]); Log(@"%d", [T f:0]);', 2, "2 bye"), ("exit(0);", 0, ""),
+    ('exit(@"a");', 1, ""), ("int x = exit(1);", 1, ""),
+    ('Log(@"%.3f %.3f %.3f %.3f %d", fmod(7.5, 2.0), fmod(-7.5, 2.0), fmod(1e300, 7.0), fmodf(5.5f, 2.0f), fmod(1.0, 0.0) != fmod(1.0, 0.0));', 0, "1.500 -1.500 1.000 1.500 1\n"),
+    ("double x = fmod(1.0);", 1, "takes two numbers"),
+    ("int seen[6]; for (int i = 0; i < 6; i++) { seen[i] = 0; } for (int i = 0; i < 60000; i++) { seen[arc4random_uniform(6)]++; } BOOL ok = YES; for (int i = 0; i < 6; i++) { ok = ok && seen[i] > 9400 && seen[i] < 10600; } "
+     'UInteger a = arc4random(); UInteger b = arc4random(); Log(@"%d %d %d %zu %zu", ok, a < 4294967296, a != b, arc4random_uniform(1), arc4random_uniform(0));', 0, "1 1 1 0 0\n")]
+tests["exit, fmod and random numbers"] = ways_out
+def passed_literals():
     """`@[…]`, `@{…}` and `[Set setWithArray:…]` as an argument, without a name."""
     top = ('typedef struct { int k; String *name; } P;\n@interface T\n+ (int)sum:(Array<int> *)a;\n+ (UInteger)many:(Array<String *> *)a;\n+ (int)first:(Array<P> *)a;\n+ (int)of:(Dictionary<int> *)d;\n'
            '+ (int)nums:(Dictionary<int, String *> *)d;\n+ (BOOL)in:(Set<String *> *)s;\n+ (int)next:(MutableArray<int> *)a;\n+ (int)of:(int)k in:(Array<int> *)a;\n+ (void)grow:(MutableArray<int> *)a;\n@end\n'
@@ -3832,7 +3851,7 @@ LITERALS = [
     ("int n = 0; while ([T sum:@[n, 1]] < 5) { n++; }", 1, ANOTHER_TIME),
     ("[T grow:@[1]];", 1, "give this array a name first"), ('Log(@"%d", [T sum:@[@"a"]]);', 1, "a string"), ('Array<String *> *q = @[@"p"]; [q addObjectsFromArray:ss];', 1, "`q` does not change"),
     ('Dictionary<double> *e = @{@"a": 1.0}; [d addEntriesFromDictionary:e];', 1, "the same keys and values"), ('Dictionary<int> *f = @{@"a": 1}; [f addEntriesFromDictionary:@{@"b": 2}];', 1, "`f` does not change")]
-tests["literals as arguments"] = literals
+tests["literals as arguments"] = passed_literals
 def number_sets():
     """Sets of numbers. The first has what Foundation says of the same changes."""
     rc, out = run(WYVEC, "run", HERE / "tests/number_sets.wyv"); expect(rc == 0 and out == (HERE / "tests/number_sets.txt").read_text(), out[:2000])
