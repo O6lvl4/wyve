@@ -7040,6 +7040,13 @@ def own_pools_structs():
                 expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
 tests["own pools of structs"] = own_pools_structs
 
+def loop_without_a_type():
+    """`for (* *x in xs)` is told of where it stands."""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text("int main(void)\n{\n    MutableArray<int> *xs = [MutableArray array];\n    for (* *x in xs) { }\n    return 0;\n}\n")
+        rc, out = run(WYVEC, "check", f); expect(rc == 1 and "expected a variable, found `*`" in out and "a.wyv:4" in out and "$" not in out, (rc, out))
+tests["a loop without a type"] = loop_without_a_type
+
 def own_arrays_structs():
     """The array of an object, given to a method of a struct that changes it, against a model with lists."""
     r = {"all": 0, "own": []}; fixed, parts, numbers, next_fixed, next_numbers = [], [], [], [], []

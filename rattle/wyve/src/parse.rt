@@ -2419,7 +2419,7 @@ impl Parser {
             _ => String::new(),
         };
         // `for (Node *n in self.children)`, of objects: what they are in is looked at once
-        if self.symbol_at(1, "*") && self.word_at(3, "in") && may_be_struct(&ty) && !is_keyword(&ty) && !ty.starts_with("Wyve$") {
+        if self.symbol_at(1, "*") && self.word_at(3, "in") && !ty.is_empty() && may_be_struct(&ty) && !is_keyword(&ty) && !ty.starts_with("Wyve$") {
             self.skip();
             self.skip();
             let x = self.name("a loop variable")?;
