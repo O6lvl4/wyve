@@ -1100,8 +1100,7 @@ for (Node *n = root; n != nil; n = n.left) { Log(@"%d", n.key); }
 Only the `strong` properties are counted, no variable is, and in a program without an `@autoreleasepool` nothing is. An object takes 8
 bytes more than its properties, and a `weak` property takes 16.
 
-Not yet: arrays, dictionaries and structs in an object, objects in an array or a struct, in a block, in an `@async` method, and one that keeps a
-protocol.
+Not yet: arrays, dictionaries and structs in an object, objects in an array or a struct, in a block, and in an `@async` method.
 
 ## Blocks
 
@@ -1165,7 +1164,7 @@ somewhere, and what a function does depends on what it is passed.
 
 ## Protocols
 
-A protocol says which messages something answers. A method with an `id<Player>` takes every struct that says it is a `Player`:
+A protocol says which messages something answers. A method with an `id<Player>` takes every struct or object that says it is a `Player`:
 
 ```objc
 @protocol Player
@@ -1199,7 +1198,11 @@ the type that it passes: no table, no search, and LLVM can put it in place. So C
 it out. Inside, only what `Player` declares is known: `[to play:x]`, or passing `to` on as an `id<Player>`. That is checked
 once, against the protocol. The rest of the body is checked for each type, so not at all while there is none.
 
-What is passed is a copy, as with any struct. Its type has to be plain to see: a variable, an element, a property, or what a method returns.
+A struct that is passed is a copy, as always. An object, `@interface Diesel : Object <Engine>`, is the object itself: a property that the
+protocol lets be set, `engine.used = 1`, is set in it. That is only allowed where no struct is an `Engine`, since there it would change the copy. An object can be
+`nil`, so `if (engine)` and `engine == nil` can be asked; a message to `nil` stops the program, as elsewhere. A struct is never `nil`.
+
+The type of what is passed has to be plain to see: a variable, an element, a property, or what a method returns.
 
 A protocol can say `@bounds` and `@effect` of its methods. A type that declares such a method itself has to promise the same.
 

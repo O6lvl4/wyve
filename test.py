@@ -2219,7 +2219,7 @@ NO_PLAYERS = {
     "several": (PLAYER + SPEAKER + bus("return [to play:x];") + "int main(void) { Speaker s = {2.0f}; MutableArray<Speaker> *a = [MutableArray array]; [Bus send:1.0f to:a]; return 0; }\n", 1, 'holds several'),
     "no such protocol": (SPEAKER + "int main(void) { Speaker s = {2.0f};  return 0; }\n", 1, 'there is no `@protocol Player`'),
     "no such protocol 2": ("@interface Speaker : Struct\n@property float gain;\n@end\n@implementation Speaker\n- (float)play:(float)x { return x * _gain; }\n- (float)own { return 1; }\n@end\n" + bus("return [to play:x];"), 1, 'there is no `@protocol Player`'),
-    "no struct": (PLAYER + "@interface X <Player>\n@end\n", 1, 'only a struct can be a `Player`'),
+    "no struct": (PLAYER + "@interface X <Player>\n@end\n", 1, 'only a struct or an object can be a `Player`'),
     "twice": (PLAYER + PLAYER + SPEAKER + bus("return [to play:x];"), 1, 'already defined'),
     "name of a struct": (PLAYER + "@interface Player : Struct \n@property float gain;\n@end\n@implementation Player\n- (float)play:(float)x { return x * _gain; }\n- (float)own { return 1; }\n@end\n", 1, 'already a protocol'),
     "variable": (PLAYER + SPEAKER + "int main(void) { Speaker s = {2.0f}; id<Player> p = s; return 0; }\n", 1, 'only the type of a parameter'),
@@ -2244,7 +2244,7 @@ NO_PLAYERS = {
     'no parent': ('@protocol A <Nope>\n@end\n@interface S : Struct <A>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'there is no `@protocol Nope`'),
     "parent's method": ('@protocol Named\n@property (readonly) int id2;\n@end\n@protocol B <Named>\n- (int)b;\n@end\n@interface S : Struct <B>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'has no `- b`'),
     'parents differ': ('@protocol Named\n@property (readonly) int id2;\n@end\n@protocol B <Named>\n- (float)id2;\n@end\n@interface S : Struct <B>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'with other types'),
-    'category of none': ('@protocol Named\n@property (readonly) int id2;\n@end\n@interface X\n@end\n@implementation X\n@end\n@interface X (Y) <Named>\n@end\nint main(void) { return 0; }\n', 1, 'only a struct can be a `Named`'),
+    'category of none': ('@protocol Named\n@property (readonly) int id2;\n@end\n@interface X\n@end\n@implementation X\n@end\n@interface X (Y) <Named>\n@end\nint main(void) { return 0; }\n', 1, 'only a struct or an object can be a `Named`'),
     'array': ('@protocol A\n@property Array<int> *xs;\n@end\nint main(void) { return 0; }\n', 3, 'as a property in a protocol'),
     'getter': ('@protocol A\n@property (getter=isOn) BOOL on;\n@end\nint main(void) { return 0; }\n', 3, 'in a protocol'),
     'set it': ('@protocol Named\n@property int id2;\n@end\n@interface S : Struct <Named>\n@property int id2;\n@end\n@implementation S\n\n@end\n@interface T\n+ (void)t:(id<Named>)a;\n@end\n@implementation T\n+ (void)t:(id<Named>)a { a.id2 = 3; }\n@end\nint main(void) { return 0; }\n', 1, 'cannot be changed here'),
@@ -2256,6 +2256,7 @@ def protocols():
     want = "8.0 4.5\n3.5 3.0\nspeaker\ntape\n3.0 3.0\n2.0\n1.0\n1.0 5.0\n12\n12.0 0.5\n3.5 3.5 2.5\n7.0\n"
     rc, out = run(WYVEC, "run", HERE / "tests/protocols.wyv"); expect(rc == 0 and out == want, out)
     rc, out = run(WYVEC, "run", HERE / "tests/protocols_more.wyv"); expect(rc == 0 and out == "left 4\n12.0\nside B 6\n5.5\ndot 3\n348\n", out)
+    rc, out = run(WYVEC, "run", HERE / "tests/protocols_objects.wyv"); expect(rc == 0 and out == "15 200 6\n2 20\ndiesel\nelectric\nbadge\ndiesel\ncar\n335\n35\n3 50\n", out)
     clang = os.environ.get("WYVE_CLANG", "clang")
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
@@ -4509,8 +4510,30 @@ tests["objects: nil"] = no_object
 def objects_by_chance():
     """The same steps in Python, which counts owners as Objective-C does."""
     sys.path.insert(0, str(HERE / "tests")); from random_objects import check
-    for seed in (1, 2): same, says = check(WYVEC, seed, 25); expect(same, says)
+    for seed, protocol in ((1, False), (2, False), (3, True)): same, says = check(WYVEC, seed, 25, protocol); expect(same, says)
 tests["objects by chance"] = objects_by_chance
+def objects_by_protocol():
+    """An object as an `id<Engine>`: `nil` can be passed and asked for, and a message to it stops. A struct is never `nil`."""
+    top = "@protocol Engine\n@property int used;\n- (int)power;\n@end\n@interface D : Object <Engine>\n@property int used;\n@end\n@implementation D\n- (int)power { return 5; }\n@end\n"
+    gauge = "@interface G : Struct <Engine>\n@property int used;\n@end\n@implementation G\n- (int)power { return 6; }\n@end\n"
+    asks = "@interface T\n+ (int)of:(id<Engine>)e;\n@end\n@implementation T\n+ (int)of:(id<Engine>)e { CODE }\n@end\n"
+    main = "int main(void) { D *d = [[D alloc] init]; Log(@\"%d\", [T of:d]); Log(@\"%d\", CALL); return 0; }\n"
+    ways = [
+        ("", "return [e power];", "[T of:nil]", None, "5\n"),
+        ("", "return e == nil ? 1 : [e power];", "[T of:nil]", 0, "5\n1\n"),
+        ("", "if (!e) { return 2; } return e && [e power] > 4 ? 3 : 4;", "[T of:nil]", 0, "3\n2\n"),
+        (gauge, "if (e) { return e == nil ? 1 : [e power]; } return 2;", "[T of:[[G alloc] init]]", 0, "5\n6\n"),
+        ("", "e.used = 7; e.used += 1; return e.used;", "d.used", 0, "8\n8\n"),
+        (gauge, "e.used = 7; return 1;", "0", 1, "a `G` is one too, and a struct is passed as a copy"),
+        ("@interface X : Object\n@end\n@implementation X\n@end\n", "return 1;", "[T of:[[X alloc] init]]", 1, "`X` does not say that it is a `Engine`"),
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            more, code, call, _, _ = ways[k]; f = Path(d) / f"{k}.wyv"; f.write_text(top + more + asks.replace("CODE", code) + main.replace("CALL", call)); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (more, code, call, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))):
+                expect(rc not in (0, 1) and out.startswith(says) if want is None else rc == want and (out == says if rc == 0 else says in out), f"{code} {call}: {rc} {out}")
+tests["objects by protocol"] = objects_by_protocol
 def chosen_keys():
     """`d[c ? a : b]`, wherever a dictionary or a set takes a key."""
     with tempfile.TemporaryDirectory() as d:
@@ -6210,6 +6233,32 @@ def set_properties():
 
 
 tests["sets as properties"] = set_properties
+
+
+def one_lookup():
+    """a key is looked for once in a statement, unless the dictionary may be another one by then"""
+    want = '3 30\n0 3 30\n33\n10 1 0\n20 1 20\n7 70 12\n1 2 2 1\n0 1\n3 1 6 1\n5 1\n4 0\n<1><2><2>11 <2>\na1 b2 \n'
+    for how in ("--quick", "--release"):
+        rc, out = run(*([WYVEC, "run", HERE / "tests/one_lookup.wyv"] if how == "--release" else ["env", WYVEC, "run", HERE / "tests/one_lookup.wyv"]))
+        expect((rc, out) == (0, want), (how, rc, out))
+    head = ("@interface In : Struct\n@property int k;\n@property MutableArray<int> *xs;\n@end\n@interface Out : Struct\n@property MutableArray<In> *ins;\n@end\n"
+            "@interface U\n+ (int)change:(MutableDictionary<Out> *)d;\n@end\n@implementation U\n+ (int)change:(MutableDictionary<Out> *)d { [d removeAllObjects]; return 1; }\n@end\n"
+            "int main(void)\n{\n    MutableDictionary<Out> *d = [MutableDictionary dictionary];\n    LINE\n    return 0;\n}\n")
+    with tempfile.TemporaryDirectory() as d:
+        f, ll = Path(d) / "a.wyv", Path(d) / "a.ll"
+        # what finds the element says where the struct is up to 81 times
+        for line, most in (('int x = d[@"a"].ins[0].k; Log(@"%d", x);', 1), ('Log(@"%d %d %d", d[@"a"].ins[1].xs.firstObject, d[@"a"].ins[1].xs.lastObject, [d[@"a"].ins[1].xs containsObject:4]);', 1),
+                           ('Log(@"%d %d", d[@"a"].ins[1].k, d[@"b"].ins[1].k);', 2), ('d[@"a"].ins[1].xs[0] = d[@"b"].ins[1].xs[2];', 3)):
+            f.write_text(head.replace("LINE", line)); rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out)
+            main = ll.read_text().split("@WYVProgram_main(")[1].split("\n}\n")[0]
+            found = len(re.findall(r"call [^\n]*Table_find_keys", main)); expect(1 <= found <= most, (line, found))
+        f.write_text(head.replace("LINE", 'Log(@"%d %d", [U change:d], d[@"a"].ins[0].k);')); rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out)
+        main = ll.read_text().split("@WYVProgram_main(")[1].split("\n}\n")[0]
+        expect(main.index("@U_change_(") < main.index("Table_find_keys"), "asked before the dictionary changed")
+
+
+tests["a key is looked for once"] = one_lookup
+
 def kinds_by_chance(k):
     sys.path.insert(0, str(HERE / "tests")); from random_kinds import program
     with tempfile.TemporaryDirectory() as d:

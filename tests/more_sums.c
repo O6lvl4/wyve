@@ -53,6 +53,8 @@ static int v_middle(int x, int y) { return P(x, y) / 2; }
 extern void MoreSums_chosen_with_into_count_(const int *, const int *, int *, size_t);
 static int v_chosen(int x, int y) { return y > 0 ? M(2, P(x, 5)) : y; }
 extern void MoreSums_each_into_count_(const int *, int *, size_t);
+struct spot { int x, y; };
+extern int MoreSums_spots_with_count_(const struct spot *, const int *, size_t), MoreSums_far_count_(const struct spot *, size_t), MoreSums_products_count_(const struct spot *, size_t);
 static uint64_t seed = 88172645463325252u;
 static uint32_t any(void) { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return (uint32_t)(seed >> 16); }
 static int number(int kind)
@@ -91,6 +93,16 @@ int main(void)
         for (size_t i = 0; i < n; i++) A(x[i]);
         if (!bad) { MoreSums_each_into_count_(x, out, n); for (size_t i = 0; i < n; i++) wrong += out[i] != abs(x[i]); }
         else if (not[9] < 60) { not[9]++; wrong += !STOPS(MoreSums_each_into_count_(x, out, n)); }
+    }
+    for (int r = 0; r < 4000; r++) {
+        static struct spot ps[600];
+        size_t n = any() % 600;
+        int apart = 0, far = 0, all = 0;
+        for (size_t i = 0; i < n; i++) {
+            ps[i] = (struct spot){number(1), number(1)}, x[i] = number(1);
+            apart += abs(x[i] - ps[i].y), far += abs(ps[i].x), all += ps[i].x * ps[i].y;
+        }
+        wrong += (MoreSums_spots_with_count_(ps, x, n) != apart) + (MoreSums_far_count_(ps, n) != far) + (MoreSums_products_count_(ps, n) != all);
     }
     int (*v[])(int, int) = {v_scaled, v_turned, v_shifted, v_added, v_middle, v_chosen};
     void (*e[])(const int *, const int *, int *, size_t) = {MoreSums_scaled_with_into_count_, MoreSums_turned_with_into_count_, MoreSums_shifted_with_into_count_, MoreSums_added_with_into_count_, MoreSums_middle_with_into_count_, MoreSums_chosen_with_into_count_};

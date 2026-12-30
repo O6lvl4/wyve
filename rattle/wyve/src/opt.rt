@@ -958,30 +958,30 @@ fn late(t: Number, c: &Val, b: &Code, slow: &Code) -> Option<Code> {
 
 /// Eight rounds of the innermost loops at once, where small numbers are worth asking for. `known` is what the variables
 /// can be before `s`.
-fn rounds(how: Asking, s: &Code, known: &Ranges) -> Code {
+fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
     match s {
         Code::Seq(a, b) => {
             let mut then = known.clone();
             bare_code(a, &mut then);
-            seq(rounds(how, a, known), rounds(how, b, &then))
+            seq(rounds(f, how, a, known), rounds(f, how, b, &then))
         }
-        Code::If(c, a, b) => branch(c.clone(), rounds(how, a, known), rounds(how, b, known)),
+        Code::If(c, a, b) => branch(c.clone(), rounds(f, how, a, known), rounds(f, how, b, known)),
         Code::While(c, b) => {
-            if let Some(all) = swept(c, b, how == Asking::Plain, how == Asking::Pairs) {
+            if let Some(all) = swept(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
                 return all;
             }
-            if let Some(first) = sought(c, b, how == Asking::Plain, how == Asking::Pairs) {
+            if let Some(first) = sought(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
                 // `i` may be anywhere after that
-                return seq(first, looked(how, c, b, &Vec::new()));
+                return seq(first, looked(f, how, c, b, &Vec::new()));
             }
-            looked(how, c, b, known)
+            looked(f, how, c, b, known)
         }
         s => s.clone(),
     }
 }
 
 /// `while (c) b`, one round after the other.
-fn looked(how: Asking, c: &Val, b: &Code, known: &Ranges) -> Code {
+fn looked(f: &Fun, how: Asking, c: &Val, b: &Code, known: &Ranges) -> Code {
     if let Some(l) = small(b) {
         let turn = turns(ROUNDS, c, b, &mut all_in(WORD, &l, (0, (1 << 32) - 1)));
         if sums_of(&turn).is_empty() {
@@ -989,7 +989,7 @@ fn looked(how: Asking, c: &Val, b: &Code, known: &Ranges) -> Code {
         }
     }
     let Some(few) = calmly(how, c, b) else {
-        let all = repeat(c.clone(), easy(rounds(how, b, &Vec::new())));
+        let all = repeat(c.clone(), easy(rounds(f, how, b, &Vec::new())));
         return late(Number::Int, c, b, &all).unwrap_or(all);
     };
     let few = repeat(c.clone(), few);
@@ -1032,7 +1032,7 @@ pub fn best(p: &Prog, how: Asking) -> Prog {
         if let Def::Fun(f) = d {
             // the matrix unit's functions are known by their shape
             if f.accel.is_none() {
-                f.body = briefs(&rounds(how, &opt(&f.body, &Vec::new(), false), &Vec::new()));
+                f.body = briefs(&rounds(f, how, &opt(&f.body, &Vec::new(), false), &Vec::new()));
             }
         }
     }
@@ -1060,7 +1060,7 @@ pub fn opt_marked(p: &Prog, how: Asking) -> Prog {
         if let Def::Fun(f) = d {
             f.marked = true;
             if f.accel.is_none() {
-                f.body = briefs(&rounds(how, &opt(&f.body, &Vec::new(), true), &Vec::new()));
+                f.body = briefs(&rounds(f, how, &opt(&f.body, &Vec::new(), true), &Vec::new()));
             }
         }
     }

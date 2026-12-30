@@ -9,6 +9,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 extern int OneStep_sum_count_from_(const int *, size_t, int), OneStep_sumAfterFirst_count_(const int *, size_t), OneStep_rows_count_(const int *, size_t);
+struct reading { int at, value; };
+extern int OneStep_values_count_(const struct reading *, size_t);
 static uint64_t seed = 88172645463325252u;
 static uint32_t any(void) { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return (uint32_t)(seed >> 16); }
 
@@ -67,6 +69,9 @@ int main(void)
             wrong += !stops(x, n, start);
         }
         if (n > 0 && is_whole(x + 1, n - 1, 0, &sum)) wrong += OneStep_sumAfterFirst_count_(x, n) != sum;
+        static struct reading rs[4000];
+        for (size_t i = 0; i < n; i++) rs[i] = (struct reading){any() % 100, x[i]};
+        if (is_whole(x, n, 0, &sum)) wrong += OneStep_values_count_(rs, n) != sum;
         int most = 0, fine = 1;
         for (size_t k = 0; k + 20 <= n; k += 20) {
             fine = fine && is_whole(x + k, 20, 0, &sum);

@@ -1,5 +1,17 @@
 // Sums of absolute values and of products, and loops that work out one array from others: see more_sums.c.
+@interface Spot : Struct
+@property int x;
+@property int y;
+@end
+
 @interface MoreSums
+// these are not next to each other
+@bounds(ps: n, xs: n)
++ (int)spots:(const Spot *)ps with:(const int *)xs count:(UInteger)n;
+@bounds(ps: n)
++ (int)far:(const Spot *)ps count:(UInteger)n;
+@bounds(ps: n)
++ (int)products:(const Spot *)ps count:(UInteger)n;
 @bounds(xs: n, ys: n)
 + (int)abs:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start;
 @bounds(xs: n, ys: n)
@@ -35,6 +47,24 @@
 @end
 
 @implementation MoreSums
++ (int)spots:(const Spot *)ps with:(const int *)xs count:(UInteger)n
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) { s += abs(xs[i] - ps[i].y); }
+    return s;
+}
++ (int)far:(const Spot *)ps count:(UInteger)n
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) { s += abs(ps[i].x); }
+    return s;
+}
++ (int)products:(const Spot *)ps count:(UInteger)n
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) { s += ps[i].x * ps[i].y; }
+    return s;
+}
 + (int)abs:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start
 {
     int s = start;
