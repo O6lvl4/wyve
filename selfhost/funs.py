@@ -19,13 +19,24 @@ NAMES = {"int": ["a", "v.x", "xs[a]", "ps[c].x", "p[c]", "ps[1].x"], "Int64": ["
          "UInt64": ["w"], "Byte": ["e", "s[c]", "s[0]"], "BOOL": ["f", "YES", "NO"], "float": ["g", "2.5f", "sqrtf(g)"], "double": ["h", "v.y", "0.5", "ps[c].y", "sqrt(h)", "fabs(h)"]}
 NUMBERS = ["0", "1", "2", "7", "31", "32", "255", "256", "2147483647", "2147483648", "4294967295", "4294967296", "9223372036854775807", "9223372036854775808",
            "18446744073709551615", "16777217", "9007199254740993"]
-PARAMS = "(int)a b:(Int64)b c:(UInteger)c d:(UInt32)d w:(UInt64)w e:(Byte)e f:(BOOL)f g:(float)g h:(double)h xs:(Array<int> *)xs s:(String *)s v:(P)v ps:(Array<P> *)ps p:(const int *)p n:(UInteger)n"
+PARAMS = "(int)a b:(Int64)b c:(UInteger)c d:(UInt32)d w:(UInt64)w e:(Byte)e f:(BOOL)f g:(float)g h:(double)h xs:(Array<int> *)xs s:(String *)s v:(P)v ps:(Array<P> *)ps ws:(Array<W> *)ws w0:(W)w0 p:(const int *)p n:(UInteger)n"
 
 def number(r): return r.choice(NUMBERS[:7] if r.random() < .7 else NUMBERS)
+
+CALLS = {"int": ["[T add:{int} to:{int}]", "[v sum:{int}]", "[v grow:{int}]", "[ps[{UInteger}] sum:{int}]", "[ws[{UInteger}].at sum:{int}]", "[ws[{UInteger}].at grow:{int}]", "[T of:v]",
+                 "[T of:ps[{UInteger}]]", "[T make:{int}].x", "[w0.at sum:{int}]", "[[T make:{int}] sum:{int}]", "[T first:xs]", "[T many:p n:n]", "[T many:p + 1 n:{UInteger}]"],
+         "double": ["[T half:{double}]", "[T make:{int}].y", "[T wrap:v].at.y", "w0.at.y"], "UInteger": ["[T size:s]", "[T size:@\"abc\"]", "[s length]", "[T wide:{UInteger}]"],
+         "BOOL": ["[T is:{int}]", "({BOOL} && {BOOL})", "({BOOL} || {BOOL})", "!{BOOL}", "({BOOL} && {int})", "!{int}", "[s isEqualToString:@\"abc\"]"], "float": ["[T low:{float}]"],
+         "Byte": ["[T byte:{Byte}]"], "Int64": ["[T far:{Int64}]"], "UInt32": ["[T bits:{UInt32}]"], "UInt64": ["[T all:{UInt64}]"]}
 
 def expression(r, t, deep):
     """Mostly of the type `t`, so that not every one of them is a mistake"""
     if r.random() < .05: t = r.choice(TYPES)
+    if deep > 0 and r.random() < r.calls:
+        if r.random() < .3:
+            test = expression(r, "BOOL", deep - 1) if r.random() < .85 else expression(r, t, deep - 1) + " ?: " + expression(r, t, deep - 1)
+            return f"({test})" if " ?: " in test else f"({test} ? {expression(r, t, deep - 1)} : {expression(r, t, deep - 1)})"
+        return re.sub(r"{(\w+)}", lambda m: expression(r, m[1], deep - 1), r.choice(CALLS[t]))
     if deep == 0 or r.random() < .2:
         return ("-" if r.random() < .2 else "") + number(r) if t != "BOOL" and r.random() < .3 else r.choice(NAMES[t])
     q, whole, one = r.random(), t not in ("float", "double"), lambda: expression(r, t, deep - 1)
@@ -47,12 +58,60 @@ def statement(r, names):
     other = f" else {{ {statement(r, names[:])} }}" if r.random() < .5 else ""
     return f'if ({expression(r, r.choice(["BOOL", t]), 2)}) {{ {statement(r, names[:])} }}{other}'
 
+TARGETS = """@interface P : Struct
+@property int x;
+@property double y;
+- (int)sum:(int)n;
+- (int)grow:(int)n;
+@end
+@implementation P
+- (int)sum:(int)n { return self.x + n; }
+- (int)grow:(int)n { self.x += n; return n; }
+@end
+@interface W : Struct
+@property P at;
+@property int k;
+@end
+@interface T
++ (int)add:(int)a to:(int)b;
++ (int)of:(P)p;
++ (P)make:(int)n;
++ (W)wrap:(P)p;
++ (int)first:(Array<int> *)xs;
+@bounds(p: n)
++ (int)many:(const int *)p n:(UInteger)n;
++ (double)half:(double)x;
++ (UInteger)size:(String *)s;
++ (UInteger)wide:(UInteger)n;
++ (BOOL)is:(int)n;
++ (float)low:(float)x;
++ (Byte)byte:(Byte)b;
++ (Int64)far:(Int64)n;
++ (UInt32)bits:(UInt32)n;
++ (UInt64)all:(UInt64)n;"""
+DONE = """@implementation T
++ (int)add:(int)a to:(int)b { return a + b; }
++ (int)of:(P)p { return p.x; }
++ (P)make:(int)n { return (P){.x = n, .y = 0.5}; }
++ (W)wrap:(P)p { return (W){.at = p, .k = 1}; }
++ (int)first:(Array<int> *)xs { return xs[0]; }
++ (int)many:(const int *)p n:(UInteger)n { return p[n - 1]; }
++ (double)half:(double)x { return x / 2; }
++ (UInteger)size:(String *)s { return s.length; }
++ (UInteger)wide:(UInteger)n { return n; }
++ (BOOL)is:(int)n { return n > 0; }
++ (float)low:(float)x { return x; }
++ (Byte)byte:(Byte)b { return b; }
++ (Int64)far:(Int64)n { return n; }
++ (UInt32)bits:(UInt32)n { return n; }
++ (UInt64)all:(UInt64)n { return n; }"""
+
 def made(seed):
-    r, declared, bodies = random.Random(seed), [], []
+    r, declared, bodies = random.Random(seed), [], []; r.calls = seed % 2 * .35
     for i in range(25):
         t, names = r.choice(TYPES), []; head = f"+ ({t})f{i}:{PARAMS}"; declared.append(f"@bounds(p: n)\n{head};")
         bodies.append(f'{head} {{ {" ".join(statement(r, names) for _ in range(r.randint(0, 3)))} return {expression(r, t, 3)}; }}')
-    return "\n".join(["@interface P : Struct\n@property int x;\n@property double y;\n@end\n@interface T", *declared, "@end\n@implementation T", *bodies, "@end"])
+    return "\n".join([TARGETS, *declared, "@end", DONE, *bodies, "@end"])
 
 def functions_of(text):
     """What comes of each function, by its name"""
