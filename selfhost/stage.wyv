@@ -15,6 +15,7 @@
 #import "passes/Driven.wyv"
 #import "passes/Elements.wyv"
 #import "passes/Fixed.wyv"
+#import "passes/Flattened.wyv"
 #import "passes/Gathered.wyv"
 #import "passes/Gridded.wyv"
 #import "passes/Grouped.wyv"
@@ -58,12 +59,14 @@
     if ([pass isEqualToString:@"closed"]) { [Closed run:p]; return YES; }
     if ([pass isEqualToString:@"computed"]) { [Computed run:p]; return YES; }
     if ([pass isEqualToString:@"conform"]) { [Conform run:p]; return YES; }
+    if ([pass isEqualToString:@"copied"]) { [Flattened copy:p]; return YES; }
     if ([pass isEqualToString:@"described"]) { [Described run:p]; return YES; }
     if ([pass isEqualToString:@"driven"]) { [Driven run:p]; return YES; }
     if ([pass isEqualToString:@"elements"]) { [Elements run:p]; return YES; }
     if ([pass isEqualToString:@"ends_on_the_way"]) { [Elements early:p]; return YES; }
     if ([pass isEqualToString:@"finite"]) { [Finite run:p]; return YES; }
     if ([pass isEqualToString:@"fixed"]) { [Fixed run:p]; return YES; }
+    if ([pass isEqualToString:@"flattened"]) { [Flattened run:p]; return YES; }
     if ([pass isEqualToString:@"gathered"]) { [Gathered run:p]; return YES; }
     if ([pass isEqualToString:@"gridded"]) { [Gridded run:p]; return YES; }
     if ([pass isEqualToString:@"grouped"]) { [Grouped run:p]; return YES; }

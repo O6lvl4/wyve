@@ -1,0 +1,216 @@
+// The last steps before the check. A string made of bytes is a copy of them, and each method gets and returns only numbers and arrays of numbers: a struct
+// is its fields, a string its bytes and a length, and an array that can grow brings its place, its room and how much is in it. Does what `copied` and
+// `flattened` in `flatten.rt` do.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Program.wyv"
+#import "../Ways.wyv"
+#import "../Changing.wyv"
+
+@interface Flattened : Object
+@property (strong) Flat *program;
++ (void)copy:(Flat *)p;
++ (void)run:(Flat *)p;
++ (Expr *)copied:(Expr *)e;
++ (void)copied:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+/// What is held by a parameter that is written `growing Ball` or `reading Ball` by now, or nothing
++ (String *)held:(Param *)p how:(String *)how;
+/// An array of so many numbers, or of so many structs
++ (Param *)array:(String *)name of:(String *)type fixed:(BOOL)fixed noalias:(BOOL)noalias;
++ (Param *)size:(String *)name;
++ (Param *)pointer:(String *)name to:(Number)t fixed:(BOOL)fixed noalias:(BOOL)noalias;
+/// The names that `x` is passed by, after `out`
++ (void)widen:(String *)x by:(Array<NamePair> *)wide out:(MutableArray<String *> *)out;
+- (void)growing:(Sig *)s;
+- (void)reading:(Sig *)s;
+- (void)parameters:(Sig *)s wide:(MutableArray<NamePair> *)wide;
+- (void)gift:(Sig *)s;
+- (void)contracts:(Sig *)s wide:(Array<NamePair> *)wide;
+/// `changes`: it writes to `self`.
+- (void)method:(Sig *)s of:(String *)name changes:(BOOL)changes;
+- (void)all:(Array<Sig *> *)sigs of:(String *)name by:(Changing *)changing;
+@end
+@implementation Flattened
++ (Expr *)copied:(Expr *)e
+{
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) { [parts addObject:[Flattened copied:a]]; }
+    Expr *new = [Ways rebuilt:e parts:parts];
+    if (new.kind != CallExpr || ![new.name isEqualToString:@"Wyve$String"] || ![new.selector isEqualToString:@"stringWithBytes:length:"]) { return new; }
+    return [[Expr send:@"stringByAppendingString:" to:new] with:[Ways text:@""]];
+}
++ (void)copied:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { [new.exprs addObject:[Flattened copied:e]]; }
+        [Flattened copied:s.body out:new.body]; [Flattened copied:s.other out:new.other]; [out addObject:new];
+    }
+}
+/// As in Objective-C, a string made of bytes is not changed when they are.
++ (void)copy:(Flat *)p
+{
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { MutableArray<Stmt *> *body = [MutableArray array]; [Flattened copied:m.body out:body]; m.body = body; } }
+}
+
++ (String *)held:(Param *)p how:(String *)how
+{
+    if (![p.typeName hasPrefix:how] || p.typeName.length <= how.length || p.typeName[how.length] != ' ') { return @""; }
+    String *t = [p.typeName substringFromIndex:how.length + 1];
+    return [t containsString:@" "] ? @"" : t;
+}
++ (Param *)pointer:(String *)name to:(Number)t fixed:(BOOL)fixed noalias:(BOOL)noalias
+{
+    Param *p = [Param of:(Type){.number = t, .name = @"", .isPointer = YES, .isConst = fixed}]; p.name = name; p.noalias = noalias;
+    return p;
+}
++ (Param *)array:(String *)name of:(String *)type fixed:(BOOL)fixed noalias:(BOOL)noalias
+{
+    Param *p = [Flattened pointer:name to:[Numbers named:type] fixed:fixed noalias:noalias];
+    if (p.number == NoNumber) { p.typeName = type; }
+    return p;
+}
++ (Param *)size:(String *)name { Param *p = [Param of:(Type){.number = UInt64Number, .name = @"", .isPointer = NO, .isConst = NO}]; p.name = name; return p; }
++ (void)widen:(String *)x by:(Array<NamePair> *)wide out:(MutableArray<String *> *)out
+{
+    BOOL isKnown = NO; UInteger from = out.count;
+    // the first parameter of a name counts, and its parts come one after the other: an empty one ends them
+    for (NamePair w in wide) {
+        if (![w.first isEqualToString:x]) { continue; }
+        isKnown = YES;
+        if (w.second.length == 0) { break; }
+        [out addObject:w.second];
+    }
+    if (!isKnown && out.count == from) { [out addObject:x]; }
+}
+/// An array the function can grow: where it is, how much there is room for, how much is in it
+- (void)growing:(Sig *)s
+{
+    Flat *p = self.program; Passed *f = s.passed;
+    for (Param *q in s.params) { String *t = [Flattened held:q how:@"growing"]; if (t.length > 0) { [f.grows addObject:(NamePair){.first = q.name, .second = t}]; } }
+    if (f.grows.count == 0) { return; }
+    if (s.contracts.hasEffect) { [p unsupported:@"a function with an @effect cannot grow arrays yet" line:s.line]; return; }
+    if (s.gift == NumberArray || s.gift == StringGiven) { [p unsupported:@"a method that can grow an array cannot return one yet: let it take another to put it in" line:s.line]; return; }
+    for (Param *q in s.params) {
+        if (q.noalias && [Flattened held:q how:@"growing"].length > 0) { [p wrong:@"nothing else leads to an array that can grow: leave out the `restrict`" line:s.line]; return; }
+    }
+    MutableArray<Param *> *params = [MutableArray array];
+    for (Param *q in s.params) {
+        String *t = [Flattened held:q how:@"growing"];
+        if (t.length == 0) { [params addObject:q]; continue; }
+        [params addObject:[Flattened array:[@".in." stringByAppendingString:q.name] of:t fixed:NO noalias:NO]]; [params addObject:[Flattened size:[@".room." stringByAppendingString:q.name]]];
+        [params addObject:[Flattened size:[@".had." stringByAppendingString:q.name]]];
+    }
+    s.params = params;
+    for (NamePair g in f.grows) { [s.contracts.bounds addObject:(NamePair){.first = [@".in." stringByAppendingString:g.first], .second = [@".room." stringByAppendingString:g.first]}]; }
+}
+/// One it only reads: where it is, and how much is in it
+- (void)reading:(Sig *)s
+{
+    MutableArray<Param *> *params = [MutableArray array]; Passed *f = s.passed;
+    for (Param *q in s.params) {
+        String *t = [Flattened held:q how:@"reading"]; String *count = [q.name stringByAppendingString:@".count"];
+        if (t.length == 0) { [params addObject:q]; continue; }
+        for (NamePair b in s.contracts.bounds) {
+            if ([b.first isEqualToString:q.name]) { [self.program wrong:[String stringWithFormat:@"`%@` brings its own length, `%@`: leave it out of @bounds", q.name, count] line:s.line]; return; }
+        }
+        [f.reads addObject:q.name]; [params addObject:[Flattened array:q.name of:t fixed:YES noalias:q.noalias]]; [params addObject:[Flattened size:count]];
+    }
+    s.params = params;
+    for (String *x in f.reads) { [s.contracts.bounds addObject:(NamePair){.first = x, .second = [x stringByAppendingString:@".count"]}]; }
+}
+/// A struct as its fields, and a string as its bytes and a length. `wide` gets the names that each parameter is passed by, with an empty one after the last.
+- (void)parameters:(Sig *)s wide:(MutableArray<NamePair> *)wide
+{
+    MutableArray<Param *> *all = [MutableArray array]; Passed *f = s.passed; Flat *p = self.program;
+    for (Param *q in s.params) {
+        String *x = q.name; NamePair shape = {.first = x, .second = @""};
+        if (q.typeName.length == 0) { [all addObject:q]; [wide addObject:(NamePair){.first = x, .second = x}]; }
+        else if ([q.typeName isEqualToString:@"Wyve$String"]) {
+            if (q.isPointer) { [p wrong:@"a pointer to a `Wyve$String *` is not there; an array of them is a `Wyve$Array<Wyve$String *> *`" line:s.line]; return; }
+            String *bytes = [x stringByAppendingString:@".bytes"]; [f.strings addObject:x]; [wide addObject:(NamePair){.first = x, .second = bytes}];
+            [all addObject:[Flattened pointer:bytes to:ByteNumber fixed:YES noalias:NO]]; [all addObject:[Flattened size:[x stringByAppendingString:@".length"]]];
+        } else {
+            Named *n = [p structNamed:q.typeName];
+            if (!n) { [p unsupported:[String stringWithFormat:@"type `%@` is not implemented yet", q.typeName] line:s.line]; return; }
+            shape.second = q.typeName;
+            if (!q.isPointer) { [f.values addObject:x]; }
+            for (Field g in n.fields) {
+                String *name = [String stringWithFormat:@"%@.%@", x, g.name]; Param *new = [Flattened pointer:name to:g.number fixed:q.isConst noalias:q.noalias];
+                if (!q.isPointer) { new.isPointer = NO; new.isConst = NO; new.noalias = NO; }
+                [all addObject:new]; [wide addObject:(NamePair){.first = x, .second = name}];
+            }
+        }
+        [wide addObject:(NamePair){.first = x, .second = @""}]; [f.shape addObject:shape];
+    }
+    s.params = all;
+}
+- (void)gift:(Sig *)s
+{
+    Passed *f = s.passed;
+    if (s.gift == NumberGiven) { f.gift = s.number; }
+    if (s.gift != StructGiven) { return; }
+    Named *n = [self.program structNamed:s.of]; UInteger count = n ? n.fields.count : 0;
+    if (count == 0) {
+        [self.program wrong:[String stringWithFormat:@"`%@` is not a type: what `%@` returns is `void`, a number, `Wyve$String`, `Wyve$Array<…> *`, or a struct", s.of, s.selector] line:s.line];
+        return;
+    }
+    f.gift = n.fields[0].number;
+    for (UInteger i = 1; i < count; i++) { [f.also addObject:n.fields[i].number]; }
+}
+/// A string brings its length along, and as nothing can write to one, reading it is no news.
+- (void)contracts:(Sig *)s wide:(Array<NamePair> *)wide
+{
+    Contracts *c = s.contracts; Passed *f = s.passed;
+    if (c.hasEffect) {
+        MutableArray<String *> *all = [MutableArray array]; MutableArray<String *> *reads = [MutableArray array]; MutableArray<String *> *writes = [MutableArray array];
+        for (String *x in c.reads) { [Flattened widen:x by:wide out:all]; }
+        for (String *x in f.strings) { [all addObject:[x stringByAppendingString:@".bytes"]]; }
+        for (String *x in all) { if (![reads containsObject:x]) { [reads addObject:x]; } }
+        for (String *x in c.writes) { [Flattened widen:x by:wide out:writes]; }
+        c.reads = reads; c.writes = writes;
+    }
+    MutableArray<NamePair> *bounds = [MutableArray array];
+    for (NamePair b in c.bounds) {
+        MutableArray<String *> *names = [MutableArray array]; [Flattened widen:b.first by:wide out:names];
+        for (String *y in names) { [bounds addObject:(NamePair){.first = y, .second = b.second}]; }
+    }
+    for (String *x in f.strings) { [bounds addObject:(NamePair){.first = [x stringByAppendingString:@".bytes"], .second = [x stringByAppendingString:@".length"]}]; }
+    c.bounds = bounds;
+}
+- (void)method:(Sig *)s of:(String *)name changes:(BOOL)changes
+{
+    Flat *p = self.program; BOOL isText = [name isEqualToString:@"Wyve$String"] || [name isEqualToString:@"WYVString_added"];
+    if (p.mistakes.count > 0) { return; }
+    for (Param *q in s.params) { if ([q.name isEqualToString:@"self"]) { [p wrong:@"`self` is the struct a method is called on, and no other parameter" line:s.line]; return; } }
+    if (s.isMethod && !isText && ![p structNamed:name]) { [p wrong:[String stringWithFormat:@"a `-` method belongs to a struct: `@interface %@ : Wyve$Struct`, or use `+`", name] line:s.line]; return; }
+    s.contracts = [s.contracts copied]; s.passed = [[Passed alloc] init];
+    if (s.isMethod) {
+        Param *this = [Param of:(Type){.number = NoNumber, .name = isText ? @"Wyve$String" : name, .isPointer = !isText, .isConst = !isText && !changes}]; this.name = @"self";
+        MutableArray<Param *> *params = [MutableArray array]; [params addObject:this]; [params addObjectsFromArray:s.params]; s.params = params;
+        if (!isText) { [s.contracts.bounds insertObject:(NamePair){.first = @"self", .second = @"1"} atIndex:0]; }
+    }
+    MutableArray<NamePair> *wide = [MutableArray array];
+    [self growing:s];
+    if (p.mistakes.count == 0) { [self reading:s]; }
+    if (p.mistakes.count == 0) { [self parameters:s wide:wide]; }
+    if (p.mistakes.count == 0) { [self gift:s]; }
+    if (p.mistakes.count == 0) { [self contracts:s wide:wide]; }
+}
+- (void)all:(Array<Sig *> *)sigs of:(String *)name by:(Changing *)changing { for (Sig *s in sigs) { [self method:s of:name changes:s.isMethod && [changing has:s.selector of:name]]; } }
++ (void)run:(Flat *)p
+{
+    for (UInteger i = 0; i < p.structs.count; i++) {
+        for (UInteger k = 0; k < i; k++) { if ([p.structs[k].name isEqualToString:p.structs[i].name]) { [p wrong:[String stringWithFormat:@"duplicate struct `%@`", p.structs[i].name] line:1]; return; } }
+    }
+    Changing *changing = [Changing after:p]; Flattened *f = [[Flattened alloc] init]; f.program = p;
+    for (Named *n in p.implementations) {
+        BOOL isText = [n.name isEqualToString:@"Wyve$String"] || [n.name isEqualToString:@"WYVString_added"];
+        for (Method *m in n.methods) { if (m.sig.isMethod && !isText) { MutableArray<Stmt *> *body = [MutableArray array]; [Changing selves:m.body out:body]; m.body = body; } }
+    }
+    for (Named *n in p.interfaces) { [f all:n.sigs of:n.name by:changing]; }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { [f method:m.sig of:n.name changes:m.sig.isMethod && [changing has:m.sig.selector of:n.name]]; } }
+}
+@end
