@@ -3510,7 +3510,11 @@ fn without_twice_of(all: Vec<(String, String)>) -> Vec<(String, String)> {
     out
 }
 
-const ROOMS: [(&str, &str); 5] = [("+ (Wyve$UInteger)addT:(T)one to:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text", "
+const ROOMS: [(&str, &str); 6] = [("@bounds(from: n, to: n) + (void)layT:(const T *)from to:(T *)to count:(Wyve$UInteger)n", "
+{
+    for (Wyve$UInteger i = 0; i < n; i++) { T one = from[i]; to[i] = one; }
+}
+"), ("+ (Wyve$UInteger)addT:(T)one to:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text", "
 {
     Wyve$UInteger n = v & 268435455;
     Wyve$UInteger k = (v >> 28) & 31;
@@ -3547,7 +3551,25 @@ const ROOMS: [(&str, &str); 5] = [("+ (Wyve$UInteger)addT:(T)one to:(Wyve$UInteg
 "), ("+ (Wyve$UInteger)allT:(Wyve$Array<T> *)xs to:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text", "
 {
     Wyve$UInteger now = v;
-    for (T one in xs) { now = [Wyve$Rooms addT:one to:now into:text]; }
+    Wyve$UInteger i = 0;
+    while (i < xs.count) {
+        Wyve$UInteger n = now & 268435455;
+        Wyve$UInteger k = (now >> 28) & 31;
+        Wyve$UInteger room = k > 0 ? (Wyve$UInteger)2 << k : 0;
+        Wyve$UInteger left = xs.count - i;
+        if (n < room) {
+            // what there is room for. That it lies in both is asked once, and then not for each
+            Wyve$UInteger many = left < room - n ? left : room - n;
+            Wyve$UInteger to = ((now >> 33) << 2) + n;
+            [Wyve$Rooms layT:xs + i to:text + to count:many];
+            now += many;
+            i += many;
+        } else {
+            T one = xs[i];
+            now = [Wyve$Rooms moreT:one to:now into:text];
+            i += 1;
+        }
+    }
     return now;
 }
 "), ("+ (Wyve$UInteger)setT:(Wyve$Array<T> *)xs over:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text", "
@@ -3659,7 +3681,8 @@ fn rooms_source(types: &[String], less: bool) -> String {
     }
     for t in types.iter() {
         for (sig, body) in ROOMS.iter() {
-            s.push_str(&of(sig, t));
+            // a contract is said once, where it is declared
+            s.push_str(&of(sig.find("+ (").map_or(*sig, |i| &sig[i..]), t));
             let number = Number::named(element_of(t)).filter(|n| *n != Number::Bool);
             s.push_str(&match number {
                 Some(_) if sig.contains("moreT:") => of(MORE_NUMBERS, t),

@@ -1,9 +1,11 @@
-// Reads each program with all that it imports, and prints the one module that it makes, as `rattle/dump` does: the two have to print the same.
+// Reads each program with all that it imports, and prints the one module that it makes and what its constants come to, as `rattle/dump` does: the two have to print the same.
 
 #import "Lexer.wyv"
 #import "Module.wyv"
 #import "Files.wyv"
 #import "Join.wyv"
+#import "Program.wyv"
+#import "Show.wyv"
 #import "ShowModule.wyv"
 
 @interface Joined
@@ -24,12 +26,18 @@
     [all load:path];
     if (all.bySystem) { Log(@"system"); return; }
     if ([all failed]) { [Joined say:all.why line:all.whyLine note:all.note in:all path:path]; return; }
-    Joiner *j = [[Joiner alloc] init]; j.files = all;
-    [j parse];
-    if (j.why.length > 0) { [Joined say:j.why line:j.whyLine note:j.note in:all path:path]; return; }
+    Whole *w = [[Whole alloc] init]; w.files = all;
+    BOOL ok = [w join]; Joiner *j = w.joiner;
+    if (!ok) { [Joined say:j.why line:j.whyLine note:j.note in:all path:path]; return; }
     [ShowModule module:j.module];
     for (NamePair p in j.module.anys) { Log(@"any %@ %zu", p.first, p.line); }
     for (NamePair p in j.module.rows) { Log(@"row %@ %zu", p.first, p.line); }
+    MutableString *out = [MutableString string];
+    for (UInteger i = 0; i < j.module.constants.count; i++) { [out setString:@""]; [Show expression:w.values[i] into:out]; Log(@"value %@ %zu %@", j.module.constants[i].name, j.module.constants[i].line >> 32, out); }
+    for (UInteger k = 0; k < w.seen.count; k++) {
+        Seen *s = w.seen[k];
+        for (UInteger i = 0; i < s.names.count; i++) { [out setString:@""]; [Show expression:s.values[i] into:out]; Log(@"sees %zu %@ %@", k, s.names[i], out); }
+    }
 }
 @end
 

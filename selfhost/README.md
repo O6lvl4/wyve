@@ -6,7 +6,9 @@ The front half of `wyvec`, from the text to the checked types, is being written 
 |---|---|
 | [`Lexer.wyv`](Lexer.wyv) | [`lex.rt`](../rattle/wyve/src/lex.rt), up to `lexed` |
 | [`Files.wyv`](Files.wyv), [`Library.wyv`](Library.wyv) | [`load.rt`](../rattle/wyve/src/load.rt) up to `read`: the files that a program imports, its packages, and what it uses of the library |
-| [`Join.wyv`](Join.wyv) | `parsed` in the same file, and `at_places` in [`lists.rt`](../rattle/wyve/src/lists.rt) and [`protocols.rt`](../rattle/wyve/src/protocols.rt): one module of all files. What its constants come to is next |
+| [`Join.wyv`](Join.wyv) | `parsed` in the same file, and `at_places` in [`lists.rt`](../rattle/wyve/src/lists.rt) and [`protocols.rt`](../rattle/wyve/src/protocols.rt): one module of all files |
+| [`Program.wyv`](Program.wyv) | `join` in the same file: what each file sees of the constants, a `switch` that lacks a case, a name of another enumeration, and constant arrays |
+| [`Constants.wyv`](Constants.wyv) | [`constants.rt`](../rattle/wyve/src/constants.rt): what constants come to |
 | [`Written.wyv`](Written.wyv) | `mistake` in [`lex.rt`](../rattle/wyve/src/lex.rt): the names in a message as the program has them |
 | [`Scan.wyv`](Scan.wyv) | the first part of [`load.rt`](../rattle/wyve/src/load.rt), what is declared in a file going by its tokens, and [`closed.rt`](../rattle/wyve/src/closed.rt). |
 | [`Loops.wyv`](Loops.wyv) | [`enumerate.rt`](../rattle/wyve/src/enumerate.rt): `enumerateObjectsUsingBlock:` and the like as loops |
@@ -22,15 +24,37 @@ The front half of `wyvec`, from the text to the checked types, is being written 
 | [`Parser.wyv`](Parser.wyv) | [`parse.rt`](../rattle/wyve/src/parse.rt): types and expressions |
 | [`Statements.wyv`](Statements.wyv) | the same file: statements |
 | [`Declarations.wyv`](Declarations.wyv) | the same file: what stands outside of methods, from `@interface` to `main` |
+| [`Flat.wyv`](Flat.wyv) | `Program` in [`program.rt`](../rattle/wyve/src/program.rt), which the passes work on, and how it is written down and read back |
+| [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv) | what many passes use: `way_of`, `with_field`, `declare`, `renamed_all`, `any_expr` and the like |
+| [`passes/`](passes) | the passes of [`flatten.rt`](../rattle/wyve/src/flatten.rt), a file for each |
 
 [`compare.py`](compare.py) holds it against the compiler in Rattle: `tokens.wyv` here and `rattle/dump` print the tokens of all programs, of the library's own files, of
 texts that are broken at random, and of programs that are made to give variables other arrays in right and wrong ways, and what they print has to be the same, down to the words and lines of the mistakes.
 
-CI does so for each pull request, so what changes `lex.rt`, `load.rt`, the tables of the library in `sources.rt`, `closed.rt`, `enumerate.rt`, `packages.rt`, the first parts of `fixed.rt`, `groups.rt`, `records.rt`, `nested.rt` and `maps.rt`, `regiven.rt`, `parse.rt`, `tree.rt` or `format.rt` in what they make or say changes the file here, too.
+CI does so for each pull request, so what changes `lex.rt`, `load.rt`, `constants.rt`, the tables of the library in `sources.rt`, `closed.rt`, `enumerate.rt`, `packages.rt`, the first parts of `fixed.rt`, `groups.rt`, `records.rt`, `nested.rt` and `maps.rt`, `regiven.rt`, `parse.rt`, `tree.rt` or `format.rt` in what they make or say changes the file here, too.
 
 `exprs.wyv` reads an expression, a type and a statement from every single token of a file on, whether one begins there or not, and prints the tree or the mistake, as `dump exprs` does.
 `modules.wyv` reads a file as a whole, as `dump modules` does. A program that uses what is made simpler before the parser sees it, `Result` for instance, ends with the same mistake in both.
 `passes.wyv` prints what `Scan`, `Loops`, `Results` and `Held` make of a file, as `dump passes` does. It is given the folder with the library's texts first.
 `packages.wyv` reads a file as a `Package.wyv` and as a `Package.lock`, and each of its lines as a path, an address and a version, as `dump packages` does.
 `loads.wyv` reads a program with all that it imports, as `dump loads` does. It is given the folder with the library's texts first, too.
-`joined.wyv` prints the one module that a program with all its files makes, as `dump joined` does.
+`joined.wyv` prints the one module that a program with all its files makes, and what its constants come to, as `dump joined` does.
+
+## The passes
+
+After the parser about forty passes make a program simpler, one after the other (`settled` and `unfolded` in `flatten.rt`). Each is written and compared by itself, so
+they can be written in any order, and by several people: `dump stage PASS,PASS… FOLDER FILE…` writes down each program as it was before and after a pass, the pass in Wyve
+is run on what was before, and has to make of it what is after, down to the mistakes. [`stages.py`](stages.py) does that with all programs, with the small ones in
+`small.txt`, which `test.py` once gave to the compiler, those in `aimed*.txt`, which were written for a pass, and with those with a word changed. A pass that none of them is changed by has not been compared, and that is an error.
+
+To write one:
+
+1. Say on #512 which one you take. Its name is the one in [`stages.rt`](../rattle/dump/stages.rt).
+2. Write `passes/Name.wyv`, with `+ (void)run:(Flat *)p`, and add it to `Stage` in [`stage.wyv`](stage.wyv).
+   [`Computed.wyv`](passes/Computed.wyv) is one that works on declarations, [`Called.wyv`](passes/Called.wyv) one on statements, and
+   [`Aliased.wyv`](passes/Aliased.wyv) one that has to know the variables.
+3. An `Expr` or a `Stmt` is in several places at once: make a new one instead of changing it (`[Walk copy:s]`, `[Ways rebuilt:e parts:parts]`).
+   A mistake is told by `[p wrong:… line:…]`, and the first one counts.
+4. `wyvec exe selfhost/stage.wyv -o stage && python3 selfhost/stages.py stage dump 1 3000 name`
+
+What changes a pass in Rattle changes the one here, too, if there is one. What changes their order changes `stages.rt`.
