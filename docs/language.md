@@ -1003,11 +1003,13 @@ while (at && at.key != key) { at = key < at.key ? at.left : at.right; }
   Where there is none around it, it stays until the program ends, so a loop that makes and drops many needs one inside.
 - Two that have each other by `strong` stay: make one of them `weak`, as in Objective-C.
 - In its own methods `_key` is `self.key`, and sets what is `readonly`.
+- `@property (copy) String *name;` is a string of its own, which goes with the object. Reading it makes a copy, but `length`, `compare:`,
+  `isEqualToString:` and `n.name[i]` look at it where it is.
 
 Only the `strong` properties are counted, no variable is, and in a program without an `@autoreleasepool` nothing is. An object takes 8
 bytes more than its properties, and a `weak` property takes 16.
 
-Not yet: strings, arrays and structs in an object, objects in an array or a struct, in a block, in an `@async` method, and one that keeps a
+Not yet: arrays, dictionaries and structs in an object, objects in an array or a struct, in a block, in an `@async` method, and one that keeps a
 protocol.
 
 ## Blocks

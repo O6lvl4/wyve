@@ -546,6 +546,8 @@ pub enum Sys {
     TaskGiveText, TaskText,
     /// What `heap.rt` makes of the objects of a program
     HeapMake, HeapNote, HeapHold, HeapLose, HeapRelease, HeapOwn, HeapSee, HeapSeen, HeapMark, HeapDrain, HeapRead(Number), HeapWrite(Number),
+    /// A string of an object: another one for it, its order beside one, a byte, and a copy
+    HeapGiveText, HeapCompare, HeapByte, HeapText,
 }
 
 /// Where each is declared in the prelude.
@@ -605,6 +607,10 @@ pub const SYSTEM: &[(Sys, &str, &str)] = &[
     (Sys::HeapSeen, "Wyve$Heap", "seenAt:offset:"),
     (Sys::HeapMark, "Wyve$Heap", "mark"),
     (Sys::HeapDrain, "Wyve$Heap", "drain:"),
+    (Sys::HeapGiveText, "Wyve$Heap", "giveAt:offset:string:"),
+    (Sys::HeapCompare, "Wyve$Heap", "compareAt:offset:string:"),
+    (Sys::HeapByte, "Wyve$Heap", "byte:at:offset:"),
+    (Sys::HeapText, "Wyve$Heap", "bytesAt:into:count:"),
     (Sys::HeapRead(Number::Bool), "Wyve$Heap", "readBool:offset:"),
     (Sys::HeapWrite(Number::Bool), "Wyve$Heap", "writeBool:at:offset:"),
     (Sys::HeapRead(Number::Byte), "Wyve$Heap", "readByte:offset:"),
@@ -658,20 +664,20 @@ impl Sys {
     pub fn takes(self) -> bool {
         matches!(
             self,
-            Sys::Print | Sys::Complain | Sys::OpenToRead | Sys::Create | Sys::OpenToAppend | Sys::Write | Sys::Exists | Sys::Remove | Sys::MakeFolder | Sys::Environment | Sys::Folder | Sys::TaskGiveText
+            Sys::Print | Sys::Complain | Sys::OpenToRead | Sys::Create | Sys::OpenToAppend | Sys::Write | Sys::Exists | Sys::Remove | Sys::MakeFolder | Sys::Environment | Sys::Folder | Sys::TaskGiveText | Sys::HeapGiveText | Sys::HeapCompare
         )
     }
 
     /// Does it fill `into`?
     pub fn fills(self) -> bool {
-        matches!(self, Sys::Read | Sys::Input | Sys::Argument | Sys::Environment | Sys::Folder | Sys::TextAt | Sys::TaskText)
+        matches!(self, Sys::Read | Sys::Input | Sys::Argument | Sys::Environment | Sys::Folder | Sys::TextAt | Sys::TaskText | Sys::HeapText)
     }
 
     pub fn nums(self) -> &'static [(&'static str, Number)] {
         match self {
             Sys::Left | Sys::Read | Sys::Write | Sys::Close => &[("file", Number::Int64)],
             Sys::ArgumentLength | Sys::Argument => &[("index", Number::UInt64)],
-            Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::TextAt | Sys::TaskText => &[("address", Number::UInt64)],
+            Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::TextAt | Sys::TaskText | Sys::HeapText => &[("address", Number::UInt64)],
             Sys::SharedRelease => &[("value", Number::UInt64)],
             Sys::TaskGiveText => &[("place", Number::UInt64)],
             Sys::TaskSleep => &[("seconds", Number::Double)],
@@ -689,7 +695,8 @@ impl Sys {
             Sys::HeapMake => &[("kind", Number::UInt64), ("size", Number::UInt64), ("strong", Number::UInt64)],
             Sys::HeapNote | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease => &[("object", Number::UInt64)],
             Sys::HeapOwn | Sys::HeapSee => &[("object", Number::UInt64), ("place", Number::UInt64), ("offset", Number::UInt64)],
-            Sys::HeapSeen | Sys::HeapRead(_) => &[("place", Number::UInt64), ("offset", Number::UInt64)],
+            Sys::HeapSeen | Sys::HeapRead(_) | Sys::HeapGiveText | Sys::HeapCompare => &[("place", Number::UInt64), ("offset", Number::UInt64)],
+            Sys::HeapByte => &[("index", Number::UInt64), ("place", Number::UInt64), ("offset", Number::UInt64)],
             Sys::HeapDrain => &[("mark", Number::UInt64)],
             Sys::HeapWrite(Number::Bool) => &[("value", Number::Bool), ("place", Number::UInt64), ("offset", Number::UInt64)],
             Sys::HeapWrite(Number::Byte) => &[("value", Number::Byte), ("place", Number::UInt64), ("offset", Number::UInt64)],
@@ -710,7 +717,9 @@ impl Sys {
             Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::SharedPlace | Sys::SharedHold | Sys::TaskSleep | Sys::Random => Some(Number::UInt64),
             Sys::TaskTake(t) | Sys::HeapRead(t) => Some(t),
             Sys::HeapMake | Sys::HeapNote | Sys::HeapSeen | Sys::HeapMark => Some(Number::UInt64),
-            Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease | Sys::HeapOwn | Sys::HeapSee | Sys::HeapDrain | Sys::HeapWrite(_) => None,
+            Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease | Sys::HeapOwn | Sys::HeapSee | Sys::HeapDrain | Sys::HeapWrite(_) | Sys::HeapGiveText | Sys::HeapText => None,
+            Sys::HeapCompare => Some(Number::Int),
+            Sys::HeapByte => Some(Number::Byte),
             _ => Some(Number::Int64),
         }
     }
@@ -726,7 +735,8 @@ impl Sys {
 
     /// Has it to do with the objects of the program?
     pub fn is_heap(self) -> bool {
-        matches!(self, Sys::HeapMake | Sys::HeapNote | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease | Sys::HeapOwn | Sys::HeapSee | Sys::HeapSeen | Sys::HeapMark | Sys::HeapDrain | Sys::HeapRead(_) | Sys::HeapWrite(_))
+        matches!(self, Sys::HeapMake | Sys::HeapNote | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease | Sys::HeapOwn | Sys::HeapSee | Sys::HeapSeen | Sys::HeapMark | Sys::HeapDrain | Sys::HeapRead(_) | Sys::HeapWrite(_)
+            | Sys::HeapGiveText | Sys::HeapCompare | Sys::HeapByte | Sys::HeapText)
     }
 
     pub fn is_task(self) -> bool {

@@ -144,6 +144,11 @@
 + (Wyve$UInt64)seenAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (Wyve$UInt64)mark;
 + (void)drain:(Wyve$UInt64)mark;
++ (void)giveAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset string:(Wyve$String *)text;
++ (int)compareAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset string:(Wyve$String *)text;
++ (Wyve$Byte)byte:(Wyve$UInt64)index at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
+@bounds(into: count)
++ (void)bytesAt:(Wyve$UInt64)address into:(Wyve$Byte *)into count:(Wyve$UInt64)count;
 + (BOOL)readBool:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (void)writeBool:(BOOL)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (Wyve$Byte)readByte:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
@@ -160,6 +165,10 @@
 + (void)writeFloat:(float)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (double)readDouble:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (void)writeDouble:(double)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
+@end
+
+@interface Wyve$Objects
++ (Wyve$String *)stringAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 @end
 
 @interface Wyve$Processor
@@ -815,6 +824,20 @@
     Wyve$UInteger length = [Wyve$Async takeUInt64:place + 1 of:task];
     Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:length];
     [Wyve$Async bytesAt:address into:text count:text.length];
+    return [Wyve$String stringWithBytes:text length:length];
+}
+
+@end
+
+@implementation Wyve$Objects
+
+// The object may get another one while this is still used, so this is a copy.
++ (Wyve$String *)stringAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset
+{
+    Wyve$UInt64 address = [Wyve$Heap readUInt64:place offset:offset];
+    Wyve$UInteger length = [Wyve$Heap readUInt64:place offset:offset + 8];
+    Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:length];
+    [Wyve$Heap bytesAt:address into:text count:text.length];
     return [Wyve$String stringWithBytes:text length:length];
 }
 

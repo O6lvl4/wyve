@@ -1246,7 +1246,9 @@ impl Parser {
                         "strong" | "retain" => how = Some("strong"),
                         "weak" => how = Some("weak"),
                         "nonatomic" | "readwrite" | "assign" | "nullable" => {}
-                        "getter" | "setter" | "copy" | "nonnull" => return unsupported(a.line, &format!("`{n}` of an `Object`")),
+                        "copy" => how = Some("copy"),
+                        "nonnull" => {}
+                        "getter" | "setter" => return unsupported(a.line, &format!("`{n}` of an `Object`")),
                         "unsafe_unretained" => return fail(a.line, String::from("`weak` is what is safe, and as quick: it is empty when the object is gone")),
                         "atomic" => return fail(a.line, String::from("nothing locks an object: `atomic` is for what is `Wyve$Shared`")),
                         n => return fail(a.line, format!("`{n}` has no meaning here")),
@@ -1267,8 +1269,25 @@ impl Parser {
         let ty = match object {
             Some(n) => n,
             None => {
+                // as nobody can change a string, `strong` is the same as `copy`
+                if self.is_word("Wyve$String") && self.symbol_at(1, "*") {
+                    if how == Some("weak") {
+                        return fail(line, String::from("a string is a value, so nobody else has it that it could go with: leave out `weak`"));
+                    }
+                    self.skip();
+                    let mut fields = Vec::new();
+                    loop {
+                        self.expect("*")?;
+                        fields.push((self.name("a name for the property")?, Number::UInt64, Some(String::from("text"))));
+                        if !self.took(",") {
+                            break;
+                        }
+                    }
+                    self.expect(";")?;
+                    return Ok((fields, locked, false));
+                }
                 if self.symbol_at(1, "*") || self.symbol_at(1, "<") {
-                    return unsupported(line, "a string or an array in an `Object`");
+                    return unsupported(line, "an array or a dictionary in an `Object`");
                 }
                 if how.is_some() {
                     return fail(line, String::from("`strong` and `weak` are for objects, and this is a value"));
@@ -1280,6 +1299,9 @@ impl Parser {
                 return Ok((fields, locked, false));
             }
         };
+        if how == Some("copy") {
+            return fail(line, String::from("`copy` is for strings: an object is had by `strong`, or seen by `weak`"));
+        }
         self.skip();
         let mut fields = Vec::new();
         loop {
