@@ -6,6 +6,7 @@
 #import "passes/Called.wyv"
 #import "passes/Aliased.wyv"
 #import "passes/Dots.wyv"
+#import "passes/Closed.wyv"
 
 @interface Stage
 + (BOOL)run:(String *)pass on:(Flat *)p;
@@ -20,6 +21,7 @@
     if ([pass isEqualToString:@"called"]) { [Called run:p]; return YES; }
     if ([pass isEqualToString:@"aliased"]) { [Aliased run:p]; return YES; }
     if ([pass isEqualToString:@"without_dots"]) { [Dots run:p]; return YES; }
+    if ([pass isEqualToString:@"closed"]) { [Closed run:p]; return YES; }
     return NO;
 }
 + (void)file:(String *)path pass:(String *)pass
