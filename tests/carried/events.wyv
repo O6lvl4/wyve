@@ -1,0 +1,33 @@
+typedef enum : int { EventKindStart, EventKindStop, EventKindTick = 10 } EventKind;
+@protocol Listener
+- (void)received:(EventKind)kind at:(double)time;
+- (Integer)total;
+@end
+@interface Counter : Struct <Listener>
+@property (nonatomic, assign) Integer ticks;
+@property (nonatomic, assign) double last;
+@end
+@implementation Counter
+- (void)received:(EventKind)kind at:(double)time {
+    switch (kind) {
+        case EventKindStart: self.ticks = 0; break;
+        case EventKindTick: self.ticks++; self.last = time; break;
+        case EventKindStop: Log(@"stopped after %lld, last %.1f", self.ticks, self.last); break;
+    }
+}
+- (Integer)total { return self.ticks; }
+@end
+@interface Kinds
++ (String *)name:(EventKind)k;
+@end
+@implementation Kinds
++ (String *)name:(EventKind)k {
+    switch (k) { case EventKindStart: return @"start"; case EventKindStop: return @"stop"; default: return @"tick"; }
+}
+@end
+int main(void) { @autoreleasepool {
+    Counter c = [[Counter alloc] init];
+    EventKind all[] = { EventKindStart, EventKindTick, EventKindTick, EventKindStop };
+    for (int i = 0; i < 4; i++) { Log(@"%@", [Kinds name:all[i]]); [c received:all[i] at:i * 0.5]; }
+    Log(@"%lld", [c total]);
+} return 0; }

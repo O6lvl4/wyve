@@ -1042,6 +1042,7 @@ for (Node *n = root; n != nil; n = n.left) { Log(@"%d", n.key); }
   Where there is none around it, it stays until the program ends, so a loop that makes and drops many needs one inside.
 - Two that have each other by `strong` stay: make one of them `weak`, as in Objective-C.
 - In its own methods `_key` is `self.key`, and sets what is `readonly`.
+- `%@` shows one by its `- (String *)description`. Without that method it is refused, and `nil` stops the program.
 - `@property (copy) String *name;` is a string of its own, which goes with the object. Reading it makes a copy, but `length`, `compare:`,
   `isEqualToString:` and `n.name[i]` look at it where it is.
 
@@ -1213,7 +1214,7 @@ parameter keeps the string it was passed.
 
 | | Takes |
 |---|---|
-| `%@` | `String *`, a number, an array, a dictionary, a set, or a struct with a `- (String *)description` |
+| `%@` | `String *`, a number, an array, a dictionary, a set, or a struct or an object with a `- (String *)description` |
 | `%d` | `int`, `Int64`, `UInt32`, or `BOOL` as 1 or 0 |
 | `%zu`, `%u` | `UInteger`, `UInt32` |
 | `%x`, `%X` | A whole number, in hexadecimal |
@@ -1246,7 +1247,7 @@ String *label = [String stringWithFormat:@"%@: %zu", name, n];
 ```
 
 The format has to be a literal here, too, and a value of another type than it says is an error, not
-a wrong number. `%d` takes 64 bits as well; `%ld` and `%lld` are the same.
+a wrong number. `%d` takes 64 bits as well; `%ld`, `%lld` and `%zd` are the same.
 
 A program that writes to a file or a pipe collects its output, 64 kB at a time, and writes it
 before it ends or a check stops it. If something else ends it, such as a signal or a call too
