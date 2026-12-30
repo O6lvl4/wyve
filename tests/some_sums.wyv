@@ -1,0 +1,70 @@
+// Sums of the numbers for which something holds: see some_sums.c.
+@interface SomeSums
+@bounds(xs: n, ys: n)
++ (int)above:(const int *)xs with:(const int *)ys count:(UInteger)n limit:(int)limit from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)same:(const int *)xs with:(const int *)ys count:(UInteger)n limit:(int)limit from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)other:(const int *)xs with:(const int *)ys count:(UInteger)n limit:(int)limit from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)upto:(const int *)xs with:(const int *)ys count:(UInteger)n limit:(int)limit from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)size:(const int *)xs with:(const int *)ys count:(UInteger)n limit:(int)limit from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)below:(const int *)xs with:(const int *)ys count:(UInteger)n limit:(int)limit from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)large:(const int *)xs with:(const int *)ys count:(UInteger)n limit:(int)limit from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)less:(const int *)xs with:(const int *)ys count:(UInteger)n limit:(int)limit from:(int)start;
+@end
+
+@implementation SomeSums
++ (int)above:(const int *)xs with:(const int *)ys count:(UInteger)n limit:(int)limit from:(int)start
+{
+    int s = start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] > 100) { s += xs[i]; } }
+    return s;
+}
++ (int)same:(const int *)xs with:(const int *)ys count:(UInteger)n limit:(int)limit from:(int)start
+{
+    int s = start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] == ys[i]) { s += 1; } }
+    return s;
+}
++ (int)other:(const int *)xs with:(const int *)ys count:(UInteger)n limit:(int)limit from:(int)start
+{
+    int s = start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] != ys[i]) { s += xs[i] - ys[i]; } }
+    return s;
+}
++ (int)upto:(const int *)xs with:(const int *)ys count:(UInteger)n limit:(int)limit from:(int)start
+{
+    int s = start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] <= limit) { s += xs[i] * ys[i]; } }
+    return s;
+}
++ (int)size:(const int *)xs with:(const int *)ys count:(UInteger)n limit:(int)limit from:(int)start
+{
+    int s = start;
+    for (UInteger i = 0; i < n; i++) { if (ys[i] >= 0) { s += abs(xs[i]); } }
+    return s;
+}
++ (int)below:(const int *)xs with:(const int *)ys count:(UInteger)n limit:(int)limit from:(int)start
+{
+    int s = start;
+    for (UInteger i = 0; i < n; i++) { if (-5 < xs[i]) { s += ys[i]; } }
+    return s;
+}
++ (int)large:(const int *)xs with:(const int *)ys count:(UInteger)n limit:(int)limit from:(int)start
+{
+    int s = start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] >= 2000000000) { s += ys[i]; } }
+    return s;
+}
++ (int)less:(const int *)xs with:(const int *)ys count:(UInteger)n limit:(int)limit from:(int)start
+{
+    int s = start;
+    for (UInteger i = 0; i < n; i++) { if (limit < ys[i]) { s += limit; } }
+    return s;
+}
+@end

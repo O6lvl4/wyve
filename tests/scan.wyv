@@ -15,6 +15,13 @@
 + (UInteger)from:(Byte)low to:(Byte)high in:(const Byte *)a count:(UInteger)n;
 @bounds(a: n, b: n) @scan(require)
 + (UInteger)lessIn:(const Byte *)a than:(const Byte *)b count:(UInteger)n;
+// where any of the tests holds
+@bounds(a: n) @scan(require)
++ (UInteger)stopIn:(const Byte *)a count:(UInteger)n;
+@bounds(a: n) @scan(require, near)
++ (UInteger)nearStopIn:(const Byte *)a count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require, near)
++ (UInteger)either:(Byte)c in:(const Byte *)a orLessIn:(const Byte *)b count:(UInteger)n;
 + (UInteger)place:(String *)part in:(String *)text;
 + (int)order:(String *)a and:(String *)b;
 + (int)ends:(String *)a of:(String *)text;
@@ -22,6 +29,27 @@
 @end
 
 @implementation Scan
+
++ (UInteger)stopIn:(const Byte *)a count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { if (a[i] == '"' || a[i] == '\\' || a[i] < 32) { return i; } }
+    return n;
+}
+
++ (UInteger)nearStopIn:(const Byte *)a count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { if (a[i] == '"' || a[i] == '\\' || a[i] < 32) { return i; } }
+    return n;
+}
+
++ (UInteger)either:(Byte)c in:(const Byte *)a orLessIn:(const Byte *)b count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) {
+        if (a[i] == c) { return i; }
+        if (b[i] < a[i]) { return i; }
+    }
+    return n;
+}
 
 + (UInteger)nearDifferenceOf:(const Byte *)a and:(const Byte *)b count:(UInteger)n
 {
