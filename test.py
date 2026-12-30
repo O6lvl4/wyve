@@ -2826,10 +2826,16 @@ def chosen_at_start():
         rc, out = run(WYVEC, "oracle", f, env={"WYVE_CPU": ""}); expect(rc == 0, out)
 
 def any_width():
-    """On x86 every function says that it needs no vectors of 64 bytes: one that does not say so takes it from each it is put into."""
-    rc, ll = run(WYVEC, "build", HERE / "tests/bounded.wyv"); expect(rc == 0, ll[:300])
-    heads = re.findall(r"^define .* nounwind.*", ll, re.M)
-    expect(heads and all(('"min-legal-vector-width"="0"' in h) == X86 for h in heads), "\n".join(heads[:5]))
+    """On x86 a function that only reads one field of each struct says that it needs no vectors of 64 bytes, and so does what is put into it. One that writes fields does not."""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "w.wyv"
+        f.write_text("@interface Spot : Struct\n@property int x;\n@property int y;\n@end\n@interface T\n@bounds(ps: n)\n+ (int)sum:(const Spot *)ps count:(UInteger)n;\n@bounds(ps: n)\n+ (void)mix:(Spot *)ps count:(UInteger)n;\n@end\n@implementation T\n"
+            "+ (int)sum:(const Spot *)ps count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s += ps[i].x; } return s; }\n"
+            "+ (void)mix:(Spot *)ps count:(UInteger)n { for (UInteger i = 0; i < n; i++) { ps[i].x = ps[i].x ^ ps[i].y; } }\n@end\n")
+        rc, ll = run(WYVEC, "build", f); expect(rc == 0, ll[:300])
+        said = lambda name: '"min-legal-vector-width"="0"' in re.search(r"^define .*@T_" + name + ".*", ll, re.M)[0]
+        expect(said("sum") == X86 and not said("mix"), ll[:300])
+        expect(all(('"min-legal-vector-width"="0"' in h) == X86 for h in re.findall(r"^define .* alwaysinline .*", ll, re.M)), ll[:300])
 
 def around():
     """What a block sees of arrays with several lengths, of arrays of arrays, and of their rows."""
