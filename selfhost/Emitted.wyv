@@ -103,6 +103,9 @@
 @property (strong) NameTable *shared;
 @property (strong) NameTable *steady;
 @property (strong) MutableArray<LiteralBytes *> *literals;
+/// The lengths of buffers that are a number: by their names the place in `amounts`, and 1
+@property (strong) NameTable *sizes;
+@property (strong) MutableArray<String *> *amounts;
 @property (strong) MutableArray<String *> *lines;
 /// The block, and how many labels, instructions of the block and registers of it there are
 @property UInteger label;
@@ -138,6 +141,8 @@
 + (UInt64)recordBytes:(Fields *)r;
 + (BOOL)isNumber:(String *)s;
 + (UInt64)number:(String *)s;
+/// Is `a` below `b`, by the numbers themselves?
++ (BOOL)is:(String *)a below:(String *)b;
 + (BOOL)isValue:(Param *)p;
 + (void)each:(Array<Code *> *)all into:(MutableArray<Code *> *)out;
 + (UInteger)labels:(Array<Code *> *)all;
@@ -232,6 +237,7 @@
 }
 + (BOOL)isNumber:(String *)s { for (UInteger i = 0; i < s.length; i++) { if (s[i] < '0' || s[i] > '9') { return NO; } } return s.length > 0; }
 + (UInt64)number:(String *)s { UInt64 n = 0; for (UInteger i = 0; i < s.length; i++) { n = n * 10 + (UInt64)(s[i] - '0'); } return n; }
++ (BOOL)is:(String *)a below:(String *)b { return [Spelled isNumber:a] && [Spelled isNumber:b] && [Spelled number:a] < [Spelled number:b]; }
 + (BOOL)isValue:(Param *)p { return !p.isPointer && p.typeName.length == 0; }
 + (void)each:(Array<Code *> *)all into:(MutableArray<Code *> *)out
 {
@@ -362,6 +368,8 @@
 /// How what the array `x` holds is written
 - (String *)element:(String *)x;
 - (UInt64)elementBytes:(String *)x type:(Number)t;
+/// A length by its name, or the number that it is
+- (String *)length:(String *)n;
 /// Where an array starts and how long it is. One that is bound along the way is in memory, which this loads.
 - (NamePair)fetch:(String *)x length:(String *)n tag:(String *)tag;
 /// The address of `x[i]`, from where `x` starts
@@ -390,10 +398,11 @@
 - (String *)result { UInteger n = self.registers; self.registers += 1; return [String stringWithFormat:@"%%.r%zu.%zu", self.label, n]; }
 - (String *)element:(String *)x { UInteger k = [self.elements of:x]; return k == 0 ? @"; no such array" : [Spelled stored:self.kinds[k - 1]]; }
 - (UInt64)elementBytes:(String *)x type:(Number)t { FieldHome *h = self.homes.all[x]; return h ? [Spelled recordBytes:h.record] : [Spelled bytes:t]; }
+- (String *)length:(String *)n { UInteger k = [self.sizes of:n]; return k == 0 ? [Spelled length:n] : self.amounts[k - 1]; }
 - (NamePair)fetch:(String *)x length:(String *)n tag:(String *)tag
 {
     NamePair p = [NamePair new]; String *base = [self.homes base:x];
-    if ([self.bound of:x] == 0) { p.first = [@"%" stringByAppendingString:base]; p.second = [Spelled length:n]; return p; }
+    if ([self.bound of:x] == 0) { p.first = [@"%" stringByAppendingString:base]; p.second = [self length:n]; return p; }
     p.first = [@"%.d" stringByAppendingString:tag]; p.second = [@"%.z" stringByAppendingString:tag];
     [self line:[String stringWithFormat:@"%@ = load ptr, ptr %%.ptr.%@", p.first, base]];
     [self line:[String stringWithFormat:@"%@ = load i64, ptr %%.len.%@", p.second, base]];
@@ -410,14 +419,21 @@
 - (void)index:(Number)t of:(String *)x length:(String *)n at:(String *)i tag:(String *)tag
 {
     NamePair p = [self fetch:x length:n tag:tag];
-    [self line:[String stringWithFormat:@"%%.o%@ = icmp uge i64 %@, %@", tag, i, p.second]];
-    [self guard:[@"%.o" stringByAppendingString:tag] tag:tag];
+    // a struct in memory is an array of one, and its place is known to be there
+    if (![Spelled is:i below:p.second]) {
+        [self line:[String stringWithFormat:@"%%.o%@ = icmp uge i64 %@, %@", tag, i, p.second]];
+        [self guard:[@"%.o" stringByAppendingString:tag] tag:tag];
+    }
     String *at = [self address:[Spelled stored:t] of:x from:p.first at:i];
     [self line:[String stringWithFormat:@"%%.p%@ = %@", tag, at]];
 }
 - (void)overflow:(String *)sign op:(String *)op type:(String *)ty to:(String *)d of:(String *)a and:(String *)b tag:(String *)tag
 {
     String *bad = [@"%.o" stringByAppendingString:tag];
+    // with a 0 there is nothing to test
+    BOOL isProduct = [op isEqualToString:@"mul"]; BOOL isZero = [b isEqualToString:@"0"];
+    if (isZero && !isProduct) { [self line:[String stringWithFormat:@"%@ = add %@ %@, 0", d, ty, a]]; return; }
+    if (isProduct && (isZero || [a isEqualToString:@"0"])) { [self line:[String stringWithFormat:@"%@ = add %@ 0, 0", d, ty]]; return; }
     // of a subtraction without a sign, LLVM can only drop the test if it is a comparison
     if ([sign isEqualToString:@"u"] && [op isEqualToString:@"sub"]) {
         [self line:[String stringWithFormat:@"%@ = icmp ult %@ %@, %@", bad, ty, a, b]]; [self guard:bad tag:tag];
@@ -540,7 +556,8 @@
         return;
     }
     if (op == ShiftLeft || op == ShiftRight) {
-        [self line:[String stringWithFormat:@"%@ = icmp uge %@ %@, %zu", bad, ty, b, 8 * [Spelled bytes:t]]]; [self guard:bad tag:tag];
+        String *bits = [String stringWithFormat:@"%zu", 8 * [Spelled bytes:t]];
+        if (![Spelled is:b below:bits]) { [self line:[String stringWithFormat:@"%@ = icmp uge %@ %@, %@", bad, ty, b, bits]]; [self guard:bad tag:tag]; }
         name = op == ShiftLeft ? @"shl" : [Spelled isSigned:t] ? @"ashr" : @"lshr";
     }
     if (op == Unpack) { name = @"shr"; }
@@ -689,7 +706,7 @@
         if ([asked containsObject:key]) { continue; }
         [asked addObject:key];
         // off + n <= length, without overflow
-        String *length = [Spelled length:k.within];
+        String *length = [self length:k.within];
         if (passed.length > 0) { NamePair p = [self fetch:passed length:k.within tag:tag]; length = p.second; }
         String *n = k.limit; UInteger star = [Spelled product:n];
         if (star > 0) {
@@ -1058,7 +1075,13 @@
     self.places = [MutableArray array]; [Spelled places:f homes:self.homes into:self.places]; self.placed = [MutableDictionary dictionary];
     self.binds = [MutableArray array]; self.bound = [[NameTable alloc] init]; self.elements = [[NameTable alloc] init]; self.kinds = [MutableArray array]; self.shared = [[NameTable alloc] init]; self.steady = [[NameTable alloc] init];
     self.literals = [MutableArray array];
-    for (Buffer *b in f.buffers) { [self holds:b.name type:b.type]; }
+    self.sizes = [[NameTable alloc] init]; self.amounts = [MutableArray array];
+    for (Buffer *b in f.buffers) {
+        [self holds:b.name type:b.type];
+        if (b.bytes.count == 0 && b.count.kind != LitVal) { continue; }
+        [self.amounts addObject:[String stringWithFormat:@"%zu", b.bytes.count > 0 ? (UInt64)b.bytes.count / [Spelled bytes:b.type] : b.count.bits]];
+        [self.sizes set:[@".n." stringByAppendingString:b.name] to:self.amounts.count];
+    }
     for (Param *p in f.params) { [self.shared set:p.name to:1]; }
     for (Code *c in self.each) {
         switch (c.kind) {
