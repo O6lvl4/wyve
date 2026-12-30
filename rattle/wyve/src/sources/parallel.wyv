@@ -3,9 +3,11 @@
 + (void)forCount:(Wyve$UInteger)count body:(void (^)(Wyve$UInteger i))body;
 + (void)rounds:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(void (^)(Wyve$UInteger i))body;
 + (double)sumFloat64Count:(Wyve$UInteger)count body:(double (^)(Wyve$UInteger i))body;
++ (double)manyFloat64:(Wyve$UInteger)count size:(Wyve$UInteger)size body:(double (^)(Wyve$UInteger i))body;
 + (double)partFloat64:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(double (^)(Wyve$UInteger i))body;
 + (double)leafFloat64:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(double (^)(Wyve$UInteger i))body;
 + (Wyve$Int64)sumInt64Count:(Wyve$UInteger)count body:(Wyve$Int64 (^)(Wyve$UInteger i))body;
++ (Wyve$Int64)manyInt64:(Wyve$UInteger)count size:(Wyve$UInteger)size body:(Wyve$Int64 (^)(Wyve$UInteger i))body;
 + (Wyve$Int64)partInt64:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(Wyve$Int64 (^)(Wyve$UInteger i))body;
 + (Wyve$Int64)leafInt64:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(Wyve$Int64 (^)(Wyve$UInteger i))body;
 @end
@@ -25,6 +27,12 @@
     Wyve$UInteger size = 4096;
     while (count / size >= 512) { size *= 2; }
     if (count <= size) { return [Wyve$Parallel partFloat64:0 to:count body:body]; }
+    return [Wyve$Parallel manyFloat64:count size:size body:body];
+}
+
+// By itself, so that a short sum does not pay for the room that the pieces take.
++ (double)manyFloat64:(Wyve$UInteger)count size:(Wyve$UInteger)size body:(double (^)(Wyve$UInteger i))body
+{
     double parts[513];
     Wyve$UInteger many = (count - 1) / size + 1;
     [Wyve$Parallel rounds:0 to:many body:^(Wyve$UInteger k) {
@@ -76,6 +84,12 @@
     Wyve$UInteger size = 4096;
     while (count / size >= 512) { size *= 2; }
     if (count <= size) { return [Wyve$Parallel partInt64:0 to:count body:body]; }
+    return [Wyve$Parallel manyInt64:count size:size body:body];
+}
+
+// By itself, so that a short sum does not pay for the room that the pieces take.
++ (Wyve$Int64)manyInt64:(Wyve$UInteger)count size:(Wyve$UInteger)size body:(Wyve$Int64 (^)(Wyve$UInteger i))body
+{
     Wyve$Int64 parts[513];
     Wyve$UInteger many = (count - 1) / size + 1;
     [Wyve$Parallel rounds:0 to:many body:^(Wyve$UInteger k) {
