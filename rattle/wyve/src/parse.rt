@@ -5,6 +5,7 @@ use crate::sets::{FIXED, MEMBER, PUT};
 use crate::available::{is_known, AVAILABLE, CPUS};
 use crate::format;
 use crate::devices::{SYNCHRONIZED, Interrupt, Place, Register, PLACE};
+use crate::objects::{ADDRESS, NOTHING};
 use crate::maps::KEYS;
 use crate::lex::{mistake, own_tokens, Kind, Mistake, Token, FILE_LINES};
 use crate::results::ERRORS;
@@ -176,16 +177,17 @@ fn type_named(line: u64, n: &str, what: &str) -> P<Number> {
     unsupported(line, &format!("{} `{}`", what, n))
 }
 
-/// May a method be a function of C? What C gets is numbers, and arrays with their lengths.
-fn of_c(s: &Sig) -> P<()> {
+/// May a method be a function of C? What C gets is numbers, strings, arrays with their lengths, and what is its own.
+/// `without_objects` looks at the rest, when it is known what the names are. `object`: it is about one of a `CObject`.
+fn of_c(s: &Sig, object: bool) -> P<()> {
     let k = &s.contracts;
     if k.symbol.is_none() {
         return fail(s.line, format!("which function of C is `{}`? Say it above, as `@symbol(\"write\")`", s.selector));
     }
-    if s.method {
+    if s.method && !object {
         return fail(s.line, format!("a function of C has no `self`: write `{}` with `+`", s.selector));
     }
-    if let Some(c) = k.seen.iter().find(|c| *c != "symbol" && *c != "bounds") {
+    if let Some(c) = k.seen.iter().find(|c| *c != "symbol" && *c != "bounds" && *c != "link") {
         return fail(s.line, format!("@{} is about what a method does, and nobody here can check what C does", c));
     }
     for p in s.params.iter() {
@@ -193,18 +195,19 @@ fn of_c(s: &Sig) -> P<()> {
             Type::Value(_) => {}
             Type::Pointer(_, _) if k.bounds.iter().any(|b| b.0 == p.name) => {}
             Type::Pointer(_, _) => return fail(s.line, format!("how long has `{0}` to be? C does not say, so it is said here: `@bounds({0}: count)`", p.name)),
-            Type::Record(_, _, _) => return unsupported(s.line, &format!("passing `{}` to C, other than a number or an array of numbers,", p.name)),
+            Type::Record(_, _, _) => {}
         }
     }
-    match s.gives {
-        Gives::Nothing | Gives::Value(_) => Ok(()),
-        _ => unsupported(s.line, "to get anything but a number from C"),
+    match &s.gives {
+        Gives::Nothing | Gives::Value(_) | Gives::String => Ok(()),
+        Gives::Struct(n) if n.starts_with("* ") => Ok(()),
+        _ => unsupported(s.line, "to get anything but a number, a string or a `CObject` from C"),
     }
 }
 
 fn not_of_c(sigs: &[Sig]) -> P<()> {
-    match sigs.iter().find(|s| s.contracts.symbol.is_some()) {
-        Some(s) => fail(s.line, String::from("@symbol is for the functions of C, in an `@interface` on `CLibrary`")),
+    match sigs.iter().find(|s| s.contracts.symbol.is_some() || s.contracts.link.is_some()) {
+        Some(s) => fail(s.line, String::from("@symbol is for the functions of C, in an `@interface` on `CLibrary` or `CObject`")),
         None => Ok(()),
     }
 }
@@ -667,6 +670,19 @@ impl Parser {
                     c.symbol = Some(name);
                     self.expect(")")?;
                 }
+                "link" => {
+                    self.expect("(")?;
+                    let name = match self.next().kind {
+                        Kind::Text(n) => String::from_utf8(n).unwrap_or_default(),
+                        _ => return fail(line, String::from("@link takes the name of a library of C: `@link(\"sqlite3\")`")),
+                    };
+                    // it goes to the linker as `-lsqlite3`
+                    if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-+.".contains(&b)) || name.starts_with('-') {
+                        return fail(line, format!("`{}` is no name of a library: without `lib` before it and without what comes after, as in `@link(\"sqlite3\")`", name));
+                    }
+                    c.link = Some(name);
+                    self.expect(")")?;
+                }
                 "fp" => {
                     self.expect("(")?;
                     let what = self.name("`reassoc`")?;
@@ -940,6 +956,10 @@ impl Parser {
         if may_be_struct(&n) {
             // a struct, if it is anything; that is settled once the whole file is read
             let pointer = self.took("*");
+            if pointer && self.took("*") {
+                // where C puts an object: `(Database **)database`
+                return Ok(Type::Record(format!("& {n}"), true, false));
+            }
             return Ok(Type::Record(n, pointer, is_const));
         }
         let number = type_named(line, &n, "type")?;
@@ -1015,6 +1035,8 @@ impl Parser {
                     Gives::Held(String::from("dictionary"), String::from(held))
                 } else if may_be_struct(&n) && !is_keyword(&n) && !is_other_bool(&n) && self.is(")") {
                     Gives::Struct(n)
+                } else if may_be_struct(&n) && !is_keyword(&n) && !is_other_bool(&n) && self.took("*") {
+                    Gives::Struct(format!("* {n}"))
                 } else {
                     let ty = type_named(t.line, &n, "return type")?;
                     if self.took("*") { Gives::Array(ty) } else { Gives::Value(ty) }
@@ -1287,8 +1309,10 @@ impl Parser {
         if self.is("++") || self.is("--") {
             return self.step_inside();
         }
-        if self.is("&") {
-            return fail(self.line(), String::from("nothing here has an address that can be taken with `&`: a method returns what it makes, a struct if that is more than one value"));
+        if self.took("&") {
+            let x = if self.some_word_at(0) { self.name("a variable")? } else { String::new() };
+            // where C puts an object, `&db`, and nothing else: `without_objects` refuses the rest
+            return Ok(Expr::Call(String::from(ADDRESS), String::new(), vec![Expr::Var(x)]));
         }
         if self.is_word("sizeof") {
             return fail(self.line(), String::from("there is no `sizeof`: nothing here is counted in bytes, and an array knows its `count`"));
@@ -2314,6 +2338,11 @@ impl Parser {
     fn pointer(&mut self, ty: &str, line: u64) -> P<Stmt> {
         self.expect("*")?;
         let x = self.name("a name for the array")?;
+        if self.is(";") && may_be_struct(ty) && ty != "Wyve$String" {
+            // `Database *db;` has nothing in it yet; for any other type `without_objects` refuses it
+            self.skip();
+            return Ok(Stmt::Pointer(String::from(ty), x, Expr::Call(String::from(NOTHING), String::new(), Vec::new()), line));
+        }
         if !self.took("=") {
             return fail(line, format!("`{}` needs an array to name: `[Wyve$MutableArray<{}> arrayWithLength:n]`, or a call that returns one", x, ty));
         }
@@ -3533,14 +3562,26 @@ impl Parser {
                 return self.device(m, n, line, shared);
             }
         }
-        if is_struct && self.is_word("Wyve$CLibrary") {
+        let object = is_struct && self.is_word("Wyve$CObject");
+        if object || is_struct && self.is_word("Wyve$CLibrary") {
             self.skip();
             let (sigs, fields, _, _) = self.iface(m)?;
             if !fields.is_empty() {
-                return fail(line, format!("a `CLibrary` has no properties: `{}` is a set of functions", n));
+                return fail(line, if object {
+                    format!("a `CObject` has no properties: only C knows what is in a `{}`", n)
+                } else {
+                    format!("a `CLibrary` has no properties: `{}` is a set of functions", n)
+                });
             }
             for s in sigs.iter() {
-                of_c(s)?;
+                of_c(s, object)?;
+            }
+            if object {
+                if !sigs.iter().any(|s| s.method && s.selector == "dealloc" && s.gives == Gives::Nothing) {
+                    return noting(line, format!("which function of C closes a `{n}`? It is called where the scope of one ends"),
+                        String::from("`@symbol(\"sqlite3_close\")` and `- (void)dealloc;`"));
+                }
+                m.objects.push(n.clone());
             }
             m.ifaces.push((n, sigs, line));
             return Ok(());

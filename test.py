@@ -2408,12 +2408,53 @@ def foreign():
         f.write_text(lib(write) + 'int main(void) { Byte xs[] = {72, 105, 10}; [POSIX file:1 write:xs count:3]; Log(@"and"); return 0; }\n')
         p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60); expect((p.returncode, p.stdout) == (0, "Hi\nand\n"), p.stdout + p.stderr)
         for body, note in [("+ (int)f;", "which function of C is"), ('@symbol("f")\n+ (void)f:(const int *)xs count:(UInteger)n;', "how long has `xs` to be?"), ('@symbol("f")\n- (int)f;', "has no `self`"),
-                           ('@symbol("f")\n+ (int)f:(String *)s;', "other than a number"), ('@symbol("f")\n+ (String *)f;', "but a number"), ('@symbol("a b")\n+ (int)f;', "no name of a function"),
+                           ('@symbol("f")\n+ (int)f:(Ball)s;', "other than a number"), ('@symbol("f")\n+ (int *)f;', "but a number"), ('@symbol("a b")\n+ (int)f;', "no name of a function"),
                            ('@symbol("main")\n+ (int)f;', "belongs to the program"), ('@symbol("f")\n@effect(reads(xs))\n@bounds(xs: n)\n+ (int)f:(const int *)xs count:(UInteger)n;', "nobody here can check"),
                            ('@symbol(f)\n+ (int)f;', "takes the name of a function"), ("@property int x;", "has no properties")]:
             f.write_text(lib(body) + "int main(void) { return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc != OK and note in out, f"{body}: {out}")
         f.write_text(lib('@symbol("getpid")\n+ (int)f;') + "@implementation POSIX\n+ (int)f { return 1; }\n@end\nint main(void) { return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and "up to C" in out, out)
         f.write_text('@interface A\n@symbol("getpid")\n+ (int)f;\n@end\n@implementation A\n+ (int)f { return 1; }\n@end\n'); rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and "on `CLibrary`" in out, out)
+
+def objects_of_c():
+    """What C made is closed once, on every way out, and nothing can reach it after that. The C side counts, and stops at a mistake."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); subprocess.run(["clang", "-O1", "-c", HERE / "tests/things.c", "-o", d / "things.o"], check=True); subprocess.run(["ar", "rcs", d / "libthings.a", d / "things.o"], check=True)
+        env = {**os.environ, "LIBRARY_PATH": str(d)}; exe = d / "p"
+        def made(source):
+            p = subprocess.run([str(WYVEC), "exe", str(source), "-o", str(exe)], capture_output=True, text=True, env=env); expect(p.returncode == 0, p.stdout + p.stderr)
+            return subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
+        p = made(HERE / "tests/things.wyv")
+        want = """-1 early 0: 1, 0 open
+-3 -2 early 1: 203, 0 open
+-6 -7 -8 -5 -4 early 2: 0, 0 open
+-11 -12 -10 -9 early 3: 12, 0 open
+-13 text: 日本
+-14 stayed -15 
+0
+none
+-16 two, and none is ``
+-17 18 0, 1 open
+0 4
+-18 """
+        # each side keeps what it prints for itself, so only the order of its own counts
+        mine = lambda t: re.sub(r"-\d+ ", "", t); theirs = lambda t: re.findall(r"-\d+ ", t)
+        expect(p.returncode == 0 and mine(p.stdout) == mine(want) and theirs(p.stdout) == theirs(want), p.stdout + p.stderr)
+        f = d / "e.wyv"; head = "\n".join((HERE / "tests/things.wyv").read_text().split("@interface Ways")[0].splitlines()) + "\nint main(void)\n{\n    Thing *t = [Thing makeOrFail:%s];\n    %s\n    return 0;\n}\n"
+        for fails, line, stops in [("YES", 'Log(@"%d", [t name]);', True), ("NO", 'Log(@"%d", [t name]);', False), ("NO", 'Byte xs[] = {65, 0, 66}; Log(@"%d", [Things lengthOf:[String stringWithBytes:xs length:3]]);', True)]:
+            f.write_text(head % (fails, line)); p = made(f); expect((p.returncode != 0) == stops, f"{line}: {p.returncode} {p.stdout}")
+        for line, note in [("Thing *b = t;", "both would close it"), ("[Ways nameOf:[Thing makeOrFail:NO]];", ""), ("[Things both:t and:[Thing makeOrFail:NO]];", "give a variable"), ("int x = (int)t;", "but not copied"), ("[t dealloc];", "by itself"),
+                           ("int x = 1; int y = &x;", "has an address"), ("while ([Things open:@\"a\" into:&t] == 0) { }", "condition of a loop"), ("Thing a;", "write `Thing *a`"), ("[t fly];", "declares no `- fly`"), ("int x = t.size;", "only C knows"),
+                           ("[Things both:t and:3];", "takes a `Thing`"), ("[Thing makeOrFail:NO];", "give it a name"), ("int *p;", "needs an array to name")]:
+            f.write_text(head % ("NO", line)); rc, out = run(WYVEC, "check", f); expect(rc != OK and note in out, f"{line}: {out}")
+        # and with a library that is not ours, where there is one
+        (d / "s.c").write_text("int sqlite3_libversion_number(void); int main(void) { return sqlite3_libversion_number() == 0; }")
+        if subprocess.run(["clang", d / "s.c", "-lsqlite3", "-o", d / "s"], capture_output=True).returncode == 0:
+            rc, out = run(WYVEC, "exe", EX / "notes.wyv", "-o", d / "notes"); expect(rc == 0, out)
+            expect(run(d / "notes", d / "n.db", "buy milk", "日本") == (0, "1. buy milk\n2. 日本\n"), "two notes"); expect(run(d / "notes", d / "n.db", "it's 3") == (0, "1. buy milk\n2. 日本\n3. it's 3\n"), "three")
+        for source, note in [('@interface D : CObject\n@symbol("x")\n- (int)use;\n@end\n', "which function of C closes"), ('@interface D : CObject\n@property int x;\n@end\n', "has no properties"), ('@interface L : CLibrary\n@link("-x")\n@symbol("f")\n+ (int)f;\n@end\n', "no name of a library"),
+                             ('@interface D : CObject\n@symbol("x")\n- (void)dealloc;\n@end\n@interface S : Struct\n@property D *d;\n@end\n', "")]:
+            f.write_text(source + "int main(void) { return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc != OK and note in out, f"{source}: {out}")
+
 
 def hints():
     """`__builtin_unpredictable` and `__builtin_expect` reach the jump, and change no result."""
@@ -2958,7 +2999,7 @@ KERNELS = ["align", "bounds", "reduce", "saxpy", "sigmoid", "stencil", "tuned"]
 WAITING = []        # for what the language does not have yet
 def examples():
     """Every example does what it says: a new one has to be put into one of the lists."""
-    there = {f.stem for f in EX.glob("*.wyv")}; known = {*EXAMPLES, *KERNELS, *WAITING, "checked", "csvsum"}
+    there = {f.stem for f in EX.glob("*.wyv")}; known = {*EXAMPLES, *KERNELS, *WAITING, "checked", "csvsum", "notes"}
     expect(there == known, f"not in both: {there ^ known}")
     for name, want in EXAMPLES.items(): rc, out = run(WYVEC, "run", EX / f"{name}.wyv"); expect(rc == 0 and out == want, f"{name}: {out[:400]}")
     rc, out = run(WYVEC, "run", EX / "checked.wyv"); expect(rc != 0 and out.startswith("7\n") and "run-time checks" in out, out)
@@ -3297,7 +3338,7 @@ tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["hints about jumps"] = hints
 tests["said otherwise"] = said_otherwise
 tests["without gather"] = without_gather
-tests |= {"functions of C": foreign, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
+tests |= {"functions of C": foreign, "objects of C": objects_of_c, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}
 tests |= {"as in C: math.wyv": lambda: as_in_c("math"), "oracle: math.wyv": lambda: oracle(HERE / "tests/math.wyv"), "names of math": math_names}
