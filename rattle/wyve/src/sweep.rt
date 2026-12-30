@@ -26,7 +26,7 @@ const L: Number = Number::Int64;
 /// How many rounds are taken before it is asked whether their numbers were small: 1024 from -2^20 to 2^20 on a sum from -2^30
 /// to 2^30 fit in any order.
 const SWEEP: u64 = 1024;
-/// Below so many a sum does not try first whether none is below 0: if one is, that was for nothing.
+/// Below so many a sum is taken as one run, and does not try first whether none is below 0: if one is, that was for nothing.
 const SURE: u64 = 256;
 /// The first run of a longer one is so short: if some are below 0 it is likely that one of these is.
 const TRY: u64 = 64;
@@ -660,6 +660,7 @@ pub fn swept(c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
     let body = w.body(&all, &from)?;
     // `s += xs[i]` and nothing else
     let run = if pairs && w.totals.len() == 1 && matches!(&all, Code::Set(_, _, e) if matches!(added(&w.totals[0], e), Some(Val::Load(T, _, _, _)))) { element(&body) } else { None };
+    let in_steps = run.is_some();
     let mut forks = false;
     all.each(&mut |s| forks = forks || matches!(s, Code::If(_, _, _)));
     let asks = w.note || w.wide || !w.ends.is_empty() || !w.totals.is_empty() || !long.is_empty();
@@ -700,7 +701,7 @@ pub fn swept(c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
     first.extend(holds(&still));
     first.push(asked);
     let many = all_then(first, Code::Skip);
-    let enough = cmp(WORD, Op::Ge, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SOME));
+    let enough = cmp(WORD, Op::Ge, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(if in_steps { 1 } else { SOME }));
     let look = branch(below(UNTIL), branch(enough, many, Code::Skip), Code::Skip);
     // what `i + k < e` works out once in any case
     let to = set_word(UNTIL, h.clone());
@@ -773,7 +774,11 @@ fn in_runs(s: &str, i: &str, a: &str, at: &Val, b: &Code) -> Code {
     let row = set_word(ROW, bin(Op::Min, bin(Op::WrapSub, uv(UNTIL), uv(i)), uv(CAP)));
     let row = seq(row, set_word(CAP, u64_of(SWEEP)));
     let turn = branch(is(0), run(0, false, 1), branch(is(1), run(1 << 20, true, 2), slowly));
-    let first = branch(cmp(WORD, Op::Lt, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SURE)), seq(next(1), set_word(CAP, u64_of(SWEEP))), seq(next(0), set_word(CAP, u64_of(TRY))));
+    // A short one is taken as a whole, and what goes round after it has nothing left to do. Rows of 16 in a loop took 4 times as
+    // long as in C while each went through that, and so 1.5 times.
+    let short = seq(set_word(ROW, bin(Op::WrapSub, uv(UNTIL), uv(i))), seq(set_word(END, uv(UNTIL)), seq(set_word(CAP, u64_of(SWEEP)), run(1 << 20, true, 2))));
+    let long = seq(next(0), set_word(CAP, u64_of(TRY)));
+    let first = branch(cmp(WORD, Op::Lt, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SURE)), short, long);
     seq(first, repeat(below(UNTIL), seq(row, seq(set_word(END, bin(Op::Wrap, uv(i), uv(ROW))), turn))))
 }
 
