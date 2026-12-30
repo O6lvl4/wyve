@@ -470,7 +470,8 @@ impl Program {
                 if let Some(s) = task {
                     if s.gives == d.gives {
                         let line = b.last().map_or(d.line, |s| s.line());
-                        tasks.push((Sig { gives: Gives::Value(Number::UInt64), ..d.clone() }, w.task(n, d, &s.gives, line)));
+                        let contracts = Contracts { task: Some(0), ..Contracts::none() };
+                        tasks.push((Sig { gives: Gives::Value(Number::UInt64), contracts, ..d.clone() }, w.task(n, d, &s.gives, line)));
                         d.selector.push_str(HERE);
                     }
                 }
