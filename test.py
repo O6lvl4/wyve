@@ -4137,7 +4137,7 @@ COMPUTED = [(("@property (readonly) double half;", "- (double)half { return self
             (("@property (readonly) String *name; @property (readonly) Array<int> *all;", '- (String *)name { return [String stringWithFormat:@"n%d", _k]; } - (Array<int> *)all { return @[@1, @(self.k)]; }', 'Log(@"%@ %zu %d", s.name, s.all.count, s.all[1]);'), 0, "n3 2 3\n"),
             (("@property (readonly) BOOL empty; - (void)up;", "- (BOOL)empty { return _k == 0; } - (void)up { if (!self.empty) { _k++; } }", '[s up]; Array<S> *l = @[s]; int (^f)(int) = ^(int x) { return s.empty ? x : 2; }; Log(@"%d %d %d %d", s.k, s.empty, l[0].empty, f(1));'), 0, "4 0 0 2\n"),
             (("@property (readonly) int id2;", "- (instancetype)init { self = [super init]; _id2 = 5; return self; }", 'S t = [[S alloc] init]; Log(@"%d", t.id2);'), 0, "5\n"),
-            (("@property int n;", "- (int)n { return 7; }", ""), 1, "a property that is stored, and a method as well"), (("@property int n;", "- (void)setN:(int)n { _n = n * 2; }", ""), 1, "would not call this")]
+            (("@property int n; @property (readonly) int m;", "- (int)n { return self.n; } - (int)m { return _m; }", 's.n = 4; Log(@"%d %d %d", s.n, [s n], s.m);'), 0, "4 4 0\n"), (("@property int n;", "- (int)n { return 7; }", ""), 1, "a property that is stored, and a method as well"), (("@property int n;", "- (void)setN:(int)n { _n = n * 2; }", ""), 1, "would not call this")]
 tests["computed properties"] = computed
 def size_fields():
     """Fields `count` and `length` of what is in an array, beside how many there are."""

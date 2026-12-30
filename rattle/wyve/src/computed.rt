@@ -6,8 +6,8 @@ use crate::tree::*;
 
 impl Program {
     /// The method of `n` that has the name of a property.
-    fn getter(&self, n: &str, f: &str) -> Option<&Sig> {
-        self.impls.iter().filter(|i| i.0 == n).flat_map(|i| i.1.iter()).map(|d| &d.0).find(|s| s.method && s.selector == f && s.params.is_empty())
+    fn getter(&self, n: &str, f: &str) -> Option<&Def> {
+        self.impls.iter().filter(|i| i.0 == n).flat_map(|i| i.1.iter()).find(|d| d.0.method && d.0.selector == f && d.0.params.is_empty())
     }
 
     pub fn computed(mut self) -> E<Program> {
@@ -18,7 +18,11 @@ impl Program {
                 if let Some(s) = self.impls.iter().filter(|i| i.0 == *n).flat_map(|i| i.1.iter()).map(|d| &d.0).find(|s| s.method && s.selector == set) {
                     return wrong(s.line, format!("`x.{f} = …` and `[x {set}…]` store the property, and would not call this: give the method another name"));
                 }
-                let Some(s) = self.getter(n, f) else { continue };
+                let Some((s, body)) = self.getter(n, f) else { continue };
+                // one that only returns what is stored is the same as reading that
+                if matches!(body.as_slice(), [Stmt::Return(Some(Expr::Var(x)), _)] if *x == format!("self.{f}") || *x == format!("_{f}")) {
+                    continue;
+                }
                 // what a class extension makes `readwrite` for the methods is stored
                 let own = format!("{n} own");
                 let is_in = |of: &String| self.readonly.iter().any(|r| r.0 == *of && r.1 == *f);
