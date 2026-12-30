@@ -1157,6 +1157,47 @@ cannot write to arrays.
 There is one thread for each fast core on a Mac, and for each core on Linux; `WYVE_THREADS=4` sets another number. They start with the
 first loop that needs them and wait for the next one. With `--bare` it is a plain loop.
 
+## Work that waits
+
+```objc
+@interface Network
+@async
++ (User)userFor:(int)number;
+@end
+
+@implementation Network
++ (User)userFor:(int)number
+{
+    await [Async sleepForTimeInterval:0.1];
+    return (User){number};
+}
+@end
+
+int main(void)
+{
+    auto user = [Network userFor:1];          // starts
+    auto other = [Network userFor:2];         // starts, at the same time
+    User third = await [Network userFor:3];   // starts, and waits
+    Log(@"%d %d %d", (await user).id, (await other).id, third.id);
+    return 0;
+}
+```
+
+`@async` goes over the declaration. A call runs until it has to wait, and then its caller goes on. What it gives is an `Async<User> *`,
+which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await` is a wrong type, as any other.
+
+- **What a scope starts ends with the scope.** Where one is left early, what still waits is stopped, with all that it started itself. A task
+  that nobody waits for is an error, and it cannot be returned.
+- Only an `@async` method and `main` can start something and wait. While `main` waits, the others go on.
+- `await` may stand anywhere in a statement, and what it waits for is done before the rest of that statement. In the condition of a loop,
+  after `&&`, `||` and `?`, in a block and within `@autoreleasepool`, it is refused.
+
+All of it runs on one thread, so between two `await`s nothing else changes what a method sees. For work on many cores there are
+[parallel loops](#parallel-loops), which an `@async` method can use.
+
+**Not yet:** strings and arrays as parameters and results, making strings within an `@async` method, arrays of tasks, methods with `-`,
+several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
+
 ## Contracts
 
 Contracts go before a declaration in the `@interface`, except `restrict`, which is part of a
@@ -1178,6 +1219,7 @@ parameter's type as in C, `(float *restrict)x`, and `@layout`, which goes before
 | `@scan(require)` | function | Looks through bytes a vector at a time |
 | `@peak(90%, at: 4096)` | both | `wyvec peak` fails if it does not reach 90% of what the machine can do. For a kernel of one loop, or with `@product` |
 | `@layout(columns)` | struct | One array per field |
+| `@async` | method with `+` | A call only starts it, and `await` gives what it returns: see [Work that waits](#work-that-waits) |
 
 `@product`, `@outer` and `@transpose` take exact loop shapes, shown in
 [`product.wyv`](../tests/product.wyv) and [`matrix.wyv`](../tests/matrix.wyv). The
