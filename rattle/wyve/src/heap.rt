@@ -126,6 +126,11 @@ fn for_own(selector: &str, which: &[usize]) -> String {
     format!("{}$own{}:", selector.strip_suffix(':').unwrap_or(selector), all.join("_"))
 }
 
+/// `? next` for `Lexer next`
+fn any_of(s: &str) -> String {
+    format!("? {}", s.split_once(' ').map_or(s, |p| p.1))
+}
+
 /// Is it a name for what changes an array or a dictionary, or a property?
 fn is_changing(s: &str) -> bool {
     ["add", "remove", "insert", "replace", "exchange", "sort", "set", "union", "minus", "intersect"].iter().any(|b| s.starts_with(b))
@@ -143,12 +148,18 @@ impl Heap {
         !self.sigs.named(s).is_empty()
     }
 
+    /// The method `s` of `ty` as `noisy` has it: `Lexer next`, or `? next` if it is not known whose it is.
+    fn of_one(&self, ty: &str, s: &str) -> String {
+        let is_known = self.sigs.named(s).iter().any(|m| m.0 == ty) && !is_any(ty);
+        format!("{} {s}", if is_known { ty } else { "?" })
+    }
+
     /// The type of `f` of something of the type `ty`. If that is a method, it goes to `calls`. `?` is a type that is not known, for which each method of
     /// this name counts, `[Token` is an array, and nothing is a number, a string, or an array of the caller.
     fn step(&self, ty: &str, f: &str, calls: &mut Vec<String>) -> String {
         let mut call = |is: bool| {
             if is {
-                calls.push(String::from(f));
+                calls.push(self.of_one(ty, f));
             }
             String::from("?")
         };
@@ -179,10 +190,10 @@ impl Heap {
         self.parts.iter().find(|p| p.0 == ty && p.1 == f).map_or(String::from("?"), |p| p.2.clone())
     }
 
-    /// The methods that are called on the way `x`: `engine.power` may be one.
-    fn on_way(&self, env: &Env, x: &str, calls: &mut Vec<String>) {
-        if x.starts_with('.') || !x.contains('.') && !x.starts_with('_') {
-            return;
+    /// The methods that are called on the way `x`, as `engine.power` may be one, and the type at its end.
+    fn on_way(&self, env: &Env, x: &str, calls: &mut Vec<String>) -> String {
+        if x.starts_with('.') {
+            return String::from("?");
         }
         let type_of = |x: &str| match (lookup(env, x), lookup(env, &kind_of(x))) {
             (Some(Some(t)), _) | (_, Some(Some(t))) => t.clone(),
@@ -198,6 +209,7 @@ impl Heap {
         for f in names {
             ty = self.step(&ty, f, calls);
         }
+        ty
     }
 
     /// `x` of the type `t`, in `env`. A name for two things is one that nothing is known of.
@@ -223,25 +235,28 @@ impl Heap {
 
     /// May it change an array of an object by itself? `env`: the variables. The methods of the program that it calls go to `calls`.
     fn acts(&self, e: &Expr, env: &Env, calls: &mut Vec<String>) -> bool {
-        if let Expr::Var(x) | Expr::Index(x, _) | Expr::Call(x, _, _) = e {
-            self.on_way(env, x, calls);
-        }
-        let mut call = |s: &str| if self.is_own(s) {
-            calls.push(String::from(s));
+        let at_end = match e {
+            Expr::Var(x) | Expr::Index(x, _) | Expr::Call(x, _, _) => self.on_way(env, x, calls),
+            _ => String::from("?"),
+        };
+        let mut call = |ty: &str, s: &str| if self.is_own(s) {
+            calls.push(self.of_one(ty, s));
         };
         let here = match e {
             Expr::Block(..) => true,
             Expr::Call(x, s, all) => {
-                call(s);
+                // a message to a type, or to something of one
+                let of = if at_end == "?" && lookup(env, x).is_none() { x } else { &at_end };
+                call(of, s);
                 if s == "new" {
-                    call("init");
+                    call(of, "init");
                 }
                 let is_set = s.strip_prefix("set").and_then(|s| s.strip_suffix(':')).map_or(false, |f| !f.is_empty() && self.is_strong(&format!(".{}{}", f[..1].to_lowercase(), &f[1..])));
                 x.starts_with('^') || x.starts_with("Wyve$Task") || x.starts_with("Wyve$Parallel") || is_set || self.gives_to_change(s, all)
                     || is_changing(s) && (self.is_strong(x) || lookup(env, x).is_some_and(|t| t.is_some()) && !s.starts_with("add") && !s.starts_with("insert"))
             }
             Expr::Send(_, s, all) => {
-                call(s);
+                call("?", s);
                 is_changing(s) || self.gives_to_change(s, all)
             }
             _ => false,
@@ -264,7 +279,7 @@ impl Heap {
                 Stmt::Set(x, _, _, _) | Stmt::Assign(x, _, _, _, _) => {
                     if let Some((_, f)) = x.rsplit_once('.') {
                         if self.is_own(&setter_of(f)) {
-                            calls.push(setter_of(f));
+                            calls.push(self.of_one("?", &setter_of(f)));
                         }
                     }
                     self.is_strong(x)
@@ -284,7 +299,7 @@ impl Heap {
     /// Is nothing changed where `e` is worked out? `env`: the variables
     fn is_quiet(&self, env: &Env, e: &Expr) -> bool {
         let mut calls = Vec::new();
-        !self.acts(e, env, &mut calls) && !calls.iter().any(|s| self.noisy.contains(s))
+        !self.acts(e, env, &mut calls) && !calls.iter().any(|s| self.noisy.binary_search(s).is_ok())
     }
 
     /// Is the array `x` of `of` only asked in `e` for what an array of an object can be asked? `depth`: in how many loops it is. An element as a whole is a
@@ -354,28 +369,39 @@ impl Heap {
             let mut calls = Vec::new();
             let is_task = d.0.contracts.task.is_some() || d.0.contracts.here;
             if self.all_acts(&d.1, &env, &mut calls) || is_task {
-                self.noisy.push(d.0.selector.clone());
+                self.noisy.push(format!("{n} {}", d.0.selector));
             } else {
-                all.push((d.0.selector.clone(), calls));
+                all.push((format!("{n} {}", d.0.selector), calls));
             }
         }
         // what is not written here may do anything
+        let is_in = |all: &[String], s: &String| all.binary_search(s).is_ok();
         let mut written: Vec<String> = all.iter().map(|a| a.0.clone()).chain(self.noisy.iter().cloned()).collect();
         written.sort();
-        let foreign: Vec<String> = all.iter().flat_map(|a| a.1.iter()).filter(|s| written.binary_search(s).is_err()).cloned().collect();
-        self.noisy.extend(foreign);
+        for (n, s) in self.sigs.each() {
+            let one = format!("{n} {}", s.selector);
+            if !is_in(&written, &one) {
+                self.noisy.push(one);
+            }
+        }
+        // `? next` is any of them
+        let any: Vec<String> = self.noisy.iter().map(|s| any_of(s)).collect();
+        self.noisy.extend(any);
         loop {
-            let (more, left): (Vec<_>, Vec<_>) = all.into_iter().partition(|a| a.1.iter().any(|s| self.noisy.contains(s)));
+            self.noisy.sort();
+            self.noisy.dedup();
+            let (more, left): (Vec<_>, Vec<_>) = all.into_iter().partition(|a| a.1.iter().any(|s| is_in(&self.noisy, s)));
             all = left;
             if more.is_empty() {
                 break;
             }
-            self.noisy.extend(more.into_iter().map(|a| a.0));
+            for (s, _) in more {
+                self.noisy.push(any_of(&s));
+                self.noisy.push(s);
+            }
         }
-        self.noisy.sort();
-        self.noisy.dedup();
         for (n, defs, _) in impls.iter() {
-            for d in defs.iter().filter(|d| d.0.contracts == Contracts::none() && !self.noisy.contains(&d.0.selector)) {
+            for d in defs.iter().filter(|d| d.0.contracts == Contracts::none() && self.noisy.binary_search(&format!("{n} {}", d.0.selector)).is_err()) {
                 for (k, p) in d.0.params.iter().enumerate() {
                     if self.seen_in(p).is_some() {
                         self.seeing.push((n.clone(), d.0.selector.clone(), d.0.method, k));
