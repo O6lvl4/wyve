@@ -29,6 +29,8 @@ pub enum Val {
     /// The sum of so many `int`s of an array from a place on, each with this added and then taken without a sign, in 64 bits.
     /// Only `sweep` makes one, where it is known that all are there
     Run(String, String, Box<Val>, Box<Val>, u32),
+    /// The same of how far each is from the one of a second array, or from 0. That always fits 32 bits without a sign
+    Apart((String, String, Box<Val>), Option<(String, String, Box<Val>)>, Box<Val>),
     /// Eight slots of a hash table at once, from a place on: see `eight_of`. Without a hash it is how many of them are taken
     Eight(String, String, Box<Val>, Option<Box<Val>>),
 }
@@ -225,6 +227,8 @@ impl Val {
             Val::Bin(_, _, a, b) | Val::Cmp(_, _, a, b) | Val::Run(_, _, a, b, _) => vec![&**a, &**b],
             Val::Neg(_, a) | Val::Math(_, _, a) | Val::Conv(_, _, a) | Val::Bits(_, _, a) | Val::Load(_, _, _, a) => vec![&**a],
             Val::Fma(_, a, b, c) => vec![&**a, &**b, &**c],
+            Val::Apart(a, Some(b), m) => vec![&*a.2, &*b.2, &**m],
+            Val::Apart(a, None, m) => vec![&*a.2, &**m],
             Val::Eight(_, _, a, Some(h)) => vec![&**a, &**h],
             Val::Eight(_, _, a, None) => vec![&**a],
             Val::Var(_, _) | Val::Lit(_, _) | Val::Size(_, _) => Vec::new(),
@@ -238,6 +242,12 @@ impl Val {
         }
         if let Val::Run(a, n, _, _, _) = self {
             out.push((a.clone(), Number::Int, n.clone()));
+        }
+        if let Val::Apart(a, b, _) = self {
+            out.push((a.0.clone(), Number::Int, a.1.clone()));
+            if let Some(b) = b {
+                out.push((b.0.clone(), Number::Int, b.1.clone()));
+            }
         }
         if let Val::Eight(a, n, _, _) = self {
             out.push((a.clone(), Number::UInt64, n.clone()));

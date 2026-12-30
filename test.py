@@ -3830,18 +3830,18 @@ tests["without gather"] = without_gather
 tests["shared by threads"] = shared_by_threads
 tests["parallel loops"] = parallel_loops
 tests["work that waits"] = waits
-def one_step():
+def one_step(name, runs):
     # where the machine has the instruction, it is what is taken; on x86 it is only tested
     for how in ("pairs", "small"):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d); env = {"WYVE_ASK": how, "WYVE_CACHE": "0"}
-            rc, ll = run(WYVEC, "build", HERE / "tests/one_step.wyv", env=env); expect(rc == 0 and ("call i64 @wyve_few_sum(" in ll) == (how == "pairs"), ll[:2000])
-            rc, out = run(WYVEC, "lib", HERE / "tests/one_step.wyv", "-o", d / "s.o", env=env); expect(rc == 0, out)
-            subprocess.run(["clang", "-O1", "-w", HERE / "tests/one_step.c", d / "s.o", "-o", d / "s"], check=True)
+            rc, ll = run(WYVEC, "build", HERE / f"tests/{name}.wyv", env=env); expect(rc == 0 and ("call i64 @wyve_few_" in ll) == (runs and how == "pairs"), ll[:2000])
+            rc, out = run(WYVEC, "lib", HERE / f"tests/{name}.wyv", "-o", d / "s.o", env=env); expect(rc == 0, out)
+            subprocess.run(["clang", "-O1", "-w", HERE / f"tests/{name}.c", d / "s.o", "-o", d / "s"], check=True)
             p = subprocess.run([d / "s"], capture_output=True, text=True, timeout=120); expect(p.stdout == "0 wrong, enough of both\n", p.stdout + p.stderr)
-        rc, out = run(WYVEC, "oracle", HERE / "tests/one_step.wyv", env={"WYVE_ASK": how, "WYVE_OWN": "1"}); expect(rc == 0 and out.count("bit-exact") == 3, out)
+        rc, out = run(WYVEC, "oracle", HERE / f"tests/{name}.wyv", env={"WYVE_ASK": how, "WYVE_OWN": "1"}); expect(rc == 0 and out.count("bit-exact") == 3, out)
 
-tests |= {"loops over arrays": sweeps, "sums in one step": one_step, "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
+tests |= {"loops over arrays": sweeps, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
 NODES = """8 nodes, 4 deep, 60 is there
 no 65
 80 over 50, 50 below 80
