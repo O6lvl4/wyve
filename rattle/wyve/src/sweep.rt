@@ -1164,8 +1164,9 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             let start = seq(set_word(PACKED, bin(Op::Wrap, uv(&i), sixteens(left.clone()))), set_word(CAP, u64_of(FIRST)));
             let many = seq(start, repeat(cmp(WORD, Op::Lt, uv(&i), uv(PACKED)), turn));
             let short = seq(Code::Packed(short), branch(fits_all, seq(sum, set_word(&i, uv(UNTIL))), Code::Skip));
-            let many = if w.pairs { many } else { Code::Skip };
-            Some(branch(cmp(WORD, Op::Ge, left.clone(), u64_of(enough(DOT))), many, short))
+            // where no mark can be asked for, the short way goes as far as its question holds: 256 products of factors below 2^11
+            let (many, long) = if w.pairs { (many, enough(DOT)) } else { (Code::Skip, FIRST) };
+            Some(branch(cmp(WORD, Op::Ge, left.clone(), u64_of(long)), many, short))
         }
         _ => None,
     }

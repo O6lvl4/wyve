@@ -2554,7 +2554,7 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     }
     let packs: Vec<String> = names.iter().filter_map(|n| n.strip_prefix("wyve_packed_").map(|h| String::from(h))).collect();
     for how in packs {
-        add(&packed::function(&how, !on.x86 && !on.wasm), &mut names, &mut more);
+        add(&packed::function(&how, !on.x86 && !on.wasm, on.x86), &mut names, &mut more);
     }
     if names.contains("wyve_eight") || names.contains("wyve_eight_taken") {
         add(sources::EIGHT, &mut names, &mut more);
