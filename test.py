@@ -6243,13 +6243,22 @@ tests["structs with arrays in arrays as properties, memory"] = nested_memory
 tests["structs that change places"] = exchanged
 tests |= {"dictionaries as properties": maps_whole, "oracle: maps.wyv": lambda: oracle(HERE / "tests/maps.wyv")}
 PARTS_SAYS = "3 4 10 3\n3 6 44\n19 33310 6\n116 3100310 8\n3 4 30 BCD CDJ BC\n"
+def changed_for_a_string():
+    """A method whose struct is changed only by a method that also gives a string changes it, too, wherever the string goes."""
+    head = "@interface T : Struct\n@property MutableArray<int> *xs;\n- (String *)add;\n- (String *)all;\n@end\n@implementation T\n- (String *)add { [self.xs addObject:1]; return @\"ab\"; }\n"
+    for body in ("String *a = [self add]; return a;", "MutableString *s = [MutableString string]; [s appendString:[self add]]; return [s copy];", 'return [String stringWithFormat:@"%@", [self add]];',
+                 'return [@"" stringByAppendingString:[self add]];', 'if ([self add].length > 5) { return @""; } return @"ab";'):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "a.wyv"; f.write_text(head + "- (String *)all { " + body + ' }\n@end\nint main(void)\n{\n    T t = [T new];\n    Log(@"%@ %zu", [t all], t.xs.count);\n    return 0;\n}\n')
+            rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "ab 1\n", (body, rc, out))
+
 def parts():
     rc, out = run(WYVEC, "run", HERE / "tests/parts.wyv"); expect(rc == 0 and out == PARTS_SAYS, out)
     with tempfile.TemporaryDirectory() as d:
         # more bytes than the array has, though there is room after them
         f = Path(d) / "a.wyv"; f.write_text("@interface P : Struct\n@property MutableArray<Byte> *k;\n@end\n" + in_main('P p = [P new]; [p.k addObject:65]; String *s = [String stringWithBytes:p.k length:2]; Log(@"%@", s);'))
         rc, out = run(WYVEC, "run", f); expect(rc != 0 and "run-time checks" in out, out)
-tests |= {"structs in self": parts, "oracle: parts.wyv": lambda: oracle(HERE / "tests/parts.wyv")}
+tests |= {"structs in self": parts, "changed for a string": changed_for_a_string, "oracle: parts.wyv": lambda: oracle(HERE / "tests/parts.wyv")}
 tests |= {"returned arrays": giving_whole, "oracle: giving.wyv": lambda: oracle(HERE / "tests/giving.wyv")}
 PASSED_STRUCTS = '5 2 1\n6 3 1\n7 1\n11 3 1 n\n5 3 1\n12 0 2\n54 8 4\n62 100 1\n62 1\n3\n7\n3 1\n3\n7\n3 1\n3 5\n2 1\n8 1\n17 1 1 q 3 n\n4 8 3 1 3\n4 6 4\n2112 3 1\nn!! 3 n 1\n54\n40 4\n8 2\n14 1 2\n44 3 1\n11\n'
 def passed_structs():
