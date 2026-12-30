@@ -78,6 +78,7 @@ with tempfile.TemporaryDirectory() as d:
             for p, x in seen.items(): total[p] = [a + b for a, b in zip(total[p], x)]
     if bad.result(): sys.exit(bad.result())
     for p, (went, changed, wrong) in total.items(): print(f"{p}: {went} programs, the same; {changed} are changed by it, {wrong} have a mistake")
-    # the second time there is only what comes out of blocks left to do, and for some passes that is nothing
-    never = [p for p, x in total.items() if not x[1] and not p.endswith(AGAIN)]
+    # what is left to do the second time, and in blocks, is little, and for some passes nothing. So one of these times is enough
+    base = lambda p: next((p[:-len(how)] for how in AGAIN if p.endswith(how)), p)
+    seen = {base(p) for p, x in total.items() if x[1]}; never = sorted({base(p) for p in total} - seen)
     if never: sys.exit(f"nothing here is changed by {', '.join(never)}, which says nothing about it")
