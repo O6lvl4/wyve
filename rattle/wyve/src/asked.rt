@@ -4,6 +4,7 @@
 use crate::conform::renamed_all;
 use crate::listed::looped;
 use crate::maps::{after, passed, Holds};
+use crate::parse::{AT, INSIDE};
 use crate::program::*;
 use crate::records::{typed_in, CHANGING};
 use crate::tree::*;
@@ -187,7 +188,90 @@ impl<'a> Asked<'a> {
     }
 }
 
+/// Is it a choice between strings, as far as that is plain to see?
+fn is_choice(p: &Program, env: &Holds, e: &Expr) -> bool {
+    let is_text = |e: &Expr| match e {
+        Expr::Text(_) => true,
+        Expr::Var(x) => {
+            let mut parts = x.split('.');
+            let mut ty = lookup(env, parts.next().unwrap_or("")).cloned();
+            for f in parts {
+                ty = ty.and_then(|t| typed_in(p, &t, f));
+            }
+            ty.map_or(false, |t| t == "Wyve$String")
+        }
+        e => matches!(e, Expr::Cond(_, _, _)) && is_choice(p, env, e),
+    };
+    matches!(e, Expr::Cond(_, a, b) if is_text(a) || is_text(b))
+}
+
+/// `e` with a name for each such choice that is the key of a dictionary, as in `d[n > 0 ? @"a" : @"b"]`. `first` has what declares it.
+fn chosen(p: &Program, env: &Holds, e: &Expr, line: u64, count: &mut u64, first: &mut Vec<Stmt>) -> Expr {
+    // behind these it may be that nobody asks for it
+    if matches!(e, Expr::Binary(Op::And | Op::Or, _, _) | Expr::Cond(_, _, _) | Expr::Block(_, _, _)) {
+        return e.clone();
+    }
+    let is_key = |k: usize| match e {
+        Expr::Index(_, _) => true,
+        Expr::Call(at, _, _) => at == AT || at == INSIDE,
+        Expr::Send(_, s, _) => s == "#character:" && k > 0,
+        _ => false,
+    };
+    let es = e.parts().into_iter().enumerate().map(|(k, a)| if is_key(k) && is_choice(p, env, a) { named_key(a, line, count, first) } else { chosen(p, env, a, line, count, first) }).collect();
+    e.rebuilt(es)
+}
+
+fn named_key(e: &Expr, line: u64, count: &mut u64, first: &mut Vec<Stmt>) -> Expr {
+    *count += 1;
+    let x = format!("key$c{count}");
+    first.push(Stmt::Record(String::from("Wyve$String"), x.clone(), vec![e.clone()], false, line));
+    var(&x)
+}
+
+fn chosen_in(p: &Program, env: &Holds, body: &[Stmt], count: &mut u64) -> Vec<Stmt> {
+    let mut env = env.clone();
+    let mut out = Vec::new();
+    for s in body.iter() {
+        let line = s.line();
+        let bodies = s.bodies().into_iter().map(|b| chosen_in(p, &env, b, count)).collect();
+        // the condition of a loop is asked again and again
+        if matches!(s, Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _)) {
+            out.push(s.rebuilt(s.exprs().into_iter().cloned().collect(), bodies));
+            continue;
+        }
+        let mut first = Vec::new();
+        let es = s.exprs().into_iter().enumerate().map(|(k, e)| {
+            let is_key = k == 0 && matches!(s, Stmt::Assign(_, _, _, _, _));
+            if is_key && is_choice(p, &env, e) { named_key(e, line, count, &mut first) } else { chosen(p, &env, e, line, count, &mut first) }
+        }).collect();
+        let new = s.rebuilt(es, bodies);
+        if let Some(h) = after(&env, &new) {
+            env.insert(0, h);
+        }
+        out.append(&mut first);
+        out.push(new);
+    }
+    out
+}
+
 impl Program {
+    /// The program where no key of a dictionary is a choice.
+    pub fn without_choices(mut self) -> Program {
+        let is_one = |e: &Expr| matches!(e, Expr::Cond(_, _, _));
+        let mut count = 0;
+        let mut all = Vec::new();
+        for (n, defs, line) in self.impls.iter() {
+            let mut new = Vec::new();
+            for (d, b) in defs.iter() {
+                let b = if any_expr(b, &is_one) { chosen_in(&self, &passed(n, d), b, &mut count) } else { b.clone() };
+                new.push((d.clone(), b));
+            }
+            all.push((n.clone(), new, *line));
+        }
+        self.impls = all;
+        self
+    }
+
     /// The program where nothing is asked of a dictionary right behind the method that returns it.
     pub fn asked_of(mut self) -> E<Program> {
         let gives = |s: &Sig| matches!(&s.gives, Gives::Held(kind, _) if kind == "keys" || kind == "dictionary");

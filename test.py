@@ -5342,6 +5342,28 @@ def lines_that_grow(k):
             expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_LINES_THAT_GROW), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
 
+CHOICE_AS_KEY = '@interface P : Struct\n@property MutableDictionary<int> *d;\n@property String *n;\n@end\n@implementation P\n@end\nint main(void) { MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 1; String *s = @"q"; P p; p.n = @"pn"; '
+WITH_CHOICE_AS_KEY = [
+    ('d[i == 1 ? @"a" : @"b"] = 3; Log(@"%d %zu", d[@"a"], d.count);', '3 1'),
+    ('d[i == 1 ? @"a" : @"b"] += 3; Log(@"%d", d[i == 1 ? @"a" : @"b"]);', '3'),
+    ('d[i > 1 ? @"a" : i == 1 ? s : @"c"] = 3; Log(@"%d", d[@"q"]);', '3'),
+    ('d[i > 1 ? s : p.n] = 3; Log(@"%d", d[@"pn"]);', '3'),
+    ('p.d[i == 1 ? @"a" : @"b"] = 3; Log(@"%d", p.d[i == 1 ? @"a" : @"b"]);', '3'),
+    ('MutableDictionary<MutableArray<int> *> *g = [MutableDictionary dictionary]; for (int k = 0; k < 5; k++) { [g[k % 2 == 0 ? @"even" : @"odd"] addObject:k]; } Log(@"%zu %d", g.count, g[i == 1 ? @"odd" : @"even"][1]);', '2 3'),
+    ('MutableArray<MutableDictionary<int> *> *v = [MutableArray array]; [v addObject:@{@"a": 1}]; v[0][i == 1 ? @"x" : @"y"] = 5; Log(@"%d", v[0][@"x"]);', '5'),
+    ('int x = d[i == 1 ? @"a" : @"b"] + 1; if (d[i == 1 ? @"a" : @"b"] == 0) { Log(@"%d", x); }', '1'),
+    ('Array<int> *a = @[7, 8]; Log(@"%d", a[i == 1 ? 1 : 0]);', '8'),
+    ('MutableDictionary<int, int> *n = [MutableDictionary dictionary]; n[i == 1 ? 4 : 5] = 2; Log(@"%d", n[4]);', '2'),
+    ('[d removeObjectForKey:i == 1 ? @"a" : @"b"]; Log(@"%d %d", [d containsKey:i == 1 ? @"a" : @"b"], d[[s isEqualToString:@"q"] ? @"m" : @"n"]);', '0 0'),
+]
+def choice_as_key():
+    """`d[n > 0 ? @"a" : @"b"]`, wherever the dictionary is."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (body, want), f = WITH_CHOICE_AS_KEY[j], Path(d) / f"c{j}.wyv"; f.write_text(CHOICE_AS_KEY + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want + "\n", f"{body}: {rc} {out[:400]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(WITH_CHOICE_AS_KEY))))
+
 def exchanged():
     """Two elements of an array of structs change places, and one of the array itself is inserted; and a name in a pool and outside."""
     with tempfile.TemporaryDirectory() as d:
@@ -5472,6 +5494,7 @@ for s in METHOD_SABOTAGE[:2]:
 for s in COLUMN_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/columns.wyv")
 tests["returned dictionaries"] = returned_dictionaries
+tests["a choice as a key"] = choice_as_key
 tests["arrays of structs in structs as arguments"] = parts_as_arguments
 for k in range(CHANCE_PARTS):
     tests[f"methods of arrays, by chance {k}"] = lambda k=k: lists_by_chance(k)
