@@ -1,0 +1,23 @@
+// The lines of a text without what ends them: a line feed, a carriage return, or both. There is none after the last end.
+@interface String (Lines)
+- (Array<String *> *)linesOfText;
+@end
+@implementation String (Lines)
+- (Array<String *> *)linesOfText
+{
+    MutableArray<String *> *all = [MutableArray array];
+    UInteger start = 0;
+    UInteger i = 0;
+    while (i < self.length) {
+        Byte c = self[i];
+        if (c == '\n' || c == '\r') {
+            [all addObject:[self substringFrom:start length:i - start]];
+            if (c == '\r' && i + 1 < self.length && self[i + 1] == '\n') { i++; }
+            start = i + 1;
+        }
+        i++;
+    }
+    if (start < self.length) { [all addObject:[self substringFromIndex:start]]; }
+    return all;
+}
+@end

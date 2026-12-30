@@ -655,7 +655,21 @@ Player other = player;                         // has a dictionary of its own
 It has what every dictionary has but the sorted indexes. To pass one to a method, or to give it a name, take a copy: `[player.wins mutableCopy]`; and
 `player.wins = d;` copies what is in `d`. Strings that were replaced do not pile up: their room is used again.
 
-An array of strings or of arrays cannot be a property yet.
+An array of strings can be a property in the same way:
+
+```objc
+@property MutableArray<String *> *names;       // or Array<String *> *
+
+[player.names addObject:@"Ann"];
+player.names[0] = @"Bob";
+player.names = @[@"a", @"b"];
+for (String *s in player.names) { … }
+[Words longest:player.names];                  // is passed a copy
+```
+
+For what sorts it by a block, take a copy, `[player.names mutableCopy]`, and put it back.
+
+An array of arrays, and an array or a dictionary of structs that have strings, arrays or structs in them, cannot be properties yet.
 
 ## Devices
 
@@ -827,7 +841,22 @@ int (^scaled)(int) = ^(int x) { return x * factor; };
 As in Objective-C it goes on with the `factor` there was when it was made. The variable cannot be given another block later.
 What takes a block can call it or pass it on, but not return it, so nothing outlives what it refers to. A function that takes a block is compiled once for each it
 gets, with no pointer to a function: LLVM can put the block into the loop. C cannot call such a
-function, `-` methods cannot take blocks, and arrays of strings cannot be sorted by one yet.
+function, and `-` methods cannot take blocks.
+
+These take a block that can end the walk, as in Objective-C. Each is a statement of its own, and `return` goes on with the next one:
+
+```objc
+[names enumerateObjectsUsingBlock:^(String *name, UInteger i, BOOL *stop) {
+    if ([name isEqualToString:@"end"]) { *stop = YES; return; }
+    Log(@"%zu %@", i, name);
+}];
+```
+
+There are also `enumerateKeysAndObjectsUsingBlock:` of a dictionary and `enumerateLinesUsingBlock:` of a string.
+
+`[xs sortUsingComparator:^(int a, int b) { return a - b; }]` puts an array in order, and `sortedArrayUsingComparator:` gives a copy in order to a new
+variable. Two that are the same stay as they were. `sortUsingSelector:` and `sortedArrayUsingSelector:` know `@selector(compare:)`, and for strings
+`@selector(caseInsensitiveCompare:)`.
 
 There is no `@protocol`, no `nil`, and no variable outside a function: a pointer always leads
 somewhere, and what a function does depends on what it is passed.
