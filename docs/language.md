@@ -718,10 +718,11 @@ So can a dictionary, of numbers, strings, or structs:
 ```objc
 @property MutableDictionary<int> *wins;        // empty at first
 @property Dictionary<String *> *colours;       // only gets another as a whole
+@property MutableDictionary<int, String *> *byNumber;
 
 player.wins[@"Ann"] += 1;
 players[i].wins[@"Bob"] = 3;
-for (String *who in player.wins.allKeys) { … }
+for (String *who in player.wins) { … }
 player.colours = @{@"Ann": @"red"};
 Player other = player;                         // has a dictionary of its own
 ```

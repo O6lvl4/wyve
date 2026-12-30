@@ -627,7 +627,7 @@ impl Lexer {
 }
 
 /// Names for whole numbers that stand for another, as `NSUInteger` does in Objective-C.
-fn other_name(word: &str) -> Option<&'static str> {
+pub fn other_name(word: &str) -> Option<&'static str> {
     match word {
         "Wyve$UInteger" => Some("Wyve$UInt64"),
         "Wyve$Integer" => Some("Wyve$Int64"),
@@ -766,8 +766,13 @@ pub fn as_written(text: &str) -> String {
     for (name, kind) in [(MAP, "MutableDictionary"), (KEPT, "Dictionary"), (TEXTS, "MutableArray"), (KEPT_TEXTS, "Array"), (ROW, "MutableArray"), (KEPT_ROW, "Array")] {
         if let Some((before, rest)) = text.split_once(name) {
             // `Wyve$Map_String` was written `MutableDictionary<String *> *`
+            // and `Wyve$Map_$int_Ball`, `MutableDictionary<int, Ball> *`
+            let (key, rest) = match rest.strip_prefix('$').and_then(|r| r.split_once('_')) {
+                Some((k, r)) => (format!("{k}, "), r),
+                None => (String::new(), rest),
+            };
             let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(rest.len());
-            return as_written(&format!("{before}{kind}<{}>{}", &rest[..end], &rest[end..]));
+            return as_written(&format!("{before}{kind}<{key}{}>{}", &rest[..end], &rest[end..]));
         }
     }
     // `Wyve$Fixed4_int` was written `int […]`, with a 4
