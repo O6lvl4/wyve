@@ -6,11 +6,11 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6]}}
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6, 7, 8, 9]}}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1 | sed 's/^/row /'
-          for v in before after; do clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -march=native -w -c $v.ll -o w.o; clang -O3 -march=native -w -D_GNU_SOURCE c.c m.c w.o -lm -o m && echo "row == $v" && ./m | sed 's/^/row /'; done
+          for v in before after; do echo "row == $v"; for k in d t b; do clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -march=native -w -c ${k}_$v.ll -o w.o; clang -O3 -march=native -w -D_GNU_SOURCE ${k}_c.c ${k}_m.c w.o -lm -o m && ./m | sed 's/^/row /'; done; done
