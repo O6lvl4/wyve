@@ -4,9 +4,12 @@ use crate::devices::{Device, Interrupt};
 use crate::lex::Token;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Number { Int, UInt64, Float, Double, Byte, Int64, Bool, UInt32 }
+pub enum Number { Int, UInt64, Float, Double, Byte, Int64, Bool, UInt32,
+    /// The `UInt64` of a program for a machine whose addresses have 32 bits, where that is no `UInteger`. Only while types are checked:
+    /// see `wide.rt`
+    Wide }
 
-pub const NUMBERS: [(&str, Number); 8] = [
+pub const NUMBERS: [(&str, Number); 9] = [
     ("int", Number::Int),
     ("Wyve$UInt64", Number::UInt64),
     ("float", Number::Float),
@@ -15,6 +18,7 @@ pub const NUMBERS: [(&str, Number); 8] = [
     ("Wyve$Int64", Number::Int64),
     ("BOOL", Number::Bool),
     ("Wyve$UInt32", Number::UInt32),
+    ("Wyve$Wide", Number::Wide),
 ];
 
 impl Number {
@@ -37,8 +41,13 @@ impl Number {
     }
 }
 
+/// What the library calls a type in the names of its methods: it has one for both that have 64 bits without a sign.
+pub fn in_library(ty: &str) -> &str {
+    if ty == "Wyve$Wide" { "Wyve$UInt64" } else { ty }
+}
+
 /// The numbers that can be the keys of a dictionary.
-pub const KEY_TYPES: [Number; 5] = [Number::Int, Number::Int64, Number::UInt64, Number::Byte, Number::UInt32];
+pub const KEY_TYPES: [Number; 6] = [Number::Int, Number::Int64, Number::UInt64, Number::Byte, Number::UInt32, Number::Wide];
 
 /// Of what follows `dictionary `, what the keys are, if that is not strings, and what it holds: `int, Ball`.
 pub fn keys_of(held: &str) -> (Option<Number>, &str) {
@@ -63,6 +72,10 @@ pub enum Op { Add, Sub, Mul, Div, Rem, Lt, Le, Gt, Ge, Eq, Ne, BitAnd, BitOr, Bi
     Wrap,
     WrapSub,
     WrapMul,
+    /// `<<` and `>>` of what the compiler puts into one number of 64 bits, such as where an array starts and how much is in it. No
+    /// source can say these, and `elab` makes the others of them
+    Pack,
+    Unpack,
     /// `MIN(a, b)` and `MAX(a, b)`
     Min,
     Max,
@@ -76,7 +89,7 @@ impl Op {
             Op::Add => "+", Op::Sub => "-", Op::Mul => "*", Op::Div => "/", Op::Rem => "%",
             Op::Lt => "<", Op::Le => "<=", Op::Gt => ">", Op::Ge => ">=", Op::Eq => "==", Op::Ne => "!=",
             Op::BitAnd => "&", Op::BitOr => "|", Op::BitXor => "^", Op::Shl => "<<", Op::Shr => ">>",
-            Op::And => "&&", Op::Or => "||", Op::Wrap => "?+", Op::WrapSub => "?-", Op::WrapMul => "?*",
+            Op::And => "&&", Op::Or => "||", Op::Wrap => "?+", Op::WrapSub => "?-", Op::WrapMul => "?*", Op::Pack => "<<", Op::Unpack => ">>",
             Op::Min => "MIN", Op::Max => "MAX", Op::Like => "copysign",
         }
     }
@@ -406,6 +419,8 @@ pub struct Module {
     pub asked: Vec<(String, String, bool)>,
     /// The protocols of which there is an `id<Engine>` that is no parameter, and where: see `protocols::at_places`
     pub anys: Vec<(String, u64)>,
+    /// The types of arrays of objects, as `lists.rt` names them, and where
+    pub rows: Vec<(String, u64)>,
     /// The methods of protocols that are `@optional`: the selector, and where
     pub optional: Vec<(String, u64)>,
     /// `forwardingTargetForSelector:`: of which type, the property that gets what the type does not answer itself, and where
@@ -417,7 +432,7 @@ impl Module {
         Module {
             ifaces: Vec::new(), impls: Vec::new(), extensions: Vec::new(), defs: Vec::new(), arrays: Vec::new(), enums: Vec::new(),
             structs: Vec::new(), readonly: Vec::new(), shared: Vec::new(), columnar: Vec::new(), devices: Vec::new(), interrupts: Vec::new(), heap: Vec::new(), objects: Vec::new(),
-            protocols: Vec::new(), keeps: Vec::new(), asked: Vec::new(), anys: Vec::new(), optional: Vec::new(), forwards: Vec::new(),
+            protocols: Vec::new(), keeps: Vec::new(), asked: Vec::new(), anys: Vec::new(), rows: Vec::new(), optional: Vec::new(), forwards: Vec::new(),
         }
     }
 }

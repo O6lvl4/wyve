@@ -57,13 +57,22 @@ pub fn struct_in(ty: &str) -> String {
     String::from(ty.rsplit(' ').next().unwrap_or(ty))
 }
 
+fn is_in(x: &str, y: &str) -> bool {
+    y.strip_prefix(x).map_or(false, |more| more.is_empty() || more.starts_with('.'))
+}
+
 impl Program {
+    /// Its registers are seen to in `devices.rt`, and after that it is none.
+    fn is_device(&self, ty: &str) -> bool {
+        self.devices.iter().any(|d| d.0 == ty)
+    }
+
     /// The property that may only be read on the way of `p.a.b`, whose first name is a variable.
     fn locked_on(&self, env: &[(String, String)], path: &str) -> Option<(String, String)> {
         let mut fields = path.split('.');
         let mut ty = lookup(env, fields.next()?)?.clone();
         for f in fields {
-            if self.readonly.iter().any(|r| r.0 == ty && r.1 == f) {
+            if !self.is_device(&ty) && self.readonly.iter().any(|r| r.0 == ty && r.1 == f) {
                 return Some((ty, String::from(f)));
             }
             ty = self.part(&ty, f)?.clone();
@@ -71,28 +80,39 @@ impl Program {
         None
     }
 
-    fn keeps_in(&self, env: &[(String, String)], e: &Expr) -> E<()> {
+    fn keeps_in(&self, env: &[(String, String)], e: &Expr, again: bool) -> E<()> {
         if let Expr::Block(params, body, _) = e {
             // a mistake in the block itself is told where blocks are turned to functions
             if let Ok(b) = Parser::new(body.clone()).stmts() {
                 let mut inside: Vec<(String, String)> = params.iter().map(|p| (p.1.clone(), struct_in(&p.0))).collect();
                 inside.extend_from_slice(env);
-                self.keeps(inside, &b)?;
+                self.keeps(inside, &b, again)?;
             }
         }
         for a in e.parts() {
-            self.keeps_in(env, a)?;
+            self.keeps_in(env, a, again)?;
         }
         Ok(())
     }
 
     /// Nothing in here gives a value to a property that is `readonly`. `env` has the variables that hold
     /// structs, the innermost first.
-    fn keeps(&self, env: Vec<(String, String)>, body: &[Stmt]) -> E<()> {
+    fn keeps(&self, env: Vec<(String, String)>, body: &[Stmt], again: bool) -> E<()> {
         let mut env = env;
         for s in body.iter() {
+            // `[p setN:3]` is `p.n = 3`
+            if let Stmt::Do(Expr::Call(x, set, all), l) = s {
+                if let (Some(f), 1) = (set.strip_prefix("set").and_then(|f| f.strip_suffix(':')), all.len()) {
+                    let f = format!("{}{}", f[..f.len().min(1)].to_ascii_lowercase(), &f[f.len().min(1)..]);
+                    let has = |ty: &str| self.iface(ty).map_or(false, |i| i.1.iter().any(|s| s.selector == *set));
+                    let is_own = |ty: &str| x == "self" && self.readonly.iter().any(|r| r.1 == f && r.0.strip_suffix(crate::parse::OWN) == Some(ty));
+                    if let Some((ty, f)) = self.locked_on(&env, &format!("{x}.{f}")).filter(|(ty, _)| !has(ty) && !is_own(ty)) {
+                        return wrong(*l, format!("`{f}` of `{ty}` is `readonly`"));
+                    }
+                }
+            }
             if let Stmt::Assign(x, _, _, _, l) | Stmt::Set(x, _, _, l) = s {
-                let is_own = |ty: &str, f: &str| *x == format!("self.{f}") && self.readonly.iter().any(|r| r.1 == f && r.0.strip_suffix(crate::parse::OWN) == Some(ty));
+                let is_own = |ty: &str, f: &str| again && is_in(&format!("self.{f}"), x) || *x == format!("self.{f}") && (self.readonly.iter().any(|r| r.1 == f && r.0.strip_suffix(crate::parse::OWN) == Some(ty)));
                 if let Some((ty, f)) = self.locked_on(&env, x).filter(|(ty, f)| !is_own(ty, f)) {
                     let mut m = crate::lex::mistake(*l, format!("`{}` of `{}` is `readonly`", f, ty));
                     m.notes.push(format!("a method of `{}` changes it as `_{}`", ty, f));
@@ -100,10 +120,10 @@ impl Program {
                 }
             }
             for e in s.exprs() {
-                self.keeps_in(&env, e)?;
+                self.keeps_in(&env, e, again)?;
             }
             for b in s.bodies() {
-                self.keeps(env.clone(), b)?;
+                self.keeps(env.clone(), b, again)?;
             }
             match s {
                 Stmt::Record(t, x, _, _, _) | Stmt::Records(t, x, _, _) | Stmt::Pointer(t, x, _, _) | Stmt::Growing(t, x, _, _) => {
@@ -118,8 +138,8 @@ impl Program {
         Ok(())
     }
 
-    /// After this, no name begins with the `_` of a property, and `readonly` has been seen to.
-    pub fn owned(mut self) -> E<Program> {
+    /// After this, no name begins with the `_` of a property, and `readonly` has been seen to. `again`: `self.x` may have been `_x`.
+    pub fn owned(mut self, again: bool) -> E<Program> {
         for (n, _) in self.readonly.iter() {
             if self.columnar.contains(n) {
                 let line = self.iface(n).map_or(1, |i| i.2);
@@ -141,9 +161,9 @@ impl Program {
                             env.push((p.name.clone(), struct_in(t)));
                         }
                     }
-                    self.keeps(env, b)?;
+                    self.keeps(env, b, again)?;
                 }
-                if !d.method || fields.is_empty() {
+                if !d.method || fields.is_empty() || self.is_device(n) {
                     out.push((d.clone(), b.clone()));
                     continue;
                 }

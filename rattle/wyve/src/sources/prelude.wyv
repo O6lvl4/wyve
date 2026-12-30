@@ -139,6 +139,7 @@
 + (Wyve$UInt64)there:(Wyve$UInt64)object;
 + (void)hold:(Wyve$UInt64)object;
 + (void)lose:(Wyve$UInt64)object;
++ (void)grow:(Wyve$UInt64)object size:(Wyve$UInt64)size;
 + (void)release:(Wyve$UInt64)object;
 + (void)own:(Wyve$UInt64)object at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (void)see:(Wyve$UInt64)object at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;

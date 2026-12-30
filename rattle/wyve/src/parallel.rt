@@ -107,6 +107,10 @@ impl Round<'_> {
             Val::Lit(Number::Int, n) => Some(exactly(*n as u32 as i32 as i128)),
             Val::Lit(Number::Int64, n) => Some(exactly(*n as i64 as i128)),
             // it stops where the value does not fit
+            Val::Conv(Number::UInt32, Number::UInt64, a) if matches!(&**a, Val::Conv(Number::UInt64, Number::UInt32, _)) => match &**a {
+                Val::Conv(_, _, a) => self.spot(a, known),
+                _ => None,
+            },
             Val::Conv(Number::Byte | Number::Int | Number::Int64 | Number::UInt32 | Number::UInt64, Number::UInt64, a) => self.spot(a, known),
             Val::Bin(Number::UInt64, Op::Add, a, b) => {
                 let (a, b) = (self.spot(a, known)?, self.spot(b, known)?);
@@ -511,6 +515,7 @@ fn without_in(e: &Val, arrays: &[String]) -> Val {
         // `i + 3` is within, so it fits
         Val::Load(t, a, _, i) if arrays.contains(a) => Val::Load(*t, a.clone(), String::from(WITHIN), if only_adds(i) { Box::new(wraps(i, false)) } else { of(i) }),
         Val::Load(t, a, n, i) => Val::Load(*t, a.clone(), n.clone(), of(i)),
+        Val::Apart(a, b, m) => Val::Apart((a.0.clone(), a.1.clone(), of(&a.2)), b.as_ref().map(|b| (b.0.clone(), b.1.clone(), of(&b.2))), of(m)),
         Val::Eight(a, n, i, h) => Val::Eight(a.clone(), n.clone(), of(i), h.as_ref().map(|h| of(h))),
         Val::Run(a, n, i, m, k) => Val::Run(a.clone(), n.clone(), of(i), of(m), *k),
         Val::Bin(t, op, a, b) => Val::Bin(*t, *op, of(a), of(b)),

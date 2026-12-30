@@ -151,11 +151,17 @@ with `WYV`. `python3 tools/drop_prefix.py <folder>` rewrites older sources.
 What comes with the language is a package, `Wyve`, to the compiler. A program sees the names above and those this text tells of; what
 they are made of has names that cannot be written in a program. So any other name is free, and no package can be called `Wyve`.
 
-`UInteger` is to Wyve what `NSUInteger` is to Objective-C: another name for `UInt64` where an
-address has 64 bits, which is every machine that Wyve runs on so far. There the two mix without
-a cast. Where an address has 32 bits they would be two types, so code that is to run there as well
-casts between them. Take `UInt64` for what may outgrow 32 bits whatever the machine: hashes, the
-bits of a `double`, large sums. Messages say `UInteger` for both.
+`Integer` and `UInteger` are to Wyve what `NSInteger` and `NSUInteger` are to Objective-C: the whole numbers that are natural to
+the machine, as wide as an address. On a Mac and on Linux that is 64 bits, and in [WebAssembly](#webassembly) 32. On both, a result
+that does not fit stops the program.
+
+- Take `UInteger` to count and to point: how many, how long, which one.
+- Take a type that says its width for what is kept or sent: `Int64` or `UInt64` for the size of a file, a time, an id, a hash or a
+  large sum, and `UInt32` or `Byte` for many in an array, or for the format of a file.
+
+Where an address has 64 bits, `UInteger` is another name for `UInt64`, and the two mix without a cast. Messages say `UInteger` for
+both. Where it has 32, a `UInt64` becomes a `UInteger` only by a cast, `(UInteger)size`, which stops the program if the value does
+not fit; the other way goes by itself. `wyvec check f.wyv --target wasm32-wasip1` finds the places on any machine.
 
 C's `char` and `long` differ between machines, and are refused. Whole numbers may be written
 in hexadecimal or as `'a'`.
@@ -1009,8 +1015,8 @@ $ llvm-irlink hello.ll --target wasm32-wasip1 -o hello.wasm
 $ wasmtime hello.wasm
 ```
 
-An address has 32 bits there, and `UInteger` still has 64, so a program does the same as elsewhere. One that asks for more memory than
-there can be is stopped. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
+An address has 32 bits there, and so have [`Integer` and `UInteger`](#types). One that asks for more memory than there can be is
+stopped. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
 wait are not there yet, and `wyvec` refuses a program that needs them.
 A function of C that takes a `size_t` takes a `UInt32` there.
 
@@ -1118,7 +1124,36 @@ for (Node *n = root; n != nil; n = n.left) { Log(@"%d", n.key); }
 Only the `strong` properties are counted, no variable is, and in a program without an `@autoreleasepool` nothing is. An object takes 8
 bytes more than its properties, and a `weak` property takes 16.
 
-Not yet: arrays, dictionaries and structs in an object, objects in an array or a struct, and in an `@async` method.
+An array of objects is an object itself, as in Objective-C:
+
+```objc
+@interface Node : Object
+@property int key;
+@property (strong) MutableArray<Node *> *children;
+@end
+
+node.children = [MutableArray array];
+[node.children addObject:child];
+for (Node *n in node.children) { sum += n.key; }
+```
+
+It is passed as what it is and not as a copy, can be `strong` or `weak`, and is `nil` at first. It has its elements as a `strong` property has its object: they stay
+as long as it has them. `MutableArray<id<Shape>> *` holds objects of several types. There are `count`, `xs[i]`, `firstObject`, `lastObject`, `addObject:`,
+`insertObject:atIndex:`, `removeObjectAtIndex:`, `removeLastObject`, `removeAllObjects`, `removeObject:`, `containsObject:`, `addObjectsFromArray:`, `copy`, `mutableCopy` and
+`@[a, b]`. An `Array<Node *> *` is one that is not changed through this name. A subscript that is out of range, and `nil` as an element, stop the program. To sort them, or
+to search with a block, is not there yet.
+
+Arrays of numbers, of strings, and of structs of those can be properties as well: `@property (strong) MutableArray<int> *lines;`. The object has the array: `lexer.lines[i]`,
+`[lexer.lines addObject:3]` and `for (int x in lexer.lines)` are about that one, and two objects can have the same. A variable of such a type is an array of its own as
+everywhere, so it gets a copy: `Array<int> *xs = lexer.lines;`, or `[lexer.lines mutableCopy]` for one that changes. A method that takes an `Array<int> *` gets a copy too.
+One that takes a `MutableArray<int> *` gets the array itself, `[Lexer read:source into:parser.tokens]`, and changes it: the compiler makes a version of the method for that. What
+would change a copy unnoticed is an error.
+
+A dictionary of objects is an object in the same way, `MutableDictionary<String *, Node *> *`, as a variable and as a property. `d[@"a"]` is `nil` where there is no such key.
+There are `d[key] = n`, `objectForKey:`, `setObject:forKey:`, `removeObjectForKey:`, `removeAllObjects`, `addEntriesFromDictionary:`, `count`, `allKeys`, `allValues`, `copy`,
+`mutableCopy`, `@{@"a": n}` and `for (String *key in d)`. The keys stay in the order in which they came, so to take one out looks at all of them.
+
+Not yet: dictionaries of numbers and structs in an object, whole numbers as the keys of objects, structs in an object, objects in a struct, and in an `@async` method.
 
 A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
 `@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once
@@ -1150,6 +1185,9 @@ is worked out once for each element instead of once for each comparison; such an
 A block sees the variables around it. As in Objective-C it gets copies of numbers, strings and structs,
 and cannot change those. A `__block` variable is for the blocks that walk, further down. Arrays and dictionaries are the ones outside, and what
 it finds can go there. What a block returns follows from where it is passed.
+
+A block can get objects and return them: `- (void)each:(void (^)(Node *n))body;`, `Node *(^way)(Node *)` as a parameter. It has to be the same
+type of object as is passed.
 
 A block is written where it is passed, or given to a variable:
 
@@ -1286,7 +1324,18 @@ there, one without the method, the program stops.
 
 An optional method is not passed on by `forwardingTargetForSelector:`.
 
-Not there yet: an array of `id<Player>`, `id<Player>` in a struct, `+` methods in a protocol, and properties that are `@optional`.
+Not there yet: `id<Player>` in a struct, `+` methods in a protocol, and properties that are `@optional`.
+
+Which type is behind an `id<Expr>` can be asked, for a tree with a type for each kind of node:
+
+```objc
+if ([e isKindOfClass:[Add class]]) {
+    Add *sum = (Add *)e;
+    …
+}
+```
+
+`(Add *)e` stops the program where `e` is another type; Objective-C goes on with the wrong one. `nil` is of no type, and stays `nil`.
 
 ## Results
 
@@ -1313,8 +1362,9 @@ String *name = [[Table cityIn:line] valueOr:@"Tokyo"];
 - `error` is an `Error`: `NotFound`, `NotReadable` or `NotANumber`. A `switch` over it that forgets one, and has no `default`, does not
   compile.
 
-It is as fast as a struct with the two in it, which is what it becomes. `T` is a type for a number, a string or a struct. A result is
-kept in a variable: not in a struct, an array or a dictionary yet.
+It is as fast as a struct with the two in it, which is what it becomes. `T` is a type for a number, a string or a struct, or an
+object: `Result<Node *> *`. That object stays as long as the variable with the result is used. A result is kept in a variable: not in a struct,
+an array or a dictionary yet.
 
 There can be an array in it, `Result<Array<String *> *> *`, and `names.value` is that array. Such a result needs a variable of its own, and cannot be
 passed on: pass the array.

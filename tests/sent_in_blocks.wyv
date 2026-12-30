@@ -1,0 +1,24 @@
+// The same in the body of a block.
+@interface A : Struct
+@property int n;
+- (int)add:(int)k;
+@end
+@implementation A
+- (int)add:(int)k { _n += k; return _n; }
+@end
+@interface B : Struct
+@property MutableDictionary<String *, A> *d;
+@property MutableArray<A> *as;
+@end
+@interface T
++ (void)run:(void (^)(int))b;
+@end
+@implementation T
++ (void)run:(void (^)(int))b { b(1); b(2); }
+@end
+int main(void) {
+    void (^f)(int) = ^(int k) { B b = [B new]; b.d[@"k"] = [A new]; [b.d[@"k"] add:k]; int r = [b.d[@"k"] add:k]; [b.as addObject:b.d[@"k"]]; [b.as[0] add:k]; Log(@"%d %d %d", r, b.d[@"k"].n, b.as[0].n); };
+    f(3);
+    [T run:^(int k) { B b = [B new]; [b.d[@"z"] add:k]; Log(@"%d", b.d[@"z"].n); }];
+    return 0;
+}

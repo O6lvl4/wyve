@@ -20,7 +20,7 @@ KEEPING- (UInteger)many { UInteger n = self.kKeys.count; return n == 0 ? 0 : n -
 // Where a search for the key begins. There are 2^n slots, never more than half of them taken.
 - (UInteger)home:(TYPE)key {
     HASH
-    return h & (self.kSlots.count - 1);
+    return (UInteger)h & (self.kSlots.count - 1);
 }
 // The slot of the key, or the one that it would get.
 - (UInteger)slotOf:(TYPE)key {

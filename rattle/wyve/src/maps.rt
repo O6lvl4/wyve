@@ -10,6 +10,7 @@ use crate::nested::{self, is_row};
 use crate::records::is_record;
 use crate::parse::{INSIDE, P};
 use crate::program::*;
+use crate::surface::mapped;
 use crate::texts::way_of;
 use crate::tree::*;
 use crate::walk::*;
@@ -73,7 +74,14 @@ pub fn spelled(ts: Vec<Token>, lines: bool, found: &mut Vec<(String, String)>) -
     let mut out: Vec<Token> = Vec::new();
     let mut i = 0;
     let mut own: Option<usize> = None;
+    // an object has its arrays another way: see `lists.rt`
+    let mut in_object = false;
     while i < ts.len() {
+        match &ts[i].kind {
+            Kind::At(n) if n == "interface" => in_object = is(&ts, i + 2, ":") && ts.get(i + 3).is_some_and(|t| t.is_word("Object")),
+            Kind::At(n) if n == "end" => in_object = false,
+            _ => {}
+        }
         // in `@implementation Settings { MutableDictionary<…> *_all; }` each variable is like a property
         if matches!(&ts[i].kind, Kind::At(n) if n == "implementation" || n == "interface") {
             let more = |t: &Token| matches!(t.kind, Kind::Word(_)) || [":", "<", ">", ",", "(", ")"].iter().any(|s| t.is_symbol(s));
@@ -89,7 +97,7 @@ pub fn spelled(ts: Vec<Token>, lines: bool, found: &mut Vec<(String, String)>) -
         let line = ts[i].line;
         out.push(ts[i].clone());
         i += 1;
-        if !is_property {
+        if !is_property || in_object {
             continue;
         }
         let mut told: Vec<Token> = Vec::new();
@@ -354,6 +362,8 @@ struct Maps<'a> {
     count: u64,
     /// The versions of methods that are needed
     wanted: std::cell::RefCell<Vec<Version>>,
+    /// The methods that change their struct: of which type, and the selector
+    changing: Vec<(String, String)>,
 }
 
 /// A method that takes a dictionary only to read it is there once more for one that is a property: that is a struct, and passing it
@@ -708,6 +718,98 @@ impl<'a> Maps<'a> {
         Some(out)
     }
 
+    /// The dictionary, the key, and what comes after, of `p.d[key]`, `p.d[key].part` and `ps[i].d[key]`, with the type at the end, and
+    /// whether the dictionary can change.
+    fn value_at(&self, env: &Holds, e: &Expr) -> Option<(Expr, Expr, String, String, bool)> {
+        let (d, ty, key, rest) = match e {
+            Expr::Index(x, k) if !self.is_many(env, x) => {
+                let (d, ty, rest) = self.split(env, x, false)?;
+                (var(&d), ty, (**k).clone(), rest)
+            }
+            Expr::Send(d, s, all) if s == "#character:" => match (self.whole(env, d).or(self.value_at(env, d).map(|v| v.3).filter(|t| is_map(t))), &**d) {
+                (Some(ty), _) => ((**d).clone(), ty, all[0].clone(), String::new()),
+                // `ps[i].d[key].part`, whose path is `ps.d.part`
+                (None, Expr::Index(x, i)) if self.is_many(env, x) => {
+                    let (d, ty, rest) = self.split(env, x, true)?;
+                    (Expr::Index(d, i.clone()), ty, all[0].clone(), rest)
+                }
+                _ => return None,
+            },
+            Expr::Send(to, f, none) if f.starts_with('.') && none.is_empty() => {
+                let (d, key, rest, _, _) = self.value_at(env, to)?;
+                let ty = self.whole(env, &d).or(self.value_at(env, &d).map(|v| v.3).filter(|t| is_map(t)))?;
+                (d, ty, key, if rest.is_empty() { String::from(&f[1..]) } else { format!("{rest}{f}") })
+            }
+            _ => return None,
+        };
+        if is_texts(&ty) || holds_strings(&ty) {
+            return None;
+        }
+        // when the bodies of blocks are read, this is among the lists
+        let list = || self.program.lists.iter().find(|l| l.0 == ty && l.1 == VALUES).map(|l| &l.2);
+        let held = self.program.part(&ty, VALUES).or_else(list)?;
+        let mut of = String::from(held.trim_start_matches('[').trim_start_matches('+').trim_end_matches(']'));
+        for f in rest.split('.').filter(|f| !f.is_empty()) {
+            of = self.program.part(&of, f)?.clone();
+        }
+        Some((d, key, rest, of, !ty.starts_with(KEPT)))
+    }
+
+    /// The one that is in the dictionary for the key, or a struct in it. The dictionary may be in one of another.
+    fn placed(&mut self, env: &Holds, d: Expr, key: Expr, rest: &str, line: u64, first: &mut Vec<Stmt>) -> Expr {
+        let d = match self.value_at(env, &d) {
+            Some((outer, k, way, _, _)) => self.placed(env, outer, k, &way, line, first),
+            None => d,
+        };
+        self.count += 1;
+        let at = format!("at${}", self.count);
+        let place = match &d {
+            Expr::Var(d) => Expr::Call(d.clone(), String::from("#place:"), vec![key]),
+            d => Expr::Send(Box::new(d.clone()), String::from("#place:"), vec![key]),
+        };
+        first.push(Stmt::Declare(Number::UInt64, at.clone(), place, line));
+        let more = if rest.is_empty() { String::new() } else { format!(".{rest}") };
+        match d {
+            Expr::Var(d) => index(&format!("{d}.{VALUES}{more}"), var(&at)),
+            d => {
+                let all = match d {
+                    Expr::Index(x, i) => Expr::Index(format!("{x}.{VALUES}"), i),
+                    Expr::Send(to, f, none) => Expr::Send(to, format!("{f}.{VALUES}"), none),
+                    d => d,
+                };
+                let one = Expr::Send(Box::new(all), String::from("#character:"), vec![var(&at)]);
+                if more.is_empty() { one } else { Expr::Send(Box::new(one), more, Vec::new()) }
+            }
+        }
+    }
+
+    /// `e` where a message that changes a struct in such a dictionary, as `[p.d[key] add:3]`, goes to the one that is there. Which one
+    /// that is comes before the statement; if there was none for the key, there is one from now on.
+    fn sent_there(&mut self, env: &Holds, e: &Expr, line: u64, sure: bool, first: &mut Vec<Stmt>) -> E<Expr> {
+        let mut es = Vec::new();
+        for (k, a) in e.parts().into_iter().enumerate() {
+            let sure = sure && !(k > 0 && matches!(e, Expr::Binary(Op::And | Op::Or, _, _) | Expr::Cond(_, _, _)));
+            es.push(self.sent_there(env, a, line, sure, first)?);
+        }
+        let e = e.rebuilt(es);
+        let (to, f, all) = match &e {
+            Expr::Send(to, f, all) if !f.starts_with('.') && !f.starts_with('#') => (to, f, all),
+            _ => return Ok(e),
+        };
+        let (d, key, rest, _, changes) = match self.value_at(env, to) {
+            Some(v) if self.changing.iter().any(|c| c.0 == v.3 && c.1 == *f) => v,
+            _ => return Ok(e),
+        };
+        if !changes {
+            return wrong(line, format!("this dictionary does not change, and `{f}` changes what is in it; make the property a `Wyve$MutableDictionary`"));
+        }
+        if !sure {
+            return unsupported(line, format!("`{f}`, which changes what is in a dictionary in a struct, where it may not be sent: give it a line of its own"));
+        }
+        let there = self.placed(env, d, key, &rest, line, first);
+        Ok(Expr::Send(Box::new(there), f.clone(), all.clone()))
+    }
+
     /// The type of what is in the array, or the dictionary, at the end of the way.
     fn item(&self, held: &str, way: &str) -> String {
         let mut of = String::from(held);
@@ -805,14 +907,18 @@ impl<'a> Maps<'a> {
                     _ => e,
                 }
             }
-            Expr::Call(x, s, args) => match self.whole(env, &var(x)) {
-                Some(ty) => self.message(var(x), self.known(line, &ty, s)?, args.clone()),
-                None => e,
+            Expr::Call(x, s, args) => match (self.whole(env, &var(x)), self.split(env, x, false)) {
+                (Some(ty), _) => self.message(var(x), self.known(line, &ty, s)?, args.clone()),
+                // `[p.names.firstObject uppercaseString]`
+                (None, Some((d, ty, end))) if is_texts(&ty) && (end == "firstObject" || end == "lastObject") => {
+                    Expr::Send(Box::new(self.message(var(&d), if end == "firstObject" { "first" } else { "last" }, Vec::new())), s.clone(), args.clone())
+                }
+                _ => e,
             },
             Expr::Send(to, s, args) if self.whole(env, to).is_some() => {
                 if s == "#character:" {
                     self.message((**to).clone(), "at:", args.clone())
-                } else if s.starts_with('.') || s.starts_with('#') {
+                } else if s.starts_with('.') || s.starts_with('#') && s != "#place:" {
                     e
                 } else {
                     let ty = self.whole(env, to).unwrap_or(String::new());
@@ -1130,6 +1236,13 @@ impl<'a> Maps<'a> {
             let mut first = Vec::new();
             let mut es = Vec::new();
             for e in s.exprs() {
+                let sure = !matches!(s, Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _));
+                es.push(self.sent_there(&env, e, line, sure, &mut first)?);
+            }
+            let sent = s.rebuilt(es, s.bodies().into_iter().map(|b| b.to_vec()).collect());
+            let s = &sent;
+            let mut es = Vec::new();
+            for e in s.exprs() {
                 es.push(self.named_first(&env, e, line, !matches!(s, Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _)), &mut first)?);
             }
             let named = s.rebuilt(es, s.bodies().into_iter().map(|b| b.to_vec()).collect());
@@ -1377,7 +1490,44 @@ pub fn passed(iface: &str, s: &Sig) -> Holds {
     env
 }
 
+/// With what is done to a dictionary in a struct as something that gives it a value, and a struct in one as an element of an array.
+fn plainly_changed(maps: &[String], body: &[Stmt]) -> Vec<Stmt> {
+    let is_one = |f: &str| maps.iter().any(|m| m == f);
+    let through = |x: &String| x.split('.').map(|f| if is_one(f) { format!("{f}.{VALUES}") } else { String::from(f) }).collect::<Vec<String>>().join(".");
+    let ends = |x: &str| x.contains('.') && x.rsplit('.').next().map_or(false, |f| is_one(f));
+    let one = |e: Expr| match e {
+        Expr::Index(x, i) if x.contains('.') => Expr::Index(through(&x), i),
+        // of one in an element
+        Expr::Send(to, f, none) if f.starts_with('.') && none.is_empty() => Expr::Send(to, through(&f), none),
+        e => e,
+    };
+    let changes = |f: &str| !f.starts_with("enumerate") && !f.starts_with('#');
+    body.iter().map(|s| match s {
+        Stmt::Do(Expr::Call(x, f, _), l) if ends(x) && changes(f) => Stmt::Set(x.clone(), false, Expr::Int(0), *l),
+        Stmt::Do(Expr::Send(to, f, _), l) if changes(f) && way_of(to).map_or(false, |(x, _)| ends(&x)) && !matches!(&**to, Expr::Send(_, s, _) if s == "#character:") && {
+            // `ps[i].d`, and not `p.d[key]`
+            matches!(&**to, Expr::Send(_, _, _))
+        } => Stmt::Assign(way_of(to).map_or(String::new(), |w| w.0), Expr::Int(0), false, Expr::Int(0), *l),
+        s => s.with(&|e| mapped(&one, e), &|b| plainly_changed(maps, b)),
+    }).collect()
+}
+
 impl Program {
+    /// The methods that change their struct, while the arrays and dictionaries in structs are among the parts.
+    pub fn changing_early(&self) -> Vec<(String, String)> {
+        let mut p = self.clone();
+        p.lists.extend(self.parts.iter().filter_map(|p| Some((p.0.clone(), p.1.clone(), String::from(p.2.strip_prefix("[")?.trim_end_matches(']'))))));
+        let maps: Vec<String> = self.parts.iter().filter(|p| is_map(&p.2)).map(|p| p.1.clone()).collect();
+        if !maps.is_empty() {
+            for (_, defs, _) in p.impls.iter_mut() {
+                for (_, b) in defs.iter_mut() {
+                    *b = plainly_changed(&maps, b);
+                }
+            }
+        }
+        p.mutated().map_or(Vec::new(), |p| p.changing())
+    }
+
     /// The program without dictionaries in structs.
     pub fn mapped(mut self) -> E<Program> {
         // where it stays there is no property for it
@@ -1387,7 +1537,7 @@ impl Program {
             return Ok(self);
         }
         let mut all = Vec::new();
-        let mut m = Maps { program: &self, count: 0, wanted: std::cell::RefCell::new(Vec::new()) };
+        let mut m = Maps { program: &self, count: 0, wanted: std::cell::RefCell::new(Vec::new()), changing: self.changing_early() };
         for (n, defs, line) in self.impls.iter() {
             let mut new = Vec::new();
             for (d, b) in defs.iter() {

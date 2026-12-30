@@ -44,7 +44,7 @@ fn float_text(b: u32) -> String {
 pub fn text_of(t: Number) -> &'static str {
     match t {
         Number::Int | Number::UInt32 => "i32",
-        Number::UInt64 | Number::Int64 => "i64",
+        Number::UInt64 | Number::Int64 | Number::Wide => "i64",
         Number::Float => "float",
         Number::Double => "double",
         Number::Bool => "i1",
@@ -140,8 +140,8 @@ fn name_of(op: Op) -> &'static str {
         Op::BitAnd | Op::And => "and",
         Op::BitOr | Op::Or => "or",
         Op::BitXor => "xor",
-        Op::Shl => "shl",
-        Op::Shr => "shr",
+        Op::Shl | Op::Pack => "shl",
+        Op::Shr | Op::Unpack => "shr",
         Op::Lt => "lt",
         Op::Le => "le",
         Op::Gt => "gt",
@@ -627,7 +627,21 @@ impl<'a> Text<'a> {
                     self.line(format!("%.y{tag} = load i8, ptr %.p{tag}, align 1"));
                     self.line(format!("{} = icmp ne i8 %.y{tag}, 0", r(d)));
                 } else {
-                    self.line(format!("{} = load {}, ptr %.p{tag}, align {}", r(d), text_of(*t), bytes_of(*t)));
+                    // Nothing in an array is undefined. If that is not said, LLVM may put a `freeze` into a loop that notes how large numbers
+                    // are, and then does not see that it is a sum: products of small `int`s took 12 times as long as in C
+                    let known = if len == crate::parallel::WITHIN { ", !noundef !{}" } else { "" };
+                    self.line(format!("{} = load {}, ptr %.p{tag}, align {}{known}", r(d), text_of(*t), bytes_of(*t)));
+                }
+            }
+            Instr::Apart(d, a, b, m) => {
+                self.index(Number::Int, &a.0, &a.1, &opnd(l, &a.2), tag);
+                match b {
+                    Some(b) => {
+                        let other = format!("{tag}.b");
+                        self.index(Number::Int, &b.0, &b.1, &opnd(l, &b.2), &other);
+                        self.line(format!("{} = call i64 @wyve_few_apart(ptr %.p{tag}, ptr %.p{other}, i64 {})", r(d), opnd(l, m)));
+                    }
+                    None => self.line(format!("{} = call i64 @wyve_few_from_0(ptr %.p{tag}, i64 {})", r(d), opnd(l, m))),
                 }
             }
             Instr::Eight(d, arr, len, i, h) => {
@@ -2106,7 +2120,7 @@ fn weight(e: &Val) -> usize {
         Val::Bin(_, _, _, _) | Val::Cmp(_, _, _, _) => 3,
         Val::Neg(_, _) | Val::Math(_, _, _) | Val::Conv(_, _, _) | Val::Bits(_, _, _) => 2,
         Val::Load(_, _, _, _) => 5,
-        Val::Run(_, _, _, _, _) => 40,
+        Val::Run(_, _, _, _, _) | Val::Apart(_, _, _) => 40,
         Val::Eight(_, _, _, _) => 12,
         _ => 1,
     };
@@ -2497,6 +2511,11 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         add(&sources::heap(on.bare || on.wasm), &mut names, &mut more);
         if q.main && q.prints && !on.bare && !on.wasm {
             add(&sources::HEAP_STOP.replace("BUS", if on.mac { "10" } else { "7" }), &mut names, &mut more);
+        }
+    }
+    for (name, two) in [("wyve_few_apart", true), ("wyve_few_from_0", false)] {
+        if names.contains(name) {
+            add(&sources::few_apart(on.x86, name, two), &mut names, &mut more);
         }
     }
     if names.contains("wyve_eight") || names.contains("wyve_eight_taken") {

@@ -574,16 +574,8 @@ impl Program {
         // an array of numbers can also be returned as it is, but not one that is another's
         let mut as_well: Vec<(String, String)> = Vec::new();
         // nor from a method that may add to an array in its struct
-        let mut p = Program { impls: Vec::new(), ..self.clone() };
-        if self.impls.iter().any(|i| i.1.iter().any(|d| d.0.method && matches!(d.0.gives, Gives::Array(_)))) {
-            // the first time they are still among the parts
-            let more = self.parts.iter().filter_map(|p| Some((p.0.clone(), p.1.clone(), String::from(p.2.strip_prefix("[")?.trim_end_matches(']')))));
-            p.lists.extend(more);
-            if !p.lists.is_empty() {
-                p.impls = self.impls.clone();
-            }
-        }
-        let changing = p.mutated().map_or(Vec::new(), |p| p.changing());
+        let has_some = self.impls.iter().any(|i| i.1.iter().any(|d| d.0.method && matches!(d.0.gives, Gives::Array(_))));
+        let changing = if has_some { self.changing_early() } else { Vec::new() };
         let adds = |n: &String, d: &Sig| d.method && changing.iter().any(|c| c.0 == *n && c.1 == d.selector);
         for (n, defs, _) in self.impls.iter() {
             for (d, b) in defs.iter() {

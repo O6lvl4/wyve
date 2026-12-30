@@ -29,7 +29,7 @@ int main(void)
         Array<String *> *any = [names sortedArrayUsingSelector:@selector(compare:)];
         Log(@"%@", [any componentsJoinedByString:@" "]);
         MutableArray<String *> *many = [MutableArray array];
-        UInteger seed = 7;
+        UInt64 seed = 7;
         for (int i = 0; i < 700; i++) { seed = (seed * 1103515245 + 12345) & 0xFFFFFFFF; [many addObject:[String stringWithFormat:@"%d-%d", (int)((seed >> 9) % 60), i]]; }
         [many sortUsingComparator:^(String *a, String *b) { int x = [a intValue]; int y = [b intValue]; return x < y ? OrderedDescending : x > y ? OrderedAscending : OrderedSame; }];
         Log(@"%@", [many componentsJoinedByString:@" "]);
