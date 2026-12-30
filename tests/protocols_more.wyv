@@ -8,15 +8,15 @@
 - (float)play:(float)x;
 @end
 
-@protocol Placed
-@property (nonatomic, readonly) Point at;
-@property (nonatomic, readonly) int x, y;
-@end
-
 @interface Point : Struct
 @property (nonatomic) int k;
 @end
 @implementation Point
+@end
+
+@protocol Placed
+@property (nonatomic, readonly) Point at;
+@property (nonatomic, readonly) int x, y;
 @end
 
 @interface Speaker : Struct <Loud>
