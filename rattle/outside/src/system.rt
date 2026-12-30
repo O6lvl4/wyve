@@ -262,6 +262,16 @@ impl Cpu {
         self.vendor != "AuthenticAMD" || self.family != 25
     }
 
+    /// Is it worth reading several places of a table with one instruction? An 8370C may only do that slowly since the fix for a
+    /// hole in it (Downfall): without, `exp` of an array takes 0.27 times as long there and `log` 0.24. On a 9V74 and a 9V45 it
+    /// is 0.76 to 0.88, on an 8573C and a 6973P 1.06 to 1.19, on a 7763 the same. `WYVE_GATHER` is for tests.
+    pub fn gathers(&self) -> bool {
+        if is_set("WYVE_GATHER", "no") {
+            return false;
+        }
+        !matches!((self.vendor.as_str(), self.family, self.model), ("GenuineIntel", 6, 106 | 108) | ("AuthenticAMD", 25, 16..=31 | 96..=255) | ("AuthenticAMD", 26, _))
+    }
+
     /// `WYVE_ASK` has another one taken, for tests. Measured on EPYC 7763 (family 25, model 1), 9V74 (25, 17) and 9V45
     /// (26), and on Xeon 8370C (6, 106), 8573C (6, 207), and 6973P and 6975P (6, 173).
     pub fn asking(&self) -> Asking {

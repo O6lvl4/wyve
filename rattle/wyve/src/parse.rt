@@ -1,6 +1,7 @@
 //! The parser, down to the words and lines of its messages.
 
 use crate::mutable::LETTERS;
+use crate::sets::{FIXED, MEMBER, PUT};
 use crate::available::{is_known, AVAILABLE, CPUS};
 use crate::format;
 use crate::devices::{SYNCHRONIZED, Interrupt, Place, Register, PLACE};
@@ -893,6 +894,11 @@ impl Parser {
             let what = if n == "Wyve$MutableArray" { "growing" } else { "dictionary" };
             return Ok(Type::Record(format!("{} {}", what, held), true, false));
         }
+        if n == "Wyve$Set" || n == "Wyve$MutableSet" {
+            let held = self.member(&n)?;
+            self.expect("*")?;
+            return Ok(Type::Record(format!("dictionary {held}"), true, false));
+        }
         if n == "Wyve$MutableString" {
             self.expect("*")?;
             return Ok(Type::Record(format!("growing {LETTERS}"), true, false));
@@ -979,6 +985,11 @@ impl Parser {
                     let held = self.holds_by(true)?;
                     self.expect("*")?;
                     Gives::Held(String::from(if n == "Wyve$Dictionary" { "keys" } else { "dictionary" }), held)
+                } else if n == "Wyve$Set" || n == "Wyve$MutableSet" {
+                    let held = self.member(&n)?;
+                    self.expect("*")?;
+                    // whether it can change is seen to in `sets.rt`
+                    Gives::Held(String::from("dictionary"), String::from(held))
                 } else if may_be_struct(&n) && !is_keyword(&n) && !is_other_bool(&n) && self.is(")") {
                     Gives::Struct(n)
                 } else {
@@ -1036,7 +1047,7 @@ impl Parser {
         }
         let (ty, of) = match self.next().kind {
             Kind::Word(n) => {
-                if n == "Wyve$MutableDictionary" || n == "Wyve$Dictionary" || n == "Wyve$MutableString" {
+                if n == "Wyve$MutableDictionary" || n == "Wyve$Dictionary" || n == "Wyve$MutableString" || n == "Wyve$Set" || n == "Wyve$MutableSet" {
                     return unsupported(line, &format!("a `{}` in a struct", n));
                 }
                 // see `texts.rt`, too
@@ -2767,6 +2778,7 @@ impl Parser {
             "Wyve$MutableArray" => return self.growing(line),
             "Wyve$MutableString" if self.symbol_at(1, "*") => return self.letters(line),
             "Wyve$MutableDictionary" => return self.dictionary(line),
+            "Wyve$Set" | "Wyve$MutableSet" if self.symbol_at(1, "<") || self.symbol_at(1, "*") => return self.set(line),
             _ => {}
         }
         let is_c = n == "NSLog" || n == "printf";
@@ -2919,6 +2931,77 @@ impl Parser {
         if let Some(e) = first {
             out.push(Stmt::Do(Expr::Call(x, String::from("appendString:"), vec![e]), line));
         }
+        Ok(out)
+    }
+
+    /// `<Wyve$String *>` behind the name of a set, and what the dictionary for it holds.
+    fn member(&mut self, n: &str) -> P<&'static str> {
+        let line = self.line();
+        if !self.is("<") {
+            return fail(line, format!("a set of what? `{n}<Wyve$String *> *` says it"));
+        }
+        if self.holds()? != "Wyve$String" {
+            return unsupported(line, "a set of anything but strings");
+        }
+        Ok(if n == "Wyve$Set" { FIXED } else { MEMBER })
+    }
+
+    /// `MutableSet<String *> *s = [MutableSet set];`, or with something in it from the start
+    fn set(&mut self, line: u64) -> P<Vec<Stmt>> {
+        let kind = match self.next().kind {
+            Kind::Word(n) => n,
+            _ => String::new(),
+        };
+        let held = self.member(&kind)?;
+        self.expect("*")?;
+        let x = self.name("a name for the set")?;
+        let how = format!("`{x}` needs a set: `= [{kind} set]`, `= [{kind} setWithArray:names]`, or a call that returns one");
+        if !self.took("=") {
+            return fail(line, how);
+        }
+        let ty = format!("dictionary {held}");
+        let twice = self.symbol_at(1, "[");
+        let at = if twice { 2 } else { 1 };
+        let own = self.word_at(at, "Wyve$Set") || self.word_at(at, "Wyve$MutableSet");
+        if !self.is("[") || !own {
+            let e = self.expr()?;
+            self.expect(";")?;
+            return Ok(vec![Stmt::Pointer(ty, x, e, line)]);
+        }
+        self.at += at + 1;
+        if self.is("<") {
+            self.holds()?;
+        }
+        let mut label = self.label()?;
+        if twice {
+            self.expect("]")?;
+            if label != "alloc" {
+                return fail(line, how);
+            }
+            label = self.label()?;
+        }
+        let mut out = vec![Stmt::Growing(ty.clone(), x.clone(), Expr::Int(0), line)];
+        let one = |s: &str, e: Expr| Stmt::Do(Expr::Call(x.clone(), String::from(s), vec![e]), line);
+        match (label.as_str(), twice) {
+            ("set" | "new", false) | ("init", true) => {}
+            ("setWithArray", false) | ("initWithArray", true) => {
+                self.expect(":")?;
+                if self.took("@[") {
+                    out.extend(self.listed_exprs("]")?.into_iter().map(|e| one(PUT, e)));
+                } else {
+                    let e = self.expr()?;
+                    out.push(one("#all:", e));
+                }
+            }
+            ("setWithSet", false) | ("initWithSet", true) => {
+                self.expect(":")?;
+                let y = self.name("a set")?;
+                out = vec![Stmt::Pointer(ty, x, Expr::Call(y, String::from("mutableCopy"), Vec::new()), line)];
+            }
+            _ => return fail(line, how),
+        }
+        self.expect("]")?;
+        self.expect(";")?;
         Ok(out)
     }
 
