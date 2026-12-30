@@ -232,7 +232,19 @@ pub fn with_facts(body: &[Token], facts: &[Stmt], line: u64) -> Vec<Token> {
 
 /// Is the name in there?
 pub fn says(body: &[Token], x: &str) -> bool {
-    body.iter().any(|t| t.is_word(x))
+    body.iter().any(|t| match &t.kind {
+        Kind::Said(all) => {
+            let mut names = Vec::new();
+            uses(all, &mut names);
+            names.iter().any(|n| n == x)
+        }
+        _ => t.is_word(x),
+    })
+}
+
+/// A block whose body is read already.
+pub fn read_block(ps: &[(String, String)], body: Vec<Stmt>, line: u64) -> Expr {
+    Expr::Block(ps.to_vec(), vec![Token { kind: Kind::Said(body), line }, Token { kind: Kind::Symbol("}"), line }], line)
 }
 
 /// Every name in the statements that may be a variable.

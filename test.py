@@ -4536,7 +4536,7 @@ tests["objects: nil"] = no_object
 def objects_by_chance():
     """The same steps in Python, which counts owners as Objective-C does."""
     sys.path.insert(0, str(HERE / "tests")); from random_objects import check
-    for seed, protocol in ((1, False), (2, False), (3, "protocol"), (4, "any")): same, says = check(WYVEC, seed, 25, protocol); expect(same, says)
+    for seed, protocol in ((1, False), (2, False), (3, "protocol"), (4, "any"), (5, "blocks")): same, says = check(WYVEC, seed, 25, protocol); expect(same, says)
 tests["objects by chance"] = objects_by_chance
 def objects_by_protocol():
     """An object as an `id<Engine>`: `nil` can be passed and asked for, and a message to it stops. A struct is never `nil`."""
@@ -4621,6 +4621,19 @@ def optional():
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             for (code, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect(rc == want and (says in out if rc else out == says), f"{code}: {rc} {out}")
 tests["optional methods"] = optional
+def objects_in_blocks():
+    """A block has the objects that it names, and they stay while it can be called. What could take one away from under it is refused."""
+    rc, out = run(WYVEC, "run", HERE / "tests/objects_in_blocks.wyv"); expect(rc == 0 and out == "7 22\n9 300 3\n309\n336\n32103\n3 2 1\n100\n100\n10 1 1\n12 1 1\n", f"{rc} {out}")
+    top = "@interface D : Object\n@property int size;\n@end\n@implementation D\n@end\n@interface T\n+ (void)run:(void (^)(int))body;\n+ (int)pool;\n@end\n@implementation T\n+ (void)run:(void (^)(int))body { body(1); }\n+ (int)pool { @autoreleasepool { D *d = [[D alloc] init]; d.size = 4; return d.size; } }\n@end\nint main(void) { D *d = [[D alloc] init]; d.size = 2; "
+    ways = [("[T run:^(int i) { d.size += i; }]; Log(@\"%d\", d.size);", 0, "3\n"), ("[T run:^(int i) { d = nil; }];", 1, "a block gets a copy of `d`"), ("[T run:^(int i) { d.size = [T pool]; }];", 3, "in a block with objects"),
+        ("[T run:^(int i) { @autoreleasepool { D *e = d; e.size = 3; } }];", 3, "in a block with objects"), ("[T run:^(int i) { Log(@\"%d\", [T pool]); }];", 0, "4\n"),
+        ("[Parallel forCount:3 body:^(UInteger i) { d.size += 1; }];", 3, "`Parallel`"), ("[T run:^(int i) { D *e = d; [T run:^(int k) { e.size += k + i; }]; }]; Log(@\"%d\", d.size);", 0, "4\n"), ("[T run:^(int i) { d.width = 1; }];", 1, "has no property `width`"),
+        ("[T run:^(int i) { D *none; if (i == 1 && none == nil && d) { Log(@\"%d\", d == none); } }];", 0, "0\n")]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(top + ways[k][0] + " return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (code, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect(rc == want and (says in out if rc else out == says) and "$" not in out, f"{code}: {rc} {out}")
+tests["objects in blocks"] = objects_in_blocks
 def chosen_keys():
     """`d[c ? a : b]`, wherever a dictionary or a set takes a key."""
     with tempfile.TemporaryDirectory() as d:

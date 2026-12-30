@@ -1,4 +1,4 @@
-"""Objects that own and see each other, by chance: random_objects.py WYVEC SEED PROGRAMS [protocol | any]
+"""Objects that own and see each other, by chance: random_objects.py WYVEC SEED PROGRAMS [protocol | any | blocks]
 
 The same steps run in Python, which counts owners as Objective-C's ARC does. What is owned has to be the same. What is only seen may
 stay longer than there, until a pool ends, but is never gone earlier, and never another."""
@@ -78,6 +78,13 @@ def of_two_types(text):
     rest = text[len(TOP):].replace("Node *a, *b = nil, *c, *d;", "Node *a; Node *b = nil; Node *c; Node *d;")
     rest = re.sub(r"\[\[Node alloc\] initWithKey:(\d+)\]", lambda m: m[0].replace("Node", "Twin") if int(m[1]) % 2 else m[0], rest)
     return protocol + top + twin + re.sub(r"Node \*(?=\w)", "id<Linked> ", rest).replace("(Node *)", "(id<Linked>)")
+# and with what sets a property in a block, that is passed on or has a name
+def in_blocks(text):
+    count = iter(range(10 ** 6))
+    def wrapped(m):
+        n = next(count); return m[0] if n % 5 == 4 else f"[T run:^(int i) {{ {m[0]} }}];" if n % 2 else f"void (^g{n})(int) = ^(int i) {{ {m[0]} }}; g{n}(0);"
+    text = re.sub(r"(?<=\n    )if \((\w)\) \{ \1\.\w+ = \w+; \}", wrapped, text)
+    return text.replace("+ (void)p0;", "+ (void)run:(void (^)(int))body;\n+ (void)p0;", 1).replace("@implementation T\n", "@implementation T\n+ (void)run:(void (^)(int))body { @autoreleasepool { Node *n = [[Node alloc] init]; n.key = 1; body(n.key); } }\n", 1)
 PICK = """+ (Node *)pick:(Node *)a or:(Node *)b
 {
     @autoreleasepool {
@@ -138,7 +145,7 @@ def check(wyvec, seed, many, protocol=False):
     heads = "+ (void)show:(Node *)a and:(Node *)b and:(Node *)c and:(Node *)d at:(int)i;\n+ (Node *)pick:(Node *)a or:(Node *)b;\n" + "".join(f"+ (void){n};\n" for n in names)
     bodies = SHOW + PICK + "".join(f"+ (void){n}\n{{\n    Node *a, *b = nil, *c, *d;\n    Log(@\"{n}\");\n{program(seed * 1000 + k)}\n}}\n" for k, n in enumerate(names))
     text = TOP + f"@interface T\n{heads}@end\n@implementation T\n{bodies}@end\nint main(void)\n{{\n    @autoreleasepool {{\n" + "".join(f"        [T {n}];\n" for n in names) + "    }\n    return 0;\n}\n"
-    if protocol: text = of_two_types(text) if protocol == "any" else by_protocol(text)
+    if protocol: text = {"any": of_two_types, "blocks": in_blocks, "protocol": by_protocol}[protocol](text)
     want = [l for k, n in enumerate(names) for l in [n, *expected(seed * 1000 + k)]]
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"; f.write_text(text); p = subprocess.run([wyvec, "run", f], capture_output=True, text=True); got = p.stdout.splitlines()
