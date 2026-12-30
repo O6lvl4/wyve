@@ -1,0 +1,40 @@
+// Blocks that go through arrays and lines, and blocks that say the order. `walked.txt` is what Apple's Foundation printed for the same program.
+int main(void)
+{
+    @autoreleasepool {
+        Array<String *> *names = @[@"pear", @"Apple", @"fig", @"apple", @"Fig", @"kiwi", @"date", @"nut"];
+        [names enumerateObjectsUsingBlock:^(String *name, UInteger i, BOOL *stop) {
+            if (name.length == 3) { return; }
+            Log(@"%zu %@", i, name);
+            *stop = [name isEqualToString:@"kiwi"];
+            Log(@"after");
+        }];
+        MutableArray<String *> *found = [MutableArray array];
+        [names enumerateObjectsUsingBlock:^void(String *a, UInteger i, BOOL *stop) {
+            [names enumerateObjectsUsingBlock:^(String *b, UInteger j, BOOL *stop) {
+                if (j >= i) { *stop = YES; return; }
+                if ([a caseInsensitiveCompare:b] == OrderedSame) { [found addObject:[String stringWithFormat:@"%@=%@", b, a]]; }
+            }];
+            for (int k = 0; k < 3; k++) { if (k == 1 && found.count == 2) { *stop = YES; return; } }
+        }];
+        Log(@"%@", [found componentsJoinedByString:@","]);
+        for (String *text in @[@"a\nbb\n\nc", @"", @"\n", @"x\r\ny\rz\n", @"one"]) {
+            [text enumerateLinesUsingBlock:^(String *line, BOOL *stop) { Log(@"[%@]", line); if ([line isEqualToString:@"y"]) { *stop = YES; } }];
+        }
+        Array<String *> *none = @[];
+        [none enumerateObjectsUsingBlock:^(String *n, UInteger i, BOOL *stop) { Log(@"never"); }];
+        Array<String *> *byLength = [names sortedArrayUsingComparator:^(String *a, String *b) { return a.length < b.length ? OrderedAscending : a.length > b.length ? OrderedDescending : OrderedSame; }];
+        Log(@"%@", [byLength componentsJoinedByString:@" "]);
+        Log(@"%@", [names componentsJoinedByString:@" "]);
+        Array<String *> *any = [names sortedArrayUsingSelector:@selector(compare:)];
+        Log(@"%@", [any componentsJoinedByString:@" "]);
+        MutableArray<String *> *many = [MutableArray array];
+        UInteger seed = 7;
+        for (int i = 0; i < 700; i++) { seed = (seed * 1103515245 + 12345) & 0xFFFFFFFF; [many addObject:[String stringWithFormat:@"%d-%d", (int)((seed >> 9) % 60), i]]; }
+        [many sortUsingComparator:^(String *a, String *b) { int x = [a intValue]; int y = [b intValue]; return x < y ? OrderedDescending : x > y ? OrderedAscending : OrderedSame; }];
+        Log(@"%@", [many componentsJoinedByString:@" "]);
+        [many sortUsingSelector:@selector(caseInsensitiveCompare:)];
+        Log(@"%@", [many componentsJoinedByString:@" "]);
+    }
+    return 0;
+}

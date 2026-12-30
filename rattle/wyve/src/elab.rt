@@ -1293,7 +1293,9 @@ impl<'a> Ctx<'a> {
         }
         // the block of a sort gets what is around it, and that may be the array itself
         if let Some(x) = first {
-            if iface == "Wyve$Order" && takes.iter().any(|t| t.1 == count_name(x)) {
+            // an array of strings comes as one that can change, as it is filled again
+            let itself = if selector.starts_with("strings") { 1 } else { 0 };
+            if iface == "Wyve$Order" && takes.iter().filter(|t| t.1 == count_name(x)).count() > itself {
                 return self.err(format!("`{}` cannot change while it is sorted", x));
             }
         }

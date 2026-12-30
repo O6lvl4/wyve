@@ -1,9 +1,13 @@
-// What bench/blood/work.wyv does not have: strings of the lengths that are given, compared.
+// What bench/blood/work.wyv does not have: strings of the lengths that are given, compared, and lists read in other ways.
 @interface Race
 @bounds(starts: n, lengths: n)
 + (UInteger)equal:(String *)a and:(String *)b starts:(const UInteger *)starts lengths:(const UInteger *)lengths count:(UInteger)n;
 @bounds(starts: n, lengths: n)
 + (Int64)order:(String *)a and:(String *)b starts:(const UInteger *)starts lengths:(const UInteger *)lengths count:(UInteger)n;
+@bounds(list: n)
++ (int)largestOf:(const Byte *)list count:(UInteger)n;
+@bounds(list: n)
++ (Int64)sumOf:(const Byte *)list count:(UInteger)n;
 @end
 
 @implementation Race
@@ -25,5 +29,24 @@
         sum += (Int64)[[[a substringFromIndex:from] substringToIndex:lengths[i]] compare:[[b substringFromIndex:from] substringToIndex:lengths[i]]];
     }
     return sum;
+}
++ (int)largestOf:(const Byte *)list count:(UInteger)n
+{
+    int most = 0; int value = 0;
+    for (UInteger i = 0; i < n; i++) {
+        Byte c = list[i];
+        if (c == ',') { if (value > most) { most = value; } value = 0; } else { value = value * 10 + (int)c - 48; }
+    }
+    return MAX(most, value);
+}
++ (Int64)sumOf:(const Byte *)list count:(UInteger)n
+{
+    Int64 sum = 0; Int64 value = 0;
+    for (UInteger i = 0; i < n; i++) {
+        if (list[i] == ',') { sum += value; value = 0; continue; }
+        int digit = list[i] - 48;
+        value = value * 10 + (Int64)digit;
+    }
+    return sum + value;
 }
 @end

@@ -185,7 +185,9 @@ pub fn is_clear(e: &Val) -> bool {
         Val::Bin(_, op, a, b) => {
             matches!(op, Op::Wrap | Op::WrapSub | Op::WrapMul | Op::BitAnd | Op::BitOr | Op::BitXor) && is_clear(a) && is_clear(b)
         }
-        Val::Conv(Number::Byte | Number::Int, Number::Int64, a) => is_clear(a),
+        Val::Conv(Number::Byte | Number::Int, Number::Int64, a) | Val::Conv(Number::Byte, Number::Int, a) => is_clear(a),
+        // whether it is within the array is another matter, which LLVM mostly knows from the loop
+        Val::Load(t, _, _, i) => is_whole(*t) && is_clear(i),
         _ => false,
     }
 }
