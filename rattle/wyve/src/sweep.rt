@@ -49,6 +49,10 @@ const LARGE: &str = ".large";
 const BIG: &str = ".big";
 const BIG_NOTE: &str = ".big.note";
 const BIG_FROM: &str = ".big.from";
+/// The rounds of a loop that goes down, or up by more than one: which one it is, how many there are, and where `i` began
+const TURN: &str = ".turn";
+const TURNS: &str = ".turns";
+const BEGAN: &str = ".began";
 /// What a run of numbers comes to, and how many they are
 const RUN: &str = ".run";
 const ROW: &str = ".row";
@@ -71,6 +75,8 @@ enum Beside {
     Nothing,
     More(usize),
     Less(u64),
+    /// From a value that stays: how far each round goes from there, or `None` if it goes down by one
+    Far(usize, Option<u64>),
 }
 
 struct Sweep<'a> {
@@ -343,6 +349,24 @@ impl<'a> Sweep<'a> {
             _ => (None, at),
         };
         let (beside, to) = match at {
+            at if self.i == TURN => {
+                let (base, by) = far_from(at)?;
+                if !self.rests(&base) {
+                    return None;
+                }
+                let k = match self.beside.iter().position(|b| *b == base) {
+                    Some(k) => k,
+                    None => {
+                        self.beside.push(base);
+                        self.beside.len() - 1
+                    }
+                };
+                let from = uv(&beside_name(k));
+                (Beside::Far(k, by), match by {
+                    Some(by) => bin(Op::Wrap, from, bin(Op::WrapMul, uv(TURN), u64_of(by))),
+                    None => bin(Op::WrapSub, from, uv(TURN)),
+                })
+            }
             e if is_var(e, self.i) => (Beside::Nothing, uv(self.i)),
             Val::Bin(WORD, Op::Sub | Op::WrapSub, a, k) if is_var(a, self.i) => match &**k {
                 Val::Lit(WORD, k) => (Beside::Less(*k), bin(Op::WrapSub, uv(self.i), u64_of(*k))),
@@ -914,11 +938,117 @@ fn all_within(w: &Sweep, then: Code) -> Code {
                 let k = uv(&beside_name(*k));
                 branch(cmp(WORD, Op::Le, k.clone(), size.clone()), fits(bin(Op::WrapSub, size, k), asked), Code::Skip)
             }
+            // The first is there, and the last. As `i` began below 2^62, a value that went round is less than that, or no place
+            Beside::Far(k, by) => {
+                let k = uv(&beside_name(*k));
+                let room = match by {
+                    Some(by) => bin(Op::Div, bin(Op::WrapSub, bin(Op::WrapSub, size.clone(), u64_of(1)), k.clone()), u64_of(*by)),
+                    None => k.clone(),
+                };
+                branch(cmp(WORD, Op::Lt, k, size), fits(bin(Op::Wrap, room, u64_of(1)), asked), Code::Skip)
+            }
             // `i` is no less than `k` from the start, and so is where it ends
             Beside::Less(k) => branch(cmp(WORD, Op::Ge, uv(w.i), u64_of(*k)), branch(cmp(WORD, Op::Le, bin(Op::WrapSub, uv(UNTIL), u64_of(*k)), size), asked, Code::Skip), Code::Skip),
         };
     }
     asked
+}
+
+/// A subscript in a loop that counts its rounds: where it is in the first one, and how far each goes from there.
+fn far_from(at: &Val) -> Option<(Val, Option<u64>)> {
+    match at {
+        Val::Bin(WORD, Op::WrapSub, a, k) if is_var(a, BEGAN) && is_var(k, TURN) => Some((uv(BEGAN), None)),
+        Val::Bin(WORD, Op::Wrap, a, b) if is_var(a, BEGAN) => match &**b {
+            Val::Bin(WORD, Op::WrapMul, k, by) if is_var(k, TURN) => match &**by {
+                Val::Lit(WORD, by) => Some((uv(BEGAN), Some(*by))),
+                _ => None,
+            },
+            _ => None,
+        },
+        // With a known number beside it: one that is taken away may go round, and is no place then. Only one, as with a second the first
+        // may go round and back
+        Val::Bin(WORD, op @ (Op::Add | Op::Sub | Op::WrapSub), a, k) if matches!(&**k, Val::Lit(WORD, k) if *k < 1 << 32) && !matches!(&**a, Val::Bin(_, Op::Add | Op::Sub, _, _)) => {
+            let (base, by) = far_from(a)?;
+            if base != uv(BEGAN) {
+                return None;
+            }
+            Some((bin(if *op == Op::Add { Op::Wrap } else { Op::WrapSub }, base, (**k).clone()), by))
+        }
+        _ => None,
+    }
+}
+
+/// The same with `i` as `to`. Only of assignments and branches.
+fn counted(s: &Code, names: &[(String, Val)]) -> Code {
+    match s {
+        Code::Set(t, x, e) => put(*t, x, renamed(e, names)),
+        Code::Store(t, a, n, at, e) => Code::Store(*t, a.clone(), n.clone(), renamed(at, names), renamed(e, names)),
+        Code::Seq(a, b) => joined(counted(a, names), counted(b, names)),
+        Code::If(c, a, b) => branch(renamed(c, names), counted(a, names), counted(b, names)),
+        _ => Code::Skip,
+    }
+}
+
+/// `while (i > e) { …; i -= 1; }` and `while (i < e) { …; i += 2; }`, by loops that count their rounds from 0: all that `swept` knows
+/// holds for these.
+pub fn turned(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
+    let mut all = Vec::new();
+    listed(b, &mut all);
+    let (Code::Set(WORD, i, step), rest) = all.split_last()? else { return None };
+    let Val::Bin(WORD, op, a, by) = step else { return None };
+    let Val::Lit(WORD, by) = &**by else { return None };
+    if !is_var(a, i) {
+        return None;
+    }
+    let mut set = Vec::new();
+    let mut count = 0;
+    for s in rest.iter() {
+        if !is_simple(s, &mut count) {
+            return None;
+        }
+        each_set(s, &mut |_, x, _| set.push(x.clone()));
+    }
+    let rests = |e: &Val| match e {
+        Val::Var(WORD, x) => x != i && !set.contains(x),
+        Val::Lit(WORD, _) => true,
+        _ => false,
+    };
+    if set.contains(i) || count == 0 {
+        return None;
+    }
+    let small = |e: Val, then: Code| branch(cmp(WORD, Op::Lt, e, u64_of(1 << 62)), then, Code::Skip);
+    // how many rounds, what `i` is in each, and after them
+    let (turns, now, last, end) = match (op, by) {
+        (Op::Sub | Op::WrapSub, 1) => {
+            let end = match c {
+                Val::Cmp(WORD, Op::Gt, a, e) if is_var(a, i) => &**e,
+                Val::Cmp(WORD, Op::Lt, e, a) if is_var(a, i) => &**e,
+                Val::Cmp(WORD, Op::Ne, a, e) if is_var(a, i) && **e == u64_of(0) => &**e,
+                _ => return None,
+            };
+            (bin(Op::WrapSub, uv(i), end.clone()), bin(Op::WrapSub, uv(BEGAN), uv(TURN)), bin(Op::WrapSub, uv(BEGAN), uv(TURNS)), end)
+        }
+        (Op::Add | Op::Wrap, by @ 2..=65536) => {
+            let (x, less, end) = until(c)?;
+            if x != i {
+                return None;
+            }
+            let on = |k: Val| bin(Op::Wrap, uv(BEGAN), bin(Op::WrapMul, k, u64_of(*by)));
+            // there is a round, so `i + less` is below the end
+            let left = bin(Op::WrapSub, bin(Op::WrapSub, bin(Op::WrapSub, end.clone(), u64_of(1)), u64_of(less)), uv(i));
+            (bin(Op::Wrap, bin(Op::Div, left, u64_of(*by)), u64_of(1)), on(uv(TURN)), on(uv(TURNS)), end)
+        }
+        _ => return None,
+    };
+    if !rests(end) {
+        return None;
+    }
+    let names = [(i.clone(), now)];
+    let round = rest.iter().rev().fold(set_word(TURN, bin(Op::Wrap, uv(TURN), u64_of(1))), |then, s| joined(counted(s, &names), then));
+    let quick = swept(f, &cmp(WORD, Op::Lt, uv(TURN), uv(TURNS)), &round, signs, pairs)?;
+    let quick = all_then(vec![set_word(BEGAN, uv(i)), set_word(TURNS, turns), set_word(TURN, u64_of(0)), quick], set_word(i, last));
+    // the loop itself is left for numbers that are no places, and has no round after that
+    Some(seq(branch(c.clone(), small(uv(i), small(end.clone(), quick)), Code::Skip), repeat(c.clone(), b.clone())))
 }
 
 /// `while (c) b` as a loop that asks nothing in its rounds, and next to it as it is, for when that cannot be.
@@ -949,7 +1079,7 @@ pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Cod
         });
         // On x86 only a product of two elements, which `packed` takes: it has no instruction that multiplies and adds in 64 bits, and up
         // to 100 of others took twice as long there as one after the other
-        (pairs || is_product(&all)) && *t == L && from.contains(x) && sums && !is_used(&all, x)
+        (pairs || i != TURN && is_product(&all)) && *t == L && from.contains(x) && sums && !is_used(&all, x)
     }).map(|v| v.1.clone()).collect();
     let mut totals: Vec<String> = set.iter().filter(|(t, x)| {
         let mut sums = true;
@@ -997,9 +1127,11 @@ pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Cod
     if w.big.is_some() && (w.notes > 0 || !w.ends.is_empty()) {
         return None;
     }
+    // what lies next to each other comes one after the other only in a loop that goes up by one
+    let is_near = i != TURN;
     // `s += xs[i]` and nothing else
     let run = match (only_set(&all), w.totals.as_slice()) {
-        (Some((x, e)), [s]) if pairs && x == s => added(s, e).and_then(|e| run_of(e, elements(&body))),
+        (Some((x, e)), [s]) if pairs && is_near && x == s => added(s, e).and_then(|e| run_of(e, elements(&body))),
         _ => None,
     };
     // a field of the structs of an array: its values are not next to each other, but as far apart as the structs are large
@@ -1016,7 +1148,7 @@ pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Cod
         return None;
     }
     // on Arm there is an instruction for the sums of `run`
-    let many = if long.is_empty() && !in_steps { packed(f, &mut w, &all) } else { None };
+    let many = if long.is_empty() && !in_steps && is_near { packed(f, &mut w, &all) } else { None };
     let is_dot = many.is_some() && !w.totals.is_empty();
     let body = seq(body, set_word(i, bin(Op::Wrap, uv(i), u64_of(1))));
     let below = |x: &str| cmp(WORD, Op::Lt, uv(i), uv(x));

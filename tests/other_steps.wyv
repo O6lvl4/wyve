@@ -1,0 +1,150 @@
+// Loops that go down, or up by more than one: see other_steps.c.
+@interface OtherSteps
+@bounds(xs: n, ys: n)
++ (Int64)down:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, ys: n)
++ (Int64)far:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, ys: n)
++ (Int64)until:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, ys: n)
++ (Int64)less:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, ys: n)
++ (Int64)back:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, ys: n)
++ (Int64)some:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, ys: n)
++ (Int64)copy:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, ys: n)
++ (Int64)move:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, ys: n)
++ (Int64)turn:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, ys: n)
++ (Int64)two:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, ys: n)
++ (Int64)pairs:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, ys: n)
++ (Int64)pairs2:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, ys: n)
++ (Int64)seven:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, ys: n)
++ (Int64)three:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, ys: n)
++ (Int64)early:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, ys: n)
++ (Int64)left:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to;
+@end
+
+@implementation OtherSteps
++ (Int64)down:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger i = 0;
+    for (i = n; i > 0; i--) { s += xs[i - 1]; }
+    return (Int64)s * 1000000 + (Int64)i;
+}
++ (Int64)far:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger i = 0;
+    for (i = from; i > 3; i--) { s += xs[i - 1] - ys[i]; }
+    return (Int64)s * 1000000 + (Int64)i;
+}
++ (Int64)until:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger i = 0;
+    for (i = from; i > to; i--) { s += xs[i]; }
+    return (Int64)s * 1000000 + (Int64)i;
+}
++ (Int64)less:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger i = 0;
+    for (i = from; i > to; i--) { s += xs[i - 4]; }
+    return (Int64)s * 1000000 + (Int64)i;
+}
++ (Int64)back:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger i = 0;
+    for (i = from; i > 0; i--) { s += xs[i - 5 + 3]; }
+    return (Int64)s * 1000000 + (Int64)i;
+}
++ (Int64)some:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger i = 0;
+    for (i = n; i != 0; i--) { if (xs[i - 1] > 0) { s += ys[i - 1]; } }
+    return (Int64)s * 1000000 + (Int64)i;
+}
++ (Int64)copy:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger i = 0;
+    for (i = n; i > 0; i--) { ys[i - 1] = xs[i - 1] + 7; }
+    return (Int64)s * 1000000 + (Int64)i;
+}
++ (Int64)move:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger i = 0;
+    for (i = from; i > 0; i--) { xs[i] = xs[i - 1]; }
+    return (Int64)s * 1000000 + (Int64)i;
+}
++ (Int64)turn:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger i = 0;
+    for (i = n; i > 0; i--) { ys[n - i] = xs[i - 1]; }
+    return (Int64)s * 1000000 + (Int64)i;
+}
++ (Int64)two:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger i = 0;
+    for (i = 0; i < n; i += 2) { s += xs[i]; }
+    return (Int64)s * 1000000 + (Int64)i;
+}
++ (Int64)pairs:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger i = 0;
+    for (i = 0; i + 1 < n; i += 2) { s += xs[i] - xs[i + 1]; }
+    return (Int64)s * 1000000 + (Int64)i;
+}
++ (Int64)pairs2:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger i = 0;
+    for (i = from; i < to; i += 2) { s += xs[i] * 2 + ys[i + 1]; }
+    return (Int64)s * 1000000 + (Int64)i;
+}
++ (Int64)seven:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger i = 0;
+    for (i = from; i < n; i += 7) { ys[i] = xs[i] - 5; }
+    return (Int64)s * 1000000 + (Int64)i;
+}
++ (Int64)three:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger i = 0;
+    for (i = from; i + 2 < to; i += 3) { xs[i + 1] = xs[i] + xs[i + 2]; }
+    return (Int64)s * 1000000 + (Int64)i;
+}
++ (Int64)early:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger i = 0;
+    for (i = from; i < n; i += 4) { s += xs[i - 2]; }
+    return (Int64)s * 1000000 + (Int64)i;
+}
++ (Int64)left:(int *)xs with:(int *)ys count:(UInteger)n from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger i = 0;
+    for (i = from; i > 0; i--) { if (xs[i - 1] == 77) { s += (int)ys[0]; } else { s += 1; } }
+    return (Int64)s * 1000000 + (Int64)i;
+}
+@end

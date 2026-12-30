@@ -5,7 +5,7 @@
 use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know, Ranges, Span};
 use crate::most::placed;
 use crate::nest::nested;
-use crate::sweep::{sought, swept};
+use crate::sweep::{sought, swept, turned};
 use crate::tell::{last_mark, mark, unmarked};
 use crate::tree::{MathOp, Number, Op};
 use crate::typed::*;
@@ -972,6 +972,9 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
                 return all;
             }
             if let Some(all) = swept(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
+                return all;
+            }
+            if let Some(all) = turned(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
                 return all;
             }
             if let Some(first) = nested(c, b, how == Asking::Pairs) {
