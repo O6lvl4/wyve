@@ -4165,16 +4165,17 @@ define i32 @B_argmax_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
   %.r4.0 = load i64, ptr %.s.i64.i
   %.r4.1 = load i64, ptr %.s.i64.n
   %.r4.2 = icmp ult i64 %.r4.0, %.r4.1
-  br i1 %.r4.2, label %.L6, label %.L7
-.L6:
-  %.r6.0 = load i64, ptr %.s.i64.n
-  store i64 %.r6.0, ptr %.s.i64..stop
-  br label %.L8
-.L8:
-  %.r8.0 = load i64, ptr %.s.i64.i
-  %.r8.1 = load i64, ptr %.s.i64..stop
-  %.r8.2 = icmp ult i64 %.r8.0, %.r8.1
-  br i1 %.r8.2, label %.L9, label %.L10
+  br i1 %.r4.2, label %.L5, label %.L6
+.L5:
+  %.r5.0 = load i64, ptr %.s.i64.n
+  %.r5.1 = load i64, ptr %.s.i64.i
+  %.r5.2 = sub i64 %.r5.0, %.r5.1
+  %.r5.3 = icmp ugt i64 %.r5.2, 32
+  br i1 %.r5.3, label %.L7, label %.L8
+.L7:
+  %.r7.0 = load i64, ptr %.s.i64.n
+  store i64 %.r7.0, ptr %.s.i64..stop
+  br label %.L9
 .L9:
   %.r9.0 = load i64, ptr %.s.i64..stop
   %.r9.1 = add i64 %n, 0
@@ -4218,7 +4219,7 @@ define i32 @B_argmax_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
   %.r19.1 = add i64 %.r19.0, 32
   %.r19.2 = load i64, ptr %.s.i64..stop
   %.r19.3 = icmp ule i64 %.r19.1, %.r19.2
-  br i1 %.r19.3, label %.L20, label %.L5
+  br i1 %.r19.3, label %.L20, label %.L10
 .L20:
   %.r20.0 = load i64, ptr %.s.i64..stop
   %.r20.1 = load i64, ptr %.s.i64.i
@@ -4237,7 +4238,7 @@ define i32 @B_argmax_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
 .L22:
   %.r22.0 = load i64, ptr %.s.i64..most
   %.r22.1 = icmp ne i64 %.r22.0, 18446744073709551615
-  br i1 %.r22.1, label %.L24, label %.L25, !prof !135
+  br i1 %.r22.1, label %.L24, label %.L25, !prof !136
 .L24:
   %.r24.0 = load i64, ptr %.s.i64.i
   %.r24.1 = load i64, ptr %.s.i64..most
@@ -4286,22 +4287,18 @@ define i32 @B_argmax_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
   store i64 %.r23.2, ptr %.s.i64.i
   br label %.L19, !llvm.loop !127
 .L18:
-  br label %.L5
+  br label %.L10
 .L16:
-  br label %.L5
+  br label %.L10
 .L14:
-  br label %.L5
+  br label %.L10
 .L12:
-  br label %.L5
+  br label %.L10
 .L10:
-  br label %.L5
-.L7:
-  br label %.L5
-.L5:
-  %.r5.0 = load i64, ptr %.s.i64.i
-  %.r5.1 = load i64, ptr %.s.i64.n
-  %.r5.2 = icmp ult i64 %.r5.0, %.r5.1
-  br i1 %.r5.2, label %.L28, label %.L3
+  %.r10.0 = load i64, ptr %.s.i64.i
+  %.r10.1 = load i64, ptr %.s.i64.n
+  %.r10.2 = icmp ult i64 %.r10.0, %.r10.1
+  br i1 %.r10.2, label %.L28, label %.L3
 .L28:
   %.r28.0 = load i64, ptr %.s.i64.i
   %.o28.1 = icmp uge i64 %.r28.0, %n
@@ -4335,7 +4332,48 @@ define i32 @B_argmax_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
   %.r29.0 = load i64, ptr %.s.i64.i
   %.r29.1 = add i64 %.r29.0, 1
   store i64 %.r29.1, ptr %.s.i64.i
-  br label %.L5, !llvm.loop !128
+  br label %.L10, !llvm.loop !128
+.L8:
+  %.r8.0 = load i64, ptr %.s.i64.i
+  %.r8.1 = load i64, ptr %.s.i64.n
+  %.r8.2 = icmp ult i64 %.r8.0, %.r8.1
+  br i1 %.r8.2, label %.L32, label %.L3
+.L32:
+  %.r32.0 = load i64, ptr %.s.i64.i
+  %.o32.1 = icmp uge i64 %.r32.0, %n
+  br i1 %.o32.1, label %.trap, label %.go32.1
+.go32.1:
+  %.p32.1 = getelementptr inbounds i32, ptr %xs, i64 %.r32.0
+  %.r32.1 = load i32, ptr %.p32.1, align 4
+  %.r32.2 = load i32, ptr %.s.i32.m
+  %.o32.3 = icmp slt i32 %.r32.2, 0
+  br i1 %.o32.3, label %.trap, label %.go32.3
+.go32.3:
+  %.r32.3 = zext i32 %.r32.2 to i64
+  %.o32.4 = icmp uge i64 %.r32.3, %n
+  br i1 %.o32.4, label %.trap, label %.go32.4
+.go32.4:
+  %.p32.4 = getelementptr inbounds i32, ptr %xs, i64 %.r32.3
+  %.r32.4 = load i32, ptr %.p32.4, align 4
+  %.r32.5 = icmp sgt i32 %.r32.1, %.r32.4
+  br i1 %.r32.5, label %.L34, label %.L35
+.L34:
+  %.r34.0 = load i64, ptr %.s.i64.i
+  %.o34.1 = icmp ugt i64 %.r34.0, 2147483647
+  br i1 %.o34.1, label %.trap, label %.go34.1
+.go34.1:
+  %.r34.1 = trunc i64 %.r34.0 to i32
+  store i32 %.r34.1, ptr %.s.i32.m
+  br label %.L33
+.L35:
+  br label %.L33
+.L33:
+  %.r33.0 = load i64, ptr %.s.i64.i
+  %.r33.1 = add i64 %.r33.0, 1
+  store i64 %.r33.1, ptr %.s.i64.i
+  br label %.L8, !llvm.loop !129
+.L6:
+  br label %.L3
 .L3:
   %.r3.0 = load i32, ptr %.s.i32.m
   ret i32 %.r3.0
@@ -4426,7 +4464,7 @@ define i32 @B_add_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
 .L6:
   %.r6.0 = load i64, ptr %.s.i64..fine
   %.r6.1 = icmp eq i64 %.r6.0, 1
-  br i1 %.r6.1, label %.L18, label %.L19, !prof !143
+  br i1 %.r6.1, label %.L18, label %.L19, !prof !144
 .L18:
   %.r18.0 = load i64, ptr %.s.i64..until
   %.r18.1 = load i64, ptr %.s.i64.i
@@ -4540,7 +4578,7 @@ define i32 @B_add_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
   %.r37.0 = load i64, ptr %.s.i64.i
   %.r37.1 = add i64 %.r37.0, 1
   store i64 %.r37.1, ptr %.s.i64.i
-  br label %.L34, !llvm.loop !136
+  br label %.L34, !llvm.loop !137
 .L35:
   %.r35.0 = load i32, ptr %.s.i32..note
   %.r35.1 = icmp slt i32 %.r35.0, 0
@@ -4593,7 +4631,7 @@ define i32 @B_add_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
   %.r46.0 = load i64, ptr %.s.i64.i
   %.r46.1 = add i64 %.r46.0, 1
   store i64 %.r46.1, ptr %.s.i64.i
-  br label %.L19, !llvm.loop !137
+  br label %.L19, !llvm.loop !138
 .L2:
   ret i32 0
 .trap:
@@ -4672,7 +4710,7 @@ define i32 @B_scale_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
 .L6:
   %.r6.0 = load i64, ptr %.s.i64..fine
   %.r6.1 = icmp eq i64 %.r6.0, 1
-  br i1 %.r6.1, label %.L16, label %.L17, !prof !152
+  br i1 %.r6.1, label %.L16, label %.L17, !prof !153
 .L16:
   %.r16.0 = load i64, ptr %.s.i64..until
   %.r16.1 = load i64, ptr %.s.i64.i
@@ -4772,7 +4810,7 @@ define i32 @B_scale_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
   %.r35.0 = load i64, ptr %.s.i64.i
   %.r35.1 = add i64 %.r35.0, 1
   store i64 %.r35.1, ptr %.s.i64.i
-  br label %.L32, !llvm.loop !145
+  br label %.L32, !llvm.loop !146
 .L33:
   %.r33.0 = load i32, ptr %.s.i32..note
   %.r33.1 = icmp slt i32 %.r33.0, 0
@@ -4824,7 +4862,7 @@ define i32 @B_scale_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
   %.r42.0 = load i64, ptr %.s.i64.i
   %.r42.1 = add i64 %.r42.0, 1
   store i64 %.r42.1, ptr %.s.i64.i
-  br label %.L17, !llvm.loop !146
+  br label %.L17, !llvm.loop !147
 .L2:
   ret i32 0
 .trap:
@@ -4914,7 +4952,7 @@ define i32 @B_mean2_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
 .L6:
   %.r6.0 = load i64, ptr %.s.i64..fine
   %.r6.1 = icmp eq i64 %.r6.0, 1
-  br i1 %.r6.1, label %.L18, label %.L19, !prof !161
+  br i1 %.r6.1, label %.L18, label %.L19, !prof !162
 .L18:
   %.r18.0 = load i64, ptr %.s.i64..until
   %.r18.1 = load i64, ptr %.s.i64.i
@@ -5037,7 +5075,7 @@ define i32 @B_mean2_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
   %.r37.0 = load i64, ptr %.s.i64.i
   %.r37.1 = add i64 %.r37.0, 1
   store i64 %.r37.1, ptr %.s.i64.i
-  br label %.L34, !llvm.loop !154
+  br label %.L34, !llvm.loop !155
 .L35:
   %.r35.0 = load i32, ptr %.s.i32..note
   %.r35.1 = icmp slt i32 %.r35.0, 0
@@ -5099,7 +5137,7 @@ define i32 @B_mean2_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
   %.r46.0 = load i64, ptr %.s.i64.i
   %.r46.1 = add i64 %.r46.0, 1
   store i64 %.r46.1, ptr %.s.i64.i
-  br label %.L19, !llvm.loop !155
+  br label %.L19, !llvm.loop !156
 .L2:
   ret i32 0
 .trap:
@@ -5158,7 +5196,7 @@ define i32 @B_prefix_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
   %.r6.0 = load i64, ptr %.s.i64.i
   %.r6.1 = add i64 %.r6.0, 1
   store i64 %.r6.1, ptr %.s.i64.i
-  br label %.L4, !llvm.loop !163
+  br label %.L4, !llvm.loop !164
 .L3:
   %.r3.0 = load i32, ptr %.s.i32.s
   ret i32 %.r3.0
@@ -5212,7 +5250,7 @@ define float @B_fdot_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
   %.r6.0 = load i64, ptr %.s.i64.i
   %.r6.1 = add i64 %.r6.0, 1
   store i64 %.r6.1, ptr %.s.i64.i
-  br label %.L4, !llvm.loop !171
+  br label %.L4, !llvm.loop !172
 .L3:
   %.r3.0 = load float, ptr %.s.float.s
   ret float %.r3.0
@@ -5259,7 +5297,7 @@ define i32 @B_clamp_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
   %.r5.0 = load i64, ptr %.s.i64.i
   %.r5.1 = add i64 %.r5.0, 1
   store i64 %.r5.1, ptr %.s.i64.i
-  br label %.L3, !llvm.loop !179
+  br label %.L3, !llvm.loop !180
 .L2:
   ret i32 0
 .trap:
@@ -5312,7 +5350,7 @@ define i32 @B_reverse_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %b
   %.r5.0 = load i64, ptr %.s.i64.i
   %.r5.1 = add i64 %.r5.0, 1
   store i64 %.r5.1, ptr %.s.i64.i
-  br label %.L3, !llvm.loop !187
+  br label %.L3, !llvm.loop !188
 .L2:
   ret i32 0
 .trap:
@@ -5398,7 +5436,7 @@ define i32 @B_same_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, 
   %.r13.0 = load i64, ptr %.s.i64.i
   %.r13.1 = add i64 %.r13.0, 1
   store i64 %.r13.1, ptr %.s.i64.i
-  br label %.L11, !llvm.loop !195
+  br label %.L11, !llvm.loop !196
 .L10:
   store i64 0, ptr %.s.i64..beside.0
   br label %.L16
@@ -5463,7 +5501,7 @@ define i32 @B_same_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, 
   %.r30.0 = load i64, ptr %.s.i64..at
   %.r30.1 = add i64 %.r30.0, 1
   store i64 %.r30.1, ptr %.s.i64..at
-  br label %.L27, !llvm.loop !196
+  br label %.L27, !llvm.loop !197
 .L28:
   %.r28.0 = load i64, ptr %.s.i64.i
   %.r28.1 = add i64 %.r28.0, 16
@@ -5472,16 +5510,16 @@ define i32 @B_same_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, 
 .L33:
   %.r33.0 = load i32, ptr %.s.i32..found
   %.r33.1 = icmp eq i32 %.r33.0, 1
-  br i1 %.r33.1, label %.L34, label %.L35, !prof !205
+  br i1 %.r33.1, label %.L34, label %.L35, !prof !206
 .L34:
   store i64 0, ptr %.s.i64..last
-  br label %.L23, !llvm.loop !197
-.L35:
   br label %.L23, !llvm.loop !198
+.L35:
+  br label %.L23, !llvm.loop !199
 .L24:
   %.r24.0 = load i32, ptr %.s.i32..found
   %.r24.1 = icmp eq i32 %.r24.0, 1
-  br i1 %.r24.1, label %.L36, label %.L37, !prof !205
+  br i1 %.r24.1, label %.L36, label %.L37, !prof !206
 .L36:
   %.r36.0 = load i64, ptr %.s.i64.i
   %.r36.1 = sub i64 %.r36.0, 16
@@ -5534,7 +5572,7 @@ define i32 @B_same_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, 
   %.r40.0 = load i64, ptr %.s.i64.i
   %.r40.1 = add i64 %.r40.0, 1
   store i64 %.r40.1, ptr %.s.i64.i
-  br label %.L4, !llvm.loop !199
+  br label %.L4, !llvm.loop !200
 .L2:
   ret i32 1
 .trap:
@@ -5631,7 +5669,7 @@ define i32 @B_bubble_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
 .L7:
   %.r7.0 = load i64, ptr %.s.i64..fine
   %.r7.1 = icmp eq i64 %.r7.0, 1
-  br i1 %.r7.1, label %.L19, label %.L20, !prof !218
+  br i1 %.r7.1, label %.L19, label %.L20, !prof !219
 .L19:
   store i64 1024, ptr %.s.i64..cap
   br label %.L21
@@ -5727,7 +5765,7 @@ define i32 @B_bubble_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
   %.r44.0 = load i64, ptr %.s.i64.i
   %.r44.1 = add i64 %.r44.0, 1
   store i64 %.r44.1, ptr %.s.i64.i
-  br label %.L40, !llvm.loop !207
+  br label %.L40, !llvm.loop !208
 .L42:
   %.r42.0 = load i32, ptr %.s.i32..large
   %.r42.1 = and i32 %.r42.0, -1048576
@@ -5772,7 +5810,7 @@ define i32 @B_bubble_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
   %.r53.0 = load i64, ptr %.s.i64.i
   %.r53.1 = add i64 %.r53.0, 1
   store i64 %.r53.1, ptr %.s.i64.i
-  br label %.L41, !llvm.loop !208
+  br label %.L41, !llvm.loop !209
 .L51:
   %.r51.0 = load i32, ptr %.s.i32..large
   %.r51.1 = and i32 %.r51.0, -2097152
@@ -5830,7 +5868,7 @@ define i32 @B_bubble_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
   %.r62.0 = load i64, ptr %.s.i64.i
   %.r62.1 = add i64 %.r62.0, 1
   store i64 %.r62.1, ptr %.s.i64.i
-  br label %.L39, !llvm.loop !209
+  br label %.L39, !llvm.loop !210
 .L60:
   store i64 1, ptr %.s.i64..kind
   br label %.L35
@@ -5873,12 +5911,12 @@ define i32 @B_bubble_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
   %.r67.0 = load i64, ptr %.s.i64.i
   %.r67.1 = add i64 %.r67.0, 1
   store i64 %.r67.1, ptr %.s.i64.i
-  br label %.L37, !llvm.loop !210
+  br label %.L37, !llvm.loop !211
 .L65:
   store i64 1, ptr %.s.i64..kind
   br label %.L35
 .L35:
-  br label %.L22, !llvm.loop !211
+  br label %.L22, !llvm.loop !212
 .L20:
   %.r20.0 = load i64, ptr %.s.i64.i
   %.r20.1 = load i64, ptr %.s.i64.n
@@ -5918,7 +5956,7 @@ define i32 @B_bubble_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs
   %.r71.0 = load i64, ptr %.s.i64.i
   %.r71.1 = add i64 %.r71.0, 1
   store i64 %.r71.1, ptr %.s.i64.i
-  br label %.L20, !llvm.loop !212
+  br label %.L20, !llvm.loop !213
 .L3:
   %.r3.0 = load i32, ptr %.s.i32.s
   ret i32 %.r3.0
@@ -7401,96 +7439,97 @@ declare i16 @llvm.cttz.i16(i16, i1 immarg)
 !124 = !{!"branch_weights", i32 1000, i32 1}
 !125 = !{!"branch_weights", i32 1, i32 8}
 !126 = !{!"branch_weights", i32 8, i32 1}
-!127 = distinct !{!127, !129}
-!128 = distinct !{!128, !129}
-!129 = !{!"llvm.loop.align", i32 32}
-!130 = !{!"llvm.loop.vectorize.width", i32 1}
-!131 = !{!"llvm.loop.interleave.count", i32 1}
-!132 = !{!"llvm.loop.unroll.count", i32 2}
-!133 = !{!"branch_weights", i32 1000, i32 1}
-!134 = !{!"branch_weights", i32 1, i32 8}
-!135 = !{!"branch_weights", i32 8, i32 1}
-!136 = distinct !{!136, !138}
-!137 = distinct !{!137, !138}
-!138 = !{!"llvm.loop.align", i32 32}
-!139 = !{!"llvm.loop.vectorize.width", i32 1}
-!140 = !{!"llvm.loop.interleave.count", i32 1}
-!141 = !{!"llvm.loop.unroll.count", i32 2}
-!142 = !{!"branch_weights", i32 1000, i32 1}
-!143 = !{!"branch_weights", i32 1, i32 8}
-!144 = !{!"branch_weights", i32 8, i32 1}
-!145 = distinct !{!145, !147}
-!146 = distinct !{!146, !147}
-!147 = !{!"llvm.loop.align", i32 32}
-!148 = !{!"llvm.loop.vectorize.width", i32 1}
-!149 = !{!"llvm.loop.interleave.count", i32 1}
-!150 = !{!"llvm.loop.unroll.count", i32 2}
-!151 = !{!"branch_weights", i32 1000, i32 1}
-!152 = !{!"branch_weights", i32 1, i32 8}
-!153 = !{!"branch_weights", i32 8, i32 1}
-!154 = distinct !{!154, !156}
-!155 = distinct !{!155, !156}
-!156 = !{!"llvm.loop.align", i32 32}
-!157 = !{!"llvm.loop.vectorize.width", i32 1}
-!158 = !{!"llvm.loop.interleave.count", i32 1}
-!159 = !{!"llvm.loop.unroll.count", i32 2}
-!160 = !{!"branch_weights", i32 1000, i32 1}
-!161 = !{!"branch_weights", i32 1, i32 8}
-!162 = !{!"branch_weights", i32 8, i32 1}
-!163 = distinct !{!163, !164}
-!164 = !{!"llvm.loop.align", i32 32}
-!165 = !{!"llvm.loop.vectorize.width", i32 1}
-!166 = !{!"llvm.loop.interleave.count", i32 1}
-!167 = !{!"llvm.loop.unroll.count", i32 2}
-!168 = !{!"branch_weights", i32 1000, i32 1}
-!169 = !{!"branch_weights", i32 1, i32 8}
-!170 = !{!"branch_weights", i32 8, i32 1}
-!171 = distinct !{!171, !172}
-!172 = !{!"llvm.loop.align", i32 32}
-!173 = !{!"llvm.loop.vectorize.width", i32 1}
-!174 = !{!"llvm.loop.interleave.count", i32 1}
-!175 = !{!"llvm.loop.unroll.count", i32 2}
-!176 = !{!"branch_weights", i32 1000, i32 1}
-!177 = !{!"branch_weights", i32 1, i32 8}
-!178 = !{!"branch_weights", i32 8, i32 1}
-!179 = distinct !{!179, !180}
-!180 = !{!"llvm.loop.align", i32 32}
-!181 = !{!"llvm.loop.vectorize.width", i32 1}
-!182 = !{!"llvm.loop.interleave.count", i32 1}
-!183 = !{!"llvm.loop.unroll.count", i32 2}
-!184 = !{!"branch_weights", i32 1000, i32 1}
-!185 = !{!"branch_weights", i32 1, i32 8}
-!186 = !{!"branch_weights", i32 8, i32 1}
-!187 = distinct !{!187, !188}
-!188 = !{!"llvm.loop.align", i32 32}
-!189 = !{!"llvm.loop.vectorize.width", i32 1}
-!190 = !{!"llvm.loop.interleave.count", i32 1}
-!191 = !{!"llvm.loop.unroll.count", i32 2}
-!192 = !{!"branch_weights", i32 1000, i32 1}
-!193 = !{!"branch_weights", i32 1, i32 8}
-!194 = !{!"branch_weights", i32 8, i32 1}
-!195 = distinct !{!195, !200}
-!196 = distinct !{!196, !200}
-!197 = distinct !{!197, !200}
-!198 = distinct !{!198, !200}
-!199 = distinct !{!199, !200}
-!200 = !{!"llvm.loop.align", i32 32}
-!201 = !{!"llvm.loop.vectorize.width", i32 1}
-!202 = !{!"llvm.loop.interleave.count", i32 1}
-!203 = !{!"llvm.loop.unroll.count", i32 2}
-!204 = !{!"branch_weights", i32 1000, i32 1}
-!205 = !{!"branch_weights", i32 1, i32 8}
-!206 = !{!"branch_weights", i32 8, i32 1}
-!207 = distinct !{!207, !213}
-!208 = distinct !{!208, !213}
-!209 = distinct !{!209, !213}
-!210 = distinct !{!210, !213}
-!211 = distinct !{!211, !213}
-!212 = distinct !{!212, !213}
-!213 = !{!"llvm.loop.align", i32 32}
-!214 = !{!"llvm.loop.vectorize.width", i32 1}
-!215 = !{!"llvm.loop.interleave.count", i32 1}
-!216 = !{!"llvm.loop.unroll.count", i32 2}
-!217 = !{!"branch_weights", i32 1000, i32 1}
-!218 = !{!"branch_weights", i32 1, i32 8}
-!219 = !{!"branch_weights", i32 8, i32 1}
+!127 = distinct !{!127, !130}
+!128 = distinct !{!128, !130}
+!129 = distinct !{!129, !130}
+!130 = !{!"llvm.loop.align", i32 32}
+!131 = !{!"llvm.loop.vectorize.width", i32 1}
+!132 = !{!"llvm.loop.interleave.count", i32 1}
+!133 = !{!"llvm.loop.unroll.count", i32 2}
+!134 = !{!"branch_weights", i32 1000, i32 1}
+!135 = !{!"branch_weights", i32 1, i32 8}
+!136 = !{!"branch_weights", i32 8, i32 1}
+!137 = distinct !{!137, !139}
+!138 = distinct !{!138, !139}
+!139 = !{!"llvm.loop.align", i32 32}
+!140 = !{!"llvm.loop.vectorize.width", i32 1}
+!141 = !{!"llvm.loop.interleave.count", i32 1}
+!142 = !{!"llvm.loop.unroll.count", i32 2}
+!143 = !{!"branch_weights", i32 1000, i32 1}
+!144 = !{!"branch_weights", i32 1, i32 8}
+!145 = !{!"branch_weights", i32 8, i32 1}
+!146 = distinct !{!146, !148}
+!147 = distinct !{!147, !148}
+!148 = !{!"llvm.loop.align", i32 32}
+!149 = !{!"llvm.loop.vectorize.width", i32 1}
+!150 = !{!"llvm.loop.interleave.count", i32 1}
+!151 = !{!"llvm.loop.unroll.count", i32 2}
+!152 = !{!"branch_weights", i32 1000, i32 1}
+!153 = !{!"branch_weights", i32 1, i32 8}
+!154 = !{!"branch_weights", i32 8, i32 1}
+!155 = distinct !{!155, !157}
+!156 = distinct !{!156, !157}
+!157 = !{!"llvm.loop.align", i32 32}
+!158 = !{!"llvm.loop.vectorize.width", i32 1}
+!159 = !{!"llvm.loop.interleave.count", i32 1}
+!160 = !{!"llvm.loop.unroll.count", i32 2}
+!161 = !{!"branch_weights", i32 1000, i32 1}
+!162 = !{!"branch_weights", i32 1, i32 8}
+!163 = !{!"branch_weights", i32 8, i32 1}
+!164 = distinct !{!164, !165}
+!165 = !{!"llvm.loop.align", i32 32}
+!166 = !{!"llvm.loop.vectorize.width", i32 1}
+!167 = !{!"llvm.loop.interleave.count", i32 1}
+!168 = !{!"llvm.loop.unroll.count", i32 2}
+!169 = !{!"branch_weights", i32 1000, i32 1}
+!170 = !{!"branch_weights", i32 1, i32 8}
+!171 = !{!"branch_weights", i32 8, i32 1}
+!172 = distinct !{!172, !173}
+!173 = !{!"llvm.loop.align", i32 32}
+!174 = !{!"llvm.loop.vectorize.width", i32 1}
+!175 = !{!"llvm.loop.interleave.count", i32 1}
+!176 = !{!"llvm.loop.unroll.count", i32 2}
+!177 = !{!"branch_weights", i32 1000, i32 1}
+!178 = !{!"branch_weights", i32 1, i32 8}
+!179 = !{!"branch_weights", i32 8, i32 1}
+!180 = distinct !{!180, !181}
+!181 = !{!"llvm.loop.align", i32 32}
+!182 = !{!"llvm.loop.vectorize.width", i32 1}
+!183 = !{!"llvm.loop.interleave.count", i32 1}
+!184 = !{!"llvm.loop.unroll.count", i32 2}
+!185 = !{!"branch_weights", i32 1000, i32 1}
+!186 = !{!"branch_weights", i32 1, i32 8}
+!187 = !{!"branch_weights", i32 8, i32 1}
+!188 = distinct !{!188, !189}
+!189 = !{!"llvm.loop.align", i32 32}
+!190 = !{!"llvm.loop.vectorize.width", i32 1}
+!191 = !{!"llvm.loop.interleave.count", i32 1}
+!192 = !{!"llvm.loop.unroll.count", i32 2}
+!193 = !{!"branch_weights", i32 1000, i32 1}
+!194 = !{!"branch_weights", i32 1, i32 8}
+!195 = !{!"branch_weights", i32 8, i32 1}
+!196 = distinct !{!196, !201}
+!197 = distinct !{!197, !201}
+!198 = distinct !{!198, !201}
+!199 = distinct !{!199, !201}
+!200 = distinct !{!200, !201}
+!201 = !{!"llvm.loop.align", i32 32}
+!202 = !{!"llvm.loop.vectorize.width", i32 1}
+!203 = !{!"llvm.loop.interleave.count", i32 1}
+!204 = !{!"llvm.loop.unroll.count", i32 2}
+!205 = !{!"branch_weights", i32 1000, i32 1}
+!206 = !{!"branch_weights", i32 1, i32 8}
+!207 = !{!"branch_weights", i32 8, i32 1}
+!208 = distinct !{!208, !214}
+!209 = distinct !{!209, !214}
+!210 = distinct !{!210, !214}
+!211 = distinct !{!211, !214}
+!212 = distinct !{!212, !214}
+!213 = distinct !{!213, !214}
+!214 = !{!"llvm.loop.align", i32 32}
+!215 = !{!"llvm.loop.vectorize.width", i32 1}
+!216 = !{!"llvm.loop.interleave.count", i32 1}
+!217 = !{!"llvm.loop.unroll.count", i32 2}
+!218 = !{!"branch_weights", i32 1000, i32 1}
+!219 = !{!"branch_weights", i32 1, i32 8}
+!220 = !{!"branch_weights", i32 8, i32 1}
