@@ -179,6 +179,8 @@ pub struct Fun {
     pub threads: u64,
     /// If it is `@async`, how many values it gives. It returns the number that stands for the task, and is a coroutine
     pub task: Option<u64>,
+    /// The same method for who waits at once: see `waits.rt`
+    pub here: bool,
     /// If it goes through the rounds of a loop that several threads may do at once: see `parallel.rt`
     pub apart: Option<Apart>,
     /// If it goes from one number to another and gives each `i` to a block: the arrays of which the block only touches `i` to

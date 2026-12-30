@@ -11,6 +11,7 @@ use crate::surface::mapped_all;
 use crate::tree::*;
 use crate::typed::*;
 use crate::verify::verify;
+use crate::waits::HERE;
 use crate::walk::*;
 use std::collections::BTreeMap;
 
@@ -374,7 +375,13 @@ pub fn calls_of(d: &Def) -> Vec<String> {
         }
     }
     match d {
-        Def::Fun(f) => f.body.calls().into_iter().map(|c| c.fun).collect(),
+        Def::Fun(f) => {
+            let mut all: Vec<String> = f.body.calls().into_iter().map(|c| c.fun).collect();
+            // what waits at once may have to start a task after all
+            let tasks: Vec<String> = all.iter().filter_map(|c| c.strip_suffix(HERE).map(|t| String::from(t))).collect();
+            all.extend(tasks);
+            all
+        }
         _ => Vec::new(),
     }
 }
@@ -384,9 +391,9 @@ pub fn reach(p: &Prog, mut seen: Vec<String>) -> Vec<String> {
     let mut at = 0;
     while at < seen.len() {
         if let Some(Def::Fun(f)) = lookup(p, &seen[at]) {
-            for c in f.body.calls().into_iter() {
-                if !seen.contains(&c.fun) {
-                    seen.push(c.fun);
+            for c in calls_of(&Def::Fun(f.clone())).into_iter() {
+                if !seen.contains(&c) {
+                    seen.push(c);
                 }
             }
         }
@@ -499,7 +506,7 @@ impl Program {
             if s.contracts.vectorize.is_some() || s.contracts.airborne || !s.contracts.limits.is_empty() {
                 body = body.into_iter().map(without_locals).collect();
             }
-            let def = if needs_fn(&m.columnar, s, &body) || s.contracts.accel.is_some() || s.contracts.task.is_some() {
+            let def = if needs_fn(&m.columnar, s, &body) || s.contracts.accel.is_some() || s.contracts.task.is_some() || s.contracts.here {
                 let body = placed_first(&m.structs, consts, s, math_called(&body))?;
                 Def::Fun(elab_fn(&shared, consts, iface, &symbol, s, &body, d.line, marks)?)
             } else {
