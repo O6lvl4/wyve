@@ -614,6 +614,11 @@ impl Sys {
         matches!(self, Sys::SharedPlace | Sys::SharedHold | Sys::SharedRelease | Sys::SharedRead(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) | Sys::Wait)
     }
 
+    /// Is there something that it could do on one processor only?
+    pub fn is_for_interrupts(self) -> bool {
+        self == Sys::Wait
+    }
+
     pub fn params(self) -> Vec<Param> {
         let param = |x: &str, ty: Type| Param { name: String::from(x), ty, noalias: false };
         let mut out: Vec<Param> = self.nums().iter().map(|n| param(n.0, Type::Value(n.1))).collect();

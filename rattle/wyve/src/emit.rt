@@ -1014,6 +1014,8 @@ pub struct Machine {
     pub scatter: Scatter,
     /// Is it a Mac? The entries of a folder are laid out another way there.
     pub mac: bool,
+    /// Is there no system?
+    pub bare: bool,
 }
 
 /// The loop that ends with the block at `q`, if one does: from where on.
@@ -1803,9 +1805,14 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     if names.contains("wyve_expf") {
         add(sources::EXP, &mut names, &mut more);
     }
-    let asked: Vec<&str> = sources::system(q.prints).into_iter().filter(|s| names.contains(s.0)).map(|s| s.1).collect();
+    let asked: Vec<&str> = sources::system(q.prints, on.bare).into_iter().filter(|s| names.contains(s.0)).map(|s| s.1).collect();
     for t in asked.into_iter() {
-        add(&t.replace("NAME_AT", if on.mac { "21" } else { "19" }), &mut names, &mut more);
+        let (lock, unlock) = if on.mac {
+            ("call void @os_unfair_lock_lock(ptr @wyve_shared_lock)", "call void @os_unfair_lock_unlock(ptr @wyve_shared_lock)")
+        } else {
+            ("%taken = call i32 @pthread_mutex_lock(ptr @wyve_shared_lock)", "%given = call i32 @pthread_mutex_unlock(ptr @wyve_shared_lock)")
+        };
+        add(&t.replace("NAME_AT", if on.mac { "21" } else { "19" }).replace("UNLOCK", unlock).replace("LOCK", lock), &mut names, &mut more);
     }
     if names.contains("wyve_argc") || (q.main && q.args) {
         more.push(String::from(sources::ARGUMENTS));
