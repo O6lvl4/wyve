@@ -4,8 +4,8 @@
   br i1 %large, label %ask, label %made
 ask:
   %c.at = ptrtoint ptr %c to i64
-  %c.more = add i64 %c.at, 4095
-  %c.page = and i64 %c.more, -4096
+  ; from the page on that it begins in: without that one, the first 2 MB would be given 4 KB at a time
+  %c.page = and i64 %c.at, -4096
   %c.last = add i64 %c.at, %size
   %c.long = sub i64 %c.last, %c.page
   %c.whole = and i64 %c.long, -4096
