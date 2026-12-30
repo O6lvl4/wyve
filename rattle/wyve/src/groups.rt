@@ -5,7 +5,7 @@
 use crate::lex::{Kind, Token};
 use crate::maps::{after, passed, Holds, KEYS, MANY};
 use crate::nested::{is_row, ITEMS, KEPT_ROW, ROW};
-use crate::parse::{INSIDE, P};
+use crate::parse::{AT, INSIDE, P};
 use crate::program::*;
 use crate::tree::*;
 use crate::walk::*;
@@ -136,7 +136,18 @@ impl<'a> Groups<'a> {
         let e = e.rebuilt(es);
         match &e {
             Expr::Index(x, i) => match self.into(env, x) {
-                Some(y) => index(&y, (**i).clone()),
+                Some(y) => match &**i {
+                    // `d[key][j]`, and `d[key][j].k`
+                    Expr::Call(at, _, two) if at == AT && two.len() == 2 => {
+                        let (path, more) = match y.find("row$items.") {
+                            Some(k) => (String::from(&y[..k + ITEMS.len()]), String::from(&y[k + ITEMS.len()..])),
+                            None => (y, String::new()),
+                        };
+                        let one = Expr::Send(Box::new(index(&path, two[0].clone())), String::from("#character:"), vec![two[1].clone()]);
+                        if more.is_empty() { one } else { Expr::Send(Box::new(one), more, Vec::new()) }
+                    }
+                    i => index(&y, i.clone()),
+                },
                 None => e,
             },
             Expr::Call(d, f, all) if f == "objectForKey:" && self.is_whole(env, &Expr::Var(d.clone())) => index(&format!("{d}.{ITEMS}"), all[0].clone()),
@@ -164,7 +175,11 @@ impl<'a> Groups<'a> {
                 Stmt::Assign(x, i, add, e, _) => {
                     let is_inside = matches!(i, Expr::Call(inside, _, _) if inside == INSIDE);
                     if let Some(y) = self.into(&env, x) {
-                        out.push(Stmt::Assign(y, self.expr(&env, i), *add, self.expr(&env, e), line));
+                        let i = match self.expr(&env, i) {
+                            Expr::Call(at, no, two) if at == AT && two.len() == 2 => Expr::Call(String::from(INSIDE), no, two),
+                            i => i,
+                        };
+                        out.push(Stmt::Assign(y, i, *add, self.expr(&env, e), line));
                         continue;
                     }
                     if is_inside && self.split(&env, x, true).map_or(false, |f| f.1.is_empty()) {
@@ -190,7 +205,7 @@ impl<'a> Groups<'a> {
 impl Program {
     /// The program without dictionaries of arrays.
     pub fn grouped(mut self) -> E<Program> {
-        if !self.lists.iter().any(|l| is_row(&l.0)) && !self.structs.iter().any(|s| is_row(&s.0)) {
+        if !self.parts.iter().any(|p| is_row(&p.0)) {
             return Ok(self);
         }
         let mut all = Vec::new();
