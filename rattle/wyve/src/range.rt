@@ -111,7 +111,7 @@ pub fn range(e: &Val, known: &Ranges) -> Span {
             if is_whole(*from) && is_whole(*to) && within(s, *to) { s } else { span_of(*to) }
         }
         Val::Lit(t, _) | Val::Neg(t, _) | Val::Fma(t, _, _, _) | Val::Math(t, _, _) | Val::Bits(_, t, _) | Val::Load(t, _, _, _) => span_of(*t),
-        Val::Size(_, _) => span_of(Number::UInt64),
+        Val::Size(_, _) | Val::Run(_, _, _, _, _) => span_of(Number::UInt64),
         Val::Cmp(_, _, _, _) => (0, 0),
     }
 }
@@ -137,6 +137,7 @@ pub fn bare(e: &Val, known: &Ranges) -> Val {
         Val::Conv(from, to, a) => Val::Conv(*from, *to, of(a)),
         Val::Bits(from, to, a) => Val::Bits(*from, *to, of(a)),
         Val::Load(t, arr, len, i) => Val::Load(*t, arr.clone(), len.clone(), of(i)),
+        Val::Run(arr, len, i, m, k) => Val::Run(arr.clone(), len.clone(), of(i), of(m), *k),
         Val::Var(_, _) | Val::Lit(_, _) | Val::Size(_, _) => e.clone(),
     }
 }

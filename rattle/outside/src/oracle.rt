@@ -503,6 +503,15 @@ impl<'a> Frame<'a> {
             Val::Conv(a, b, e) => convert(*a, *b, self.eval(m, e)?),
             Val::Bits(a, b, e) => rebits(*a, *b, self.eval(m, e)?),
             Val::Load(_, a, n, i) => m.get(self.at(a, n, self.eval(m, i)?)?),
+            Val::Run(a, n, i, k, more) => {
+                let from = self.eval(m, i)?;
+                let mut sum = 0u64;
+                for j in 0..self.eval(m, k)? {
+                    let x = m.get(self.at(a, n, from.wrapping_add(j))?)? as u32;
+                    sum = sum.wrapping_add(x.wrapping_add(*more) as u64);
+                }
+                Ok(sum)
+            }
             Val::Size(a, n) => Ok(if self.gone.contains(a) { 0 } else { self.size_of(n) }),
         }
     }
