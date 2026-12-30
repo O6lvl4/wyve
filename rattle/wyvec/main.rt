@@ -114,22 +114,36 @@ fn cache_dir() -> Option<String> {
     }
 }
 
-/// Forget pieces made more than a week ago, once there are many.
-fn sweep(dir: &str) {
+/// How much the kept pieces may take up, and how much stays when it was more: else the next run would do it all again.
+const KEPT_MOST: u64 = 2 << 30;
+const KEPT_AFTER: u64 = 3 << 29;
+
+/// Forget pieces made more than a week ago, once there are many, and the oldest ones while all together are too large.
+/// `most`, `after`: as above
+fn sweep(dir: &str, most: u64, after: u64) {
     let all: Vec<_> = match fs::read_dir(dir) {
         Ok(all) => all.filter_map(|e| e.ok()).collect(),
         Err(_) => return,
     };
-    if all.len() < 4000 {
+    if all.len() < 500 {
         return;
     }
     let now = std::time::SystemTime::now();
-    for e in all.iter() {
+    let mut pieces: Vec<(u64, u64, std::path::PathBuf)> = all.iter().filter_map(|e| {
         // another `wyvec` may have been here first
-        if let Some(age) = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| now.duration_since(t).ok()) {
-            if age.as_secs() > 7 * 86400 {
-                let _ = fs::remove_file(e.path());
-            }
+        let m = e.metadata().ok().filter(|m| m.is_file())?;
+        let age = m.modified().ok().and_then(|t| now.duration_since(t).ok()).map_or(0, |a| a.as_secs());
+        Some((age, m.len(), e.path()))
+    }).collect();
+    // the youngest first
+    pieces.sort();
+    let whole: u64 = pieces.iter().map(|p| p.1).sum();
+    let room = if whole > most { after } else { whole };
+    let mut left = 0;
+    for (age, size, path) in pieces.iter() {
+        left += *size;
+        if left > room || (all.len() >= 4000 && *age > 7 * 86400) {
+            let _ = fs::remove_file(path);
         }
     }
 }
@@ -268,7 +282,7 @@ fn objects(dir: &Folder, file: &str, todo: &[emit::Part], main: bool, quick: boo
         j.finish()?;
     }
     if let (true, Some(d)) = (made, &cache) {
-        sweep(d);
+        sweep(d, KEPT_MOST, KEPT_AFTER);
     }
     Ok((0..todo.len()).map(|k| dir.file(&format!("{k}.o"))).collect())
 }
