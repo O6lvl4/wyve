@@ -3746,7 +3746,7 @@ for k, (code, how) in {"property": ("@interface P : Struct\n@property (nonatomic
     INLINE["struct: " + k] = (code + T_USES, how, None)
 INLINE["nested: in itself"] = ("typedef struct { B b; } A;\ntypedef struct { int k; A a; } B;\nint main(void) { return 0; }\n", REFUSED, None)
 INLINE["returning: no such type"] = ("@interface T\n+ (Bal)b;\n@end\n@implementation T\n+ (Bal)b { return 1; }\n@end\n", REFUSED, None)
-for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'kept', 'empty', 'value: element', 'value: past', 'sort: reads itself', 'sort: strings'] else REFUSED, None)
+for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'kept', 'empty', 'value: element', 'value: past', 'value: changes', 'value: changed by method', 'sort: reads itself', 'sort: strings'] else REFUSED, None)
 INLINE["syntax: switches in a case"] = (in_main("int a = 1; switch (a) { case 1: switch (a + 1) { case 2: do { do { a = 5; } while (NO); } while (NO); return 0; default: return 8; } default: a = 2; }"), OK, None)
 INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: while (x < 3) { x++; if (x == 2) { break; } } break; default: x = 9; }"), OK, None)
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
@@ -5986,6 +5986,54 @@ int main(void) { A a = [A new]; MAIN return [U f:a]; }
                                  ("", "void (^b)(void) = ^{ [a up]; }; b();", copy), ("", "void (^b)(void) = ^{ [a.xs addObject:3]; }; b();", copy)]:
             f.write_text(text.replace("BODY", body).replace("MAIN", main)); rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and want in out, f"{body}{main}: {rc} {out}")
 
+PROGRAMS = {
+    'program_lru': '1\n-1 3 c d a\na,c,d 10\n',
+    'program_calc': '1 + 2 * 3 => 7.00\n(1 + 2) * 3 => 9.00\n-x * (4 - 1.5) => -5.00\n10 / 4 - 1 => 1.50\n2 * pi => 6.28\n(1 +  => error\n1 2 => error\n',
+    'program_routes': 'tokyo 0\nnagoya 350\nosaka 530\nkanazawa 450\nhiroshima 860\n860\n',
+    'program_orders': '<Cid: 3 lines, 1220> #big #new\n<Ann: 2 lines, 1160>\n<Bob: 1 lines, 1100>\n<Cid: 3 lines, 610> discount=50% #big #new / 1220\ncup 2\npen 14\n',
+    'returns_and_grows': '1 2 4 3\n1 2\n0.5\n1.0\n2 2 2\na!3 b!4 b!\n4 7\n9 8 7 1\n9\n',
+}
+def whole_programs():
+    """Programs as one would write them in Objective-C, and what they print."""
+    def one(p): rc, out = run(WYVEC, "run", HERE / f"tests/{p[0]}.wyv"); expect(rc == 0 and out == p[1], (p[0], rc, out[:500]))
+    with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, PROGRAMS.items()))
+
+def copies_into_properties():
+    """`c.ts = [m mutableCopy];` for arrays of numbers and of structs, with and without arrays and strings in them, and a block that reads an array that a call returned."""
+    types = ["typedef struct { int a; int b; } T;", "@interface T : Struct\n@property String *s;\n@end", "@interface T : Struct\n@property MutableArray<int> *ys;\n@property String *s;\n@end"]
+    lines = [("c.ts = [m mutableCopy];", "1 2 0"), ("cs[0].ts = [m mutableCopy]; c = cs[0];", "1 2 1"), ("c.ts = [c.ts mutableCopy]; [c.ts addObject:t]; c.ts = [c.ts mutableCopy];", "1 2 0"),
+             ("C e = {.ts = [m mutableCopy], .us = [m copy]}; c = e;", "2 2 0"), ("c.us = m; c.ts = [c.us mutableCopy];", "2 2 0"), ("cs[0].ts = [m mutableCopy]; c.us = [cs[0].ts copy];", "1 2 1")]
+    text = """TYPE
+@interface C : Struct
+@property MutableArray<T> *ts;
+@property (copy) Array<T> *us;
+@end
+@interface U
++ (Array<T> *)f:(MutableArray<T> *)ys;
+@end
+@implementation U
++ (Array<T> *)f:(MutableArray<T> *)ys { [ys addObject:ys[0]]; return ys; }
+@end
+@interface M
+MAINS
+@end
+@implementation M
+BODIES
+@end
+int main(void) { CALLS return 0; }
+"""
+    body = """+ (void)NAME {
+    C c = [C new]; MutableArray<C> *cs = [MutableArray array]; [cs addObject:c]; MutableArray<T> *m = [MutableArray array]; T t = [T new]; [m addObject:t];
+    LINE [m addObject:t]; Log(@"%zu %zu %zu", c.ts.count + c.us.count, m.count, cs[0].ts.count);
+    Array<T> *d = [U f:m]; void (^b)(UInteger) = ^(UInteger i) { T one = d[i]; Log(@"%zu", d.count); }; b(0);
+}"""
+    text = text.replace("MAINS", "\n".join(f"+ (void)c{k};" for k in range(len(lines)))).replace("CALLS", " ".join(f"[M c{k}];" for k in range(len(lines))))
+    text = text.replace("BODIES", "\n".join(body.replace("NAME", f"c{k}").replace("LINE", l[0]) for k, l in enumerate(lines))); want = "".join(l[1] + "\n3\n" for l in lines)
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"c{k}.wyv"; f.write_text(text.replace("TYPE", types[k])); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, (types[k], out[:500]))
+        with concurrent.futures.ThreadPoolExecutor(3) as pool: list(pool.map(one, range(3)))
+
+tests |= {"whole programs": whole_programs, "copies into properties": copies_into_properties} | {f"oracle: {p}.wyv": (lambda p=p: oracle(HERE / f"tests/{p}.wyv")) for p in PROGRAMS}
 tests |= {"structs that are passed": passed_structs, "oracle: passed_structs.wyv": lambda: oracle(HERE / "tests/passed_structs.wyv")}
 tests |= {"methods of arrays": lists, "oracle: lists.wyv": lambda: oracle(HERE / "tests/lists.wyv")}
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}

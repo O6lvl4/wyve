@@ -1180,6 +1180,8 @@ impl Rewriting {
                 // a block may read it
                 Stmt::Growing(t, x, _, _) if t == "fixed" => match lookup(&env, x) {
                     Some(Held::Array(t, _)) => Some((x, Held::Array(t.clone(), true))),
+                    // what a call returned, or what is held as it was made
+                    Some(Held::Growing(t)) if t != "Wyve$String" => Some((x, Held::Array(t.clone(), true))),
                     _ => None,
                 },
                 // a dictionary, too

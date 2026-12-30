@@ -1102,8 +1102,9 @@ impl<'a> Texts<'a> {
         match e {
             Expr::Call(x, f, all) if all.is_empty() && copies(f) && self.is_list(&var(x)) => var(x),
             Expr::Send(x, f, all) if all.is_empty() && copies(f) && self.is_list(x) => (**x).clone(),
-            // an array in a variable as well
-            Expr::Call(x, f, all) if all.is_empty() && copies(f) && self.of_lists() && self.at(x).is_none() && self.target(e).is_none() => var(x),
+            // an array in a variable as well, or in a property of another kind
+            Expr::Call(x, f, all) if all.is_empty() && copies(f) && self.of_lists() && self.target(e).is_none() => var(x),
+            Expr::Send(x, f, all) if all.is_empty() && copies(f) && self.of_lists() && self.target(e).is_none() && way_of(x).is_some() => (**x).clone(),
             e => e.clone(),
         }
     }
