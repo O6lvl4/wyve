@@ -203,6 +203,8 @@ pub struct Cpu {
     family: u64,
     model: u64,
     flags: Vec<String>,
+    /// Is the program for any x86?
+    any: bool,
 }
 
 fn is_set(name: &str, value: &str) -> bool {
@@ -222,6 +224,7 @@ impl Cpu {
         Cpu {
             vendor: field("vendor_id"), family: field("cpu family").parse().unwrap_or(0), model: field("model").parse().unwrap_or(0),
             flags: field("flags").split(' ').map(|f| String::from(f)).collect(),
+            any: x86 && std::env::var("WYVE_CPU").unwrap_or(String::new()).is_empty(),
         }
     }
 
@@ -277,6 +280,7 @@ impl Cpu {
     pub fn asking(&self) -> Asking {
         match std::env::var("WYVE_ASK").unwrap_or(String::new()).as_str() {
             "small" => return Asking::Small,
+            "plain" => return Asking::Plain,
             "under" => return Asking::Under,
             "many" => return Asking::Many,
             _ => {}
@@ -285,7 +289,7 @@ impl Cpu {
             // by its model, as some hosts hide that a 9V74 has AVX-512
             ("AuthenticAMD", 25, 0..=15 | 32..=95) => Asking::Under,
             ("AuthenticAMD", 25 | 26, _) | ("GenuineIntel", 6, 106 | 173 | 207) => Asking::Many,
-            _ => Asking::Small,
+            _ => if self.any { Asking::Plain } else { Asking::Small },
         }
     }
 

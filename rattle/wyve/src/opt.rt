@@ -16,6 +16,8 @@ const WORD: Number = Number::UInt64;
 pub enum Asking {
     /// Eight, if they are from -2^36 to 2^36
     Small,
+    /// The same, for a program that any x86 may run: that has no instruction for the larger of two `int`s
+    Plain,
     /// Eight, if they are from 0 to 2^31: one comparison
     Under,
     /// `Small` for a short loop. In one that starts with 48 or more to go, as many at once if they are from 0 to 2^23, also
@@ -701,7 +703,7 @@ impl Asking {
     /// short way as a long one, and up to 80 is no better. On those of AMD and Intel it is the short way that takes longer.
     fn start(self) -> usize {
         match self {
-            Asking::Small => 80,
+            Asking::Small | Asking::Plain => 80,
             _ => LONG,
         }
     }
@@ -963,10 +965,10 @@ fn rounds(how: Asking, s: &Code, known: &Ranges) -> Code {
         }
         Code::If(c, a, b) => branch(c.clone(), rounds(how, a, known), rounds(how, b, known)),
         Code::While(c, b) => {
-            if let Some(all) = swept(c, b) {
+            if let Some(all) = swept(c, b, how == Asking::Plain) {
                 return all;
             }
-            if let Some(first) = sought(c, b) {
+            if let Some(first) = sought(c, b, how == Asking::Plain) {
                 // `i` may be anywhere after that
                 return seq(first, looked(how, c, b, &Vec::new()));
             }
@@ -1000,7 +1002,7 @@ fn looked(how: Asking, c: &Val, b: &Code, known: &Ranges) -> Code {
     // On x86, with numbers of any length, a list of 12 to 60 bytes takes 0.5 to 0.8 times as long so. One that repeats, which
     // the processor learns, takes 2 to 4 times as long, and that is not what counts. On an M4 all of them got slower.
     match how {
-        Asking::Small => all,
+        Asking::Small | Asking::Plain => all,
         _ => late(Number::Int64, c, b, &all).unwrap_or(all),
     }
 }
