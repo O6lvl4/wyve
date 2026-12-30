@@ -6254,6 +6254,7 @@ PROGRAMS = {
     'chosen_properties': 'k1.1 k1.1 1\nk2.2 none 2\nk2.2 k2.2!\nk3.3 13, k5.14 24\nk6.25 k3.3 k3.3\nk7.26 26\n',
     'chosen_late': '001 7 1\n010 7 2\n011 6 4\n110 5 6\n0 1 11\nzx\n1\n2 2\nyes\n',
     'same_name_blocks': '@0\n2\n1\n@1\n1\n@2\n7 1\n2\n@3\nq\n4\n8\n@4\nq\n7\n@5\nq\n12\n@6\nq\n3 4\n@7\nq\n3 4\n@8\nq\n3 5 1\n@9\n3\n36\n@10\n3\n5\n@11\n3\n3\n@12\n3\nab1\nab2\n@13\n8\n10\nout 1\n@14\n10\n11\n2\n@15\n5\n2\ns1\n',
+    'choices_in_strings': '@0\ncdef\n@1\nab\n@2\nbcd\n@3\n99\n@4\n99\n@5\nef\na\n@6\ncdef\n@7\nc\n@8\nc\n@9\nc\n@10\nC\n@11\n7 2\n@12\nbc\n0\n@13\nbc\nbc\n@14\ny\n@15\nbcd\n@16\ny\n@17\n1\n@18\nab\n',
     'program_bank': '1 0 0\nann has 45 left\ncid: error 1\nbob has 5 left\nfrom ann +30\ntaken -25\n50 in 2 accounts\n',
     'program_words': ' 1|the quick brown.|\n 2|fox jumps over..|\n 3|the lazy dog and|\n 4|runs away.......|\nthe: 2\nand: 1\naway: 1\n1 0 THE slow BROWN\n',
     'program_maze': '7 -1\n  1  2 -1  8\n  2 -1  6  7\n  3  4  5  6\n',
@@ -7150,6 +7151,14 @@ def loop_without_type():
         for of in ("[", "3", "@\"a\""):
             f.write_text("int main(void)\n{\n    Array<int> *xs = @[1, 2];\n    for (" + of + " *n in xs) { Log(@\"x\"); }\n    return 0;\n}\n"); rc, out = run(WYVEC, "check", f); expect(rc != 0 and "expected" in out and ":4" in out, (of, rc, out))
 tests["loops without a type"] = loop_without_type
+
+def cores_in_one_form():
+    """Loops on several cores do the same in a program that `run` builds, where each loop has one form."""
+    with tempfile.TemporaryDirectory() as d:
+        for how in ([], ["--quick"]):
+            exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/cores.wyv", *how, "-o", exe); expect(rc == 0, out)
+            rc, out = run(exe); expect((rc, out) == (0, "6000015.0 12000000\n"), out)
+tests["cores in one form"] = cores_in_one_form
 
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on

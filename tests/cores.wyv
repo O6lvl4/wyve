@@ -1,0 +1,14 @@
+// Loops on several cores that read and write whole arrays: `run` builds them in one form, `exe` in several.
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<double> *xs = [MutableArray arrayWithLength:400001];
+        MutableArray<int> *ys = [MutableArray arrayWithLength:xs.count];
+        for (int r = 0; r < 5; r++) { [Parallel forCount:xs.count body:^(UInteger i) { xs[i] = xs[i] + (double)(i % 7); }]; }
+        [Parallel forCount:xs.count - 1 body:^(UInteger i) { ys[i] = (int)(xs[i] + xs[i + 1]); }];
+        double s = [Parallel sumFloat64Count:xs.count body:^double(UInteger i) { return xs[i]; }];
+        Int64 n = [Parallel sumInt64Count:ys.count body:^Int64(UInteger i) { return (Int64)ys[i]; }];
+        Log(@"%.1f %lld", s, n);
+    }
+    return 0;
+}
