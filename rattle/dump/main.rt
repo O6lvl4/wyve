@@ -7,7 +7,7 @@ use std::fs;
 use std::io::{self, Write};
 use wyve::lex::{own_tokens, program_tokens, raw_tokens, Kind, Mistake, Token};
 use wyve::parse::Parser;
-use wyve::tree::{Expr, Type};
+use wyve::tree::{Expr, Gives, Number, Stmt, Type};
 
 fn hexadecimal(text: &[u8]) -> String {
     text.iter().map(|b| format!("{b:02x}")).collect()
@@ -69,11 +69,54 @@ fn show(e: &Expr, out: &mut String) {
     out.push(')');
 }
 
+fn show_all_of(all: &[Stmt], out: &mut String) {
+    out.push('{');
+    for s in all.iter() {
+        // the kind, line, name, type, number, flag, two numbers, how each expression is shown, the expressions, and the statements inside
+        type Shown<'a> = (&'a str, u64, &'a str, &'a str, Option<Number>, bool, u64, u64, Vec<String>, Vec<&'a Expr>, Option<(&'a [Stmt], &'a [Stmt])>);
+        let none = Vec::new;
+        let (kind, line, x, ty, number, flag, low, sub, pieces, exprs, inside): Shown = match s {
+            Stmt::Log(all, l) => ("log", *l, "", "", None, false, 0, 0, all.iter().map(|p| p.0.key()).collect(), all.iter().map(|p| &p.1).collect(), None),
+            Stmt::Assign(x, i, add, e, l) => ("assign", *l, x, "", None, *add, 0, 0, none(), vec![i, e], None),
+            Stmt::Set(x, add, e, l) => ("set", *l, x, "", None, *add, 0, 0, none(), vec![e], None),
+            Stmt::Declare(n, x, e, l) => ("declare", *l, x, "", Some(*n), false, 0, 0, none(), vec![e], None),
+            Stmt::If(c, a, b, l) => ("when", *l, "", "", None, false, 0, 0, none(), vec![c], Some((a, b))),
+            Stmt::While(c, a, b, l) => ("while", *l, "", "", None, false, 0, 0, none(), vec![c], Some((a, b))),
+            Stmt::Return(e, l) => ("return", *l, "", "", None, false, 0, 0, none(), e.iter().collect(), None),
+            Stmt::Do(e, l) => ("do", *l, "", "", None, false, 0, 0, none(), vec![e], None),
+            Stmt::Leave(stay, l) => ("leave", *l, "", "", None, *stay, 0, 0, none(), Vec::new(), None),
+            Stmt::Record(ty, x, es, braces, l) => ("record", *l, x, ty, None, *braces, 0, 0, none(), es.iter().collect(), None),
+            Stmt::Records(ty, x, e, l) => ("records", *l, x, ty, None, false, 0, 0, none(), vec![e], None),
+            Stmt::Pointer(ty, x, e, l) => ("pointer", *l, x, ty, None, false, 0, 0, none(), vec![e], None),
+            Stmt::Growing(ty, x, e, l) => ("growing", *l, x, ty, None, false, 0, 0, none(), vec![e], None),
+            Stmt::Pool(a, l) => ("pool", *l, "", "", None, false, 0, 0, none(), Vec::new(), Some((a, &[]))),
+            Stmt::Buffer(n, x, e, l) => ("buffer", *l, x, "", Some(*n), false, 0, 0, none(), vec![e], None),
+            Stmt::Loop(x, low, sub, e, a, l) => ("loop", *l, x, "", None, false, *low, *sub, none(), vec![e], Some((a, &[]))),
+        };
+        out.push_str(&format!(" ({kind} {line} {x} {ty} {} {} {low} {sub}", number.map_or("none", |n| n.name()), flag as u8));
+        for p in pieces {
+            out.push(' ');
+            out.push_str(&p);
+        }
+        for e in exprs {
+            out.push(' ');
+            show(e, out);
+        }
+        if let Some((a, b)) = inside {
+            out.push(' ');
+            show_all_of(a, out);
+            show_all_of(b, out);
+        }
+        out.push(')');
+    }
+    out.push('}');
+}
+
 fn wrong(at: usize, what: &str, m: &Mistake) -> String {
     format!("{at} {what} {} wrong {} | {}\n", m.line, m.message, m.notes.join(" "))
 }
 
-/// An expression and a type from every token on.
+/// An expression, a type and a statement from every token on.
 fn show_all(tokens: Vec<Token>, out: &mut String) {
     let count = tokens.len();
     let mut p = Parser::new(tokens);
@@ -98,6 +141,23 @@ fn show_all(tokens: Vec<Token>, out: &mut String) {
                 out.push_str(&format!("{at} t to {} {number} {name} {} {}\n", p.at, pointer as u8, fixed as u8));
             }
             Err(m) => out.push_str(&wrong(at, "t", &m)),
+        }
+        p.reset(at);
+        // what a `return` gives differs from place to place
+        let held = |how: &str, ty: &str| Gives::Held(String::from(how), String::from(ty));
+        p.gives = match at % 4 {
+            0 => Gives::Nothing,
+            1 => held("growing", "int"),
+            2 => held("dictionary", "Wyve$String"),
+            _ => Gives::Array(Number::Int),
+        };
+        match p.stmt() {
+            Ok(all) => {
+                out.push_str(&format!("{at} s to {} ", p.at));
+                show_all_of(&all, out);
+                out.push('\n');
+            }
+            Err(m) => out.push_str(&wrong(at, "s", &m)),
         }
     }
 }

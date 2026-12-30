@@ -1,23 +1,19 @@
-// Reads an expression and a type from every token of each file, and prints what they are, as `rattle/dump` does: the two have to print the same.
+// Reads an expression, a type and a statement from every token of each file, and prints what they are, as `rattle/dump` does: the two have to print the same.
 
 #import "Lexer.wyv"
 #import "Names.wyv"
 #import "Tree.wyv"
 #import "Format.wyv"
 #import "Parser.wyv"
+#import "Statements.wyv"
 
 @interface Show
 + (void)token:(Token)t into:(MutableString *)out;
 + (void)expression:(Expr *)e into:(MutableString *)out;
-+ (String *)numberNamed:(Number)n;
++ (void)statements:(Array<Stmt *> *)all into:(MutableString *)out;
 + (void)file:(String *)path;
 @end
 @implementation Show
-+ (String *)numberNamed:(Number)n
-{
-    Array<String *> *all = @[@"none", @"int", @"Wyve$UInt64", @"float", @"double", @"Wyve$Byte", @"Wyve$Int64", @"BOOL", @"Wyve$UInt32", @"Wyve$Wide"];
-    return all[(int)n];
-}
 + (void)token:(Token)t into:(MutableString *)out
 {
     [out appendFormat:@" %zu", t.line];
@@ -43,7 +39,7 @@
         case NotExpr: [out appendString:@"(not"]; break;
         case FmaExpr: [out appendString:@"(fma"]; break;
         case CondExpr: [out appendString:@"(if"]; break;
-        case CastExpr: [out appendFormat:@"(as %@", [Show numberNamed:e.type]]; break;
+        case CastExpr: [out appendFormat:@"(as %@", [Numbers nameOf:e.type]]; break;
         case CallExpr: [out appendFormat:@"(call %@ %@", e.name, e.selector]; break;
         case SendExpr: [out appendFormat:@"(send %@", e.selector]; break;
         case BlockExpr:
@@ -54,6 +50,19 @@
     }
     for (Expr *p in e.parts) { [out appendString:@" "]; [Show expression:p into:out]; }
     [out appendString:@")"];
+}
++ (void)statements:(Array<Stmt *> *)all into:(MutableString *)out
+{
+    Array<String *> *names = @[@"log", @"assign", @"set", @"declare", @"when", @"while", @"return", @"do", @"leave", @"record", @"records", @"pointer", @"growing", @"pool", @"buffer", @"loop"];
+    [out appendString:@"{"];
+    for (Stmt *s in all) {
+        [out appendFormat:@" (%@ %zu %@ %@ %@ %d %llu %llu", names[(int)s.kind], s.line, s.name, s.type, [Numbers nameOf:s.number], s.flag, s.low, s.sub];
+        for (String *p in s.pieces) { [out appendFormat:@" %@", p]; }
+        for (Expr *e in s.exprs) { [out appendString:@" "]; [Show expression:e into:out]; }
+        if (s.kind == IfStmt || s.kind == WhileStmt || s.kind == PoolStmt || s.kind == LoopStmt) { [out appendString:@" "]; [Show statements:s.body into:out]; [Show statements:s.other into:out]; }
+        [out appendString:@")"];
+    }
+    [out appendString:@"}"];
 }
 + (void)file:(String *)path
 {
@@ -66,6 +75,9 @@
     if (![n read:lexer.tokens]) { Log(@"%zu wrong %@", n.whyLine, n.why); return; }
     Parser p = [Parser new]; MutableString *out = [MutableString string];
     for (Token t in n.tokens) { [p.tokens addObject:t]; }
+    MutableArray<Gives> *gives = [MutableArray array];
+    [gives addObject:(Gives){NothingGiven, NoNumber, @"", @""}]; [gives addObject:(Gives){HeldGift, NoNumber, @"growing", @"int"}];
+    [gives addObject:(Gives){HeldGift, NoNumber, @"dictionary", @"Wyve$String"}]; [gives addObject:(Gives){NumberArray, IntNumber, @"", @""}];
     for (UInteger at = 0; at < n.tokens.count; at++) {
         [p reset:at]; [out setString:@""];
         Expr *e = [p expression];
@@ -73,9 +85,15 @@
         else { [out appendFormat:@"%zu e to %zu ", at, p.at]; [Show expression:e into:out]; }
         Log(@"%@", out);
         [p reset:at];
-        Type t = [p type];
+        Type t = [p type]; UInteger past = p.at;
         if (p.why.length > 0) { Log(@"%zu t %zu wrong %@ | %@", at, p.whyLine, p.why, p.note); }
-        else { Log(@"%zu t to %zu %@ %@ %d %d", at, p.at, [Show numberNamed:t.number], t.name, t.isPointer, t.isConst); }
+        else { Log(@"%zu t to %zu %@ %@ %d %d", at, past, [Numbers nameOf:t.number], t.name, t.isPointer, t.isConst); }
+        [p reset:at]; [out setString:@""]; p.gives = gives[at % 4];
+        MutableArray<Stmt *> *all = [MutableArray array];
+        [p statement:all];
+        if (p.why.length > 0) { [out appendFormat:@"%zu s %zu wrong %@ | %@", at, p.whyLine, p.why, p.note]; }
+        else { [out appendFormat:@"%zu s to %zu ", at, p.at]; [Show statements:all into:out]; }
+        Log(@"%@", out);
     }
 }
 @end

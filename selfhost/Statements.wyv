@@ -1018,13 +1018,13 @@
         if (![[self name:how] isEqualToString:@"alloc"]) { [self wrong:[@"expected " stringByAppendingString:how] line:m.line]; }
         [self expect:@"]"];
     }
-    String *l = [self name:how]; Expr *room = [Flow number:8];
+    String *l = [self name:how]; BOOL isEmpty = twice ? [l isEqualToString:@"init"] : [l isEqualToString:@"array"] || [l isEqualToString:@"new"]; Expr *room = [Flow number:8];
     if ([l isEqualToString:twice ? @"initWithCapacity" : @"arrayWithCapacity"]) { [self expect:@":"]; room = [self expression]; }
     else if ([l isEqualToString:twice ? @"initWithLength" : @"arrayWithLength"]) {
         if (isRow || [type isEqualToString:@"Wyve$String"]) { [self unsupported:[String stringWithFormat:@"an array of `%@` that starts with a length", type] line:line]; }
         [self expect:@":"];
         room = [[Expr call:@"#zeros" selector:@""] with:[self expression]];
-    } else if (![l isEqualToString:twice ? @"init" : @"array"] && (twice || ![l isEqualToString:@"new"])) { [self wrong:[@"expected " stringByAppendingString:how] line:m.line]; }
+    } else if (!isEmpty) { [self wrong:[@"expected " stringByAppendingString:how] line:m.line]; }
     [self expect:@"]"]; [self declared];
     [out addObject:[Stmt make:GrowingStmt type:type name:x of:room line:line]];
 }
@@ -1079,6 +1079,7 @@
         if (![label isEqualToString:@"alloc"]) { [self wrong:how line:line]; }
         label = [self label];
     }
+    BOOL isEmpty = twice ? [label isEqualToString:@"init"] : [label isEqualToString:@"set"] || [label isEqualToString:@"new"];
     if ([label isEqualToString:twice ? @"initWithSet" : @"setWithSet"]) {
         [self expect:@":"];
         String *y = [self name:@"a set"];
@@ -1091,7 +1092,7 @@
                 Expr *all = [Expr call:@"" selector:@""]; [self list:@"]" into:all];
                 for (Expr *e in all.parts) { [out addObject:[Flow send:@"#put:" to:x with:e line:line]]; }
             } else { [out addObject:[Flow send:@"#all:" to:x with:[self expression] line:line]]; }
-        } else if (![label isEqualToString:twice ? @"init" : @"set"] && (twice || ![label isEqualToString:@"new"])) { [self wrong:how line:line]; }
+        } else if (!isEmpty) { [self wrong:how line:line]; }
     }
     [self expect:@"]"]; [self expect:@";"];
 }
