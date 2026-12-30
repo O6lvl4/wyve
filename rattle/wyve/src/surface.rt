@@ -361,13 +361,71 @@ impl Program {
                 Stmt::Declare(_, x, _, _) | Stmt::Buffer(_, x, _, _) => Some((x.clone(), String::new())),
                 _ => None,
             };
-            let s = s.with(&|e| mapped(&|e| self.either(&env, e), e), &|b| b.to_vec());
+            let mut s = s.with(&|e| mapped(&|e| self.either(&env, e), e), &|b| b.to_vec());
+            // `[s stringByAppendingString:b ? @"x" : @"y"]`: what is chosen gets a name in front of the statement
+            let takes_choice = matches!(&s, Stmt::Do(Expr::Call(_, sel, all), _) if chosen(sel, all).is_some());
+            if !takes_choice && !matches!(s, Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _)) {
+                let mut named = Vec::new();
+                let es: Vec<Expr> = s.exprs().into_iter().map(|e| self.unchosen(&env, false, e, &mut named)).collect();
+                if !named.is_empty() {
+                    let bodies: Vec<Vec<Stmt>> = s.bodies().into_iter().cloned().collect();
+                    let line = s.line();
+                    s = s.rebuilt(es, bodies);
+                    for (x, e) in named {
+                        self.plain_one(gives, &env, Stmt::Record(String::from("Wyve$String"), x.clone(), vec![e], false, line), &mut out);
+                        env.insert(0, (x, String::from("Wyve$String")));
+                    }
+                }
+            }
             self.plain_one(gives, &env, s, &mut out);
             if let Some(h) = here {
                 env.insert(0, h);
             }
         }
         out
+    }
+
+    /// Is it a string, as far as that is plain to see?
+    fn is_text(&self, env: &Holds, e: &Expr) -> bool {
+        match e {
+            Expr::Var(x) => {
+                let mut parts = x.split('.');
+                let mut ty = match lookup(env, parts.next().unwrap_or("")) {
+                    Some(t) => t.clone(),
+                    None => return false,
+                };
+                for f in parts {
+                    ty = match self.part(&ty, f) {
+                        Some(t) => t.clone(),
+                        None => return false,
+                    };
+                }
+                ty == "Wyve$String"
+            }
+            Expr::Cond(_, a, b) => self.is_text(env, a) || self.is_text(env, b),
+            e => self.type_of_made(env, e).map_or(false, |t| t == "Wyve$String"),
+        }
+    }
+
+    /// `e` with a name for each choice between strings that is an argument. Not where it may be that nobody asks for it.
+    fn unchosen(&self, env: &Holds, is_argument: bool, e: &Expr, named: &mut Vec<(String, Expr)>) -> Expr {
+        match e {
+            Expr::Cond(_, _, _) if is_argument && self.is_text(env, e) => {
+                let mut n = named.len();
+                while lookup(env, &format!(".chosen{n}")).is_some() || named.iter().any(|x| x.0 == format!(".chosen{n}")) {
+                    n += 1;
+                }
+                let x = format!(".chosen{n}");
+                named.push((x.clone(), e.clone()));
+                Expr::Var(x)
+            }
+            Expr::Cond(_, _, _) | Expr::Binary(Op::And | Op::Or, _, _) | Expr::Block(_, _, _) => e.clone(),
+            e => {
+                let is_call = matches!(e, Expr::Call(_, _, _) | Expr::Send(_, _, _));
+                let es = e.parts().into_iter().map(|a| self.unchosen(env, is_call, a, named)).collect();
+                e.rebuilt(es)
+            }
+        }
     }
 
     fn plain_one(&self, gives: bool, env: &Holds, s: Stmt, out: &mut Vec<Stmt>) {

@@ -14,7 +14,7 @@ pub const PRELUDE_COPY: &str = include_str!("sources/prelude_copy.wyv");
 
 /// Files that a program has as if it imported them, where it uses one of these words and does not declare it itself. Each
 /// is read only then.
-pub const LIBRARY: [(&str, &str, &[&str]); 19] = [
+pub const LIBRARY: [(&str, &str, &[&str]); 22] = [
     ("Errors.wyv", include_str!("sources/library/Errors.wyv"), &["Error", "NotFound", "NotReadable", "NotANumber"]),
     ("Orders.wyv", include_str!("sources/library/Orders.wyv"), &["ComparisonResult", "OrderedAscending", "OrderedSame", "OrderedDescending"]),
     ("Ranges.wyv", include_str!("sources/library/Ranges.wyv"),
@@ -28,7 +28,10 @@ pub const LIBRARY: [(&str, &str, &[&str]); 19] = [
     ("Arguments.wyv", include_str!("sources/library/Arguments.wyv"), &["Arguments"]),
     ("Files.wyv", include_str!("sources/library/Files.wyv"), &["stringWithContentsOfFile"]),
     ("Letters.wyv", include_str!("sources/library/Letters.wyv"), &["capitalizedString", "caseInsensitiveCompare", "stringByPaddingToLength"]),
-    ("Characters.wyv", include_str!("sources/library/Characters.wyv"), &["CharacterSet", "stringByTrimmingCharactersInSet"]),
+    ("Characters.wyv", include_str!("sources/library/Characters.wyv"), &["CharacterSet", "stringByTrimmingCharactersInSet", "componentsSeparatedByCharactersInSet"]),
+    ("Copies.wyv", include_str!("sources/library/Copies.wyv"), &["copy"]),
+    ("Equal.wyv", include_str!("sources/library/Equal.wyv"), &["isEqual"]),
+    ("Options.wyv", include_str!("sources/library/Options.wyv"), &["NumericSearch", "CaseInsensitiveSearch", "LiteralSearch"]),
     ("Lines.wyv", include_str!("sources/library/Lines.wyv"), &["linesOfText"]),
     ("Sets.wyv", include_str!("sources/library/Sets.wyv"), &["Set", "MutableSet"]),
     ("Mutable.wyv", include_str!("sources/library/Mutable.wyv"), &["insertString", "deleteCharactersInRange", "replaceCharactersInRange", "setString"]),
@@ -69,6 +72,12 @@ pub fn order_for(ty: &str, size: u64) -> String {
         ty,
     )
 }
+
+/// `%g`, and `%@` in so many places
+pub const SHORT: &str = include_str!("sources/short.wyv");
+
+/// What `%@` shows of numbers and strings in an array
+pub const SHOWN: &str = include_str!("sources/shown.wyv");
 
 /// What is about two sets of these numbers.
 pub fn sets_for(t: Number) -> String {

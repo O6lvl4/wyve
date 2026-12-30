@@ -1770,7 +1770,9 @@ def formats():
     for seed in (1, 2): rc, out = run(sys.executable, HERE / "tests/formats.py", WYVEC, seed, 1200); expect(rc == 0, out)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "f.wyv"
-        for body, code, said in [('Log(@"%5d|%x|%5d|%-4d|", 3, 255, 1 < 2, 7);', 0, "    3|ff|    1|7   |"), ('Log(@"%5@", @"a");', 1, "unknown `%5`"), ('Log(@"%1000d", 1);', 1, "at most 999 wide"), ('Log(@"%-05q", 1);', 1, "unknown `%-05q`"),
+        for body, code, said in [('Log(@"%5d|%x|%5d|%-4d|", 3, 255, 1 < 2, 7);', 0, "    3|ff|    1|7   |"), ('Log(@"%5@|%-3@|%2@|%4@|", @"a", @"bc", @"long", @"");', 0, "    a|bc |long|    |"), ('String *s = [String stringWithFormat:@"%4@|%-4@|%1@|%2@", @"ab", @"cd", @"efg", @""]; Log(@"%@|%6@", s, s);', 0, "  ab|cd  |efg|  |  ab|cd  |efg|  "),
+                                 ('Log(@"%05@", @"a");', 1, "`%@` takes a width and `-`"), ('Log(@"%5@", 3);', 1, "`%5@` needs a string"), ('Log(@"%g %g %.3g|%8g|%-8g|%08.2g|%+g", 0.1f, 1e6, 2.0 / 3.0, 1.5, 1.5, -1.5, 3.0);', 0, "0.1 1e+06 0.667|     1.5|1.5     |-00001.5|+3"),
+                                 ('Log(@"%g", 3);', 1, "`%.6g` needs a `float`"), ('Log(@"%.21g", 1.0);', 1, "at most 20 digits"), ('Log(@"%1000d", 1);', 1, "at most 999 wide"), ('Log(@"%-05q", 1);', 1, "unknown `%-05q`"),
                                  ('Log(@"%5d", 1.0);', 1, "`%5d` needs an `int`"), ('Log(@"%05x", 1.0);', 1, "`%05x` needs a whole number"), ('Log(@"%-+8.3f", 1);', 1, "`%-+8.3f` needs a `float`"), ('Log(@"%5%");', 1, "unknown"), ('@autoreleasepool { String s = [String stringWithFormat:@"%05d|%-3c|%+.1f|%x", -7, (Byte)122, 2.5, -1]; Log(@"%@ %zu", s, s.length); }', 0, "-0007|z  |+2.5|ffffffff 23"), ('@autoreleasepool { String s = [String stringWithFormat:@"%05x", 1.0]; Log(@"%@", s); }', 1, "`%05x` needs a whole number")]:
             f.write_text("int main(void) { " + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f); expect(rc == code and said in out, f"{body}: {rc} {out}")
 
@@ -1811,9 +1813,12 @@ def array_parts():
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "p.wyv"
         for body, says in [("Array<int> *b = [a subarrayWithRange:MakeRange(3, 2)];", None), ("Array<int> *b = [a subarrayWithRange:MakeRange(5, 0)];", None), ("Array<int> *b = [a subarrayWithRange:MakeRange(UIntegerMax, 2)];", None),
-                           ('Log(@"%zu", [a subarrayWithRange:MakeRange(0, 1)].count);', "give it a name first"), ("Array<double> *d = @[1.0]; BOOL k = [a isEqualToArray:d];", "one is an array of `int`"),
+                           ("Array<double> *d = @[1.0]; BOOL k = [a isEqualToArray:d];", "one is an array of `int`"),
                            ("Array<B> *d = @[]; BOOL k = [d isEqualToArray:d];", "a struct has no equality")]:
             f.write_text("typedef struct { int k; } B;\n" + in_main("Array<int> *a = @[1, 2, 3, 4]; " + body)); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1, 3) if says is None else rc in (1, 3) and says in out, f"{body}: {rc} {out}")
+        f.write_text(in_main('Array<int> *a = @[1, 2, 3, 4]; Log(@"%zu", [a subarrayWithRange:MakeRange(1, 2)].count);')); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "2\n", out)
+        # what is returned says of what type the numbers are
+        f.write_text("@interface T : Struct\n@property String *text;\n@property UInteger at;\n- (Byte)next;\n@end\n@implementation T\n- (Byte)next { return self.at < 3 ? [self.text characterAtIndex:self.at] : 0; }\n@end\n" + in_main('T t = {@"abc", 1}; Log(@"%c", [t next]);')); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "b\n", out)
 
 SELF_AND_BLOCKS = """@interface B : Struct
 @property int x;
@@ -2187,19 +2192,32 @@ NO_PLAYERS = {
     "property": (PLAYER + SPEAKER + "@interface Y : Struct\n@property id<Player> y;\n@end\n", 1, 'only the type of a parameter'),
     "optional": ("@protocol Q\n@optional\n- (void)x;\n@end\n", 3, '`@optional`'),
     "plus": ("@protocol Q\n+ (void)x;\n@end\n", 3, '`+` method in a protocol'),
-    "inherits": (PLAYER + "@protocol Q <Player>\n@end\n", 3, 'takes in another'),
     "vectorize": ("@protocol Q\n@vectorize(require)\n- (void)x;\n@end\n", 1, 'is up to each type'),
     "mistake inside": (PLAYER + SPEAKER + bus("return y;") + "int main(void) { Speaker s = {2.0f};  return 0; }\n", 1, '`y` is not defined'),
     "other protocol": (PLAYER + "@protocol Q\n- (int)q;\n@end\n" + SPEAKER + "@interface Z\n+ (int)z:(id<Q>)a;\n@end\n@implementation Z\n+ (int)z:(id<Q>)a { return [a q]; }\n@end\n" + bus("return [Z z:to];") + "int main(void) { Speaker s = {2.0f};  return 0; }\n", 1, '`id<Player>` does not say that it is a `Q`'),
     "unused, no type": (PLAYER + bus("return [to nope];"), 1, 'has no `- nope`'),
     "not implemented": (PLAYER + SPEAKER + "@interface Bus\n+ (float)send:(float)x to:(id<Player>)to;\n@end\n@implementation Bus\n@end\nint main(void) { Speaker s = {2.0f};  return 0; }\n", 1, '`send:to:` is declared in @interface Bus but never implemented'),
-    "kept category": (PLAYER + SPEAKER + "@interface Speaker (More) <Player>\n@end\n", 3, 'a protocol in a category'),
     "bounds differ": ("@protocol Q\n@bounds(a: n)\n- (int)q:(const int *)a count:(UInteger)n and:(UInteger)m;\n@end\n@interface T : Struct <Q>\n@property int k;\n@bounds(a: m)\n- (int)q:(const int *)a count:(UInteger)n and:(UInteger)m;\n@end\n@implementation T\n- (int)q:(const int *)a count:(UInteger)n and:(UInteger)m { return 1; }\n@end\n", 1, 'with other promises'),
+    'no property': ('@protocol Named\n@property (readonly) int id2;\n@end\n@interface S : Struct <Named>\n@property int k;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'has no `- id2`'),
+    'other type': ('@protocol Named\n@property (readonly) int id2;\n@end\n@interface S : Struct <Named>\n@property float id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'has no `- id2`'),
+    'readonly': ('@protocol Named\n@property int id2;\n@end\n@interface S : Struct <Named>\n@property (readonly) int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'is `readonly`'),
+    'no setter': ('@protocol Named\n@property int id2;\n@end\n@interface S : Struct <Named>\n@property int k;\n@end\n@implementation S\n- (int)id2 { return 1; }\n@end\nint main(void) { return 0; }\n', 1, 'has no `- setId2:`'),
+    'circle': ('@protocol A <B>\n@end\n@protocol B <A>\n@end\n@interface S : Struct <A>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'takes in itself'),
+    'no parent': ('@protocol A <Nope>\n@end\n@interface S : Struct <A>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'there is no `@protocol Nope`'),
+    "parent's method": ('@protocol Named\n@property (readonly) int id2;\n@end\n@protocol B <Named>\n- (int)b;\n@end\n@interface S : Struct <B>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'has no `- b`'),
+    'parents differ': ('@protocol Named\n@property (readonly) int id2;\n@end\n@protocol B <Named>\n- (float)id2;\n@end\n@interface S : Struct <B>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'with other types'),
+    'category of none': ('@protocol Named\n@property (readonly) int id2;\n@end\n@interface X\n@end\n@implementation X\n@end\n@interface X (Y) <Named>\n@end\nint main(void) { return 0; }\n', 1, 'only a struct can be a `Named`'),
+    'array': ('@protocol A\n@property Array<int> *xs;\n@end\nint main(void) { return 0; }\n', 3, 'as a property in a protocol'),
+    'getter': ('@protocol A\n@property (getter=isOn) BOOL on;\n@end\nint main(void) { return 0; }\n', 3, 'in a protocol'),
+    'set it': ('@protocol Named\n@property int id2;\n@end\n@interface S : Struct <Named>\n@property int id2;\n@end\n@implementation S\n\n@end\n@interface T\n+ (void)t:(id<Named>)a;\n@end\n@implementation T\n+ (void)t:(id<Named>)a { a.id2 = 3; }\n@end\nint main(void) { return 0; }\n', 1, 'cannot be changed here'),
+    'set by message': ('@protocol Named\n@property int id2;\n@end\n@interface S : Struct <Named>\n@property int id2;\n@end\n@implementation S\n\n@end\n@interface T\n+ (void)t:(id<Named>)a;\n@end\n@implementation T\n+ (void)t:(id<Named>)a { [a setId2:3]; }\n@end\nint main(void) { return 0; }\n', 1, 'has no `- setId2:`'),
+    'twice': ('@protocol A\n@property int a;\n- (int)a;\n@end\nint main(void) { return 0; }\n', 1, 'is twice in the protocol'),
 }
 def protocols():
     """A method with an `id<Player>` is there for each type that is one; what it says is held to the protocol."""
     want = "8.0 4.5\n3.5 3.0\nspeaker\ntape\n3.0 3.0\n2.0\n1.0\n1.0 5.0\n12\n12.0 0.5\n3.5 3.5 2.5\n7.0\n"
     rc, out = run(WYVEC, "run", HERE / "tests/protocols.wyv"); expect(rc == 0 and out == want, out)
+    rc, out = run(WYVEC, "run", HERE / "tests/protocols_more.wyv"); expect(rc == 0 and out == "left 4\n12.0\nside B 6\n5.5\ndot 3\n348\n", out)
     clang = os.environ.get("WYVE_CLANG", "clang")
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
@@ -2364,7 +2382,7 @@ int main(void) { static float x[4096], y[4096]; double worst = 0;
         kernel = lambda body: "@interface T\n@vectorize(require)\n+ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;\n@end\n@implementation T\n+ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { " + body + " } }\n@end\n"
         for code, want in [(kernel("float e = x[i]; float d = e * e; y[i] = d + e;"), None), (kernel("float e = 2.0f; y[i] = x[i]; y[i] += e;"), None),
                            (kernel("float e = x[i]; y[i] = 1.0f; y[i] = e;"), "apply to kernels"), (kernel("float e = x[i]; e = 1.0f; y[i] = e;"), "apply to kernels"),
-                           (kernel("y[i] = exp(x[i], 1.0f);"), "`exp` takes one number"), (kernel("y[i] = tanh(x[i]);"), "apply to kernels"), (kernel("y[i] = cosh(x[i]);"), "calling `cosh`"),
+                           (kernel("y[i] = exp(x[i], 1.0f);"), "`exp` takes one number"), (kernel("y[i] = tanh(x[i]);"), "apply to kernels"), (kernel("y[i] = cosh(x[i]);"), "apply to kernels"), (kernel("y[i] = lgamma(x[i]);"), "`lgamma` is not a block"),
                            ("int main(void) { double (^f)(double) = ^(double x) { return sin(x) * 2.0; }; Log(@\"%.3f %.3f\", f(1.0), [Math exp:1.0f]); return 0; }\n", None),
                            ("int main(void) { double d = exp(1.0); Log(@\"%.4f %.3f\", d, pow(2, 0.5)); return 0; }\n", None)]:
             (d / "b.wyv").write_text(code); rc, out = run(WYVEC, "check", d / "b.wyv"); expect((rc == 0) if want is None else (rc != 0 and want in out), code + out)
@@ -3625,7 +3643,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
@@ -3933,6 +3951,52 @@ WAYS_OUT = [
     ("int seen[6]; for (int i = 0; i < 6; i++) { seen[i] = 0; } for (int i = 0; i < 60000; i++) { seen[arc4random_uniform(6)]++; } BOOL ok = YES; for (int i = 0; i < 6; i++) { ok = ok && seen[i] > 9400 && seen[i] < 10600; } "
      'UInteger a = arc4random(); UInteger b = arc4random(); Log(@"%d %d %d %zu %zu", ok, a < 4294967296, a != b, arc4random_uniform(1), arc4random_uniform(0));', 0, "1 1 1 0 0\n")]
 tests["exit, fmod and random numbers"] = ways_out
+def exact_math():
+    """The functions of numbers that came later are less than one unit in the last place off."""
+    sys.path.insert(0, str(HERE / "tests")); import exact_math as m
+    with tempfile.TemporaryDirectory() as d:
+        f, lib = Path(d) / "m.wyv", Path(d) / ("m.dylib" if sys.platform == "darwin" else "m.so"); f.write_text(m.source())
+        rc, out = run(WYVEC, "lib", f, "-o", lib); expect(rc == 0, out)
+        bad = m.failures(lib); expect(not bad, f"{len(bad)}: {bad[:4]}")
+        f.write_text(in_main('Log(@"%d %.3f", (int)hypotf(3.0f, 4.0f), log2(8.0)); double x = hypot(1.0);')); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "takes two numbers" in out, out)
+tests["asin, sinh, log2 and others, against 50 digits"] = exact_math
+ENUM_TOP = 'typedef enum : int { KindA, KindB } Kind;\ntypedef enum : int { ColorRed, ColorBlue } Color;\n@interface P : Struct\n@property Kind kind;\n@property (nonatomic) Color color, other;\n@end\n@implementation P\n@end\n@interface T\n+ (int)f:(Kind)k and:(Color)c;\n@end\n@implementation T\n+ (int)f:(Kind)k and:(Color)c { BODY return k + c; }\n@end\n'
+ENUM_BAD = ['Kind k = ColorBlue;', 'Kind k = KindA; k = ColorRed;', 'Kind k = KindA; if (k == ColorBlue) { n = 1; }', 'P p = [P new]; p.kind = ColorBlue;', 'P p = [P new]; if (p.other != KindB) { n = 2; }', 'Kind k = KindA; while (n < 3) { n++; if (n == 2) { k = ColorRed; } }', 'Kind a = KindA, b = KindB; a = ColorBlue;']
+ENUM_GOOD = ['Kind k = KindB; k = KindA; n = k;', 'Kind k = 1; Color c = ColorBlue; if (c == ColorBlue && k == KindB) { n = 5; }', '{ Kind k = KindA; n = k; } { int k = ColorBlue; n = k; k = ColorRed; }', 'Kind k = (int)ColorBlue; n = k;', 'P p = [P new]; p.kind = KindB; p.color = ColorBlue; n = p.kind;', 'int k = KindA; k = ColorBlue; n = k;', 'Kind k = n > 0 ? KindA : KindB; n = k;']
+def other_enumerations():
+    """A variable, a parameter or a property of one enumeration takes no name of another."""
+    with tempfile.TemporaryDirectory() as d:
+        def says(i, main, method=""):
+            f = Path(d) / f"a{i}.wyv"; f.write_text(ENUM_TOP.replace("BODY", method) + "int main(void) { int n = 0; " + main + ' Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }'); return run(WYVEC, "check", f)
+        for i, (main, method) in enumerate([(b, "") for b in ENUM_BAD] + [("", "k = ColorRed;"), ("", "if (c == KindA) { return 1; }")]):
+            rc, out = says(i, main, method); expect(rc == 1 and "is needed here; `(int)" in out, (main, method, out))
+        for i, main in enumerate(ENUM_GOOD): rc, out = says(100 + i, main); expect(rc == 0, (main, out))
+tests["names of another enumeration"] = other_enumerations
+def first_program():
+    """The programs of docs/start.md print what the page says."""
+    parts = re.findall(r"```objc\n(.*?)```\s+```console\n(.*?)```", (HERE / "docs/start.md").read_text(), re.S); expect(len(parts) == 5, len(parts))
+    with tempfile.TemporaryDirectory() as d:
+        for i, (code, said) in enumerate(parts):
+            f = Path(d) / f"p{i}.wyv"; f.write_text(code); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == "".join(x for x in said.splitlines(True) if not x.startswith("$ ")), (i, rc, out))
+def chosen_strings():
+    """`c ? @"a" : @"b"` as an argument of any method."""
+    rc, out = run(WYVEC, "run", HERE / "tests/chosen_strings.wyv"); expect(rc == 0 and out == "2 1\nsame word!\n4 4\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text(in_main('BOOL d = YES; MutableArray<String *> *q = [MutableArray array]; [q addObject:d ? @"a" : @"b"]; Log(@"%@", [String stringWithFormat:@"%@%@%d", d ? q[0] : @"x", d ? @"c" : @"d", 4]);'))
+        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "ac4\n", out)
+# what Foundation gives with NSNumericSearch, NSCaseInsensitiveSearch and both, each with NSLiteralSearch
+OPTIONS = [("file10", "file9", 1, -1, 1), ("a007", "a7", 0, -1, 0), ("A2", "a10", -1, 1, -1), ("a", "B", 1, -1, -1), ("x1y", "x01y", 0, 1, 0), ("", "0", -1, -1, -1), ("Zz", "zZ", -1, 0, 0)]
+def objc_lines():
+    """Lines that programs in Objective-C are full of."""
+    rc, out = run(WYVEC, "run", HERE / "tests/objc_lines.wyv"); expect(rc == 0 and out == "Write Read\n1 0 1 0\n1 file1 File9 file10 1\n2 3\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; o = ("NumericSearch", "CaseInsensitiveSearch", "CaseInsensitiveSearch | NumericSearch")
+        f.write_text(in_main(" ".join(f'Log(@"%d", [@"{a}" compare:@"{b}" options:{x}]);' for a, b, *_ in OPTIONS for x in o))); rc, out = run(WYVEC, "run", f)
+        expect(rc == 0 and out.split() == [str(w) for _, _, *want in OPTIONS for w in want], out)
+        f.write_text(in_main("unichar c = 3;")); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "write `Byte`" in out, out)
+tests |= {"lines of Objective-C": objc_lines, "oracle: objc_lines.wyv": lambda: oracle(HERE / "tests/objc_lines.wyv")}
+tests |= {"a first program": first_program, "a choice between strings as an argument": chosen_strings, "oracle: chosen_strings.wyv": lambda: oracle(HERE / "tests/chosen_strings.wyv")}
 def made_arrays():
     """Arrays that are made of others, and what changes more than one element."""
     top = ('typedef struct { int k; String *name; } P;\nint main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; '
@@ -3973,6 +4037,58 @@ def dates():
                      '    Array<Date *> *all = @[d, [d dateByAddingTimeInterval:2.0]]; Result<Date *> *r = [T found];\n    if (r.ok) { Log(@"%.1f %.1f %.1f %@", [T of:d], [T of:all[1]], [T of:r.value], [@"1a2" stringByTrimmingCharactersInSet:c]); }\n    return 0;\n}\n')
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "5.0 7.0 5.0 a\n", out)
 tests["dates"] = dates
+def descriptions():
+    """What `%@` shows of arrays, dictionaries, sets and structs. `tests/shown.txt` is what Foundation shows of the same."""
+    rc, out = run(WYVEC, "run", HERE / "tests/shown.wyv"); expect(rc == 0 and out == (HERE / "tests/shown.txt").read_text(), out[:2000])
+    # and what a method gives of a dictionary without a name for it
+    top = ('@interface K\n+ (Array<String *> *)keys:(Dictionary<int> *)d;\n+ (Array<int> *)values:(Dictionary<int> *)d;\n+ (Array<String *> *)some:(Dictionary<int> *)d;\n@end\n@implementation K\n+ (Array<String *> *)keys:(Dictionary<int> *)d { return d.allKeys; }\n+ (Array<int> *)values:(Dictionary<int> *)d { return [d allValues]; }\n+ (Array<String *> *)some:(Dictionary<int> *)d { return d.count > 1 ? d.allKeys : @[@"q"]; }\n@end\n'
+           'typedef struct { int k; } P;\n@interface Ball : Struct\n@property int x;\n- (String *)description;\n@end\n@implementation Ball\n- (String *)description { return [String stringWithFormat:@"ball %d", self.x]; }\n@end\n'
+           'int main(void) { @autoreleasepool { Ball b = {4}; Array<Ball> *bs = @[b, (Ball){5}]; MutableDictionary<int, Ball> *d = [MutableDictionary dictionary]; d[1] = b; ')
+    with tempfile.TemporaryDirectory() as t:
+        def one(k):
+            f = Path(t) / f"{k}.wyv"; f.write_text(top + DESCRIPTIONS[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want, says), (rc, out) in zip(DESCRIPTIONS, pool.map(one, range(len(DESCRIPTIONS)))): expect(rc == want and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
+DESCRIPTIONS = [
+    ('Log(@"%@ and %@", b, bs[1]); Log(@"%@%@", bs, d);', 0, 'ball 4 and ball 5\n(\n    "ball 4",\n    "ball 5"\n){\n    1 = "ball 4";\n}\n'),
+    ('String *s = [String stringWithFormat:@"<%@>", @[1]]; Log(@"%@ %zu %zu", s, bs.description.length, [bs description].length); Log(@"%@", @[@"a", @"b c"]);', 0, '<(\n    1\n)> 30 30\n(\n    a,\n    "b c"\n)\n'),
+    # letters that are not ASCII stay readable, which they do not in Foundation
+    ('Array<String *> *w = @[@"日本", @"é"]; Log(@"%@", w); Log(@"%@%@", d.allKeys, d.allValues);', 0, '(\n    "日本",\n    "é"\n)\n(\n    1\n)(\n    "ball 4"\n)\n'),
+    ('[bs enumerateObjectsUsingBlock:^(Ball x, UInteger i, BOOL *stop) { Array<UInteger> *n = @[i]; Print(@"%@ %@ ", x, n); }]; Log(@"%@", [Date dateWithTimeIntervalSince1970:0.0]);', 0,
+     "ball 4 (\n    0\n) ball 5 (\n    1\n) 1970-01-01 00:00:00 +0000\n"),
+    ('P p = {1}; Log(@"%@", p);', 1, "it has none"), ('Array<P> *p = @[(P){1}]; Log(@"%@", p);', 1, "it has none"), ('Array<Array<int> *> *r = @[@[1]]; Log(@"%@", r);', UNSUPPORTED, "an array of arrays"),
+    ('int n = 3; Log(@"%@", n);', 1, "needs a string"), ('MutableString *m = [@"a" mutableCopy]; [m appendString:@"b"]; Log(@"%@", m); Log(@"%@ %zu", [K keys:@{@"b": 1, @"a": 2}], [K values:@{@"b": 7}].count); Log(@"%@%@", [K some:@{@"b": 1}], [K some:@{@"b": 1, @"a": 2}]);', 0, "ab\n(\n    b,\n    a\n) 1\n(\n    q\n)(\n    b,\n    a\n)\n")]
+tests["what %@ shows"] = descriptions
+ANOTHER_TIME = "would be worked out at another time"
+def picks():
+    """Arrays picked from others and put in order, also in the middle of an expression."""
+    top = 'typedef struct { int k; String *name; } P;\n@interface T\n+ (int)sum:(Array<int> *)a;\n+ (int)next:(MutableArray<int> *)a;\n+ (Array<int> *)odd:(Array<int> *)a;\n+ (int)of:(UInteger)n and:(Array<int> *)a;\n@end\n@implementation T\n+ (int)sum:(Array<int> *)a { int s = 0; for (int x in a) { s += x; } return s; }\n+ (int)next:(MutableArray<int> *)a { [a addObject:9]; return 9; }\n+ (Array<int> *)odd:(Array<int> *)a { return [a filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x) { return x % 2 == 1; }]]; }\n+ (int)of:(UInteger)n and:(Array<int> *)a { return (int)n * 100 + a.lastObject; }\n@end\nint main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; '
+    with tempfile.TemporaryDirectory() as t:
+        def one(k):
+            f = Path(t) / f"{k}.wyv"; f.write_text(top + PICKS[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want, says), (rc, out) in zip(PICKS, pool.map(one, range(len(PICKS)))): expect(rc == want and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
+PICKS = [
+    ('Array<int> *b = [a filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x, Dictionary *bindings) { return x > low; }]]; Log(@"%zu %d", b.count, b[1]);', 0, "2 2\n"),
+    ('Array<String *> *b = [s filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(String *x) { return x.length > 1; }]]; Log(@"%zu %@", b.count, b[1]);', 0, "2 ccc\n"),
+    ('for (P x in [p filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(P x) { return x.k > 1; }]]) { Log(@"%@", x.name); }', 0, "y\n"),
+    ('MutableArray<int> *b = [[a filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x) { return x > 1; }]] mutableCopy]; [b addObject:7]; Log(@"%zu %d", b.count, [T odd:b][0]);', 0, "3 3\n"),
+    ('for (String *k in [d.allKeys filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(String *x) { return d[x] > 1; }]]) { Print(@"%@", k); } Log(@"");', 0, "xz\n"),
+    ('Array<String *> *k = [d keysSortedByValueUsingComparator:^(int x, int y) { return y - x; }]; Log(@"%@", [k componentsJoinedByString:@""]); Log(@"%@", [[d keysSortedByValueUsingSelector:@selector(compare:)] componentsJoinedByString:@""]);', 0, "xzy\nyzx\n"),
+    ('MutableDictionary<int, String *> *e = [@{5: @"b", 6: @"a"} mutableCopy]; for (int k in [e keysSortedByValueUsingSelector:@selector(compare:)]) { Print(@"%d", k); } Log(@" %d", [e keysSortedByValueUsingComparator:^(String *x, String *y) { return [y compare:x]; }][0]);', 0, "65 5\n"),
+    ('Log(@"%d %d %d", [[a arrayByAddingObject:9] lastObject], [T sum:[a arrayByAddingObject:4]], [a sortedArrayUsingSelector:@selector(compare:)][0]);', 0, "9 10 1\n"),
+    ('Log(@"%@", [[[s filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(String *x) { return x.length != 2; }]] sortedArrayUsingComparator:^(String *x, String *y) { return [y compare:x]; }] componentsJoinedByString:@","]);', 0, "ccc,a\n"),
+    ('Log(@"%zu %zu", [a arrayByAddingObject:1].count, [[a reverseObjectEnumerator] allObjects].count); Log(@"%@", [a subarrayWithRange:MakeRange(1, 2)]);', 0, "4 3\n(\n    1,\n    2\n)\n"),
+    ('Log(@"%@ %d", [p arrayByAddingObject:(P){5, @"q"}].lastObject.name, [[p arrayByAddingObject:(P){5, @"q"}] lastObject].k);', 0, "q 5\n"),
+    ('Log(@"%d", [T of:m.count and:[m arrayByAddingObject:[T next:m]]]);', 1, ANOTHER_TIME),
+    ('Log(@"%d %zu", [T of:4 and:[m arrayByAddingObject:[T next:m]]], m.count);', 0, "409 4\n"),
+    ('while ([a arrayByAddingObject:1].count < 2) { }', 1, ANOTHER_TIME),
+    ('Log(@"%d %d", [T next:m], [[m arrayByAddingObject:1] lastObject]);', 1, ANOTHER_TIME),
+    ('[a enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { Print(@"%d ", [T sum:[a arrayByAddingObject:x]]); }]; Log(@"");', 0, "9 7 8 \n"),
+    ('MutableSet<int> *t = [MutableSet setWithArray:[a arrayByAddingObject:3]]; Log(@"%zu", t.count);', 0, "3\n"),
+    ('int n = [T sum:[a filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x) { return x != 3; }]]]; Log(@"%d", n);', 0, "3\n"),
+    ('Array<String *> *w = [@"a,b;;c" componentsSeparatedByCharactersInSet:[CharacterSet characterSetWithCharactersInString:@",;"]]; Log(@"%zu %@ %zu", w.count, [w componentsJoinedByString:@"|"], [@"" componentsSeparatedByCharactersInSet:[CharacterSet newlineCharacterSet]].count);', 0, "4 a|b||c 1\n")]
+tests["arrays picked from others"] = picks
 def passed_literals():
     """`@[…]`, `@{…}` and `[Set setWithArray:…]` as an argument, without a name."""
     top = ('typedef struct { int k; String *name; } P;\n@interface T\n+ (int)sum:(Array<int> *)a;\n+ (UInteger)many:(Array<String *> *)a;\n+ (int)first:(Array<P> *)a;\n+ (int)of:(Dictionary<int> *)d;\n'
@@ -3987,7 +4103,6 @@ def passed_literals():
             f = Path(t) / f"{k}.wyv"; f.write_text(top + LITERALS[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             for (body, want, says), (rc, out) in zip(LITERALS, pool.map(one, range(len(LITERALS)))): expect(rc == want and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
-ANOTHER_TIME = "would be worked out at another time"
 LITERALS = [
     ('Log(@"%d %zu %d %d %d", [T sum:@[1, 2, i]], [T many:@[@"a", @"b"]], [T first:@[(P){3, @"x"}]], [T of:@{@"a": 5}], [T nums:@{2: @"abc"}]);', 0, "7 2 3 5 3\n"),
     ('Log(@"%d %d %d", [T in:[Set setWithArray:@[@"a"]]], [T sum:@[]], [T sum:@[1]] + [T sum:@[2]]);', 0, "1 0 3\n"),
@@ -4042,8 +4157,8 @@ def number_keys():
             f = Path(d) / f"{k}.wyv"; f.write_text(top + NUMBER_KEYS[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             for (body, want, says), (rc, out) in zip(NUMBER_KEYS, pool.map(one, range(len(NUMBER_KEYS)))): expect(rc == want and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
-        f = Path(d) / "p.wyv"; f.write_text("@interface Q : Struct\n@property MutableDictionary<int, int> *d;\n@end\nint main(void) { return 0; }\n"); rc, out = run(WYVEC, "run", f)
-        expect(rc == UNSUPPORTED and "in a struct whose keys" in out, out)
+        f = Path(d) / "p.wyv"; f.write_text("@interface Q : Struct\n@property MutableDictionary<float, int> *d;\n@end\nint main(void) { return 0; }\n"); rc, out = run(WYVEC, "run", f)
+        expect(rc != 0 and "the keys of a dictionary are strings, or whole numbers" in out, out)
 NEW = "MutableDictionary<int, int> *d = [MutableDictionary dictionary]; "
 NUMBER_KEYS = [
     # the last key goes where one is taken out
@@ -4212,7 +4327,7 @@ GIVES = [
     ('+ (Array<String *> *)f;', '+ (Array<String *> *)f { return 3; }', '', '!an array of strings is made by'),
     ('', '', '[T names:3 of:4];', '!no kernel or function `names:of:`'),
     ('', '', 'String *s = [T names:3];', '!what the call returns is not a string'),
-    ('', '', 'Log(@"%@", [T names:3]);', '!what the call returns is not a string'),
+    ('', '', 'Log(@"%@", [T names:3]);', '(\n    n0,\n    n1,\n    n2\n)'),
     ('', '', 'MutableArray<String *> *a = [T names:1]; a = [T names:2];', '!stays the array that it is'),
     ('+ (Array<P> *)f;', '+ (Array<P> *)f { return @[]; }', 'Log(@"%d", [T f][0].k);', '!run-time checks'),
 ]
@@ -4531,6 +4646,40 @@ def handed_maps(k):
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_HANDED), CHANCE_PARTS)))
         f = Path(d) / "a.wyv"; f.write_text(HANDED + "Log(@\"%d\", [U total:t.w]); return 0; }\n"); rc, out = run(WYVEC, "header", f); expect(rc == 0 and "held" not in out, out)
 
+NUMBERS_IN = '@interface B : Struct\n@property int k;\n@property String *s;\n@property MutableArray<int> *xs;\n@end\n@implementation B\n@end\n@interface P : Struct\n@property MutableDictionary<int, int> *i;\n@property MutableDictionary<Integer, String *> *s;\n@property MutableDictionary<UInteger, B> *b;\n@property Dictionary<int, double> *f;\n@property MutableDictionary<Byte, BOOL> *y;\n- (void)count:(int)k;\n- (int)sum;\n@end\n@implementation P\n- (void)count:(int)k { self.i[k] += 1; }\n- (int)sum { int t = 0; for (int k in self.i.allKeys) { t += k * self.i[k]; } return t; }\n@end\n@interface U\n+ (int)total:(Dictionary<int, int> *)d;\n@end\n@implementation U\n+ (int)total:(Dictionary<int, int> *)d { int t = 0; for (int v in d.allValues) { t += v; } return t + d[3]; }\n@end\nint main(void) { P p; MutableArray<P> *ps = [MutableArray array]; '
+WITH_NUMBERS_IN = [
+    ('p.i[3] = 4; p.i[-7] = 5; p.i[3] += 2; Log(@"%d %d %d %lu", p.i[3], p.i[-7], p.i[9], p.i.count);', '6 5 0 2'),
+    ('for (int k = 0; k < 500; k++) { p.i[k * 7] = k; } for (int k = 0; k < 500; k += 2) { [p.i removeObjectForKey:k * 7]; } int t = 0; for (int k = 0; k < 3500; k++) { if ([p.i containsKey:k]) { t += p.i[k]; } } Log(@"%lu %d", p.i.count, t);', '250 62500'),
+    ('p.i[1] = 1; P q = p; q.i[1] = 2; q.i[5] = 3; Log(@"%d %lu %d %lu", p.i[1], p.i.count, q.i[1], q.i.count);', '1 1 2 2'),
+    ('p.s[-1] = @"minus"; p.s[9000000000] = @"big"; Log(@"%@ %@ [%@] %lu", p.s[-1], p.s[9000000000], p.s[2], p.s[-1].length);', 'minus big [] 5'),
+    ('B b; b.k = 2; b.s = @"q"; [b.xs addObject:8]; p.b[70] = b; P q = p; q.b[70].s = @"n"; Log(@"%d %@ %d %@", p.b[70].k, p.b[70].s, p.b[71].k, q.b[70].s);', '2 q 0 n'),
+    ('B b; b.k = 2; b.s = @"q"; [b.xs addObject:8]; p.b[70] = b; b.s = @"z"; p.b[70].k = 5; B c = p.b[70]; Log(@"%d %@ %d %d", c.k, c.s, c.xs[0], p.b[71].k);', '5 q 8 0'),
+    ('p.f = @{1: 0.5, 2: 1.5}; Log(@"%.1f %.1f %lu", p.f[1], p.f[2], p.f.count);', '0.5 1.5 2'),
+    ('p.y[\'a\'] = YES; Log(@"%d %d", p.y[\'a\'], p.y[\'b\']);', '1 0'),
+    ('for (int k = 0; k < 9; k++) { [p count:k % 3]; } Log(@"%d %d", p.i[2], [p sum]);', '3 9'),
+    ('p.i[3] = 4; p.i[1] = 1; Log(@"%d", [U total:p.i]);', '9'),
+    ('MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[3] = 8; p.i = d; d[3] = 9; MutableDictionary<int, int> *e = [p.i mutableCopy]; e[4] = 1; Log(@"%d %lu %lu %d", p.i[3], p.i.count, e.count, e[3]);', '8 1 2 8'),
+    ('[ps addObject:p]; ps[0].i[5] = 6; ps[0].i[5] += 1; Log(@"%d %lu %lu", ps[0].i[5], ps[0].i.count, p.i.count);', '7 1 0'),
+    ('p.i[5] = 6; Array<int> *k = p.i.allKeys; Log(@"%d %d %d", k[0], [p.i keyAtIndex:0], [p.i valueAtIndex:0]); [p.i removeAllObjects]; p.i[2] = 1; Log(@"%lu %d %d", p.i.count, p.i[5], p.i[2]);', '5 5 6\n1 0 1'),
+    ('for (int j = 0; j < 100000; j++) { @autoreleasepool { p.s[j % 50] = [String stringWithFormat:@"v%d", j]; if (j % 3 == 0) { [p.s removeObjectForKey:j % 50]; } } } Log(@"%lu %@", p.s.count, p.s[48]);', '33 v99998'),
+    ('for (int k in p.i) { Print(@"%d", k); } p.i[4] = 2; for (int k in p.i) { Log(@"%d", k); }', '4'),
+    ('p.i[4] = 2; p.i[6] = 3; for (int k in p.i) { p.i[k] = 0; Print(@"%d,", k); } Log(@"%d", [p sum]);', '4,6,0'),
+    ('p.i[@"a"] = 1;', '!'),
+    ('p.f[1] = 2;', '!does not change'),
+]
+def numbers_in(k):
+    """A dictionary with numbers for keys as a property: its uses, and random programs."""
+    sys.path.insert(0, str(HERE / "tests")); from random_number_maps import program
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (body, want), f = WITH_NUMBERS_IN[j], Path(d) / f"n{j}.wyv"; f.write_text(NUMBERS_IN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            clean = not any(w in out for w in ("Wyve$", "WYV", "kKeys", "kValues"))
+            expect((rc != 0 and want[1:] in out and clean) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
+        def by_chance(seed):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_NUMBERS_IN), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
+
 def exchanged():
     """Two elements of an array of structs change places, and one of the array itself is inserted; and a name in a pool and outside."""
     with tempfile.TemporaryDirectory() as d:
@@ -4567,6 +4716,21 @@ def reused_memory():
             # on Linux both count what Python had when it started them, so only the difference says something
             expect(most[1] - most[0] < 20, (REUSED[k], f"{most[0]:.0f} and {most[1]:.0f} MB"))
         with concurrent.futures.ThreadPoolExecutor(2) as pool: list(pool.map(one, range(len(REUSED))))
+LYING = [("f.xs[4] = 1;", "there is no element 4"), ("Log(@\"%d\", f.xs[9]);", "there is no element 9"), ("int i = 4; f.xs[i] = 1;", 133), ("int i = -1; Log(@\"%d\", f.xs[i]);", 133),
+         ("Four g = {{1, 2, 3, 4, 5}, 5};", "has 4 fields, and this gives 5"), ("Out o = {{1, 2, 3}, 5};", "`In` has 2 fields, and this gives 3")]
+def lying_arrays():
+    """Arrays with a length in a struct: the elements lie in it, and there are no others."""
+    rc, out = run(WYVEC, "run", HERE / "tests/lying_arrays.wyv")
+    expect(rc == 0 and out == "2 2 3 9 7 14\n013 004 000 000 3 8\n12.0 0 4 3 101 box\n30 4 2.5\n50 8 51 3 32\n7 7 1 14\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; top = "typedef struct { int xs[4]; int k; } Four;\ntypedef struct { int a, b; } In;\ntypedef struct { In i; int k; } Out;\n"
+        for body, says in LYING:
+            f.write_text(top + in_main("Four f = {0}; " + body)); rc, out = run(WYVEC, "run", f)
+            expect(rc not in (0, 1, 3) if says == 133 else rc == 1 and says in out, (body, rc, out))
+        for text, rc, says in [("typedef struct { double m[3][3]; } M;", UNSUPPORTED, "two lengths"), ("typedef struct { int xs[17]; } M;", UNSUPPORTED, "up to 16"), ("typedef struct { String *xs[3]; } M;", UNSUPPORTED, "can be numbers"),
+                               ("typedef struct { int xs[0]; } M;", 1, "at least one"), ("typedef struct { int xs[N]; } M;", 1, "constant of this file"), ("@interface M : Struct\n@property int xs[4];\n@end\n@implementation M\n@end", 1, "a property cannot be a C array")]:
+            f.write_text(text + "\nint main(void) { return 0; }"); got = run(WYVEC, "check", f); expect(got[0] == rc and says in got[1], (text, got))
+tests |= {"arrays that lie in a struct": lying_arrays, "oracle: lying_arrays.wyv": lambda: oracle(HERE / "tests/lying_arrays.wyv")}
 tests["strings that make room"] = reused_memory
 for k in range(4): tests[f"strings that make room, by chance {k}"] = lambda k=k: reused(k)
 
@@ -4656,6 +4820,7 @@ for k in range(CHANCE_PARTS):
     tests[f"dictionaries as properties, by chance {k}"] = lambda k=k: maps_by_chance(k)
     tests[f"structs with arrays in arrays as properties, uses {k}"] = lambda k=k: nested(k)
     tests[f"dictionaries of structs as arguments {k}"] = lambda k=k: handed_maps(k)
+    tests[f"number keys as properties {k}"] = lambda k=k: numbers_in(k)
     tests[f"arrays of arrays as properties, uses {k}"] = lambda k=k: rows_in(k)
     tests[f"arrays of arrays as properties, by chance {k}"] = lambda k=k: rows_by_chance(k)
     tests[f"growing in an inner pool, by chance {k}"] = lambda k=k: pools_by_chance(k)
@@ -4713,7 +4878,7 @@ SECONDS = {"sorting.wyv: as in C": 40, "arrays as properties": 20, "string varia
         "dictionaries of structs": 12, "oracle: product.wyv without a matrix unit": 12, "evidence: validated": 20, "arrays that change as properties": 44, "@available": 40, "strings that structs own": 50, "said otherwise": 34,
         "clang reads the syntax": 26, "oracle: maps.wyv": 25, "rows": 19, "debugger": 18, "oracle: library.wyv": 20, "oracle: walked.wyv": 15, "oracle: matrix.wyv": 12, "files, input, arguments": 12, "grids": 11}
 SECONDS.update({f"strings in structs, by chance {k}": 25 for k in range(NAMED_PARTS)})
-for t, n in [("methods of dictionaries, by chance", 65), ("structs with arrays in arrays as properties, by chance", 50), ("structs in structs in arrays as properties", 40), ("growing in an inner pool, by chance", 45), ("arrays of arrays as properties, uses", 12), ("arrays of arrays as properties, by chance", 40), ("structs with arrays in arrays as properties, uses", 12), ("methods of arrays, by chance", 25), ("arrays that grow as properties, by chance", 20), ("arrays as properties, uses", 20), ("returned arrays, uses", 15), ("dictionaries as properties, uses", 25), ("arrays of strings as properties, uses", 25), ("dictionaries as properties, by chance", 50), ("returned arrays, by chance", 15), ("arrays as properties, given by methods", 15)]:
+for t, n in [("methods of dictionaries, by chance", 65), ("structs with arrays in arrays as properties, by chance", 50), ("structs in structs in arrays as properties", 40), ("growing in an inner pool, by chance", 45), ("arrays of arrays as properties, uses", 12), ("number keys as properties", 15), ("arrays of arrays as properties, by chance", 40), ("structs with arrays in arrays as properties, uses", 12), ("methods of arrays, by chance", 25), ("arrays that grow as properties, by chance", 20), ("arrays as properties, uses", 20), ("returned arrays, uses", 15), ("dictionaries as properties, uses", 25), ("arrays of strings as properties, uses", 25), ("dictionaries as properties, by chance", 50), ("returned arrays, by chance", 15), ("arrays as properties, given by methods", 15)]:
     SECONDS.update({f"{t} {k}": n for k in range(CHANCE_PARTS)})
 tests = {n: tests[n] for n in sorted(tests, key=lambda n: -SECONDS.get(n, 0))}
 for asked_part in [a for a in words_given if "/" in a]:

@@ -1,0 +1,6 @@
+@interface String (Equal)
+- (BOOL)isEqual:(String *)other;
+@end
+@implementation String (Equal)
+- (BOOL)isEqual:(String *)other { return [self isEqualToString:other]; }
+@end
