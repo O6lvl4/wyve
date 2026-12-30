@@ -1,0 +1,1123 @@
+@interface K
++ (int)f:(int)a;
++ (int)f:(float)a;
+@end
+@implementation K
++ (int)f:(int)a { return a; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
++ (int)f:(int)a;
+- (int)f:(int)a;
+@end
+@implementation K
++ (int)f:(int)a { return a; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
++ (int)f:(int)a;
+@end
+@implementation K
++ (int)f:(int)a { return a; }
++ (int)f:(int)b { return b; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
++ (int)f:(int)a;
+@end
+@implementation K
++ (int)f:(int)a { return a; }
++ (int)f:(int)a { return a + 1; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
++ (int)f:(int)a;
+@end
+@implementation K
++ (int)f:(int)a { return b; }
++ (int)f:(int)a { return a + 1; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
++ (int)f:(int)a;
+@end
+@implementation K
++ (int)f:(int)a { return a; }
++ (int)g:(int)b { return b; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
++ (int)f:(int)a;
+@end
+@implementation K
++ (int)f:(int)b { return b; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
++ (int)f:(int)a;
+@end
+@implementation K
++ (int)f:(UInteger)a { return 1; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
++ (int)f:(int)a;
++ (int)g;
+@end
+@implementation K
++ (int)f:(int)a { return a; }
++ (float)g { return 1; }
+@end
+int main(void) { return 0; }
+//////// 
+@implementation M
++ (int)f { return 1; }
+@end
+int main(void) { return 0; }
+//////// 
+@implementation M
+@end
+int main(void) { return 0; }
+//////// 
+@interface M
+@end
+@implementation M
+@end
+//////// 
+@interface M
++ (int)f;
+@end
+int main(void) { return 0; }
+//////// 
+static const int size = 3;
+@interface K
++ (int)f:(int)size;
+@end
+@implementation K
++ (int)f:(int)size { return size; }
+@end
+int main(void) { return 0; }
+//////// 
+static const int size = 3;
+@interface K
++ (int)f:(int)a;
+@end
+@implementation K
++ (int)f:(int)a { int b[size]; b[0] = a; return b[0] * size; }
+@end
+int main(void) { Log(@"%d", [K f:2] + size); return 0; }
+//////// 
+@interface C
+@symbol("puts")
++ (int)put:(int)a;
+@end
+@implementation C
++ (int)put:(int)a { return a; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface C
+@symbol("labs")
++ (UInteger)size:(UInteger)a;
+@end
+int main(void) { Log(@"%zu", [C size:3]); return 0; }
+//////// 
+@interface K
+@bounds(z: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = x[i]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: m)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = x[i]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(n: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = x[i]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n*n, y: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = x[i]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n*m, y: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = x[i]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@limit(m: 8)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = x[i]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@limit(x: 8)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = x[i]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@limit(n: 8)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = x[i]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@effect(read: x, write: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = x[i]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@effect(read: q, write: y)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = x[i]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@effect(read: x, write: y)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = x[i]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { float e = x[i] * 2; y[i] = e + e; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { float e = x[i]; y[i] = 1; y[i] = e; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { float e = 2; y[i] = e; y[i] = x[i] * e; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { float e = x[i]; e = e + 1; y[i] = e; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { float e = x[i]; float f = e * e; y[i] = f - e; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { int e = 2; y[i] = x[i]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = -x[i] / 3 + exp(x[i]); }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] += x[i] > 1 ? 1 : 2; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { if (x[i] > 0) { y[i] = 1; } }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = fmaf(x[i], x[i], 1); }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[2] = x[0]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = (float)i; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = sqrtf(x[i]); }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@vectorize
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { float e = x[i] * 2; y[i] = e + e; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@vectorize
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { float e = x[i]; y[i] = 1; y[i] = e; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@vectorize
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { float e = 2; y[i] = e; y[i] = x[i] * e; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@vectorize
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { float e = x[i]; e = e + 1; y[i] = e; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@vectorize
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { float e = x[i]; float f = e * e; y[i] = f - e; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@vectorize
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { int e = 2; y[i] = x[i]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@vectorize
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = -x[i] / 3 + exp(x[i]); }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@vectorize
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] += x[i] > 1 ? 1 : 2; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@vectorize
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { if (x[i] > 0) { y[i] = 1; } }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@vectorize
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = fmaf(x[i], x[i], 1); }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@vectorize
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[2] = x[0]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@vectorize
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = (float)i; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@vectorize
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = sqrtf(x[i]); }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@airborne
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { float e = x[i] * 2; y[i] = e + e; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@airborne
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { float e = x[i]; y[i] = 1; y[i] = e; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@airborne
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { float e = 2; y[i] = e; y[i] = x[i] * e; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@airborne
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { float e = x[i]; e = e + 1; y[i] = e; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@airborne
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { float e = x[i]; float f = e * e; y[i] = f - e; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@airborne
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { int e = 2; y[i] = x[i]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@airborne
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = -x[i] / 3 + exp(x[i]); }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@airborne
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] += x[i] > 1 ? 1 : 2; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@airborne
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { if (x[i] > 0) { y[i] = 1; } }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@airborne
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = fmaf(x[i], x[i], 1); }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@airborne
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[2] = x[0]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@airborne
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = (float)i; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
+@airborne
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = sqrtf(x[i]); }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { for (UInteger k = 0; k < n; k++) { y[i] = x[k]; } }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
+@bounds(x: n, y: n)
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(const float *)x to:(float *)y count:(UInteger)n
+{
+    y[0] = 1;
+    for (UInteger i = 1; i + 1 < n; i++) { y[i] = x[i - 1] + x[1 + i] + x[i + 1]; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
++ (void)a:(int *)x count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(int *)x count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { x[i] = 1; }
+}
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
++ (void)a:(float *)x times:(int)n;
+@end
+@implementation K
++ (void)a:(float *)x times:(int)n
+{ x[0] = 1; }
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
++ (void)a:(float *)x times:(float)n;
+@end
+@implementation K
++ (void)a:(float *)x times:(float)n
+{ x[0] = n; }
+@end
+int main(void) { return 0; }
+//////// 
+@layout(columns)
+@interface B : Struct
+@property float x;
+@property int k;
+@end
+@interface K
+@bounds(b: n)
++ (void)a:(B *)b count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(B *)b count:(UInteger)n { for (UInteger i = 0; i < n; i++) { b[i].x = 1; } }
+@end
+int main(void) { return 0; }
+//////// 
+@layout(columns)
+@interface B : Struct
+@property float x;
+@property int k;
+@end
+@interface K
+@bounds(b: n)
++ (void)a:(B *)b count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(B *)b count:(UInteger)n { for (UInteger i = 0; i < n; i++) { b[i].k = 1; } }
+@end
+int main(void) { return 0; }
+//////// 
+@layout(columns)
+@interface B : Struct
+@property float x;
+@property int k;
+@end
+@interface K
+@bounds(b: n)
++ (void)a:(B *)b count:(UInteger)n;
+@end
+@implementation K
++ (void)a:(B *)b count:(UInteger)n { for (UInteger i = 0; i < n; i++) { b[i].x = b[i].x * 2; } }
+@end
+int main(void) { return 0; }
+//////// 
+@interface K
++ (int)f:(int)n;
+@end
+@implementation K
++ (int)f:(int)n
+{ int s = 0; for (int i = 0; i < n; i++) { if (i == 2) { s += 5; continue; } s += i; } return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(int)n;
+@end
+@implementation K
++ (int)f:(int)n
+{ int s = 0; for (int i = 0; i < n; i++) { if (i == 2) { continue; } if (i == 3) { s += 1; continue; } else { s += 2; } } return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(int)n;
+@end
+@implementation K
++ (int)f:(int)n
+{ int s = 0; for (int i = 0; i < n; i++) { if (i > 1) { if (i > 4) { continue; } s += 1; } else { s += 3; } } return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(int)n;
+@end
+@implementation K
++ (int)f:(int)n
+{ int s = 0; int i = 0; while (i < n) { i += 1; if (i % 2 == 0) { continue; } if (i > 6) { break; } s += i; } return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(int)n;
+@end
+@implementation K
++ (int)f:(int)n
+{ int s = 0; for (int i = 0; i < n; i++) { s += 1; continue; } return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(int)n;
+@end
+@implementation K
++ (int)f:(int)n
+{ int s = 0; for (int i = 0; i < n; i++) { for (int j = 0; j < i; j++) { if (j == 3) { continue; } s += j; } if (s > 9) { continue; } s += 1; } return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(int)n;
+@end
+@implementation K
++ (int)f:(int)n
+{ int s = 0; for (int i = 0; i < n; i++) { if (i == 1) { if (s == 0) { continue; } } } return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; int a[4]; a[1] = 2; s += a[1]; return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; for (UInteger i = 0; i < n; i++) { int a[4]; a[i % 4] += 1; s += a[0]; } return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; if (n > 2) { int a[4]; a[0] = 1; s += a[0]; } else { int a[4]; a[1] = 2; s += a[1]; } return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; if (n > 2) { int a[4]; a[0] = 1; s += a[0]; } else { int a[5]; a[1] = 2; s += a[1]; } return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; if (n > 2) { int a[4]; a[0] = 1; s += a[0]; } else { float a[4]; a[1] = 2; s += 1; } return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; int a[n]; a[0] = 1; s += a[0]; return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; int a[n + 1]; a[0] = 1; s += a[0]; return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; n += 1; int a[n]; a[0] = 1; s += a[0]; return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; int m = 3; int a[m]; a[0] = 1; return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; s = 1; int a[4]; int a[4]; return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; int a[4]; s = 1; int a[4]; return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; s += 1; { int a[3]; a[0] = 1; } { int a[3]; s += a[0]; } return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; s += 1; double d[3]; BOOL b[2]; Byte c[2]; d[0] = 1; b[0] = YES; s += c[0]; return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; while (s < 3) { double d[3]; BOOL b[2]; Byte c[2]; d[0] += 1; if (!b[1]) { s += 1 + c[0]; } } return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; for (UInteger i = 0; i < 2; i++) { for (UInteger j = 0; j < 2; j++) { UInteger a[n * 2]; a[j] += 1; s += 1; } } return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; { int a[4]; a[0] = 1; } a[1] = 2; return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; int k = s; int a[[K f:1]]; a[0] = 1; return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+typedef struct { int k; float x; } P;
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; for (UInteger i = 0; i < n; i++) { P a[4]; a[i % 4].k += 1; s += a[0].k; } return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+typedef struct { int k; float x; } P;
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; if (n > 2) { P a[4]; a[0].k = 1; } else { P a[4]; s += a[0].k; } return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+typedef struct { int k; float x; } P;
+@interface K
++ (int)f:(UInteger)n;
+@end
+@implementation K
++ (int)f:(UInteger)n
+{ int s = 0; if (n > 2) { P a[4]; a[0].k = 1; } else { int a[4]; s += a[0]; } return s; }
+@end
+int main(void) { Log(@"%d", [K f:9]); return 0; }
+//////// 
+typedef enum { Red, Blue } Color;
+int main(void)
+{
+    Color c = Blue;
+    for (int i = 0; i < 3; i++) { int a[Blue + 1]; a[0] += c; Log(@"%d", a[0]); }
+    return 0;
+}
+//////// 
+@interface Uart : Device
+@property uint8_t data;
+@interrupt(3)
++ (void)received;
+@end
+@implementation Uart
++ (void)received { }
+@end
+int main(void) { return 0; }

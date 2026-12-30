@@ -12,6 +12,7 @@
 #import "Valued.wyv"
 #import "Calls.wyv"
 #import "Giving.wyv"
+#import "Looping.wyv"
 
 /// What is checked, besides what is in the `Context`
 @interface Asked : Object
@@ -19,6 +20,8 @@
 @property (copy) String *symbol;
 @property UInteger line;
 @property (strong) MutableArray<Stmt *> *body;
+/// Does it get a pool of its own?
+@property BOOL hasPool;
 - (instancetype)init;
 @end
 
@@ -115,7 +118,7 @@
     }
     if (k.aligns.count > 0) { [self cannot:@"@align is for kernels so far, and this uses more than a kernel may"]; return nil; }
     // these are for the statements that are not here yet
-    if (k.accel != NoAccel || k.threads > 1 || k.peak > 0 || k.peakLine > 0 || k.isTask || k.isHere || shape.grows.count > 0) { self.later = YES; return nil; }
+    if (k.accel != NoAccel || k.threads > 1 || k.peak > 0 || k.peakLine > 0) { self.later = YES; return nil; }
     self.narrow = self.program.narrow && ![Bare isPrelude:a.interface] && ![a.interface hasPrefix:@"Wyve$"] && ![a.interface containsString:@"any$"];
     for (NamePair b in k.bounds) { [self.lengths addObject:(NamePair){.first = b.first, .second = b.second}]; }
     for (Param *p in self.sig.params) {
@@ -135,9 +138,12 @@
         if (isValue) { [self.values addObject:r]; } else { [self.records addObject:r]; }
     }
     for (String *x in shape.strings) { [self.strings addObject:[Stretch named:x in:[x stringByAppendingString:@".bytes"] from:nil length:[Ways variable:[x stringByAppendingString:@".length"]]]]; }
-    UInteger ofCaller = self.records.count;
-    if (a.body.count > 0) { if (a.body[0].kind == BufferStmt || a.body[0].kind == RecordsStmt) { self.later = YES; return nil; } }
-    Fun *f = [[Fun alloc] init]; MutableArray<String *> *texts = [MutableArray array]; [Bare literals:a.body into:texts];
+    Fun *f = [[Fun alloc] init]; MutableArray<Stmt *> *whole = [MutableArray array]; [self tables:a.body function:f out:whole];
+    if ([self failed]) { return nil; }
+    UInteger at = [self buffers:whole function:f]; MutableArray<Stmt *> *body = [MutableArray array];
+    if ([self failed]) { return nil; }
+    for (UInteger i = at; i < whole.count; i++) { [body addObject:whole[i]]; }
+    MutableArray<String *> *texts = [MutableArray array]; [Bare literals:body into:texts];
     // the literals: constants, each once
     for (UInteger i = 0; i < texts.count; i++) {
         Buffer *b = [[Buffer alloc] init]; b.name = [String stringWithFormat:@".text%zu", i]; b.type = ByteNumber; b.count = [Val count:texts[i].length];
@@ -146,6 +152,7 @@
         [self.arrays addObject:(Bound){.name = b.name, .type = ByteNumber, .isConst = YES}]; [self.lengths addObject:(NamePair){.first = b.name, .second = [Code size:b.name]}];
     }
     // somewhere to put a struct from a variable, for the types that turn out to need it
+    UInteger ones = self.records.count;
     for (Named *s in self.program.structs) {
         Fields *r = [[Fields alloc] init]; r.name = [@".one." stringByAppendingString:s.name]; r.type = s.name; [r.all addObjectsFromArray:[self fieldsOf:s.name]];
         for (Typed t in r.all) {
@@ -154,23 +161,36 @@
         }
         [self.records addObject:r];
     }
-    [Given resets:a.body into:self.resets];
-    [self statements:a.body from:0 into:f.body];
+    UInteger known = self.records.count; MutableArray<Code *> *first = [MutableArray array]; [self growing:first hands:f.hands];
+    if ([self failed]) { return nil; }
+    [Looks resets:body into:self.resets]; MutableArray<Code *> *made = [MutableArray array]; Extent before = [self mark];
+    if (a.hasPool) { [made addObject:[Code make:OpenCode]]; self.pools = 1; }
+    [self statements:body from:0 into:made]; [self back:before];
     if (self.later || [self failed]) { return nil; }
-    BOOL gives = shape.gives != NoNumber || self.sig.gift == NumberArray || self.sig.gift == StringGiven;
-    if (gives && ![Code ends:f.body]) { self.later = YES; return nil; }
-    // what memory it takes is looked at next: see `leaves_memory` in `typed.rt`
-    if ([Bare hasArray:f.body]) { self.later = YES; return nil; }
-    for (UInteger i = 0; i < self.records.count; i++) {
-        Fields *r = self.records[i];
-        if (i >= ofCaller) {
-            BOOL isPassed = NO;
-            for (Typed t in r.all) { if ([Bare passes:[r field:t.name] in:f.body]) { isPassed = YES; } }
-            if (!isPassed) { continue; }
-            for (Typed t in r.all) { Buffer *b = [[Buffer alloc] init]; b.name = [r field:t.name]; b.type = t.type; b.count = [Val count:1]; [f.buffers addObject:b]; }
-        }
+    if (a.hasPool) { [made addObject:[Code make:CloseCode]]; [Coded keep:made pool:0]; }
+    if (f.hands.count > 0) {
+        [f.body addObjectsFromArray:first]; [Coded hand:made arrays:f.hands out:f.body];
+        if (shape.gives == NoNumber) { Code *last = [Code make:HandCode]; [last.arrays addObjectsFromArray:f.hands]; [f.body addObject:last]; }
+    } else { [f.body addObjectsFromArray:made]; }
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each]; MutableSet<String *> *passed = [MutableSet set];
+    for (Code *c in each) { if (c.kind == CallCode) { for (Argument *p in c.call.args) { if (p.isPointer) { [passed addObject:p.name]; } } } }
+    for (UInteger i = self.records.count; i > known; i--) { [f.records addObject:self.records[i - 1]]; }
+    for (UInteger i = 0; i < known; i++) {
+        Fields *r = self.records[i]; BOOL isPassed = i < ones;
+        if (!isPassed) { for (Typed t in r.all) { if ([passed containsObject:[r field:t.name]]) { isPassed = YES; } } }
+        if (!isPassed) { continue; }
         [f.records addObject:r];
+        if (i < ones) { continue; }
+        for (Typed t in r.all) { Buffer *b = [[Buffer alloc] init]; b.name = [r field:t.name]; b.type = t.type; b.count = [Val count:1]; [f.buffers addObject:b]; }
     }
+    MutableArray<NamePair> *found = [MutableArray array]; [Looks allocated:body into:found];
+    for (NamePair m in found) {
+        if (![self hasFields:m.first]) { continue; }
+        Fields *r = [[Fields alloc] init]; r.name = m.second; r.type = m.first; [r.all addObjectsFromArray:[self fieldsOf:m.first]]; [f.records addObject:r];
+    }
+    self.line = a.line;
+    BOOL gives = shape.gives != NoNumber || self.sig.gift == NumberArray || self.sig.gift == StringGiven;
+    if (gives && ![Code ends:f.body] && ![Looks ends:body]) { [self wrong:@"not every path returns a value"]; return nil; }
     for (Fields *r in f.records) {
         r.isColumns = NO; r.hasLayout = NO;
         for (String *c in self.program.columnar) { if ([c isEqualToString:r.type]) { r.isColumns = YES; } }
@@ -180,6 +200,18 @@
     f.givesArray = self.sig.gift == NumberArray ? self.sig.number : self.sig.gift == StringGiven ? ByteNumber : NoNumber;
     [f.also addObjectsFromArray:shape.also]; f.hasEffect = k.hasEffect; [f.reads addObjectsFromArray:k.reads]; [f.writes addObjectsFromArray:k.writes];
     [f.bounds addObjectsFromArray:k.bounds]; f.threads = k.threads; f.line = a.line;
+    f.isTask = k.isTask; f.task = k.task; f.isHere = k.isHere;
+    if (f.isTask || f.isHere) {
+        // these are freed where it returns, and it may be stopped before that
+        for (Buffer *b in f.buffers) {
+            UInt64 size = 8;
+            for (Fields *r in f.records) { if ([r has:b.name]) { size = 8 * r.all.count; break; } }
+            if (b.bytes.count > 0 || (b.count.kind == LitVal && b.count.bits <= 4096 / size)) { continue; }
+            [self cannot:@"an array of more than 4096 bytes, or of a length that is not known here, in an `@async` method"]; return nil;
+        }
+    }
+    if (![Coded bindsWell:f each:each]) { [self wrong:@"two arrays here have one name, but another type or another pool; give one of them a name of its own"]; return nil; }
+    if (![Coded returnsWell:f each:each]) { [self wrong:@"a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it"]; return nil; }
     return f;
 }
 - (void)put:(Expr *)e as:(Number)t in:(String *)x into:(MutableArray<Code *> *)out
@@ -188,9 +220,34 @@
 }
 - (void)statements:(Array<Stmt *> *)all from:(UInteger)from into:(MutableArray<Code *> *)out
 {
+    Array<String *> *both = @[@"exp", @"exp2", @"atan2", @"tanh"];
     for (UInteger i = from; i < all.count; i++) {
-        [self statement:all[i] into:out];
+        Stmt *s = all[i]; MutableArray<Stmt *> *instead = [MutableArray array]; BOOL isApart = [self atOnce:s into:instead];
+        if (!isApart && s.kind == LoopStmt) {
+            // these have a way without a branch for loops that fill arrays, and one that is shorter by itself
+            BOOL fills = YES; BOOL has = NO;
+            for (Stmt *t in s.body) { if (t.kind != AssignStmt) { fills = NO; break; } for (Expr *e in t.exprs) { if ([Looks any:e among:both]) { has = YES; } } }
+            if (fills && has) {
+                Stmt *flat = [Walk copy:s]; [flat.exprs addObjectsFromArray:s.exprs];
+                for (Stmt *t in s.body) { Stmt *new = [Walk copy:t]; for (Expr *e in t.exprs) { [new.exprs addObject:[Looks name:both as:@"flat " in:e]]; } [flat.body addObject:new]; }
+                s = flat;
+            }
+        }
+        BOOL asks = NO;
+        if (!isApart) { for (Expr *e in s.exprs) { if ([Bare asksLibrary:e]) { asks = YES; } } }
+        if (asks) {
+            // the statements inside know more, and come here themselves
+            Stmt *new = [Walk copy:s]; for (Expr *e in s.exprs) { [new.exprs addObject:[self typed:e]]; }
+            [new.body addObjectsFromArray:s.body]; [new.other addObjectsFromArray:s.other]; s = new;
+        }
+        if (!isApart) { isApart = [self apart:s into:instead]; }
+        if (isApart) { for (UInteger k = i + 1; k < all.count; k++) { [instead addObject:all[k]]; } [self statements:instead from:0 into:out]; return; }
+        [self statement:s into:out];
         if (self.later || [self failed]) { return; }
+        if (self.jump.length == 0 || i + 1 == all.count || ![Looks leaves:s]) { continue; }
+        // the rest, unless it was left
+        Code *rest = [Code when:[Val compare:IntNumber with:Equal of:[Val var:IntNumber name:self.jump] and:[Val lit:IntNumber bits:0]]]; [self statements:all from:i + 1 into:rest.body]; [out addObject:rest];
+        return;
     }
 }
 - (void)statement:(Stmt *)s into:(MutableArray<Code *> *)out
@@ -201,11 +258,7 @@
         [self wrong:@"this says nothing here" note:@"`__builtin_unpredictable` and `__builtin_expect` are about a jump, so they go around the whole condition of an `if` or of `? :` `if (__builtin_unpredictable(a < b && c)) { … }`"];
         return;
     }
-    // functions of the system's library, which have to find their type first
-    for (Expr *e in s.exprs) { if ([Bare asksLibrary:e]) { self.later = YES; return; } }
-    UInteger was = self.line; MutableArray<Stmt *> *parts = [MutableArray array];
-    if ([self apart:s into:parts]) { for (Stmt *p in parts) { [self statement:p into:out]; if ([self stops]) { return; } } return; }
-    self.line = s.line;
+    UInteger was = self.line; self.line = s.line;
     switch (s.kind) {
         case DeclareStmt: {
             if (![self isFresh:s.name]) { return; }
@@ -221,9 +274,7 @@
         case LogStmt: [self log:s into:out]; return;
         case DoStmt: [self called:s into:out]; return;
         case IfStmt: {
-            BOOL isBlock = s.exprs[0].kind == BoolExpr && s.exprs[0].number != 0 && s.other.count == 0;
-            BOOL isBoth = s.exprs[0].kind == BinaryExpr && (s.exprs[0].op == And || s.exprs[0].op == Or);
-            if (isBlock || isBoth) { self.later = YES; return; }
+            if ([self simple:s into:out]) { return; }
             Extent e = [self mark]; Expr *q = [self ahead:s.exprs[0] into:out];
             if (self.later || [self failed]) { return; }
             Code *c = [Code when:[self asked:q]]; [self back:e];
@@ -235,7 +286,7 @@
         }
         case ReturnStmt: {
             if (s.exprs.count == 0) {
-                if (self.sig.gift == NothingGiven) { [out addObject:[Code make:RetCode]]; self.line = was; return; }
+                if (self.sig.gift == NothingGiven) { [self closing:out]; [out addObject:[Code make:RetCode]]; self.line = was; return; }
                 String *what = @"an array";
                 if (self.sig.gift == NumberGiven) { what = @"a value"; } else if (self.sig.gift == StringGiven) { what = @"a string"; }
                 else if (self.sig.gift == StructGiven) { if ([self.sig.of isEqualToString:@"$given"]) { what = @"a string"; } else { what = [String stringWithFormat:@"a `%@`", self.sig.of]; } }
@@ -245,6 +296,14 @@
             [self give:s.exprs[0] into:out];
             return;
         }
+        case PoolStmt: self.line = was; [self pool:s into:out]; return;
+        case WhileStmt: case LoopStmt: [self loop:s into:out]; return;
+        case LeaveStmt: {
+            if (self.jump.length == 0) { [self wrong:s.flag ? @"`continue` outside a loop" : @"`break` outside a loop"]; return; }
+            [out addObject:[Code set:IntNumber name:self.jump to:[Val lit:IntNumber bits:s.flag ? 2 : 1]]]; self.line = was;
+            return;
+        }
+        case BufferStmt: case RecordsStmt: [self wrong:[String stringWithFormat:@"buffer `%@` must be declared before the other statements of its function", s.name]]; return;
         default: self.later = YES; return;
     }
 }

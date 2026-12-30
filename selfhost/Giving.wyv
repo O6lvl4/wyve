@@ -15,6 +15,7 @@
 #import "Valued.wyv"
 #import "Calls.wyv"
 #import "Functions.wyv"
+#import "Looping.wyv"
 
 /// How a format shows a value, from its key: `d`, `f2`, `w8p1s`
 @interface Shown : Struct
@@ -32,7 +33,6 @@
 @end
 
 @interface Given
-+ (void)resets:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
 + (Code *)size:(String *)x to:(Val *)v;
 + (Val *)size:(String *)x;
 + (Expr *)number:(UInt64)n;
@@ -105,12 +105,11 @@
 - (BOOL)lives:(String *)x;
 /// How many pools were open when `x` was bound, and 1; or 0
 - (UInteger)levelOf:(String *)x;
-- (void)close:(MutableArray<Code *> *)out;
 - (void)givePart:(String *)x length:(String *)length into:(MutableArray<Code *> *)out;
 
 /// A statement with a call where its parts are used more than once, as in `Ball b = balls[[T f]];`: the call goes first, into a variable of its own.
 /// An assignment works out its right side first, as clang does, unless it is a struct. Gives NO if there is none.
-- (BOOL)apart:(Stmt *)s into:(MutableArray<Stmt *> *)out;
+- (BOOL)first:(Stmt *)s into:(MutableArray<Stmt *> *)out;
 - (BOOL)runs:(Expr *)e;
 - (BOOL)isStruct:(Expr *)e;
 @end
@@ -159,10 +158,6 @@
 @end
 
 @implementation Given
-+ (void)resets:(Array<Stmt *> *)body into:(MutableArray<String *> *)out
-{
-    for (Stmt *s in body) { if (s.kind == SetStmt) { [out addObject:s.name]; } [Given resets:s.body into:out]; [Given resets:s.other into:out]; }
-}
 + (Code *)size:(String *)x to:(Val *)v { return [Code set:UInt64Number name:x to:v]; }
 + (Val *)size:(String *)x { return [Val var:UInt64Number name:x]; }
 + (Expr *)number:(UInt64)n { return [Expr make:IntExpr number:n]; }
@@ -789,7 +784,6 @@
     else { [self wrong:[String stringWithFormat:@"`%@` is a buffer, which is freed on return; use `arrayWithLength:`", x]]; }
     return NO;
 }
-- (void)close:(MutableArray<Code *> *)out { for (UInteger k = self.pools; k > 0; k--) { Code *c = [Code make:CloseCode]; c.level = k - 1; [out addObject:c]; } }
 - (void)givePart:(String *)x length:(String *)length into:(MutableArray<Code *> *)out { Code *c = [Code make:PartCode]; c.name = x; c.limit = length; c.of = @".ret.off"; c.amount = @".ret.n"; [out addObject:c]; }
 - (void)giveString:(Expr *)e into:(MutableArray<Code *> *)out
 {
@@ -804,7 +798,7 @@
     if (v.start != nil) { from = v.start; }
     [out addObject:[Given size:@".ret.off" to:[self value:from as:UInt64Number]]]; [out addObject:[Given size:@".ret.n" to:[self value:v.length as:UInt64Number]]];
     if ([self failed]) { return; }
-    [self close:out];
+    [self closing:out];
     for (NamePair l in self.literals) {
         if (![l.second isEqualToString:v.bytes]) { continue; }
         // a literal is always there, and gets a name that says so
@@ -847,7 +841,7 @@
     if ([Fit hasCall:off[0]]) { [self cannot:@"a call in the offset: put its result in a variable first"]; return; }
     [out addObject:[Given size:@".ret.off" to:[self value:off[0] as:UInt64Number]]];
     [out addObject:[Given size:@".ret.n" to:[self value:[Expr make:Sub of:[Ways variable:whole] and:off[0]] as:UInt64Number]]];
-    [self close:out]; [self givePart:x length:n into:out];
+    [self closing:out]; [self givePart:x length:n into:out];
 }
 - (void)giveStruct:(Expr *)e into:(MutableArray<Code *> *)out
 {
@@ -859,7 +853,7 @@
         if (i < es.count) { [out addObject:[Code set:all[i].type name:x to:[self value:es[i] as:all[i].type]]]; }
         if ([self stops]) { return; }
     }
-    [self close:out]; last.gives = all.count > 0;
+    [self closing:out]; last.gives = all.count > 0;
     if (all.count == 1) { last = [Code make:GiveCode]; last.type = all[0].type; [last.values addObject:[Val var:all[0].type name:[@".value." stringByAppendingString:all[0].name]]]; }
     [out addObject:last];
 }
@@ -879,7 +873,7 @@
         return;
     }
     // the value first, as it may come from what the pools hold
-    [self settle:fit as:t in:@".value" into:out]; [self close:out]; [c.values addObject:[Val var:t name:@".value"]]; [out addObject:c];
+    [self settle:fit as:t in:@".value" into:out]; [self closing:out]; [c.values addObject:[Val var:t name:@".value"]]; [out addObject:c];
 }
 
 // What is worked out first
@@ -890,7 +884,7 @@
     if (e.kind != IndexExpr) { return NO; }
     return [self record:e.name] != nil && [self runs:e.parts[0]];
 }
-- (BOOL)apart:(Stmt *)s into:(MutableArray<Stmt *> *)out
+- (BOOL)first:(Stmt *)s into:(MutableArray<Stmt *> *)out
 {
     String *x = [String stringWithFormat:@".one%zu", self.locals.count]; String *y = [String stringWithFormat:@".two%zu", self.locals.count];
     if (s.kind == AssignStmt) {

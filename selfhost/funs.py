@@ -1,6 +1,6 @@
 """Holds the functions of the type check that are written in Wyve against those in Rattle: `dump typed` writes down what the check gets and what
-comes of it. `funs.wyv` reads both and writes them again, which has to give the same: then `Typed.wyv` has a place for all there is. With
-`--check` it checks the functions itself, and what comes of each has to be the same, down to the mistakes, but for those that it says `later` to:
+comes of it. `funs.wyv` reads both and writes them again, which has to give the same: then `Typed.wyv` has a place for all there is. What
+`Ready.wyv` does before the check is worked out from the program, not read. With `--check` it checks the functions itself, and what comes of each has to be the same, down to the mistakes, but for those that it says `later` to:
 there is something in them that is not written in Wyve yet. Besides the programs that there are, this gets some with expressions made at random.
 
     wyvec exe selfhost/funs.wyv -o funs        and rattle/dump, built as rattle/wyvec is
@@ -106,6 +106,40 @@ DONE = """@implementation T
 + (UInt32)bits:(UInt32)n { return n; }
 + (UInt64)all:(UInt64)n { return n; }"""
 
+def block(r, names, loops, deep):
+    """Statements in braces, with loops in loops, and ways out of them"""
+    own, out = names[:], []
+    one = lambda: r.choice(["a", "3", "xs[c]", "grow[c]", "v.x", "a + 1", "ps[1].x", "p[0]", "l", *own])
+    # most of it is right, so that what comes after it is looked at, too
+    asks = lambda: r.choice(["f", f"{one()} > {one()}", f"{one()} % 2 == 0", "xs.count > c", "h < 2", "s[0] == 65", "grow.count > c"] + [f"!(a < {one()})", "a > 1 && f"] * (r.random() < .1)) if r.random() < .97 else expression(r, "BOOL", 1)
+    does = lambda: r.choice([f"a {r.choice(['+=', '-=', '='])} {one()};", f"l = a * {one()};", "c += 1;", "h += 0.5;", "f = a > 2;", f"int m{r.randrange(100000)} = {one()};"]) if r.random() < .97 else statement(r, own)
+    for _ in range(r.randint(1, 3)):
+        q, i = r.random(), f"i{r.randrange(100000)}"
+        inner = lambda more, *known: block(r, own + list(known), loops + more, deep - 1)
+        if deep == 0 or q < .25: out.append(does())
+        elif q < .5:
+            to = r.choice(["3", "a", "n", "c", "xs.count", "grow.count", "grow.count", "(int)grow.count", "(int)xs.count", "s.length", "ps.count", "b", "2147483648", "v.x", "a + 1"]); step = r.choice([f"{i}++"] * 5 + [f"{i} += 2", f"{i} = {i} - 1"])
+            t = "int" if to in ("3", "a", "(int)xs.count", "(int)grow.count", "v.x", "a + 1") or r.random() < .3 else r.choice(["UInteger", "int"])
+            out.append(f'for ({t} {i} = {r.choice("0012")}; {i} {r.choice(["<"] * 6 + ["<=", "!="])} {to}; {step}) {inner(1, *([i] if t == "int" else []))}')
+        elif q < .56: out.append(f"for (int x{i} in xs) {inner(1, 'x' + i)}" if r.random() < .8 else f"for (P x{i} in ps) {inner(1, 'x' + i + '.x')}")
+        elif q < .66: out.append(f'while ({r.choice([asks(), "YES", f"({asks()} && {asks()})"])}) {inner(1)}')
+        elif q < .7: out.append(f'do {inner(1)} while ({asks()});')
+        elif q < .75: out.append(f'@autoreleasepool {inner(0)}')
+        elif q < .8: out.append(inner(0))
+        elif q < .85: out.append(f'if ({asks()} && {asks()}) {inner(0)}')
+        elif q < .9: out.append(f'if ({asks()} || {asks()}) {{ return {r.choice(["0", "a", "-1", "1 + a"])}; }}')
+        else: out.append(f'if ({asks()}) {{ {does()} {r.choice(["break", "continue"]) if loops or r.random() < .1 else "return 0"}; }}')
+    return "{ " + " ".join(out) + " }"
+
+def looping(seed):
+    """The same with loops. Fewer functions, so that one mistake does not hide the others"""
+    r, declared, bodies = random.Random(seed), [], []; r.calls = seed % 3 * .15
+    for i in range(25):
+        head = f"+ (int)f{i}:{PARAMS} grow:(MutableArray<int> *)grow" + r.choice(["", " all:(MutableArray<P> *)all"]); declared.append(f"@bounds(p: n)\n{head};")
+        arrays = "".join(r.sample(["int k[4]; ", "const int t[] = {1, -2, 3}; ", "const double u[2] = {1, 2.5}; ", "P q[3]; ", "Byte m[n + 1]; ", "const float w1[] = {-1.5f, %s}; " % r.choice(["3", "3", "16777217"])], r.choice([0, 0, 1, 2])))
+        bodies.append(f"{head} {{ {arrays}int l = 1; {block(r, [], 0, 3)} {r.choice(['return a;'] * 12 + ['', 'while (YES) { }'])} }}")
+    return "\n".join([TARGETS, *declared, "@end", DONE, *bodies, "@end"])
+
 def made(seed):
     r, declared, bodies = random.Random(seed), [], []; r.calls = seed % 2 * .35
     for i in range(25):
@@ -121,7 +155,7 @@ def functions_of(text):
 def written():
     files = sorted(p for d in ("tests", "examples", "bench") for p in (ROOT / d).rglob("*.wyv") if not {"invalid", "planned"} & set(p.parts))
     small = [t for f in [*sorted((ROOT / "selfhost").glob("aimed*.txt")), ROOT / "selfhost/small.txt"] for t in f.read_text().rstrip("\n").split("\n//////// \n")]
-    return files, small + [made(i) for i in range(200)]
+    return files, small + [made(i) for i in range(200)] + [looping(i) for i in range(100)]
 
 def held(n, files, d):
     """What is different in these files, and how many programs, functions, and functions with a mistake there are"""
@@ -136,7 +170,7 @@ def held(n, files, d):
             at = next((k for k in range(min(len(got), len(there))) if got[k] != there[k]), min(len(got), len(there)))
             shown = lambda x: b" / ".join(x[max(0, at - 5):at + 4]).decode()[:500]
             return f"line {at + 1} of what comes out of {f}\n  Wyve:   {shown(got)}\n  Rattle: {shown(there)}\n{mine.stderr.decode()[-300:]}", (0, 0, 0, 0)
-        text = after.read_bytes(); programs += 1; functions += text.count(b"\n== ") + text.startswith(b"== "); wrong += text.count(b"\nwrong ")
+        text = b"\n" + after.read_bytes().partition(b"== whole\n")[0]; programs += 1; functions += text.count(b"\n== "); wrong += text.count(b"\nwrong ")
         mine = subprocess.run([FUNS, "--check", str(before)], capture_output=True, timeout=600); got, there = functions_of(mine.stdout), functions_of(text)
         for x, right in there.items():
             own = got.get(x, b"nothing")
