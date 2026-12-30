@@ -344,6 +344,7 @@ impl Objects {
                 }
                 // there is always a place for one, so no length has to be asked for
                 p.ty = Type::Pointer(Number::UInt64, false);
+                s.contracts.objects.push(format!("& {}", p.name));
             } else if self.taken(&p.ty).is_some() {
                 p.ty = Type::Value(Number::UInt64);
                 s.contracts.objects.push(p.name.clone());

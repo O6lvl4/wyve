@@ -480,8 +480,25 @@ impl Program {
                         Gives::Value(t) => Some(t),
                         _ => None,
                     };
+                    let mut params = s.params.clone();
+                    let mut sizes = Vec::new();
+                    if m.narrow {
+                        for p in params.iter_mut() {
+                            match &p.ty {
+                                Type::Value(Number::UInt64) if !p.name.ends_with(".length") && !s.contracts.objects.contains(&p.name) => sizes.push(p.name.clone()),
+                                Type::Pointer(Number::UInt64, _) if !s.contracts.objects.contains(&format!("& {}", p.name)) => {
+                                    let mut e = mistake(s.line, format!("`{}` is an array of `UInteger`, which has 64 bits for each here, and C's `size_t` has 32", p.name));
+                                    e.notes.push(String::from("take an array of `UInt32` for a `size_t *` of C, or one of `UInt64` for a `uint64_t *`"));
+                                    return Err(vec![e]);
+                                }
+                                _ => {}
+                            }
+                            crate::wide::param(p);
+                        }
+                    }
+                    let gives_size = m.narrow && ret == Some(Number::UInt64) && !s.contracts.gives_place;
                     let f = Foreign {
-                        iface: iface.clone(), selector: s.selector.clone(), name: name.clone(), params: s.params.clone(), ret,
+                        iface: iface.clone(), selector: s.selector.clone(), name: name.clone(), params, ret: ret.map(crate::wide::n), sizes, gives_size,
                         bounds: s.contracts.bounds.clone(), objects: s.contracts.objects.clone(), gives_place: s.contracts.gives_place, line: s.line,
                     };
                     out.push((symbol_of(iface, false, &s.selector), Def::C(f)));
