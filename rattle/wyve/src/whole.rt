@@ -582,6 +582,8 @@ impl Program {
         let used = reach(&out, own);
         out.retain(|d| used.contains(&d.0));
         // here, so that `why` and a debugger are shown the same program
+        // a debugger shows what an object holds in each of its methods
+        let out = if matches!(marks, Marks::None) { crate::unused::left_out(out) } else { out };
         Ok(crate::alone::told(out))
     }
 

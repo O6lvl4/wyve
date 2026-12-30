@@ -5792,6 +5792,34 @@ def one_name():
 
 
 tests["one name for variables of different kinds"] = one_name
+
+
+def unused_arrays():
+    """a method gets the arrays of its object that it reads, itself or through others"""
+    f = HERE / "tests/unused_arrays.wyv"
+    rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "3 7 4 -1 6\n17.5 17\n"), (rc, out))
+    with tempfile.TemporaryDirectory() as d:
+        ll = Path(d) / "a.ll"
+        rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out)
+        ir = ll.read_text()
+    for name, gets in (("first", {"int"}), ("through_", {"int"}), ("even_", {"Byte"}), ("odd_", {"Byte"}), ("none_", set()), ("all", {"int", "Byte", "double"})):
+        head = re.search(rf"^define .*@Three__{name}\((.*?)\) nounwind", ir, re.M)
+        expect(head, name)
+        expect({x for x in ("int", "Byte", "double") if re.search(rf"rooms_\S*{x}\.", head[1])} == gets, (name, head[1]))
+    # what C passes to a library does not depend on what a method does inside
+    with tempfile.TemporaryDirectory() as d:
+        lib, h = Path(d) / "a.wyv", Path(d) / "a.h"; heads = []
+        for inside in ("return self.xs[0];", "return (int)self.zs[0];", "return 1;"):
+            lib.write_text("@interface T : Struct\n@property MutableArray<int> *xs;\n@property MutableArray<Byte> *zs;\n- (int)f;\n@end\n"
+                           "@implementation T\n- (int)f { " + inside + " }\n@end\n")
+            rc, out = run(WYVEC, "header", lib, "-o", h); expect(rc == 0, out)
+            heads.append(h.read_text())
+    expect(len(set(heads)) == 1 and "_rooms_int" in heads[0], heads)
+
+
+
+tests["arrays that a method does not read"] = unused_arrays
+tests["oracle: unused_arrays.wyv"] = lambda: oracle(HERE / "tests/unused_arrays.wyv")
 tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_wholes.wyv": lambda: oracle(HERE / "tests/property_wholes.wyv")}
 
 took = {}

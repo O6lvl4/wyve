@@ -39,6 +39,7 @@ pub mod maps;
 pub mod matrix;
 pub mod number;
 pub mod objects;
+pub mod unused;
 pub mod waits;
 pub mod sweep;
 pub mod mutable;
