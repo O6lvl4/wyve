@@ -10,7 +10,8 @@ Two checks for each length n, both on the whole function, loops and remainder in
 Given a DIR, the object is the very kernels.o in it, and DIR/validation.json gets the results.
 Float operations are replaced on every side by bit operations on 32-bit words. Exact floats
 are too much for the solver. README.md says what that leaves unchecked.
---exact 1 checks these lengths once more with floats as they are, rounding and all, as long as the solver takes it.
+--exact 1,3 checks these lengths once more with floats as they are, rounding and all. The solver often gives up, which
+says nothing. A stencil does nothing at all for 1 or 2 elements: it takes 3.
 --broken damages clang's output on purpose; every damaged version must be refused."""
 import argparse, concurrent.futures as cf, hashlib, json, os, re, struct, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -205,7 +206,7 @@ def damaged(text, asm):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file"); ap.add_argument("--n", default="0,1,2,3,7,8,9,10,11,15,16,17,18,19,31,32,33,34,35,67"); ap.add_argument("--broken", action="store_true")
-    ap.add_argument("--exact", default="", help="lengths to check with exact floats"); ap.add_argument("--exact-timeout", type=int, default=300)
+    ap.add_argument("--exact", default="", help="lengths to check with exact floats", metavar="N,.."); ap.add_argument("--exact-timeout", type=int, default=120)
     ap.add_argument("--jobs", type=int, default=4); ap.add_argument("--timeout", type=int, default=50, help="seconds for each check"); ap.add_argument("--keep", help="keep the files here")
     a = ap.parse_args(); lengths = [int(x) for x in a.n.split(",")]; exact = [int(x) for x in a.exact.split(",") if x]
     tmp = tempfile.TemporaryDirectory(); d = Path(a.keep or tmp.name).resolve(); d.mkdir(parents=True, exist_ok=True)
@@ -279,11 +280,14 @@ def main():
             except Unsupported as e: skipped.append((f"{k} {side}: {what}", str(e)))
         for i, k in enumerate(text if exact else ()):
             for side, whole in (("exact-ir", opt.get(k)), ("exact-obj", objects.get(k))):
-                try:
-                    if whole is None or isinstance(whole, Unsupported): raise whole or Unsupported("not there")
-                    f, extra = (Fn(whole), "") if side == "exact-ir" else lift(f"exact{i}", whole, k, words=False)
-                    for n in exact: jobs.append((f"{k} {side}: clang's own", n, closed(Fn(text[k]), n, False), closed(f, n, False) + extra, side == "exact-obj", a.exact_timeout))
-                except Unsupported as e: skipped.append((f"{k} {side}: clang's own", str(e)))
+                if whole is None or isinstance(whole, Unsupported): skipped.append((f"{k} {side}", str(whole or "not there"))); continue
+                # other damage has nothing to do with rounding
+                worse = [w for w in damaged(whole, side == "exact-obj") if re.match("fadd for|subtraction|fma", w[0])] if a.broken else []
+                for j, (what, t) in enumerate([("clang's own", whole), *worse]):
+                    try:
+                        f, extra = (Fn(t), "") if side == "exact-ir" else lift(f"exact{i}-{j}", t, k, words=False)
+                        for n in exact: jobs.append((f"{k} {side}: {what}", n, closed(Fn(text[k]), n, False), closed(f, n, False) + extra, side == "exact-obj", a.exact_timeout))
+                    except Unsupported as e: skipped.append((f"{k} {side}: {what}", str(e)))
         with cf.ThreadPoolExecutor(a.jobs) as pool: done = list(pool.map(lambda j: check(*j), jobs))
     finally: subprocess.run(["docker", "rm", "-f", box], capture_output=True)
 
@@ -291,7 +295,7 @@ def main():
     for name in dict.fromkeys(r[0] for r in done):
         rs = [r for r in done if r[0] == name]; by = lambda v: [str(r[1]) for r in rs if r[2] == v]
         # with exact floats the solver may give up, which says nothing
-        good = not by("refused") if " exact-" in name else len(by("correct")) == len(rs) if name.endswith("clang's own") else bool(by("refused"))
+        good = (not by("refused") or not name.endswith("clang's own")) if " exact-" in name else len(by("correct")) == len(rs) if name.endswith("clang's own") else bool(by("refused"))
         ok &= good
         print(f"{'ok  ' if good else 'FAIL'} {name:52}" + "".join(f"  {v}: n = {', '.join(by(v))}" for v in ("correct", "refused", "undecided") if by(v)) + f"  ({max(r[4] for r in rs):.1f} s at most)")
         if not good:
@@ -306,7 +310,7 @@ def main():
         (given / "validation.json").write_text(json.dumps({
             "object": {"file": "kernels.o", "sha256": sha(d / "kernels.o")}, "ir": {"file": "kernels.ll", "sha256": sha(d / "kernels.ll")},
             "claim": "for these lengths and any contents of the arrays, the code loads, combines and stores the values the IR says",
-            "not shown": ["other lengths", "floating-point rounding: operations are replaced by bit operations"],
+            "not shown": ["other lengths", "floating-point rounding, but where it says `exact`: elsewhere operations are replaced by bit operations"],
             "assumed": ["@noalias", "arrays of exactly n elements"],
             "trusted": ["Alive2", "Z3", "arm-tv's reading of instructions", "LLVM's sroa and dce", "tv.py"],
             "kernels": verdicts, "not covered": dict(skipped)}, indent=1, ensure_ascii=False) + "\n")

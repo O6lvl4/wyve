@@ -8,6 +8,7 @@ against the IR that `wyvec` gave it.
 $ docker build -t wyve-tv experiment/tv               # once, some minutes
 $ python3 experiment/tv/tv.py examples/saxpy.wyv
 $ python3 experiment/tv/tv.py tests/airborne.wyv --n 1,17,67 --broken
+$ python3 experiment/tv/tv.py experiment/tv/arith.wyv --exact 1,3
 $ wyvec evidence tests/airborne.wyv -o out && python3 experiment/tv/tv.py out
 ```
 
@@ -45,8 +46,9 @@ started late. Each has to be refused at one length at least.
   Like the originals, sums and products commute and are not associative, and `fma(a, b, c)` is not
   `a * b + c`. So a sum done in another order is noticed, and so is an `fma` split in two. What is
   checked is which values are loaded, combined and stored, not how the machine rounds. It is an
-  argument, not a theorem: no theorem backs the exchange yet. Where `clang` rewrites
+  argument, not a theorem: no theorem backs the exchange. Where `clang` rewrites
   arithmetic in a way these stand-ins do not follow, a correct program is refused.
+  `--exact` leaves the floats as they are, for the lengths it names: see below.
 - **`@noalias` is assumed**, by giving each pointer an array of its own. Alive2 does not take
   `noalias` on parameters.
 - Trusted are Alive2, Z3, arm-tv's reading of the instructions, two small LLVM passes that tidy up
@@ -54,6 +56,19 @@ started late. Each has to be refused at one length at least.
   The disassembler is not: what it reads is assembled again, and must give the same bytes.
 
 So this is neither `proven` nor `tested` in the sense of `wyvec evidence`, but a status of its own.
+
+## Exact floats
+
+`--exact 1,3` checks these lengths once more without stand-ins, rounding and all. `evidence` has a claim of its own for the object file then.
+Where the solver gives up, `undecided` says nothing, and is no failure. On the Arm machine of CI, in up to five minutes for each:
+
+| | decided, IR | decided, object file |
+|---|---|---|
+| `differ`: `a - b` | 1 and 2 elements | 1 and 2 elements |
+| `fuse`, `scale`: with products | 1 element | none |
+| `saxpy`: a product of two variables, and a sum | none | none |
+RESULT
+A stencil does nothing for 1 or 2 elements, so for it these lengths say nothing about rounding, and 3 is the first that does.
 
 ## In CI
 

@@ -210,17 +210,21 @@ fn validation(out: &str, ir: &str, obj: &str) -> S<Option<Json>> {
 }
 
 fn validated(all: &Option<Json>, symbol: &str) -> Vec<Claim> {
-    let own = match all.as_ref().and_then(|k| k.get(symbol)).and_then(|k| k.get("obj")) {
+    let own = match all.as_ref().and_then(|k| k.get(symbol)) {
         Some(o) => o,
         None => return Vec::new(),
     };
     let mut out = Vec::new();
-    for (verdict, status, says) in [
-        ("correct", "validated", "kernels.o loads, combines and stores the values the IR says, whatever the arrays hold; rounding is not covered, and `restrict` is assumed"),
-        ("refused", "failed", "kernels.o was found to differ from the IR"),
-        ("undecided", "open", "the checkers did not decide whether kernels.o does what the IR says"),
+    for (side, verdict, status, says) in [
+        ("obj", "correct", "validated", "kernels.o loads, combines and stores the values the IR says, whatever the arrays hold; rounding is not covered, and `restrict` is assumed"),
+        ("obj", "refused", "failed", "kernels.o was found to differ from the IR"),
+        ("obj", "undecided", "open", "the checkers did not decide whether kernels.o does what the IR says"),
+        // with floats as they are, where the solver often gives up
+        ("exact-obj", "correct", "validated", "kernels.o stores the very floats the IR says, rounding and all, whatever the arrays hold; `restrict` is assumed"),
+        ("exact-obj", "refused", "failed", "kernels.o was found to round otherwise than the IR"),
+        ("exact-obj", "undecided", "open", "the checkers did not decide whether kernels.o rounds as the IR says"),
     ] {
-        if let Some(Json::List(ns)) = own.get(verdict) {
+        if let Some(Json::List(ns)) = own.get(side).and_then(|o| o.get(verdict)) {
             if !ns.is_empty() {
                 let ns: Vec<String> = ns.iter().map(|n| n.written(0)).collect();
                 out.push(claim(format!("for lengths {}, {says}", ns.join(", ")), status, "Alive2 and arm-tv: validation.json"));
