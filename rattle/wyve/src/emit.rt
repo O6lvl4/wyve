@@ -9,6 +9,7 @@ use crate::flow::{blocks_of, Block, End, Given, Instr, Line, Opnd};
 use crate::load::is_prelude;
 use crate::opt::Asking;
 use crate::matrix;
+use crate::packed;
 use crate::sources;
 use crate::tell::{shown_name, tell_all};
 use crate::tree::*;
@@ -644,6 +645,21 @@ impl<'a> Text<'a> {
             Instr::Run(d, arr, len, i, m, k) => {
                 self.index(Number::Int, arr, len, &opnd(l, i), tag);
                 self.line(format!("{} = call i64 @wyve_few_sum(ptr %.p{tag}, i64 {}, i32 {k})", r(d), opnd(l, m)));
+            }
+            Instr::Packed(p, all) => {
+                let places = p.places();
+                let mut args = Vec::new();
+                for (k, x) in places.iter().enumerate() {
+                    let tag = format!("{tag}.{k}");
+                    self.index(Number::Int, &x.0, &x.1, &opnd(l, &all[k]), &tag);
+                    args.push(format!("ptr %.p{tag}"));
+                }
+                for v in all[places.len()..all.len() - 1].iter() {
+                    args.push(format!("i32 {}", opnd(l, v)));
+                }
+                args.push(format!("i64 {}", opnd(l, &all[all.len() - 1])));
+                self.line(format!("%.y{tag} = call i64 @wyve_packed_{}({})", p.how, args.join(", ")));
+                self.line(format!("store i64 %.y{tag}, ptr {}", word_slot(&p.said)));
             }
             Instr::Store(t, arr, len, i, v) => {
                 self.index(*t, arr, len, &opnd(l, i), tag);
@@ -2109,6 +2125,7 @@ pub fn code_weight(c: &Code) -> usize {
         Code::If(e, _, _) | Code::While(e, _) => weight(e) + 3,
         Code::Set(_, _, e) | Code::RetVal(_, e) => weight(e) + 1,
         Code::Store(_, _, _, i, e) => weight(i) + weight(e) + 5,
+        Code::Packed(_) => 60,
         Code::Call(c) => {
             let args = c.args.iter().map(|a| match a {
                 Arg::Val(_, e) | Arg::Ptr(_, e) => weight(e) + 2,
@@ -2492,6 +2509,10 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         if names.contains(name) {
             add(&sources::few_apart(on.x86, name, two), &mut names, &mut more);
         }
+    }
+    let packs: Vec<String> = names.iter().filter_map(|n| n.strip_prefix("wyve_packed_").map(|h| String::from(h))).collect();
+    for how in packs {
+        add(&packed::function(&how, !on.x86 && !on.wasm), &mut names, &mut more);
     }
     if names.contains("wyve_eight") || names.contains("wyve_eight_taken") {
         add(sources::EIGHT, &mut names, &mut more);

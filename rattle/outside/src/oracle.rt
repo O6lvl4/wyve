@@ -6,6 +6,7 @@ use wyve::header::{c_name, c_type, home, array_home};
 use wyve::lex::Mistake;
 use wyve::load::is_prelude;
 use wyve::opt::best;
+use wyve::packed;
 use wyve::program::Program;
 use wyve::sources;
 use crate::system::*;
@@ -453,6 +454,54 @@ impl<'a> Frame<'a> {
         self.vars.insert(String::from(x), vec![(t, v)]);
     }
 
+    /// What `packed::function` gives, and does.
+    fn packed(&self, m: &mut Mem, p: &Packed) -> R<u64> {
+        let n = self.eval(m, &p.count)?;
+        let mut with = Vec::new();
+        for e in p.with.iter() {
+            with.push(self.eval(m, e)? as u32 as i32);
+        }
+        // where each array begins. All of its places are asked about
+        let mut all: Vec<Vec<Loc>> = Vec::new();
+        for x in p.places() {
+            let from = self.eval(m, &x.2)?;
+            let mut at = Vec::new();
+            for j in 0..n {
+                at.push(self.at(&x.0, &x.1, from.wrapping_add(j))?);
+            }
+            all.push(at);
+        }
+        let to = if p.to.is_some() { Some(all.remove(0)) } else { None };
+        let number = |m: &Mem, l: Loc| -> R<i32> { Ok(m.get(l)? as u32 as i32) };
+        let Some(to) = to else {
+            let mut both = vec![Vec::new(), Vec::new()];
+            for k in 0..2 {
+                // the same array twice is one place
+                for l in all[k.min(all.len() - 1)].iter() {
+                    both[k].push(number(m, *l)?);
+                }
+            }
+            return Ok(packed::dotted(with[0], &both[0], &both[1]));
+        };
+        if let Some(o) = to.first() {
+            if all.iter().any(|x| x[0].0 == o.0 && o.1 > x[0].1 && o.1 - x[0].1 < n as i128) {
+                return Ok(2);
+            }
+        }
+        let mut fits = true;
+        for j in 0..n as usize {
+            let mut xs = Vec::new();
+            for x in all.iter() {
+                xs.push(number(m, x[j])?);
+            }
+            match packed::worked(&p.how, &xs, &with) {
+                Some(r) => m.set(to[j], r as u32 as u64)?,
+                None => fits = false,
+            }
+        }
+        Ok(if fits { 0 } else { 1 })
+    }
+
     fn size_of(&self, n: &str) -> u64 {
         self.sizes.get(n).copied().unwrap_or(self.args.size(n))
     }
@@ -676,6 +725,10 @@ impl<'a> Runner<'a> {
                 let i = f.eval(m, i)?;
                 let v = f.eval(m, e)?;
                 m.set(f.at(a, len, i)?, v)?;
+            }
+            Code::Packed(p) => {
+                let v = f.packed(m, p)?;
+                f.set(Number::UInt64, &p.said, v);
             }
             Code::If(q, a, b) => return self.run(n, if f.eval(m, q)? != 0 { a } else { b }, f, m),
             Code::While(q, b) => {

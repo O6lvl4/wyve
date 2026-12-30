@@ -41,6 +41,13 @@ fn named_in(body: &Code) -> HashSet<String> {
                 add(a);
                 add(n);
             }
+            Code::Packed(p) => {
+                add(&p.said);
+                for x in p.places() {
+                    add(&x.0);
+                    add(&x.1);
+                }
+            }
             Code::RetPart(a, b, c, d) => [a, b, c, d].into_iter().for_each(add),
             Code::Hand(v, xs, more) => {
                 v.iter().chain(more.iter()).for_each(|v| add(&v.1));
@@ -69,6 +76,9 @@ fn named_in(body: &Code) -> HashSet<String> {
                 values(i, &mut out);
                 values(e, &mut out);
             }
+            Code::Packed(p) => for e in p.values() {
+                values(e, &mut out);
+            },
             _ => {}
         }
     });

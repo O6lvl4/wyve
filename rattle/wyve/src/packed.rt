@@ -1,0 +1,475 @@
+//! Many rounds of one statement at once, with instructions that do not stop where something does not fit, but say so afterwards.
+//!
+//! On Arm `sqadd` adds four `int`s, and if a sum does not fit it sets a mark in the processor, which stays until it is taken away.
+//! Where all fit it gives what `add` gives. So a loop over arrays needs nothing but the instructions that C has as well, and at
+//! its end the mark is read once. LLVM knows these instructions, but not the mark: where it is asked for, they stand as they are.
+//! Reading the mark takes about as long as 60 rounds, so this is for loops with more to go.
+//!
+//! What is worked out for one element is written as words, one after the other: `x0` is the element of the first array, `c0` the
+//! first number that stays, `k5` a known one, and `add` takes the last two and gives what they come to. The function that does it
+//! has these words for its name.
+
+use crate::tree::{MathOp, Number, Op};
+use crate::typed::*;
+
+const T: Number = Number::Int;
+
+/// With so many to go it is worth it.
+pub const ENOUGH: u64 = 256;
+/// The words that add up products, which are not of one element
+pub const DOT: &str = "dot";
+/// After so many products it is asked whether what they were added to is still from -2^30 to 2^30.
+const ROW: usize = 256;
+/// What says that it could not be done
+const NOT_SMALL: u64 = 1 << 32;
+
+/// What becomes of the words for one element. `None`: something does not fit.
+pub fn worked(how: &str, xs: &[i32], with: &[i32]) -> Option<i32> {
+    let mut all: Vec<i32> = Vec::new();
+    for word in how.split('_') {
+        let number = |k: usize| word[k..].parse::<u32>().unwrap_or(0) as i32;
+        match word.as_bytes()[0] {
+            b'x' if word != "xor" => all.push(xs[number(1) as usize]),
+            b'c' => all.push(with[number(1) as usize]),
+            b'k' => all.push(number(1)),
+            b'l' => if *all.last()? < number(1) {
+                return None;
+            },
+            b'h' => if *all.last()? > number(1) {
+                return None;
+            },
+            _ => {
+                let b = all.pop()?;
+                if word == "abs" {
+                    all.push(b.checked_abs()?);
+                    continue;
+                }
+                let a = all.pop()?;
+                all.push(match word {
+                    "add" => a.checked_add(b)?,
+                    "sub" => a.checked_sub(b)?,
+                    "wadd" => a.wrapping_add(b),
+                    "wsub" => a.wrapping_sub(b),
+                    "wmul" => a.wrapping_mul(b),
+                    "and" => a & b,
+                    "or" => a | b,
+                    "xor" => a ^ b,
+                    "min" => a.min(b),
+                    "max" => a.max(b),
+                    "div" => a.checked_div(b)?,
+                    _ => a.checked_rem(b)?,
+                });
+            }
+        }
+    }
+    all.pop()
+}
+
+/// The products of `x` and `y` on `s`, as the function gives it: 2^31 more, or 2^32 if a factor is not from -2^11 to 2^11 or the sum
+/// was not from -2^30 to 2^30 before each row.
+pub fn dotted(s: i32, x: &[i32], y: &[i32]) -> u64 {
+    let mut s = s as i64;
+    let small = |x: &i32| *x >= -2048 && *x < 2048;
+    if !x.iter().all(small) || !y.iter().all(small) {
+        return NOT_SMALL;
+    }
+    for (x, y) in x.chunks(ROW).zip(y.chunks(ROW)) {
+        if s < -(1 << 30) || s >= 1 << 30 {
+            return NOT_SMALL;
+        }
+        s += x.iter().zip(y.iter()).map(|(x, y)| *x as i64 * *y as i64).sum::<i64>();
+    }
+    (s + (1 << 31)) as u64
+}
+
+/// The words of an expression, while they are found.
+pub struct Words {
+    all: Vec<String>,
+    pub from: Vec<Place>,
+    pub with: Vec<Val>,
+    asks: bool,
+}
+
+impl Words {
+    pub fn new() -> Words {
+        Words { all: Vec::new(), from: Vec::new(), with: Vec::new(), asks: false }
+    }
+
+    /// `None`: there is nothing to ask, so that LLVM does as well with the loop as it is, or it would be too much.
+    pub fn text(&self) -> Option<String> {
+        if self.asks && self.all.len() <= 24 && self.from.len() <= 4 && self.with.len() <= 4 { Some(self.all.join("_")) } else { None }
+    }
+
+    fn word(&mut self, w: &str) {
+        self.all.push(String::from(w));
+    }
+
+    fn ask(&mut self, w: String) {
+        self.asks = true;
+        self.all.push(w);
+    }
+
+    pub fn element(&mut self, p: Place) {
+        let k = match self.from.iter().position(|x| *x == p) {
+            Some(k) => k,
+            None => {
+                self.from.push(p);
+                self.from.len() - 1
+            }
+        };
+        self.all.push(format!("x{k}"));
+    }
+
+    pub fn known(&mut self, k: u64) {
+        self.all.push(format!("k{}", k as u32));
+    }
+
+    pub fn held(&mut self, e: &Val) {
+        let k = match self.with.iter().position(|x| x == e) {
+            Some(k) => k,
+            None => {
+                self.with.push(e.clone());
+                self.with.len() - 1
+            }
+        };
+        self.all.push(format!("c{k}"));
+    }
+
+    /// Steps by known numbers, all of which fit from `lo` to `hi`.
+    pub fn steps(&mut self, lo: i32, hi: i32, steps: &[(Op, i32, bool)]) {
+        if lo > i32::MIN {
+            self.ask(format!("l{}", lo as u32));
+        }
+        if hi < i32::MAX {
+            self.ask(format!("h{}", hi as u32));
+        }
+        for (op, k, first) in steps.iter() {
+            if *first && *op == Op::WrapSub {
+                // `k - x` is `(-1 - x) + (k + 1)`, all of it going round
+                self.word("k4294967295");
+                self.word("xor");
+                self.known(k.wrapping_add(1) as u32 as u64);
+                self.word("wadd");
+                continue;
+            }
+            self.known(*k as u32 as u64);
+            self.word(match op {
+                Op::Wrap => "wadd",
+                Op::WrapSub => "wsub",
+                _ => "wmul",
+            });
+        }
+    }
+
+    pub fn op(&mut self, op: Op) -> Option<()> {
+        match op {
+            Op::Add => self.ask(String::from("add")),
+            Op::Sub => self.ask(String::from("sub")),
+            op => self.word(match op {
+                Op::Wrap => "wadd",
+                Op::WrapSub => "wsub",
+                Op::WrapMul => "wmul",
+                Op::BitAnd => "and",
+                Op::BitOr => "or",
+                Op::BitXor => "xor",
+                Op::Min => "min",
+                Op::Max => "max",
+                Op::Div => "div",
+                Op::Rem => "rem",
+                _ => return None,
+            }),
+        }
+        Some(())
+    }
+
+    pub fn math(&mut self, f: MathOp) -> Option<()> {
+        if f != MathOp::Abs {
+            return None;
+        }
+        self.ask(String::from("abs"));
+        Some(())
+    }
+}
+
+/// By a number that is neither 0 nor -1, dividing always fits.
+pub fn is_known_division(op: Op, k: &Val) -> bool {
+    matches!(op, Op::Div | Op::Rem) && matches!(k, Val::Lit(T, k) if !matches!(*k as u32, 0 | u32::MAX))
+}
+
+const V: &str = "<4 x i32>";
+const NONE: &str = "zeroinitializer";
+
+/// The text of a function, line by line.
+struct Lines {
+    out: String,
+    arm: bool,
+    n: usize,
+}
+
+impl Lines {
+    fn line(&mut self, s: &str) {
+        self.out.push_str("  ");
+        self.out.push_str(s);
+        self.out.push('\n');
+    }
+
+    fn label(&mut self, s: &str) {
+        self.out.push_str(s);
+        self.out.push_str(":\n");
+    }
+
+    /// A new register with `s`.
+    fn set(&mut self, s: &str) -> String {
+        self.n += 1;
+        let d = format!("%v{}", self.n);
+        self.line(&format!("{d} = {s}"));
+        d
+    }
+
+    /// Those are marked whose highest bit is set. Not for Arm, where the processor does it.
+    fn mark(&mut self, odd: &str) {
+        let old = self.set(&format!("load {V}, ptr %mark, align 16"));
+        let new = self.set(&format!("or {V} {old}, {odd}"));
+        self.line(&format!("store {V} {new}, ptr %mark, align 16"));
+    }
+
+    fn intrinsic(&mut self, name: &str, a: &str, b: &str) -> String {
+        self.set(&format!("call {V} @llvm.{name}.v4i32({V} {a}, {V} {b})"))
+    }
+
+    /// `a + b` or `a - b`, marked if it does not fit.
+    fn asked(&mut self, minus: bool, a: &str, b: &str) -> String {
+        if self.arm {
+            let name = if minus { "sqsub" } else { "sqadd" };
+            return self.set(&format!("call {V} asm sideeffect \"{name} $0.4s, $1.4s, $2.4s\", \"=w,w,w\"({V} {a}, {V} {b})"));
+        }
+        let r = self.set(&format!("{} {V} {a}, {b}", if minus { "sub" } else { "add" }));
+        let p = self.set(&format!("xor {V} {a}, {}", if minus { b } else { r.as_str() }));
+        let q = self.set(&format!("xor {V} {}, {r}", if minus { a } else { b }));
+        let odd = self.set(&format!("and {V} {p}, {q}"));
+        self.mark(&odd);
+        r
+    }
+
+    /// The mark before the loop. If it is there from before, it is taken away, and nothing else that the register holds.
+    fn begin(&mut self, next: &str) {
+        if !self.arm {
+            self.line(&format!("br label %{next}"));
+            return;
+        }
+        self.line("%was = call i64 asm sideeffect \"mrs $0, fpsr\", \"=r,~{memory}\"()");
+        self.line("%was.bit = and i64 %was, 134217728");
+        self.line("%was.set = icmp ne i64 %was.bit, 0");
+        self.line(&format!("br i1 %was.set, label %clear, label %{next}, !prof !{{!\"branch_weights\", i32 1, i32 1000}}"));
+        self.label("clear");
+        self.line("%was.not = and i64 %was, -134217729");
+        self.line("call void asm sideeffect \"msr fpsr, $0\", \"r,~{memory}\"(i64 %was.not)");
+        self.line(&format!("br label %{next}"));
+    }
+
+    /// An `i1`: was something marked?
+    fn end(&mut self) -> String {
+        if self.arm {
+            let f = self.set("call i64 asm sideeffect \"mrs $0, fpsr\", \"=r,~{memory}\"()");
+            let bit = self.set(&format!("and i64 {f}, 134217728"));
+            return self.set(&format!("icmp ne i64 {bit}, 0"));
+        }
+        let all = self.set(&format!("load {V}, ptr %mark, align 16"));
+        let one = self.set(&format!("call i32 @llvm.vector.reduce.or.v4i32({V} {all})"));
+        self.set(&format!("icmp slt i32 {one}, 0"))
+    }
+
+    /// The four elements at `%i + k` of an array.
+    fn loaded(&mut self, x: &str, k: usize) -> String {
+        let at = self.set(&format!("getelementptr inbounds i32, ptr {x}, i64 %i{k}"));
+        self.set(&format!("load {V}, ptr {at}, align 4"))
+    }
+}
+
+fn fours(k: i32) -> String {
+    format!("<i32 {k}, i32 {k}, i32 {k}, i32 {k}>")
+}
+
+/// The function with these words. It gives 0, 1 if something does not fit, and 2 if nothing was done, as an array that is written
+/// lies in another one that is read, and not at its beginning: then one round may need what one before it wrote.
+pub fn function(how: &str, arm: bool) -> String {
+    let mut w = Lines { out: String::new(), arm, n: 0 };
+    let words: Vec<&str> = how.split('_').collect();
+    let count = |c: u8| words.iter().filter(|w| w.as_bytes()[0] == c && w.as_bytes().get(1).map_or(false, |d| d.is_ascii_digit())).map(|w| w[1..].parse::<usize>().unwrap_or(0) + 1).max().unwrap_or(0);
+    let dot = how == DOT;
+    let (arrays, held) = if dot { (2, 1) } else { (count(b'x'), count(b'c')) };
+    let to = if dot { "" } else { "ptr %o, " };
+    let xs: String = (0..arrays).map(|k| format!("ptr nocapture readonly %x{k}, ")).collect();
+    let cs: String = (0..held).map(|k| format!("i32 %c{k}, ")).collect();
+    w.out.push_str(&format!("\ndefine internal i64 @wyve_packed_{how}({to}{xs}{cs}i64 %n) nounwind alwaysinline {{\nstart:\n"));
+    if !arm {
+        w.line(&format!("%mark = alloca {V}, align 16"));
+        w.line(&format!("store {V} {NONE}, ptr %mark, align 16"));
+    }
+    if dot {
+        dot_rounds(&mut w);
+    } else {
+        rounds(&mut w, &words, arrays, held);
+    }
+    w.out.push_str("}\n");
+    w.out
+}
+
+fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
+    w.line("%bytes = shl i64 %n, 2");
+    w.line("%last = sub i64 %bytes, 1");
+    w.line("%to = ptrtoint ptr %o to i64");
+    let mut apart = String::from("true");
+    for k in 0..arrays {
+        let at = w.set(&format!("ptrtoint ptr %x{k} to i64"));
+        let far = w.set(&format!("sub i64 %to, {at}"));
+        // 0 is the largest then
+        let less = w.set(&format!("sub i64 {far}, 1"));
+        let fine = w.set(&format!("icmp uge i64 {less}, %last"));
+        apart = w.set(&format!("and i1 {apart}, {fine}"));
+    }
+    w.line(&format!("br i1 {apart}, label %fine, label %out"));
+    w.label("fine");
+    let mut with = Vec::new();
+    for k in 0..held {
+        let one = w.set(&format!("insertelement {V} poison, i32 %c{k}, i64 0"));
+        with.push(w.set(&format!("shufflevector {V} {one}, {V} poison, {V} zeroinitializer")));
+    }
+    w.begin("loop");
+    w.label("loop");
+    w.line(if w.arm { "%i0 = phi i64 [ 0, %fine ], [ 0, %clear ], [ %next, %loop ]" } else { "%i0 = phi i64 [ 0, %fine ], [ %next, %loop ]" });
+    for k in 1..4 {
+        w.line(&format!("%i{k} = add nuw i64 %i0, {}", 4 * k));
+    }
+    // all are read before one is written, as they may be the same
+    let mut gives = Vec::new();
+    for k in 0..4 {
+        let xs: Vec<String> = (0..arrays).map(|x| w.loaded(&format!("%x{x}"), k)).collect();
+        gives.push(four(w, words, &xs, &with));
+    }
+    for (k, r) in gives.iter().enumerate() {
+        let at = w.set(&format!("getelementptr inbounds i32, ptr %o, i64 %i{k}"));
+        w.line(&format!("store {V} {r}, ptr {at}, align 4"));
+    }
+    w.line("%next = add nuw i64 %i0, 16");
+    w.line("%more = icmp ult i64 %next, %n");
+    w.line("br i1 %more, label %loop, label %done");
+    w.label("done");
+    let odd = w.end();
+    w.line(&format!("%said = zext i1 {odd} to i64"));
+    w.line("ret i64 %said");
+    w.label("out");
+    w.line("ret i64 2");
+}
+
+/// The words for four elements.
+fn four(w: &mut Lines, words: &[&str], xs: &[String], with: &[String]) -> String {
+    let mut all: Vec<String> = Vec::new();
+    for word in words.iter() {
+        let number = || word[1..].parse::<u32>().unwrap_or(0) as i32;
+        match word.as_bytes()[0] {
+            b'x' if *word != "xor" => all.push(xs[number() as usize].clone()),
+            b'c' => all.push(with[number() as usize].clone()),
+            b'k' => all.push(fours(number())),
+            // what `x` is above the least goes over the least `int` if it is below it, and the same for the most
+            b'l' => {
+                let x = all[all.len() - 1].clone();
+                w.asked(true, &x, &fours(number().wrapping_sub(i32::MIN)));
+            }
+            b'h' => {
+                let x = all[all.len() - 1].clone();
+                w.asked(false, &x, &fours(i32::MAX.wrapping_sub(number())));
+            }
+            _ => {
+                let b = all.pop().unwrap_or(String::new());
+                if *word == "abs" {
+                    // the least `int` is the only one that does not fit
+                    let less = w.asked(true, NONE, &b);
+                    all.push(w.intrinsic("smax", &b, &less));
+                    continue;
+                }
+                let a = all.pop().unwrap_or(String::new());
+                let r = match *word {
+                    "add" => w.asked(false, &a, &b),
+                    "sub" => w.asked(true, &a, &b),
+                    "min" => w.intrinsic("smin", &a, &b),
+                    "max" => w.intrinsic("smax", &a, &b),
+                    word => {
+                        let op = match word {
+                            "wadd" => "add",
+                            "wsub" => "sub",
+                            "wmul" => "mul",
+                            "div" => "sdiv",
+                            "rem" => "srem",
+                            word => word,
+                        };
+                        w.set(&format!("{op} {V} {a}, {b}"))
+                    }
+                };
+                all.push(r);
+            }
+        }
+    }
+    all.pop().unwrap_or(String::new())
+}
+
+fn dot_rounds(w: &mut Lines) {
+    w.begin("row");
+    let first = |v: &str| if w.arm { format!("[ {v}, %start ], [ {v}, %clear ]") } else { format!("[ {v}, %start ]") };
+    let (from, sum, bad) = (first("0"), first("%c0"), first("0"));
+    w.label("row");
+    w.line(&format!("%at = phi i64 {from}, [ %next, %added ]"));
+    w.line(&format!("%s = phi i32 {sum}, [ %s2, %added ]"));
+    w.line(&format!("%bad = phi i32 {bad}, [ %bad2, %added ]"));
+    // below 0 if it is not from -2^30 to 2^30
+    w.line("%moved = add i32 %s, 1073741824");
+    w.line("%bad2 = or i32 %bad, %moved");
+    w.line(&format!("%full = add nuw i64 %at, {ROW}"));
+    w.line("%is.full = icmp ult i64 %full, %n");
+    w.line("%end = select i1 %is.full, i64 %full, i64 %n");
+    w.line("br label %loop");
+    w.label("loop");
+    w.line("%i0 = phi i64 [ %at, %row ], [ %next, %loop ]");
+    for k in 0..4 {
+        w.line(&format!("%a{k} = phi {V} [ {NONE}, %row ], [ %b{k}, %loop ]"));
+    }
+    for k in 1..4 {
+        w.line(&format!("%i{k} = add nuw i64 %i0, {}", 4 * k));
+    }
+    for k in 0..4 {
+        let x = w.loaded("%x0", k);
+        let y = w.loaded("%x1", k);
+        for v in [&x, &y] {
+            if w.arm {
+                // it does not fit 32 bits any more if it is not from -2^11 to 2^11. What it gives is not used
+                w.set(&format!("call {V} asm sideeffect \"sqshl $0.4s, $1.4s, #20\", \"=w,w\"({V} {v})"));
+            } else {
+                let more = w.set(&format!("add {V} {v}, {}", fours(2048)));
+                let large = w.set(&format!("icmp ugt {V} {more}, {}", fours(4095)));
+                let odd = w.set(&format!("sext <4 x i1> {large} to {V}"));
+                w.mark(&odd);
+            }
+        }
+        let p = w.set(&format!("mul {V} {x}, {y}"));
+        w.line(&format!("%b{k} = add {V} %a{k}, {p}"));
+    }
+    w.line("%next = add nuw i64 %i0, 16");
+    w.line("%more = icmp ult i64 %next, %end");
+    w.line("br i1 %more, label %loop, label %added");
+    w.label("added");
+    let a = w.set(&format!("add {V} %b0, %b1"));
+    let b = w.set(&format!("add {V} %b2, %b3"));
+    let c = w.set(&format!("add {V} {a}, {b}"));
+    let sum = w.set(&format!("call i32 @llvm.vector.reduce.add.v4i32({V} {c})"));
+    w.line(&format!("%s2 = add i32 %s, {sum}"));
+    w.line("%rows = icmp ult i64 %next, %n");
+    w.line("br i1 %rows, label %row, label %done");
+    w.label("done");
+    let odd = w.end();
+    w.line("%large = icmp slt i32 %bad2, 0");
+    let not = w.set(&format!("or i1 {odd}, %large"));
+    w.line("%high = xor i32 %s2, -2147483648");
+    w.line("%wide = zext i32 %high to i64");
+    w.line(&format!("%said = select i1 {not}, i64 {NOT_SMALL}, i64 %wide"));
+    w.line("ret i64 %said");
+}

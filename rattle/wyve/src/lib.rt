@@ -43,6 +43,7 @@ pub mod number;
 pub mod objects;
 pub mod unused;
 pub mod waits;
+pub mod packed;
 pub mod sweep;
 pub mod mutable;
 pub mod asked;
