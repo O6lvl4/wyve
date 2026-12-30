@@ -5,6 +5,9 @@ The front half of `wyvec`, from the text to the checked types, is being written 
 | | Does what this does |
 |---|---|
 | [`Lexer.wyv`](Lexer.wyv) | [`lex.rt`](../rattle/wyve/src/lex.rt), up to `lexed` |
+| [`Scan.wyv`](Scan.wyv) | the first part of [`load.rt`](../rattle/wyve/src/load.rt), what is declared in a file going by its tokens, and [`closed.rt`](../rattle/wyve/src/closed.rt). Not yet the files and packages |
+| [`Loops.wyv`](Loops.wyv) | [`enumerate.rt`](../rattle/wyve/src/enumerate.rt): `enumerateObjectsUsingBlock:` and the like as loops |
+| [`Results.wyv`](Results.wyv) | the first part of [`results.rt`](../rattle/wyve/src/results.rt): `Result<T> *` as a struct |
 | [`Names.wyv`](Names.wyv) | what comes after it there: the names of the language, and one way to write what can be written in several |
 | [`Regiven.wyv`](Regiven.wyv) | [`regiven.rt`](../rattle/wyve/src/regiven.rt): variables that are given another array |
 | [`Tree.wyv`](Tree.wyv) | [`tree.rt`](../rattle/wyve/src/tree.rt): types, expressions and statements |
@@ -17,7 +20,8 @@ The front half of `wyvec`, from the text to the checked types, is being written 
 [`compare.py`](compare.py) holds it against the compiler in Rattle: `tokens.wyv` here and `rattle/dump` print the tokens of all programs, of the library's own files, of
 texts that are broken at random, and of programs that are made to give variables other arrays in right and wrong ways, and what they print has to be the same, down to the words and lines of the mistakes.
 
-CI does so for each pull request, so what changes `lex.rt`, `regiven.rt`, `parse.rt`, `tree.rt` or `format.rt` in what they make or say changes the file here, too.
+CI does so for each pull request, so what changes `lex.rt`, `closed.rt`, `enumerate.rt`, `regiven.rt`, `parse.rt`, `tree.rt` or `format.rt` in what they make or say changes the file here, too.
 
 `exprs.wyv` reads an expression, a type and a statement from every single token of a file on, whether one begins there or not, and prints the tree or the mistake, as `dump exprs` does.
 `modules.wyv` reads a file as a whole, as `dump modules` does. A program that uses what is made simpler before the parser sees it, `Result` for instance, ends with the same mistake in both.
+`passes.wyv` prints what `Scan`, `Loops` and `Results` make of a file, as `dump passes` does.

@@ -1,15 +1,15 @@
 """Holds what is written in Wyve here against the compiler in Rattle: both print what they make of a text, and it has to be the same.
 
-    wyvec exe selfhost/tokens.wyv -o tokens        the same for exprs.wyv and modules.wyv, and rattle/dump, built as rattle/wyvec is
-    python3 selfhost/compare.py tokens exprs modules dump [SEED [HOW MANY BROKEN TEXTS]]
+    wyvec exe selfhost/tokens.wyv -o tokens        the same for passes.wyv, exprs.wyv and modules.wyv, and rattle/dump, built as rattle/wyvec is
+    python3 selfhost/compare.py tokens passes exprs modules dump [SEED [HOW MANY BROKEN TEXTS]]
 """
 import random, re, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TOKENS, EXPRS, MODULES, DUMP = (str(Path(p).resolve()) for p in sys.argv[1:5])
-R = random.Random(int(sys.argv[5]) if len(sys.argv) > 5 else 1)
-MANY = int(sys.argv[6]) if len(sys.argv) > 6 else 6000
+TOKENS, PASSES, EXPRS, MODULES, DUMP = (str(Path(p).resolve()) for p in sys.argv[1:6])
+R = random.Random(int(sys.argv[6]) if len(sys.argv) > 6 else 1)
+MANY = int(sys.argv[7]) if len(sys.argv) > 7 else 6000
 
 # what is put into a text to break it
 BITS = ["'","\\","\"","@","@\"","/*","*/","//","#","#import ","#import \"a\"","#pragma mark x","#pragma x","#define N","#if","@[","@{","@(","@'","@1","@YES","@symbol(\"a","@link(\"b\")","0x","0x1.8p1","0x1p","1e","1e+","08","0777","1.5f","2ull","2abc","usize","é","'é'","'\\é'","'\\n'","''","'''","'a","\\q","$","a$b","\t","\r","…","\n","`","~","?",".5",".","..","<<=","&&","|=","^=","0x1.p-3f","0xffffffffffffffff","0x1ffffffffffffffff","18446744073709551615","18446744073709551616","01777777777777777777777","02777777777777777777777","1e400","1e-400","1e39f","3.4028235e38f","3.4028236e38f","@\"a\" @\"b\"","@\"\\n\\0\\\"x\"","@\"é\\t\""]
@@ -151,6 +151,21 @@ def aimed():
         lambda: line("Struct", c(["@outer(require) @product(require) - (void)f;", "@product(require, threads: 9) - (void)f;", "@peak(50%, at: x) - (void)f;", "@bounds(x: 3) - (void)f;", "@property (copy, strong) String *s;", "@property (strong, copy) String *s;"])), lambda: c(["const String *K[2];", "const String *K[];", "const int K[2];", "const int a[] = {1}, b = 2;", "const 3 = 1;", "static;", "const int 3 = 1;", "@interface UInt32 : Struct\n@property int a;\n@end", "@interface L : CLibrary\n@property int a;\n@end",
             "@implementation T\n- (id)forwardingTargetForSelector:(Foo)s { return _a; }\n@end", "@implementation T\n@bounds(x: n) - (void)f { }\n@end", "@interface T <A>\n@end", "@interface T : Struct <A, A>\n@end", "@protocol A\n@property (getter=x) int a;\n@end", "@interface T (3)\n@end", "int notmain(void) { }", ";\n#import \"a.wyv\"", "@interface S : Shared\n@property (atomic, nonatomic) UInt32 a;\n@end"]), lambda: c(["const void a = 1;", "const for b = 1;", "static const short c = 1;", "@class 3;", "@protocol 3\n@end", "@protocol A, 3;", "@protocol A <3>\n@end", "@protocol A <B>\n- (int)f;\n- (int)f;\n@end", "@protocol A\n@property int f;\n- (int)f;\n@end", "@protocol A\n- (int)f;\n@property (weak) Node *f;\n@end", "@protocol A\n@end\n@protocol A\n@end", "@protocol A\n@end\n@interface A : Struct\n@end", "int main(void) { }\nint main(void) { }", "const int a[] = {1, 2}, b[4] = {3};\nconst int a = 2;", "const int a = 1;\nconst float a[] = {1.5, 2};", "const float a[3] = {1.5}; const BOOL b[2] = {YES}; const double d[2] = {2};"]), lambda: line("Object", c(["@property (weak) String *s;", "@property (copy) Node *n;", "@property (weak) Node *a, *b;", "@property (strong) Array<Node *> *all;", "@property (weak) MutableArray<Node *> *all;", "@property (copy) Array<int> *xs;", "@property (strong) int n;", "@property String *3;", "@property Node *3;", "@property int a; @property float a;", "@property Ball b;"]))])()
 
+def before(deep=0):
+    """What is changed before anything is parsed, right or nearly."""
+    c = R.choice; many = lambda one, most, sep=" ": sep.join(one() for _ in range(R.randint(0, most))); more = lambda: many(lambda: before(deep + 1), 2) if deep < 3 else c(["n++;", "*stop = YES;", "return;"]); x = lambda: c(["sum", "n", "a", "xs"])
+    small = lambda: c(["*stop = YES;", "*stop = NO;", "return;", "return ;", "return 1;", f"{x()} += 1;", f"if (x > 2) {{ {c(['return;', '*stop = YES;', 'sum += x;'])} }}", "for (int k = 0; k < 3; k++) { return; }", "while (n) n--;", "do { sum++; } while (n);", "for (int y in xs) sum += y;", "void (^g)(void) = ^{ return; };", "void (^g)(void) = ^{ sum = 1; };", "f(^(int a) { return a; });", "int q = a ^ b;", "(^f)(3);", "n = *stop;", "[xs addObject:x];"])
+    body = lambda: many(lambda: small() if R.random() < .8 else more(), 4)
+    block = lambda: "^" + c(["", "", "void "]) + c(["(int x, UInteger i, BOOL *stop)", "(int x, UInteger i, BOOL *stop)", "(String *key, int value, BOOL *stop)", "(String *line, BOOL *stop)", "(Array<int> *row, UInteger i, BOOL *stop)", "(Dictionary<String *, int> *row, UInteger i, BOOL *done)", "(int x, UInteger i)", "(int x, UInteger i, BOOL stop)", "(int, UInteger i, BOOL *stop)", ""]) + c([" { ", " { ", " { ", " "]) + body() + c([" }", " }", " }", ""])
+    each = lambda: f"[{c(['xs', 'xs', 'd', 'p.d', '[T all]', 's', 'self.rows'])} {c(['enumerateObjectsUsingBlock', 'enumerateObjectsUsingBlock', 'enumerateKeysAndObjectsUsingBlock', 'enumerateLinesUsingBlock', 'enumerateObjectsUsingBlock'])}:{block()}]{c([';', ';', ';', ';', '.x;', ''])}"
+    types = lambda: c(["int", "String *", "Ball", "Array<String *> *", "MutableArray<int> *", "Array<Ball> *", "Dictionary<int> *", "String", "Node *", "3", "Array<Array<int> *> *"])
+    result = lambda: f"Result<{types()}> {c(['*', '*', '*', ''])}"; made = lambda: f"[Result {c(['value', 'value', 'error', 'other'])}:{c(['3', 'NotFound', '[T f:[xs count]]', '@' + chr(34) + 'a' + chr(34), '[Result value:1]'])}]"
+    case = lambda: c(["case Red: return 1;", "case Green: return 2;", "case Blue: return 3;", "case Red: case Green: return 4;", "case Red: { return 5; }", "case 3: return 6;", "case Blue: n++; return 7;", "case Green: break;", "default: return 0;", "case Red: return;"])
+    return c([each, each, each, lambda: f"__block int sum = 0; {each()}", lambda: f"{{ __block {c(['int sum = 0', 'int sum', 'String *n = s', 'int a[3]', 'int sum, n', '3'])}; {each()} {more()} }}", lambda: f"- ({result()})get {{ return {made()}; }}", lambda: f"{result()}r = {made()};", lambda: f"{result()}r = [T get]; {made()};", lambda: f"- (int)f {{ return {made()}; }}", lambda: f"Array<Result<int> *> *all;",
+        lambda: f"typedef enum {c(['', ': int ', 'Tag '])}{{ Red, Green = 3, Blue }} {c(['Color', ''])};", lambda: "enum { Red, Green };", lambda: f"- (int)of:(Color)c {{ switch ({c(['c', 'a.b(1)', '[T f]'])}) {{ {many(case, 4)} }} {c(['', '', 'return 0;'])} }}", lambda: f"- (int)all:(Color)c {{ switch (c) {{ case Red: return 1; case Green: return 2; case Blue: {c(['return 3;', '{ return 3; }', 'return 3; ;', 'return f(1);', 'n = 1;'])} }} }}", lambda: f"typedef {c(['int Name', 'Ball Other', 'int (^Name)(int, Ball b)', 'void (^)(void)', 'struct { int a; } Pair', 'struct Tag { int a; }', '3 x', 'Array<int> *Row'])};",
+        lambda: f"FileManager *files = [FileManager defaultManager]; {c(['', '{ '])}[files removeItemAtPath:p]; x.files = files; {c(['', '} '])}[[FileManager defaultManager] go:files];", lambda: f"int main({c(['int argc, const char *argv[]', 'int argc, char **argv', 'int argc, const char * const *argv', 'int argc, char *argv', 'int argc', 'void', 'int n, const char *args[]', 'int argc, int **argv'])}) {{ {more()} return 0; }}", lambda: f"r = {c(['MakeRange(1, 2)', 'MakeRange((a), f(b))', 'MakeRange(MakeRange(1, 2).length, (3))', 'MakeRange', 'MakeRange(1, 2', 'f(MakeRange(0, n)))'])};",
+        lambda: f"@property {c(['', '(nonatomic) ', '(copy, '])}{c(['Color', 'int', 'String *', 'Array<int> *', '3'])} {c(['a', 'a, b', '*a, c', '3'])}{c([';', ';', ''])}", lambda: c(["@interface A : Struct", "@interface A (More)", "@protocol P;", "@protocol P, Q;", "@protocol P <Q>", "@end", "- (void)go;", "+ (int)of:(int)x { }", "- (void)enumerateObjectsUsingBlock:(int)b;", "const int K = 3;"]), lambda: "{ " + more() + " }", lambda: "} "])()
+
 WORDS = re.compile(r'@"(?:[^"\\\\]|\\\\.)*"|//[^\n]*|\w+|\s+|.', re.S)
 
 def altered(texts):
@@ -164,13 +179,15 @@ def altered(texts):
     return "".join(all)
 
 def same(what, files, *how, part="tokens"):
-    mine, theirs = (subprocess.run([*tool, *how, *map(str, files)], capture_output=True, timeout=300) for tool in ([{"tokens": TOKENS, "exprs": EXPRS, "modules": MODULES}[part]], [DUMP, part]))
+    mine, theirs = (subprocess.run([*tool, *how, *map(str, files)], capture_output=True, timeout=300) for tool in ([{"tokens": TOKENS, "exprs": EXPRS, "modules": MODULES, "passes": PASSES}[part]], [DUMP, part]))
     if mine.returncode: sys.exit(f"{what}: mine stopped with {mine.returncode}: {mine.stderr.decode()[-300:]}")
     a, b = mine.stdout.split(b"\n"), theirs.stdout.split(b"\n")
     for i, (x, y) in enumerate(zip(a, b)):
         if x != y:
             file = next((l for l in reversed(a[:i + 1]) if l.startswith(b"== ")), b"?").decode()
-            sys.exit(f"{what}: {file}\n  Wyve:   {x.decode()[:600]}\n  Rattle: {y.decode()[:600]}")
+            # a made one is gone afterwards, so it is shown
+            text = Path(file[3:]).read_text(errors="replace") if file.startswith("== /") and "tmp" in file else ""
+            sys.exit(f"{what}: {file}\n  Wyve:   {x.decode()[:600]}\n  Rattle: {y.decode()[:600]}\n{text[:6000]}")
     if len(a) != len(b): sys.exit(f"{what}: one says more than the other")
     wrong = [l.split(b" wrong ", 1)[1] for l in a if b" wrong " in l]; kinds = {re.sub(rb"`[^`]*`", b"`", l) for l in wrong}
     print(f"{what}: {len(files)} files, {len(a)} lines, the same; {len(wrong)} with a mistake, of {len(kinds)} kinds")
@@ -179,6 +196,7 @@ programs = sorted(p for d in ("tests", "examples", "bench") for p in (ROOT / d).
 same("programs", programs)
 same("programs, with the names", programs, "--names")
 same("programs, for 32 bits", programs, "--names", "--narrow", "--own", "Object", "--own", "Set")
+same("what comes before the parser", programs, part="passes")
 same("an expression, a type and a statement from each token", programs, part="exprs")
 same("whole programs", programs, part="modules")
 same("the library", sorted((ROOT / "rattle/wyve/src/sources").rglob("*.wyv")), "--inside")
@@ -200,6 +218,11 @@ with tempfile.TemporaryDirectory() as d:
         stmts.append(Path(d) / f"stmt{i}.wyv"); stmts[-1].write_text("\n".join(statement() for _ in range(6)) + "\n}\n", newline="")
     same("statements, from each token", stmts, part="exprs")
     same("the same from each token of broken texts", files, part="exprs")
+    first = []
+    for i in range(MANY * 3):
+        first.append(Path(d) / f"first{i}.wyv"); first[-1].write_text("\n".join(before() for _ in range(R.choice([1, 1, 2, 4]))) + "\n", newline="")
+    same("made for what comes before the parser", first, part="passes")
+    same("broken texts, before the parser", files, part="passes")
     # few at a time, as the first mistake ends it
     decls = []; small = [t for t in texts if len(t) < 6000]
     for i in range(MANY * 4):

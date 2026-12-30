@@ -6626,6 +6626,14 @@ def given_again():
 
 tests["variables given another array"] = given_again
 
+def loop_without_type():
+    """What stands before the `*` in `for (T *x in xs)` is a word."""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for of in ("[", "3", "@\"a\""):
+            f.write_text("int main(void)\n{\n    Array<int> *xs = @[1, 2];\n    for (" + of + " *n in xs) { Log(@\"x\"); }\n    return 0;\n}\n"); rc, out = run(WYVEC, "check", f); expect(rc != 0 and "expected" in out and ":4" in out, (of, rc, out))
+tests["loops without a type"] = loop_without_type
+
 
 def in_braces():
     """arrays of strings and dictionaries in the braces of a struct"""
@@ -7170,6 +7178,7 @@ def cores_in_one_form():
 tests["cores in one form"] = cores_in_one_form
 
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
+# Put a new test next to those that it is about, and not right above this line, where two pull requests would meet.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
 # purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does
 # only those.

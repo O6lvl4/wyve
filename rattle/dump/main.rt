@@ -1,12 +1,14 @@
 #![dialect(Rust)]
-//! What a part of the compiler makes of a file, for `selfhost/` to be held against: `dump modules <file>…`, `dump exprs <file>…`, and
+//! What a part of the compiler makes of a file, for `selfhost/` to be held against: `dump passes <file>…`, `dump modules <file>…`, `dump exprs <file>…`, and
 //! `dump tokens [--inside] [--names [--narrow] [--own <type>]…] <file>…`.
 
 use std::env;
 use std::fs;
 use std::io::{self, Write};
 use wyve::lex::{own_tokens, program_tokens, raw_tokens, Kind, Mistake, Token};
-use wyve::parse::Parser;
+use wyve::load;
+use wyve::parse::{Parser, P};
+use wyve::{closed, enumerate, results};
 use wyve::tree::{Accel, Expr, Field, Gives, Module, Number, Sig, Stmt, Type};
 
 fn hexadecimal(text: &[u8]) -> String {
@@ -299,7 +301,68 @@ fn show_module(m: &Module, out: &mut String) {
     m.forwards.iter().for_each(|p| pair("forward", &p.0, &p.1, p.2, false));
 }
 
+fn show_tokens(ts: &[Token], out: &mut String) {
+    for t in ts.iter() {
+        out.push_str(&match &t.kind {
+            Kind::End | Kind::Said(_) => format!(" {}$", t.line),
+            Kind::Text(b) => format!(" {}\"{}", t.line, hexadecimal(b)),
+            Kind::Int(n) | Kind::Double(n) => format!(" {}#{n}", t.line),
+            Kind::Float(n) => format!(" {}#{n}", t.line),
+            Kind::At(n) | Kind::Word(n) | Kind::Import(n) => format!(" {}:{n}", t.line),
+            Kind::Symbol(n) => format!(" {}:{n}", t.line),
+        });
+    }
+    out.push('\n');
+}
+
+/// What is declared in a file, going by its tokens, and these after each of the small changes to them.
+fn show_passes(ts: Vec<Token>, out: &mut String) -> P<()> {
+    for (n, line) in load::interfaces_of(&ts) {
+        out.push_str(&format!("interface {n} {line}\n"));
+    }
+    for (n, line) in load::enums_of(&ts) {
+        out.push_str(&format!("enum {n} {line}\n"));
+    }
+    for (n, is, line) in load::aliases_of(&ts) {
+        out.push_str(&format!("alias {n} {line}"));
+        // of a block the first three stand before its name
+        let before = if is.len() > 1 { 3 } else { 0 };
+        for t in is[..before].iter() {
+            out.push_str(&match &t.kind {
+                Kind::Word(w) => format!(" {w}"),
+                Kind::Symbol(s) => format!(" {s}"),
+                _ => String::new(),
+            });
+        }
+        show_tokens(&is[before..], out);
+    }
+    let own = load::declared(&ts);
+    out.push_str(&format!("declared {}\n", own.join(" ")));
+    let mut number = 0;
+    for (line, cases) in load::switches_of(&ts) {
+        for c in cases.iter() {
+            out.push_str(&format!("case {number} {line} {}\n", c.clone().unwrap_or_default()));
+        }
+        number += 1;
+    }
+    for (of, x) in load::properties_of(&ts) {
+        out.push_str(&format!("property {of} {x}\n"));
+    }
+    let mut enums = Vec::new();
+    closed::names_of(&ts, &mut enums);
+    let ts = load::with_arguments(load::without_one(closed::with_ends(ts, &enums), "FileManager", "defaultManager", "File"));
+    show_tokens(&ts, out);
+    let ts = enumerate::looped(ts, &|w| !own.iter().any(|o| o == w))?;
+    show_tokens(&ts, out);
+    let mut found = Vec::new();
+    let ts = load::with_ranges(results::spelled(ts, &mut found)?);
+    show_tokens(&ts, out);
+    out.push_str(&results::source(&found, &own));
+    Ok(())
+}
+
 fn main() {
+    let passes = env::args().nth(1).is_some_and(|a| a == "passes");
     let exprs = env::args().nth(1).is_some_and(|a| a == "exprs");
     let mut out = String::new();
     let mut inside = false;
@@ -357,6 +420,12 @@ fn main() {
         }
         if exprs {
             show_all(tokens, &mut out);
+            continue;
+        }
+        if passes {
+            if let Err(m) = show_passes(tokens, &mut out) {
+                out.push_str(&format!("{} wrong {}\n", m.line, m.message));
+            }
             continue;
         }
         for t in tokens.iter() {
