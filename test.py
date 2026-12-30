@@ -173,7 +173,8 @@ INLINE = {  # name: (source, exit code, WVN code)
     "peak: past the limit": (src(loop("x[i] = s;"), "@limit(n: 100) @peak(50%, at: 101)"), REFUSED, None),
     "peak: two loops":    (src(loop("x[i] = s;") + loop("x[i] = s;"), "@peak(50%)"), UNSUPPORTED, None),
     "peak: a function":   (text("return;", "@peak(50%)"), UNSUPPORTED, None),
-  "nested loop":       (src(loop(loop("x[i] = s;"))), UNSUPPORTED, None),
+  "nested loop":       (src(loop("for (UInteger j = 0; j < n; j++) { x[j] = s; }")), UNSUPPORTED, None),
+  "nested loop, one name": (src(loop(loop("x[i] = s;"))), REFUSED, None),
   "bounds: canonical":       (src(loop("x[i] = y[i];"), B), OK, None),
   "bounds: ahead":           (src(loop("x[i] = y[i + 1];"), B), REFUSED, "WVN070"),
   "bounds: ahead, narrowed": (src(bloop("i + 1 < n", "x[i] = y[i + 1];"), B), OK, None),
@@ -7158,6 +7159,14 @@ def declared_once():
             for body, n, rc, out in (x for xs in pool.map(one, range(len(pairs))) for x in xs):
                 expect(rc != 0 and "`a` is already defined" in out if n < 3 else rc == 0, (body, rc, out))
 tests["a name is declared once"] = declared_once
+
+def cores_in_one_form():
+    """Loops on several cores do the same in a program that `run` builds, where each loop has one form."""
+    with tempfile.TemporaryDirectory() as d:
+        for how in ([], ["--quick"]):
+            exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/cores.wyv", *how, "-o", exe); expect(rc == 0, out)
+            rc, out = run(exe); expect((rc, out) == (0, "6000015.0 12000000\n"), out)
+tests["cores in one form"] = cores_in_one_form
 
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
