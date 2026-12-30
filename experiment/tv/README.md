@@ -60,15 +60,20 @@ So this is neither `proven` nor `tested` in the sense of `wyvec evidence`, but a
 ## Exact floats
 
 `--exact 1,3` checks these lengths once more without stand-ins, rounding and all. `evidence` has a claim of its own for the object file then.
-Where the solver gives up, `undecided` says nothing, and is no failure. On the Arm machine of CI, in up to five minutes for each:
+Where the solver gives up, `undecided` says nothing, and is no failure. On the Arm machine of CI, with two minutes for each:
 
-| | decided, IR | decided, object file |
-|---|---|---|
-| `differ`: `a - b` | 1 and 2 elements | 1 and 2 elements |
-| `fuse`, `scale`: with products | 1 element | none |
-| `saxpy`: a product of two variables, and a sum | none | none |
-RESULT
-A stencil does nothing for 1 or 2 elements, so for it these lengths say nothing about rounding, and 3 is the first that does.
+| | IR | object file | every sum and product another |
+|---|---|---|---|
+| stencils: `airborne`, `stencil` | right for 3 | right for 3 | undecided |
+| `fuse`, `scale`: with products | right for 1, undecided for 3 | undecided | undecided |
+| `saxpy`: a product of two variables, and a sum | undecided | undecided | refused for 1, undecided for 3 |
+| `differ`: `a - b` | undecided for 3 | undecided for 3 | undecided |
+
+So rounding is checked for the stencils, down to the object file, with 3 elements and no other number of them. For the rest what is
+known is what the stand-ins say. The last column is output that is wrong on purpose: none of it was taken for right, but only that of
+`saxpy` was found to be wrong in time.
+
+With 1 element the stencils and `differ` compute nothing, and wrong arithmetic would pass. Such lengths are left out, and said to be.
 
 ## In CI
 
