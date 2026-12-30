@@ -80,6 +80,8 @@ struct Sweep<'a> {
     beside: Vec<Val>,
     /// The arrays that it goes through, each with its length
     ways: Vec<(String, String, Beside)>,
+    /// The counts of those that may have more room than elements
+    counts: Vec<(Val, Beside)>,
     /// What comes before the statement at hand
     before: Vec<Code>,
     names: usize,
@@ -324,6 +326,10 @@ impl<'a> Sweep<'a> {
 
     /// `i`, or `i` and what stays: the same without a check, for when it is known that all of it is within.
     fn place(&mut self, arr: &str, len: &str, at: &Val) -> Option<Val> {
+        let (count, at) = match below_count(at) {
+            Some((n, at)) if self.rests(n) => (Some(n), at),
+            _ => (None, at),
+        };
         let (beside, to) = match at {
             e if is_var(e, self.i) => (Beside::Nothing, uv(self.i)),
             Val::Bin(WORD, Op::Sub | Op::WrapSub, a, k) if is_var(a, self.i) => match &**k {
@@ -349,6 +355,12 @@ impl<'a> Sweep<'a> {
             }
             _ => return None,
         };
+        if let Some(n) = count {
+            let one = (n.clone(), beside.clone());
+            if !self.counts.contains(&one) {
+                self.counts.push(one);
+            }
+        }
         let way = (String::from(arr), String::from(len), beside);
         if !self.ways.contains(&way) {
             self.ways.push(way);
@@ -789,11 +801,47 @@ pub fn until<'a>(c: &'a Val) -> Option<(&'a String, u64, &'a Val)> {
     }
 }
 
+fn minus(e: &Val) -> Option<(&Val, &Val)> {
+    match e {
+        Val::Bin(WORD, Op::Sub, a, b) => Some((&**a, &**b)),
+        _ => None,
+    }
+}
+
+/// The subscript of an array that may have more room than elements, as `inside` in elab.rt writes it: the variable with the count, and
+/// what the subscript is where it is below that. Else working it out stops the program.
+fn below_count(at: &Val) -> Option<(&Val, &Val)> {
+    let one = u64_of(1);
+    let (count, at) = match at {
+        // i + 0 * (count - i - 1)
+        Val::Bin(WORD, Op::Add, i, none) => {
+            let Val::Bin(WORD, Op::Mul, zero, left) = &**none else { return None };
+            let (more, k) = minus(left)?;
+            let (count, j) = minus(more)?;
+            if **zero != u64_of(0) || *k != one || *j != **i {
+                return None;
+            }
+            (count, &**i)
+        }
+        // last - (last - e), where `last` is count - 1
+        e => {
+            let (last, back) = minus(e)?;
+            let (again, at) = minus(back)?;
+            let (count, k) = minus(last)?;
+            if *k != one || again != last {
+                return None;
+            }
+            (count, at)
+        }
+    };
+    if matches!(count, Val::Var(WORD, _)) { Some((count, at)) } else { None }
+}
+
 /// `then`, if all that the rounds from `i` to `.until` read and write is there: it is if the last one is.
 fn all_within(w: &Sweep, then: Code) -> Code {
     let mut asked = then;
-    for (a, n, beside) in w.ways.iter() {
-        let size = Val::Size(a.clone(), n.clone());
+    let ways = w.ways.iter().map(|(a, n, beside)| (Val::Size(a.clone(), n.clone()), beside));
+    for (size, beside) in ways.chain(w.counts.iter().map(|(n, beside)| (n.clone(), beside))) {
         let fits = |rest: Val, then: Code| branch(cmp(WORD, Op::Le, uv(UNTIL), rest), then, Code::Skip);
         asked = match beside {
             Beside::Nothing => fits(size, asked),
@@ -848,7 +896,7 @@ pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Cod
     totals.extend(longs.iter().cloned());
     let most = totals.iter().map(|x| times(&all, x)).max().unwrap_or(1);
     let mut w = Sweep {
-        i, set, totals, longs, narrow: false, products: false, pairs, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: raised(&still), signs, inside: false, notes: 0, note: false, wide: false,
+        i, set, totals, longs, narrow: false, products: false, pairs, beside: Vec::new(), ways: Vec::new(), counts: Vec::new(), before: Vec::new(), names: 0, raised: raised(&still), signs, inside: false, notes: 0, note: false, wide: false,
         factors: false, starts: Vec::new(), ends: Vec::new(),
     };
     if !w.rests(h) || most > 4 {
@@ -1408,7 +1456,7 @@ pub fn sought(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Co
         set.push((t, x.clone()));
     });
     let mut w = Sweep {
-        i, set, totals: Vec::new(), longs: Vec::new(), narrow: false, products: false, pairs, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: Vec::new(), signs, inside: false, notes: 0, note: false, wide: false,
+        i, set, totals: Vec::new(), longs: Vec::new(), narrow: false, products: false, pairs, beside: Vec::new(), ways: Vec::new(), counts: Vec::new(), before: Vec::new(), names: 0, raised: Vec::new(), signs, inside: false, notes: 0, note: false, wide: false,
         factors: false, starts: Vec::new(), ends: Vec::new(),
     };
     if !w.rests(h) {
