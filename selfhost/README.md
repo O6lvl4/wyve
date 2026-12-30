@@ -64,8 +64,14 @@ What changes a pass in Rattle changes the one here, too, if there is one. What c
 
 ## The type check
 
-Its input and its results are in [`Typed.wyv`](Typed.wyv). [`Context.wyv`](Context.wyv) is what is known at a place in a function, [`Valued.wyv`](Valued.wyv) makes
-typed values of expressions, and [`Functions.wyv`](Functions.wyv) goes through the statements. What is not written yet sets `later`, and that function is left out
+`dump typed` writes down what the check gets, the program after all passes, and what each function becomes. [`funs.wyv`](funs.wyv) reads that into [`Typed.wyv`](Typed.wyv) and writes it again, and
+[`funs.py`](funs.py) holds it against what was there. [`Ready.wyv`](Ready.wyv) is what comes before the types of a method: whether its contracts name what is there, its constants, its arrays, and
+whether it is a kernel. `funs.wyv` writes what that works out in place of what it read. To write the next part, do the same: work it out from the program, and write that.
+Its programs are in `aimed-ready.txt`.
+
+[`Context.wyv`](Context.wyv) is what is known at a place in a function, [`Valued.wyv`](Valued.wyv) makes
+typed values of expressions, [`Functions.wyv`](Functions.wyv) goes through the statements,
+and [`Looping.wyv`](Looping.wyv) has loops, blocks, pools, the arrays at the top, and what is asked of the function as a whole. What is not written yet sets `later`, and that function is left out
 of the comparison:
 
     rattle/dump typed <folder> <file>…            what the check gets and what comes of it, for each program

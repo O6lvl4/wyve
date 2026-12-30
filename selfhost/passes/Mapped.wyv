@@ -1164,7 +1164,7 @@
         Named *of = where[k]; Method *new = more[k]; [of.methods addObject:new];
         Named *i = [p interfaceNamed:of.name];
         if (!i) { i = [Named called:of.name line:1]; [p.interfaces addObject:i]; }
-        [i.sigs addObject:new.sig];
+        [i.sigs addObject:[new.sig copied]];
     }
 }
 @end

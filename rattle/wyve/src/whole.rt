@@ -483,7 +483,8 @@ pub struct Checking<'a> {
 
 /// Who looks on: it is shown the flat program first, and then each function, from several threads.
 pub trait Looking: Sync {
-    fn program(&self, p: &Program);
+    /// `mine`: how many of the implementations are not the language's own
+    fn program(&self, p: &Program, mine: usize);
     fn function(&self, c: &Checking);
 }
 
@@ -510,7 +511,7 @@ impl Program {
         let here = self.here.clone();
         let (m, mine) = self.on(&here).flat()?;
         if let Some(l) = looking {
-            l.program(&m);
+            l.program(&m, mine);
         }
         let mut callees = Vec::new();
         for (iface, sigs, _) in m.ifaces.iter() {
