@@ -1,0 +1,12 @@
+// What happens when there is no memory left: the program stops. Built with `--heap`.
+#import "mps2.wyv"
+
+int main(void)
+{
+    [Port open];
+    [Port print:@"filling\n"];
+    MutableArray<UInt32> *numbers = [MutableArray array];
+    for (UInteger i = 0; i < 1000000; i++) { [numbers addObject:(UInt32)i]; }
+    [Port print:@"never here\n"];
+    return 0;
+}

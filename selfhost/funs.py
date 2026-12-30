@@ -6,7 +6,8 @@ there is something in them that is not written in Wyve yet. Besides the programs
     wyvec exe selfhost/funs.wyv -o funs        and rattle/dump, built as rattle/wyvec is
     python3 selfhost/funs.py funs dump
 
-With a third one, `wyvec exe selfhost/wyvec.wyv -o front`, it is held against `dump checked` too: that goes the whole way, from the files to the checked functions.
+With a third one, `wyvec exe selfhost/wyvec.wyv -o front`, it is held against `dump checked` too: that goes the whole way, from the files to the checked functions. With `-` for the
+first one, only that.
 """
 import random, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -252,14 +253,15 @@ with tempfile.TemporaryDirectory() as d:
     files, small = written(); total = [0] * 6
     for i, t in enumerate(small):
         f = Path(d) / f"small{i}.wyv"; f.write_text(t, newline=""); files.append(f)
-    with ThreadPoolExecutor(4) as pool:
-        for other, seen in pool.map(lambda n: held(n, files[n::len(files) // EACH + 1], d), range(len(files) // EACH + 1)):
-            if other: sys.exit(other)
-            total = [a + b for a, b in zip(total, seen)]
+    if sys.argv[1] != "-":
+        with ThreadPoolExecutor(4) as pool:
+            for other, seen in pool.map(lambda n: held(n, files[n::len(files) // EACH + 1], d), range(len(files) // EACH + 1)):
+                if other: sys.exit(other)
+                total = [a + b for a, b in zip(total, seen)]
+        print(f"{total[0]} programs with {total[1]} functions and {total[4]} kernels, the same; {total[2]} have a mistake. {total[3]} are checked in Wyve, and the text of {total[5]} is written there")
     if FRONT:
         with ThreadPoolExecutor(4) as pool:
             seen = list(pool.map(lambda n: whole(files[n * 20:n * 20 + 20]), range((len(files) + 19) // 20)))
         for other in seen:
             if other: sys.exit(other)
         print(f"{len(files)} programs go the whole way, from the file on, and come out the same")
-    print(f"{total[0]} programs with {total[1]} functions and {total[4]} kernels, the same; {total[2]} have a mistake. {total[3]} are checked in Wyve, and the text of {total[5]} is written there")
