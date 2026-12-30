@@ -7256,6 +7256,8 @@ def large_pages():
         for target, asks in (([], sys.platform == "linux"), (["--target", "wasm32-wasip1"], False)):
             rc, out = run(WYVEC, "build", f, *target, "-o", Path(d) / "a.ll"); expect(rc == 0, out); ir = (Path(d) / "a.ll").read_text()
             expect(("@madvise(" in ir) == asks and "LARGE" not in ir, f"{target}: madvise {'@madvise(' in ir}")
+            # whole ones, so that Linux has them begin where a page of 2 MB does
+            expect(("i64 %w.less, i64 %size" in ir) == asks and "WHOLE" not in ir and ("%got" in ir) == asks, f"{target}: whole pages")
 tests["large pages"] = large_pages
 
 def static_programs():

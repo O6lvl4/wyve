@@ -1,12 +1,12 @@
   ; Linux gives memory 4 KB at a time when it is first written to. It may give 2 MB at a time here: that is asked 500 times less
   ; often. What it answers does not matter, and memory that nobody writes to stays an address.
-  %large = icmp uge i64 %size, 4194304
+  %large = icmp uge i64 %got, 1572864
   br i1 %large, label %ask, label %made
 ask:
   %c.at = ptrtoint ptr %c to i64
-  %c.more = add i64 %c.at, 4095
-  %c.page = and i64 %c.more, -4096
-  %c.last = add i64 %c.at, %size
+  ; from the page on that it begins in: without that one, the first 2 MB would not be whole
+  %c.page = and i64 %c.at, -4096
+  %c.last = add i64 %c.at, %got
   %c.long = sub i64 %c.last, %c.page
   %c.whole = and i64 %c.long, -4096
   %c.from = inttoptr i64 %c.page to ptr

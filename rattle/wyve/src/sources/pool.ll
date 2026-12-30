@@ -61,12 +61,12 @@ back:
   call void @wyve_pool_keep(ptr %spare)
   br label %new
 new:
-  %c = call ptr @calloc(i64 1, i64 %size)
+WHOLE  %c = call ptr @calloc(i64 1, i64 %got)
   %empty = icmp eq ptr %c, null
   br i1 %empty, label %trap, label %fill
 fill:
   %c.end = getelementptr i8, ptr %c, i64 8
-  %e = getelementptr i8, ptr %c, i64 %size
+  %e = getelementptr i8, ptr %c, i64 %got
   store ptr %e, ptr %c.end
   %c.high = getelementptr i8, ptr %c, i64 16
   %at = getelementptr i8, ptr %c, i64 32
