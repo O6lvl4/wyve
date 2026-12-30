@@ -79,6 +79,8 @@ pub const AT: &str = "#at";
 /// The subscripts of `ps[i].xs[j]`, where it is changed
 pub const INSIDE: &str = "#inside";
 pub const GRID: &str = "#grid";
+/// `xs.#first` is the first length of an array in C: `grid.rt` knows if there are more.
+pub const MANY: &str = ".#first";
 /// How many strings a constant array has, and those that are written out
 pub const WRITTEN: &str = "#written";
 
@@ -1506,7 +1508,7 @@ impl Parser {
                 };
                 if many > 0 {
                     self.at += many;
-                    return Ok(Expr::Var(format!("{xs}.#")));
+                    return Ok(Expr::Var(format!("{xs}{MANY}")));
                 }
             }
             return fail(self.line(), String::from("there is no `sizeof`: nothing here is counted in bytes, and an array knows its `count`. How many there are in `int xs[4]` is `sizeof(xs) / sizeof(xs[0])`"));
