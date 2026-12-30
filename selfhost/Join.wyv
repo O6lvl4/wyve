@@ -16,6 +16,8 @@
 @property (copy) String *name;
 @property (copy) String *called;
 @property UInteger line;
+/// Of a constant, an enumeration or a constant array: which one it is
+@property UInteger index;
 @property (strong) MutableArray<Token> *tokens;
 /// These, as far as its own file knows them
 @property (strong) MutableArray<Token> *made;
@@ -29,14 +31,23 @@
 }
 @end
 
-/// The names of one file, and what it sees of all, in the order in which they are looked for
+typedef enum { TypeNames, OtherNames, ConstantNames, EnumNames, ArrayNames } NameKind;
+
+/// The names of one file
 @interface FileNames : Object
 @property (strong) MutableArray<Word *> *types;
 @property (strong) MutableArray<Word *> *words;
+@property (strong) MutableArray<Word *> *constants;
+@property (strong) MutableArray<Word *> *enums;
+@property (strong) MutableArray<Word *> *arrays;
 - (instancetype)init;
 @end
 @implementation FileNames
-- (instancetype)init { self.types = [MutableArray array]; self.words = [MutableArray array]; return self; }
+- (instancetype)init
+{
+    self.types = [MutableArray array]; self.words = [MutableArray array]; self.constants = [MutableArray array]; self.enums = [MutableArray array]; self.arrays = [MutableArray array];
+    return self;
+}
 @end
 
 /// A number for each name, or 0. An `Object` has no dictionaries yet.
@@ -95,6 +106,7 @@
 @property (strong) NameTable *times;
 - (instancetype)init;
 - (void)put:(String *)name word:(Word *)w of:(String *)whose;
+- (void)near:(Array<Word *> *)all of:(String *)whose;
 - (Word *)find:(String *)name;
 - (void)putAll:(Array<Word *> *)all by:(Import *)i after:(UInteger)own of:(String *)whose;
 - (BOOL)isName:(String *)name at:(UInteger)i;
@@ -111,6 +123,7 @@
     if ([self.first of:name] == 0) { [self.first set:name to:self.words.count]; }
     [self.times set:name to:[self.times of:name] + 1];
 }
+- (void)near:(Array<Word *> *)all of:(String *)whose { for (Word *w in all) { [self put:w.name word:w of:whose]; } }
 /// Those of another package, by the names that the import gives them. One cannot get in the way of the first `own`, which are of this package.
 - (void)putAll:(Array<Word *> *)all by:(Import *)i after:(UInteger)own of:(String *)whose
 {
@@ -146,7 +159,7 @@
 + (BOOL)isPrelude:(String *)name;
 - (String *)call:(String *)name in:(Source *)f;
 - (void)namesOf:(UInteger)k;
-- (View *)view:(UInteger)k words:(BOOL)words;
+- (View *)view:(UInteger)k of:(NameKind)what;
 - (void)spell:(Token)t deep:(int)deep words:(View *)words types:(View *)types into:(Word *)out;
 - (void)parse;
 - (void)parseFile:(UInteger)k;
@@ -204,15 +217,21 @@
     }
     [self.names addObject:all];
 }
-/// What file `k` sees of the types, or of the other words for them. Its own package comes first.
-- (View *)view:(UInteger)k words:(BOOL)words
+/// What file `k` sees of the names of one kind. Its own package comes first.
+- (View *)view:(UInteger)k of:(NameKind)what
 {
     Source *f = self.files.files[k]; View *v = [[View alloc] init];
     MutableArray<UInteger> *near = [MutableArray array]; [near addObject:k];
     for (UInteger j in f.sees) { [near addObject:j]; }
     for (UInteger j in near) {
-        FileNames *n = self.names[j]; Source *g = self.files.files[j];
-        if (words) { for (Word *w in n.words) { [v put:w.name word:w of:g.shown]; } } else { for (Word *w in n.types) { [v put:w.name word:w of:g.shown]; } }
+        FileNames *n = self.names[j]; Source *g = self.files.files[j]; String *whose = g.shown;
+        switch (what) {
+            case TypeNames: [v near:n.types of:whose]; break;
+            case OtherNames: [v near:n.words of:whose]; break;
+            case ConstantNames: [v near:n.constants of:whose]; break;
+            case EnumNames: [v near:n.enums of:whose]; break;
+            case ArrayNames: [v near:n.arrays of:whose]; break;
+        }
     }
     UInteger own = v.words.count;
     for (Import *i in f.packages) {
@@ -220,7 +239,13 @@
         String *whose = [String stringWithFormat:@"the package `%@`", i.package];
         for (UInteger j in p.face) {
             FileNames *n = self.names[j];
-            if (words) { [v putAll:n.words by:i after:own of:whose]; } else { [v putAll:n.types by:i after:own of:whose]; }
+            switch (what) {
+                case TypeNames: [v putAll:n.types by:i after:own of:whose]; break;
+                case OtherNames: [v putAll:n.words by:i after:own of:whose]; break;
+                case ConstantNames: [v putAll:n.constants by:i after:own of:whose]; break;
+                case EnumNames: [v putAll:n.enums by:i after:own of:whose]; break;
+                case ArrayNames: [v putAll:n.arrays by:i after:own of:whose]; break;
+            }
         }
     }
     return v;
@@ -377,7 +402,7 @@
             if (!has) { [self wrong:[String stringWithFormat:@"`%@` has no `%@`", i.package, n] line:i.line note:@""]; return; }
         }
     }
-    View *types = [self view:k words:NO]; View *words = [self view:k words:YES]; FileNames *mine = self.names[k];
+    View *types = [self view:k of:TypeNames]; View *words = [self view:k of:OtherNames]; FileNames *mine = self.names[k];
     for (Word *w in mine.words) {
         if ([words.times of:w.name] > 1 || [types.first of:w.name] > 0 || [Numbers named:w.name] != NoNumber) { [self wrong:[String stringWithFormat:@"`%@` is already defined", w.name] line:w.line note:@""]; return; }
     }
@@ -402,7 +427,7 @@
         FileNames *mine = self.names[k]; BOOL any = NO;
         for (Word *w in mine.words) { if (w.made.count == 0) { any = YES; } }
         if (!any) { continue; }
-        View *types = [self view:k words:NO]; View *words = [self view:k words:YES];
+        View *types = [self view:k of:TypeNames]; View *words = [self view:k of:OtherNames];
         for (Word *w in mine.words) {
             if (w.made.count > 0) { continue; }
             for (Token t in w.tokens) { [self spell:t deep:16 words:words types:types into:w]; }
