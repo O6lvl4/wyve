@@ -182,8 +182,8 @@ impl Around<'_> {
         match self.bare(env, held, p) {
             None => Ok(()),
             Some((x, f)) => {
-                let mut m = crate::lex::mistake(line, format!("`{f}` is `nonatomic`, and an interrupt could come in the middle"));
-                m.notes.push(format!("`@synchronized ({x}) {{ … }}` around it makes interrupts wait"));
+                let mut m = crate::lex::mistake(line, format!("`{f}` is `nonatomic`, and an interrupt or another thread could come in the middle"));
+                m.notes.push(format!("`@synchronized ({x}) {{ … }}` around it makes them wait"));
                 Err(vec![m])
             }
         }
@@ -224,7 +224,7 @@ impl Around<'_> {
     fn synchronized(&self, env: &[(String, String)], held: &[String], x: &str, body: &[Stmt], l: u64) -> E<Stmt> {
         let t = match lookup(env, x) {
             Some(t) if lookup(self.ds, t).map_or(false, |d| d.shared) => t.clone(),
-            _ => return wrong(l, format!("`{x}` is no `Shared`, so no interrupt can change it, and there is nothing to wait for")),
+            _ => return wrong(l, format!("`{x}` is no `Shared`, so nobody else can change it, and there is nothing to wait for")),
         };
         if leaves(false, body) {
             return unsupported(l, String::from("leaving `@synchronized` in the middle: note what was found in a variable, and leave after its `}`"));
@@ -284,7 +284,7 @@ fn in_body(around: &Around, held: &[String], env: &[(String, String)], body: &[S
                     _ => false,
                 };
                 if e.any(&again) {
-                    let mut m = crate::lex::mistake(l, format!("`{}` of `{}` is read and then written here, and an interrupt could change it in between", r.0, owner(&env, p)));
+                    let mut m = crate::lex::mistake(l, format!("`{}` of `{}` is read and then written here, and an interrupt or another thread could change it in between", r.0, owner(&env, p)));
                     m.notes.push(String::from("`+=`, `-=`, `++` and `--` are one step each"));
                     return Err(vec![m]);
                 }
