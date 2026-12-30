@@ -8,6 +8,7 @@
 #import "Typed.wyv"
 #import "Context.wyv"
 #import "Functions.wyv"
+#import "Finish.wyv"
 
 @interface Funs
 /// What is checked: the program, how each method is passed what it gets, and the functions
@@ -31,10 +32,12 @@
         [r statements:a.body];
         UInteger k = [all find:selector of:a.interface method:isMethod]; c.sig = all.sigs[k - 1]; c.shape = all.shapes[k - 1];
         [Writer text:[@"== " stringByAppendingString:a.symbol]];
-        Fun *f = [c check:a];
+        MutableArray<Fun *> *made = [MutableArray array]; [Finish check:a with:c into:made];
         if (c.later) { [Writer text:@"later"]; continue; }
         for (Four m in c.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, m.b); }
-        if (f) { [Writer function:f]; [Writer yes:NO]; }
+        if (made.count == 0) { continue; }
+        // the same with a pool of its own
+        [Writer function:made[0]]; [Writer yes:made.count > 1]; if (made.count > 1) { [Writer function:made[1]]; }
     }
 }
 + (void)before:(Reading *)r

@@ -1,0 +1,277 @@
+// What a function starts with and what is looked at when it is done: its buffers and tables, the arrays that it hands back, and whether every array
+// that it returns outlives it. Does what `elab_fn`, `elab_in` and `tables_of` in `elab.rt` and `binds_ok` and `returns_ok` in `typed.rt` do.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Join.wyv"
+#import "Program.wyv"
+#import "Ways.wyv"
+#import "Constants.wyv"
+#import "Typed.wyv"
+#import "Context.wyv"
+#import "Valued.wyv"
+#import "Calls.wyv"
+#import "Rounds.wyv"
+#import "Functions.wyv"
+
+@interface Finish
+/// The function of a method, and, where that may be of use, the same with a pool of its own, as the second. None after a mistake, which is in `c`.
++ (void)check:(Asked *)a with:(Context *)c into:(MutableArray<Fun *> *)out;
+/// Once: `elab_in`
++ (Fun *)once:(Asked *)a like:(Context *)c pool:(BOOL)hasPool rounds:(BOOL)byRounds;
++ (BOOL)isOurs:(String *)type;
+/// The bytes of an element that is written out, into `out`, or NO if it is none
++ (BOOL)element:(Expr *)e as:(Number)t into:(MutableArray<Byte> *)out;
++ (UInteger)stores:(String *)x in:(Array<Stmt *> *)all;
+/// Takes the arrays that are `const` and have all their elements written out, `const int xs[] = {1, 2};`, out of the statements.
++ (void)tables:(Array<Stmt *> *)body into:(MutableArray<Buffer *> *)tables lines:(MutableArray<UInteger> *)lines left:(MutableArray<Stmt *> *)out;
++ (BOOL)reads:(Expr *)e;
++ (void)resets:(Array<Stmt *> *)all into:(MutableArray<String *> *)out;
+/// The arrays of structs that get their memory along the way
++ (void)allocated:(Array<Stmt *> *)all into:(MutableArray<NamePair> *)out;
+/// Does every way through these return? The last statement tells: `ends` in `given.rt`, and `last_ends` in `parse.rt`.
++ (BOOL)ends:(Array<Stmt *> *)all;
++ (BOOL)lastEnds:(Array<Stmt *> *)all;
+/// The same, handing back these arrays wherever it returns
++ (void)hand:(Array<NamePair> *)xs in:(MutableArray<Code *> *)all;
+/// Does it take memory that stays when it returns?
++ (BOOL)leavesMemory:(Array<Code *> *)all;
++ (void)binds:(Array<Code *> *)all into:(MutableArray<Typed> *)out;
++ (void)calls:(Array<Code *> *)all into:(MutableArray<Calling *> *)out;
++ (void)names:(Array<Code *> *)all into:(MutableArray<NamePair> *)out;
++ (void)returns:(Array<Code *> *)all into:(MutableArray<String *> *)out;
+/// Do the arrays that are bound along the way have names of their own, one pool each?
++ (BOOL)bindsFit:(Fun *)f;
+/// Does no returned array lead into a buffer, which is freed on return, nor into what it may not hand back?
++ (BOOL)returnsFit:(Fun *)f;
+@end
+
+@implementation Finish
++ (BOOL)isOurs:(String *)type { return ![type hasPrefix:@"Wyve$"] && ![type containsString:@"any$"] && ![Bare isPrelude:type]; }
++ (void)check:(Asked *)a with:(Context *)c into:(MutableArray<Fun *> *)out
+{
+    Contracts *k = c.sig.contracts; GiftKind gift = c.sig.gift;
+    BOOL byRounds = [Finish isOurs:a.interface] && !k.isTask && !k.isHere && k.accel == NoAccel && !k.interrupts;
+    // the loops first with rounds that give back what they made. Where that does not fit, and where there is a mistake, without
+    Fun *f = [Finish once:a like:c pool:NO rounds:byRounds];
+    if ([c failed] && byRounds && !c.later) { [c.mistakes removeAllObjects]; f = [Finish once:a like:c pool:NO rounds:NO]; }
+    if (c.later || [c failed]) { return; }
+    [out addObject:f];
+    BOOL may = [Finish isOurs:a.interface] && ![a.interface hasPrefix:@"WYVProgram"] && c.shape.grows.count == 0 && gift != StringGiven && gift != NumberArray && gift != HeldGift
+        && !k.isTask && !k.isHere && k.accel == NoAccel && !k.interrupts && k.symbol.length == 0 && !k.givesPlace;
+    if (!may || ![Finish leavesMemory:f.body]) { return; }
+    Fun *own = [Finish once:a like:c pool:YES rounds:byRounds];
+    if ([c failed] && byRounds && !c.later) { [c.mistakes removeAllObjects]; own = [Finish once:a like:c pool:YES rounds:NO]; }
+    if (![c failed] && !c.later) { [out addObject:own]; }
+    [c.mistakes removeAllObjects];
+}
++ (BOOL)element:(Expr *)was as:(Number)t into:(MutableArray<Byte> *)out
+{
+    Expr *e = was; BOOL minus = was.kind == NegExpr; UInt64 bits = 0; UInteger size = 8;
+    if (minus) { e = was.parts[0]; }
+    UInt64 n = e.number;
+    if (t == BoolNumber) { if (minus || e.kind != BoolExpr) { return NO; } bits = n; size = 1; }
+    else if (t == DoubleNumber && e.kind == DoubleExpr) { bits = minus ? n ^ 0x8000000000000000 : n; }
+    else if (t == FloatNumber && e.kind == FloatExpr) { bits = minus ? n ^ 0x80000000 : n; size = 4; }
+    else if (e.kind != IntExpr) { return NO; }
+    else if ([Plainly isFloat:t]) {
+        if (minus || ![Constants isExact:n digits:t == FloatNumber ? 24 : 53]) { return NO; }
+        if (t == FloatNumber) { bits = [Bits ofFloat:(float)n]; size = 4; } else { bits = [Bits ofDouble:(double)n]; }
+    } else {
+        UInt64 most = 0xffffffffffffffff;
+        switch (t) { case ByteNumber: most = 255; size = 1; break; case IntNumber: most = 0x7fffffff; size = 4; break; case UInt32Number: most = 0xffffffff; size = 4; break; case Int64Number: most = 0x7fffffffffffffff; break; default: break; }
+        if (n > most || (minus && t != IntNumber && t != Int64Number)) { return NO; }
+        bits = minus && n > 0 ? ~n + 1 : n;
+    }
+    for (UInteger i = 0; i < size; i++) { [out addObject:(Byte)((bits >> (8 * i)) & 255)]; }
+    return YES;
+}
++ (UInteger)stores:(String *)x in:(Array<Stmt *> *)all
+{
+    UInteger n = 0;
+    for (Stmt *s in all) { if (s.kind == AssignStmt && [s.name isEqualToString:x]) { n += 1; } n += [Finish stores:x in:s.body] + [Finish stores:x in:s.other]; }
+    return n;
+}
++ (void)tables:(Array<Stmt *> *)body into:(MutableArray<Buffer *> *)tables lines:(MutableArray<UInteger> *)lines left:(MutableArray<Stmt *> *)out
+{
+    [out addObjectsFromArray:body];
+    for (Stmt *s in body) {
+        if (s.kind == RecordsStmt) { continue; }
+        if (s.kind != BufferStmt) { return; }
+        Expr *many = s.exprs[0];
+        if (many.kind != IntExpr || many.number == 0) { continue; }
+        UInteger end = 0; UInteger n = many.number;
+        while (end < out.count && !(out[end].kind == GrowingStmt && [out[end].type isEqualToString:@"fixed"] && [out[end].name isEqualToString:s.name])) { end += 1; }
+        if (end == out.count || end <= n || [Finish stores:s.name in:body] != n) { continue; }
+        Buffer *b = [[Buffer alloc] init]; b.name = s.name; b.type = s.number; b.count = [Val count:n]; BOOL fits = YES;
+        for (UInteger k = 0; k < n; k++) {
+            Stmt *e = out[end - n + k];
+            if (e.kind != AssignStmt || e.flag || ![e.name isEqualToString:s.name]) { fits = NO; break; }
+            if (e.exprs[0].kind != IntExpr || e.exprs[0].number != k) { fits = NO; break; }
+            if (![Finish element:e.exprs[1] as:s.number into:b.bytes]) { fits = NO; break; }
+        }
+        if (!fits) { continue; }
+        [tables addObject:b]; [lines addObject:s.line]; MutableArray<Stmt *> *left = [MutableArray array];
+        for (UInteger k = 0; k < out.count; k++) {
+            if ((k >= end - n && k <= end) || (out[k].kind == BufferStmt && [out[k].name isEqualToString:s.name])) { continue; }
+            [left addObject:out[k]];
+        }
+        [out removeAllObjects]; [out addObjectsFromArray:left];
+    }
+}
++ (BOOL)reads:(Expr *)e { if (e.kind == IndexExpr) { return YES; } for (Expr *p in e.parts) { if ([Finish reads:p]) { return YES; } } return NO; }
++ (void)resets:(Array<Stmt *> *)all into:(MutableArray<String *> *)out
+{
+    for (Stmt *s in all) { if (s.kind == SetStmt) { [out addObject:s.name]; } [Finish resets:s.body into:out]; [Finish resets:s.other into:out]; }
+}
++ (void)allocated:(Array<Stmt *> *)all into:(MutableArray<NamePair> *)out
+{
+    for (Stmt *s in all) {
+        if (s.kind == PointerStmt || (s.kind == GrowingStmt && ![s.type isEqualToString:@"fixed"])) {
+            BOOL there = NO;
+            for (NamePair p in out) { if ([p.first isEqualToString:s.type] && [p.second isEqualToString:s.name]) { there = YES; } }
+            if (!there) { [out addObject:(NamePair){.first = s.type, .second = s.name}]; }
+        }
+        [Finish allocated:s.body into:out];
+        if (s.kind != WhileStmt) { [Finish allocated:s.other into:out]; }
+    }
+}
++ (BOOL)lastEnds:(Array<Stmt *> *)all
+{
+    if (all.count == 0) { return NO; }
+    Stmt *s = all[all.count - 1];
+    if (s.kind == LeaveStmt || s.kind == ReturnStmt) { return YES; }
+    if (s.kind == PoolStmt) { return [Finish lastEnds:s.body]; }
+    return s.kind == IfStmt && [Finish lastEnds:s.body] && ((s.exprs[0].kind == BoolExpr && s.exprs[0].number != 0) || [Finish lastEnds:s.other]);
+}
++ (BOOL)ends:(Array<Stmt *> *)all
+{
+    if (all.count == 0) { return NO; }
+    Stmt *s = all[all.count - 1]; BOOL always = NO;
+    if (s.kind == WhileStmt || s.kind == IfStmt) { always = s.exprs[0].kind == BoolExpr && s.exprs[0].number != 0; }
+    if (s.kind == WhileStmt) { return always && ![Rounds breaks:s.body]; }
+    if (s.kind == IfStmt) { return [Finish ends:s.body] && (always || [Finish ends:s.other]); }
+    if (s.kind == PoolStmt) { return [Finish ends:s.body]; }
+    return s.kind == LeaveStmt || s.kind == ReturnStmt;
+}
++ (void)hand:(Array<NamePair> *)xs in:(MutableArray<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        [Finish hand:xs in:c.body]; [Finish hand:xs in:c.otherwise];
+        if (c.kind != RetCode && c.kind != GiveCode && c.kind != HandCode) { [out addObject:c]; continue; }
+        Code *h = [Code make:HandCode]; [h.arrays addObjectsFromArray:xs];
+        if (c.kind == GiveCode) { [out addObject:[Code set:c.type name:@".value" to:c.values[0]]]; h.gives = YES; [h.kept addObject:(Typed){.name = @".value", .type = c.type}]; }
+        if (c.kind == HandCode) { h.gives = c.gives; [h.kept addObjectsFromArray:c.kept]; }
+        [out addObject:h];
+    }
+    [all removeAllObjects]; [all addObjectsFromArray:out];
+}
++ (BOOL)leavesMemory:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if ((c.kind == AllocCode || c.kind == JoinCode || c.kind == GrowCode) && c.level == 0) { return YES; }
+        if (c.kind == CallCode) {
+            BOOL inside = NO;
+            if (c.call.hasArray) { if (c.call.array[0].level == 0) { return YES; } inside = YES; }
+            if (!inside) { for (Taken t in c.call.takes) { if (t.level == 0) { return YES; } } }
+        }
+        if ([Finish leavesMemory:c.body] || [Finish leavesMemory:c.otherwise]) { return YES; }
+    }
+    return NO;
+}
++ (void)binds:(Array<Code *> *)all into:(MutableArray<Typed> *)out
+{
+    for (Code *c in all) {
+        if (c.kind == AllocCode || c.kind == GrowCode || c.kind == NameCode) { [out addObject:(Typed){.name = c.name, .type = c.type, .level = c.level}]; }
+        if (c.kind == BytesCode || c.kind == JoinCode) { [out addObject:(Typed){.name = c.name, .type = ByteNumber, .level = c.level}]; }
+        if (c.kind == CallCode) {
+            if (c.call.hasArray) { [out addObject:c.call.array[0]]; }
+            for (Taken t in c.call.takes) { [out addObject:(Typed){.name = t.name, .type = t.type, .level = t.level}]; }
+        }
+        [Finish binds:c.body into:out]; [Finish binds:c.otherwise into:out];
+    }
+}
++ (void)calls:(Array<Code *> *)all into:(MutableArray<Calling *> *)out
+{
+    for (Code *c in all) { if (c.kind == CallCode) { [out addObject:c.call]; } [Finish calls:c.body into:out]; [Finish calls:c.otherwise into:out]; }
+}
++ (void)names:(Array<Code *> *)all into:(MutableArray<NamePair> *)out
+{
+    for (Code *c in all) { if (c.kind == NameCode) { [out addObject:(NamePair){.first = c.name, .second = c.of}]; } [Finish names:c.body into:out]; [Finish names:c.otherwise into:out]; }
+}
++ (void)returns:(Array<Code *> *)all into:(MutableArray<String *> *)out
+{
+    for (Code *c in all) {
+        if (c.kind == PartCode) { [out addObject:c.name]; }
+        if (c.kind == HandCode) { for (NamePair p in c.arrays) { [out addObject:p.first]; } }
+        [Finish returns:c.body into:out]; [Finish returns:c.otherwise into:out];
+    }
+}
++ (BOOL)bindsFit:(Fun *)f
+{
+    MutableArray<Typed> *binds = [MutableArray array]; [Finish binds:f.body into:binds];
+    if (binds.count == 0) { return YES; }
+    if (f.hasEffect) { return NO; }
+    NameTable *names = [[NameTable alloc] init]; NameTable *sizes = [[NameTable alloc] init]; NameTable *seen = [[NameTable alloc] init];
+    for (NamePair b in f.bounds) { [names set:b.first to:1]; [sizes set:b.second to:1]; }
+    for (Buffer *b in f.buffers) { [names set:b.name to:1]; [sizes set:[Code size:b.name] to:1]; }
+    for (UInteger i = 0; i < binds.count; i++) {
+        Typed b = binds[i]; UInteger k = [seen of:b.name];
+        if (k > 0) { if (binds[k - 1].type != b.type || binds[k - 1].level != b.level) { return NO; } continue; }
+        // two names have the same size only if they are the same
+        if ([names of:b.name] > 0 || [sizes of:[Code size:b.name]] > 0) { return NO; }
+        [seen set:b.name to:i + 1];
+    }
+    return YES;
+}
++ (BOOL)returnsFit:(Fun *)f
+{
+    MutableArray<String *> *returned = [MutableArray array]; [Finish returns:f.body into:returned];
+    if (returned.count == 0) { return YES; }
+    // arrays that may lead there: these, and what a call returned that was passed one, or handed back when it came for one that can grow
+    NameTable *tied = [[NameTable alloc] init]; NameTable *holds = [[NameTable alloc] init]; BOOL more = YES;
+    for (Buffer *b in f.buffers) { [tied set:b.name to:1]; }
+    for (NamePair b in f.bounds) { if (f.hands.count > 0 && ![b.first hasPrefix:@".in."]) { [tied set:b.first to:1]; } }
+    MutableArray<Calling *> *calls = [MutableArray array]; [Finish calls:f.body into:calls]; MutableArray<NamePair> *names = [MutableArray array]; [Finish names:f.body into:names];
+    // no array of bytes leads into one of numbers. The first of a name is the one that counts, and a buffer before what is bound, and that before a parameter
+    MutableArray<Typed> *binds = [MutableArray array]; [Finish binds:f.body into:binds];
+    for (UInteger i = f.params.count; i > 0; i--) { Param *p = f.params[i - 1]; if (p.isPointer && p.number != NoNumber) { [holds set:p.name to:(UInteger)p.number]; } }
+    for (UInteger i = binds.count; i > 0; i--) { [holds set:binds[i - 1].name to:(UInteger)binds[i - 1].type]; }
+    for (UInteger i = f.buffers.count; i > 0; i--) { [holds set:f.buffers[i - 1].name to:(UInteger)f.buffers[i - 1].type]; }
+    while (more) {
+        UInteger before = tied.names.count;
+        for (NamePair n in names) { if ([tied of:n.second] > 0) { [tied set:n.first to:1]; } }
+        for (Calling *c in calls) {
+            MutableArray<Typed> *gets = [MutableArray array];
+            if (c.hasArray) { [gets addObject:c.array[0]]; }
+            for (Taken t in c.takes) { [gets addObject:(Typed){.name = t.name, .type = t.type}]; }
+            for (UInteger g = 0; g < gets.count; g++) {
+                if ([tied of:gets[g].name] > 0) { continue; }
+                BOOL places = !(c.hasArray && g == 0); BOOL leads = NO;
+                for (UInteger i = 0; i < c.args.count; i++) {
+                    Argument *a = c.args[i];
+                    if (!a.isPointer) { continue; }
+                    if (places) { if (i >= c.names.count) { continue; } if (![c.names[i] hasPrefix:@".in."]) { continue; } }
+                    UInteger t = [holds of:a.name];
+                    if ([tied of:a.name] > 0 && (t == 0 || t == (UInteger)gets[g].type)) { leads = YES; }
+                }
+                if (leads) { [tied set:gets[g].name to:1]; }
+            }
+        }
+        more = tied.names.count > before;
+    }
+    for (String *x in returned) { if ([tied of:x] > 0) { return NO; } }
+    return YES;
+}
+
++ (Fun *)once:(Asked *)a like:(Context *)from pool:(BOOL)hasPool rounds:(BOOL)byRounds
+{
+    Context *c = [[Context alloc] init]; c.program = from.program; c.callees = from.callees; c.sig = from.sig; c.shape = from.shape; [c.constants addObjectsFromArray:from.constants]; c.byRounds = byRounds;
+    Fun *f = [c check:a pool:hasPool];
+    if (c.later) { from.later = YES; }
+    [from.mistakes addObjectsFromArray:c.mistakes];
+    return f;
+}
+@end

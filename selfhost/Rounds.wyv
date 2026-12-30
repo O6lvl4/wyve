@@ -1,0 +1,492 @@
+// Loops, what is written to an element, and the statements that are taken apart first. Does what `taken_apart` to `turns`, `assign`, `for_type` and
+// `at_once` in `elab.rt` do.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Program.wyv"
+#import "Ways.wyv"
+#import "Constants.wyv"
+#import "Typed.wyv"
+#import "Context.wyv"
+#import "Valued.wyv"
+#import "Calls.wyv"
+#import "Functions.wyv"
+
+/// What is asked of statements alone
+@interface Rounds
+/// A statement like `s`, without its expressions and bodies, and with `e`
++ (Stmt *)like:(Stmt *)s with:(Expr *)e;
++ (Stmt *)block:(Array<Stmt *> *)body line:(UInteger)line;
+/// Can it jump out of the block it is in? Is there a `break` in it that would leave what is around it?
++ (BOOL)leaves:(Stmt *)s;
++ (BOOL)breaks:(Array<Stmt *> *)all;
+/// Does it return, with nothing to work out?
++ (BOOL)isShortReturn:(Stmt *)s;
+/// Is there arithmetic in it, or an element, which can stop the program?
++ (BOOL)canStop:(Expr *)e;
++ (BOOL)does:(Expr *)e mention:(String *)x;
+/// Does something happen to `x` in these, other than that its elements are read or written?
++ (BOOL)isCalled:(String *)x in:(Array<Stmt *> *)all;
++ (BOOL)isCalled:(String *)x by:(Expr *)e;
++ (BOOL)hasBlock:(Array<Stmt *> *)all;
++ (BOOL)hasBlockIn:(Expr *)e;
+/// Do they give `x` another value, or something in it?
++ (BOOL)sets:(String *)x in:(Array<Stmt *> *)all;
++ (void)put:(Expr *)e for:(String *)x in:(Array<Stmt *> *)all into:(MutableArray<Stmt *> *)out;
++ (BOOL)isLibrary:(Expr *)e one:(Array<String *> *)names;
++ (BOOL)any:(Expr *)e library:(Array<String *> *)names;
+/// The function with `how` in front of its name, and what is in `e` too if `deep`
++ (Expr *)say:(String *)how of:(Expr *)e one:(Array<String *> *)names deep:(BOOL)deep;
++ (void)calls:(Expr *)e of:(Array<String *> *)names into:(MutableArray<Expr *> *)out;
+/// Sets what the pool `k` keeps when it closes: whatever grows in it and is from outside it.
++ (void)keep:(Array<Code *> *)all pool:(UInteger)k;
++ (void)grown:(Array<Code *> *)all in:(UInteger)k into:(MutableArray<Typed> *)out;
++ (void)kept:(Array<Typed> *)xs by:(UInteger)k in:(Array<Code *> *)all;
+@end
+
+@interface Context (Rounds)
+/// `sin(x)` and its like as the method for the type of what it is given
+- (Expr *)forType:(Expr *)e;
+/// A loop with `sin` and its like in two: a short way for all, and if that was not enough for one, all of it again. Empty if it is none
+- (MutableArray<Stmt *> *)atOnce:(Stmt *)s;
+/// A statement with a call where its parts are used more than once: the call goes first, into a variable of its own. Empty if it is none
+- (MutableArray<Stmt *> *)takenApart:(Stmt *)s;
+- (BOOL)runs:(Expr *)e;
+/// `for (int i = 0; i < n; i++)` with a `UInteger` that counts in the place of `i`. Empty if it is none
+- (MutableArray<Stmt *> *)counted:(Array<Stmt *> *)all;
+/// While `test`, run `body` and then `step`: `rounds`, and `turns`
+- (void)rounds:(Expr *)test body:(Array<Stmt *> *)body step:(Array<Code *> *)step into:(MutableArray<Code *> *)out;
+- (void)turns:(Expr *)test body:(Array<Stmt *> *)body step:(Array<Code *> *)step into:(MutableArray<Code *> *)out;
+/// The body of a loop, with a pool if it makes something for itself
+- (void)round:(Array<Stmt *> *)body into:(MutableArray<Code *> *)out;
+- (BOOL)lengthens:(Array<Code *> *)all;
+- (BOOL)makes:(Array<Code *> *)all;
+- (BOOL)isOld:(String *)x at:(UInteger)level;
+- (BOOL)reads:(Expr *)e filled:(Array<String *> *)filled;
+- (void)assign:(Stmt *)s into:(MutableArray<Code *> *)out;
+@end
+
+@implementation Rounds
++ (Stmt *)like:(Stmt *)s with:(Expr *)e { Stmt *new = [Walk copy:s]; [new.exprs addObject:e]; return new; }
++ (Stmt *)block:(Array<Stmt *> *)body line:(UInteger)line { Stmt *s = [Stmt when:[Expr make:BoolExpr number:1] line:line]; [s.body addObjectsFromArray:body]; return s; }
++ (BOOL)leaves:(Stmt *)s
+{
+    if (s.kind == LeaveStmt) { return YES; }
+    if (s.kind != IfStmt && s.kind != PoolStmt) { return NO; }
+    for (Stmt *b in s.body) { if ([Rounds leaves:b]) { return YES; } }
+    for (Stmt *b in s.other) { if ([Rounds leaves:b]) { return YES; } }
+    return NO;
+}
++ (BOOL)breaks:(Array<Stmt *> *)all
+{
+    for (Stmt *s in all) {
+        if (s.kind == LeaveStmt && !s.flag) { return YES; }
+        if ((s.kind == IfStmt || s.kind == PoolStmt) && ([Rounds breaks:s.body] || [Rounds breaks:s.other])) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)isShortReturn:(Stmt *)s
+{
+    if (s.kind != ReturnStmt) { return NO; }
+    if (s.exprs.count == 0) { return YES; }
+    Expr *e = s.exprs[0];
+    if (e.kind == NegExpr) { return e.parts[0].kind == IntExpr; }
+    return e.kind == IntExpr || e.kind == BoolExpr || e.kind == VarExpr;
+}
++ (BOOL)canStop:(Expr *)e
+{
+    if (e.kind == IndexExpr || (e.kind == BinaryExpr && (e.op == Add || e.op == Sub || e.op == Mul))) { return YES; }
+    for (Expr *p in e.parts) { if ([Rounds canStop:p]) { return YES; } }
+    return NO;
+}
++ (BOOL)does:(Expr *)e mention:(String *)x
+{
+    if (e.kind == VarExpr) { return [e.name isEqualToString:x]; }
+    BOOL inside = e.kind == IndexExpr || e.kind == BinaryExpr || e.kind == NegExpr || e.kind == NotExpr || e.kind == CastExpr || (e.kind == CallExpr && [Ways isWorked:e.name]);
+    if (inside) { for (Expr *p in e.parts) { if ([Rounds does:p mention:x]) { return YES; } } }
+    return NO;
+}
++ (BOOL)isCalled:(String *)x by:(Expr *)e
+{
+    if (e.kind == CallExpr && [[Walk head:e.name] isEqualToString:x]) { return YES; }
+    for (UInteger i = 0; i < e.parts.count; i++) {
+        Expr *p = e.parts[i];
+        // passed on to a call, which may change it
+        if (p.kind == VarExpr && (e.kind == CallExpr || (e.kind == SendExpr && i > 0)) && [[Walk head:p.name] isEqualToString:x]) { return YES; }
+        if ([Rounds isCalled:x by:p]) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)isCalled:(String *)x in:(Array<Stmt *> *)all
+{
+    for (Stmt *s in all) {
+        for (Expr *e in s.exprs) { if ([Rounds isCalled:x by:e]) { return YES; } }
+        if ([Rounds isCalled:x in:s.body] || [Rounds isCalled:x in:s.other]) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)hasBlockIn:(Expr *)e
+{
+    if (e.kind == BlockExpr || (e.kind == CallExpr && [e.name hasPrefix:@"^"])) { return YES; }
+    for (Expr *p in e.parts) { if ([Rounds hasBlockIn:p]) { return YES; } }
+    return NO;
+}
++ (BOOL)hasBlock:(Array<Stmt *> *)all
+{
+    for (Stmt *s in all) {
+        if (s.kind == RecordStmt && [s.type hasPrefix:@"^"]) { return YES; }
+        for (Expr *e in s.exprs) { if ([Rounds hasBlockIn:e]) { return YES; } }
+        if ([Rounds hasBlock:s.body] || [Rounds hasBlock:s.other]) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)sets:(String *)x in:(Array<Stmt *> *)all
+{
+    for (Stmt *s in all) {
+        if (s.kind == SetStmt && [[Walk head:s.name] isEqualToString:x]) { return YES; }
+        if ([Rounds sets:x in:s.body] || [Rounds sets:x in:s.other]) { return YES; }
+    }
+    return NO;
+}
++ (void)put:(Expr *)e for:(String *)x in:(Array<Stmt *> *)all into:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in all) {
+        Stmt *new = [Walk copy:s];
+        for (Expr *a in s.exprs) { [new.exprs addObject:[a with:e for:x]]; }
+        [Rounds put:e for:x in:s.body into:new.body]; [Rounds put:e for:x in:s.other into:new.other]; [out addObject:new];
+    }
+}
++ (BOOL)isLibrary:(Expr *)e one:(Array<String *> *)names
+{
+    if (e.kind != CallExpr || ![e.name isEqualToString:@"#lib"]) { return NO; }
+    for (String *n in names) { if ([n isEqualToString:e.selector]) { return YES; } }
+    return NO;
+}
++ (BOOL)any:(Expr *)e library:(Array<String *> *)names
+{
+    if ([Rounds isLibrary:e one:names]) { return YES; }
+    for (Expr *p in e.parts) { if ([Rounds any:p library:names]) { return YES; } }
+    return NO;
+}
++ (Expr *)say:(String *)how of:(Expr *)e one:(Array<String *> *)names deep:(BOOL)deep
+{
+    Expr *new = e;
+    if (deep && e.kind != BlockExpr && e.parts.count > 0) {
+        MutableArray<Expr *> *parts = [MutableArray array];
+        for (Expr *p in e.parts) { Expr *q = [Rounds say:how of:p one:names deep:YES]; [parts addObject:q]; }
+        new = [Ways rebuilt:e parts:parts];
+    }
+    if (![Rounds isLibrary:e one:names]) { return new; }
+    Expr *named = [Expr call:e.name selector:[how stringByAppendingString:e.selector]]; [named.parts addObjectsFromArray:new.parts];
+    return named;
+}
++ (void)calls:(Expr *)e of:(Array<String *> *)names into:(MutableArray<Expr *> *)out
+{
+    for (Expr *p in e.parts) { [Rounds calls:p of:names into:out]; }
+    if ([Rounds isLibrary:e one:names]) { [out addObject:e]; }
+}
++ (void)grown:(Array<Code *> *)all in:(UInteger)k into:(MutableArray<Typed> *)out
+{
+    for (Code *c in all) {
+        MutableArray<Typed> *here = [MutableArray array];
+        if (c.kind == GrowCode) { [here addObject:(Typed){.name = c.name, .type = c.type, .level = c.level}]; }
+        if (c.kind == CallCode) { for (Taken t in c.call.takes) { [here addObject:(Typed){.name = t.name, .type = t.type, .level = t.level}]; } }
+        for (Typed t in here) {
+            BOOL there = t.level > k;
+            for (Typed o in out) { if ([o.name isEqualToString:t.name]) { there = YES; } }
+            if (!there) { [out addObject:t]; }
+        }
+        [Rounds grown:c.body in:k into:out]; [Rounds grown:c.otherwise in:k into:out];
+    }
+}
++ (void)kept:(Array<Typed> *)xs by:(UInteger)k in:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if ((c.kind == OpenCode || c.kind == CloseCode) && c.level == k) { [c.kept removeAllObjects]; [c.kept addObjectsFromArray:xs]; }
+        [Rounds kept:xs by:k in:c.body]; [Rounds kept:xs by:k in:c.otherwise];
+    }
+}
++ (void)keep:(Array<Code *> *)all pool:(UInteger)k
+{
+    MutableArray<Typed> *xs = [MutableArray array]; [Rounds grown:all in:k into:xs];
+    if (xs.count > 0) { [Rounds kept:xs by:k in:all]; }
+}
+@end
+
+@implementation Context (Rounds)
+- (Expr *)forType:(Expr *)e
+{
+    if (e.kind == BlockExpr || e.parts.count == 0) { return e; }
+    MutableArray<Expr *> *args = [MutableArray array];
+    for (Expr *p in e.parts) { Expr *q = [self forType:p]; [args addObject:q]; }
+    if (e.kind != CallExpr || ![e.name isEqualToString:@"#lib"]) { return [Ways rebuilt:e parts:args]; }
+    BOOL single = NO; BOOL fits = YES; UInteger space = 0;
+    for (Expr *a in args) { Number t = [self typeOf:a]; if (t == FloatNumber) { single = YES; } else if (a.kind != IntExpr) { fits = NO; } }
+    single = single && fits;
+    // a loop of `sin` in two: see `atOnce:`
+    while (space < e.selector.length && e.selector[space] != ' ') { space += 1; }
+    String *part = @""; String *name = e.selector;
+    if (space < e.selector.length) { part = [e.selector substringToIndex:space]; name = [e.selector substringFromIndex:space + 1]; }
+    BOOL isFlat = [part isEqualToString:@"flat"]; BOOL isExp = [name isEqualToString:@"exp"]; String *first = name;
+    // the first there was, which a kernel has too
+    if (isExp) { first = single ? (isFlat ? @"exp" : @"expOne") : (isFlat ? @"expd" : @"expdOne"); }
+    else if (single) { first = [name stringByAppendingString:@"f"]; }
+    else if (!isFlat && ([name isEqualToString:@"atan2"] || [name isEqualToString:@"tanh"] || [name isEqualToString:@"exp2"])) { first = [name stringByAppendingString:@"One"]; }
+    // the logarithm of a `float` has only one way, and an angle is one, whichever function it goes to
+    if ([part isEqualToString:@"beyond"]) {
+        if ([first isEqualToString:@"logf"]) { return [Passing number:0]; }
+        if ([first isEqualToString:@"log"] || [first isEqualToString:@"pow"] || [first isEqualToString:@"powf"]) { first = [first stringByAppendingString:@"Beyond"]; }
+        else { first = single ? @"beyondf" : @"beyond"; }
+    } else if ([part isEqualToString:@"near"] && ![first isEqualToString:@"logf"]) { first = [first stringByAppendingString:@"Near"]; }
+    String *rest = @"";
+    if ([name isEqualToString:@"pow"]) { rest = @"to:"; } else if ([name isEqualToString:@"atan2"]) { rest = @"x:"; } else if ([name isEqualToString:@"fmod"]) { rest = @"by:"; }
+    else if ([name isEqualToString:@"hypot"]) { rest = @"and:"; } else if ([name isEqualToString:@"fmin"] || [name isEqualToString:@"fmax"]) { rest = @"or:"; }
+    Expr *new = [Expr call:@"Wyve$Math" selector:[String stringWithFormat:@"%@:%@", first, rest]]; [new.parts addObjectsFromArray:args];
+    return new;
+}
+/// Would the first way read something that a round may have changed, or do what it cannot do twice?
+- (BOOL)reads:(Expr *)e filled:(Array<String *> *)filled
+{
+    if (e.kind == IndexExpr) {
+        if ([self array:e.name] == 0) { return YES; }
+        for (String *f in filled) { if ([f isEqualToString:e.name]) { return YES; } }
+    }
+    if (e.kind == CallExpr && ![e.name isEqualToString:@"#lib"] && ![Ways isWorked:e.name]) { return YES; }
+    if (e.kind == SendExpr || e.kind == NotExpr || e.kind == CondExpr || (e.kind == BinaryExpr && (e.op == And || e.op == Or))) { return YES; }
+    for (Expr *p in e.parts) { if ([self reads:p filled:filled]) { return YES; } }
+    return NO;
+}
+- (MutableArray<Stmt *> *)atOnce:(Stmt *)s
+{
+    MutableArray<Stmt *> *none = [MutableArray array]; MutableArray<Stmt *> *made = [MutableArray array]; MutableArray<String *> *filled = [MutableArray array];
+    Array<String *> *turns = @[@"sin", @"cos", @"tan", @"log", @"pow"]; BOOL has = NO;
+    if (s.kind != LoopStmt) { return none; }
+    for (Stmt *b in s.body) {
+        if (b.kind != AssignStmt || b.flag) { return none; }
+        UInteger k = [self array:b.name];
+        if (k == 0) { return none; }
+        if (!self.arrays[k - 1].isAlone) { return none; }
+        [filled addObject:b.name];
+        for (Expr *e in b.exprs) { if ([Rounds any:e library:turns]) { has = YES; } }
+    }
+    if (!has) { return none; }
+    for (Stmt *b in s.body) { for (Expr *e in b.exprs) { if ([self reads:e filled:filled]) { return none; } } }
+    Expr *flag = [Ways variable:@".beyond"]; Stmt *quick = [Rounds like:s with:s.exprs[0]]; Stmt *whole = [Rounds like:s with:s.exprs[0]];
+    for (Stmt *b in s.body) {
+        MutableArray<Expr *> *calls = [MutableArray array];
+        for (Expr *e in b.exprs) { [Rounds calls:e of:turns into:calls]; }
+        for (Expr *a in calls) {
+            // what is inside of it goes the short way
+            Expr *beyond = [Expr call:a.name selector:[@"beyond " stringByAppendingString:a.selector]];
+            for (Expr *p in a.parts) { Expr *q = [Rounds say:@"near " of:p one:turns deep:YES]; [beyond.parts addObject:q]; }
+            [quick.body addObject:[Stmt set:@".beyond" to:[Expr make:BitOr of:flag and:beyond] line:s.line]];
+        }
+        Stmt *near = [Walk copy:b]; Stmt *all = [Walk copy:b];
+        for (Expr *e in b.exprs) { Expr *n = [Rounds say:@"near " of:e one:turns deep:YES]; [near.exprs addObject:n]; Expr *w = [Rounds say:@"whole " of:e one:turns deep:YES]; [all.exprs addObject:w]; }
+        [quick.body addObject:near]; [whole.body addObject:all];
+    }
+    Stmt *again = [Stmt when:[Expr make:NotEqual of:flag and:[Passing number:0]] line:s.line]; [again.body addObject:whole];
+    MutableArray<Stmt *> *inside = [MutableArray array]; [inside addObject:[Stmt declare:UInt64Number name:@".beyond" of:[Passing number:0] line:s.line]]; [inside addObject:quick]; [inside addObject:again];
+    [made addObject:[Rounds block:inside line:s.line]];
+    return made;
+}
+- (BOOL)runs:(Expr *)e { Pulled *p = [Pulled named:self.temp]; [p pull:e]; return p.names.count > 0; }
+- (MutableArray<Stmt *> *)takenApart:(Stmt *)s
+{
+    MutableArray<Stmt *> *out = [MutableArray array]; UInteger l = s.line;
+    String *x = [String stringWithFormat:@".one%zu", self.locals.count]; String *y = [String stringWithFormat:@".two%zu", self.locals.count]; Expr *vx = [Ways variable:x]; Expr *vy = [Ways variable:y];
+    if (s.kind == AssignStmt) {
+        Expr *i = s.exprs[0]; Expr *e = s.exprs[1]; Stmt *new = [Walk copy:s];
+        if ([self record:s.name]) {
+            if (![self runs:i]) { return out; }
+            [out addObject:[Stmt declare:UInt64Number name:x of:[self place:i] line:l]]; [new.exprs addObject:vx]; [new.exprs addObject:e]; [out addObject:new];
+            return out;
+        }
+        if (![self runs:i] && !(s.flag && [Fit hasCall:e])) { return out; }
+        UInteger k = [self array:s.name];
+        if (k == 0) { return out; }
+        Number t = self.arrays[k - 1].type;
+        [out addObject:[Stmt declare:t name:x of:[Fit fit:e to:t] line:l]]; [out addObject:[Stmt declare:UInt64Number name:y of:[self place:i] line:l]];
+        [new.exprs addObject:vy]; [new.exprs addObject:vx]; [out addObject:new];
+        return out;
+    }
+    if (s.kind == LoopStmt) {
+        // worked out again for each round, as it says
+        Expr *end = s.exprs[0];
+        if (![Fit hasCall:end]) { return out; }
+        Expr *iv = [Ways variable:s.name]; Expr *left = iv; if (s.sub > 0) { left = [Expr make:Add of:iv and:[Passing number:s.sub]]; }
+        Stmt *rounds = [Stmt make:WhileStmt name:@"" line:l]; [rounds.exprs addObject:[Expr make:Less of:left and:end]]; [rounds.body addObjectsFromArray:s.body];
+        [rounds.other addObject:[Stmt set:s.name to:[Expr make:Add of:iv and:[Passing number:1]] line:l]];
+        MutableArray<Stmt *> *inside = [MutableArray array]; [inside addObject:[Stmt declare:UInt64Number name:s.name of:[Passing number:s.low] line:l]]; [inside addObject:rounds];
+        [out addObject:[Rounds block:inside line:l]];
+        return out;
+    }
+    if ((s.kind != RecordStmt && s.kind != SetStmt && s.kind != ReturnStmt) || s.exprs.count != 1) { return out; }
+    Expr *e = s.exprs[0];
+    if (e.kind == IndexExpr) {
+        // the array of structs and its index, if that has a call
+        if (![self record:e.name] || ![self runs:e.parts[0]]) { return out; }
+        [out addObject:[Stmt declare:UInt64Number name:x of:e.parts[0] line:l]]; [out addObject:[Rounds like:s with:[Passing index:e.name at:vx]]];
+        return out;
+    }
+    if (s.kind != RecordStmt || ![s.type isEqualToString:@"Wyve$String"] || e.kind != CallExpr || e.parts.count != 2) { return out; }
+    BOOL isFirst = [Fit hasCall:e.parts[0]];
+    if (!isFirst && ![Fit hasCall:e.parts[1]]) { return out; }
+    BOOL isPart = [e.selector isEqualToString:@"substringFrom:length:"];
+    if (!isPart && (isFirst || ![e.selector isEqualToString:@"stringWithBytes:length:"])) { return out; }
+    MutableArray<Expr *> *parts = [MutableArray array]; [parts addObject:isPart ? vx : e.parts[0]]; [parts addObject:vy];
+    if (isPart) { [out addObject:[Stmt declare:UInt64Number name:x of:e.parts[0] line:l]]; }
+    [out addObject:[Stmt declare:UInt64Number name:y of:e.parts[1] line:l]]; [out addObject:[Rounds like:s with:[Ways rebuilt:e parts:parts]]];
+    return out;
+}
+- (MutableArray<Stmt *> *)counted:(Array<Stmt *> *)all
+{
+    MutableArray<Stmt *> *out = [MutableArray array];
+    if (all.count != 2) { return out; }
+    Stmt *d = all[0]; Stmt *w = all[1];
+    if (d.kind != DeclareStmt || d.number != IntNumber || d.exprs[0].kind != IntExpr || w.kind != WhileStmt || w.other.count != 1) { return out; }
+    String *i = d.name; UInt64 low = d.exprs[0].number; UInteger l = d.line; Expr *test = w.exprs[0]; Stmt *step = w.other[0]; UInt64 most = 0x80000000;
+    if (test.kind != BinaryExpr || test.op != Less || ![test.parts[0] isName:i] || step.kind != SetStmt || step.flag || ![step.name isEqualToString:i]) { return out; }
+    Expr *next = step.exprs[0];
+    if (next.kind != BinaryExpr || next.op != Add || ![next.parts[0] isName:i] || next.parts[1].kind != IntExpr || next.parts[1].number != 1) { return out; }
+    MutableArray<String *> *declared = [MutableArray array]; [Walk declares:w.body into:declared];
+    if (low >= most || [Rounds hasBlock:w.body] || [Rounds sets:i in:w.body]) { return out; }
+    for (String *n in declared) { if ([n isEqualToString:i]) { return out; } }
+    Expr *end = test.parts[1]; String *at = [@".at." stringByAppendingString:i]; String *to = [@".to." stringByAppendingString:i]; Expr *vat = [Ways variable:at]; Expr *vto = [Ways variable:to];
+    MutableArray<Stmt *> *body = [MutableArray array]; [Rounds put:[Fit cast:vat to:IntNumber] for:i in:w.body into:body];
+    // `(int)xs.count` as well: it stops the program at the first test, or never
+    Expr *plain = end;
+    if (end.kind == CastExpr && end.type == IntNumber) { if (end.parts[0].kind == VarExpr) { plain = end.parts[0]; } }
+    Stmt *loop = [Stmt make:LoopStmt name:at line:l]; loop.low = low; [loop.body addObjectsFromArray:body];
+    if (plain.kind == IntExpr && plain.number < most) { [loop.exprs addObject:end]; [out addObject:loop]; return out; }
+    if (plain.kind != VarExpr) { return out; }
+    String *x = plain.name; String *array = [Walk head:x]; String *rest = [x substringFromIndex:array.length];
+    BOOL ofArray = [rest isEqualToString:@".count"] || [rest isEqualToString:@".#"] || [rest isEqualToString:@".length"];
+    if ((rest.length > 0 && !ofArray) || [Rounds sets:array in:w.body] || (ofArray && [Rounds isCalled:array in:body])) { return out; }
+    Number t = [self typeOf:end];
+    if (t == IntNumber) {
+        Stmt *when = [Stmt when:[Expr make:Greater of:end and:[Passing number:0]] line:l]; [when.body addObject:[Stmt set:to to:[Fit cast:end to:UInt64Number] line:l]];
+        [out addObject:[Stmt declare:UInt64Number name:to of:[Passing number:0] line:l]]; [out addObject:when]; [loop.exprs addObject:vto]; [out addObject:loop];
+    } else if (t == UInt64Number) {
+        Expr *limit = [Passing number:most]; Stmt *when = [Stmt when:[Expr make:Greater of:vto and:limit] line:l]; [when.body addObject:[Stmt set:to to:limit line:l]];
+        [out addObject:[Stmt declare:UInt64Number name:to of:end line:l]]; [out addObject:when]; [out addObject:[Stmt declare:UInt64Number name:at of:[Passing number:low] line:l]];
+        Stmt *rounds = [Stmt make:WhileStmt name:@"" line:l]; [rounds.exprs addObject:[Expr make:Less of:vat and:vto]]; [rounds.body addObjectsFromArray:body];
+        [rounds.other addObject:[Stmt set:at to:[Expr make:Add of:vat and:[Passing number:1]] line:l]]; [out addObject:rounds];
+        // there it was `i++` that did not fit
+        Stmt *over = [Stmt when:[Expr make:GreaterEqual of:vat and:limit] line:l]; [over.body addObject:[Stmt declare:IntNumber name:[@".over." stringByAppendingString:i] of:[Fit cast:vat to:IntNumber] line:l]];
+        [out addObject:over];
+    }
+    return out;
+}
+
+- (void)rounds:(Expr *)test body:(Array<Stmt *> *)body step:(Array<Code *> *)step into:(MutableArray<Code *> *)out
+{
+    // an array never holds more than there is room for: said once here, so that LLVM need not ask again in each round
+    for (UInteger i = self.growing.count; i > 0; i--) {
+        String *g = self.growing[i - 1].name; String *count = [g stringByAppendingString:@".count"];
+        if ([Rounds does:test mention:count]) { [out addObject:[Code set:UInt64Number name:@".fits" to:[Val make:Sub of:[self room:g] and:[Val var:UInt64Number name:count]]]]; }
+    }
+    [self turns:test body:body step:step into:out];
+}
+- (void)turns:(Expr *)test body:(Array<Stmt *> *)body step:(Array<Code *> *)step into:(MutableArray<Code *> *)out
+{
+    BOOL jumps = NO; Extent was = [self mark];
+    for (Stmt *s in body) { if ([Rounds leaves:s]) { jumps = YES; } }
+    String *j = [String stringWithFormat:@".j%zu", self.depth]; String *x = [String stringWithFormat:@".w%zu", self.depth]; Code *w = [Code make:WhileCode];
+    if (!jumps && ![self runs:[self fitted:test]]) {
+        Val *q = [self asked:test]; [w.values addObject:q];
+        if ([self failed]) { return; }
+        self.depth += 1; self.jump = @""; [self round:body into:w.body]; [self back:was]; [w.body addObjectsFromArray:step]; [out addObject:w];
+        return;
+    }
+    MutableArray<Code *> *ask = [MutableArray array]; [self ask:test in:x temp:self.temp into:ask];
+    if (self.later || [self failed]) { return; }
+    Code *start = [Code set:IntNumber name:j to:[Val lit:IntNumber bits:0]]; [w.values addObject:[Val var:BoolNumber name:x]];
+    if (jumps) { [w.body addObject:start]; }
+    self.depth += 1; self.jump = jumps ? j : @""; [self round:body into:w.body]; [self back:was];
+    // after a `break` neither the step nor the condition is run
+    if (jumps) {
+        Code *left = [Code when:[Val compare:IntNumber with:Equal of:[Val var:IntNumber name:j] and:[Val lit:IntNumber bits:1]]]; [left.body addObject:[Code set:BoolNumber name:x to:[Val truth:NO]]];
+        [left.otherwise addObjectsFromArray:step]; [left.otherwise addObjectsFromArray:ask]; [w.body addObject:left]; [out addObject:start];
+    } else { [w.body addObjectsFromArray:step]; [w.body addObjectsFromArray:ask]; }
+    [out addObjectsFromArray:ask]; [out addObject:w];
+}
+- (void)round:(Array<Stmt *> *)body into:(MutableArray<Code *> *)out
+{
+    Extent was = [self mark]; MutableArray<Code *> *plain = [MutableArray array]; [self statements:body from:0 into:plain]; [self back:was];
+    if (self.later || [self failed]) { return; }
+    if (!self.byRounds || ![self makes:plain] || [self lengthens:plain]) { [out addObjectsFromArray:plain]; return; }
+    Code *open = [Code make:OpenCode]; open.level = was.pools; Code *close = [Code make:CloseCode]; close.level = was.pools; MutableArray<Code *> *all = [MutableArray array];
+    [all addObject:open]; self.pools += 1; [self statements:body from:0 into:all]; [self back:was]; [all addObject:close];
+    // if something of it is for later, there is no pool
+    if ([self failed]) { [self.mistakes removeAllObjects]; [out addObjectsFromArray:plain]; return; }
+    [Rounds keep:all pool:was.pools]; [out addObjectsFromArray:all];
+}
+/// Is it an array from outside of the round?
+- (BOOL)isOld:(String *)x at:(UInteger)level
+{
+    if (level < self.pools || [self array:x] > 0) { return YES; }
+    for (Growth g in self.growing) { if ([g.name isEqualToString:x]) { return YES; } }
+    return NO;
+}
+- (BOOL)lengthens:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == GrowCode && [self isOld:c.name at:c.level]) { return YES; }
+        if (c.kind == CallCode) { for (Taken t in c.call.takes) { if ([self isOld:t.name at:t.level]) { return YES; } } }
+        if ([self lengthens:c.body] || [self lengthens:c.otherwise]) { return YES; }
+    }
+    return NO;
+}
+- (BOOL)makes:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if ((c.kind == AllocCode || c.kind == JoinCode) && c.level == self.pools) { return YES; }
+        if (c.kind == GrowCode && c.level == self.pools && [self array:c.name] == 0) { return YES; }
+        if (c.kind == CallCode && c.call.hasArray) {
+            if (c.call.array[0].level == self.pools) {
+                // a part of a string is only read where it is
+                BOOL reads = NO;
+                if ([c.call.symbol hasPrefix:@"Wyve$"]) {
+                    for (String *r in @[@"substringToIndex_", @"substringFromIndex_", @"substringWithRange_", @"substringFrom_length_", @"stringByTrimmingWhitespace", @"keyAt_"]) {
+                        if ([c.call.symbol containsString:r]) { reads = YES; }
+                    }
+                }
+                if (!reads) { return YES; }
+            }
+        }
+        if ([self makes:c.body] || [self makes:c.otherwise]) { return YES; }
+    }
+    return NO;
+}
+
+- (void)assign:(Stmt *)s into:(MutableArray<Code *> *)out
+{
+    String *a = s.name; Expr *i = s.exprs[0]; Expr *e = s.exprs[1]; Extent was = [self mark];
+    if ([self string:a]) { [self wrong:@"a string does not change; write to an array of `Wyve$Byte`"]; return; }
+    Fields *r = [self record:a];
+    if (r) {
+        if (s.flag) { [self wrong:[String stringWithFormat:@"a `%@` has no `+`", r.type]]; return; }
+        if ([Fit hasCall:i]) { [self cannot:@"a call in the index of a struct: put its result in a variable first"]; return; }
+        MutableArray<Expr *> *es = [self fields:r.type of:e into:out]; MutableArray<Code *> *sets = [MutableArray array];
+        if (self.later || [self failed]) { return; }
+        for (UInteger k = 0; k < MIN(r.all.count, es.count); k++) {
+            String *x = [r field:r.all[k].name]; Number t = r.all[k].type; String *n = [self use:x as:t write:YES];
+            [sets addObject:[Code store:t into:x length:n at:[Val var:UInt64Number name:@".to"] value:[self value:es[k] as:t]]];
+        }
+        [self back:was]; [out addObject:[Code set:UInt64Number name:@".to" to:[self value:[self inside:a at:[self place:i]] as:UInt64Number]]]; [out addObjectsFromArray:sets];
+        return;
+    }
+    UInteger k = [self array:a];
+    if (k == 0) { [self wrong:[String stringWithFormat:@"`%@` is not a pointer", a]]; return; }
+    Number t = self.arrays[k - 1].type; String *n = [self use:a as:t write:YES];
+    if ([self failed]) { return; }
+    if ([Fit hasCall:i] || (s.flag && [Fit hasCall:e])) { [self cannot:@"a call beside an array access: put its result in a variable first"]; return; }
+    Expr *v = [self ahead:[Fit fit:e to:t] into:out];
+    if (self.later || [self failed]) { return; }
+    Val *at = [self value:[self inside:a at:[self place:i]] as:UInt64Number];
+    if (s.flag) { v = [Expr make:Add of:[Passing index:a at:i] and:v]; }
+    [out addObject:[Code store:t into:a length:n at:at value:[self value:v as:t]]]; [self back:was];
+}
+@end
