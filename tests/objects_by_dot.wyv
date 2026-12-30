@@ -1,0 +1,74 @@
+// `car.lost` is a method with a pool, called with a dot. What it lets go stays while a variable sees it.
+
+@protocol Engine
+@property int used;
+- (int)lost;
+@end
+
+@interface Diesel : Object
+@property int size;
+@end
+
+@interface Car : Object <Engine>
+@property (strong) Diesel *engine;
+@property int used;
+- (int)twice;
+- (void)setTwice:(int)n;
+@end
+
+@interface Van : Object <Engine>
+@property int used;
+@end
+
+@implementation Diesel
+@end
+
+@implementation Car
+- (int)lost { int k = 0; @autoreleasepool { k = self.engine.size; self.engine = nil; } return k; }
+- (int)twice { return self.used * 2; }
+- (void)setTwice:(int)n { @autoreleasepool { self.engine = nil; } self.used = n / 2; }
+@end
+
+@implementation Van
+- (int)lost { return 1; }
+@end
+
+@interface T
++ (Car *)car:(int)size;
++ (void)go:(int)n;
+@end
+
+@implementation T
++ (Car *)car:(int)size { Car *c = [[Car alloc] init]; @autoreleasepool { Diesel *d = [[Diesel alloc] init]; d.size = size; c.engine = d; } return c; }
++ (void)go:(int)n
+{
+    Car *car = [T car:n];
+    Diesel *seen = car.engine;
+    int a = car.lost;
+    Diesel *other = [[Diesel alloc] init];
+    other.size = 70;
+    Log(@"%d %d %d", a, seen.size, other.size);
+
+    Car *next = [T car:n + 1];
+    id<Engine> e = next;
+    Diesel *also = next.engine;
+    int b = e.lost;
+    Diesel *more = [[Diesel alloc] init];
+    more.size = 80;
+    Log(@"%d %d %d", b, also.size, more.size);
+
+    Car *last = [T car:n + 2];
+    Diesel *third = last.engine;
+    last.twice = 12;
+    Diesel *fresh = [[Diesel alloc] init];
+    fresh.size = 90;
+    Log(@"%d %d %d %d", last.used, last.twice, third.size, fresh.size);
+}
+@end
+
+int main(void)
+{
+    @autoreleasepool { [T go:1]; }
+    @autoreleasepool { [T go:5]; }
+    return 0;
+}

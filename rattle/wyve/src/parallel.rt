@@ -512,6 +512,7 @@ fn without_in(e: &Val, arrays: &[String]) -> Val {
         Val::Load(t, a, _, i) if arrays.contains(a) => Val::Load(*t, a.clone(), String::from(WITHIN), if only_adds(i) { Box::new(wraps(i, false)) } else { of(i) }),
         Val::Load(t, a, n, i) => Val::Load(*t, a.clone(), n.clone(), of(i)),
         Val::Apart(a, b, m) => Val::Apart((a.0.clone(), a.1.clone(), of(&a.2)), b.as_ref().map(|b| (b.0.clone(), b.1.clone(), of(&b.2))), of(m)),
+        Val::Eight(a, n, i, h) => Val::Eight(a.clone(), n.clone(), of(i), h.as_ref().map(|h| of(h))),
         Val::Run(a, n, i, m, k) => Val::Run(a.clone(), n.clone(), of(i), of(m), *k),
         Val::Bin(t, op, a, b) => Val::Bin(*t, *op, of(a), of(b)),
         Val::Cmp(t, op, a, b) => Val::Cmp(*t, *op, of(a), of(b)),

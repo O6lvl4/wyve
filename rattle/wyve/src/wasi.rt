@@ -1,0 +1,70 @@
+//! WebAssembly with WASI: a system whose addresses have 32 bits.
+//!
+//! `UInteger` keeps its 64 bits there, and so does every slot in memory that has a number or an address, so a program does the
+//! same as elsewhere. What differs is how C is called: its `size_t` has 32 bits. Between the two are the functions of
+//! `sources/wasi.ll`. One that gets memory says that there is none, if it is asked for more than an address can tell.
+
+use crate::sources;
+
+/// What WASI's library has as it is elsewhere
+const ALIKE: [&str; 16] = ["free", "exit", "isatty", "getenv", "pthread_mutex_lock", "pthread_mutex_unlock",
+    "open", "creat", "close", "lseek", "access", "remove", "mkdir", "opendir", "readdir", "closedir"];
+
+/// A call of the system, for WASI. How a file is to be opened is said by other numbers there. And there is no `dup`, with which
+/// the number that the system has for a file is taken out of what `fopen` gives; so a file to append to is opened by its number.
+/// A path of no letters is the folder that the program is in to WASI, and nothing elsewhere: nothing it is.
+pub fn asked(text: &str) -> String {
+    let text = text.replace("  %short = icmp ult i64 %text.length, 4096\n", "  %less = sub i64 %text.length, 1\n  %short = icmp ult i64 %less, 4095\n");
+    text.replace("@open(ptr %path, i32 0)", "@open(ptr %path, i32 67108864)").replace(
+        "  %file = call ptr @fopen(ptr %path, ptr @wyve_append)
+  %opened = icmp ne ptr %file, null
+  br i1 %opened, label %keep, label %none
+keep:
+  %its = call i32 @fileno(ptr %file)
+  %fd = call i32 @dup(i32 %its)
+  %closed = call i32 @fclose(ptr %file)
+", "  %fd = call i32 (ptr, i32, ...) @open(ptr %path, i32 268439553, i32 438)
+")
+}
+
+/// The name of the function that the line `l` declares.
+fn declared(l: &str) -> Option<&str> {
+    l.strip_prefix("declare ")?.split('@').nth(1)?.split('(').next()
+}
+
+/// `ir`, a module for a system with addresses of 64 bits, for WASI; or the functions of C it calls that are not there.
+pub fn for_wasi(ir: &str) -> Result<String, Vec<String>> {
+    let bridges = sources::wasi();
+    let own = sources::declarations();
+    let mut missing = Vec::new();
+    let mut over = Vec::new();
+    let mut s = String::from("target triple = \"wasm32-unknown-wasip1\"\n");
+    for l in ir.split('\n') {
+        if let Some(name) = declared(l) {
+            if let Some(b) = bridges.iter().find(|b| b.0 == name) {
+                over.push(*b);
+                continue;
+            }
+            // what the program declares itself is its own affair
+            if !name.starts_with("llvm.") && !ALIKE.contains(&name) && own.iter().any(|d| d.0[1..] == *name) {
+                missing.push(String::from(name));
+            }
+        }
+        s.push_str(l);
+        s.push('\n');
+    }
+    if !missing.is_empty() {
+        return Err(missing);
+    }
+    for (name, _) in over.iter() {
+        s = s.replace(&format!("@{name}("), &format!("@wyve_wasi_{name}("));
+    }
+    for (_, text) in over.iter() {
+        s.push_str(text);
+        s.push('\n');
+    }
+    if !s.contains("declare void @llvm.trap()") {
+        s.push_str("declare void @llvm.trap()\n");
+    }
+    Ok(s)
+}

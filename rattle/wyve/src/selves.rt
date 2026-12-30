@@ -1,7 +1,10 @@
 //! Methods: `- (void)moveBy:(float)dt` is a function whose first parameter is `self`, an array
 //! of one, so `self.x` in it is `self[0].x`.
 
+use crate::conform::renamed_all;
+use crate::program::*;
 use crate::tree::*;
+use crate::walk::*;
 
 fn is_self(x: &str) -> bool {
     x == "self" || x.starts_with("self.")
@@ -101,5 +104,70 @@ pub fn changing_in(impls: &[(String, Vec<(Sig, Vec<Stmt>)>, u64)], parts: &[(Str
             return next;
         }
         changing = next;
+    }
+}
+
+/// What the method's own copy of a struct that it was passed is called, after the name of that.
+pub const MINE: &str = "$mine";
+
+/// The line that changes the struct `x`, or something in it. `changes` is asked as for `self`.
+fn changes_what(x: &str, changes: &dyn Fn(&str, &str) -> bool, body: &[Stmt]) -> Option<u64> {
+    let inside = |y: &str| y.strip_prefix(x).map_or(false, |more| more.starts_with('.'));
+    let sent = |e: &Expr| match e {
+        Expr::Call(y, s, _) => (y == x || inside(y)) && changes(y, s),
+        Expr::Send(to, s, _) => crate::texts::way_of(to).map_or(false, |(y, _)| inside(&y) && changes(&y, s)),
+        _ => false,
+    };
+    body.iter().find_map(|s| match s {
+        Stmt::Set(y, _, _, l) | Stmt::Assign(y, _, _, _, l) if inside(y) => Some(*l),
+        s => s.bodies().iter().find_map(|b| changes_what(x, changes, b)).or_else(|| if any_expr(&[s.clone()], &sent) { Some(s.line()) } else { None }),
+    })
+}
+
+impl Program {
+    /// A struct that is passed is the method's own. One that it changes is a variable, with what was passed in it.
+    pub fn with_mine(mut self) -> E<Program> {
+        let changing = self.changing();
+        let held = |t: &String| String::from(t.trim_start_matches('[').trim_start_matches('+').trim_end_matches(']'));
+        let fields: Vec<(String, String, String)> = self.parts.iter().chain(self.lists.iter()).map(|p| (p.0.clone(), p.1.clone(), held(&p.2))).collect();
+        let structs: Vec<String> = self.structs.iter().map(|s| s.0.clone()).collect();
+        for (_, defs, _) in self.impls.iter_mut() {
+            for (d, b) in defs.iter_mut() {
+                let mut own = Vec::new();
+                for p in d.params.iter() {
+                    let ty = match &p.ty {
+                        Type::Record(n, false, _) if structs.contains(n) => n,
+                        _ => continue,
+                    };
+                    let changes = |y: &str, s: &str| {
+                        let mut ty = ty;
+                        for f in y.split('.').skip(1) {
+                            match fields.iter().find(|p| p.0 == *ty && p.1 == f) {
+                                Some(p) => ty = &p.2,
+                                None => return false,
+                            }
+                        }
+                        changing.iter().any(|c| c.0 == *ty && c.1 == s)
+                    };
+                    if let Some(l) = changes_what(&p.name, &changes, b) {
+                        if d.fixed.contains(&p.name) {
+                            return wrong(l, if d.selector.contains("$block") { crate::blocks::not_in_a_block(&p.name) } else { format!("`{}` is `const`", p.name) });
+                        }
+                        own.push((p.name.clone(), ty.clone()));
+                    }
+                }
+                if own.is_empty() {
+                    continue;
+                }
+                let name = |y: &str| match own.iter().find(|o| o.0 == head_of(y)) {
+                    Some(o) => format!("{}{MINE}{}", o.0, &y[o.0.len()..]),
+                    None => String::from(y),
+                };
+                let mut out: Vec<Stmt> = own.iter().map(|o| Stmt::Record(o.1.clone(), format!("{}{MINE}", o.0), vec![Expr::Var(o.0.clone())], false, d.line)).collect();
+                out.extend(renamed_all(&name, b));
+                *b = out;
+            }
+        }
+        Ok(self)
     }
 }

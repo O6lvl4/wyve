@@ -124,9 +124,12 @@ pub fn hint_of(e: &Expr) -> Option<(MathOp, &Expr)> {
 /// The same for `sin(x)` and its like, which are methods of `Wyve$Math` for a `double` and for a `float`.
 pub const LIB: &str = "#lib";
 
+/// Eight slots of a hash table at once: `in:from:of:` and `takenIn:from:`. Only the prelude calls it.
+pub const EIGHT: &str = "Wyve$Eight";
+
 /// Is a call of this no call, but worked out in place?
 pub fn is_worked(iface: &str) -> bool {
-    iface == "Wyve$Bits" || iface == MATH
+    iface == "Wyve$Bits" || iface == EIGHT || iface == MATH
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -401,6 +404,12 @@ pub struct Module {
     pub keeps: Vec<(String, String, u64)>,
     /// The methods of those that are properties: of which, the name, and whether it may only be read
     pub asked: Vec<(String, String, bool)>,
+    /// The protocols of which there is an `id<Engine>` that is no parameter, and where: see `protocols::at_places`
+    pub anys: Vec<(String, u64)>,
+    /// The methods of protocols that are `@optional`: the selector, and where
+    pub optional: Vec<(String, u64)>,
+    /// `forwardingTargetForSelector:`: of which type, the property that gets what the type does not answer itself, and where
+    pub forwards: Vec<(String, String, u64)>,
 }
 
 impl Module {
@@ -408,7 +417,7 @@ impl Module {
         Module {
             ifaces: Vec::new(), impls: Vec::new(), extensions: Vec::new(), defs: Vec::new(), arrays: Vec::new(), enums: Vec::new(),
             structs: Vec::new(), readonly: Vec::new(), shared: Vec::new(), columnar: Vec::new(), devices: Vec::new(), interrupts: Vec::new(), heap: Vec::new(), objects: Vec::new(),
-            protocols: Vec::new(), keeps: Vec::new(), asked: Vec::new(),
+            protocols: Vec::new(), keeps: Vec::new(), asked: Vec::new(), anys: Vec::new(), optional: Vec::new(), forwards: Vec::new(),
         }
     }
 }

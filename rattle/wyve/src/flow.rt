@@ -27,6 +27,7 @@ pub enum Instr {
     Load(Number, usize, String, String, Opnd),
     Run(usize, String, String, Opnd, Opnd, u32),
     Apart(usize, (String, String, Opnd), Option<(String, String, Opnd)>, Opnd),
+    Eight(usize, String, String, Opnd, Option<Opnd>),
     Store(Number, String, String, Opnd, Opnd),
     Alloc(usize, Number, String, Opnd),
     Lit(usize, String, Vec<u8>),
@@ -132,6 +133,14 @@ impl Line {
                 };
                 let m = self.value(m);
                 self.put(Number::UInt64, &|d| Instr::Apart(d, (a.0.clone(), a.1.clone(), i.clone()), b.clone(), m.clone()))
+            }
+            Val::Eight(a, n, i, h) => {
+                let i = self.value(i);
+                let h = match h {
+                    Some(h) => Some(self.value(h)),
+                    None => None,
+                };
+                self.put(Number::UInt64, &|d| Instr::Eight(d, a.clone(), n.clone(), i.clone(), h.clone()))
             }
             Val::Run(a, n, i, m, k) => {
                 let i = self.value(i);
