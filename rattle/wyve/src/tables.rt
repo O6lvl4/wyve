@@ -35,6 +35,8 @@ pub struct Tables<'a> {
     pub by: Vec<(String, Option<Number>)>,
     /// Those that use the bytes of strings again that are gone: see `reuse.rt`
     pub reuse: Vec<String>,
+    /// How many bodies this one is in
+    pub level: usize,
 }
 
 const STRINGS_OPS: &str = "an array of strings has `names[i]`, `names.count`, `names[i] = …`, `addObject:`, `insertObject:atIndex:`, `removeObjectAtIndex:`, `removeLastObject`, `removeAllObjects`, `sort` and `componentsJoinedByString:`";
@@ -944,14 +946,113 @@ impl<'a> Tables<'a> {
         Ok(e)
     }
 
+    /// Is it the number of a key, for a key that is there by itself? That changes nothing and always ends, so it may be asked for early.
+    fn is_lookup(e: &Expr) -> bool {
+        fn is_plain(e: &Expr) -> bool {
+            match e {
+                Expr::Var(_) | Expr::Int(_) | Expr::Text(_) => true,
+                Expr::Cast(_, a) => is_plain(a),
+                _ => false,
+            }
+        }
+        match e {
+            Expr::Call(i, s, args) if s.starts_with("find:") && i.starts_with("Wyve$Table") => args.iter().all(|a| is_plain(a)),
+            _ => false,
+        }
+    }
+
+    /// May the answer to `find` be another one after something in `e`? A call may change the dictionary, or what the key is, if it is passed
+    /// that. What a key like `self.name` is may change in any call.
+    fn may_change(find: &Expr, e: &Expr) -> bool {
+        let calls = match e {
+            Expr::Call(i, _, _) => !(i.starts_with("Wyve$Table") || i.starts_with('#')),
+            Expr::Send(_, s, _) => !(s.starts_with('.') || s.starts_with('#')),
+            Expr::Block(_, _, _) => return true,
+            _ => false,
+        };
+        if calls {
+            let of = match find {
+                Expr::Call(_, _, args) => args,
+                _ => return true,
+            };
+            let mut key = Vec::new();
+            names_in(&of[0], &mut key);
+            let dictionary = of[1..].iter().find_map(|a| if let Expr::Var(x) = a { x.split_once('.').map(|p| format!("{}.", p.0)) } else { None }).unwrap_or(String::new());
+            let mut given = Vec::new();
+            for a in e.parts() {
+                names_in(a, &mut given);
+            }
+            if key.iter().any(|k| k.contains('.')) || given.iter().any(|x| x.starts_with(&dictionary) || key.contains(x)) {
+                return true;
+            }
+        }
+        e.parts().into_iter().any(|a| Tables::may_change(find, a))
+    }
+
+    /// `e` with a variable for each such number that is needed in any case.
+    fn lifted(e: &Expr, stays: &dyn Fn(&Expr) -> bool, name: &str, found: &mut Vec<Expr>) -> Expr {
+        if Tables::is_lookup(e) && stays(e) {
+            let k = found.iter().position(|f| f == e).unwrap_or_else(|| {
+                found.push(e.clone());
+                found.len() - 1
+            });
+            return var(&format!("{name}_{k}"));
+        }
+        let mut es = Vec::new();
+        for (k, a) in e.parts().into_iter().enumerate() {
+            let is_sure = !(k > 0 && matches!(e, Expr::Binary(Op::And | Op::Or, _, _) | Expr::Cond(_, _, _)));
+            es.push(if is_sure { Tables::lifted(a, stays, name, found) } else { a.clone() });
+        }
+        e.rebuilt(es)
+    }
+
+    /// Puts `s` at the end of `out`, and in front of it what it asks a dictionary for. What finds an element of an array in a struct says
+    /// several times where that struct is, once more for each array on the way: see `item` in `texts.rt`. So a key would be looked for as often.
+    fn looked_up(&self, s: Stmt, name: &str, out: &mut Vec<Stmt>) {
+        if let Stmt::If(Expr::Bool(true), body, none, line) = &s {
+            let mut inside = Vec::new();
+            for b in body.iter() {
+                self.looked_up(b.clone(), &format!("{name}_{}", inside.len()), &mut inside);
+            }
+            out.push(Stmt::If(Expr::Bool(true), inside, none.clone(), *line));
+            return;
+        }
+        let once = !matches!(&s, Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _));
+        let is_it = matches!(&s, Stmt::Declare(_, _, e, _) if Tables::is_lookup(e));
+        if !once || is_it {
+            out.push(s);
+            return;
+        }
+        let stays = |find: &Expr| s.exprs().into_iter().all(|e| match (&s, e) {
+            // what a statement does itself comes after all that it is given
+            (Stmt::Do(_, _), Expr::Call(_, _, _) | Expr::Send(_, _, _)) => !e.parts().into_iter().any(|a| Tables::may_change(find, a)),
+            _ => !Tables::may_change(find, e),
+        });
+        let mut found = Vec::new();
+        let es = s.exprs().into_iter().map(|e| Tables::lifted(e, &stays, name, &mut found)).collect();
+        if found.is_empty() {
+            out.push(s);
+            return;
+        }
+        let bodies = s.bodies().into_iter().map(|b| b.to_vec()).collect();
+        let line = s.line();
+        for (k, f) in found.into_iter().enumerate() {
+            out.push(declare(&format!("{name}_{k}"), f, line));
+        }
+        out.push(s.rebuilt(es, bodies));
+    }
+
     /// Statements one after the other: a dictionary is there from where it is declared on.
     pub fn stmts(mut self, body: &[Stmt]) -> E<Vec<Stmt>> {
+        self.level += 1;
         let mut out = Vec::new();
         for s in body.iter() {
             let mut first = Vec::new();
             let s = &self.changed_first(s, out.len(), &mut first)?;
             out.append(&mut first);
-            out.append(&mut self.stmt(s)?);
+            for s in self.stmt(s)? {
+                self.looked_up(s, &format!("found${}_{}", self.level, out.len()), &mut out);
+            }
             let new = match s {
                 Stmt::Growing(ty, x, _, _) => match (ty.as_str(), ty.strip_prefix("dictionary ")) {
                     (_, Some(t)) => match Number::named(keys_of(t).1) {
@@ -984,6 +1085,19 @@ impl<'a> Tables<'a> {
             }
         }
         Ok(out)
+    }
+}
+
+/// The variables in an expression, but for those that a dictionary is only asked with.
+fn names_in(e: &Expr, out: &mut Vec<String>) {
+    if matches!(e, Expr::Call(i, _, _) if i.starts_with("Wyve$Table")) {
+        return;
+    }
+    if let Expr::Var(x) | Expr::Index(x, _) = e {
+        out.push(x.clone());
+    }
+    for a in e.parts() {
+        names_in(a, out);
     }
 }
 
@@ -1057,7 +1171,7 @@ pub fn sig_tables<'a>(shapes: &'a Shapes, s: &Sig) -> E<(Sig, Tables<'a>)> {
         }
         *reads = new;
     }
-    Ok((out, Tables { shapes, all, by: keyed, reuse: Vec::new() }))
+    Ok((out, Tables { shapes, all, by: keyed, reuse: Vec::new(), level: 0 }))
 }
 
 /// Is there one anywhere in it? Then the program needs the part of the prelude they use.
