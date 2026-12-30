@@ -256,3 +256,9 @@ declare i32 @llvm.vector.reduce.add.v4i32(<4 x i32>)
 declare <4 x i32> @llvm.smin.v4i32(<4 x i32>, <4 x i32>)
 ;;;; @llvm.smax.v4i32
 declare <4 x i32> @llvm.smax.v4i32(<4 x i32>, <4 x i32>)
+;;;; @llvm.vector.reduce.add.v4i64
+declare i64 @llvm.vector.reduce.add.v4i64(<4 x i64>)
+;;;; @llvm.smin.v8i32
+declare <8 x i32> @llvm.smin.v8i32(<8 x i32>, <8 x i32>)
+;;;; @llvm.smax.v8i32
+declare <8 x i32> @llvm.smax.v8i32(<8 x i32>, <8 x i32>)

@@ -15,7 +15,7 @@
 //! tells that. Then nothing may be stored, as that could not go back.
 
 use crate::emit::home_in;
-use crate::packed::{enough, is_known_division, Words, DOT, FIRST, SHORT_DOT};
+use crate::packed::{enough, is_known_division, sum_marks, Words, DOT, FIRST};
 use crate::parallel::WITHIN;
 use crate::range::range;
 use crate::typed::*;
@@ -744,6 +744,15 @@ fn without_products(s: &Code) -> Code {
     }
 }
 
+/// Does it add up products of two elements in 64 bits, and nothing else?
+fn is_product(s: &Code) -> bool {
+    let is_load = |e: &Val| matches!(e, Val::Load(T, _, _, _));
+    match only_one(s) {
+        Some(Code::Set(L, x, e)) => added(x, e).and_then(|e| long_factors(e)).map_or(false, |(a, b)| is_load(a) && is_load(b)),
+        _ => false,
+    }
+}
+
 /// `(Int64)a * b`, of two `int`s: these.
 fn long_factors(e: &Val) -> Option<(&Val, &Val)> {
     if let Val::Bin(L, Op::Mul | Op::WrapMul, a, b) = e {
@@ -825,9 +834,9 @@ pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Cod
         each_set(&all, &mut |_, y, e| if y == x {
             sums = sums && matches!(e, Val::Bin(L, Op::Add, _, _)) && added(x, e).map_or(false, |e| long_factors(e).is_some());
         });
-        // Not on x86, which has no instruction that multiplies and adds in 64 bits: up to 100 numbers took twice as long there as one
-        // after the other, and more of them about the same
-        pairs && *t == L && from.contains(x) && sums && !is_used(&all, x)
+        // On x86 only a product of two elements, which `packed` takes: it has no instruction that multiplies and adds in 64 bits, and up
+        // to 100 of others took twice as long there as one after the other
+        (pairs || is_product(&all)) && *t == L && from.contains(x) && sums && !is_used(&all, x)
     }).map(|v| v.1.clone()).collect();
     let mut totals: Vec<String> = set.iter().filter(|(t, x)| {
         let mut sums = true;
@@ -874,7 +883,8 @@ pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Cod
     if w.ways.is_empty() || !(asks || forks || !w.beside.is_empty() || !matches!(h, Val::Var(_, _)) || less > 0) {
         return None;
     }
-    let many = if long.is_empty() { packed(f, &mut w, &all) } else { None };
+    // on Arm there is an instruction for the sums of `run`
+    let many = if long.is_empty() && !in_steps { packed(f, &mut w, &all) } else { None };
     let is_dot = many.is_some() && !w.totals.is_empty();
     let body = seq(body, set_word(i, bin(Op::Wrap, uv(i), u64_of(1))));
     let below = |x: &str| cmp(WORD, Op::Lt, uv(i), uv(x));
@@ -1115,6 +1125,26 @@ fn words_of(f: &Fun, w: &mut Sweep, e: &Val, out: &mut Words) -> Option<()> {
     Some(())
 }
 
+/// The words for what is added, which are taken without a check: that all numbers are small is asked.
+fn sum_words(f: &Fun, w: &mut Sweep, e: &Val, out: &mut Words) -> Option<()> {
+    match e {
+        Val::Load(T, a, n, at) => out.element(element_of(f, w, a, n, at)?),
+        Val::Lit(T, k) => out.known(*k),
+        e if w.stays(e) => out.held(e),
+        Val::Math(T, MathOp::Abs, a) => {
+            sum_words(f, w, a, out)?;
+            out.plain_abs();
+        }
+        Val::Bin(T, op, a, b) => {
+            sum_words(f, w, a, out)?;
+            sum_words(f, w, b, out)?;
+            out.plain(*op)?;
+        }
+        _ => return None,
+    }
+    Some(())
+}
+
 /// The statement of a body that does nothing else. Marks and what is told to LLVM do nothing.
 fn only_one(s: &Code) -> Option<&Code> {
     let mut all = Vec::new();
@@ -1147,27 +1177,63 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             let then = branch(below(1), on, branch(below(2), stop, Code::Skip));
             Some(from(&how, seq(set_word(ROW, sixteens(left.clone())), seq(Code::Packed(said), then))))
         }
-        Code::Set(T, s, e) if w.totals.as_slice() == [s.clone()] => {
-            let Val::Bin(T, Op::Mul, a, b) = added(s, e)? else { return None };
-            let (Val::Load(T, a, n, at), Val::Load(T, b, m, to)) = (&**a, &**b) else { return None };
-            let both = vec![element_of(f, w, a, n, at)?, element_of(f, w, b, m, to)?];
-            let said = Packed { said: String::from(RUN), to: None, from: both, with: vec![var(T, s)], count: uv(ROW), how: String::from(DOT) };
-            let short = Packed { count: left.clone(), how: String::from(SHORT_DOT), ..said.clone() };
-            // 2^31 more than the sum, or 2^32 if the numbers are not small
-            let sum = of(L, Op::WrapSub, Val::Conv(WORD, L, Box::new(uv(RUN))), lit(L, 1 << 31));
-            let sum = put(T, s, Val::Conv(L, T, Box::new(sum)));
-            let done = seq(sum.clone(), on);
-            let fits = cmp(WORD, Op::Lt, uv(RUN), u64_of(1 << 32));
-            let fits_all = fits.clone();
-            // if the first ones are not small, it is likely that others are not either: then these are all that was for nothing
-            let row = set_word(ROW, bin(Op::Min, bin(Op::WrapSub, uv(PACKED), uv(&i)), uv(CAP)));
-            let turn = seq(row, seq(Code::Packed(said), seq(branch(fits, done, set_word(PACKED, uv(&i))), set_word(CAP, u64_of(4096)))));
-            let start = seq(set_word(PACKED, bin(Op::Wrap, uv(&i), sixteens(left.clone()))), set_word(CAP, u64_of(FIRST)));
-            let many = seq(start, repeat(cmp(WORD, Op::Lt, uv(&i), uv(PACKED)), turn));
-            let short = seq(Code::Packed(short), branch(fits_all, seq(sum, set_word(&i, uv(UNTIL))), Code::Skip));
-            // where no mark can be asked for, the short way goes as far as its question holds: 256 products of factors below 2^11
-            let (many, long) = if w.pairs { (many, enough(DOT)) } else { (Code::Skip, FIRST) };
-            Some(branch(cmp(WORD, Op::Ge, left.clone(), u64_of(long)), many, short))
+        Code::Set(t @ (T | L), s, e) if w.totals.as_slice() == [s.clone()] => {
+            let long = *t == L;
+            let mut words = Words::new();
+            let is_load = |e: &Val| matches!(e, Val::Load(T, _, _, _));
+            let mut both = None;
+            if long {
+                let (a, b) = long_factors(added(s, e)?)?;
+                if !is_load(a) || !is_load(b) {
+                    return None;
+                }
+                sum_words(f, w, a, &mut words)?;
+                sum_words(f, w, b, &mut words)?;
+                words.long_product();
+            } else {
+                // what the sum is added to
+                words.with.push(var(T, s));
+                let e = added(s, e)?;
+                sum_words(f, w, e, &mut words)?;
+                if let Val::Bin(T, Op::Mul, a, b) = e {
+                    if let (Val::Load(T, a, n, at), Val::Load(T, b, m, to)) = (&**a, &**b) {
+                        both = Some(vec![element_of(f, w, a, n, at)?, element_of(f, w, b, m, to)?]);
+                    }
+                }
+            }
+            let how = words.sum_text(long)?;
+            let said = Packed { said: String::from(RUN), to: None, from: words.from, with: words.with, count: uv(ROW), how };
+            let (more, not) = sum_marks(long);
+            let sum = of(L, Op::WrapSub, Val::Conv(WORD, L, Box::new(uv(RUN))), lit(L, more));
+            let sum = if long { put(L, s, of(L, Op::Wrap, var(L, s), sum)) } else { put(T, s, Val::Conv(L, T, Box::new(sum))) };
+            // Rows of up to `most`. If the first ones are not small, it is likely that others are not either: then these are all that was
+            // for nothing
+            let rows = |said: Packed, to: Val, first: u64, most: u64| {
+                let row = set_word(ROW, bin(Op::Min, bin(Op::WrapSub, uv(PACKED), uv(&i)), uv(CAP)));
+                let fits = cmp(WORD, Op::Lt, uv(RUN), u64_of(not));
+                let turn = seq(Code::Packed(said), seq(branch(fits, seq(sum.clone(), on.clone()), set_word(PACKED, uv(&i))), set_word(CAP, u64_of(most))));
+                // so that a row on it still fits
+                let turn = if long { branch(cmp(L, Op::Ge, of(L, Op::Wrap, var(L, s), lit(L, 1 << 62)), lit(L, 0)), turn, set_word(PACKED, uv(&i))) } else { turn };
+                seq(set_word(PACKED, to), seq(set_word(CAP, u64_of(first)), repeat(cmp(WORD, Op::Lt, uv(&i), uv(PACKED)), seq(row, turn))))
+            };
+            // all at once, if that is no more than one row
+            let fits = cmp(WORD, Op::Lt, uv(RUN), u64_of(not));
+            let done = seq(sum.clone(), set_word(&i, uv(UNTIL)));
+            let once = seq(Code::Packed(Packed { count: left.clone(), ..said.clone() }), branch(fits, done, Code::Skip));
+            let once = if long { branch(cmp(L, Op::Ge, of(L, Op::Wrap, var(L, s), lit(L, 1 << 62)), lit(L, 0)), once, Code::Skip) } else { once };
+            let most = if long { 1024 } else { FIRST };
+            if !w.pairs {
+                // Longer sums of `int`s are quicker by their parts, for which LLVM takes the widest vectors: 1,000 numbers took up to 2.9
+                // times as long in rows. In 64 bits the rows took a quarter to an eighth of the time
+                let many = if long { rows(said, uv(UNTIL), FIRST, most) } else { Code::Skip };
+                return Some(branch(cmp(WORD, Op::Gt, left.clone(), u64_of(FIRST)), many, once));
+            }
+            // On Arm a long one is taken by the mark, or by its parts
+            let many = match both {
+                Some(from) => rows(Packed { from, how: String::from(DOT), ..said.clone() }, bin(Op::Wrap, uv(&i), sixteens(left.clone())), FIRST, 4096),
+                None => Code::Skip,
+            };
+            Some(branch(cmp(WORD, Op::Ge, left.clone(), u64_of(enough(DOT))), many, once))
         }
         _ => None,
     }

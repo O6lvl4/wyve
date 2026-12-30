@@ -481,6 +481,10 @@ impl<'a> Frame<'a> {
                 }
                 both.push(xs);
             }
+            if p.how != packed::DOT {
+                let rounds: Vec<Vec<i32>> = (0..n as usize).map(|j| both.iter().map(|x| x[j]).collect()).collect();
+                return Ok(packed::summed(&p.how, &rounds, &with));
+            }
             return Ok(packed::dotted(with[0], &both[0], &both[1]));
         };
         if let Some(o) = to.first() {
