@@ -91,7 +91,7 @@ type Pools = Vec<(String, Vec<Expr>)>;
 
 struct Heap {
     kinds: Vec<Kind>,
-    sigs: Vec<(String, Vec<Sig>)>,
+    sigs: Methods,
     readonly: Vec<(String, String)>,
     /// Is there a pool, at the end of which something can go?
     counts: bool,
@@ -382,7 +382,7 @@ impl Heap {
     }
 
     fn declared(&self, t: &str, selector: &str, method: bool) -> Option<&Sig> {
-        self.sigs.iter().filter(|i| i.0 == t).find_map(|i| i.1.iter().find(|s| s.method == method && s.selector == selector))
+        self.sigs.named(selector).into_iter().find(|m| m.1.method == method && m.0 == t).map(|m| m.1)
     }
 
     /// The number of the type `t`, by which an object that is only known as `is` can be asked whether it is one. Nothing if it is one.
@@ -1461,13 +1461,13 @@ impl Method<'_> {
                 return Ok(Some(s));
             }
         }
-        let mut all = self.heap.sigs.iter().filter(|i| self.heap.kind(&i.0).is_none()).flat_map(|i| i.1.iter()).filter(|s| s.selector == selector);
-        let first = match all.clone().find(|s| about(s)) {
+        let all: Vec<&Sig> = self.heap.sigs.named(selector).into_iter().filter(|m| self.heap.kind(m.0).is_none()).map(|m| m.1).collect();
+        let first = match all.iter().copied().find(|s| about(s)) {
             Some(s) => s,
             None => return Ok(None),
         };
         let same = |s: &Sig| s.gives == first.gives && s.params.len() == first.params.len() && s.params.iter().zip(first.params.iter()).all(|(p, q)| p.ty == q.ty);
-        if all.all(|s| same(s)) {
+        if all.iter().all(|s| same(s)) {
             return Ok(Some(first));
         }
         Err(format!("there is more than one `{selector}`, and which one this is, is not known here: give what it is sent to a variable of its type first"))
@@ -2302,7 +2302,7 @@ impl Program {
         };
         let is_parallel = self.impls.iter().any(|i| !i.0.starts_with("Wyve$") && i.1.iter().any(|d| any_expr(&d.1, &cores)));
         let heap = Heap {
-            kinds, sigs, readonly: self.readonly.clone(), counts, drains, x86: self.x86, parts: self.parts.clone(), keeps: self.keeps.clone(), is_parallel, numbers, fields, spots,
+            kinds, sigs: Methods::of(sigs), readonly: self.readonly.clone(), counts, drains, x86: self.x86, parts: self.parts.clone(), keeps: self.keeps.clone(), is_parallel, numbers, fields, spots,
             wanted: std::cell::RefCell::new(Vec::new()),
         };
         let written = if held.is_empty() { Vec::new() } else { self.impls.clone() };

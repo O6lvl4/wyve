@@ -124,6 +124,49 @@ impl Program {
     }
 }
 
+/// The methods of each interface, found by the name of the message: a pass asks for that at each of them.
+pub struct Methods {
+    all: Vec<(String, Vec<Sig>)>,
+    by_name: std::collections::HashMap<String, Vec<(usize, usize)>>,
+}
+
+impl Methods {
+    pub fn of(all: Vec<(String, Vec<Sig>)>) -> Methods {
+        let mut by_name: std::collections::HashMap<String, Vec<(usize, usize)>> = std::collections::HashMap::new();
+        for (i, (_, sigs)) in all.iter().enumerate() {
+            for (k, s) in sigs.iter().enumerate() {
+                by_name.entry(s.selector.clone()).or_insert(Vec::new()).push((i, k));
+            }
+        }
+        Methods { all, by_name }
+    }
+
+    /// What is in the `@interface`s, and with `more` in the extensions of them.
+    pub fn declared(p: &Program, more: bool) -> Methods {
+        let extensions: &[(String, Vec<Sig>, u64)] = if more { &p.extensions } else { &[] };
+        Methods::of(p.ifaces.iter().chain(extensions.iter()).map(|i| (i.0.clone(), i.1.clone())).collect())
+    }
+
+    pub fn has(&self, selector: &str) -> bool {
+        self.by_name.contains_key(selector)
+    }
+
+    /// How many interfaces have one with this name.
+    pub fn owners(&self, selector: &str) -> usize {
+        let mut of: Vec<usize> = self.by_name.get(selector).map_or(Vec::new(), |at| at.iter().map(|a| a.0).collect());
+        of.dedup();
+        of.len()
+    }
+
+    /// Those with this name and whose they are, in the order in which they are declared.
+    pub fn named(&self, selector: &str) -> Vec<(&String, &Sig)> {
+        match self.by_name.get(selector) {
+            Some(at) => at.iter().map(|(i, k)| (&self.all[*i].0, &self.all[*i].1[*k])).collect(),
+            None => Vec::new(),
+        }
+    }
+}
+
 impl Sig {
     /// The same method, as far as Objective-C is concerned.
     pub fn is_same(&self, other: &Sig) -> bool {
