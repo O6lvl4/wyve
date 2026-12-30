@@ -3935,6 +3935,17 @@ def chosen_strings():
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"; f.write_text(in_main('BOOL d = YES; MutableArray<String *> *q = [MutableArray array]; [q addObject:d ? @"a" : @"b"]; Log(@"%@", [String stringWithFormat:@"%@%@%d", d ? q[0] : @"x", d ? @"c" : @"d", 4]);'))
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "ac4\n", out)
+# what Foundation gives with NSNumericSearch, NSCaseInsensitiveSearch and both, each with NSLiteralSearch
+OPTIONS = [("file10", "file9", 1, -1, 1), ("a007", "a7", 0, -1, 0), ("A2", "a10", -1, 1, -1), ("a", "B", 1, -1, -1), ("x1y", "x01y", 0, 1, 0), ("", "0", -1, -1, -1), ("Zz", "zZ", -1, 0, 0)]
+def objc_lines():
+    """Lines that programs in Objective-C are full of."""
+    rc, out = run(WYVEC, "run", HERE / "tests/objc_lines.wyv"); expect(rc == 0 and out == "Write Read\n1 0 1 0\n1 file1 File9 file10 1\n2 3\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; o = ("NumericSearch", "CaseInsensitiveSearch", "CaseInsensitiveSearch | NumericSearch")
+        f.write_text(in_main(" ".join(f'Log(@"%d", [@"{a}" compare:@"{b}" options:{x}]);' for a, b, *_ in OPTIONS for x in o))); rc, out = run(WYVEC, "run", f)
+        expect(rc == 0 and out.split() == [str(w) for _, _, *want in OPTIONS for w in want], out)
+        f.write_text(in_main("unichar c = 3;")); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "write `Byte`" in out, out)
+tests |= {"lines of Objective-C": objc_lines, "oracle: objc_lines.wyv": lambda: oracle(HERE / "tests/objc_lines.wyv")}
 tests |= {"a first program": first_program, "a choice between strings as an argument": chosen_strings, "oracle: chosen_strings.wyv": lambda: oracle(HERE / "tests/chosen_strings.wyv")}
 def made_arrays():
     """Arrays that are made of others, and what changes more than one element."""

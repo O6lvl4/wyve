@@ -306,7 +306,7 @@ found.firstObject; found.lastObject; [found objectAtIndex:0];
 [[found indexOfObject:4] valueOr:0];            // a `Result<UInteger> *`: the first that is equal, or the error `NotFound`
 [found removeObject:4];                         // all that are equal
 [found exchangeObjectAtIndex:0 withObjectAtIndex:1];
-[found isEqualToArray:other];                   // as many, and each equal to the one in its place
+[found isEqualToArray:other];                   // as many, and each equal to the one in its place; `isEqual:` does the same
 Array<int> *part = [found subarrayWithRange:MakeRange(1, 2)];   // a copy, with a name or after `return`
 Array<int> *more = [found arrayByAddingObject:7];               // so are these, and arrayByAddingObjectsFromArray:
 Array<int> *turned = [[found reverseObjectEnumerator] allObjects];
@@ -1137,7 +1137,8 @@ the nearest `double`, as in C. The other string methods are in [`prelude.wyv`](.
 `stringByReplacingOccurrencesOfString:withString:` replaces it from the start on, and leaves what it put there alone; it finds "" nowhere.
 `uppercaseString` and `lowercaseString` change the letters of ASCII, and no others: `é` stays `é`. `[s characterAtIndex:i]` is `s[i]`, a byte
 and not a character of Unicode.
-`capitalizedString` and `caseInsensitiveCompare:` know the letters of ASCII as well.
+`capitalizedString` and `caseInsensitiveCompare:` know the letters of ASCII as well. `[a compare:b options:NumericSearch]` puts `file9` before
+`file10`; `CaseInsensitiveSearch | NumericSearch` does both. `[a isEqual:b]` is `[a isEqualToString:b]`, and `[a copy]` is `a`.
 
 `[s stringByAppendingFormat:@": %d", n]` appends what `stringWithFormat:` makes, and `stringByPaddingToLength:withString:startingAtIndex:` fills up or cuts.
 
