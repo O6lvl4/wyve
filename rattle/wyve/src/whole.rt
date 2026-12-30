@@ -569,14 +569,15 @@ impl Program {
         // of the prelude and of other packages, what is used
         let used = reach(&out, own);
         out.retain(|d| used.contains(&d.0));
-        Ok(out)
+        // here, so that `why` and a debugger are shown the same program
+        Ok(crate::alone::told(out))
     }
 
     /// From what was read to a program that may be compiled.
     pub fn checked_here(self) -> E<Prog> {
         let p = crate::parallel::shared_out(self.elab(Marks::None)?)?;
         if verify(&p) {
-            return Ok(crate::alone::told(p));
+            return Ok(p);
         }
         let mut refused: Vec<Mistake> = Vec::new();
         for (_, d) in p.iter() {
