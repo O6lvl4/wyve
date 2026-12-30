@@ -1,0 +1,35 @@
+// An object with several arrays: each method gets those that it reads, itself or through what it calls, and no others.
+@interface Three : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<double> *ys;
+@property MutableArray<Byte> *zs;
+@property int calls;
+- (int)first;
+- (int)through:(int)n;
+- (int)even:(int)n;
+- (int)odd:(int)n;
+- (int)none:(int)n;
+- (void)add:(int)n;
+- (double)all;
+@end
+
+@implementation Three
+- (int)first { return self.xs[0]; }
+- (int)through:(int)n { return n + [self first]; }
+// two that call each other: what one of them reads, both get
+- (int)even:(int)n { return n == 0 ? (int)self.zs[0] : [self odd:n - 1]; }
+- (int)odd:(int)n { return n == 0 ? -1 : [self even:n - 1]; }
+// they hand arrays on to each other here, and nobody reads one
+- (int)none:(int)n { self.calls += 1; return n == 0 ? self.calls : [self none:n - 1]; }
+- (void)add:(int)n { [self.xs addObject:n]; [self.ys addObject:n * 0.5]; [self.zs addObject:(Byte)(n + 1)]; }
+- (double)all { return self.ys[self.ys.count - 1] + [self through:1] + [self even:4]; }
+@end
+
+int main(void)
+{
+    Three t = [Three new];
+    for (int i = 3; i < 20; i++) { [t add:i]; }
+    Log(@"%d %d %d %d %d", [t first], [t through:4], [t even:6], [t odd:6], [t none:5]);
+    Log(@"%g %d", [t all], (int)t.xs.count);
+    return 0;
+}

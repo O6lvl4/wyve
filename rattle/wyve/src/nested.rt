@@ -71,6 +71,34 @@ fn index(x: &str, i: Expr) -> Expr {
     Expr::Index(String::from(x), Box::new(i))
 }
 
+/// `ps[i].leaves[j].rows` for `ps.leaves.rows` with these subscripts.
+pub fn way_to(program: &Program, env: &Holds, x: &str, ways: &[Expr]) -> Option<Expr> {
+    let mut ways = ways.iter();
+    let mut parts = x.split('.');
+    let head = parts.next()?;
+    let mut ty = lookup(env, head)?.clone();
+    let mut e = var(head);
+    let of_many = ty.strip_prefix(MANY).map(String::from).or(ty.strip_prefix("dictionary ").map(|t| String::from(crate::tree::keys_of(t).1)));
+    if let Some(t) = of_many {
+        ty = t;
+        e = index(head, ways.next()?.clone());
+    }
+    for f in parts {
+        if let Some(of) = ty.clone().strip_prefix('[') {
+            ty = String::from(of.trim_start_matches('+').trim_end_matches(']'));
+            let i = ways.next()?.clone();
+            e = match e {
+                Expr::Var(x) => index(&x, i),
+                e => Expr::Send(Box::new(e), String::from("#character:"), vec![i]),
+            };
+        }
+        ty = program.part(&ty, f)?.clone();
+        e = crate::elements::with_field(e, f);
+    }
+    // each has its place
+    if ways.next().is_some() { None } else { Some(e) }
+}
+
 /// A path to rows.
 struct Found {
     /// Up to the rows, what comes after, and the struct that a row is
@@ -134,33 +162,6 @@ impl<'a> Nested<'a> {
                 self.split(env, &x).filter(|f| f.rest.is_empty() && f.many && f.before == ways.len())
             }
         }
-    }
-
-    /// `ps[i].leaves[j].rows` for `ps.leaves.rows` with these subscripts.
-    fn way_to(&self, env: &Holds, x: &str, ways: &[Expr]) -> Option<Expr> {
-        let mut ways = ways.iter();
-        let mut parts = x.split('.');
-        let head = parts.next()?;
-        let mut ty = lookup(env, head)?.clone();
-        let mut e = var(head);
-        let of_many = ty.strip_prefix(MANY).map(String::from).or(ty.strip_prefix("dictionary ").map(|t| String::from(crate::tree::keys_of(t).1)));
-        if let Some(t) = of_many {
-            ty = t;
-            e = index(head, ways.next()?.clone());
-        }
-        for f in parts {
-            if let Some(of) = ty.clone().strip_prefix('[') {
-                ty = String::from(of.trim_start_matches('+').trim_end_matches(']'));
-                let i = ways.next()?.clone();
-                e = match e {
-                    Expr::Var(x) => index(&x, i),
-                    e => Expr::Send(Box::new(e), String::from("#character:"), vec![i]),
-                };
-            }
-            ty = self.program.part(&ty, f)?.clone();
-            e = crate::elements::with_field(e, f);
-        }
-        Some(e)
     }
 
     /// `p.rows.items` for `p.rows`, where a subscript follows, and `p.rows.items.count` for `p.rows.count`.
@@ -330,7 +331,7 @@ impl<'a> Nested<'a> {
                                 continue;
                             }
                             // `ps[i].leaves[j].rows = …`
-                            if let Some(to) = self.way_to(&env, x, ways).filter(|_| f.rest.is_empty() && ways.len() == f.before) {
+                            if let Some(to) = way_to(self.program, &env, x, ways).filter(|_| f.rest.is_empty() && ways.len() == f.before) {
                                 let to = self.places(&env, line, &to)?;
                                 match (self.whole(&env, e), &to) {
                                     (Some(g), Expr::Send(_, _, _)) if g.row == f.row => {

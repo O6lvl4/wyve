@@ -49,6 +49,23 @@ fn structs_ops(ty: &str) -> &'static str {
     if ty == BOX { BOXES_OPS } else { STRUCTS_OPS }
 }
 
+/// Where what `x` is a name for is. It does not begin with `x`: a name that is there in two pools is told apart, and this would be left.
+fn place_for(x: &str) -> String {
+    format!("place$for{}", x.replace('.', "$"))
+}
+
+/// The first subscript on the way, and the way with `at` in its place.
+fn placed_first(e: Expr, at: &str) -> (Expr, Expr) {
+    match e {
+        Expr::Index(a, i) => (index(&a, var(at)), *i),
+        Expr::Send(to, s, all) => {
+            let (to, i) = placed_first(*to, at);
+            (Expr::Send(Box::new(to), s, all), i)
+        }
+        e => (e, Expr::Int(0)),
+    }
+}
+
 /// That there is nothing at the end of this path.
 fn lacks(ty: &str, path: &str) -> String {
     if ty == BOX {
@@ -891,11 +908,17 @@ impl<'a> Tables<'a> {
             }
             // `Wyve$Array<int> *xs = d[key].xs;`: the key is looked for once
             Stmt::Pointer(ty, x, Expr::Index(a, i), l) if self.inside(a).map_or(false, |d| self.shapes.is_list(&d.1, &d.3)) => {
-                let at = format!("{x}$place");
+                let at = place_for(x);
                 match self.expr(*l, &Expr::Index(a.clone(), i.clone()))? {
                     Expr::Index(a, i) => Ok(vec![declare(&at, *i, *l), Stmt::Pointer(ty.clone(), x.clone(), index(&a, var(&at)), *l)]),
                     e => Ok(vec![Stmt::Pointer(ty.clone(), x.clone(), e, *l)]),
                 }
+            }
+            // `Wyve$Array<int> *xs = d[key].rows[i].xs;`
+            Stmt::Pointer(ty, x, e, l) if matches!(e, Expr::Send(_, _, _)) && crate::texts::way_of(e).map_or(false, |(a, _)| self.inside(&a).is_some()) => {
+                let at = place_for(x);
+                let (e, i) = placed_first(self.expr(*l, e)?, &at);
+                Ok(vec![declare(&at, i, *l), Stmt::Pointer(ty.clone(), x.clone(), e, *l)])
             }
             Stmt::Assign(a, i, add, e, l) => Ok(vec![self.assign(a, i, *add, e, *l)?]),
             Stmt::Do(e, l) => self.done(e, *l),
