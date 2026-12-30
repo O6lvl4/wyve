@@ -5,6 +5,20 @@
 @property MutableArray<String *> *ws;
 @property MutableDictionary<int> *d;
 @end
+@interface R : Struct
+@property MutableArray<Array<int> *> *rows;
+@property MutableArray<Array<String *> *> *lines;
+@property MutableDictionary<int> *n;
+@end
+@interface N : Struct
+@property int k;
+- (Array<String *> *)names;
+- (String *)description;
+@end
+@implementation N
+- (Array<String *> *)names { return @[@"a", @"b"]; }
+- (String *)description { return [String stringWithFormat:@"n%d", self.k]; }
+@end
 @interface Q : Struct
 @property MutableArray<P> *ps;
 @property MutableDictionary<P> *dp;
@@ -22,5 +36,11 @@ int main(void) {
     { Log(@"@9"); void (^f)(int) = ^(int n) { Array<int> *g = @[3, 1, 2]; Array<int> *r = [g sortedArrayUsingSelector:@selector(compare:)]; Log(@"%d", r[0]); }; f(1); }
     { Log(@"@10"); void (^f)(int) = ^(int n) { Array<String *> *g = @[@"b", @"a"]; Log(@"%d", [g containsObject:@"a"]); }; f(1); }
     { Log(@"@11"); void (^f)(int) = ^(int n) { { String *m = @"q"; Log(@"%@", m); } int m = 2; int (^g)(int) = ^int(int k) { return m + k; }; Log(@"%d", g(1)); }; f(1); }
+    { Log(@"@12"); void (^f)(int) = ^(int n) { R r = {0}; [r.rows addObject:@[@1, @2]]; Log(@"%d", r.rows[0][1]); }; f(1); }
+    { Log(@"@13"); void (^f)(int) = ^(int n) { R r = {0}; MutableArray<String *> *l = [MutableArray array]; [l addObject:@"q"]; [r.lines addObject:l]; Log(@"%@", r.lines[0][0]); }; f(1); }
+    { Log(@"@14"); void (^f)(int) = ^(int n) { R r = {0}; r.n[@"a"] = 1; for (String *k in r.n.allKeys) { Log(@"%@", k); } Log(@"%d %@", [r.n.allKeys containsObject:@"b"], [r.n.allKeys componentsJoinedByString:@","]); }; f(1); }
+    { Log(@"@15"); void (^f)(int) = ^(int n) { N t = {4}; for (String *s in t.names) { Log(@"%@", s); } Log(@"%@", [t.names componentsJoinedByString:@"-"]); }; f(1); }
+    { Log(@"@16"); void (^f)(int) = ^(int n) { MutableDictionary<String *> *d = [MutableDictionary dictionary]; d[@"a"] = @"x"; d[@"a"] = [d[@"a"] stringByAppendingString:@"y"]; Log(@"%@", d[@"a"]); }; f(1); }
+    { Log(@"@17"); void (^f)(int) = ^(int n) { Array<int> *m = @[@7, @8]; Array<UInteger> *u = @[@5]; N t = {4}; Log(@"%@ %@ %@", m, u, t); }; f(1); }
     return 0;
 }

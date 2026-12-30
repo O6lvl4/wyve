@@ -465,22 +465,27 @@ impl Program {
     }
 
     /// With what may be left out, or written another way, as the rest of the compiler wants it. The second is the
-    /// program with the names and fields that were written.
-    pub fn settled(self) -> E<(Program, Program)> {
-        let p = self.apart()?.computed()?.answered()?.without_waits()?.without_objects()?.asked_of()?.recorded()?.grouped()?.braced()?.owned(false)?.without_literals()?.described()?.driven()?.fixed()?.ends_on_the_way()?.called()?.nested()?.lending()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.aliased().handed()?.rowed()?.boxed();
+    /// program with the names and fields that were written, and the third what is declared before arrays that methods return go
+    /// where the caller has a place for them.
+    pub fn settled(self) -> E<(Program, Program, Program)> {
+        let p = self.apart()?.computed()?.answered()?.without_waits()?.without_objects()?.asked_of()?.recorded()?.grouped()?.braced()?.owned(false)?.without_literals()?.described()?.driven()?.fixed()?.ends_on_the_way()?.called()?.nested()?.lending()?.mapped()?.gathered()?.lettered()?;
+        let mut declared = p.clone();
+        declared.impls = Vec::new();
+        let p = p.without_dots().results()?.listed_results()?.aliased().handed()?.rowed()?.boxed();
         let written = p.clone();
-        Ok((p.gridded()?.surfaced(&written).owned(true)?.conform()?.reassociated()?.settle()?, written))
+        Ok((p.gridded()?.surfaced(&written).owned(true)?.conform()?.reassociated()?.settle()?, written, declared))
     }
 
     /// And without blocks. Their bodies are read only then.
     pub fn unfolded(self) -> E<(Program, Vec<String>)> {
-        let (p, written) = self.settled()?;
+        let (p, written, declared) = self.settled()?;
         let (mut p, mut sorts) = p.unblock()?;
         if p.impls.iter().any(|i| i.1.iter().any(|d| is_from_block(&d.0))) {
             // The bodies of blocks are still as they were written, so they are worked on next to all others as those were then, with the types
             // that the arrays and dictionaries in structs had. In `p` all of that is done.
-            let early = written.clone().with_sigs_of(&p).with_blocks_of(&p).without_words()?;
-            p = p.with_blocks_of(&early);
+            let before = written.clone().with_sigs_of(&p).with_sigs_of(&declared).with_blocks_of(&p);
+            let early = before.clone().ends_on_the_way()?.called()?.nested()?.lending()?.without_words()?;
+            p = p.with_blocks_of(&early).with_new_of(&early, &before);
         }
         let p = p.without_words()?.elements()?.in_places(&written)?;
         // `[xs sortedArrayUsingSelector:@selector(compare:)]` in a block is a sort only by now
@@ -525,13 +530,43 @@ impl Program {
         self
     }
 
+    /// With the methods that `other` has and `before` had not: what the bodies of blocks need, such as what makes a string for `%@`.
+    fn with_new_of(mut self, other: &Program, before: &Program) -> Program {
+        let same = |a: &Sig, b: &Sig| a.method == b.method && a.selector == b.selector;
+        for (name, sigs, line) in other.ifaces.iter() {
+            let had = before.iface(name);
+            let new: Vec<Sig> = sigs.iter().filter(|s| !had.is_some_and(|i| i.1.iter().any(|b| same(b, s)))).cloned().collect();
+            match self.ifaces.iter_mut().find(|i| i.0 == *name) {
+                Some(mine) => {
+                    let new: Vec<Sig> = new.into_iter().filter(|s| !mine.1.iter().any(|m| same(m, s))).collect();
+                    mine.1.extend(new);
+                }
+                None if had.is_none() => self.ifaces.push((name.clone(), new, *line)),
+                None => {}
+            }
+        }
+        for (name, defs, line) in other.impls.iter() {
+            let had = |s: &Sig| before.impls.iter().any(|i| i.0 == *name && i.1.iter().any(|d| same(&d.0, s)));
+            let mine = |s: &Sig| self.impls.iter().any(|i| i.0 == *name && i.1.iter().any(|d| same(&d.0, s)));
+            let new: Vec<_> = defs.iter().filter(|d| !had(&d.0) && !mine(&d.0)).cloned().collect();
+            if new.is_empty() {
+                continue;
+            }
+            match self.impls.iter_mut().find(|i| i.0 == *name) {
+                Some(i) => i.1.extend(new),
+                None => self.impls.push((name.clone(), new, *line)),
+            }
+        }
+        self
+    }
+
     /// What is done for all of a program before there are no blocks any more, again for what comes out of them.
     fn without_words(self) -> E<Program> {
         Ok(self.apart()?.no_waits()?.without_objects()?.asked_of()?.recorded()?.grouped()?.without_literals()?.described()?.fixed()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.aliased().handed()?)
     }
 
     fn in_places(self, written: &Program) -> E<Program> {
-        Ok(self.rowed()?.boxed().gridded()?.surfaced(written))
+        Ok(self.rowed()?.boxed().settled_boxes().gridded()?.surfaced(written))
     }
 
     /// As in Objective-C, a string made of bytes is not changed when they are.

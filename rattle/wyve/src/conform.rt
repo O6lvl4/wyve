@@ -343,6 +343,23 @@ impl Program {
         Some(n)
     }
 
+    /// With what strings are sorted by.
+    fn with_starts(&mut self) {
+        if !self.texts.is_empty() && !self.structs.iter().any(|s| s.0 == "Wyve$Start") {
+            let fields = vec![(String::from("key"), Number::UInt64), (String::from("place"), Number::UInt64)];
+            self.structs.push((String::from("Wyve$Start"), fields));
+        }
+    }
+
+    /// The same as `settle` for the struct that a dictionary of strings has them in, if only a block has such a dictionary.
+    pub fn settled_boxes(mut self) -> Program {
+        let (texts, parts): (Vec<_>, Vec<_>) = std::mem::take(&mut self.parts).into_iter().partition(|p| p.2 == "Wyve$String");
+        self.parts = parts;
+        self.texts.extend(texts.into_iter().map(|p| (p.0, p.1)));
+        self.with_starts();
+        self
+    }
+
     /// Puts the fields of the structs inside others in their place.
     pub fn settle(mut self) -> E<Program> {
         let mut parts = Vec::new();
@@ -370,11 +387,7 @@ impl Program {
                 return unsupported(line, format!("`{}`, an array of `{}`, which has such an array itself", f, t));
             }
         }
-        if !self.texts.is_empty() {
-            // what strings are sorted by
-            let fields = vec![(String::from("key"), Number::UInt64), (String::from("place"), Number::UInt64)];
-            self.structs.push((String::from("Wyve$Start"), fields));
-        }
+        self.with_starts();
         if self.parts.is_empty() {
             return Ok(self);
         }
