@@ -1764,7 +1764,7 @@ fn shared_out(f: &Fun, a: &Apart, text: &str) -> String {
     let own = format!("@{}(", f.symbol);
     let Some((before, rest)) = text.split_once("\ndefine ") else { return String::from(text) };
     let Some((params, _)) = rest.split_once(&own).and_then(|r| r.1.split_once(") nounwind ")) else { return String::from(text) };
-    let (part, thunk) = (format!("@{}.part", f.symbol), format!("@{}.some", f.symbol));
+    let (part, thunk, many) = (format!("@{}.part", f.symbol), format!("@{}.some", f.symbol), format!("@{}.many", f.symbol));
     let list: Vec<&str> = params.split(", ").collect();
     let name = |p: &str| String::from(p.rsplit(' ').next().unwrap_or(""));
     let kind = |p: &str| String::from(p.split(' ').next().unwrap_or(""));
@@ -1815,17 +1815,27 @@ fn shared_out(f: &Fun, a: &Apart, text: &str) -> String {
         take.push_str(&format!("  %.p{i} = getelementptr {job}, ptr %.job, i64 0, i32 {i}\n  {} = load {}, ptr %.p{i}\n", name(p), kind(p)));
     }
     let (from, to) = (name(list[0]), name(list[1]));
-    let first = (2000 / a.weight.max(1)).max(1);
+    // a loop over numbers does about ten of these in a nanosecond, on vectors
+    let first = (40000 / a.weight.max(1)).max(1);
     let text = format!("{before}\ndefine {}", rest.replacen(&own, &format!("{part}("), 1));
     format!("\n; {}: by several threads if there is enough to do
-define weak_odr hidden void {own}{params}) nounwind {{
+define weak_odr hidden void {own}{params}) nounwind alwaysinline {{
+.entry:
+  %.few = icmp ult i64 {to}, {}
+  br i1 %.few, label %one, label %more
+one:
+  call void {part}({params})
+  ret void
+more:
+  call void {many}({params})
+  ret void
+}}
+
+define weak_odr hidden void {many}({params}) nounwind noinline {{
 .entry:
   %.job = alloca {job}
-  %.few = icmp ult i64 {to}, {}
-  br i1 %.few, label %one, label %look
-look:
-{ask}  br i1 {ok}, label %many, label %one
-many:
+{ask}  br i1 {ok}, label %share, label %one
+share:
 {put}  call void @wyve_loop_run(ptr {thunk}, ptr %.job, i64 {to}, i64 {first})
   ret void
 one:
@@ -1838,7 +1848,7 @@ define weak_odr hidden void {thunk}(ptr %.job, i64 {from}, i64 {to}) nounwind {{
 {take}  call void {part}({params})
   ret void
 }}
-{text}", f.selector, first * 8)
+{text}", f.selector, first * 16)
 }
 
 /// The text of a definition, with metadata from number `md` on. `whole` is for the one place where it is defined, and
