@@ -1,0 +1,3937 @@
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.d[@"a"] = 1; p.d[@"a"] += 2; Log(@"%d %zu", p.d[@"a"], p.d.count); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.d[@"a"] = 1; [p.d removeObjectForKey:@"a"]; [p.d removeAllObjects]; Log(@"%d %d", [p.d containsKey:@"a"], [p.d objectForKey:@"b"]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; [p.d setObject:3 forKey:@"z"]; for (String *k in p.d) { Log(@"%@ %d", k, p.d[k]); } for (String *k in p.d.allKeys) { Log(@"%@", k); } } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; Log(@"%@ %d", [p.d keyAtIndex:0], [p.d valueAtIndex:0]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.kd[@"a"] = 1; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; [p.kd removeAllObjects]; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; [p.kd setObject:1 forKey:@"a"]; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.kd = @{@"a": 1, @"b": 2}; Log(@"%d", p.kd[@"b"]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.d = [@{@"a": 1} mutableCopy]; MutableDictionary<int> *e = [p.d mutableCopy]; Dictionary<int> *f = p.kd; Dictionary<int> *g = [p.d copy]; e[@"r"] = 4; p.d = e; p.d = [e mutableCopy]; Log(@"%zu %zu", f.count, g.count); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.d = [MutableDictionary dictionary]; p.set = [MutableSet set]; p.ts = [MutableArray array]; Log(@"%zu", p.d.count); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.nd[3] = 1.5; p.nd[3] += 2; int i = 3; p.nd[i > 2 ? 1 : 2] = 1; Log(@"%.1f", p.nd[i]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.bs[@"a"] = (B){.x = 1}; p.bs[@"a"].x = 4; p.bs[@"a"].x += 3; [p.bs[@"a"] add:2]; Log(@"%d %d %@", p.bs[@"a"].x, [p.bs[@"a"] twice], p.bs[@"a"].n); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; [p.kb[@"a"] add:2]; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.kb[@"a"].x = 1; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; BOOL b = p.k > 0 && [p.bs[@"a"] twice] > 1; Log(@"%d", b); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.sd[@"a"] = @"x"; Log(@"%@ %zu %@", p.sd[@"a"], p.sd[@"a"].length, [p.sd[@"a"] uppercaseString]); p.sd[@"b"] = p.sd[@"a"]; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.sd[@"a"] += @"y"; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.yes[@"a"] = YES; p.yes[@"a"] = !p.yes[@"b"]; Log(@"%d", p.yes[@"a"]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; [p.ls[@"a"].xs addObject:3]; p.ls[@"a"].xs[0] = 4; p.ls[@"a"].xs[0] += 1; Log(@"%d %zu", p.ls[@"a"].xs[0], p.ls[@"a"].xs.count); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; [p.ls[@"a"].xs addObject:p.k + 1]; [p.ls[@"a"].xs insertObject:p.k atIndex:0]; [p.ls[@"a"].xs replaceObjectAtIndex:0 withObject:p.k * 2]; [p.ls[@"a"].xs removeLastObject]; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; [p.ls[@"a"].ts addObject:@"u"]; [p.ls[@"a"].ts addObject:[p.ts componentsJoinedByString:@""]]; Log(@"%@ %zu", p.ls[@"a"].ts[0], p.ls[@"a"].ts.count); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; Array<int> *xs = p.ls[@"a"].xs; Log(@"%zu", xs.count); for (int x in p.ls[@"a"].xs) { Log(@"%d", x); } } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.ls[@"a"].b.x = 3; [p.ls[@"a"].b add:1]; Log(@"%d", p.ls[@"a"].b.x); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.ls[@"a"].in[@"b"] = 3; p.ls[@"a"].in[@"b"] += 3; Log(@"%d", p.ls[@"a"].in[@"b"]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.ls[@"a"].xs = [@[1, 2] mutableCopy]; Log(@"%d", [T many:p.ls[@"a"].ts]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; int n = p.k > 0 ? (int)p.ls[@"a"].xs.count : 0; Log(@"%d %d", n, p.k > 0 && [p.ls[@"a"].ts containsObject:@"a"]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; while (p.ls[@"a"].xs.count > 5) { [p.ls[@"a"].xs removeLastObject]; } } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; [p.ts addObject:@"a"]; [p.ts addObjectsFromArray:@[@"b", @"c"]]; [p.ts insertObject:@"d" atIndex:p.k]; [p.ts removeObjectAtIndex:0]; [p.ts removeLastObject]; [p.ts removeObject:@"b"]; Log(@"%zu", p.ts.count); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; [p.ts addObject:@"a"]; [p.ts exchangeObjectAtIndex:0 withObjectAtIndex:p.k]; [p.ts sortUsingSelector:@selector(compare:)]; p.ts[0] = @"q"; [p.ts replaceObjectAtIndex:0 withObject:@"r"]; Log(@"%@ %@ %@", p.ts[0], p.ts.firstObject, p.ts.lastObject); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; Log(@"%zu %@ %@", p.ts.firstObject.length, [p.ts.lastObject uppercaseString], [p.ts componentsJoinedByString:@","]); [p.ts removeAllObjects]; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; [p.ts sortUsingComparator:^(String *a, String *b) { return [a compare:b]; }]; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; [p.ts reverse]; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.ts[0] += @"x"; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; [p.kt addObject:@"a"]; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.kt[0] = @"a"; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.kt = @[@"a", @"b"]; Array<String *> *a = p.kt; MutableArray<String *> *m = [p.ts mutableCopy]; [m addObject:@"n"]; p.ts = m; p.ts = [@[@"z"] mutableCopy]; Log(@"%zu %d", a.count, [T many:p.kt]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; MutableArray<String *> *m = p.ts; [m addObject:@"n"]; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; for (String *s in p.ts) { Log(@"%@", s); } for (String *s in p.kt) { if (s.length > 1) { break; } } } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; for (String *s in p.ts) { [p.ts addObject:s]; } } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; for (String *s in p.ts) { p.ts[0] = s; } } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; Log(@"%d %zu", [p.ts containsObject:@"a"], [[p.ts indexOfObject:@"a"] valueOr:3]); Log(@"%@", [T names:p][0]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; [p.set addObject:@"a"]; [p.set addObjectsFromArray:@[@"b", @"c"]]; [p.set removeObject:@"b"]; Log(@"%d %zu %zu", [p.set containsObject:@"a"], p.set.count, p.set.allObjects.count); for (String *s in p.set) { Log(@"%@", s); } } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; Array<String *> *w = @[@"v"]; [p.set addObjectsFromArray:w]; [p.ns addObject:p.k]; for (int s in p.ns) { Log(@"%d", s); } for (String *s in p.set.allObjects) { Log(@"%@", s); } } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; [p.ks addObject:@"a"]; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; [p.set unionSet:p.set]; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.set[@"a"] = 1; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; [p.set foo:1]; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; [p.d foo:1]; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.ks = [Set setWithArray:@[@"a", @"b"]]; Array<String *> *w = @[@"v"]; p.set = [MutableSet setWithArray:w]; MutableSet<String *> *c = [p.set mutableCopy]; [c addObject:@"y"]; p.set = c; Log(@"%zu", c.count); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; Log(@"%d %d %d", [T sum:p.d], [T more:p.d with:3], [T sum:p.kd]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; Log(@"%d", [T fill:p.d]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; Log(@"%d %d", [T in:p.set], [T in:p.ks]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; Log(@"%d", [T sum:p.d] + [T sum:p.d]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; p.d = @{@"a": [T sum:p.kd]}; int n = 3; p.d = n; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; q.ps[0].d[@"a"] = 1; q.ps[0].d[@"a"] += 1; Log(@"%d %zu", q.ps[0].d[@"a"], q.ps[0].d.count); for (String *k in q.ps[0].d) { Log(@"%@", k); } } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; q.ps[0].ts = [@[@"a"] mutableCopy]; [q.ps[0].ts addObject:@"b"]; q.ps[0].ts[0] = @"c"; Log(@"%@ %zu %@", q.ps[0].ts[0], q.ps[0].ts.count, q.ps[0].ts.lastObject); for (String *s in q.ps[0].ts) { Log(@"%@", s); } } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; q.ps[0].bs[@"a"].x = 1; [q.ps[0].bs[@"a"] add:3]; Log(@"%d %d", q.ps[0].bs[@"a"].x, [q.ps[0].bs[@"a"] twice]); q.ps[0].d = [@{@"a": 1} mutableCopy]; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; q.p.d[@"a"] = 3; q.p.ts = [@[@"a"] mutableCopy]; q.p.bs[@"b"].x = 3; Log(@"%d %@", q.p.d[@"a"], q.p.ts[0]); q.p.set = [MutableSet set]; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; v[0].ps[0].d[@"a"] = 1; v[0].ps[0].ts[0] = @"a"; v[0].ps[0].ts = [@[@"b"] mutableCopy]; Log(@"%d %zu %@", v[0].ps[0].d[@"a"], v[0].ps[0].ts.count, v[0].ps[0].ts.firstObject); [v[0].ps[0].ts addObject:@"e"]; [v[0].ps[0].d removeAllObjects]; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; MutableDictionary<P> *dp = [MutableDictionary dictionary]; dp[@"a"] = p; dp[@"a"].ts = [@[@"b"] mutableCopy]; dp[@"a"].d[@"b"] = 3; Log(@"%d %@", dp[@"a"].d[@"b"], dp[@"a"].ts[0]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; MutableDictionary<int, P> *dp = [MutableDictionary dictionary]; dp[1] = p; dp[1].ts = [@[@"b"] mutableCopy]; dp[1].d = p.d; Log(@"%zu", dp[1].d.count); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; P r = p; r.d = p.d; r.ts = p.ts; r.ks = p.ks; Log(@"%zu", r.d.count); r.kd = p.kd; } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; void (^f)(int) = ^(int n) { P r = {n}; r.d[@"a"] = n; r.d[@"a"] += 1; [r.ts addObject:@"a"]; [r.set addObject:@"b"]; [r.bs[@"a"] add:n]; for (String *s in r.ts) { Log(@"%@ %d", s, r.d[@"a"]); } Log(@"%d", [T sum:r.d]); }; f(1); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; void (^f)(int) = ^(int n) { P r = {n}; r.kd[@"a"] = n; }; f(1); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; void (^f)(int) = ^(int n) { P r = {n}; [r.set foo:n]; }; f(1); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; Log(@"%@ %@ %@", p.d, p.ts, p.set); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+int main(void) { @autoreleasepool { P p = {0}; Q q = {0}; [q.ps addObject:p]; if ([p.bs[@"a"] twice] > 0 || p.d.count > 0) { [p.bs[@"a"] add:1]; } int z = p.k > 1 ? [p.bs[@"a"] twice] : 0; Log(@"%d", z); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+@interface R : Struct
+@property MutableArray<String *> *ts;
+@property MutableDictionary<int> *d;
+- (int)go;
+@end
+@implementation R
+- (int)go { self.d[@"a"] = 1; [self.ts addObject:@"a"]; return self.d[@"a"] + (int)self.ts.count + [T sum:self.d]; }
+@end
+int main(void) { @autoreleasepool { R r = {0}; Log(@"%d", [r go]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+@interface R : Struct
+@property MutableArray<String *> *ts;
+@property MutableDictionary<int> *d;
+- (Array<String *> *)go;
+@end
+@implementation R
+- (Array<String *> *)go { return self.ts; }
+@end
+int main(void) { @autoreleasepool { R r = {0}; [r.ts addObject:@"a"]; Log(@"%zu %@", r.go.count, [r go][0]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+@interface R : Struct
+@property MutableArray<String *> *ts;
+@property MutableDictionary<int> *d;
+- (int)go;
+- (int)see:(Dictionary<int> *)d;
+@end
+@implementation R
+- (int)see:(Dictionary<int> *)d { return d[@"a"] + self.d[@"a"]; }
+- (int)go { return [self see:self.d]; }
+@end
+int main(void) { @autoreleasepool { R r = {0}; r.d[@"a"] = 2; Log(@"%d %d", [r go], [r see:r.d]); } return 0; }
+
+//////// 
+@interface B : Struct
+@property int x;
+@property String *n;
+- (void)add:(int)k;
+- (int)twice;
+@end
+@implementation B
+- (void)add:(int)k { self.x += k; }
+- (int)twice { return self.x * 2; }
+@end
+@interface L : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ts;
+@property B b;
+@property MutableDictionary<int> *in;
+@end
+@interface P : Struct
+@property int k;
+@property MutableDictionary<int> *d;
+@property Dictionary<int> *kd;
+@property MutableDictionary<int, double> *nd;
+@property MutableDictionary<B> *bs;
+@property MutableDictionary<String *> *sd;
+@property MutableDictionary<BOOL> *yes;
+@property MutableDictionary<L> *ls;
+@property Dictionary<B> *kb;
+@property MutableArray<String *> *ts;
+@property Array<String *> *kt;
+@property MutableSet<String *> *set;
+@property MutableSet<int> *ns;
+@property Set<String *> *ks;
+@end
+@interface Q : Struct
+@property P p;
+@property MutableArray<P> *ps;
+@end
+@interface T
++ (int)sum:(Dictionary<int> *)d;
++ (int)more:(Dictionary<int> *)d with:(int)k;
++ (int)fill:(MutableDictionary<int> *)d;
++ (int)in:(Set<String *> *)s;
++ (int)many:(Array<String *> *)a;
++ (Array<String *> *)names:(P)p;
+@end
+@implementation T
++ (int)sum:(Dictionary<int> *)d { int s = 0; for (String *k in d) { s += d[k]; } return s; }
++ (int)more:(Dictionary<int> *)d with:(int)k { return [T sum:d] + k + (int)d.count; }
++ (int)fill:(MutableDictionary<int> *)d { d[@"q"] = 1; return 1; }
++ (int)in:(Set<String *> *)s { return [s containsObject:@"a"] ? (int)s.count : 0; }
++ (int)many:(Array<String *> *)a { return (int)a.count; }
++ (Array<String *> *)names:(P)p { return p.ts; }
+@end
+@interface R : Struct
+@property MutableArray<String *> *ts;
+@property MutableDictionary<int> *d;
+- (int)see:(Dictionary<int> *)d;
+@end
+@implementation R
+- (int)see:(Dictionary<int> *)d { return d[@"a"]; }
+@end
+int main(void) { @autoreleasepool { MutableArray<R> *a = [MutableArray array]; R r = {0}; r.d[@"a"] = 2; [a addObject:r]; Log(@"%d", [a[0] see:r.d]); } return 0; }
