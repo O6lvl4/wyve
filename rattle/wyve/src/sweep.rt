@@ -75,6 +75,8 @@ enum Beside {
     Nothing,
     More(usize),
     Less(u64),
+    /// The same with a value that stays
+    Under(usize),
     /// From a value that stays: how far each round goes from there, or `None` if it goes down by one
     Far(usize, Option<u64>),
     /// Somewhere, but known to be within
@@ -385,6 +387,16 @@ impl<'a> Sweep<'a> {
             e if is_var(e, self.i) => (Beside::Nothing, uv(self.i)),
             Val::Bin(WORD, Op::Sub | Op::WrapSub, a, k) if is_var(a, self.i) => match &**k {
                 Val::Lit(WORD, k) => (Beside::Less(*k), bin(Op::WrapSub, uv(self.i), u64_of(*k))),
+                e if self.rests(e) => {
+                    let k = match self.beside.iter().position(|b| b == e) {
+                        Some(k) => k,
+                        None => {
+                            self.beside.push(e.clone());
+                            self.beside.len() - 1
+                        }
+                    };
+                    (Beside::Under(k), bin(Op::WrapSub, uv(self.i), uv(&beside_name(k))))
+                }
                 _ => return None,
             },
             Val::Bin(WORD, Op::Add | Op::Wrap, a, b) => {
@@ -716,6 +728,18 @@ impl<'a> Sweep<'a> {
                 joined(a, self.body(b, brought)?)
             }
             Code::If(c, a, b) => {
+                if let Some((t, x, n, at, e)) = kept(c, a, b) {
+                    // Nobody else looks at this place meanwhile, so to store there what it held changes nothing. LLVM may not do that by
+                    // itself, as in C somebody could, and without a store that takes only some it does one round after the other
+                    let name = format!(".kept.{}", self.names);
+                    self.names += 1;
+                    let is = put(t, &name, Val::Load(t, x.clone(), n.clone(), Box::new(at.clone())));
+                    let to = Code::Store(t, x, n, at, var(t, &name));
+                    let all = seq(is, seq(branch(c.clone(), put(t, &name, e), Code::Skip), to));
+                    let all = self.body(&all, brought)?;
+                    let before = std::mem::replace(&mut self.before, around);
+                    return Some(if before.is_empty() { all } else { all_then(before, all) });
+                }
                 let c = self.calm(c)?;
                 let was = std::mem::replace(&mut self.inside, true);
                 let a = self.body(a, brought)?;
@@ -1007,6 +1031,10 @@ fn all_within(w: &Sweep, then: Code) -> Code {
                 branch(cmp(WORD, Op::Lt, far, size), fits(bin(Op::Wrap, room, u64_of(1)), asked), Code::Skip)
             }
             Beside::Loose => asked,
+            Beside::Under(k) => {
+                let k = uv(&beside_name(*k));
+                branch(cmp(WORD, Op::Ge, uv(w.i), k.clone()), branch(cmp(WORD, Op::Le, bin(Op::WrapSub, uv(UNTIL), k), size), asked, Code::Skip), Code::Skip)
+            }
             // `i` is no less than `k` from the start, and so is where it ends
             Beside::Less(k) => branch(cmp(WORD, Op::Ge, uv(w.i), u64_of(*k)), branch(cmp(WORD, Op::Le, bin(Op::WrapSub, uv(UNTIL), u64_of(*k)), size), asked, Code::Skip), Code::Skip),
         };
@@ -1686,6 +1714,21 @@ fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u6
     let sure = if w.pairs || is_far { next(1) } else { Code::Skip };
     let try_few = branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), branch(is_long, set_word(CAP, u64_of(TRY)), sure), Code::Skip);
     seq(set_word(CAP, u64_of(SWEEP / most)), seq(try_few, repeat(below(UNTIL), all_then(first, Code::Skip))))
+}
+
+/// `if (a > ys[i]) { ys[i] = a; }`: a store, and nothing else, to a place that the test has read.
+fn kept(c: &Val, a: &Code, b: &Code) -> Option<(Number, String, String, Val, Val)> {
+    fn has(e: &Val, x: &str, i: &Val) -> bool {
+        matches!(e, Val::Load(_, y, _, at) if y == x && **at == *i) || e.parts().into_iter().any(|e| has(e, x, i))
+    }
+    let mut all = Vec::new();
+    listed(a, &mut all);
+    let mut none = Vec::new();
+    listed(b, &mut none);
+    match (all.as_slice(), none.is_empty()) {
+        ([Code::Store(t, x, n, at, e)], true) if has(c, x, at) => Some((*t, x.clone(), n.clone(), at.clone(), e.clone())),
+        _ => None,
+    }
 }
 
 /// The variable that a body sets, and to what, if it does nothing else. Marks and what is told to LLVM do nothing.

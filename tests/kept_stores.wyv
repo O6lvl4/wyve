@@ -1,0 +1,69 @@
+// Loops that store only where a test says so: see kept_stores.c.
+@interface Kept
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)largest:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)behind:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)begins:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)itself:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)other:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)both:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@bounds(xs: n, bs: n, ys: m)
++ (Int64)counts:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to;
+@end
+
+@implementation Kept
++ (Int64)largest:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger j = 0; j < to; j++) { if (xs[j] > ys[j]) { ys[j] = xs[j]; } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)behind:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger j = from; j < to; j++) { int a = xs[j - from] + 7; if (a > ys[j]) { ys[j] = a; } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)begins:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger j = 2; j < to; j++) { if (xs[j - from] < ys[j]) { ys[j] = xs[j]; } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)itself:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger j = from; j < to; j++) { if (ys[j - from] > ys[j]) { ys[j] = ys[j - from]; } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)other:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger j = 0; j < to; j++) { if (ys[j] == 3) { ys[j] = xs[j] + xs[j]; } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)both:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger j = 0; j < to; j++) { if (ys[j] > 20) { ys[j] = 20; } if (ys[j] < 0 - 20) { ys[j] = 0 - 20; } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
++ (Int64)counts:(const int *)xs bytes:(const Byte *)bs count:(UInteger)n into:(int *)ys room:(UInteger)m from:(UInteger)from to:(UInteger)to
+{
+    int s = 0;
+    UInteger r = 0;
+    for (UInteger j = 0; j < to; j++) { if (xs[j] > ys[j]) { ys[j] = xs[j]; } if (ys[j] > 0) { s += 1; } }
+    return (Int64)s * 100000 + (Int64)(r % 1000003);
+}
+@end
