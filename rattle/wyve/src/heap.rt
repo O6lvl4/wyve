@@ -6,7 +6,7 @@
 //! the call of a method that has one. In a program without a pool nothing goes before the end, and nothing is counted.
 //!
 //! What is left is numbers, and calls of `Wyve$Heap`, before any other pass sees the program. An object stays where it is, and
-//! its place is only given to another of the same type, so whatever is read is what the property can have.
+//! its place is only given to another of the same size, so what is weak can ask the place whether it is still the same.
 
 use crate::conform::struct_in;
 use crate::objects::NOTHING;
@@ -27,8 +27,8 @@ pub struct Class {
 const HEAP: &str = "Wyve$Heap";
 /// `self`, by a name that no program can write
 const SELF: &str = "self$";
-/// How many types there can be: as in `heap.ll`
-const KINDS: usize = 256;
+/// How many types there can be: `heap.ll` has room for 256, and there may be other libraries
+const KINDS: usize = 128;
 
 #[derive(Clone, PartialEq, Debug)]
 enum Held {
@@ -130,14 +130,14 @@ fn has_pool(body: &[Stmt]) -> bool {
     body.iter().any(|s| matches!(s, Stmt::Pool(_, _)) || s.bodies().iter().any(|b| has_pool(b)))
 }
 
-/// The variables that see an object, each once.
-fn seen(env: &Env) -> Vec<String> {
+/// The variables that see an object, each once, and only those that are used in what comes: one that is not needs nobody to stay.
+fn seen(env: &Env, later: &[String]) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     let mut out = Vec::new();
     for (x, t) in env.iter() {
         if !names.contains(x) {
             names.push(x.clone());
-            if t.is_some() {
+            if t.is_some() && (later.contains(x) || x == "self") {
                 out.push(named(x));
             }
         }
@@ -185,8 +185,10 @@ impl Heap {
 
     /// `[Node alloc]`
     fn made(&self, t: &str) -> Expr {
-        let k = self.kinds.iter().position(|k| k.name == t).unwrap_or(0);
-        let e = ask("make:size:strong:", vec![int(k as u64), int(self.kinds[k].size), int(self.kinds[k].strong)]);
+        let (size, strong) = self.kind(t).map_or((16, 0), |k| (k.size, k.strong));
+        // where `heap.ll` looks first
+        let start = (size / 8 * 31 + strong) % 256;
+        let e = ask("make:size:strong:", vec![int(start), int(size), int(strong)]);
         if self.counts { ask("note:", vec![e]) } else { e }
     }
 
@@ -534,13 +536,21 @@ impl Method<'_> {
     }
 
     /// `from`: which of `pools` are in the innermost loop
-    fn body(&self, env: &Env, pools: &Pools, from: usize, depth: usize, body: &[Stmt]) -> E<Vec<Stmt>> {
+    /// `after`: the names that are used after this, or in another round of a loop around it
+    fn body(&self, env: &Env, pools: &Pools, from: usize, depth: usize, after: &[String], body: &[Stmt]) -> E<Vec<Stmt>> {
         let mut env = env.clone();
         let mut out: Vec<Stmt> = Vec::new();
         for (k, s) in body.iter().enumerate() {
             let l = s.line();
             let ends = s.exprs().iter().any(|e| self.heap.ends_one(e));
-            let around = if ends { seen(&env) } else { Vec::new() };
+            let mut later = after.to_vec();
+            uses(&body[k + 1..], &mut later);
+            // what is around it matters to a loop, and to a statement that uses what a method it calls could let go
+            let is_loop = matches!(s, Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _));
+            let mut now = later.clone();
+            uses(&body[k..k + 1], &mut now);
+            let later = if is_loop { now.clone() } else { later };
+            let around = if ends { seen(&env, &now) } else { Vec::new() };
             let tmp = |what: &str| format!(".{what}{depth}_{k}");
             match s {
                 Stmt::Pointer(t, x, e, _) if self.heap.object(t).is_some() => {
@@ -615,7 +625,7 @@ impl Method<'_> {
                         out.append(&mut each("lose:", &around, l));
                         c = Expr::Var(kept);
                     }
-                    out.push(Stmt::If(c, self.body(&env, pools, from, depth + 1, a)?, self.body(&env, pools, from, depth + 1, b)?, l));
+                    out.push(Stmt::If(c, self.body(&env, pools, from, depth + 1, &later, a)?, self.body(&env, pools, from, depth + 1, &later, b)?, l));
                     continue;
                 }
                 Stmt::While(c, a, b, _) => {
@@ -623,7 +633,7 @@ impl Method<'_> {
                         return unsupported(l, String::from("a method with an `@autoreleasepool` in the condition of a loop, where objects are seen: call it in the loop, and leave with `break`,"));
                     }
                     let c = self.asked(&env, c, l)?;
-                    out.push(Stmt::While(c, self.body(&env, pools, pools.len(), depth + 1, a)?, self.body(&env, pools, pools.len(), depth + 1, b)?, l));
+                    out.push(Stmt::While(c, self.body(&env, pools, pools.len(), depth + 1, &later, a)?, self.body(&env, pools, pools.len(), depth + 1, &later, b)?, l));
                     continue;
                 }
                 Stmt::Loop(i, lo, sub, hi, b, _) => {
@@ -633,16 +643,16 @@ impl Method<'_> {
                     let hi = self.plain(&env, hi, l)?;
                     let mut inner = env.clone();
                     inner.insert(0, (i.clone(), None));
-                    out.push(Stmt::Loop(i.clone(), *lo, *sub, hi, self.body(&inner, pools, pools.len(), depth + 1, b)?, l));
+                    out.push(Stmt::Loop(i.clone(), *lo, *sub, hi, self.body(&inner, pools, pools.len(), depth + 1, &later, b)?, l));
                     continue;
                 }
                 Stmt::Pool(b, _) => {
                     let mark = format!(".mark{depth}_{k}");
-                    let kept = seen(&env);
+                    let kept = seen(&env, &later);
                     let mut open = pools.clone();
                     open.push((mark.clone(), kept.clone()));
                     let mut all = vec![Stmt::Declare(Number::UInt64, mark.clone(), ask("mark", Vec::new()), l)];
-                    all.append(&mut self.body(&env, &open, from, depth + 1, b)?);
+                    all.append(&mut self.body(&env, &open, from, depth + 1, &later, b)?);
                     if !b.last().map_or(false, |s| ends_there(s)) {
                         all.append(&mut drained(&mark, &kept, b.last().map_or(l, |s| s.line())));
                     }
@@ -787,7 +797,7 @@ impl Program {
                     }
                 }
                 let m = Method { heap: &heap, of, gives: &d.gives, is_task: d.contracts.task.is_some() || d.contracts.here };
-                *b = m.body(&env, &Vec::new(), 0, 0, b)?;
+                *b = m.body(&env, &Vec::new(), 0, 0, &[], b)?;
                 *d = heap.plain(n, d)?;
             }
         }

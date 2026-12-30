@@ -3680,6 +3680,94 @@ tests["shared by threads"] = shared_by_threads
 tests["parallel loops"] = parallel_loops
 tests["work that waits"] = waits
 tests |= {"loops over arrays": sweeps, "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
+NODES = """8 nodes, 4 deep, 60 is there
+no 65
+80 over 50, 50 below 80
+70 1
+20
+still 80
+80, and 20 left
+10 below 20
+10 below none
+77 76
+1102530
+"""
+
+def objects():
+    """Trees, lists, what is weak, and what goes when."""
+    rc, out = run(WYVEC, "run", HERE / "tests/nodes.wyv"); expect((rc, out) == (0, NODES), out)
+
+def links_model():
+    """What `links.wyv` prints, with a count of owners for each."""
+    class Item:
+        def __init__(self, id): self.id, self.x, self.y, self.z, self.n = id, None, None, None, 0
+    a, w, out = [None] * 12, [None] * 12, []
+    seed = seen = 0; seed = 12345; dead = set()
+    def lose(i):
+        if i is None: return
+        i.n -= 1
+        if i.n == 0:
+            dead.add(i.id); lose(i.x); lose(i.y)
+    def put(get, set_, v):
+        if v is not None: v.n += 1
+        old = get(); set_(v); return old
+    there = lambda i: i if i is not None and i.id not in dead else None
+    num = lambda i: i.id if there(i) else 0
+    for i in range(1, 60001):
+        seed = (seed * 1103515245 + 12345) % 2**31; r = seed // 65536
+        op, s, t = r % 12, r // 12 % 12, r // 144 % 12; lost = []
+        def slot(k, v):
+            if v is not None: v.n += 1
+            lost.append(a[k]); a[k] = v
+        def prop(o, f, v):
+            if v is not None: v.n += 1
+            lost.append(getattr(o, f)); setattr(o, f, v)
+        if op < 3: slot(s, Item(i))
+        elif op == 3: slot(s, a[t])
+        elif op == 4: slot(s, None)
+        elif op == 5 and a[s]: prop(a[s], "x", a[t])
+        elif op == 6 and a[s]: prop(a[s], "y", a[t])
+        elif op == 7 and a[s]: a[s].z = a[t]
+        elif op == 8: w[s] = a[t]
+        elif op == 9 and a[t]: slot(s, a[t].x)
+        elif op == 10: was = a[s]; slot(s, a[t]); slot(t, was)
+        elif op == 11 and a[s]: prop(a[s], "x", None)
+        for o in lost: lose(o)
+        for k in range(12):
+            here = num(a[k]) + 3 * num(w[k])
+            if a[k]: here += 5 * num(a[k].z) + 7 * num(a[k].x)
+            seen = (seen * 31 + here) % 4294967291
+        if i % 6000 == 0: out.append(f"{seen}\n")
+    return "".join(out)
+
+def links():
+    """What is weak is empty just when nobody has it any more, whatever is given to whom."""
+    rc, out = run(WYVEC, "run", HERE / "tests/links.wyv"); expect((rc, out) == (0, links_model()), out)
+
+OBJECT_REFUSALS = [
+    ("Node n = [[Node alloc] init];", "is an object: write `Node *n"),
+    ("Node *n = [[Leaf alloc] init];", "this is a `Leaf`, and not a `Node`"),
+    ("Node *n = [[Node alloc] init]; n.left = [[Leaf alloc] init];", "this is a `Leaf`, and not a `Node`"),
+    ("Node *n = [[Node alloc] init]; n.size = 3;", "has no property `size`"),
+    ("Node *n = [[Node alloc] init]; n.total = 3;", "is `readonly`"),
+    ("Node *n = [[Node alloc] init]; [n grow];", "`grow`"),
+    ("Node *n = [[Node alloc] init]; int k = n + 1;", "an object"),
+    ("Node *n = [[Node alloc] init]; Leaf *l = [[Leaf alloc] init]; if (n == l) { return 1; }", "same type"),
+]
+
+def objects_refused():
+    """What an object is not, is said."""
+    head = "@interface Leaf : Object\n@end\n@implementation Leaf\n@end\n@interface Node : Object\n@property int key;\n@property (readonly) int total;\n@property (strong) Node *left;\n@end\n@implementation Node\n@end\n"
+    with tempfile.TemporaryDirectory() as d:
+        src = Path(d) / "a.wyv"
+        for body, want in OBJECT_REFUSALS:
+            src.write_text(head + "int main(void) { " + body + " return 0; }\n")
+            rc, out = run(WYVEC, "check", src); expect(rc == 1 and want in out, f"{body}: {out}")
+        # empty at first, and it stops where a property of nothing is asked for
+        src.write_text(head + "int main(void) { Node *n; if (n) { return 2; } n = [[Node alloc] init]; Log(@\"%d\", n.key); return n.left.key; }\n")
+        rc, out = run(WYVEC, "run", src); expect(rc not in (0, 2) and out.startswith("0\n"), f"{rc} {out}")
+
+tests |= {"objects": objects, "links of objects": links, "objects refused": objects_refused}
 tests |= {"functions of C": foreign, "objects of C": objects_of_c, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}

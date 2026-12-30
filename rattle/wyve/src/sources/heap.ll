@@ -2,13 +2,45 @@
 ; Objects of the program: see `heap.rt`.
 ;
 ; Each has 8 bytes before its properties: how many strong properties have it, with the highest bit set while it is noted, and
-; how often its place was given to another. They are in pieces of 64 KB, each for one type, which stay for that type as long
-; as the thread does. So what is weak can always ask the place whether it is still the same.
+; how often its place was given to another. They are in pieces of 64 KB, each for one size and number of strong properties, which
+; stay for that as long as the thread does. So what is weak can always ask the place whether it is still the same.
 
-%wyve.kind = type { ptr, ptr, ptr } ; what is free again, the next new one, and the end of those
+; What is free again, the next new one, the end of those, and which size and how many strong properties it is about
+%wyve.kind = type { ptr, ptr, ptr, i64 }
 @wyve_heap = linkonce_odr thread_local global [256 x %wyve.kind] zeroinitializer
 
-define linkonce_odr i64 @wyve_heap_piece(i64 %kind, i64 %size, i64 %strong) nounwind noinline cold {
+; Its place among those. Libraries that were compiled apart may meet here, so it goes by what they have in common.
+define linkonce_odr ptr @wyve_heap_find(i64 %start, i64 %key) nounwind noinline cold {
+  br label %look
+look:
+  %i = phi i64 [ 0, %0 ], [ %i.next, %other ]
+  %over = icmp eq i64 %i, 256
+  br i1 %over, label %trap, label %one
+one:
+  %sum = add i64 %start, %i
+  %at = and i64 %sum, 255
+  %k = getelementptr [256 x %wyve.kind], ptr @wyve_heap, i64 0, i64 %at
+  %p = getelementptr i8, ptr %k, i64 24
+  %has = load i64, ptr %p
+  %same = icmp eq i64 %has, %key
+  br i1 %same, label %found, label %else
+else:
+  %none = icmp eq i64 %has, 0
+  br i1 %none, label %take, label %other
+other:
+  %i.next = add i64 %i, 1
+  br label %look
+take:
+  store i64 %key, ptr %p
+  br label %found
+found:
+  ret ptr %k
+trap:
+  call void @llvm.trap()
+  unreachable
+}
+
+define linkonce_odr i64 @wyve_heap_piece(ptr %k, i64 %size, i64 %strong) nounwind noinline cold {
   %out = alloca ptr
   %bad = call i32 @posix_memalign(ptr %out, i64 65536, i64 65536)
   %no = icmp ne i32 %bad, 0
@@ -18,13 +50,12 @@ fine:
   call void @llvm.memset.p0.i64(ptr align 65536 %p, i8 0, i64 65536, i1 false)
   store i64 %strong, ptr %p
   %p.kind = getelementptr i8, ptr %p, i64 8
-  store i64 %kind, ptr %p.kind
+  store ptr %k, ptr %p.kind
   %many = udiv i64 65520, %size
   %all = mul i64 %many, %size
   %o = getelementptr i8, ptr %p, i64 16
   %end = getelementptr i8, ptr %o, i64 %all
   %next = getelementptr i8, ptr %o, i64 %size
-  %k = getelementptr [256 x %wyve.kind], ptr @wyve_heap, i64 0, i64 %kind
   %k.at = getelementptr i8, ptr %k, i64 8
   store ptr %next, ptr %k.at
   %k.end = getelementptr i8, ptr %k, i64 16
@@ -36,8 +67,20 @@ trap:
   unreachable
 }
 
-define linkonce_odr i64 @Wyve$Heap_make_size_strong_(i64 %kind, i64 %size, i64 %strong) nounwind alwaysinline {
-  %k = getelementptr [256 x %wyve.kind], ptr @wyve_heap, i64 0, i64 %kind
+; the size is 8 or more, so a key is never 0
+define linkonce_odr i64 @Wyve$Heap_make_size_strong_(i64 %start, i64 %size, i64 %strong) nounwind alwaysinline {
+  %high = shl i64 %size, 32
+  %key = or i64 %high, %strong
+  %k0 = getelementptr [256 x %wyve.kind], ptr @wyve_heap, i64 0, i64 %start
+  %k0.key = getelementptr i8, ptr %k0, i64 24
+  %has = load i64, ptr %k0.key
+  %same = icmp eq i64 %has, %key
+  br i1 %same, label %known, label %find
+find:
+  %k1 = call ptr @wyve_heap_find(i64 %start, i64 %key)
+  br label %known
+known:
+  %k = phi ptr [ %k0, %0 ], [ %k1, %find ]
   %free = load ptr, ptr %k
   %none = icmp eq ptr %free, null
   br i1 %none, label %new, label %again
@@ -62,7 +105,7 @@ here:
   %b = ptrtoint ptr %at to i64
   ret i64 %b
 piece:
-  %c = call i64 @wyve_heap_piece(i64 %kind, i64 %size, i64 %strong)
+  %c = call i64 @wyve_heap_piece(ptr %k, i64 %size, i64 %strong)
   ret i64 %c
 }
 
@@ -247,7 +290,7 @@ gone:
   %piece = inttoptr i64 %a.piece to ptr
   %strong = load i64, ptr %piece
   %p.kind = getelementptr i8, ptr %piece, i64 8
-  %kind = load i64, ptr %p.kind
+  %k = load ptr, ptr %p.kind
   %first = getelementptr i8, ptr %o, i64 8
   br label %each
 each:
@@ -265,7 +308,6 @@ free:
   %turn = load i32, ptr %o.turn
   %turn.next = add i32 %turn, 1
   store i32 %turn.next, ptr %o.turn
-  %k = getelementptr [256 x %wyve.kind], ptr @wyve_heap, i64 0, i64 %kind
   %others = load ptr, ptr %k
   store ptr %others, ptr %first
   store ptr %o, ptr %k
