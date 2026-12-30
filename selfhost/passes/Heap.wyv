@@ -1425,7 +1425,7 @@
     [p statements:NO into:b];
     if (!known && self.of.length > 0 && p.why.length == 0) { MutableArray<String *> *names = [MutableArray array]; [Bodies usesAll:b into:names]; for (String *x in names) { if ([self isOwn:x]) { known = YES; } } }
     if (!known) { return e; }
-    if (p.why.length > 0) { if (![self failed]) { [self.program.mistakes addObject:(Four){.a = [Written message:p.why], .b = p.note, .line = p.whyLine}]; } return e; }
+    if (p.why.length > 0) { if (![self failed]) { [self.program.mistakes addObject:(Four){.a = [Written message:p.why], .b = p.note, .line = p.whyLine, .yes = [p.why hasSuffix:@" is not implemented yet"]}]; } return e; }
     if (self.isParallel) { [self unsupported:@"an object in a block, in a program with `Wyve$Parallel`: what is counted on several cores would be counted wrong. This" line:line]; return e; }
     if (self.counts && ([Things hasPool:b] || [Things anyCalling:b one:self.drains])) { [self unsupported:@"an `@autoreleasepool`, or the call of a method with one, in a block with objects" line:line]; return e; }
     Expr *new = [Expr make:BlockExpr number:0]; new.line = e.line; UInteger before = self.env.count;
@@ -2121,8 +2121,8 @@
     for (Four f in p.parts) {
         for (Kind *k in self.kinds) { if ([Closed says:f.c name:k.name]) { Named *in = [p interfaceNamed:f.a]; [self unsupported:[String stringWithFormat:@"`%@`, an object in a struct: `%@`", f.b, f.c] line:in ? in.line : 1]; return; } }
     }
-    for (Named *n in p.interfaces) { Named *c = [Named called:n.name line:n.line]; [c.sigs addObjectsFromArray:n.sigs]; [self.sigs addObject:c]; }
-    for (Named *n in p.extensions) { Named *c = [Named called:n.name line:n.line]; [c.sigs addObjectsFromArray:n.sigs]; [self.sigs addObject:c]; }
+    for (Named *n in p.interfaces) { Named *c = [Named called:n.name line:n.line]; for (Sig *s in n.sigs) { [c.sigs addObject:[Things copy:s]]; } [self.sigs addObject:c]; }
+    for (Named *n in p.extensions) { Named *c = [Named called:n.name line:n.line]; for (Sig *s in n.sigs) { [c.sigs addObject:[Things copy:s]]; } [self.sigs addObject:c]; }
     MutableArray<Named *> *written = [MutableArray array];
     for (Named *n in p.implementations) {
         Named *c = [Named called:n.name line:n.line]; Named *w = [Named called:n.name line:n.line]; [self.sigs addObject:c]; [written addObject:w];
