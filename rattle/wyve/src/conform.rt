@@ -62,12 +62,17 @@ fn is_in(x: &str, y: &str) -> bool {
 }
 
 impl Program {
+    /// Its registers are seen to in `devices.rt`, and after that it is none.
+    fn is_device(&self, ty: &str) -> bool {
+        self.devices.iter().any(|d| d.0 == ty)
+    }
+
     /// The property that may only be read on the way of `p.a.b`, whose first name is a variable.
     fn locked_on(&self, env: &[(String, String)], path: &str) -> Option<(String, String)> {
         let mut fields = path.split('.');
         let mut ty = lookup(env, fields.next()?)?.clone();
         for f in fields {
-            if self.readonly.iter().any(|r| r.0 == ty && r.1 == f) {
+            if !self.is_device(&ty) && self.readonly.iter().any(|r| r.0 == ty && r.1 == f) {
                 return Some((ty, String::from(f)));
             }
             ty = self.part(&ty, f)?.clone();
@@ -158,7 +163,7 @@ impl Program {
                     }
                     self.keeps(env, b, again)?;
                 }
-                if !d.method || fields.is_empty() {
+                if !d.method || fields.is_empty() || self.is_device(n) {
                     out.push((d.clone(), b.clone()));
                     continue;
                 }
