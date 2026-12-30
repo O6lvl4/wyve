@@ -294,7 +294,7 @@ impl Objects {
                     out.push(match gives {
                         Gives::Value(t) => Stmt::Declare(*t, kept.clone(), e, l),
                         Gives::Struct(t) => Stmt::Record(t.clone(), kept.clone(), vec![e], false, l),
-                        Gives::String => Stmt::Pointer(String::from("Wyve$String"), kept.clone(), e, l),
+                        Gives::String => Stmt::Record(String::from("Wyve$String"), kept.clone(), vec![e], false, l),
                         _ => return unsupported(l, String::from("returning an array or a dictionary where an object of C is open")),
                     });
                     out.append(&mut close_all(&open, l));
