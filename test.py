@@ -728,9 +728,9 @@ def asked_once():
     # eight rounds without a check, then one with the wider question, then one as it is written
     expect(body.count("4294967296") == 1 and body.count("shl i64") == 9 and body.count("umul.with.overflow") == 1, body)
     # numbers with a sign: a loop for long lists, with eight rounds, one with a question of its own, and the same again for
-    # the last seven, and one for short lists, where eight stand twice, after 17 rounds that need no question
+    # the last seven, and one for short lists, where eight stand once, after 17 rounds that need no question
     body = ir.split("@Work_sumOf_(", 1)[1].split("\n}\n")[0]
-    expect((body.count("68719476736"), body.count(" mul i64"), body.count("smul.with.overflow")) == (3, 45, 4), body)
+    expect((body.count("68719476736"), body.count(" mul i64"), body.count("smul.with.overflow")) == (2, 36, 3), body)
 
 
 def signed_once():
@@ -2745,6 +2745,32 @@ def clang_reads():
         shutil.copytree(EX, d / "examples"); shutil.copytree(HERE / "tests", d / "tests")
         files = sorted([*(d / "examples").glob("*.wyv"), *(d / "tests").glob("*.wyv"), *(d / "tests/import").rglob("*.wyv")]); expect(len(files) > 80, len(files))
         bad = [l.replace(f"{d}/", "") for f in files for l in wrong(f)]; expect(not bad, "not Objective-C's syntax:\n" + "\n".join(bad[:20]))
+
+def either_returns():
+    """`if (a || b) { return … }` is two tests that return, so what holds after them is seen; `b` is asked only where `a` is not."""
+    src = """@interface G
+@bounds(xs: n)
++ (int)at:(const int *)xs count:(UInteger)n from:(UInteger)i;
+@bounds(xs: n)
++ (int)two:(const int *)xs count:(UInteger)n from:(UInteger)i;
+@end
+@implementation G
++ (int)at:(const int *)xs count:(UInteger)n from:(UInteger)i { if (i >= n || xs[i] == 0) { return -1; } return xs[i]; }
++ (int)two:(const int *)xs count:(UInteger)n from:(UInteger)i { if (n < 2 || i > n - 2) { return 0; } return xs[i] + xs[i + 1]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:5]; [xs addObject:0]; [xs addObject:7];
+    Log(@"%d %d %d %d", [G at:xs count:xs.count from:0], [G at:xs count:xs.count from:1], [G at:xs count:xs.count from:2], [G at:xs count:xs.count from:3]);
+    Log(@"%d %d %d %d", [G two:xs count:xs.count from:0], [G two:xs count:xs.count from:1], [G two:xs count:xs.count from:2], [G two:xs count:1 from:0]);
+    return 0;
+}
+"""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "g.wyv"; f.write_text(src); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "5 -1 7 -1\n5 7 0 0\n", f"{rc} {out}")
+        rc, ir = run(WYVEC, "build", f, env={"WYVE_CACHE": "0"}); expect(rc == 0, ir)
+        for name in ("G_at", "G_two"):
+            body = re.search(rf"^define[^\n]*@{name}_count_\w*\(.*?^}}", ir, re.M | re.S)[0]; expect("alloca i1" not in body, f"{name}: the condition is kept in a variable")
 
 def said_otherwise():
     """One meaning in several words is one loop: what is fast must not hang on how it is spelled."""
@@ -6036,7 +6062,7 @@ tests |= {"methods of arrays": lists, "oracle: lists.wyv": lambda: oracle(HERE /
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}
 tests |= {"arrays that do not change": fixed, "oracle: fixed.wyv": lambda: oracle(HERE / "tests/fixed.wyv")}
 tests |= {"rows by number": rows_at, "oracle: rowsat.wyv": lambda: oracle(HERE / "tests/rowsat.wyv"), "totals": totals, "oracle: totals.wyv": lambda: oracle(HERE / "tests/totals.wyv")}
-tests["the prelude is plain"] = plain_prelude; tests["the prelude is read when it is called"] = late_prelude; tests["auto"] = autos; tests["oracle: auto.wyv"] = lambda: oracle(HERE / "tests/auto.wyv"); tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "tests/names.wyv"); tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
+tests["either returns"] = either_returns; tests["the prelude is plain"] = plain_prelude; tests["the prelude is read when it is called"] = late_prelude; tests["auto"] = autos; tests["oracle: auto.wyv"] = lambda: oracle(HERE / "tests/auto.wyv"); tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "tests/names.wyv"); tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
 tests |= {"rows that change": grown_rows, "oracle: growrows.wyv": lambda: oracle(HERE / "tests/growrows.wyv"), "rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
 tests["a clang that waits"] = early_clang
 tests["@available"] = available
@@ -6348,6 +6374,63 @@ def pairs_of_kinds():
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, enumerate((a, b, how) for how in ("{", "@autoreleasepool {") for a in KINDS for b in KINDS)))
 tests["one name for two kinds, all pairs"] = pairs_of_kinds
 tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_wholes.wyv": lambda: oracle(HERE / "tests/property_wholes.wyv")}
+
+# What WASI lacks, or Wyve cannot use there yet: files, folders, and tasks that wait
+NOT_IN_WASI = {"open", "creat", "close", "lseek", "dup", "access", "remove", "mkdir", "opendir", "readdir", "closedir", "fopen", "fclose", "fileno", "nanosleep"}
+RUN_WASI = """const { WASI } = require("wasi"), w = new WASI({ version: "preview1", args: ["p"], env: {} });
+WebAssembly.instantiate(require("fs").readFileSync(process.argv[1]), w.getImportObject())
+    .then(m => { process.exitCode = w.start(m.instance); }, e => { console.error(e); process.exitCode = 99; });"""
+def for_wasi(path, ll): return run(WYVEC, "build", path, "--target", "wasm32-wasip1", "-o", ll)
+def in_wasi(ll):
+    """What a program does in WebAssembly: how it ends, what it prints, and whether it was stopped."""
+    wasm = ll.with_suffix(".wasm")
+    rc, out = run("llvm-irlink", ll, "--target", "wasm32-wasip1", "-o", wasm); expect(rc == 0, out)
+    p = subprocess.run(["node", "--no-warnings", "-e", RUN_WASI, wasm], capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+    return p.returncode, p.stdout, b"RuntimeError: unreachable" in p.stderr
+
+def wasi_as_here(path):
+    """In WebAssembly a program does what it does here, or wyvec says what is not there."""
+    with tempfile.TemporaryDirectory() as d:
+        ll, exe = Path(d) / "p.ll", Path(d) / "p"
+        rc, out = for_wasi(path, ll)
+        if rc:
+            lacks = set(re.findall(r"needs `(\w+)` of C's library", out))
+            expect(rc == REFUSED and (lacks and lacks <= NOT_IN_WASI or "uses a device" in out), out); return
+        rc, out = run(WYVEC, "exe", path, "--quick", "-o", exe); expect(rc == 0, out)
+        here = subprocess.run([exe], capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+        rc, out, stopped = in_wasi(ll)
+        expect(out == here.stdout and (stopped if here.returncode < 0 else rc == here.returncode), (here.returncode, here.stdout[-300:], rc, out[-300:], stopped))
+
+def wasi():
+    """The IR for WebAssembly, and what cannot be done there."""
+    with tempfile.TemporaryDirectory() as d:
+        f, ll = Path(d) / "a.wyv", Path(d) / "a.ll"
+        rc, out = for_wasi(HERE / "tests/nodes.wyv", ll); expect(rc == 0, out); ir = ll.read_text()
+        expect(ir.startswith('target triple = "wasm32-unknown-wasip1"\n') and "declare ptr @malloc(i32)" in ir and "@malloc(i64" not in ir, ir[:300])
+        expect("null_pointer_is_valid" not in ir and "@signal" not in ir, "nobody asks whether an object is there")
+        for p, what in [("files", "`open`"), ("waits", "`nanosleep`"), ("devices", "uses a device")]:
+            rc, out = for_wasi(HERE / f"tests/{p}.wyv", ll); expect(rc == REFUSED and what in out, (p, out))
+        rc, out = run(WYVEC, "build", f, "--target", "wasm64-wasip1", "-o", ll); expect(rc == 2, out)
+        if not all(shutil.which(t) for t in ("llvm-irlink", "node")):
+            expect("wasi" not in sys.argv, "llvm-irlink or node is not here"); return
+        # the first addresses are memory there: only a check stops a program that reads a property of nothing
+        for line in ('Log(@"%d", n.next.key);', "n.next.key = 1;"):
+            f.write_text("@interface N : Object\n@property int key;\n@property (strong) N *next;\n@end\n@implementation N\n@end\nint main(void)\n{\n    N *n = [[N alloc] init];\n    Log(@\"%d\", n.key);\n    " + line + "\n    return 0;\n}\n")
+            rc, out = for_wasi(f, ll); expect(rc == 0, out)
+            got = in_wasi(ll); expect(got[1:] == (b"0\n", True), (line, got))
+        f.write_text("@interface T\n+ (UInteger)f:(UInteger)n;\n@end\n@implementation T\n+ (UInteger)f:(UInteger)n { MutableArray<int> *xs = [MutableArray arrayWithCapacity:n]; [xs addObject:1]; return xs.count; }\n@end\n"
+            "int main(void)\n{\n    Log(@\"%zu\", [T f:4]);\n    Log(@\"%zu\", [T f:4294967300]);\n    return 0;\n}\n")
+        rc, out = for_wasi(f, ll)
+        if rc == 0:
+            # more memory than an address can tell is not cut down to a few bytes
+            got = in_wasi(ll); expect(got[1:] == (b"1\n", True), got)
+        else: expect(False, out)
+
+tests["wasi"] = wasi
+# `wasi`: every program, too. The two that are left out call libraries of C that are not there
+if "wasi" in words_given:
+    tests = {"wasi": wasi} | {f"wasi: {p.name}": lambda p=p: wasi_as_here(p) for p in [*sorted((HERE / "tests").glob("*.wyv")), *sorted(EX.glob("*.wyv"))]
+                              if "int main(" in p.read_text() and p.name not in ("notes.wyv", "things.wyv")}
 
 took = {}
 def timed(name, t):
