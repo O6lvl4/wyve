@@ -264,9 +264,11 @@ fn interfaces_of(ts: &[Token]) -> Vec<(String, u64)> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < ts.len() {
-        if is_interface(&ts[i]) {
+        let is_protocol = matches!(&ts[i].kind, Kind::At(n) if n == "protocol");
+        if is_interface(&ts[i]) || is_protocol {
             if let Some(n) = word(ts, i + 1) {
-                if !is_symbol(ts, i + 2, "(") {
+                // `@protocol Player;` says that there will be one
+                if !is_symbol(ts, i + 2, "(") && !(is_protocol && (is_symbol(ts, i + 2, ";") || is_symbol(ts, i + 2, ","))) {
                     out.push((n.clone(), ts[i + 1].line));
                 }
                 i += 2;
@@ -1105,7 +1107,11 @@ impl Files {
                     return fail(*line, format!("`{}` is already defined", n));
                 }
             }
-            let mut p = Parser::new(self.renamed(f, &find, &spell, &everywhere)?);
+            let ts = self.renamed(f, &find, &spell, &everywhere)?;
+            if let Some((line, n)) = crate::protocols::misplaced(&ts) {
+                return fail(line, format!("`id<{n}>` is only the type of a parameter, `(id<{n}>)x`: which type it stands for is known where the method is called"));
+            }
+            let mut p = Parser::new(ts);
             p.module_onto(&mut m)?;
         }
         Ok(m)
