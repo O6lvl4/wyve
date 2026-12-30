@@ -24,6 +24,8 @@ pub fn enough(how: &str) -> u64 {
 pub const FIRST: u64 = 256;
 /// The words that add up products, which are not of one element
 pub const DOT: &str = "dot";
+/// Before the words for 16 to 32 rounds, which are taken without the mark
+pub const BRIEF: &str = "few_";
 /// After so many products it is asked whether what they were added to is still from -2^30 to 2^30.
 const ROW: usize = 256;
 /// What says that it could not be done
@@ -31,6 +33,7 @@ const NOT_SMALL: u64 = 1 << 32;
 
 /// What becomes of the words for one element. `None`: something does not fit.
 pub fn worked(how: &str, xs: &[i32], with: &[i32]) -> Option<i32> {
+    let how = how.strip_prefix(BRIEF).unwrap_or(how);
     let mut all: Vec<i32> = Vec::new();
     for word in how.split('_') {
         let number = |k: usize| word[k..].parse::<u32>().unwrap_or(0) as i32;
@@ -236,9 +239,15 @@ struct Lines {
     out: String,
     arm: bool,
     n: usize,
+    /// How many are taken by one instruction
+    each: usize,
 }
 
 impl Lines {
+    fn v(&self) -> String {
+        vector(self.each, "i32")
+    }
+
     fn line(&mut self, s: &str) {
         self.out.push_str("  ");
         self.out.push_str(s);
@@ -260,13 +269,15 @@ impl Lines {
 
     /// Those are marked whose highest bit is set. Not for Arm, where the processor does it.
     fn mark(&mut self, odd: &str) {
-        let old = self.set(&format!("load {V}, ptr %mark, align 16"));
-        let new = self.set(&format!("or {V} {old}, {odd}"));
-        self.line(&format!("store {V} {new}, ptr %mark, align 16"));
+        let v = self.v();
+        let old = self.set(&format!("load {v}, ptr %mark, align 32"));
+        let new = self.set(&format!("or {v} {old}, {odd}"));
+        self.line(&format!("store {v} {new}, ptr %mark, align 32"));
     }
 
     fn intrinsic(&mut self, name: &str, a: &str, b: &str) -> String {
-        self.set(&format!("call {V} @llvm.{name}.v4i32({V} {a}, {V} {b})"))
+        let v = self.v();
+        self.set(&format!("call {v} @llvm.{name}.v{}i32({v} {a}, {v} {b})", self.each))
     }
 
     /// `a + b` or `a - b`, marked if it does not fit.
@@ -275,10 +286,11 @@ impl Lines {
             let name = if minus { "sqsub" } else { "sqadd" };
             return self.set(&format!("call {V} asm sideeffect \"{name} $0.4s, $1.4s, $2.4s\", \"=w,w,w\"({V} {a}, {V} {b})"));
         }
-        let r = self.set(&format!("{} {V} {a}, {b}", if minus { "sub" } else { "add" }));
-        let p = self.set(&format!("xor {V} {a}, {}", if minus { b } else { r.as_str() }));
-        let q = self.set(&format!("xor {V} {}, {r}", if minus { a } else { b }));
-        let odd = self.set(&format!("and {V} {p}, {q}"));
+        let v = self.v();
+        let r = self.set(&format!("{} {v} {a}, {b}", if minus { "sub" } else { "add" }));
+        let p = self.set(&format!("xor {v} {a}, {}", if minus { b } else { r.as_str() }));
+        let q = self.set(&format!("xor {v} {}, {r}", if minus { a } else { b }));
+        let odd = self.set(&format!("and {v} {p}, {q}"));
         self.mark(&odd);
         r
     }
@@ -288,12 +300,12 @@ impl Lines {
     fn within(&mut self, low: bool, x: &str, k: i32) {
         let (twice, rest) = if low { (k > 0, k.wrapping_add(1)) } else { (k < 0, k.wrapping_neg()) };
         if twice {
-            let first = self.asked(low, x, &fours(i32::MAX));
-            self.asked(low, &first, &fours(rest));
+            let first = self.asked(low, x, &self.all_of(i32::MAX));
+            self.asked(low, &first, &self.all_of(rest));
             return;
         }
         let far = if low { k.wrapping_sub(i32::MIN) } else { i32::MAX - k };
-        self.asked(low, x, &fours(far));
+        self.asked(low, x, &self.all_of(far));
     }
 
     /// The mark before the loop. If it is there from before, it is taken away.
@@ -327,15 +339,22 @@ impl Lines {
             let bit = self.set(&format!("and i64 {f}, 134217728"));
             return self.set(&format!("icmp ne i64 {bit}, 0"));
         }
-        let all = self.set(&format!("load {V}, ptr %mark, align 16"));
-        let one = self.set(&format!("call i32 @llvm.vector.reduce.or.v4i32({V} {all})"));
+        let v = self.v();
+        let all = self.set(&format!("load {v}, ptr %mark, align 32"));
+        let one = self.set(&format!("call i32 @llvm.vector.reduce.or.v{}i32({v} {all})", self.each));
         self.set(&format!("icmp slt i32 {one}, 0"))
     }
 
     /// The four elements at `%i + k` of an array.
     fn loaded(&mut self, x: &str, k: usize) -> String {
         let at = self.set(&format!("getelementptr inbounds i32, ptr {x}, i64 %i{k}"));
-        self.set(&format!("load {V}, ptr {at}, align 4"))
+        let v = self.v();
+        self.set(&format!("load {v}, ptr {at}, align 4"))
+    }
+
+    /// The same number as often as one instruction takes some.
+    fn all_of(&self, k: i32) -> String {
+        splat(self.each, k as i64)
     }
 }
 
@@ -347,8 +366,10 @@ fn fours(k: i32) -> String {
 /// taken in another way, and all that they read is as it was: something may not fit, or the array that is written lies in one that is
 /// read, and not at its beginning, so that one round may need what one before it wrote.
 pub fn function(how: &str, arm: bool, x86: bool) -> String {
-    let mut w = Lines { out: String::new(), arm, n: 0 };
-    let words: Vec<&str> = how.split('_').collect();
+    let few = how.strip_prefix(BRIEF);
+    let arm = arm && few.is_none();
+    let mut w = Lines { out: String::new(), arm, n: 0, each: if x86 && how != DOT { 8 } else { 4 } };
+    let words: Vec<&str> = few.unwrap_or(how).split('_').collect();
     let count = |c: u8| words.iter().filter(|w| w.as_bytes()[0] == c && w.as_bytes().get(1).map_or(false, |d| d.is_ascii_digit())).map(|w| w[1..].parse::<usize>().unwrap_or(0) + 1).max().unwrap_or(0);
     let dot = how == DOT;
     let sum = sum_of(how);
@@ -365,19 +386,25 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
         return w.out;
     }
     if !arm {
-        w.line(&format!("%mark = alloca {V}, align 16"));
-        w.line(&format!("store {V} {NONE}, ptr %mark, align 16"));
+        let v = w.v();
+        w.line(&format!("%mark = alloca {v}, align 32"));
+        w.line(&format!("store {v} {NONE}, ptr %mark, align 32"));
     }
     if dot {
         dot_rounds(&mut w);
     } else {
-        rounds(&mut w, &words, arrays, held);
+        if few.is_some() {
+            few_rounds(&mut w, &words, arrays, held);
+        } else {
+            rounds(&mut w, &words, arrays, held);
+        }
     }
     w.out.push_str("}\n");
     w.out
 }
 
 fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
+    let (v, each) = (w.v(), w.each);
     w.line("%bytes = shl i64 %n, 2");
     w.line("%last = sub i64 %bytes, 1");
     w.line("%to = ptrtoint ptr %o to i64");
@@ -399,26 +426,26 @@ fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
     w.label("fine");
     let mut with = Vec::new();
     for k in 0..held {
-        let one = w.set(&format!("insertelement {V} poison, i32 %c{k}, i64 0"));
-        with.push(w.set(&format!("shufflevector {V} {one}, {V} poison, {V} zeroinitializer")));
+        let one = w.set(&format!("insertelement {v} poison, i32 %c{k}, i64 0"));
+        with.push(w.set(&format!("shufflevector {v} {one}, {v} poison, {v} zeroinitializer")));
     }
     w.line(&format!("br i1 {same}, label %over, label %loop"));
     w.label("over");
     w.begin("loop");
     w.label("loop");
     w.line(&format!("%i0 = phi i64 [ 0, %fine ], [ 0, %over ], {}[ %next, %loop ]", if w.arm { "[ 0, %clear ], " } else { "" }));
-    for k in 1..4 {
-        w.line(&format!("%i{k} = add nuw i64 %i0, {}", 4 * k));
+    for k in 1..16 / each {
+        w.line(&format!("%i{k} = add nuw i64 %i0, {}", each * k));
     }
     // all are read before one is written, as they may be the same
     let mut gives = Vec::new();
-    for k in 0..4 {
+    for k in 0..16 / each {
         let xs: Vec<String> = (0..arrays).map(|x| w.loaded(&format!("%x{x}"), k)).collect();
         gives.push(four(w, words, &xs, &with));
     }
     for (k, r) in gives.iter().enumerate() {
         let at = w.set(&format!("getelementptr inbounds i32, ptr %o, i64 %i{k}"));
-        w.line(&format!("store {V} {r}, ptr {at}, align 4"));
+        w.line(&format!("store {v} {r}, ptr {at}, align 4"));
     }
     w.line("%next = add nuw i64 %i0, 16");
     w.line("%more = icmp ult i64 %next, %n");
@@ -439,15 +466,74 @@ fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
     w.line("ret i64 2");
 }
 
-/// The words for four elements.
+/// The first 16 of 16 to 32 rounds, and the last 16. Some are taken twice then, which gives the same once more, as all is read before
+/// anything is written. Nothing is written if something does not fit.
+fn few_rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
+    let (v, each) = (w.v(), w.each);
+    w.line("%bytes = shl i64 %n, 2");
+    w.line("%last = sub i64 %bytes, 1");
+    w.line("%to = ptrtoint ptr %o to i64");
+    let mut apart = String::from("true");
+    for k in 0..arrays {
+        let at = w.set(&format!("ptrtoint ptr %x{k} to i64"));
+        let far = w.set(&format!("sub i64 %to, {at}"));
+        // 0 is the largest then
+        let less = w.set(&format!("sub i64 {far}, 1"));
+        let fine = w.set(&format!("icmp uge i64 {less}, %last"));
+        apart = w.set(&format!("and i1 {apart}, {fine}"));
+    }
+    w.line(&format!("br i1 {apart}, label %fine, label %out"));
+    w.label("fine");
+    let mut with = Vec::new();
+    for k in 0..held {
+        let one = w.set(&format!("insertelement {v} poison, i32 %c{k}, i64 0"));
+        with.push(w.set(&format!("shufflevector {v} {one}, {v} poison, {v} zeroinitializer")));
+    }
+    let half = 16 / each;
+    let mut gives = Vec::new();
+    for k in 0..2 * half {
+        if k == half {
+            w.line("%is.all = icmp eq i64 %n, 16");
+            w.line("br i1 %is.all, label %first, label %both");
+            w.label("both");
+        }
+        w.line(&if k < half { format!("%i{k} = add i64 0, {}", each * k) } else { format!("%i{k} = sub nuw i64 %n, {}", each * (2 * half - k)) });
+        let xs: Vec<String> = (0..arrays).map(|x| w.loaded(&format!("%x{x}"), k)).collect();
+        gives.push(four(w, words, &xs, &with));
+    }
+    let write = |w: &mut Lines, k: usize, r: &str| {
+        let at = w.set(&format!("getelementptr inbounds i32, ptr %o, i64 %i{k}"));
+        w.line(&format!("store {v} {r}, ptr {at}, align 4"));
+    };
+    let odd = w.end();
+    w.line(&format!("br i1 {odd}, label %out, label %second"));
+    w.label("second");
+    for k in half..2 * half {
+        write(w, k, &gives[k]);
+    }
+    w.line("br label %write");
+    w.label("first");
+    let odd = w.end();
+    w.line(&format!("br i1 {odd}, label %out, label %write"));
+    w.label("write");
+    for k in 0..half {
+        write(w, k, &gives[k]);
+    }
+    w.line("ret i64 0");
+    w.label("out");
+    w.line("ret i64 2");
+}
+
+/// The words for as many elements as one instruction takes.
 fn four(w: &mut Lines, words: &[&str], xs: &[String], with: &[String]) -> String {
+    let v = w.v();
     let mut all: Vec<String> = Vec::new();
     for word in words.iter() {
         let number = || word[1..].parse::<u32>().unwrap_or(0) as i32;
         match word.as_bytes()[0] {
             b'x' if *word != "xor" => all.push(xs[number() as usize].clone()),
             b'c' => all.push(with[number() as usize].clone()),
-            b'k' => all.push(fours(number())),
+            b'k' => all.push(w.all_of(number())),
             c @ (b'l' | b'h') => {
                 let x = all[all.len() - 1].clone();
                 w.within(c == b'l', &x, number());
@@ -480,7 +566,7 @@ fn four(w: &mut Lines, words: &[&str], xs: &[String], with: &[String]) -> String
                             "rem" => "srem",
                             word => word,
                         };
-                        w.set(&format!("{op} {V} {a}, {b}"))
+                        w.set(&format!("{op} {v} {a}, {b}"))
                     }
                 };
                 all.push(r);

@@ -15,7 +15,7 @@
 //! tells that. Then nothing may be stored, as that could not go back.
 
 use crate::emit::home_in;
-use crate::packed::{enough, is_known_division, sum_marks, Words, DOT, FIRST};
+use crate::packed::{enough, is_known_division, sum_marks, Words, BRIEF, DOT, FIRST};
 use crate::parallel::WITHIN;
 use crate::range::range;
 use crate::typed::*;
@@ -1185,8 +1185,7 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
         _ => (None, one),
     };
     match one {
-        // only on Arm is there a mark
-        Code::Store(T, a, n, at, e) if w.totals.is_empty() && w.pairs => {
+        Code::Store(T, a, n, at, e) if w.totals.is_empty() => {
             let to = element_of(f, w, a, n, at)?;
             let mut words = Words::new();
             words_of(f, w, e, &mut words)?;
@@ -1194,12 +1193,21 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             if words.from.is_empty() {
                 return None;
             }
-            let said = Packed { said: String::from(RUN), to: Some(to), from: words.from, with: words.with, count: uv(ROW), how: how.clone() };
+            let name = if w.pairs { how.clone() } else { format!("{}{how}", BRIEF) };
+            let said = Packed { said: String::from(RUN), to: Some(to), from: words.from, with: words.with, count: uv(ROW), how: name };
             // 0: they are done, 1: something does not fit, and 2: they have to be taken as before
             let stop = put(T, NOTE, int(Op::Add, lit(T, i32::MAX as u64), lit(T, 1)));
             let below = |k: u64| cmp(WORD, Op::Lt, uv(RUN), u64_of(k));
             let then = branch(below(1), on, branch(below(2), stop, Code::Skip));
-            Some(from(&how, seq(set_word(ROW, sixteens(left.clone())), seq(Code::Packed(said), then))))
+            let many = seq(Code::Packed(said), then);
+            if w.pairs {
+                return Some(from(&how, seq(set_word(ROW, sixteens(left.clone())), many)));
+            }
+            // only on Arm is there a mark. Elsewhere this is for the shortest: from 32 on what LLVM makes of the loop is faster
+            let some = |then: Code| branch(cmp(WORD, Op::Ge, left.clone(), u64_of(SOME)), then, Code::Skip);
+            // The function takes all of 16 to 32
+            let all = seq(set_word(ROW, left.clone()), many);
+            Some(some(branch(cmp(WORD, Op::Le, left.clone(), u64_of(2 * SOME)), all, Code::Skip)))
         }
         Code::Set(t @ (T | L), s, e) if w.totals.as_slice() == [s.clone()] => {
             let long = *t == L;
