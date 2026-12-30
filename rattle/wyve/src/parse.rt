@@ -2757,6 +2757,22 @@ impl Parser {
                 }
                 let e = if self.is(";") { None } else { Some(self.expr()?) };
                 self.expect(";")?;
+                // `return [xs subarrayWithRange:r];`, or a sorted copy
+                let of = match &self.gives {
+                    Gives::Held(kind, ty) if kind == "reading" || kind == "growing" => Some(ty.clone()),
+                    Gives::Array(t) => Some(String::from(t.name())),
+                    _ => None,
+                };
+                if let (Some(ty), Some(e)) = (of, &e) {
+                    let made = match e {
+                        Expr::Send(to, s, _) if s == "mutableCopy" => &**to,
+                        e => e,
+                    };
+                    if let Some(mut all) = self.ordered(&ty, "made$", made, true, line) {
+                        all.push(Stmt::Return(Some(var("made$")), line));
+                        return Ok(vec![block(all, line)]);
+                    }
+                }
                 return Ok(vec![Stmt::Return(e, line)]);
             }
             "auto" | "__auto_type" => {
