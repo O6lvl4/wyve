@@ -148,15 +148,16 @@ int main(void)
     // into the array that is read, some places on or back: a round may need what one before it wrote
     for (int r = 0; r < 8000; r++) {
         static int a[2000], b[2000];
-        size_t n = any() % 900, on = any() % 40, back = any() % 2;
-        for (size_t i = 0; i < 1000; i++) { a[i] = b[i] = number(1); y[i] = number(1); }
+        size_t n = any() % 900, on = any() % (r % 3 ? 40 : 600), back = any() % 2;
+        for (size_t i = 0; i < 1500; i++) { a[i] = b[i] = number(1); y[i] = number(1); }
         const int *from = b + (back ? on : 0);
         int *to = b + (back ? 0 : on), *plain = a + (back ? 0 : on);
         const int *plain_from = a + (back ? on : 0);
         // so that nothing gets too large
         for (size_t i = 0; i < n; i++) plain[i] = v_joined(plain_from[i], y[i]);
+        mark();
         MoreSums_joined_with_into_count_(from, y, to, n);
-        for (size_t i = 0; i < 1000; i++) wrong += a[i] != b[i];
+        for (size_t i = 0; i < 1500; i++) wrong += a[i] != b[i];
     }
     int enough = not[9] >= 60;
     for (int k = 0; k < 9; k++) enough = enough && fit[k] > 300 && not[k] >= 60;
