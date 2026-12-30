@@ -8,10 +8,28 @@ jobs:
   lab:
     strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6]}}
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - run: |
-          grep -m1 'model name' /proc/cpuinfo; clang --version | head -1
-          for v in before after; do for k in r n; do clang -O3 -mllvm -inlinehint-threshold=700 -march=native -w -c ${v}_$k.ll -o w_$k.o; done
-          echo "row == $v"; clang -O3 -march=native -w q.c qc.c w_n.o -o q && ./q; clang -O3 -march=native -w r.c cr.c w_r.o -o r && ./r | sed -n 3,12p | cut -c1-34; done
+          grep -m1 'model name' /proc/cpuinfo; gunzip *.ll.gz
+          F="-O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w"
+          clang $F before.ll -o before -lm -lpthread; clang $F after.ll -o after -lm -lpthread; clang $F -fno-slp-vectorize before.ll -o noslp -lm -lpthread
+          cat > t.py <<'P'
+          import subprocess,time,json,random
+          random.seed(1)
+          open('a.json','w').write(json.dumps([{'id':i,'name':'n%d'%random.randrange(9999),'v':random.random(),'tags':[random.randrange(99) for _ in range(5)]} for i in range(30000)]))
+          F=[('-n','[foreach range(1000000) as $x (0; . + $x)] | length'),('-n','[foreach range(500000) as $x (0; . + $x; ., $x)] | length'),('-n','reduce range(2000000) as $i (0; . + $i)'),('-n','[range(500000) | . * 2] | add'),('-c','map(.v) | add'),('-c','map(select(.v > 0.5) | .name) | length'),('-c','group_by(.name) | length'),('-c','map(.tags | add) | add'),('.','.')]
+          outs={}
+          for how,f in F:
+              r={}
+              for go in range(9):
+                  for v in ('before','after','noslp'):
+                      a=['./'+v,how,f]+([] if how=='-n' else ['a.json']) if how!='.' else ['./'+v,'.','a.json']
+                      s=time.perf_counter(); p=subprocess.run(a,capture_output=True); t=time.perf_counter()-s
+                      if p.returncode: print('row ERROR',v,p.stderr[:200])
+                      if outs.setdefault((how,f),p.stdout)!=p.stdout: print('row WRONG',v,f)
+                      r[v]=min(r.get(v,9e9),t*1000)
+              print('row %-60s before %7.1f  after %7.1f %.2f  noslp %7.1f %.2f'%(f[:60],r['before'],r['after'],r['after']/r['before'],r['noslp'],r['noslp']/r['before']))
+          P
+          python3 t.py
