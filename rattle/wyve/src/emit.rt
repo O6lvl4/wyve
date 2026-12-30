@@ -611,6 +611,22 @@ impl<'a> Text<'a> {
                     self.line(format!("{} = load {}, ptr %.p{tag}, align {}", r(d), text_of(*t), bytes_of(*t)));
                 }
             }
+            Instr::Eight(d, arr, len, i, h) => {
+                let i = opnd(l, i);
+                let (start, len) = self.fetch(arr, len, tag);
+                // `i` is below the length, which is far from 2^64, or the first question says no
+                self.line(format!("%.e{tag} = add i64 {i}, 7"));
+                self.line(format!("%.f{tag} = icmp uge i64 {i}, {len}"));
+                self.line(format!("%.h{tag} = icmp uge i64 %.e{tag}, {len}"));
+                self.line(format!("%.o{tag} = or i1 %.f{tag}, %.h{tag}"));
+                self.guard(&format!("%.o{tag}"), tag);
+                let at = self.address(stored(Number::UInt64), arr, &start, &i);
+                self.line(format!("%.p{tag} = {at}"));
+                match h {
+                    Some(h) => self.line(format!("{} = call i64 @wyve_eight(ptr %.p{tag}, i64 {})", r(d), opnd(l, h))),
+                    None => self.line(format!("{} = call i64 @wyve_eight_taken(ptr %.p{tag})", r(d))),
+                }
+            }
             Instr::Run(d, arr, len, i, m, k) => {
                 self.index(Number::Int, arr, len, &opnd(l, i), tag);
                 self.line(format!("{} = call i64 @wyve_few_sum(ptr %.p{tag}, i64 {}, i32 {k})", r(d), opnd(l, m)));
@@ -2037,6 +2053,7 @@ fn weight(e: &Val) -> usize {
         Val::Neg(_, _) | Val::Math(_, _, _) | Val::Conv(_, _, _) | Val::Bits(_, _, _) => 2,
         Val::Load(_, _, _, _) => 5,
         Val::Run(_, _, _, _, _) => 40,
+        Val::Eight(_, _, _, _) => 12,
         _ => 1,
     };
     e.parts().iter().map(|a| weight(a)).sum::<usize>() + own
@@ -2425,6 +2442,9 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         if q.main && q.prints && !on.bare {
             add(&sources::HEAP_STOP.replace("BUS", if on.mac { "10" } else { "7" }), &mut names, &mut more);
         }
+    }
+    if names.contains("wyve_eight") || names.contains("wyve_eight_taken") {
+        add(sources::EIGHT, &mut names, &mut more);
     }
     if names.contains("wyve_few_sum") {
         add(&sources::few_sum(on.x86), &mut names, &mut more);

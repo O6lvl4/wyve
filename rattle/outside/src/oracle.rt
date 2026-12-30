@@ -503,6 +503,19 @@ impl<'a> Frame<'a> {
             Val::Conv(a, b, e) => convert(*a, *b, self.eval(m, e)?),
             Val::Bits(a, b, e) => rebits(*a, *b, self.eval(m, e)?),
             Val::Load(_, a, n, i) => m.get(self.at(a, n, self.eval(m, i)?)?),
+            Val::Eight(a, n, i, h) => {
+                let from = self.eval(m, i)?;
+                let h = match h {
+                    Some(h) => Some(self.eval(m, h)?),
+                    None => None,
+                };
+                self.at(a, n, from)?;
+                let mut slots = Vec::new();
+                for j in 0..8 {
+                    slots.push(m.get(self.at(a, n, from.wrapping_add(j))?)?);
+                }
+                Ok(eight_of(&slots, h))
+            }
             Val::Run(a, n, i, k, more) => {
                 let from = self.eval(m, i)?;
                 let mut sum = 0u64;

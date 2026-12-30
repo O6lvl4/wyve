@@ -830,6 +830,7 @@ fn renamed(e: &Val, names: &[(String, Val)]) -> Val {
         Val::Conv(f, t, a) => Val::Conv(*f, *t, of(a)),
         Val::Bits(f, t, a) => Val::Bits(*f, *t, of(a)),
         Val::Load(t, a, n, i) => Val::Load(*t, a.clone(), n.clone(), of(i)),
+        Val::Eight(a, n, i, h) => Val::Eight(a.clone(), n.clone(), of(i), h.as_ref().map(|h| of(h))),
         Val::Run(a, n, i, m, k) => Val::Run(a.clone(), n.clone(), of(i), of(m), *k),
         Val::Fma(t, a, b, c) => Val::Fma(*t, of(a), of(b), of(c)),
     }

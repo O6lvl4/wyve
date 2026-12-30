@@ -136,6 +136,11 @@ fn tell(k: &mut Known, i: &Instr) -> Option<String> {
             k.push((*d, String::from("…")));
             None
         }
+        Instr::Eight(d, a, _, i, _) => {
+            let v = element(k, a, i);
+            k.push((*d, String::from("…")));
+            Some(format!("`{}` and the seven after it are there", shorter(&v)))
+        }
         Instr::Load(_, d, a, _, i) => {
             let v = element(k, a, i);
             let s = shorter(&v);
