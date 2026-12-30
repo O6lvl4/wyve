@@ -217,7 +217,11 @@
 - (void)each:(String *)selector of:(Array<Expr *> *)all line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (void)drain:(String *)mark keep:(Array<Expr *> *)kept line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
-- (void)body:(Array<Stmt *> *)body pools:(Array<OpenPool *> *)pools from:(UInteger)from depth:(UInteger)depth after:(Array<String *> *)after out:(MutableArray<Stmt *> *)out;
+- (BOOL)has:(String *)field in:(String *)of;
+- (BOOL)isReading:(String *)selector;
+- (Expr *)readThere:(Expr *)e of:(String *)x in:(Expr *)element type:(String *)of;
+- (BOOL)askedThere:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+- (void)body:(Array<Stmt *> *)given pools:(Array<OpenPool *> *)pools from:(UInteger)from depth:(UInteger)depth after:(Array<String *> *)after out:(MutableArray<Stmt *> *)out;
 - (BOOL)declares:(Stmt *)s in:(Array<Stmt *> *)body at:(UInteger)k around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
 - (BOOL)sets:(Stmt *)s name:(String *)tmp around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
 - (BOOL)assigns:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
@@ -1463,10 +1467,80 @@
 /// `s`, while what is `around` it stays
 - (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out { [self each:@"hold:" of:around line:s.line out:out]; [out addObject:s]; [self each:@"release:" of:around line:s.line out:out]; }
 
+/// Has an element that is an `of` the number or the string `field`? With an empty one: any string
+- (BOOL)has:(String *)field in:(String *)of
+{
+    for (Element *e in self.elements) {
+        if (![e.name isEqualToString:of]) { continue; }
+        for (Part p in e.pieces) { if (field.length == 0 ? [p.how isEqualToString:@"Text"] : [p.path isEqualToString:field]) { return YES; } }
+    }
+    return NO;
+}
+/// Is it a question to a string, and no method of the program?
+- (BOOL)isReading:(String *)selector
+{
+    if (![selector isEqualToString:@"isEqualToString:"] && ![selector isEqualToString:@"hasPrefix:"] && ![selector isEqualToString:@"hasSuffix:"]) { return NO; }
+    for (Named *n in self.sigs) { for (Sig *s in n.sigs) { if ([s.selector isEqualToString:selector]) { return NO; } } }
+    return YES;
+}
+/// `e` with each `x.f` read where it is, in `element`. `nil`: it does more than read, or needs all of `x`.
+- (Expr *)readThere:(Expr *)e of:(String *)x in:(Expr *)element type:(String *)of
+{
+    if (e.kind == BlockExpr || ((e.kind == CallExpr || e.kind == SendExpr) && ![self isReading:e.selector])) { return nil; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *p in e.parts) { Expr *new = [self readThere:p of:x in:element type:of]; if (!new) { return nil; } [parts addObject:new]; }
+    BOOL isNamed = e.kind == VarExpr || e.kind == IndexExpr || e.kind == CallExpr;
+    if (!isNamed || ![[Walk head:e.name] isEqualToString:x]) { return [Ways rebuilt:e parts:parts]; }
+    if (e.kind == IndexExpr || e.name.length == x.length) { return nil; }
+    String *f = [e.name substringFromIndex:x.length + 1];
+    if (![self has:f in:of] && !([f hasSuffix:@".length"] && [self has:[f substringToIndex:f.length - 7] in:of])) { return nil; }
+    Expr *there = [Expr make:IndexExpr name:[String stringWithFormat:@"%@.%@", element.name, f]]; [there.parts addObject:element.parts[0]];
+    if (e.kind == VarExpr) { return there; }
+    Expr *new = [Expr send:e.selector to:there]; [new.parts addObjectsFromArray:parts];
+    return new;
+}
+/// `for (Pair p in node.pairs) { if ([p.name isEqualToString:s]) { … } }`: `p` has copies of its strings, so what only asks for it reads
+/// it where it is, and `p` is made where the answer is yes. NO: `body` stays as it is.
+- (BOOL)askedThere:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    if (body.count < 2) { return NO; }
+    Stmt *first = body[0]; Stmt *second = body[1];
+    if (first.kind != RecordStmt || first.exprs.count != 1 || second.kind != IfStmt) { return NO; }
+    Expr *element = first.exprs[0]; String *of = first.type; String *x = first.name;
+    if (element.kind != IndexExpr) { return NO; }
+    Expr *at = element.parts[0];
+    if (at.kind != VarExpr || ![at.name hasPrefix:@".each."] || ![self has:@"" in:of]) { return NO; }
+    FoundSeat *list = [self arrayIn:element.name line:first.line];
+    if (!list || [self failed]) { return NO; }
+    if (list.rest.length > 0 || ![Rows hasValues:list.type] || [Rows isKeyed:list.type] || ![[Rows heldBy:list.type] isEqualToString:of]) { return NO; }
+    UInteger k = 1; BOOL goesOn = YES;
+    while (goesOn && k < body.count) {
+        Stmt *s = body[k];
+        if (s.kind != IfStmt) { break; }
+        Expr *c = [self readThere:s.exprs[0] of:x in:element type:of];
+        if (!c) { break; }
+        MutableArray<String *> *later = [MutableArray array]; [Things uses:body from:k + 1 to:body.count into:later];
+        BOOL isUsed = [later containsObject:x];
+        // it is made again after this, so nothing may have changed until then
+        if (isUsed && (s.other.count > 0 || ![Flow ends:s.body])) { break; }
+        goesOn = isUsed; k += 1;
+        Stmt *new = [Stmt when:c line:s.line]; [out addObject:new];
+        MutableArray<String *> *yes = [MutableArray array]; [Things uses:s.body from:0 to:s.body.count into:yes];
+        MutableArray<String *> *no = [MutableArray array]; [Things uses:s.other from:0 to:s.other.count into:no];
+        if ([yes containsObject:x]) { [new.body addObject:first]; }
+        if ([no containsObject:x]) { [new.other addObject:first]; }
+        [new.body addObjectsFromArray:s.body]; [new.other addObjectsFromArray:s.other];
+    }
+    if (k == 1) { return NO; }
+    if (goesOn) { [out addObject:first]; }
+    for (UInteger j = k; j < body.count; j++) { [out addObject:body[j]]; }
+    return YES;
+}
 /// `from`: which of `pools` are in the innermost loop. `after`: the names that are used after this, or in another round of a loop around it.
-- (void)body:(Array<Stmt *> *)body pools:(Array<OpenPool *> *)pools from:(UInteger)from depth:(UInteger)depth after:(Array<String *> *)after out:(MutableArray<Stmt *> *)out
+- (void)body:(Array<Stmt *> *)given pools:(Array<OpenPool *> *)pools from:(UInteger)from depth:(UInteger)depth after:(Array<String *> *)after out:(MutableArray<Stmt *> *)out
 {
     UInteger known = self.env.count;
+    MutableArray<Stmt *> *made = [MutableArray array]; Array<Stmt *> *body = [self askedThere:given out:made] ? made : given;
     for (UInteger k = 0; k < body.count; k++) {
         if ([self failed]) { return; }
         Stmt *s = [self told:body[k]]; UInteger l = s.line;
