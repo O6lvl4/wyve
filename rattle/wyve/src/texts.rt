@@ -739,8 +739,11 @@ impl<'a> Texts<'a> {
 
     /// Which kinds of variables each name stands for, in the order of the text.
     fn kinds(&self, body: &[Stmt], out: &mut Kinds) {
+        // what comes a second time in one place says something about the same variable, such as that it is `const`
+        let mut here: Vec<&String> = Vec::new();
         for s in body.iter() {
-            if let Some((x, kind)) = declared_as(s, &|t| self.shapes.has(t)) {
+            if let Some((x, kind)) = declared_as(s, &|t| self.shapes.has(t)).filter(|d| !here.contains(&d.0)) {
+                here.push(x);
                 match out.iter_mut().find(|k| k.0 == *x) {
                     Some(k) => if !k.1.contains(&kind) {
                         k.1.push(kind);
@@ -2073,10 +2076,14 @@ fn declared_as<'b>(s: &'b Stmt, is_shape: &dyn Fn(&str) -> bool) -> Option<(&'b 
 /// innermost first.
 fn by_kind(kinds: &Kinds, now: Vec<(String, String)>, body: &[Stmt]) -> Vec<Stmt> {
     let mut now = now;
+    let mut here: Vec<(String, String)> = Vec::new();
     let is_shape = |t: &str| kinds.iter().any(|k| k.1.iter().any(|w| w.strip_prefix('*').unwrap_or(w) == t));
     let mut out = Vec::new();
     for s in body.iter() {
         let new = declared_as(s, &is_shape).and_then(|(x, kind)| {
+            if let Some(y) = lookup(&here, x) {
+                return Some((x.clone(), y.clone()));
+            }
             let k = lookup(kinds, x)?.iter().position(|w| *w == kind)?;
             Some((x.clone(), if k == 0 { x.clone() } else { format!("{x}$as{k}") }))
         });
@@ -2104,7 +2111,8 @@ fn by_kind(kinds: &Kinds, now: Vec<(String, String)>, body: &[Stmt]) -> Vec<Stmt
             Stmt::Loop(_, lo, sub, hi, b, l) => Stmt::Loop(to, lo, sub, hi, b, l),
             s => s,
         });
-        if let Some(n) = new {
+        if let Some(n) = new.filter(|_| !matches!(out.last(), Some(Stmt::Loop(..)))) {
+            here.push(n.clone());
             now.insert(0, n);
         }
     }
