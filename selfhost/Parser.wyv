@@ -59,6 +59,12 @@
 @property String *why;
 @property UInteger whyLine;
 @property String *note;
+/// The tokens that were written over, and where they were: a parse can be undone
+@property MutableArray<Token> *old;
+@property MutableArray<UInteger> *oldAt;
+/// What the method whose body is read returns
+@property Gives gives;
+- (void)overwrite:(UInteger)at with:(Token)t;
 - (void)reset:(UInteger)at;
 - (void)wrong:(String *)why line:(UInteger)line;
 - (void)wrong:(String *)why line:(UInteger)line note:(String *)note;
@@ -102,7 +108,8 @@
 - (Expr *)unary;
 - (Expr *)named:(UInteger)line;
 - (Expr *)bracketed;
-- (Expr *)keyed:(UInteger)line;
+- (void)copied:(BOOL)changes shown:(String *)shown line:(UInteger)line;
+- (Expr *)keyed:(BOOL)changes line:(UInteger)line;
 - (Expr *)block:(UInteger)line;
 - (Expr *)message:(UInteger)line;
 - (Expr *)formatOf:(String *)method line:(UInteger)line;
@@ -112,7 +119,20 @@
 - (Expr *)placeOf:(Expr *)made;
 @end
 @implementation Parser
-- (void)reset:(UInteger)at { self.at = at; self.why = @""; self.whyLine = 0; self.note = @""; }
+- (void)overwrite:(UInteger)at with:(Token)t
+{
+    if (self.why.length > 0) { return; }
+    [self.old addObject:self.tokens[at]]; [self.oldAt addObject:at];
+    self.tokens[at] = t;
+}
+- (void)reset:(UInteger)at
+{
+    while (self.old.count > 0) {
+        self.tokens[self.oldAt[self.oldAt.count - 1]] = self.old[self.old.count - 1];
+        [self.old removeLastObject]; [self.oldAt removeLastObject];
+    }
+    self.at = at; self.why = @""; self.whyLine = 0; self.note = @"";
+}
 - (void)wrong:(String *)why line:(UInteger)line { [self wrong:why line:line note:@""]; }
 - (void)wrong:(String *)why line:(UInteger)line note:(String *)note
 {
@@ -426,7 +446,7 @@
         if ([self took:@"~"]) { Expr *a = [self unary]; return [Expr make:BitXor of:a and:[Expr make:NegExpr of:[Expr make:IntExpr number:1]]]; }
         // a row of an array of arrays; anywhere else there has to be a name
         if ([self took:@"@["]) { Expr *e = [Expr call:@"#list" selector:@""]; [self list:@"]" into:e]; return e; }
-        if ([s isEqualToString:@"@{"]) { return [self keyed:t.line]; }
+        if ([s isEqualToString:@"@{"]) { return [self keyed:NO line:t.line]; }
         if ([s isEqualToString:@"^"]) { return [self block:t.line]; }
         [self wrong:[String stringWithFormat:@"expected an expression, found `%@`", s] line:t.line];
         return [self nothing];
@@ -516,15 +536,24 @@
     if ([self is:@"."] && e.kind == CallExpr && ([e.name isEqualToString:@"#await"] || [e.name isEqualToString:@"#as"])) { return [Expr send:[self fields:@""] to:e]; }
     return e;
 }
-/// `@{key: value, …}`
-- (Expr *)keyed:(UInteger)line
+/// After a literal, if it is copied: ` mutableCopy]`
+- (void)copied:(BOOL)changes shown:(String *)shown line:(UInteger)line
 {
+    if (!changes) { return; }
+    if (![[self name:@"`mutableCopy`"] isEqualToString:@"mutableCopy"]) { [self wrong:[String stringWithFormat:@"expected `[%@ mutableCopy]`", shown] line:line]; }
+    [self expect:@"]"];
+}
+/// `@{key: value, …}`, or `[@{…} mutableCopy]`
+- (Expr *)keyed:(BOOL)changes line:(UInteger)line
+{
+    if (changes) { [self expect:@"["]; }
     [self expect:@"@{"];
     Expr *e = [Expr call:@"#keys" selector:@""]; UInteger count = 0;
     while ([self lists:@"}" count:count]) {
         [e.parts addObject:[self expression]]; [self expect:@":"]; [e.parts addObject:[self expression]];
         count += 1;
     }
+    [self copied:changes shown:@"@{…}" line:line];
     for (UInteger i = 0; i < e.parts.count; i += 2) {
         Expr *k = e.parts[i];
         for (UInteger j = 0; j < i && (k.kind == TextExpr || k.kind == IntExpr); j += 2) {
