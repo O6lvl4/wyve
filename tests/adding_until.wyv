@@ -1,0 +1,47 @@
+// Loops that add to arrays that are properties, and return from the middle: the arrays are whole by then.
+@interface Box : Struct
+@property (nonatomic) MutableArray<int> *items;
+@property (nonatomic) MutableArray<int> *others;
+@property (nonatomic) MutableArray<float> *halves;
+- (int)take:(Array<int> *)xs until:(int)x;
+- (void)fill:(int)n;
+- (int)sum;
+- (int)deep:(int)n;
+- (String *)word:(int)n;
+@end
+@implementation Box
+- (int)sum { int s = 7; for (int x in _items) { s = (s * 31 + x) % 1000003; } for (int x in _others) { s = (s * 31 + x) % 1000003; } for (float x in _halves) { s = (s * 31 + (int)(x * 2.0f)) % 1000003; } return s; }
+// what it returns asks the arrays themselves
+- (int)take:(Array<int> *)xs until:(int)x
+{
+    for (int y in xs) {
+        if (y == x) { return (int)_items.count * 1000 + (_items.count > 0 ? _items[_items.count - 1] : -1); }
+        [_items addObject:y];
+        if (y % 3 == 0) { [_others addObject:y]; }
+        [_halves addObject:(float)y / 2.0f];
+        if (y == x + 1) { return [self sum]; }
+    }
+    return -1;
+}
+// returns nothing
+- (void)fill:(int)n { for (int i = 0; i < 1000; i++) { if (i == n) { return; } [_items addObject:i]; } [_items addObject:-1]; }
+// from a loop in a loop, with more after it that is not reached
+- (int)deep:(int)n
+{
+    for (int i = 0; i < 50; i++) { for (int k = 0; k < i; k++) { if (i * k > n) { return i * 100 + k; } [_items addObject:i + k]; } [_others addObject:i]; }
+    [_items addObject:12345];
+    return 0;
+}
+- (String *)word:(int)n { for (int i = 0; i < 100; i++) { [_items addObject:i]; if (i == n) { return [String stringWithFormat:@"%zu of %d", _items.count, i]; } } return @"none"; }
+@end
+int main(void) {
+    MutableArray<int> *xs = [MutableArray array];
+    for (int i = 0; i < 100; i++) { [xs addObject:i * 37 % 101]; }
+    Box a; Log(@"%d %d %d", [a take:xs until:xs[0]], [a take:xs until:xs[60]], [a sum]);
+    Box b; Log(@"%d %d %zu", [b take:xs until:200], [b sum], b.items.count);
+    Box c; int at = [c take:xs until:xs[70] - 1]; Log(@"%d %d", at, [c sum]);
+    Box d; [d fill:0]; Log(@"%zu", d.items.count); [d fill:300]; [d fill:3]; Log(@"%zu %d", d.items.count, [d sum]); [d fill:-1]; Log(@"%zu", d.items.count);
+    Box e; Log(@"%d %d %zu %zu", [e deep:500], [e sum], e.items.count, e.others.count); Log(@"%d %d", [e deep:100000], [e sum]);
+    Box f; Log(@"%@", [f word:50]); Log(@"%@ %zu", [f word:200], f.items.count);
+    return 0;
+}
