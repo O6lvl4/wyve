@@ -7459,6 +7459,17 @@ def scan_objects():
         expect(("Fact_in_at_" in body.group(0)) == bool(copies), f"{name}: whole elements are {'not ' if copies else ''}taken")
 tests["scan objects"] = scan_objects
 
+def text_among():
+    """`[@[@"a", @"b"] containsObject:x]` makes no array, for a string of an object neither"""
+    f = HERE / "tests/text_among.wyv"
+    for how in ([], ["--quick"]): rc, out = run(WYVEC, "run", f, *how); expect((rc, out) == (0, '1 1 1 0 0\n1 2 22 3\n0\n1\n0\n10 3 5\n1 0\nmade\n'), (rc, out))
+    with tempfile.TemporaryDirectory() as d:
+        ll = Path(d) / "a.ll"; rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out); ir = ll.read_text()
+    for name in ("Reader_isKey", "Reader_keys", "Reader_from_", "T_isVowel_", "T_kind_"):
+        body = re.search(rf'^define [^\n]*@{name}\(.*?^}}', ir, re.S | re.M); expect(body, f"no {name}")
+        expect("literal$" not in body.group(0) and "wyve_pool" not in body.group(0), f"{name} makes an array, or a copy")
+tests["text among"] = text_among
+
 def own_pools_structs():
     """The same for what the structs of a method have in their arrays and strings: this took 3 GB."""
     t = 0

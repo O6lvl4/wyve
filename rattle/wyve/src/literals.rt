@@ -70,6 +70,24 @@ fn is_steady(e: &Expr) -> bool {
     }
 }
 
+/// `[@[@"a", @"b"] containsObject:x]`: the strings, and `x`
+pub fn among(e: &Expr) -> Option<(&[Expr], &Expr)> {
+    let Expr::Send(to, s, args) = e else { return None };
+    let (Expr::Call(l, _, all), [x]) = (&**to, args.as_slice()) else { return None };
+    let fits = l == LIST && s == "containsObject:" && !all.is_empty() && all.len() <= 64 && all.iter().all(|a| matches!(a, Expr::Text(_)));
+    if fits { Some((all.as_slice(), x)) } else { None }
+}
+
+/// The same without the array: `x` is held against one after the other. For an `x` that can be worked out again and again
+pub fn one_of(all: &[Expr], x: &Expr) -> Expr {
+    let asked = |t: &Expr| match x {
+        Expr::Var(x) => Expr::Call(x.clone(), String::from("isEqualToString:"), vec![t.clone()]),
+        x => Expr::Send(Box::new(x.clone()), String::from("isEqualToString:"), vec![t.clone()]),
+    };
+    let first = asked(&all[0]);
+    all[1..].iter().fold(first, |a, t| Expr::Binary(Op::Or, Box::new(a), Box::new(asked(t))))
+}
+
 /// What takes a key, or an element of a set, and as which of its arguments
 fn key_of(s: &str) -> Option<usize> {
     match s {
@@ -395,6 +413,12 @@ impl<'a> Literals<'a> {
     }
 
     fn expr(&mut self, names: &Names, e: &Expr, when: When, first: &mut Vec<Stmt>, line: u64) -> E<Expr> {
+        if let Some((all, x @ Expr::Var(n))) = among(e) {
+            if lookup(names, n).is_some_and(|t| t == TEXT) && !self.methods.has("isEqualToString:") {
+                self.read = true;
+                return Ok(one_of(all, x));
+            }
+        }
         let later = if when == When::Again { When::Again } else { When::Maybe };
         let lazy = |k: usize| match e {
             Expr::Binary(Op::And | Op::Or, _, _) | Expr::Cond(_, _, _) => k > 0,
