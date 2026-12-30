@@ -1,0 +1,307 @@
+//! Loops in loops, of which it is asked once, before the outermost, whether all their places are within.
+//!
+//! In `ys[x * h + y] = xs[y * w + x]` each place is a sum of products of the counters and of numbers that stay as they are. None
+//! of these goes down as a counter goes up, so the last round of every loop has the largest place. If that is within, all are,
+//! and nothing on the way to it goes round. The loops are then as in C, and LLVM knows what to do with them. If not, or if a
+//! number is so large that this cannot be told, the loops run as they are written, and stop where they would.
+
+use crate::parallel::WITHIN;
+use crate::sweep::{below_count, reads, until, without_step};
+use crate::typed::*;
+use crate::tree::{Number, Op};
+
+const WORD: Number = Number::UInt64;
+
+/// Numbers that stay as they are have to be less than two to the power of this, so that a product of two and some more still fit.
+const FEW: u32 = 28;
+
+/// More than that, and the loops would be long to have twice.
+const MOST: usize = 48;
+
+/// From where to where a number goes, each as something that is known before the loops, and with how many bits it surely fits.
+#[derive(Clone)]
+struct Span {
+    least: Val,
+    most: Val,
+    bits: u32,
+}
+
+struct Freed {
+    /// What is set anywhere in the loops
+    set: Vec<String>,
+    /// The numbers that are known so far
+    known: Vec<(String, Span)>,
+    asks: Vec<Val>,
+    freed: usize,
+}
+
+fn var(x: &str) -> Val {
+    Val::Var(WORD, String::from(x))
+}
+
+fn put(x: &str, e: Val) -> Code {
+    Code::Set(WORD, String::from(x), e)
+}
+
+/// The same with what is known to be a number worked out.
+fn plain(op: Op, a: Val, b: Val) -> Val {
+    match (op, &a, &b) {
+        (Op::Wrap, Val::Lit(_, 0), _) => b,
+        (Op::Wrap | Op::WrapSub, _, Val::Lit(_, 0)) => a,
+        (Op::WrapMul, Val::Lit(_, 0), _) | (Op::WrapMul, _, Val::Lit(_, 0)) => u64_of(0),
+        (Op::WrapMul, Val::Lit(_, 1), _) => b,
+        (Op::WrapMul, _, Val::Lit(_, 1)) => a,
+        (Op::Wrap, Val::Lit(_, x), Val::Lit(_, y)) => u64_of(x.wrapping_add(*y)),
+        (Op::WrapSub, Val::Lit(_, x), Val::Lit(_, y)) => u64_of(x.wrapping_sub(*y)),
+        (Op::WrapMul, Val::Lit(_, x), Val::Lit(_, y)) => u64_of(x.wrapping_mul(*y)),
+        _ => bin(op, a, b),
+    }
+}
+
+fn sets(s: &Code, out: &mut Vec<String>) {
+    s.each(&mut |s| if let Code::Set(_, x, _) = s {
+        if !out.contains(x) {
+            out.push(x.clone());
+        }
+    });
+}
+
+/// Only assignments, branches and loops.
+fn is_plain(s: &Code, count: &mut usize) -> bool {
+    match s {
+        Code::Skip | Code::Assume(_, _) => true,
+        Code::Set(_, _, _) | Code::Store(_, _, _, _, _) => {
+            *count += 1;
+            true
+        }
+        Code::Seq(a, b) | Code::If(_, a, b) => is_plain(a, count) && is_plain(b, count),
+        Code::While(_, b) => is_plain(b, count),
+        _ => false,
+    }
+}
+
+impl Freed {
+    fn ask(&mut self, e: Val) {
+        let is_known = match &e {
+            Val::Cmp(_, Op::Lt, a, b) => matches!((&**a, &**b), (Val::Lit(_, a), Val::Lit(_, b)) if a < b),
+            Val::Cmp(_, Op::Le, a, b) => matches!((&**a, &**b), (Val::Lit(_, a), Val::Lit(_, b)) if a <= b),
+            _ => false,
+        };
+        if !is_known && !self.asks.contains(&e) {
+            self.asks.push(e);
+        }
+    }
+
+    fn forget(&mut self, gone: &[String]) {
+        self.known.retain(|k| !gone.contains(&k.0));
+    }
+
+    /// From where to where `e` goes, and the same without a check. What has to hold for that is asked for.
+    fn span(&mut self, e: &Val) -> Option<(Span, Val)> {
+        match e {
+            Val::Lit(WORD, k) if *k < 1 << 31 => Some((Span { least: e.clone(), most: e.clone(), bits: 64 - k.leading_zeros() }, e.clone())),
+            Val::Var(WORD, x) => {
+                if let Some(k) = self.known.iter().find(|k| k.0 == *x) {
+                    return Some((k.1.clone(), e.clone()));
+                }
+                if self.set.contains(x) {
+                    return None;
+                }
+                self.ask(cmp(WORD, Op::Lt, e.clone(), u64_of(1 << FEW)));
+                Some((Span { least: e.clone(), most: e.clone(), bits: FEW }, e.clone()))
+            }
+            Val::Bin(WORD, op @ (Op::Add | Op::Wrap | Op::Mul | Op::WrapMul), a, b) => {
+                let (a, p) = self.span(a)?;
+                let (b, q) = self.span(b)?;
+                let is_sum = matches!(op, Op::Add | Op::Wrap);
+                let (op, bits) = if is_sum { (Op::Wrap, a.bits.max(b.bits) + 1) } else { (Op::WrapMul, a.bits + b.bits) };
+                if bits > 62 {
+                    return None;
+                }
+                Some((Span { least: plain(op, a.least, b.least), most: plain(op, a.most, b.most), bits }, bin(op, p, q)))
+            }
+            Val::Bin(WORD, Op::Sub, a, b) => {
+                let (a, p) = self.span(a)?;
+                let (b, q) = self.span(b)?;
+                // not so in the first round, where the program asks itself: `if (x > 0) { … xs[x - 1] … }`
+                if matches!((&b.most, &a.least), (Val::Lit(_, k), Val::Lit(_, least)) if k > least) {
+                    return None;
+                }
+                self.ask(cmp(WORD, Op::Le, b.most.clone(), a.least.clone()));
+                Some((Span { least: plain(Op::WrapSub, a.least, b.most), most: plain(Op::WrapSub, a.most, b.least), bits: a.bits }, bin(Op::WrapSub, p, q)))
+            }
+            _ => None,
+        }
+    }
+
+    /// The same as `span`, but nothing is asked for in vain.
+    fn try_span(&mut self, e: &Val) -> Option<(Span, Val)> {
+        let asked = self.asks.len();
+        let all = self.span(e);
+        if all.is_none() {
+            self.asks.truncate(asked);
+        }
+        all
+    }
+
+    /// A place, and whether it is known to be within once all has been asked.
+    fn place(&mut self, a: &str, n: &str, at: &Val) -> (Val, bool) {
+        if n != WITHIN {
+            let asked = self.asks.len();
+            let (count, inner) = match below_count(at) {
+                Some((count, inner)) if !self.set.iter().any(|x| reads(count, x)) => (Some(count.clone()), inner),
+                _ => (None, at),
+            };
+            if let Some((s, e)) = self.span(inner) {
+                if let Some(count) = count {
+                    self.ask(cmp(WORD, Op::Lt, s.most.clone(), count));
+                }
+                self.ask(cmp(WORD, Op::Lt, s.most, Val::Size(String::from(a), String::from(n))));
+                self.freed += 1;
+                return (e, true);
+            }
+            self.asks.truncate(asked);
+        }
+        (self.value(at), false)
+    }
+
+    fn value(&mut self, e: &Val) -> Val {
+        if let Val::Bin(WORD, _, _, _) = e {
+            if let Some((_, e)) = self.try_span(e) {
+                return e;
+            }
+        }
+        match e {
+            Val::Load(t, a, n, at) => {
+                let (at, known) = self.place(a, n, at);
+                Val::Load(*t, a.clone(), if known { String::from(WITHIN) } else { n.clone() }, Box::new(at))
+            }
+            Val::Bin(t, op, a, b) => {
+                let a = self.value(a);
+                Val::Bin(*t, *op, Box::new(a), Box::new(self.value(b)))
+            }
+            Val::Cmp(t, op, a, b) => {
+                let a = self.value(a);
+                cmp(*t, *op, a, self.value(b))
+            }
+            Val::Neg(t, a) => Val::Neg(*t, Box::new(self.value(a))),
+            Val::Math(t, f, a) => Val::Math(*t, *f, Box::new(self.value(a))),
+            Val::Fma(t, a, b, c) => {
+                let a = self.value(a);
+                let b = self.value(b);
+                Val::Fma(*t, Box::new(a), Box::new(b), Box::new(self.value(c)))
+            }
+            Val::Conv(WORD, Number::Int, a) => match self.try_span(a) {
+                // the mask changes nothing then, and tells LLVM that it fits
+                Some((s, a)) => {
+                    if s.bits > 31 {
+                        self.ask(cmp(WORD, Op::Lt, s.most, u64_of(1 << 31)));
+                    }
+                    Val::Conv(WORD, Number::Int, Box::new(bin(Op::BitAnd, a, u64_of((1 << 31) - 1))))
+                }
+                None => Val::Conv(WORD, Number::Int, Box::new(self.value(a))),
+            },
+            Val::Conv(f, t, a) => Val::Conv(*f, *t, Box::new(self.value(a))),
+            e => e.clone(),
+        }
+    }
+
+    fn code(&mut self, s: &Code) -> Code {
+        match s {
+            Code::Set(WORD, x, e) => match self.try_span(e) {
+                Some((s, e)) => {
+                    self.forget(&[x.clone()]);
+                    self.known.push((x.clone(), s));
+                    put(x, e)
+                }
+                None => {
+                    let e = self.value(e);
+                    self.forget(&[x.clone()]);
+                    put(x, e)
+                }
+            },
+            Code::Set(t, x, e) => Code::Set(*t, x.clone(), self.value(e)),
+            Code::Store(t, a, n, at, e) => {
+                let (at, known) = self.place(a, n, at);
+                let e = self.value(e);
+                Code::Store(*t, a.clone(), if known { String::from(WITHIN) } else { n.clone() }, at, e)
+            }
+            Code::Seq(a, b) => {
+                let a = self.code(a);
+                seq(a, self.code(b))
+            }
+            Code::If(c, a, b) => {
+                let c = self.value(c);
+                let was = self.known.clone();
+                let mut gone = Vec::new();
+                sets(a, &mut gone);
+                sets(b, &mut gone);
+                let a = self.code(a);
+                self.known = was.clone();
+                let b = self.code(b);
+                self.known = was;
+                self.forget(&gone);
+                branch(c, a, b)
+            }
+            Code::While(c, b) => self.turns(c, b),
+            // what is told to LLVM, and marks: these belong to the loops as they are written
+            _ => Code::Skip,
+        }
+    }
+
+    /// A loop. Of its counter it is known from where to where it goes, if it begins at something known and goes up by one.
+    fn turns(&mut self, c: &Val, b: &Code) -> Code {
+        let mut gone = Vec::new();
+        sets(b, &mut gone);
+        let counts = until(c).and_then(|(i, less, h)| {
+            let round = without_step(b, i)?;
+            let mut inside = Vec::new();
+            sets(&round, &mut inside);
+            let from = self.known.iter().find(|k| k.0 == *i).map(|k| k.1.clone())?;
+            // where it ends may not change on the way
+            if inside.contains(i) || gone.iter().any(|x| reads(h, x)) {
+                return None;
+            }
+            let (to, h) = self.try_span(h)?;
+            Some((i.clone(), less, from, to, h, round))
+        });
+        let Some((i, less, from, to, h, round)) = counts else {
+            self.forget(&gone);
+            let c = self.value(c);
+            let b = self.code(b);
+            self.forget(&gone);
+            return Code::While(c, Box::new(b));
+        };
+        self.forget(&gone);
+        // the last round has `i + less + 1 == h`; where there is none this goes round, and is no place
+        let last = plain(Op::WrapSub, to.most, u64_of(less + 1));
+        self.known.push((i.clone(), Span { least: from.least, most: last, bits: from.bits.max(to.bits) }));
+        let b = self.code(&round);
+        self.forget(&gone);
+        let i = var(&i);
+        let test = cmp(WORD, Op::Lt, if less > 0 { bin(Op::Wrap, i.clone(), u64_of(less)) } else { i.clone() }, h);
+        let Val::Var(_, x) = &i else { return Code::Skip };
+        Code::While(test, Box::new(seq(b, put(x, bin(Op::Wrap, i.clone(), u64_of(1))))))
+    }
+}
+
+/// `while (c) b` with a loop in it: what has to hold before it so that its places are within, and then the same without asking.
+pub fn known_nest(c: &Val, b: &Code) -> Option<(Vec<Val>, Code)> {
+    let mut nested = false;
+    b.each(&mut |s| nested = nested || matches!(s, Code::While(_, _)));
+    let mut count = 0;
+    if !nested || !is_plain(b, &mut count) || count > MOST {
+        return None;
+    }
+    let (i, _, _) = until(c)?;
+    let mut set = Vec::new();
+    sets(b, &mut set);
+    let start = var(i);
+    let from = Span { least: start.clone(), most: start.clone(), bits: FEW };
+    let mut f = Freed { set, known: vec![(i.clone(), from)], asks: vec![cmp(WORD, Op::Lt, start, u64_of(1 << FEW))], freed: 0 };
+    let all = f.turns(c, b);
+    if f.freed == 0 || f.asks.len() > 24 {
+        return None;
+    }
+    Some((f.asks, all))
+}

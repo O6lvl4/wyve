@@ -77,6 +77,8 @@ enum Beside {
     Less(u64),
     /// From a value that stays: how far each round goes from there, or `None` if it goes down by one
     Far(usize, Option<u64>),
+    /// Somewhere, but known to be within
+    Loose,
 }
 
 struct Sweep<'a> {
@@ -343,6 +345,18 @@ impl<'a> Sweep<'a> {
         matches!(e, Val::Var(T, _) | Val::Lit(T, _)) && self.rests(e)
     }
 
+    /// `place`, or the place as it is if it is known to be within already: then only what is stored next to what matters.
+    fn spot(&mut self, arr: &str, len: &str, at: &Val) -> Option<Val> {
+        if let Some(at) = self.place(arr, len, at) {
+            return Some(at);
+        }
+        if len != WITHIN {
+            return None;
+        }
+        self.ways.push((String::from(arr), String::from(len), Beside::Loose));
+        Some(at.clone())
+    }
+
     /// `i`, or `i` and what stays: the same without a check, for when it is known that all of it is within.
     fn place(&mut self, arr: &str, len: &str, at: &Val) -> Option<Val> {
         let (count, at) = match below_count(at) {
@@ -538,7 +552,7 @@ impl<'a> Sweep<'a> {
         Some(match e {
             Val::Var(_, _) | Val::Lit(_, _) => e.clone(),
             Val::Load(t, a, n, i) => {
-                let at = self.place(a, n, i)?;
+                let at = self.spot(a, n, i)?;
                 Val::Load(*t, a.clone(), String::from(WITHIN), Box::new(at))
             }
             Val::Bin(T, op @ (Op::Add | Op::Sub | Op::Mul), a, b) => {
@@ -784,7 +798,7 @@ impl<'a> Sweep<'a> {
                     return None;
                 }
                 let e = self.calm(e)?;
-                let at = self.place(a, n, at)?;
+                let at = self.spot(a, n, at)?;
                 Code::Store(*t, a.clone(), String::from(WITHIN), at, e)
             }
             _ => return None,
@@ -972,7 +986,7 @@ pub fn below_count(at: &Val) -> Option<(&Val, &Val)> {
 /// `then`, if all that the rounds from `i` to `.until` read and write is there: it is if the last one is.
 fn all_within(w: &Sweep, then: Code) -> Code {
     let mut asked = then;
-    let ways = w.ways.iter().map(|(a, n, beside)| (Val::Size(a.clone(), n.clone()), beside));
+    let ways = w.ways.iter().filter(|x| x.1 != WITHIN).map(|(a, n, beside)| (Val::Size(a.clone(), n.clone()), beside));
     for (size, beside) in ways.chain(w.counts.iter().map(|(n, beside)| (n.clone(), beside))) {
         let fits = |rest: Val, then: Code| branch(cmp(WORD, Op::Le, uv(UNTIL), rest), then, Code::Skip);
         asked = match beside {
@@ -992,6 +1006,7 @@ fn all_within(w: &Sweep, then: Code) -> Code {
                 let far = if by.is_none() { bin(Op::WrapSub, k, uv(w.i)) } else { k };
                 branch(cmp(WORD, Op::Lt, far, size), fits(bin(Op::Wrap, room, u64_of(1)), asked), Code::Skip)
             }
+            Beside::Loose => asked,
             // `i` is no less than `k` from the start, and so is where it ends
             Beside::Less(k) => branch(cmp(WORD, Op::Ge, uv(w.i), u64_of(*k)), branch(cmp(WORD, Op::Le, bin(Op::WrapSub, uv(UNTIL), u64_of(*k)), size), asked, Code::Skip), Code::Skip),
         };
@@ -1521,7 +1536,7 @@ fn swept_with(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool, most: usize)
         return None;
     }
     // what lies next to each other comes one after the other only in a loop that goes up by one
-    let is_near = !w.ways.iter().any(|x| matches!(x.2, Beside::Far(_, _)));
+    let is_near = !w.ways.iter().any(|x| matches!(x.2, Beside::Far(_, _) | Beside::Loose));
     // `s += xs[i]` and nothing else
     let run = match (only_set(&all), w.totals.as_slice()) {
         (Some((x, e)), [s]) if pairs && is_near && x == s => added(s, e).and_then(|e| run_of(e, elements(&body))),
@@ -1537,6 +1552,10 @@ fn swept_with(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool, most: usize)
     let mut forks = false;
     all.each(&mut |s| forks = forks || matches!(s, Code::If(_, _, _)));
     let asks = w.note || w.wide || !w.ends.is_empty() || !w.totals.is_empty() || !long.is_empty() || w.big.is_some();
+    // where all are known to be within, LLVM has nothing left to learn about places
+    if !asks && w.ways.iter().all(|x| x.1 == WITHIN) {
+        return None;
+    }
     if w.ways.is_empty() || !(asks || forks || !w.beside.is_empty() || !matches!(h, Val::Var(_, _)) || less > 0) {
         return None;
     }
@@ -1663,7 +1682,7 @@ fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u6
     let is_long = cmp(WORD, Op::Ge, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SURE));
     // On Arm a short one does not try whether none is below 0, as in `in_runs`
     // Elsewhere `packed` takes short ones, but only of what lies next to each other
-    let is_far = w.ways.iter().any(|x| matches!(x.2, Beside::Far(_, _)));
+    let is_far = w.ways.iter().any(|x| matches!(x.2, Beside::Far(_, _) | Beside::Loose));
     let sure = if w.pairs || is_far { next(1) } else { Code::Skip };
     let try_few = branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), branch(is_long, set_word(CAP, u64_of(TRY)), sure), Code::Skip);
     seq(set_word(CAP, u64_of(SWEEP / most)), seq(try_few, repeat(below(UNTIL), all_then(first, Code::Skip))))
@@ -2334,7 +2353,7 @@ pub fn sought(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Co
     moves.push(i.clone());
     let mut still = Vec::new();
     let test = w.calm(&held(&renamed(ends, &names), &moves, &mut still))?;
-    if w.notes > 0 || w.ways.is_empty() || !w.before.is_empty() || (0..w.set.len()).any(|k| reads(&test, &w.set[k].1)) {
+    if w.notes > 0 || w.ways.is_empty() || w.ways.iter().any(|x| x.2 == Beside::Loose) || !w.before.is_empty() || (0..w.set.len()).any(|k| reads(&test, &w.set[k].1)) {
         return None;
     }
     // counted from 0, so that LLVM sees how many there are
