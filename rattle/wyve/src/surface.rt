@@ -420,6 +420,8 @@ impl Program {
                 _ => None,
             },
             Expr::Call(t, s, all) if s == "#make" || s == "new" && all.is_empty() => Some(t.clone()),
+            // a string that an object has: the library is not among the interfaces yet
+            Expr::Call(t, s, _) if t == "Wyve$Objects" && s == "stringAt:offset:" => Some(String::from("Wyve$String")),
             Expr::Call(t, s, _) => {
                 let held = lookup(env, t);
                 let mut all = self.ifaces.iter().chain(self.extensions.iter()).filter(|i| i.0 == *t || Some(&i.0) == held).flat_map(|i| i.1.iter());
@@ -586,10 +588,10 @@ impl Program {
         Some(ty).filter(|_| open == subscripts)
     }
 
-    /// Is one of two strings, or structs, put into an array here?
+    /// Is one of two strings, or structs, put into an array or an object here?
     fn adds_choice(&self, env: &Holds, call: &Expr) -> bool {
         let (is_one, sel, all) = match call {
-            Expr::Call(x, sel, all) => (lookup(env, x).map_or(false, |t| self.is_held(t)), sel, all),
+            Expr::Call(x, sel, all) => (sel == TO_OBJECT || lookup(env, x).map_or(false, |t| self.is_held(t)), sel, all),
             Expr::Send(_, sel, all) => (false, sel, all),
             _ => return false,
         };
@@ -831,11 +833,15 @@ impl Program {
     }
 }
 
-/// What goes into an array, if it is one of two: which argument, the question, and the two.
+/// `o.name = s;` of an object, by now
+const TO_OBJECT: &str = "giveAt:offset:string:";
+
+/// What goes into an array, or into an object, if it is one of two: which argument, the question, and the two.
 fn chosen<'a>(sel: &str, all: &'a [Expr]) -> Option<(usize, &'a Expr, &'a Expr, &'a Expr)> {
     let k = match sel {
         "addObject:" | "insertObject:atIndex:" => 0,
         "replaceObjectAtIndex:withObject:" => 1,
+        TO_OBJECT => 2,
         _ => return None,
     };
     match all.get(k) {
