@@ -70,6 +70,7 @@ struct Heap {
     counts: bool,
     /// The methods in which one ends
     drains: Vec<String>,
+    x86: bool,
 }
 
 /// What holds in one method.
@@ -190,10 +191,17 @@ fn each(selector: &str, all: &[String], line: u64) -> Vec<Stmt> {
     all.iter().map(|x| Stmt::Do(ask(selector, vec![Expr::Var(x.clone())]), line)).collect()
 }
 
-/// What was noted since the mark goes, but not what is in one of `kept`.
-fn drained(mark: &str, kept: &[String], line: u64) -> Vec<Stmt> {
+/// What was noted since the mark goes, but not what is in one of `kept`: on x86 that is compared, and else counted meanwhile.
+fn drained(x86: bool, mark: &str, kept: &[String], line: u64) -> Vec<Stmt> {
+    let mark = Expr::Var(String::from(mark));
+    if x86 && !kept.is_empty() && kept.len() <= 4 {
+        let mut all = vec![mark];
+        all.extend(kept.iter().map(|x| Expr::Var(x.clone())));
+        all.resize(5, int(0));
+        return vec![Stmt::Do(ask("drain:but:and:and:and:", all), line)];
+    }
     let mut out = each("hold:", kept, line);
-    out.push(Stmt::Do(ask("drain:", vec![Expr::Var(String::from(mark))]), line));
+    out.push(Stmt::Do(ask("drain:", vec![mark]), line));
     out.append(&mut each("release:", kept, line));
     out
 }
@@ -803,16 +811,16 @@ impl Method<'_> {
                     let mut all = vec![Stmt::Declare(Number::UInt64, mark.clone(), ask("mark", Vec::new()), l)];
                     all.append(&mut self.body(&env, &open, from, depth + 1, &later, b)?);
                     if !b.last().map_or(false, |s| ends_there(s)) {
-                        all.append(&mut drained(&mark, &kept, b.last().map_or(l, |s| s.line())));
+                        all.append(&mut drained(self.heap.x86, &mark, &kept, b.last().map_or(l, |s| s.line())));
                     }
                     out.push(Stmt::Pool(all, l));
                     continue;
                 }
                 Stmt::Leave(_, _) => if let Some((mark, kept)) = pools.get(from) {
-                    out.append(&mut drained(mark, kept, l));
+                    out.append(&mut drained(self.heap.x86, mark, kept, l));
                 },
                 Stmt::Return(None, _) => if let Some((mark, _)) = pools.first() {
-                    out.append(&mut drained(mark, &[], l));
+                    out.append(&mut drained(self.heap.x86, mark, &[], l));
                 },
                 Stmt::Return(Some(e), _) => {
                     let object = self.heap.given(self.gives);
@@ -835,7 +843,7 @@ impl Method<'_> {
                     };
                     out.push(Stmt::Declare(t, given.clone(), e, l));
                     let kept = if object.is_some() { vec![given.clone()] } else { Vec::new() };
-                    out.append(&mut drained(mark, &kept, l));
+                    out.append(&mut drained(self.heap.x86, mark, &kept, l));
                     out.push(Stmt::Return(Some(Expr::Var(given)), l));
                     continue;
                 }
@@ -936,7 +944,7 @@ impl Program {
             }
             drains.extend(more);
         }
-        let heap = Heap { kinds, sigs, readonly: self.readonly.clone(), counts, drains };
+        let heap = Heap { kinds, sigs, readonly: self.readonly.clone(), counts, drains, x86: self.x86 };
         for (n, defs, _) in self.impls.iter_mut() {
             for (d, b) in defs.iter_mut() {
                 let of = if d.method && heap.kind(n).is_some() { Some(n.clone()) } else { None };

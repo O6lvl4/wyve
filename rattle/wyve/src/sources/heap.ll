@@ -363,7 +363,118 @@ define linkonce_odr i64 @Wyve$Heap_mark() nounwind alwaysinline {
 }
 
 ; What was noted since goes, if nobody has it now, and with it what only that had.
-define linkonce_odr void @Wyve$Heap_drain_(i64 %mark) nounwind inlinehint {
+; The same where up to four variables see an object, which stays if nobody else has it. The other way is to `hold` them meanwhile. This
+; is quicker on x86, where many additions to one number wait for each other, and slower on Apple's chips.
+define linkonce_odr void @Wyve$Heap_drain_but_and_and_and_(i64 %mark0, i64 %a, i64 %b, i64 %c, i64 %d) nounwind alwaysinline {
+  %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
+  %p.many = getelementptr i8, ptr %h, i64 8
+  br label %next
+next:
+  %mark = phi i64 [ %mark0, %0 ], [ %mark, %had ], [ %mark.up, %keep ], [ %mark, %free ], [ %mark, %maybe ], [ %mark, %list ]
+  %many = load i64, ptr %p.many
+  %done = icmp ule i64 %many, %mark
+  br i1 %done, label %out, label %one
+one:
+  %last = sub i64 %many, 1
+  store i64 %last, ptr %p.many
+  %all = load ptr, ptr %h
+  %at = getelementptr i64, ptr %all, i64 %last
+  %object = load i64, ptr %at
+  %o = inttoptr i64 %object to ptr
+  %count = load i32, ptr %o
+  %low = and i32 %count, 2147483647
+  %has = icmp ne i32 %low, 0
+  br i1 %has, label %had, label %look
+look:
+  %is.a = icmp eq i64 %object, %a
+  %is.b = icmp eq i64 %object, %b
+  %is.c = icmp eq i64 %object, %c
+  %is.d = icmp eq i64 %object, %d
+  %ab = or i1 %is.a, %is.b
+  %cd = or i1 %is.c, %is.d
+  %is.seen = or i1 %ab, %cd
+  br i1 %is.seen, label %keep, label %gone
+keep:
+  ; its note goes below what is still to be looked at
+  %low.at = getelementptr i64, ptr %all, i64 %mark
+  %other = load i64, ptr %low.at
+  store i64 %other, ptr %at
+  store i64 %object, ptr %low.at
+  store i64 %many, ptr %p.many
+  %mark.up = add i64 %mark, 1
+  br label %next
+had:
+  %said = or i32 %count, -2147483648
+  store i32 %said, ptr %o
+  br label %next
+gone:
+  %a.piece = and i64 %object, -65536
+  %piece = inttoptr i64 %a.piece to ptr
+  %what = load i64, ptr %piece
+  %strong = and i64 %what, 65535
+  %p.kind = getelementptr i8, ptr %piece, i64 8
+  %k = load ptr, ptr %p.kind
+  %first = getelementptr i8, ptr %o, i64 8
+  br label %each
+each:
+  %i = phi i64 [ 0, %gone ], [ %i.next, %each.one ]
+  %all.done = icmp uge i64 %i, %strong
+  br i1 %all.done, label %texts, label %each.one
+each.one:
+  %p = getelementptr i64, ptr %first, i64 %i
+  %child = load i64, ptr %p
+  call void @Wyve$Heap_lose_(i64 %child)
+  %i.next = add i64 %i, 1
+  br label %each
+texts:
+  %many.texts = lshr i64 %what, 16
+  %first.text = getelementptr i64, ptr %first, i64 %strong
+  br label %text
+text:
+  %t = phi i64 [ 0, %texts ], [ %t.next, %text.one ]
+  %texts.done = icmp uge i64 %t, %many.texts
+  br i1 %texts.done, label %free, label %text.one
+text.one:
+  %t.two = shl i64 %t, 1
+  %t.at = getelementptr i64, ptr %first.text, i64 %t.two
+  %t.bytes = load ptr, ptr %t.at
+  call void @free(ptr %t.bytes)
+  %t.next = add i64 %t, 1
+  br label %text
+free:
+  store i32 -1, ptr %o
+  %o.turn = getelementptr i8, ptr %o, i64 4
+  %turn = load i32, ptr %o.turn
+  %turn.next = add i32 %turn, 1
+  store i32 %turn.next, ptr %o.turn
+  %p.free = getelementptr %wyve.piece, ptr %piece, i64 0, i32 2
+  %others = load ptr, ptr %p.free
+  store ptr %others, ptr %first
+  store ptr %o, ptr %p.free
+  %p.used = getelementptr %wyve.piece, ptr %piece, i64 0, i32 3
+  %used = load i64, ptr %p.used
+  %used.now = sub i64 %used, 1
+  store i64 %used.now, ptr %p.used
+  %had.some = icmp ne ptr %others, null
+  br i1 %had.some, label %next, label %maybe
+maybe:
+  ; the first that is free in it. The piece in use is looked at anyway
+  %k.piece = getelementptr %wyve.kind, ptr %k, i64 0, i32 4
+  %in.use = load ptr, ptr %k.piece
+  %is.it = icmp eq ptr %in.use, %piece
+  br i1 %is.it, label %next, label %list
+list:
+  %k.more = getelementptr %wyve.kind, ptr %k, i64 0, i32 5
+  %more = load ptr, ptr %k.more
+  %p.next = getelementptr %wyve.piece, ptr %piece, i64 0, i32 5
+  store ptr %more, ptr %p.next
+  store ptr %piece, ptr %k.more
+  br label %next
+out:
+  ret void
+}
+
+define linkonce_odr void @Wyve$Heap_drain_(i64 %mark) nounwind alwaysinline {
   %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
   %p.many = getelementptr i8, ptr %h, i64 8
   br label %next
