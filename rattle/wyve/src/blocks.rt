@@ -11,6 +11,7 @@
 //!       { … body(xs[i]); … }    →    { … [T f$block1:xs[i] low:low$1]; … }
 
 use crate::conform::ADDED_TO_STRINGS;
+use crate::constants::{common, worked, written};
 use crate::lex::{tokens, Kind, Mistake, Token};
 use crate::parse::Parser;
 use crate::program::*;
@@ -511,6 +512,8 @@ struct Rewriting {
     structs: Vec<(String, Fields)>,
     /// How many blocks the function at hand has had
     count: usize,
+    /// The `auto` variables whose type is only known later
+    unknown: Vec<String>,
     /// For the blocks, which are read only now
     devices: Vec<crate::devices::Device>,
 }
@@ -647,6 +650,9 @@ impl Rewriting {
             if used.contains(&c.0) && !own.contains(&c.0) && !around.iter().any(|a| a.0 == c.0) {
                 around.push(c);
             }
+        }
+        if let Some(x) = self.unknown.iter().find(|x| used.contains(*x) && !own.contains(*x) && lookup(env, x).is_none()) {
+            return unsupported(line, format!("`{x}` in a block, where `auto` stands for the type: write that instead. This"));
         }
         let mut changed = Vec::new();
         sets(&body, &mut changed);
@@ -1069,6 +1075,55 @@ impl Rewriting {
         Ok(copies)
     }
 
+    /// The type of a number, where that is plain to see: it is worked out for all only when there are no blocks any more.
+    fn number_of(&self, env: &Scope, e: &Expr) -> Option<Number> {
+        let gives = |iface: &str, method: bool, s: &str| {
+            let mut all = self.ifaces.iter().filter(|i| i.0 == iface).flat_map(|i| i.1.iter());
+            match all.find(|d| d.method == method && d.selector == s)?.gives {
+                Gives::Value(t) => Some(t),
+                _ => None,
+            }
+        };
+        match e {
+            Expr::Int(_) => written(&Expr::Binary(Op::Add, Box::new(e.clone()), Box::new(Expr::Int(0)))),
+            Expr::Float(_) => Some(Number::Float),
+            Expr::Double(_) => Some(Number::Double),
+            Expr::Bool(_) | Expr::Not(_) => Some(Number::Bool),
+            Expr::Cast(t, _) => Some(*t),
+            Expr::Neg(a) => self.number_of(env, a),
+            Expr::Var(x) if x.ends_with(".count") || x.ends_with(".length") || x.ends_with(".#") => Some(Number::UInt64),
+            Expr::Var(x) => match (x.split_once('.'), lookup(env, if x == "self" || x.starts_with("self.") { THIS } else { x.split('.').next().unwrap_or(x) })?) {
+                (None, Held::Value(Type::Value(t))) => Some(*t),
+                (Some((_, f)), Held::Value(Type::Record(t, false, _))) => lookup(lookup(&self.structs, t)?, f).copied(),
+                _ => None,
+            },
+            Expr::Index(a, _) => match lookup(env, a)? {
+                Held::Array(t, _) | Held::Growing(t) => Number::named(t),
+                Held::Value(Type::Record(t, false, _)) if t == "Wyve$String" => Some(Number::Byte),
+                _ => None,
+            },
+            Expr::Binary(op, a, b) => match op {
+                Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::And | Op::Or => Some(Number::Bool),
+                Op::Shl | Op::Shr => worked(self.number_of(env, a), None),
+                _ => {
+                    let own = |e: &Expr| if matches!(e, Expr::Int(_)) { Some(None) } else { self.number_of(env, e).map(|t| Some(t)) };
+                    let (a, b) = (own(a)?, own(b)?);
+                    if a.is_none() && b.is_none() { written(e) } else if matches!(op, Op::Min | Op::Max) { common(a, b) } else { worked(a, b) }
+                }
+            },
+            Expr::Call(x, s, _) => match lookup(env, x) {
+                Some(Held::Value(Type::Record(t, false, _))) => gives(t, true, s),
+                Some(_) => None,
+                None if x == "self" => match lookup(env, THIS)? {
+                    Held::Value(Type::Record(t, _, _)) => gives(t, true, s),
+                    _ => None,
+                },
+                None => gives(x, false, s),
+            },
+            _ => None,
+        }
+    }
+
     fn stmts(&mut self, place: &Place, env: Scope, body: &[Stmt]) -> E<Vec<Stmt>> {
         let mut env = env;
         let mut out = Vec::new();
@@ -1102,6 +1157,7 @@ impl Rewriting {
             let here = match s {
                 Stmt::Declare(t, x, _, _) => Some((x, Held::Value(Type::Value(*t)))),
                 Stmt::Record(t, x, _, _, _) if t != "#same" && t != "#auto" => Some((x, Held::Value(Type::Record(t.clone(), false, false)))),
+                Stmt::Record(t, x, es, _, _) if t == "#auto" => es.first().and_then(|e| self.number_of(&env, e)).map(|t| (x, Held::Value(Type::Value(t)))),
                 Stmt::Records(t, x, _, _) => Some((x, array(t))),
                 Stmt::Buffer(t, x, _, _) => Some((x, array(&String::from(t.name())))),
                 Stmt::Pointer(t, x, _, _) if t == "Wyve$String" || t == "mutable Wyve$String" => Some((x, Held::Growing(String::from("Wyve$String")))),
@@ -1124,6 +1180,10 @@ impl Rewriting {
             };
             if let Some((x, h)) = here {
                 env.insert(0, (x.clone(), h));
+            } else if let Stmt::Record(t, x, _, _, _) = s {
+                if t == "#auto" {
+                    self.unknown.push(x.clone());
+                }
             }
         }
         Ok(out)
@@ -1167,7 +1227,7 @@ impl Program {
         }
         let mut r = Rewriting {
             ifaces: self.ifaces.clone(), impls: self.impls.clone(), made: Vec::new(), versions: Vec::new(),
-            orders: Vec::new(), sorts: Vec::new(), structs: self.structs.clone(), count: 0, devices: self.driven.clone(),
+            orders: Vec::new(), sorts: Vec::new(), structs: self.structs.clone(), count: 0, unknown: Vec::new(), devices: self.driven.clone(),
         };
         let mut impls: Vec<(String, Vec<Def>, u64)> = Vec::new();
         for (at, (n, defs, l)) in self.impls.iter().enumerate() {
