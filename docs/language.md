@@ -906,7 +906,10 @@ int (^scaled)(int) = ^(int x) { return x * factor; };
 As in Objective-C it goes on with the `factor` there was when it was made. The variable cannot be given another block later.
 What takes a block can call it or pass it on, but not return it, so nothing outlives what it refers to. A function that takes a block is compiled once for each it
 gets, with no pointer to a function: LLVM can put the block into the loop. C cannot call such a
-function, and `-` methods cannot take blocks.
+function.
+
+A `-` method can take one as well, `[shelf each:^(int i) { … }]`. A block in a method reads `self` and `_x`: as a struct is a value, it has a copy
+of what `self` is when the block is made, and cannot change it. It can return a string or a struct, too: `String *(^name)(int) = ^(int i) { … };`.
 
 These take a block that can end the walk, as in Objective-C. Each is a statement of its own, and `return` goes on with the next one:
 

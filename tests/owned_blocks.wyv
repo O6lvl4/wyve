@@ -1,0 +1,71 @@
+// Blocks and `self`: methods that take blocks, blocks that read `self`, and what blocks return. Tested by `blocks and self` in test.py.
+@interface Ball : Struct
+@property int x;
+@property String *name;
+- (int)twice;
+@end
+typedef struct { int at, x; } Spot;
+@interface Shelf : Struct
+@property int factor;
+@property MutableArray<int> *items;
+@property Ball ball;
+- (void)each:(void (^)(int))body;
+- (void)eachTwice:(void (^)(int))body;
+- (int)sum:(int (^)(int))of;
+- (int)scaled;
+- (void)add:(int (^)(int))of;
+- (int)kept;
+- (int)deep;
+- (MutableArray<Spot> *)spots;
+@end
+@interface Table
++ (void)from:(int)low to:(int)high do:(void (^)(int))body;
++ (String *)say:(int)n by:(String * (^)(int))name;
++ (Ball)best:(int)n by:(Ball (^)(int))make;
++ (int)own:(int)n;
++ (int)twice:(int)n;
+@end
+@interface String (Each)
+- (void)eachByte:(void (^)(Byte))body;
+- (int)spacesAnd:(int)n;
+@end
+
+@implementation Ball
+- (int)twice { return self.x * 2; }
+@end
+@implementation Shelf
+- (void)each:(void (^)(int))body { for (int i in self.items) { body(i * _factor); } }
+- (void)eachTwice:(void (^)(int))body { [self each:body]; [self each:^(int i) { body(i + self.factor); }]; }
+- (int)sum:(int (^)(int))of { int sum = 0; for (int i in self.items) { sum += of(i); } return sum; }
+- (int)scaled { return [self sum:^(int i) { return i * self.factor + _ball.x + [self.ball twice]; }]; }
+- (void)add:(int (^)(int))of { [self.items addObject:of(_factor)]; self.factor += 1; }
+- (int)kept { int (^of)(int) = ^(int i) { return i + _factor; }; self.factor = 100; return of(1) + _factor; }
+- (int)deep { int out = 0; MutableArray<int> *found = [MutableArray array]; [self each:^(int i) { [Table from:0 to:2 do:^(int k) { [found addObject:i + k + _factor]; }]; }]; for (int f in found) { out += f; } return out; }
+- (MutableArray<Spot> *)spots { MutableArray<Spot> *all = [MutableArray array]; [self each:^(int i) { [all addObject:(Spot){i, self.ball.x}]; }]; return all; }
+@end
+@implementation Table
++ (void)from:(int)low to:(int)high do:(void (^)(int))body { for (int i = low; i < high; i++) { body(i); } }
++ (String *)say:(int)n by:(String * (^)(int))name { return [name(n) stringByAppendingString:name(n + 1)]; }
++ (Ball)best:(int)n by:(Ball (^)(int))make { Ball best = make(0); for (int i = 1; i < n; i++) { Ball b = make(i); if (b.x > best.x) { best = b; } } return best; }
++ (int)twice:(int)n { return n * 2; }
++ (int)own:(int)n { int (^of)(int) = ^(int i) { return [self twice:i]; }; return of(n); }
+@end
+@implementation String (Each)
+- (void)eachByte:(void (^)(Byte))body { for (Byte c in self) { body(c); } }
+- (int)spacesAnd:(int)n { MutableArray<int> *seen = [MutableArray array]; [Table from:0 to:n do:^(int i) { if (self[i] == ' ') { [seen addObject:i]; } }]; return (int)seen.count + (int)self.length; }
+@end
+
+int main(void) {
+    Shelf s = [Shelf new]; s.factor = 3; [s.items addObject:1]; [s.items addObject:2]; s.ball = (Ball){10, @"red"};
+    MutableArray<int> *all = [MutableArray array];
+    [s each:^(int i) { [all addObject:i]; }]; [s eachTwice:^(int i) { [all addObject:i]; }]; for (int i in all) { Print(@"%d ", i); } Log(@"");
+    Log(@"%d %d", [s sum:^(int i) { return i * i; }], s.scaled);
+    [s add:^(int f) { return f * 5; }]; Log(@"%d %d", s.items[2], s.factor); Log(@"%d %d", s.kept, s.factor); Log(@"%d %d", s.deep, s.spots[1].x);
+    MutableArray<Shelf> *shelves = [MutableArray array]; [shelves addObject:s]; Print(@"%d ", [shelves[0] sum:^(int i) { return i; }]); [shelves[0] each:^(int i) { Print(@"%d ", i); }]; Log(@"");
+    int n = 5; String *(^name)(int) = ^(int i) { return i > n ? @"many " : [String stringWithFormat:@"%d ", i]; };
+    Log(@"%@%@", [Table say:5 by:name], name(9)); Log(@"%zu", name(3).length);
+    Ball best = [Table best:4 by:^(int i) { return (Ball){i * (3 - i), name(i)}; }]; Log(@"%d %@", best.x, best.name);
+    Ball (^made)(int) = ^(int i) { Ball b = {i, @"made"}; return b; }; Log(@"%d %@ %d", made(4).x, made(5).name, [made(6) twice]);
+    MutableArray<Byte> *bytes = [MutableArray array]; [@"a b c" eachByte:^(Byte c) { if (c != ' ') { [bytes addObject:c]; } }]; String *t = @"a b c"; [t eachByte:^(Byte c) { Print(@"%c-", c); }]; Log(@"%zu %d %d", bytes.count, [t spacesAnd:3], [Table own:4]);
+    return 0;
+}

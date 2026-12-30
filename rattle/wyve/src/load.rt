@@ -1179,7 +1179,8 @@ impl Files {
     /// The mistake as it is said to the user, or in the way that clang does.
     pub fn rendered(&self, m: &Mistake, file: &str, clang: bool) -> String {
         let code = m.code;
-        let message = as_written(&m.message);
+        // what a block calls the `self` around it
+        let message = as_written(&m.message).replace("this$", "self");
         let notes: Vec<String> = m.notes.iter().map(|n| as_written(n)).collect();
         let k = (m.line / FILE_LINES) as usize;
         let shown = if k > 0 && k < self.files.len() { self.files[k].shown.as_str() } else { file };
