@@ -44,6 +44,8 @@ const ROW: &str = ".row";
 const CAP: &str = ".cap";
 /// The same for what is multiplied
 const LARGE_FACTOR: &str = ".large.factor";
+/// The same for products that are added as they are
+const LARGE_PRODUCT: &str = ".large.product";
 const END: &str = ".end";
 const FINE: &str = ".fine";
 const KIND: &str = ".kind";
@@ -67,6 +69,8 @@ struct Sweep<'a> {
     longs: Vec<String>,
     /// Is a product of two `int`s an `int` somewhere?
     narrow: bool,
+    /// Is one added as it is?
+    products: bool,
     beside: Vec<Val>,
     /// The arrays that it goes through, each with its length
     ways: Vec<(String, String, Beside)>,
@@ -566,9 +570,13 @@ impl<'a> Sweep<'a> {
                 branch(c, a, b)
             }
             Code::Set(T, x, e) if self.totals.contains(x) => {
-                let e = self.calm(added(x, e)?)?;
+                let e = added(x, e)?;
+                // not with a known number, of which `sized` takes no note
+                let is_product = matches!(e, Val::Bin(T, Op::Mul, a, b) if !matches!(**a, Val::Lit(_, _)) && !matches!(**b, Val::Lit(_, _)));
+                let e = self.calm(e)?;
                 let e = self.named(T, e);
-                self.sized(LARGE, &e);
+                self.sized(if is_product { LARGE_PRODUCT } else { LARGE }, &e);
+                self.products = self.products || is_product;
                 put(T, x, int(Op::Wrap, var(T, x), e))
             }
             Code::Set(L, x, e) if self.longs.contains(x) => {
@@ -702,6 +710,16 @@ fn span_for(steps: &[(Op, i32, bool)]) -> Option<(i32, i32)> {
     if lo > hi { None } else { Some((lo as i32, hi as i32)) }
 }
 
+/// The rounds without the notes of products, for factors so small that these need none.
+fn without_products(s: &Code) -> Code {
+    match s {
+        Code::Seq(a, b) => joined(without_products(a), without_products(b)),
+        Code::If(c, a, b) => branch(c.clone(), without_products(a), without_products(b)),
+        Code::Set(T, x, _) if x == LARGE_PRODUCT => Code::Skip,
+        s => s.clone(),
+    }
+}
+
 /// `(Int64)a * b`, of two `int`s: these.
 fn long_factors(e: &Val) -> Option<(&Val, &Val)> {
     if let Val::Bin(L, Op::Mul | Op::WrapMul, a, b) = e {
@@ -717,8 +735,8 @@ fn signed_sizes(s: &Code, factor: u32) -> Code {
     match s {
         Code::Seq(a, b) => seq(signed_sizes(a, factor), signed_sizes(b, factor)),
         Code::If(c, a, b) => branch(c.clone(), signed_sizes(a, factor), signed_sizes(b, factor)),
-        Code::Set(T, x, Val::Bin(T, Op::BitOr, a, e)) if x == LARGE || x == LARGE_FACTOR => {
-            let moved = int(Op::Wrap, (**e).clone(), lit(T, if x == LARGE { 1 << 20 } else { 1u64 << factor }));
+        Code::Set(T, x, Val::Bin(T, Op::BitOr, a, e)) if x == LARGE || x == LARGE_FACTOR || x == LARGE_PRODUCT => {
+            let moved = int(Op::Wrap, (**e).clone(), lit(T, if x == LARGE_FACTOR { 1u64 << factor } else { 1 << 20 }));
             put(T, x, int(Op::BitOr, (**a).clone(), moved))
         }
         s => s.clone(),
@@ -795,7 +813,7 @@ pub fn swept(c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
     totals.extend(longs.iter().cloned());
     let most = totals.iter().map(|x| times(&all, x)).max().unwrap_or(1);
     let mut w = Sweep {
-        i, set, totals, longs, narrow: false, pairs, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: raised(&still), signs, inside: false, notes: 0, note: false, wide: false,
+        i, set, totals, longs, narrow: false, products: false, pairs, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: raised(&still), signs, inside: false, notes: 0, note: false, wide: false,
         factors: false, starts: Vec::new(), ends: Vec::new(),
     };
     if !w.rests(h) || most > 4 {
@@ -875,7 +893,7 @@ fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u6
     let was = |x: &str| format!(".was.{x}");
     let below = |x: &str| cmp(WORD, Op::Lt, uv(i), uv(x));
     let end = bin(Op::Wrap, uv(i), bin(Op::Min, bin(Op::WrapSub, uv(UNTIL), uv(i)), uv(CAP)));
-    let mut first = vec![set_word(END, end), set_word(CAP, u64_of(SWEEP / most)), set_word(&was(i), uv(i)), put(T, LARGE, lit(T, 0)), put(T, LARGE_FACTOR, lit(T, 0))];
+    let mut first = vec![set_word(END, end), set_word(CAP, u64_of(SWEEP / most)), set_word(&was(i), uv(i)), put(T, LARGE, lit(T, 0)), put(T, LARGE_FACTOR, lit(T, 0)), put(T, LARGE_PRODUCT, lit(T, 0))];
     let mut back = set_word(i, uv(&was(i)));
     for (t, x) in w.set.iter().filter(|v| from.contains(&v.1)) {
         first.push(put(*t, &was(x), var(*t, x)));
@@ -890,14 +908,29 @@ fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u6
     let above = |bits: u32| (u32::MAX << bits) as u64;
     // 0: none is below 0, 1: some are, and 2: some are large
     let next = |k: u64| set_word(KIND, u64_of(k));
+    let is = |k: u64| cmp(WORD, Op::Eq, uv(KIND), u64_of(k));
     let turns = |b: Code, bits: u64, factor: u64, k: u64| {
-        let again = seq(back.clone(), next(k));
-        let ask = branch(is_large(LARGE, bits), again.clone(), if w.factors { branch(is_large(LARGE_FACTOR, factor), again, Code::Skip) } else { Code::Skip });
+        let again = || seq(back.clone(), next(k));
+        let mut ask = Code::Skip;
+        for (x, bits, there) in [(LARGE_PRODUCT, bits, w.products), (LARGE_FACTOR, factor, w.factors), (LARGE, bits, true)] {
+            if there {
+                ask = branch(is_large(x, bits), again(), ask);
+            }
+        }
         seq(repeat(below(END), b), ask)
     };
-    let few = branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), turns(body.clone(), above(20), above(factor), 1), turns(signed_sizes(body, factor), above(21), above(factor + 1), 2));
-    let slowly = seq(repeat(below(END), b.clone()), next(1));
-    let mut few = branch(cmp(WORD, Op::Lt, uv(KIND), u64_of(2)), few, slowly.clone());
+    let signed = |k: u64| turns(signed_sizes(body, factor), above(21), above(factor + 1), k);
+    // With factors below 2^10, products that are added as they are need no note of their own. One step more, for larger ones
+    let (steps, few) = if w.products {
+        let small = without_products(body);
+        let first = turns(small.clone(), above(20), above(10), 1);
+        let second = turns(signed_sizes(&small, 10), above(21), above(11), 2);
+        (3, branch(is(0), first, branch(is(1), second, signed(3))))
+    } else {
+        (2, branch(is(0), turns(body.clone(), above(20), above(factor), 1), signed(2)))
+    };
+    let slowly = seq(repeat(below(END), b.clone()), next(steps - 1));
+    let mut few = branch(cmp(WORD, Op::Lt, uv(KIND), u64_of(steps)), few, slowly.clone());
     // the same in 64 bits, from -2^62 to 2^62
     for x in w.longs.iter() {
         few = branch(cmp(L, Op::Ge, of(L, Op::Wrap, var(L, x), lit(L, 1 << 62)), lit(L, 0)), few, slowly.clone());
@@ -1105,7 +1138,7 @@ pub fn sought(c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
         set.push((t, x.clone()));
     });
     let mut w = Sweep {
-        i, set, totals: Vec::new(), longs: Vec::new(), narrow: false, pairs, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: Vec::new(), signs, inside: false, notes: 0, note: false, wide: false,
+        i, set, totals: Vec::new(), longs: Vec::new(), narrow: false, products: false, pairs, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: Vec::new(), signs, inside: false, notes: 0, note: false, wide: false,
         factors: false, starts: Vec::new(), ends: Vec::new(),
     };
     if !w.rests(h) {

@@ -13,6 +13,10 @@
 @bounds(xs: n, ys: n)
 + (int)dot:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start;
 @bounds(xs: n, ys: n)
++ (int)tripled:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)cubes:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start;
+@bounds(xs: n, ys: n)
 + (Int64)twice:(const int *)xs with:(const int *)ys count:(UInteger)n from:(Int64)start;
 @bounds(xs: n, out: n)
 + (void)each:(const int *)xs into:(int *)out count:(UInteger)n;
@@ -65,6 +69,18 @@
 {
     int s = start;
     for (UInteger i = 0; i < n; i++) { s += xs[i] * ys[i]; }
+    return s;
+}
++ (int)tripled:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start
+{
+    int s = start;
+    for (UInteger i = 0; i < n; i++) { s += xs[i] * 30000; }
+    return s;
+}
++ (int)cubes:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start
+{
+    int s = start;
+    for (UInteger i = 0; i < n; i++) { s += xs[i] * ys[i] * xs[i]; }
     return s;
 }
 + (Int64)twice:(const int *)xs with:(const int *)ys count:(UInteger)n from:(Int64)start

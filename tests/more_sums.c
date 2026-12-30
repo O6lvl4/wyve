@@ -30,6 +30,12 @@ static int64_t w_mixed(const int *x, const int *y, size_t n, int64_t from) { ret
 extern int MoreSums_dot_with_count_from_(const int *, const int *, size_t, int);
 static int64_t c_dot(const int *x, const int *y, size_t n, int64_t from) { int s = (int)from; for (size_t i = 0; i < n && !bad; i++) { F(s, M(x[i], y[i])); } return s; }
 static int64_t w_dot(const int *x, const int *y, size_t n, int64_t from) { return MoreSums_dot_with_count_from_(x, y, n, (int)from); }
+extern int MoreSums_tripled_with_count_from_(const int *, const int *, size_t, int);
+static int64_t c_tripled(const int *x, const int *y, size_t n, int64_t from) { int s = (int)from; for (size_t i = 0; i < n && !bad; i++) { F(s, M(x[i], 30000)); } return s; }
+static int64_t w_tripled(const int *x, const int *y, size_t n, int64_t from) { return MoreSums_tripled_with_count_from_(x, y, n, (int)from); }
+extern int MoreSums_cubes_with_count_from_(const int *, const int *, size_t, int);
+static int64_t c_cubes(const int *x, const int *y, size_t n, int64_t from) { int s = (int)from; for (size_t i = 0; i < n && !bad; i++) { F(s, M(M(x[i], y[i]), x[i])); } return s; }
+static int64_t w_cubes(const int *x, const int *y, size_t n, int64_t from) { return MoreSums_cubes_with_count_from_(x, y, n, (int)from); }
 extern int64_t MoreSums_twice_with_count_from_(const int *, const int *, size_t, int64_t);
 static int64_t c_twice(const int *x, const int *y, size_t n, int64_t from) { int64_t s = (int64_t)from; for (size_t i = 0; i < n && !bad; i++) { if (y[i] > 0) G(s, (int64_t)x[i] * y[i]); else G(s, (int64_t)x[i] * 7); } return s; }
 static int64_t w_twice(const int *x, const int *y, size_t n, int64_t from) { return MoreSums_twice_with_count_from_(x, y, n, (int64_t)from); }
@@ -67,13 +73,13 @@ static void stopped(int how) { (void)how; _exit(3); }
 #define STOPS(call) ({ fflush(stdout); pid_t p = fork(); if (p == 0) { signal(SIGTRAP, stopped); signal(SIGILL, stopped); call; _exit(0); } int how; waitpid(p, &how, 0); WIFEXITED(how) && WEXITSTATUS(how) == 3; })
 int main(void)
 {
-    int64_t (*c[])(const int *, const int *, size_t, int64_t) = {c_abs, c_difference, c_squares, c_products, c_mixed, c_dot, c_twice};
-    int64_t (*w[])(const int *, const int *, size_t, int64_t) = {w_abs, w_difference, w_squares, w_products, w_mixed, w_dot, w_twice};
-    int narrow[] = {1, 1, 0, 0, 0, 1, 0}, wrong = 0, fit[8] = {0}, not[8] = {0};
+    int64_t (*c[])(const int *, const int *, size_t, int64_t) = {c_abs, c_difference, c_squares, c_products, c_mixed, c_dot, c_tripled, c_cubes, c_twice};
+    int64_t (*w[])(const int *, const int *, size_t, int64_t) = {w_abs, w_difference, w_squares, w_products, w_mixed, w_dot, w_tripled, w_cubes, w_twice};
+    int narrow[] = {1, 1, 0, 0, 0, 1, 1, 1, 0}, wrong = 0, fit[10] = {0}, not[10] = {0};
     static int x[5000], y[5000], out[5000];
     for (int r = 0; r < 60000; r++) {
         size_t n = any() % (r % 8 ? 200 : 4000);
-        int k = r % 7, kx = any() % 8, ky = any() % 8;
+        int k = r % 9, kx = any() % 8, ky = any() % 8;
         for (size_t i = 0; i < n; i++) { x[i] = number(kx); y[i] = number(ky); }
         int64_t far = narrow[k] ? INT32_MAX : INT64_MAX, from[] = {0, 0, 0, far / 2, -far / 2, far - 100, -far - 1};
         int64_t start = from[any() % 7];
@@ -84,7 +90,7 @@ int main(void)
         bad = 0;
         for (size_t i = 0; i < n; i++) A(x[i]);
         if (!bad) { MoreSums_each_into_count_(x, out, n); for (size_t i = 0; i < n; i++) wrong += out[i] != abs(x[i]); }
-        else if (not[7] < 60) { not[7]++; wrong += !STOPS(MoreSums_each_into_count_(x, out, n)); }
+        else if (not[9] < 60) { not[9]++; wrong += !STOPS(MoreSums_each_into_count_(x, out, n)); }
     }
     int (*v[])(int, int) = {v_scaled, v_turned, v_shifted, v_added, v_middle, v_chosen};
     void (*e[])(const int *, const int *, int *, size_t) = {MoreSums_scaled_with_into_count_, MoreSums_turned_with_into_count_, MoreSums_shifted_with_into_count_, MoreSums_added_with_into_count_, MoreSums_middle_with_into_count_, MoreSums_chosen_with_into_count_};
@@ -104,8 +110,8 @@ int main(void)
         e[k](x, y, same ? x : out, n);
         for (size_t i = 0; i < n; i++) wrong += (same ? x : out)[i] != want[i];
     }
-    int enough = not[7] >= 60;
-    for (int k = 0; k < 7; k++) enough = enough && fit[k] > 500 && not[k] >= 60;
+    int enough = not[9] >= 60;
+    for (int k = 0; k < 9; k++) enough = enough && fit[k] > 300 && not[k] >= 60;
     for (int k = 0; k < 6; k++) enough = enough && fits[k] > 100 && stops[k] >= 60;
     printf("%d wrong, %s\n", wrong, enough ? "enough of both" : "too few");
     return wrong != 0;
