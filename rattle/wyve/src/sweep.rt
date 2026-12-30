@@ -60,6 +60,8 @@ struct Sweep<'a> {
     /// What comes before the statement at hand
     before: Vec<Code>,
     names: usize,
+    /// The `int`s that stay the same and are known not to be below 0
+    raised: Vec<String>,
     /// Is it in a branch?
     inside: bool,
     /// How many notes it takes, and which
@@ -185,6 +187,11 @@ fn held_in(s: &Code, set: &[String], out: &mut Vec<Val>) -> Code {
         Code::If(c, a, b) => Code::If(held(c, set, out), a.clone(), b.clone()),
         s => s.clone(),
     }
+}
+
+/// Those that come from a number without a sign.
+fn raised(all: &[Val]) -> Vec<String> {
+    all.iter().enumerate().filter(|e| matches!(e.1, Val::Conv(WORD | Number::Byte, T, _))).map(|(k, _)| format!(".held.{k}")).collect()
 }
 
 fn holds(all: &[Val]) -> Vec<Code> {
@@ -348,6 +355,7 @@ impl<'a> Sweep<'a> {
         // with a number that is known, one of them does
         let sign = match k {
             Val::Lit(_, k) => (*k as u32 as i32).signum(),
+            Val::Var(T, x) if self.raised.contains(x) => 1,
             _ => 0,
         };
         let sign = if op == Op::Sub { -sign } else { sign };
@@ -607,7 +615,7 @@ pub fn swept(c: &Val, b: &Code) -> Option<Code> {
     }).map(|v| v.1.clone()).collect();
     let most = totals.iter().map(|x| times(&all, x)).max().unwrap_or(1);
     let mut w = Sweep {
-        i, set, totals, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, inside: false, notes: 0, note: false, wide: false,
+        i, set, totals, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: raised(&still), inside: false, notes: 0, note: false, wide: false,
         factors: false, starts: Vec::new(), ends: Vec::new(),
     };
     if !w.rests(h) || most > 4 {
@@ -820,7 +828,7 @@ pub fn sought(c: &Val, b: &Code) -> Option<Code> {
         set.push((t, x.clone()));
     });
     let mut w = Sweep {
-        i, set, totals: Vec::new(), beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, inside: false, notes: 0, note: false, wide: false,
+        i, set, totals: Vec::new(), beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: Vec::new(), inside: false, notes: 0, note: false, wide: false,
         factors: false, starts: Vec::new(), ends: Vec::new(),
     };
     if !w.rests(h) {
