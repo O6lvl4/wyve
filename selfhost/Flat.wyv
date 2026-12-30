@@ -122,6 +122,8 @@
 @property (strong) Flat *answers;
 /// For `Prelude`: whether there are dictionaries or arrays of strings, and the numbers that `[xs sort]` puts in order. And what it leaves for later.
 @property BOOL hasTables;
+/// How many of the implementations are the program's own. The others come after those.
+@property UInteger mine;
 @property (strong) MutableArray<String *> *sorts;
 @property (strong) MutableArray<Later> *later;
 /// What is wrong with it: all mistakes that a pass found

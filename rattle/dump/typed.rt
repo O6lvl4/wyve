@@ -5,6 +5,7 @@
 use crate::stages::*;
 use std::fs;
 use std::sync::Mutex;
+use wyve::lex::Mistake;
 use wyve::load::Files;
 use wyve::program::*;
 use wyve::tree::*;
@@ -332,4 +333,55 @@ pub fn written(folder: &str, at: usize, path: &str) {
     after.push(String::new());
     let _ = fs::write(format!("{folder}/{at}.typed.before"), before.join("\n"));
     let _ = fs::write(format!("{folder}/{at}.typed.after"), after.join("\n"));
+}
+
+/// Keeps what the program has become.
+struct Last(Mutex<Prog>);
+
+impl Looking for Last {
+    fn program(&self, _: &Program, _: usize) {}
+    fn function(&self, _: &Checking) {}
+    fn whole(&self, p: &Prog) {
+        *self.0.lock().unwrap() = p.clone();
+    }
+}
+
+/// A whole program as it is checked, for `wyvec.wyv`: each function, or the mistakes.
+pub fn checked(path: &str, out: &mut String) {
+    out.push_str(&format!("@@ {path}\n"));
+    let mut files = Files::none();
+    let told = |m: &Mistake| format!("not read {} {} | {}\n", m.line, m.message, m.notes.join(" "));
+    match files.load(path) {
+        Ok(()) => {}
+        Err(wyve::load::Stop::System(_)) => return out.push_str("system\n"),
+        Err(wyve::load::Stop::Wrong(m)) => return out.push_str(&told(&m)),
+    }
+    let j = match files.join() {
+        Ok(j) => j,
+        Err(m) => return out.push_str(&told(&m)),
+    };
+    let p = Program::of(j);
+    let last = Last(Mutex::new(Vec::new()));
+    let made = match p.clone().elab_shown(&last) {
+        Err(_) => Program { reads_all: true, ..p }.elab_shown(&last),
+        made => made,
+    };
+    if let Err(ms) = made {
+        out.push_str(&mistakes(&ms));
+        return;
+    }
+    for (name, d) in last.0.lock().unwrap().iter() {
+        out.push_str(&format!("== {name}\n"));
+        match d {
+            wyve::typed::Def::Fun(f) => {
+                let mut lines = vec![String::from("function")];
+                fun(f, &mut lines);
+                lines.push(String::new());
+                out.push_str(&lines.join("\n"));
+            }
+            wyve::typed::Def::Kernel(_) => out.push_str("kernel\n"),
+            wyve::typed::Def::Sys(_) => out.push_str("system\n"),
+            _ => out.push_str("foreign\n"),
+        }
+    }
 }

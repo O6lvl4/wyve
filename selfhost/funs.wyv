@@ -127,11 +127,11 @@
     for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { Shape *shape = [r shape]; [all add:s of:i.name shape:shape]; } }
     [r word]; UInt64 count = [r number];
     for (UInt64 i = 0; i < count; i++) {
-        Asked *a = [[Asked alloc] init]; MutableArray<String *> *known = [MutableArray array];
+        Subject *a = [[Subject alloc] init]; MutableArray<String *> *known = [MutableArray array];
         a.interface = [r word]; a.symbol = [r word]; String *selector = [r word]; BOOL isMethod = [r yes]; a.line = [r number];
         UInt64 constants = [r number]; for (UInt64 k = 0; k < constants; k++) { String *x = [r word]; [known addObject:x]; [r expression]; }
         [r statements:a.body];
-        UInteger k = [all find:selector of:a.interface method:isMethod]; Checked *c = [Checked function:a of:k - 1 in:all constants:known program:p];
+        UInteger k = [all find:selector of:a.interface method:isMethod]; Verdict *c = [Verdict function:a of:k - 1 in:all constants:known program:p];
         [Writer text:[@"== " stringByAppendingString:a.symbol]];
         if (c.later) { [Writer text:@"later"]; continue; }
         for (Four m in c.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, m.b); }

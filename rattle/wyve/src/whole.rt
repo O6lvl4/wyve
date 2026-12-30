@@ -486,6 +486,8 @@ pub trait Looking: Sync {
     /// `mine`: how many of the implementations are not the language's own
     fn program(&self, p: &Program, mine: usize);
     fn function(&self, c: &Checking);
+    /// What all of them have become, before what comes after the check
+    fn whole(&self, _p: &Prog) {}
 }
 
 impl Program {
@@ -686,6 +688,9 @@ impl Program {
         let used = reach(&out, own);
         out.retain(|d| used.contains(&d.0));
         with_pools(&mut out, pooled);
+        if let Some(l) = looking {
+            l.whole(&out);
+        }
         // here, so that `why` and a debugger are shown the same program
         // a debugger shows what an object holds in each of its methods
         let out = if matches!(marks, Marks::None) { crate::unused::left_out(out) } else { out };
