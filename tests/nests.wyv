@@ -1,0 +1,83 @@
+// Loops over rows, each of which adds up a few numbers: see nests.c.
+@interface Nests
+@bounds(xs: rows * wide, out: rows)
++ (void)plain:(const int *)xs rows:(UInteger)rows wide:(UInteger)wide into:(int *)out;
+@bounds(xs: n, ys: n, out: rows)
++ (void)apart:(const int *)xs from:(const int *)ys count:(UInteger)n rows:(UInteger)rows wide:(UInteger)wide into:(int *)out;
+@bounds(xs: rows * mid, ys: mid * wide, out: rows * wide)
++ (void)product:(const int *)xs with:(const int *)ys rows:(UInteger)rows mid:(UInteger)mid wide:(UInteger)wide into:(int *)out;
+@bounds(bs: all, out: n)
++ (void)grey:(const Byte *)bs all:(UInteger)all count:(UInteger)n into:(int *)out;
+@bounds(xs: all, out: n, means: n)
++ (void)threes:(const int *)xs all:(UInteger)all count:(UInteger)n into:(int *)out means:(double *)means;
+@bounds(xs: rows * wide, out: wide)
++ (void)columns:(const int *)xs rows:(UInteger)rows wide:(UInteger)wide into:(int *)out;
+@bounds(xs: n)
++ (void)over:(int *)xs count:(UInteger)n rows:(UInteger)rows wide:(UInteger)wide;
+@end
+
+@implementation Nests
++ (void)plain:(const int *)xs rows:(UInteger)rows wide:(UInteger)wide into:(int *)out
+{
+    for (UInteger r = 0; r < rows; r++) {
+        int s = 0;
+        for (UInteger c = 0; c < wide; c++) { s += xs[r * wide + c]; }
+        out[r] = s;
+    }
+}
++ (void)apart:(const int *)xs from:(const int *)ys count:(UInteger)n rows:(UInteger)rows wide:(UInteger)wide into:(int *)out
+{
+    for (UInteger r = 0; r < rows; r++) {
+        int s = 5;
+        for (UInteger c = 0; c < wide; c++) { s += abs(xs[r + c] - ys[c]); }
+        out[r] = s;
+    }
+}
++ (void)product:(const int *)xs with:(const int *)ys rows:(UInteger)rows mid:(UInteger)mid wide:(UInteger)wide into:(int *)out
+{
+    for (UInteger r = 0; r < rows; r++) {
+        for (UInteger c = 0; c < wide; c++) {
+            int s = 0;
+            for (UInteger k = 0; k < mid; k++) { s += xs[r * mid + k] * ys[k * wide + c]; }
+            out[r * wide + c] = s;
+        }
+    }
+}
++ (void)grey:(const Byte *)bs all:(UInteger)all count:(UInteger)n into:(int *)out
+{
+    for (UInteger r = 0; r < n; r++) {
+        int s = 0;
+        for (UInteger c = 0; c < 4; c++) { s += (int)bs[r * 4 + c]; }
+        out[r] = s / 4;
+    }
+}
++ (void)threes:(const int *)xs all:(UInteger)all count:(UInteger)n into:(int *)out means:(double *)means
+{
+    for (UInteger r = 0; r < n; r++) {
+        int s = 0;
+        int t = -1;
+        for (UInteger c = 0; c < 3; c++) {
+            s += xs[r * 3 + c];
+            t += xs[r * 3 + c] * 2;
+        }
+        out[r] = t;
+        means[r] = (double)s / 3.0;
+    }
+}
++ (void)columns:(const int *)xs rows:(UInteger)rows wide:(UInteger)wide into:(int *)out
+{
+    for (UInteger c = 0; c < wide; c++) {
+        int s = 0;
+        for (UInteger r = 0; r < rows; r++) { s += xs[r * wide + c]; }
+        out[c] = s;
+    }
+}
++ (void)over:(int *)xs count:(UInteger)n rows:(UInteger)rows wide:(UInteger)wide
+{
+    for (UInteger r = 0; r < rows; r++) {
+        int s = 0;
+        for (UInteger c = 0; c < wide; c++) { s += xs[r + c]; }
+        xs[r + 1] = s % 1000;
+    }
+}
+@end

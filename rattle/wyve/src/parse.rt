@@ -2419,7 +2419,8 @@ impl Parser {
             _ => String::new(),
         };
         // `for (Node *n in self.children)`, of objects: what they are in is looked at once
-        if self.symbol_at(1, "*") && self.word_at(3, "in") && !ty.is_empty() && may_be_struct(&ty) && !is_keyword(&ty) && !ty.starts_with("Wyve$") {
+        let own = !ty.is_empty() && may_be_struct(&ty) && !is_keyword(&ty);
+        if own && self.symbol_at(1, "*") && self.word_at(3, "in") && !ty.starts_with("Wyve$") {
             self.skip();
             self.skip();
             let x = self.name("a loop variable")?;
@@ -2527,7 +2528,7 @@ impl Parser {
         }
         let mut start = if self.took(";") {
             Vec::new()
-        } else if value.is_some() || is_auto(&ty) || (may_be_struct(&ty) && !is_keyword(&ty) && self.symbol_at(1, "*") && !self.word_at(3, "in")) {
+        } else if value.is_some() || is_auto(&ty) || (own && self.symbol_at(1, "*") && !self.word_at(3, "in")) {
             // also `Node *n = list.first`, of an object
             self.stmt()?
         } else {
@@ -4683,7 +4684,7 @@ impl Parser {
                 if is_guarded {
                     guarded.push(f.clone());
                 }
-                regs.push((f, bits, at));
+                regs.push((f, bits, at, ty == Number::Wide));
                 at += size;
             }
         }

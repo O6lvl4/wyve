@@ -78,6 +78,9 @@ jobs:
           name: rattle-bin
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends qemu-system-arm lld
+      - run: |
+          rustup toolchain install 1.100.0 --profile minimal -c llvm-tools -t thumbv7em-none-eabihf; rustup default 1.100.0
+          cargo install --locked --git https://github.com/wyve-lang/llvm-irlink --rev 9e473234b8007a6bd20cd88c0d479285e8217376
       - run: python3 test.py boots
 
   # Each program in WebAssembly, where an address has 32 bits.
@@ -138,9 +141,9 @@ jobs:
       - run: |
           tar -xzf bin.tar.gz
           (rattle/linux/get.sh "$RUNNER_TEMP/rattle"; rattle/linux/build.sh "$RUNNER_TEMP/rattle/build/rattle" "$RUNNER_TEMP/rattle/library" out dump) &
-          for t in tokens exprs modules; do bin/wyvec exe selfhost/$t.wyv -o $t; done
+          for t in tokens passes exprs modules; do bin/wyvec exe selfhost/$t.wyv -o $t; done
           wait $!
-      - run: python3 selfhost/compare.py tokens exprs modules out/dump 1 1500
+      - run: python3 selfhost/compare.py tokens passes exprs modules out/dump 1 1500
 
   # Would the tests notice code that is broken? It is about them and not about wyvec, so it runs when asked for:
   #   gh workflow run ci.yml --ref BRANCH

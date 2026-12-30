@@ -1,0 +1,112 @@
+// `Result<T> *` as the name of a struct, one for each `T` that a program asks for. Does what the first part of `results.rt` does. Whether
+// each result is looked at before its value is read comes later.
+
+#import "Lexer.wyv"
+#import "Scan.wyv"
+
+/// What is in a result, and whether it has a `*`
+@interface ResultType : Struct
+@property String *name;
+@property BOOL star;
+@end
+
+@interface Resulter : Struct
+@property MutableArray<Token> *out;
+@property MutableArray<ResultType> *found;
+@property String *why;
+@property UInteger whyLine;
+- (BOOL)wrong:(String *)why line:(UInteger)line;
+- (void)find:(String *)name star:(BOOL)star;
+- (BOOL)read:(Array<Token> *)ts;
++ (String *)source:(Array<ResultType> *)found objects:(Array<String *> *)objects;
+@end
+@implementation Resulter
+- (BOOL)wrong:(String *)why line:(UInteger)line { self.why = why; self.whyLine = line; return NO; }
+- (void)find:(String *)name star:(BOOL)star
+{
+    for (ResultType f in self.found) { if ([f.name isEqualToString:name]) { return; } }
+    ResultType f = [ResultType new]; f.name = name; f.star = star;
+    [self.found addObject:f];
+}
+/// The tokens with these structs come into `out`, also for `[Result value:x]` and `[Result error:e]`. If it gives NO, `why` says what is wrong.
+- (BOOL)read:(Array<Token> *)ts
+{
+    // what the method that is being read returns, and what the variable is that is being declared
+    String *returned = @""; String *declared = @"";
+    // how deep each `[Result …]` lies that is open, and how deep it is now
+    MutableArray<UInteger> *open = [MutableArray array]; UInteger deep = 0; UInteger i = 0;
+    while (i < ts.count) {
+        Token t = ts[i]; UInteger line = t.line;
+        if ([t isSymbol:@";"]) { declared = @""; }
+        if (deep == 0 && ([t isSymbol:@"-"] || [t isSymbol:@"+"]) && [Scan is:@"(" in:ts at:i + 1]) {
+            if (i == 0 || ts[i - 1].kind != SymbolToken || [ts[i - 1] isSymbol:@";"] || [ts[i - 1] isSymbol:@"}"]) { returned = @""; }
+        }
+        if ([t isWord:@"Result"] && [Scan is:@"<" in:ts at:i + 1]) {
+            if (i > 0 && [ts[i - 1] isSymbol:@"<"]) { return [self wrong:@"a `Result` is what a method returns, and is kept in a variable: not in an array or a dictionary" line:line]; }
+            if (![Scan hasWord:ts at:i + 2]) { return [self wrong:@"expected a type after `Result<`" line:line]; }
+            String *name = ts[i + 2].text; UInteger end = 0; BOOL star = NO; BOOL isArray = [name isEqualToString:@"Array"] || [name isEqualToString:@"MutableArray"];
+            // `Result<Array<String *> *> *`
+            if (isArray && [Scan is:@"<" in:ts at:i + 3] && [Scan hasWord:ts at:i + 4]) {
+                star = [Scan is:@"*" in:ts at:i + 5];
+                UInteger e = star ? i + 6 : i + 5;
+                if ([Scan is:@">" in:ts at:e] && [Scan is:@"*" in:ts at:e + 1] && [Scan is:@">" in:ts at:e + 2] && [Scan is:@"*" in:ts at:e + 3]) { end = e + 4; name = [String stringWithFormat:@"%@_%@", name, ts[i + 4].text]; }
+            }
+            if (end == 0) {
+                star = [Scan is:@"*" in:ts at:i + 3];
+                UInteger e = star ? i + 4 : i + 3;
+                if ([Scan is:@"<" in:ts at:i + 3]) { return [self wrong:[String stringWithFormat:@"a `Result` with a `%@<…>` in it", name] line:line]; }
+                if (![Scan is:@">" in:ts at:e] || ![Scan is:@"*" in:ts at:e + 1]) {
+                    return [self wrong:[String stringWithFormat:@"a result is written `Result<%@%@> *`", name, star || [name isEqualToString:@"String"] ? @" *" : @""] line:line];
+                }
+                end = e + 2;
+            }
+            [self find:name star:star];
+            String *made = [@"Wyve$Result_" stringByAppendingString:name];
+            // `- (Result<T> *)name`
+            if (i >= 2 && [ts[i - 1] isSymbol:@"("] && ([ts[i - 2] isSymbol:@"-"] || [ts[i - 2] isSymbol:@"+"])) { returned = made; } else { declared = made; }
+            [self.out addObject:[Scan word:made line:line]];
+            i = end;
+            continue;
+        }
+        if ([t isSymbol:@"["] && [Scan isWord:@"Result" in:ts at:i + 1] && [Scan is:@":" in:ts at:i + 3]) {
+            BOOL isValue = [Scan isWord:@"value" in:ts at:i + 2];
+            if (!isValue && ![Scan isWord:@"error" in:ts at:i + 2]) { return [self wrong:@"a result is made by `[Result value:…]` or `[Result error:…]`" line:line]; }
+            String *made = declared.length > 0 ? declared : returned;
+            if (made.length == 0) {
+                return [self wrong:@"what kind of result this is, is not known here: return it from a method that returns a `Result<…> *`, or give it to a variable of that type" line:line];
+            }
+            [Scan put:[String stringWithFormat:@"( %@ ) {", made] line:line into:self.out];
+            if (isValue) { [Scan put:@"0 ," line:line into:self.out]; }
+            [open addObject:deep]; deep += 1; i += 4;
+            continue;
+        }
+        if ([t isSymbol:@"["]) { deep += 1; }
+        if ([t isSymbol:@"]"] && deep > 0) {
+            deep -= 1;
+            if (open.count > 0 && open[open.count - 1] == deep) { [open removeLastObject]; [self.out addObject:[Scan symbol:@"}" line:line]]; i += 1; continue; }
+        }
+        [self.out addObject:t];
+        i += 1;
+    }
+    return YES;
+}
+/// The structs for these. Of an object there is its address in it.
++ (String *)source:(Array<ResultType> *)found objects:(Array<String *> *)objects
+{
+    MutableString *out = [MutableString string];
+    for (ResultType f in found) {
+        String *star = f.star ? @" *" : @" "; BOOL reads = [f.name hasPrefix:@"Array_"]; BOOL isObject = NO;
+        if (reads || [f.name hasPrefix:@"MutableArray_"]) {
+            String *how = reads ? @"list" : @"listThatChanges"; UInteger from = reads ? 6 : 13; String *of = [f.name substringFromIndex:from];
+            if (f.star) { of = [of stringByAppendingString:@" *"]; }
+            [out appendFormat:@"@interface Wyve$Result_%@ : Struct\n@property int error;\n- (void)%@:(MutableArray<%@> *)list;\n@end\n@implementation Wyve$Result_%@\n@end\n", f.name, how, of, f.name];
+            continue;
+        }
+        if (f.star) { isObject = [objects containsObject:f.name]; }
+        String *type = isObject ? @"UInteger " : [f.name stringByAppendingString:star];
+        [out appendFormat:@"@interface Wyve$Result_%@ : Struct\n@property int error;\n@property %@value;\n- (%@)valueOr:(%@)other;\n@end\n", f.name, type, type, type];
+        [out appendFormat:@"@implementation Wyve$Result_%@\n- (%@)valueOr:(%@)other\n{\n    if (self.error == 0) { return self.value; }\n    return other;\n}\n@end\n", f.name, type, type];
+    }
+    return [out copy];
+}
+@end
