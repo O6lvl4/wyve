@@ -5643,6 +5643,13 @@ def property_wholes():
         for body, says in (("[b.xs removeObjectsInRange:MakeRange(1, 1)];", "run-time checks"), ("[b.ys removeObjectsInRange:MakeRange(0, 1)];", "does not change")):
             f.write_text("@interface B : Struct\n@property MutableArray<int> *xs;\n@property Array<int> *ys;\n@end\n" + in_main("B b = [B new]; [b.xs addObject:1]; " + body)); rc, out = run(WYVEC, "run", f)
             expect(rc != 0 and says in out, (rc, out))
+def choices_in_order():
+    rc, out = run(WYVEC, "run", HERE / "tests/choices_in_order.wyv")
+    want = "one two 6\n1 2 12\n1 2 12\n305 8\n901\na b b 2\np 1 5 15\nl r lr\n"
+    return None if (rc, out) == (0, want) else f"exit {rc}: {out}"
+
+
+tests["choices as arguments, in order"] = choices_in_order
 tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_wholes.wyv": lambda: oracle(HERE / "tests/property_wholes.wyv")}
 
 took = {}

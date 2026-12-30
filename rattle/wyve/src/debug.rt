@@ -288,7 +288,7 @@ fn held_in(book: &mut Book<'_>, f: &Fun, lines: &[&str]) -> (Vec<Held>, Vec<Stri
             Some(t) => t,
             None => continue,
         };
-        let r = f.records.iter().find(|r| !r.columns && r.names().contains(&p.name));
+        let r = f.records.iter().find(|r| !r.columns && r.has(&p.name));
         // all fields of a struct come with the first
         let x = match r {
             Some(r) if r.names().first() != Some(&p.name) => continue,

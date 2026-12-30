@@ -322,6 +322,14 @@ impl Record {
     pub fn names(&self) -> Vec<String> {
         self.fields.iter().map(|f| self.field(&f.0)).collect()
     }
+
+    /// Is `x` one of its names?
+    pub fn has(&self, x: &str) -> bool {
+        match x.strip_prefix(self.base.as_str()).and_then(|f| f.strip_prefix('.')) {
+            Some(f) => self.fields.iter().any(|g| g.0 == f),
+            None => false,
+        }
+    }
 }
 
 /// How a method is passed what it gets, as numbers and arrays of numbers.

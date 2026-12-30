@@ -3,6 +3,7 @@
 
 use crate::tree::{Accel, MathOp, Goal, Number, Op, Param, Record, Type};
 use crate::walk::lookup;
+use std::collections::{HashMap, HashSet};
 
 /// A value.
 #[derive(Clone, PartialEq, Debug)]
@@ -356,12 +357,12 @@ impl Call {
         None
     }
 
-    /// Is one of these passed? With `places`, only for an array that the callee can grow.
-    fn passes(&self, xs: &[String], places: bool) -> bool {
+    /// Is an array passed that is one of these? With `places`, only for an array that the callee can grow.
+    fn passes(&self, one: &dyn Fn(&String) -> bool, places: bool) -> bool {
         if !places {
-            return self.args.iter().any(|a| matches!(a, Arg::Ptr(p, _) if xs.contains(p)));
+            return self.args.iter().any(|a| matches!(a, Arg::Ptr(p, _) if one(p)));
         }
-        self.names.iter().zip(self.args.iter()).any(|(n, a)| is_place(n) && matches!(a, Arg::Ptr(p, _) if xs.contains(p)))
+        self.names.iter().zip(self.args.iter()).any(|(n, a)| is_place(n) && matches!(a, Arg::Ptr(p, _) if one(p)))
     }
 }
 
@@ -380,19 +381,29 @@ impl Fun {
         if self.effect.is_some() {
             return false;
         }
-        let mut fixed: Vec<(String, String)> = self.bounds.clone();
-        fixed.extend(self.bufs.iter().map(|b| (b.name.clone(), size_name(&b.name))));
-        let mut seen: Vec<&Bind> = Vec::new();
+        let mut names: HashSet<String> = HashSet::new();
+        let mut sizes: HashSet<String> = HashSet::new();
+        for q in self.bounds.iter() {
+            names.insert(q.0.clone());
+            sizes.insert(q.1.clone());
+        }
+        for b in self.bufs.iter() {
+            names.insert(b.name.clone());
+            sizes.insert(size_name(&b.name));
+        }
+        let mut seen: HashMap<&String, &Bind> = HashMap::new();
         for b in binds.iter() {
-            if seen.contains(&b) {
+            if let Some(s) = seen.get(&b.0) {
+                if *s != b {
+                    return false;
+                }
                 continue;
             }
             // two names have the same size only if they are the same
-            let n = size_name(&b.0);
-            if fixed.iter().any(|q| q.0 == b.0 || q.1 == n) || seen.iter().any(|s| s.0 == b.0) {
+            if names.contains(&b.0) || sizes.contains(&size_name(&b.0)) {
                 return false;
             }
-            seen.push(b);
+            seen.insert(&b.0, b);
         }
         true
     }
@@ -406,32 +417,33 @@ impl Fun {
     pub fn returns_ok(&self) -> bool {
         // arrays that may lead there: these, and what a call returned that was passed one, or handed back
         // when it came for one that can grow
-        let mut tied: Vec<String> = self.bufs.iter().map(|b| b.name.clone()).collect();
+        let mut tied: HashSet<String> = self.bufs.iter().map(|b| b.name.clone()).collect();
         for b in self.bounds.iter() {
             if !self.yields(&b.0) {
-                tied.push(b.0.clone());
+                tied.insert(b.0.clone());
             }
         }
         let calls = self.body.calls();
         let names = self.body.named();
         // no array of bytes leads into one of numbers: a pointer is neither cast nor stored
-        let holding = |all: &[String], t: Number| -> Vec<String> { all.iter().filter(|x| self.elem(x).map_or(true, |u| u == t)).cloned().collect() };
+        let elems = self.elems();
+        let holds = |x: &String, t: Number| elems.get(x).map_or(true, |u| *u == t);
         loop {
             let before = tied.len();
             for (x, a) in names.iter() {
                 if tied.contains(a) && !tied.contains(x) {
-                    tied.push(x.clone());
+                    tied.insert(x.clone());
                 }
             }
             for c in calls.iter() {
                 if let Some(b) = &c.bind {
-                    if !tied.contains(&b.0) && c.passes(&holding(&tied, b.1), false) {
-                        tied.push(b.0.clone());
+                    if !tied.contains(&b.0) && c.passes(&|p: &String| tied.contains(p) && holds(p, b.1), false) {
+                        tied.insert(b.0.clone());
                     }
                 }
                 for (b, _) in c.takes.iter() {
-                    if !tied.contains(&b.0) && c.passes(&holding(&tied, b.1), true) {
-                        tied.push(b.0.clone());
+                    if !tied.contains(&b.0) && c.passes(&|p: &String| tied.contains(p) && holds(p, b.1), true) {
+                        tied.insert(b.0.clone());
                     }
                 }
             }
@@ -440,6 +452,24 @@ impl Fun {
             }
         }
         !self.body.returns().iter().any(|x| tied.contains(x))
+    }
+
+    /// What each array of this function holds, for whoever asks more than once.
+    pub fn elems(&self) -> HashMap<String, Number> {
+        let mut out = HashMap::new();
+        for p in self.params.iter().rev() {
+            if let Some(t) = p.ty.elem() {
+                out.insert(p.name.clone(), t);
+            }
+        }
+        // the first of a name is the one that counts
+        for b in self.body.binds().iter().rev() {
+            out.insert(b.0.clone(), b.1);
+        }
+        for b in self.bufs.iter().rev() {
+            out.insert(b.name.clone(), b.elem);
+        }
+        out
     }
 
     /// What an array of this function holds.
