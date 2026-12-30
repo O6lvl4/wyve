@@ -1,0 +1,59 @@
+// A maze as rows of numbers, the shortest way through it, and a copy that stays as it was.
+typedef struct { int x; int y; } Point;
+@interface Maze : Struct
+@property (readonly) int width;
+@property (readonly) int height;
+@property MutableArray<MutableArray<int> *> *cells;
+- (instancetype)initWithRows:(Array<String *> *)rows;
+- (int)stepsFrom:(Point)a to:(Point)b;
+- (Array<Point> *)neighbours:(Point)p;
+- (void)print;
+@end
+@implementation Maze
+- (instancetype)initWithRows:(Array<String *> *)rows {
+    self = [super init];
+    if (self) {
+        _height = (int)rows.count; _width = (int)rows[0].length;
+        for (String *row in rows) {
+            MutableArray<int> *line = [MutableArray array];
+            for (UInteger i = 0; i < row.length; i++) { [line addObject:[row characterAtIndex:i] == '#' ? -1 : 0]; }
+            [_cells addObject:line];
+        }
+    }
+    return self;
+}
+- (Array<Point> *)neighbours:(Point)p {
+    MutableArray<Point> *out = [MutableArray array];
+    const int dx[] = {1, 0, -1, 0}, dy[] = {0, 1, 0, -1};
+    for (int d = 0; d < 4; d++) {
+        Point q = {p.x + dx[d], p.y + dy[d]};
+        if (q.x < 0 || q.y < 0 || q.x >= self.width || q.y >= self.height) { continue; }
+        if (self.cells[q.y][q.x] == 0) { [out addObject:q]; }
+    }
+    return out;
+}
+- (int)stepsFrom:(Point)a to:(Point)b {
+    MutableArray<Point> *queue = [MutableArray arrayWithObject:a];
+    self.cells[a.y][a.x] = 1;
+    for (UInteger at = 0; at < queue.count; at++) {
+        Point p = queue[at];
+        if (p.x == b.x && p.y == b.y) { return self.cells[p.y][p.x] - 1; }
+        for (Point q in [self neighbours:p]) { self.cells[q.y][q.x] = self.cells[p.y][p.x] + 1; [queue addObject:q]; }
+    }
+    return -1;
+}
+- (void)print {
+    for (Array<int> *row in self.cells) {
+        MutableString *s = [MutableString string];
+        for (int c in row) { [s appendFormat:@"%3d", c]; }
+        Log(@"%@", s);
+    }
+}
+@end
+int main(void) {
+    Maze m = [[Maze alloc] initWithRows:@[@"..#.", @".#..", @"...."]];
+    Maze copy = m;
+    Log(@"%d %d", [m stepsFrom:(Point){0, 0} to:(Point){3, 0}], [copy stepsFrom:(Point){0, 0} to:(Point){2, 0}]);
+    [m print];
+    return 0;
+}
