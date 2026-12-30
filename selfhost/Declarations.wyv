@@ -329,7 +329,7 @@
 /// `+ (void)label:(type)name …`, after its contracts
 - (Sig *)sig:(Contracts *)contracts
 {
-    Sig *s = [[Sig alloc] init]; s.line = [self ahead:0].line; s.contracts = contracts;
+    Sig *s = [Sig named:@"" line:[self ahead:0].line]; s.contracts = contracts;
     s.isMethod = [self took:@"-"];
     if (!s.isMethod) { [self expect:@"+"]; }
     [self expect:@"("]; [s give:[self gift]]; [self expect:@")"];
@@ -570,7 +570,7 @@
     for (Constant *c in m.constants) {
         if ([c.name isEqualToString:name] && [Files is:c.line sameAs:line]) { [self wrong:[String stringWithFormat:@"`%@` is already defined", name] line:line]; return; }
     }
-    Constant *c = [[Constant alloc] init]; c.name = name; c.number = n; c.value = value; c.line = line;
+    Constant *c = [Constant new]; c.name = name; c.number = n; c.value = value; c.line = line;
     [m.constants addObject:c];
 }
 /// `const int x = 1, y = 2;`. As in C, `static` may be there too, and the type come first.
@@ -1115,7 +1115,7 @@
 }
 - (void)device:(Module *)m name:(String *)n shared:(BOOL)shared line:(UInteger)line
 {
-    Place *d = [[Place alloc] init]; d.name = n; d.isShared = shared; d.registers = [MutableArray array]; d.guarded = [MutableArray array];
+    Place *d = [Place new]; d.name = n; d.isShared = shared; d.registers = [MutableArray array]; d.guarded = [MutableArray array];
     [self registers:m of:d line:line];
     if (d.registers.count == 0) {
         if (shared) { [self wrong:[String stringWithFormat:@"`%@` has nothing to share: `@property (atomic) UInteger count;`", n] line:line]; }
