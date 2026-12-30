@@ -1939,7 +1939,7 @@ impl Program {
         let mut classes = self.heap.clone();
         // a dictionary has an array of its keys, and one of numbers
         if let Some(r) = self.rows.iter().find(|r| is_keyed(&r.0)) {
-            let fields = ["Wyve$String", "Wyve$UInt32"].iter().map(|n| (String::from(*n), Number::UInt64, Some(format!("strong {}{n}", crate::lists::VALUES)))).collect();
+            let fields = ["Wyve$String", "Wyve$UInt64"].iter().map(|n| (String::from(*n), Number::UInt64, Some(format!("strong {}{n}", crate::lists::VALUES)))).collect();
             classes.push(Class { name: String::from("Wyve$Dictionary"), fields, line: r.1 });
         }
         for c in classes.iter() {
