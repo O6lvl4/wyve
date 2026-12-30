@@ -1456,6 +1456,8 @@ impl<'a> Texts<'a> {
                     with = Some((d.clone(), h));
                     a
                 }
+                // an array of structs that is a property is a part of all of them
+                Some(_) if self.is_list(a) => self.expr(a)?,
                 Some(d) => {
                     let mut new = a.clone();
                     if let Some((y, off)) = pointer(a) {

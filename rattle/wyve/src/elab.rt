@@ -1548,7 +1548,9 @@ impl<'a> Ctx<'a> {
             None => return self.err(format!("`{}` is not an array of `{}`", x, r.ty)),
         };
         if own.ty != r.ty {
-            return self.err(format!("`{}` holds `{}`, but `{}` expects `{}`", x, own.ty, p, r.ty));
+            // of an array in a struct the name is that of where all of them are
+            let what = if x.starts_with('.') { String::from("this array") } else { format!("`{}`", x) };
+            return self.err(format!("{} holds `{}`, but `{}` expects `{}`", what, own.ty, p, r.ty));
         }
         for (f, _) in r.fields.iter() {
             let base = Expr::Var(own.field(f));
