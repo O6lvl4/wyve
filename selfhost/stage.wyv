@@ -16,6 +16,7 @@
 #import "passes/Driven.wyv"
 #import "passes/Elements.wyv"
 #import "passes/Fixed.wyv"
+#import "passes/Flattened.wyv"
 #import "passes/Gathered.wyv"
 #import "passes/Gridded.wyv"
 #import "passes/Grouped.wyv"
@@ -35,7 +36,9 @@
 #import "passes/Rowed.wyv"
 #import "passes/Settled.wyv"
 #import "passes/Surface.wyv"
+#import "passes/Tabled.wyv"
 #import "passes/Texts.wyv"
+#import "passes/Unblock.wyv"
 #import "passes/Waits.wyv"
 
 @interface Stage
@@ -61,12 +64,14 @@
     if ([pass isEqualToString:@"closed"]) { [Closed run:p]; return YES; }
     if ([pass isEqualToString:@"computed"]) { [Computed run:p]; return YES; }
     if ([pass isEqualToString:@"conform"]) { [Conform run:p]; return YES; }
+    if ([pass isEqualToString:@"copied"]) { [Flattened copy:p]; return YES; }
     if ([pass isEqualToString:@"described"]) { [Described run:p]; return YES; }
     if ([pass isEqualToString:@"driven"]) { [Driven run:p]; return YES; }
     if ([pass isEqualToString:@"elements"]) { [Elements run:p]; return YES; }
     if ([pass isEqualToString:@"ends_on_the_way"]) { [Elements early:p]; return YES; }
     if ([pass isEqualToString:@"finite"]) { [Finite run:p]; return YES; }
     if ([pass isEqualToString:@"fixed"]) { [Fixed run:p]; return YES; }
+    if ([pass isEqualToString:@"flattened"]) { [Flattened run:p]; return YES; }
     if ([pass isEqualToString:@"gathered"]) { [Gathered run:p]; return YES; }
     if ([pass isEqualToString:@"gridded"]) { [Gridded run:p]; return YES; }
     if ([pass isEqualToString:@"grouped"]) { [Grouped run:p]; return YES; }
@@ -76,6 +81,7 @@
     if ([pass isEqualToString:@"listed"]) { [Texts listed:p]; return YES; }
     if ([pass isEqualToString:@"listed_results"]) { [Listed run:p]; return YES; }
     if ([pass isEqualToString:@"mapped"]) { [Mapped run:p]; return YES; }
+    if ([pass isEqualToString:@"measured"]) { [Measured run:p]; return YES; }
     if ([pass isEqualToString:@"mutated"]) { [Mutated run:p]; return YES; }
     if ([pass isEqualToString:@"nested"]) { [Nested run:p]; return YES; }
     if ([pass isEqualToString:@"no_waits"]) { [Waits none:p]; return YES; }
@@ -87,7 +93,9 @@
     if ([pass isEqualToString:@"settle"]) { [Settled run:p]; return YES; }
     if ([pass isEqualToString:@"settled_boxes"]) { [Settled boxes:p]; return YES; }
     if ([pass isEqualToString:@"surfaced"]) { [Surfaced run:p]; return YES; }
+    if ([pass isEqualToString:@"tabled"]) { [Tabled run:p]; return YES; }
     if ([pass isEqualToString:@"texted"]) { [Texts texted:p]; return YES; }
+    if ([pass isEqualToString:@"unblock"]) { [Unblock run:p]; return YES; }
     if ([pass isEqualToString:@"with_mine"]) { [Mine run:p]; return YES; }
     if ([pass isEqualToString:@"without_dots"]) { [Dots run:p]; return YES; }
     if ([pass isEqualToString:@"without_heap"]) { [Heap run:p]; return YES; }
