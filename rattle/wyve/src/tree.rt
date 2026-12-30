@@ -251,6 +251,8 @@ pub struct Contracts {
     /// returns where something is
     pub objects: Vec<String>,
     pub gives_place: bool,
+    /// `@async`: how many values it gives, when `without_waits` has counted them
+    pub task: Option<u64>,
     /// Directives seen, to refuse a repeated one
     pub seen: Vec<String>,
 }
@@ -259,7 +261,7 @@ impl Contracts {
     pub fn none() -> Contracts {
         Contracts {
             effect: None, vectorize: None, bounds: Vec::new(), limits: Vec::new(), aligns: Vec::new(), airborne: false,
-            accel: None, threads: 1, peak: None, reassoc: false, interrupt: None, symbol: None, link: None, objects: Vec::new(), gives_place: false, seen: Vec::new(),
+            accel: None, threads: 1, peak: None, reassoc: false, interrupt: None, symbol: None, link: None, objects: Vec::new(), gives_place: false, task: None, seen: Vec::new(),
         }
     }
 }

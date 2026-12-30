@@ -499,7 +499,7 @@ impl Program {
             if s.contracts.vectorize.is_some() || s.contracts.airborne || !s.contracts.limits.is_empty() {
                 body = body.into_iter().map(without_locals).collect();
             }
-            let def = if needs_fn(&m.columnar, s, &body) || s.contracts.accel.is_some() {
+            let def = if needs_fn(&m.columnar, s, &body) || s.contracts.accel.is_some() || s.contracts.task.is_some() {
                 let body = placed_first(&m.structs, consts, s, math_called(&body))?;
                 Def::Fun(elab_fn(&shared, consts, iface, &symbol, s, &body, d.line, marks)?)
             } else {

@@ -31,6 +31,7 @@ pub mod maps;
 pub mod matrix;
 pub mod number;
 pub mod objects;
+pub mod waits;
 pub mod mutable;
 pub mod opt;
 pub mod packages;

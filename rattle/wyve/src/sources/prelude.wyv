@@ -69,6 +69,28 @@
 + (Wyve$String *)stringAt:(Wyve$UInt64)address;
 @end
 
+// Work that waits, by the numbers that stand for it: see `waits.rt`.
+@interface Wyve$Async
+@async
++ (void)sleepForTimeInterval:(double)seconds;
++ (void)waitFor:(Wyve$UInt64)task;
++ (void)drop:(Wyve$UInt64)task;
++ (void)giveInt32:(int)value at:(Wyve$UInt64)place;
++ (int)takeInt32:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (void)giveUInt64:(Wyve$UInt64)value at:(Wyve$UInt64)place;
++ (Wyve$UInt64)takeUInt64:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (void)giveFloat:(float)value at:(Wyve$UInt64)place;
++ (float)takeFloat:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (void)giveDouble:(double)value at:(Wyve$UInt64)place;
++ (double)takeDouble:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (void)giveByte:(Wyve$Byte)value at:(Wyve$UInt64)place;
++ (Wyve$Byte)takeByte:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (void)giveInt64:(Wyve$Int64)value at:(Wyve$UInt64)place;
++ (Wyve$Int64)takeInt64:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (void)giveBool:(BOOL)value at:(Wyve$UInt64)place;
++ (BOOL)takeBool:(Wyve$UInt64)place of:(Wyve$UInt64)task;
+@end
+
 // The registers of devices, one access for each call: see `devices.rt`.
 @interface Wyve$Registers
 + (Wyve$UInt64)read8:(Wyve$UInt64)address;

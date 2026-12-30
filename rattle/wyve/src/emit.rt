@@ -13,6 +13,7 @@ use crate::sources;
 use crate::tell::{shown_name, tell_all};
 use crate::tree::*;
 use crate::typed::*;
+use crate::waits::{TASK, WAITS};
 use crate::walk::{length_name, lookup};
 use crate::whole::calls_of;
 use std::collections::{BTreeMap, BTreeSet};
@@ -1286,6 +1287,69 @@ fn few_text() -> String {
     s
 }
 
+/// An `@async` method is a coroutine of LLVM, which cuts it into pieces where it waits. All that it has lives in its frame.
+/// It has one from the start, as who calls it goes on when this waits. The promise is what `async.ll` says it is.
+fn task_begins(f: &Fun) -> String {
+    let n = 2 + f.task.unwrap_or(0);
+    format!("  %.promise = alloca [{n} x i64], align 16
+  %.id = call token @llvm.coro.id(i32 16, ptr %.promise, ptr null, ptr null)
+  %.size = call i64 @llvm.coro.size.i64()
+  %.mem = call ptr @wyve_async_memory(i64 %.size)
+  %.self = call ptr @llvm.coro.begin(token %.id, ptr %.mem)
+  call void @llvm.memset.p0.i64(ptr align 16 %.promise, i8 0, i64 {}, i1 false)
+", 8 * n)
+}
+
+/// The lines of its body, where to wait is to be cut there, and to return is to tell who waits. `places` has the numbers of
+/// what it started: if it is stopped while it waits, so are those.
+fn task_text(lines: &[String], places: &[String]) -> String {
+    let wait = format!("call void @{}(i64 ", Sys::TaskWait.symbol());
+    let give = format!("call void @{WAITS}_give");
+    let mut s = String::new();
+    let mut k = 0;
+    for l in lines.iter() {
+        if let Some(h) = l.strip_prefix(&wait).and_then(|r| r.strip_suffix(")")) {
+            k += 1;
+            s.push_str(&format!("  %.is{k} = call i1 @wyve_async_is_done(i64 {h})
+  br i1 %.is{k}, label %.on{k}, label %.wait{k}
+.wait{k}:
+  %.save{k} = call token @llvm.coro.save(ptr %.self)
+  call void @wyve_async_await(i64 {h}, ptr %.self)
+  %.cut{k} = call i8 @llvm.coro.suspend(token %.save{k}, i1 false)
+  switch i8 %.cut{k}, label %.out [i8 0, label %.on{k}
+                                   i8 1, label %.clean]
+.on{k}:
+"));
+        } else if l.starts_with("ret ") {
+            s.push_str("  br label %.done\n");
+        } else if l.starts_with(&give) {
+            s.push_str(&format!("  {}\n", l.replacen('(', "(ptr %.promise, ", 1)));
+        } else {
+            s.push_str(&lines_of(std::slice::from_ref(l)));
+        }
+    }
+    s.push_str(".done:
+  %.last = call token @llvm.coro.save(ptr %.self)
+  call void @wyve_async_done(ptr %.promise)
+  %.over = call i8 @llvm.coro.suspend(token %.last, i1 true)
+  switch i8 %.over, label %.out [i8 0, label %.trap
+                                 i8 1, label %.clean]
+.clean:
+");
+    for (i, x) in places.iter().enumerate() {
+        s.push_str(&format!("  %.left{i} = load i64, ptr %{x}\n  call void @{}(i64 %.left{i})\n", Sys::TaskDrop.symbol()));
+    }
+    s.push_str("  %.frame = call ptr @llvm.coro.free(token %.id, ptr %.self)
+  call void @wyve_async_free(ptr %.frame)
+  br label %.out
+.out:
+  %.end = call i1 @llvm.coro.end(ptr %.self, i1 false, token none)
+  %.task = ptrtoint ptr %.self to i64
+  ret i64 %.task
+");
+    s
+}
+
 /// Locals start at zero, as in the model; every use follows an assignment. With `md`, also the metadata, numbered from
 /// there on.
 fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
@@ -1333,6 +1397,10 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
         },
         // x86 keeps what it has decoded by blocks of 64 bytes: a loop took up to 15% longer, or not, by what stood before
         if on.x86 { "align 64 " } else { "" }));
+    if f.task.is_some() {
+        s = s.replacen(" nounwind ", " presplitcoroutine nounwind ", 1);
+        s.push_str(&task_begins(f));
+    }
     if let Some(u) = matrix::scan(f) {
         s.push_str(&emit_scan::text(&u, f.accel == Some(Accel::Scan), f.accel == Some(Accel::Order), on));
         s.push_str("}\n");
@@ -1432,7 +1500,12 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
             last.push_str(", !unpredictable !{}");
         }
     }
-    s.push_str(&lines_of(&t.out));
+    if f.task.is_some() {
+        let places: Vec<String> = f.bufs.iter().filter(|b| b.name.starts_with(TASK)).map(|b| t.base(&b.name)).collect();
+        s.push_str(&task_text(&t.out, &places));
+    } else {
+        s.push_str(&lines_of(&t.out));
+    }
     s.push_str(".trap:\n  call void @llvm.trap()\n  unreachable\n}\n");
     if let Some(u) = &unit {
         s.push_str(&u.units_text(&params, &all));
@@ -1685,7 +1758,7 @@ fn is_twice(f: &Fun) -> bool {
     let mut literals = false;
     f.body.each(&mut |c| literals = literals || matches!(c, Code::Lit(_, _, _)));
     f.body.calls().iter().any(|c| c.fun == f.symbol) && code_weight(&f.body) <= 80 && f.bufs.is_empty() && pools_of(&f.body) == 0
-        && !literals && f.accel.is_none() && !f.marked
+        && !literals && f.accel.is_none() && f.task.is_none() && !f.marked
 }
 
 fn twice(f: &Fun, text: String, on: Machine) -> String {
@@ -1988,6 +2061,10 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         }
         add(&sources::LOOP.replace("CORES", cores).replace("PAUSE", pause).replace("CLOCK", if on.mac { "6" } else { "1" }), &mut names, &mut more);
     }
+    if names.iter().any(|n| n.starts_with("wyve_async_") || n.starts_with("Wyve$Async_")) {
+        let flush = if q.prints { "call void @wyve_out_flush()" } else { "" };
+        add(&sources::ASYNC.replace("CLOCK", if on.mac { "6" } else { "1" }).replace("FLUSH", flush), &mut names, &mut more);
+    }
     if names.contains("wyve_expf") {
         add(sources::EXP, &mut names, &mut more);
     }
@@ -2143,7 +2220,7 @@ fn surround(all: &Prog, prints: bool, own: Prog) -> Part {
         let on_unit = matches!(d, Def::Fun(f) if matches!(f.accel, Some(Accel::Outer) | Some(Accel::Product) | Some(Accel::Transpose)));
         let to = if !is_own(d) {
             &mut q.own
-        } else if def_weight(d) <= 150 && !on_unit {
+        } else if def_weight(d) <= 150 && !on_unit && !matches!(d, Def::Fun(f) if f.task.is_some()) {
             &mut q.copied
         } else {
             q.declared.push((f, d.clone()));

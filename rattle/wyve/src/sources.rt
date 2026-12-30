@@ -123,6 +123,9 @@ pub const PARALLEL: &str = include_str!("sources/parallel.wyv");
 pub const LOOP: &str = include_str!("sources/loop.ll");
 pub const CORES: &str = include_str!("sources/cores.ll");
 
+/// What starts, ends and goes on with work that waits
+pub const ASYNC: &str = include_str!("sources/async.ll");
+
 pub const C: &str = include_str!("sources/c.ll");
 
 pub const ARGUMENTS: &str = include_str!("sources/arguments.ll");

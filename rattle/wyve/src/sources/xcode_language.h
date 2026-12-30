@@ -104,6 +104,9 @@ typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending =
 #define interrupt(...) WYV_CONTRACT
 #define symbol(...) WYV_CONTRACT
 #define link(...) WYV_CONTRACT
+#define async WYV_CONTRACT
+// clang takes `await x` for `x`, and so may complain about its type
+#define await
 #define layout(...) class Struct;
 // the names in it are of CPUs, which clang does not know
 #define available(...) available(macOS 10.0, *)
@@ -119,6 +122,11 @@ __attribute__((objc_root_class)) @interface Struct
 /// The same to the last bit with any number of threads
 + (double)sumFloat64Count:(UInteger)count body:(double (^)(UInteger i))body;
 + (Int64)sumInt64Count:(UInteger)count body:(Int64 (^)(UInteger i))body;
+@end
+/// What an `@async` method gives: `await` it
+@interface Async<T> : Struct
+/// Others go on meanwhile
++ (void)sleepForTimeInterval:(double)seconds;
 @end
 /// Lives at an address: its properties are the registers there, and each use of one is one access.
 @interface CLibrary : Struct

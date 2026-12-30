@@ -85,6 +85,7 @@ fn not_from_c(d: &Def) -> Option<&'static str> {
     match d {
         Def::Fun(f) if f.selector.ends_with(INTO) => Some("C has no form for what it returns"),
         Def::Fun(f) if !f.hands.is_empty() => Some("it can make an array grow"),
+        Def::Fun(f) if f.task.is_some() => Some("it is `@async`"),
         Def::Fun(f) if !f.also.is_empty() => Some("it returns a struct"),
         _ => None,
     }
