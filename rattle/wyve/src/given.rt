@@ -21,6 +21,8 @@ type Names = Vec<(String, String)>;
 
 struct Given<'a> {
     program: &'a Program,
+    /// Those in the `@interface`s
+    methods: &'a Methods,
     giving: &'a [Giving],
     /// Those that return an array of numbers as it is
     plain: &'a [Giving],
@@ -171,7 +173,7 @@ impl<'a> Given<'a> {
             // what it is called on is not known here: if every method of that name gives the same, it is that
             None => {
                 let first = all.next()?;
-                let others = self.program.ifaces.iter().filter(|i| i.1.iter().any(|o| o.selector == *s)).count();
+                let others = self.methods.owners(s);
                 if all.next().is_none() && others <= 1 { Some(first) } else { None }
             }
         }
@@ -194,7 +196,7 @@ impl<'a> Given<'a> {
     /// Does it call a method of the program? That may do more than give a value.
     fn acts(&self, e: &Expr) -> bool {
         e.any(&|e| match e {
-            Expr::Call(_, s, _) | Expr::Send(_, s, _) => self.program.ifaces.iter().any(|i| i.1.iter().any(|m| m.selector == *s || m.selector.strip_suffix(INTO) == Some(s.as_str()))),
+            Expr::Call(_, s, _) | Expr::Send(_, s, _) => self.methods.has(s) || self.methods.has(&format!("{s}{INTO}")),
             _ => false,
         })
     }
@@ -206,9 +208,10 @@ impl<'a> Given<'a> {
             Expr::Send(to, s, _) => (self.type_at(names, to), s),
             _ => return None,
         };
-        let known = |i: &(String, Vec<Sig>, u64)| to.as_ref().map_or(false, |t| *t == i.0) && i.1.iter().any(|m| m.selector == *s);
-        let one = self.program.ifaces.iter().any(known);
-        let mut all = self.program.ifaces.iter().filter(|i| !one || known(i)).flat_map(|i| i.1.iter()).filter(|m| m.selector == *s).map(|m| &m.gives);
+        let named = self.methods.named(s);
+        let known = |m: &(&String, &Sig)| to.as_ref() == Some(m.0);
+        let one = named.iter().any(known);
+        let mut all = named.iter().filter(|m| !one || known(m)).map(|m| &m.1.gives);
         let first = all.next()?;
         if all.all(|g| g == first) { Some(first.clone()) } else { None }
     }
@@ -641,7 +644,8 @@ impl Program {
         let mut all = Vec::new();
         // what is returned goes by the name that it has in the method, in the @interface, too
         let mut outs: Vec<(String, String, String)> = Vec::new();
-        let mut g = Given { program: &self, giving: &giving, plain: &plain, count: 0 };
+        let methods = Methods::declared(&self, false);
+        let mut g = Given { program: &self, methods: &methods, giving: &giving, plain: &plain, count: 0 };
         for (n, defs, line) in self.impls.iter() {
             let mut new = Vec::new();
             for (d, b) in defs.iter() {
