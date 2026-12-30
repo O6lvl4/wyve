@@ -1034,6 +1034,84 @@ int main(void)
 @end
 int main(void)
 {
+    MutableArray<MutableDictionary<int, int> *> *v = [MutableArray array]; [v addObject:[MutableDictionary dictionary]]; v[0][4] = 1; Log(@"%d", v[0][4]);
+    return 0;
+}
+//////// 
+@interface B : Struct
+@property MutableArray<MutableDictionary<String *, int> *> *v;
+@property MutableArray<Array<Array<int> *> *> *cubes;
+@property MutableArray<MutableArray<MutableArray<int> *> *> *open;
+@property int k;
+- (void)more;
+@end
+@implementation B
+- (void)more { MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"m"] = self.k; [self.v addObject:d]; [self.v addObject:self.v[0]]; }
+@end
+@interface T
++ (int)sum:(Array<MutableDictionary<String *, int> *> *)v;
++ (void)add:(MutableArray<MutableDictionary<String *, int> *> *)v;
++ (int)lines:(MutableArray<MutableArray<String *> *> *)v;
+@end
+@implementation T
++ (int)sum:(Array<MutableDictionary<String *, int> *> *)v { int s = 0; for (MutableDictionary<String *, int> *d in v) { s += d[@"a"] + (int)d.count; } return s; }
++ (void)add:(MutableArray<MutableDictionary<String *, int> *> *)v { MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; }
++ (int)lines:(MutableArray<MutableArray<String *> *> *)v { [v[0] addObject:@"x"]; return (int)v[0].count; }
+@end
+int main(void)
+{
+    MutableArray<MutableDictionary<int, int> *> *v = [MutableArray array]; [v addObject:[MutableDictionary dictionary]]; v[0][4] = 1; for (int k in v[0]) { Log(@"%d", v[0][k]); }
+    return 0;
+}
+//////// 
+@interface B : Struct
+@property MutableArray<MutableDictionary<String *, int> *> *v;
+@property MutableArray<Array<Array<int> *> *> *cubes;
+@property MutableArray<MutableArray<MutableArray<int> *> *> *open;
+@property int k;
+- (void)more;
+@end
+@implementation B
+- (void)more { MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"m"] = self.k; [self.v addObject:d]; [self.v addObject:self.v[0]]; }
+@end
+@interface T
++ (int)sum:(Array<MutableDictionary<String *, int> *> *)v;
++ (void)add:(MutableArray<MutableDictionary<String *, int> *> *)v;
++ (int)lines:(MutableArray<MutableArray<String *> *> *)v;
+@end
+@implementation T
++ (int)sum:(Array<MutableDictionary<String *, int> *> *)v { int s = 0; for (MutableDictionary<String *, int> *d in v) { s += d[@"a"] + (int)d.count; } return s; }
++ (void)add:(MutableArray<MutableDictionary<String *, int> *> *)v { MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; }
++ (int)lines:(MutableArray<MutableArray<String *> *> *)v { [v[0] addObject:@"x"]; return (int)v[0].count; }
+@end
+int main(void)
+{
+    MutableArray<MutableDictionary<int, int> *> *v = [MutableArray array]; [v addObject:[MutableDictionary dictionary]]; Dictionary<int, int> *r = v[0]; Log(@"%lu", r.count);
+    return 0;
+}
+//////// 
+@interface B : Struct
+@property MutableArray<MutableDictionary<String *, int> *> *v;
+@property MutableArray<Array<Array<int> *> *> *cubes;
+@property MutableArray<MutableArray<MutableArray<int> *> *> *open;
+@property int k;
+- (void)more;
+@end
+@implementation B
+- (void)more { MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"m"] = self.k; [self.v addObject:d]; [self.v addObject:self.v[0]]; }
+@end
+@interface T
++ (int)sum:(Array<MutableDictionary<String *, int> *> *)v;
++ (void)add:(MutableArray<MutableDictionary<String *, int> *> *)v;
++ (int)lines:(MutableArray<MutableArray<String *> *> *)v;
+@end
+@implementation T
++ (int)sum:(Array<MutableDictionary<String *, int> *> *)v { int s = 0; for (MutableDictionary<String *, int> *d in v) { s += d[@"a"] + (int)d.count; } return s; }
++ (void)add:(MutableArray<MutableDictionary<String *, int> *> *)v { MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; }
++ (int)lines:(MutableArray<MutableArray<String *> *> *)v { [v[0] addObject:@"x"]; return (int)v[0].count; }
+@end
+int main(void)
+{
     MutableArray<MutableArray<String *> *> *v = [MutableArray array]; [v addObject:[MutableArray array]]; [v[0] addObject:@"a"]; v[0][0] = @"b"; Log(@"%@ %lu %lu", v[0][0], v[0].count, v[0][0].length);
     return 0;
 }
