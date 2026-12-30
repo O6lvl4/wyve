@@ -4010,8 +4010,8 @@ def number_keys():
             f = Path(d) / f"{k}.wyv"; f.write_text(top + NUMBER_KEYS[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             for (body, want, says), (rc, out) in zip(NUMBER_KEYS, pool.map(one, range(len(NUMBER_KEYS)))): expect(rc == want and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
-        f = Path(d) / "p.wyv"; f.write_text("@interface Q : Struct\n@property MutableDictionary<int, int> *d;\n@end\nint main(void) { return 0; }\n"); rc, out = run(WYVEC, "run", f)
-        expect(rc == UNSUPPORTED and "in a struct whose keys" in out, out)
+        f = Path(d) / "p.wyv"; f.write_text("@interface Q : Struct\n@property MutableDictionary<float, int> *d;\n@end\nint main(void) { return 0; }\n"); rc, out = run(WYVEC, "run", f)
+        expect(rc != 0 and "the keys of a dictionary are strings, or whole numbers" in out, out)
 NEW = "MutableDictionary<int, int> *d = [MutableDictionary dictionary]; "
 NUMBER_KEYS = [
     # the last key goes where one is taken out
