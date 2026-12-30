@@ -389,7 +389,8 @@ word.one:
   %is.text = trunc i64 %bit to i1
   br i1 %is.text, label %word.free, label %word.next
 word.free:
-  %w.at = getelementptr ptr, ptr %all, i64 %w
+  ; a word is 8 bytes, also where an address has 4
+  %w.at = getelementptr i64, ptr %all, i64 %w
   %w.bytes = load ptr, ptr %w.at
   call void @free(ptr %w.bytes)
   br label %word.next
