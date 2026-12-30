@@ -87,7 +87,7 @@ def build(out):
 def repeats(case):
     """The same strings or digits over and over, which a processor learns by heart, as it does not outside of a race. What
     is won there was often lost where nothing repeats. So these are shown, and nothing is lost by them."""
-    return case.startswith(("equal, ", "order, ", "sum lists of ")) and not case.endswith((", mixed", ", all the same"))
+    return case.startswith(("equal, ", "order, ", "sum lists of ", "largest of ")) and not case.endswith((", mixed", ", all the same"))
 
 
 def judge(ratio, debt, slack):

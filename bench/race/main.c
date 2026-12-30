@@ -68,9 +68,10 @@ static const char* names[] = {"scale 4096 floats", "move 4096 structs", "sum 200
   // with `int`, where a check is about 32 bits; then the sums again, spelled with `continue`
   "largest of 12 bytes, mixed", "largest of 25 bytes, mixed", "largest of 60 bytes, mixed",
   "sum lists of 12 bytes, in other words, mixed", "sum lists of 25 bytes, in other words, mixed", "sum lists of 60 bytes, in other words, mixed",
+  "largest of 12 bytes", "largest of 25 bytes", "largest of 60 bytes",
 #define NAMES(f, t, lo, hi) #f " of 4096 numbers", #f ", one after another",
   EACH_NUMBER(NAMES)};
-enum { LISTS = 35, SAME = 41, WORDS = 47, NUMBERS = 53 };
+enum { LISTS = 35, SAME = 41, WORDS = 47, NUMBERS = 56 };
 #define PLACES(f, t, lo, hi) AT_##f, CHAIN_##f,
 enum { BEFORE = NUMBERS - 1, EACH_NUMBER(PLACES) };
 static double na[N], nb[N], nc[N]; static float fa[N], fb[N], fc[N];
@@ -112,7 +113,7 @@ static int run(int t, int who, I* out) { I r = 0; const uint8_t* part = (const u
   case 10: FOUR(c_multiply(A, B, C, M), Textbook_multiply_by_into_rows_inner_columns_(A, B, C, M, M, M), r_multiply(A, B, C, M), b_multiply(A, M * M, B, M * M, C, M * M, M))
   case LISTS: case LISTS + 1: case LISTS + 2: case LISTS + 3: case LISTS + 4: case LISTS + 5: {
     U size = sizes[(t - LISTS) % 3]; const uint8_t* list = t < LISTS + 3 ? text : uneven; FOUR({ EACH(c_sum); }, { EACH(Work_sumOf_); }, { EACH(r_sum); }, { EACH(b_sum); }) }
-  case WORDS: case WORDS + 1: case WORDS + 2: { U size = sizes[t - WORDS]; const uint8_t* list = uneven; FOUR({ EACH(c_largest); }, { EACH(Race_largestOf_count_); }, { EACH(r_largest); }, return 0) }
+  case WORDS: case WORDS + 1: case WORDS + 2: case WORDS + 6: case WORDS + 7: case WORDS + 8: { U size = sizes[(t - WORDS) % 3]; const uint8_t* list = t < WORDS + 3 ? uneven : text; FOUR({ EACH(c_largest); }, { EACH(Race_largestOf_count_); }, { EACH(r_largest); }, return 0) }
   case WORDS + 3: case WORDS + 4: case WORDS + 5: { U size = sizes[t - WORDS - 3]; const uint8_t* list = uneven; FOUR({ EACH(c_sum); }, { EACH(Race_sumOf_count_); }, { EACH(r_sum); }, { EACH(b_sum); }) }
   // the last places may differ from the system's, which are not the same everywhere: so it is seen to four digits
 #define RUN(f, t, lo, hi) case AT_##f: FOUR(c_##f(ARRAYS_##t, OUT_##t, N), Numbers_##f##_and_into_count_(ARRAYS_##t, OUT_##t, N), r_##f(ARRAYS_##t, OUT_##t, N), return 0) \
