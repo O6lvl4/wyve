@@ -1415,7 +1415,8 @@ it goes 16 bytes at a time at most, and starts sooner.
 
 Most of the time there is nothing to write: where one form of a loop is faster on some CPUs, wyvec
 has proven that all of its forms do the same, and takes the one that was measured to be fastest
-(with `WYVE_CPU=native`). To write one yourself, ask with `@available`:
+(with `WYVE_CPU=native`). One choice is made while the program runs: comparing two short texts, in a program
+for any x86, looks at the CPU and uses masked loads if it has them. To write one yourself, ask with `@available`:
 
 ```objc
 + (Int64)total:(const int *)xs count:(UInteger)n
