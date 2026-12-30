@@ -4828,7 +4828,7 @@ GIVES = [
     ('', '', '[T names:3 of:4];', '!no kernel or function `names:of:`'),
     ('', '', 'String *s = [T names:3];', '!what the call returns is not a string'),
     ('', '', 'Log(@"%@", [T names:3]);', '(\n    n0,\n    n1,\n    n2\n)'),
-    ('', '', 'MutableArray<String *> *a = [T names:1]; a = [T names:2];', '!stays the array that it is'),
+    ('', '', 'MutableArray<String *> *a = [T names:1]; a = [T names:2]; Log(@"%lu %@", a.count, a[1]);', '2 n1'),
     ('+ (Array<P> *)f;', '+ (Array<P> *)f { return @[]; }', 'Log(@"%d", [T f][0].k);', '!run-time checks'),
 ]
 GIVING = 'typedef struct { int k; } Q;\n@interface P : Struct\n@property int k;\n@property String *name;\n@property MutableArray<int> *xs;\n- (Array<int> *)more;\n- (Array<String *> *)words;\n@end\n@implementation P\n- (Array<int> *)more { return @[self.k, 2]; }\n- (Array<String *> *)words { return @[@"w", self.name]; }\n@end\n@interface T\n+ (MutableArray<String *> *)names:(int)n;\n' + "SAYS\n@end\n@implementation T\n" + '+ (MutableArray<String *> *)names:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"n%d", i]]; } return r; }\n' + "DOES\n@end\nint main(void) { @autoreleasepool { USES } return 0; }\n"
