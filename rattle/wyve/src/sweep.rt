@@ -925,7 +925,8 @@ fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u6
         let small = without_products(body);
         let first = turns(small.clone(), above(20), above(10), 1);
         let second = turns(signed_sizes(&small, 10), above(21), above(11), 2);
-        (3, branch(is(0), first, branch(is(1), second, signed(3))))
+        // Not asked as `kind == 1`: whether something is a certain number is told to LLVM as rare, and it leaves such loops as they are
+        (3, branch(is(0), first, branch(cmp(WORD, Op::Lt, uv(KIND), u64_of(2)), second, signed(3))))
     } else {
         (2, branch(is(0), turns(body.clone(), above(20), above(factor), 1), signed(2)))
     };
@@ -1008,7 +1009,7 @@ fn in_runs(s: &str, i: &str, what: &What, b: &Code) -> Code {
         let start = seq(next(0), set_word(CAP, u64_of(SWEEP)));
         return seq(start, repeat(below(UNTIL), seq(row, seq(set_word(END, bin(Op::Wrap, uv(i), uv(ROW))), turn))));
     }
-    let turn = branch(is(0), run(0, false, 1), branch(is(1), run(1 << 20, true, 2), slowly));
+    let turn = branch(is(0), run(0, false, 1), branch(cmp(WORD, Op::Lt, uv(KIND), u64_of(2)), run(1 << 20, true, 2), slowly));
     // A short one is taken as a whole, and what goes round after it has nothing left to do. Rows of 16 in a loop took 4 times as
     // long as in C while each went through that, and so 1.5 times.
     let short = seq(set_word(ROW, bin(Op::WrapSub, uv(UNTIL), uv(i))), seq(set_word(END, uv(UNTIL)), seq(set_word(CAP, u64_of(SWEEP)), run(1 << 20, true, 2))));
