@@ -496,6 +496,8 @@ struct Rewriting {
     structs: Vec<(String, Fields)>,
     /// How many blocks the function at hand has had
     count: usize,
+    /// For the blocks, which are read only now
+    devices: Vec<crate::devices::Device>,
 }
 
 /// The start of a label for what is made from a method. A `$` follows, which is not in it, so no method's
@@ -566,7 +568,7 @@ impl Rewriting {
         if has != types {
             return wrong(line, format!("this block is a `^({})`, and is passed where a `^({})` is expected", has.join(", "), types.join(", ")));
         }
-        let body = body_of(toks).map_err(|m| vec![m])?;
+        let body = crate::devices::driven_block(&self.devices, body_of(toks).map_err(|m| vec![m])?)?;
         let mut own: Vec<String> = ps.iter().map(|p| p.1.clone()).collect();
         declares(&body, &mut own);
         let mut used = Vec::new();
@@ -1076,7 +1078,7 @@ impl Program {
         }
         let mut r = Rewriting {
             ifaces: self.ifaces.clone(), impls: self.impls.clone(), made: Vec::new(), versions: Vec::new(),
-            orders: Vec::new(), sorts: Vec::new(), structs: self.structs.clone(), count: 0,
+            orders: Vec::new(), sorts: Vec::new(), structs: self.structs.clone(), count: 0, devices: self.driven.clone(),
         };
         let mut impls: Vec<(String, Vec<Def>, u64)> = Vec::new();
         for (at, (n, defs, l)) in self.impls.iter().enumerate() {
