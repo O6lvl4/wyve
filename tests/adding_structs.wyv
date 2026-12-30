@@ -1,0 +1,91 @@
+typedef struct { float x; float y; int hits; } Ball;
+typedef struct { int id; double weight; BOOL on; } Mixed;
+typedef struct { Int64 only; } One;
+@interface Named : Struct
+@property (nonatomic) String *name;
+@property (nonatomic) MutableArray<int> *marks;
+@property (nonatomic) int k;
+@end
+@implementation Named
+@end
+@interface Box : Struct
+@property (nonatomic) MutableArray<Named> *named;
+@property (nonatomic) MutableArray<Ball> *balls;
+@property (nonatomic) MutableArray<Ball> *more;
+@property (nonatomic) MutableArray<Mixed> *mixed;
+@property (nonatomic) MutableArray<One> *ones;
+@property (nonatomic) MutableArray<BOOL> *flags;
+@end
+@implementation Box
+@end
+@interface Adding
++ (int)sumOf:(Array<Ball> *)bs;
++ (void)fill:(MutableArray<Ball> *)bs from:(int)a count:(int)n;
++ (int)all:(int)n;
++ (int)some:(int)n;
++ (int)itself:(int)n;
++ (int)mixed:(int)n;
++ (int)given:(int)n;
++ (int)named:(int)n;
+@end
+@implementation Adding
++ (int)sumOf:(Array<Ball> *)bs { int s = 7; for (Ball b in bs) s = (s * 31 + b.hits + (int)b.x * 3 + (int)b.y) % 1000003; return s; }
++ (void)fill:(MutableArray<Ball> *)bs from:(int)a count:(int)n { for (int i = 0; i < n; i++) { Ball b = {(float)(a + i), (float)(i % 7), i % 100}; [bs addObject:b]; } }
++ (int)all:(int)n { Box b; for (int i = 0; i < n; i++) { Ball one = {(float)i, 2.0f, i % 50}; [b.balls addObject:one]; } int s = 7; for (Ball b1 in b.balls) s = (s * 31 + b1.hits + (int)b1.x * 3 + (int)b1.y) % 1000003; return s + (int)b.balls.count; }
+// two that grow in the same text, one of them now and then, in loops in loops
++ (int)some:(int)n {
+    Box b;
+    for (int i = 0; i < n; i++) {
+        Ball one = {(float)i, (float)(n - i), 1};
+        if (i % 3 == 0) [b.more addObject:one];
+        for (int k = 0; k < i % 4; k++) { one.hits += k; [b.balls addObject:one]; }
+    }
+    int s = 7;
+    for (Ball b1 in b.balls) s = (s * 31 + b1.hits + (int)b1.x * 3 + (int)b1.y) % 1000003;
+    for (Ball b1 in b.more) s = (s * 31 + b1.hits + (int)b1.x * 3 + (int)b1.y) % 1000003;
+    return s;
+}
+// what is added is in the text that has to grow
++ (int)itself:(int)n {
+    Box b; Ball first = {1.0f, 2.0f, 3}; [b.balls addObject:first];
+    for (int i = 0; i < n; i++) { Ball one = b.balls[(UInteger)(i / 2)]; one.hits = (one.hits * 5 + i) % 100; [b.balls addObject:one]; [b.balls addObject:b.balls[(UInteger)i]]; }
+    int s = 7;
+    for (Ball b1 in b.balls) s = (s * 31 + b1.hits + (int)b1.x * 3 + (int)b1.y) % 1000003;
+    return s;
+}
++ (int)mixed:(int)n {
+    Box b; int s = 0;
+    for (int i = 0; i < n; i++) { Mixed m = {i, (double)i / 2.0, i % 3 == 0}; [b.mixed addObject:m]; One o = {(Int64)i * 1000}; [b.ones addObject:o]; [b.flags addObject:i % 5 == 0]; }
+    for (Mixed m in b.mixed) s = (s * 31 + m.id + (int)m.weight + (m.on ? 1 : 0)) % 1000003;
+    for (One o in b.ones) s = (s * 31 + (int)(o.only % 997)) % 1000003;
+    for (BOOL f in b.flags) s = (s * 31 + (f ? 1 : 0)) % 1000003;
+    return s;
+}
+// another function makes them longer, and a copy of a part stays what it was
++ (int)given:(int)n {
+    MutableArray<Ball> *bs = [MutableArray array]; MutableArray<Ball> *cs = [MutableArray array];
+    [Adding fill:bs from:1 count:3];
+    Array<Ball> *old = [bs subarrayWithRange:MakeRange(0, 2)];
+    [Adding fill:bs from:5 count:n]; [Adding fill:cs from:9 count:n];
+    bs[0].hits = 77;
+    return ([Adding sumOf:bs] + [Adding sumOf:cs] + [Adding sumOf:old]) % 1000003;
+}
+// each has a string and an array of its own: what is written to one is seen in no other
++ (int)named:(int)n {
+    Box b;
+    for (int i = 0; i < n; i++) { Named x; if (i % 2 == 0) { x.name = @"even"; } else { x.name = @"an odd one"; } x.k = i; [x.marks addObject:i]; [x.marks addObject:i * 2]; [b.named addObject:x]; }
+    for (int i = 0; i < n; i += 3) { b.named[(UInteger)i].name = @"new"; [b.named[(UInteger)i].marks addObject:5]; b.named[(UInteger)i].marks[0] = 1; }
+    for (int i = 0; i < n; i++) { Named y; y.name = @"later"; y.k = -i; [y.marks addObject:9]; [b.named addObject:y]; }
+    int s = 7;
+    for (UInteger i = 0; i < b.named.count; i++) {
+        s = (s * 31 + (int)b.named[i].name.length + b.named[i].k + 1000) % 1000003;
+        for (int m in b.named[i].marks) s = (s * 31 + m) % 1000003;
+    }
+    return s;
+}
+@end
+int main(void) {
+    int ns[4] = {0, 1, 9, 300};
+    for (int i = 0; i < 4; i++) Log(@"%d %d %d %d %d %d", [Adding all:ns[i]], [Adding some:ns[i]], [Adding itself:ns[i]], [Adding mixed:ns[i]], [Adding given:ns[i]], [Adding named:ns[i]]);
+    return 0;
+}

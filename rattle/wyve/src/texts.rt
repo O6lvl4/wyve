@@ -2625,7 +2625,7 @@ impl<'a> Texts<'a> {
         self.homes = homes;
         self.settle_homes(body);
         let mut body = self.stmts(body)?;
-        if self.change() && Number::named(&self.holding()).is_some() {
+        if self.change() {
             body = kept_apart(&self.holding(), &mut 0, &body);
         }
         let caller = self.caller();
@@ -2919,7 +2919,7 @@ impl Apart {
         both(Op::BitOr, self.shifted(Op::Shl, self.shifted(Op::Shr, var(&self.x), 28), 28), var(&self.many))
     }
 
-    fn body(&self, ty: &str, t: Number, body: &[Stmt]) -> Vec<Stmt> {
+    fn body(&self, ty: &str, body: &[Stmt]) -> Vec<Stmt> {
         body.iter().map(|s| match adding(ty, s) {
             Some((x, _, e)) if x == self.x => {
                 let l = s.line();
@@ -2932,19 +2932,19 @@ impl Apart {
                 let more = Expr::Call(String::from("Wyve$Rooms"), format!("more{ty}:to:into:"), vec![var(&one), self.whole(), var(&self.text)]);
                 let mut longer = vec![Stmt::Set(self.x.clone(), false, more, l)];
                 longer.append(&mut self.taken(l, false));
-                block(vec![Stmt::Declare(t, one, e.clone(), l), Stmt::If(both(Op::Lt, var(&self.many), var(&self.room)), there, longer, l)], l)
+                let first = match Number::named(ty) {
+                    Some(t) => Stmt::Declare(t, one, e.clone(), l),
+                    None => Stmt::Record(String::from(ty), one, vec![e.clone()], false, l),
+                };
+                block(vec![first, Stmt::If(both(Op::Lt, var(&self.many), var(&self.room)), there, longer, l)], l)
             }
-            _ => s.with(&|e| e.clone(), &|b| self.body(ty, t, b)),
+            _ => s.with(&|e| e.clone(), &|b| self.body(ty, b)),
         }).collect()
     }
 }
 
-/// With each loop as said above, the outermost that can be. `n` counts the arrays.
+/// With each loop as said above, the outermost that can be. `n` counts the arrays of `ty`: each type has a pass of its own over the body.
 fn kept_apart(ty: &str, n: &mut usize, body: &[Stmt]) -> Vec<Stmt> {
-    let t = match Number::named(ty) {
-        Some(t) => t,
-        None => return body.to_vec(),
-    };
     let mut out = Vec::new();
     for s in body.iter() {
         let mut new = s.clone();
@@ -2958,7 +2958,7 @@ fn kept_apart(ty: &str, n: &mut usize, body: &[Stmt]) -> Vec<Stmt> {
                         continue;
                     }
                     *n += 1;
-                    all.push(Apart { x, text, start: format!(".start{n}"), many: format!(".many{n}"), room: format!(".room{n}") });
+                    all.push(Apart { x, text, start: format!(".start{n}_{ty}"), many: format!(".many{n}_{ty}"), room: format!(".room{n}_{ty}") });
                 }
             }
         }
@@ -2975,7 +2975,7 @@ fn kept_apart(ty: &str, n: &mut usize, body: &[Stmt]) -> Vec<Stmt> {
         let mut last = Vec::new();
         for a in all.iter() {
             first.append(&mut a.taken(l, true));
-            new = a.body(ty, t, &[new]).remove(0);
+            new = a.body(ty, &[new]).remove(0);
             last.push(Stmt::Set(a.x.clone(), false, a.whole(), l));
         }
         first.push(new);
