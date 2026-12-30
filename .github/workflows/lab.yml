@@ -13,4 +13,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1 | sed 's/^/row /'
-          for v in before after; do echo "row == $v"; for k in d t b; do clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -march=native -w -c ${k}_$v.ll -o w.o; clang -O3 -march=native -w -D_GNU_SOURCE ${k}_c.c ${k}_m.c w.o -lm -o m && ./m | sed 's/^/row /'; done; done
+          for v in before after; do echo "row == $v"; for k in d t b; do clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -march=native -w -c ${k}_$v.ll -o w.o; clang -O3 -march=native -ffp-contract=off -w -D_GNU_SOURCE ${k}_c.c ${k}_m.c w.o -lm -o m && ./m | sed 's/^/row /'; done; done
