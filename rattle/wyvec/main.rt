@@ -27,7 +27,7 @@ use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 
 const VERSION: &str = "0.5.0";
 const MAIN: &str = "WYVProgram_main";
-const COMMANDS: [&str; 17] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare", "wasi"];
+const COMMANDS: [&str; 18] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare", "wasi", "check-wasi"];
 const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release]\n       wyvec exe <file.wyv> [--debug | --quick] -o <program>\n       wyvec build <file.wyv> --bare -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
 
 /// How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches and puts more calls in
@@ -92,7 +92,7 @@ fn improved(p: &Prog) -> Prog {
 fn program_of(files: &Files, wasm: bool) -> Result<Program, Vec<Mistake>> {
     match files.join() {
         Ok(j) => {
-            let mut p = Program { x86: is_x86() && !wasm, masked: Cpu::here(is_x86()).is_masked() && !wasm, ..Program::of(j) };
+            let mut p = Program { x86: is_x86() && !wasm, masked: Cpu::here(is_x86()).is_masked() && !wasm, narrow: wasm, ..Program::of(j) };
             // what the CPU has that is compiled for, if `@available` asks
             if !p.askers().is_empty() && !wasm {
                 p.here = cpu_present();
@@ -453,7 +453,9 @@ fn run(dir: &Folder, file: &str, prog: &Prog, links: &[String], quick: bool, ir:
 }
 
 fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: bool) -> S<i32> {
-    let mut files = Files::none();
+    let wasm = cmd == "wasi" || cmd == "check-wasi";
+    let cmd = if cmd == "check-wasi" { "check" } else { cmd };
+    let mut files = Files { narrow: wasm, ..Files::none() };
     let read = match files.load(file) {
         Err(Stop::System(e)) => return Err(e),
         Err(Stop::Wrong(m)) => Err(vec![m]),
@@ -471,7 +473,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
         (Some(dir), "run", _) if has_text => early(dir, &dir.file("p"), true, many, quick)?,
         _ => Early::none(),
     };
-    let read = read.and_then(|_| program_of(&files, cmd == "wasi"));
+    let read = read.and_then(|_| program_of(&files, wasm));
     let checked: Result<(Program, Prog), Vec<Mistake>> = read.and_then(|m| m.clone().checked().map(|p| (m, p)));
     let (module, prog) = match checked {
         Ok(p) => p,
@@ -521,12 +523,12 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
         ("build", to) => write(to, whole()),
         // the IR with the `main` that the system calls, if there is one; `exe` adds it by itself
         ("program", Some(to)) => {
-            let q = emit::Part { linked: false, own: improved(&prog), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints: emit::prints(&prog), args: emit::uses_args(&prog), main: has_main };
+            let q = emit::Part { linked: false, own: improved(&prog), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: emit::prints(&prog), args: emit::uses_args(&prog), main: has_main };
             write(Some(to), emit::emit_part(file, &q, machine_for(wants_unit(&prog))))
         }
         ("bare", Some(to)) => {
             let plain = emit::Machine { sme: false, x86: false, masked: false, full: false, bare: true, asking: wyve::opt::Asking::Small, ..machine_for(false) };
-            let q = emit::Part { linked: false, own: best(&prog, plain.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints: false, args: false, main: has_main };
+            let q = emit::Part { linked: false, own: best(&prog, plain.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: false, args: false, main: has_main };
             let mut text = emit::emit_part(file, &q, plain);
             text.push_str(&interrupts(&module));
             if !text.contains("declare void @llvm.trap()") {
@@ -541,7 +543,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
         // the same IR whatever machine this is
         ("wasi", Some(to)) => {
             let on = emit::Machine { sme: false, x86: false, masked: false, full: false, asking: Asking::Plain, scatter: Scatter::Free, mac: false, bare: false, wasm: true };
-            let q = emit::Part { linked: false, own: best(&prog, on.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints: emit::prints(&prog), args: emit::uses_args(&prog), main: has_main };
+            let q = emit::Part { linked: false, own: best(&prog, on.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: emit::prints(&prog), args: emit::uses_args(&prog), main: has_main };
             if prog.iter().any(|d| matches!(&d.1, Def::Sys(op) if op.is_device())) {
                 eprintln!("error: this program uses a device, and WebAssembly has no registers at an address");
                 return Ok(1);
@@ -654,7 +656,7 @@ fn debugged(file: &str, files: &Files, module: &Program, prog: &Prog) -> S<Strin
         }
     }
     let main = lookup(prog, MAIN).is_some();
-    let q = emit::Part { linked: false, own: all, copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints: emit::prints(prog), args: emit::uses_args(prog), main };
+    let q = emit::Part { linked: false, own: all, copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: emit::prints(prog), args: emit::uses_args(prog), main };
     let ir = emit::emit_part(file, &q, machine_for(false));
     Ok(with_lines(&ir, &q.own, &module.parts, &files.files.iter().map(|f| f.real.clone()).collect::<Vec<String>>()))
 }
@@ -857,10 +859,11 @@ fn command_line() {
         ["clangd", folder] => ends(clangd(folder), 1),
         ["diff", f] => ends(diff(f, "HEAD"), 2),
         ["diff", f, since] => ends(diff(f, since), 2),
-        [c, f] if !["evidence", "exe", "lib", "xcode", "program", "debug", "debug-program", "bare", "wasi"].contains(c) => (*c, *f, None),
+        [c, f] if !["evidence", "exe", "lib", "xcode", "program", "debug", "debug-program", "bare", "wasi", "check-wasi"].contains(c) => (*c, *f, None),
         ["why", f, only] => ("why", *f, Some(*only)),
         ["build", f, "--program", "-o", o] => ("program", *f, Some(*o)),
         ["build", f, "--bare", "-o", o] => ("bare", *f, Some(*o)),
+        ["check", f, "--target", "wasm32-wasip1"] => ("check-wasi", *f, None),
         ["build", f, "--target", "wasm32-wasip1", "-o", o] => ("wasi", *f, Some(*o)),
         ["build", f, "--program", "--debug", "-o", o] => ("debug-program", *f, Some(*o)),
         ["exe", f, "--debug", "-o", o] => ("debug", *f, Some(*o)),

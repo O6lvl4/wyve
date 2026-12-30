@@ -1,0 +1,87 @@
+// The array of an object, given to a method that changes it: the method changes that array, and not a copy.
+
+typedef struct { int kind; int at; } Token;
+
+@protocol Sink
+- (void)take:(int)n into:(MutableArray<int> *)out;
+@end
+
+@interface Parser : Object <Sink>
+@property (strong) MutableArray<Token> *tokens;
+@property (strong) MutableArray<int> *lines;
+@property (strong) MutableArray<String *> *names;
+@property (strong) id<Sink> next;
+- (void)fill:(MutableArray<int> *)out from:(int)a;
+@end
+
+@interface Twice : Object <Sink>
+@end
+
+@interface Lexer
++ (void)read:(String *)source into:(MutableArray<Token> *)tokens;
++ (int)add:(int)n to:(MutableArray<int> *)a and:(MutableArray<int> *)b;
++ (void)count:(int)n to:(MutableArray<int> *)out;
++ (void)words:(MutableArray<String *> *)out;
++ (int)look:(Array<int> *)xs while:(MutableArray<int> *)out;
+@end
+
+@implementation Parser
+- (instancetype)init { self = [super init]; if (self) { _tokens = [MutableArray array]; _lines = [MutableArray array]; _names = [MutableArray array]; } return self; }
+- (void)fill:(MutableArray<int> *)out from:(int)a { [out addObject:a]; [self.lines addObject:-a]; if (a > 0) { [self fill:out from:a - 1]; } }
+- (void)take:(int)n into:(MutableArray<int> *)out { [out addObject:n]; }
+@end
+
+@implementation Twice
+- (void)take:(int)n into:(MutableArray<int> *)out { [out addObject:n]; [out addObject:n]; }
+@end
+
+@implementation Lexer
++ (void)read:(String *)source into:(MutableArray<Token> *)tokens
+{
+    for (UInteger i = 0; i < source.length; i++) {
+        if ([source characterAtIndex:i] == ' ') { continue; }
+        Token t = {[source characterAtIndex:i], (int)i};
+        [tokens addObject:t];
+    }
+    if (tokens.count > 1) { tokens[0].at = 100; [tokens removeLastObject]; }
+}
++ (int)add:(int)n to:(MutableArray<int> *)a and:(MutableArray<int> *)b { for (int i = 0; i < n; i++) { [a addObject:i]; b[0] += a[i]; } return (int)(a.count * 100 + b.count); }
++ (void)count:(int)n to:(MutableArray<int> *)out { if (n > 0) { [Lexer count:n - 1 to:out]; [out addObject:n]; } }
++ (void)words:(MutableArray<String *> *)out { [out addObject:@"one"]; [out insertObject:@"zero" atIndex:0]; out[1] = [out[1] stringByAppendingString:@"!"]; }
++ (int)look:(Array<int> *)xs while:(MutableArray<int> *)out { int s = 0; for (int x in xs) { [out addObject:x + 1]; s += x; } return s; }
+@end
+
+int main(void)
+{
+    Parser *p = [[Parser alloc] init];
+    [Lexer read:@"ab c d" into:p.tokens];
+    Log(@"%d %d %d", (int)p.tokens.count, p.tokens[0].at, p.tokens[2].kind);
+    MutableArray<Token> *plain = [MutableArray array];
+    [Lexer read:@"xyz" into:plain];
+    Log(@"%d %d", (int)plain.count, plain[1].kind);
+
+    // one of each, and the same one twice
+    MutableArray<int> *xs = [@[7] mutableCopy];
+    [p.lines addObject:5];
+    Log(@"%d %d", [Lexer add:3 to:xs and:p.lines], p.lines[0]);
+    Log(@"%d %d", [Lexer add:2 to:p.lines and:xs], xs[0]);
+    Log(@"%d", [Lexer add:1 to:p.lines and:p.lines]);
+    Log(@"%d %d", (int)p.lines.count, p.lines[0]);
+    [p.lines removeAllObjects];
+    [Lexer count:4 to:p.lines];
+    Log(@"%d %d %d", (int)p.lines.count, p.lines[0], p.lines[3]);
+    [p.lines removeAllObjects];
+    [p fill:p.lines from:2];
+    for (int x in p.lines) { Print(@"%d ", x); }
+    Log(@"");
+    [Lexer words:p.names];
+    Log(@"%@ %@", p.names[0], p.names[1]);
+    // what is only read is a copy, so that it does not grow meanwhile
+    Log(@"%d %d", [Lexer look:p.lines while:p.lines], (int)p.lines.count);
+    p.next = [[Twice alloc] init];
+    [p.next take:9 into:p.lines];
+    p.next = p;
+    [p.next take:8 into:p.lines];
+    Log(@"%d %d %d", (int)p.lines.count, p.lines[13], p.lines.lastObject);
+    return 0;
+}

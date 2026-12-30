@@ -50,7 +50,7 @@ int main(void)
         add(@"in a block"); add(@"n1");
         int (^has)(String *) = ^int(String *x) { return [n containsObject:x] ? (int)n.count : -1; };
         Log(@"%d %d", has(@"n3"), has(@"n4"));
-        UInteger seed = 3;
+        UInt64 seed = 3;
         for (int i = 0; i < 3000; i++) {
             @autoreleasepool {
                 seed = (seed * 1103515245 + 12345) & 0xFFFFFFFF;

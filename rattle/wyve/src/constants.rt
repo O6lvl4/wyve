@@ -9,9 +9,11 @@ use crate::tree::*;
 pub fn widens(a: Number, b: Number) -> bool {
     use Number::*;
     match a {
-        Byte => matches!(b, Int | Int64 | UInt64 | UInt32 | Float | Double),
+        Byte => matches!(b, Int | Int64 | UInt64 | UInt32 | Wide | Float | Double),
         Int => matches!(b, Int64 | Double),
-        UInt32 => matches!(b, Int64 | UInt64 | Double),
+        UInt32 => matches!(b, Int64 | UInt64 | Wide | Double),
+        // the lengths, where those have 32 bits
+        UInt64 => b == Wide,
         Float => b == Double,
         _ => false,
     }
@@ -159,7 +161,7 @@ pub fn range(t: Number) -> Option<(i128, i128)> {
     match t {
         Number::Int => Some((-(1 << 31), 1 << 31)),
         Number::Int64 => Some((-(1 << 63), 1 << 63)),
-        Number::UInt64 => Some((0, 1 << 64)),
+        Number::UInt64 | Number::Wide => Some((0, 1 << 64)),
         Number::Byte => Some((0, 256)),
         Number::UInt32 => Some((0, 1 << 32)),
         _ => None,

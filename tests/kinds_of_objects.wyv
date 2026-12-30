@@ -1,0 +1,50 @@
+// Which type is behind an `id<Expr>`: `isKindOfClass:`, and `(Add *)e`.
+
+@protocol Expr
+- (int)value;
+@end
+@interface Number : Object <Expr>
+@property int number;
+@end
+@implementation Number
+- (int)value { return self.number; }
+@end
+@interface Add : Object <Expr>
+@property (strong) id<Expr> a;
+@property (strong) id<Expr> b;
+@end
+@implementation Add
+- (int)value { return [self.a value] + [self.b value]; }
+@end
+@interface Other : Object
+@property int k;
+@end
+@implementation Other
+@end
+@interface U
++ (id<Expr>)make:(int)k;
++ (int)depth:(id<Expr>)e;
++ (id<Expr>)fold:(id<Expr>)e;
+@end
+@implementation U
++ (id<Expr>)make:(int)k { if (k == 0) { return nil; } if (k == 1) { Number *n = [[Number alloc] init]; n.number = 1; return n; } Add *a = [[Add alloc] init]; a.a = [U make:k - 1]; a.b = [U make:1]; return a; }
++ (int)depth:(id<Expr>)e { if ([e isKindOfClass:[Add class]]) { Add *a = (Add *)e; return 1 + [U depth:a.a]; } return 0; }
++ (id<Expr>)fold:(id<Expr>)e
+{
+    if (![e isKindOfClass:[Add class]]) { return e; }
+    Add *a = (Add *)e; a.a = [U fold:a.a]; a.b = [U fold:a.b];
+    if ([a.a isKindOfClass:[Number class]] && [a.b isKindOfClass:[Number class]]) { Number *n = [[Number alloc] init]; n.number = ((Number *)a.a).number + ((Number *)a.b).number; return n; }
+    return a;
+}
+@end
+int main(void)
+{
+    { id<Expr> e = [U make:3]; id<Expr> n = [U make:1]; Log(@"%d %d %d %d", [e isKindOfClass:[Add class]], [e isKindOfClass:[Number class]], [n isMemberOfClass:[Number class]], [[U make:2] isKindOfClass:[Add class]]); }
+    { id<Expr> e = [U make:0]; Log(@"%d %d %d", [e isKindOfClass:[Add class]], [e isKindOfClass:[Number class]], (Add *)e == nil); }
+    { id<Expr> e = [U make:4]; Add *a = (Add *)e; Log(@"%d %d %d", [a.a value], [((Add *)a.a).b value], ((Number *)a.b).number); }
+    { Log(@"%d", [U depth:[U make:9]]); }
+    { id<Expr> e = [U fold:[U make:6]]; Log(@"%d %d", [e isKindOfClass:[Number class]], [e value]); }
+    { Number *n = [[Number alloc] init]; n.number = 8; Log(@"%d %d", [n isKindOfClass:[Number class]], ((Number *)n).number); }
+    { MutableArray<Number *> *all = [MutableArray array]; id<Expr> e = [U make:1]; [all addObject:(Number *)e]; Log(@"%zu %d", all.count, all[0].number); }
+    return 0;
+}

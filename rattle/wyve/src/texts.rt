@@ -394,7 +394,7 @@ fn both(op: Op, a: Expr, b: Expr) -> Expr {
 
 /// Where the array with the number `v` begins, and with `length_of` how much is in it.
 fn start_of(v: Expr, changes: bool) -> Expr {
-    if changes { both(Op::Shl, both(Op::Shr, v, Expr::Int(33)), Expr::Int(2)) } else { both(Op::Shr, v, Expr::Int(28)) }
+    if changes { both(Op::Pack, both(Op::Unpack, v, Expr::Int(33)), Expr::Int(2)) } else { both(Op::Shr, v, Expr::Int(28)) }
 }
 
 
@@ -1383,7 +1383,7 @@ impl<'a> Texts<'a> {
         }
         let is_number = match e {
             Expr::Int(_) | Expr::Neg(_) | Expr::Float(_) | Expr::Double(_) | Expr::Bool(_) | Expr::Not(_) | Expr::Cast(_, _) => true,
-            Expr::Binary(op, _, _) => !matches!(op, Op::Rem | Op::BitAnd | Op::BitOr | Op::BitXor | Op::Shl | Op::Shr),
+            Expr::Binary(op, _, _) => !matches!(op, Op::Rem | Op::BitAnd | Op::BitOr | Op::BitXor | Op::Shl | Op::Shr | Op::Pack | Op::Unpack),
             _ => false,
         };
         if let Some(of) = &self.shapes.elem {
@@ -1429,7 +1429,7 @@ impl<'a> Texts<'a> {
         match v {
             Expr::Int(0) if self.change() => {
                 let bits = if self.of_lists() { 28 } else { 27 };
-                both(Op::Shl, both(Op::Shr, old, Expr::Int(bits)), Expr::Int(bits))
+                both(Op::Pack, both(Op::Shr, old, Expr::Int(bits)), Expr::Int(bits))
             }
             Expr::Call(rooms, f, mut all) if rooms == "Wyve$Rooms" && f.starts_with("put") && all.len() == 2 => {
                 all.insert(1, old);
@@ -1761,7 +1761,7 @@ impl<'a> Texts<'a> {
             // the characters of a string, for `sources/map_text.wyv`
             ("add$text:", [s]) => rooms(String::from("text:to:into:"), vec![self.expr(s)?, v, text]),
             ("removeLastObject", []) => rooms(String::from("less:"), vec![v]),
-            ("removeAllObjects", []) => both(Op::Shl, both(Op::Shr, v, Expr::Int(28)), Expr::Int(28)),
+            ("removeAllObjects", []) => both(Op::Pack, both(Op::Shr, v, Expr::Int(28)), Expr::Int(28)),
             _ => return self.not_there("xs", f),
         })
     }
@@ -2503,32 +2503,37 @@ impl<'a> Texts<'a> {
     }
 
     /// The names given in `b` are only known there.
-    fn aliased_in(&mut self, b: &[Stmt]) -> Vec<Stmt> {
-        let before = self.holders.clone();
-        let out = self.aliased(b.to_vec());
-        self.holders = before;
+    fn aliased_in(&mut self, b: Vec<Stmt>) -> Vec<Stmt> {
+        let before = self.holders.len();
+        let out = self.aliased(b);
+        // `naming` puts each in front of the others
+        let named = self.holders.len().saturating_sub(before);
+        self.holders.drain(..named);
         out
     }
 
     /// A loop up to `p.xs.count`: while `p` stays what it is in there, `p.xs` can have a name.
-    fn counted(&mut self, s: &Stmt, test: &Expr, b: &[Stmt]) -> Stmt {
+    fn counted(&mut self, s: Stmt) -> Stmt {
         let mut all = Vec::new();
-        if self.of_lists() {
+        if let (true, Stmt::Loop(_, _, _, test, _, _) | Stmt::While(test, _, _, _)) = (self.of_lists(), &s) {
             self.asked(test, &mut all);
         }
-        let found = all.into_iter().find(|x| self.is_same(&self.head(x), b));
+        let found = all.into_iter().find(|x| s.bodies().iter().all(|b| self.is_same(&self.head(x), b)));
         let line = s.line();
         let (named, s) = match &found {
-            None => (None, s.clone()),
+            None => (None, s),
             Some(x) => {
                 let (alias, named) = self.naming(x, var(x), line);
-                (Some(named), alias.body(&[s.clone()]).remove(0))
+                (Some(named), alias.body(&[s]).remove(0))
             }
         };
-        let s = match &s {
-            Stmt::Loop(i, lo, sub, hi, b, l) => Stmt::Loop(i.clone(), *lo, *sub, hi.clone(), self.aliased_in(b), *l),
-            Stmt::While(c, b, u, l) => Stmt::While(c.clone(), self.aliased_in(b), self.aliased_in(u), *l),
-            s => s.clone(),
+        let s = match s {
+            Stmt::Loop(i, lo, sub, hi, b, l) => Stmt::Loop(i, lo, sub, hi, self.aliased_in(b), l),
+            Stmt::While(c, b, u, l) => {
+                let b = self.aliased_in(b);
+                Stmt::While(c, b, self.aliased_in(u), l)
+            }
+            s => s,
         };
         match named {
             None => s,
@@ -2553,7 +2558,7 @@ impl<'a> Texts<'a> {
             };
             let j = format!(".each.{}.{}", own, last);
             let mut body = renamed_all(&name, &b[..1]);
-            body.append(&mut self.aliased_in(&b[1..]));
+            body.append(&mut self.aliased_in(b[1..].to_vec()));
             let body = subst_all(&body, &[(String::from(i), var(&j))]);
             let all = self.filling(&own, &var(&x), l);
             return Some(block(vec![Stmt::Growing(self.holding(), own.clone(), Expr::Int(8), l), all, Stmt::Loop(j, 0, 0, var(&name(h)), body, l)], l));
@@ -2567,7 +2572,7 @@ impl<'a> Texts<'a> {
         // the counter says by its name that it goes no further than there are some
         let j = format!(".each.{}.{}", alias.own, last);
         let mut body = alias.body(&b[..1]);
-        body.append(&mut self.aliased_in(&b[1..]));
+        body.append(&mut self.aliased_in(b[1..].to_vec()));
         let body = subst_all(&body, &[(String::from(i), var(&j))]);
         let s = Stmt::Loop(j, 0, 0, var(&alias.name(h)), body, l);
         Some(match named {
@@ -2577,10 +2582,11 @@ impl<'a> Texts<'a> {
     }
 
     fn aliased(&mut self, body: Vec<Stmt>) -> Vec<Stmt> {
+        // the last first, so that taking one from it moves no other; what is asked of all that come after it takes no order
         let mut rest = body;
+        rest.reverse();
         let mut out = Vec::new();
-        while !rest.is_empty() {
-            let s = rest.remove(0);
+        while let Some(s) = rest.pop() {
             let one = match &s {
                 // two structs with one array, as long as neither is changed; not one on its way into another place, from the
                 // pass for another kind of array
@@ -2603,7 +2609,6 @@ impl<'a> Texts<'a> {
                     rest = alias.body(&rest);
                     named
                 }
-                Stmt::If(c, a, b, l) => Stmt::If(c.clone(), self.aliased_in(a), self.aliased_in(b), *l),
                 Stmt::Loop(i, lo, sub, hi, b, l) => {
                     let walked = match hi {
                         Expr::Var(h) if *lo == 0 && *sub == 0 => self.walked(i, h, b, *l),
@@ -2611,16 +2616,18 @@ impl<'a> Texts<'a> {
                     };
                     match walked {
                         Some(s) => s,
-                        None => self.counted(&s, hi, b),
+                        None => self.counted(s),
                     }
                 }
-                Stmt::While(c, b, u, _) => {
-                    let mut all = b.clone();
-                    all.extend(u.iter().cloned());
-                    self.counted(&s, c, &all)
-                }
-                Stmt::Pool(b, l) => Stmt::Pool(self.aliased_in(b), *l),
-                s => s.clone(),
+                _ => match s {
+                    Stmt::If(c, a, b, l) => {
+                        let a = self.aliased_in(a);
+                        Stmt::If(c, a, self.aliased_in(b), l)
+                    }
+                    Stmt::While(..) => self.counted(s),
+                    Stmt::Pool(b, l) => Stmt::Pool(self.aliased_in(b), l),
+                    s => s,
+                },
             };
             out.push(one);
         }
@@ -3287,16 +3294,16 @@ impl Apart {
     fn taken(&self, line: u64, first: bool) -> Vec<Stmt> {
         let x = || var(&self.x);
         let k = self.shifted(Op::BitAnd, self.shifted(Op::Shr, x(), 28), 31);
-        let start = self.shifted(Op::Shl, self.shifted(Op::Shr, x(), 33), 2);
+        let start = self.shifted(Op::Pack, self.shifted(Op::Unpack, x(), 33), 2);
         let many = self.shifted(Op::BitAnd, x(), 268435455);
-        let room = self.shifted(Op::BitAnd, both(Op::Shl, Expr::Int(2), k), 4294967292);
+        let room = self.shifted(Op::BitAnd, both(Op::Pack, Expr::Int(2), k), 4294967292);
         [(&self.start, start), (&self.many, many), (&self.room, room)].into_iter().map(|(y, e)| {
             if first { Stmt::Declare(Number::UInt64, y.clone(), e, line) } else { Stmt::Set(y.clone(), false, e, line) }
         }).collect()
     }
 
     fn whole(&self) -> Expr {
-        both(Op::BitOr, self.shifted(Op::Shl, self.shifted(Op::Shr, var(&self.x), 28), 28), var(&self.many))
+        both(Op::BitOr, self.shifted(Op::Pack, self.shifted(Op::Shr, var(&self.x), 28), 28), var(&self.many))
     }
 
     fn body(&self, ty: &str, body: &[Stmt]) -> Vec<Stmt> {

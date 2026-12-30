@@ -1,0 +1,150 @@
+// Sums of absolute values and of products, and loops that work out one array from others: see more_sums.c.
+@interface Spot : Struct
+@property int x;
+@property int y;
+@end
+
+@interface MoreSums
+// these are not next to each other
+@bounds(ps: n, xs: n)
++ (int)spots:(const Spot *)ps with:(const int *)xs count:(UInteger)n;
+@bounds(ps: n)
++ (int)far:(const Spot *)ps count:(UInteger)n;
+@bounds(ps: n)
++ (int)products:(const Spot *)ps count:(UInteger)n;
+@bounds(xs: n, ys: n)
++ (int)abs:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)difference:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start;
+@bounds(xs: n, ys: n)
++ (Int64)squares:(const int *)xs with:(const int *)ys count:(UInteger)n from:(Int64)start;
+@bounds(xs: n, ys: n)
++ (Int64)products:(const int *)xs with:(const int *)ys count:(UInteger)n from:(Int64)start;
+@bounds(xs: n, ys: n)
++ (Int64)mixed:(const int *)xs with:(const int *)ys count:(UInteger)n from:(Int64)start;
+@bounds(xs: n, ys: n)
++ (int)dot:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)tripled:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)cubes:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start;
+@bounds(xs: n, ys: n)
++ (Int64)twice:(const int *)xs with:(const int *)ys count:(UInteger)n from:(Int64)start;
+@bounds(xs: n, out: n)
++ (void)each:(const int *)xs into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)scaled:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)turned:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)shifted:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)added:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)middle:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)chosen:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n;
+@end
+
+@implementation MoreSums
++ (int)spots:(const Spot *)ps with:(const int *)xs count:(UInteger)n
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) { s += abs(xs[i] - ps[i].y); }
+    return s;
+}
++ (int)far:(const Spot *)ps count:(UInteger)n
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) { s += abs(ps[i].x); }
+    return s;
+}
++ (int)products:(const Spot *)ps count:(UInteger)n
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) { s += ps[i].x * ps[i].y; }
+    return s;
+}
++ (int)abs:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start
+{
+    int s = start;
+    for (UInteger i = 0; i < n; i++) { s += abs(xs[i]); }
+    return s;
+}
++ (int)difference:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start
+{
+    int s = start;
+    for (UInteger i = 0; i < n; i++) { s += abs(xs[i] - ys[i]); }
+    return s;
+}
++ (Int64)squares:(const int *)xs with:(const int *)ys count:(UInteger)n from:(Int64)start
+{
+    Int64 s = start;
+    for (UInteger i = 0; i < n; i++) { s += (Int64)xs[i] * xs[i]; }
+    return s;
+}
++ (Int64)products:(const int *)xs with:(const int *)ys count:(UInteger)n from:(Int64)start
+{
+    Int64 s = start;
+    for (UInteger i = 0; i < n; i++) { s += (Int64)xs[i] * ys[i]; }
+    return s;
+}
++ (Int64)mixed:(const int *)xs with:(const int *)ys count:(UInteger)n from:(Int64)start
+{
+    Int64 s = start;
+    for (UInteger i = 0; i < n; i++) { s += (Int64)(xs[i] * ys[i]) * ys[i]; }
+    return s;
+}
++ (int)dot:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start
+{
+    int s = start;
+    for (UInteger i = 0; i < n; i++) { s += xs[i] * ys[i]; }
+    return s;
+}
++ (int)tripled:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start
+{
+    int s = start;
+    for (UInteger i = 0; i < n; i++) { s += xs[i] * 30000; }
+    return s;
+}
++ (int)cubes:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start
+{
+    int s = start;
+    for (UInteger i = 0; i < n; i++) { s += xs[i] * ys[i] * xs[i]; }
+    return s;
+}
++ (Int64)twice:(const int *)xs with:(const int *)ys count:(UInteger)n from:(Int64)start
+{
+    Int64 s = start;
+    for (UInteger i = 0; i < n; i++) { if (ys[i] > 0) { s += (Int64)xs[i] * ys[i]; } else { s += (Int64)xs[i] * 7; } }
+    return s;
+}
++ (void)each:(const int *)xs into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = abs(xs[i]); }
+}
++ (void)scaled:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] * 3 + 1; }
+}
++ (void)turned:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = 7 - xs[i] * 5; }
+}
++ (void)shifted:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = (xs[i] - 2147483647) * 2 - 9; }
+}
++ (void)added:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + ys[i]; }
+}
++ (void)middle:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = (xs[i] + ys[i]) / 2; }
+}
++ (void)chosen:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = ys[i] > 0 ? 2 * (xs[i] + 5) : ys[i]; }
+}
+@end

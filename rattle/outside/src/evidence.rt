@@ -111,7 +111,7 @@ fn function_claims(f: &Fun, sme: bool, poolless: bool) -> Vec<Claim> {
         for i in b.code.iter() {
             match i {
                 Instr::Bin(Number::Int | Number::Int64 | Number::UInt64, _, _, _, _) => arith += 1,
-                Instr::Load(_, _, _, _, _) | Instr::Run(_, _, _, _, _, _) | Instr::Eight(_, _, _, _, _) | Instr::Store(_, _, _, _, _) => index += 1,
+                Instr::Load(_, _, _, _, _) | Instr::Run(_, _, _, _, _, _) | Instr::Apart(_, _, _, _) | Instr::Eight(_, _, _, _, _) | Instr::Store(_, _, _, _, _) => index += 1,
                 _ => {}
             }
         }

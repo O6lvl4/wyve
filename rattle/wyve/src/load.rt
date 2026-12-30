@@ -138,6 +138,8 @@ pub struct Files {
     pub locked: Vec<Locked>,
     /// Is that lock another package's?
     pub asked: bool,
+    /// Is it for a machine whose addresses have 32 bits?
+    pub narrow: bool,
 }
 
 // Paths, spelled as they were given
@@ -657,7 +659,7 @@ fn spelled(deep: u32, t: &Token, words: &HashMap<String, Vec<Token>>, known: &Ha
 
 impl Files {
     pub fn none() -> Files {
-        Files { files: Vec::new(), packages: Vec::new(), store: None, locked: Vec::new(), asked: false }
+        Files { files: Vec::new(), packages: Vec::new(), store: None, locked: Vec::new(), asked: false, narrow: false }
     }
 
     /// Takes in a file, and says its number.
@@ -931,7 +933,18 @@ impl Files {
         if found.is_empty() && maps.is_empty() && fixed.is_empty() {
             return Ok(None);
         }
-        let text = format!("{}{}{}", results::source(&found), maps::source(&maps), fixed::source(&fixed));
+        // `@interface Node : Object`
+        let mut objects: Vec<String> = Vec::new();
+        for f in self.files.iter() {
+            for w in f.tokens.windows(4) {
+                if let (Kind::At(at), Kind::Word(n), true, Kind::Word(on)) = (&w[0].kind, &w[1].kind, w[2].is_symbol(":"), &w[3].kind) {
+                    if at == "interface" && (on == "Object" || on == "Wyve$Object") {
+                        objects.push(n.clone());
+                    }
+                }
+            }
+        }
+        let text = format!("{}{}{}", results::source(&found, &objects), maps::source(&maps), fixed::source(&fixed));
         let shown = format!("{LIBRARY_FOLDER}Results.wyv");
         let tokens = own_tokens(&text, (count as u64) * FILE_LINES + 1)?;
         self.files.push(Source {
@@ -1081,7 +1094,7 @@ impl Files {
         }).collect();
         for k in 0..self.files.len() {
             let own: Vec<String> = self.view(k, &types).into_iter().map(|s| s.name).collect();
-            self.files[k].tokens = program_tokens(&own, &self.files[k].tokens)?;
+            self.files[k].tokens = program_tokens(&own, &self.files[k].tokens, self.narrow)?;
         }
         // packages in a circle could not be told apart from one package
         let mut edges: Vec<(usize, usize, u64)> = Vec::new();
@@ -1247,7 +1260,8 @@ impl Files {
                     return fail(*line, format!("`{}` is already defined", n));
                 }
             }
-            let ts = crate::protocols::at_places(self.renamed(f, &find, &spell, &everywhere)?, &mut m.anys);
+            let ts = crate::lists::at_places(self.renamed(f, &find, &spell, &everywhere)?, &mut m.rows, &mut m.anys);
+            let ts = crate::protocols::at_places(ts, &mut m.anys);
             if let Some((line, n)) = crate::protocols::misplaced(&ts) {
                 return fail(line, format!("an `id<{n}>` can be a parameter, `(id<{n}>)x`, or an object: a property of an `Object`, a variable, or what a method returns"));
             }

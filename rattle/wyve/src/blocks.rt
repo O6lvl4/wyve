@@ -548,6 +548,7 @@ pub fn not_in_a_block(x: &str) -> String {
 
 impl Rewriting {
     fn sorted(&mut self, ty: &str) {
+        let ty = in_library(ty);
         self.sorts.retain(|t| t != ty);
         self.sorts.insert(0, String::from(ty));
     }
@@ -639,7 +640,9 @@ impl Rewriting {
         self.count += 1;
         let n = self.count;
         let has: Vec<String> = ps.iter().map(|p| p.0.clone()).collect();
-        if has != types {
+        // a block that takes any `UInt64` takes a `UInteger`, too
+        let same = has.len() == types.len() && has.iter().zip(types.iter()).all(|(a, b)| a == b || a == "Wyve$Wide" && b == "Wyve$UInt64");
+        if !same {
             return wrong(line, format!("this block is a `^({})`, and is passed where a `^({})` is expected", has.join(", "), types.join(", ")));
         }
         let mut body = body_of(toks).map_err(|m| vec![m])?;
@@ -1018,6 +1021,7 @@ impl Rewriting {
             Expr::Block(ps, body, l) if ps.len() == 2 && ps[0].0 == ty && ps[1].0 == ty => Some((ps, body, *l)),
             _ => None,
         };
+        let ty = String::from(in_library(&ty));
         if let Some((ps, body, _)) = written {
             if let Some(up) = plain_order(ps, body) {
                 self.sorted(&ty);
@@ -1119,7 +1123,7 @@ impl Rewriting {
             },
             Expr::Binary(op, a, b) => match op {
                 Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::And | Op::Or => Some(Number::Bool),
-                Op::Shl | Op::Shr => worked(self.number_of(env, a), None),
+                Op::Shl | Op::Shr | Op::Pack | Op::Unpack => worked(self.number_of(env, a), None),
                 _ => {
                     let own = |e: &Expr| if matches!(e, Expr::Int(_)) { Some(None) } else { self.number_of(env, e).map(|t| Some(t)) };
                     let (a, b) = (own(a)?, own(b)?);

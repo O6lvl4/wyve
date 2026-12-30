@@ -65,6 +65,16 @@ fn unnumbered(message: String) -> String {
 
 /// `any$Engine *` as it is written, `id<Engine>`
 fn as_id(message: String) -> String {
+    let mut message = message;
+    for (start, name) in [(crate::lists::CHANGING, "MutableArray"), (crate::lists::KEPT, "Array"), (crate::lists::VALUES, "MutableArray"), (crate::lists::FIXED, "Array"), (crate::lists::KEYED, "MutableDictionary"), (crate::lists::KEYED_FIXED, "Dictionary")] {
+        while let Some(i) = message.find(start) {
+            let rest = &message[i + start.len()..];
+            let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$').unwrap_or(rest.len());
+            let star = if start == crate::lists::VALUES || start == crate::lists::FIXED { "" } else { " *" };
+            let name = if crate::lists::is_keyed(start) { format!("{name}<String *, ") } else { format!("{name}<") };
+            message = format!("{}{name}{}{star}>{}", &message[..i], &rest[..end], &rest[end..]);
+        }
+    }
     let mut parts = message.split("any$");
     let mut out = String::from(parts.next().unwrap_or(""));
     for p in parts {
@@ -789,6 +799,9 @@ fn unhidden(text: &str) -> String {
 
 /// A message with the names as programs have them: `Wyve$String` inside of the compiler is `String`.
 pub fn as_written(text: &str) -> String {
+    if text.contains("Wyve$Wide") {
+        return as_written(&text.replace("Wyve$Wide", "Wyve$UInt64"));
+    }
     // a version of a method: see `Version` in `maps.rt`
     if let Some((before, rest)) = text.split_once(HELD) {
         let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$').unwrap_or(rest.len());
@@ -850,8 +863,31 @@ fn lexed(inside: bool, text: &str, line: u64) -> Result<Vec<Token>, Mistake> {
     Ok(lexer.tokens)
 }
 
+/// `other_name` in a program for a machine whose addresses have 32 bits. As in Objective-C, `Integer` is a name for another
+/// type there. A `UInteger` keeps its 64 bits in memory, as the lengths of the library do, and what is worked out in it has to fit
+/// 32: see `Ctx::sized`. So it is `UInt64` that needs a type of its own.
+fn narrow_name(word: &str) -> Option<&'static str> {
+    match word {
+        "Wyve$UInt64" => Some("Wyve$Wide"),
+        "Wyve$Integer" => Some("int"),
+        "UIntegerMax" => Some("UINT32_MAX"),
+        "IntegerMax" => Some("INT_MAX"),
+        "IntegerMin" => Some("INT_MIN"),
+        _ => None,
+    }
+}
+
 /// With other words for a type made one, and without what says nothing.
-fn settled(tokens: Vec<Token>) -> Vec<Token> {
+fn settled(mut tokens: Vec<Token>, narrow: bool) -> Vec<Token> {
+    if narrow {
+        for t in tokens.iter_mut() {
+            if let Kind::Word(word) = &mut t.kind {
+                if let Some(other) = narrow_name(word) {
+                    *word = String::from(other);
+                }
+            }
+        }
+    }
     without_stars(plainer(with_one_name(tokens)))
 }
 
@@ -868,12 +904,20 @@ fn with_one_name(mut tokens: Vec<Token>) -> Vec<Token> {
 
 /// Those of the compiler's own text, where the names are the compiler's, and which has none of the words that `plainer`
 /// looks for: it is read at each start, so that would be felt.
+/// What the library has for a type of the program is the same for both that have 64 bits.
 pub fn tokens(text: &str, line: u64) -> Result<Vec<Token>, Mistake> {
-    Ok(without_stars(with_one_name(own_tokens(text, line)?)))
+    let mut all = own_tokens(text, line)?;
+    for t in all.iter_mut() {
+        if t.is_word("Wyve$Wide") {
+            t.kind = Kind::Word(String::from("Wyve$UInt64"));
+        }
+    }
+    Ok(without_stars(with_one_name(all)))
 }
 
 /// Those of a program, whose names are made the compiler's. `own` are the types that the program has itself.
-pub fn program_tokens(own: &[String], ts: &[Token]) -> Result<Vec<Token>, Mistake> {
+/// `narrow`: an address has 32 bits.
+pub fn program_tokens(own: &[String], ts: &[Token], narrow: bool) -> Result<Vec<Token>, Mistake> {
     let mut out: Vec<Token> = Vec::new();
     for (i, t) in ts.iter().enumerate() {
         let n = match &t.kind {
@@ -905,7 +949,7 @@ pub fn program_tokens(own: &[String], ts: &[Token]) -> Result<Vec<Token>, Mistak
         let kind = if known { Kind::Word(format!("{PACKAGE}{n}")) } else { t.kind.clone() };
         out.push(Token { kind, line: t.line });
     }
-    crate::regiven::regiven(settled(written_out(out)?))
+    crate::regiven::regiven(settled(written_out(out)?, narrow))
 }
 
 /// Where the `]` is for the `[` at `i`, and the commas in between that are not inside of anything else.
