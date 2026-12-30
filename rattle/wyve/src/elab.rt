@@ -3320,6 +3320,11 @@ fn element_of(t: Number, e: &Expr) -> Option<Vec<u8>> {
         (Number::Double, Expr::Double(b)) => Some(b.to_le_bytes().to_vec()),
         (Number::Float, Expr::Float(b)) => Some(b.to_le_bytes().to_vec()),
         (Number::Bool, Expr::Bool(yes)) => Some(vec![*yes as u8]),
+        (Number::Double | Number::Float, Expr::Int(n)) => match exact(*n as i128, t) {
+            Some(Settled::Double(x)) => Some(x.to_bits().to_le_bytes().to_vec()),
+            Some(Settled::Float(x)) => Some(x.to_bits().to_le_bytes().to_vec()),
+            _ => None,
+        },
         (_, Expr::Int(n)) => whole(*n, false),
         (_, Expr::Neg(a)) => match (t, &**a) {
             (Number::Double, Expr::Double(b)) => Some((*b ^ (1u64 << 63)).to_le_bytes().to_vec()),

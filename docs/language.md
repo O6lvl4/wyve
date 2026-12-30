@@ -205,6 +205,8 @@ in hexadecimal or as `'a'`.
   holds anything. An array says what it is, `= [MutableArray array]`, and so does a `const`.
 - `const double xs[] = {1.5, 2.5};` in a function, with all its numbers written out, is a part of the program: nothing is
   made or filled when the function runs.
+- `static const int days[12] = {31, 28, 31};` and `static String *const names[] = {@"a", @"b"};` outside of methods are such arrays for all of
+  them, and for the files that `#import` this one. What is left out is 0, or empty.
 - `int a = 1, b = 2;` declares both, and so does `Array<int> *a = @[1], *b = @[2];`. Comments are `// …` and `/* … */`.
 
 `for (UInteger i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be

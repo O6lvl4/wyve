@@ -13,7 +13,9 @@ use crate::enumerate;
 use crate::maps;
 use crate::results;
 use crate::sources::{LIBRARY, LIBRARY_PLACES, LIBRARY_RESULTS};
+use crate::conform::renamed_all;
 use crate::tree::*;
+use crate::walk::*;
 use std::collections::HashMap;
 use std::fs;
 
@@ -1073,7 +1075,7 @@ impl Files {
 
     /// The same, with its constants worked out.
     pub fn join(&self) -> P<Joined> {
-        let module = self.parsed()?;
+        let mut module = self.parsed()?;
         let count = self.files.len();
         // constants have no place in the program but where they are used
         let mut places: Vec<Vec<(String, usize)>> = vec![Vec::new(); count];
@@ -1126,9 +1128,61 @@ impl Files {
             }
             views.push(view);
         }
+        self.with_arrays(&mut module, &views)?;
         values.truncate(own);
         let file_of = module.defs.iter().map(|d| (d.line / FILE_LINES) as usize).collect();
         Ok(Joined { module, constants: values, constants_in: file_of, constants_of: views })
+    }
+
+    /// Each method gets the constant arrays that it uses. `views` has the numbers and strings that each file sees.
+    fn with_arrays(&self, module: &mut Module, views: &[Vec<(String, Expr)>]) -> P<()> {
+        if module.arrays.is_empty() {
+            return Ok(());
+        }
+        let mut places: Vec<Vec<(String, usize)>> = vec![Vec::new(); self.files.len()];
+        let mut arrays = Vec::new();
+        for (i, (x, line, body)) in module.arrays.iter().enumerate() {
+            let k = (*line / FILE_LINES) as usize;
+            places[k].push((x.clone(), i));
+            let made = subst_all(body, &views[k]);
+            for s in made.iter() {
+                if let Stmt::Pointer(_, _, Expr::Call(_, _, all), l) = s {
+                    let n = match &all[0] {
+                        Expr::Int(n) if *n > 0 && *n >= all.len() as u64 - 1 => *n,
+                        Expr::Int(n) => return Err(mistake(*l, format!("`{}` has room for {}, and this gives {}", x, n, all.len() - 1))),
+                        _ => return Err(mistake(*l, format!("the length of `{}` is a number, or a constant", x))),
+                    };
+                    if n > 1 << 16 || !all[1..].iter().all(|e| matches!(e, Expr::Text(_))) {
+                        return Err(mistake(*l, format!("`{}` has strings that are written out, `@\"…\"`, or constants", x)));
+                    }
+                }
+            }
+            arrays.push(made);
+        }
+        let views: Vec<Vec<Seen<usize>>> = (0..self.files.len()).map(|k| self.view(k, &places)).collect();
+        for (_, defs, _) in module.impls.iter_mut() {
+            for (d, body) in defs.iter_mut() {
+                let view = match views.get((d.line / FILE_LINES) as usize) {
+                    Some(v) if !v.is_empty() => v,
+                    _ => continue,
+                };
+                let mut used = Vec::new();
+                uses(body, &mut used);
+                let mut own: Vec<String> = d.params.iter().map(|p| p.name.clone()).collect();
+                declares(body, &mut own);
+                let mut first: Vec<Stmt> = Vec::new();
+                for s in view.iter() {
+                    if used.iter().any(|x| head_of(x) == s.name) && !own.contains(&s.name) {
+                        own.push(s.name.clone());
+                        let was = &module.arrays[s.is].0;
+                        first.append(&mut renamed_all(&|x| if head_of(x) == *was { format!("{}{}", s.name, &x[was.len()..]) } else { String::from(x) }, &arrays[s.is]));
+                    }
+                }
+                first.append(body);
+                *body = first;
+            }
+        }
+        Ok(())
     }
 
     /// Puts the names of the files into a text with places, and names as the files have them.

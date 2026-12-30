@@ -1667,7 +1667,7 @@ def outside():
             ("const int a = b; const int b = 1;", "`a` needs `b`, which is declared further down"), ("const int a = a;", "`a` needs its own value"), ("const int a = x;", "`x` is no constant"), ("const int a = [P f];", "known when compiling"),
             ("const int a = 2147483647 + 1;", "`a` does not fit `int`"), ("const int a = 1 << 31;", "`a` does not fit `int`"), ("const int a = 1 << 32;", "a shift by 32"), ("const int a = 1 / 0;", "division by zero"), ("const int a = -2147483648 % -1;", "does not fit"),
             ("const UInteger a = 1 - 2;", "cannot be negative"), ("const Byte a = 255 + 1;", "does not fit `Byte`"), ("const float a = 1.0;", "`a` is a `float`, and this is not one"), ("const float a = 16777217;", "no `float` is exactly"), ("const int a = 1.0;", "`a` is a `int`"), ("const int a = 1, a = 2;", "already defined"),
-            ("static int a = 1;", "only a constant"), ("int a = 1;", "only a constant"), ("static int f(int x) { return x; }", "belongs to an @implementation"), ("const int a[2] = {1, 2};", "an array cannot be a constant"), ("const Ball s = 1;", "`Ball` is none of these"),
+            ("static int a = 1;", "only a constant"), ("int a = 1;", "only a constant"), ("static int f(int x) { return x; }", "belongs to an @implementation"), ("const Ball s = 1;", "`Ball` is none of these"),
             ("const long a = 1;", "write `Int64`"), ("typedef enum { A };", "no name after"), ("typedef enum { } E;", "no values"), ("enum : long { A };", "an enumeration is of `int`"), ("enum { A = 2147483647, B };", "`B` does not fit `int`"), ("enum { A, A };", "already defined"),
             ("@layout(columns)\n@interface Q\n@end\ntypedef struct { int x; } R;", "@layout goes before"), ("#pragma once", "unknown directive"),
         ]:
@@ -1802,6 +1802,18 @@ def reading_dictionaries():
         f = Path(d) / "d.wyv"; head = "@interface T\n+ (int)read:(Dictionary<int> *)d;\n+ (void)change:(MutableDictionary<int> *)d;\n@end\n@implementation T\n+ (int)read:(Dictionary<int> *)d { BODY return (int)d.count; }\n+ (void)change:(MutableDictionary<int> *)d { }\n@end\n"
         for body, main, says in [('d[@"a"] = 1;', "", "`d` does not change"), ("[d removeAllObjects];", "", "`d` does not change"), ("[T change:d];", "", "needs an array that can grow"), ("", "[T change:e];", "needs an array that can grow"), ("", "[T read:e];", None)]:
             f.write_text(head.replace("BODY", body) + in_main('Dictionary<int> *e = @{@"a": 1}; ' + main)); rc, out = run(WYVEC, "check", f); expect(rc == 0 if says is None else rc == 1 and says in out, f"{body}{main}: {rc} {out}")
+
+def constant_arrays():
+    """Arrays of numbers and strings outside of methods are a part of the program: a method that reads one fills nothing."""
+    rc, out = run(WYVEC, "run", HERE / "tests/constant_arrays.wyv"); expect(rc == 0 and out == '28 0 3 212\na häh 0 3\n<a><><häh>x4\n0.5 1.0 -2.5 0.0 01 200 -9223372036854775807 1.5\n90 31 a||häh Tue\n6\n', out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "c.wyv"
+        f.write_text('static String *const names[] = {@"alpha", @"beta"};\nconst double halves[4] = {0.5, 1};\n@interface T\n+ (UInteger)name:(int)i;\n+ (double)half:(int)i;\n@end\n@implementation T\n+ (UInteger)name:(int)i { return names[i].length; }\n+ (double)half:(int)i { return halves[i]; }\n@end\n' + in_main(""))
+        rc, out = run(WYVEC, "build", f); expect(rc == 0, out)
+        for data in ["@T_name_names.keys = private unnamed_addr constant [9 x i8]", "@T_name_names.ends = private unnamed_addr constant [24 x i8]", "@T_half_halves = private unnamed_addr constant [32 x i8]"]: expect(data in out, data)
+        for head, body, says in [("const int a[] = {1};\nconst int a[] = {2};", "", "already defined"), ("const int a[2] = {1, 2, 3};", "", "has room for 2"), ("int a[] = {1};", "", "only a constant"), ("const int a[3];", "", "needs what is in it"),
+                                 ('static String *const a[1] = {@"a", @"b"};', "", "has room for 1"), ("const int a[] = {1};", "a[0] = 3;", "cannot write through `const`"), ('static String *const a[] = {@"a"};', 'a[0] = @"b";', "does not change"), ("const Byte a[] = {300};", "int b = a[0];", "does not fit `Byte`")]:
+            f.write_text(head + "\n" + in_main(body)); rc, out = run(WYVEC, "check", f); expect(rc == 1 and says in out, f"{head} {body}: {rc} {out}")
 
 def nearest_floats():
     """`floatValue` rounds once: right between two floats, the digits that a `double` has no room for decide. Against C's `strtof`."""
@@ -3708,7 +3720,7 @@ tests["files, folders, environment"] = system_calls
 tests["foundation"] = foundation
 tests["results"] = results
 tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
-tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["reading dictionaries"] = reading_dictionaries; tests["oracle: reading_dictionaries.wyv"] = lambda: oracle(HERE / "tests/reading_dictionaries.wyv"); tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
+tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["reading dictionaries"] = reading_dictionaries; tests["oracle: reading_dictionaries.wyv"] = lambda: oracle(HERE / "tests/reading_dictionaries.wyv"); tests["constant arrays"] = constant_arrays; tests["oracle: constant_arrays.wyv"] = lambda: oracle(HERE / "tests/constant_arrays.wyv"); tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
 tests["oracle: foundation.wyv"] = lambda: oracle(HERE / "tests/foundation.wyv")
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'

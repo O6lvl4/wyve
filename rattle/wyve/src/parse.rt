@@ -69,6 +69,8 @@ pub const AT: &str = "#at";
 /// The subscripts of `ps[i].xs[j]`, where it is changed
 pub const INSIDE: &str = "#inside";
 pub const GRID: &str = "#grid";
+/// How many strings a constant array has, and those that are written out
+pub const WRITTEN: &str = "#written";
 
 /// What `x -= e` does.
 fn changing(sign: &str) -> Option<Op> {
@@ -3259,6 +3261,59 @@ impl Parser {
         }
     }
 
+    /// `days[12] = {31, 28}, more[] = {1};`, after the type: each as it is in a method, where it is a part of the program if all of it is
+    /// written out. So what is left out is 0 here, too.
+    fn numbers(&mut self, ty: Number, line: u64) -> P<Vec<(String, Vec<Stmt>)>> {
+        let mut out: Vec<(String, Vec<Stmt>)> = Vec::new();
+        for s in self.variables(ty.name(), Some(ty), line)? {
+            match &s {
+                Stmt::Buffer(_, x, _, _) => out.push((x.clone(), vec![s.clone()])),
+                Stmt::Assign(x, _, _, _, _) => {
+                    if let Some(a) = out.iter_mut().find(|a| a.0 == *x) {
+                        a.1.push(s.clone());
+                    }
+                }
+                _ => return fail(line, String::from("declare arrays and numbers apart from each other")),
+            }
+        }
+        for (x, body) in out.iter_mut() {
+            if body.len() == 1 {
+                return fail(line, format!("`{}` is a constant, and needs what is in it: `= {{1, 2}}`", x));
+            }
+            if let Some(Stmt::Buffer(_, _, Expr::Int(n), _)) = body.first() {
+                let n = *n;
+                for i in body.len() as u64 - 1..n.min(1 << 16) {
+                    let none = match ty {
+                        Number::Bool => Expr::Bool(false),
+                        Number::Float => Expr::Float(0),
+                        Number::Double => Expr::Double(0),
+                        _ => Expr::Int(0),
+                    };
+                    body.push(Stmt::Assign(x.clone(), Expr::Int(i), false, none, line));
+                }
+            }
+            body.push(Stmt::Growing(String::from("fixed"), x.clone(), Expr::Int(0), line));
+        }
+        Ok(out)
+    }
+
+    /// `names[] = {@"a", @"b"};`, after `static String *const`
+    fn texts(&mut self, x: String, line: u64) -> P<(String, Vec<Stmt>)> {
+        self.expect("[")?;
+        let length = if self.is("]") { None } else { Some(self.expr()?) };
+        self.expect("]")?;
+        if !self.took("=") {
+            return fail(line, format!("`{}` is a constant, and needs what is in it: `= {{@\"a\", @\"b\"}}`", x));
+        }
+        self.expect("{")?;
+        let es = self.listed_exprs("}")?;
+        self.expect(";")?;
+        let mut all = vec![length.unwrap_or(Expr::Int(es.len() as u64))];
+        all.extend(es);
+        let made = Stmt::Pointer(String::from("Wyve$String"), x.clone(), Expr::Call(String::from(WRITTEN), String::new(), all), line);
+        Ok((x, vec![made]))
+    }
+
     /// `const int x = 1, y = 2;`. As in C, `static` may be there too, and the type come first.
     fn constants(&mut self, m: &mut Module) -> P<()> {
         let line = self.line();
@@ -3297,7 +3352,20 @@ impl Parser {
                 return fail(at, format!("a variable outside of methods is not there, only a constant: `const int {} = 1;`", x));
             }
             if self.is("[") {
-                return fail(at, String::from("an array cannot be a constant; one that is declared in a method can be `const`"));
+                let made = match ty {
+                    Some(ty) => {
+                        self.at -= 1;
+                        self.numbers(ty, at)?
+                    }
+                    None => vec![self.texts(x, at)?],
+                };
+                for (x, body) in made {
+                    if m.arrays.iter().any(|a| a.0 == x && a.1 / FILE_LINES == at / FILE_LINES) || m.defs.iter().any(|d| d.name == x && d.line / FILE_LINES == at / FILE_LINES) {
+                        return fail(at, format!("`{}` is already defined", x));
+                    }
+                    m.arrays.push((x, at, body));
+                }
+                return Ok(());
             }
             self.expect("=")?;
             let value = self.expr()?;
