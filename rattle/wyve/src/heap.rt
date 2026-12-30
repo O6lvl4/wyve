@@ -91,6 +91,11 @@ fn is_there(e: Expr) -> Expr {
     Expr::Binary(Op::Ne, Box::new(e), Box::new(int(0)))
 }
 
+/// No object. What it is given to says of which type.
+fn is_nil(e: &Expr) -> bool {
+    matches!(e, Expr::Var(x) if x == "nil")
+}
+
 /// How the calls of the runtime name a type, and how many bytes it has.
 fn width(t: Number) -> (&'static str, u64) {
     match t {
@@ -310,8 +315,23 @@ impl Method<'_> {
         })
     }
 
+    /// Two values that belong together: `nil` is of the type of the other one.
+    fn two(&self, env: &Env, a: &Expr, b: &Expr, line: u64) -> E<(Typed, Typed)> {
+        let (mut x, mut y) = (self.typed(env, a, line)?, self.typed(env, b, line)?);
+        if is_nil(a) && y.1.is_some() {
+            x = (int(0), y.1.clone());
+        }
+        if is_nil(b) && x.1.is_some() {
+            y = (int(0), x.1.clone());
+        }
+        Ok((x, y))
+    }
+
     /// An object of the type `t`.
     fn of_type(&self, env: &Env, t: &str, e: &Expr, line: u64) -> E<Expr> {
+        if is_nil(e) {
+            return Ok(int(0));
+        }
         match self.typed(env, e, line)? {
             (e, Some(o)) if o == t => Ok(e),
             (_, Some(o)) => wrong(line, format!("this is a `{o}`, and not a `{t}`")),
@@ -333,12 +353,14 @@ impl Method<'_> {
     fn arguments(&self, env: &Env, s: Option<&Sig>, all: &[Expr], line: u64) -> E<Vec<Typed>> {
         let mut out = Vec::new();
         for (i, a) in all.iter().enumerate() {
+            let nil = is_nil(a);
             let a = self.typed(env, a, line)?;
             let wants = s.and_then(|s| s.params.get(i)).and_then(|p| match &p.ty {
                 Type::Record(t, _, _) => self.heap.object(t),
                 _ => None,
             });
             match (&a.1, wants) {
+                (None, Some(w)) if nil => out.push((int(0), Some(String::from(w)))),
                 (Some(t), Some(w)) if t != w => return wrong(line, format!("this takes a `{w}`, and not a `{t}`")),
                 (Some(t), None) => return wrong(line, format!("this takes no `{t}`")),
                 (None, Some(w)) => return wrong(line, format!("this takes a `{w}`")),
@@ -425,7 +447,7 @@ impl Method<'_> {
             Expr::Not(a) => Ok((Expr::Not(boxed(self.asked(env, a, line)?)), None)),
             Expr::Binary(op @ (Op::And | Op::Or), a, b) => Ok((Expr::Binary(*op, boxed(self.asked(env, a, line)?), boxed(self.asked(env, b, line)?)), None)),
             Expr::Binary(op @ (Op::Eq | Op::Ne), a, b) => {
-                let (x, y) = (self.typed(env, a, line)?, self.typed(env, b, line)?);
+                let (x, y) = self.two(env, a, b, line)?;
                 if x.1 != y.1 {
                     return wrong(line, String::from("only two objects of the same type can be the same one"));
                 }
@@ -436,7 +458,7 @@ impl Method<'_> {
             }
             Expr::Cond(c, a, b) => {
                 let c = self.asked(env, c, line)?;
-                let (a, b) = (self.typed(env, a, line)?, self.typed(env, b, line)?);
+                let (a, b) = self.two(env, a, b, line)?;
                 if a.1 != b.1 {
                     return wrong(line, String::from("both ways of `? :` have to give the same type"));
                 }

@@ -22,10 +22,31 @@ fn has_one_name(p: &Prog, f: &Fun, calls: &[Call], named: &[Pair], x: &str) -> b
     let made_of = |c: &Call| c.args.iter().any(|a| matches!(a, Arg::Ptr(..)));
     let first = given(x);
     let is_first = |n: &Pair| n.0 == x && n.1 == first;
-    f.records.iter().all(|r| !r.has(x)) && named.iter().filter(|n| is_first(n)).count() <= 1
+    named.iter().filter(|n| is_first(n)).count() <= 1
         && named.iter().all(|n| is_first(n) || (n.0 != x && n.1 != x && n.0 != first && n.1 != first))
         && calls.iter().all(|c| c.args.iter().all(|a| !matches!(a, Arg::Ptr(y, _) if *y == first)))
         && calls.iter().all(|c| !(is_given(c) && (c.bind.is_some() || is_task(c))) && !(made_of(c) && c.bind.as_ref().is_some_and(|b| b.0 == x)))
+}
+
+/// Is the array `y` passed once in `c`? The fields of a struct lie together. So all that are passed have to go to the same array of
+/// structs, each to the field of its own name.
+fn is_passed_once(f: &Fun, c: &Call, y: &str) -> bool {
+    let to: Vec<(&String, &String)> = c.names.iter().zip(c.args.iter()).filter_map(|(n, a)| if let Arg::Ptr(z, _) = a { Some((z, n)) } else { None }).collect();
+    if to.iter().filter(|t| t.0 == y).count() != 1 {
+        return false;
+    }
+    let Some(r) = f.records.iter().find(|r| r.names().iter().any(|n| *n == y)) else { return true };
+    let mut bases: Vec<&str> = Vec::new();
+    for (z, n) in to.iter() {
+        if !r.names().iter().any(|m| m == *z) {
+            continue;
+        }
+        match z.strip_prefix(r.base.as_str()).and_then(|field| n.strip_suffix(field)) {
+            Some(base) => bases.push(base),
+            None => return false,
+        }
+    }
+    bases.iter().all(|b| *b == bases[0]) && to.iter().enumerate().all(|(i, t)| to[..i].iter().all(|o| o.0 != t.0 || !r.names().iter().any(|m| m == t.0)))
 }
 
 /// Each function is told which of its parameters are so.
@@ -60,7 +81,7 @@ pub fn told(mut p: Prog) -> Prog {
                 for (n, a) in c.names.iter().zip(c.args.iter()) {
                     let to = (c.fun.clone(), String::from(n.strip_prefix(".in.").unwrap_or("")));
                     if let (Arg::Ptr(y, _), true) = (a, alone.contains(&to)) {
-                        let once = c.args.iter().filter(|b| matches!(b, Arg::Ptr(z, _) if z == y)).count() == 1;
+                        let once = is_passed_once(f, c, y);
                         let fine = once && has_one_name(&p, f, &calls, &named, y);
                         passed.push(((s.clone(), y.clone()), fine && !f.params.iter().any(|q| q.name == *y || q.name == given(y)), to.clone()));
                         if !fine {

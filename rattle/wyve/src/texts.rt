@@ -71,8 +71,12 @@ pub struct Shapes {
     changes: bool,
     /// The fields that are arrays
     lists: Vec<(String, String)>,
+    /// And what each is of
+    items: Vec<(String, String, String)>,
     /// Is anything ever taken out of an array?
     removes: bool,
+    /// What the methods that return a number return
+    numbers: Vec<(String, String, Number)>,
     /// The methods that write to `self`
     changing: Vec<(String, String)>,
 }
@@ -90,7 +94,10 @@ fn without_twice<T: PartialEq>(all: Vec<T>) -> Vec<T> {
 impl Shapes {
     pub fn of(p: &Program) -> Shapes {
         let lists = p.lists.iter().map(|l| (l.0.clone(), l.1.clone())).collect();
-        Shapes { structs: p.structs.clone(), parts: p.parts.clone(), texts: p.texts.clone(), elem: None, changes: false, lists, removes: p.impls.iter().any(|i| i.1.iter().any(|d| removes(&d.1))), changing: p.changing() }
+        Shapes { structs: p.structs.clone(), parts: p.parts.clone(), texts: p.texts.clone(), elem: None, changes: false, lists, items: p.lists.clone(), numbers: p.ifaces.iter().flat_map(|i| i.1.iter().filter_map(|s| match s.gives {
+            Gives::Value(t) if s.method => Some((i.0.clone(), s.selector.clone(), t)),
+            _ => None,
+        })).collect(), removes: p.impls.iter().any(|i| i.1.iter().any(|d| removes(&d.1))), changing: p.changing() }
     }
 
     /// Is this field an array?
@@ -98,8 +105,24 @@ impl Shapes {
         matches!(self.walk_to(&self.lists, ty, &path_of(f)), Got::Text)
     }
 
+    /// What the array that is this field is of.
+    pub fn item(&self, ty: &str, f: &str) -> Option<String> {
+        let (own, last) = match f.rsplit_once('.') {
+            Some((way, last)) => match self.walk(ty, &path_of(way)) {
+                Got::Struct(s) => (s, last),
+                _ => return None,
+            },
+            None => (String::from(ty), f),
+        };
+        self.items.iter().find(|l| l.0 == own && l.1 == last).map(|l| String::from(l.2.trim_start_matches('+')))
+    }
+
     pub fn has(&self, ty: &str) -> bool {
         lookup(&self.structs, ty).is_some()
+    }
+
+    pub fn number_of(&self, ty: &str, selector: &str) -> Option<Number> {
+        self.numbers.iter().find(|n| n.0 == ty && n.1 == selector).map(|n| n.2)
     }
 
     pub fn is_changing(&self, ty: &str, selector: &str) -> bool {
@@ -216,7 +239,7 @@ fn list_name(ty: &str, changes: bool) -> String {
 const MUTATORS: [&str; 5] = ["addObject:", "addObjectsFromArray:", "add$text:", "removeLastObject", "removeAllObjects"];
 
 /// `[p.xs addObject:e]` as `p.xs = #change e`, so that all who look for what changes `p` see it.
-const CHANGE: &str = "#change";
+pub const CHANGE: &str = "#change";
 
 /// A struct that is only read while the copy of it is there, so that both can have one array.
 const LENT: &str = "#lent";
@@ -262,6 +285,16 @@ fn uses_slot(e: &Expr) -> bool {
 /// Is some of it worked out only if the rest says so?
 fn has_choice(e: &Expr) -> bool {
     matches!(e, Expr::Binary(Op::And | Op::Or, _, _)) || matches!(e, Expr::Call(x, _, _) if x.starts_with('#') && x != "#make") || e.parts().iter().any(|a| has_choice(a))
+}
+
+/// Is it the same whenever it is asked? As `is_pure`, but looking for a key in a dictionary may be in it.
+fn is_plain(e: &Expr) -> bool {
+    let finds = |x: &str, s: &str| s == "kFind:" || x == "Wyve$Table" && s.starts_with("find:") || x.starts_with("Wyve$Numbers") && s.starts_with("find:");
+    !e.any(&|e| match e {
+        Expr::Call(x, s, _) => !finds(x, s),
+        Expr::Send(..) | Expr::Block(..) => true,
+        _ => false,
+    })
 }
 
 /// What is made for arrays, and dictionaries, in structs. It writes only where no other struct has anything, and to what it was
@@ -913,7 +946,7 @@ impl<'a> Texts<'a> {
     }
 
     fn named(&self, v: &Expr) -> E<()> {
-        if is_pure(v) { Ok(()) } else { self.cannot(String::from("an array in a struct that has no name: put the struct in a variable first"), None) }
+        if is_plain(v) { Ok(()) } else { self.cannot(String::from("an array in a struct that has no name: put the struct in a variable first"), None) }
     }
 
     /// How much is in the array, or the string, with the number `v`.
@@ -964,6 +997,9 @@ impl<'a> Texts<'a> {
     /// What puts all of the array `e` in a struct into the array `x`.
     fn filling(&self, x: &str, e: &Expr, line: u64) -> Stmt {
         let put = |s: &str, e: Expr| Stmt::Do(Expr::Call(String::from(x), String::from(s), vec![e]), line);
+        if let Expr::Cond(q, _, there) = e {
+            return Stmt::If((**q).clone(), Vec::new(), vec![self.filling(x, there, line)], line);
+        }
         let of = self.holding();
         if Number::named(&of).is_some() && of != "BOOL" {
             return put("addObjectsFromArray:", e.clone());
@@ -979,6 +1015,7 @@ impl<'a> Texts<'a> {
     /// Is it an array in a struct?
     fn is_list(&self, e: &Expr) -> bool {
         self.of_lists() && match e {
+            Expr::Cond(_, none, there) => **none == Expr::Int(0) && matches!(&**there, Expr::Index(_, _)) && self.is_list(there),
             Expr::Var(y) => matches!(self.at(y), Some((_, d, Got::Text)) if d.single),
             Expr::Index(_, i) if matches!(&**i, Expr::Call(at, _, _) if at == AT) => false,
             Expr::Index(a, _) => matches!(self.at(a), Some((_, d, Got::Text)) if !d.single),
@@ -1258,6 +1295,10 @@ impl<'a> Texts<'a> {
     /// The number for a string, in the text `want`.
     fn put(&mut self, e: &Expr, want: &str) -> E<Expr> {
         let (e, shared) = match unmarked(e) {
+            (Expr::Cond(q, none, there), LENT) => {
+                let there = self.put(&marked(LENT, (**there).clone()), want)?;
+                return Ok(Expr::Cond(Box::new(self.expr(q)?), none.clone(), Box::new(there)));
+            }
             (e, LENT) => (e.clone(), true),
             _ => (self.uncopied(e), !self.change()),
         };
@@ -2203,7 +2244,9 @@ impl<'a> Texts<'a> {
     fn comes_unchanged(&self, e: &Expr, b: &[Stmt]) -> bool {
         match e {
             Expr::Var(y) => self.is_unchanged(&self.head(y), b),
-            Expr::Index(a, i) => is_pure(i) && self.is_unchanged(&self.head(a), b),
+            Expr::Index(a, i) => is_plain(i) && self.is_unchanged(&self.head(a), b),
+            // of a dictionary in a struct: see `lent` in `maps.rt`
+            Expr::Cond(_, none, there) => **none == Expr::Int(0) && self.comes_unchanged(there, b),
             _ => false,
         }
     }
@@ -2670,7 +2713,7 @@ impl<'a> Texts<'a> {
         self.homes = homes;
         self.settle_homes(body);
         let mut body = self.stmts(body)?;
-        if self.change() && Number::named(&self.holding()).is_some() {
+        if self.change() {
             body = kept_apart(&self.holding(), &mut 0, &body);
         }
         let caller = self.caller();
@@ -2985,7 +3028,7 @@ impl Apart {
         both(Op::BitOr, self.shifted(Op::Shl, self.shifted(Op::Shr, var(&self.x), 28), 28), var(&self.many))
     }
 
-    fn body(&self, ty: &str, t: Number, body: &[Stmt]) -> Vec<Stmt> {
+    fn body(&self, ty: &str, body: &[Stmt]) -> Vec<Stmt> {
         body.iter().map(|s| match adding(ty, s) {
             Some((x, _, e)) if x == self.x => {
                 let l = s.line();
@@ -2998,19 +3041,19 @@ impl Apart {
                 let more = Expr::Call(String::from("Wyve$Rooms"), format!("more{ty}:to:into:"), vec![var(&one), self.whole(), var(&self.text)]);
                 let mut longer = vec![Stmt::Set(self.x.clone(), false, more, l)];
                 longer.append(&mut self.taken(l, false));
-                block(vec![Stmt::Declare(t, one, e.clone(), l), Stmt::If(both(Op::Lt, var(&self.many), var(&self.room)), there, longer, l)], l)
+                let first = match Number::named(ty) {
+                    Some(t) => Stmt::Declare(t, one, e.clone(), l),
+                    None => Stmt::Record(String::from(ty), one, vec![e.clone()], false, l),
+                };
+                block(vec![first, Stmt::If(both(Op::Lt, var(&self.many), var(&self.room)), there, longer, l)], l)
             }
-            _ => s.with(&|e| e.clone(), &|b| self.body(ty, t, b)),
+            _ => s.with(&|e| e.clone(), &|b| self.body(ty, b)),
         }).collect()
     }
 }
 
-/// With each loop as said above, the outermost that can be. `n` counts the arrays.
+/// With each loop as said above, the outermost that can be. `n` counts the arrays of `ty`: each type has a pass of its own over the body.
 fn kept_apart(ty: &str, n: &mut usize, body: &[Stmt]) -> Vec<Stmt> {
-    let t = match Number::named(ty) {
-        Some(t) => t,
-        None => return body.to_vec(),
-    };
     let mut out = Vec::new();
     for s in body.iter() {
         let mut new = s.clone();
@@ -3024,7 +3067,7 @@ fn kept_apart(ty: &str, n: &mut usize, body: &[Stmt]) -> Vec<Stmt> {
                         continue;
                     }
                     *n += 1;
-                    all.push(Apart { x, text, start: format!(".start{n}"), many: format!(".many{n}"), room: format!(".room{n}") });
+                    all.push(Apart { x, text, start: format!(".start{n}_{ty}"), many: format!(".many{n}_{ty}"), room: format!(".room{n}_{ty}") });
                 }
             }
         }
@@ -3041,7 +3084,7 @@ fn kept_apart(ty: &str, n: &mut usize, body: &[Stmt]) -> Vec<Stmt> {
         let mut last = Vec::new();
         for a in all.iter() {
             first.append(&mut a.taken(l, true));
-            new = a.body(ty, t, &[new]).remove(0);
+            new = a.body(ty, &[new]).remove(0);
             last.push(Stmt::Set(a.x.clone(), false, a.whole(), l));
         }
         first.push(new);
