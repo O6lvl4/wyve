@@ -1279,13 +1279,15 @@ which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await
   that nobody waits for is an error, and it cannot be returned.
 - Only an `@async` method and `main` can start something and wait. While `main` waits, the others go on.
 - `await` may stand anywhere in a statement, and what it waits for is done before the rest of that statement. In the condition of a loop,
-  after `&&`, `||` and `?`, in a block and within `@autoreleasepool`, it is refused.
+  after `&&`, `||` and `?`, and in a block, it is refused.
 
 All of it runs on one thread, so between two `await`s nothing else changes what a method sees. For work on many cores there are
 [parallel loops](#parallel-loops), which an `@async` method can use.
 
-**Not yet:** strings and arrays as parameters and results, making strings within an `@async` method, arrays of tasks, methods with `-`,
-several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
+A task gets a copy of the strings that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
+gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`.
+
+**Not yet:** arrays as parameters and results, arrays of tasks, methods with `-`, several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
 
 ## Contracts
 
