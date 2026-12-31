@@ -21,6 +21,7 @@
 @property (copy) String *name;
 @property (strong) MutableArray<Param *> *params;
 @property Number gives;
+@property UInteger line;
 /// Which of the numbers stand for something of C's, that has to be there
 @property (strong) MutableArray<String *> *objects;
 /// Where an address has 32 bits: which of the numbers are a `size_t` of C, and is what it returns one?

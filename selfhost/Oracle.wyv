@@ -51,6 +51,8 @@
 /// Why it cannot be done, if it cannot
 @property (copy) String *why;
 @property (strong) MutableArray<BOOL> *isOutside;
+/// Is what was made for a block only run by those that call it? In a finished object nobody else can.
+@property BOOL isFinished;
 /// What a case is made of on its way
 @property (strong) MutableArray<String *> *dims;
 @property UInt64 number;
@@ -380,7 +382,7 @@
         }
     }
     for (UInteger k = 0; k < self.all.count; k++) {
-        Fun *f = self.all[k].made; if (!f) { continue; }
+        Fun *f = self.all[k].made; if (!f || (self.isFinished && [self.all[k] isMade])) { continue; }
         if (self.isOutside[k]) { self.outside += 1; continue; }
         // the prelude is the same in every program: a setting leaves it to those that test it, but for what is named
         if (f.hands.count > 0 || f.also.count > 0 || (own && [Bare isPrelude:f.interface] && ![also containsObject:self.all[k].symbol])) { continue; }

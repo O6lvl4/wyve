@@ -74,7 +74,7 @@
 @implementation Building
 + (Foreign *)foreign:(Sig *)s narrow:(BOOL)narrow
 {
-    Foreign *f = [[Foreign alloc] init]; f.selector = s.selector; f.name = s.contracts.symbol; f.givesPlace = s.contracts.givesPlace; Gives g = [s gives]; f.gives = g.kind == NumberGiven ? g.number : NoNumber;
+    Foreign *f = [[Foreign alloc] init]; f.selector = s.selector; f.line = s.line; f.name = s.contracts.symbol; f.givesPlace = s.contracts.givesPlace; Gives g = [s gives]; f.gives = g.kind == NumberGiven ? g.number : NoNumber;
     [f.params addObjectsFromArray:s.params]; [f.objects addObjectsFromArray:s.contracts.objects];
     if (narrow) {
         // C's `size_t` has 32 bits there
