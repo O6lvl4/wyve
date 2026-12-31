@@ -1677,6 +1677,7 @@ BOOL wrote = [[Data dataWithBytes:m length:m.count] writeToFile:@"b.bin"];
 | `[text dataUsingEncoding:UTF8StringEncoding]` | The bytes of a string |
 | `[String stringWithData:d encoding:UTF8StringEncoding]` | A `Result<String *> *`, which is `NotValid` if that is no UTF-8 |
 | `[d base64EncodedString]`, `[Data dataWithBase64EncodedString:text]` | Base64, with `=` at the end. The second is a `Result<Data *> *`, and `NotValid` for any other character, also a line break |
+| `[d SHA256Hash]`, `[d CRC32C]` | The SHA-256 of its bytes, as a `Data` of 32 bytes: `[[d SHA256Hash] hexString]` writes it as `shasum -a 256` does. And CRC-32C as a `UInt32`, which tells of an accident but not of somebody who means to change it. Both use what the processor has for them |
 | `[d hexString]`, `[Data dataWithHexString:text]` | `00ff`, as above. Foundation does not have these |
 
 Two things are not as in Foundation. `d.bytes` is an `Array<Byte> *`, where it has a `const void *`: `d.bytes[i]` is what it is there after a cast to
