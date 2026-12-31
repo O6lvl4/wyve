@@ -28,7 +28,7 @@ jobs:
           git clone -q https://github.com/javierbits/blood-bench theirs; cd theirs; git checkout -q $THEIRS; mkdir -p data wyve
           gcc -O2 gen/gen.c -o gen/gen; ./gen/gen ints 5000000 data/ints.txt; ./gen/gen json 30000 data/json.json; ./gen/gen csv 10000000 data/csv.csv
           fetch() { curl -sSfL --retry 3 -o "$2" "$1/$2"; curl -sSfL --retry 3 -o sums "$1/$3"; grep " $2\$" sums | sha256sum -c -; tar -xf "$2"; }
-          mkdir ../tools; cd ../tools
+          mkdir ../fetched; cd ../fetched
           fetch https://github.com/wyve-lang/wyve/releases/download/v$WYVE wyvec-linux-${{ matrix.arch }}.tar.xz SHA256SUMS
           fetch https://github.com/anomalyco/blood/releases/download/v$BLOOD blood-$BLOOD-linux-${{ matrix.arch }}.tar.gz SHA256SUMS.txt
           echo "WYVEC=$PWD/wyvec-linux-${{ matrix.arch }}/wyvec" >> "$GITHUB_ENV"; b=$(find $PWD -type f -name blood -perm -u+x | head -1)
