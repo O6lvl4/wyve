@@ -151,6 +151,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 - (String *)text:(Fun *)f tells:(BOOL)tells;
 /// The same, where it is defined and not only repeated to be put in place, with `marks` that are numbered from `first` on
 - (String *)definition:(Fun *)f marks:(UInteger)first;
+- (BOOL)asksMarks:(Fun *)f;
+- (BOOL)calls:(Fun *)f deep:(int)deep;
++ (BOOL)hasLoop:(Fun *)f;
 /// The same, only to be put in place
 - (String *)copy:(Fun *)f;
 /// Is its text another one before this program runs on an x86 that has masked loads?
@@ -1308,6 +1311,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 + (String *)few;
 /// `orderShort:` for a program that any x86 may run: with masked loads where there are some: see `at_start` in `emit.rt`
 + (String *)atStart:(String *)plain;
++ (String *)widths:(String *)text symbol:(String *)symbol;
 @end
 @implementation Copied
 + (String *)after:(String *)mark in:(String *)text
@@ -1352,6 +1356,26 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     [s appendString:@"  %.minus = sub i32 0, %.differ.bits\n  %.first = and i32 %.differ.bits, %.minus\n  %.at = and i32 %.first, %.less.bits\n"];
     [s appendString:@"  %.any = icmp ne i32 %.differ.bits, 0\n  %.one = zext i1 %.any to i32\n  %.is = icmp ne i32 %.at, 0\n  %.two = select i1 %.is, i32 2, i32 0, !unpredictable !{}\n"];
     [s appendString:@"  %.r = sub i32 %.one, %.two\n  ret i32 %.r\n.none:\n  ret i32 0\n}\n"];
+    return [s copy];
+}
+/// A function of a program that any x86 may run, with vectors of 16 bytes and of 32, and what asks for which: see `in_two_widths` in `emit.rt`
++ (String *)widths:(String *)text symbol:(String *)symbol
+{
+    String *own = [@"@" stringByAppendingString:symbol]; String *all = [Copied after:@"\ndefine " in:text]; String *rest = [Copied after:[own stringByAppendingString:@"("] in:all];
+    String *body = [Copied after:@") nounwind " in:rest]; String *params = [rest substringToIndex:rest.length - body.length - 11];
+    String *before = [text substringToIndex:text.length - all.length - 8]; String *head = [all substringToIndex:all.length - rest.length - own.length - 1];
+    String *gives = [head hasPrefix:@"weak_odr hidden "] ? [head substringFromIndex:16] : head; gives = [gives substringToIndex:gives.length - 1]; BOOL isVoid = [gives isEqualToString:@"void"];
+    String *bare = [gives hasPrefix:@"zeroext "] || [gives hasPrefix:@"signext "] ? [gives substringFromIndex:8] : gives;
+    MutableString *s = [MutableString string]; [s appendFormat:@"%@\ndefine %@%@(%@) nounwind {\n.entry:\n", before, head, own, params];
+    [s appendString:@"  %.cpu = load i32, ptr getelementptr inbounds (i8, ptr @__cpu_model, i64 12), align 4\n  %.both = and i32 %.cpu, 197632\n  %.has = icmp eq i32 %.both, 197632\n"];
+    [s appendString:@"  br i1 %.has, label %.wide, label %.plain\n"];
+    for (String *way in @[@"wide", @"plain"]) {
+        String *x = [way substringToIndex:1]; [s appendFormat:@".%@:\n", way];
+        if (isVoid) { [s appendFormat:@"  tail call void %@.%@(%@)\n  ret void\n", own, way, params]; }
+        else { [s appendFormat:@"  %%.%@ = tail call %@ %@.%@(%@)\n  ret %@ %%.%@\n", x, gives, own, way, params, bare, x]; }
+    }
+    [s appendFormat:@"}\n\ndefine internal %@ %@.wide(%@) nounwind noinline \"target-features\"=\"+avx2,+bmi,+bmi2\" %@", gives, own, params, body];
+    [s appendFormat:@"\ndefine internal %@ %@.plain(%@) nounwind %@", gives, own, params, body];
     return [s copy];
 }
 + (String *)atStart:(String *)plain
@@ -1452,13 +1476,36 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 }
 - (String *)function:(Fun *)f { return [self text:f tells:NO]; }
 - (BOOL)startsTwice:(Fun *)f { return self.isX86 && !self.isMasked && [f.symbol isEqualToString:@"Wyve$String__orderShort_"]; }
+/// Does `f` go around a loop that asks for the marks of 64 elements, itself or by a function that has no loop?
+- (BOOL)asksMarks:(Fun *)f { return ![Matrix isMarks:f] && [Emitted hasLoop:f] && [self calls:f deep:2]; }
++ (BOOL)hasLoop:(Fun *)f
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each];
+    for (Code *c in each) { if (c.kind == WhileCode) { return YES; } }
+    return NO;
+}
+/// Is one of the functions that `f` calls one for marks, or leads to one?
+- (BOOL)calls:(Fun *)f deep:(int)deep
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each];
+    for (Code *c in each) {
+        if (c.kind != CallCode) { continue; }
+        Fun *g = self.near[c.call.symbol]; if (!g) { continue; }
+        if (g.accel > 3 && [Matrix isMarks:g]) { return YES; }
+        if (deep > 0 && ![Emitted hasLoop:g] && [self calls:g deep:deep - 1]) { return YES; }
+    }
+    return NO;
+}
 - (String *)copy:(Fun *)f { String *text = [self text:f tells:NO]; return [self startsTwice:f] ? [Copied atStart:text] : text; }
 - (String *)definition:(Fun *)f marks:(UInteger)first
 {
     self.first = first;
     if ([self startsTwice:f]) { String *plain = [self text:f tells:NO]; return [Copied atStart:plain]; }
     MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each];
-    if (![Spelled isTwice:f each:each]) { return [self text:f tells:YES]; }
+    if (![Spelled isTwice:f each:each]) {
+        String *text = [self text:f tells:YES]; BOOL isAny = self.isX86 && !self.isMasked && f.accel == NoAccel && text.length > 0;
+        return isAny && [self asksMarks:f] ? [Copied widths:text symbol:f.symbol] : text;
+    }
     UInteger calls = 0; for (Code *c in each) { if (c.kind == CallCode && [c.call.symbol isEqualToString:f.symbol]) { calls += 1; } }
     // on x86, where a call costs more, the copy calls a copy, and that another, if there are not too many calls for that
     String *text = [self text:f tells:NO]; if (text.length == 0) { return text; }
