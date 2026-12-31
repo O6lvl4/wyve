@@ -962,6 +962,7 @@
 }
 + (void)ask:(Sweep *)w longs:(Array<Code *> *)longs in:(MutableArray<Code *> *)asked
 {
+    if (w.places) { [Asking only:[Asking when:[Asking is:[Swept word:@".until"] atMost:[Val count:(UInt64)1 << 32]] then:asked] in:asked]; }
     // 2^29 numbers below 2^32 on one below 2^62
     Code *in5 = [Asking when:[Asking is:[Asking left:w.i] below:[Val count:536870912]] then:asked]; [Asking only:in5 in:asked]; UInt64 top = (UInt64)1 << 62;
     for (Code *s in longs) {
