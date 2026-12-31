@@ -1,6 +1,7 @@
 // What `wyvec` does with a file: `main.rt` in the version in Rattle.
 
 #import "Tree.wyv"
+#import "Peak.wyv"
 #import "Fetching.wyv"
 #import "Cutting.wyv"
 #import "Rounds.wyv"
@@ -73,6 +74,8 @@
 - (String *)buildText:(Judged *)r;
 - (String *)bareText:(Judged *)r assembled:(Assembled *)a text:(String *)ir;
 + (BOOL)waits:(Flat *)p;
+/// Is there a matrix unit, and something that it could do? On macOS a program has to be started to know, so it is only asked for then.
++ (BOOL)wantsUnit:(Judged *)r;
 /// Does LLVM's own record say that each required loop was made to work on vectors as asked? `run`: and calls each kernel once, on sample data
 - (int)talk:(Judged *)r text:(String *)ir run:(BOOL)run;
 /// What a record of LLVM has for a key, without spaces and quotes; an empty text if it has none
@@ -98,7 +101,7 @@
 - (instancetype)init { self.name = @""; self.path = @""; self.to = @""; self.target = @""; self.given = [MutableArray array]; self.texts = [MutableArray array]; self.askers = [MutableArray array]; return self; }
 + (String *)usage
 {
-    return @"usage: wyvec check|build|header <file.wyv> [-o out]\n       wyvec build <file.wyv> --program|--bare [--heap] [--target thumbv7em-none-eabihf] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe|lib <file.wyv> [--quick] -o <out>\n       wyvec oracle <file.wyv> [--ir <other.ll> …]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj> | wyvec clangd [folder]\n       wyvec add <address> [version] | wyvec fetch\n";
+    return @"usage: wyvec check|build|header <file.wyv> [-o out]\n       wyvec build <file.wyv> --program|--bare [--heap] [--target thumbv7em-none-eabihf] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe|lib <file.wyv> [--quick] -o <out>\n       wyvec oracle|peak <file.wyv> [--ir <other.ll> …]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj> | wyvec clangd [folder]\n       wyvec add <address> [version] | wyvec fetch\n";
 }
 + (int)startWith:(Array<String *> *)all
 {
@@ -116,7 +119,7 @@
     if (all.count < 3) { return NO; }
     self.name = all[1]; UInteger k = 2; BOOL isRun = [self.name isEqualToString:@"run"]; BOOL isBuild = [self.name isEqualToString:@"build"]; BOOL isCheck = [self.name isEqualToString:@"check"];
     BOOL isMade = [@[@"exe", @"lib", @"xcode"] containsObject:self.name];
-    if (![@[@"check", @"build", @"run", @"exe", @"lib", @"header", @"oracle", @"xcode", @"talk"] containsObject:self.name]) { return NO; }
+    if (![@[@"check", @"build", @"run", @"exe", @"lib", @"header", @"oracle", @"xcode", @"talk", @"peak"] containsObject:self.name]) { return NO; }
     self.isQuick = isRun; UInteger n = all.count;
     while (k < n) {
         String *x = all[k]; k += 1;
@@ -148,13 +151,18 @@
     if (!r) { return c.isUnsupported ? 3 : 1; }
     Array<Four> *wrong = r.checked.program.mistakes;
     if (wrong.count > 0) { [c tell:wrong]; return c.isUnsupported ? 3 : 1; }
-    if (![@[@"run", @"header", @"oracle", @"xcode", @"talk"] containsObject:self.name]) { [self noteGoals:r]; }
+    if (![@[@"run", @"header", @"oracle", @"xcode", @"talk", @"peak"] containsObject:self.name]) { [self noteGoals:r]; }
     if (!self.isBare && ![@[@"check", @"header"] containsObject:self.name]) {
         BOOL waits = [Commands waits:r.checked.program]; for (Emittable *d in r.made.all) { if ([d.symbol isEqualToString:@"Wyve$Processor_waitForInterrupt"]) { waits = YES; } }
         if (waits) { [Host tell:[String stringWithFormat:@"wyvec: `Processor` and `@interrupt` are for programs without a system: `wyvec build %@ --bare -o <out.ll>`\n", self.path]]; return 1; }
     }
     if ([self.name isEqualToString:@"check"]) { return [self tellChecked:r]; }
     if ([self.name isEqualToString:@"talk"]) { String *ir = [self buildText:r]; if (ir.length == 0) { return 1; } return [self talk:r text:ir run:NO]; }
+    if ([self.name isEqualToString:@"peak"]) {
+        String *ir = [self buildText:r]; if (ir.length == 0) { return 1; }
+        Peak *p = [[Peak alloc] init]; p.hasUnit = [Host hasUnit]; int code = [p run:r.made.all text:ir]; Array<Four> *missed = p.missed; if (missed.count > 0) { [c tell:missed]; }
+        return code;
+    }
     if ([self.name isEqualToString:@"xcode"]) { return [self makeProject:r files:c.files]; }
     if ([self.name isEqualToString:@"oracle"]) { return [self holdUp:r]; }
     if ([self.name isEqualToString:@"build"]) {
@@ -221,7 +229,7 @@
 }
 - (BOOL)textsOf:(Judged *)r isProgram:(BOOL)isProgram into:(MutableArray<String *> *)out
 {
-    Building *b = r.made; Aim *t = [Host aim]; t.isProgram = isProgram; UInteger total = 0; for (Emittable *d in b.all) { total += d.weight; }
+    Building *b = r.made; Aim *t = [Host aim]; t.hasUnit = [Commands wantsUnit:r]; t.isProgram = isProgram; UInteger total = 0; for (Emittable *d in b.all) { total += d.weight; }
     // a smaller number is for tests: with 1, every function is a piece
     t.weight = total / 64 > 1500 ? total / 64 : 1500; Result<Integer> *said = [[Host setting:@"WYVE_PIECE"] parseInteger]; if (said.ok) { if (said.value >= 0) { t.weight = (UInteger)said.value; } }
     if (b.why.length == 0) { if (self.isQuick) { [b improveOnce]; } else { [b improve:t.how]; } [b pieces:t sources:[Host sources] file:self.path into:out]; }
@@ -377,10 +385,11 @@
     }
     [h close]; return ok;
 }
++ (BOOL)wantsUnit:(Judged *)r { BOOL wants = NO; for (Emittable *d in r.made.all) { if (d.made) { if (d.made.accel == 1 || d.made.accel == 2 || d.made.accel == 3) { wants = YES; } } } return wants && [Host hasUnit]; }
 + (BOOL)waits:(Flat *)p { return p.interrupts.count > 0; }
 - (String *)buildText:(Judged *)r
 {
-    Building *b = r.made; Aim *t = [Host aim]; BOOL isWasm = !self.isBare && self.target.length > 0; BOOL isThumb = self.isBare && self.target.length > 0;
+    Building *b = r.made; Aim *t = [Host aim]; t.hasUnit = [Commands wantsUnit:r]; BOOL isWasm = !self.isBare && self.target.length > 0; BOOL isThumb = self.isBare && self.target.length > 0;
     if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return @""; }
     if (isWasm) { for (Emittable *d in b.all) { if ([d.symbol hasPrefix:@"Wyve$Registers_"]) { [Host tell:@"error: this program uses a device, and WebAssembly has no registers at an address\n"]; return @""; } } }
     if (isWasm || self.isBare) { t.isX86 = NO; t.hasUnit = NO; t.isMasked = NO; t.isFull = NO; t.how = isWasm || isThumb ? PlainAsked : SmallAsked; }
