@@ -622,6 +622,8 @@ impl<'a> Text<'a> {
         }
         let last = match (a, b) {
             (Number::Byte, _) => return self.line(format!("{d} = zext i8 {v} to {to}")),
+            // only `lanes` counts with conditions
+            (Number::Bool, _) => return self.line(format!("{d} = zext i1 {v} to {to}")),
             (Number::Int, Number::Int64) => return self.line(format!("{d} = sext i32 {v} to i64")),
             (Number::UInt32, Number::Int64 | Number::UInt64) => return self.line(format!("{d} = zext i32 {v} to i64")),
             (Number::UInt32, Number::Int) | (Number::Int, Number::UInt32) => {
@@ -1466,6 +1468,19 @@ fn has_long_product(b: &Block) -> bool {
     b.code.iter().any(|i| matches!(i, Instr::Bin(Number::Int64, Op::Mul | Op::WrapMul, _, Opnd::Reg(_, _), Opnd::Reg(_, _))))
 }
 
+/// What LLVM is told of a loop over the eight of `lanes`: a round of theirs is one step of vectors, and anything else is written out.
+fn lanes_told(inside: &[Block]) -> Option<&'static str> {
+    let sets = |x: &str| inside.iter().any(|b| b.code.iter().any(|i| matches!(i, Instr::Set(_, y, _) if y == x)));
+    if !sets(crate::lanes::AT) {
+        return None;
+    }
+    Some(if sets(crate::lanes::ANY) {
+        "!{!\"llvm.loop.vectorize.enable\", i1 true}, !{!\"llvm.loop.vectorize.width\", i32 8}, !{!\"llvm.loop.interleave.count\", i32 1}"
+    } else {
+        "!{!\"llvm.loop.unroll.full\"}"
+    })
+}
+
 /// Or that of `opt::calmly`, before several rounds?
 fn asks_many(b: &Block) -> bool {
     asks_under(b, 31) || asks_under(b, 23)
@@ -1567,6 +1582,12 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
     let mut eight = false;
     for (k, l) in loops.iter().enumerate() {
         let mut refs = format!("!{}, !{knobs}", md + k);
+        let is_inner = !loops.iter().any(|m| m != l && m.0 >= l.0 && m.1 <= l.1);
+        if let Some(how) = lanes_told(&blocks[l.0..l.1 + 1]).filter(|_| is_inner) {
+            told.marks.push(format!("distinct !{{!{}, {how}}}", md + k));
+            told.ends.push((blocks[l.1].label, format!(", !llvm.loop !{}", md + k)));
+            continue;
+        }
         if scattered.contains(l) && on.scatter != Scatter::Free {
             refs.push_str(&format!(", !{}, !{}", knobs + 1, knobs + 2));
         }

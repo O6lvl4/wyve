@@ -264,6 +264,8 @@ pub struct Fun {
     /// If it goes from one number to another and gives each `i` to a block: the arrays of which the block only touches `i` to
     /// `i + h`, with that `h`. One question for all of them is enough, and `opened` makes a copy that asks no other
     pub within: Vec<(String, u64)>,
+    /// Whether eight rounds of its loop go at once: see `lanes.rt`
+    pub lanes: bool,
     /// Which of the arrays it can grow have no other name anywhere: see `alone.rt`
     pub alone: Vec<String>,
     /// Which of the arrays, parameters and buffers, are fields of the same structs
