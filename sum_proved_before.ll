@@ -12,6 +12,14 @@ define i32 @WYVProgram_main() nounwind align 64 {
   %.s.long..new.Wyve$Int64 = alloca i64
   %.s.long.sum = alloca i64
   %.s.i64..each.a.x = alloca i64
+  %.s.i64..fine = alloca i64
+  %.s.i64..until = alloca i64
+  %.s.i64..cap = alloca i64
+  %.s.i64..end = alloca i64
+  %.s.i64..big.from = alloca i64
+  %.s.long..big = alloca i64
+  %.s.long..big.note = alloca i64
+  %.s.long..swept.0 = alloca i64
   %.s.long.x = alloca i64
   %.s.long..p0 = alloca i64
   store i64 0, ptr %.s.long.n
@@ -21,6 +29,14 @@ define i32 @WYVProgram_main() nounwind align 64 {
   store i64 0, ptr %.s.long..new.Wyve$Int64
   store i64 0, ptr %.s.long.sum
   store i64 0, ptr %.s.i64..each.a.x
+  store i64 0, ptr %.s.i64..fine
+  store i64 0, ptr %.s.i64..until
+  store i64 0, ptr %.s.i64..cap
+  store i64 0, ptr %.s.i64..end
+  store i64 0, ptr %.s.i64..big.from
+  store i64 0, ptr %.s.long..big
+  store i64 0, ptr %.s.long..big.note
+  store i64 0, ptr %.s.long..swept.0
   store i64 0, ptr %.s.long.x
   store i64 0, ptr %.s.long..p0
   %.ptr.a = alloca ptr
@@ -72,7 +88,7 @@ define i32 @WYVProgram_main() nounwind align 64 {
   %.r8.0 = load i64, ptr %.s.long.i
   %.r8.1 = ashr i64 %.r8.0, 48
   %.r8.2 = icmp eq i64 %.r8.1, 0
-  br i1 %.r8.2, label %.L10, label %.L11, !prof !6
+  br i1 %.r8.2, label %.L10, label %.L11, !prof !10
 .L10:
   %.r10.0 = load i64, ptr %.s.long.i
   %.r10.1 = mul i64 %.r10.0, 13
@@ -191,62 +207,323 @@ define i32 @WYVProgram_main() nounwind align 64 {
   %.r19.0 = load i64, ptr %.s.i64..each.a.x
   %.r19.1 = load i64, ptr %.s.i64.a.count
   %.r19.2 = icmp ult i64 %.r19.0, %.r19.1
-  br i1 %.r19.2, label %.L21, label %.L20
+  br i1 %.r19.2, label %.L21, label %.L22
 .L21:
-  %.r21.0 = load i64, ptr %.s.i64..each.a.x
-  %.r21.1 = load i64, ptr %.s.i64.a.count
-  %.r21.2 = load i64, ptr %.s.i64..each.a.x
-  %.o21.3 = icmp ult i64 %.r21.1, %.r21.2
-  br i1 %.o21.3, label %.trap, label %.go21.3
-.go21.3:
-  %.r21.3 = sub nuw i64 %.r21.1, %.r21.2
-  %.o21.4 = icmp ult i64 %.r21.3, 1
-  br i1 %.o21.4, label %.trap, label %.go21.4
-.go21.4:
-  %.r21.4 = sub nuw i64 %.r21.3, 1
-  %.r21.5 = add i64 0, 0
-  %.w21.6 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r21.0, i64 %.r21.5)
-  %.o21.6 = extractvalue {i64, i1} %.w21.6, 1
-  br i1 %.o21.6, label %.trap, label %.go21.6
-.go21.6:
-  %.r21.6 = extractvalue {i64, i1} %.w21.6, 0
-  %.d21.7 = load ptr, ptr %.ptr.a
-  %.z21.7 = load i64, ptr %.len.a
-  %.o21.7 = icmp uge i64 %.r21.6, %.z21.7
-  br i1 %.o21.7, label %.trap, label %.go21.7
-.go21.7:
-  %.p21.7 = getelementptr inbounds i64, ptr %.d21.7, i64 %.r21.6
-  %.r21.7 = load i64, ptr %.p21.7, align 8
-  store i64 %.r21.7, ptr %.s.long.x
-  br label %.L22
-.L22:
-  %.r22.0 = load i64, ptr %.s.long.sum
-  %.r22.1 = load i64, ptr %.s.long.x
-  %.w22.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r22.0, i64 %.r22.1)
-  %.o22.2 = extractvalue {i64, i1} %.w22.2, 1
-  br i1 %.o22.2, label %.trap, label %.go22.2
-.go22.2:
-  %.r22.2 = extractvalue {i64, i1} %.w22.2, 0
-  store i64 %.r22.2, ptr %.s.long.sum
+  store i64 0, ptr %.s.i64..fine
   br label %.L23
 .L23:
-  %.r23.0 = load i64, ptr %.s.i64..each.a.x
-  %.r23.1 = add i64 %.r23.0, 1
-  store i64 %.r23.1, ptr %.s.i64..each.a.x
-  br label %.L19, !llvm.loop !1
+  %.r23.0 = load i64, ptr %.s.i64.a.count
+  store i64 %.r23.0, ptr %.s.i64..until
+  br label %.L24
+.L24:
+  %.r24.0 = load i64, ptr %.s.i64..each.a.x
+  %.r24.1 = load i64, ptr %.s.i64..until
+  %.r24.2 = icmp ult i64 %.r24.0, %.r24.1
+  br i1 %.r24.2, label %.L26, label %.L27
+.L26:
+  %.r26.0 = load i64, ptr %.s.i64..until
+  %.r26.1 = load i64, ptr %.s.i64..each.a.x
+  %.r26.2 = sub i64 %.r26.0, %.r26.1
+  %.r26.3 = icmp uge i64 %.r26.2, 16
+  br i1 %.r26.3, label %.L28, label %.L29
+.L28:
+  %.r28.0 = load i64, ptr %.s.i64..until
+  %.r28.1 = load i64, ptr %.s.i64.a.count
+  %.r28.2 = icmp ule i64 %.r28.0, %.r28.1
+  br i1 %.r28.2, label %.L30, label %.L31
+.L30:
+  %.r30.0 = load i64, ptr %.s.i64..until
+  %.d30.1 = load ptr, ptr %.ptr.a
+  %.z30.1 = load i64, ptr %.len.a
+  %.r30.1 = add i64 %.z30.1, 0
+  %.r30.2 = icmp ule i64 %.r30.0, %.r30.1
+  br i1 %.r30.2, label %.L32, label %.L33
+.L32:
+  store i64 1, ptr %.s.i64..fine
+  br label %.L25
+.L33:
+  br label %.L25
+.L31:
+  br label %.L25
+.L29:
+  br label %.L25
+.L27:
+  br label %.L25
+.L25:
+  %.r25.0 = load i64, ptr %.s.i64..fine
+  %.r25.1 = icmp eq i64 %.r25.0, 1
+  br i1 %.r25.1, label %.L35, label %.L36, !prof !11
+.L35:
+  store i64 1024, ptr %.s.i64..cap
+  br label %.L37
+.L37:
+  %.r37.0 = load i64, ptr %.s.i64..each.a.x
+  %.r37.1 = load i64, ptr %.s.i64..until
+  %.r37.2 = icmp ult i64 %.r37.0, %.r37.1
+  br i1 %.r37.2, label %.L38, label %.L34
+.L38:
+  %.r38.0 = load i64, ptr %.s.i64..each.a.x
+  %.r38.1 = load i64, ptr %.s.i64..until
+  %.r38.2 = load i64, ptr %.s.i64..each.a.x
+  %.r38.3 = sub i64 %.r38.1, %.r38.2
+  %.r38.4 = load i64, ptr %.s.i64..cap
+  %.r38.5 = call i64 @llvm.umin.i64(i64 %.r38.3, i64 %.r38.4)
+  %.r38.6 = add i64 %.r38.0, %.r38.5
+  store i64 %.r38.6, ptr %.s.i64..end
+  br label %.L39
+.L39:
+  store i64 1024, ptr %.s.i64..cap
+  br label %.L40
+.L40:
+  %.r40.0 = load i64, ptr %.s.i64..each.a.x
+  store i64 %.r40.0, ptr %.s.i64..big.from
+  br label %.L41
+.L41:
+  store i64 0, ptr %.s.long..big
+  br label %.L42
+.L42:
+  store i64 0, ptr %.s.long..big.note
+  br label %.L43
+.L43:
+  %.r43.0 = load i64, ptr %.s.i64..each.a.x
+  %.r43.1 = load i64, ptr %.s.i64..end
+  %.r43.2 = icmp ult i64 %.r43.0, %.r43.1
+  br i1 %.r43.2, label %.L45, label %.L44
+.L45:
+  %.r45.0 = load i64, ptr %.s.i64..each.a.x
+  %.d45.1 = load ptr, ptr %.ptr.a
+  %.z45.1 = load i64, ptr %.len.a
+  %.p45.1 = getelementptr inbounds i64, ptr %.d45.1, i64 %.r45.0
+  %.r45.1 = load i64, ptr %.p45.1, align 8, !noundef !{}
+  store i64 %.r45.1, ptr %.s.long..swept.0
+  br label %.L46
+.L46:
+  %.r46.0 = load i64, ptr %.s.long..big.note
+  %.r46.1 = load i64, ptr %.s.long..swept.0
+  %.r46.2 = add i64 %.r46.1, 2251799813685248
+  %.r46.3 = or i64 %.r46.0, %.r46.2
+  store i64 %.r46.3, ptr %.s.long..big.note
+  br label %.L47
+.L47:
+  %.r47.0 = load i64, ptr %.s.long..big
+  %.r47.1 = load i64, ptr %.s.long..swept.0
+  %.r47.2 = add i64 %.r47.0, %.r47.1
+  store i64 %.r47.2, ptr %.s.long..big
+  br label %.L48
+.L48:
+  %.r48.0 = load i64, ptr %.s.i64..each.a.x
+  %.r48.1 = add i64 %.r48.0, 1
+  store i64 %.r48.1, ptr %.s.i64..each.a.x
+  br label %.L43, !llvm.loop !1
+.L44:
+  %.r44.0 = load i64, ptr %.s.long..big.note
+  %.r44.1 = and i64 %.r44.0, -4503599627370496
+  %.r44.2 = icmp eq i64 %.r44.1, 0
+  br i1 %.r44.2, label %.L49, label %.L50
+.L49:
+  %.r49.0 = load i64, ptr %.s.long.sum
+  %.r49.1 = add i64 %.r49.0, 4611686018427387904
+  %.r49.2 = icmp sge i64 %.r49.1, 0
+  br i1 %.r49.2, label %.L51, label %.L52
+.L51:
+  %.r51.0 = load i64, ptr %.s.long.sum
+  %.r51.1 = load i64, ptr %.s.long..big
+  %.r51.2 = add i64 %.r51.0, %.r51.1
+  store i64 %.r51.2, ptr %.s.long.sum
+  br label %.L37, !llvm.loop !2
+.L52:
+  %.r52.0 = load i64, ptr %.s.i64..big.from
+  store i64 %.r52.0, ptr %.s.i64..each.a.x
+  br label %.L53
+.L53:
+  %.r53.0 = load i64, ptr %.s.i64..each.a.x
+  %.r53.1 = load i64, ptr %.s.i64..end
+  %.r53.2 = icmp ult i64 %.r53.0, %.r53.1
+  br i1 %.r53.2, label %.L54, label %.L37
+.L54:
+  %.r54.0 = load i64, ptr %.s.long.sum
+  %.r54.1 = load i64, ptr %.s.i64..each.a.x
+  %.r54.2 = load i64, ptr %.s.i64.a.count
+  %.r54.3 = load i64, ptr %.s.i64..each.a.x
+  %.o54.4 = icmp ult i64 %.r54.2, %.r54.3
+  br i1 %.o54.4, label %.trap, label %.go54.4
+.go54.4:
+  %.r54.4 = sub nuw i64 %.r54.2, %.r54.3
+  %.o54.5 = icmp ult i64 %.r54.4, 1
+  br i1 %.o54.5, label %.trap, label %.go54.5
+.go54.5:
+  %.r54.5 = sub nuw i64 %.r54.4, 1
+  %.r54.6 = add i64 0, 0
+  %.w54.7 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r54.1, i64 %.r54.6)
+  %.o54.7 = extractvalue {i64, i1} %.w54.7, 1
+  br i1 %.o54.7, label %.trap, label %.go54.7
+.go54.7:
+  %.r54.7 = extractvalue {i64, i1} %.w54.7, 0
+  %.d54.8 = load ptr, ptr %.ptr.a
+  %.z54.8 = load i64, ptr %.len.a
+  %.o54.8 = icmp uge i64 %.r54.7, %.z54.8
+  br i1 %.o54.8, label %.trap, label %.go54.8
+.go54.8:
+  %.p54.8 = getelementptr inbounds i64, ptr %.d54.8, i64 %.r54.7
+  %.r54.8 = load i64, ptr %.p54.8, align 8
+  %.w54.9 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r54.0, i64 %.r54.8)
+  %.o54.9 = extractvalue {i64, i1} %.w54.9, 1
+  br i1 %.o54.9, label %.trap, label %.go54.9
+.go54.9:
+  %.r54.9 = extractvalue {i64, i1} %.w54.9, 0
+  store i64 %.r54.9, ptr %.s.long.sum
+  br label %.L55
+.L55:
+  %.r55.0 = load i64, ptr %.s.i64..each.a.x
+  %.w55.1 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r55.0, i64 1)
+  %.o55.1 = extractvalue {i64, i1} %.w55.1, 1
+  br i1 %.o55.1, label %.trap, label %.go55.1
+.go55.1:
+  %.r55.1 = extractvalue {i64, i1} %.w55.1, 0
+  store i64 %.r55.1, ptr %.s.i64..each.a.x
+  br label %.L53, !llvm.loop !3
+.L50:
+  %.r50.0 = load i64, ptr %.s.i64..big.from
+  store i64 %.r50.0, ptr %.s.i64..each.a.x
+  br label %.L56
+.L56:
+  %.r56.0 = load i64, ptr %.s.i64..each.a.x
+  %.r56.1 = load i64, ptr %.s.i64..end
+  %.r56.2 = icmp ult i64 %.r56.0, %.r56.1
+  br i1 %.r56.2, label %.L57, label %.L37
+.L57:
+  %.r57.0 = load i64, ptr %.s.long.sum
+  %.r57.1 = load i64, ptr %.s.i64..each.a.x
+  %.r57.2 = load i64, ptr %.s.i64.a.count
+  %.r57.3 = load i64, ptr %.s.i64..each.a.x
+  %.o57.4 = icmp ult i64 %.r57.2, %.r57.3
+  br i1 %.o57.4, label %.trap, label %.go57.4
+.go57.4:
+  %.r57.4 = sub nuw i64 %.r57.2, %.r57.3
+  %.o57.5 = icmp ult i64 %.r57.4, 1
+  br i1 %.o57.5, label %.trap, label %.go57.5
+.go57.5:
+  %.r57.5 = sub nuw i64 %.r57.4, 1
+  %.r57.6 = add i64 0, 0
+  %.w57.7 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r57.1, i64 %.r57.6)
+  %.o57.7 = extractvalue {i64, i1} %.w57.7, 1
+  br i1 %.o57.7, label %.trap, label %.go57.7
+.go57.7:
+  %.r57.7 = extractvalue {i64, i1} %.w57.7, 0
+  %.d57.8 = load ptr, ptr %.ptr.a
+  %.z57.8 = load i64, ptr %.len.a
+  %.o57.8 = icmp uge i64 %.r57.7, %.z57.8
+  br i1 %.o57.8, label %.trap, label %.go57.8
+.go57.8:
+  %.p57.8 = getelementptr inbounds i64, ptr %.d57.8, i64 %.r57.7
+  %.r57.8 = load i64, ptr %.p57.8, align 8
+  %.w57.9 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r57.0, i64 %.r57.8)
+  %.o57.9 = extractvalue {i64, i1} %.w57.9, 1
+  br i1 %.o57.9, label %.trap, label %.go57.9
+.go57.9:
+  %.r57.9 = extractvalue {i64, i1} %.w57.9, 0
+  store i64 %.r57.9, ptr %.s.long.sum
+  br label %.L58
+.L58:
+  %.r58.0 = load i64, ptr %.s.i64..each.a.x
+  %.w58.1 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r58.0, i64 1)
+  %.o58.1 = extractvalue {i64, i1} %.w58.1, 1
+  br i1 %.o58.1, label %.trap, label %.go58.1
+.go58.1:
+  %.r58.1 = extractvalue {i64, i1} %.w58.1, 0
+  store i64 %.r58.1, ptr %.s.i64..each.a.x
+  br label %.L56, !llvm.loop !4
+.L36:
+  %.r36.0 = load i64, ptr %.s.i64..each.a.x
+  %.r36.1 = load i64, ptr %.s.i64.a.count
+  %.r36.2 = icmp ult i64 %.r36.0, %.r36.1
+  br i1 %.r36.2, label %.L59, label %.L34
+.L59:
+  %.r59.0 = load i64, ptr %.s.long.sum
+  %.r59.1 = load i64, ptr %.s.i64..each.a.x
+  %.r59.2 = load i64, ptr %.s.i64.a.count
+  %.r59.3 = load i64, ptr %.s.i64..each.a.x
+  %.o59.4 = icmp ult i64 %.r59.2, %.r59.3
+  br i1 %.o59.4, label %.trap, label %.go59.4
+.go59.4:
+  %.r59.4 = sub nuw i64 %.r59.2, %.r59.3
+  %.o59.5 = icmp ult i64 %.r59.4, 1
+  br i1 %.o59.5, label %.trap, label %.go59.5
+.go59.5:
+  %.r59.5 = sub nuw i64 %.r59.4, 1
+  %.r59.6 = add i64 0, 0
+  %.w59.7 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r59.1, i64 %.r59.6)
+  %.o59.7 = extractvalue {i64, i1} %.w59.7, 1
+  br i1 %.o59.7, label %.trap, label %.go59.7
+.go59.7:
+  %.r59.7 = extractvalue {i64, i1} %.w59.7, 0
+  %.d59.8 = load ptr, ptr %.ptr.a
+  %.z59.8 = load i64, ptr %.len.a
+  %.o59.8 = icmp uge i64 %.r59.7, %.z59.8
+  br i1 %.o59.8, label %.trap, label %.go59.8
+.go59.8:
+  %.p59.8 = getelementptr inbounds i64, ptr %.d59.8, i64 %.r59.7
+  %.r59.8 = load i64, ptr %.p59.8, align 8
+  %.w59.9 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r59.0, i64 %.r59.8)
+  %.o59.9 = extractvalue {i64, i1} %.w59.9, 1
+  br i1 %.o59.9, label %.trap, label %.go59.9
+.go59.9:
+  %.r59.9 = extractvalue {i64, i1} %.w59.9, 0
+  store i64 %.r59.9, ptr %.s.long.sum
+  br label %.L60
+.L60:
+  %.r60.0 = load i64, ptr %.s.i64..each.a.x
+  %.w60.1 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r60.0, i64 1)
+  %.o60.1 = extractvalue {i64, i1} %.w60.1, 1
+  br i1 %.o60.1, label %.trap, label %.go60.1
+.go60.1:
+  %.r60.1 = extractvalue {i64, i1} %.w60.1, 0
+  store i64 %.r60.1, ptr %.s.i64..each.a.x
+  br label %.L36, !llvm.loop !5
+.L34:
+  %.r34.0 = load i64, ptr %.s.i64..each.a.x
+  %.r34.1 = sub i64 %.r34.0, 1
+  %.r34.2 = load i64, ptr %.s.i64.a.count
+  %.r34.3 = load i64, ptr %.s.i64..each.a.x
+  %.r34.4 = sub i64 %.r34.3, 1
+  %.o34.5 = icmp ult i64 %.r34.2, %.r34.4
+  br i1 %.o34.5, label %.trap, label %.go34.5
+.go34.5:
+  %.r34.5 = sub nuw i64 %.r34.2, %.r34.4
+  %.o34.6 = icmp ult i64 %.r34.5, 1
+  br i1 %.o34.6, label %.trap, label %.go34.6
+.go34.6:
+  %.r34.6 = sub nuw i64 %.r34.5, 1
+  %.r34.7 = add i64 0, 0
+  %.w34.8 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r34.1, i64 %.r34.7)
+  %.o34.8 = extractvalue {i64, i1} %.w34.8, 1
+  br i1 %.o34.8, label %.trap, label %.go34.8
+.go34.8:
+  %.r34.8 = extractvalue {i64, i1} %.w34.8, 0
+  %.d34.9 = load ptr, ptr %.ptr.a
+  %.z34.9 = load i64, ptr %.len.a
+  %.o34.9 = icmp uge i64 %.r34.8, %.z34.9
+  br i1 %.o34.9, label %.trap, label %.go34.9
+.go34.9:
+  %.p34.9 = getelementptr inbounds i64, ptr %.d34.9, i64 %.r34.8
+  %.r34.9 = load i64, ptr %.p34.9, align 8
+  store i64 %.r34.9, ptr %.s.long.x
+  br label %.L20
+.L22:
+  br label %.L20
 .L20:
   %.r20.0 = load i64, ptr %.s.long.sum
   store i64 %.r20.0, ptr %.s.long..p0
-  br label %.L24
-.L24:
-  %.r24.0 = load i64, ptr %.s.long..p0
-  call void @Wyve$Output_integer_(i64 %.r24.0)
-  br label %.L25
-.L25:
-  %.a25.0 = getelementptr inbounds i8, ptr %.text0, i64 0
-  call void @Wyve$Output_print_(ptr %.a25.0, i64 1)
-  br label %.L26
-.L26:
+  br label %.L61
+.L61:
+  %.r61.0 = load i64, ptr %.s.long..p0
+  call void @Wyve$Output_integer_(i64 %.r61.0)
+  br label %.L62
+.L62:
+  %.a62.0 = getelementptr inbounds i8, ptr %.text0, i64 0
+  call void @Wyve$Output_print_(ptr %.a62.0, i64 1)
+  br label %.L63
+.L63:
   ret i32 0
 .trap:
   call void @wyve_stop()
@@ -1066,13 +1343,18 @@ declare {i64, i1} @llvm.sadd.with.overflow.i64(i64, i64)
 declare {i64, i1} @llvm.ssub.with.overflow.i64(i64, i64)
 declare {i64, i1} @llvm.umul.with.overflow.i64(i64, i64)
 declare {i64, i1} @llvm.smul.with.overflow.i64(i64, i64)
+declare i64 @llvm.umin.i64(i64, i64)
 
-!0 = distinct !{!0, !2, !5}
-!1 = distinct !{!1, !2}
-!2 = !{!"llvm.loop.align", i32 32}
-!3 = !{!"llvm.loop.vectorize.width", i32 1}
-!4 = !{!"llvm.loop.interleave.count", i32 1}
-!5 = !{!"llvm.loop.unroll.count", i32 2}
-!6 = !{!"branch_weights", i32 1000, i32 1}
-!7 = !{!"branch_weights", i32 1, i32 8}
-!8 = !{!"branch_weights", i32 8, i32 1}
+!0 = distinct !{!0, !6, !9}
+!1 = distinct !{!1, !6}
+!2 = distinct !{!2, !6}
+!3 = distinct !{!3, !6}
+!4 = distinct !{!4, !6}
+!5 = distinct !{!5, !6}
+!6 = !{!"llvm.loop.align", i32 32}
+!7 = !{!"llvm.loop.vectorize.width", i32 1}
+!8 = !{!"llvm.loop.interleave.count", i32 1}
+!9 = !{!"llvm.loop.unroll.count", i32 2}
+!10 = !{!"branch_weights", i32 1000, i32 1}
+!11 = !{!"branch_weights", i32 1, i32 8}
+!12 = !{!"branch_weights", i32 8, i32 1}
