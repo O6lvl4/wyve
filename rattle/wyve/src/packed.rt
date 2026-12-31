@@ -53,6 +53,8 @@ const SIZES_BESIDE_LONG: &str = "sizes_beside_long";
 /// Before the words for numbers that are no `int`s: of 64 bits, or without a sign. These only add and take away
 const LONG: &str = "long";
 const UNSIGNED: &str = "unsigned";
+/// The word for a number with a point, of as many bits, as a whole one. If it does not fit, or is no number, Arm sets another mark
+pub const WHOLE: &str = "whole";
 
 /// The words for numbers of this type.
 pub fn named_for(t: Number, how: &str) -> String {
@@ -86,6 +88,10 @@ pub fn worked_of_others(how: &str, xs: &[u64], with: &[u64]) -> Option<u64> {
             _ => {
                 let b = all.pop()?;
                 let r = match word {
+                    WHOLE => {
+                        let x = f64::from_bits(b as i64 as u64);
+                        if x >= -9223372036854775808.0 && x < 9223372036854775808.0 { x as i64 as i128 } else { return None }
+                    }
                     "twice" => b + b,
                     "add" => all.pop()? + b,
                     _ => all.pop()? - b,
@@ -145,8 +151,12 @@ pub fn worked(how: &str, xs: &[i32], with: &[i32]) -> Option<i32> {
             },
             _ => {
                 let b = all.pop()?;
-                if word == "abs" || word == "twice" || word == "wabs" {
+                if word == "abs" || word == "twice" || word == "wabs" || word == WHOLE {
                     all.push(match word {
+                        WHOLE => {
+                            let x = f32::from_bits(b as u32);
+                            if x >= -2147483648.0 && x < 2147483648.0 { x as i32 } else { return None }
+                        }
                         "abs" => b.checked_abs()?,
                         "wabs" => b.wrapping_abs(),
                         _ => b.checked_add(b)?,
@@ -416,6 +426,10 @@ impl Words {
         self.all.push(format!("k{}", k as u32));
     }
 
+    pub fn whole(&mut self) {
+        self.ask(String::from(WHOLE));
+    }
+
     pub fn known_long(&mut self, k: u64) {
         self.all.push(format!("k{k}"));
     }
@@ -517,6 +531,8 @@ const MARKS: usize = 4;
 struct Lines {
     out: String,
     of: Number,
+    /// The marks of Arm that matter: of what does not fit when it is added, or as a whole number
+    marks: u64,
     arm: bool,
     n: usize,
     /// How many are taken by one instruction
@@ -598,6 +614,31 @@ impl Lines {
         r
     }
 
+    /// The bits of numbers with a point as whole ones, marked if they do not fit.
+    fn whole(&mut self, x: &str) -> String {
+        let (v, long) = (self.v(), self.of == Number::Int64);
+        let f = vector(self.each, if long { "double" } else { "float" });
+        let x = self.set(&format!("bitcast {v} {x} to {f}"));
+        if self.arm {
+            let n = if long { "2d" } else { "4s" };
+            return self.set(&format!("call {v} asm sideeffect \"fcvtzs $0.{n}, $1.{n}\", \"=w,w\"({f} {x})"));
+        }
+        let (ty, name, most) = if long { ("double", "f64", "0x43E0000000000000") } else { ("float", "f32", "0x41E0000000000000") };
+        let least = if long { "0xC3E0000000000000" } else { "0xC1E0000000000000" };
+        let all = |k: &str| format!("<{}>", vec![format!("{ty} {k}"); self.each].join(", "));
+        let (most, least) = (all(most), all(least));
+        let r = self.set(&format!("call {v} @llvm.fptosi.sat.v{}{}.v{}{name}({f} {x})", self.each, self.ty(), self.each));
+        // neither is so where it is no number
+        let low = self.set(&format!("fcmp oge {f} {x}, {least}"));
+        let high = self.set(&format!("fcmp olt {f} {x}, {most}"));
+        let n = self.each;
+        let fits = self.set(&format!("and <{n} x i1> {low}, {high}"));
+        let odd = self.set(&format!("sext <{n} x i1> {fits} to {v}"));
+        let odd = self.set(&format!("xor {v} {odd}, {}", splat_of(n, self.ty(), -1)));
+        self.mark(&odd);
+        r
+    }
+
     /// Marked if `x` is less than `k`, or more if not `low`. What is as far from `k` as `k` is from the least or the largest `int` is
     /// taken away or added, which then goes over it. That may be more than an `int` holds, and is done in two steps then.
     fn within(&mut self, low: bool, x: &str, k: i32) {
@@ -618,7 +659,7 @@ impl Lines {
             return;
         }
         self.line("%was = call i64 asm sideeffect \"mrs $0, fpsr\", \"=r,~{memory}\"()");
-        self.line("%was.bit = and i64 %was, 134217728");
+        self.line(&format!("%was.bit = and i64 %was, {}", self.marks));
         self.line("%was.set = icmp ne i64 %was.bit, 0");
         self.line(&format!("br i1 %was.set, label %clear, label %{next}, !prof !{{!\"branch_weights\", i32 1, i32 1000}}"));
         self.label("clear");
@@ -630,7 +671,7 @@ impl Lines {
     fn clear(&mut self) {
         if self.arm {
             let f = self.set("call i64 asm sideeffect \"mrs $0, fpsr\", \"=r,~{memory}\"()");
-            let not = self.set(&format!("and i64 {f}, -134217729"));
+            let not = self.set(&format!("and i64 {f}, {}", !(self.marks as i64)));
             self.line(&format!("call void asm sideeffect \"msr fpsr, $0\", \"r,~{{memory}}\"(i64 {not})"));
         }
     }
@@ -639,7 +680,7 @@ impl Lines {
     fn end(&mut self) -> String {
         if self.arm {
             let f = self.set("call i64 asm sideeffect \"mrs $0, fpsr\", \"=r,~{memory}\"()");
-            let bit = self.set(&format!("and i64 {f}, 134217728"));
+            let bit = self.set(&format!("and i64 {f}, {}", self.marks));
             return self.set(&format!("icmp ne i64 {bit}, 0"));
         }
         let v = self.v();
@@ -697,7 +738,7 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
     let few = how.strip_prefix(BRIEF);
     let span = how.strip_prefix(SPAN);
     let arm = arm && few.is_none() && span.is_none();
-    let mut w = Lines { out: String::new(), of: kind_of(how), arm, n: 0, mark: 0, span: None, each: if kind_of(how) == Number::Int64 { 2 } else if x86 && how != DOT { 8 } else { 4 } };
+    let mut w = Lines { out: String::new(), of: kind_of(how), marks: if how.split('_').any(|w| w == WHOLE) { 134217729 } else { 134217728 }, arm, n: 0, mark: 0, span: None, each: if kind_of(how) == Number::Int64 { 2 } else if x86 && how != DOT { 8 } else { 4 } };
     let words: Vec<&str> = few.or(span).or(of_others(how)).unwrap_or(how).split('_').collect();
     let count = |c: u8| words.iter().filter(|w| w.as_bytes()[0] == c && w.as_bytes().get(1).map_or(false, |d| d.is_ascii_digit())).map(|w| w[1..].parse::<usize>().unwrap_or(0) + 1).max().unwrap_or(0);
     let dot = how == DOT;
@@ -979,6 +1020,10 @@ fn four(w: &mut Lines, words: &[&str], xs: &[String], with: &[String]) -> String
                     // the least `int` is the only one that does not fit
                     let less = w.asked(true, NONE, &b);
                     all.push(w.intrinsic("smax", &b, &less));
+                    continue;
+                }
+                if *word == WHOLE {
+                    all.push(w.whole(&b));
                     continue;
                 }
                 if *word == "twice" {

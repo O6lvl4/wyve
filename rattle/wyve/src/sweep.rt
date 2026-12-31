@@ -2003,6 +2003,11 @@ fn words_of(f: &Fun, w: &mut Sweep, e: &Val, out: &mut Words) -> Option<()> {
             words_of(f, w, a, out)?;
             out.math(*m)?;
         }
+        Val::Conv(Number::Float, T, x) if w.pairs => {
+            let Val::Load(_, a, n, at) = &**x else { return None };
+            out.element(element_of(f, w, a, n, at)?);
+            out.whole();
+        }
         Val::Neg(T, a) => {
             out.known(0);
             words_of(f, w, a, out)?;
@@ -2041,6 +2046,11 @@ fn words_of(f: &Fun, w: &mut Sweep, e: &Val, out: &mut Words) -> Option<()> {
 /// The words for `e`, a number of 64 bits or one without a sign, for which there are only sums and differences.
 fn other_words_of(f: &Fun, w: &mut Sweep, t: Number, e: &Val, out: &mut Words) -> Option<()> {
     match e {
+        Val::Conv(Number::Double, L, x) => {
+            let Val::Load(_, a, n, at) = &**x else { return None };
+            out.element(element_of(f, w, a, n, at)?);
+            out.whole();
+        }
         Val::Load(u, a, n, at) if *u == t => out.element(element_of(f, w, a, n, at)?),
         Val::Lit(u, k) if *u == t => out.known_long(*k),
         Val::Var(u, _) if *u == t && w.rests(e) => out.held(e),
