@@ -491,8 +491,11 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         [self.names set:[text substringFrom:i + 1 length:k - i - 1] to:1]; i = k;
     }
 }
-- (void)take:(String *)text in:(Section *)q
+- (void)take:(String *)given in:(Section *)q
 {
+    String *text = given; String *plain = @"= call ptr @calloc(i64 %.m";
+    // the room of an array may be a large one
+    if ([self isLinux] && [text containsString:plain]) { text = [text stringByReplacingOccurrencesOfString:plain withString:@"= call ptr @wyve_room(i64 %.m"]; }
     [self note:text];
     // what was printed before a trap has to come out
     [self.sheet put:q.prints ? [text stringByReplacingOccurrencesOfString:@"call void @llvm.trap()" withString:@"call void @wyve_stop()"] : text];
@@ -630,9 +633,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 - (void)ends:(Section *)q
 {
     if ([self isLinux]) {
-        BOOL rooms = NO; String *plain = @"= call ptr @calloc(i64 %.m";
-        for (UInteger i = 0; i < self.texts.count; i++) { if ([self.texts[i] containsString:plain]) { rooms = YES; self.texts[i] = [self.texts[i] stringByReplacingOccurrencesOfString:plain withString:@"= call ptr @wyve_room(i64 %.m"]; } }
-        if (rooms) { [self add:[self source:@"room.ll"]]; }
+        if ([self has:@"wyve_room"]) { [self add:[self source:@"room.ll"]]; }
         if ([self has:@"wyve_large"]) { [self add:[self source:@"large.ll"]]; }
     }
     if (q.prints) {
