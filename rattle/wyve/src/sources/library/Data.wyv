@@ -22,8 +22,8 @@ enum { UTF8StringEncoding = 4 };
 + (Result<Data> *)Wyve$rest:(Int64)file after:(const Byte *)had used:(UInteger)used room:(UInteger)room;
 + (Byte)Wyve$letter:(UInt32)six;
 + (UInt32)Wyve$sextet:(UInt32)c;
-- (void)Wyve$letters:(MutableArray<Byte> *)text groups:(UInteger)g;
-+ (BOOL)Wyve$bytes:(MutableArray<Byte> *)bytes of:(String *)text groups:(UInteger)g;
+- (void)Wyve$letters:(MutableArray<Byte> *)text from:(UInteger)first groups:(UInteger)g;
++ (BOOL)Wyve$bytes:(MutableArray<Byte> *)bytes of:(String *)text from:(UInteger)first groups:(UInteger)g;
 @bounds(a: n, s: m)
 + (void)Wyve$split:(const Byte *restrict)a count:(UInteger)n to:(Byte *restrict)s count:(UInteger)m pairs:(UInteger)g;
 @bounds(s: m, t: n)
@@ -33,6 +33,16 @@ enum { UTF8StringEncoding = 4 };
 @bounds(s: m, a: n)
 + (void)Wyve$join:(const Byte *restrict)s count:(UInteger)m to:(Byte *restrict)a count:(UInteger)n pairs:(UInteger)g;
 + (int)Wyve$digit:(Byte)c;
+@end
+
+// What the processor may have for Base64: see `base64_….ll`. How many bytes of `a`, or letters of `t`, are done; the rest is for the methods below.
+@interface Wyve$Parts : CLibrary
+@bounds(t: m, a: n)
+@symbol("wyve_base64_to")
++ (UInteger)letters:(Byte *)t count:(UInteger)m of:(const Byte *)a count:(UInteger)n;
+@bounds(a: m, t: n)
+@symbol("wyve_base64_from")
++ (UInteger)bytes:(Byte *)a count:(UInteger)m of:(const Byte *)t count:(UInteger)n;
 @end
 
 @interface String (Data)
@@ -173,13 +183,13 @@ enum { UTF8StringEncoding = 4 };
     }
 }
 
-// `g` times three bytes, by way of arrays of its own, which are known not to overlap. For a few it is not worth it to make these.
-- (void)Wyve$letters:(MutableArray<Byte> *)text groups:(UInteger)g
+// `g` times three bytes less the `first` ones, by way of arrays of its own, which are known not to overlap. For a few it is not worth it to make these.
+- (void)Wyve$letters:(MutableArray<Byte> *)text from:(UInteger)first groups:(UInteger)g
 {
     Byte from[3072];
     Byte to[4096];
     Byte six[4096];
-    for (UInteger at = 0; at < g; at += 1024) {
+    for (UInteger at = first; at < g; at += 1024) {
         UInteger k = g - at < 1024 ? g - at : 1024;
         for (UInteger i = 0; i < 3 * k; i++) { from[i] = self.bytes[3 * at + i]; }
         // of an odd number the last three have three more behind them, which are not used
@@ -196,8 +206,10 @@ enum { UTF8StringEncoding = 4 };
     UInteger n = self.length;
     UInteger g = n / 3;
     MutableArray<Byte> *text = [MutableArray arrayWithLength:(n + 2) / 3 * 4];
-    if (g >= 64) { [self Wyve$letters:text groups:g]; } else {
-        for (UInteger i = 0; i < g; i++) {
+    UInteger first = g >= 12 ? [Wyve$Parts letters:text count:text.count of:self.bytes count:3 * g] / 3 : 0;
+    if (first > g) { first = 0; }
+    if (g - first >= 64) { [self Wyve$letters:text from:first groups:g]; } else {
+        for (UInteger i = first; i < g; i++) {
             // one after the other a table is quicker
             UInteger bits = (UInteger)self.bytes[3 * i] << 16 | (UInteger)self.bytes[3 * i + 1] << 8 | (UInteger)self.bytes[3 * i + 2];
             text[4 * i] = letters[bits >> 18];
@@ -218,13 +230,13 @@ enum { UTF8StringEncoding = 4 };
     return [String stringWithBytes:text length:text.count];
 }
 
-// `g` times four letters, into `bytes`; NO if one of them is none
-+ (BOOL)Wyve$bytes:(MutableArray<Byte> *)bytes of:(String *)text groups:(UInteger)g
+// `g` times four letters less the `first` ones, into `bytes`; NO if one of them is none
++ (BOOL)Wyve$bytes:(MutableArray<Byte> *)bytes of:(String *)text from:(UInteger)first groups:(UInteger)g
 {
     Byte from[4096];
     Byte to[3072];
     Byte six[4096];
-    for (UInteger at = 0; at < g; at += 1024) {
+    for (UInteger at = first; at < g; at += 1024) {
         UInteger k = g - at < 1024 ? g - at : 1024;
         for (UInteger i = 0; i < 4 * k; i++) { from[i] = text[4 * at + i]; }
         if ([Data Wyve$sextets:from count:4 * k to:six count:4 * k] > 63) { return NO; }
@@ -245,8 +257,11 @@ enum { UTF8StringEncoding = 4 };
     UInteger g = letters / 4;
     UInteger rest = letters % 4;
     MutableArray<Byte> *bytes = [MutableArray arrayWithLength:3 * g + (rest > 0 ? rest - 1 : 0)];
-    if (g >= 32) { if (![Data Wyve$bytes:bytes of:text groups:g]) { return [Result error:NotValid]; } } else {
-        for (UInteger i = 0; i < g; i++) {
+    // it stops before a letter that is none, which is found below then
+    UInteger first = g >= 12 ? [Wyve$Parts bytes:bytes count:bytes.count of:text.bytes count:4 * g] / 4 : 0;
+    if (first > g) { first = 0; }
+    if (g - first >= 32) { if (![Data Wyve$bytes:bytes of:text from:first groups:g]) { return [Result error:NotValid]; } } else {
+        for (UInteger i = first; i < g; i++) {
             UInt32 p = [Data Wyve$sextet:text[4 * i]]; UInt32 q = [Data Wyve$sextet:text[4 * i + 1]];
             UInt32 r = [Data Wyve$sextet:text[4 * i + 2]]; UInt32 u = [Data Wyve$sextet:text[4 * i + 3]];
             if ((p | q | r | u) > 63) { return [Result error:NotValid]; }

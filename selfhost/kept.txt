@@ -12448,7 +12448,7 @@ wyvec: the program was stopped by one of its run-time checks
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
 wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 5 1
-error: expected `;`, found `+=`
+error: only `=` sets a property of what a message gives back, not `+=`: give that a name first
   --> @/a.wyv:72
 //////// aimed-heap.txt 6 3
 unsupported: `+=` where the array or the subscript is what a call gives

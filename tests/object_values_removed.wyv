@@ -11,10 +11,10 @@
 int main(void)
 {
     // the same in arrays, where a key that goes takes its place with it
-    Box *x = [[Box alloc] init]; MutableArray<String *> *keys = [MutableArray array]; MutableArray<int> *values = [MutableArray array]; UInteger r = 7; int wrong = 0;
+    Box *x = [[Box alloc] init]; MutableArray<String *> *keys = [MutableArray array]; MutableArray<int> *values = [MutableArray array]; UInt64 r = 7; int wrong = 0;
     for (int step = 0; step < 20000; step++) {
         @autoreleasepool {
-            r = (r * 1103515245 + 12345) & 2147483647; String *k = [String stringWithFormat:@"key %zu", (r >> 8) % 300]; int v = (int)((r >> 4) % 3); UInteger at = keys.count;
+            r = (r * 1103515245 + 12345) & 2147483647; String *k = [String stringWithFormat:@"key %llu", (r >> 8) % 300]; int v = (int)((r >> 4) % 3); UInteger at = keys.count;
             for (UInteger i = 0; i < keys.count; i++) { if ([keys[i] isEqualToString:k]) { at = i; } }
             if ((r >> 20) % 5 < 2) {
                 [x.n removeObjectForKey:k]; [x.s removeObjectForKey:k]; [x.b removeObjectForKey:k]; [x.d removeObjectForKey:k];
