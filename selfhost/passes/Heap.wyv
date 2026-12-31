@@ -363,6 +363,14 @@
 - (void)any:(String *)p line:(UInteger)line of:(UInteger)many;
 - (void)accessors;
 - (void)parse:(String *)text;
+- (void)checkBlocks;
+- (void)expectNone;
+- (void)keyedValues;
+- (void)checkStructs;
+- (void)keepSigs:(MutableArray<Named *> *)written;
+- (void)plainSigs;
+- (void)addRows;
+- (void)leaveReadonly;
 - (void)work;
 @end
 
@@ -2343,21 +2351,53 @@
 {
     Flat *p = self.program; [self keepersFirst];
     for (Named *c in p.heap) { [self.kinds addObject:[Kind of:c]]; }
-    for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { for (Param *a in s.params) { if ([a.typeName hasPrefix:@"^"]) { if ([self points:a.typeName]) { [self unsupported:@"a pointer as the parameter of a block" line:s.line]; } } } } }
-    for (Named *n in p.extensions) { for (Sig *s in n.sigs) { for (Param *a in s.params) { if ([a.typeName hasPrefix:@"^"]) { if ([self points:a.typeName]) { [self unsupported:@"a pointer as the parameter of a block" line:s.line]; } } } } }
-    for (Named *n in p.implementations) { for (Method *m in n.methods) { if (![self failed]) { [self noObjects:m.body]; } } }
+    [self checkBlocks];
     if ([self failed]) { return; }
-    if (self.kinds.count == 0) {
-        if (p.rows.count > 0) { String *of = [Rows heldBy:p.rows[0].a]; [self wrong:[String stringWithFormat:@"`%@` is no object: there is no `@interface %@ : Wyve$Object`", of, of] line:p.rows[0].line]; }
-        else if (p.anys.count > 0) { [self wrong:[String stringWithFormat:@"no object is a `%@`: there is no `@interface … : Wyve$Object <%@>`", p.anys[0].a, p.anys[0].a] line:p.anys[0].line]; }
-        return;
-    }
+    if (self.kinds.count == 0) { [self expectNone]; return; }
     [self check];
     if ([self failed]) { return; }
     [self byMethods]; [self rows];
     if ([self failed]) { return; }
     for (Named *c in p.heap) { if (![self failed]) { [self valuesOf:c]; } }
-    // a dictionary has an array of its keys, and one of numbers
+    [self keyedValues];
+    if ([self failed]) { return; }
+    [self anys];
+    if ([self failed]) { return; }
+    [self checkStructs];
+    if ([self failed]) { return; }
+    MutableArray<Named *> *written = [MutableArray array]; [self keepSigs:written];
+    [self findDrains];
+    self.seeing = [Seeing of:p kinds:self.kinds elements:self.elements sigs:self.sigs];
+    if (!self.isParallel) { [self.seeing look:written]; }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { [self settle:m of:n.name]; if ([self failed]) { return; } } }
+    [self versions:written];
+    if ([self failed]) { return; }
+    [self plainSigs];
+    if ([self failed]) { return; }
+    if (p.anys.count > 0) { [self accessors]; [p.anys removeAllObjects]; }
+    for (Element *e in self.elements) { [self parse:[e methods]]; }
+    if (p.rows.count > 0) { [self addRows]; [p.rows removeAllObjects]; }
+    [self leaveReadonly]; [p.heap removeAllObjects];
+}
+/// No block takes a pointer to an object, and nothing is made like an object that is none.
+- (void)checkBlocks
+{
+    Flat *p = self.program;
+    for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { for (Param *a in s.params) { if ([a.typeName hasPrefix:@"^"]) { if ([self points:a.typeName]) { [self unsupported:@"a pointer as the parameter of a block" line:s.line]; } } } } }
+    for (Named *n in p.extensions) { for (Sig *s in n.sigs) { for (Param *a in s.params) { if ([a.typeName hasPrefix:@"^"]) { if ([self points:a.typeName]) { [self unsupported:@"a pointer as the parameter of a block" line:s.line]; } } } } }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { if (![self failed]) { [self noObjects:m.body]; } } }
+}
+/// Without an object there is nothing to do, but for what asks for one
+- (void)expectNone
+{
+    Flat *p = self.program;
+    if (p.rows.count > 0) { String *of = [Rows heldBy:p.rows[0].a]; [self wrong:[String stringWithFormat:@"`%@` is no object: there is no `@interface %@ : Wyve$Object`", of, of] line:p.rows[0].line]; }
+    else if (p.anys.count > 0) { [self wrong:[String stringWithFormat:@"no object is a `%@`: there is no `@interface … : Wyve$Object <%@>`", p.anys[0].a, p.anys[0].a] line:p.anys[0].line]; }
+}
+/// A dictionary has an array of its keys, and one of numbers.
+- (void)keyedValues
+{
+    Flat *p = self.program;
     for (Four r in p.rows) {
         if (![Rows isKeyed:r.a]) { continue; }
         Named *d = [Named called:@"Wyve$Dictionary" line:r.line];
@@ -2365,44 +2405,53 @@
         if (![self failed]) { [self valuesOf:d]; }
         break;
     }
-    if ([self failed]) { return; }
-    [self anys];
-    if ([self failed]) { return; }
+}
+/// No struct has an object in it.
+- (void)checkStructs
+{
+    Flat *p = self.program;
     for (Four f in p.parts) {
         for (Kind *k in self.kinds) { if ([Ways says:f.c name:k.name]) { Named *in = [p interfaceNamed:f.a]; [self unsupported:[String stringWithFormat:@"`%@`, an object in a struct: `%@`", f.b, f.c] line:in ? in.line : 1]; return; } }
     }
+}
+/// Keeps the methods as they are written, before the pass changes what they take; `written` gets those of the program with what is in them, if any array has objects
+- (void)keepSigs:(MutableArray<Named *> *)written
+{
+    Flat *p = self.program;
     for (Named *n in p.interfaces) { Named *c = [Named called:n.name line:n.line]; for (Sig *s in n.sigs) { [c.sigs addObject:[s copied]]; } [self.sigs addObject:c]; }
     for (Named *n in p.extensions) { Named *c = [Named called:n.name line:n.line]; for (Sig *s in n.sigs) { [c.sigs addObject:[s copied]]; } [self.sigs addObject:c]; }
-    MutableArray<Named *> *written = [MutableArray array];
     for (Named *n in p.implementations) {
         Named *c = [Named called:n.name line:n.line]; Named *w = [Named called:n.name line:n.line]; [self.sigs addObject:c]; [written addObject:w];
         for (Method *m in n.methods) { Sig *s = [m.sig copied]; [c.sigs addObject:s]; Method *was = [Method with:s]; [was.body addObjectsFromArray:m.body]; if (self.elements.count > 0) { [w.methods addObject:was]; } }
     }
-    [self findDrains];
-    self.seeing = [Seeing of:p kinds:self.kinds elements:self.elements sigs:self.sigs];
-    if (!self.isParallel) { [self.seeing look:written]; }
-    for (Named *n in p.implementations) { for (Method *m in n.methods) { [self settle:m of:n.name]; if ([self failed]) { return; } } }
-    [self versions:written];
-    if ([self failed]) { return; }
+}
+/// In each method that is declared, an object is a number from now on
+- (void)plainSigs
+{
+    Flat *p = self.program;
     for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { [self plainSig:s in:n.name]; } }
     for (Named *n in p.extensions) { for (Sig *s in n.sigs) { [self plainSig:s in:n.name]; } }
     for (Named *n in p.protocols) { for (Sig *s in n.sigs) { [self plainSig:s in:n.name]; } }
-    if ([self failed]) { return; }
-    if (p.anys.count > 0) { [self accessors]; [p.anys removeAllObjects]; }
-    for (Element *e in self.elements) { [self parse:[e methods]]; }
-    if (p.rows.count > 0) {
-        String *mask = @"72057594037927935"; String *text = [self source:@"list.wyv"];
-        text = [text stringByReplacingOccurrencesOfString:@"HOLD" withString:self.counts ? @"[Wyve$Heap hold:e & MASK];" : @""];
-        text = [text stringByReplacingOccurrencesOfString:@"LOSE" withString:self.counts ? @"[Wyve$Heap lose:old & MASK];" : @""];
-        [self parse:[text stringByReplacingOccurrencesOfString:@"MASK" withString:mask]];
-        BOOL keyed = NO;
-        for (Four r in p.rows) { if ([Rows isKeyed:r.a]) { keyed = YES; } }
-        if (keyed) { [self parse:[[self source:@"keyed.wyv"] stringByReplacingOccurrencesOfString:@"OWN" withString:self.counts ? @"own" : @"writeUInt64"]]; }
-        [p.rows removeAllObjects];
-    }
+}
+/// The methods of arrays of objects, and of dictionaries of them
+- (void)addRows
+{
+    Flat *p = self.program;
+    String *mask = @"72057594037927935"; String *text = [self source:@"list.wyv"];
+    text = [text stringByReplacingOccurrencesOfString:@"HOLD" withString:self.counts ? @"[Wyve$Heap hold:e & MASK];" : @""];
+    text = [text stringByReplacingOccurrencesOfString:@"LOSE" withString:self.counts ? @"[Wyve$Heap lose:old & MASK];" : @""];
+    [self parse:[text stringByReplacingOccurrencesOfString:@"MASK" withString:mask]];
+    BOOL keyed = NO;
+    for (Four r in p.rows) { if ([Rows isKeyed:r.a]) { keyed = YES; } }
+    if (keyed) { [self parse:[[self source:@"keyed.wyv"] stringByReplacingOccurrencesOfString:@"OWN" withString:self.counts ? @"own" : @"writeUInt64"]]; }
+}
+/// What is still open among the properties that can only be read is no object's
+- (void)leaveReadonly
+{
+    Flat *p = self.program;
     MutableArray<Four> *open = [MutableArray array];
     for (Four r in p.readonly) { if (![self kind:r.a]) { [open addObject:r]; } }
-    [p.readonly removeAllObjects]; [p.readonly addObjectsFromArray:open]; [p.heap removeAllObjects];
+    [p.readonly removeAllObjects]; [p.readonly addObjectsFromArray:open];
 }
 + (void)run:(Flat *)p
 {
