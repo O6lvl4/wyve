@@ -58,6 +58,7 @@ int main(void)
             case NotFound: Log(@"not found"); break;
             case NotReadable: Log(@"not readable"); break;
             case NotANumber: Log(@"no number"); break;
+            default: Log(@"something else"); break;
         }
         Result<Range> *w = [@"Hello, World" rangeOfString:@"World"];
         if (w.ok) { Log(@"%@", [@"Hello, World" substringWithRange:w.value]); }
