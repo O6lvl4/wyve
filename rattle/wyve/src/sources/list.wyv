@@ -14,6 +14,7 @@
 + (BOOL)in:(Wyve$UInt64)list has:(Wyve$UInt64)e;
 + (BOOL)in:(Wyve$UInt64)list same:(Wyve$UInt64)other;
 + (void)in:(Wyve$UInt64)list remove:(Wyve$UInt64)e;
++ (void)in:(Wyve$UInt64)list removeIn:(Wyve$UInt64)other;
 + (Wyve$UInt64)in:(Wyve$UInt64)list addAll:(Wyve$UInt64)other;
 @end
 
@@ -132,6 +133,16 @@
     while (k > 0) {
         k -= 1;
         if ([Wyve$List in:list at:k] == e) { [Wyve$List in:list removeAt:k]; }
+    }
+}
+
++ (void)in:(Wyve$UInt64)list removeIn:(Wyve$UInt64)other
+{
+    if (other == 0) { return; }
+    Wyve$UInt64 k = [Wyve$Heap readUInt64:list offset:16];
+    while (k > 0) {
+        k -= 1;
+        if ([Wyve$List in:other has:[Wyve$List in:list at:k]]) { [Wyve$List in:list removeAt:k]; }
     }
 }
 

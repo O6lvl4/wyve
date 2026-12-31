@@ -1,0 +1,74 @@
+# a method that takes keys out of a dictionary it is given: they leave a mark, and the others keep their places until somebody needs all in order, there or in the method that calls. So a key costs as little as in a variable.
+== begins
+@interface P : Struct
+@property int x;
+@property String *name;
+@end
+@implementation P
+@end
+@interface T
++ (void)drop:(MutableDictionary<String *, int> *)d key:(String *)k;
++ (int)take:(MutableDictionary<String *, int> *)d key:(String *)k;
++ (int)first:(MutableDictionary<String *, int> *)d;
++ (int)twice:(MutableDictionary<String *, int> *)d;
++ (void)dropped:(MutableDictionary<String *, P> *)d;
++ (void)out:(MutableSet<String *> *)s;
++ (int)look:(Dictionary<String *, int> *)d;
++ (void)show:(Dictionary<String *, int> *)d;
++ (void)fill:(MutableDictionary<String *, int> *)d to:(int)n;
+@end
+@implementation T
++ (void)drop:(MutableDictionary<String *, int> *)d key:(String *)k { [d removeObjectForKey:k]; }
++ (int)take:(MutableDictionary<String *, int> *)d key:(String *)k { int v = d[k]; [d removeObjectForKey:k]; return v; }
++ (int)first:(MutableDictionary<String *, int> *)d { if (d.count == 0) { return -1; } return [T take:d key:[d keyAtIndex:0]]; }
++ (int)twice:(MutableDictionary<String *, int> *)d { MutableArray<int> *xs = [MutableArray array]; [xs addObject:2]; [xs addObject:1]; [xs sortUsingComparator:^ComparisonResult(int a, int b) { return a < b ? OrderedAscending : OrderedDescending; }]; [T drop:d key:@"k1"]; int s = xs[0]; for (String *k in d) { s = s * 3 + d[k]; } return s; }
++ (void)dropped:(MutableDictionary<String *, P> *)d { [d removeObjectForKey:@"b"]; d[@"c"].x += 5; }
++ (void)out:(MutableSet<String *> *)s { [s removeObject:@"b"]; }
++ (int)look:(Dictionary<String *, int> *)d { int s = 0; for (String *k in d) { s = s * 10 + d[k]; } return s; }
++ (void)show:(Dictionary<String *, int> *)d { for (String *k in d) { Print(@"%@=%d ", k, d[k]); } Log(@"of %zu", d.count); }
++ (void)fill:(MutableDictionary<String *, int> *)d to:(int)n { for (int i = 0; i < n; i++) { d[[String stringWithFormat:@"k%d", i]] = i; } }
+@end
+int main() {
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; [T fill:d to:6]; [T drop:d key:@"k2"]; [T show:d]; Log(@"%@ %d", [d keyAtIndex:2], [d valueAtIndex:2]);
+    [T drop:d key:@"k0"]; d[@"new"] = 9; for (String *k in d) { Print(@"%@ ", k); } Log(@""); Log(@"%d %zu", [T first:d] * 100 + [T first:d], d.count); [T show:d];
+-- gives
+k0=0 k1=1 k3=3 k4=4 k5=5 of 5
+k3 3
+k1 k3 k4 k5 new 
+103 3
+k4=4 k5=5 new=9 of 3
+== run 0 a.wyv
+    // in one statement, in a condition, and in the key itself
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; [T fill:d to:8]; Log(@"%d", [T take:d key:@"k3"] * 100 + (int)d.count * 10 + d[[d keyAtIndex:3]]);
+    while ([T first:d] < 2) { Print(@"%@ ", [d keyAtIndex:0]); } Log(@"%zu", d.count); if ([T take:d key:@"k5"] == 5) { for (String *k in d) { Print(@"%@ ", k); } } Log(@"");
+    [d removeObjectForKey:[String stringWithFormat:@"k%d", [T first:d] + 2]]; [T show:d]; d[[String stringWithFormat:@"z%d", [T first:d]]] = 1; [T show:d];
+-- gives
+374
+k1 k2 4
+k4 k6 k7 
+k7=7 of 1
+z7=1 of 1
+== run 0 a.wyv
+    // where a block is in the method that calls, and in the one that is called
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; [T fill:d to:5]; __block int n = 0; [T drop:d key:@"k3"]; [d enumerateKeysAndObjectsUsingBlock:^(String *k, int v, BOOL *stop) { n = n * 10 + v; }];
+    Log(@"%d %d %d", n, [T twice:d], [T look:d]); for (int i = 0; i < 3; i++) { if ([T first:d] == 2) { [T show:d]; } [T drop:d key:@"k4"]; Print(@"%zu ", d.count); } Log(@"");
+-- gives
+124 37 24
+1 of 0
+0 0 
+== run 0 a.wyv
+    MutableDictionary<String *, P> *d = [MutableDictionary dictionary]; d[@"a"] = (P){ .x = 1, .name = @"A" }; d[@"b"] = (P){ .x = 2, .name = @"B" }; d[@"c"] = (P){ .x = 3, .name = @"C" };
+    [T dropped:d]; for (String *k in d) { Print(@"%@ %d %@, ", k, d[k].x, d[k].name); } Log(@"%zu", d.count);
+    MutableSet<String *> *s = [MutableSet set]; [s addObject:@"a"]; [s addObject:@"b"]; [s addObject:@"c"]; [T out:s]; for (String *x in s) { Print(@"%@ ", x); } Log(@"%zu", s.count);
+-- gives
+a 1 A, c 8 C, 2
+a c 2
+== build 0 a.wyv
+    Log(@"");
+-- gives
+in T_drop_key_: 1+ Table_lose_
+in T_drop_key_: none Table_drop_

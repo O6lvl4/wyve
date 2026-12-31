@@ -215,10 +215,17 @@ fn whole(t: Number, v: u64) -> R<i128> {
     }
 }
 
+static TICKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 /// `sqrt(x)` and its like.
 fn math(t: Number, f: MathOp, v: u64) -> R<u64> {
     if f.is_hint() {
         return Ok(v);
+    }
+    if f == MathOp::Clock {
+        // any clock will do, and this one is as often fast as slow
+        let k = TICKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        return Ok(k.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40);
     }
     if f == MathOp::Ones {
         return Ok(v.count_ones() as u64);
