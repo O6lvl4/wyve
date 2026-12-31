@@ -190,7 +190,12 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 {
     MutableArray<String *> *all = [MutableArray array]; if (self.type != JSONTypeObject) { return all; }
     [self open];
-    for (UInteger i = 0; i < _marks.count; i++) { [all addObject:[self keyAt:i]]; }
+    UInteger a = 0; Byte b[64];
+    for (UInteger i = 0; i < _marks.count; i++) {
+        UInteger end = (UInteger)_marks[i]; if (end - a > 64) { [all addObject:[self keyAt:i]]; a = end; continue; }
+        for (UInteger j = a; j < end; j++) { b[j - a] = _letters[j]; }
+        [all addObject:[String stringWithBytes:b length:end - a]]; a = end;
+    }
     return all;
 }
 - (Result<JSON *> *)valueAtIndex:(UInteger)i
@@ -203,7 +208,8 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 // Where `key` is among the names, or their count. Up to eight are looked at one after the other.
 - (String *)keyAt:(UInteger)i
 {
-    UInteger a = i == 0 ? 0 : (UInteger)_marks[i - 1]; UInteger b = (UInteger)_marks[i]; MutableArray<Byte> *k = [MutableArray arrayWithCapacity:b - a];
+    UInteger a = i == 0 ? 0 : (UInteger)_marks[i - 1]; UInteger b = (UInteger)_marks[i];
+    MutableArray<Byte> *k = [MutableArray arrayWithCapacity:b - a];
     for (UInteger j = a; j < b; j++) { [k addObject:_letters[j]]; }
     return [String stringWithBytes:k length:k.count];
 }
