@@ -17,6 +17,7 @@
 /// The names and values for the file: these, and what it uses of those that C has
 @property (strong) MutableArray<String *> *names;
 @property (strong) MutableArray<Expr *> *values;
+@property (strong) MutableArray<Number> *numbers;
 - (instancetype)init;
 - (Expr *)valueOf:(String *)name;
 /// `e`, and statements, with the constants in place of their names
@@ -24,7 +25,7 @@
 - (void)put:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
 @end
 @implementation Seen
-- (instancetype)init { self.names = [MutableArray array]; self.values = [MutableArray array]; return self; }
+- (instancetype)init { self.names = [MutableArray array]; self.values = [MutableArray array]; self.numbers = [MutableArray array]; return self; }
 /// `nil` if it is no constant
 - (Expr *)valueOf:(String *)name
 {
@@ -59,6 +60,7 @@
 @property (strong) MutableArray<Seen *> *seen;
 /// What each constant of the module comes to, and after them those that C has
 @property (strong) MutableArray<Expr *> *values;
+@property (strong) MutableArray<Number> *numbers;
 - (instancetype)init;
 - (BOOL)join;
 - (BOOL)failed;
@@ -77,7 +79,7 @@
 @end
 
 @implementation Whole
-- (instancetype)init { self.joiner = [[Joiner alloc] init]; self.seen = [MutableArray array]; self.values = [MutableArray array]; return self; }
+- (instancetype)init { self.joiner = [[Joiner alloc] init]; self.seen = [MutableArray array]; self.values = [MutableArray array]; self.numbers = [MutableArray array]; return self; }
 - (BOOL)failed { return self.joiner.why.length > 0; }
 - (void)wrong:(String *)why line:(UInteger)line note:(String *)note { Joiner *j = self.joiner; [j wrong:why line:line note:note]; }
 /// All of it. If it gives NO, `why` of `joiner` says what is wrong.
@@ -131,6 +133,7 @@
     [c workAll];
     if (c.why.length > 0) { [self wrong:c.why line:c.whyLine note:@""]; return; }
     for (Value v in c.values) { Expr *e = [v literal]; [self.values addObject:e]; }
+    for (Constant *k in c.all) { [self.numbers addObject:k.number]; }
     for (UInteger k = 0; k < self.seen.count; k++) { [self see:k]; if ([self failed]) { return; } }
 }
 /// The names and values for one file
@@ -153,7 +156,7 @@
     }
     for (UInteger i = 0; i < v.words.count; i++) {
         if (i >= s.own && ![f uses:v.names[i]]) { continue; }
-        [s.names addObject:v.names[i]]; [s.values addObject:self.values[v.words[i].index]];
+        [s.names addObject:v.names[i]]; [s.values addObject:self.values[v.words[i].index]]; [s.numbers addObject:self.numbers[v.words[i].index]];
     }
 }
 

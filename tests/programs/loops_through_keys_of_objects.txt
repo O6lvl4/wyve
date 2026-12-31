@@ -1,0 +1,76 @@
+# `for (… in [self.d allKeys])` is `for (… in self.d.allKeys)`
+== run 0 a.wyv
+@interface Item : Object
+@property int n;
+@end
+@implementation Item
+@end
+@interface Box : Object
+@property (strong) MutableDictionary<String *, Item *> *d;
+- (void)go;
+@end
+@implementation Box
+- (void)go {
+    for (String *k in self.d.allKeys) { Log(@"a %@", k); }
+    for (String *k in [self.d allKeys]) { Log(@"b %@", k); }
+    for (String *k in [_d allKeys]) { Log(@"c %@", k); }
+    for (Item *i in [self.d allValues]) { Log(@"d %d", i.n); }
+    for (Item *i in self.d.allValues) { Log(@"e %d", i.n); }
+}
+@end
+int main(void) { Box *b = [[Box alloc] init]; b.d = [MutableDictionary dictionary]; Item *i = [[Item alloc] init]; i.n = 4; b.d[@"x"] = i; [b go]; for (String *k in [b.d allKeys]) { Log(@"f %@", k); } Array<String *> *ks = [b.d allKeys]; Log(@"%zu", ks.count); return 0; }
+-- gives
+a x
+b x
+c x
+d 4
+e 4
+f x
+1
+== check 1 a.wyv
+@interface Item : Object
+@property int n;
+@end
+@implementation Item
+@end
+@interface Box : Object
+@property (strong) MutableDictionary<String *, Item *> *d;
+- (void)go;
+@end
+@implementation Box
+- (void)go {
+    for (String *k in self.d.allKeys) { Log(@"a %@", k); }
+    for (String *k in [self.d allKeys]) { Log(@"b %@", k); }
+    for (String *k in [_d allKeys]) { Log(@"c %@", k); }
+    for (Item *i in [self.d allValues]) { Log(@"d %d", i.n); }
+    for (Item *i in self.d.allValues) { Log(@"e %d", i.n); }
+}
+@end
+int main(void) { Box *b = [[Box alloc] init]; b.d = [MutableDictionary dictionary]; Item *i = [[Item alloc] init]; i.n = 4; b.d[@"x"] = i; [b go]; for (String *k in [b.d allKeys]) { Log(@"f %@", k); } MutableArray<String *> *ks = [b.d allKeys]; Log(@"%zu", ks.count); return 0; }
+-- gives
+error: `ks` would be a copy of an array of an object, and what is changed in it would not be there: `[… mutableCopy]` says so
+  --> @/a.wyv:19
+== run 0 a.wyv
+@interface Item : Object
+@property int n;
+@end
+@implementation Item
+@end
+@interface Box : Object
+@property (strong) MutableDictionary<String *, Item *> *d;
+- (void)go;
+@end
+@implementation Box
+- (void)go {
+    for (String *k in self.d.allKeys) { Log(@"a %@", k); }
+    for (String *k in [self.d allKeys]) { [self.d removeObjectForKey:k]; } Log(@"%zu left", self.d.count);
+    for (String *k in [_d allKeys]) { Log(@"c %@", k); }
+    for (Item *i in [self.d allValues]) { Log(@"d %d", i.n); }
+    for (Item *i in self.d.allValues) { Log(@"e %d", i.n); }
+}
+@end
+int main(void) { Box *b = [[Box alloc] init]; b.d = [MutableDictionary dictionary]; Item *i = [[Item alloc] init]; b.d[@"x"] = i; b.d[@"y"] = i; [b go]; return 0; }
+-- gives
+a x
+a y
+0 left

@@ -127,8 +127,8 @@
     }
     for (FileValues *v in p.constants) {
         FileValues *left = [[FileValues alloc] init];
-        for (UInteger i = 0; i < v.names.count; i++) { Expr *e = v.values[i]; if (e.kind != TextExpr) { [left.names addObject:v.names[i]]; [left.values addObject:e]; } }
-        v.names = left.names; v.values = left.values;
+        for (UInteger i = 0; i < v.names.count; i++) { Expr *e = v.values[i]; if (e.kind != TextExpr) { [left.names addObject:v.names[i]]; [left.values addObject:e]; if (i < v.numbers.count) { [left.numbers addObject:v.numbers[i]]; } } }
+        v.names = left.names; v.values = left.values; v.numbers = left.numbers;
     }
 }
 @end

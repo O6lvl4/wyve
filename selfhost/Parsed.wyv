@@ -30,7 +30,7 @@
         for (Register r in d.registers) { [new.slots addObject:(Slot){.name = r.name, .bits = r.bits, .at = r.at, .isWide = r.isWide}]; }
         [p.devices addObject:new];
     }
-    for (Seen *s in w.seen) { FileValues *f = [[FileValues alloc] init]; f.names = s.names; f.values = s.values; [p.constants addObject:f]; }
+    for (Seen *s in w.seen) { FileValues *f = [[FileValues alloc] init]; f.names = s.names; f.values = s.values; f.numbers = s.numbers; [p.constants addObject:f]; }
     [Parsed pairs:m.readonly into:p.readonly]; [Parsed pairs:m.shared into:p.shared]; [Parsed pairs:m.keeps into:p.keeps]; [Parsed pairs:m.asked into:p.asked];
     [Parsed pairs:m.optional into:p.optional]; [Parsed pairs:m.forwards into:p.forwards]; [Parsed pairs:m.anys into:p.anys]; [Parsed pairs:m.rows into:p.rows];
     return p;
