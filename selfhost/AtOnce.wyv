@@ -165,6 +165,11 @@
     if (v.kind == VarVal || v.kind == LitVal) { return v; }
     // the count of one that is done is worth nothing, and must not stop the program
     if ([AtOnce isCounted:v]) { return [AtOnce convert:[Swept make:UInt64Number op:BitAnd of:v.parts[0] and:[Val lit:UInt64Number bits:2147483647]] from:UInt64Number to:IntNumber]; }
+    if (v.kind == ConvVal && v.type == UInt64Number && (v.to == UInt32Number || v.to == IntNumber)) {
+        // as for each `UInteger` where an address has 32 bits
+        Val *a = [self value:v.parts[0] on:on]; Val *x = [self named:UInt64Number value:a]; UInt64 most = v.to == IntNumber ? 2147483647 : 4294967295; [self limit:x by:Greater bits:most on:on];
+        return [AtOnce convert:[Swept make:UInt64Number op:BitAnd of:x and:[Val count:most]] from:UInt64Number to:v.to];
+    }
     Val *new = [Swept bare:v];
     for (Val *p in v.parts) { Val *q = [self value:p on:on]; [new.parts addObject:q]; }
     if (v.kind != BinVal || ![AtOnce isWhole:v.type] || (v.op != Add && v.op != Sub && v.op != Mul)) { return new; }
@@ -295,7 +300,7 @@
         }
         case ConvVal: {
             Number s = v.type; Number t = v.to; BOOL isSmall = s == BoolNumber || s == ByteNumber;
-            BOOL fits = t == DoubleNumber || t == FloatNumber || isSmall || (t == Int64Number && (s == IntNumber || s == UInt32Number)) || (s == UInt32Number && t == UInt64Number);
+            BOOL fits = t == DoubleNumber || t == FloatNumber || isSmall || (t == Int64Number && (s == IntNumber || s == UInt32Number)) || (s == UInt32Number && t == UInt64Number) || (s == UInt64Number && (t == UInt32Number || t == IntNumber));
             return fits ? @"" : @"a cast in the inner loop may not fit the smaller type; if the number stays the same there, do it before that loop";
         }
         default: return @"the inner loop reads an array; take what it needs into a variable before it";

@@ -604,7 +604,11 @@
     if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return @""; }
     if (isWasm) { for (Emittable *d in b.all) { if ([d.symbol hasPrefix:@"Wyve$Registers_"]) { [Host tell:@"error: this program uses a device, and WebAssembly has no registers at an address\n"]; return @""; } } }
     if (isWasm || self.isBare) { t.isX86 = NO; t.hasUnit = NO; t.isMasked = NO; t.isFull = NO; t.how = isWasm || isThumb || isRiscV ? PlainAsked : SmallAsked; }
-    if (isWasm || isThumb || isRiscV) { t.isMac = NO; t.scatter = FreeScatter; }
+    if (isWasm || isThumb || isRiscV) {
+        t.isMac = NO; t.scatter = FreeScatter;
+        // without any vectors, eight rounds at once are only more work
+        for (Emittable *d in b.all) { if (d.made) { d.made.inLanes = NO; } }
+    }
     [b improve:t.how]; Assembled *a = [Assembled of:b.all sources:[Host sources]]; a.isWasm = isWasm; a.isBare = self.isBare; a.isThumb = isThumb; a.isRiscV = isRiscV; a.emitted.isAlone = isWasm || self.isBare;
     String *text = [b whole:t assembled:a hasMain:(isWasm || self.isBare || self.isProgram) && [self hasMain:r] isQuiet:self.isBare file:self.path];
     if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return @""; }
