@@ -92,9 +92,8 @@
             r.at = from; p = [Last program:r]; [Writer text:@"== alone"]; [Alone run:p]; [Last alone:p];
             r.at = from; p = [Last program:r]; [Writer text:@"== threads"]; Flat *flat = [[Flat alloc] init]; [Threads run:p program:flat];
             if (flat.mistakes.count == 0) { [Last shared:p]; }
-            for (Four m in flat.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, m.b); }
-            if (k == 0) { r.at = from; p = [Last program:r]; [Writer text:@"== facts"]; [Last facts:p]; }
             for (Four m in flat.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, [Written inLine:m.b]); }
+            if (k == 0) { r.at = from; p = [Last program:r]; [Writer text:@"== facts"]; [Last facts:p]; }
         }
     }
     UInt64 wide = [r number];
