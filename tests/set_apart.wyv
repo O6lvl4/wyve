@@ -1,0 +1,33 @@
+// A struct is apart from the arrays that many share if it is too large to lie in one, and LLVM is told so. What `Shelf` counts in its own
+// numbers while it changes elements has to come out right, and so has what a struct does that could be an element.
+typedef struct { int kind; double x; } Cell;
+@interface Shelf : Struct
+@property int moved;
+@property double weight;
+@property Int64 seen;
+@property MutableArray<Cell> *cells;
+- (void)turn;
+@end
+@implementation Shelf
+- (void)turn
+{
+    for (int i = 0; i < (int)self.cells.count / 2; i++) {
+        Cell c = self.cells[i]; self.cells[i] = self.cells[(int)self.cells.count - 1 - i]; self.cells[(int)self.cells.count - 1 - i] = c; self.moved += 1; self.seen += self.cells[i].kind; self.weight += self.cells[i].x;
+    }
+}
+@end
+@interface Tiny : Struct
+@property int left;
+- (int)take:(MutableArray<Cell> *)from;
+@end
+@implementation Tiny
+- (int)take:(MutableArray<Cell> *)from { from[0].kind += 1; self.left -= from[0].kind; return self.left; }
+@end
+int main(void)
+{
+    Shelf s = {.moved = 0, .weight = 0, .seen = 0, .cells = [MutableArray array]}; for (int i = 0; i < 7; i++) { [s.cells addObject:(Cell){i, i * 0.5}]; }
+    [s turn]; Log(@"%d %d %d %lld %g", s.moved, s.cells[0].kind, s.cells[6].kind, s.seen, s.weight);
+    Tiny t = {9}; MutableArray<Cell> *own = [MutableArray array]; [own addObject:(Cell){1, 0}]; Log(@"%d", [t take:own]);
+    MutableArray<Shelf> *all = [MutableArray array]; [all addObject:s]; [all[0] turn]; Log(@"%d %d", all[0].moved, all[0].cells[0].kind);
+    return 0;
+}

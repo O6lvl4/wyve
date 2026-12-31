@@ -139,6 +139,10 @@ fn without_locals(s: Stmt) -> Stmt {
 /// Does it use anything a kernel cannot? Structs it can take in columns, and of those the `float` fields.
 fn needs_fn(columnar: &[String], s: &Sig, body: &[Stmt]) -> bool {
     let f = &s.flat;
+    // what does nothing may still be called, with anything
+    if body.is_empty() && s.contracts.vectorize.is_none() {
+        return true;
+    }
     if s.gives != Gives::Nothing || !f.values.is_empty() || !f.strings.is_empty() || !f.grows.is_empty() || !f.reads.is_empty() {
         return true;
     }
