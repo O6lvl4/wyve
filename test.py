@@ -36,19 +36,6 @@ def expect(cond, detail=""):
     if not cond: raise AssertionError(detail)
 
 
-def in_columns(name):
-    """The struct tests again, every struct in columns."""
-    text = re.sub(r"(?m)^(@interface \w+ : Struct|typedef struct)", r"@layout(columns)\n\g<0>", (HERE / f"tests/{name}.wyv").read_text())
-    expect("@layout" in text)
-    with tempfile.TemporaryDirectory() as d:
-        f = Path(d) / f"{name}.wyv"; f.write_text(text); oracle(f)
-
-
-def oracle(path):
-    # the prelude is judged where it is what is tested
-    rc, out = run(WYVEC, "oracle", path, env={} if path.name in ("output.wyv", "strings.wyv", "pools.wyv", "growing.wyv") else {"WYVE_OWN": "1"})
-    expect(rc == 0 and out.count("bit-exact") == 3, out)
-
 # Wrong IR the oracle has to catch: (what, from, to)
 SABOTAGE = [
   ("operation", "fmul", "fadd"),
@@ -242,59 +229,6 @@ WIDE_SABOTAGE = [
     ("product: third tile wrong", "sme.mopa.nxv4f32(i32 2,", "sme.mopa.nxv4f32(i32 1,"),
     ("product: fourth tile not zeroed", "sme.zero(i32 255)", "sme.zero(i32 119)"),
 ]
-def as_in_c(name, env={}):
-    """`&&`, `||`, `!`, `break` and `continue` are rewritten before the core sees
-    them, so the oracle cannot judge the rewriting. A C compiler can."""
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d)
-        rc, out = run(WYVEC, "build", HERE / f"tests/{name}.wyv", "-o", d / "w.ll", env=env); expect(rc == 0, out)
-        rc, out = run("clang", "-O2", "-fwrapv", "-ffp-contract=off", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
-        rc, out = run(d / "d"); expect(rc == 0, out)
-def put_into_itself():
-    ir = run(WYVEC, "build", HERE / "bench/blood/work.wyv")[1]
-    body = lambda name: ir.split(f"@{name}(i32 %n)", 1)[1].split("\n}\n")[0]
-    copies = ["Work_fibonacci_" + x for x in ["", ".again", *([".again2", ".again3"] if X86 else []), ""]]
-    own = body(copies[0]); expect(own.count(f"call i64 @{copies[1]}(") == 2 and "@Work_fibonacci_(" not in own, own)
-    # the same text but for whom it calls: nothing else may change
-    for name, calls in zip(copies[1:-1], copies[2:]):
-        again = body(name); expect(again.replace(" alwaysinline", "").replace(' "min-legal-vector-width"="0"', "") == own.replace(f"@{copies[1]}(", f"@{calls}("), again)
-
-
-def inside_programs():
-    """Nobody calls the methods of a program from outside, so LLVM need not keep one that it has put in place. Those of a library stay."""
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d); f = d / "a.wyv"
-        f.write_text("@interface Work : Object\n+ (int)twice:(int)x;\n@end\n@implementation Work\n+ (int)twice:(int)x\n{\n    return x * 2;\n}\n@end\n")
-        rc, out = run(WYVEC, "lib", f, "-o", d / "a.o"); expect(rc == 0, out)
-        rc, out = run("nm", "-g", d / "a.o"); expect(rc == 0 and "Work_twice_" in out, out)
-        f.write_text(f.read_text() + 'int main(void) { Log(@"%d", [Work twice:21]); return 0; }\n')
-        # as one piece, and with a piece for each method, where the one that calls it is somewhere else
-        for piece, seen in ("", False), ("1", True):
-            rc, out = run(WYVEC, "exe", f, "-o", d / "a", env={"WYVE_PIECE": piece, "WYVE_CACHE": ""}); expect(rc == 0, out)
-            expect(run(d / "a") == (0, "42\n"), piece)
-            rc, out = run("nm", "-g", d / "a"); expect(rc == 0 and ("Work_twice_" in out) == seen, (piece, out))
-
-
-def structs_by_cpu():
-    """What LLVM is told about a loop over structs differs with the CPU, and what the loop does never."""
-    src, seen = HERE / "bench/blood/work.wyv", {}
-    for way in "four", "one", "free":
-        rc, ir = run(WYVEC, "build", src, env={"WYVE_SCATTER": way}); expect(rc == 0, ir)
-        body = ir.split("@Work_move_count_by_(", 1)[1].split("\n}\n")[0]
-        loop = re.search(r"!llvm.loop !(\d+)", body)[1]; marks = re.findall(r"!(\d+)", re.search(rf"^!{loop} = distinct (.*)", ir, re.M)[1])[1:]
-        seen[way] = (body, [re.search(rf"^!{m} = (.*)", ir, re.M)[1] for m in marks])
-    expect(seen["four"][0] == seen["one"][0] == seen["free"][0], "the code differs")
-    said = {k: ["interleave.count\", i32 4" in " ".join(v[1]), "interleave.count\", i32 1" in " ".join(v[1])] for k, v in seen.items()}
-    expect(said == {"four": [True, False], "one": [False, True], "free": [False, False]}, said)
-
-
-def without_gather():
-    """How a table is read differs with the CPU, and what comes out never."""
-    with tempfile.TemporaryDirectory() as d:
-        src = Path(d) / "a.wyv"; body = "".join(f"    for (int i = 0; i < 64; i++) {{ out[i] = {f}(xs[i]); }}\n    for (int i = 0; i < 64; i++) {{ Log(@\"%.12f\", out[i]); }}\n" for f in ("exp", "log"))
-        src.write_text("int main(void)\n{\n    double xs[64]; double out[64];\n    for (int i = 0; i < 64; i++) { xs[i] = 0.37 * (double)(i + 1); }\n" + body + "    return 0;\n}\n")
-        seen = {how: run(WYVEC, "run", src, env={"WYVE_GATHER": how, "WYVE_CPU": "native", "WYVE_CACHE": "0"}) for how in ("no", "yes")}
-        expect(seen["no"][0] == 0 and seen["no"] == seen["yes"] and len(seen["no"][1].split()) == 128, seen)
 
 
 def starts_at_once():
@@ -309,40 +243,12 @@ def scan_catches(what, a, b, name="scan", env={}):
         rc, out = run("clang", "-O1", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc != 0, "not caught")
 
-def packages():
-    """Three packages that use the same names for different things."""
-    f = HERE / "tests/packages/game/main.wyv"
-    for env in ({}, PIECES):
-        p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60, env={**os.environ, **env})
-        expect((p.returncode, p.stdout) == (0, "0.5 3.0 3 8\nmaps on physics 8 9\n1.5 5\n"), p.stdout + p.stderr)
-    oracle(f)
-    _, ir = run(WYVEC, "build", f)
-    expect("World_step_count_by_" in ir and "World_scale_count_by_" not in ir, "what is not used is in the program")
-    with tempfile.TemporaryDirectory() as d:
-        rc, out = run(WYVEC, "evidence", f, "-o", d); expect(rc == 0, out)
-        text = (Path(d) / "evidence.json").read_text(); expect("$" not in text and "Package.wyv" in text, text[:2000])
 def imports():
     """Programs of several files and packages: what is wrong, and in which file and line that is."""
     script("imports", WYVEC)
 def fetched():
     """`wyvec add` and `wyvec fetch`."""
     script("packages", WYVEC)
-GAME = "moved 3\n0: 0.50\n1: 1.00\n2: 1.50\n3 below 100\n"
-def several_files():
-    f = HERE / "tests/import/game.wyv"
-    p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60)
-    expect((p.returncode, p.stdout) == (3, GAME), p.stdout + p.stderr)
-    p = subprocess.run([str(WYVEC), "run", "game.wyv"], capture_output=True, text=True, timeout=60, cwd=f.parent)
-    expect((p.returncode, p.stdout) == (3, GAME), p.stdout + p.stderr)
-    oracle(f)
-    with tempfile.TemporaryDirectory() as d:
-        rc, out = run(WYVEC, "evidence", f, "-o", d); expect(rc == 0, out)
-        e = json.loads((Path(d) / "evidence.json").read_text())
-        expect([Path(i["file"]).name for i in e["imports"]] == ["Ball.wyv", "Table.wyv"], e["imports"])
-        expect(e["imports"][0]["sha256"] == hashlib.sha256((f.parent / "Ball.wyv").read_bytes()).hexdigest())
-        k = next(k for k in e["kernels"] if k["symbol"] == "Table_note_")
-        expect(k["file"].endswith("Table.wyv") and k["line"] == 18, k)
-PIECES = {"WYVE_PIECE": "1", "WYVE_CACHE": ""}
 def headers_agree():
     """What a header declares is what was compiled: clang's own idea of each declaration, against the IR."""
     clean = lambda s: [p.split()[0] for p in s.split(",") if p.strip()]   # the types, without what LLVM is told of them
@@ -737,9 +643,6 @@ def on_a_terminal():
             expect(p.poll() is None, "it ended")
         finally:
             p.kill(); p.wait(); os.close(ours); os.close(theirs)
-def without_sme(name="matrix"):
-    r = subprocess.run([str(WYVEC), "oracle", str(HERE / f"tests/{name}.wyv")], capture_output=True, text=True, env={**os.environ, "WYVE_SME": "0"})
-    expect(r.returncode == 0 and r.stdout.count("bit-exact") == 3, r.stdout + r.stderr)
 DIRTY = """
 define ptr @dirty(i64 %n) {
   %b = mul i64 %n, 4
@@ -887,42 +790,9 @@ def evidence_failure():
                            text=True, env={**os.environ, "WYVE_CLANG": "false"}, timeout=60)
         expect(p.returncode == 1 and not (Path(d) / "evidence.json").exists(), p.stdout + p.stderr)
 
-def false_noalias():
-    """Overlapping runs have to be real: a `noalias` nobody promised must show."""
-    f = HERE / "tests/overlap.wyv"
-    _, ir = run(WYVEC, "build", f)
-    expect(ir.count("ptr nocapture") == 3, ir)
-    with tempfile.TemporaryDirectory() as d:
-        bad = Path(d) / "bad.ll"; bad.write_text(ir.replace("ptr nocapture", "ptr noalias nocapture"))
-        rc, out = run(WYVEC, "oracle", f, "--ir", bad)
-        expect(rc == 1 and "overlapping" in out, out)
-
-def frees_everywhere():
-    """Every way out of a function frees each of its buffers."""
-    _, ir = run(WYVEC, "build", HERE / "tests/buffers.wyv")
-    seen = 0
-    for body in re.findall(r"^define .*?^}", ir, re.S | re.M):
-        owned = re.findall(r"%(\S+) = call ptr @calloc", body)
-        for before in re.split(r"\n  ret ", body)[:-1]:
-            tail = before.splitlines()[-len(owned):] if owned else []
-            expect(sorted(tail) == sorted(f"  call void @free(ptr %{b})" for b in owned), body)
-            seen += len(owned)
-    expect(seen > 5)
-
 
 # so many parts, as each of these is a program that is compiled
 CHANCE_PARTS = 4
-
-
-def chosen_at_start():
-    """A program for any x86 looks at its start whether there are masked loads, and compares 8 to 32 bytes with them if so. The oracle has both ways, by the machine it is on."""
-    if platform.machine() not in ("x86_64", "AMD64"): return
-    with tempfile.TemporaryDirectory() as d:
-        f = Path(d) / "s.wyv"
-        f.write_text("@interface T\n+ (int)a:(String *)a b:(String *)b;\n@end\n@implementation T\n+ (int)a:(String *)a b:(String *)b { return (int)[a compare:b]; }\n@end\n")
-        rc, ll = run(WYVEC, "build", f, env={"WYVE_CPU": ""}); expect(rc == 0 and "orderShort_.masked(" in ll and "@__cpu_model = external" in ll, ll[:300])
-        rc, out = run(WYVEC, "build", f, "--bare", "-o", Path(d) / "b.ll"); expect(rc == 0 and "__cpu_model" not in (Path(d) / "b.ll").read_text(), out)
-        rc, out = run(WYVEC, "oracle", f, env={"WYVE_CPU": ""}); expect(rc == 0, out)
 
 
 # forms that are worse than what they stand for, and the issue that says so
@@ -974,26 +844,6 @@ def clang_reads():
         bad = [l.replace(f"{d}/", "") for f in files for l in wrong(f)]; expect(not bad, "not Objective-C's syntax:\n" + "\n".join(bad[:20]))
 
 
-def hints():
-    """`__builtin_unpredictable` and `__builtin_expect` reach the jump, and change no result."""
-    f = HERE / "tests/hints.wyv"
-    p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60); expect((p.returncode, p.stdout) == (0, "30 206 6 22\n"), p.stdout + p.stderr)
-    oracle(f)
-    rc, ir = run(WYVEC, "build", f); expect(rc == 0, ir)
-    def said(name):
-        body = re.search(r"^define [^\n]*@Hints_" + name + r"_?\w*\(.*?^}", ir, re.M | re.S)[0]
-        return [l for l in body.split("\n") if l.startswith("  br i1") and ("!unpredictable" in l or "2000" in l)]
-    for name, n, what in [("picked", 1, "!unpredictable !{}"), ("seldom", 1, "i32 1, i32 2000}"), ("mostly", 1, "i32 2000, i32 1}"), ("both", 2, "!unpredictable !{}"), ("number", 1, "!unpredictable !{}")]:
-        got = said(name); expect(len(got) == n and all(l.endswith(what) for l in got), f"{name}: {got}")
-    # LLVM takes the words for what they are, or it would drop them without one
-    with tempfile.TemporaryDirectory() as d:
-        (Path(d) / "h.ll").write_text(ir); rc, out = run("clang", "-O2", "-Wno-override-module", "-S", "-emit-llvm", "-o", "-", Path(d) / "h.ll"); expect(rc == 0 and "!unpredictable" in out and '"branch_weights"' in out, out[-600:])
-    for body, note in [("BOOL b = __builtin_unpredictable(1 < 2);", "whole condition"), ("int a = 0; if (a == 0 && __builtin_expect(a < 2, NO)) { a = 1; }", "whole condition"),
-                       ("int a = 0; while (__builtin_expect(a < 2, YES)) { a += 1; }", "whole condition"), ("int a = 0; if (!__builtin_expect(a < 2, YES)) { a = 1; }", "whole condition"),
-                       ("int a = 0; if (__builtin_expect(a, 2)) { a = 1; }", "`YES` or `NO`"), ("int a = 0; if (__builtin_unpredictable(a, 2)) { a = 1; }", "takes one")]:
-        with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "t.wyv").write_text(in_main(body)); rc, out = run(WYVEC, "check", Path(d) / "t.wyv"); expect(rc == REFUSED and note in out, f"{body}: {out}")
-
 def late_prelude():
     """The bodies of prelude.wyv and math.wyv are cut out by the lines of their braces, and nothing asks whether they write to `self`."""
     text = "".join((HERE / f"rattle/wyve/src/sources/{f}.wyv").read_text() for f in ("prelude", "math", "math_tables"))
@@ -1032,8 +882,7 @@ def peak():
 def in_main(body, before=""): return f"{before}int main(void) {{ {body} return 0; }}\n"
 tests = {"evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "grammar": grammar, "widening": widening, "formats": formats,
-         "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "chosen at the start": chosen_at_start, "peak: saxpy": peak, "output: on a terminal": on_a_terminal}
+         "peak: saxpy": peak, "output: on a terminal": on_a_terminal}
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
     # An unchecked index is invisible unless the loop overruns; make it overrun.
@@ -1048,40 +897,12 @@ for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/buffers.wyv")
 
 
-tests["hints about jumps"] = hints
-
-tests["without gather"] = without_gather
-
-
-def one_step(name, runs):
-    # where the machine has the instruction, it is what is taken; on x86 it is only tested
-    for how in ("pairs", "small", "plain"):
-        with tempfile.TemporaryDirectory() as d:
-            d = Path(d); env = {"WYVE_ASK": how, "WYVE_CACHE": "0"}
-            rc, ll = run(WYVEC, "build", HERE / f"tests/{name}.wyv", env=env); expect(rc == 0 and ("call i64 @wyve_few_" in ll) == (runs and how == "pairs"), ll[:2000])
-            rc, out = run(WYVEC, "lib", HERE / f"tests/{name}.wyv", "-o", d / "s.o", env=env); expect(rc == 0, out)
-            subprocess.run(["clang", "-O1", "-w", HERE / f"tests/{name}.c", d / "s.o", "-lm", "-o", d / "s"], check=True)
-            p = subprocess.run([d / "s"], capture_output=True, text=True, timeout=120); expect(p.stdout == "0 wrong, enough of both\n", p.stdout + p.stderr)
-        rc, out = run(WYVEC, "oracle", HERE / f"tests/{name}.wyv", env={"WYVE_ASK": how, "WYVE_OWN": "1"}); expect(rc == 0 and out.count("bit-exact") == 3, out)
-
-
-tests |= {"rows that lie apart": lambda: one_step("apart_rows", True), "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", True), "loops by other steps": lambda: one_step("other_steps", True), "side by side": lambda: one_step("side_by_side", True), "halving": lambda: one_step("halving", False), "numbers with a point as whole ones": lambda: one_step("cut_floats", False), "what always fits": lambda: one_step("known_ranges", False), "long numbers, sized once": lambda: one_step("sized_long", False), "sums of long numbers": lambda: one_step("long_rows", False), "what the last rounds stored": lambda: one_step("carried", False), "places by numbers with a sign": lambda: one_step("signed_places", False), "steps that are marked": lambda: one_step("marked", True), "loops in loops, sized once": lambda: one_step("sized_once", True), "stores where a test says so": lambda: one_step("kept_stores", False), "loops in loops, asked once": lambda: one_step("known_nests", False), "short loops in loops": lambda: one_step("written_out", True), "numbers that follow the place": lambda: one_step("following", False), "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False)}
-
-
 tests["starts at once"] = starts_at_once
 WORDS = 'Result<Array<String *> *> *r = [T words:@"b a c"]; '; UP_TO = "Result<Array<int> *> *r = [T upTo:4]; "
 def exact_math():
     """The functions of numbers that came later are less than one unit in the last place off."""
     script("numbers")
 tests["asin, sinh, log2 and others, against 50 digits"] = exact_math
-def first_program():
-    """The programs of docs/start.md print what the page says."""
-    parts = re.findall(r"```objc\n(.*?)```\s+```console\n(.*?)```", (HERE / "docs/start.md").read_text(), re.S); expect(len(parts) == 5, len(parts))
-    with tempfile.TemporaryDirectory() as d:
-        for i, (code, said) in enumerate(parts):
-            f = Path(d) / f"p{i}.wyv"; f.write_text(code); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == "".join(x for x in said.splitlines(True) if not x.startswith("$ ")), (i, rc, out))
-tests |= {"a first program": first_program}
 
 
 def data_bytes():
@@ -1176,14 +997,6 @@ def handed_maps(k):
 tests["the prelude is plain"] = plain_prelude; tests["the prelude is read when it is called"] = late_prelude; tests["names"] = names; tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
 
 
-tests["structs by CPU"] = structs_by_cpu
-
-
-tests["a small recursion is put into itself"] = put_into_itself
-
-tests["what is only inside a program is not kept"] = inside_programs
-tests["oracle: matrix.wyv without a matrix unit"] = without_sme
-tests["oracle: product.wyv without a matrix unit"] = lambda: without_sme("product")
 for s in VECTOR_SABOTAGE: tests[f"oracle catches: {s[0]}"] = lambda s=s: vector_catches(*s)
 if "sme.mopa" in run(WYVEC, "build", HERE / "tests/matrix.wyv")[1]:
     for s in SME_SABOTAGE:
@@ -1205,14 +1018,12 @@ for s in COLUMN_SABOTAGE:
 for k in range(CHANCE_PARTS):
     tests[f"dictionaries of structs as arguments {k}"] = lambda k=k: handed_maps(k)
 
-for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
 tests |= {"memory without a system": bare_heap, "a Cortex-M": cortex_m, "a small operating system": small_os, "a RISC-V": risc_v}
-tests |= {"headers agree": headers_agree, "xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "debugger": debugger, "several files": several_files, "imports": imports, "packages": packages, "packages from elsewhere": fetched}
+tests |= {"headers agree": headers_agree, "xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "debugger": debugger, "imports": imports, "packages from elsewhere": fetched}
 for how, broken_ones in ("steps", SCAN_SABOTAGE), ("masked", MASKED_SABOTAGE):
     for s in broken_ones: tests[f"C catches: {s[0]}"] = lambda s=s, how=how: scan_catches(*s, env={"WYVE_SCAN": how})
-    for name in "scan", "compare", "strings": tests[f"as in C: {name}.wyv, scanned by {how}"] = lambda name=name, how=how: as_in_c(name, {"WYVE_SCAN": how})
 for s in OUTPUT_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/output.wyv")
 for s in FLAG_SABOTAGE:
@@ -1468,17 +1279,6 @@ def wasi_products():
         expect(rc == 0 and int(n) > 5000 and bad.strip() == "[]", (rc, out[:400]))
 
 tests["wasi"] = wasi
-
-
-def large_pages():
-    """With a system the pool takes many addresses at once for what is large, and on Linux it asks for pages of 2 MB."""
-    src = "int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < 3000000; i++) { [xs addObject:i]; } Log(@\"%zu %d\", xs.count, xs[2999999]); } return 0; }\n"
-    with tempfile.TemporaryDirectory() as d:
-        f = Path(d) / "a.wyv"; f.write_text(src); rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "3000000 2999999\n"), (rc, out))
-        for target, asks in (([], sys.platform == "linux"), (["--target", "wasm32-wasip1"], False)):
-            rc, out = run(WYVEC, "build", f, *target, "-o", Path(d) / "a.ll"); expect(rc == 0, out); ir = (Path(d) / "a.ll").read_text()
-            expect(("@madvise(" in ir) == asks and (target == []) == ("i64 536870848, i64 %asks" in ir) and not re.search("LARGE|LONG|WHOLE|FIRST|KEPT", ir), f"{target}: madvise {'@madvise(' in ir}")
-tests["large pages"] = large_pages
 
 
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.

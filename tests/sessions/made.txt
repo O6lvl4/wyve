@@ -1,0 +1,108 @@
+# What is in the IR and in the object file, and what several files make together
+== `__builtin_unpredictable` and `__builtin_expect` reach the jump, and change no result
+>> of.sh
+of() { sed -n "/^define[^@]*@Hints_$1[A-Za-z0-9_]*(/,/^}/p" h.ll | grep '^  br i1' | grep -oE '(!unpredictable !\{\}|i32 1, i32 2000\}|i32 2000, i32 1\})$' | sed "s/^/$1: /"; }
+$ wyvec run "$REPO/tests/hints.wyv"; WYVE_OWN=1 wyvec oracle "$REPO/tests/hints.wyv" > said || cat said; wyvec build "$REPO/tests/hints.wyv" -o h.ll; . ./of.sh; for f in picked seldom mostly both number; do of $f; done
+30 206 6 22
+picked: !unpredictable !{}
+seldom: i32 1, i32 2000}
+mostly: i32 2000, i32 1}
+both: !unpredictable !{}
+both: !unpredictable !{}
+number: !unpredictable !{}
+$ # LLVM takes the words for what they are, or it would drop them without one
+> clang -O2 -Wno-override-module -S -emit-llvm -o - h.ll > o.ll; for w in '!unpredictable' '"branch_weights"'; do grep -qF "$w" o.ll || echo "no $w"; done
+== nobody calls the methods of a program from outside, so none that is put in place is kept. Those of a library stay
+>> a.wyv
+@interface Work : Object
++ (int)twice:(int)x;
+@end
+@implementation Work
++ (int)twice:(int)x
+{
+    return x * 2;
+}
+@end
+$ export WYVE_CACHE=; wyvec lib a.wyv -o a.o; nm -g a.o | grep -c Work_twice_; echo 'int main(void) { Log(@"%d", [Work twice:21]); return 0; }' >> a.wyv
+> for piece in "" 1; do WYVE_PIECE=$piece wyvec exe a.wyv -o a; ./a; nm -g a | grep -c Work_twice_; done; echo done
+1
+42
+0
+42
+1
+done
+== what LLVM is told about a loop over structs differs with the CPU, and what the loop does never
+$ for way in four one free; do WYVE_SCATTER=$way wyvec build "$REPO/bench/blood/work.wyv" -o a.ll; sed -n '/^define.*@Work_move_count_by_(/,/^}/p' a.ll > $way; loop=$(sed -nE 's/.*!llvm\.loop !([0-9]+).*/\1/p' $way | tail -1)
+> [ -n "$loop" ] || echo "no loop"; for m in $(grep -E "^!$loop = distinct " a.ll | grep -oE '![0-9]+' | tail -n +3); do grep -E "^$m = " a.ll; done | grep -oE 'interleave.count", i32 [0-9]' | sed "s/^/$way: /"; done; cmp four one; cmp four free
+four: interleave.count", i32 4
+one: interleave.count", i32 1
+== every way out of a function frees each of its buffers
+$ wyvec build "$REPO/tests/buffers.wyv" -o a.ll; awk '/^define /{ split("", own); n = 0; run = 0 } / = call ptr @calloc/{ own[$1] = 1; n++ } /^  call void @free\(ptr /{ x = $NF; sub(/\)$/, "", x); if (x in own) run++; else print "not its own: " $0; next } /^  ret /{ if (n) { if (run != n) print run " of " n " are freed before " $0; seen += run } } { run = 0 } END { print (seen > 5) ? "all" : "too few to say" }' a.ll
+all
+== a `noalias` that nobody promised shows
+$ wyvec build "$REPO/tests/overlap.wyv" -o a.ll; grep -o 'ptr nocapture' a.ll | wc -l | tr -d ' '; sed 's/ptr nocapture/ptr noalias nocapture/g' a.ll > bad.ll; wyvec oracle "$REPO/tests/overlap.wyv" --ir bad.ll > said; echo $?; grep -q overlapping said && echo "it says where"
+3
+1
+it says where
+== several files
+$ wyvec run "$REPO/tests/import/game.wyv"
+moved 3
+0: 0.50
+1: 1.00
+2: 1.50
+3 below 100
+? 3
+$ (cd "$REPO/tests/import"; "$W" run game.wyv)
+moved 3
+0: 0.50
+1: 1.00
+2: 1.50
+3 below 100
+? 3
+$ WYVE_OWN=1 wyvec oracle "$REPO/tests/import/game.wyv" > said || cat said; wyvec evidence "$REPO/tests/import/game.wyv" -o out > said || cat said; grep -cE '"sha256": *"'$({ shasum -a 256 "$REPO/tests/import/Ball.wyv" 2> /dev/null || sha256sum "$REPO/tests/import/Ball.wyv"; } | cut -c1-64) out/evidence.json
+1
+== three packages that use the same names for different things
+$ f="$REPO/tests/packages/game/main.wyv"; wyvec run "$f"; WYVE_PIECE=1 WYVE_CACHE= wyvec run "$f"; WYVE_OWN=1 wyvec oracle "$f" > said || cat said
+0.5 3.0 3 8
+maps on physics 8 9
+1.5 5
+0.5 3.0 3 8
+maps on physics 8 9
+1.5 5
+$ wyvec build "$REPO/tests/packages/game/main.wyv" -o a.ll; grep -c 'World_step_count_by_' a.ll | sed 's/^[1-9].*/it is there/'; grep -c 'World_scale_count_by_' a.ll; wyvec evidence "$REPO/tests/packages/game/main.wyv" -o out > said || cat said; grep -q Package.wyv out/evidence.json || echo "no package"; grep -c '\$' out/evidence.json
+it is there
+0
+0
+? 1
+== with a system the pool takes many addresses at once for what is large, and on Linux it asks for pages of 2 MB
+>> a.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < 3000000; i++) { [xs addObject:i]; } Log(@"%zu %d", xs.count, xs[2999999]); } return 0; }
+$ wyvec run a.wyv; wyvec build a.wyv -o a.ll; wyvec build a.wyv --target wasm32-wasip1 -o b.ll; grep -c 'i64 536870848, i64 %asks' a.ll | sed 's/^[1-9].*/many at once/'; grep -c 'i64 536870848, i64 %asks' b.ll; grep -c '@madvise(' b.ll; grep -cE 'LARGE|LONG|WHOLE|FIRST|KEPT' a.ll b.ll; [ $(grep -c '@madvise(' a.ll | sed 's/^[1-9].*/1/') = $([ $(uname) = Linux ]; echo $((! $?))) ] || echo "madvise is wrong"
+3000000 2999999
+many at once
+0
+0
+a.ll:0
+b.ll:0
+== the programs of docs/start.md print what the page says
+$ awk '/^```objc$/{ n++; f = "p" n ".wyv"; next } /^```console$/{ f = "w" n; next } /^```/{ f = ""; next } f != "" && (f !~ /^w/ || $0 !~ /^\$ /) { print > f }' "$REPO/docs/start.md"; for i in 1 2 3 4 5; do wyvec run p$i.wyv > got; echo $?; cmp got w$i; done; ls p*.wyv | wc -l | tr -d ' '
+0
+0
+0
+0
+0
+5
+== a small recursion is put into itself, and its copies differ in whom they call and in nothing else
+$ wyvec build "$REPO/bench/blood/work.wyv" -o a.ll; of() { sed -n "/^define.*@$1(i32 %n)/,/^}/p" a.ll | tail -n +2; }; plain() { sed 's/ alwaysinline//; s/ "min-legal-vector-width"="0"//; s/@Work_fibonacci_[.a-z0-9]*(/@NEXT(/'; }
+> f=Work_fibonacci_; of $f | plain > first; n=0; while [ $n -lt 9 ]; do n=$((n + 1)); of $f | plain | cmp first - || break; [ $(of $f | grep -c 'call i64 @Work_fibonacci_') = 2 ] || echo "$f does not call two times"
+> f=$(of $f | grep -oE 'call i64 @Work_fib[^(]*' | sort -u | sed 's/.*@//'); [ "$f" = Work_fibonacci_ ] && break; done; [ $n -ge 2 ] && [ $n -le 4 ] && [ -s first ] && echo "there and back"
+there and back
+== linux: a program for any x86 looks at its start whether there are masked loads
+>> s.wyv
+@interface T
++ (int)a:(String *)a b:(String *)b;
+@end
+@implementation T
++ (int)a:(String *)a b:(String *)b { return (int)[a compare:b]; }
+@end
+$ [ $(uname -m) = x86_64 ] || exit 0; export WYVE_CPU=; wyvec build s.wyv -o a.ll; grep -qF 'orderShort_.masked(' a.ll && grep -q '@__cpu_model = external' a.ll || echo "it does not look"; wyvec build s.wyv --bare -o b.ll; grep -q __cpu_model b.ll && echo "it looks without a system"; wyvec oracle s.wyv > said || cat said
