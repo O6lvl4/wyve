@@ -1,0 +1,23 @@
+// What the library does with a `UInt64`, which is another type than `UInteger` where an address has 32 bits. CI has the compiler in Wyve look at it for
+// WebAssembly.
+
+@interface T
++ (UInt64)w:(UInt64)a;
+@end
+@implementation T
++ (UInt64)w:(UInt64)a { return a; }
+@end
+
+int main(void)
+{
+    UInt64 w = [T w:5000000000];
+    MutableArray<UInt64> *ws = [@[w, 7, 6000000000] mutableCopy];
+    [ws sort];
+    Log(@"%llu %llu %d", ws[0], ws[2], [ws containsObject:w]);
+    [ws sortUsingComparator:^(UInt64 x, UInt64 y) { return x < y ? 1 : x > y ? -1 : 0; }];
+    Log(@"%llu", ws[0]);
+    MutableDictionary<UInt64, UInt64> *k = [MutableDictionary dictionary];
+    k[w] = w; k[w] += w; k[w + 4294967296] = 1;
+    Log(@"%llu %zu", k[w], k.count);
+    return 0;
+}
