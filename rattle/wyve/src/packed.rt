@@ -802,6 +802,9 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
     if is_sizes(how) {
         return sizes(how);
     }
+    if how == crate::table::TABLE {
+        return String::from(crate::sources::table(arm));
+    }
     if how == TALL {
         return String::from(crate::sources::tall(arm));
     }
