@@ -136,10 +136,10 @@
     Code *four = [Given size:length to:[Val make:Add of:[Val make:Mul of:room and:[Val count:4]] and:[Val count:8]]];
     [more.otherwise addObject:four];
     if (bytes > 0) {
-        // From 4 to 64 MB the next step is the last for most, to 256 MB: each one is a copy if something else lies behind it. Not before that: each
-        // array would take a page of 2 MB for itself.
-        Code *isLess = [Code when:[Val compare:UInt64Number with:Less of:room and:[Val count:4194304 / bytes]]]; Code *isLong = [Code when:[Val compare:UInt64Number with:Less of:room and:[Val count:67108864 / bytes]]];
-        [isLong.body addObject:[Given size:length to:[Val count:268435456 / bytes]]]; [isLong.otherwise addObject:four];
+        // From 4 to 32 MB the next step is the last for most, to 128 MB: each one is a copy if something else lies behind it. Not before that: each
+        // array would take a page of 2 MB for itself. Nor more: a few of them have to fit into what a pool takes at once.
+        Code *isLess = [Code when:[Val compare:UInt64Number with:Less of:room and:[Val count:4194304 / bytes]]]; Code *isLong = [Code when:[Val compare:UInt64Number with:Less of:room and:[Val count:33554432 / bytes]]];
+        [isLong.body addObject:[Given size:length to:[Val count:134217728 / bytes]]]; [isLong.otherwise addObject:four];
         [isLess.body addObject:more]; [isLess.otherwise addObject:isLong]; more = isLess;
     }
     Code *all = [Code when:[Val compare:UInt64Number with:Less of:[Given size:length] and:[Given size:@".all"]]]; [all.body addObject:[Given size:length to:[Given size:@".all"]]];

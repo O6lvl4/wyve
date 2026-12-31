@@ -124,9 +124,9 @@ fn longer(length: &str, room: &Val, size: u64) -> Code {
     let more = if size == 0 {
         short
     } else {
-        // From 4 to 64 MB the next step is the last for most, to 256 MB: each one is a copy if something else lies behind it. Not before that: each
-        // array would take a page of 2 MB for itself.
-        branch(below((4 << 20) / size), short, branch(below((64 << 20) / size), set(length, u64_of((256 << 20) / size)), times(4)))
+        // From 4 to 32 MB the next step is the last for most, to 128 MB: each one is a copy if something else lies behind it. Not before that: each
+        // array would take a page of 2 MB for itself. Nor more: a few of them have to fit into what a pool takes at once.
+        branch(below((4 << 20) / size), short, branch(below((32 << 20) / size), set(length, u64_of((128 << 20) / size)), times(4)))
     };
     seq(more, branch(cmp(Number::UInt64, Op::Lt, uv(length), uv(".all")), set(length, uv(".all")), Code::Skip))
 }
