@@ -1,55 +1,43 @@
 ; Base64 by the instructions that an x86 has to look many bytes up in a table at once: bytes to letters, and letters to bytes.
 ; `t` has room for `m`. The result is how many of the `n` it did, 0 if this processor has none of them. What is left, and what to say to a letter
 ; that is none, is for `Data.wyv`.
+@wyve_base64_said = internal global i32 0, align 4
+
 define internal i64 @wyve_base64_to(ptr nocapture writeonly %0, i64 %1, ptr nocapture readonly %2, i64 %3) nounwind {
   %5 = lshr i64 %1, 2
   %6 = udiv i64 %3, 3
   %7 = icmp ult i64 %5, %6
-  br i1 %7, label %34, label %8
+  br i1 %7, label %20, label %8
 
 8:
-  %9 = tail call { i32, i32, i32, i32 } asm "  xchgq  %rbx,${1:q}\0A  cpuid\0A  xchgq  %rbx,${1:q}", "={ax},=r,={cx},={dx},0,~{dirflag},~{fpsr},~{flags}"(i32 1) nounwind
-  %10 = extractvalue { i32, i32, i32, i32 } %9, 2
-  %11 = and i32 %10, 512
-  %12 = icmp eq i32 %11, 0
-  br i1 %12, label %34, label %13
+  %9 = load atomic i32, ptr @wyve_base64_said monotonic, align 4
+  %10 = icmp eq i32 %9, 0
+  br i1 %10, label %11, label %14
 
-13:
-  %14 = and i32 %10, 402653184
-  %15 = icmp eq i32 %14, 402653184
-  br i1 %15, label %16, label %32
+11:
+  %12 = tail call fastcc i32 @wyve_base64_asks() nounwind
+  %13 = add nuw nsw i32 %12, 1
+  store atomic i32 %13, ptr @wyve_base64_said monotonic, align 4
+  br label %14
+
+14:
+  %15 = phi i32 [ %9, %8 ], [ %13, %11 ]
+  switch i32 %15, label %20 [
+    i32 3, label %16
+    i32 2, label %18
+  ]
 
 16:
-  %17 = tail call { i32, i32 } asm "xgetbv", "={ax},={dx},{cx},~{dirflag},~{fpsr},~{flags}"(i32 0) nounwind
-  %18 = extractvalue { i32, i32 } %17, 0
-  %19 = and i32 %18, 6
-  %20 = icmp eq i32 %19, 6
-  br i1 %20, label %21, label %32
+  %17 = tail call fastcc i64 @wyve_base64_to_32(ptr %0, ptr %2, i64 %3) nounwind
+  br label %20
 
-21:
-  %22 = tail call { i32, i32, i32, i32 } asm "  xchgq  %rbx,${1:q}\0A  cpuid\0A  xchgq  %rbx,${1:q}", "={ax},=r,={cx},={dx},0,~{dirflag},~{fpsr},~{flags}"(i32 0) nounwind
-  %23 = extractvalue { i32, i32, i32, i32 } %22, 0
-  %24 = icmp ult i32 %23, 7
-  br i1 %24, label %32, label %25
+18:
+  %19 = tail call fastcc i64 @wyve_base64_to_16(ptr %0, ptr %2, i64 %3) nounwind
+  br label %20
 
-25:
-  %26 = tail call { i32, i32, i32, i32 } asm "  xchgq  %rbx,${1:q}\0A  cpuid\0A  xchgq  %rbx,${1:q}", "={ax},=r,={cx},={dx},0,2,~{dirflag},~{fpsr},~{flags}"(i32 7, i32 0) nounwind
-  %27 = extractvalue { i32, i32, i32, i32 } %26, 1
-  %28 = and i32 %27, 32
-  %29 = icmp eq i32 %28, 0
-  br i1 %29, label %32, label %30
-
-30:
-  %31 = tail call fastcc i64 @wyve_base64_to_32(ptr %0, ptr %2, i64 %3) nounwind
-  br label %34
-
-32:
-  %33 = tail call fastcc i64 @wyve_base64_to_16(ptr %0, ptr %2, i64 %3) nounwind
-  br label %34
-
-34:
-  %35 = phi i64 [ 0, %4 ], [ %31, %30 ], [ %33, %32 ], [ 0, %8 ]
-  ret i64 %35
+20:
+  %21 = phi i64 [ 0, %4 ], [ %17, %16 ], [ %19, %18 ], [ 0, %14 ]
+  ret i64 %21
 }
 
 define internal fastcc i64 @wyve_base64_to_32(ptr nocapture writeonly %0, ptr nocapture readonly %1, i64 %2) nounwind noinline "target-features"="+avx2" {
@@ -132,51 +120,37 @@ define internal i64 @wyve_base64_from(ptr nocapture writeonly %0, i64 %1, ptr no
   %5 = udiv i64 %1, 3
   %6 = lshr i64 %3, 2
   %7 = icmp ult i64 %5, %6
-  br i1 %7, label %34, label %8
+  br i1 %7, label %20, label %8
 
 8:
-  %9 = tail call { i32, i32, i32, i32 } asm "  xchgq  %rbx,${1:q}\0A  cpuid\0A  xchgq  %rbx,${1:q}", "={ax},=r,={cx},={dx},0,~{dirflag},~{fpsr},~{flags}"(i32 1) nounwind
-  %10 = extractvalue { i32, i32, i32, i32 } %9, 2
-  %11 = and i32 %10, 512
-  %12 = icmp eq i32 %11, 0
-  br i1 %12, label %34, label %13
+  %9 = load atomic i32, ptr @wyve_base64_said monotonic, align 4
+  %10 = icmp eq i32 %9, 0
+  br i1 %10, label %11, label %14
 
-13:
-  %14 = and i32 %10, 402653184
-  %15 = icmp eq i32 %14, 402653184
-  br i1 %15, label %16, label %32
+11:
+  %12 = tail call fastcc i32 @wyve_base64_asks() nounwind
+  %13 = add nuw nsw i32 %12, 1
+  store atomic i32 %13, ptr @wyve_base64_said monotonic, align 4
+  br label %14
+
+14:
+  %15 = phi i32 [ %9, %8 ], [ %13, %11 ]
+  switch i32 %15, label %20 [
+    i32 3, label %16
+    i32 2, label %18
+  ]
 
 16:
-  %17 = tail call { i32, i32 } asm "xgetbv", "={ax},={dx},{cx},~{dirflag},~{fpsr},~{flags}"(i32 0) nounwind
-  %18 = extractvalue { i32, i32 } %17, 0
-  %19 = and i32 %18, 6
-  %20 = icmp eq i32 %19, 6
-  br i1 %20, label %21, label %32
+  %17 = tail call fastcc i64 @wyve_base64_from_32(ptr %0, ptr %2, i64 %3) nounwind
+  br label %20
 
-21:
-  %22 = tail call { i32, i32, i32, i32 } asm "  xchgq  %rbx,${1:q}\0A  cpuid\0A  xchgq  %rbx,${1:q}", "={ax},=r,={cx},={dx},0,~{dirflag},~{fpsr},~{flags}"(i32 0) nounwind
-  %23 = extractvalue { i32, i32, i32, i32 } %22, 0
-  %24 = icmp ult i32 %23, 7
-  br i1 %24, label %32, label %25
+18:
+  %19 = tail call fastcc i64 @wyve_base64_from_16(ptr %0, ptr %2, i64 %3) nounwind
+  br label %20
 
-25:
-  %26 = tail call { i32, i32, i32, i32 } asm "  xchgq  %rbx,${1:q}\0A  cpuid\0A  xchgq  %rbx,${1:q}", "={ax},=r,={cx},={dx},0,2,~{dirflag},~{fpsr},~{flags}"(i32 7, i32 0) nounwind
-  %27 = extractvalue { i32, i32, i32, i32 } %26, 1
-  %28 = and i32 %27, 32
-  %29 = icmp eq i32 %28, 0
-  br i1 %29, label %32, label %30
-
-30:
-  %31 = tail call fastcc i64 @wyve_base64_from_32(ptr %0, ptr %2, i64 %3) nounwind
-  br label %34
-
-32:
-  %33 = tail call fastcc i64 @wyve_base64_from_16(ptr %0, ptr %2, i64 %3) nounwind
-  br label %34
-
-34:
-  %35 = phi i64 [ 0, %4 ], [ %31, %30 ], [ %33, %32 ], [ 0, %8 ]
-  ret i64 %35
+20:
+  %21 = phi i64 [ 0, %4 ], [ %17, %16 ], [ %19, %18 ], [ 0, %14 ]
+  ret i64 %21
 }
 
 define internal fastcc i64 @wyve_base64_from_32(ptr nocapture writeonly %0, ptr nocapture readonly %1, i64 %2) nounwind noinline "target-features"="+avx2" {
@@ -271,6 +245,44 @@ define internal fastcc i64 @wyve_base64_from_16(ptr nocapture writeonly %0, ptr 
 37:
   %38 = phi i64 [ 0, %3 ], [ %6, %5 ], [ %33, %22 ]
   ret i64 %38
+}
+
+define internal fastcc i32 @wyve_base64_asks() nounwind noinline {
+  %1 = tail call { i32, i32, i32, i32 } asm "  xchgq  %rbx,${1:q}\0A  cpuid\0A  xchgq  %rbx,${1:q}", "={ax},=r,={cx},={dx},0,~{dirflag},~{fpsr},~{flags}"(i32 1) nounwind
+  %2 = extractvalue { i32, i32, i32, i32 } %1, 2
+  %3 = and i32 %2, 512
+  %4 = icmp eq i32 %3, 0
+  br i1 %4, label %23, label %5
+
+5:
+  %6 = and i32 %2, 402653184
+  %7 = icmp eq i32 %6, 402653184
+  br i1 %7, label %8, label %23
+
+8:
+  %9 = tail call { i32, i32 } asm "xgetbv", "={ax},={dx},{cx},~{dirflag},~{fpsr},~{flags}"(i32 0) nounwind
+  %10 = extractvalue { i32, i32 } %9, 0
+  %11 = and i32 %10, 6
+  %12 = icmp eq i32 %11, 6
+  br i1 %12, label %13, label %23
+
+13:
+  %14 = tail call { i32, i32, i32, i32 } asm "  xchgq  %rbx,${1:q}\0A  cpuid\0A  xchgq  %rbx,${1:q}", "={ax},=r,={cx},={dx},0,~{dirflag},~{fpsr},~{flags}"(i32 0) nounwind
+  %15 = extractvalue { i32, i32, i32, i32 } %14, 0
+  %16 = icmp ult i32 %15, 7
+  br i1 %16, label %23, label %17
+
+17:
+  %18 = tail call { i32, i32, i32, i32 } asm "  xchgq  %rbx,${1:q}\0A  cpuid\0A  xchgq  %rbx,${1:q}", "={ax},=r,={cx},={dx},0,2,~{dirflag},~{fpsr},~{flags}"(i32 7, i32 0) nounwind
+  %19 = extractvalue { i32, i32, i32, i32 } %18, 1
+  %20 = and i32 %19, 32
+  %21 = icmp eq i32 %20, 0
+  %22 = select i1 %21, i32 1, i32 2
+  br label %23
+
+23:
+  %24 = phi i32 [ 0, %0 ], [ 1, %5 ], [ %22, %17 ], [ 1, %8 ], [ 1, %13 ]
+  ret i32 %24
 }
 
 declare <32 x i8> @llvm.x86.avx2.pshuf.b(<32 x i8>, <32 x i8>) nounwind
