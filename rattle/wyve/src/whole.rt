@@ -1,6 +1,6 @@
 //! A whole program, from what `flat` gives to what is checked.
 
-use crate::elab::{elab_fn, factors, has_call, reads_array, Callee, Marks, Shared};
+use crate::elab::{elab_fn, factors, has_call, leaves_memory, reads_array, Callee, Marks, Ones, Shared};
 use crate::flatten::first_at;
 use crate::kernel::elab_step;
 use crate::lex::{mistake, Mistake, FILE_LINES};
@@ -8,12 +8,13 @@ use crate::load::is_prelude;
 use crate::parse::line_text;
 use crate::program::{wrong, Fields, Program, E};
 use crate::surface::mapped_all;
+use crate::texts::{at_once, weight};
 use crate::tree::*;
 use crate::typed::*;
 use crate::verify::verify;
 use crate::waits::{HERE, TEXT_OF_TASK};
 use crate::walk::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn coded<T>(code: &'static str, line: u64, message: String, notes: Vec<String>) -> E<T> {
     let mut m = mistake(line, message);
@@ -138,6 +139,10 @@ fn without_locals(s: Stmt) -> Stmt {
 /// Does it use anything a kernel cannot? Structs it can take in columns, and of those the `float` fields.
 fn needs_fn(columnar: &[String], s: &Sig, body: &[Stmt]) -> bool {
     let f = &s.flat;
+    // what does nothing may still be called, with anything
+    if body.is_empty() && s.contracts.vectorize.is_none() {
+        return true;
+    }
     if s.gives != Gives::Nothing || !f.values.is_empty() || !f.strings.is_empty() || !f.grows.is_empty() || !f.reads.is_empty() {
         return true;
     }
@@ -435,23 +440,92 @@ fn falling_all(body: &[Stmt]) -> Vec<Stmt> {
     }).collect()
 }
 
+/// Each method that would leave memory to who calls it, and for which there is one with a pool of its own, becomes that one. Reading a
+/// part of a string takes no memory, and is no reason for a pool.
+fn with_pools(p: &mut Prog, mut pooled: BTreeMap<String, Fun>) {
+    if pooled.is_empty() {
+        return;
+    }
+    let system: BTreeSet<String> = p.iter().filter(|d| matches!(d.1, Def::Sys(_))).map(|d| d.0.clone()).collect();
+    let mut leaving: BTreeSet<String> = BTreeSet::new();
+    let leaves = |f: &Fun, leaving: &BTreeSet<String>| {
+        leaves_memory(&f.body, &|c| leaving.contains(&c.fun) || (c.bind.is_some() || !c.takes.is_empty()) && system.contains(&c.fun))
+    };
+    loop {
+        let more: Vec<String> = p.iter().filter(|(name, d)| match d {
+            Def::Fun(f) => !leaving.contains(name) && !pooled.contains_key(name) && leaves(f, &leaving),
+            _ => false,
+        }).map(|d| d.0.clone()).collect();
+        if more.is_empty() {
+            break;
+        }
+        leaving.extend(more);
+    }
+    for (name, d) in p.iter_mut() {
+        let has = match d {
+            Def::Fun(f) => leaves(f, &leaving),
+            _ => false,
+        };
+        if has {
+            if let Some(f) = pooled.remove(name) {
+                *d = Def::Fun(f);
+            }
+        }
+    }
+}
+
+/// A function as the type check gets it, and what comes of it: for `dump typed`, which the one in Wyve is held against.
+pub struct Checking<'a> {
+    pub consts: &'a [(String, Expr)],
+    pub iface: &'a str,
+    pub symbol: &'a str,
+    pub sig: &'a Sig,
+    pub body: &'a [Stmt],
+    pub line: u64,
+    pub made: &'a E<(Fun, Option<Fun>)>,
+}
+
+/// Who looks on: it is shown the flat program first, and then each function, from several threads.
+pub trait Looking: Sync {
+    /// `mine`: how many of the implementations are not the language's own
+    fn program(&self, p: &Program, mine: usize);
+    fn function(&self, c: &Checking);
+    /// What all of them have become, before what comes after the check
+    fn whole(&self, _p: &Prog) {}
+    /// One that is a kernel, by its symbol
+    fn kernel(&self, symbol: &str, made: &E<Kernel>);
+}
+
 impl Program {
     /// The program before the check. With `marks`, a copy for `why` that would not pass it.
     /// With what the program names of the prelude. If that is not enough, or there is a mistake to tell of, with all of it.
     pub fn elab(self, marks: Marks) -> E<Prog> {
         let mut all = self.clone();
-        match self.elab_in(marks) {
+        match self.elab_in(marks, None, false) {
             Err(_) if !all.reads_all => {
                 all.reads_all = true;
-                all.elab_in(marks)
+                all.elab_in(marks, None, false)
             }
             done => done,
         }
     }
 
-    fn elab_in(self, marks: Marks) -> E<Prog> {
+    /// The same, once, with somebody who looks on.
+    pub fn elab_shown(self, looking: &dyn Looking) -> E<Prog> {
+        self.elab_in(Marks::None, Some(looking), false)
+    }
+
+    /// The program as it is before the last two steps.
+    pub fn elab_plain(self) -> E<Prog> {
+        self.elab_in(Marks::None, None, true)
+    }
+
+    fn elab_in(self, marks: Marks, looking: Option<&dyn Looking>, plain: bool) -> E<Prog> {
         let here = self.here.clone();
         let (m, mine) = self.on(&here).flat()?;
+        if let Some(l) = looking {
+            l.program(&m, mine);
+        }
         let mut callees = Vec::new();
         for (iface, sigs, _) in m.ifaces.iter() {
             for s in sigs.iter() {
@@ -480,8 +554,25 @@ impl Program {
                         Gives::Value(t) => Some(t),
                         _ => None,
                     };
+                    let mut params = s.params.clone();
+                    let mut sizes = Vec::new();
+                    if m.narrow {
+                        for p in params.iter_mut() {
+                            match &p.ty {
+                                Type::Value(Number::UInt64) if !p.name.ends_with(".length") && !s.contracts.objects.contains(&p.name) => sizes.push(p.name.clone()),
+                                Type::Pointer(Number::UInt64, _) if !s.contracts.objects.contains(&format!("& {}", p.name)) => {
+                                    let mut e = mistake(s.line, format!("`{}` is an array of `UInteger`, which has 64 bits for each here, and C's `size_t` has 32", p.name));
+                                    e.notes.push(String::from("take an array of `UInt32` for a `size_t *` of C, or one of `UInt64` for a `uint64_t *`"));
+                                    return Err(vec![e]);
+                                }
+                                _ => {}
+                            }
+                            crate::wide::param(p);
+                        }
+                    }
+                    let gives_size = m.narrow && ret == Some(Number::UInt64) && !s.contracts.gives_place;
                     let f = Foreign {
-                        iface: iface.clone(), selector: s.selector.clone(), name: name.clone(), params: s.params.clone(), ret,
+                        iface: iface.clone(), selector: s.selector.clone(), name: name.clone(), params, ret: ret.map(crate::wide::n), sizes, gives_size,
                         bounds: s.contracts.bounds.clone(), objects: s.contracts.objects.clone(), gives_place: s.contracts.gives_place, line: s.line,
                     };
                     out.push((symbol_of(iface, false, &s.selector), Def::C(f)));
@@ -492,8 +583,15 @@ impl Program {
                 }
             }
         }
-        let shared = Shared { columnar: &m.columnar, structs: &m.structs, parts: &m.parts, layouts: &m.layouts, callees: &callees };
-        let define = |iface: &String, line: u64, d: &Sig, body: &[Stmt]| -> E<(String, Def)> {
+        let mut by_selector: std::collections::HashMap<&str, Vec<usize>> = std::collections::HashMap::new();
+        for (i, d) in callees.iter().enumerate() {
+            by_selector.entry(d.sig.selector.as_str()).or_insert(Vec::new()).push(i);
+        }
+        let ones = Ones::of(&m.structs);
+        let shared = Shared { columnar: &m.columnar, structs: &m.structs, parts: &m.parts, layouts: &m.layouts, callees: &callees, by_selector: &by_selector, ones: &ones, narrow: m.narrow };
+        let mut pooled: BTreeMap<String, Fun> = BTreeMap::new();
+        // and the same with a pool of its own, if that may be of use
+        let define = |iface: &String, line: u64, d: &Sig, body: &[Stmt]| -> E<(String, Def, Option<Fun>)> {
             let sigs = match m.iface(iface) {
                 Some(i) => &i.1,
                 None => return coded("WVN001", line, format!("@implementation {} has no @interface", iface), Vec::new()),
@@ -521,21 +619,42 @@ impl Program {
             if s.contracts.vectorize.is_some() || s.contracts.airborne || !s.contracts.limits.is_empty() {
                 body = body.into_iter().map(without_locals).collect();
             }
+            let mut with_pool = None;
             let def = if needs_fn(&m.columnar, s, &body) || s.contracts.accel.is_some() || s.contracts.task.is_some() || s.contracts.here {
                 let body = placed_first(&m.structs, consts, s, math_called(&body))?;
-                Def::Fun(elab_fn(&shared, consts, iface, &symbol, s, &body, d.line, marks)?)
+                {
+                    let made = elab_fn(&shared, consts, iface, &symbol, s, &body, d.line, marks);
+                    if let Some(l) = looking {
+                        l.function(&Checking { consts, iface, symbol: &symbol, sig: s, body: &body, line: d.line, made: &made });
+                    }
+                    let (f, own) = made?;
+                    let fit = |f: Fun| if m.narrow { crate::wide::plain(f) } else { f };
+                    with_pool = own.map(fit);
+                    Def::Fun(fit(f))
+                }
             } else {
-                Def::Kernel(elab_kernel(iface, &symbol, s, &body, d.line)?)
+                let made = elab_kernel(iface, &symbol, s, &body, d.line);
+                if let Some(l) = looking {
+                    l.kernel(&symbol, &made);
+                }
+                Def::Kernel(made?)
             };
-            Ok((symbol, def))
+            Ok((symbol, def, with_pool))
         };
         let (own, theirs) = m.impls.split_at(mine.min(m.impls.len()));
+        // each by itself, and what is wrong is told of in the order of the program
+        let each: Vec<(&String, u64, &Sig, &Vec<Stmt>)> = own.iter().flat_map(|(iface, defs, line)| defs.iter().map(move |d| (iface, *line, &d.0, &d.1))).collect();
+        let mut own_made = at_once(&each, &|e| weight(e.3), &|e| define(e.0, e.1, e.2, e.3)).into_iter();
         for (iface, defs, line) in own.iter() {
             if defs.is_empty() && m.iface(iface).is_none() {
                 return coded("WVN001", *line, format!("@implementation {} has no @interface", iface), Vec::new());
             }
-            for (d, body) in defs.iter() {
-                let (symbol, def) = define(iface, *line, d, body)?;
+            for (d, _) in defs.iter() {
+                let Some(made) = own_made.next() else { continue };
+                let (symbol, def, with_pool) = made?;
+                if let Some(f) = with_pool {
+                    pooled.insert(symbol.clone(), f);
+                }
                 if out.iter().any(|o| o.0 == symbol) {
                     return wrong(d.line, format!("`{}` of {} is implemented twice", d.shown(), iface));
                 }
@@ -554,21 +673,28 @@ impl Program {
         }
         let mut done: BTreeMap<usize, Def> = BTreeMap::new();
         let mut todo: Vec<String> = out.iter().flat_map(|d| calls_of(&d.1)).collect();
-        while let Some(f) = todo.pop() {
-            let at = match known.get(&f) {
-                Some(at) => *at,
-                None => continue,
-            };
-            if done.contains_key(&at) {
-                continue;
+        loop {
+            let mut next: Vec<usize> = todo.iter().filter_map(|f| known.get(f)).copied().filter(|at| !done.contains_key(at)).collect();
+            next.sort();
+            next.dedup();
+            if next.is_empty() {
+                break;
             }
-            let (_, iface, line, d, body) = &places[at];
-            let (_, def) = match m.later.iter().find(|l| l.iface == **iface && l.selector == d.selector && l.method == d.method) {
-                Some(l) => define(iface, *line, d, &l.read()?)?,
-                None => define(iface, *line, d, body)?,
+            let read = |at: &usize| {
+                let (_, iface, line, d, body) = &places[*at];
+                match m.later.iter().find(|l| l.iface == **iface && l.selector == d.selector && l.method == d.method) {
+                    Some(l) => define(iface, *line, d, &l.read()?),
+                    None => define(iface, *line, d, body),
+                }
             };
-            todo.extend(calls_of(&def));
-            done.insert(at, def);
+            // how long one is that is only read now is not known: more than most
+            let made = at_once(&next, &|at| weight(places[*at].4).max(20), &read);
+            todo.clear();
+            for (at, made) in next.into_iter().zip(made) {
+                let def = made?.1;
+                todo.extend(calls_of(&def));
+                done.insert(at, def);
+            }
         }
         // in the order in which they stand there
         for (at, def) in done.into_iter() {
@@ -581,7 +707,16 @@ impl Program {
         // of the prelude and of other packages, what is used
         let used = reach(&out, own);
         out.retain(|d| used.contains(&d.0));
+        with_pools(&mut out, pooled);
+        if let Some(l) = looking {
+            l.whole(&out);
+        }
         // here, so that `why` and a debugger are shown the same program
+        // a debugger shows what an object holds in each of its methods
+        if plain {
+            return Ok(out);
+        }
+        let out = if matches!(marks, Marks::None) { crate::unused::left_out(out) } else { out };
         Ok(crate::alone::told(out))
     }
 

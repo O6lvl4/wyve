@@ -2,6 +2,9 @@
 //! `T` that a program asks for, so it costs what the two cost. What this file sees to is that nobody reads the value without
 //! having asked whether it is there, and that nobody drops a result.
 
+use std::collections::HashMap;
+
+use crate::heap::HEAP;
 use crate::lex::{mistake, Kind, Token};
 use crate::parse::P;
 use crate::program::*;
@@ -137,11 +140,11 @@ pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, bool)>) -> P<Vec<Token>>
     Ok(out)
 }
 
-/// The structs for these.
-pub fn source(found: &[(String, bool)]) -> String {
+/// The structs for these. Of an object there is its address in it: `heap.rt` knows of which type it is.
+pub fn source(found: &[(String, bool)], objects: &[String]) -> String {
     let mut out = String::new();
     for (name, star) in found.iter() {
-        let ty = if *star { format!("{name} *") } else { format!("{name} ") };
+        let ty = if *star && objects.contains(name) { String::from("UInteger ") } else if *star { format!("{name} *") } else { format!("{name} ") };
         let of = format!("{RESULT}{name}");
         let list = name.strip_prefix("Array_").map(|t| (t, "list")).or(name.strip_prefix("MutableArray_").map(|t| (t, "listThatChanges")));
         if let Some((t, how)) = list {
@@ -223,8 +226,8 @@ fn told(e: &Expr, so: bool) -> Vec<String> {
 }
 
 struct Results {
-    /// The interface and the selector of each method, and whether it returns a result
-    methods: Vec<(String, String, bool)>,
+    /// By the selector of each method: the interface, and whether it returns a result
+    methods: HashMap<String, Vec<(String, bool)>>,
 }
 
 impl Results {
@@ -248,14 +251,18 @@ impl Results {
             Expr::Send(_, s, _) => (None, s),
             _ => return false,
         };
-        if let Some(m) = self.methods.iter().find(|m| Some(&m.0) == x && m.1 == *s) {
-            return m.2;
+        let Some(all) = self.methods.get(s) else { return false };
+        if let Some(m) = all.iter().find(|m| Some(&m.0) == x) {
+            return m.1;
         }
-        let mut all = self.methods.iter().filter(|m| m.1 == *s).peekable();
-        if sure { all.peek().is_some() && all.all(|m| m.2) } else { all.any(|m| m.2) }
+        if sure { all.iter().all(|m| m.1) } else { all.iter().any(|m| m.1) }
     }
 
     fn expr(&self, k: &Known, e: &Expr, line: u64) -> E<Expr> {
+        // that an object stays meanwhile is asked of every result with one. Where there is none, it is 0
+        if matches!(e, Expr::Call(h, s, _) if h == HEAP && (s == "hold:" || s == "release:" || s.starts_with("drain:"))) {
+            return Ok(e.clone());
+        }
         if let Some(x) = asks(e, "ok") {
             if k.all.iter().any(|y| y == x) {
                 return Ok(Expr::Binary(Op::Eq, Box::new(Expr::Var(format!("{x}.error"))), Box::new(Expr::Int(0))));
@@ -412,11 +419,20 @@ impl Program {
             return wrong(line, format!("`{}` of `{}` is a result: keep the value, or the error", p.1, p.0));
         }
         let gives = |s: &Sig| matches!(&s.gives, Gives::Struct(n) if n.starts_with(RESULT));
-        let mut methods: Vec<(String, String, bool)> = self.ifaces.iter().flat_map(|i| i.1.iter().map(|s| (i.0.clone(), s.selector.clone(), gives(s)))).collect();
-        methods.extend(self.extensions.iter().flat_map(|i| i.1.iter().map(|s| (i.0.clone(), s.selector.clone(), gives(s)))));
-        methods.extend(self.impls.iter().flat_map(|i| i.1.iter().map(|d| (i.0.clone(), d.0.selector.clone(), gives(&d.0)))));
+        let mut methods: HashMap<String, Vec<(String, bool)>> = HashMap::new();
+        let mut add = |n: &str, s: &str, gives: bool| methods.entry(String::from(s)).or_insert(Vec::new()).push((String::from(n), gives));
+        for (n, sigs, _) in self.ifaces.iter().chain(self.extensions.iter()) {
+            for s in sigs.iter() {
+                add(n, &s.selector, gives(s));
+            }
+        }
+        for (n, defs, _) in self.impls.iter() {
+            for (s, _) in defs.iter() {
+                add(n, &s.selector, gives(s));
+            }
+        }
         // it is made for each type of element that is asked for, and only later
-        methods.push((String::from("Wyve$Find"), String::from("indexOfObject:"), true));
+        add("Wyve$Find", "indexOfObject:", true);
         let r = Results { methods };
         let mut all = Vec::new();
         for (n, defs, line) in self.impls.iter() {

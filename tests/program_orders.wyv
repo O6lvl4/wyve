@@ -1,0 +1,64 @@
+// Orders read from text, sorted, described, and copied with a discount.
+@protocol Priced
+- (int)price;
+@end
+@interface Line : Struct <Priced>
+@property String *name;
+@property int count;
+@property int each;
+- (int)price;
+@end
+@implementation Line
+- (int)price { return self.count * self.each; }
+@end
+@interface Order : Struct <Priced>
+@property String *customer;
+@property MutableArray<Line> *lines;
+@property MutableDictionary<String *, String *> *notes;
+@property (nonatomic, copy) Array<String *> *tags;
+- (int)price;
+- (Order)withDiscount:(int)percent;
+- (String *)description;
+@end
+@implementation Order
+- (int)price { int sum = 0; for (Line l in self.lines) { sum += l.price; } return sum; }
+- (Order)withDiscount:(int)percent {
+    Order o = self;
+    for (UInteger i = 0; i < o.lines.count; i++) { o.lines[i].each = o.lines[i].each * (100 - percent) / 100; }
+    o.notes[@"discount"] = [String stringWithFormat:@"%d%%", percent];
+    return o;
+}
+- (String *)description {
+    MutableString *s = [MutableString stringWithFormat:@"<%@: %lu lines, %d>", self.customer, self.lines.count, self.price];
+    for (String *key in [self.notes.allKeys sortedArrayUsingSelector:@selector(compare:)]) { [s appendFormat:@" %@=%@", key, self.notes[key]]; }
+    if (self.tags.count > 0) { [s appendString:@" #"]; [s appendString:[self.tags componentsJoinedByString:@" #"]]; }
+    return s;
+}
+@end
+int main(void) {
+    MutableArray<Order> *orders = [MutableArray array];
+    for (String *row in [@"ann:pen*3@120;ink*1@800|bob:pen*10@110|cid:cup*2@500;pen*1@130;box*1@90" componentsSeparatedByString:@"|"]) {
+        Array<String *> *parts = [row componentsSeparatedByString:@":"];
+        Order o = [Order new];
+        o.customer = parts[0].capitalizedString;
+        for (String *item in [parts[1] componentsSeparatedByString:@";"]) {
+            Range star = [[item rangeOfString:@"*"] valueOr:MakeRange(0, 0)]; Range at = [[item rangeOfString:@"@"] valueOr:MakeRange(0, 0)];
+            Line l = {
+                .name = [item substringToIndex:star.location],
+                .count = [item substringWithRange:MakeRange(star.location + 1, at.location - star.location - 1)].intValue,
+                .each = [[item substringFromIndex:at.location + 1] intValue],
+            };
+            [o.lines addObject:l];
+        }
+        if (o.lines.count > 2) { o.tags = @[@"big", @"new"]; }
+        [orders addObject:o];
+    }
+    [orders sortUsingComparator:^ComparisonResult(Order a, Order b) { return a.price < b.price ? OrderedDescending : a.price > b.price ? OrderedAscending : OrderedSame; }];
+    for (Order o in orders) { Log(@"%@", o); }
+    Order cheap = [orders[0] withDiscount:50];
+    Log(@"%@ / %d", cheap, orders[0].price);
+    MutableDictionary<String *, int> *sold = [MutableDictionary dictionary];
+    for (Order o in orders) { for (Line l in o.lines) { sold[l.name] += l.count; } }
+    [sold enumerateKeysAndObjectsUsingBlock:^(String *k, int n, BOOL *stop) { if (n > 1) { Log(@"%@ %d", k, n); } }];
+    return 0;
+}

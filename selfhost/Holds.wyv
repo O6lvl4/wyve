@@ -1,0 +1,173 @@
+// What the variables hold as the passes for dictionaries need it: `dictionary int`, `[]Ball` for an array, a struct, or nothing for a number.
+// Does what `passed` and `after` in `maps.rt` and `typed_in` in `records.rt` do. And what fills an array of the caller: `filled` in `given.rt`.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Scope.wyv"
+#import "Ways.wyv"
+#import "Held.wyv"
+
+/// A path to a dictionary of arrays, what comes after it, and the struct that has an array
+@interface GroupPath : Object
+@property (copy) String *path;
+@property (copy) String *rest;
+@property (copy) String *held;
+- (instancetype)init;
+- (BOOL)isWhole;
+/// Where the arrays of the dictionary at `path` are
++ (String *)items:(String *)path;
+@end
+@implementation GroupPath
+- (instancetype)init { self.path = @""; self.rest = @""; self.held = @""; return self; }
+- (BOOL)isWhole { return self.rest.length == 0; }
++ (String *)items:(String *)path { return [path stringByAppendingString:@".row$items"]; }
+@end
+
+@interface Holds
+/// The last word of `growing Ball`
++ (String *)structIn:(String *)type;
+/// The type of the keys in `int, float`, or `@""` where they are strings, and what is held by them
++ (String *)keyIn:(String *)held;
++ (String *)valueIn:(String *)held;
+/// The type of the keys of the struct for a dictionary, `Wyve$Map_$int_float`, or `@""` where they are strings
++ (String *)keyNamed:(String *)type;
+/// The variables of the method `s` of `name`
++ (Scope *)passed:(Sig *)s to:(String *)name;
+/// What is known after `s`
++ (void)after:(Stmt *)s in:(Scope *)scope;
+/// The type of a field, or `@""`. From some pass on the arrays are apart from the other parts.
++ (String *)typed:(String *)f in:(String *)type of:(Flat *)p;
+/// Puts what is in `e`, a `dictionary` or an `array` of `of`, into `x`.
++ (Stmt *)fill:(String *)x with:(Expr *)e kind:(String *)kind of:(String *)of line:(UInteger)line;
+/// `ps[i].leaves[j].rows` for `ps.leaves.rows` with these subscripts, or nil if each does not have its place
++ (Expr *)way:(String *)x with:(Array<Expr *> *)ways in:(Scope *)scope of:(Flat *)p;
+@end
+@implementation Holds
++ (String *)structIn:(String *)type
+{
+    UInteger at = 0;
+    for (UInteger i = 0; i < type.length; i++) { if (type[i] == ' ') { at = i + 1; } }
+    return [type substringFromIndex:at];
+}
++ (String *)keyIn:(String *)held
+{
+    String *value = [Holds valueIn:held];
+    if (value.length == held.length) { return @""; }
+    String *key = [held substringToIndex:held.length - value.length - 2];
+    return [Numbers named:key] == NoNumber ? @"" : key;
+}
++ (String *)valueIn:(String *)held
+{
+    for (UInteger i = 0; i + 1 < held.length; i++) { if (held[i] == ',' && held[i + 1] == ' ') { return [held substringFromIndex:i + 2]; } }
+    return held;
+}
++ (String *)keyNamed:(String *)type
+{
+    UInteger from = 0; UInteger to = 0;
+    while (from + 1 < type.length && !(type[from] == '_' && type[from + 1] == '$')) { from += 1; }
+    if (from + 1 >= type.length) { return @""; }
+    to = from + 2;
+    while (to < type.length && type[to] != '_') { to += 1; }
+    if (to == type.length) { return @""; }
+    Number n = [Holder key:[type substringFrom:from + 2 length:to - from - 2]];
+    return n == NoNumber ? @"" : [Numbers nameOf:n];
+}
++ (Scope *)passed:(Sig *)s to:(String *)name
+{
+    Scope *new = [[Scope alloc] init];
+    // the first of a name counts, and `self` comes after the parameters
+    if (s.isMethod) { [new add:@"self" as:name]; }
+    for (UInteger k = s.params.count; k > 0; k--) {
+        Param *p = s.params[k - 1]; String *t = p.typeName;
+        if (t.length > 0 && ![t hasPrefix:@"dictionary "] && (p.isPointer || [t containsString:@" "])) { t = [@"[]" stringByAppendingString:[Holds structIn:t]]; }
+        [new add:p.name as:t];
+    }
+    return new;
+}
++ (void)after:(Stmt *)s in:(Scope *)scope
+{
+    String *t = s.type;
+    switch (s.kind) {
+        case RecordStmt:
+            if ([t isEqualToString:@"#auto"] || [t isEqualToString:@"#same"]) {
+                String *held = @"";
+                if (s.exprs.count > 0) {
+                    Expr *e = s.exprs[0];
+                    if (e.kind == VarExpr) { held = [scope held:e.name]; }
+                    if (e.kind == IndexExpr) { String *all = [scope held:e.name]; if ([all hasPrefix:@"[]"]) { held = [all substringFromIndex:2]; } }
+                }
+                [scope add:s.name as:held];
+            } else { [scope add:s.name as:[Holds structIn:t]]; }
+            break;
+        case GrowingStmt: case PointerStmt: case RecordsStmt:
+            if (s.kind == GrowingStmt && ([t isEqualToString:@"frozen"] || [t isEqualToString:@"fixed"])) { break; }
+            if (s.kind == GrowingStmt && [t hasPrefix:@"dictionary "]) { [scope add:s.name as:t]; break; }
+            if (s.kind == PointerStmt && ([t hasPrefix:@"dictionary "] || [t hasPrefix:@"keys "])) { [scope add:s.name as:[@"dictionary " stringByAppendingString:[Holds structIn:t]]]; break; }
+            [scope add:s.name as:[@"[]" stringByAppendingString:[Holds structIn:t]]];
+            break;
+        case DeclareStmt: case BufferStmt: [scope add:s.name as:@""]; break;
+        default: break;
+    }
+}
++ (String *)typed:(String *)f in:(String *)type of:(Flat *)p
+{
+    String *part = [p partOf:type field:f];
+    if (part.length > 0) { return part; }
+    for (Four l in p.lists) { if ([l.a isEqualToString:type] && [l.b isEqualToString:f]) { return [@"[" stringByAppendingString:l.c]; } }
+    return @"";
+}
++ (Stmt *)fill:(String *)x with:(Expr *)e kind:(String *)kind of:(String *)of line:(UInteger)line
+{
+    if (e.kind == CondExpr) {
+        Stmt *new = [Stmt when:e.parts[0] line:line];
+        [new.body addObject:[Holds fill:x with:e.parts[1] kind:kind of:of line:line]]; [new.other addObject:[Holds fill:x with:e.parts[2] kind:kind of:of line:line]];
+        return new;
+    }
+    Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:line]; Expr *what = e; BOOL isKeyed = [kind isEqualToString:@"dictionary"];
+    // it is copied here anyway
+    if ((e.kind == CallExpr || e.kind == SendExpr) && ([e.selector isEqualToString:@"mutableCopy"] || [e.selector isEqualToString:@"copy"])) {
+        if (e.kind == CallExpr) { what = [Ways variable:e.name]; } else { what = e.parts[0]; }
+    }
+    String *from = @"returned$";
+    if (what.kind == VarExpr) { from = what.name; }
+    else { [all.body addObject:[Stmt make:PointerStmt type:isKeyed ? [@"dictionary " stringByAppendingString:of] : of name:from of:what line:line]]; }
+    Expr *nth = [Ways variable:@".nth"]; Stmt *loop = [Stmt make:LoopStmt name:@".nth" line:line];
+    Expr *add = [Expr call:x selector:@"addObject:"]; String *many = [from stringByAppendingString:@".#"];
+    if (isKeyed) {
+        String *value = [Holds valueIn:of]; Expr *key = [[Expr call:from selector:@"keyAtIndex:"] with:nth];
+        // the strings of one are looked after where they are read by their key
+        Expr *one = [[Expr call:from selector:@"valueAtIndex:"] with:nth];
+        if ([value isEqualToString:@"Wyve$String"]) { one = [[Expr make:IndexExpr name:from] with:key]; }
+        Stmt *put = [Stmt make:AssignStmt name:x line:line]; [put.exprs addObject:key]; [put.exprs addObject:one];
+        many = [from stringByAppendingString:@".count"]; [loop.body addObject:put];
+    } else if ([of isEqualToString:@"Wyve$String"]) { [loop.body addObject:[Stmt doing:[add with:[[Expr call:from selector:@"#at:"] with:nth]] line:line]]; }
+    else if ([of hasPrefix:@"["] || [Numbers named:of] == NoNumber) { [loop.body addObject:[Stmt doing:[add with:[[Expr make:IndexExpr name:from] with:nth]] line:line]]; }
+    else { [all.body addObject:[Stmt doing:[[Expr call:x selector:@"addObjectsFromArray:"] with:[Ways variable:from]] line:line]]; return all; }
+    [loop.exprs addObject:[Ways variable:many]]; [all.body addObject:loop];
+    return all;
+}
++ (Expr *)way:(String *)x with:(Array<Expr *> *)ways in:(Scope *)scope of:(Flat *)p
+{
+    Array<String *> *parts = [x componentsSeparatedByString:@"."]; UInteger used = 0;
+    if (![scope knows:parts[0]]) { return nil; }
+    String *type = [scope held:parts[0]]; Expr *e = [Ways variable:parts[0]]; BOOL isKeyed = [type hasPrefix:@"dictionary "];
+    if (isKeyed || [type hasPrefix:@"[]"]) {
+        type = isKeyed ? [Holds valueIn:[type substringFromIndex:11]] : [type substringFromIndex:2];
+        if (ways.count == 0) { return nil; }
+        e = [[Expr make:IndexExpr name:parts[0]] with:ways[0]]; used = 1;
+    }
+    for (UInteger k = 1; k < parts.count; k++) {
+        if ([type hasPrefix:@"["]) {
+            type = [Ways held:type];
+            if (used == ways.count) { return nil; }
+            if (e.kind == VarExpr) { e = [[Expr make:IndexExpr name:e.name] with:ways[used]]; } else { e = [[Expr send:@"#character:" to:e] with:ways[used]]; }
+            used += 1;
+        }
+        type = [p partOf:type field:parts[k]];
+        if (type.length == 0) { return nil; }
+        e = [Ways field:parts[k] of:e];
+    }
+    return used == ways.count ? e : nil;
+}
+@end

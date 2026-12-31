@@ -1,0 +1,73 @@
+// The compiler's own names in a message, as the program has them. Does what `mistake` in `lex.rt` does.
+
+#import "Lexer.wyv"
+
+@interface Written
++ (UInteger)find:(String *)part in:(String *)s from:(UInteger)from;
++ (UInteger)nameEnd:(String *)s from:(UInteger)from;
++ (String *)lists:(String *)start as:(String *)name star:(String *)star in:(String *)message;
++ (String *)message:(String *)message;
+/// The notes of a mistake, which are one below the other, in one line
++ (String *)inLine:(String *)notes;
+@end
+@implementation Written
+/// Where it is, or the length if it is not there
++ (UInteger)find:(String *)part in:(String *)s from:(UInteger)from
+{
+    for (UInteger i = from; i + part.length <= s.length; i++) { if (s[i] == part[0] && [[s substringFrom:i length:part.length] isEqualToString:part]) { return i; } }
+    return s.length;
+}
++ (UInteger)nameEnd:(String *)s from:(UInteger)from
+{
+    UInteger i = from;
+    while (i < s.length && ([Letters isInWord:s[i]] || s[i] == '$')) { i += 1; }
+    return i;
+}
+/// `list$Node` is `MutableArray<Node *>`
++ (String *)lists:(String *)start as:(String *)name star:(String *)star in:(String *)message
+{
+    if (![message containsString:start]) { return message; }
+    MutableString *out = [MutableString string]; UInteger at = 0;
+    while (at < message.length) {
+        UInteger i = [Written find:start in:message from:at];
+        [out appendString:[message substringFrom:at length:i - at]];
+        if (i == message.length) { break; }
+        UInteger from = i + start.length; UInteger end = [Written nameEnd:message from:from];
+        [out appendFormat:@"%@%@%@>", name, [message substringFrom:from length:end - from], star];
+        at = end;
+    }
+    return [out copy];
+}
++ (String *)inLine:(String *)notes { return [notes stringByReplacingOccurrencesOfString:@"\n" withString:@" "]; }
++ (String *)message:(String *)message
+{
+    if (![message containsString:@"$"]) { return message; }
+    // what a variable is called that shares its name with one of another kind: `x$as1` is `x`
+    MutableString *plain = [MutableString string]; UInteger at = 0;
+    while (at < message.length) {
+        UInteger i = [Written find:@"$as" in:message from:at];
+        [plain appendString:[message substringFrom:at length:i - at]];
+        if (i == message.length) { break; }
+        UInteger end = i + 3;
+        while (end < message.length && [Letters isDigit:message[end]]) { end += 1; }
+        if (end == i + 3) { [plain appendString:@"$as"]; }
+        at = end;
+    }
+    String *m = [plain copy];
+    m = [Written lists:@"list$" as:@"MutableArray<" star:@" *" in:m]; m = [Written lists:@"kept$" as:@"Array<" star:@" *" in:m];
+    m = [Written lists:@"vals$" as:@"MutableArray<" star:@"" in:m]; m = [Written lists:@"fixv$" as:@"Array<" star:@"" in:m];
+    m = [Written lists:@"dict$" as:@"MutableDictionary<String *, " star:@" *" in:m]; m = [Written lists:@"dicf$" as:@"Dictionary<String *, " star:@" *" in:m];
+    // `any$Engine *` is written `id<Engine>`
+    MutableString *out = [MutableString string]; at = 0;
+    while (at < m.length) {
+        UInteger i = [Written find:@"any$" in:m from:at];
+        [out appendString:[m substringFrom:at length:i - at]];
+        if (i == m.length) { break; }
+        UInteger end = [Written nameEnd:m from:i + 4];
+        [out appendFormat:@"id<%@>", [m substringFrom:i + 4 length:end - i - 4]];
+        at = end;
+        if (at + 2 <= m.length && m[at] == ' ' && m[at + 1] == '*') { at += 2; }
+    }
+    return [out copy];
+}
+@end

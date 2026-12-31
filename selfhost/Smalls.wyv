@@ -1,0 +1,417 @@
+// Loops over whole numbers that are read several times: how large they are is found out once, before, and if they are so small that nothing which the loops work
+// out can be too large for its type, none of it has to be asked about. Does what `small.rt` does, for what `Freed.wyv` knows to be within its arrays. No
+// statement is changed.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Looping.wyv"
+#import "Facts.wyv"
+#import "Rounds.wyv"
+#import "Freed.wyv"
+
+/// At least how large a number is, whether below 0 or not, and never 0; and with how many bits that fits
+@interface Largest : Object
+@property (strong) Val *value;
+@property UInteger bits;
++ (Largest *)of:(Val *)v bits:(UInteger)bits;
+/// `nil` if it may not fit 62 bits
++ (Largest *)sum:(Largest *)a and:(Largest *)b;
++ (Largest *)product:(Largest *)a and:(Largest *)b;
++ (Largest *)larger:(Largest *)a or:(Largest *)b;
++ (Largest *)literal:(Val *)v;
+@end
+
+/// How large the variable or the array `name` is; `nil`: nobody can say
+@interface NamedSize : Object
+@property (copy) String *name;
+@property Number type;
+@property (strong) Largest *size;
++ (NamedSize *)of:(String *)x size:(Largest *)s;
+/// `nil` if there is none
++ (NamedSize *)find:(String *)x among:(Array<NamedSize *> *)all;
+@end
+
+/// A value without a question, and how large it can be, if that matters and is known
+@interface Sized : Object
+@property (strong) Val *value;
+@property (strong) Largest *size;
++ (Sized *)of:(Val *)v size:(Largest *)s;
+@end
+
+/// What comes before the loops and sets `.small` to 1 if all is small, and the loops for then
+@interface SmallLoops : Object
+@property (strong) MutableArray<Code *> *first;
+@property (strong) MutableArray<Code *> *calm;
+@end
+
+@interface Smalls : Object
+@property (strong) MutableArray<NamedSize *> *sizes;
+@property (strong) MutableArray<NamedSize *> *variables;
+/// Those that a loop around adds to
+@property (strong) MutableArray<String *> *sums;
+@property (strong) MutableArray<NamedSize *> *types;
+/// How many rounds each loop has at most, and which of them comes next
+@property (strong) MutableArray<Going *> *rounds;
+@property UInteger next;
+@property (strong) MutableArray<Val *> *asks;
+@property UInteger saved;
+/// Is there something in the loops that could stop?
+@property BOOL failed;
+- (instancetype)init;
++ (BOOL)hasSign:(Number)t;
++ (BOOL)does:(Val *)e read:(String *)x;
+/// The numbers with a sign that are read before they are set, in a round that may be any but the first
++ (void)carried:(Array<Code *> *)all known:(MutableArray<String *> *)known into:(MutableArray<String *> *)out;
++ (void)look:(Val *)e known:(Array<String *> *)known into:(MutableArray<String *> *)out;
+/// `x = x + e` or `x = x - e`: the `e`; or `nil`
++ (Val *)addedTo:(String *)x in:(Val *)e;
+/// Is `x` only added to in `each`, and read nowhere else?
++ (BOOL)isSum:(String *)x in:(Array<Code *> *)each;
+- (void)set:(String *)x size:(Largest *)s;
+- (void)demand:(Number)t size:(Largest *)s;
+/// The same without a question, and how large it can be. All within it is no larger. `nil`: something else could stop.
+- (Sized *)calm:(Val *)e;
+- (Sized *)calmBinary:(Val *)e;
+- (Sized *)calmMath:(Val *)e;
+- (Sized *)calmFrom:(Val *)e;
+/// `calm:`, where it is asked whether all of it fits
+- (Val *)calmWhole:(Val *)e;
+/// `more`: by how much this adds to each of `sums`
+- (MutableArray<Code *> *)calmCodes:(Array<Code *> *)all more:(MutableArray<NamedSize *> *)more;
+- (Code *)calmLoop:(Code *)c more:(MutableArray<NamedSize *> *)more;
+/// From the least of these places to the largest: how many, and where the first is
++ (Val *)countOf:(Array<Visit *> *)all;
++ (Val *)leastOf:(Array<Visit *> *)all;
++ (MutableArray<Visit *> *)visits:(Array<Visit *> *)all of:(String *)array;
+/// `isArm`: on x86 the questions take less time
++ (SmallLoops *)of:(Freed *)n loop:(Code *)all isArm:(BOOL)isArm;
+@end
+
+@implementation Largest
++ (Largest *)of:(Val *)v bits:(UInteger)bits { Largest *l = [[Largest alloc] init]; l.value = v; l.bits = bits; return l; }
++ (Largest *)sum:(Largest *)a and:(Largest *)b { UInteger bits = MAX(a.bits, b.bits) + 1; return bits > 62 ? nil : [Largest of:[Val make:WrapAdd of:a.value and:b.value] bits:bits]; }
++ (Largest *)product:(Largest *)a and:(Largest *)b { UInteger bits = a.bits + b.bits; return bits > 62 ? nil : [Largest of:[Val make:WrapMul of:a.value and:b.value] bits:bits]; }
++ (Largest *)larger:(Largest *)a or:(Largest *)b
+{
+    if (a.bits == b.bits && [a.value isSame:b.value]) { return a; }
+    return [Largest of:[Val make:Most of:a.value and:b.value] bits:MAX(a.bits, b.bits)];
+}
++ (Largest *)literal:(Val *)v
+{
+    UInt64 k = v.bits;
+    if (v.type == IntNumber) { k = k & 0xffffffff; if (k > 0x7fffffff) { k = 0x100000000 - k; } } else if (k >> 63 != 0) { k = ~k + 1; }
+    if (k == 0) { k = 1; }
+    UInteger bits = 0; while (bits < 64) { if (k >> (UInt64)bits == 0) { break; } bits += 1; }
+    return [Largest of:[Val count:k] bits:bits];
+}
+@end
+@implementation NamedSize
++ (NamedSize *)of:(String *)x size:(Largest *)s { NamedSize *n = [[NamedSize alloc] init]; n.name = x; n.size = s; return n; }
++ (NamedSize *)find:(String *)x among:(Array<NamedSize *> *)all { for (NamedSize *n in all) { if ([n.name isEqualToString:x]) { return n; } } return nil; }
+@end
+@implementation Sized
++ (Sized *)of:(Val *)v size:(Largest *)s { Sized *z = [[Sized alloc] init]; z.value = v; z.size = s; return z; }
+@end
+@implementation SmallLoops
+@end
+
+@implementation Smalls
+- (instancetype)init
+{
+    self.sizes = [MutableArray array]; self.variables = [MutableArray array]; self.sums = [MutableArray array]; self.types = [MutableArray array]; self.rounds = [MutableArray array]; self.asks = [MutableArray array];
+    return self;
+}
++ (BOOL)hasSign:(Number)t { return t == IntNumber || t == Int64Number; }
++ (BOOL)does:(Val *)e read:(String *)x { if ([Facts is:e variable:x]) { return YES; } for (Val *a in e.parts) { if ([Smalls does:a read:x]) { return YES; } } return NO; }
++ (void)look:(Val *)e known:(Array<String *> *)known into:(MutableArray<String *> *)out
+{
+    if (e.kind == VarVal && [Smalls hasSign:e.type]) { if (![known containsObject:e.name]) { [Rounds note:e.name in:out]; } }
+    for (Val *a in e.parts) { [Smalls look:a known:known into:out]; }
+}
++ (void)carried:(Array<Code *> *)all known:(MutableArray<String *> *)known into:(MutableArray<String *> *)out
+{
+    for (Code *c in all) {
+        if (c.kind == SetCode || c.kind == StoreCode || c.kind == IfCode || c.kind == WhileCode) { for (Val *v in c.values) { [Smalls look:v known:known into:out]; } }
+        if (c.kind == SetCode) { [known addObject:c.name]; }
+        if (c.kind == WhileCode) { MutableArray<String *> *inside = [known mutableCopy]; [Smalls carried:c.body known:inside into:out]; }
+        if (c.kind == IfCode) {
+            MutableArray<String *> *then = [known mutableCopy]; [Smalls carried:c.body known:then into:out]; MutableArray<String *> *or = [known mutableCopy]; [Smalls carried:c.otherwise known:or into:out];
+            for (String *x in then) { if ([or containsObject:x]) { [Rounds note:x in:known]; } }
+        }
+    }
+}
++ (Val *)addedTo:(String *)x in:(Val *)e
+{
+    if (e.kind != BinVal || ![Smalls hasSign:e.type] || (e.op != Add && e.op != Sub)) { return nil; }
+    Val *a = e.parts[0]; Val *b = e.parts[1];
+    if ([Facts is:a variable:x] && [Smalls hasSign:a.type]) { if (![Smalls does:b read:x]) { return b; } }
+    if (e.op == Add && [Facts is:b variable:x] && [Smalls hasSign:b.type]) { if (![Smalls does:a read:x]) { return a; } }
+    return nil;
+}
++ (BOOL)isSum:(String *)x in:(Array<Code *> *)each
+{
+    for (Code *c in each) {
+        if (c.kind == SetCode && [c.name isEqualToString:x]) { Val *a = [Smalls addedTo:x in:c.values[0]]; if (a == nil) { return NO; } continue; }
+        if (c.kind == SetCode || c.kind == StoreCode || c.kind == IfCode || c.kind == WhileCode) { for (Val *v in c.values) { if ([Smalls does:v read:x]) { return NO; } } }
+    }
+    return YES;
+}
+- (void)set:(String *)x size:(Largest *)s
+{
+    MutableArray<NamedSize *> *left = [MutableArray array]; for (NamedSize *n in self.variables) { if (![n.name isEqualToString:x]) { [left addObject:n]; } }
+    [left addObject:[NamedSize of:x size:s]]; self.variables = left;
+}
+- (void)demand:(Number)t size:(Largest *)s
+{
+    if (s.value.kind == LitVal) { return; }
+    Val *ask = [Val compare:UInt64Number with:Less of:s.value and:[Val count:(UInt64)1 << (t == IntNumber ? 31 : 62)]];
+    for (Val *a in self.asks) { if ([a isSame:ask]) { return; } }
+    [self.asks addObject:ask];
+}
+- (Val *)calmWhole:(Val *)e
+{
+    Number t = e.kind == ConvVal ? e.to : e.kind == VarVal || e.kind == LitVal || e.kind == BinVal || e.kind == LoadVal || e.kind == MathVal ? e.type : Int64Number;
+    Sized *s = [self calm:e]; if (s == nil) { return nil; }
+    if (s.size != nil) { [self demand:t size:s.size]; }
+    return s.value;
+}
+- (Sized *)calm:(Val *)e
+{
+    Number t = e.type; BOOL hasSign = [Smalls hasSign:t];
+    switch (e.kind) {
+        case LitVal: return [Sized of:e size:hasSign ? [Largest literal:e] : nil];
+        case SizeVal: return [Sized of:e size:nil];
+        case VarVal: { NamedSize *n = hasSign ? [NamedSize find:e.name among:self.variables] : nil; return [Sized of:e size:n ? n.size : nil]; }
+        case LoadVal: {
+            if (![e.limit isEqualToString:@"#within"]) { return nil; }
+            NamedSize *n = hasSign ? [NamedSize find:e.name among:self.sizes] : nil; Val *at = [self calmWhole:e.parts[0]];
+            if (at == nil) { return nil; }
+            return [Sized of:[Val load:t from:e.name length:e.limit at:at] size:n ? n.size : nil];
+        }
+        case BinVal: return [self calmBinary:e];
+        case CmpVal: {
+            Val *a = [self calmWhole:e.parts[0]]; if (a == nil) { return nil; }
+            Val *b = [self calmWhole:e.parts[1]]; if (b == nil) { return nil; }
+            return [Sized of:[Val compare:t with:e.op of:a and:b] size:nil];
+        }
+        case MathVal: return [self calmMath:e];
+        case NegVal: {
+            if (t != FloatNumber && t != DoubleNumber) { return nil; }
+            Val *a = [self calmWhole:e.parts[0]]; if (a == nil) { return nil; }
+            Val *new = [Val make:NegVal type:t]; [new.parts addObject:a]; return [Sized of:new size:nil];
+        }
+        case ConvVal: return [self calmFrom:e];
+        case FmaVal: case BitsVal: case EightVal: case RunVal: case ApartVal: return nil;
+    }
+}
+/// Of two that are worked out together: with a sign, what comes out has to fit, which `demand:size:` sees to
+- (Sized *)calmBinary:(Val *)e
+{
+    Number t = e.type; BOOL hasSign = [Smalls hasSign:t];
+    Val *k = e.parts[1];
+    if (hasSign && (e.op == Div || e.op == Rem) && k.kind == LitVal) {
+        BOOL isMinusOne = t == IntNumber ? (k.bits & 0xffffffff) == 0xffffffff : k.bits == ~(UInt64)0;
+        if (k.bits != 0 && !isMinusOne) {
+            Sized *a = [self calm:e.parts[0]]; if (a == nil) { return nil; }
+            if (a.size != nil) { [self demand:t size:a.size]; }
+            return [Sized of:[Rounds make:t op:e.op of:a.value and:k] size:a.size];
+        }
+    }
+    if (hasSign && (e.op == Add || e.op == Sub || e.op == Mul || e.op == Most || e.op == Least)) {
+        Sized *a = [self calm:e.parts[0]]; if (a == nil) { return nil; }
+        Sized *b = [self calm:e.parts[1]]; if (b == nil) { return nil; }
+        BOOL isKnown = a.size != nil && b.size != nil; Largest *size = nil;
+        if (e.op == Most || e.op == Least) { if (isKnown) { size = [Largest larger:a.size or:b.size]; } return [Sized of:[Rounds make:t op:e.op of:a.value and:b.value] size:size]; }
+        if (!isKnown) { return nil; }
+        if (e.op == Mul) { size = [Largest product:a.size and:b.size]; } else { size = [Largest sum:a.size and:b.size]; }
+        if (size == nil) { return nil; }
+        self.saved += 1; return [Sized of:[Rounds make:t op:(e.op == Add ? WrapAdd : e.op == Sub ? WrapSub : WrapMul) of:a.value and:b.value] size:size];
+    }
+    BOOL isCalm = t == FloatNumber || t == DoubleNumber || t == BoolNumber || e.op == WrapAdd || e.op == WrapSub || e.op == WrapMul || e.op == BitAnd || e.op == BitOr || e.op == BitXor || e.op == Least || e.op == Most;
+    if (!isCalm) { return nil; }
+    Val *a = [self calmWhole:e.parts[0]]; if (a == nil) { return nil; }
+    Val *b = [self calmWhole:k]; if (b == nil) { return nil; }
+    return [Sized of:[Rounds make:t op:e.op of:a and:b] size:nil];
+}
+- (Sized *)calmMath:(Val *)e
+{
+    Number t = e.type; BOOL hasSign = [Smalls hasSign:t];
+    if (hasSign && [e.name isEqualToString:@"abs"]) {
+        Sized *a = [self calm:e.parts[0]]; if (a == nil) { return nil; }
+        if (a.size == nil) { return nil; }
+        self.saved += 1; Val *less = [Rounds make:t op:WrapSub of:[Val lit:t bits:0] and:a.value]; return [Sized of:[Rounds make:t op:Most of:a.value and:less] size:a.size];
+    }
+    if (t != FloatNumber && t != DoubleNumber) { return nil; }
+    Val *a = [self calmWhole:e.parts[0]]; if (a == nil) { return nil; }
+    Val *new = [Val make:MathVal type:t]; new.name = e.name; [new.parts addObject:a]; return [Sized of:new size:nil];
+}
+/// Of one type from another
+- (Sized *)calmFrom:(Val *)e
+{
+    Number t = e.type; BOOL hasSign = [Smalls hasSign:t];
+    Val *of = e.parts[0]; Number to = e.to;
+    if (t == IntNumber && to == Int64Number) {
+        Sized *a = [self calm:of]; if (a == nil) { return nil; }
+        if (a.size != nil) { [self demand:IntNumber size:a.size]; }
+        // of one that is not known it is enough that it is an `int`
+        Largest *size = a.size; if (size == nil) { size = [Largest of:[Val count:2147483648] bits:32]; }
+        return [Sized of:[Val from:t to:to of:a.value] size:size];
+    }
+    // `Freed` has asked about it where there is a mask
+    if (t == UInt64Number && to == IntNumber && of.kind == BinVal && of.type == UInt64Number && of.op == BitAnd) { return [Sized of:e size:nil]; }
+    BOOL toPoint = to == FloatNumber || to == DoubleNumber; BOOL isByte = t == ByteNumber && [Smalls hasSign:to];
+    if (!isByte && !(toPoint && (t == ByteNumber || hasSign)) && !(t == FloatNumber && to == DoubleNumber)) { return nil; }
+    Val *a = [self calmWhole:of]; if (a == nil) { return nil; }
+    return [Sized of:[Val from:t to:to of:a] size:isByte ? [Largest of:[Val count:255] bits:8] : nil];
+}
+- (Code *)calmLoop:(Code *)c more:(MutableArray<NamedSize *> *)more
+{
+    Going *turns = nil; if (self.next < self.rounds.count) { turns = self.rounds[self.next]; self.next += 1; }
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:c.body into:each]; MutableArray<String *> *set = [MutableArray array];
+    for (Code *d in each) { if (d.kind == SetCode && [Smalls hasSign:d.type]) { [Rounds note:d.name in:set]; } }
+    MutableArray<String *> *none = [MutableArray array]; MutableArray<String *> *from = [MutableArray array]; [Smalls carried:c.body known:none into:from]; MutableArray<NamedSize *> *own = [MutableArray array];
+    for (String *x in set) {
+        if ([self.sums containsObject:x]) { continue; }
+        BOOL isSum = NO; if ([from containsObject:x]) { isSum = [Smalls isSum:x in:each]; }
+        if (!isSum) { [self set:x size:nil]; continue; }
+        NamedSize *first = [NamedSize find:x among:self.variables]; Largest *size = nil; if (first != nil) { size = first.size; }
+        if (size == nil) { return nil; }
+        [own addObject:[NamedSize of:x size:size]]; [self.sums addObject:x];
+    }
+    Val *test = [self calmWhole:c.values[0]]; if (test == nil) { return nil; }
+    MutableArray<NamedSize *> *inside = [MutableArray array]; MutableArray<Code *> *b = [self calmCodes:c.body more:inside]; if (self.failed) { return nil; }
+    for (NamedSize *n in inside) {
+        if (turns == nil) { return nil; }
+        if (turns.bits == 0) { return nil; }
+        Largest *all = [Largest product:n.size and:[Largest of:turns.most bits:turns.bits]]; if (all == nil) { return nil; }
+        NamedSize *o = [NamedSize find:n.name among:own];
+        if (o == nil) { [more addObject:[NamedSize of:n.name size:all]]; continue; }
+        Largest *both = [Largest sum:o.size and:all]; if (both == nil) { return nil; }
+        o.size = both;
+    }
+    for (String *x in set) { if (![self.sums containsObject:x]) { [self set:x size:nil]; } }
+    for (NamedSize *o in own) {
+        MutableArray<String *> *left = [MutableArray array]; for (String *s in self.sums) { if (![s isEqualToString:o.name]) { [left addObject:s]; } }
+        self.sums = left; NamedSize *t = [NamedSize find:o.name among:self.types]; [self demand:t ? t.type : IntNumber size:o.size]; [self set:o.name size:o.size];
+    }
+    return [Facts repeat:test body:b];
+}
+- (MutableArray<Code *> *)calmCodes:(Array<Code *> *)all more:(MutableArray<NamedSize *> *)more
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        Code *new = nil;
+        if (c.kind == SetCode && [Smalls hasSign:c.type]) {
+            if ([self.sums containsObject:c.name]) {
+                Val *d = [Smalls addedTo:c.name in:c.values[0]]; Sized *s = nil; if (d != nil) { s = [self calm:d]; }
+                if (s != nil) {
+                    if (s.size != nil) {
+                        [more addObject:[NamedSize of:c.name size:s.size]]; self.saved += 1; NamedSize *t = [NamedSize of:c.name size:nil]; t.type = c.type; [self.types addObject:t];
+                        new = [Code set:c.type name:c.name to:[Rounds make:c.type op:(c.values[0].op == Sub ? WrapSub : WrapAdd) of:[Val var:c.type name:c.name] and:s.value]];
+                    }
+                }
+            } else {
+                Sized *s = [self calm:c.values[0]];
+                if (s != nil) { if (s.size != nil) { [self demand:c.type size:s.size]; } [self set:c.name size:s.size]; new = [Code set:c.type name:c.name to:s.value]; }
+            }
+        } else if (c.kind == SetCode) { Val *v = [self calmWhole:c.values[0]]; if (v != nil) { new = [Code set:c.type name:c.name to:v]; } }
+        else if (c.kind == StoreCode) {
+            if ([c.limit isEqualToString:@"#within"]) {
+                Val *at = [self calmWhole:c.values[0]];
+                if (at != nil) { Val *v = [self calmWhole:c.values[1]]; if (v != nil) { new = [Code store:c.type into:c.name length:c.limit at:at value:v]; } }
+            }
+        } else if (c.kind == IfCode) {
+            Val *test = [self calmWhole:c.values[0]]; if (test == nil) { self.failed = YES; return out; }
+            MutableArray<NamedSize *> *was = [MutableArray array]; [was addObjectsFromArray:self.variables]; MutableArray<Code *> *a = [self calmCodes:c.body more:more]; if (self.failed) { return out; }
+            MutableArray<NamedSize *> *then = [MutableArray array]; [then addObjectsFromArray:self.variables]; self.variables = was; MutableArray<Code *> *b = [self calmCodes:c.otherwise more:more]; if (self.failed) { return out; }
+            MutableArray<NamedSize *> *both = [MutableArray array];
+            for (NamedSize *n in then) {
+                NamedSize *o = [NamedSize find:n.name among:self.variables]; Largest *size = nil;
+                if (o != nil) { if (o.size != nil && n.size != nil) { size = [Largest larger:n.size or:o.size]; } }
+                [both addObject:[NamedSize of:n.name size:size]];
+            }
+            self.variables = both; new = [Rounds when:test then:a otherwise:b];
+        } else if (c.kind == WhileCode) { new = [self calmLoop:c more:more]; }
+        if (new == nil) { self.failed = YES; return out; }
+        [out addObject:new];
+    }
+    return out;
+}
++ (MutableArray<Visit *> *)visits:(Array<Visit *> *)all of:(String *)array { MutableArray<Visit *> *out = [MutableArray array]; for (Visit *v in all) { if ([v.array isEqualToString:array]) { [out addObject:v]; } } return out; }
++ (Val *)leastOf:(Array<Visit *> *)all
+{
+    MutableArray<Val *> *seen = [MutableArray array]; Val *out = nil;
+    for (Visit *v in all) {
+        BOOL isThere = NO; for (Val *s in seen) { if ([s isSame:v.least]) { isThere = YES; } }
+        if (isThere) { continue; }
+        [seen addObject:v.least]; out = out == nil ? v.least : [Val make:Least of:out and:v.least];
+    }
+    return out == nil ? [Val count:0] : out;
+}
++ (Val *)countOf:(Array<Visit *> *)all
+{
+    MutableArray<Val *> *seen = [MutableArray array]; Val *out = nil;
+    for (Visit *v in all) {
+        BOOL isThere = NO; for (Val *s in seen) { if ([s isSame:v.most]) { isThere = YES; } }
+        if (isThere) { continue; }
+        [seen addObject:v.most]; out = out == nil ? v.most : [Val make:Most of:out and:v.most];
+    }
+    if (out == nil) { out = [Val count:0]; }
+    return [Val make:WrapAdd of:[Val make:WrapSub of:out and:[Smalls leastOf:all]] and:[Val count:1]];
+}
++ (SmallLoops *)of:(Freed *)n loop:(Code *)all isArm:(BOOL)isArm
+{
+    MutableArray<Visit *> *read = [MutableArray array]; MutableArray<Visit *> *written = [MutableArray array];
+    for (Visit *v in n.visits) {
+        if (!v.writes && ![Smalls hasSign:v.type]) { continue; }
+        BOOL isThere = NO;
+        for (Visit *w in v.writes ? written : read) { if ([w.array isEqualToString:v.array]) { isThere = YES; } }
+        if (!isThere) { if (v.writes) { [written addObject:v]; } else { [read addObject:v]; } }
+    }
+    if (read.count == 0 || read.count > 2 || written.count > 1) { return nil; }
+    for (Visit *w in written) { for (Visit *r in read) { if ([r.array isEqualToString:w.array] || r.type != w.type) { return nil; } } }
+    for (Visit *r in read) {
+        // On x86 the questions take less time, as more fit into a vector: down 4 rows, or along 3 numbers, to look at all of them before took up to twice as long as to ask
+        MutableArray<Visit *> *own = [Smalls visits:n.visits of:r.array]; BOOL isWorth = own.count >= 3;
+        for (Visit *v in own) { if (v.again == AlwaysAgain || (v.again == DownAgain && isArm) || (v.again == AlongAgain && (isArm || !v.hasRounds || v.rounds > 4))) { isWorth = YES; } }
+        if (!isWorth) { return nil; }
+    }
+    // The larger they may be, the better, but what is worked out from it has to fit 62 bits
+    SmallLoops *out = nil; Smalls *found = nil; UInteger bits = 0;
+    for (UInteger k in @[52, 44, 36, 28, 24, 20, 16]) {
+        if (found != nil) { break; }
+        Smalls *s = [[Smalls alloc] init]; [s.rounds addObjectsFromArray:n.rounds];
+        for (UInteger i = 0; i < read.count; i++) {
+            UInteger most = read[i].type == IntNumber ? MIN(k, 31) : k;
+            [s.sizes addObject:[NamedSize of:read[i].array size:[Largest of:[Val var:UInt64Number name:[String stringWithFormat:@".size.%zu", i]] bits:most]]];
+        }
+        MutableArray<NamedSize *> *more = [MutableArray array]; MutableArray<Code *> *calm = [s calmCodes:@[all] more:more];
+        if (s.failed || s.saved == 0 || s.asks.count > 12) { continue; }
+        found = s; bits = k; out = [[SmallLoops alloc] init]; out.calm = calm;
+    }
+    if (found == nil || out == nil) { return nil; }
+    Code *first = [Code set:UInt64Number name:@".small" to:[Val count:1]];
+    for (UInteger k = found.asks.count; k > 0; k--) { first = [Rounds when:found.asks[k - 1] then:@[first] otherwise:@[]]; }
+    for (UInteger k = read.count; k > 0; k--) {
+        Visit *r = read[k - 1]; MutableArray<Visit *> *own = [Smalls visits:n.visits of:r.array]; Val *count = [Smalls countOf:own]; String *name = [String stringWithFormat:@".size.%zu", k - 1];
+        MutableArray<Val *> *asks = [MutableArray array]; [asks addObject:[Val compare:UInt64Number with:GreaterEqual of:count and:[Val count:32]]];
+        // more than that are not looked at before: they would not be near any more when the loops come to them
+        [asks addObject:[Val compare:UInt64Number with:LessEqual of:count and:[Val count:131072]]];
+        Code *scan = [Code make:PackedCode]; scan.name = name; BOOL isLong = r.type == Int64Number; BOOL beside = written.count > 0;
+        scan.of = isLong ? (beside ? @"sizes_beside_long" : @"sizes_long") : (beside ? @"sizes_beside" : @"sizes");
+        if (beside) { scan.gives = YES; [scan.values addObject:[Val load:r.type from:written[0].array length:@"#within" at:[Smalls leastOf:[Smalls visits:n.visits of:written[0].array]]]]; }
+        [scan.values addObject:[Val load:r.type from:r.array length:@"#within" at:[Smalls leastOf:own]]]; scan.level = scan.values.count;
+        if (beside) {
+            Val *there = [Smalls countOf:[Smalls visits:n.visits of:written[0].array]]; [asks addObject:[Val compare:UInt64Number with:Less of:there and:[Val count:1073741824]]];
+            [scan.values addObject:[Val from:UInt64Number to:r.type of:[Val make:BitAnd of:there and:[Val count:2147483647]]]];
+        }
+        [scan.values addObject:count]; UInteger most = isLong ? bits : MIN(bits, 31);
+        Code *isSmall = [Rounds when:[Val compare:UInt64Number with:Less of:[Val var:UInt64Number name:name] and:[Val count:(UInt64)1 << (UInt64)most]] then:@[first] otherwise:@[]];
+        Code *step = [Rounds when:asks[asks.count - 1] then:@[scan, isSmall] otherwise:@[]];
+        for (UInteger i = asks.count - 1; i > 0; i--) { step = [Rounds when:asks[i - 1] then:@[step] otherwise:@[]]; }
+        first = step;
+    }
+    out.first = [MutableArray array]; [out.first addObject:[Code set:UInt64Number name:@".small" to:[Val count:0]]]; [out.first addObject:first]; return out;
+}
+@end

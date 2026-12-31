@@ -137,8 +137,10 @@
 + (Wyve$UInt64)make:(Wyve$UInt64)kind size:(Wyve$UInt64)size strong:(Wyve$UInt64)strong;
 + (Wyve$UInt64)note:(Wyve$UInt64)object;
 + (Wyve$UInt64)there:(Wyve$UInt64)object;
++ (Wyve$UInt64)stop:(Wyve$UInt64)object;
 + (void)hold:(Wyve$UInt64)object;
 + (void)lose:(Wyve$UInt64)object;
++ (void)grow:(Wyve$UInt64)object size:(Wyve$UInt64)size;
 + (void)release:(Wyve$UInt64)object;
 + (void)own:(Wyve$UInt64)object at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (void)see:(Wyve$UInt64)object at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
@@ -171,6 +173,7 @@
 
 @interface Wyve$Objects
 + (Wyve$String *)stringAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset isString:(Wyve$String *)text;
 @end
 
 @interface Wyve$Processor
@@ -723,8 +726,8 @@
     Wyve$Byte one[1];
     Wyve$Int64 file = [Wyve$System openToRead:path];
     if (file < 0) { return NO; }
-    // a folder can be opened, and not read
-    Wyve$Int64 got = [Wyve$System read:file into:one count:1];
+    // a folder can be opened, and not read. To read nothing says so too, and takes nothing out of a pipe
+    Wyve$Int64 got = [Wyve$System read:file into:one count:0];
     [Wyve$System close:file];
     return got >= 0;
 }
@@ -841,6 +844,12 @@
     Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:length];
     [Wyve$Heap bytesAt:address into:text count:text.length];
     return [Wyve$String stringWithBytes:text length:length];
+}
+
+// Most that differ have another length.
++ (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset isString:(Wyve$String *)text
+{
+    return [Wyve$Heap readUInt64:place offset:offset + 8] == text.length && [Wyve$Heap compareAt:place offset:offset string:text] == 0;
 }
 
 @end

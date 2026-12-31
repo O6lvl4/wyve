@@ -1,0 +1,280 @@
+// `[xs enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { … }];` and the like, as a loop that calls the block. What the block says
+// by `*stop = YES;` is what it returns here. One that uses a `__block` variable is the body of the loop itself. Does what `enumerate.rt` does.
+
+#import "Lexer.wyv"
+#import "Scan.wyv"
+
+/// Some tokens, by their places
+@interface Span : Struct
+@property UInteger from;
+@property UInteger to;
+@end
+
+@interface Looper : Struct
+@property MutableArray<Token> *ts;
+@property MutableArray<Token> *out;
+/// Words that the program declares: a method of such a name is its own
+@property MutableArray<String *> *own;
+@property String *why;
+@property UInteger whyLine;
+- (BOOL)wrong:(String *)why line:(UInteger)line;
+- (BOOL)read:(Array<Token> *)ts;
++ (BOOL)isEach:(String *)name;
+- (UInteger)last;
+- (UInteger)startOf:(UInteger)i;
+- (void)split:(UInteger)from to:(UInteger)to into:(MutableArray<Span> *)out;
+- (BOOL)startsBlock:(UInteger)i from:(UInteger)first to:(UInteger)end;
+- (Span)shared:(UInteger)i;
+- (String *)changedBy:(UInteger)start from:(UInteger)from to:(UInteger)to;
+- (BOOL)unmark;
+- (UInteger)loopEnd:(UInteger)k in:(UInteger)end;
+- (UInteger)blockEnd:(UInteger)k in:(UInteger)end;
+- (void)copy:(UInteger)from to:(UInteger)to;
+- (void)put:(String *)words line:(UInteger)line;
+- (BOOL)loop:(UInteger)i count:(UInteger)count;
+- (BOOL)bodyLoop:(String *)x says:(String *)says line:(UInteger)line stop:(String *)stop from:(UInteger)from to:(UInteger)end;
+- (void)blockLoop:(String *)says stop:(String *)stop from:(UInteger)from to:(UInteger)end line:(UInteger)line;
+@end
+@implementation Looper
+- (BOOL)wrong:(String *)why line:(UInteger)line { self.why = why; self.whyLine = line; return NO; }
++ (BOOL)isEach:(String *)name { return [@[@"enumerateObjectsUsingBlock", @"enumerateKeysAndObjectsUsingBlock", @"enumerateLinesUsingBlock"] containsObject:name]; }
+/// The last one that is there, or the number of all tokens
+- (UInteger)last
+{
+    for (UInteger i = self.ts.count; i > 0; i--) {
+        if (self.ts[i - 1].kind != WordToken || ![self.ts[i - 1].text hasPrefix:@"enumerate"] || ![Looper isEach:self.ts[i - 1].text]) { continue; }
+        if (![Scan is:@":" in:self.ts at:i] || ![Scan is:@"^" in:self.ts at:i + 1]) { continue; }
+        if (![self.own containsObject:self.ts[i - 1].text]) { return i - 1; }
+    }
+    return self.ts.count;
+}
+/// The `[` of the message whose name is at `i`, or the number of all tokens
+- (UInteger)startOf:(UInteger)i
+{
+    UInteger deep = 0;
+    for (UInteger k = i; k > 0; k--) {
+        if ([Scan closes:self.ts[k - 1]]) { deep += 1; }
+        if ([Scan opens:self.ts[k - 1]]) {
+            if (deep == 0) { return [self.ts[k - 1] isSymbol:@"["] ? k - 1 : self.ts.count; }
+            deep -= 1;
+        }
+    }
+    return self.ts.count;
+}
+/// The parameters between two brackets
+- (void)split:(UInteger)from to:(UInteger)to into:(MutableArray<Span> *)out
+{
+    int deep = 0; Span s = [Span new]; s.from = from;
+    for (UInteger i = from; i < to; i++) {
+        Token t = self.ts[i];
+        if ([Scan opens:t] || [t isSymbol:@"<"]) { deep += 1; }
+        if ([Scan closes:t] || [t isSymbol:@">"]) { deep -= 1; }
+        if (deep == 0 && [t isSymbol:@","]) { s.to = i; [out addObject:s]; s.from = i + 1; }
+    }
+    s.to = to; [out addObject:s];
+}
+/// Does a block start at this `^`, rather than an exclusive or, or the name of a block, as in `(^f)`? Nothing before `first` is looked at.
+- (BOOL)startsBlock:(UInteger)i from:(UInteger)first to:(UInteger)end
+{
+    if (![self.ts[i] isSymbol:@"^"]) { return NO; }
+    if (i == first) { return YES; }
+    Token b = self.ts[i - 1];
+    if (b.kind == WordToken) { return [b.text isEqualToString:@"return"]; }
+    if (b.kind != SymbolToken || [Scan closes:b]) { return NO; }
+    return !([b isSymbol:@"("] && i + 2 < end && [self.ts[i + 2] isSymbol:@")"]);
+}
+/// Where the name of the `__block` variable at `i` is, and where the variable ends. Both are the number of all tokens if there is none.
+- (Span)shared:(UInteger)i
+{
+    UInteger all = self.ts.count; Span none = [Span new]; none.from = all; none.to = all; Span s = none; UInteger end = i; int deep = 0;
+    while (end < all && ![self.ts[end] isSymbol:@"="] && ![self.ts[end] isSymbol:@";"] && ![self.ts[end] isSymbol:@"["] && ![self.ts[end] isSymbol:@","]) { end += 1; }
+    if (end == all || self.ts[end - 1].kind != WordToken) { return none; }
+    for (UInteger k = i; k < all; k++) {
+        if ([Scan opens:self.ts[k]]) { deep += 1; }
+        if ([Scan closes:self.ts[k]]) { deep -= 1; if (deep < 0) { s.from = end - 1; s.to = k; return s; } }
+    }
+    return none;
+}
+/// The first `__block` variable around `start` that is in these tokens, or nothing
+- (String *)changedBy:(UInteger)start from:(UInteger)from to:(UInteger)to
+{
+    for (UInteger i = 0; i < start; i++) {
+        if (![self.ts[i] isWord:@"__block"]) { continue; }
+        Span s = [self shared:i];
+        if (s.from == self.ts.count || s.to <= start) { continue; }
+        for (UInteger k = from; k < to; k++) { if ([self.ts[k] isWord:self.ts[s.from].text]) { return self.ts[k].text; } }
+    }
+    return @"";
+}
+/// Where the block that starts at `k` closes, or the number of all tokens
+- (UInteger)blockEnd:(UInteger)k in:(UInteger)end
+{
+    UInteger e = k; int deep = 0;
+    while (e < end && ![self.ts[e] isSymbol:@"{"]) { e += 1; }
+    for (; e < end; e++) {
+        if ([Scan opens:self.ts[e]]) { deep += 1; }
+        if ([Scan closes:self.ts[e]]) { deep -= 1; if (deep == 0) { return e; } }
+    }
+    return self.ts.count;
+}
+/// Without `__block`, which no block is left for that is not a loop now
+- (BOOL)unmark
+{
+    UInteger all = self.ts.count; BOOL whole = YES;
+    for (UInteger i = 0; i < all && whole; i++) {
+        if (![self.ts[i] isWord:@"__block"]) { continue; }
+        Span s = [self shared:i];
+        if (s.from == all) { whole = NO; break; }
+        String *x = self.ts[s.from].text;
+        for (UInteger k = i; k < s.to; k++) {
+            if (![self startsBlock:k from:0 to:all]) { continue; }
+            UInteger e = k;
+            while (e < s.to && ![self.ts[e] isSymbol:@"{"]) { e += 1; }
+            UInteger shut = e == s.to ? k : [Scan endOf:self.ts from:e];
+            if (shut == all) { shut = k; }
+            for (UInteger j = k; j < shut; j++) {
+                if ([self.ts[j] isWord:x]) {
+                    return [self wrong:[String stringWithFormat:@"only the blocks of `enumerateObjectsUsingBlock:` and the like can use `%@`, which is `__block`: any other gets a copy, and cannot change what is outside", x] line:self.ts[k].line];
+                }
+            }
+        }
+    }
+    [self.out removeAllObjects];
+    for (Token t in self.ts) { if (!whole || ![t isWord:@"__block"]) { [self.out addObject:t]; } }
+    return YES;
+}
+/// Where the loop that starts at `k` ends
+- (UInteger)loopEnd:(UInteger)k in:(UInteger)end
+{
+    UInteger from = k + 1; int deep = 0;
+    if (from < end && [self.ts[from] isSymbol:@"("]) {
+        for (; from < end; from++) {
+            if ([Scan opens:self.ts[from]]) { deep += 1; }
+            if ([Scan closes:self.ts[from]]) { deep -= 1; if (deep == 0) { break; } }
+        }
+        from = from == end ? k + 1 : from + 1;
+    }
+    if (from < end && [self.ts[from] isSymbol:@"{"]) { return MIN([self blockEnd:from in:end], end); }
+    while (from < end && ![self.ts[from] isSymbol:@";"]) { from += 1; }
+    return from;
+}
+- (void)copy:(UInteger)from to:(UInteger)to { for (UInteger i = from; i < to; i++) { [self.out addObject:self.ts[i]]; } }
+- (void)put:(String *)words line:(UInteger)line { [Scan put:words line:line into:self.out]; }
+/// The tokens with loops for all of these come into `out`. If it gives NO, `why` says what is wrong.
+- (BOOL)read:(Array<Token> *)ts
+{
+    for (Token t in ts) { [self.ts addObject:t]; }
+    // the last one first, as there may be another one in the block of one
+    UInteger count = 0;
+    for (UInteger i = [self last]; i < self.ts.count; i = [self last]) {
+        count += 1;
+        [self.out removeAllObjects];
+        if (![self loop:i count:count]) { return NO; }
+        [self.ts removeAllObjects];
+        for (Token t in self.out) { [self.ts addObject:t]; }
+    }
+    return [self unmark];
+}
+- (BOOL)loop:(UInteger)i count:(UInteger)count
+{
+    UInteger all = self.ts.count; UInteger line = self.ts[i].line; String *how = self.ts[i].text; BOOL keys = [how hasPrefix:@"enumerateKeys"]; BOOL lines = [how hasPrefix:@"enumerateLines"];
+    String *form = keys ? @"`^(String *key, int value, BOOL *stop) { … }`" : lines ? @"`^(String *line, BOOL *stop) { … }`" : @"`^(int x, UInteger i, BOOL *stop) { … }`";
+    String *no = [String stringWithFormat:@"`%@:` is a statement of its own, and takes a block like %@", how, form];
+    UInteger open = [Scan isWord:@"void" in:self.ts at:i + 3] ? i + 4 : i + 3; UInteger start = [self startOf:i];
+    if (start == all || ![Scan is:@"(" in:self.ts at:open]) { return [self wrong:no line:line]; }
+    UInteger shut = [Scan endOf:self.ts from:open];
+    if (shut == all || ![Scan is:@"{" in:self.ts at:shut + 1]) { return [self wrong:no line:line]; }
+    UInteger end = [Scan endOf:self.ts from:shut + 1]; BOOL begins = start == 0;
+    if (start > 0) {
+        Token b = self.ts[start - 1];
+        begins = [b isSymbol:@";"] || [b isSymbol:@"{"] || [b isSymbol:@"}"] || [b isSymbol:@")"] || [b isSymbol:@":"] || [b isWord:@"else"];
+    }
+    if (end == all || !begins || ![Scan is:@"]" in:self.ts at:end + 1] || ![Scan is:@";" in:self.ts at:end + 2]) { return [self wrong:no line:line]; }
+    MutableArray<Span> *params = [MutableArray array]; [self split:open + 1 to:shut into:params];
+    Span last = params[params.count - 1];
+    BOOL fits = params.count == (lines ? 2 : 3) && last.to - last.from == 3 && [self.ts[last.from] isWord:@"BOOL"] && [self.ts[last.from + 1] isSymbol:@"*"];
+    for (Span p in params) { if (p.to - p.from < 2 || self.ts[p.to - 1].kind != WordToken) { fits = NO; } }
+    if (!fits) { return [self wrong:no line:line]; }
+    for (UInteger k = start + 1; k < i && keys; k++) {
+        if (self.ts[k].kind != WordToken && ![self.ts[k] isSymbol:@"."]) { return [self wrong:[String stringWithFormat:@"`%@:` of a dictionary without a name: give it to a variable first", how] line:line]; }
+    }
+    String *stop = self.ts[last.from + 2].text; String *says = [String stringWithFormat:@"stop$%zu$%zu", line, count]; String *at = [String stringWithFormat:@"at$%zu$%zu", line, count];
+    String *x = [self changedBy:start from:shut + 2 to:end]; Span one = params[0]; Span two = params[1];
+    [self copy:0 to:start];
+    if (x.length > 0) {
+        // the block is the body of the loop, so that it can change what is outside
+        [self put:[String stringWithFormat:@"{ BOOL %@ = NO ;", says] line:line];
+        if (!keys && !lines) { [self put:[String stringWithFormat:@"UInteger %@ = 0 ;", at] line:line]; }
+        [self put:@"for (" line:line]; [self copy:one.from to:one.to]; [self put:lines ? @"in [" : @"in" line:line]; [self copy:start + 1 to:i];
+        if (lines) { [self put:@"linesOfText ]" line:line]; }
+        [self put:[String stringWithFormat:@") { if ( %@ ) { break ; }", says] line:line];
+        if (!lines) {
+            [self copy:two.from to:two.to]; [self put:@"=" line:line];
+            if (keys) { [self copy:start + 1 to:i]; [self put:@"[" line:line]; [self copy:one.to - 1 to:one.to]; [self put:@"]" line:line]; }
+            else { [self put:[String stringWithFormat:@"%@ ; %@ += 1", at, at] line:line]; }
+            [self put:@";" line:line];
+        }
+        [self put:@"{" line:line];
+        if (![self bodyLoop:x says:says line:line stop:stop from:shut + 2 to:end]) { return NO; }
+        [self put:@"} } }" line:line];
+    } else {
+        // `{ BOOL (^each)(int, UInteger) = ^BOOL(int x, UInteger i) { BOOL stop = NO; … return stop; };`
+        String *block = [String stringWithFormat:@"each$%zu$%zu", line, count]; String *each = [String stringWithFormat:@"one$%zu$%zu", line, count];
+        [self put:[String stringWithFormat:@"{ BOOL ( ^ %@ ) (", block] line:line];
+        [self copy:one.from to:one.to - 1];
+        if (!lines) { [self put:@"," line:line]; [self copy:two.from to:two.to - 1]; }
+        [self put:@") = ^ BOOL (" line:line];
+        [self copy:one.from to:one.to];
+        if (!lines) { [self put:@"," line:line]; [self copy:two.from to:two.to]; }
+        [self put:[String stringWithFormat:@") { BOOL %@ = NO ;", says] line:line];
+        [self blockLoop:says stop:stop from:shut + 2 to:end line:line];
+        [self put:[String stringWithFormat:@"return %@ ; } ;", says] line:line];
+        // `UInteger at = 0; for (int one in xs) { if (each(one, at)) { break; } at += 1; } }`
+        if (!keys && !lines) { [self put:[String stringWithFormat:@"UInteger %@ = 0 ;", at] line:line]; }
+        [self put:@"for (" line:line]; [self copy:one.from to:one.to - 1]; [self put:[String stringWithFormat:@"%@ in", each] line:line];
+        if (lines) { [self put:@"[" line:line]; }
+        [self copy:start + 1 to:i];
+        if (lines) { [self put:@"linesOfText ]" line:line]; }
+        [self put:[String stringWithFormat:@") { if ( %@ ( %@", block, each] line:line];
+        if (keys) { [self put:@"," line:line]; [self copy:start + 1 to:i]; [self put:[String stringWithFormat:@"[ %@ ]", each] line:line]; }
+        else if (!lines) { [self put:[@", " stringByAppendingString:at] line:line]; }
+        [self put:@") ) { break ; }" line:line];
+        if (!keys && !lines) { [self put:[String stringWithFormat:@"%@ += 1 ;", at] line:line]; }
+        [self put:@"} }" line:line];
+    }
+    [self copy:end + 3 to:all];
+    return YES;
+}
+/// The body of a block as that of a loop: `return` goes on with the next one
+- (BOOL)bodyLoop:(String *)x says:(String *)says line:(UInteger)line stop:(String *)stop from:(UInteger)from to:(UInteger)end
+{
+    // up to where a loop, or another block, goes that is around `k`
+    UInteger inside = from; UInteger own = from; UInteger k = from;
+    while (k < end) {
+        Token t = self.ts[k];
+        if ([self startsBlock:k from:from to:end]) { UInteger e = [self blockEnd:k in:end]; own = MAX(own, e == self.ts.count ? k : e); }
+        if ([t isWord:@"for"] || [t isWord:@"while"] || [t isWord:@"do"]) { UInteger e = [self loopEnd:k in:end]; inside = MAX(inside, e); }
+        if ([t isSymbol:@"*"] && k + 2 < end && [self.ts[k + 2] isSymbol:@"="] && [self.ts[k + 1] isWord:stop]) { [self.out addObject:[Scan word:says line:line]]; k += 2; continue; }
+        if ([t isWord:@"return"] && k >= own) {
+            if (k < inside) { return [self wrong:[String stringWithFormat:@"`return` in a loop, in a block that uses `%@`, which is `__block`: leave the loop with `break` first", x] line:t.line]; }
+            [self.out addObject:[Scan word:@"continue" line:line]];
+        } else { [self.out addObject:t]; }
+        k += 1;
+    }
+    return YES;
+}
+/// The body of a block that returns whether to stop
+- (void)blockLoop:(String *)says stop:(String *)stop from:(UInteger)from to:(UInteger)end line:(UInteger)line
+{
+    // blocks inside of this one return by themselves: up to where the last of them goes
+    UInteger inner = from; UInteger k = from;
+    while (k < end) {
+        Token t = self.ts[k];
+        if ([t isSymbol:@"^"]) { UInteger e = [self blockEnd:k in:end]; if (e < self.ts.count) { inner = MAX(inner, e + 1); } }
+        if ([t isSymbol:@"*"] && k + 2 < end && [self.ts[k + 2] isSymbol:@"="] && [self.ts[k + 1] isWord:stop]) { [self.out addObject:[Scan word:says line:line]]; k += 2; continue; }
+        [self.out addObject:t];
+        if ([t isWord:@"return"] && k + 1 < end && [self.ts[k + 1] isSymbol:@";"] && k >= inner) { [self.out addObject:[Scan word:says line:line]]; }
+        k += 1;
+    }
+}
+@end

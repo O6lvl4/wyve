@@ -32,7 +32,7 @@ pub type Open = Vec<(String, String)>;
 
 struct Objects {
     all: Vec<String>,
-    sigs: Vec<(String, Vec<Sig>)>,
+    sigs: Methods,
 }
 
 fn no_address<T>(line: u64) -> E<T> {
@@ -87,7 +87,7 @@ impl Objects {
     }
 
     fn declared(&self, iface: &str, selector: &str) -> Option<&Sig> {
-        self.sigs.iter().filter(|i| i.0 == iface).find_map(|i| i.1.iter().find(|s| s.selector == selector))
+        self.sigs.named(selector).into_iter().find(|m| m.0 == iface).map(|m| m.1)
     }
 
     /// The method that is called. If it is not known of what type `to` is, one of that name.
@@ -96,7 +96,7 @@ impl Objects {
             Some(Known::Own(t) | Known::Given(t) | Known::Other(t)) => t.as_str(),
             None => to,
         };
-        self.declared(ty, selector).or_else(|| self.sigs.iter().find_map(|i| i.1.iter().find(|s| s.method && s.selector == selector)))
+        self.declared(ty, selector).or_else(|| self.sigs.named(selector).into_iter().find(|m| m.1.method).map(|m| m.1))
     }
 
     /// What is given for a parameter.
@@ -194,7 +194,7 @@ impl Objects {
             Expr::Binary(op @ (Op::And | Op::Or), a, b) => Ok(Expr::Binary(*op, Box::new(self.asked(env, a, line)?), Box::new(self.asked(env, b, line)?))),
             Expr::Cond(c, a, b) => Ok(Expr::Cond(Box::new(self.asked(env, c, line)?), Box::new(self.expr(env, a, line)?), Box::new(self.expr(env, b, line)?))),
             Expr::Block(_, body, _) => {
-                if env.iter().any(|v| !matches!(v.1, Known::Other(_)) && body.iter().any(|t| t.is_word(&v.0))) {
+                if env.iter().any(|v| !matches!(v.1, Known::Other(_)) && says(body, &v.0)) {
                     return unsupported(line, String::from("an object of C in a block"));
                 }
                 Ok(e.clone())
@@ -204,7 +204,7 @@ impl Objects {
             Expr::Send(to, selector, all) => match &**to {
                 Expr::Var(x) if self.handle(env, x).is_some() => sent(self.sent(env, x, selector, all, line)),
                 to => {
-                    let s = self.sigs.iter().find_map(|i| i.1.iter().find(|s| s.method && s.selector == *selector));
+                    let s = self.sigs.named(selector).into_iter().find(|m| m.1.method).map(|m| m.1);
                     Ok(Expr::Send(Box::new(self.expr(env, to, line)?), selector.clone(), self.arguments(env, s, all, line)?))
                 }
             },
@@ -344,6 +344,7 @@ impl Objects {
                 }
                 // there is always a place for one, so no length has to be asked for
                 p.ty = Type::Pointer(Number::UInt64, false);
+                s.contracts.objects.push(format!("& {}", p.name));
             } else if self.taken(&p.ty).is_some() {
                 p.ty = Type::Value(Number::UInt64);
                 s.contracts.objects.push(p.name.clone());
@@ -384,9 +385,14 @@ impl Program {
     /// Without objects of C, and with the strings that C gives as copies. What is left of `&` is refused here.
     pub fn without_objects(self) -> E<Program> {
         // those of the program itself come first
-        let mut program = self.without_heap()?;
+        self.without_heap()?.closed()
+    }
+
+    /// The second half of that: only those of C.
+    pub fn closed(self) -> E<Program> {
+        let mut program = self;
         let sigs = program.ifaces.iter().chain(program.extensions.iter()).map(|i| (i.0.clone(), i.1.clone())).collect();
-        let o = Objects { all: program.objects.clone(), sigs };
+        let o = Objects { all: program.objects.clone(), sigs: Methods::of(sigs) };
         for (t, f, of) in program.parts.iter() {
             if let Some(n) = o.all.iter().find(|n| of.rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$').any(|w| w == n.as_str())) {
                 return unsupported(program.iface(t).map_or(1, |i| i.2), format!("`{f}`, an object of C in a struct: `{n}`"));

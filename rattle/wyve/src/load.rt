@@ -22,10 +22,10 @@ use crate::walk::*;
 use std::collections::HashMap;
 use std::fs;
 
-pub const PRELUDE_NAMES: [&str; 28] = [
+pub const PRELUDE_NAMES: [&str; 29] = [
     "Wyve$String", "Wyve$Bytes", "Wyve$Output", "Wyve$System", "Wyve$Table", "Wyve$Sort", "Wyve$Lists", "Wyve$Rooms", "Wyve$Names", "Wyve$Find", "Wyve$Copy", "Wyve$Order", "Wyve$File",
     "Wyve$Input", "Wyve$ProcessInfo", "Wyve$Bits", "Wyve$Math", "Wyve$Format", "Wyve$Registers", "Wyve$Memory", "Wyve$Heap", "Wyve$Objects", "Wyve$Processor", "Wyve$FromC", "Wyve$Parallel", "Wyve$Async", "Wyve$Tasks",
-    "Wyve$Short",
+    "Wyve$Short", "Wyve$Eight",
 ];
 
 pub fn is_prelude(n: &str) -> bool {
@@ -36,7 +36,7 @@ pub fn is_prelude(n: &str) -> bool {
 const ONLY_ONE: [(&str, &str, &str); 2] = [("FileManager", "defaultManager", "File"), ("ProcessInfo", "processInfo", "ProcessInfo")];
 
 /// The tokens with the interface in place of the only one of it, and of a variable that has that.
-fn without_one(ts: Vec<Token>, of: &str, one: &str, to: &str) -> Vec<Token> {
+pub fn without_one(ts: Vec<Token>, of: &str, one: &str, to: &str) -> Vec<Token> {
     let is_of = |t: &Token| t.is_word(of) || t.is_word(to);
     let name = |line: u64| Token { kind: Kind::Word(String::from(to)), line };
     let mut out: Vec<Token> = Vec::new();
@@ -138,6 +138,10 @@ pub struct Files {
     pub locked: Vec<Locked>,
     /// Is that lock another package's?
     pub asked: bool,
+    /// Is it for a machine whose addresses have 32 bits?
+    pub narrow: bool,
+    /// Texts by the names that they import each other by, in place of the disk, which is then not looked at
+    pub given: Vec<(String, String)>,
 }
 
 // Paths, spelled as they were given
@@ -305,7 +309,7 @@ fn after_brace(ts: &[Token], from: usize) -> Option<usize> {
 }
 
 /// The interfaces and the structs that are declared in it.
-fn interfaces_of(ts: &[Token]) -> Vec<(String, u64)> {
+pub fn interfaces_of(ts: &[Token]) -> Vec<(String, u64)> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < ts.len() {
@@ -335,7 +339,7 @@ fn interfaces_of(ts: &[Token]) -> Vec<(String, u64)> {
 const LIBRARY_FOLDER: &str = "<wyvec>/";
 
 /// The types, constants and methods that are declared in it: of a method the first word of its name.
-fn declared(ts: &[Token]) -> Vec<String> {
+pub fn declared(ts: &[Token]) -> Vec<String> {
     let mut out: Vec<String> = interfaces_of(ts).into_iter().map(|x| x.0).collect();
     out.extend(enums_of(ts).into_iter().map(|x| x.0));
     out.extend(aliases_of(ts).into_iter().map(|x| x.0));
@@ -359,7 +363,7 @@ fn declared(ts: &[Token]) -> Vec<String> {
 }
 
 /// `int main(int argc, const char *argv[])` is `int main(void)` that asks for them: strings with a length, as an array.
-fn with_arguments(ts: Vec<Token>) -> Vec<Token> {
+pub fn with_arguments(ts: Vec<Token>) -> Vec<Token> {
     let start = match (0..ts.len()).find(|i| ts[*i].is_word("int") && ts.get(i + 1).map_or(false, |t| t.is_word("main")) && is_symbol(&ts, i + 2, "(")) {
         Some(i) => i + 3,
         None => return ts,
@@ -391,7 +395,7 @@ fn with_arguments(ts: Vec<Token>) -> Vec<Token> {
         return ts;
     }
     let line = ts[start].line;
-    let made = format!("void) {{ Wyve$Array<Wyve$String *> *{all} = [Arguments arguments]; int {count} = (int){all}.count;");
+    let made = format!("void) {{ Wyve$Array<Wyve$String *> *{all} = [Wyve$Arguments arguments]; int {count} = (int){all}.count;");
     let mut out = ts[..start].to_vec();
     match own_tokens(&made, line) {
         Ok(made) => out.extend(made.into_iter().filter(|t| t.kind != Kind::End)),
@@ -402,7 +406,7 @@ fn with_arguments(ts: Vec<Token>) -> Vec<Token> {
 }
 
 /// `MakeRange(a, b)` is `(Range){a, b}`.
-fn with_ranges(ts: Vec<Token>) -> Vec<Token> {
+pub fn with_ranges(ts: Vec<Token>) -> Vec<Token> {
     if !ts.iter().any(|t| t.is_word("MakeRange")) {
         return ts;
     }
@@ -464,7 +468,7 @@ fn main_of(ts: &[Token]) -> Option<u64> {
 }
 
 /// The enumerations that are declared in it, each of which is another word for `int`.
-fn enums_of(ts: &[Token]) -> Vec<(String, u64)> {
+pub fn enums_of(ts: &[Token]) -> Vec<(String, u64)> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < ts.len() {
@@ -480,7 +484,7 @@ fn enums_of(ts: &[Token]) -> Vec<(String, u64)> {
 }
 
 /// Each `switch` without a `default`: its line, and the name that each `case` has, if it is only that.
-fn switches_of(ts: &[Token]) -> Vec<(u64, Vec<Option<String>>)> {
+pub fn switches_of(ts: &[Token]) -> Vec<(u64, Vec<Option<String>>)> {
     let mut out = Vec::new();
     for i in 0..ts.len() {
         if !ts[i].is_word("switch") || !is_symbol(ts, i + 1, "(") {
@@ -520,7 +524,7 @@ fn switches_of(ts: &[Token]) -> Vec<(u64, Vec<Option<String>>)> {
 }
 
 /// The type, if it is one word, and the name of each property.
-fn properties_of(ts: &[Token]) -> Vec<(String, String)> {
+pub fn properties_of(ts: &[Token]) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for i in 0..ts.len() {
         if !matches!(&ts[i].kind, Kind::At(n) if n == "property") {
@@ -576,10 +580,10 @@ fn scope_of(ts: &[Token], at: usize, is_param: bool) -> std::ops::Range<usize> {
 }
 
 /// Another word for a type: the word, what it stands for, and its line.
-type Alias = (String, Vec<Token>, u64);
+pub type Alias = (String, Vec<Token>, u64);
 
 /// The types that `typedef` gives another name: `typedef int Meters;` and `typedef BOOL (^Before)(Ball a);`.
-fn aliases_of(ts: &[Token]) -> Vec<Alias> {
+pub fn aliases_of(ts: &[Token]) -> Vec<Alias> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < ts.len() {
@@ -657,7 +661,7 @@ fn spelled(deep: u32, t: &Token, words: &HashMap<String, Vec<Token>>, known: &Ha
 
 impl Files {
     pub fn none() -> Files {
-        Files { files: Vec::new(), packages: Vec::new(), store: None, locked: Vec::new(), asked: false }
+        Files { files: Vec::new(), packages: Vec::new(), store: None, locked: Vec::new(), asked: false, narrow: false, given: Vec::new() }
     }
 
     /// Takes in a file, and says its number.
@@ -665,7 +669,10 @@ impl Files {
         if let Some(j) = self.files.iter().position(|f| f.real == real) {
             return Ok(j);
         }
-        let text = read_text(shown)?;
+        let text = match self.given.iter().find(|g| g.0 == shown) {
+            Some(g) => g.1.clone(),
+            None => read_text(shown)?,
+        };
         self.files.push(Source {
             shown: String::from(shown), real: String::from(real), text, package,
             sees: Vec::new(), packages: Vec::new(), tokens: Vec::new(),
@@ -726,6 +733,12 @@ impl Files {
         let name = file_name(&shown).unwrap_or(String::new());
         if name == MANIFEST {
             return wrong(line, String::from("`Package.wyv` is not a part of the program; `@import` names a package"));
+        }
+        if !self.given.is_empty() {
+            if !self.given.iter().any(|g| g.0 == shown) {
+                return wrong(line, format!("there is no file `{}`", shown));
+            }
+            return self.add(&shown, &shown, None);
         }
         if !exists(&shown) {
             return wrong(line, format!("there is no file `{}`", shown));
@@ -892,7 +905,7 @@ impl Files {
                 is_user = new.iter().any(|t| matches!(&t.kind, Kind::Word(w) if fixed::length_of(w).is_some()));
                 self.files[k].tokens = new;
             }
-            if self.files[k].tokens.iter().any(|t| ["MutableDictionary", "Dictionary", "MutableArray", "Array"].iter().any(|w| t.is_word(w))) {
+            if self.files[k].tokens.iter().any(|t| ["MutableDictionary", "Dictionary", "MutableArray", "Array", "MutableSet", "Set"].iter().any(|w| t.is_word(w))) {
                 let before = maps.len();
                 let ts = std::mem::take(&mut self.files[k].tokens);
                 self.files[k].tokens = maps::spelled(ts, lines, &mut maps)?;
@@ -931,7 +944,18 @@ impl Files {
         if found.is_empty() && maps.is_empty() && fixed.is_empty() {
             return Ok(None);
         }
-        let text = format!("{}{}{}", results::source(&found), maps::source(&maps), fixed::source(&fixed));
+        // `@interface Node : Object`
+        let mut objects: Vec<String> = Vec::new();
+        for f in self.files.iter() {
+            for w in f.tokens.windows(4) {
+                if let (Kind::At(at), Kind::Word(n), true, Kind::Word(on)) = (&w[0].kind, &w[1].kind, w[2].is_symbol(":"), &w[3].kind) {
+                    if at == "interface" && (on == "Object" || on == "Wyve$Object") {
+                        objects.push(n.clone());
+                    }
+                }
+            }
+        }
+        let text = format!("{}{}{}", results::source(&found, &objects), maps::source(&maps), fixed::source(&fixed));
         let shown = format!("{LIBRARY_FOLDER}Results.wyv");
         let tokens = own_tokens(&text, (count as u64) * FILE_LINES + 1)?;
         self.files.push(Source {
@@ -991,11 +1015,9 @@ impl Files {
                 }
             }
         }
-        if !own.iter().any(|w| w == "Arguments") {
-            for f in self.files.iter_mut() {
-                let ts = std::mem::take(&mut f.tokens);
-                f.tokens = with_arguments(ts);
-            }
+        for f in self.files.iter_mut() {
+            let ts = std::mem::take(&mut f.tokens);
+            f.tokens = with_arguments(ts);
         }
         for f in self.files.iter_mut() {
             if f.tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if enumerate::ALL.contains(&w.as_str()))) {
@@ -1064,6 +1086,17 @@ impl Files {
             }
         }
         self.files[0].package = package;
+        self.read()
+    }
+
+    /// The same for what is in `given`, of which `file` is the name of one.
+    pub fn load_given(&mut self, file: &str) -> L<()> {
+        self.add(file, file, None)?;
+        self.read()
+    }
+
+    /// All that the first file imports.
+    fn read(&mut self) -> L<()> {
         let mut k = 0;
         while k < self.files.len() {
             if file_name(&self.files[k].shown) != Some(String::from(MANIFEST)) {
@@ -1081,7 +1114,7 @@ impl Files {
         }).collect();
         for k in 0..self.files.len() {
             let own: Vec<String> = self.view(k, &types).into_iter().map(|s| s.name).collect();
-            self.files[k].tokens = program_tokens(&own, &self.files[k].tokens)?;
+            self.files[k].tokens = program_tokens(&own, &self.files[k].tokens, self.narrow)?;
         }
         // packages in a circle could not be told apart from one package
         let mut edges: Vec<(usize, usize, u64)> = Vec::new();
@@ -1247,9 +1280,10 @@ impl Files {
                     return fail(*line, format!("`{}` is already defined", n));
                 }
             }
-            let ts = self.renamed(f, &find, &spell, &everywhere)?;
+            let ts = crate::lists::at_places(self.renamed(f, &find, &spell, &everywhere)?, &mut m.rows, &mut m.anys);
+            let ts = crate::protocols::at_places(ts, &mut m.anys);
             if let Some((line, n)) = crate::protocols::misplaced(&ts) {
-                return fail(line, format!("`id<{n}>` is only the type of a parameter, `(id<{n}>)x`: which type it stands for is known where the method is called"));
+                return fail(line, format!("an `id<{n}>` can be a parameter, `(id<{n}>)x`, or an object: a property of an `Object`, a variable, or what a method returns"));
             }
             let mut p = Parser::new(ts);
             p.module_onto(&mut m)?;
@@ -1608,14 +1642,19 @@ impl Files {
         String::from(place)
     }
 
+    /// In which file it is, and in which line of it.
+    pub fn found_at<'a>(&'a self, m: &Mistake, file: &'a str) -> (&'a str, u64) {
+        let k = (m.line / FILE_LINES) as usize;
+        (if k > 0 && k < self.files.len() { self.files[k].shown.as_str() } else { file }, m.line % FILE_LINES)
+    }
+
     /// The mistake as it is said to the user, or in the way that clang does.
     pub fn rendered(&self, m: &Mistake, file: &str, clang: bool) -> String {
         let code = m.code;
         // what a block calls the `self` around it
         let message = as_written(&m.message).replace("this$", "self");
         let notes: Vec<String> = m.notes.iter().map(|n| as_written(n)).collect();
-        let k = (m.line / FILE_LINES) as usize;
-        let shown = if k > 0 && k < self.files.len() { self.files[k].shown.as_str() } else { file };
+        let shown = self.found_at(m, file).0;
         let line = m.line % FILE_LINES;
         let mut s;
         if clang {

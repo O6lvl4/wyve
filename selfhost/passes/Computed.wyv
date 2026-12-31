@@ -1,0 +1,83 @@
+// `@property (readonly) double average;` with a `- (double)average` that is written out: as in Objective-C nothing is stored for it, and
+// `s.average` calls the method. Does what `computed.rt` does.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Ways.wyv"
+
+@interface Computed
++ (void)run:(Flat *)p;
++ (void)field:(String *)f of:(String *)n in:(Flat *)p gone:(MutableArray<Four> *)gone sigs:(MutableArray<Sig *> *)sigs;
++ (BOOL)has:(Array<Four> *)all type:(String *)n field:(String *)f;
++ (void)without:(MutableArray<Four> *)all type:(String *)n field:(String *)f;
+@end
+@implementation Computed
++ (BOOL)has:(Array<Four> *)all type:(String *)n field:(String *)f
+{
+    for (Four x in all) { if ([x.a isEqualToString:n] && [x.b isEqualToString:f]) { return YES; } }
+    return NO;
+}
++ (void)without:(MutableArray<Four> *)all type:(String *)n field:(String *)f
+{
+    UInteger i = 0;
+    while (i < all.count) { if ([all[i].a isEqualToString:n] && [all[i].b isEqualToString:f]) { [all removeObjectAtIndex:i]; } else { i += 1; } }
+}
++ (void)field:(String *)f of:(String *)n in:(Flat *)p gone:(MutableArray<Four> *)gone sigs:(MutableArray<Sig *> *)sigs
+{
+    String *set = [Ways setterOf:f];
+    // the first method with the name of the property, and the first that would set it
+    Method *getter = nil; Sig *setter = nil;
+    for (Named *i in p.implementations) {
+        if (![i.name isEqualToString:n]) { continue; }
+        for (Method *m in i.methods) {
+            Sig *s = m.sig;
+            if (!s.isMethod) { continue; }
+            if (!setter && [s.selector isEqualToString:set]) { setter = s; }
+            if (!getter && [s.selector isEqualToString:f] && s.params.count == 0) { getter = m; }
+        }
+    }
+    if (setter) {
+        [p wrong:[String stringWithFormat:@"`x.%@ = …` and `[x %@…]` store the property, and would not call this: give the method another name", f, set] line:setter.line]; return;
+    }
+    if (!getter) { return; }
+    // one that only returns what is stored is the same as reading that
+    if (getter.body.count == 1) {
+        Stmt *only = getter.body[0];
+        if (only.kind == ReturnStmt && only.exprs.count == 1) {
+            Expr *e = only.exprs[0];
+            String *mine = [@"self." stringByAppendingString:f]; String *bare = [@"_" stringByAppendingString:f];
+            if (e.kind == VarExpr && ([e.name isEqualToString:mine] || [e.name isEqualToString:bare])) { return; }
+        }
+    }
+    // what a class extension makes `readwrite` for the methods is stored
+    String *own = [n stringByAppendingString:@" own"];
+    Array<Four> *only = p.readonly;
+    BOOL outside = [Computed has:only type:n field:f]; BOOL inside = [Computed has:only type:own field:f];
+    if (!outside || inside) {
+        [p wrong:[String stringWithFormat:@"`%@` is a property that is stored, and a method as well. With `@property (readonly)` there is only the method, and `x.%@` calls it", f, f] line:getter.sig.line]; return;
+    }
+    [gone addObject:(Four){.a = n, .b = f}]; Sig *s = getter.sig; [sigs addObject:s];
+}
++ (void)run:(Flat *)p
+{
+    MutableArray<Four> *gone = [MutableArray array]; MutableArray<Sig *> *sigs = [MutableArray array];
+    for (Named *t in p.structs) {
+        for (Field f in t.fields) { [Computed field:f.name of:t.name in:p gone:gone sigs:sigs]; if (p.mistakes.count > 0) { return; } }
+    }
+    for (UInteger k = 0; k < gone.count; k++) {
+        String *n = gone[k].a; String *f = gone[k].b; Sig *s = sigs[k];
+        for (Named *t in p.structs) {
+            if (![t.name isEqualToString:n]) { continue; }
+            UInteger i = 0;
+            while (i < t.fields.count) { if ([t.fields[i].name isEqualToString:f]) { [t.fields removeObjectAtIndex:i]; } else { i += 1; } }
+        }
+        [Computed without:p.parts type:n field:f]; [Computed without:p.readonly type:n field:f]; [Computed without:p.shared type:n field:f];
+        Named *i = [p interfaceNamed:n];
+        if (!i) { continue; }
+        BOOL known = NO;
+        for (Sig *m in i.sigs) { if (m.isMethod == s.isMethod && [m.selector isEqualToString:s.selector]) { known = YES; } }
+        if (!known) { [i.sigs addObject:[s copied]]; }
+    }
+}
+@end

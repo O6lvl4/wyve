@@ -1,0 +1,18 @@
+[package]
+name = "wyve"
+version = "0.6.0"
+edition = "2021"
+rust-version = "1.80"
+description = "The Wyve compiler as a library: from Wyve to LLVM IR"
+license = "Apache-2.0 WITH LLVM-exception"
+repository = "https://github.com/wyve-lang/wyve"
+keywords = ["wyve", "compiler", "llvm", "wasm", "objective-c"]
+categories = ["compilers", "wasm"]
+build = "build.rs"
+publish = false
+
+[dev-dependencies]
+llvm-irlink = { git = "https://github.com/wyve-lang/llvm-irlink", rev = "9e473234b8007a6bd20cd88c0d479285e8217376" }
+
+[profile.dev]
+opt-level = 1

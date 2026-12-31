@@ -66,7 +66,7 @@ impl<'a> Book<'a> {
     fn number(&mut self, t: Number) -> usize {
         let (name, kind) = match t {
             Number::Int => ("int", "signed"),
-            Number::UInt64 => ("UInt64", "unsigned"),
+            Number::UInt64 | Number::Wide => ("UInt64", "unsigned"),
             Number::Int64 => ("Int64", "signed"),
             Number::Float => ("float", "float"),
             Number::Double => ("double", "float"),
@@ -114,7 +114,7 @@ impl<'a> Book<'a> {
                     (self.structure("", end - at, &inside), end - at, at)
                 }
             };
-            members.push(self.add(format!("!DIDerivedType(tag: DW_TAG_member, name: \"{}\", baseType: !{ty}, size: {bits}, offset: {at})", quoted(n))));
+            members.push(self.add(format!("!DIDerivedType(tag: DW_TAG_member, name: \"{}\", baseType: !{ty}, size: {bits}, offset: {at})", quoted(crate::counts::plain_name(n)))));
         }
         let members = self.list(&members);
         self.add(format!("!DICompositeType(tag: DW_TAG_structure_type, name: \"{}\", size: {size}, elements: !{members})", quoted(name)))
@@ -391,6 +391,16 @@ fn kernel_lines(k: &Kernel) -> BTreeMap<String, (Vec<u64>, u64)> {
     out
 }
 
+/// The second variable by the name `x` is `x$as1` inside of the compiler, and `x_2` in the debugger, which sees all of a method at once.
+fn second(name: &str) -> String {
+    let Some((x, rest)) = name.split_once("$as") else { return String::from(name) };
+    let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
+    match rest[..end].parse::<u64>() {
+        Ok(k) => format!("{x}_{}{}", k + 1, second(&rest[end..])),
+        Err(_) => String::from(name),
+    }
+}
+
 /// Says where each variable is. The fields of a struct lie in places of their own, and are one variable to the user. `types`
 /// has the types of those that a mark names.
 fn declares(book: &mut Book<'_>, held: Vec<Held>, types: &HashMap<&str, &str>, scope: usize, file: usize, line: u64) -> Vec<String> {
@@ -399,8 +409,9 @@ fn declares(book: &mut Book<'_>, held: Vec<Held>, types: &HashMap<&str, &str>, s
     let variable = |book: &mut Book<'_>, name: &str, ty: usize| {
         // How much there is of something is seen by looking at it. LLDB finds this by its name, and takes one with a dot for a part.
         let own = if name.ends_with(".count") || name.ends_with(".length") { ", flags: DIFlagArtificial" } else { "" };
-        let name = if own.is_empty() { String::from(name) } else { format!("__{}", name.replace(".", "_")) };
-        book.add(format!("!DILocalVariable(name: \"{}\", scope: !{scope}, file: !{file}, line: {line}, type: !{ty}{own})", quoted(&name)))
+        let name = second(name);
+        let name = if own.is_empty() { name.clone() } else { format!("__{}", name.replace(".", "_")) };
+        book.add(format!("!DILocalVariable(name: \"{}\", scope: !{scope}, file: !{file}, line: {line}, type: !{ty}{own})", quoted(crate::counts::plain_name(&name))))
     };
     let mut say = |book: &mut Book<'_>, place: &str, name: &str, ty: usize, how: &str| {
         let v = variable(book, name, ty);

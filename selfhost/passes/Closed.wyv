@@ -1,0 +1,386 @@
+// Objects of C: `Database *db` is one place for what C gave, which is closed where its scope ends. What is left is an array of one number, and
+// calls with that number. Does what `closed` in `objects.rt` does; the objects of the program itself are gone before.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Scope.wyv"
+#import "../Statements.wyv"
+#import "../Ways.wyv"
+
+/// Is it an object of C that this scope closes, one that belongs to who called, or something else, with its type if that is a struct?
+typedef enum { OwnObject, GivenObject, OtherValue } Holds;
+
+@interface Standing : Struct
+@property String *name;
+@property String *type;
+@property Holds holds;
+@end
+
+@interface Closed : Object
+@property (strong) Flat *program;
+/// The variables, the last one of a name counts
+@property (strong) MutableArray<Standing> *known;
+/// Those that are open, the first ones first
+@property (strong) MutableArray<Standing> *open;
+/// The type of the object that the last call gives, or an empty one
+@property (copy) String *given;
+@property (strong) Sig *method;
++ (void)run:(Flat *)p;
++ (Expr *)slot:(String *)x;
++ (Expr *)isThere:(Expr *)e;
++ (Stmt *)put:(Expr *)e in:(String *)x line:(UInteger)line;
++ (Stmt *)close:(Standing)h line:(UInteger)line;
++ (BOOL)fills:(String *)x in:(Expr *)e;
+- (BOOL)isObject:(String *)type;
+- (void)add:(String *)name type:(String *)type holds:(Holds)holds;
+- (void)forget:(UInteger)count;
+- (Standing)find:(String *)name;
+- (Expr *)handle:(Standing)h;
+- (void)noAddress:(UInteger)line;
+- (Sig *)declared:(String *)name selector:(String *)selector;
+- (Sig *)anyMethod:(String *)selector;
+- (Expr *)argument:(Expr *)e for:(Param *)p line:(UInteger)line;
+- (void)arguments:(Array<Expr *> *)all from:(UInteger)from of:(Sig *)s line:(UInteger)line into:(Expr *)call;
+- (Expr *)sent:(String *)to selector:(String *)selector with:(Array<Expr *> *)all from:(UInteger)from line:(UInteger)line;
+- (Expr *)named:(Expr *)e line:(UInteger)line;
+- (Expr *)asked:(Expr *)e line:(UInteger)line;
+- (Expr *)expression:(Expr *)e line:(UInteger)line;
+- (Expr *)opened:(String *)type by:(Expr *)e line:(UInteger)line;
+- (void)start:(String *)x type:(String *)type of:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (void)closeFrom:(UInteger)from line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+/// Is it done with that?
+- (BOOL)special:(Stmt *)s inside:(UInteger)inside out:(MutableArray<Stmt *> *)out;
+- (void)statements:(Array<Stmt *> *)body inside:(UInteger)inside out:(MutableArray<Stmt *> *)out;
+- (void)plain:(Sig *)s in:(String *)name;
+@end
+@implementation Closed
++ (Expr *)slot:(String *)x { return [[Expr make:IndexExpr name:x] with:[Expr make:IntExpr number:0]]; }
++ (Expr *)isThere:(Expr *)e { return [Expr make:NotEqual of:e and:[Expr make:IntExpr number:0]]; }
++ (Stmt *)put:(Expr *)e in:(String *)x line:(UInteger)line { return [[[Stmt make:AssignStmt name:x line:line] with:[Expr make:IntExpr number:0]] with:e]; }
+/// It becomes empty, after what was in it is closed.
++ (Stmt *)close:(Standing)h line:(UInteger)line
+{
+    Stmt *s = [Stmt when:[Closed isThere:[Closed slot:h.name]] line:line];
+    [s.body addObject:[Stmt doing:[[Expr call:h.type selector:@"dealloc"] with:[Closed slot:h.name]] line:line]];
+    return s;
+}
+/// Is `&x` in it?
++ (BOOL)fills:(String *)x in:(Expr *)e
+{
+    return [Bodies any:e is:^BOOL(Expr *a) {
+        if (a.kind != CallExpr || ![a.name isEqualToString:@"#address"] || a.parts.count != 1) { return NO; }
+        return [a.parts[0] isName:x];
+    }];
+}
+- (BOOL)isObject:(String *)type { return [self.program.objects containsObject:type]; }
+- (void)add:(String *)name type:(String *)type holds:(Holds)holds { [self.known addObject:(Standing){.name = name, .type = type, .holds = holds}]; }
+- (void)forget:(UInteger)count { while (self.known.count > count) { [self.known removeLastObject]; } }
+/// One without a name if it is not known
+- (Standing)find:(String *)name
+{
+    for (UInteger i = self.known.count; i > 0; i--) { if ([self.known[i - 1].name isEqualToString:name]) { return self.known[i - 1]; } }
+    return (Standing){.name = @"", .type = @"", .holds = OtherValue};
+}
+/// The number that stands for it; nil if it is no object of C
+- (Expr *)handle:(Standing)h
+{
+    if (h.holds == OtherValue) { return nil; }
+    return h.holds == OwnObject ? [Closed slot:h.name] : [Ways variable:h.name];
+}
+- (void)noAddress:(UInteger)line
+{
+    [self.program wrong:@"nothing here has an address that can be taken with `&`: a method returns what it makes, a struct if that is more than one value" line:line];
+}
+- (Sig *)declared:(String *)name selector:(String *)selector
+{
+    for (Named *n in self.program.interfaces) { if ([n.name isEqualToString:name]) { for (Sig *s in n.sigs) { if ([s.selector isEqualToString:selector]) { return s; } } } }
+    for (Named *n in self.program.extensions) { if ([n.name isEqualToString:name]) { for (Sig *s in n.sigs) { if ([s.selector isEqualToString:selector]) { return s; } } } }
+    return nil;
+}
+/// A `-` method of that name, of whatever type
+- (Sig *)anyMethod:(String *)selector
+{
+    for (Named *n in self.program.interfaces) { for (Sig *s in n.sigs) { if (s.isMethod && [s.selector isEqualToString:selector]) { return s; } } }
+    for (Named *n in self.program.extensions) { for (Sig *s in n.sigs) { if (s.isMethod && [s.selector isEqualToString:selector]) { return s; } } }
+    return nil;
+}
+/// What is given for a parameter
+- (Expr *)argument:(Expr *)e for:(Param *)p line:(UInteger)line
+{
+    if ([p.typeName hasPrefix:@"& "]) {
+        String *t = [p.typeName substringFromIndex:2];
+        if (e.kind != CallExpr || ![e.name isEqualToString:@"#address"]) {
+            [self.program wrong:[String stringWithFormat:@"here C puts a `%@`: declare `%@ *x;` and give `&x`", t, t] line:line]; return e;
+        }
+        if (e.parts.count != 1) { [self noAddress:line]; return e; }
+        Expr *x = e.parts[0];
+        if (x.kind != VarExpr) { [self noAddress:line]; return e; }
+        Standing h = [self find:x.name];
+        if (h.holds == OtherValue) { [self noAddress:line]; return e; }
+        if (h.holds == GivenObject) { [self.program wrong:[String stringWithFormat:@"`%@` belongs to who called this: only its own `%@ *` can be filled", x.name, t] line:line]; return e; }
+        if (![h.type isEqualToString:t]) { [self.program wrong:[String stringWithFormat:@"`%@` is a `%@`, and this puts a `%@` there", x.name, h.type, t] line:line]; }
+        return x;
+    }
+    if (!p.isPointer || p.typeName.length == 0 || ![self isObject:p.typeName]) { return [self expression:e line:line]; }
+    String *t = p.typeName;
+    if (e.kind != VarExpr) { [self.program wrong:[String stringWithFormat:@"this takes a `%@`: give a variable that has one, so that it is known who closes it", t] line:line]; return e; }
+    Standing h = [self find:e.name]; Expr *number = [self handle:h];
+    if (!number) { [self.program wrong:[String stringWithFormat:@"this takes a `%@`, and `%@` is none", t, e.name] line:line]; return e; }
+    if (![h.type isEqualToString:t]) { [self.program wrong:[String stringWithFormat:@"`%@` is a `%@`, and this takes a `%@`", e.name, h.type, t] line:line]; }
+    return number;
+}
+/// Without a signature nothing is known of the parameters.
+- (void)arguments:(Array<Expr *> *)all from:(UInteger)from of:(Sig *)s line:(UInteger)line into:(Expr *)call
+{
+    for (UInteger i = from; i < all.count; i++) {
+        Param *p = nil;
+        if (s) { if (i - from < s.params.count) { p = s.params[i - from]; } }
+        Expr *made = p ? [self argument:all[i] for:p line:line] : [self expression:all[i] line:line];
+        [call.parts addObject:made];
+    }
+}
+/// `[to selector…]`; `given` is the type of the object that it returns.
+- (Expr *)sent:(String *)to selector:(String *)selector with:(Array<Expr *> *)all from:(UInteger)from line:(UInteger)line
+{
+    Standing h = [self find:to]; Expr *own = [self handle:h];
+    Sig *s = [self declared:own || h.name.length > 0 ? h.type : to selector:selector];
+    if (own) {
+        if ([selector isEqualToString:@"dealloc"]) { [self.program wrong:[String stringWithFormat:@"`%@` is closed where its scope ends, by itself: leave out `dealloc`", to] line:line]; }
+        BOOL can = NO;
+        if (s) { can = s.isMethod; }
+        if (!can) { [self.program wrong:[String stringWithFormat:@"`%@` declares no `- %@`: what it can do is up to C, and said in its @interface", h.type, selector] line:line]; }
+    } else if (!s) { s = [self anyMethod:selector]; }
+    Expr *e = [Expr call:own ? h.type : to selector:selector];
+    if (own) { [e.parts addObject:own]; }
+    [self arguments:all from:from of:s line:line into:e];
+    self.given = @"";
+    if (s) {
+        // C may change it at any time, so the string is a copy
+        if (s.gift == StringGiven && s.contracts.symbol.length > 0) { return [[Expr call:@"Wyve$FromC" selector:@"stringAt:"] with:e]; }
+        if (s.gift == StructGiven && [s.of hasPrefix:@"* "]) { self.given = [s.of substringFromIndex:2]; }
+    }
+    return e;
+}
+/// What was just sent, which must not give an object
+- (Expr *)named:(Expr *)e line:(UInteger)line
+{
+    if (self.given.length > 0) { [self.program wrong:[String stringWithFormat:@"this gives a `%@`: give it a name first, `%@ *x = …;`, so that it is closed", self.given, self.given] line:line]; }
+    return e;
+}
+- (Expr *)asked:(Expr *)e line:(UInteger)line
+{
+    if (e.kind != VarExpr) { return [self expression:e line:line]; }
+    Expr *number = [self handle:[self find:e.name]];
+    return number ? [Closed isThere:number] : e;
+}
+- (Expr *)expression:(Expr *)e line:(UInteger)line
+{
+    if (e.kind == VarExpr) {
+        String *head = [Walk head:e.name]; Standing h = [self find:head];
+        if (h.holds == OtherValue) { return e; }
+        if (head.length != e.name.length) { [self.program wrong:[String stringWithFormat:@"only C knows what is in a `%@`", h.type] line:line]; }
+        [self.program wrong:[String stringWithFormat:@"`%@` is a `%@` of C: it can be handed to a method, and asked whether it is there, but not copied", e.name, h.type] line:line];
+        return e;
+    }
+    if (e.kind == BlockExpr) {
+        for (Standing h in self.known) { if (h.holds != OtherValue) { if ([Bodies block:e says:h.name]) { [self.program unsupported:@"an object of C in a block" line:line]; } } }
+        return e;
+    }
+    if (e.kind == CallExpr) {
+        if ([e.name isEqualToString:@"#address"]) { [self noAddress:line]; return e; }
+        return [self named:[self sent:e.name selector:e.selector with:e.parts from:0 line:line] line:line];
+    }
+    if (e.kind == SendExpr) {
+        Expr *to = e.parts[0];
+        if (to.kind == VarExpr) { if ([self find:to.name].holds != OtherValue) { return [self named:[self sent:to.name selector:e.selector with:e.parts from:1 line:line] line:line]; } }
+        Expr *new = [Expr send:e.selector to:[self expression:to line:line]];
+        [self arguments:e.parts from:1 of:[self anyMethod:e.selector] line:line into:new];
+        return new;
+    }
+    BOOL both = e.kind == NotExpr || (e.kind == BinaryExpr && (e.op == And || e.op == Or));
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (UInteger i = 0; i < e.parts.count; i++) {
+        Expr *made = both || (e.kind == CondExpr && i == 0) ? [self asked:e.parts[i] line:line] : [self expression:e.parts[i] line:line];
+        [parts addObject:made];
+    }
+    return [Ways rebuilt:e parts:parts];
+}
+/// `Database *x = [… ];`: what C gives is this scope's to close.
+- (Expr *)opened:(String *)type by:(Expr *)e line:(UInteger)line
+{
+    if (e.kind == CallExpr && [e.name isEqualToString:@"#nothing"]) { return [Expr make:IntExpr number:0]; }
+    self.given = @""; Expr *made = e;
+    if (e.kind == CallExpr && ![e.name isEqualToString:@"#address"]) { made = [self sent:e.name selector:e.selector with:e.parts from:0 line:line]; }
+    if (self.given.length == 0) { [self.program wrong:[String stringWithFormat:@"only a function of C gives a `%@`: with two names for one, both would close it", type] line:line]; return made; }
+    if (![self.given isEqualToString:type]) { [self.program wrong:[String stringWithFormat:@"this gives a `%@`, and not a `%@`", self.given, type] line:line]; }
+    return made;
+}
+- (void)start:(String *)x type:(String *)type of:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    Stmt *place = [[Stmt make:BufferStmt name:x line:line] with:[Expr make:IntExpr number:1]]; place.number = UInt64Number;
+    [out addObject:place]; [out addObject:[Closed put:e in:x line:line]];
+    [self add:x type:type holds:OwnObject]; [self.open addObject:(Standing){.name = x, .type = type, .holds = OwnObject}];
+}
+/// The last ones first
+- (void)closeFrom:(UInteger)from line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    for (UInteger i = self.open.count; i > from; i--) { [out addObject:[Closed close:self.open[i - 1] line:line]]; }
+}
+- (BOOL)special:(Stmt *)s inside:(UInteger)inside out:(MutableArray<Stmt *> *)out
+{
+    UInteger l = s.line; Flat *p = self.program;
+    if (s.kind == PointerStmt) {
+        Expr *e = s.exprs[0];
+        if ([self isObject:s.type]) { Expr *made = [self opened:s.type by:e line:l]; [self start:s.name type:s.type of:made line:l out:out]; return YES; }
+        if (e.kind == CallExpr && [e.name isEqualToString:@"#nothing"]) {
+            [p wrong:[String stringWithFormat:@"`%@` needs an array to name: `[Wyve$MutableArray<%@> arrayWithLength:n]`, or a call that returns one", s.name, s.type] line:l];
+            return YES;
+        }
+    }
+    if (s.kind == RecordStmt && [s.type isEqualToString:@"#auto"] && s.exprs.count == 1) {
+        Expr *e = s.exprs[0];
+        if (e.kind == CallExpr && ![e.name isEqualToString:@"#address"]) {
+            Expr *made = [self sent:e.name selector:e.selector with:e.parts from:0 line:l];
+            if (self.given.length > 0) { String *type = self.given; [self start:s.name type:type of:made line:l out:out]; return YES; }
+        }
+    }
+    if (s.kind == RecordStmt && [self isObject:s.type] && ![s.type isEqualToString:@"#auto"]) {
+        [p wrong:[String stringWithFormat:@"only C knows how large a `%@` is: write `%@ *%@`", s.type, s.type, s.name] line:l]; return YES;
+    }
+    if (s.kind == RecordsStmt || s.kind == GrowingStmt) {
+        String *of = [Ways last:s.type];
+        if ([self isObject:of]) { [p unsupported:[String stringWithFormat:@"a `%@` in an array", of] line:l]; return YES; }
+    }
+    if (s.kind == SetStmt) {
+        Standing h = [self find:s.name];
+        if (h.holds == GivenObject) { [p wrong:[String stringWithFormat:@"`%@` belongs to who called this", s.name] line:l]; return YES; }
+        if (h.holds == OwnObject) {
+            Expr *e = [self opened:h.type by:s.exprs[0] line:l]; String *new = [String stringWithFormat:@".new%llu", (UInt64)out.count];
+            [out addObject:[Stmt declare:UInt64Number name:new of:e line:l]]; [out addObject:[Closed close:h line:l]];
+            [out addObject:[Closed put:[Ways variable:new] in:s.name line:l]];
+            return YES;
+        }
+    }
+    if (s.kind == LeaveStmt) { [self closeFrom:inside line:l out:out]; }
+    if (s.kind == ReturnStmt && s.exprs.count == 0) { [self closeFrom:0 line:l out:out]; }
+    if (s.kind == ReturnStmt && s.exprs.count > 0 && self.open.count > 0) {
+        // it may ask what is closed now, so that comes first
+        Expr *e = [self expression:s.exprs[0] line:l]; String *kept = [String stringWithFormat:@".given%llu", (UInt64)self.open.count]; Sig *m = self.method;
+        if (m.gift == NumberGiven) { [out addObject:[Stmt declare:m.number name:kept of:e line:l]]; }
+        else if (m.gift == StructGiven) { [out addObject:[Stmt make:RecordStmt type:m.of name:kept of:e line:l]]; }
+        else if (m.gift == StringGiven) { [out addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:kept of:e line:l]]; }
+        else { [p unsupported:@"returning an array or a dictionary where an object of C is open" line:l]; }
+        [self closeFrom:0 line:l out:out];
+        [out addObject:[[Stmt make:ReturnStmt name:@"" line:l] with:[Ways variable:kept]]];
+        return YES;
+    }
+    return NO;
+}
+/// From `inside` on, what is open is so in the innermost loop.
+- (void)statements:(Array<Stmt *> *)body inside:(UInteger)inside out:(MutableArray<Stmt *> *)out
+{
+    UInteger known = self.known.count; UInteger from = self.open.count;
+    for (Stmt *s in body) {
+        BOOL isLoop = s.kind == WhileStmt || s.kind == LoopStmt;
+        // what is filled again is closed before
+        for (UInteger i = 0; i < self.open.count; i++) {
+            Standing h = self.open[i]; BOOL filled = NO;
+            for (Expr *e in s.exprs) { if ([Closed fills:h.name in:e]) { filled = YES; } }
+            if (!filled) { continue; }
+            if (isLoop) { [self.program unsupported:[String stringWithFormat:@"filling `%@` in the condition of a loop: call it in the loop, and leave with `break`,", h.name] line:s.line]; }
+            [out addObject:[Closed close:h line:s.line]]; [out addObject:[Closed put:[Expr make:IntExpr number:0] in:h.name line:s.line]];
+        }
+        if (self.program.mistakes.count > 0) { return; }
+        BOOL done = [self special:s inside:inside out:out];
+        if (self.program.mistakes.count > 0) { return; }
+        if (done) { continue; }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) {
+            Expr *made = s.kind == IfStmt || s.kind == WhileStmt ? [self asked:e line:s.line] : [self expression:e line:s.line];
+            [new.exprs addObject:made];
+        }
+        UInteger here = self.known.count; UInteger loop = isLoop ? self.open.count : inside;
+        if (s.kind == LoopStmt) { [self add:s.name type:@"" holds:OtherValue]; }
+        [self statements:s.body inside:loop out:new.body]; [self statements:s.other inside:loop out:new.other];
+        [self forget:here];
+        if (s.kind == RecordStmt || s.kind == RecordsStmt || s.kind == PointerStmt || s.kind == GrowingStmt) {
+            if (![s.type isEqualToString:@"frozen"] && ![s.type isEqualToString:@"fixed"]) { [self add:s.name type:[Ways last:s.type] holds:OtherValue]; }
+        }
+        if (s.kind == DeclareStmt || s.kind == BufferStmt) { [self add:s.name type:@"" holds:OtherValue]; }
+        [out addObject:new];
+    }
+    if (self.open.count > from && ![Flow ends:body]) { Stmt *last = body[body.count - 1]; [self closeFrom:from line:last.line out:out]; }
+    while (self.open.count > from) { [self.open removeLastObject]; }
+    [self forget:known];
+}
+/// As the rest of the compiler knows it: with numbers for the objects, and with a `self` that is one of the parameters.
+- (void)plain:(Sig *)s in:(String *)name
+{
+    BOOL ofC = s.contracts.symbol.length > 0; Flat *f = self.program;
+    for (Param *p in s.params) {
+        String *t = p.typeName;
+        if (t.length == 0) { continue; }
+        if ([t hasPrefix:@"& "]) {
+            String *of = [t substringFromIndex:2];
+            if (!ofC || ![self isObject:of]) { [f unsupported:[String stringWithFormat:@"`%@ **` as a parameter, other than of a function of C that gives a `CObject`,", of] line:s.line]; return; }
+            // there is always a place for one, so no length has to be asked for
+            p.typeName = @""; p.number = UInt64Number; p.isPointer = YES; p.isConst = NO;
+            [s.contracts.objects addObject:[@"& " stringByAppendingString:p.name]];
+        } else if ([self isObject:t]) {
+            if (!p.isPointer) { [f wrong:[String stringWithFormat:@"only C knows how large a `%@` is: write `(%@ *)%@`", t, t, p.name] line:s.line]; return; }
+            p.typeName = @""; p.number = UInt64Number; p.isPointer = NO; p.isConst = NO;
+            [s.contracts.objects addObject:p.name];
+        } else if (ofC && ![t isEqualToString:@"Wyve$String"]) {
+            [f unsupported:[String stringWithFormat:@"passing `%@` to C, other than a number, a string, an array of numbers or a `CObject`,", p.name] line:s.line]; return;
+        }
+    }
+    BOOL place = s.gift == StringGiven && ofC;
+    if (s.gift == StructGiven && [s.of hasPrefix:@"* "]) {
+        String *t = [s.of substringFromIndex:2];
+        if (![self isObject:t]) { [f unsupported:[String stringWithFormat:@"return type `%@ *`", t] line:s.line]; return; }
+        if (!ofC) { [f unsupported:[String stringWithFormat:@"returning a `%@`, which is closed where its scope ends,", t] line:s.line]; return; }
+        place = YES;
+    }
+    if (place) { [s give:(Gives){.kind = NumberGiven, .number = UInt64Number, .how = @"", .name = @""}]; s.contracts.givesPlace = YES; }
+    if (ofC && s.isMethod && [self isObject:name]) {
+        s.isMethod = NO;
+        // a name that no program can write
+        [s.contracts.objects addObject:@"self$"];
+        Param *own = [Param of:(Type){.number = UInt64Number, .name = @"", .isPointer = NO, .isConst = NO}]; own.name = @"self$";
+        MutableArray<Param *> *all = [MutableArray array]; [all addObject:own];
+        for (Param *p in s.params) { [all addObject:p]; }
+        s.params = all;
+    }
+}
++ (void)run:(Flat *)p
+{
+    Closed *c = [[Closed alloc] init]; c.program = p; c.known = [MutableArray array]; c.open = [MutableArray array]; c.given = @"";
+    for (Four part in p.parts) {
+        for (String *n in p.objects) {
+            if (![Ways says:part.c name:n]) { continue; }
+            Named *in = [p interfaceNamed:part.a];
+            [p unsupported:[String stringWithFormat:@"`%@`, an object of C in a struct: `%@`", part.b, n] line:in ? in.line : 1]; return;
+        }
+    }
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            [c forget:0]; c.method = m.sig;
+            // the first one of a name counts
+            for (UInteger k = m.sig.params.count; k > 0; k--) {
+                Param *a = m.sig.params[k - 1];
+                BOOL taken = a.isPointer && a.typeName.length > 0 && [c isObject:a.typeName];
+                [c add:a.name type:taken ? a.typeName : [Ways last:a.typeName] holds:taken ? GivenObject : OtherValue];
+            }
+            MutableArray<Stmt *> *made = [MutableArray array]; [c statements:m.body inside:0 out:made];
+            if (p.mistakes.count > 0) { return; }
+            [m.body removeAllObjects]; [m.body addObjectsFromArray:made];
+            [c plain:m.sig in:@""];
+            if (p.mistakes.count > 0) { return; }
+        }
+    }
+    for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { [c plain:s in:i.name]; } }
+    for (Named *i in p.extensions) { for (Sig *s in i.sigs) { [c plain:s in:i.name]; } }
+}
+@end

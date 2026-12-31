@@ -1,0 +1,536 @@
+// A dictionary, a set, an array of strings, an array of arrays or a C array that is a property becomes a struct in the struct, and so does
+// what an array of dictionaries or a dictionary of arrays holds. Does what `spelled` and `source` of `fixed.rt`, `groups.rt`, `records.rt`,
+// `nested.rt` and `maps.rt` do. What becomes of `p.sums[key]` comes later.
+
+#import "Lexer.wyv"
+#import "Names.wyv"
+#import "Tree.wyv"
+#import "Scan.wyv"
+
+/// A struct that is made: its name, and the type of what it holds. For a C array the type and how many there are.
+@interface Made : Struct
+@property String *name;
+@property String *of;
+@property UInteger count;
+@end
+
+/// The library's texts for them
+@interface HeldTexts : Struct
+@property String *map;
+@property String *mapNumbers;
+@property String *mapText;
+@property String *texts;
+@end
+
+@interface Holder : Struct
+@property MutableArray<Token> *out;
+@property MutableArray<Made> *found;
+@property MutableArray<Made> *fixed;
+@property String *why;
+@property UInteger whyLine;
+@property BOOL unsupported;
+- (BOOL)wrong:(String *)why line:(UInteger)line;
+- (BOOL)unsupported:(String *)why line:(UInteger)line;
+- (void)find:(String *)name of:(String *)of;
+- (void)word:(String *)w line:(UInteger)line;
+- (void)symbol:(String *)s line:(UInteger)line;
+// C arrays
+- (BOOL)fixed:(MutableArray<Token> *)ts;
+- (UInteger)fieldsOf:(Array<Token> *)ts at:(UInteger)i;
+- (BOOL)field:(Array<Token> *)ts from:(UInteger)from to:(UInteger)to of:(String *)of line:(UInteger)line;
+// what arrays and dictionaries hold
+- (void)groups:(Array<Token> *)ts into:(MutableArray<Token> *)out;
+- (BOOL)records:(Array<Token> *)ts lines:(BOOL)lines into:(MutableArray<Token> *)out;
+- (UInteger)plane:(Array<Token> *)ts at:(UInteger)i into:(MutableArray<Token> *)out;
+// properties
+- (BOOL)read:(MutableArray<Token> *)ts lines:(BOOL)lines;
+- (UInteger)texts:(Array<Token> *)ts at:(UInteger)i told:(Array<Token> *)told line:(UInteger)line;
+- (UInteger)set:(Array<Token> *)ts at:(UInteger)i told:(Array<Token> *)told line:(UInteger)line;
+- (UInteger)rows:(Array<Token> *)ts at:(UInteger)i told:(Array<Token> *)told;
+- (UInteger)dictionary:(Array<Token> *)ts at:(UInteger)i told:(Array<Token> *)told line:(UInteger)line;
+- (void)withoutCopy:(Array<Token> *)told line:(UInteger)line;
++ (BOOL)isArray:(Array<Token> *)ts at:(UInteger)i;
++ (BOOL)opensArray:(Array<Token> *)ts at:(UInteger)i;
++ (int)lineAt:(Array<Token> *)ts at:(UInteger)i;
++ (BOOL)hasLines:(MutableArray<Token> *)ts;
++ (UInt64)length:(Array<Token> *)ts at:(UInteger)i;
++ (Number)key:(String *)word;
++ (BOOL)has:(String *)word in:(Array<Token> *)ts;
+// the structs themselves
++ (String *)halvesFrom:(UInteger)lo to:(UInteger)hi;
++ (String *)fixedSource:(Array<Made> *)found;
+- (String *)source:(HeldTexts)texts;
+- (String *)wrapped:(Made)m;
+- (String *)textsThatChange:(BOOL)changes;
++ (String *)dictionary:(Made)m from:(HeldTexts)texts;
+@end
+@implementation Holder
+- (BOOL)wrong:(String *)why line:(UInteger)line { self.why = why; self.whyLine = line; return NO; }
+- (BOOL)unsupported:(String *)why line:(UInteger)line { self.unsupported = YES; return [self wrong:why line:line]; }
+- (void)find:(String *)name of:(String *)of
+{
+    for (Made m in self.found) { if ([m.name isEqualToString:name]) { return; } }
+    [self.found addObject:(Made){.name = name, .of = of}];
+}
+- (void)word:(String *)w line:(UInteger)line { [self.out addObject:[Scan word:w line:line]]; }
+- (void)symbol:(String *)s line:(UInteger)line { [self.out addObject:[Scan symbol:s line:line]]; }
++ (BOOL)isArray:(Array<Token> *)ts at:(UInteger)i { return [Scan isWord:@"MutableArray" in:ts at:i] || [Scan isWord:@"Array" in:ts at:i]; }
++ (BOOL)opensArray:(Array<Token> *)ts at:(UInteger)i { return [Holder isArray:ts at:i] && [Scan is:@"<" in:ts at:i + 1]; }
++ (BOOL)has:(String *)word in:(Array<Token> *)ts
+{
+    for (Token t in ts) { if ([t isWord:word]) { return YES; } }
+    return NO;
+}
+/// The number that the keys of a dictionary can be, by its name as it was written, or `NoNumber`
++ (Number)key:(String *)word
+{
+    String *own = [@"Wyve$" stringByAppendingString:word]; Namer names = [Namer new];
+    Array<String *> *all = @[word, [names other:word], [names other:own], own];
+    for (String *w in all) {
+        Number n = [Numbers named:w];
+        if (n != NoNumber) { return [Numbers isKey:n] ? n : NoNumber; }
+    }
+    return NoNumber;
+}
+
+/// The number in the brackets, which may be the name of a constant of this file. `UInt64Max` if there is none.
++ (UInt64)length:(Array<Token> *)ts at:(UInteger)i
+{
+    UInt64 none = 0xffffffffffffffff;
+    if (i >= ts.count) { return none; }
+    if (ts[i].kind == IntToken) { return ts[i].number; }
+    if (ts[i].kind != WordToken) { return none; }
+    for (UInteger k = 0; k + 5 < ts.count; k++) {
+        if ([ts[k] isWord:@"const"] && [ts[k + 2] isWord:ts[i].text] && [ts[k + 3] isSymbol:@"="] && ts[k + 4].kind == IntToken && [ts[k + 5] isSymbol:@";"]) { return ts[k + 4].number; }
+    }
+    return none;
+}
+/// One of the fields between the commas, with a `;` after it
+- (BOOL)field:(Array<Token> *)ts from:(UInteger)from to:(UInteger)to of:(String *)of line:(UInteger)line
+{
+    String *type = of;
+    if (to != from + 1) {
+        if (to != from + 4 || ![ts[from + 1] isSymbol:@"["] || ![ts[from + 3] isSymbol:@"]"]) {
+            UInteger lengths = 0;
+            for (UInteger k = from; k < to; k++) { if ([ts[k] isSymbol:@"["]) { lengths += 1; } }
+            if (lengths > 1) { return [self unsupported:@"an array with two lengths in a struct: give it one, `m[9]`, and look at `m[3 * i + j]`" line:line]; }
+            return [self wrong:@"an array in a struct is written `int xs[4];`" line:line];
+        }
+        UInt64 n = [Holder length:ts at:from + 2];
+        BOOL isNumber = ts[from + 2].kind == IntToken;
+        if (n == 0) { return [self wrong:@"an array in a struct has at least one element" line:line]; }
+        if (n == 0xffffffffffffffff && !isNumber) { return [self wrong:@"the length of an array in a struct is a number, or a constant of this file that is one" line:line]; }
+        if (n > 16) {
+            return [self unsupported:[String stringWithFormat:@"an array of %llu in a struct: up to 16 lie in the struct itself. Use a `MutableArray<%@> *`, of which each struct has its own, too", n, of] line:line];
+        }
+        BOOL known = NO;
+        for (Made m in self.fixed) { if (m.count == n && [m.of isEqualToString:of]) { known = YES; } }
+        type = [String stringWithFormat:@"Wyve$Fixed%llu_%@", n, of];
+        if (!known) { [self.fixed addObject:(Made){.name = type, .of = of, .count = n}]; }
+    }
+    [self word:type line:line]; [self.out addObject:ts[from]]; [self symbol:@";" line:line];
+    return YES;
+}
+/// The fields up to the `;`, of which there is a line for each that has a length: where the `;` is, or 0 if none has one
+- (UInteger)fieldsOf:(Array<Token> *)ts at:(UInteger)i
+{
+    if (ts[i].kind != WordToken) { return 0; }
+    String *of = ts[i].text; UInteger line = ts[i].line; UInteger end = i; BOOL has = NO;
+    while (end < ts.count && ![ts[end] isSymbol:@";"] && ![ts[end] isSymbol:@"}"] && ![ts[end] isSymbol:@"{"] && ![ts[end] isSymbol:@"("]) {
+        if (end > i && [ts[end] isSymbol:@"["]) { has = YES; }
+        end += 1;
+    }
+    if (!has || ![Scan is:@";" in:ts at:end] || [ts[i + 1] isSymbol:@"<"]) { return 0; }
+    if ([ts[i + 1] isSymbol:@"*"]) {
+        [self unsupported:[String stringWithFormat:@"a `%@ * […]` in a struct: its elements can be numbers. Use a `MutableArray<%@ *> *`", of, of] line:line]; return 0;
+    }
+    if (![@[@"int", @"float", @"double", @"BOOL", @"Byte", @"UInteger", @"Integer", @"Int32", @"Int64", @"UInt32", @"UInt64"] containsObject:of]) {
+        [self unsupported:[String stringWithFormat:@"a `%@ […]` in a struct: its elements can be numbers. Use a `MutableArray<%@> *`", of, of] line:line]; return 0;
+    }
+    UInteger from = i + 1;
+    for (UInteger k = i + 1; k <= end; k++) {
+        if (k < end && ![ts[k] isSymbol:@","]) { continue; }
+        if (![self field:ts from:from to:k of:of line:line]) { return 0; }
+        from = k + 1;
+    }
+    // the last `;` is there already
+    [self.out removeLastObject];
+    return end;
+}
+/// The tokens with a struct for each C array in a struct. They come into `out`.
+- (BOOL)fixed:(MutableArray<Token> *)ts
+{
+    // in the `{ }` of a `typedef struct`
+    BOOL inside = NO; UInteger i = 0;
+    while (i < ts.count) {
+        Token t = ts[i]; UInteger end = 0;
+        if (t.kind == AtToken && [t.text isEqualToString:@"property"]) {
+            UInteger j = i + 1;
+            if ([Scan is:@"(" in:ts at:j]) { while (j < ts.count && ![ts[j] isSymbol:@")"]) { j += 1; } j += 1; }
+            // Objective-C has none that is an array
+            if ([Scan hasWord:ts at:j] && [Scan hasWord:ts at:j + 1] && [Scan is:@"[" in:ts at:j + 2]) {
+                String *of = ts[j].text; String *x = ts[j + 1].text;
+                return [self wrong:[String stringWithFormat:@"a property cannot be a C array: put it in a struct, `typedef struct { %@ %@[…]; } Row;`, and that in the property, or use a `MutableArray<%@> *`", of, x, of] line:t.line];
+            }
+        } else if (inside && [t isSymbol:@"}"]) { inside = NO;
+        } else if (inside && ([ts[i - 1] isSymbol:@"{"] || [ts[i - 1] isSymbol:@";"])) {
+            end = [self fieldsOf:ts at:i];
+            if (self.why.length > 0) { return NO; }
+        } else if ([t isSymbol:@"{"] && i >= 2 && ([ts[i - 1] isWord:@"struct"] || [ts[i - 2] isWord:@"struct"])) { inside = YES; }
+        if (end > 0) { i = end; continue; }
+        [self.out addObject:t]; i += 1;
+    }
+    return YES;
+}
+
+/// A struct for each array that a dictionary holds
+- (void)groups:(Array<Token> *)ts into:(MutableArray<Token> *)out
+{
+    UInteger i = 0;
+    while (i < ts.count) {
+        [out addObject:ts[i]]; i += 1;
+        if (!([ts[i - 1] isWord:@"MutableDictionary"] || [ts[i - 1] isWord:@"Dictionary"]) || ![Scan is:@"<" in:ts at:i]) { continue; }
+        // where the type of the values begins
+        UInteger at = [Scan is:@"," in:ts at:i + 2] ? i + 3 : [Scan is:@"*" in:ts at:i + 2] && [Scan is:@"," in:ts at:i + 3] ? i + 4 : i + 1;
+        if (![Holder opensArray:ts at:at] || ![Scan hasWord:ts at:at + 2] || [Scan is:@"<" in:ts at:at + 3]) { continue; }
+        String *of = ts[at + 2].text;
+        UInteger end = [of isEqualToString:@"String"] && [Scan is:@"*" in:ts at:at + 3] ? at + 4 : at + 3;
+        if (![Scan is:@">" in:ts at:end] || ![Scan is:@"*" in:ts at:end + 1] || ![Scan is:@">" in:ts at:end + 2]) { continue; }
+        String *name = [([ts[at] isWord:@"MutableArray"] ? @"Wyve$Group_" : @"Wyve$KeptGroup_") stringByAppendingString:of];
+        [self find:name of:of];
+        for (UInteger k = i; k < at; k++) { [out addObject:ts[k]]; }
+        [out addObject:[Scan word:name line:ts[at].line]];
+        i = end + 2;
+    }
+}
+/// `Array<MutableArray<String *> *>` from `i` on: 1 if the inner ones change, 0 if they do not, and -1 if it is none
++ (int)lineAt:(Array<Token> *)ts at:(UInteger)i
+{
+    if (![Holder opensArray:ts at:i] || ![Holder opensArray:ts at:i + 2] || ![Scan isWord:@"String" in:ts at:i + 4] || ![Scan is:@"*" in:ts at:i + 5]) { return -1; }
+    if (![Scan is:@">" in:ts at:i + 6] || ![Scan is:@"*" in:ts at:i + 7] || ![Scan is:@">" in:ts at:i + 8]) { return -1; }
+    return [ts[i + 2] isWord:@"MutableArray"] ? 1 : 0;
+}
+/// Is there such an array whose inner ones grow, and that is no property?
++ (BOOL)hasLines:(MutableArray<Token> *)ts
+{
+    UInteger from = 0;
+    for (UInteger i = 0; i < ts.count; i++) {
+        if (ts[i].kind == AtToken && [ts[i].text isEqualToString:@"property"]) {
+            from = i + 1;
+            // past `(nonatomic, copy)`
+            if ([Scan is:@"(" in:ts at:from]) {
+                UInteger k = from;
+                while (k < ts.count && ![ts[k] isSymbol:@")"]) { k += 1; }
+                from = k < ts.count ? k + 1 : from + 1;
+            }
+            from += 1;
+        }
+        if (i >= from && [Holder lineAt:ts at:i] == 1) { return YES; }
+    }
+    return NO;
+}
+/// `Array<Array<Array<int> *> *>` with a struct for what the first holds: where it ends, or 0
+- (UInteger)plane:(Array<Token> *)ts at:(UInteger)i into:(MutableArray<Token> *)out
+{
+    if (![Holder opensArray:ts at:i - 1] || ![Holder opensArray:ts at:i + 1] || ![Holder opensArray:ts at:i + 3]) { return 0; }
+    MutableString *said = [MutableString string]; UInteger end = i + 5; UInteger deep = 1; BOOL more = NO;
+    while (deep > 0 && end < ts.count) {
+        if ([ts[end] isSymbol:@"<"]) { deep += 1; } else if ([ts[end] isSymbol:@">"]) { deep -= 1; }
+        if (deep > 0) {
+            String *w = [ts[end] shown]; UInteger a = 0; UInteger b = w.length;
+            if (ts[end].kind != WordToken) {
+                while (a < b && w[a] == '`') { a += 1; }
+                while (b > a && w[b - 1] == '`') { b -= 1; }
+                w = [w substringFrom:a length:b - a];
+            } else { w = ts[end].text; }
+            if ([w containsString:@"<"]) { more = YES; }
+            [said appendString:w]; [said appendString:@" "];
+        }
+        end += 1;
+    }
+    if (![Scan is:@"*" in:ts at:end] || ![Scan is:@">" in:ts at:end + 1] || ![Scan is:@"*" in:ts at:end + 2]) { return 0; }
+    if (more) { [self unsupported:@"arrays more than three deep: put a struct with an array in between" line:ts[i].line]; return 0; }
+    String *of = [[said copy] stringByTrimmingWhitespace];
+    MutableString *name = [MutableString string];
+    [name appendString:[ts[i + 1] isWord:@"Array"] ? @"Wyve$KeptPlane_" : [ts[i + 3] isWord:@"Array"] ? @"Wyve$KeptRowsPlane_" : @"Wyve$Plane_"];
+    for (UInteger k = 0; k < of.length; k++) { if (of[k] != '_' && [Letters isInWord:of[k]]) { [name appendFormat:@"%c", of[k]]; } }
+    [self find:[name copy] of:of];
+    [out addObject:ts[i]]; [out addObject:[Scan word:[name copy] line:ts[i].line]];
+    return end + 3;
+}
+/// A struct for each dictionary that an array holds, and for each array of arrays that one does. `groups:into:` was here before.
+- (BOOL)records:(Array<Token> *)ts lines:(BOOL)lines into:(MutableArray<Token> *)out
+{
+    UInteger i = 0;
+    while (i < ts.count) {
+        [out addObject:ts[i]]; i += 1;
+        if (![Holder opensArray:ts at:i - 1]) { continue; }
+        int line = lines ? [Holder lineAt:ts at:i - 1] : -1;
+        if (line >= 0) {
+            String *name = line == 1 ? @"Wyve$Line_String" : @"Wyve$KeptLine_String";
+            [self find:name of:@"String"];
+            [out addObject:ts[i]]; [out addObject:[Scan word:name line:ts[i].line]];
+            i += 7;
+            continue;
+        }
+        UInteger past = [self plane:ts at:i into:out];
+        if (self.why.length > 0) { return NO; }
+        if (past > 0) { i = past; continue; }
+        BOOL changes = [Scan isWord:@"MutableDictionary" in:ts at:i + 1];
+        if (!(changes || [Scan isWord:@"Dictionary" in:ts at:i + 1]) || ![Scan is:@"<" in:ts at:i + 2]) { continue; }
+        UInteger at = i + 3; String *by = @"";
+        if ([Scan isWord:@"String" in:ts at:at] && [Scan is:@"*" in:ts at:at + 1] && [Scan is:@"," in:ts at:at + 2]) { at += 3; }
+        else if ([Scan is:@"," in:ts at:at + 1]) { by = [String stringWithFormat:@"$%@_", ts[at].kind == WordToken ? ts[at].text : @""]; at += 2; }
+        if (![Scan hasWord:ts at:at] || [Scan is:@"<" in:ts at:at + 1]) { continue; }
+        String *of = ts[at].text; UInteger end = [Scan is:@"*" in:ts at:at + 1] ? at + 2 : at + 1;
+        if (![Scan is:@">" in:ts at:end] || ![Scan is:@"*" in:ts at:end + 1] || ![Scan is:@">" in:ts at:end + 2]) { continue; }
+        String *name = [String stringWithFormat:@"%@%@%@", changes ? @"Wyve$Entry_" : @"Wyve$KeptEntry_", by, of];
+        [self find:name of:of];
+        [out addObject:ts[i]]; [out addObject:[Scan word:name line:ts[i].line]];
+        i = end + 2;
+    }
+    return YES;
+}
+
+/// The attributes of a property without `copy`, as each struct has its own, and without `strong`, which prints the same
+- (void)withoutCopy:(Array<Token> *)told line:(UInteger)line
+{
+    BOOL any = NO;
+    for (Token t in told) {
+        if ([t isSymbol:@"("] || [t isSymbol:@")"] || [t isSymbol:@","] || [t isWord:@"copy"] || [t isWord:@"strong"]) { continue; }
+        if (any) { [self symbol:@"," line:line]; } else { [self symbol:@"(" line:line]; }
+        [self.out addObject:t]; any = YES;
+    }
+    if (any) { [self symbol:@")" line:line]; }
+}
+/// These four put the struct in place of a type that begins at `i`, and give where that ends, or 0 if it is something else or wrong.
+- (UInteger)texts:(Array<Token> *)ts at:(UInteger)i told:(Array<Token> *)told line:(UInteger)line
+{
+    if (![Holder opensArray:ts at:i] || ![Scan isWord:@"String" in:ts at:i + 2] || ![Scan is:@"*" in:ts at:i + 3] || ![Scan is:@">" in:ts at:i + 4] || ![Scan is:@"*" in:ts at:i + 5]) { return 0; }
+    BOOL changes = [ts[i] isWord:@"MutableArray"];
+    if (changes && [Holder has:@"strong" in:told]) { [self wrong:@"`strong` would be one array in two structs, and a struct is a value: leave it out, and each has its own" line:line]; return 0; }
+    [self withoutCopy:told line:line]; [self word:[self textsThatChange:changes] line:line];
+    return i + 6;
+}
+- (UInteger)set:(Array<Token> *)ts at:(UInteger)i told:(Array<Token> *)told line:(UInteger)line
+{
+    BOOL changes = [Scan isWord:@"MutableSet" in:ts at:i];
+    if (!(changes || [Scan isWord:@"Set" in:ts at:i]) || ![Scan is:@"<" in:ts at:i + 1]) { return 0; }
+    String *kind = changes ? @"MutableSet" : @"Set";
+    if (changes && [Holder has:@"strong" in:told]) { [self wrong:@"`strong` would be one set in two structs, and a struct is a value: leave it out, and each has its own" line:line]; return 0; }
+    String *by = @""; UInteger end = i + 3;
+    if ([Scan isWord:@"String" in:ts at:i + 2] && [Scan is:@"*" in:ts at:i + 3]) { end = i + 4; }
+    else if ([Scan hasWord:ts at:i + 2] && [Holder key:ts[i + 2].text] != NoNumber) { by = [String stringWithFormat:@"$%@_", ts[i + 2].text]; }
+    else { [self wrong:[String stringWithFormat:@"a `%@` can hold strings and whole numbers: `%@<String *> *`", kind, kind] line:line]; return 0; }
+    if (![Scan is:@">" in:ts at:end] || ![Scan is:@"*" in:ts at:end + 1]) { [self wrong:[String stringWithFormat:@"a set is written `%@<String *> *` or `%@<int> *`", kind, kind] line:line]; return 0; }
+    [self withoutCopy:told line:line];
+    String *name = [String stringWithFormat:@"%@%@Member_BOOL", changes ? @"Wyve$Map_" : @"Wyve$KeptMap_", by];
+    [self find:name of:@"BOOL"]; [self word:name line:line];
+    return end + 2;
+}
+- (UInteger)rows:(Array<Token> *)ts at:(UInteger)i told:(Array<Token> *)told
+{
+    if (![Holder opensArray:ts at:i] || ![Holder opensArray:ts at:i + 2]) { return 0; }
+    UInteger line = ts[i].line; UInteger at = i + 5;
+    if (![Scan hasWord:ts at:i + 4] || [Scan is:@"<" in:ts at:i + 5]) { [self unsupported:@"arrays more than two deep in a struct" line:line]; return 0; }
+    String *of = ts[i + 4].text; BOOL isText = [of isEqualToString:@"String"];
+    if (isText && [Scan is:@"*" in:ts at:at]) { at += 1; }
+    if (![Scan is:@">" in:ts at:at] || ![Scan is:@"*" in:ts at:at + 1] || ![Scan is:@">" in:ts at:at + 2] || ![Scan is:@"*" in:ts at:at + 3]) {
+        [self wrong:[String stringWithFormat:@"an array of arrays is written `MutableArray<MutableArray<%@> *> *`", isText ? @"String *" : of] line:line]; return 0;
+    }
+    String *name = [([ts[i + 2] isWord:@"MutableArray"] ? @"Wyve$Row_" : @"Wyve$KeptRow_") stringByAppendingString:of];
+    [self find:name of:of];
+    for (Token t in told) { [self.out addObject:t]; }
+    [self.out addObject:ts[i]]; [self.out addObject:ts[i + 1]]; [self word:name line:line]; [self symbol:@">" line:line]; [self symbol:@"*" line:line];
+    return at + 4;
+}
+- (UInteger)dictionary:(Array<Token> *)ts at:(UInteger)i told:(Array<Token> *)told line:(UInteger)line
+{
+    BOOL changes = [Scan isWord:@"MutableDictionary" in:ts at:i];
+    if (!(changes || [Scan isWord:@"Dictionary" in:ts at:i]) || ![Scan is:@"<" in:ts at:i + 1]) { return 0; }
+    if (changes && [Holder has:@"strong" in:told]) { [self wrong:@"`strong` would be one dictionary in two structs, and a struct is a value: leave it out, and each has its own" line:line]; return 0; }
+    [self withoutCopy:told line:line];
+    UInteger at = i + 2; String *key = @"";
+    // the type of the keys may be left out
+    if ([Scan isWord:@"String" in:ts at:at] && [Scan is:@"*" in:ts at:at + 1] && [Scan is:@"," in:ts at:at + 2]) { at += 3; }
+    if ([Scan is:@"," in:ts at:at + 1]) {
+        if (![Scan hasWord:ts at:at] || [Holder key:ts[at].text] == NoNumber) { [self wrong:@"the keys of a dictionary are strings, or whole numbers" line:line]; return 0; }
+        key = ts[at].text; at += 2;
+    }
+    if (![Scan hasWord:ts at:at]) { [self wrong:@"expected the type of what the dictionary holds" line:line]; return 0; }
+    String *of = ts[at].text; at += 1;
+    if ([Scan is:@"<" in:ts at:at]) { [self unsupported:[String stringWithFormat:@"a dictionary of `%@<…>` in a struct", of] line:line]; return 0; }
+    if ([Scan is:@"*" in:ts at:at]) { at += 1; }
+    if (![Scan is:@">" in:ts at:at] || ![Scan is:@"*" in:ts at:at + 1]) {
+        String *before = key.length > 0 ? [key stringByAppendingString:@", "] : @"";
+        [self wrong:[String stringWithFormat:@"a dictionary is written `%@<%@%@> *`", changes ? @"MutableDictionary" : @"Dictionary", before, of] line:line]; return 0;
+    }
+    String *by = key.length > 0 ? [String stringWithFormat:@"$%@_", key] : @"";
+    String *name = [String stringWithFormat:@"%@%@%@", changes ? @"Wyve$Map_" : @"Wyve$KeptMap_", by, of];
+    [self find:name of:of]; [self word:name line:line];
+    return at + 2;
+}
+/// The tokens with a struct for each of these come into `out`. `lines`: does the program have an array that `hasLines:` finds?
+- (BOOL)read:(MutableArray<Token> *)all lines:(BOOL)lines
+{
+    MutableArray<Token> *grouped = [MutableArray array]; [self groups:all into:grouped];
+    MutableArray<Token> *ts = [MutableArray array];
+    if (![self records:grouped lines:lines into:ts]) { return NO; }
+    // In `@implementation Settings { MutableDictionary<…> *_all; }` each variable is like a property. An object has its arrays another way.
+    BOOL hasOwn = NO; UInteger open = 0; BOOL inObject = NO; UInteger i = 0;
+    while (i < ts.count) {
+        Token t = ts[i]; BOOL isInterface = [Scan isAt:@"interface" in:ts at:i];
+        if (isInterface) { inObject = [Scan is:@":" in:ts at:i + 2] && [Scan isWord:@"Object" in:ts at:i + 3]; }
+        else if ([Scan isAt:@"end" in:ts at:i]) { inObject = NO; }
+        if (isInterface || [Scan isAt:@"implementation" in:ts at:i]) {
+            open = i + 1;
+            while (open < ts.count && (ts[open].kind == WordToken || (ts[open].kind == SymbolToken && [@[@":", @"<", @">", @",", @"(", @")"] containsObject:ts[open].text]))) { open += 1; }
+            hasOwn = [Scan is:@"{" in:ts at:open];
+        }
+        if (hasOwn && i > open && [t isSymbol:@"}"]) { hasOwn = NO; }
+        BOOL isOwn = hasOwn && (i == open || (i > open && ([t isSymbol:@";"] || t.kind == AtToken)));
+        BOOL isProperty = isOwn || [Scan isAt:@"property" in:ts at:i];
+        [self.out addObject:t]; i += 1;
+        if (!isProperty || inObject) { continue; }
+        MutableArray<Token> *told = [MutableArray array];
+        if ([Scan is:@"(" in:ts at:i]) {
+            while (i < ts.count && ![ts[i] isSymbol:@")"]) { [told addObject:ts[i]]; i += 1; }
+            [told addObject:ts[MIN(i, ts.count - 1)]]; i += 1;
+        }
+        UInteger past = [self texts:ts at:i told:told line:t.line];
+        if (past == 0 && self.why.length == 0) { past = [self set:ts at:i told:told line:t.line]; }
+        if (past == 0 && self.why.length == 0) { past = [self rows:ts at:i told:told]; }
+        if (past == 0 && self.why.length == 0) { past = [self dictionary:ts at:i told:told line:t.line]; }
+        if (self.why.length > 0) { return NO; }
+        if (past > 0) { i = past; continue; }
+        for (Token one in told) { [self.out addObject:one]; }
+    }
+    return YES;
+}
+
+/// What looks for element `i`, by halves
++ (String *)halvesFrom:(UInteger)lo to:(UInteger)hi
+{
+    if (hi - lo == 1) { return [String stringWithFormat:@"self.e%zu", lo]; }
+    UInteger mid = (lo + hi) / 2;
+    return [String stringWithFormat:@"(i < %zu ? %@ : %@)", mid, [Holder halvesFrom:lo to:mid], [Holder halvesFrom:mid to:hi]];
+}
++ (String *)fixedSource:(Array<Made> *)found
+{
+    MutableString *out = [MutableString string];
+    for (Made m in found) {
+        [out appendFormat:@"@interface %@ : Struct\n", m.name];
+        for (UInteger k = 0; k < m.count; k++) { [out appendFormat:@"@property %@ e%zu;\n", m.of, k]; }
+        [out appendFormat:@"- (%@)at:(UInteger)i;\n- (void)set:(%@)v at:(UInteger)i;\n@end\n@implementation %@\n", m.of, m.of, m.name];
+        // this stops the program if there is no such element
+        [out appendFormat:@"- (%@)at:(UInteger)i { UInteger left = %zu - i; return %@; }\n", m.of, m.count - 1, [Holder halvesFrom:0 to:m.count]];
+        [out appendFormat:@"- (void)set:(%@)v at:(UInteger)i { UInteger left = %zu - i;", m.of, m.count - 1];
+        for (UInteger k = 0; k < m.count; k++) { [out appendFormat:@" self.e%zu = i == %zu ? v : self.e%zu;", k, k, k]; }
+        [out appendString:@" }\n@end\n"];
+    }
+    return [out copy];
+}
+/// The struct for an array of strings, as the type of a property
+- (String *)textsThatChange:(BOOL)changes
+{
+    String *name = changes ? @"Wyve$Texts_String" : @"Wyve$KeptTexts_String";
+    [self find:name of:@"String"];
+    return name;
+}
+/// A struct with one property, `row$items`, which may need another struct
+- (String *)wrapped:(Made)m
+{
+    String *type = @"";
+    if ([m.name hasPrefix:@"Wyve$Line_"] || [m.name hasPrefix:@"Wyve$KeptLine_"]) { type = [[self textsThatChange:YES] stringByAppendingString:@" "]; }
+    else if ([m.name hasPrefix:@"Wyve$Plane_"] || [m.name hasPrefix:@"Wyve$KeptPlane_"] || [m.name hasPrefix:@"Wyve$KeptRowsPlane_"]) {
+        String *of = m.of;
+        while ([of hasSuffix:@" *"]) { of = [of substringToIndex:of.length - 2]; }
+        String *row = [@"Wyve$Row_" stringByAppendingString:of];
+        [self find:row of:of];
+        type = [String stringWithFormat:@"MutableArray<%@> *", row];
+    } else if ([m.name hasPrefix:@"Wyve$Entry_"] || [m.name hasPrefix:@"Wyve$KeptEntry_"]) {
+        UInteger from = [m.name hasPrefix:@"Wyve$Entry_"] ? 11 : 15;
+        String *map = [@"Wyve$Map_" stringByAppendingString:[m.name substringFromIndex:from]];
+        [self find:map of:m.of];
+        type = [map stringByAppendingString:@" "];
+    } else {
+        // whether those of a dictionary change is seen to in another pass
+        BOOL changes = ![m.name hasPrefix:@"Wyve$KeptRow_"];
+        if ([m.of isEqualToString:@"String"]) { type = [[self textsThatChange:changes] stringByAppendingString:@" "]; }
+        else { type = [String stringWithFormat:@"%@<%@> *", changes ? @"MutableArray" : @"Array", m.of]; }
+    }
+    return [String stringWithFormat:@"@interface %@ : Struct\n@property %@row$items;\n@end\n@implementation %@\n@end\n", m.name, type, m.name];
+}
++ (String *)dictionary:(Made)m from:(HeldTexts)texts
+{
+    BOOL isText = [m.of isEqualToString:@"String"]; String *held = isText ? @"UInteger" : m.of; String *key = @"";
+    // `Wyve$Map_$int_Ball`
+    String *rest = [m.name substringFromIndex:[m.name hasPrefix:@"Wyve$Map_"] ? 9 : 13];
+    BOOL hasKey = [rest hasPrefix:@"$"];
+    if (hasKey) {
+        UInteger end = 1;
+        while (end < rest.length && rest[end] != '_') { end += 1; }
+        key = [rest substringFrom:1 length:end - 1];
+    }
+    BOOL isMember = [m.name containsString:@"_Member_"]; BOOL adds = NO;
+    String *none = [String stringWithFormat:@"%@ none;", held];
+    if ([held isEqualToString:@"BOOL"]) { none = @"BOOL none = NO;"; }
+    else if ([@[@"int", @"Integer", @"UInteger", @"Int32", @"Int64", @"UInt64", @"UInt32", @"Byte", @"float", @"double"] containsObject:held]) {
+        none = [String stringWithFormat:@"%@ none = 0;", held]; adds = !isText;
+    }
+    String *text = hasKey ? texts.mapNumbers : texts.map;
+    String *extra = @""; String *keeping = @""; String *noneGiven = @"return @\"\";"; String *at = @"[self textAt:k]"; String *atNext = @"[self textAt:i + 1]";
+    String *put = @"[self keep:v at:k];"; String *clear = @"    [self.kText removeAllObjects];\n"; String *value = @"String *";
+    if (isText) { extra = @"@property MutableArray<Byte> *kText;\n@property UInteger kLimit;\n- (String *)textAt:(UInteger)k;\n"; keeping = texts.mapText; }
+    else { noneGiven = [none stringByAppendingString:@" return none;"]; at = @"self.kValues[k]"; atNext = @"self.kValues[i + 1]"; put = @"self.kValues[k] = v;"; clear = @""; value = m.of; }
+    text = [text stringByReplacingOccurrencesOfString:@"EXTRA" withString:extra];
+    text = [text stringByReplacingOccurrencesOfString:@"KEEPING" withString:keeping];
+    text = [text stringByReplacingOccurrencesOfString:@"NONE_GIVEN" withString:noneGiven];
+    text = [text stringByReplacingOccurrencesOfString:@"AT(k)" withString:at];
+    text = [text stringByReplacingOccurrencesOfString:@"AT(i + 1)" withString:atNext];
+    text = [text stringByReplacingOccurrencesOfString:@"PUT" withString:put];
+    text = [text stringByReplacingOccurrencesOfString:@"CLEAR" withString:clear];
+    text = [text stringByReplacingOccurrencesOfString:@"VALUE" withString:value];
+    // `d[key] += v` looks for the key once
+    String *declared = @""; String *defined = @"";
+    if (adds) {
+        declared = @"- (void)add:(HELD)v forKey:(TYPE)key;\n";
+        defined = @"- (void)add:(HELD)v forKey:(TYPE)key { UInteger k = [self place:key]; self.kValues[k] += v; }\n";
+    } else if (isMember) {
+        declared = @"- (void)join:(TYPE)key;\n- (void)joinAll:(Array<TYPE> *)all;\n";
+        defined = @"- (void)join:(TYPE)key { UInteger k = [self place:key]; self.kValues[k] = YES; }\n- (void)joinAll:(Array<TYPE> *)all { for (UInteger i = 0; i < all.count; i++) { [self join:all[i]]; } }\n";
+    }
+    text = [text stringByReplacingOccurrencesOfString:@"ADDS" withString:declared];
+    text = [text stringByReplacingOccurrencesOfString:@"ADDING" withString:defined];
+    Number n = hasKey ? [Holder key:key] : NoNumber;
+    String *hash = @"UInt64 h = ((UInt64)(key & 0xFFFFFFFF) * 0x9E3779B1) ^ ((UInt64)((key >> 32) & 0xFFFFFFFF) * 0x85EBCA77); h = (h ^ (h >> 32)) & 0xFFFFFFFF;";
+    if (n == IntNumber || n == ByteNumber || n == UInt32Number) { hash = @"UInt64 h = ((UInt64)((Int64)key & 0xFFFFFFFF) * 0x9E3779B1) & 0xFFFFFFFF; h = h ^ (h >> 16);"; }
+    text = [text stringByReplacingOccurrencesOfString:@"HASH" withString:hash];
+    text = [text stringByReplacingOccurrencesOfString:@"NONE" withString:none];
+    text = [text stringByReplacingOccurrencesOfString:@"MAP" withString:m.name];
+    text = [text stringByReplacingOccurrencesOfString:@"TYPE" withString:hasKey ? key : @"String *"];
+    return [text stringByReplacingOccurrencesOfString:@"HELD" withString:held];
+}
+/// The structs that `read:lines:` found, and those that these need, which are found on the way
+- (String *)source:(HeldTexts)texts
+{
+    MutableString *out = [MutableString string];
+    // what an array holds, then what a dictionary holds and the rows, and then the rest
+    for (UInteger round = 0; round < 3; round++) {
+        UInteger count = self.found.count;
+        for (UInteger k = 0; k < count; k++) {
+            Made m = self.found[k]; String *n = m.name;
+            BOOL isRow = [n hasPrefix:@"Wyve$Row_"] || [n hasPrefix:@"Wyve$KeptRow_"] || [n hasPrefix:@"Wyve$Group_"] || [n hasPrefix:@"Wyve$KeptGroup_"];
+            BOOL isTexts = [n hasPrefix:@"Wyve$Texts_"] || [n hasPrefix:@"Wyve$KeptTexts_"]; BOOL isMap = [n hasPrefix:@"Wyve$Map_"] || [n hasPrefix:@"Wyve$KeptMap_"];
+            UInteger when = isRow ? 1 : isTexts || isMap ? 2 : 0;
+            if (when != round) { continue; }
+            if (isTexts) {
+                String *text = [texts.texts stringByReplacingOccurrencesOfString:@"KEEPING" withString:texts.mapText];
+                [out appendString:[text stringByReplacingOccurrencesOfString:@"TEXTS" withString:n]];
+            } else if (isMap) { [out appendString:[Holder dictionary:m from:texts]];
+            } else { [out appendString:[self wrapped:m]]; }
+        }
+    }
+    return [out copy];
+}
+@end

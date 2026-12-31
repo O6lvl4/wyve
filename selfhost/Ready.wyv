@@ -1,0 +1,523 @@
+// What a method is before its types are checked. First what is said of all methods of the program holds together; then each has the constants in place of
+// their names, its arrays stand first, and it is known whether a kernel can have it. Does what `whole.rt` does before `elab_fn`, and what `Later::read` does.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Walk.wyv"
+#import "Names.wyv"
+#import "Parser.wyv"
+#import "Statements.wyv"
+#import "Declarations.wyv"
+#import "Join.wyv"
+#import "Scope.wyv"
+#import "Ways.wyv"
+#import "Changing.wyv"
+
+/// An array that is declared below the top of a method, and how often its name is used where it is known
+@interface Below : Object
+@property (strong) Stmt *declares;
+@property UInteger times;
+@end
+@implementation Below
+@end
+
+@interface Ready : Object
+@property (strong) Flat *program;
+@property (strong) MutableDictionary<String *, Named *> *interfaces;
+@property (strong) MutableDictionary<String *, Named *> *structs;
+/// The methods that are implemented, as `Name - add:`
+@property (strong) MutableDictionary<String *, Named *> *known;
+/// The method that was made ready last: how it is declared, what it does, and whether a kernel can have it
+@property (strong) Sig *sig;
+@property (strong) MutableArray<Stmt *> *body;
+@property BOOL isKernel;
+/// For arrays below the top: the names whose value is that from the start of the method, and those that were found
+@property (strong) MutableArray<String *> *steady;
+@property (strong) MutableArray<Below *> *found;
++ (Ready *)of:(Flat *)p;
+/// What the linker knows a method by
++ (String *)symbol:(String *)type method:(BOOL)isMethod selector:(String *)selector;
++ (String *)line:(UInteger)line;
+/// What the system does itself, by interface and selector
++ (Set<String *> *)system;
+/// The two factors of `a*b`; empty if it is something else
++ (NamePair)factors:(String *)x;
+- (void)wrong:(String *)why line:(UInteger)line;
+- (BOOL)failed;
+/// Are all methods declared once, and implemented, and do their contracts name what is there?
+- (void)declared;
+- (void)contracts:(Sig *)s known:(BOOL)isKnown;
+- (void)foreign:(Sig *)s of:(String *)type;
+/// The constants that this method knows
+- (FileValues *)constants:(Method *)m of:(Named *)n;
+/// Makes the method ready. If it cannot be, the program has a mistake.
+- (void)method:(Method *)m of:(Named *)n;
+/// The body of a method that is only read when something calls it
+- (void)late:(Later)l into:(MutableArray<Stmt *> *)out;
++ (Expr *)mathOf:(Expr *)e;
++ (void)math:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
++ (Expr *)put:(Dictionary<String *, Expr *> *)known in:(Expr *)e;
++ (void)put:(Dictionary<String *, Expr *> *)known into:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+/// `if (c) { a; continue; } b` at the end of a loop is `if (c) { a; } else { b }`.
++ (void)falling:(Array<Stmt *> *)body from:(UInteger)from out:(MutableArray<Stmt *> *)out;
++ (void)fallingAll:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+/// Could a kernel have it?
++ (BOOL)isPlain:(Expr *)e;
++ (BOOL)isPlain:(Stmt *)s inLoop:(BOOL)inLoop;
++ (void)arraysOf:(Expr *)e into:(MutableArray<String *> *)out;
++ (void)arraysIn:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
+- (BOOL)needsFunction:(Sig *)s body:(Array<Stmt *> *)body;
++ (Expr *)called:(Expr *)e;
++ (void)called:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+/// What the loop is with values in place of the `float`s that it declares, or the same one
++ (Stmt *)withoutLocals:(Stmt *)s;
++ (UInteger)times:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from;
++ (Expr *)zero:(Number)t;
+- (BOOL)place:(Stmt *)s at:(UInteger)k in:(Array<Stmt *> *)body here:(MutableArray<String *> *)here inLoop:(BOOL)inLoop out:(MutableArray<Stmt *> *)out;
+- (void)placed:(Array<Stmt *> *)body from:(UInteger)from here:(Array<String *> *)around inLoop:(BOOL)inLoop out:(MutableArray<Stmt *> *)out;
+- (void)placedFirst:(Array<Stmt *> *)body constants:(FileValues *)constants;
+@end
+@implementation Ready
+- (instancetype)init
+{
+    self.interfaces = [MutableDictionary dictionary]; self.structs = [MutableDictionary dictionary]; self.known = [MutableDictionary dictionary]; self.body = [MutableArray array];
+    self.steady = [MutableArray array]; self.found = [MutableArray array];
+    return self;
+}
++ (Ready *)of:(Flat *)p
+{
+    Ready *r = [[Ready alloc] init]; r.program = p;
+    // the first by a name is the one that counts
+    for (Named *n in p.interfaces) { if (!r.interfaces[n.name]) { r.interfaces[n.name] = n; } }
+    for (Named *n in p.structs) { if (!r.structs[n.name]) { r.structs[n.name] = n; } }
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) { r.known[[String stringWithFormat:@"%@ %@ %@", n.name, m.sig.isMethod ? @"-" : @"+", m.sig.selector]] = n; }
+    }
+    return r;
+}
++ (String *)symbol:(String *)type method:(BOOL)isMethod selector:(String *)selector
+{
+    String *a = [type stringByReplacingOccurrencesOfString:@"_" withString:@"_1"]; String *b = [selector stringByReplacingOccurrencesOfString:@"_" withString:@"_1"];
+    return [String stringWithFormat:@"%@%@%@", a, isMethod ? @"__" : @"_", [b stringByReplacingOccurrencesOfString:@":" withString:@"_"]];
+}
++ (String *)line:(UInteger)line { return line >> 32 == 0 ? [String stringWithFormat:@"line %zu", line] : [String stringWithFormat:@"line ⟦%zu:%zu⟧", line >> 32, line & 0xffffffff]; }
++ (NamePair)factors:(String *)x
+{
+    NamePair none = (NamePair){.first = @"", .second = @""}; UInteger at = x.length; UInteger stars = 0;
+    for (UInteger i = 0; i < x.length; i++) { if (x[i] == '*') { stars += 1; at = i; } }
+    return stars == 1 ? (NamePair){.first = [x substringToIndex:at], .second = [x substringFromIndex:at + 1]} : none;
+}
+- (void)wrong:(String *)why line:(UInteger)line { [self.program wrong:why line:line]; }
+- (BOOL)failed { return self.program.mistakes.count > 0; }
+
++ (Set<String *> *)system
+{
+    MutableSet<String *> *all = [MutableSet setWithArray:@[@"Wyve$Output print:", @"Wyve$Processor waitForInterrupt"]];
+    for (String *s in @[@"complain:", @"openToRead:", @"create:", @"openToAppend:", @"leftIn:", @"read:into:count:", @"write:from:", @"close:", @"input:count:", @"argumentCount", @"argumentLength:",
+                        @"argument:into:count:", @"exists:", @"remove:", @"makeFolder:", @"environment:into:count:", @"textAt:into:count:", @"folder:into:count:", @"leave:", @"random", @"now", @"uptime"]) {
+        [all addObject:[@"Wyve$System " stringByAppendingString:s]];
+    }
+    for (String *bits in @[@"8", @"32", @"64"]) {
+        [all addObject:[String stringWithFormat:@"Wyve$Registers read%@:", bits]]; [all addObject:[String stringWithFormat:@"Wyve$Registers write%@:to:", bits]];
+        [all addObject:[String stringWithFormat:@"Wyve$Memory read%@:", bits]]; [all addObject:[String stringWithFormat:@"Wyve$Memory write%@:to:", bits]];
+        [all addObject:[String stringWithFormat:@"Wyve$Memory add%@:to:", bits]]; [all addObject:[String stringWithFormat:@"Wyve$Memory subtract%@:from:", bits]];
+    }
+    for (String *s in @[@"place", @"hold", @"release:"]) { [all addObject:[@"Wyve$Memory " stringByAppendingString:s]]; }
+    for (String *s in @[@"make:size:strong:", @"note:", @"there:", @"stop:", @"hold:", @"lose:", @"release:", @"own:at:offset:", @"see:at:offset:", @"seenAt:offset:", @"mark", @"drain:",
+                        @"drain:but:and:and:and:", @"grow:size:", @"giveAt:offset:string:", @"compareAt:offset:string:", @"byte:at:offset:", @"bytesAt:into:count:"]) {
+        [all addObject:[@"Wyve$Heap " stringByAppendingString:s]];
+    }
+    for (String *s in @[@"sleepForTimeInterval:", @"waitFor:", @"drop:", @"giveAt:string:", @"bytesAt:into:count:"]) { [all addObject:[@"Wyve$Async " stringByAppendingString:s]]; }
+    for (String *t in @[@"Bool", @"Byte", @"Int32", @"UInt32", @"Int64", @"UInt64", @"Float", @"Double"]) {
+        [all addObject:[String stringWithFormat:@"Wyve$Heap read%@:offset:", t]]; [all addObject:[String stringWithFormat:@"Wyve$Heap write%@:at:offset:", t]];
+        [all addObject:[String stringWithFormat:@"Wyve$Async give%@:at:", t]]; [all addObject:[String stringWithFormat:@"Wyve$Async take%@:of:", t]];
+    }
+    return [all copy];
+}
+- (void)declared
+{
+    Set<String *> *system = [Ready system]; Flat *p = self.program;
+    for (Named *n in p.interfaces) {
+        MutableDictionary<String *, UInteger> *lines = [MutableDictionary dictionary];
+        for (Sig *s in n.sigs) {
+            String *shown = [String stringWithFormat:@"%@ %@", s.isMethod ? @"-" : @"+", s.selector];
+            if ([lines objectForKey:shown]) {
+                [p wrong:[String stringWithFormat:@"`%@` is declared twice in @interface %@", shown, n.name] line:s.line
+                    note:[String stringWithFormat:@"the first is at %@\ntypes are not part of a method's name: another method needs other labels", [Ready line:lines[shown]]]];
+                return;
+            }
+            lines[shown] = s.line;
+            BOOL isKnown = NO;
+            for (Interrupt i in p.interrupts) { if ([i.type isEqualToString:n.name] && [i.selector isEqualToString:s.selector]) { isKnown = YES; } }
+            [self contracts:s known:isKnown];
+            if ([self failed]) { return; }
+            if ([system containsObject:[String stringWithFormat:@"%@ %@", n.name, s.selector]]) { continue; }
+            if (s.contracts.symbol.length > 0) { [self foreign:s of:n.name]; if ([self failed]) { return; } continue; }
+            if (!self.known[[String stringWithFormat:@"%@ %@", n.name, shown]]) {
+                [self wrong:[String stringWithFormat:@"kernel `%@` is declared in @interface %@ but never implemented", s.selector, n.name] line:s.line];
+                return;
+            }
+        }
+    }
+}
+- (void)foreign:(Sig *)s of:(String *)type
+{
+    Flat *p = self.program;
+    for (Named *j in p.implementations) {
+        if ([j.name isEqualToString:type]) { [self wrong:[String stringWithFormat:@"what `%@` does is up to C, so it has no @implementation", type] line:j.line]; return; }
+    }
+    if (!p.narrow) { return; }
+    for (Param *q in s.params) {
+        if (!q.isPointer || q.number != UInt64Number || [s.contracts.objects containsObject:[@"& " stringByAppendingString:q.name]]) { continue; }
+        [p wrong:[String stringWithFormat:@"`%@` is an array of `UInteger`, which has 64 bits for each here, and C's `size_t` has 32", q.name] line:s.line
+            note:@"take an array of `UInt32` for a `size_t *` of C, or one of `UInt64` for a `uint64_t *`"];
+        return;
+    }
+}
+- (void)contracts:(Sig *)s known:(BOOL)isKnown
+{
+    Contracts *k = s.contracts;
+    if (k.interrupts && !isKnown) { [self wrong:@"@interrupt is for a method in the @interface of a `Device`, the one that sends it" line:s.line]; return; }
+    if (!k.hasEffect && k.bounds.count == 0 && k.limits.count == 0) { return; }
+    MutableSet<String *> *pointers = [MutableSet set]; MutableSet<String *> *sizes = [MutableSet set];
+    for (Param *q in s.params) {
+        if (q.typeName.length > 0) { continue; }
+        if (q.isPointer) { [pointers addObject:q.name]; } else if (q.number == UInt64Number) { [sizes addObject:q.name]; }
+    }
+    if (k.hasEffect) {
+        MutableArray<String *> *all = [k.reads mutableCopy]; [all addObjectsFromArray:k.writes];
+        for (String *x in all) { if (![pointers containsObject:x]) { [self wrong:[String stringWithFormat:@"@effect names `%@`, which is not a pointer parameter", x] line:s.line]; return; } }
+    }
+    for (NamePair b in k.bounds) {
+        if (![pointers containsObject:b.first]) { [self.program wrong:[String stringWithFormat:@"@bounds names `%@`, which is not a pointer parameter", b.first] line:s.line note:@"" code:@"WVN070"]; return; }
+        NamePair two = [Ready factors:b.second]; BOOL isThere = NO;
+        if (two.first.length > 0 || two.second.length > 0) { isThere = [sizes containsObject:two.first] && [sizes containsObject:two.second]; }
+        else { isThere = [sizes containsObject:b.second] || ([b.second isEqualToString:@"1"] && [b.first hasPrefix:@"self."]); }
+        if (!isThere) { [self.program wrong:[String stringWithFormat:@"@bounds length `%@` must be a Wyve$UInteger parameter", b.second] line:s.line note:@"" code:@"WVN070"]; return; }
+    }
+    for (Count c in k.limits) {
+        if (![sizes containsObject:c.name]) { [self wrong:[String stringWithFormat:@"@limit names `%@`, which is not a Wyve$UInteger parameter", c.name] line:s.line]; return; }
+    }
+}
+
+- (FileValues *)constants:(Method *)m of:(Named *)n
+{
+    // the language's own methods do not see the constants of the program
+    UInteger file = n.line >> 32;
+    if ([Joiner isPrelude:n.name] || file >= self.program.constants.count) { return [[FileValues alloc] init]; }
+    return self.program.constants[file];
+}
+- (void)method:(Method *)m of:(Named *)n
+{
+    Named *in = self.interfaces[n.name]; Sig *d = m.sig; Flat *p = self.program;
+    if (!in) { [self.program wrong:[String stringWithFormat:@"@implementation %@ has no @interface", n.name] line:n.line note:@"" code:@"WVN001"]; return; }
+    FileValues *constants = [self constants:m of:n]; MutableDictionary<String *, Expr *> *values = [MutableDictionary dictionary];
+    for (UInteger i = 0; i < constants.names.count; i++) { String *x = constants.names[i]; if (!values[x]) { values[x] = constants.values[i]; } }
+    MutableArray<Stmt *> *with = [MutableArray array]; [Ready put:values into:m.body out:with];
+    MutableArray<Stmt *> *whole = [MutableArray array]; [Ready fallingAll:with out:whole];
+    for (Param *q in d.params) { if (values[q.name]) { [self wrong:[String stringWithFormat:@"`%@` is already defined as a constant", q.name] line:d.line]; return; } }
+    Sig *s = nil; Sig *alike = nil;
+    for (Sig *o in in.sigs) {
+        if (![o.selector isEqualToString:d.selector]) { continue; }
+        if (!alike) { alike = o; }
+        if (!s && o.isMethod == d.isMethod) { s = o; }
+    }
+    if (!s) { s = alike; }
+    if (!s) { [self.program wrong:[String stringWithFormat:@"kernel `%@` has no contract surface: no matching declaration in @interface %@", d.selector, n.name] line:d.line note:@"" code:@"WVN001"]; return; }
+    BOOL isSame = s.isMethod == d.isMethod && s.gift == d.gift && s.number == d.number && [s.how isEqualToString:d.how] && [s.of isEqualToString:d.of] && s.params.count == d.params.count;
+    for (UInteger i = 0; isSame && i < s.params.count; i++) {
+        Param *a = s.params[i]; Param *b = d.params[i];
+        isSame = [a.name isEqualToString:b.name] && a.number == b.number && [a.typeName isEqualToString:b.typeName] && a.isPointer == b.isPointer && a.isConst == b.isConst && a.noalias == b.noalias;
+    }
+    if (!isSame) {
+        [p wrong:[String stringWithFormat:@"signature of `%@` does not match its declaration in @interface %@", d.selector, n.name] line:d.line note:[@"declared at " stringByAppendingString:[Ready line:s.line]] code:@"WVN002"];
+        return;
+    }
+    Contracts *k = s.contracts; self.sig = s;
+    BOOL isPromised = k.vectorizes || k.airborne || k.limits.count > 0; MutableArray<Stmt *> *body = [MutableArray array];
+    for (Stmt *one in whole) { if (isPromised) { [body addObject:[Ready withoutLocals:one]]; } else { [body addObject:one]; } }
+    self.isKernel = ![self needsFunction:s body:body] && k.accel == NoAccel && !k.isTask && !k.isHere;
+    if (self.isKernel) { self.body = body; return; }
+    MutableArray<Stmt *> *called = [MutableArray array]; [Ready called:body out:called];
+    [self placedFirst:called constants:constants];
+}
+
+- (void)late:(Later)l into:(MutableArray<Stmt *> *)out
+{
+    Flat *p = self.program; Lexer lexer = [Lexer new]; lexer.text = l.text; lexer.line = l.line; lexer.inside = YES;
+    if (![lexer readAll]) { [p wrong:[@"in the prelude: " stringByAppendingString:lexer.why] line:lexer.whyLine]; return; }
+    Namer n = [Namer new]; [n readOwn:lexer.tokens];
+    Parser parser = [Parser new];
+    for (Token t in n.tokens) { [parser.tokens addObject:t]; }
+    [parser expect:@"{"];
+    if (!l.isMethod) { [parser nameSelf:l.type]; }
+    MutableArray<Stmt *> *body = [MutableArray array]; [parser statements:NO into:body];
+    if (parser.why.length > 0) { [p wrong:[@"in the prelude: " stringByAppendingString:parser.why] line:parser.whyLine]; return; }
+    MutableArray<Stmt *> *with = [MutableArray array]; [Ready math:body out:with];
+    if (l.isMethod && ![l.type isEqualToString:@"Wyve$String"] && ![l.type isEqualToString:@"WYVString_added"]) { [Changing selves:with out:out]; } else { [out addObjectsFromArray:with]; }
+}
+/// `sqrt(x)` and `MIN(a, b)` are blocks by their names until something knows better.
++ (Expr *)mathOf:(Expr *)e
+{
+    if (e.parts.count == 0 && e.kind != CallExpr) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) { [parts addObject:[Ready mathOf:a]]; }
+    Expr *new = [Ways rebuilt:e parts:parts];
+    if (new.kind != CallExpr || ![new.name hasPrefix:@"^"]) { return new; }
+    String *f = [new.name substringFromIndex:1];
+    if ([@[@"sqrt", @"floor", @"ceil", @"trunc", @"round", @"fabs", @"abs", @"__builtin_ctzll"] containsObject:f]) {
+        Expr *call = [Expr call:@"#math" selector:f]; [call.parts addObjectsFromArray:parts];
+        return call;
+    }
+    Op op = [f isEqualToString:@"MIN"] ? Least : [f isEqualToString:@"MAX"] ? Most : [f isEqualToString:@"copysign"] ? Like : NoOp;
+    return op != NoOp && parts.count == 2 ? [Expr make:op of:parts[0] and:parts[1]] : new;
+}
++ (void)math:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { [new.exprs addObject:[Ready mathOf:e]]; }
+        [Ready math:s.body out:new.body]; [Ready math:s.other out:new.other]; [out addObject:new];
+    }
+}
+
++ (Expr *)put:(Dictionary<String *, Expr *> *)known in:(Expr *)e
+{
+    if (e.kind == VarExpr) { Expr *v = known[e.name]; return v ? v : e; }
+    if (e.parts.count == 0) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) { [parts addObject:[Ready put:known in:a]]; }
+    return [Ways rebuilt:e parts:parts];
+}
++ (void)put:(Dictionary<String *, Expr *> *)known into:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { [new.exprs addObject:[Ready put:known in:e]]; }
+        [Ready put:known into:s.body out:new.body]; [Ready put:known into:s.other out:new.other]; [out addObject:new];
+    }
+}
+/// It says so to what knows a loop by its shape. With `continue` there is a variable for whether the rest was left.
++ (void)falling:(Array<Stmt *> *)body from:(UInteger)from out:(MutableArray<Stmt *> *)out
+{
+    for (UInteger i = from; i < body.count; i++) {
+        Stmt *s = body[i];
+        if (s.kind == LeaveStmt && s.flag) { return; }
+        if (s.kind != IfStmt) { [out addObject:s]; continue; }
+        BOOL leaves = NO;
+        if (s.other.count == 0 && s.body.count > 0) { Stmt *last = s.body[s.body.count - 1]; leaves = last.kind == LeaveStmt && last.flag; }
+        if (!leaves && i + 1 < body.count) { [out addObject:s]; continue; }
+        Stmt *new = [Walk copy:s]; [new.exprs addObjectsFromArray:s.exprs]; [Ready falling:s.body from:0 out:new.body];
+        if (leaves) { [Ready falling:body from:i + 1 out:new.other]; } else { [Ready falling:s.other from:0 out:new.other]; }
+        [out addObject:new];
+        if (leaves) { return; }
+    }
+}
++ (void)fallingAll:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        if (s.body.count == 0 && s.other.count == 0) { [out addObject:s]; continue; }
+        Stmt *new = [Walk copy:s]; [new.exprs addObjectsFromArray:s.exprs]; MutableArray<Stmt *> *inside = [MutableArray array]; [Ready fallingAll:s.body out:inside];
+        if (s.kind == WhileStmt || s.kind == LoopStmt) { [Ready falling:inside from:0 out:new.body]; } else { [new.body addObjectsFromArray:inside]; }
+        [Ready fallingAll:s.other out:new.other]; [out addObject:new];
+    }
+}
+
++ (BOOL)isPlain:(Expr *)e
+{
+    switch (e.kind) {
+        case IntExpr: case FloatExpr: case VarExpr: return YES;
+        case IndexExpr: {
+            Expr *i = e.parts[0];
+            if (i.kind != BinaryExpr) { return i.kind == IntExpr || i.kind == VarExpr; }
+            Expr *a = i.parts[0]; Expr *b = i.parts[1];
+            return (a.kind == VarExpr && b.kind == IntExpr && (i.op == Add || i.op == Sub)) || (i.op == Add && a.kind == IntExpr && b.kind == VarExpr);
+        }
+        case BinaryExpr: return (e.op == Add || e.op == Sub || e.op == Mul || e.op == Div) && [Ready isPlain:e.parts[0]] && [Ready isPlain:e.parts[1]];
+        case NegExpr: return [Ready isPlain:e.parts[0]];
+        case SendExpr: return [e.selector isEqualToString:@"^exp"] && e.parts.count == 1 && [Ready isPlain:e.parts[0]];
+        case FmaExpr: return [Ready isPlain:e.parts[0]] && [Ready isPlain:e.parts[1]] && [Ready isPlain:e.parts[2]];
+        default: return NO;
+    }
+}
++ (BOOL)isPlain:(Stmt *)s inLoop:(BOOL)inLoop
+{
+    if (s.kind == AssignStmt) { Expr *place = [[Expr make:IndexExpr name:s.name] with:s.exprs[0]]; return [Ready isPlain:place] && [Ready isPlain:s.exprs[1]]; }
+    if (s.kind == SetStmt) { return [Ready isPlain:s.exprs[0]]; }
+    if (s.kind != LoopStmt || inLoop) { return NO; }
+    Expr *to = s.exprs[0];
+    if (to.kind != IntExpr && to.kind != VarExpr) { return NO; }
+    for (Stmt *t in s.body) { if (![Ready isPlain:t inLoop:YES]) { return NO; } }
+    return YES;
+}
++ (void)arraysOf:(Expr *)e into:(MutableArray<String *> *)out
+{
+    if (e.kind == CallExpr || e.kind == SendExpr) { return; }
+    if (e.kind == IndexExpr) { [out addObject:e.name]; }
+    for (Expr *a in e.parts) { [Ready arraysOf:a into:out]; }
+}
++ (void)arraysIn:(Array<Stmt *> *)body into:(MutableArray<String *> *)out
+{
+    for (Stmt *s in body) {
+        if (s.kind != AssignStmt && s.kind != SetStmt && s.kind != LoopStmt) { continue; }
+        if (s.kind == AssignStmt) { [out addObject:s.name]; }
+        for (Expr *e in s.exprs) { [Ready arraysOf:e into:out]; }
+        [Ready arraysIn:s.body into:out];
+    }
+}
+/// Structs it can take in columns, and of those the `float` fields.
+- (BOOL)needsFunction:(Sig *)s body:(Array<Stmt *> *)body
+{
+    Passing *f = s.passed;
+    // what does nothing may still be called, with anything
+    if (body.count == 0 && !s.contracts.vectorizes) { return YES; }
+    if (s.gift != NothingGiven || [s.selector containsString:@"$"]) { return YES; }
+    MutableArray<String *> *used = [MutableArray array]; [Ready arraysIn:body into:used]; MutableSet<String *> *fields = [MutableSet set];
+    if (f) {
+        if (f.values.count + f.strings.count + f.grows.count + f.reads.count > 0) { return YES; }
+        for (NamePair x in f.shape) {
+            if (x.second.length == 0) { continue; }
+            if (![self.program.columnar containsObject:x.second] || [used containsObject:x.first]) { return YES; }
+            Named *of = self.structs[x.second];
+            if (of) { for (Field g in of.fields) { [fields addObject:[String stringWithFormat:@"%@.%@", x.first, g.name]]; } }
+        }
+    }
+    for (Param *q in s.params) {
+        if (q.typeName.length > 0 || (q.isPointer && q.number == FloatNumber)) { continue; }
+        if (!q.isPointer) { if (q.number != FloatNumber && q.number != UInt64Number) { return YES; } continue; }
+        if (![fields containsObject:q.name] || [used containsObject:q.name]) { return YES; }
+    }
+    for (Stmt *t in body) { if (![Ready isPlain:t inLoop:NO]) { return YES; } }
+    return NO;
+}
+/// In a function `exp(x)` is a call.
++ (Expr *)called:(Expr *)e
+{
+    if (e.parts.count == 0) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) { [parts addObject:[Ready called:a]]; }
+    if (e.kind == SendExpr && [e.selector isEqualToString:@"^exp"] && parts.count == 1) { return [[Expr call:@"#lib" selector:@"exp"] with:parts[0]]; }
+    return [Ways rebuilt:e parts:parts];
+}
++ (void)called:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { [new.exprs addObject:[Ready called:e]]; }
+        [Ready called:s.body out:new.body]; [Ready called:s.other out:new.other]; [out addObject:new];
+    }
+}
+/// In the loop of a kernel, `float e = …;` is another name for what it is given, which goes where `e` is used. Not if something is stored between, as
+/// that could be what it was made of. Then the loop stays as it is, and is told to need more than a kernel has.
++ (Stmt *)withoutLocals:(Stmt *)s
+{
+    if (s.kind != LoopStmt) { return s; }
+    BOOL has = NO;
+    for (Stmt *t in s.body) { if (t.kind == DeclareStmt) { has = YES; } }
+    if (!has) { return s; }
+    MutableDictionary<String *, Expr *> *known = [MutableDictionary dictionary]; MutableArray<String *> *reading = [MutableArray array];
+    Stmt *new = [Walk copy:s]; [new.exprs addObjectsFromArray:s.exprs];
+    for (UInteger k = 0; k < s.body.count; k++) {
+        Stmt *t = s.body[k]; MutableArray<Stmt *> *rest = [MutableArray array]; MutableArray<String *> *names = [MutableArray array];
+        for (UInteger i = k + 1; i < s.body.count; i++) { [rest addObject:s.body[i]]; }
+        if (t.kind == DeclareStmt && t.number == FloatNumber) {
+            [Walk sets:rest into:names];
+            if ([names containsObject:t.name] || known[t.name]) { return s; }
+            Expr *v = [Ready put:known in:t.exprs[0]]; known[t.name] = v;
+            MutableArray<String *> *read = [MutableArray array]; [Ready arraysOf:v into:read];
+            if (read.count > 0) { [reading addObject:t.name]; }
+            continue;
+        }
+        if (t.kind != AssignStmt) { return s; }
+        Stmt *put = [Walk copy:t]; [put.exprs addObject:[Ready put:known in:t.exprs[0]]]; [put.exprs addObject:[Ready put:known in:t.exprs[1]]]; [new.body addObject:put];
+        // what was read before this must not be read after it
+        [Walk usesAll:rest into:names];
+        for (String *x in reading) { if ([names containsObject:x]) { return s; } }
+    }
+    return new;
+}
+
++ (UInteger)times:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from
+{
+    MutableArray<Stmt *> *rest = [MutableArray array]; MutableArray<String *> *names = [MutableArray array]; UInteger n = 0;
+    for (UInteger i = from; i < body.count; i++) { [rest addObject:body[i]]; }
+    [Walk usesAll:rest into:names];
+    for (String *y in names) { if ([y isEqualToString:x]) { n += 1; } }
+    return n;
+}
+/// What an element is at first
++ (Expr *)zero:(Number)t { return [Expr make:t == FloatNumber ? FloatExpr : t == DoubleNumber ? DoubleExpr : t == BoolNumber ? BoolExpr : IntExpr number:0]; }
+/// `int xs[4];` may be declared anywhere, and its place is made when the method starts. Where one is declared again, or in a loop, it is filled with
+/// zeros there. NO if something is wrong.
+- (BOOL)place:(Stmt *)s at:(UInteger)k in:(Array<Stmt *> *)body here:(MutableArray<String *> *)here inLoop:(BOOL)inLoop out:(MutableArray<Stmt *> *)out
+{
+    String *x = s.name; Expr *many = s.exprs[0]; MutableArray<String *> *names = [MutableArray array]; [Walk uses:many into:names];
+    BOOL isSteady = ![Bodies any:many is:^(Expr *e) { return e.kind == SendExpr || e.kind == IndexExpr || (e.kind == CallExpr && ![Ways isWorked:e.name]); }];
+    for (String *n in names) { if (![self.steady containsObject:n]) { isSteady = NO; } }
+    if (!isSteady) {
+        [self.program unsupported:[String stringWithFormat:@"the length of `%@` has to be known when the function starts: a number, a constant, or parameters that do not change", x] line:s.line];
+        return NO;
+    }
+    if ([here containsObject:x]) { [self wrong:[String stringWithFormat:@"`%@` is already defined", x] line:s.line]; return NO; }
+    UInteger others = 0;
+    for (Below *o in self.found) {
+        Stmt *t = o.declares;
+        if (![t.name isEqualToString:x]) { continue; }
+        others += 1;
+        if (t.kind != s.kind || t.number != s.number || ![t.type isEqualToString:s.type] || ![t.exprs[0] isSame:many]) {
+            [self.program unsupported:[String stringWithFormat:@"there is another array `%@` in this function, of another type or length: give one of them a name of its own", x] line:s.line];
+            return NO;
+        }
+    }
+    Below *b = [[Below alloc] init]; b.declares = s; b.times = [Ready times:x in:body from:k + 1]; [self.found addObject:b];
+    if (others > 0 || inLoop) {
+        Stmt *loop = [[Stmt make:LoopStmt name:@".zero" line:s.line] with:many]; MutableArray<Field> *fields = [MutableArray array];
+        if (s.kind == BufferStmt) { [fields addObject:(Field){.name = x, .number = s.number, .of = @""}]; }
+        else { Named *of = self.structs[s.type]; if (of) { for (Field f in of.fields) { [fields addObject:(Field){.name = [String stringWithFormat:@"%@.%@", x, f.name], .number = f.number, .of = @""}]; } } }
+        for (Field f in fields) { [loop.body addObject:[[[Stmt make:AssignStmt name:f.name line:s.line] with:[Ways variable:@".zero"]] with:[Ready zero:f.number]]]; }
+        [out addObject:loop];
+    }
+    [here addObject:x];
+    return YES;
+}
+- (void)placed:(Array<Stmt *> *)body from:(UInteger)from here:(Array<String *> *)around inLoop:(BOOL)inLoop out:(MutableArray<Stmt *> *)out
+{
+    MutableArray<String *> *here = [around mutableCopy];
+    for (UInteger k = from; k < body.count; k++) {
+        Stmt *s = body[k];
+        if (s.kind == BufferStmt || s.kind == RecordsStmt) { if (![self place:s at:k in:body here:here inLoop:inLoop out:out]) { return; } continue; }
+        if (s.body.count == 0 && s.other.count == 0) { [out addObject:s]; continue; }
+        Stmt *new = [Walk copy:s]; [new.exprs addObjectsFromArray:s.exprs]; BOOL again = inLoop || s.kind == WhileStmt || s.kind == LoopStmt;
+        [self placed:s.body from:0 here:here inLoop:again out:new.body];
+        if ([self failed]) { return; }
+        // the steps of a `while` have no declarations
+        if (s.kind == WhileStmt) { [new.other addObjectsFromArray:s.other]; } else { [self placed:s.other from:0 here:here inLoop:again out:new.other]; }
+        if ([self failed]) { return; }
+        [out addObject:new];
+    }
+}
+/// All come to stand first.
+- (void)placedFirst:(Array<Stmt *> *)body constants:(FileValues *)constants
+{
+    UInteger at = 0; MutableArray<Stmt *> *all = [MutableArray array]; MutableArray<Stmt *> *rest = [MutableArray array]; MutableArray<String *> *here = [MutableArray array];
+    while (at < body.count) { Stmt *s = body[at]; if (s.kind != BufferStmt && s.kind != RecordsStmt) { break; } [all addObject:s]; [here addObject:s.name]; at += 1; }
+    for (UInteger i = at; i < body.count; i++) { [rest addObject:body[i]]; }
+    MutableArray<String *> *set = [MutableArray array]; [Walk sets:rest into:set];
+    self.steady = [MutableArray array]; self.found = [MutableArray array]; self.body = [body mutableCopy];
+    for (String *x in constants.names) { [self.steady addObject:x]; }
+    for (Param *q in self.sig.params) { String *x = [Walk head:q.name]; if (![set containsObject:x]) { [self.steady addObject:x]; } }
+    MutableArray<Stmt *> *new = [MutableArray array]; [self placed:rest from:0 here:here inLoop:NO out:new];
+    if ([self failed] || self.found.count == 0) { return; }
+    // the last that was found is looked at first
+    for (UInteger i = self.found.count; i > 0; i--) {
+        Below *a = self.found[i - 1]; String *x = a.declares.name; UInteger own = 0;
+        for (Below *b in self.found) { if ([b.declares.name isEqualToString:x]) { own += b.times; } }
+        if ([Ready times:x in:rest from:0] > own) { [self wrong:[String stringWithFormat:@"`%@` is also used where it is not declared", x] line:a.declares.line]; return; }
+    }
+    MutableSet<String *> *seen = [MutableSet set];
+    for (Below *a in self.found) { Stmt *s = a.declares; if (![seen containsObject:s.name]) { [seen addObject:s.name]; [all addObject:s]; } }
+    [all addObjectsFromArray:new]; self.body = all;
+}
+@end

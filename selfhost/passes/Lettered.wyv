@@ -1,0 +1,187 @@
+// `MutableString`: a growing array of bytes that is read as a string. `[m appendString:s]` adds the bytes of `s`, and wherever a string is
+// wanted, `m` is a string with the bytes that it has at that moment. A string made of it does not change later. Does what `mutable.rt` does.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+
+@interface Lettered : Object
+@property (strong) Flat *program;
+/// The variables, and for each string that changes the name of its length: a block that only reads it gets that as a parameter.
+@property (strong) Scope *known;
+/// The methods that take such a string, or an array of bytes, and as which argument: `add:to: 1`
+@property (strong) MutableArray<String *> *takes;
+/// How many names have been made up
+@property UInteger made;
+- (instancetype)init;
++ (void)run:(Flat *)p;
++ (BOOL)grows:(Param *)p of:(String *)type;
++ (BOOL)isBytes:(Param *)p;
++ (BOOL)any:(Array<Stmt *> *)body;
++ (void)plain:(Sig *)s;
++ (BOOL)changes:(String *)selector;
+- (void)take:(Sig *)s;
+- (BOOL)is:(String *)x;
+- (Expr *)countOf:(String *)x;
+- (Expr *)textOf:(String *)x;
+- (void)arguments:(Expr *)e from:(UInteger)from into:(Expr *)out;
+- (Expr *)value:(Expr *)e;
+- (BOOL)change:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+@implementation Lettered
+- (instancetype)init { self.takes = [MutableArray array]; return self; }
++ (BOOL)grows:(Param *)p of:(String *)type { return [p.typeName hasPrefix:@"growing "] && [[p.typeName substringFromIndex:8] isEqualToString:type]; }
++ (BOOL)isBytes:(Param *)p { return p.typeName.length == 0 && p.isPointer && p.number == ByteNumber; }
++ (BOOL)any:(Array<Stmt *> *)body { return [Bodies anyStatement:body from:0 is:^BOOL(Stmt *s) { return s.kind == GrowingStmt && [s.type isEqualToString:@"$letters"]; }]; }
++ (void)plain:(Sig *)s
+{
+    for (Param *p in s.params) { if ([Lettered grows:p of:@"$letters"]) { p.typeName = @"growing Wyve$Byte"; p.isPointer = YES; p.isConst = NO; } }
+}
+/// What changes an array
++ (BOOL)changes:(String *)selector
+{
+    Array<String *> *all = @[@"addObject:", @"addObjectsFromArray:", @"removeLastObject", @"removeAllObjects", @"removeObjectAtIndex:", @"insertObject:atIndex:",
+        @"replaceObjectAtIndex:withObject:", @"removeObject:", @"exchangeObjectAtIndex:withObjectAtIndex:"];
+    return [all containsObject:selector];
+}
+- (void)take:(Sig *)s
+{
+    for (UInteger k = 0; k < s.params.count; k++) {
+        Param *p = s.params[k];
+        if ([Lettered grows:p of:@"$letters"] || [Lettered grows:p of:@"Wyve$Byte"] || [Lettered isBytes:p]) { [self.takes addObject:[String stringWithFormat:@"%@ %llu", s.selector, (UInt64)k]]; }
+    }
+}
+- (BOOL)is:(String *)x { return [self.known held:x].length > 0; }
+- (Expr *)countOf:(String *)x { return [Ways variable:[self.known held:x]]; }
+- (Expr *)textOf:(String *)x { return [[[Expr call:@"Wyve$String" selector:@"stringWithBytes:length:"] with:[Ways variable:x]] with:[self countOf:x]]; }
+- (void)arguments:(Expr *)e from:(UInteger)from into:(Expr *)out
+{
+    BOOL always = [e.selector isEqualToString:@"stringWithBytes:length:"] || [e.selector isEqualToString:@"addObjectsFromArray:"];
+    for (UInteger k = from; k < e.parts.count; k++) {
+        Expr *a = e.parts[k]; BOOL stays = NO;
+        if (a.kind == VarExpr) { if ([self is:a.name]) {
+            String *as = [String stringWithFormat:@"%@ %llu", e.selector, (UInt64)(k - from)];
+            stays = always || [self.takes containsObject:as];
+        } }
+        Expr *made = stays ? a : [self value:a];
+        [out.parts addObject:made];
+    }
+}
+- (Expr *)value:(Expr *)e
+{
+    if (e.kind == VarExpr) {
+        UInteger dot = 0; String *p = e.name;
+        while (dot < p.length && p[dot] != '.') { dot += 1; }
+        String *x = [p substringToIndex:dot];
+        if (![self is:x]) { return e; }
+        String *rest = dot < p.length ? [p substringFromIndex:dot + 1] : @"";
+        if (rest.length == 0) { return [self textOf:x]; }
+        if ([rest isEqualToString:@"length"] || [rest isEqualToString:@"count"]) { return [self countOf:x]; }
+        // a block that only reads it has its length by this name
+        if ([rest isEqualToString:@"#"]) { return e; }
+        return [Expr send:[@"." stringByAppendingString:rest] to:[self textOf:x]];
+    }
+    if (e.kind == CallExpr) {
+        String *f = e.selector;
+        if ([self is:e.name] && ![Lettered changes:f]) {
+            if (e.parts.count == 0 && ([f isEqualToString:@"length"] || [f isEqualToString:@"count"])) { return [self countOf:e.name]; }
+            if (e.parts.count == 1 && [f isEqualToString:@"characterAtIndex:"]) { return [[Expr make:IndexExpr name:e.name] with:[self value:e.parts[0]]]; }
+            Expr *text = [self textOf:e.name];
+            if (e.parts.count == 0 && [f isEqualToString:@"copy"]) { return text; }
+            Expr *sent = [Expr send:f to:text]; [self arguments:e from:0 into:sent];
+            return sent;
+        }
+        // what changes it as an array is what the first time has made of it
+        Expr *new = [Expr call:e.name selector:f]; [self arguments:e from:0 into:new];
+        return new;
+    }
+    if (e.kind == SendExpr) { Expr *new = [Expr send:e.selector to:[self value:e.parts[0]]]; [self arguments:e from:1 into:new]; return new; }
+    if (e.parts.count == 0) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *p in e.parts) { Expr *made = [self value:p]; [parts addObject:made]; }
+    return [Ways rebuilt:e parts:parts];
+}
+/// What changes the string. NO: `s` is something else.
+- (BOOL)change:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    Expr *was = s.exprs[0]; String *f = was.selector; Expr *all = [Expr call:@"" selector:f]; [self arguments:was from:0 into:all];
+    Expr *x = [Ways variable:was.name]; UInteger many = all.parts.count; UInteger line = s.line; Expr *edit = [Expr call:@"Wyve$MutableStrings" selector:@""];
+    if (many == 1 && [f isEqualToString:@"appendString:"]) {
+        Expr *e = all.parts[0]; Expr *add = [Expr call:was.name selector:@"addObjectsFromArray:"];
+        BOOL hasName = e.kind == TextExpr;
+        if (e.kind == VarExpr) { hasName = ![e.name containsString:@"."]; }
+        if (hasName) { [add.parts addObject:e]; [out addObject:[Stmt doing:add line:line]]; return YES; }
+        self.made += 1;
+        String *name = [String stringWithFormat:@".added%llu", (UInt64)self.made];
+        [out addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:name of:e line:line]];
+        [add.parts addObject:[Ways variable:name]]; [out addObject:[Stmt doing:add line:line]];
+        return YES;
+    }
+    if (many == 2 && [f isEqualToString:@"insertString:atIndex:"]) { edit.selector = @"insert:at:in:"; }
+    else if (many == 1 && [f isEqualToString:@"deleteCharactersInRange:"]) { edit.selector = @"replace:with:in:"; [all.parts addObject:[Ways text:@""]]; }
+    else if (many == 2 && [f isEqualToString:@"replaceCharactersInRange:withString:"]) { edit.selector = @"replace:with:in:"; }
+    else if (many == 1 && [f isEqualToString:@"setString:"]) { edit.selector = @"set:in:"; }
+    else { return NO; }
+    for (Expr *a in all.parts) { [edit.parts addObject:a]; }
+    [edit.parts addObject:x]; [out addObject:[Stmt doing:edit line:line]];
+    return YES;
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    Scope *known = self.known; UInteger before = [known count];
+    for (Stmt *s in body) {
+        if (s.kind == GrowingStmt && [s.type isEqualToString:@"$letters"]) {
+            [out addObject:[Stmt make:GrowingStmt type:@"Wyve$Byte" name:s.name of:[self value:s.exprs[0]] line:s.line]];
+            [known add:s.name as:[s.name stringByAppendingString:@".count"]];
+            continue;
+        }
+        if (s.kind == DoStmt) {
+            Expr *e = s.exprs[0]; BOOL isOne = NO;
+            if (e.kind == CallExpr) { isOne = [self is:e.name]; }
+            if (isOne) { if ([self change:s out:out]) { continue; } }
+        }
+        if (s.kind == SetStmt) { if ([self is:s.name]) {
+            [self.program wrong:[String stringWithFormat:@"`%@` stays the same string, and what is in it changes: `[%@ setString:…]`, or `[%@ appendString:…]`", s.name, s.name, s.name] line:s.line]; return;
+        } }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { Expr *made = [self value:e]; [new.exprs addObject:made]; }
+        [self statements:s.body out:new.body]; [self statements:s.other out:new.other];
+        [out addObject:new];
+        String *own = [Scope declaredBy:s];
+        if (own.length > 0) { [known add:own as:@""]; }
+    }
+    [known forget:before];
+}
+/// In a block these strings are only seen once it is a function, and by then those that come from outside are arrays of bytes: the second time
+/// all of these are taken for strings, if there are any strings that change at all.
++ (void)run:(Flat *)p
+{
+    BOOL again = p.hasLetters; BOOL has = again; Lettered *l = [[Lettered alloc] init]; l.program = p; MutableArray<Sig *> *sigs = [MutableArray array];
+    for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { [sigs addObject:s]; } }
+    for (Named *i in p.extensions) { for (Sig *s in i.sigs) { [sigs addObject:s]; } }
+    for (Named *i in p.implementations) { for (Method *m in i.methods) { Sig *s = m.sig; [sigs addObject:s]; if (!has) { has = [Lettered any:m.body]; } } }
+    for (Sig *s in sigs) { for (Param *q in s.params) { if (!has) { has = [Lettered grows:q of:@"$letters"]; } } }
+    p.hasLetters = has;
+    if (!has) { return; }
+    for (Sig *s in sigs) { [l take:s]; }
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            Scope *known = [[Scope alloc] init]; Sig *s = m.sig;
+            for (UInteger k = s.params.count; k > 0; k--) {
+                Param *q = s.params[k - 1]; String *own = [q.name stringByAppendingString:@"$n"]; String *length = @"";
+                if ([Lettered grows:q of:@"$letters"] || (again && [Lettered grows:q of:@"Wyve$Byte"])) { length = [q.name stringByAppendingString:@".count"]; }
+                else if (again && [Lettered isBytes:q]) { for (Param *r in s.params) { if ([r.name isEqualToString:own]) { length = own; } } }
+                [known add:q.name as:length];
+            }
+            l.known = known;
+            MutableArray<Stmt *> *made = [MutableArray array]; [l statements:m.body out:made]; m.body = made;
+            if (p.mistakes.count > 0) { return; }
+        }
+    }
+    for (Sig *s in sigs) { [Lettered plain:s]; }
+}
+@end

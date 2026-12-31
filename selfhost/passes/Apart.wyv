@@ -1,0 +1,74 @@
+// A name of its own for each variable that shares one with another kind of variable, so that no pass after this one can take one for the other.
+// Does what `apart` in `texts.rt` does, and `renamed_inside` in `blocks.rt`.
+
+#import "../Lexer.wyv"
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+#import "../Inside.wyv"
+#import "../Shapes.wyv"
+#import "../OwnNames.wyv"
+
+/// All that a method declares
+@interface OwnNames (Apart)
++ (void)once:(Array<Stmt *> *)body known:(MutableArray<String *> *)known in:(Flat *)p;
+- (void)find:(Array<Stmt *> *)body level:(UInteger)level;
+@end
+@implementation OwnNames (Apart)
+/// A name that is known cannot be declared again, whatever it is: also not further inside.
++ (void)once:(Array<Stmt *> *)body known:(MutableArray<String *> *)known in:(Flat *)p
+{
+    UInteger before = known.count;
+    for (Stmt *s in body) {
+        String *x = [OwnNames declared:s level:0].first; BOOL isNew = x.length > 0 && ![x hasPrefix:@"."] && ![x containsString:@"$"]; BOOL isLoop = s.kind == LoopStmt;
+        if (isNew) { if ([known containsObject:x]) { [p wrong:[String stringWithFormat:@"`%@` is already defined", x] line:s.line]; return; } }
+        if (isNew && isLoop) { [known addObject:x]; }
+        [OwnNames once:s.body known:known in:p];
+        if (p.mistakes.count > 0) { return; }
+        [OwnNames once:s.other known:known in:p];
+        if (p.mistakes.count > 0) { return; }
+        if (isNew && isLoop) { [known removeLastObject]; }
+        if (isNew && !isLoop) { [known addObject:x]; }
+    }
+    while (known.count > before) { [known removeLastObject]; }
+}
+- (void)find:(Array<Stmt *> *)body level:(UInteger)level
+{
+    for (Stmt *s in body) {
+        NamePair d = [OwnNames declared:s level:level];
+        if (d.first.length > 0) { [self mean:d.first as:d.second]; }
+        UInteger deeper = s.kind == PoolStmt ? level + 1 : level;
+        [self find:s.body level:deeper]; [self find:s.other level:deeper];
+    }
+}
+@end
+
+@interface Apart
++ (void)run:(Flat *)p;
+@end
+@implementation Apart
++ (void)run:(Flat *)p
+{
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) {
+            MutableArray<String *> *known = [MutableArray array]; for (Param *q in m.sig.params) { [known addObject:q.name]; }
+            [OwnNames once:m.body known:known in:p];
+            if (p.mistakes.count > 0) { return; }
+            OwnNames *a = [[OwnNames alloc] init]; [a find:m.body level:0];
+            // the names of the compiler's own are made for one variable each
+            MutableArray<Meaning *> *left = [MutableArray array]; MutableArray<Meaning *> *own = [MutableArray array];
+            for (Meaning *k in a.all) {
+                if (k.kinds.count > 1 && ![k.name hasPrefix:@"."]) { [left addObject:k]; }
+                else if ([k.name containsString:@"$"]) { [own addObject:[Meaning of:k.name]]; }
+            }
+            if (left.count == 0) { continue; }
+            // these keep their names
+            for (Meaning *k in own) { [left addObject:k]; }
+            a.all = left; MutableArray<Stmt *> *out = [MutableArray array]; [a rename:m.body level:0 now:@[] out:out]; m.body = out;
+        }
+    }
+}
+@end

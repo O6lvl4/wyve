@@ -1,0 +1,95 @@
+// A heap of structs, and the shortest ways through a graph whose nodes have names.
+@interface Edge : Struct
+@property int to;
+@property int cost;
+@end
+@interface Item : Struct
+@property int node;
+@property int distance;
+@end
+@interface Heap : Struct
+@property MutableArray<Item> *items;
+@property (readonly) BOOL isEmpty;
+- (void)push:(Item)item;
+- (Item)pop;
+@end
+@implementation Heap
+- (BOOL)isEmpty { return self.items.count == 0; }
+- (void)push:(Item)item {
+    [self.items addObject:item];
+    UInteger i = self.items.count - 1;
+    while (i > 0 && self.items[i].distance < self.items[(i - 1) / 2].distance) {
+        [self.items exchangeObjectAtIndex:i withObjectAtIndex:(i - 1) / 2];
+        i = (i - 1) / 2;
+    }
+}
+- (Item)pop {
+    Item first = self.items.firstObject;
+    self.items[0] = self.items.lastObject;
+    [self.items removeLastObject];
+    UInteger i = 0, n = self.items.count;
+    while (2 * i + 1 < n) {
+        UInteger child = 2 * i + 1;
+        if (child + 1 < n && self.items[child + 1].distance < self.items[child].distance) { child++; }
+        if (self.items[i].distance <= self.items[child].distance) { break; }
+        [self.items exchangeObjectAtIndex:i withObjectAtIndex:child];
+        i = child;
+    }
+    return first;
+}
+@end
+@interface Graph : Struct
+@property MutableDictionary<String *, int> *ids;
+@property MutableArray<String *> *names;
+@property MutableArray<MutableArray<Edge> *> *edges;
+- (int)idOf:(String *)name;
+- (void)connect:(String *)a to:(String *)b cost:(int)cost;
+- (Array<int> *)distancesFrom:(String *)name;
+@end
+@implementation Graph
+- (int)idOf:(String *)name {
+    if (![self.ids containsKey:name]) {
+        self.ids[name] = (int)self.names.count;
+        [self.names addObject:name];
+        [self.edges addObject:[MutableArray array]];
+    }
+    return self.ids[name];
+}
+- (void)connect:(String *)a to:(String *)b cost:(int)cost {
+    int i = [self idOf:a], j = [self idOf:b];
+    Edge there = {j, cost}, back = {.to = i, .cost = cost};
+    [self.edges[i] addObject:there];
+    [self.edges[j] addObject:back];
+}
+- (Array<int> *)distancesFrom:(String *)name {
+    MutableArray<int> *best = [MutableArray array];
+    for (UInteger i = 0; i < self.names.count; i++) { [best addObject:INT_MAX]; }
+    Heap heap = [Heap new];
+    Item start = {[self idOf:name], 0};
+    [heap push:start];
+    best[start.node] = 0;
+    while (!heap.isEmpty) {
+        Item at = [heap pop];
+        if (at.distance > best[at.node]) { continue; }
+        for (Edge e in self.edges[at.node]) {
+            int d = at.distance + e.cost;
+            if (d < best[e.to]) { best[e.to] = d; [heap push:(Item){e.to, d}]; }
+        }
+    }
+    return best;
+}
+@end
+int main(void) {
+    Graph g = [Graph new];
+    [g connect:@"tokyo" to:@"nagoya" cost:350];
+    [g connect:@"nagoya" to:@"osaka" cost:180];
+    [g connect:@"tokyo" to:@"kanazawa" cost:450];
+    [g connect:@"kanazawa" to:@"osaka" cost:290];
+    [g connect:@"osaka" to:@"hiroshima" cost:330];
+    Array<int> *d = [g distancesFrom:@"tokyo"];
+    [g.names enumerateObjectsUsingBlock:^(String *name, UInteger i, BOOL *stop) { Log(@"%@ %d", name, d[i]); }];
+    int farthest = 0;
+    for (int x in d) { farthest = MAX(farthest, x); }
+    Log(@"%d", farthest);
+    return 0;
+}

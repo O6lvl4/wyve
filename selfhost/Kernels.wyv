@@ -1,0 +1,465 @@
+// Kernels: loops over arrays of `float` that are checked as a whole before anything runs. Does what `elab_kernel` in `whole.rt` and `kernel.rt` do.
+// `mayRun` decides, as `verify` does there, and `explain` finds the words for it.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Written.wyv"
+#import "Ready.wyv"
+
+/// A subscript: `i + size` where it `moves` with the loop, or `i - size` with `minus`, and else the number `size`. 0 has no minus.
+@interface Where : Struct
+@property BOOL moves;
+@property BOOL minus;
+@property UInt64 size;
+@end
+
+typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } TermKind;
+/// A `float` in a kernel. `ExpTerm` is e to the power of its part.
+@interface Term : Object
+@property TermKind kind;
+@property Op op;
+/// The variable, or the array
+@property (copy) String *name;
+/// The bits of a literal
+@property UInt64 bits;
+/// Its subscript, which an `Object` keeps in parts
+@property BOOL moves;
+@property BOOL minus;
+@property UInt64 size;
+- (Where)at;
+- (void)stand:(Where)at;
+@property (strong) MutableArray<Term *> *parts;
++ (Term *)make:(TermKind)kind;
++ (Term *)load:(String *)a at:(Where)at;
+/// Is there no division by a 0 that is written there, of either sign?
+- (BOOL)divides;
+/// Every element that it reads, the left ones first
+- (void)loads:(MutableArray<Term *> *)out;
+@end
+
+/// `name[at] = value`
+@interface Put : Object
+@property (copy) String *name;
+/// Its subscript, which an `Object` keeps in parts
+@property BOOL moves;
+@property BOOL minus;
+@property UInt64 size;
+- (Where)at;
+- (void)stand:(Where)at;
+@property (strong) Term *value;
+@property UInteger line;
+/// Everything that it touches: what it reads, and then what it writes
+- (MutableArray<Term *> *)touches;
+@end
+
+/// `for (UInteger i = low; i + sub < limit; i++)` with its assignments, or without a `limit` up to `end`; or one assignment, that is no loop
+@interface Turn : Object
+- (instancetype)init;
+@property BOOL isLoop;
+@property (copy) String *counter;
+@property UInt64 low;
+@property (copy) String *limit;
+@property UInt64 end;
+@property UInt64 sub;
+@property (strong) MutableArray<Put *> *puts;
+@property UInteger line;
+@end
+
+@interface Kernel : Object
+@property (strong) Flat *program;
+@property (copy) String *interface;
+@property (strong) Sig *sig;
+@property UInteger line;
+@property (strong) MutableArray<Turn *> *turns;
+/// The counter of the loop that is read, or `@""`, and the line of what is read
+@property (copy) String *counter;
+@property UInteger at;
+- (instancetype)init;
+/// If it may not be compiled, the program has the mistakes.
++ (Kernel *)of:(Array<Stmt *> *)body sig:(Sig *)s interface:(String *)type line:(UInteger)line program:(Flat *)p;
++ (BOOL)is:(Where)a same:(Where)b;
+/// `i + 1`
++ (String *)shown:(Where)x by:(String *)counter;
+/// The numbers of a kernel, one in each line, for the comparison
+- (void)write;
++ (void)write:(Term *)t;
++ (void)writeAt:(Where)x;
+
+- (void)wrong:(String *)why;
+- (void)add:(String *)why line:(UInteger)line note:(String *)note code:(String *)code;
+- (BOOL)failed;
+/// `nil` if there is no parameter by that name
+- (Param *)param:(String *)x;
+- (Where)place:(Expr *)e;
+- (BOOL)pointer:(String *)a;
+- (Term *)term:(Expr *)e;
+- (Put *)put:(Stmt *)s;
+- (Turn *)turn:(Stmt *)s;
+- (void)peak;
+
+/// The length that `x` has by `@bounds`, or `@""`
+- (String *)lengthOf:(String *)x;
+/// Is `x[i + at]` inside of its array in all rounds?
+- (BOOL)isInside:(Term *)t of:(Turn *)s;
+- (BOOL)isAlone:(String *)x;
+/// Are the constants far from the edge of 64 bits, so that no subscript can go round?
+- (BOOL)isSmall:(Turn *)s;
+/// Is there a ceiling on its rounds?
+- (BOOL)isLimited:(Turn *)s;
+/// Does no round touch what another one writes?
+- (BOOL)isApart:(Turn *)s;
+- (BOOL)mayRun;
+/// It can be called when all that it touches has a length, and its loops go over nothing else.
+- (BOOL)isCallable;
+- (void)explain;
+- (void)explainBounds;
+- (void)explainEffect;
+- (void)explainLoop:(Turn *)s;
+- (void)explainAlias:(Turn *)s;
+@end
+
+@implementation Term
+- (instancetype)init { self.name = @""; self.op = NoOp; self.parts = [MutableArray array]; return self; }
++ (Term *)make:(TermKind)kind { Term *t = [[Term alloc] init]; t.kind = kind; return t; }
++ (Term *)load:(String *)a at:(Where)at { Term *t = [Term make:LoadTerm]; t.name = a; [t stand:at]; return t; }
+- (Where)at { return (Where){.moves = self.moves, .minus = self.minus, .size = self.size}; }
+- (void)stand:(Where)at { self.moves = at.moves; self.minus = at.minus; self.size = at.size; }
+- (BOOL)divides
+{
+    if (self.kind == BinTerm && self.op == Div && self.parts[1].kind == LitTerm) { return [self.parts[0] divides] && (self.parts[1].bits & 0x7fffffff) != 0; }
+    for (Term *p in self.parts) { if (![p divides]) { return NO; } }
+    return YES;
+}
+- (void)loads:(MutableArray<Term *> *)out
+{
+    if (self.kind == LoadTerm) { [out addObject:self]; }
+    for (Term *p in self.parts) { [p loads:out]; }
+}
+@end
+
+@implementation Put
+- (Where)at { return (Where){.moves = self.moves, .minus = self.minus, .size = self.size}; }
+- (void)stand:(Where)at { self.moves = at.moves; self.minus = at.minus; self.size = at.size; }
+- (MutableArray<Term *> *)touches { MutableArray<Term *> *all = [MutableArray array]; [self.value loads:all]; [all addObject:[Term load:self.name at:[self at]]]; return all; }
+@end
+
+@implementation Turn
+- (instancetype)init { self.counter = @""; self.limit = @""; self.puts = [MutableArray array]; return self; }
+@end
+
+@implementation Kernel
+- (instancetype)init { self.interface = @""; self.counter = @""; self.turns = [MutableArray array]; return self; }
++ (Kernel *)of:(Array<Stmt *> *)body sig:(Sig *)s interface:(String *)type line:(UInteger)line program:(Flat *)p
+{
+    Kernel *k = [[Kernel alloc] init]; k.program = p; k.interface = type; k.sig = s; k.line = line;
+    for (NamePair b in s.contracts.bounds) {
+        NamePair two = [Ready factors:b.second];
+        if (two.first.length > 0 || two.second.length > 0) { [p unsupported:@"a kernel's @bounds takes a single parameter, not a product" line:s.line]; return k; }
+    }
+    for (Stmt *t in body) {
+        Turn *one = [k turn:t];
+        if ([k failed]) { return k; }
+        [k.turns addObject:one];
+    }
+    if (![k mayRun]) { [k explain]; if (![k failed]) { [p wrong:@"refused by `verify`, with no explanation found (a wyvec bug)" line:line]; } return k; }
+    [k peak];
+    return k;
+}
++ (BOOL)is:(Where)a same:(Where)b { return a.moves == b.moves && a.minus == b.minus && a.size == b.size; }
++ (String *)shown:(Where)x by:(String *)counter
+{
+    if (!x.moves) { return [String stringWithFormat:@"%zu", x.size]; }
+    return x.size == 0 ? counter : [String stringWithFormat:@"%@ %@ %zu", counter, x.minus ? @"-" : @"+", x.size];
+}
++ (void)writeAt:(Where)x { [Writer text:x.moves ? @"1" : @"0"]; [Writer text:[String stringWithFormat:@"%@%zu", x.minus ? @"-" : @"", x.size]]; }
++ (void)write:(Term *)t
+{
+    switch (t.kind) {
+        case LitTerm: [Writer text:@"lit"]; [Writer number:t.bits]; break;
+        case VarTerm: [Writer text:@"var"]; [Writer text:t.name]; break;
+        case LoadTerm: [Writer text:@"load"]; [Writer text:t.name]; [Kernel writeAt:[t at]]; break;
+        case BinTerm: [Writer text:@"bin"]; [Writer text:[Numbers signOf:t.op]]; break;
+        case NegTerm: [Writer text:@"neg"]; break;
+        case ExpTerm: [Writer text:@"exp"]; break;
+        case FmaTerm: [Writer text:@"fma"]; break;
+    }
+    for (Term *p in t.parts) { [Kernel write:p]; }
+}
+- (void)write
+{
+    [Writer number:self.line]; [Writer number:[self isCallable] ? 1 : 0]; [Writer number:self.turns.count];
+    for (Turn *s in self.turns) {
+        [Writer number:s.isLoop ? 1 : 0];
+        if (s.isLoop) { [Writer text:s.counter]; [Writer number:s.low]; [Writer text:s.limit]; [Writer number:s.limit.length > 0 ? s.sub : s.end]; [Writer number:s.line]; }
+        [Writer number:s.puts.count];
+        for (Put *p in s.puts) { [Writer text:p.name]; [Kernel writeAt:[p at]]; [Kernel write:p.value]; [Writer number:p.line]; }
+    }
+}
+
+- (void)wrong:(String *)why { [self.program wrong:why line:self.at]; }
+- (void)add:(String *)why line:(UInteger)line note:(String *)note code:(String *)code { [self.program.mistakes addObject:(Four){.a = [Written message:why], .b = note, .c = code, .line = line}]; }
+- (BOOL)failed { return self.program.mistakes.count > 0; }
+- (Param *)param:(String *)x { for (Param *p in self.sig.params) { if ([p.name isEqualToString:x]) { return p; } } return nil; }
+- (Where)place:(Expr *)e
+{
+    Where at = [Where new];
+    if (e.kind == IntExpr) { at.size = e.number; return at; }
+    if (e.kind == VarExpr && self.counter.length > 0 && [e isName:self.counter]) { at.moves = YES; return at; }
+    if (e.kind == BinaryExpr && (e.op == Add || e.op == Sub) && self.counter.length > 0) {
+        Expr *a = e.parts[0]; Expr *b = e.parts[1];
+        if ([a isName:self.counter] && b.kind == IntExpr) { return (Where){.moves = YES, .minus = e.op == Sub && b.number > 0, .size = b.number}; }
+        if (e.op == Add && [b isName:self.counter] && a.kind == IntExpr) { return (Where){.moves = YES, .minus = NO, .size = a.number}; }
+    }
+    [self.program unsupported:@"a subscript other than `i`, `i ± c` or a constant is not implemented yet" line:self.at];
+    return at;
+}
+/// Is it there? `const` says no more than that nothing can be written.
+- (BOOL)pointer:(String *)a
+{
+    Param *p = [self param:a];
+    if (!p) { [self wrong:[String stringWithFormat:@"`%@` is not defined", a]]; return NO; }
+    if (!p.isPointer || p.number != FloatNumber) { [self wrong:[String stringWithFormat:@"`%@` is not a pointer", a]]; return NO; }
+    return p.isConst;
+}
+- (Term *)term:(Expr *)e
+{
+    Term *t = [Term make:LitTerm];
+    switch (e.kind) {
+        case FloatExpr: t.bits = e.number; return t;
+        case TextExpr: [self wrong:@"expected a float, found a string"]; return t;
+        case DoubleExpr: [self wrong:@"this literal is a `double`; write `1.0f` for a `float`"]; return t;
+        case IntExpr: [self wrong:[String stringWithFormat:@"expected a float, found integer literal `%zu`", e.number]]; return t;
+        case VarExpr: {
+            if (self.counter.length > 0 && [e isName:self.counter]) { [self wrong:[String stringWithFormat:@"expected a float, but `%@` is `Wyve$UInteger`", e.name]]; return t; }
+            Param *p = [self param:e.name];
+            if (!p) { [self wrong:[String stringWithFormat:@"`%@` is not defined", e.name]]; return t; }
+            if (p.isPointer || p.number != FloatNumber) { [self wrong:[String stringWithFormat:@"`%@` is not a float", e.name]]; return t; }
+            t.kind = VarTerm; t.name = e.name;
+            return t;
+        }
+        case IndexExpr: {
+            [self pointer:e.name];
+            if ([self failed]) { return t; }
+            return [Term load:e.name at:[self place:e.parts[0]]];
+        }
+        case BinaryExpr: if (e.op != Add && e.op != Sub && e.op != Mul && e.op != Div) { [self wrong:@"expected a float expression"]; return t; } t.kind = BinTerm; t.op = e.op; break;
+        case NegExpr: t.kind = NegTerm; break;
+        case SendExpr: if (![e.selector isEqualToString:@"^exp"]) { [self wrong:@"expected a float expression"]; return t; } t.kind = ExpTerm; [t.parts addObject:[self term:e.parts[0]]]; return t;
+        case FmaExpr: t.kind = FmaTerm; break;
+        case BoolExpr: case NotExpr: case CondExpr: case CastExpr: case CallExpr: case BlockExpr: [self wrong:@"expected a float expression"]; return t;
+    }
+    for (Expr *p in e.parts) { [t.parts addObject:[self term:p]]; if ([self failed]) { return t; } }
+    return t;
+}
+- (Put *)put:(Stmt *)s
+{
+    Put *p = [[Put alloc] init]; p.name = s.name; p.line = s.line; self.at = s.line;
+    if (s.kind == SetStmt) {
+        if (self.counter.length > 0 && [self.counter isEqualToString:s.name]) { [self.program wrong:[String stringWithFormat:@"cannot assign to loop variable `%@`: induction variables are immutable", s.name] line:self.at note:@"" code:@"WVN072"]; }
+        else if ([self param:s.name]) { [self wrong:[String stringWithFormat:@"cannot assign to parameter `%@`", s.name]]; }
+        else { [self wrong:[String stringWithFormat:@"`%@` is not defined", s.name]]; }
+        return p;
+    }
+    if (s.kind != AssignStmt) { [self.program unsupported:@"this statement is not implemented in kernels yet" line:s.line]; return p; }
+    if ([self pointer:s.name]) { [self wrong:[String stringWithFormat:@"cannot write through `const` pointer `%@`", s.name]]; }
+    if ([self failed]) { return p; }
+    [p stand:[self place:s.exprs[0]]];
+    if ([self failed]) { return p; }
+    Term *value = [self term:s.exprs[1]];
+    if (s.flag) { Term *sum = [Term make:BinTerm]; sum.op = Add; [sum.parts addObject:[Term load:s.name at:[p at]]]; [sum.parts addObject:value]; p.value = sum; } else { p.value = value; }
+    return p;
+}
+- (Turn *)turn:(Stmt *)s
+{
+    Turn *t = [[Turn alloc] init]; t.line = s.line; self.counter = @""; self.at = s.line;
+    if (s.kind != LoopStmt) { [t.puts addObject:[self put:s]]; return t; }
+    t.isLoop = YES; t.counter = s.name; t.low = s.low; t.sub = s.sub; Expr *to = s.exprs[0];
+    if ([self param:s.name]) { [self wrong:[String stringWithFormat:@"loop variable `%@` shadows a parameter", s.name]]; return t; }
+    if (to.kind == IntExpr) { t.end = to.number > s.sub ? to.number - s.sub : 0; }
+    else if (to.kind == VarExpr) {
+        Param *p = [self param:to.name];
+        if (!p) { [self wrong:[String stringWithFormat:@"`%@` is not defined", to.name]]; return t; }
+        if (p.isPointer || p.number != UInt64Number) { [self wrong:[String stringWithFormat:@"loop bound `%@` is not `Wyve$UInteger`", to.name]]; return t; }
+        t.limit = to.name;
+    } else { [self.program unsupported:@"a computed loop bound is not implemented yet" line:s.line]; return t; }
+    self.counter = s.name;
+    for (Stmt *a in s.body) { [t.puts addObject:[self put:a]]; if ([self failed]) { return t; } }
+    return t;
+}
+- (void)peak
+{
+    Contracts *k = self.sig.contracts;
+    if (k.peak == 0 && k.peakLine == 0) { return; }
+    BOOL isOne = self.turns.count == 1;
+    if (isOne) { Turn *only = self.turns[0]; isOne = only.limit.length > 0; }
+    if (!isOne) { [self.program unsupported:@"@peak is for a kernel that is one loop over a parameter, and for a function with @product" line:k.peakLine]; return; }
+    for (Count c in k.limits) {
+        if (![c.name isEqualToString:self.turns[0].limit]) { continue; }
+        if (k.peakSize > c.count) { [self.program wrong:[String stringWithFormat:@"@peak is to be measured with %zu elements, and @limit allows %zu", k.peakSize, c.count] line:k.peakLine]; }
+        return;
+    }
+}
+
+- (String *)lengthOf:(String *)x { for (NamePair b in self.sig.contracts.bounds) { if ([b.first isEqualToString:x]) { return b.second; } } return @""; }
+/// `x[i + size]` for `low <= i < n - sub` stays inside of `n` elements.
+- (BOOL)isInside:(Term *)t of:(Turn *)s
+{
+    String *n = [self lengthOf:t.name]; Where at = [t at];
+    if (n.length == 0) { return !self.sig.contracts.airborne; }
+    // no length can be kept to outside of a loop, or in one to a fixed end
+    if (!s.isLoop || s.limit.length == 0 || !at.moves || ![s.limit isEqualToString:n]) { return NO; }
+    return at.minus ? at.size <= s.low : at.size <= s.sub;
+}
+- (BOOL)isAlone:(String *)x { for (Param *p in self.sig.params) { if (p.noalias && [p.name isEqualToString:x]) { return YES; } } return NO; }
+- (BOOL)isSmall:(Turn *)s
+{
+    UInt64 most = (UInt64)1 << 61;
+    for (Put *p in s.puts) { for (Term *t in [p touches]) { if (t.size >= most) { return NO; } } }
+    return !s.isLoop || (s.low < most && (s.limit.length > 0 ? s.sub : s.end) < most);
+}
+- (BOOL)isLimited:(Turn *)s
+{
+    if (!s.isLoop || s.limit.length == 0) { return YES; }
+    for (Count c in self.sig.contracts.limits) { if ([c.name isEqualToString:s.limit]) { return YES; } }
+    return NO;
+}
+- (BOOL)isApart:(Turn *)s
+{
+    if (!s.isLoop) { return YES; }
+    for (Put *a in s.puts) {
+        if (!a.moves) { return NO; }
+        for (Put *b in s.puts) {
+            // who else touches that array touches the same element, and with any other array one of the two is `restrict`
+            for (Term *t in [b touches]) {
+                BOOL fine = [t.name isEqualToString:a.name] ? [Kernel is:[t at] same:[a at]] : [self isAlone:a.name] || [self isAlone:t.name];
+                if (!fine) { return NO; }
+            }
+        }
+    }
+    return YES;
+}
+- (BOOL)mayRun
+{
+    Contracts *k = self.sig.contracts; BOOL hasLoop = NO;
+    for (Turn *s in self.turns) {
+        if (s.isLoop) { hasLoop = YES; }
+        if ((k.vectorizes && ![self isApart:s]) || ![self isSmall:s] || (k.airborne && ![self isLimited:s])) { return NO; }
+        for (Put *p in s.puts) {
+            if (![p.value divides]) { return NO; }
+            for (Term *t in [p touches]) { if (![self isInside:t of:s]) { return NO; } }
+            if (!k.hasEffect) { continue; }
+            if (![k.writes containsObject:p.name]) { return NO; }
+            MutableArray<Term *> *loads = [MutableArray array]; [p.value loads:loads];
+            for (Term *t in loads) { if (![k.reads containsObject:t.name]) { return NO; } }
+        }
+    }
+    return (!k.airborne || k.hasEffect) && (!k.vectorizes || hasLoop);
+}
+- (BOOL)isCallable
+{
+    for (Turn *s in self.turns) { for (Put *p in s.puts) { for (Term *t in [p touches]) { if ([self lengthOf:t.name].length == 0 || ![self isInside:t of:s]) { return NO; } } } }
+    for (Param *q in self.sig.params) {
+        BOOL isLength = q.isPointer || q.number != UInt64Number;
+        for (NamePair b in self.sig.contracts.bounds) { if ([b.second isEqualToString:q.name]) { isLength = YES; } }
+        if (!isLength) { return NO; }
+    }
+    return YES;
+}
+- (void)explain
+{
+    Contracts *k = self.sig.contracts; BOOL hasLoop = NO;
+    for (Turn *s in self.turns) { if (![self isSmall:s]) { [self add:@"a constant of 2^61 or more in a subscript or loop bound" line:s.line note:@"" code:@""]; } }
+    for (Turn *s in self.turns) { for (Put *p in s.puts) { if (![p.value divides]) { [self add:@"division by a literal zero" line:p.line note:@"" code:@"WVN071"]; } } }
+    [self explainBounds];
+    if (k.airborne) {
+        if (!k.hasEffect) { [self add:@"@profile(airborne) requires @effect" line:self.line note:@"" code:@"WVN080"]; }
+        for (Turn *s in self.turns) {
+            if ([self isLimited:s]) { continue; }
+            [self add:[String stringWithFormat:@"@profile(airborne) requires a ceiling for the loop over `%@`", s.counter] line:s.line note:[String stringWithFormat:@"add @limit(%@: <maximum>)", s.limit] code:@"WVN080"];
+        }
+    }
+    if (k.hasEffect) { [self explainEffect]; }
+    if (!k.vectorizes) { return; }
+    for (Turn *s in self.turns) { if (s.isLoop) { hasLoop = YES; } }
+    if (!hasLoop) { [self add:@"vectorization required, but the kernel has no loop" line:self.line note:@"" code:@"WVN010"]; }
+    for (Turn *s in self.turns) { if (s.isLoop) { [self explainLoop:s]; [self explainAlias:s]; } }
+}
+- (void)explainBounds
+{
+    MutableSet<String *> *told = [MutableSet set];
+    for (Turn *s in self.turns) {
+        for (Put *p in s.puts) {
+            for (Term *t in [p touches]) {
+                if ([self isInside:t of:s]) { continue; }
+                String *n = [self lengthOf:t.name]; String *i = s.isLoop ? s.counter : @"i";
+                String *why = n.length > 0 ? [String stringWithFormat:@"cannot prove `%@[%@]` is within @bounds(%@: %@)", t.name, [Kernel shown:[t at] by:i], t.name, n]
+                    : [String stringWithFormat:@"@profile(airborne) requires a length for `%@`", t.name];
+                if ([told containsObject:why]) { continue; }
+                [told addObject:[Written message:why]];
+                [self add:why line:p.line note:n.length > 0 ? [String stringWithFormat:@"provable: `%@[%@ + c]` in a loop `%@ + s < %@` with 0 <= start + c and c <= s", t.name, i, i, n]
+                    : [String stringWithFormat:@"add @bounds(%@: <length parameter>)", t.name] code:n.length > 0 ? @"WVN070" : @"WVN080"];
+            }
+        }
+    }
+}
+- (void)explainEffect
+{
+    Contracts *k = self.sig.contracts; MutableSet<String *> *read = [MutableSet set]; MutableSet<String *> *written = [MutableSet set]; String *note = [@"contract declared in @interface " stringByAppendingString:self.interface];
+    for (Turn *s in self.turns) {
+        for (Put *p in s.puts) {
+            MutableArray<Term *> *all = [p touches];
+            for (UInteger i = 0; i < all.count; i++) {
+                String *x = all[i].name; BOOL isWrite = i + 1 == all.count;
+                if (isWrite ? [k.writes containsObject:x] || [written containsObject:x] : [k.reads containsObject:x] || [read containsObject:x]) { continue; }
+                if (isWrite) { [written addObject:x]; } else { [read addObject:x]; }
+                String *verb = isWrite ? @"written" : @"read"; BOOL isOther = isWrite ? [k.reads containsObject:x] : [k.writes containsObject:x];
+                if (isOther) { [self add:[String stringWithFormat:@"effect violation: `%@` is %@, but the contract declares only %@(%@)", x, verb, isWrite ? @"reads" : @"writes", x] line:p.line note:note code:@"WVN003"]; }
+                else { [self add:[String stringWithFormat:@"effect violation: `%@` is %@, but the contract does not declare %@(%@)", x, verb, isWrite ? @"writes" : @"reads", x] line:p.line note:note code:@"WVN003"]; }
+            }
+        }
+    }
+}
+- (void)explainLoop:(Turn *)s
+{
+    String *note = @"remove @vectorize(require) or restructure the recurrence";
+    for (Put *a in s.puts) {
+        if (!a.moves) {
+            [self add:[String stringWithFormat:@"vectorization required, but `%@` is written at a loop-invariant subscript (every iteration writes the same location)", a.name] line:a.line note:note code:@"WVN014"];
+            continue;
+        }
+        // the element that the round before this one writes
+        Where last = (Where){.moves = YES, .minus = a.minus || a.size == 0, .size = a.minus || a.size == 0 ? a.size + 1 : a.size - 1};
+        for (Put *b in s.puts) {
+            MutableArray<Term *> *all = [b touches];
+            for (UInteger i = 0; i < all.count; i++) {
+                Term *t = all[i]; BOOL isWrite = i + 1 == all.count;
+                if (![t.name isEqualToString:a.name] || [Kernel is:[t at] same:[a at]] || (isWrite && b.line < a.line)) { continue; }
+                String *here = [String stringWithFormat:@"%@[%@]", t.name, [Kernel shown:[a at] by:s.counter]]; String *there = [String stringWithFormat:@"%@[%@]", t.name, [Kernel shown:[t at] by:s.counter]];
+                UInteger line = a.line > b.line ? a.line : b.line;
+                if (isWrite) { [self add:[String stringWithFormat:@"vectorization required, but the loop carries an output dependence: `%@` is written at %@ and %@", t.name, here, there] line:line note:note code:@"WVN014"]; }
+                else if ([Kernel is:[t at] same:last]) {
+                    [self add:[String stringWithFormat:@"vectorization required, but the loop carries a dependence: %@ reads %@ written in the previous iteration", here, there] line:line note:note code:@"WVN014"];
+                } else { [self add:[String stringWithFormat:@"vectorization required, but the loop carries a dependence: `%@` is written at %@ and read at %@", t.name, here, there] line:line note:note code:@"WVN014"]; }
+            }
+        }
+    }
+}
+- (void)explainAlias:(Turn *)s
+{
+    MutableArray<NamePair> *seen = [MutableArray array];
+    for (Put *a in s.puts) {
+        for (Put *b in s.puts) {
+            for (Term *t in [b touches]) {
+                String *q = t.name; BOOL isTold = NO;
+                if ([q isEqualToString:a.name] || [self isAlone:q] || [self isAlone:a.name]) { continue; }
+                for (NamePair p in seen) { if (([p.first isEqualToString:q] && [p.second isEqualToString:a.name]) || ([p.first isEqualToString:a.name] && [p.second isEqualToString:q])) { isTold = YES; } }
+                if (isTold) { continue; }
+                [self add:[String stringWithFormat:@"vectorization required, but cannot prove `%@` and `%@` do not alias", a.name, q] line:a.line note:@"add `restrict` to the parameter declarations" code:@"WVN012"];
+                [seen addObject:(NamePair){.first = a.name, .second = q}];
+            }
+        }
+    }
+}
+@end

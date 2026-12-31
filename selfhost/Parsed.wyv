@@ -1,0 +1,38 @@
+// What the parser and the constants gave, as a program for the passes: `Program::of` in `program.rt`.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Program.wyv"
+#import "Flat.wyv"
+
+@interface Parsed
++ (Flat *)from:(Whole *)w sources:(String *)sources;
++ (void)pairs:(Array<NamePair> *)all into:(MutableArray<Four> *)out;
+@end
+@implementation Parsed
++ (void)pairs:(Array<NamePair> *)all into:(MutableArray<Four> *)out { for (NamePair p in all) { [out addObject:(Four){.a = p.first, .b = p.second, .yes = p.isLocked, .line = p.line}]; } }
++ (Flat *)from:(Whole *)w sources:(String *)sources
+{
+    Flat *p = [[Flat alloc] init]; Module *m = w.module; p.sources = sources;
+    p.interfaces = m.interfaces; p.implementations = m.implementations; p.extensions = m.extensions; p.columnar = m.columnar; p.interrupts = m.interrupts;
+    p.heap = m.heap; p.objects = m.objects; p.protocols = m.protocols;
+    for (Named *s in m.structs) {
+        Named *new = [Named called:s.name line:0];
+        for (Field f in s.fields) {
+            if (f.of.length > 0) { [p.parts addObject:(Four){.a = s.name, .b = f.name, .c = f.of}]; }
+            [new.fields addObject:(Field){.name = f.name, .number = f.number}];
+        }
+        [p.structs addObject:new];
+    }
+    for (Place *d in m.devices) {
+        FlatDevice *new = [[FlatDevice alloc] init]; new.name = d.name; new.isShared = d.isShared;
+        for (String *g in d.guarded) { [new.guarded addObject:g]; }
+        for (Register r in d.registers) { [new.slots addObject:(Slot){.name = r.name, .bits = r.bits, .at = r.at, .isWide = r.isWide}]; }
+        [p.devices addObject:new];
+    }
+    for (Seen *s in w.seen) { FileValues *f = [[FileValues alloc] init]; f.names = s.names; f.values = s.values; [p.constants addObject:f]; }
+    [Parsed pairs:m.readonly into:p.readonly]; [Parsed pairs:m.shared into:p.shared]; [Parsed pairs:m.keeps into:p.keeps]; [Parsed pairs:m.asked into:p.asked];
+    [Parsed pairs:m.optional into:p.optional]; [Parsed pairs:m.forwards into:p.forwards]; [Parsed pairs:m.anys into:p.anys]; [Parsed pairs:m.rows into:p.rows];
+    return p;
+}
+@end

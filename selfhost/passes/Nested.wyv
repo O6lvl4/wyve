@@ -1,0 +1,312 @@
+// An array of arrays that is a property is an array of structs, each with one array, `items` (`Held.wyv` writes them). Here `p.rows[i]` becomes
+// `p.rows[i].items`. All else about them, such as that a copy of the struct has rows of its own, is as for any array of structs with arrays. Does
+// what `Program::nested` in `nested.rt` does.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+#import "../Holds.wyv"
+#import "../Subscripts.wyv"
+
+/// A path to rows: up to them, what comes after, and the struct that a row is
+@interface RowPath : Object
+@property (copy) String *path;
+@property (copy) String *rest;
+@property (copy) String *row;
+/// Can there be more rows?
+@property BOOL changes;
+/// Is a subscript behind the path for an array before the rows? As in `ps.rows` for `ps[i].rows`
+@property BOOL many;
+/// How many arrays come before the rows
+@property UInteger before;
+- (instancetype)init;
+/// The path to what is in the rows
+- (String *)items;
+- (BOOL)isDone;
+@end
+@implementation RowPath
+- (instancetype)init { self.path = @""; self.rest = @""; self.row = @""; return self; }
+- (String *)items { return self.rest.length == 0 ? [self.path stringByAppendingString:@".row$items"] : [String stringWithFormat:@"%@.row$items.%@", self.path, self.rest]; }
+- (BOOL)isDone { return [Ways is:self.rest in:@"row$items"]; }
+@end
+
+@interface Nested : Object
+@property (strong) Flat *program;
+@property (strong) Scope *scope;
+@property UInteger count;
++ (void)run:(Flat *)p;
++ (BOOL)isRow:(String *)type;
++ (BOOL)isNew:(Expr *)e;
+- (BOOL)isMany:(String *)x;
+- (RowPath *)split:(String *)x;
+- (RowPath *)whole:(Expr *)e;
+- (Expr *)expression:(Expr *)e line:(UInteger)line;
+- (Expr *)places:(Expr *)e line:(UInteger)line;
+- (Expr *)made:(String *)row of:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (Stmt *)give:(Expr *)to path:(RowPath *)f from:(Expr *)e line:(UInteger)line;
+- (Stmt *)send:(String *)f to:(Expr *)to with:(Expr *)e line:(UInteger)line;
+- (void)fill:(Expr *)to row:(String *)row from:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (Stmt *)assign:(String *)x at:(Expr *)i to:(Expr *)e line:(UInteger)line;
+- (BOOL)set:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (BOOL)element:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (BOOL)message:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+@implementation Nested
++ (BOOL)isRow:(String *)type { return [type hasPrefix:@"Wyve$Row_"] || [type hasPrefix:@"Wyve$KeptRow_"]; }
+/// `[MutableArray array]`
++ (BOOL)isNew:(Expr *)e
+{
+    return e.kind == CallExpr && ([e.name isEqualToString:@"Wyve$MutableArray"] || [e.name isEqualToString:@"Wyve$Array"]) && ([e.selector isEqualToString:@"array"] || [e.selector isEqualToString:@"new"]);
+}
+- (BOOL)isMany:(String *)x { return [[self.scope held:x] hasPrefix:@"[]"]; }
+/// Nil if there are none on it
+- (RowPath *)split:(String *)x
+{
+    Array<String *> *parts = [x componentsSeparatedByString:@"."]; Scope *scope = self.scope;
+    if (![scope knows:parts[0]]) { return nil; }
+    RowPath *f = [[RowPath alloc] init]; String *type = [scope held:parts[0]]; String *path = parts[0];
+    if ([type hasPrefix:@"[]"]) { type = [type substringFromIndex:2]; f.many = YES; f.before = 1; }
+    if ([type hasPrefix:@"dictionary "]) { type = [Holds valueIn:[type substringFromIndex:11]]; f.many = YES; f.before = 1; }
+    for (UInteger k = 1; k < parts.count; k++) {
+        type = [self.program partOf:type field:parts[k]];
+        if (type.length == 0) { return nil; }
+        path = [String stringWithFormat:@"%@.%@", path, parts[k]];
+        if (![type hasPrefix:@"["]) { continue; }
+        String *of = [Ways held:type];
+        if ([Nested isRow:of]) {
+            f.path = path; f.row = of; f.changes = [type hasPrefix:@"[+"]; f.rest = path.length < x.length ? [x substringFromIndex:path.length + 1] : @"";
+            return f;
+        }
+        type = of; f.many = YES; f.before += 1;
+    }
+    return nil;
+}
+/// The rows that `e` is, all of them, or nil
+- (RowPath *)whole:(Expr *)e
+{
+    if (e.kind == VarExpr) {
+        RowPath *f = [self split:e.name];
+        if (!f) { return nil; }
+        return f.rest.length == 0 && !f.many ? f : nil;
+    }
+    Way *w = [Ways of:e];
+    if (!w) { return nil; }
+    RowPath *f = [self split:w.name];
+    if (!f) { return nil; }
+    return f.rest.length == 0 && f.many && f.before == w.subscripts.count ? f : nil;
+}
+- (Expr *)expression:(Expr *)e line:(UInteger)line
+{
+    RowPath *all = [self whole:e];
+    if (all) { [self.program unsupported:@"all rows of an array of arrays in a struct at once: go through them, `for (Array<…> *row in …)`" line:line]; return e; }
+    if (e.parts.count == 0) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (UInteger k = 0; k < e.parts.count; k++) {
+        // what a message to the rows is sent to
+        Expr *a = e.parts[k]; RowPath *to = nil;
+        if (k == 0 && e.kind == SendExpr) { to = [self whole:a]; }
+        Expr *made = to ? [self places:a line:line] : [self expression:a line:line];
+        [parts addObject:made];
+    }
+    Expr *new = [Ways rebuilt:e parts:parts];
+    if (new.kind == IndexExpr) {
+        RowPath *f = [self split:new.name];
+        if (f) { if (!f.many && ![f isDone]) { return [[Expr make:IndexExpr name:[f items]] with:new.parts[0]]; } }
+        return new;
+    }
+    if (new.kind != SendExpr) { return new; }
+    Expr *to = new.parts[0];
+    // `ps[i].rows[j]`
+    if ([new.selector isEqualToString:@"#character:"]) { RowPath *f = [self whole:to]; if (f) { return [Expr send:@".row$items" to:new]; } }
+    // `ps[i].rows[j].count`
+    if ([new.selector hasPrefix:@"."] && new.parts.count == 1 && to.kind == SendExpr) {
+        if ([to.selector hasSuffix:@"row$items"] && to.parts.count == 1) { return [Expr send:[to.selector stringByAppendingString:new.selector] to:to.parts[0]]; }
+    }
+    return new;
+}
+/// `ps[i].rows`, with what is in the subscript seen to
+- (Expr *)places:(Expr *)e line:(UInteger)line
+{
+    if (e.kind != IndexExpr && e.kind != SendExpr) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    // the arguments come first, so that the first mistake is the same
+    for (UInteger k = e.kind == SendExpr ? 1 : 0; k < e.parts.count; k++) { Expr *made = [self expression:e.parts[k] line:line]; [parts addObject:made]; }
+    if (e.kind == IndexExpr) { return [Ways rebuilt:e parts:parts]; }
+    Expr *new = [Expr send:e.selector to:[self places:e.parts[0] line:line]];
+    for (Expr *p in parts) { [new.parts addObject:p]; }
+    return new;
+}
+/// A struct with the row `e` in it, as a variable
+- (Expr *)made:(String *)row of:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    self.count += 1;
+    UInt64 n = self.count; String *x = [String stringWithFormat:@"row$%llu", n]; String *items = [x stringByAppendingString:@".row$items"];
+    Stmt *new = [Stmt make:RecordStmt name:x line:line]; new.type = row; new.flag = YES; [out addObject:new];
+    if ([Nested isNew:e] || (e.kind == CallExpr && [e.name isEqualToString:@"#list"] && e.parts.count == 0)) { return [Ways variable:x]; }
+    BOOL isRow = NO;
+    if (e.kind == IndexExpr) { isRow = [self isMany:e.name]; }
+    if (!isRow) { [out addObject:[Stmt set:items to:[self expression:e line:line] line:line]]; return [Ways variable:x]; }
+    // a row of rows that have a name
+    String *at = [String stringWithFormat:@"at$%llu", n]; String *k = [String stringWithFormat:@"k$%llu", n];
+    Expr *both = [[[Expr call:@"#at" selector:@""] with:[Ways variable:at]] with:[Ways variable:k]];
+    [out addObject:[Stmt declare:UInt64Number name:at of:[Subscripts wide:[self expression:e.parts[0] line:line]] line:line]];
+    Stmt *loop = [Stmt make:LoopStmt name:k line:line]; [loop.exprs addObject:[[Expr make:IndexExpr name:[e.name stringByAppendingString:@".count"]] with:[Ways variable:at]]];
+    [loop.body addObject:[Stmt doing:[[Expr call:items selector:@"addObject:"] with:[[Expr make:IndexExpr name:e.name] with:both]] line:line]];
+    [out addObject:loop];
+    return [Ways variable:x];
+}
+- (Stmt *)assign:(String *)x at:(Expr *)i to:(Expr *)e line:(UInteger)line { return [[[Stmt make:AssignStmt name:x line:line] with:i] with:e]; }
+/// `p.rows = …`. An `Array` only gets another as a whole: that is made first.
+- (Stmt *)give:(Expr *)to path:(RowPath *)f from:(Expr *)e line:(UInteger)line
+{
+    Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:line];
+    if (f.changes) { [self fill:to row:f.row from:e line:line out:all.body]; return all; }
+    self.count += 1;
+    String *xs = [String stringWithFormat:@"rows$%llu", (UInt64)self.count]; Expr *made = [Ways variable:xs];
+    [all.body addObject:[Stmt make:GrowingStmt type:f.row name:xs of:[Expr make:IntExpr number:8] line:line]];
+    [self fill:made row:f.row from:e line:line out:all.body];
+    if (to.kind == IndexExpr) { [all.body addObject:[self assign:to.name at:to.parts[0] to:made line:line]]; return all; }
+    if (to.kind == VarExpr) { [all.body addObject:[Stmt set:to.name to:made line:line]]; return all; }
+    Way *w = [Ways of:to];
+    if (!w) { [self.program unsupported:@"all rows of an array of arrays in a struct at once" line:line]; return all; }
+    Expr *inside = [Expr call:@"#inside" selector:@""];
+    for (Expr *i in w.subscripts) { [inside.parts addObject:i]; }
+    [all.body addObject:[self assign:w.name at:inside to:made line:line]];
+    return all;
+}
+/// `e` may be nil.
+- (Stmt *)send:(String *)f to:(Expr *)to with:(Expr *)e line:(UInteger)line
+{
+    Expr *call = to.kind == VarExpr ? [Expr call:to.name selector:f] : [Expr send:f to:to];
+    if (e) { [call.parts addObject:e]; }
+    return [Stmt doing:call line:line];
+}
+- (void)fill:(Expr *)to row:(String *)row from:(Expr *)was line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    Expr *e = was; Scope *scope = self.scope; BOOL copies = [was.selector isEqualToString:@"mutableCopy"] || [was.selector isEqualToString:@"copy"];
+    if (copies && was.kind == SendExpr) { Expr *l = was.parts[0]; if (l.kind == CallExpr && [l.name isEqualToString:@"#list"]) { e = l; } }
+    if (copies && was.kind == CallExpr) { if ([scope knows:was.name]) { e = [Ways variable:was.name]; } }
+    if (e.kind == CallExpr && [e.name isEqualToString:@"#list"]) {
+        // what is in it may be asked of the old ones
+        MutableArray<Expr *> *made = [MutableArray array];
+        for (Expr *one in e.parts) { Expr *m = [self made:row of:one line:line out:out]; [made addObject:m]; }
+        [out addObject:[self send:@"removeAllObjects" to:to with:nil line:line]];
+        for (Expr *m in made) { [out addObject:[self send:@"addObject:" to:to with:m line:line]]; }
+        return;
+    }
+    if ([Nested isNew:e]) { [out addObject:[self send:@"removeAllObjects" to:to with:nil line:line]]; return; }
+    BOOL isMany = NO;
+    if (e.kind == VarExpr) { isMany = [self isMany:e.name]; }
+    if (!isMany) { [self.program unsupported:@"this as all rows of an array of arrays in a struct: give the rows a name first" line:line]; return; }
+    [out addObject:[self send:@"removeAllObjects" to:to with:nil line:line]];
+    self.count += 1;
+    String *n = [String stringWithFormat:@"n$%llu", (UInt64)self.count]; Stmt *loop = [Stmt make:LoopStmt name:n line:line]; [loop.exprs addObject:[Ways variable:[e.name stringByAppendingString:@".count"]]];
+    Expr *one = [self made:row of:[[Expr make:IndexExpr name:e.name] with:[Ways variable:n]] line:line out:loop.body];
+    [loop.body addObject:[self send:@"addObject:" to:to with:one line:line]];
+    [out addObject:loop];
+}
+/// `p.rows = …`. NO: it is something else.
+- (BOOL)set:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    if (s.flag) { return NO; }
+    Expr *to = [Ways variable:s.name]; Expr *e = s.exprs[0]; RowPath *f = [self whole:to];
+    if (!f) { return NO; }
+    RowPath *g = [self whole:e]; BOOL isSame = NO;
+    if (g) { isSame = [g.row isEqualToString:f.row]; }
+    [out addObject:isSame ? [Stmt set:s.name to:[self places:e line:s.line] line:s.line] : [self give:to path:f from:e line:s.line]];
+    return YES;
+}
+/// `ps[i].rows = …` and `p.rows[i] = …`. NO: it is something else.
+- (BOOL)element:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    String *x = s.name; Expr *i = s.exprs[0]; Expr *e = s.exprs[1]; UInteger line = s.line; RowPath *f = [self split:x];
+    if (!f) { return NO; }
+    BOOL isInside = i.kind == CallExpr && [i.name isEqualToString:@"#inside"]; RowPath *g = [self whole:e]; BOOL isSame = NO;
+    if (g) { isSame = [g.row isEqualToString:f.row]; }
+    if (f.many && isInside) {
+        // `ps[i].rows[j] = row`, `ps[i].rows[j][k] = x`
+        if (i.parts.count > f.before) {
+            Expr *all = [Expr call:i.name selector:i.selector];
+            for (Expr *a in i.parts) { Expr *made = [self expression:a line:line]; [all.parts addObject:made]; }
+            Stmt *new = [self assign:[f isDone] ? x : [f items] at:all to:[self expression:e line:line] line:line]; new.flag = s.flag; [out addObject:new];
+            return YES;
+        }
+        // `ps[i].leaves[j].rows = …`
+        Expr *way = [Holds way:x with:i.parts in:self.scope of:self.program];
+        if (!way || f.rest.length > 0 || i.parts.count != f.before) { [self.program unsupported:@"this, so many arrays down: put the element in a variable first, and then back" line:line]; return YES; }
+        Expr *to = [self places:way line:line];
+        if (isSame && to.kind == SendExpr) {
+            Way *w = [Ways of:to]; Expr *all = [Expr call:i.name selector:i.selector];
+            if (w) { for (Expr *a in w.subscripts) { [all.parts addObject:a]; } } else { for (Expr *a in i.parts) { [all.parts addObject:a]; } }
+            [out addObject:[self assign:x at:all to:[self places:e line:line] line:line]];
+        } else { [out addObject:[self give:to path:f from:e line:line]]; }
+        return YES;
+    }
+    if (f.many && f.rest.length == 0) {
+        Expr *at = [self expression:i line:line];
+        [out addObject:isSame ? [self assign:x at:at to:[self places:e line:line] line:line] : [self give:[[Expr make:IndexExpr name:x] with:at] path:f from:e line:line]];
+        return YES;
+    }
+    if (f.many || [f isDone]) { return NO; }
+    Expr *at = [self expression:i line:line];
+    Stmt *new = [self assign:[f items] at:at to:[self expression:e line:line] line:line]; new.flag = s.flag; [out addObject:new];
+    return YES;
+}
+/// `[p.rows addObject:row]`. NO: it is something else.
+- (BOOL)message:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    Expr *e = s.exprs[0]; String *f = e.selector; UInteger line = s.line;
+    if (e.kind != CallExpr && e.kind != SendExpr) { return NO; }
+    Expr *to = e.kind == CallExpr ? [Ways variable:e.name] : e.parts[0]; RowPath *r = [self whole:to]; UInteger first = e.kind == CallExpr ? 0 : 1;
+    if (!r) { return NO; }
+    // which argument is a row
+    UInteger place = 9; Array<String *> *none = @[@"removeObjectAtIndex:", @"removeLastObject", @"removeAllObjects", @"exchangeObjectAtIndex:withObjectAtIndex:"];
+    if ([f isEqualToString:@"addObject:"] || [f isEqualToString:@"insertObject:atIndex:"]) { place = 0; }
+    else if ([f isEqualToString:@"replaceObjectAtIndex:withObject:"]) { place = 1; }
+    else if (![none containsObject:f]) { [self.program unsupported:[String stringWithFormat:@"`%@` for an array of arrays in a struct", f] line:line]; return YES; }
+    Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:line]; MutableArray<Expr *> *new = [MutableArray array];
+    for (UInteger k = first; k < e.parts.count; k++) {
+        Expr *made = k - first == place ? [self made:r.row of:e.parts[k] line:line out:all.body] : [self expression:e.parts[k] line:line];
+        [new addObject:made];
+    }
+    Stmt *sent = [self send:f to:[self places:to line:line] with:nil line:line]; Expr *call = sent.exprs[0];
+    for (Expr *a in new) { [call.parts addObject:a]; }
+    if (all.body.count == 0) { [out addObject:sent]; } else { [all.body addObject:sent]; [out addObject:all]; }
+    return YES;
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    Scope *scope = self.scope; UInteger known = [scope count];
+    for (Stmt *s in body) {
+        if (self.program.mistakes.count > 0) { return; }
+        BOOL isDone = NO;
+        if (s.kind == SetStmt) { isDone = [self set:s out:out]; }
+        if (s.kind == AssignStmt) { isDone = [self element:s out:out]; }
+        if (s.kind == DoStmt) { isDone = [self message:s out:out]; }
+        if (isDone) { continue; }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { Expr *made = [self expression:e line:s.line]; [new.exprs addObject:made]; }
+        [self statements:s.body out:new.body]; [self statements:s.other out:new.other];
+        [out addObject:new]; [Holds after:s in:scope];
+    }
+    [scope forget:known];
+}
++ (void)run:(Flat *)p
+{
+    BOOL has = NO;
+    for (Four f in p.parts) { if ([Nested isRow:f.a]) { has = YES; } }
+    if (!has) { return; }
+    Nested *n = [[Nested alloc] init]; n.program = p;
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            Scope *scope = [Holds passed:m.sig to:i.name]; n.scope = scope;
+            MutableArray<Stmt *> *made = [MutableArray array]; [n statements:m.body out:made]; m.body = made;
+            if (p.mistakes.count > 0) { return; }
+        }
+    }
+}
+@end

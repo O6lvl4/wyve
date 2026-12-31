@@ -1,0 +1,332 @@
+// A dictionary of arrays is a dictionary of structs, each with one array, `items`: the one that a row of an array of arrays in a struct is
+// (`Nested.wyv`). Here `d[key]` becomes `d[key].items`, wherever the dictionary is: in a variable, a parameter or a struct. So a copy of the
+// dictionary has arrays of its own, and `[d[key] addObject:x]` makes an array for a key that was not there. Does what `Program::grouped` in
+// `groups.rt` does.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+#import "../Holds.wyv"
+#import "../Alike.wyv"
+
+@interface Grouped : Object
+@property (strong) Flat *program;
+@property (strong) Scope *scope;
+@property UInteger count;
++ (void)run:(Flat *)p;
++ (BOOL)isGroup:(String *)type;
++ (BOOL)isTwo:(Expr *)i;
++ (String *)otherType:(String *)of;
+- (GroupPath *)split:(String *)x many:(BOOL)many;
+- (String *)behind:(String *)x;
+- (BOOL)isWhole:(Expr *)e;
+- (BOOL)isWholeName:(String *)x many:(BOOL)many;
+- (Expr *)truth:(Expr *)e;
+- (Expr *)has:(Expr *)key in:(Expr *)to;
+- (BOOL)isArray:(Expr *)e;
+- (Expr *)place:(Expr *)e;
+- (Expr *)expression:(Expr *)e;
+- (Expr *)given:(Expr *)e;
+- (Stmt *)give:(String *)x key:(Expr *)key to:(Expr *)e line:(UInteger)line;
+- (Expr *)nth:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (String *)keyOf:(String *)path;
+- (Stmt *)aside:(Expr *)call held:(String *)held line:(UInteger)line;
+- (void)kept:(String *)held line:(UInteger)line;
+- (String *)heldBy:(Expr *)to;
+- (BOOL)change:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (BOOL)values:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (BOOL)assign:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (BOOL)asksValues:(Expr *)e;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+@implementation Grouped
++ (BOOL)isGroup:(String *)type { return [type hasPrefix:@"Wyve$Group_"] || [type hasPrefix:@"Wyve$KeptGroup_"]; }
+/// `[key][j]`
++ (BOOL)isTwo:(Expr *)i { return i.kind == CallExpr && [i.name isEqualToString:@"#at"]; }
+/// A type as it is in the program, not as it was written
++ (String *)otherType:(String *)of
+{
+    String *own = [@"Wyve$" stringByAppendingString:of];
+    return [of isEqualToString:@"String"] || [Numbers named:own] != NoNumber ? own : of;
+}
+/// With `many` there is an array on the way, whose subscript is written behind the path. Nil: there is no such dictionary on it.
+- (GroupPath *)split:(String *)x many:(BOOL)many
+{
+    Array<String *> *parts = [x componentsSeparatedByString:@"."]; Scope *scope = self.scope; Flat *p = self.program;
+    if (![scope knows:parts[0]]) { return nil; }
+    String *type = [scope held:parts[0]]; String *path = parts[0]; BOOL open = many; UInteger k = 1;
+    while (YES) {
+        if (open && [type hasPrefix:@"[]"]) { type = [type substringFromIndex:2]; open = NO; }
+        if ([type hasPrefix:@"dictionary "]) {
+            String *held = [Holds valueIn:[type substringFromIndex:11]];
+            if (open || ![Grouped isGroup:held]) { return nil; }
+            GroupPath *g = [[GroupPath alloc] init]; g.path = path; g.held = held; g.rest = path.length < x.length ? [x substringFromIndex:path.length + 1] : @"";
+            return g;
+        }
+        if (open && [type hasPrefix:@"["]) { type = [Ways held:type]; open = NO; }
+        if (k == parts.count) { return nil; }
+        type = [Holds typed:parts[k] in:type of:p];
+        if (type.length == 0) { return nil; }
+        // `Wyve$Map_Wyve$Group_int`, `Wyve$Map_$int_Wyve$Group_int`
+        BOOL isMap = [type hasPrefix:@"Wyve$Map_"] || [type hasPrefix:@"Wyve$KeptMap_"] || [type hasPrefix:@"Wyve$Texts_"] || [type hasPrefix:@"Wyve$KeptTexts_"];
+        if (isMap) {
+            UInteger at = 0;
+            while (at < type.length && ![[type substringFromIndex:at] hasPrefix:@"_Wyve$"]) { at += 1; }
+            if (at < type.length) { String *of = [type substringFromIndex:at + 1]; if ([Grouped isGroup:of]) { type = [@"dictionary " stringByAppendingString:of]; } }
+        }
+        path = [String stringWithFormat:@"%@.%@", path, parts[k]]; k += 1;
+    }
+    return nil;
+}
+/// The path to the array for the key that comes behind `x`: `d.items` for `d`, and `d.items.count` for `d.count`. Empty for anything else
+- (String *)behind:(String *)x
+{
+    GroupPath *g = [self split:x many:NO];
+    if (!g) { return @""; }
+    // this comes here twice
+    if ([Ways is:g.rest in:@"row$items"] || [g.rest hasPrefix:@"kValues"] || [g.rest hasPrefix:@"allKeys"] || [g.rest hasPrefix:@"allValues"]) { return @""; }
+    return [g isWhole] ? [GroupPath items:g.path] : [String stringWithFormat:@"%@.%@", [GroupPath items:g.path], g.rest];
+}
+- (BOOL)isWholeName:(String *)x many:(BOOL)many { GroupPath *g = [self split:x many:many]; if (!g) { return NO; } return [g isWhole]; }
+- (BOOL)isWhole:(Expr *)e
+{
+    if (e.kind == VarExpr) { return [self isWholeName:e.name many:NO]; }
+    return e.kind == IndexExpr && [self isWholeName:e.name many:YES];
+}
+- (Expr *)has:(Expr *)key in:(Expr *)to
+{
+    Expr *call = to.kind == VarExpr ? [Expr call:to.name selector:@"containsKey:"] : [Expr send:@"containsKey:" to:to];
+    return [call with:[self expression:key]];
+}
+/// Is it the array for a key?
+- (BOOL)isArray:(Expr *)e
+{
+    if (e.kind == IndexExpr) { return ![Grouped isTwo:e.parts[0]] && [self isWholeName:e.name many:NO]; }
+    if (e.kind == CallExpr) { return [e.selector isEqualToString:@"objectForKey:"] && [self isWholeName:e.name many:NO]; }
+    return e.kind == SendExpr && [e.selector isEqualToString:@"#character:"] && [self isWhole:e.parts[0]];
+}
+/// Is there an array for the key? For a condition, which `d[key]` may be
+- (Expr *)truth:(Expr *)e
+{
+    if ([self isArray:e]) {
+        if (e.kind == SendExpr) { return [self has:e.parts[1] in:[self place:e.parts[0]]]; }
+        return [self has:e.parts[0] in:[Ways variable:e.name]];
+    }
+    if (e.kind == NotExpr) { return [Expr make:NotExpr of:[self truth:e.parts[0]]]; }
+    if (e.kind != BinaryExpr) { return [self expression:e]; }
+    Expr *a = e.parts[0]; Expr *b = e.parts[1];
+    if (e.op == And || e.op == Or) { Expr *x = [self truth:a]; return [Expr make:e.op of:x and:[self truth:b]]; }
+    if (e.op != Equal && e.op != NotEqual) { return [self expression:e]; }
+    // `d[key] == nil`
+    if ([b isName:@"nil"] && [self isArray:a]) { Expr *there = [self truth:a]; return e.op == NotEqual ? there : [Expr make:NotExpr of:there]; }
+    Expr *x = [self expression:a];
+    return [Expr make:e.op of:x and:[self expression:b]];
+}
+/// `ps[i].d`, with what is in the subscript seen to
+- (Expr *)place:(Expr *)e { return e.kind == IndexExpr ? [[Expr make:IndexExpr name:e.name] with:[self expression:e.parts[0]]] : e; }
+- (Expr *)expression:(Expr *)e
+{
+    if (e.kind == NotExpr) { return [self truth:e]; }
+    if (e.kind == BinaryExpr && (e.op == And || e.op == Or || e.op == Equal || e.op == NotEqual)) { return [self truth:e]; }
+    MutableArray<Expr *> *parts = [MutableArray array]; BOOL isPlace = NO;
+    // in `ps[i].d[key]` what the subscript is behind is no array yet
+    if (e.kind == SendExpr) { isPlace = [self isWhole:e.parts[0]]; }
+    for (UInteger k = 0; k < e.parts.count; k++) {
+        Expr *a = e.parts[k]; Expr *made = nil;
+        if (k == 0 && isPlace) { made = [self place:a]; } else if (k == 0 && e.kind == CondExpr) { made = [self truth:a]; } else { made = [self expression:a]; }
+        [parts addObject:made];
+    }
+    Expr *new = [Ways rebuilt:e parts:parts];
+    if (e.kind == IndexExpr) {
+        String *y = [self behind:e.name]; Expr *i = parts[0];
+        if (y.length == 0) { return new; }
+        if (![Grouped isTwo:i] || i.parts.count != 2) { return [[Expr make:IndexExpr name:y] with:i]; }
+        // `d[key][j]`, and `d[key][j].k`
+        GroupPath *g = [self split:e.name many:NO]; String *own = [GroupPath items:g.path];
+        Expr *one = [[Expr send:@"#character:" to:[[Expr make:IndexExpr name:own] with:i.parts[0]]] with:i.parts[1]];
+        return y.length == own.length ? one : [Expr send:[y substringFromIndex:own.length] to:one];
+    }
+    if (e.kind == CallExpr && [e.selector isEqualToString:@"objectForKey:"]) { if ([self isWholeName:e.name many:NO]) { return [[Expr make:IndexExpr name:[GroupPath items:e.name]] with:parts[0]]; } }
+    if (isPlace && ([e.selector isEqualToString:@"#character:"] || [e.selector isEqualToString:@"objectForKey:"])) { return [Expr send:@".row$items" to:new]; }
+    return new;
+}
+/// What an array for a key is given: a copy need not be made of what is copied anyway.
+- (Expr *)given:(Expr *)e
+{
+    if ([e.selector isEqualToString:@"mutableCopy"] || [e.selector isEqualToString:@"copy"]) {
+        if (e.kind == SendExpr) { return [self expression:e.parts[0]]; }
+        if (e.kind == CallExpr && e.parts.count == 0 && [[self.scope held:e.name] hasPrefix:@"[]"]) { return [Ways variable:e.name]; }
+    }
+    return [self expression:e];
+}
+/// `d[key] = e;`
+- (Stmt *)give:(String *)x key:(Expr *)key to:(Expr *)e line:(UInteger)line
+{
+    Stmt *new = [[Stmt make:AssignStmt name:[GroupPath items:x] line:line] with:[self expression:key]];
+    return [new with:[self given:e]];
+}
+/// The key that comes first, second, and so on, as a variable, and with it the array: for `d.allValues[i]`. Nil for anything else
+- (Expr *)nth:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    String *d = @"";
+    if (e.kind == IndexExpr && [e.name hasSuffix:@".allValues"]) { d = [e.name substringToIndex:e.name.length - 10]; }
+    if (e.kind == CallExpr && [e.selector isEqualToString:@"valueAtIndex:"]) { d = e.name; }
+    if (d.length == 0) { return nil; }
+    GroupPath *g = [self split:d many:NO]; Expr *i = e.parts[0];
+    if (!g) { return nil; }
+    if (![g isWhole] || [Grouped isTwo:i]) { return nil; }
+    self.count += 1;
+    String *key = [String stringWithFormat:@"key$%llu", (UInt64)self.count]; String *by = [self keyOf:g.path];
+    Expr *ask = [[Expr call:g.path selector:[g.path containsString:@"."] || by.length > 0 ? @"keyAtIndex:" : @"#at:"] with:[self expression:i]];
+    [out addObject:by.length > 0 ? [Stmt declare:[Numbers named:by] name:key of:ask line:line] : [Stmt make:RecordStmt type:@"Wyve$String" name:key of:ask line:line]];
+    return [[Expr make:IndexExpr name:[GroupPath items:g.path]] with:[Ways variable:key]];
+}
+/// What the keys are, or `@""` if that is strings
+- (String *)keyOf:(String *)path
+{
+    Array<String *> *parts = [path componentsSeparatedByString:@"."]; String *type = [self.scope held:parts[0]];
+    for (UInteger k = 1; k < parts.count; k++) { type = [self.program partOf:type field:parts[k]]; }
+    if ([type hasPrefix:@"dictionary "]) { return [Holds keyIn:[type substringFromIndex:11]]; }
+    return [Holds keyNamed:type];
+}
+/// `[d[key] sort]` and what else is not done in place: on a copy, which then is the array. Nil: it is done in place
+- (Stmt *)aside:(Expr *)call held:(String *)held line:(UInteger)line
+{
+    Expr *there = call.parts[0]; String *f = call.selector;
+    Array<String *> *all = @[@"insertObject:atIndex:", @"removeObjectAtIndex:", @"removeObject:", @"exchangeObjectAtIndex:withObjectAtIndex:", @"setArray:", @"removeObjectsInArray:", @"replaceObjectAtIndex:withObject:"];
+    if (![held hasPrefix:@"Wyve$Group_"] || there.kind != IndexExpr || !([f hasPrefix:@"sort"] || [all containsObject:f])) { return nil; }
+    self.count += 1;
+    String *copy = [String stringWithFormat:@"copy$%llu", (UInt64)self.count]; String *old = [String stringWithFormat:@"old$%llu", (UInt64)self.count];
+    String *of = [Grouped otherType:[held substringFromIndex:11]]; Stmt *new = [Stmt when:[Expr make:BoolExpr number:1] line:line];
+    [new.body addObject:[Stmt make:PointerStmt type:of name:old of:there line:line]];
+    [new.body addObject:[Stmt make:GrowingStmt type:of name:copy of:[Expr make:IntExpr number:8] line:line]];
+    [new.body addObject:[Stmt doing:[[Expr call:copy selector:@"addObjectsFromArray:"] with:[Ways variable:old]] line:line]];
+    Expr *own = [Expr call:copy selector:f];
+    for (UInteger k = 1; k < call.parts.count; k++) { [own.parts addObject:call.parts[k]]; }
+    [new.body addObject:[Stmt doing:own line:line]];
+    [new.body addObject:[[[Stmt make:AssignStmt name:there.name line:line] with:there.parts[0]] with:[Ways variable:copy]]];
+    return new;
+}
+- (void)kept:(String *)held line:(UInteger)line
+{
+    String *of = [held substringFromIndex:15];
+    if ([of isEqualToString:@"String"]) { of = @"String *"; }
+    [self.program wrong:[String stringWithFormat:@"the arrays in this dictionary do not change: give the key another one, or make it a `Wyve$MutableDictionary<Wyve$MutableArray<%@> *> *`", of] line:line];
+}
+/// The struct with the array that `to` is, or `@""`
+- (String *)heldBy:(Expr *)to
+{
+    GroupPath *g = nil;
+    if (to.kind == IndexExpr) { g = [self split:to.name many:NO]; if (g) { if (![g isWhole] && ![g.rest isEqualToString:@"row$items"]) { return @""; } } }
+    if (to.kind == CallExpr && [to.selector isEqualToString:@"objectForKey:"]) { g = [self split:to.name many:NO]; }
+    if (to.kind == SendExpr && ([to.selector isEqualToString:@"#character:"] || [to.selector isEqualToString:@"objectForKey:"])) {
+        Expr *d = to.parts[0];
+        if (d.kind == VarExpr) { g = [self split:d.name many:NO]; }
+        if (d.kind == IndexExpr) { g = [self split:d.name many:YES]; }
+    }
+    if (!g) { return @""; }
+    return g.held;
+}
+/// `[d setObject:xs forKey:key]`, and a change of one of the arrays. NO: it is something else.
+- (BOOL)change:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    Expr *e = s.exprs[0]; String *f = e.selector;
+    if (e.kind == CallExpr && [f isEqualToString:@"setObject:forKey:"]) {
+        if (![self isWholeName:e.name many:NO]) { return NO; }
+        [out addObject:[self give:e.name key:e.parts[1] to:e.parts[0] line:s.line]];
+        return YES;
+    }
+    Array<String *> *changing = @[@"addObject:", @"addObjectsFromArray:", @"insertObject:atIndex:", @"removeObjectAtIndex:", @"removeLastObject", @"removeAllObjects",
+        @"removeObject:", @"exchangeObjectAtIndex:withObjectAtIndex:", @"setArray:", @"removeObjectsInArray:", @"replaceObjectAtIndex:withObject:"];
+    if (e.kind != SendExpr || !([f hasPrefix:@"sort"] || [changing containsObject:f])) { return NO; }
+    String *held = [self heldBy:e.parts[0]];
+    if (held.length == 0) { return NO; }
+    if ([held hasPrefix:@"Wyve$KeptGroup_"]) { [self kept:held line:s.line]; return YES; }
+    Expr *new = [Expr send:f to:[self expression:e.parts[0]]];
+    for (UInteger k = 1; k < e.parts.count; k++) { Expr *made = [self expression:e.parts[k]]; [new.parts addObject:made]; }
+    Stmt *other = [self aside:new held:held line:s.line];
+    [out addObject:other ? other : [Stmt doing:new line:s.line]];
+    return YES;
+}
+/// `for (Array<int> *xs in d.allValues)` goes through the keys. NO: it is something else.
+- (BOOL)values:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    Expr *end = s.exprs[0];
+    if (end.kind != VarExpr || ![end.name hasSuffix:@".allValues.#"]) { return NO; }
+    String *d = [end.name substringToIndex:end.name.length - 12]; String *i = s.name;
+    if (![self isWholeName:d many:NO]) { return NO; }
+    self.count += 1;
+    String *to = [String stringWithFormat:@"nth$%llu", (UInt64)self.count]; MutableArray<Stmt *> *body = [MutableArray array];
+    [Bodies rename:s.body from:0 by:^String *(String *x) { if ([x isEqualToString:i]) { return to; } return x; } loops:NO out:body];
+    Stmt *loop = [Walk copy:s]; loop.name = to; [loop.exprs addObject:[Ways variable:[d stringByAppendingString:@".count"]]];
+    [self statements:body out:loop.body]; [out addObject:loop];
+    return YES;
+}
+/// `d[key] = xs`, `d[key][j] = x`. NO: it is something else.
+- (BOOL)assign:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    Expr *i = s.exprs[0]; Expr *e = s.exprs[1]; BOOL isInside = i.kind == CallExpr && [i.name isEqualToString:@"#inside"]; String *y = [self behind:s.name];
+    if (y.length == 0) {
+        if (!isInside) { return NO; }
+        if (![self isWholeName:s.name many:YES]) { return NO; }
+        [self.program unsupported:@"an array for a key of a dictionary in an element: put the element in a variable first, and then back" line:s.line];
+        return YES;
+    }
+    BOOL isTwo = isInside || [Grouped isTwo:i]; GroupPath *g = [self split:s.name many:NO];
+    if (isTwo && [g.held hasPrefix:@"Wyve$KeptGroup_"]) { [self kept:g.held line:s.line]; return YES; }
+    if (!isTwo && !s.flag && [y hasSuffix:@"row$items"]) { [out addObject:[self give:[y substringToIndex:y.length - 10] key:i to:e line:s.line]]; return YES; }
+    Expr *at = [self expression:i];
+    if ([Grouped isTwo:at] && at.parts.count == 2) { Expr *two = [Expr call:@"#inside" selector:at.selector]; for (Expr *a in at.parts) { [two.parts addObject:a]; } at = two; }
+    Stmt *new = [[[Stmt make:AssignStmt name:y line:s.line] with:at] with:[self expression:e]]; new.flag = s.flag;
+    [out addObject:new];
+    return YES;
+}
+- (BOOL)asksValues:(Expr *)e
+{
+    if (e.kind == IndexExpr && [e.name containsString:@".allValues"]) { GroupPath *g = [self split:e.name many:NO]; if (g) { return YES; } }
+    for (Expr *a in e.parts) { if ([self asksValues:a]) { return YES; } }
+    return NO;
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    Scope *scope = self.scope; UInteger known = [scope count]; Flat *p = self.program;
+    for (Stmt *s in body) {
+        if (p.mistakes.count > 0) { return; }
+        BOOL isDone = NO;
+        if (s.kind == DoStmt) { isDone = [self change:s out:out]; }
+        if (s.kind == LoopStmt) { isDone = [self values:s out:out]; }
+        if (s.kind == AssignStmt) { isDone = [self assign:s out:out]; }
+        if (isDone) { continue; }
+        if (s.kind == PointerStmt) {
+            Expr *there = [self nth:s.exprs[0] line:s.line out:out];
+            if (there) { [out addObject:[Stmt make:PointerStmt type:s.type name:s.name of:there line:s.line]]; [Holds after:s in:scope]; continue; }
+        }
+        for (Expr *e in s.exprs) {
+            if ([self asksValues:e]) { [p unsupported:@"one of `allValues` without a name: give it one first, as in `Wyve$Array<int> *xs = d.allValues[i];`" line:s.line]; return; }
+        }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { Expr *made = s.kind == IfStmt || s.kind == WhileStmt ? [self truth:e] : [self expression:e]; [new.exprs addObject:made]; }
+        [self statements:s.body out:new.body]; [self statements:s.other out:new.other];
+        [out addObject:new]; [Holds after:s in:scope];
+    }
+    [scope forget:known];
+}
++ (void)run:(Flat *)p
+{
+    BOOL has = NO;
+    for (Four f in p.parts) { if ([Grouped isGroup:f.a]) { has = YES; } }
+    if (!has) { return; }
+    Grouped *g = [[Grouped alloc] init]; g.program = p;
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            Scope *scope = [Holds passed:m.sig to:i.name]; g.scope = scope;
+            MutableArray<Stmt *> *made = [MutableArray array]; [g statements:m.body out:made]; m.body = made;
+            if (p.mistakes.count > 0) { return; }
+        }
+    }
+    [Alike run:p from:@"Wyve$KeptGroup_" to:@"Wyve$Group_"];
+}
+@end

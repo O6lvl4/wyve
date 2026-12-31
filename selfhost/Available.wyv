@@ -1,0 +1,58 @@
+// `if (@available(znver4, avx512f)) { … } else { … }`: the program as it is on one CPU, which asks nothing any more. Does what `on` in `available.rt` does.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Walk.wyv"
+#import "Typed.wyv"
+#import "Looping.wyv"
+
+@interface Available
+/// Is it such a question?
++ (BOOL)asks:(Stmt *)s;
++ (BOOL)anyAsks:(Array<Stmt *> *)all;
+/// With each question answered by what `p.here` has
++ (void)settle:(Flat *)p;
+/// `others`: what is declared more than once in the method, so that it has to stay in a block of its own
++ (void)answer:(Array<Stmt *> *)body here:(Array<String *> *)here others:(Array<String *> *)others out:(MutableArray<Stmt *> *)out;
+@end
+@implementation Available
++ (BOOL)asks:(Stmt *)s { return s.kind == IfStmt && s.exprs[0].kind == CallExpr && [s.exprs[0].name isEqualToString:@"#available"]; }
++ (BOOL)anyAsks:(Array<Stmt *> *)all { for (Stmt *s in all) { if ([Available asks:s] || [Available anyAsks:s.body] || [Available anyAsks:s.other]) { return YES; } } return NO; }
++ (void)settle:(Flat *)p
+{
+    MutableArray<String *> *here = [MutableArray array]; BOOL any = NO;
+    for (String *x in p.here) { [here addObject:x]; }
+    [p.here removeAllObjects];
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!any) { any = [Available anyAsks:m.body]; } } }
+    if (!any) { return; }
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) {
+            MutableArray<String *> *all = [MutableArray array]; [Walk declares:m.body into:all];
+            for (Param *q in m.sig.params) { [all addObject:q.name]; }
+            MutableArray<String *> *others = [MutableArray array];
+            for (UInteger i = 0; i < all.count; i++) { for (UInteger k = 0; k < i; k++) { if ([all[k] isEqualToString:all[i]]) { [others addObject:all[i]]; break; } } }
+            MutableArray<Stmt *> *body = [MutableArray array]; [Available answer:m.body here:here others:others out:body]; m.body = body;
+        }
+    }
+}
++ (void)answer:(Array<Stmt *> *)body here:(Array<String *> *)here others:(Array<String *> *)others out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        if (![Available asks:s]) {
+            Stmt *new = [Walk copy:s]; [new.exprs addObjectsFromArray:s.exprs];
+            [Available answer:s.body here:here others:others out:new.body]; [Available answer:s.other here:here others:others out:new.other]; [out addObject:new];
+            continue;
+        }
+        BOOL holds = NO; MutableArray<Stmt *> *way = [MutableArray array]; MutableArray<String *> *declared = [MutableArray array]; BOOL isTwice = NO;
+        for (Expr *x in s.exprs[0].parts) { if ([here containsObject:x.name]) { holds = YES; } }
+        if (holds) { [Available answer:s.body here:here others:others out:way]; } else { [Available answer:s.other here:here others:others out:way]; }
+        [Walk declares:way into:declared];
+        for (String *x in declared) { if ([others containsObject:x]) { isTwice = YES; } }
+        if (!isTwice) { [out addObjectsFromArray:way]; continue; }
+        Stmt *block = [Looks block:way line:s.line];
+        if (way.count > 0) { if ([Looks endsThere:way[way.count - 1]]) { [block.other addObjectsFromArray:way]; } }
+        [out addObject:block];
+    }
+}
+@end

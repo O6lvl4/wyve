@@ -1,0 +1,138 @@
+// As much of JSON as `wyvec evidence` reads and writes
+
+/// `WordJson`: `true`, `null` or a number, as it is written
+typedef enum { WordJson, TextJson, ListJson, ObjectJson } JsonKind;
+
+@interface Json : Object
+@property JsonKind kind;
+@property (copy) String *text;
+/// The keys of an object, one for each part
+@property (strong) MutableArray<String *> *keys;
+@property (strong) MutableArray<Json *> *parts;
+- (instancetype)init;
++ (Json *)word:(String *)text;
++ (Json *)text:(String *)text;
++ (Json *)number:(UInt64)n;
++ (Json *)list;
++ (Json *)object;
+- (void)set:(String *)key to:(Json *)value;
+/// `nil` if it is no object, or has nothing by that name
+- (Json *)of:(String *)key;
+/// Each part in a line of its own, with one space more for each step inwards
+- (String *)written:(UInteger)deep;
++ (String *)quoted:(String *)text;
+@end
+
+@interface JsonReader : Object
+@property (copy) String *text;
+@property UInteger at;
+/// What is wrong with it, or an empty text
+@property (copy) String *why;
+- (instancetype)init;
+/// `nil` after setting `why`
++ (Json *)read:(String *)text by:(JsonReader *)r;
+- (void)skip;
+- (BOOL)took:(Byte)c;
+- (Json *)wrong:(String *)what;
+- (String *)string;
+- (Json *)value;
+@end
+
+@implementation Json
+- (instancetype)init { self.text = @""; self.keys = [MutableArray array]; self.parts = [MutableArray array]; return self; }
++ (Json *)word:(String *)text { Json *j = [[Json alloc] init]; j.kind = WordJson; j.text = text; return j; }
++ (Json *)text:(String *)text { Json *j = [[Json alloc] init]; j.kind = TextJson; j.text = text; return j; }
++ (Json *)number:(UInt64)n { return [Json word:[String stringWithFormat:@"%llu", n]]; }
++ (Json *)list { Json *j = [[Json alloc] init]; j.kind = ListJson; return j; }
++ (Json *)object { Json *j = [[Json alloc] init]; j.kind = ObjectJson; return j; }
+- (void)set:(String *)key to:(Json *)value { [self.keys addObject:key]; [self.parts addObject:value]; }
+- (Json *)of:(String *)key
+{
+    if (self.kind != ObjectJson) { return nil; }
+    for (UInteger i = 0; i < self.keys.count; i++) { if ([self.keys[i] isEqualToString:key]) { return self.parts[i]; } }
+    return nil;
+}
++ (String *)quoted:(String *)text
+{
+    MutableString *s = [MutableString string]; [s appendString:@"\""]; UInteger from = 0;
+    for (UInteger i = 0; i < text.length; i++) {
+        Byte c = text[i]; if (c >= 32 && c != '"' && c != '\\') { continue; }
+        [s appendString:[text substringFrom:from length:i - from]]; from = i + 1;
+        if (c == '"') { [s appendString:@"\\\""]; } else if (c == '\\') { [s appendString:@"\\\\"]; } else if (c == '\n') { [s appendString:@"\\n"]; } else { [s appendFormat:@"\\u%04x", (int)c]; }
+    }
+    [s appendString:[text substringFromIndex:from]]; [s appendString:@"\""]; return [s copy];
+}
+- (String *)written:(UInteger)deep
+{
+    if (self.kind == WordJson) { return self.text; }
+    if (self.kind == TextJson) { return [Json quoted:self.text]; }
+    BOOL isList = self.kind == ListJson; if (self.parts.count == 0) { return isList ? @"[]" : @"{}"; }
+    MutableString *pad = [MutableString string]; [pad appendString:@"\n"]; for (UInteger i = 0; i < deep; i++) { [pad appendString:@" "]; }
+    MutableString *s = [MutableString string]; [s appendString:isList ? @"[" : @"{"];
+    for (UInteger i = 0; i < self.parts.count; i++) {
+        if (i > 0) { [s appendString:@","]; }
+        [s appendString:pad]; [s appendString:@" "]; if (!isList) { [s appendString:[Json quoted:self.keys[i]]]; [s appendString:@": "]; }
+        Json *p = self.parts[i]; [s appendString:[p written:deep + 1]];
+    }
+    [s appendString:pad]; [s appendString:isList ? @"]" : @"}"]; return [s copy];
+}
+@end
+
+@implementation JsonReader
+- (instancetype)init { self.text = @""; self.why = @""; return self; }
++ (Json *)read:(String *)text by:(JsonReader *)r
+{
+    r.text = text; Json *j = [r value]; if (!j) { return nil; }
+    [r skip]; return r.at < r.text.length ? [r wrong:@"there is more after its end"] : j;
+}
+- (Json *)wrong:(String *)what { if (self.why.length == 0) { self.why = [String stringWithFormat:@"offset %zu: %@", self.at, what]; } return nil; }
+- (void)skip
+{
+    while (self.at < self.text.length) { Byte c = self.text[self.at]; if (c != ' ' && c != '\n' && c != '\r' && c != '\t') { return; } self.at += 1; }
+}
+- (BOOL)took:(Byte)c { [self skip]; if (self.at < self.text.length) { if (self.text[self.at] == c) { self.at += 1; return YES; } } return NO; }
+/// After its first `"`
+- (String *)string
+{
+    MutableString *s = [MutableString string];
+    while (self.at < self.text.length) {
+        Byte c = self.text[self.at]; self.at += 1;
+        if (c == '"') { return [s copy]; }
+        if (c != '\\') { UInteger k = self.at - 1; [s appendString:[self.text substringFrom:k length:1]]; continue; }
+        if (self.at == self.text.length) { break; }
+        Byte e = self.text[self.at]; self.at += 1;
+        if (e == 'n') { [s appendString:@"\n"]; } else if (e == 't') { [s appendString:@"\t"]; } else if (e == 'r') { [s appendString:@"\r"]; }
+        else if (e == '"' || e == '\\' || e == '/') { UInteger k = self.at - 1; [s appendString:[self.text substringFrom:k length:1]]; }
+        else { [self wrong:@"an escape that is not read here"]; return @""; }
+    }
+    [self wrong:@"a string without an end"]; return @"";
+}
+- (Json *)value
+{
+    if ([self took:'"']) { String *s = [self string]; return self.why.length > 0 ? nil : [Json text:s]; }
+    BOOL isList = [self took:'[']; BOOL isObject = isList ? NO : [self took:'{'];
+    if (isList || isObject) {
+        Json *all = isList ? [Json list] : [Json object]; Byte end = isList ? ']' : '}';
+        if ([self took:end]) { return all; }
+        while (YES) {
+            String *key = @"";
+            if (isObject) {
+                if (![self took:'"']) { return [self wrong:@"expected a key"]; }
+                key = [self string]; if (self.why.length > 0) { return nil; }
+                if (![self took:':']) { return [self wrong:@"expected a colon"]; }
+            }
+            Json *v = [self value]; if (!v) { return nil; }
+            if (isObject) { [all set:key to:v]; } else { [all.parts addObject:v]; }
+            if ([self took:end]) { return all; }
+            if (![self took:',']) { return [self wrong:@"expected a comma"]; }
+        }
+    }
+    UInteger from = self.at;
+    while (self.at < self.text.length) {
+        Byte c = self.text[self.at]; BOOL isIn = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || c == '-' || c == '+' || c == '.' || c == 'E'; if (!isIn) { break; }
+        self.at += 1;
+    }
+    if (self.at == from) { return [self wrong:@"expected a value"]; }
+    UInteger count = self.at - from; return [Json word:[self.text substringFrom:from length:count]];
+}
+@end

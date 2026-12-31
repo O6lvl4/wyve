@@ -1,0 +1,89 @@
+// `Array<String *> *b = a;`: another name for the array `a`, as in Objective-C. From there on `b` is written as `a`, so nothing is copied, and
+// what is added to `a` later is in `b` as well. Does what `alias.rt` does. It is done twice, as the bodies of blocks are read later.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+
+@interface Aliased
++ (void)run:(Flat *)p;
+/// Can the variable of `s` be another name for `y` in what follows it?
++ (BOOL)fits:(Stmt *)s to:(String *)y in:(Array<Stmt *> *)body from:(UInteger)from scope:(Scope *)scope;
++ (BOOL)reads:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from;
++ (void)statements:(Array<Stmt *> *)body scope:(Scope *)scope out:(MutableArray<Stmt *> *)out;
+@end
+@implementation Aliased
+/// Is `x`, which is declared as an `Array`, only read in these? Then it can be one that changes.
++ (BOOL)reads:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from
+{
+    BOOL changes = [Bodies any:body from:from is:^BOOL(Expr *e) {
+        if (e.kind != CallExpr && e.kind != SendExpr) { return NO; }
+        for (UInteger i = e.kind == SendExpr ? 1 : 0; i < e.parts.count; i++) { if ([e.parts[i] isName:x]) { return YES; } }
+        if (e.kind == SendExpr || ![e.name isEqualToString:x]) { return NO; }
+        Array<String *> *fine = @[@"firstObject", @"lastObject", @"containsObject:", @"indexOfObject:", @"objectAtIndex:"];
+        return ([e.selector containsString:@"Object"] || [e.selector isEqualToString:@"addEntriesFromDictionary:"]) && ![fine containsObject:e.selector];
+    }];
+    if (changes) { return NO; }
+    return ![Bodies anyStatement:body from:from is:^BOOL(Stmt *s) { return s.kind == AssignStmt && [s.name isEqualToString:x]; }];
+}
++ (BOOL)fits:(Stmt *)s to:(String *)y in:(Array<Stmt *> *)body from:(UInteger)from scope:(Scope *)scope
+{
+    String *x = s.name; String *a = [scope held:y];
+    UInteger known = [scope count]; [scope declare:s]; String *b = [scope held:x]; [scope forget:known];
+    if ([x isEqualToString:y] || a.length == 0) { return NO; }
+    BOOL isKeyed = [a hasPrefix:@"{"] && [b hasPrefix:@"{"]; BOOL isList = [a hasPrefix:@"["] && [b hasPrefix:@"["];
+    if (!isKeyed && !isList) { return NO; }
+    // no other variable of one of the names, no other value for one, and no block with one in it
+    BOOL taken = [Bodies anyStatement:body from:from is:^BOOL(Stmt *t) {
+        String *own = [Scope declaredBy:t];
+        if (own.length > 0 && ([own isEqualToString:x] || [own isEqualToString:y])) { return YES; }
+        return t.kind == SetStmt && ([t.name isEqualToString:x] || [t.name isEqualToString:y]);
+    }];
+    if (taken) { return NO; }
+    if ([Bodies any:body from:from is:^BOOL(Expr *e) { return e.kind == BlockExpr && ([Bodies block:e says:x] || [Bodies block:e says:y]); }]) { return NO; }
+    // a dictionary does not say in its type whether it changes
+    if (isKeyed) { return [a isEqualToString:b] && ([s.type hasPrefix:@"dictionary "] || [Aliased reads:x in:body from:from]); }
+    BOOL aGrows = [a hasPrefix:@"[+"]; BOOL bGrows = [b hasPrefix:@"[+"];
+    if (bGrows && !aGrows) { return NO; }
+    if (![[a substringFromIndex:aGrows ? 2 : 1] isEqualToString:[b substringFromIndex:bGrows ? 2 : 1]]) { return NO; }
+    return aGrows == bGrows || [Aliased reads:x in:body from:from];
+}
++ (void)statements:(Array<Stmt *> *)body scope:(Scope *)scope out:(MutableArray<Stmt *> *)out
+{
+    UInteger known = [scope count];
+    for (UInteger k = 0; k < body.count; k++) {
+        Stmt *s = body[k];
+        if (s.kind == PointerStmt) {
+            Expr *e = s.exprs[0];
+            if (e.kind == VarExpr) { if ([Aliased fits:s to:e.name in:body from:k + 1 scope:scope]) {
+                String *x = s.name; String *y = e.name; String *each = [String stringWithFormat:@".each.%@.", x];
+                MutableArray<Stmt *> *rest = [MutableArray array];
+                [Bodies rename:body from:k + 1 by:^String *(String *z) {
+                    if ([Ways is:z in:x]) { return [y stringByAppendingString:[z substringFromIndex:x.length]]; }
+                    if ([z hasPrefix:each]) { return [String stringWithFormat:@".each.%@.%@", y, [z substringFromIndex:each.length]]; }
+                    return z;
+                } loops:YES out:rest];
+                [Aliased statements:rest scope:scope out:out];
+                [scope forget:known]; return;
+            } }
+        }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { [new.exprs addObject:e]; }
+        [Aliased statements:s.body scope:scope out:new.body]; [Aliased statements:s.other scope:scope out:new.other];
+        [out addObject:new]; [scope declare:s];
+    }
+    [scope forget:known];
+}
++ (void)run:(Flat *)p
+{
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            MutableArray<Stmt *> *made = [MutableArray array]; [Aliased statements:m.body scope:[Scope of:m.sig] out:made];
+            [m.body removeAllObjects]; [m.body addObjectsFromArray:made];
+        }
+    }
+}
+@end

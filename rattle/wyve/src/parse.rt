@@ -161,6 +161,13 @@ fn is_other_bool(n: &str) -> bool {
     n == "bool" || n == "_Bool"
 }
 
+pub const RESPONDS: &str = "respondsToSelector:";
+/// `[e isKindOfClass:[Add class]]`. There is no inheritance, so the two are the same
+pub const IS_KIND: [&str; 2] = ["isKindOfClass:", "isMemberOfClass:"];
+/// The interface that `(Add *)e` is a call of, with the type as the selector
+pub const AS_CLASS: &str = "#as";
+const FORWARDING: &str = "forwardingTargetForSelector";
+
 /// Not a type of the language: a struct, if there is one of that name.
 fn may_be_struct(n: &str) -> bool {
     Number::named(n).is_none() && not_here(n).is_none()
@@ -368,6 +375,22 @@ fn leaves(stay: bool, body: &[Stmt]) -> bool {
     })
 }
 
+/// What is in `out`, and then `body` in a loop that runs once, so that a `break` leaves it. `on` says whether a `continue` of the loop
+/// around it did.
+fn run_once(mut out: Vec<Stmt>, once: &str, on: Option<&str>, body: Vec<Stmt>, line: u64) -> Vec<Stmt> {
+    let mut run = vec![Stmt::Set(String::from(once), false, Expr::Bool(false), line)];
+    run.extend(body);
+    out.push(Stmt::Declare(Number::Bool, String::from(once), Expr::Bool(true), line));
+    if let Some(on) = on {
+        out.push(Stmt::Declare(Number::Bool, String::from(on), Expr::Bool(false), line));
+    }
+    out.push(Stmt::While(var(once), run, Vec::new(), line));
+    if let Some(on) = on {
+        out.push(when(var(on), vec![Stmt::Leave(true, line)], line));
+    }
+    out
+}
+
 /// With each such `continue` as a `break` that sets `on` first.
 fn staying(on: &str, body: Vec<Stmt>) -> Vec<Stmt> {
     let mut out = Vec::new();
@@ -494,6 +517,28 @@ impl Parser {
         t
     }
 
+    /// Is something asked of the array that is written out after this `[`, as in `[@[@"a", @"b"] containsObject:x]`?
+    /// To take a copy of it is not to ask.
+    fn asks_literal(&self) -> bool {
+        let mut depth = 0;
+        let mut i = 1;
+        while let Some(t) = self.ahead(i) {
+            i += 1;
+            let Kind::Symbol(s) = &t.kind else { continue };
+            if s.ends_with(['[', '{', '(']) {
+                depth += 1;
+            } else if s.starts_with([']', '}', ')']) {
+                depth -= 1;
+                if depth == 0 {
+                    return match self.ahead(i).map(|t| &t.kind) {
+                        Some(Kind::Word(w)) => w != "mutableCopy" && w != "copy",
+                        _ => false,
+                    };
+                }
+            }
+        }
+        false
+    }
     fn symbol_at(&self, on: usize, s: &str) -> bool {
         match self.ahead(on) {
             Some(t) => t.is_symbol(s),
@@ -741,6 +786,8 @@ impl Parser {
                     self.expect(")")?;
                 }
                 "async" => c.task = Some(0),
+                // that it was seen is all there is to know: `bare::stopped`
+                "interruptible" => {}
                 "symbol" => {
                     self.expect("(")?;
                     let name = match self.next().kind {
@@ -993,10 +1040,12 @@ impl Parser {
             }
             count += 1;
             name.push('|');
-            name.push_str(&self.type_word()?);
-            if self.is("*") {
-                return unsupported(line, "a pointer as the parameter of a block");
+            let ty = self.type_word()?;
+            // an object, which `heap.rt` sees to
+            if self.took("*") {
+                name.push_str("* ");
             }
+            name.push_str(&ty);
             if self.some_word_at(0) {
                 self.skip();
             }
@@ -1005,7 +1054,7 @@ impl Parser {
         Ok(Type::Record(name, false, false))
     }
 
-    fn ty(&mut self) -> P<Type> {
+    pub fn ty(&mut self) -> P<Type> {
         let mut t = self.next();
         let is_const = t.is_word("const");
         if is_const {
@@ -1057,6 +1106,11 @@ impl Parser {
             if self.is("(") && self.symbol_at(1, "^") {
                 return self.block_type(&n, false);
             }
+            // `Node *(^)(int)`
+            if self.is("*") && self.symbol_at(1, "(") && self.symbol_at(2, "^") {
+                self.skip();
+                return self.block_type(&format!("* {n}"), false);
+            }
             // a struct, if it is anything; that is settled once the whole file is read
             let pointer = self.took("*");
             if pointer && self.took("*") {
@@ -1107,7 +1161,11 @@ impl Parser {
         if noalias {
             self.skip();
         }
-        let fixed = t.is_word("const") && matches!(ty, Type::Value(_));
+        let fixed = t.is_word("const") && match &ty {
+            Type::Value(_) => true,
+            Type::Record(n, is_pointer, _) => !is_pointer && n != "Wyve$String" && !n.starts_with(crate::protocols::ANY),
+            Type::Pointer(_, _) => false,
+        };
         self.expect(")")?;
         let is_pointer = match &ty {
             Type::Pointer(_, _) => true,
@@ -1209,6 +1267,9 @@ impl Parser {
         if self.is("*") {
             return unsupported(line, "a pointer in a struct");
         }
+        if matches!(&self.peek().kind, Kind::Word(n) if n.starts_with(crate::protocols::OBJECT)) {
+            return unsupported(line, "an `id<…>` in a struct: an `Object` can have one. This");
+        }
         let (ty, of) = match self.next().kind {
             Kind::Word(n) => {
                 if n == "Wyve$MutableDictionary" || n == "Wyve$Dictionary" || n == "Wyve$MutableString" || n == "Wyve$Set" || n == "Wyve$MutableSet" {
@@ -1291,8 +1352,28 @@ impl Parser {
                     let fields = names.into_iter().map(|x| (x, Number::UInt64, Some(String::from("text")))).collect();
                     return Ok((fields, locked, false));
                 }
+                if self.is_word("Wyve$Array") || self.is_word("Wyve$MutableArray") {
+                    let start = if self.is_word("Wyve$Array") { crate::lists::FIXED } else { crate::lists::VALUES };
+                    self.skip();
+                    let of = self.holds()?;
+                    if of.starts_with('[') {
+                        return unsupported(line, "an array of arrays in an `Object`");
+                    }
+                    let mut fields = Vec::new();
+                    loop {
+                        self.expect("*")?;
+                        let x = self.name("a name for the property")?;
+                        // `copy` is what is done anyway with an array that comes from a variable
+                        fields.push((x, Number::UInt64, Some(format!("{} {start}{of}", if how == Some("weak") { "weak" } else { "strong" }))));
+                        if !self.took(",") {
+                            break;
+                        }
+                    }
+                    self.expect(";")?;
+                    return Ok((fields, locked, false));
+                }
                 if self.symbol_at(1, "*") || self.symbol_at(1, "<") {
-                    return unsupported(line, "an array or a dictionary in an `Object`");
+                    return unsupported(line, "a dictionary in an `Object`");
                 }
                 if how.is_some() {
                     return fail(line, String::from("`strong` and `weak` are for objects, and this is a value"));
@@ -1668,6 +1749,11 @@ impl Parser {
         self.skip();
         let t = self.peek();
         if let Kind::Word(n) = &t.kind {
+            // `(Add *)e`: `heap.rt` knows whether that is an object
+            if may_be_struct(n) && self.symbol_at(1, "*") && self.symbol_at(2, ")") {
+                self.at += 3;
+                return Ok(Expr::Call(String::from(AS_CLASS), n.clone(), vec![self.unary()?]));
+            }
             if !may_be_struct(n) {
                 let ty = type_named(t.line, n, "type")?;
                 self.skip();
@@ -1677,8 +1763,8 @@ impl Parser {
         }
         let e = self.expr()?;
         self.expect(")")?;
-        // `(await user).id`
-        if self.symbol_at(0, ".") && matches!(&e, Expr::Call(a, _, _) if a == AWAIT) {
+        // `(await user).id`, and `((Add *)e).a`
+        if self.symbol_at(0, ".") && matches!(&e, Expr::Call(a, _, _) if a == AWAIT || a == AS_CLASS) {
             let f = self.field(String::new())?;
             return Ok(Expr::Send(boxed(e), f, Vec::new()));
         }
@@ -1690,6 +1776,7 @@ impl Parser {
         self.skip();
         if self.some_word_at(0) {
             self.skip();
+            self.took("*");
         }
         let mut params = Vec::new();
         if self.took("(") {
@@ -1698,6 +1785,7 @@ impl Parser {
             }
             while self.listed(")", params.len())? {
                 let ty = self.type_word()?;
+                let ty = if self.took("*") { format!("* {ty}") } else { ty };
                 params.push((ty, self.name("a name for what the block gets")?));
                 // the second that a predicate gets in Objective-C, `Dictionary *bindings`, has nothing in it
                 if self.is(",") && self.word_at(1, "Wyve$Dictionary") && self.symbol_at(2, "*") && self.symbol_at(4, ")") {
@@ -1748,7 +1836,7 @@ impl Parser {
                 to = Some(Expr::Call(ty, String::from("#make"), Vec::new()));
             }
             // `[[a trimmed] intValue]`
-            Kind::Symbol(s) if s == "[" || s == "@[" || s == "(" => to = Some(self.unary()?),
+            Kind::Symbol(s) if s == "[" || s == "@[" || s == "@{" || s == "(" => to = Some(self.unary()?),
             // `[name(3) length]`, where `name` is a block
             Kind::Word(_) if self.symbol_at(1, "(") => to = Some(self.unary()?),
             Kind::Word(n) if n == "Wyve$Array" => {
@@ -1879,7 +1967,7 @@ impl Parser {
             loop {
                 self.expect(":")?;
                 selector.push(':');
-                args.push(self.expr()?);
+                args.push(if selector == RESPONDS { self.selector()? } else { self.expr()? });
                 if self.is(":") {
                     continue;
                 }
@@ -1898,6 +1986,25 @@ impl Parser {
             None => Expr::Call(head, selector, args),
         };
         self.field_of(made)
+    }
+
+    /// `@selector(play:to:)`, as a string
+    fn selector(&mut self) -> P<Expr> {
+        let line = self.line();
+        if self.peek().kind != Kind::At(String::from("selector")) {
+            return fail(line, String::from("which method is asked for is said here: `@selector(play:)`"));
+        }
+        self.skip();
+        self.expect("(")?;
+        let mut all = String::new();
+        while !self.took(")") {
+            if self.took(":") {
+                all.push(':');
+            } else {
+                all.push_str(&self.label()?);
+            }
+        }
+        Ok(Expr::Text(all.into_bytes()))
     }
 
     /// A field of what is returned, if one is asked for.
@@ -2105,13 +2212,10 @@ impl Parser {
             1 => Some(ways[0].clone()),
             _ => Some(Expr::Call(String::from(INSIDE), String::new(), ways.clone())),
         };
-        let now = match &index {
-            Some(Expr::Call(inside, _, both)) if inside == INSIDE => match deep {
-                Some(e) if both.len() > 2 => e,
-                _ => Expr::Send(boxed(Expr::Index(n.clone(), boxed(both[0].clone()))), String::from("#character:"), vec![both[1].clone()]),
-            },
-            Some(i) => Expr::Index(n.clone(), boxed(i.clone())),
-            None => var(&n),
+        let now = match (&index, deep) {
+            (Some(_), Some(e)) if ways.len() > 1 => e,
+            (Some(i), _) => Expr::Index(n.clone(), boxed(i.clone())),
+            (None, _) => var(&n),
         };
         let sign = match self.next().kind {
             Kind::Symbol(s) => s,
@@ -2332,6 +2436,21 @@ impl Parser {
             Kind::Word(n) => n.clone(),
             _ => String::new(),
         };
+        // `for (Node *n in self.children)`, of objects: what they are in is looked at once
+        let own = !ty.is_empty() && may_be_struct(&ty) && !is_keyword(&ty);
+        if own && self.symbol_at(1, "*") && self.word_at(3, "in") && !ty.starts_with("Wyve$") {
+            self.skip();
+            self.skip();
+            let x = self.name("a loop variable")?;
+            self.skip();
+            let all = self.expr()?;
+            self.expect(")")?;
+            let (these, i) = (format!("these${x}${}", self.at), format!(".each.{x}{}", self.at));
+            let mut body = vec![Stmt::Pointer(ty, x, Expr::Index(these.clone(), boxed(var(&i))), line)];
+            body.append(&mut self.body()?);
+            let round = Stmt::Loop(i, 0, 0, Expr::Var(format!("{these}.#")), body, line);
+            return Ok(block(vec![Stmt::Record(String::from("#auto"), these, vec![all], false, line), round], line));
+        }
         // `for (Wyve$Array<int> *row in rows)`, and `for (Wyve$Dictionary<int> *one in all)`
         let keyed = ty == "Wyve$Dictionary" || ty == "Wyve$MutableDictionary";
         if ty == "Wyve$Array" || ty == "Wyve$MutableArray" || keyed {
@@ -2427,7 +2546,7 @@ impl Parser {
         }
         let mut start = if self.took(";") {
             Vec::new()
-        } else if value.is_some() || is_auto(&ty) || (may_be_struct(&ty) && !is_keyword(&ty) && self.symbol_at(1, "*") && !self.word_at(3, "in")) {
+        } else if value.is_some() || is_auto(&ty) || (own && self.symbol_at(1, "*") && !self.word_at(3, "in")) {
             // also `Node *n = list.first`, of an object
             self.stmt()?
         } else {
@@ -2490,8 +2609,8 @@ impl Parser {
         Ok(all)
     }
 
-    /// What follows `switch`. If each case ends with a `break`, or something else that leaves it, and has
-    /// no other `break`, it is a chain of `if`s.
+    /// What follows `switch`. If each case ends with a `break`, or something else that leaves it, it is a chain of `if`s,
+    /// and if there is another `break` in one, that is in a loop that runs once.
     fn switch(&mut self, line: u64) -> P<Stmt> {
         let e = self.cond()?;
         self.expect("{")?;
@@ -2522,17 +2641,24 @@ impl Parser {
         let x = hidden_in(".switch", &bodies);
         let start = Stmt::Record(String::from("#same"), x.clone(), vec![e], false, line);
         // a `break` at the end of a case says no more than that the next one does not follow
-        let mut simple = true;
+        let (mut apart, mut early) = (true, false);
         let mut cut: Vec<Vec<Stmt>> = Vec::new();
         for (i, c) in all.iter().enumerate() {
             let mut b = c.body.clone();
             if matches!(b.last(), Some(Stmt::Leave(false, _))) {
                 b.pop();
             }
-            simple = simple && !leaves(false, &b) && (i + 1 == count || last_ends(&c.body));
+            apart = apart && (i + 1 == count || last_ends(&c.body));
+            early = early || leaves(false, &b);
             cut.push(b);
         }
-        if simple {
+        let once = hidden_in(".once", &bodies);
+        let on = hidden_in(".on", &bodies);
+        let stays = leaves(true, &bodies);
+        if apart {
+            if early {
+                cut = cut.into_iter().map(|b| staying(&on, b)).collect();
+            }
             let mut chain: Vec<Stmt> = Vec::new();
             for (c, b) in all.iter().zip(cut.iter()) {
                 if c.other {
@@ -2544,13 +2670,14 @@ impl Parser {
                     chain = vec![Stmt::If(test_of(&x, &c.labels), b, chain, line)];
                 }
             }
+            if early {
+                return Ok(block(run_once(vec![start], &once, if stays { Some(&on) } else { None }, chain, line), line));
+            }
             chain.insert(0, start);
             return Ok(block(chain, line));
         }
         // else: at which case it starts, and if there is a `break` to leave it by, a loop that runs once
         let go = hidden_in(".go", &bodies);
-        let once = hidden_in(".once", &bodies);
-        let on = hidden_in(".on", &bodies);
         let mut other = count + 1;
         for (i, c) in all.iter().enumerate() {
             if c.other {
@@ -2575,20 +2702,11 @@ impl Parser {
             }
             return Ok(block(out, line));
         }
-        let stays = leaves(true, &bodies);
-        let mut run = vec![Stmt::Set(once.clone(), false, Expr::Bool(false), line)];
+        let mut run = Vec::new();
         for (i, c) in all.into_iter().enumerate() {
             run.push(when(reached(i + 1), staying(&on, c.body), line));
         }
-        out.push(Stmt::Declare(Number::Bool, once.clone(), Expr::Bool(true), line));
-        if stays {
-            out.push(Stmt::Declare(Number::Bool, on.clone(), Expr::Bool(false), line));
-        }
-        out.push(Stmt::While(var(&once), run, Vec::new(), line));
-        if stays {
-            out.push(when(var(&on), vec![Stmt::Leave(true, line)], line));
-        }
-        Ok(block(out, line))
+        Ok(block(run_once(out, &once, if stays { Some(&on) } else { None }, run, line), line))
     }
 
     /// What follows `Wyve$Log` or `Wyve$Print`. The first ends the line.
@@ -2991,7 +3109,7 @@ impl Parser {
     }
 
     /// One statement. It may become several, or none.
-    fn stmt(&mut self) -> P<Vec<Stmt>> {
+    pub fn stmt(&mut self) -> P<Vec<Stmt>> {
         let t = self.peek();
         let line = t.line;
         match t.kind {
@@ -3063,7 +3181,45 @@ impl Parser {
     }
 
     /// A statement that begins with a word.
+    /// `MutableSet<int> *a = …, *b = …;` as a declaration for each.
+    fn one_by_one(&mut self) {
+        let (mut k, mut depth) = (self.at, 0);
+        // the type, up to its `*`
+        while let Some(t) = self.tokens.get(k) {
+            match &t.kind {
+                Kind::Symbol("<") => depth += 1,
+                Kind::Symbol(">") => depth -= 1,
+                Kind::Symbol(">>") => depth -= 2,
+                Kind::Symbol("*") if depth == 0 => break,
+                Kind::Symbol(";") => return,
+                _ => {}
+            }
+            k += 1;
+        }
+        let ty: Vec<Token> = self.tokens[self.at..k.min(self.tokens.len())].to_vec();
+        while let Some(t) = self.tokens.get(k) {
+            let next_is_star = self.tokens.get(k + 1).map_or(false, |t| t.is_symbol("*"));
+            match &t.kind {
+                Kind::Symbol("(" | "[" | "{" | "@[" | "@{" | "@(") => depth += 1,
+                Kind::Symbol(")" | "]" | "}") if depth == 0 => return,
+                Kind::Symbol(")" | "]" | "}") => depth -= 1,
+                Kind::Symbol(";") if depth == 0 => return,
+                Kind::Symbol(",") if depth == 0 && next_is_star => {
+                    let line = t.line;
+                    self.tokens[k].kind = Kind::Symbol(";");
+                    self.tokens.splice(k + 1..k + 1, ty.iter().map(|t| Token { kind: t.kind.clone(), line }));
+                    return;
+                }
+                _ => {}
+            }
+            k += 1;
+        }
+    }
+
     fn word_stmt(&mut self, n: &str, line: u64) -> P<Vec<Stmt>> {
+        if matches!(n, "Wyve$MutableString" | "Wyve$MutableDictionary" | "Wyve$Dictionary" | "Wyve$MutableSet" | "Wyve$Set") {
+            self.one_by_one();
+        }
         match n {
             "switch" => {
                 self.skip();
@@ -3184,7 +3340,8 @@ impl Parser {
                 self.skip();
                 // `return @[…];` gives it a name first
                 let copies = self.is("[");
-                if self.is("@[") || copies && self.symbol_at(1, "@[") || self.is("@{") || copies && self.symbol_at(1, "@{") {
+                let literal = self.is("@[") || copies && self.symbol_at(1, "@[") || self.is("@{") || copies && self.symbol_at(1, "@{");
+                if literal && !(copies && self.asks_literal()) {
                     let keys = self.is("@{") || self.symbol_at(1, "@{");
                     let made = match self.gives.clone() {
                         Gives::Held(kind, ty) if keys == (kind == "dictionary" || kind == "keys") => {
@@ -4017,11 +4174,52 @@ impl Parser {
                 }
                 return fail(t.line, format!("`@{}` belongs on the @interface declaration", n));
             }
+            if self.is("-") && self.symbol_at(1, "(") && self.word_at(2, "id") && self.symbol_at(3, ")") && self.word_at(4, FORWARDING) {
+                self.forwarding(m, iface)?;
+                continue;
+            }
             let s = self.sig(Contracts::none())?;
             self.gives = s.gives.clone();
             let body = self.body_of(iface, s.method)?;
             all.push((s, body));
         }
+    }
+
+    /// `- (id)forwardingTargetForSelector:(SEL)s { return self.engine; }`: no method, but what the type says of its protocols
+    fn forwarding(&mut self, m: &mut Module, iface: &str) -> P<()> {
+        let line = self.line();
+        for _ in 0..5 {
+            self.skip();
+        }
+        self.expect(":")?;
+        self.expect("(")?;
+        if self.name("`SEL`")? != "SEL" {
+            return fail(line, format!("it is `- (id){FORWARDING}:(SEL)selector`"));
+        }
+        self.expect(")")?;
+        self.name("a parameter name")?;
+        self.expect("{")?;
+        let only = "it can only return one property, `{ return self.engine; }`, as where a message goes is known when compiling. Anything else";
+        if !self.is_word("return") {
+            return unsupported(line, only);
+        }
+        self.skip();
+        let to = match self.expr()? {
+            Expr::Var(x) => match x.strip_prefix("self.").or(x.strip_prefix('_')) {
+                Some(f) if !f.contains('.') => String::from(f),
+                _ => return unsupported(line, only),
+            },
+            _ => return unsupported(line, only),
+        };
+        self.expect(";")?;
+        if !self.took("}") {
+            return unsupported(line, only);
+        }
+        if let Some(other) = m.forwards.iter().find(|f| f.0 == iface) {
+            return with_other(line, format!("`{iface}` says twice where its messages go"), other.2);
+        }
+        m.forwards.push((String::from(iface), to, line));
+        Ok(())
     }
 
     /// `{ int _count; MutableArray<int> *_values; }` of an @implementation, or of an @interface: properties that only methods see, by
@@ -4166,6 +4364,17 @@ impl Parser {
         Ok(all)
     }
 
+    /// The protocols that the type `n` says it keeps
+    fn keeping(&mut self, m: &mut Module, n: &str, line: u64) -> P<()> {
+        for p in self.kept()? {
+            if m.keeps.iter().any(|k| k.0 == n && k.1 == p) {
+                return fail(line, format!("`{n}` says twice that it is a `{p}`"));
+            }
+            m.keeps.push((String::from(n), p, line));
+        }
+        Ok(())
+    }
+
     /// `@protocol Player … @end`, after its first word.
     fn protocol(&mut self, m: &mut Module, line: u64) -> P<()> {
         let n = self.name("the name of the protocol")?;
@@ -4181,6 +4390,7 @@ impl Parser {
             return with_other(line, format!("`{n}` is already defined"), other);
         }
         let mut sigs: Vec<Sig> = Vec::new();
+        let mut is_optional = false;
         loop {
             let t = self.peek();
             match &t.kind {
@@ -4190,13 +4400,25 @@ impl Parser {
                     m.protocols.push((n, sigs, line));
                     return Ok(());
                 }
-                Kind::At(w) if w == "required" => {
+                Kind::At(w) if w == "required" || w == "optional" => {
+                    is_optional = w == "optional";
                     self.skip();
                     continue;
                 }
-                Kind::At(w) if w == "optional" => return unsupported(t.line, "`@optional`: a type has all methods of its protocol. This"),
+                Kind::At(w) if w == "property" && is_optional => return unsupported(t.line, "a property that is `@optional`"),
                 Kind::At(w) if w == "property" => {
-                    let (fields, locked, _) = self.property()?;
+                    let start = self.at;
+                    let (fields, locked) = match self.property() {
+                        Ok((fields, locked, _)) => (fields, locked),
+                        Err(e) => {
+                            // `@property (strong) Node *next;`, as an interface on `Object` has it
+                            self.at = start;
+                            match self.heap_property() {
+                                Ok((fields, locked, _)) => (fields, locked),
+                                Err(_) => return Err(e),
+                            }
+                        }
+                    };
                     if self.accessors.iter().any(|a| a.of.is_empty()) {
                         return unsupported(t.line, "`getter=` and `setter=` in a protocol");
                     }
@@ -4204,6 +4426,8 @@ impl Parser {
                         let gives = match of.as_ref().map(|s| s.as_str()) {
                             None => Gives::Value(ty),
                             Some("Wyve$String") => Gives::String,
+                            Some("text") => Gives::String,
+                            Some(s) if s.starts_with("strong ") || s.starts_with("weak ") => Gives::Struct(format!("* {}", &s[s.find(' ').unwrap_or(0) + 1..])),
                             Some(s) if s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$') => Gives::Struct(String::from(s)),
                             Some(_) => return unsupported(t.line, "an array or a dictionary as a property in a protocol"),
                         };
@@ -4233,6 +4457,9 @@ impl Parser {
             }
             if let Some(other) = sigs.iter().find(|o| o.selector == s.selector) {
                 return with_other(s.line, format!("`- {}` is twice in the protocol `{n}`", s.selector), other.line);
+            }
+            if is_optional {
+                m.optional.push((s.selector.clone(), s.line));
             }
             sigs.push(s);
             self.expect(";")?;
@@ -4321,7 +4548,7 @@ impl Parser {
         if is_struct && self.is_word("Wyve$Object") {
             self.skip();
             if self.is("<") {
-                return unsupported(line, "an `Object` that keeps a protocol");
+                self.keeping(m, &n, line)?;
             }
             self.on_heap = true;
             let read = self.iface(m);
@@ -4368,15 +4595,11 @@ impl Parser {
             }
         }
         if self.is("<") {
-            for p in self.kept()? {
-                if !is_struct {
-                    return fail(line, format!("only a struct can be a `{p}`, as nothing else is a value that is passed: `@interface {n} : Wyve$Struct <{p}>`"));
-                }
-                if m.keeps.iter().any(|k| k.0 == n && k.1 == p) {
-                    return fail(line, format!("`{n}` says twice that it is a `{p}`"));
-                }
-                m.keeps.push((n.clone(), p, line));
+            if !is_struct {
+                let p = self.kept()?.remove(0);
+                return fail(line, format!("only a struct or an object can be a `{p}`, as nothing else is a value that is passed: `@interface {n} : Wyve$Struct <{p}>`"));
             }
+            self.keeping(m, &n, line)?;
         }
         let mut own = if is_struct && self.is("{") { self.own_variables()? } else { Vec::new() };
         let (sigs, mut fields, locked, strong) = self.iface(m)?;
@@ -4457,7 +4680,7 @@ impl Parser {
                 let bits = match (ty, of.as_ref().map(|s| s.as_str())) {
                     (Number::Byte, None) => 8,
                     (Number::UInt32, None) => 32,
-                    (Number::UInt64, None) => 64,
+                    (Number::UInt64 | Number::Wide, None) => 64,
                     _ if shared => return fail(t.line, format!("`{f}` is shared, so it is a `Byte`, a `UInt32` or a `UInt64`: a processor changes these in one step")),
                     _ => return fail(t.line, format!("the register `{f}` is a `Byte`, a `UInt32` or a `UInt64`: other types say nothing of its bits")),
                 };
@@ -4478,7 +4701,7 @@ impl Parser {
                 if is_guarded {
                     guarded.push(f.clone());
                 }
-                regs.push((f, bits, at));
+                regs.push((f, bits, at, ty == Number::Wide));
                 at += size;
             }
         }

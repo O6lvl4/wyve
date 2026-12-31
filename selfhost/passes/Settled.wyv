@@ -1,0 +1,108 @@
+// The fields of the structs that are inside others, in their place, and where each starts, as in C. Does what `settle` and `settled_boxes` in
+// `conform.rt` do.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Shapes.wyv"
+
+/// A struct with the fields of those inside it: where each starts, the size and the alignment
+@interface Spread : Object
+@property (strong) MutableArray<Field> *fields;
+@property (strong) MutableArray<UInt64> *starts;
+@property UInt64 size;
+@property UInt64 align;
+- (instancetype)init;
+@end
+@implementation Spread
+- (instancetype)init { self.fields = [MutableArray array]; self.starts = [MutableArray array]; self.align = 1; return self; }
+@end
+
+@interface Settled
++ (void)run:(Flat *)p;
++ (void)boxes:(Flat *)p;
++ (void)starts:(Flat *)p;
++ (UInt64)up:(UInt64)n to:(UInt64)k;
++ (UInteger)lineOf:(String *)type in:(Flat *)p;
++ (Spread *)spread:(String *)n in:(Flat *)p seen:(Array<String *> *)seen;
+@end
+@implementation Settled
++ (UInt64)up:(UInt64)n to:(UInt64)k { return (n + k - 1) / k * k; }
++ (UInteger)lineOf:(String *)type in:(Flat *)p { Named *i = [p interfaceNamed:type]; return i ? i.line : 1; }
+/// Of no use if there is a mistake after it
++ (Spread *)spread:(String *)n in:(Flat *)p seen:(Array<String *> *)seen
+{
+    UInteger line = [Settled lineOf:n in:p]; Spread *all = [[Spread alloc] init]; UInt64 at = 0; Named *t = [p structNamed:n];
+    for (Field f in t.fields) {
+        String *s = [p partOf:n field:f.name];
+        if (s.length == 0) {
+            UInt64 k = 8;
+            if (f.number == ByteNumber || f.number == BoolNumber) { k = 1; }
+            if (f.number == IntNumber || f.number == UInt32Number || f.number == FloatNumber) { k = 4; }
+            at = [Settled up:at to:k]; [all.fields addObject:(Field){.name = f.name, .number = f.number, .of = @""}]; [all.starts addObject:at];
+            at += k; all.align = MAX(all.align, k);
+            continue;
+        }
+        if (![p structNamed:s]) { [p unsupported:[String stringWithFormat:@"a field of type `%@`", s] line:line]; return all; }
+        if ([s isEqualToString:n] || [seen containsObject:s]) {
+            [p wrong:[String stringWithFormat:@"a `%@` cannot be inside itself: `%@` has one as `%@`", s, n, f.name] line:line]; return all;
+        }
+        MutableArray<String *> *deeper = [seen mutableCopy]; [deeper addObject:n];
+        Spread *inner = [Settled spread:s in:p seen:deeper];
+        if (p.mistakes.count > 0) { return all; }
+        at = [Settled up:at to:inner.align];
+        for (Field g in inner.fields) { [all.fields addObject:(Field){.name = [String stringWithFormat:@"%@.%@", f.name, g.name], .number = g.number, .of = @""}]; }
+        for (UInt64 o in inner.starts) { [all.starts addObject:at + o]; }
+        at += inner.size; all.align = MAX(all.align, inner.align);
+    }
+    all.size = [Settled up:at to:all.align];
+    return all;
+}
+/// With what strings are sorted by
++ (void)starts:(Flat *)p
+{
+    if (p.texts.count == 0) { return; }
+    if ([p structNamed:@"Wyve$Start"]) { return; }
+    Named *n = [Named called:@"Wyve$Start" line:0];
+    [n.fields addObject:(Field){.name = @"key", .number = UInt64Number, .of = @""}]; [n.fields addObject:(Field){.name = @"place", .number = UInt64Number, .of = @""}];
+    [p.structs addObject:n];
+}
+/// The same for the struct that a dictionary of strings has them in, if only a block has such a dictionary
++ (void)boxes:(Flat *)p
+{
+    MutableArray<Four> *parts = [MutableArray array];
+    for (Four q in p.parts) { if ([q.c isEqualToString:@"Wyve$String"]) { [p.texts addObject:(Four){.a = q.a, .b = q.b}]; } else { [parts addObject:q]; } }
+    p.parts = parts; [Settled starts:p];
+}
++ (void)run:(Flat *)p
+{
+    MutableArray<Four> *parts = [MutableArray array];
+    for (Four q in p.parts) {
+        if ([q.c isEqualToString:@"Wyve$String"]) { [p.texts addObject:(Four){.a = q.a, .b = q.b}]; continue; }
+        if (![q.c hasPrefix:@"["]) { [parts addObject:q]; continue; }
+        String *of = [q.c substringFromIndex:1];
+        if ([of hasSuffix:@"]"]) { of = [of substringToIndex:of.length - 1]; }
+        [p.lists addObject:(Four){.a = q.a, .b = q.b, .c = of}];
+    }
+    p.parts = parts;
+    for (Four l in p.lists) {
+        String *t = [l.c hasPrefix:@"+"] ? [l.c substringFromIndex:1] : l.c;
+        if ([Numbers named:t] != NoNumber) { continue; }
+        UInteger line = [Settled lineOf:l.a in:p];
+        if (![p structNamed:t]) { [p wrong:[String stringWithFormat:@"`%@` is not a type", t] line:line]; return; }
+        if ([Shapes depth:t in:p seen:@[]] < 0) { [p unsupported:[String stringWithFormat:@"`%@`, an array of `%@`, which has such an array itself", l.b, t] line:line]; return; }
+    }
+    [Settled starts:p];
+    if (p.parts.count == 0) { return; }
+    MutableArray<Named *> *structs = [MutableArray array];
+    for (Named *n in p.structs) {
+        Spread *s = [Settled spread:n.name in:p seen:@[]];
+        if (p.mistakes.count > 0) { return; }
+        BOOL holds = NO;
+        for (Four q in p.parts) { if ([q.a isEqualToString:n.name]) { holds = YES; } }
+        if (holds) { Layout *l = [[Layout alloc] init]; l.name = n.name; l.starts = s.starts; l.size = s.size; [p.layouts addObject:l]; }
+        Named *new = [Named called:n.name line:n.line]; new.fields = s.fields; [structs addObject:new];
+    }
+    p.structs = structs;
+}
+@end

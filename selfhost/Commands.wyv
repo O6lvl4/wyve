@@ -1,0 +1,654 @@
+// What `wyvec` does with a file: `main.rt` in the version in Rattle.
+
+#import "Debugging.wyv"
+#import "Why.wyv"
+#import "Said.wyv"
+#import "Evidence.wyv"
+#import "Json.wyv"
+#import "Hash.wyv"
+#import "SourceTexts.wyv"
+#import "Tree.wyv"
+#import "Peak.wyv"
+#import "Fetching.wyv"
+#import "Cutting.wyv"
+#import "Rounds.wyv"
+#import "Ready.wyv"
+#import "Assembled.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Overall.wyv"
+#import "Kernels.wyv"
+#import "Typed.wyv"
+#import "Building.wyv"
+#import "Emitted.wyv"
+#import "Machines.wyv"
+#import "Chain.wyv"
+#import "Targets.wyv"
+#import "Compiler.wyv"
+#import "Projects.wyv"
+#import "Files.wyv"
+#import "Oracle.wyv"
+#import "Holding.wyv"
+#import "Header.wyv"
+#import "Host.wyv"
+#import "scripts/Shell.wyv"
+
+@interface Commands : Object
+@property (copy) String *name;
+@property (copy) String *path;
+/// The methods that ask for a CPU
+@property (strong) MutableArray<Questioner *> *askers;
+/// Where what is made goes, or an empty text
+@property (copy) String *to;
+/// For `build`: with the `main` that a system calls, or for a machine without one, perhaps with memory to take
+@property BOOL isProgram;
+@property BOOL isBare;
+@property BOOL hasHeap;
+/// `wasm32-wasip1`, a Cortex-M, or an empty text for this machine
+@property (copy) String *target;
+/// The libraries of C go into the program, on Linux: it starts faster, and needs none where it runs.
+@property BOOL isWhole;
+/// Mistakes as clang tells them
+@property BOOL isLikeClang;
+/// Is it for a program that is built again and again?
+@property BOOL isQuick;
+@property BOOL isDebugged;
+/// `why`: a part of the name of what is asked for, if something is
+@property (copy) String *only;
+@property BOOL isOnly;
+@property (strong) MutableArray<String *> *given;
+/// For `oracle`: texts for LLVM from elsewhere
+@property (strong) MutableArray<String *> *texts;
+- (instancetype)init;
++ (String *)usage;
+/// With all that `main` was given; what it returns is the status of the program.
++ (int)startWith:(Array<String *> *)all;
+/// NO if this is not how it is used
+- (BOOL)takeAll:(Array<String *> *)all;
+- (int)carryOut;
+/// To where it is to go, or to standard output. The status
+- (int)put:(String *)text;
+/// The methods that only their own file may call
+- (MutableArray<String *> *)hidden;
+- (int)tellChecked:(Judged *)r;
+- (BOOL)hasMain:(Judged *)r;
+/// The libraries of C that `@link` asks for, for the linker
+- (String *)librariesOf:(Judged *)r;
+- (void)noteGoals:(Judged *)r;
+/// The text for LLVM, in pieces that are compiled at the same time. NO after telling why there is none
+- (BOOL)textsOf:(Judged *)r isProgram:(BOOL)isProgram into:(MutableArray<String *> *)out;
+/// Each to an object by its number, or one that an earlier run made of the very same text with the same compiler and flags
+/// `linking`: what clang will be told to link them. How it calls the linker does not depend on what is in the files, so it is asked meanwhile.
+- (BOOL)compilePieces:(Array<String *> *)texts flags:(String *)flags linking:(String *)linking in:(String *)folder;
+/// Links as clang said it would. NO: it did not say, it is more than one command, or the linker finds something wrong, which clang then tells
++ (BOOL)linkAsSaid:(String *)folder;
+/// Where compiled pieces are kept: `WYVE_CACHE`, which may be empty for nowhere, or the user's cache folder
++ (String *)cache;
+/// The text that `build` writes, for any target; or an empty one after telling why there is none
+- (String *)buildText:(Judged *)r;
+- (String *)bareText:(Judged *)r assembled:(Assembled *)a text:(String *)ir;
++ (BOOL)waits:(Flat *)p;
+/// Is there a matrix unit, and something that it could do? On macOS a program has to be started to know, so it is only asked for then.
++ (BOOL)wantsUnit:(Judged *)r;
+/// Does LLVM's own record say that each required loop was made to work on vectors as asked? `run`: and calls each kernel once, on sample data
+- (int)talk:(Judged *)r text:(String *)ir run:(BOOL)run;
+/// With all that comes of it left in the folder, the object as `k.o`. -1 if there is no object
+- (int)talk:(Judged *)r text:(String *)ir run:(BOOL)run in:(String *)folder;
+/// `evidence`: the text for LLVM and the object, and what is known of them, in the folder `to`. The status
+- (int)record:(Judged *)r files:(Loader *)files;
+- (BOOL)record:(Judged *)r files:(Loader *)files in:(String *)folder;
+/// The file `path`, called `name`, with its SHA-256; `nil` after telling why not
++ (Json *)hashed:(String *)path name:(String *)name;
+/// What `validation.json` in the folder `out` has of kernels, if it is about these files. NO if it cannot be read: that has been told.
+- (BOOL)validation:(String *)out text:(String *)ir object:(String *)object into:(Json *)found;
+/// What a record of LLVM has for a key, without spaces and quotes; an empty text if it has none
++ (String *)field:(String *)key of:(String *)record;
++ (String *)sampleProgram:(Array<Emittable *> *)all;
+- (int)makeProject:(Judged *)r files:(Loader *)files;
++ (int)clangd:(String *)folder;
+/// With the folders on the way. NO after telling why not
++ (BOOL)write:(Array<FileToWrite> *)files into:(String *)folder;
+/// `path` as seen from the folder `base`; both are absolute, without links.
++ (String *)path:(String *)path from:(String *)base;
++ (String *)real:(String *)path;
+/// `oracle`: the machine code next to the meaning. The status
+- (int)holdUp:(Judged *)r;
+/// The text for LLVM as a debugger needs it, or an empty text after telling why not
+- (String *)debugged:(Judged *)r;
+/// On a Mac, clang puts what the debugger reads beside the program, in `.dSYM`.
+- (int)makeDebugged:(Judged *)r;
+/// Each version of a program with `@available` next to what it means, on any machine. NO too if there is a method that cannot be called here
+- (BOOL)holdEach:(Array<Questioner *> *)askers here:(Array<String *> *)here;
+- (Compiler *)another;
+/// Has clang make a program or a library of it. The status
+- (int)make:(Judged *)r at:(String *)place isProgram:(BOOL)isProgram;
+- (int)runProgram:(Judged *)r;
+@end
+@implementation Commands
+- (instancetype)init { self.name = @""; self.path = @""; self.only = @""; self.to = @""; self.target = @""; self.given = [MutableArray array]; self.texts = [MutableArray array]; self.askers = [MutableArray array]; return self; }
++ (String *)usage
+{
+    return @"usage: wyvec check|build|header <file.wyv> [-o out]\n       wyvec build <file.wyv> --program|--bare [--heap] [--target thumbv7em-none-eabihf | riscv64gc-unknown-none-elf] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe|lib <file.wyv> [--quick | --debug] -o <out>\n       wyvec oracle|peak <file.wyv> [--ir <other.ll> …]\n       wyvec evidence <file.wyv> -o <folder>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj> | wyvec clangd [folder]\n       wyvec add <address> [version] | wyvec fetch\n";
+}
++ (int)startWith:(Array<String *> *)all
+{
+    if (all.count == 2) { if ([all[1] isEqualToString:@"--version"]) { Log(@"wyvec 0.6.0"); return 0; } }
+    if (all.count == 2) { if ([all[1] isEqualToString:@"fetch"]) { return [Shelf fetch]; } }
+    if (all.count == 3 || all.count == 4) { if ([all[1] isEqualToString:@"add"]) { return [Shelf add:all[2] version:all.count == 4 ? all[3] : @""]; } }
+    if (all.count == 2 || all.count == 3) { if ([all[1] isEqualToString:@"clangd"]) { return [Commands clangd:all.count == 3 ? all[2] : @"."]; } }
+    if (all.count == 3 || all.count == 4) { if ([all[1] isEqualToString:@"diff"]) { return [Why differ:all[2] since:all.count == 4 ? all[3] : @"HEAD"]; } }
+    Commands *c = [[Commands alloc] init]; MutableArray<String *> *rest = [MutableArray array];
+    for (UInteger i = 0; i < all.count; i++) { if (i == 1 && [all[1] isEqualToString:@"--diagnostics=clang"]) { c.isLikeClang = YES; } else { [rest addObject:all[i]]; } }
+    if (![c takeAll:rest]) { [Host tell:[Commands usage]]; return 2; }
+    return [c carryOut];
+}
+- (BOOL)takeAll:(Array<String *> *)all
+{
+    if (all.count < 3) { return NO; }
+    self.name = all[1]; UInteger k = 2; BOOL isRun = [self.name isEqualToString:@"run"]; BOOL isBuild = [self.name isEqualToString:@"build"]; BOOL isCheck = [self.name isEqualToString:@"check"];
+    BOOL isMade = [@[@"exe", @"lib", @"xcode"] containsObject:self.name];
+    if (![@[@"check", @"build", @"run", @"exe", @"lib", @"header", @"oracle", @"xcode", @"talk", @"peak", @"evidence", @"why"] containsObject:self.name]) { return NO; }
+    self.isQuick = isRun; UInteger n = all.count;
+    while (k < n) {
+        String *x = all[k]; k += 1;
+        if (isRun && [x isEqualToString:@"--"]) { while (k < n) { [self.given addObject:all[k]]; k += 1; } }
+        else if (isRun && [x isEqualToString:@"--release"]) { self.isQuick = NO; }
+        else if ([self.name isEqualToString:@"exe"] && [x isEqualToString:@"--static"]) { self.isWhole = YES; }
+        else if (isMade && [x isEqualToString:@"--quick"]) { self.isQuick = YES; }
+        else if (((isMade && ![self.name isEqualToString:@"lib"]) || (isBuild && self.isProgram)) && [x isEqualToString:@"--debug"]) { self.isDebugged = YES; }
+        else if ([x isEqualToString:@"-o"] && !isRun && !isCheck && ![self.name isEqualToString:@"oracle"]) { if (k == n) { return NO; } self.to = all[k]; k += 1; }
+        else if ([self.name isEqualToString:@"oracle"] && self.path.length > 0 && [x isEqualToString:@"--ir"] && k < n) { while (k < n) { [self.texts addObject:all[k]]; k += 1; } }
+        else if (isBuild && [x isEqualToString:@"--program"]) { self.isProgram = YES; }
+        else if (isBuild && [x isEqualToString:@"--bare"]) { self.isBare = YES; }
+        else if (isBuild && self.isBare && [x isEqualToString:@"--heap"]) { self.hasHeap = YES; }
+        else if ((isBuild || isCheck) && [x isEqualToString:@"--target"]) {
+            if (k == n) { return NO; }
+            self.target = all[k]; k += 1; BOOL isWasm = [self.target isEqualToString:@"wasm32-wasip1"];
+            if (isCheck ? !isWasm && ![Alonely isThumb:self.target] : self.isBare ? ![Alonely isThumb:self.target] && ![Alonely isRiscV:self.target] : !isWasm) { return NO; }
+        }
+        else if (self.path.length == 0 && ![x hasPrefix:@"--"]) { self.path = x; }
+        else if ([self.name isEqualToString:@"why"] && !self.isOnly) { self.only = x; self.isOnly = YES; }
+        else { return NO; }
+    }
+    BOOL needsPlace = isMade || [self.name isEqualToString:@"evidence"] || self.isProgram || self.isBare || (isBuild && self.target.length > 0);
+    return self.path.length > 0 && (!needsPlace || self.to.length > 0);
+}
+- (int)carryOut
+{
+    Compiler *c = [[Compiler alloc] init]; c.path = self.path; c.sources = [Host sources]; c.says = YES; c.isCommand = YES; c.isLikeClang = self.isLikeClang; c.isNarrow = self.target.length > 0 && ![Alonely isRiscV:self.target];
+    if (self.isWhole && [Host isMac]) { [Host tell:@"wyvec: `--static` is for Linux: macOS has its system library only as a shared one\n"]; return 1; }
+    Judged *r = [c reachAll]; self.askers = c.askers;
+    if (!r) { return c.isUnsupported ? 3 : 1; }
+    Array<Four> *wrong = r.checked.program.mistakes;
+    if (wrong.count > 0) { [c tell:wrong]; return c.isUnsupported ? 3 : 1; }
+    if (![@[@"run", @"header", @"oracle", @"xcode", @"talk", @"peak"] containsObject:self.name]) { [self noteGoals:r]; }
+    if (!self.isBare && ![@[@"check", @"header"] containsObject:self.name]) {
+        BOOL waits = [Commands waits:r.checked.program]; for (Emittable *d in r.made.all) { if ([d.symbol isEqualToString:@"Wyve$Processor_waitForInterrupt"]) { waits = YES; } }
+        if (waits) { [Host tell:[String stringWithFormat:@"wyvec: `Processor` and `@interrupt` are for programs without a system: `wyvec build %@ --bare -o <out.ll>`\n", self.path]]; return 1; }
+        MutableArray<String *> *stopped = [MutableArray array]; String *why = [Alonely stoppedIn:r.checked.program all:r.made.all into:stopped];
+        if (why.length > 0 || stopped.count > 0) { [Host tell:[String stringWithFormat:@"wyvec: `@interruptible` is for programs without a system: `wyvec build %@ --bare --heap -o <out.ll>`\n", self.path]]; return 1; }
+    }
+    if ([self.name isEqualToString:@"check"]) { return [self tellChecked:r]; }
+    if ([self.name isEqualToString:@"talk"]) { String *ir = [self buildText:r]; if (ir.length == 0) { return 1; } return [self talk:r text:ir run:NO]; }
+    if ([self.name isEqualToString:@"peak"]) {
+        String *ir = [self buildText:r]; if (ir.length == 0) { return 1; }
+        Peak *p = [[Peak alloc] init]; p.hasUnit = [Host hasUnit]; int code = [p run:r.made.all text:ir]; Array<Four> *missed = p.missed; if (missed.count > 0) { [c tell:missed]; }
+        return code;
+    }
+    if ([self.name isEqualToString:@"xcode"]) { return [self makeProject:r files:c.files]; }
+    if ([self.name isEqualToString:@"oracle"]) { return [self holdUp:r]; }
+    if ([self.name isEqualToString:@"evidence"]) { return [self record:r files:c.files]; }
+    if ([self.name isEqualToString:@"why"]) {
+        String *folder = [Shell folder]; Why *w = [[Why alloc] init]; BOOL ok = [w look:r by:c in:folder]; [Shell remove:folder]; if (!ok) { return 1; }
+        return [w tell:self.only asked:self.isOnly];
+    }
+    if ([self.name isEqualToString:@"build"]) {
+        String *text = self.isDebugged ? @"" : [self buildText:r]; if (self.isDebugged) { text = [self debugged:r]; }
+        if (text.length == 0) { return 1; }
+        return [self put:text];
+    }
+    if ([self.name isEqualToString:@"header"]) { MutableArray<String *> *hidden = [self hidden]; String *text = [HeaderText of:r.made.all hidden:hidden file:self.path]; return [self put:text]; }
+    if ([self.name isEqualToString:@"lib"]) { return [self make:r at:self.to isProgram:NO]; }
+    BOOL isRun = [self.name isEqualToString:@"run"];
+    if (![self hasMain:r]) {
+        BOOL onlyKernels = r.made.all.count > 0; for (Emittable *d in r.made.all) { if (!d.kernel) { onlyKernels = NO; } }
+        if (isRun && onlyKernels) { String *ir = [self buildText:r]; if (ir.length == 0) { return 1; } return [self talk:r text:ir run:YES]; }
+        [Host tell:isRun ? @"wyvec: there is no `int main(void)` to run; use `oracle`, or link the object\n" : @"wyvec: a program needs `int main(void) { … }`\n"]; return 1;
+    }
+    if (isRun) { return [self runProgram:r]; }
+    if (self.isDebugged) { return [self makeDebugged:r]; }
+    return [self make:r at:self.to isProgram:YES];
+}
+- (int)put:(String *)text
+{
+    if (self.to.length == 0) { Print(@"%@", text); return 0; }
+    if (![text writeToFile:self.to]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", self.to]]; return 1; }
+    return 0;
+}
+- (MutableArray<String *> *)hidden
+{
+    Compiler *c = [[Compiler alloc] init]; c.path = self.path; c.sources = [Host sources]; c.says = YES; c.isCommand = YES; Flat *p = [c readProgram];
+    if (p) { if ([Chain declareOn:p]) { return [HeaderText hiddenIn:p]; } }
+    return [MutableArray array];
+}
+- (BOOL)hasMain:(Judged *)r { for (Definition *d in r.checked.all) { if ([d.symbol isEqualToString:@"WYVProgram_main"]) { return YES; } } return NO; }
+- (int)tellChecked:(Judged *)r
+{
+    UInteger kernels = 0; UInteger functions = 0;
+    for (Emittable *d in r.made.all) { if (d.kernel) { kernels += 1; } else if (d.made) { functions += 1; } }
+    Print(@"ok: %zu kernel(s), contracts verified", kernels);
+    if (functions > 0) { Print(@"; %zu function(s), checked as they run", functions); }
+    Print(@"\n"); MutableArray<String *> *tested = [MutableArray array];
+    for (Questioner *q in self.askers) {
+        BOOL isTested = NO; for (Query *a in q.queries) { if (a.isTested) { isTested = YES; } }
+        if (isTested) { [tested addObject:[String stringWithFormat:@"`%@`", q.sig.selector]]; }
+    }
+    if (tested.count > 0) { Log(@"note: %@ may differ with the CPU, which is not proven: `wyvec oracle` compares", [tested componentsJoinedByString:@", "]); }
+    return 0;
+}
+- (void)noteGoals:(Judged *)r
+{
+    MutableArray<String *> *goals = [MutableArray array];
+    for (Definition *d in r.checked.all) { 
+        BOOL has = NO; if (d.made) { has = d.made.peak > 0 || d.made.peakSize > 0; } else if (d.kernel) { has = d.kernel.sig.contracts.peak > 0 || d.kernel.sig.contracts.peakSize > 0; }
+        if (has) { [goals addObject:d.symbol]; }
+    }
+    if (goals.count > 0) { [Host tell:[String stringWithFormat:@"note: @peak of %@ is not looked at here: only `wyvec peak` measures it\n", [goals componentsJoinedByString:@", "]]]; }
+}
+- (String *)librariesOf:(Judged *)r
+{
+    MutableArray<String *> *out = [MutableArray array]; Flat *p = r.checked.program;
+    MutableArray<Named *> *all = [MutableArray array]; [all addObjectsFromArray:p.interfaces]; [all addObjectsFromArray:p.extensions];
+    for (Named *n in all) {
+        for (Sig *s in n.sigs) { String *name = s.contracts.link; if (name.length > 0 && ![out containsObject:name]) { [out addObject:name]; } }
+    }
+    MutableString *flags = [MutableString string]; for (String *name in out) { [flags appendString:@" "]; [flags appendString:[Shell quoted:[@"-l" stringByAppendingString:name]]]; }
+    if (self.isWhole) { [flags appendString:@" -static"]; }
+    return [flags copy];
+}
+- (BOOL)textsOf:(Judged *)r isProgram:(BOOL)isProgram into:(MutableArray<String *> *)out
+{
+    Building *b = r.made; Aim *t = [Host aim]; t.hasUnit = [Commands wantsUnit:r]; t.isProgram = isProgram; UInteger total = 0; for (Emittable *d in b.all) { total += d.weight; }
+    // a smaller number is for tests: with 1, every function is a piece
+    t.weight = total / 64 > 1500 ? total / 64 : 1500; Result<Integer> *said = [[Host setting:@"WYVE_PIECE"] parseInteger]; if (said.ok) { if (said.value >= 0) { t.weight = (UInteger)said.value; } }
+    if (b.why.length == 0) { if (self.isQuick) { [b improveOnce]; } else { [b improve:t.how]; } [b pieces:t sources:[Host sources] file:self.path into:out]; }
+    if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return NO; }
+    return YES;
+}
+- (int)talk:(Judged *)r text:(String *)ir run:(BOOL)run
+{
+    String *folder = [Shell folder]; int code = [self talk:r text:ir run:run in:folder]; [Shell remove:folder]; return code < 0 ? 1 : code;
+}
+- (int)talk:(Judged *)r text:(String *)ir run:(BOOL)run in:(String *)folder
+{
+    int code = 0; String *at = [Shell quoted:folder];
+    if (![ir writeToFile:[folder stringByAppendingString:@"/k.ll"]]) { [Host tell:@"wyvec: the text for LLVM cannot be written\n"]; return -1; }
+    if (![Host compile:[String stringWithFormat:@"-O2 -c -Wno-override-module -foptimization-record-file=%@/k.yaml -foptimization-record-passes=loop-vectorize -o %@/k.o %@/k.ll", at, at, at] in:folder]) { return -1; }
+    Result<String *> *said = [String stringWithContentsOfFile:[folder stringByAppendingString:@"/k.yaml"]]; String *all = said.ok ? said.value : @""; Array<String *> *records = [all componentsSeparatedByString:@"--- !"];
+    for (Emittable *d in r.made.all) {
+        if (!d.kernel) { continue; }
+        Contracts *c = d.kernel.sig.contracts; if (!c.vectorizes) { continue; }
+        MutableArray<String *> *got = [MutableArray array]; BOOL ok = YES; UInteger loops = 0; for (Turn *t in d.kernel.turns) { if (t.isLoop) { loops += 1; } }
+        for (String *x in records) {
+            if (![x hasPrefix:@"Passed"] || ![[Commands field:@"Name" of:x] isEqualToString:@"Vectorized"] || ![[Commands field:@"Function" of:x] isEqualToString:d.symbol]) { continue; }
+            String *width = [Commands field:@"VectorizationFactor" of:x]; String *beside = [Commands field:@"InterleaveCount" of:x];
+            if (c.width > 0 && ![width isEqualToString:[String stringWithFormat:@"%llu", c.width]]) { ok = NO; }
+            if (c.interleave > 0 && ![beside isEqualToString:[String stringWithFormat:@"%llu", c.interleave]]) { ok = NO; }
+            [got addObject:[String stringWithFormat:@"width %@, interleave %@", width.length > 0 ? width : @"?", beside.length > 0 ? beside : @"?"]];
+        }
+        if (got.count != loops) { ok = NO; }
+        Log(@"%@: @vectorize(require) %@ by LLVM: %@", d.symbol, ok ? @"honored" : @"NOT honored", got.count == 0 ? @"no loop vectorized" : [got componentsJoinedByString:@"; "]);
+        if (!ok) { code = 1; }
+    }
+    if (run) {
+        BOOL isWritten = [[Commands sampleProgram:r.made.all] writeToFile:[folder stringByAppendingString:@"/d.c"]];
+        if (!isWritten || [Host status:[String stringWithFormat:@"%@ -O2 -Wno-override-module -o %@/d %@/d.c %@/k.ll -lm && %@/d >%@/d.out", [Host compiler], at, at, at, at, at]] != 0) { code = 1; }
+        Result<String *> *out = [String stringWithContentsOfFile:[folder stringByAppendingString:@"/d.out"]]; if (out.ok) { Print(@"%@", out.value); }
+    }
+    return code;
+}
++ (String *)field:(String *)key of:(String *)record
+{
+    for (String *line in [record componentsSeparatedByString:@"\n"]) {
+        String *l = [line stringByReplacingOccurrencesOfString:@" " withString:@""]; if ([l hasPrefix:@"-"]) { l = [l substringFromIndex:1]; }
+        if ([l hasPrefix:[key stringByAppendingString:@":"]]) { return [[l substringFromIndex:key.length + 1] stringByReplacingOccurrencesOfString:@"'" withString:@""]; }
+    }
+    return @"";
+}
++ (String *)sampleProgram:(Array<Emittable *> *)all
+{
+    MutableString *s = [MutableString string]; [s appendString:@"#include <stdio.h>\n#include <stdlib.h>\n"]; for (Emittable *d in all) { [s appendString:[Oracle prototype:d]]; }
+    [s appendString:@"int main(void) {\n  size_t n = 1024;\n"];
+    for (Emittable *d in all) {
+        [s appendString:@"  {\n"]; MutableArray<String *> *args = [MutableArray array]; Array<Param *> *params = d.kernel.sig.params; Contracts *c = d.kernel.sig.contracts;
+        for (UInteger i = 0; i < params.count; i++) {
+            Param *p = params[i]; String *b = [@"b_" stringByAppendingString:[p.name stringByReplacingOccurrencesOfString:@"." withString:@"_"]];
+            if (!p.isPointer) { [args addObject:p.number == FloatNumber ? @"2.0f" : p.number == UInt64Number ? @"n" : @"0"]; continue; }
+            if (p.number != FloatNumber) { [args addObject:@"0"]; continue; }
+            [args addObject:b]; [s appendFormat:@"    float* %@ = aligned_alloc(4096, n * n * sizeof(float));\n    for (size_t i = 0; i < n * n; i++) %@[i] = (float)(i %% n) * 0.5f + %zu.0f;\n", b, b, i];
+        }
+        [s appendFormat:@"    %@(%@);\n", d.symbol, [args componentsJoinedByString:@", "]];
+        for (Param *p in params) {
+            if (!p.isPointer || p.number != FloatNumber || (c.hasEffect ? ![c.writes containsObject:p.name] : p.isConst)) { continue; }
+            String *b = [@"b_" stringByAppendingString:[p.name stringByReplacingOccurrencesOfString:@"." withString:@"_"]];
+            [s appendFormat:@"    { double s = 0; for (size_t i = 0; i < n; i++) s += %@[i];\n      printf(\"%@: %@[0..3] = %%g %%g %%g %%g  checksum = %%g\\n\", %@[0], %@[1], %@[2], %@[3], s); }\n", b, d.symbol, p.name, b, b, b, b];
+        }
+        [s appendString:@"  }\n"];
+    }
+    [s appendString:@"  return 0;\n}\n"]; return [s copy];
+}
++ (String *)real:(String *)path { Byte *room = [MutableArray<Byte> arrayWithLength:4096]; return [CPaths real:path into:room count:4096]; }
++ (String *)path:(String *)path from:(String *)base
+{
+    Array<String *> *a = [base componentsSeparatedByString:@"/"]; Array<String *> *b = [path componentsSeparatedByString:@"/"]; UInteger k = 0;
+    while (k < a.count && k < b.count) { if (![a[k] isEqualToString:b[k]]) { break; } k += 1; }
+    MutableArray<String *> *out = [MutableArray array]; for (UInteger i = k; i < a.count; i++) { [out addObject:@".."]; }
+    for (UInteger i = k; i < b.count; i++) { [out addObject:b[i]]; }
+    return [out componentsJoinedByString:@"/"];
+}
++ (BOOL)write:(Array<FileToWrite> *)files into:(String *)folder
+{
+    for (FileToWrite f in files) {
+        String *to = [String stringWithFormat:@"%@/%@", folder, f.path]; UInteger end = to.length; while (end > 0 && to[end - 1] != '/') { end -= 1; }
+        BOOL ok = [Shell run:[@"mkdir -p " stringByAppendingString:[Shell quoted:[to substringToIndex:end]]]]; if (ok) { ok = [f.text writeToFile:to]; }
+        if (!ok) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", to]]; return NO; }
+    }
+    return YES;
+}
++ (int)clangd:(String *)folder
+{
+    String *config = [folder stringByAppendingString:@"/.clangd"]; if ([folder hasSuffix:@"/"]) { config = [folder stringByAppendingString:@".clangd"]; }
+    Result<String *> *old = [String stringWithContentsOfFile:config];
+    if (old.ok) {
+        if (![old.value hasPrefix:@"# Made by `wyvec clangd`"]) {
+            [Host tell:[String stringWithFormat:@"wyvec: `%@` is there already, and not made by `wyvec clangd`. Move it away, run this again, and add what was in it after a line `---`\n", config]]; return 1;
+        }
+    }
+    String *language = [SourceTexts named:@"xcode_language.h" in:[Host sources]]; if (language.length == 0) { [Host tell:@"wyvec: xcode_language.h cannot be read\n"]; return 1; }
+    MutableArray<FileToWrite> *files = [XcodeProject clangd:language]; if (![Commands write:files into:folder]) { return 1; }
+    Log(@"%@: clangd now reads the .wyv files here; have your editor take them for Objective-C", config); return 0;
+}
+- (int)makeProject:(Judged *)r files:(Loader *)files
+{
+    String *out = self.to; String *name = [XcodeProject stem:out];
+    if (![out hasSuffix:@".xcodeproj"]) { [Host tell:[String stringWithFormat:@"wyvec: the name of an Xcode project ends in `.xcodeproj`, unlike `%@`\n", out]]; return 1; }
+    if ([File fileExistsAtPath:out]) { [Host tell:[String stringWithFormat:@"wyvec: `%@` is there already, perhaps with changes of yours. Remove it first to have it made again\n", out]]; return 1; }
+    MutableArray<String *> *texts = [MutableArray array];
+    for (String *n in @[@"xcode_language.h", @"xcode_scheme.xml", @"xcode_settings.xml", @"xcode_build.sh"]) {
+        String *t = [SourceTexts named:n in:[Host sources]]; if (t.length == 0) { [Host tell:[String stringWithFormat:@"wyvec: %@ cannot be read\n", n]]; return 1; } [texts addObject:t];
+    }
+    if (![Shell run:[@"mkdir -p " stringByAppendingString:[Shell quoted:out]]]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be made\n", out]]; return 1; }
+    UInteger end = out.length; while (end > 0 && out[end - 1] != '/') { end -= 1; }
+    String *folder = [Commands real:end == 0 ? @"." : [out substringToIndex:end]]; XcodeProject *p = [[XcodeProject alloc] init]; p.name = name; p.compiler = [Host ownPath]; p.hasSwift = ![self hasMain:r];
+    for (Source *f in files.files) { if (![f.shown isEqualToString:@"Package.wyv"] && ![f.shown hasSuffix:@"/Package.wyv"]) { [p.sources addObject:[Commands path:f.real from:folder]]; } }
+    if (p.hasSwift) {
+        String *swift = [String stringWithFormat:@"%@/%@/main.swift", folder, name]; MutableArray<String *> *hidden = [self hidden];
+        if (![File fileExistsAtPath:swift]) {
+            String *text = [SwiftText sample:[HeaderText allOf:r.made.all hidden:hidden]]; FileToWrite f = (FileToWrite){.path = [name stringByAppendingString:@"/main.swift"], .text = text};
+            if (![Commands write:@[f] into:folder]) { return 1; }
+        }
+    }
+    MutableArray<FileToWrite> *all = [p filesWith:texts[0] scheme:texts[1] settings:texts[2] script:texts[3]]; if (![Commands write:all into:out]) { return 1; }
+    Log(@"%@: open it, and press ⌘R to run", out); return 0;
+}
+- (Compiler *)another
+{
+    Compiler *c = [[Compiler alloc] init]; c.path = self.path; c.sources = [Host sources]; c.says = YES; c.isCommand = YES; c.isNarrow = self.target.length > 0 && ![Alonely isRiscV:self.target]; return c;
+}
++ (Json *)hashed:(String *)path name:(String *)name
+{
+    Result<String *> *all = [String stringWithContentsOfFile:path]; if (!all.ok) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be read\n", path]]; return nil; }
+    Json *j = [Json object]; [j set:@"file" to:[Json text:name]]; [j set:@"sha256" to:[Json text:[Hash of:all.value]]]; return j;
+}
+- (BOOL)validation:(String *)out text:(String *)ir object:(String *)object into:(Json *)found
+{
+    String *path = [out stringByAppendingString:@"/validation.json"]; if (![File fileExistsAtPath:path]) { return YES; }
+    Result<String *> *all = [String stringWithContentsOfFile:path]; JsonReader *reader = [[JsonReader alloc] init]; Json *j = [JsonReader read:all.ok ? all.value : @"" by:reader];
+    if (!j) { [Host tell:[String stringWithFormat:@"wyvec: cannot read %@: %@\n", path, reader.why]]; return NO; }
+    Array<String *> *parts = @[@"ir", @"object"]; Array<String *> *hashes = @[ir, object]; BOOL isSame = YES;
+    for (UInteger i = 0; i < 2; i++) {
+        String *has = @""; Json *part = [j of:parts[i]]; if (part) { Json *sum = [part of:@"sha256"]; if (sum) { has = sum.text; } }
+        if (has.length == 0) { [Host tell:[String stringWithFormat:@"wyvec: cannot read %@: property not found: %@\n", path, parts[i]]]; return NO; }
+        if (![has isEqualToString:hashes[i]]) { isSame = NO; }
+    }
+    Json *kernels = [j of:@"kernels"]; if (!kernels) { [Host tell:[String stringWithFormat:@"wyvec: cannot read %@: property not found: kernels\n", path]]; return NO; }
+    if (!isSame) { [Host tell:[path stringByAppendingString:@" is about other files, and is left out\n"]]; return YES; }
+    [found set:@"kernels" to:kernels]; return YES;
+}
+- (int)record:(Judged *)r files:(Loader *)files
+{
+    // stale evidence must not survive a failed run
+    if (![Shell run:[String stringWithFormat:@"mkdir -p %@ && rm -f %@/evidence.json", [Shell quoted:self.to], [Shell quoted:self.to]]]) { return 1; }
+    String *folder = [Shell folder]; if (folder.length == 0) { [Host tell:@"wyvec: there is no place for the files on the way\n"]; return 1; }
+    BOOL ok = [self record:r files:files in:folder]; [Shell remove:folder]; return ok ? 0 : 1;
+}
+- (BOOL)record:(Judged *)r files:(Loader *)files in:(String *)folder
+{
+    // what it means is worked out, and all is said of it, before the optimizer changes it
+    MutableArray<Emittable *> *all = r.made.all; Holding *h = [Holding of:all patience:4 finished:YES]; if (!h) { return NO; }
+    BOOL poolless = YES; for (Emittable *d in all) { if (d.made) { MutableArray<Code *> *each = [MutableArray array]; [Spelled each:d.made.body into:each]; if ([Evidence binds:each]) { poolless = NO; } } }
+    Claims *shared = [[Claims alloc] init]; Json *list = [Json list]; Array<String *> *states = [Evidence states]; MutableArray<UInteger> *counts = [MutableArray array]; for (String *s in states) { [counts addObject:0]; }
+    MutableArray<Claims *> *claims = [MutableArray array]; BOOL isUnit = [Host hasUnit]; BOOL isAsked = NO; BOOL isAirborne = NO;
+    for (Emittable *d in all) {
+        Claims *c = [[Claims alloc] init]; [claims addObject:c];
+        if (d.kernel) { [Evidence kernel:d.kernel into:c]; if (d.kernel.sig.contracts.vectorizes) { isAsked = YES; } if (d.kernel.sig.contracts.airborne) { isAirborne = YES; } }
+        else if (d.made) { [Evidence function:d.made hasUnit:isUnit poolless:poolless into:c]; }
+        else if (d.foreign) { [c say:[String stringWithFormat:@"C's `%@` is what the declaration says, and touches no more of the arrays than `@bounds` allows", d.foreign.name] status:@"open" by:@"nothing here can see what it does"]; }
+        else if ([d.symbol isEqualToString:@"Wyve$Output_print_"]) { [c say:@"the bytes it is given reach standard output, once each and in order" status:@"open" by:@"trusted: Emitted.wyv and the system's `write`"]; }
+        else {
+            String *selector = @""; for (Definition *x in r.checked.all) { if ([x.symbol isEqualToString:d.symbol]) { selector = x.sig.selector; } }
+            [c say:[String stringWithFormat:@"`%@` asks the system for what it says, and hands on the answer", selector] status:@"open" by:@"trusted: Emitted.wyv and the system; the theorems hold for any answer"];
+        }
+    }
+    String *ir = [self buildText:r]; if (ir.length == 0) { [h close]; return NO; }
+    int honored = [self talk:r text:ir run:NO in:folder]; if (honored < 0) { [h close]; return NO; }
+    String *object = [folder stringByAppendingString:@"/k.o"]; BOOL isExact = [h object:object level:@"-O2"]; String *tally = [h.oracle tally]; [h close];
+    String *outside = [Host output:[@"nm -u " stringByAppendingString:[Shell quoted:object]] in:folder]; MutableArray<String *> *needs = [MutableArray array];
+    for (String *l in [outside componentsSeparatedByString:@"\n"]) { String *name = [l stringByTrimmingCharactersInSet:CharacterSet.whitespaceCharacterSet]; if (name.length > 0) { [needs addObject:name]; } }
+    String *to = self.to; while (to.length > 1 && [to hasSuffix:@"/"]) { to = [to substringToIndex:to.length - 1]; }
+    String *ll = [to stringByAppendingString:@"/kernels.ll"]; String *o = [to stringByAppendingString:@"/kernels.o"];
+    if (![ir writeToFile:ll] || ![Shell run:[String stringWithFormat:@"cp %@ %@", [Shell quoted:object], [Shell quoted:o]]]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", to]]; return NO; }
+    if (isAsked) { [shared say:@"LLVM vectorized each required loop as asked" status:honored == 0 ? @"tested" : @"failed" by:@"LLVM optimization record"]; }
+    [shared say:[@"kernels.o agrees with the source's meaning in every bit, on " stringByAppendingString:tally] status:isExact ? @"tested" : @"failed" by:@"oracle"];
+    if (needs.count == 0) { [shared say:@"kernels.o calls no outside code" status:@"tested" by:@"nm -u"]; }
+    else { [shared say:[@"kernels.o needs outside code: " stringByAppendingString:[needs componentsJoinedByString:@", "]] status:isAirborne ? @"failed" : @"open" by:@"nm -u"]; }
+    [shared say:@"the parser reads the source as its author meant it" status:@"open" by:@"trusted: Declarations.wyv, Functions.wyv"]; [shared say:@"the IR text spells the lowered control-flow graph" status:@"open" by:@"trusted: Emitted.wyv"];
+    [shared say:@"LLVM preserves the IR's meaning on every input" status:@"open" by:@"not shown; `validated` claims, if any, are for some lengths only"];
+    Json *irFile = [Commands hashed:ll name:@"kernels.ll"]; Json *objectFile = [Commands hashed:o name:@"kernels.o"]; Json *source = [Commands hashed:self.path name:self.path]; Json *own = [Commands hashed:[Host ownPath] name:@"wyvec"];
+    if (!irFile || !objectFile || !source || !own) { return NO; }
+    Json *found = [Json object]; Json *irSum = [irFile of:@"sha256"]; Json *objectSum = [objectFile of:@"sha256"]; if (![self validation:to text:irSum.text object:objectSum.text into:found]) { return NO; }
+    Json *kernels = [found of:@"kernels"]; 
+    for (UInteger i = 0; i < all.count; i++) {
+        Emittable *d = all[i]; Claims *c = claims[i]; UInteger line = 1; BOOL flies = NO; String *kind = @"system"; if (d.kernel) { [Evidence validated:kernels symbol:d.symbol into:c]; }
+        if (d.kernel) { kind = @"kernel"; line = d.kernel.line; flies = d.kernel.sig.contracts.airborne; } else if (d.made) { kind = @"function"; line = d.made.line; } else if (d.foreign) { kind = @"foreign"; line = d.foreign.line; }
+        String *shown = line >> 32 < files.files.count ? files.files[line >> 32].shown : self.path; Json *j = [Json object];
+        [j set:@"symbol" to:[Json text:d.symbol]]; [j set:@"kind" to:[Json text:kind]]; [j set:@"file" to:[Json text:shown]]; [j set:@"line" to:[Json number:line & 0xffffffff]];
+        [j set:@"airborne" to:[Json word:flies ? @"true" : @"false"]]; [j set:@"claims" to:[c list]]; [list.parts addObject:j];
+    }
+    [claims addObject:shared]; for (UInteger i = 0; i < states.count; i++) { for (Claims *c in claims) { counts[i] += [c count:states[i]]; } }
+    Json *imports = [Json list]; for (UInteger i = 1; i < files.files.count; i++) { Json *j = [Json object]; [j set:@"file" to:[Json text:files.files[i].shown]]; [j set:@"sha256" to:[Json text:[Hash of:files.files[i].text]]]; [imports.parts addObject:j]; }
+    Array<String *> *clang = [[Host output:[[Host compiler] stringByAppendingString:@" --version"] in:folder] componentsSeparatedByString:@"\n"]; Json *totals = [Json object];
+    for (UInteger i = 0; i < states.count; i++) { [totals set:states[i] to:[Json number:counts[i]]]; }
+    Json *doc = [Json object]; [doc set:@"source" to:source]; [doc set:@"ir" to:irFile]; [doc set:@"object" to:objectFile]; [doc set:@"wyvec" to:own]; [doc set:@"written_in" to:[Json text:@"Wyve; nothing is proven of this compiler"]];
+    [doc set:@"clang" to:[Json text:clang.count > 1 ? [String stringWithFormat:@"%@; %@", clang[0], clang[1]] : clang[0]]]; [doc set:@"imports" to:imports]; [doc set:@"module" to:[shared list]]; [doc set:@"kernels" to:list]; [doc set:@"totals" to:totals];
+    String *record = [to stringByAppendingString:@"/evidence.json"]; String *text = [Said fill:[doc written:0] from:files];
+    if (![[text stringByAppendingString:@"\n"] writeToFile:record]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", record]]; return NO; }
+    Print(@"%@: %zu proven, %zu checked at run time, %zu tested, ", record, counts[0], counts[1], counts[2]); Log(@"%zu validated, %zu assumed of the caller, %zu open, %zu failed", counts[3], counts[4], counts[5], counts[6]);
+    return counts[6] == 0;
+}
+- (String *)debugged:(Judged *)r
+{
+    Compiler *c = [self another]; Flat *p = [c readProgram]; if (!p) { return @""; }
+    p.isMarked = YES; p.isNamed = YES; MutableArray<Four> *parts = [p.parts mutableCopy]; Overall *o = [c checkTwice:p]; [parts addObjectsFromArray:o.program.parts];
+    if ([o failed]) {
+        MutableArray<String *> *says = [MutableArray array]; for (Four m in o.program.mistakes) { [says addObject:m.a]; }
+        [Host tell:[String stringWithFormat:@"wyvec: this program could not be marked for a debugger (a bug in wyvec): %@\n", [says componentsJoinedByString:@"; "]]]; return @"";
+    }
+    Building *b = [Building marked:o]; Aim *t = [Host aim]; t.hasUnit = NO; MutableArray<String *> *files = [MutableArray array]; for (Source *f in c.files.files) { [files addObject:f.real]; }
+    MutableArray<Emittable *> *all = b.all; String *ir = @""; if (b.why.length == 0) { Assembled *a = [Assembled of:all sources:[Host sources]]; ir = [b whole:t assembled:a hasMain:[self hasMain:r] isQuiet:NO file:self.path]; }
+    if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return @""; }
+    return [Debugging linesIn:ir all:all parts:parts files:files];
+}
+- (int)makeDebugged:(Judged *)r
+{
+    String *text = [self debugged:r]; if (text.length == 0) { return 1; }
+    String *folder = [Shell folder]; String *ll = [folder stringByAppendingString:@"/d.ll"]; BOOL ok = [text writeToFile:ll];
+    if (ok) { ok = [Host compile:[String stringWithFormat:@"-O0 -g -Wno-override-module -o %@ %@ -lm%@", [Shell quoted:self.to], [Shell quoted:ll], [self librariesOf:r]] in:folder]; }
+    [Shell remove:folder]; return ok ? 0 : 1;
+}
+- (int)holdUp:(Judged *)r
+{
+    // what it means is worked out before the optimizer changes it
+    MutableArray<Emittable *> *all = r.made.all; Holding *h = [Holding of:all patience:self.texts.count > 0 ? 0 : 4 finished:NO]; if (!h) { return 1; }
+    BOOL ok = YES;
+    if (self.texts.count > 0) { Array<String *> *texts = self.texts; ok = [h others:texts]; }
+    else {
+        Array<Questioner *> *askers = self.askers;
+        if (askers.count > 0) { MutableArray<String *> *here = [Host ownFeatures]; ok = [self holdEach:askers here:here]; }
+        String *ir = [self buildText:r]; if (ir.length == 0) { [h close]; return 1; }
+        BOOL same = [h levels:ir]; ok = ok && same;
+    }
+    [h close]; return ok ? 0 : 1;
+}
+- (BOOL)holdEach:(Array<Questioner *> *)askers here:(Array<String *> *)here
+{
+    Compiler *first = [self another]; Judged *base = [first reachOn:@[]]; if (!base) { return NO; }
+    MutableArray<Emittable *> *all = base.made.all; Holding *h = [Holding of:all patience:4 finished:NO]; if (!h) { return NO; }
+    BOOL ok = YES; MutableArray<Machine *> *others = [Machines others:askers here:here];
+    for (Machine *m in others) {
+        Compiler *c = [self another]; Judged *r = [c reachOn:m.has]; if (!r) { ok = NO; continue; }
+        String *ir = [self buildText:r]; BOOL same = [h cpu:m.name text:ir]; ok = ok && same;
+    }
+    for (Questioner *a in askers) {
+        String *symbol = [Ready symbol:a.interface method:a.sig.isMethod selector:a.sig.selector]; BOOL isCalled = NO;
+        for (UInteger i = 0; i < all.count; i++) {
+            if (![all[i].symbol isEqualToString:symbol]) { continue; }
+            if (all[i].kernel) { isCalled = YES; } else if (all[i].made) { isCalled = all[i].made.hands.count == 0 && all[i].made.also.count == 0 && !h.oracle.isOutside[i]; }
+        }
+        if (!isCalled) { Log(@"oracle: `%@` of %@ differs with the CPU and cannot be called from here, so it is NOT compared", a.sig.selector, a.interface); ok = NO; }
+    }
+    [h close]; return ok;
+}
++ (BOOL)wantsUnit:(Judged *)r { BOOL wants = NO; for (Emittable *d in r.made.all) { if (d.made) { if (d.made.accel == 1 || d.made.accel == 2 || d.made.accel == 3) { wants = YES; } } } return wants && [Host hasUnit]; }
++ (BOOL)waits:(Flat *)p { return p.interrupts.count > 0; }
+- (String *)buildText:(Judged *)r
+{
+    Building *b = r.made; Aim *t = [Host aim]; t.hasUnit = [Commands wantsUnit:r]; BOOL isWasm = !self.isBare && self.target.length > 0; BOOL isThumb = [Alonely isThumb:self.target]; BOOL isRiscV = [Alonely isRiscV:self.target];
+    if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return @""; }
+    if (isWasm) { for (Emittable *d in b.all) { if ([d.symbol hasPrefix:@"Wyve$Registers_"]) { [Host tell:@"error: this program uses a device, and WebAssembly has no registers at an address\n"]; return @""; } } }
+    if (isWasm || self.isBare) { t.isX86 = NO; t.hasUnit = NO; t.isMasked = NO; t.isFull = NO; t.how = isWasm || isThumb || isRiscV ? PlainAsked : SmallAsked; }
+    if (isWasm || isThumb || isRiscV) { t.isMac = NO; t.scatter = FreeScatter; }
+    [b improve:t.how]; Assembled *a = [Assembled of:b.all sources:[Host sources]]; a.isWasm = isWasm; a.isBare = self.isBare; a.isThumb = isThumb; a.isRiscV = isRiscV; a.emitted.isAlone = isWasm || self.isBare;
+    String *text = [b whole:t assembled:a hasMain:(isWasm || self.isBare || self.isProgram) && [self hasMain:r] isQuiet:self.isBare file:self.path];
+    if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return @""; }
+    if (self.isBare) { return [self bareText:r assembled:a text:text]; }
+    if (!isWasm) { return text; }
+    Wasi *w = [[Wasi alloc] init]; w.parts = a; String *out = [w adapt:text];
+    for (String *n in w.missing) { [Host tell:[String stringWithFormat:@"error: this program needs `%@` of C's library, which `wasm32-wasip1` does not have or Wyve cannot use there yet\n", n]]; }
+    return out;
+}
+- (String *)bareText:(Judged *)r assembled:(Assembled *)a text:(String *)ir
+{
+    Compiler *c = [[Compiler alloc] init]; c.path = self.path; c.sources = [Host sources]; c.says = YES; c.isCommand = YES; c.isNarrow = self.target.length > 0 && ![Alonely isRiscV:self.target]; Flat *p = [c readProgram]; if (!p) { return @""; }
+    Alonely *w = [[Alonely alloc] init]; w.parts = a; w.target = self.target; Array<Interrupt> *each = r.checked.program.interrupts; UInt64 size = [Alonely sharedSize:p.devices]; if (size < 8) { size = 8; }
+    String *text = [ir stringByAppendingString:[Alonely interrupts:each]];
+    text = [text stringByReplacingOccurrencesOfString:@"@wyve_shared = internal global [4096 x i8]" withString:[String stringWithFormat:@"@wyve_shared = internal global [%llu x i8]", size]];
+    if (![text containsString:@"declare void @llvm.trap()"]) { text = [text stringByAppendingString:@"\ndeclare void @llvm.trap()\n"]; }
+    if (self.hasHeap) {
+        MutableArray<String *> *called = [MutableArray array]; for (Interrupt i in each) { [called addObject:[Ready symbol:i.type method:YES selector:i.selector]]; }
+        MutableArray<String *> *taking = [Alonely taking:text all:r.made.all called:called stops:NO];
+        MutableArray<String *> *stopped = [MutableArray array]; String *why = [Alonely stoppedIn:p all:r.made.all into:stopped];
+        if (why.length > 0) { [taking addObject:why]; } else { MutableArray<String *> *more = [Alonely taking:text all:r.made.all called:stopped stops:YES]; [taking addObjectsFromArray:more]; }
+        if (taking.count > 0) { for (String *x in taking) { [Host tell:[String stringWithFormat:@"error: %@\n", x]]; } return @""; }
+        text = [w giveMemory:text];
+    }
+    if ([Alonely isThumb:self.target]) { text = [w forThumb:text]; }
+    if ([Alonely isRiscV:self.target]) { text = [Alonely forRiscV:text]; }
+    MutableArray<NamePair> *selectors = [MutableArray array]; for (Definition *d in r.checked.all) { if (d.kind == SystemMade) { [selectors addObject:(NamePair){.first = d.symbol, .second = d.sig.selector}]; } }
+    MutableArray<String *> *needs = [Alonely needs:r.made.all selectors:selectors text:text heap:self.hasHeap];
+    if (needs.count == 0) { return text; }
+    for (String *n in needs) { [Host tell:[String stringWithFormat:@"error: with `--bare` there is no system, and this program %@\n", n]]; }
+    return @"";
+}
+- (int)make:(Judged *)r at:(String *)place isProgram:(BOOL)isProgram
+{
+    String *links = [self librariesOf:r]; MutableArray<String *> *texts = [MutableArray array]; if (![self textsOf:r isProgram:isProgram into:texts]) { return 1; }
+    String *folder = [Shell folder]; if (folder.length == 0) { [Host tell:@"wyvec: there is no place for the files on the way\n"]; return 1; }
+    BOOL isObject = !isProgram && [place hasSuffix:@".o"]; String *flags = [Host flags:self.isQuick isProgram:isProgram]; String *at = [Shell quoted:folder]; BOOL ok = YES;
+    MutableString *s = [MutableString string]; if (texts.count == 1) { [s appendString:flags]; [s appendString:@" "]; }
+    if (isObject) { [s appendString:texts.count == 1 ? @"-c " : @"-r -nostdlib "]; } else if (!isProgram) { [s appendString:@"-shared "]; }
+    [s appendFormat:@"-o %@", [Shell quoted:place]]; for (UInteger i = 0; i < texts.count; i++) { [s appendFormat:@" %@/%zu.%@", at, i, texts.count == 1 ? @"ll" : @"o"]; }
+    // an object file is linked by who uses it
+    if (!isObject) { [s appendString:@" -lm"]; [s appendString:links]; }
+    String *last = [s copy]; BOOL isLinked = NO;
+    if (texts.count > 1) { ok = [self compilePieces:texts flags:flags linking:last in:folder]; if (ok) { isLinked = [Commands linkAsSaid:folder]; } }
+    else if (![texts[0] writeToFile:[folder stringByAppendingString:@"/0.ll"]]) { [Host tell:[String stringWithFormat:@"wyvec: %@/0.ll: it cannot be written\n", folder]]; ok = NO; }
+    if (ok && !isLinked) { ok = [Host compile:last in:folder]; }
+    [Shell remove:folder]; return ok ? 0 : 1;
+}
++ (String *)cache
+{
+    Result<String *> *own = [Environment valueForName:@"WYVE_CACHE"]; if (own.ok) { return own.value; }
+    String *given = [Host setting:@"XDG_CACHE_HOME"]; if (given.length > 0) { return [given stringByAppendingString:@"/wyve"]; }
+    String *home = [Host setting:@"HOME"]; return home.length > 0 ? [home stringByAppendingString:@"/.cache/wyve"] : @"";
+}
++ (BOOL)linkAsSaid:(String *)folder
+{
+    Result<String *> *said = [String stringWithContentsOfFile:[folder stringByAppendingString:@"/said.link"]]; if (!said.ok) { return NO; }
+    String *command = @""; for (String *l in [said.value componentsSeparatedByString:@"\n"]) { if ([l hasPrefix:@" \""]) { if (command.length > 0) { return NO; } command = l; } }
+    // clang writes each word in quotes, as a shell reads it, but for this one sign
+    if (command.length == 0 || [command containsString:@"`"]) { return NO; }
+    String *err = [Shell quoted:[folder stringByAppendingString:@"/err"]]; return [Shell run:[String stringWithFormat:@"%@ 2>%@ && [ ! -s %@ ]", command, err, err]];
+}
+- (BOOL)compilePieces:(Array<String *> *)texts flags:(String *)flags linking:(String *)linking in:(String *)folder
+{
+    String *cache = [Commands cache]; if (cache.length > 0) { if (![Shell run:[@"mkdir -p 2>/dev/null " stringByAppendingString:[Shell quoted:cache]]]) { cache = @""; } }
+    String *how = cache.length > 0 ? [Host output:[[Host compiler] stringByAppendingString:@" --version"] in:folder] : @""; MutableString *s = [MutableString string]; BOOL isMade = NO;
+    // each file appears whole or not at all, the text last; a cache that cannot be written is no error
+    [s appendFormat:@"f=%@; for i in $(seq 0 %zu); do [ -e \"$f/$i.o\" ] || : >\"$f/$i.o\"; done; { %@ -### %@ 2>\"$f/said.part\" && mv \"$f/said.part\" \"$f/said.link\"; } &\n", [Shell quoted:folder], texts.count - 1, [Host compiler], linking];
+    [s appendFormat:@"cd %@ && c=%@ && one() { %@ %@ -c -o $1.o $1.ll 2>$1.err; r=$?; echo $r >$1.code; if [ $r = 0 ] && [ -n \"$2\" ]; then t=\"$c/$2.$$.$1.tmp\"; { cp $1.o \"$t\" && mv \"$t\" \"$c/$2.o\" && cp $1.text \"$t\" && mv \"$t\" \"$c/$2.ll\"; } 2>/dev/null; fi; }\n",
+        [Shell quoted:folder], [Shell quoted:cache], [Host compiler], flags];
+    MutableArray<UInteger> *made = [MutableArray array];
+    for (UInteger i = 0; i < texts.count; i++) {
+        @autoreleasepool {
+            String *name = @""; BOOL isKept = NO; String *base = [String stringWithFormat:@"%@/%zu", folder, i];
+            if (cache.length > 0) {
+                // the name is only a hash, so the text is kept with it and compared
+                String *text = [String stringWithFormat:@"; %@ %@\n%@", how, flags, texts[i]]; name = [String stringWithFormat:@"%llx-%zu", (UInt64)[Cutting hash:text], text.length];
+                Result<String *> *old = [String stringWithContentsOfFile:[String stringWithFormat:@"%@/%@.ll", cache, name]]; if (old.ok) { isKept = [old.value isEqualToString:text]; }
+                if (isKept) { isKept = [Shell run:[String stringWithFormat:@"cp %@ %@ 2>/dev/null", [Shell quoted:[String stringWithFormat:@"%@/%@.o", cache, name]], [Shell quoted:[base stringByAppendingString:@".o"]]]]; }
+                if (!isKept) { [text writeToFile:[base stringByAppendingString:@".text"]]; }
+            }
+            if (!isKept) {
+                if (![texts[i] writeToFile:[base stringByAppendingString:@".ll"]]) { [Host tell:[String stringWithFormat:@"wyvec: %@.ll: it cannot be written\n", base]]; return NO; }
+                [s appendFormat:@"one %zu '%@' &\n", i, name]; [made addObject:i]; if (made.count % 8 == 0) { [s appendString:@"wait\n"]; }
+            }
+        }
+    }
+    [s appendString:@"wait\n"]; if (made.count > 0) { [Shell run:[s copy]]; isMade = YES; }
+    for (UInteger i in made) {
+        String *base = [String stringWithFormat:@"%@/%zu", folder, i]; Result<String *> *code = [String stringWithContentsOfFile:[base stringByAppendingString:@".code"]]; if (code.ok) { if ([code.value isEqualToString:@"0\n"]) { continue; } }
+        BOOL isMissing = NO; if (code.ok) { isMissing = [code.value isEqualToString:@"127\n"]; }
+        [Shell run:[String stringWithFormat:@"mv %@ %@", [Shell quoted:[base stringByAppendingString:@".err"]], [Shell quoted:[folder stringByAppendingString:@"/err"]]]]; [Host explain:isMissing ? 127 : 1 in:folder]; return NO;
+    }
+    // Forget the oldest ones while all together take more than 2 GB, until 1.5 are left: else the next run would do it all again. And once there are
+    // many, those that are more than a week old.
+    if (isMade && cache.length > 0) {
+        [Shell run:[String stringWithFormat:@"cd %@ && n=$(ls | wc -l) && if [ $n -ge 500 ]; then ls -lnt | awk 'substr($1,1,1)==\"-\" {s[n]=$5; f[n++]=$NF; t+=$5} END {if (t>2147483648) for (i=0;i<n;i++) {l+=s[i]; if (l>1610612736) print f[i]}}' | xargs rm -f; if [ $n -ge 4000 ]; then find . -maxdepth 1 -type f -mtime +7 -exec rm -f {} +; fi; fi 2>/dev/null", [Shell quoted:cache]]];
+    }
+    return YES;
+}
+- (int)runProgram:(Judged *)r
+{
+    String *folder = [Shell folder]; if (folder.length == 0) { [Host tell:@"wyvec: there is no place for the program\n"]; return 1; }
+    String *exe = [folder stringByAppendingString:@"/p"]; int code = [self make:r at:exe isProgram:YES];
+    if (code == 0) {
+        MutableString *command = [MutableString string]; [command appendString:[Shell quoted:exe]];
+        for (String *x in self.given) { [command appendString:@" "]; [command appendString:[Shell quoted:x]]; }
+        code = [Host status:[command copy]];
+        // an illegal instruction, or a trap
+        if (code == 132 || code == 133) { [Host tell:@"wyvec: the program was stopped by one of its run-time checks\n"]; }
+    }
+    [Shell remove:folder]; return code;
+}
+@end

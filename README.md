@@ -105,8 +105,10 @@ How to build it is in [`rattle/`](rattle/README.md).
 | `wyvec check f.wyv` | Checks the contracts |
 | `wyvec build f.wyv -o f.ll` | Writes LLVM IR |
 | `wyvec build f.wyv --bare -o f.ll` | The same for a machine without an operating system: [an example](examples/bare/README.md) |
-| `wyvec run f.wyv` | Runs the program, or its kernels on sample data. It is built quickly; `--release` builds it as `exe` does |
-| `wyvec exe f.wyv -o f` | Makes an executable that is as fast as can be; `--quick` builds it as `run` does |
+| `wyvec check f.wyv --target wasm32-wasip1` | Checks it for a machine whose addresses, and so whose `UInteger`, have 32 bits |
+| `wyvec build f.wyv --target wasm32-wasip1 -o f.ll` | The same for [WebAssembly](docs/language.md#webassembly) |
+| `wyvec run f.wyv` | Runs the program, or its kernels on sample data. It is built quickly; `--release` builds it as `exe` does, and what stands after `--` is given to the program |
+| `wyvec exe f.wyv -o f` | Makes an executable that is as fast as can be; `--quick` builds it as `run` does. With `--static`, on Linux, the C library is put into it: it starts faster, and runs where that library is not |
 | `wyvec exe f.wyv --debug -o f` | The same for a debugger, and slower: [Debugging](docs/debugging.md) |
 | `wyvec lib f.wyv -o f.dylib` | Makes a shared library, or an object file if the name ends in `.o` |
 | `wyvec header f.wyv -o f.h` | Writes the header for C, C++, Objective-C and Swift |
@@ -123,8 +125,10 @@ How to build it is in [`rattle/`](rattle/README.md).
 
 `run`, `exe` and `lib` cut a large file in pieces and compile them at the same time. Pieces are
 kept in `~/.cache/wyve`, and used again for the very same text, compiler and flags. `WYVE_CACHE`
-names another place, or none if it is empty. `WYVE_CPU=native` compiles for this machine only; use clang
+names another place, or none if it is empty. When they take up more than 2 GB, the oldest go. `WYVE_CPU=native` compiles for this machine only; use clang
 20 or later for speed.
+
+From Rust, the compiler is a library: [`rust/`](rust/README.md).
 
 From C, a method is a plain function: `Mix_add_scaledBy_to_count_(input, gain, output, n)`. `wyvec header` writes its
 declaration. `wyvec --diagnostics=clang …` writes errors as clang does, which editors can read.

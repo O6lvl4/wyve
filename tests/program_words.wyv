@@ -1,0 +1,54 @@
+// Methods that are added to strings, text broken into lines, and words counted.
+@interface String (Words)
+- (Array<String *> *)words;
+- (String *)paddedTo:(UInteger)width;
+- (BOOL)isPalindrome;
+@end
+@implementation String (Words)
+- (Array<String *> *)words {
+    MutableArray<String *> *out = [MutableArray array];
+    for (String *w in [self componentsSeparatedByString:@" "]) { if (w.length > 0) { [out addObject:w]; } }
+    return out;
+}
+- (String *)paddedTo:(UInteger)width {
+    MutableString *s = [self mutableCopy];
+    while (s.length < width) { [s appendString:@"."]; }
+    return s;
+}
+- (BOOL)isPalindrome {
+    for (UInteger i = 0, j = self.length; i < j; i++) { j--; if ([self characterAtIndex:i] != [self characterAtIndex:j]) { return NO; } }
+    return YES;
+}
+@end
+@interface Wrapper : Struct
+@property UInteger width;
+- (Array<String *> *)wrap:(String *)text;
+@end
+@implementation Wrapper
+- (Array<String *> *)wrap:(String *)text {
+    MutableArray<String *> *lines = [MutableArray array];
+    MutableString *line = [MutableString string];
+    for (String *word in text.words) {
+        if (line.length > 0 && line.length + 1 + word.length > self.width) { [lines addObject:[line copy]]; [line setString:@""]; }
+        if (line.length > 0) { [line appendString:@" "]; }
+        [line appendString:word];
+    }
+    if (line.length > 0) { [lines addObject:line]; }
+    return lines;
+}
+@end
+int main(void) {
+    String *text = @"the quick  brown fox jumps over the lazy dog and runs away";
+    Wrapper w = {.width = 16};
+    Array<String *> *lines = [w wrap:text];
+    for (UInteger i = 0; i < lines.count; i++) { Log(@"%2lu|%@|", i + 1, [lines[i] paddedTo:w.width]); }
+    MutableDictionary<String *, Integer> *many = [MutableDictionary dictionary];
+    for (String *word in [text words]) { many[word]++; }
+    Array<String *> *keys = [many.allKeys sortedArrayUsingComparator:^ComparisonResult(String *a, String *b) {
+        if (many[a] != many[b]) { return many[a] > many[b] ? OrderedAscending : OrderedDescending; }
+        return [a compare:b];
+    }];
+    for (String *k in [keys subarrayWithRange:MakeRange(0, 3)]) { Log(@"%@: %ld", k, many[k]); }
+    Log(@"%d %d %@", [@"level" isPalindrome], [@"levels" isPalindrome], [[lines.firstObject uppercaseString] stringByReplacingOccurrencesOfString:@"QUICK" withString:@"slow"]);
+    return 0;
+}

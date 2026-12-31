@@ -63,8 +63,30 @@ fn unnumbered(message: String) -> String {
     out
 }
 
+/// `any$Engine *` as it is written, `id<Engine>`
+fn as_id(message: String) -> String {
+    let mut message = message;
+    for (start, name) in [(crate::lists::CHANGING, "MutableArray"), (crate::lists::KEPT, "Array"), (crate::lists::VALUES, "MutableArray"), (crate::lists::FIXED, "Array"), (crate::lists::KEYED, "MutableDictionary"), (crate::lists::KEYED_FIXED, "Dictionary")] {
+        while let Some(i) = message.find(start) {
+            let rest = &message[i + start.len()..];
+            let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$').unwrap_or(rest.len());
+            let star = if start == crate::lists::VALUES || start == crate::lists::FIXED { "" } else { " *" };
+            let name = if crate::lists::is_keyed(start) { format!("{name}<String *, ") } else { format!("{name}<") };
+            message = format!("{}{name}{}{star}>{}", &message[..i], &rest[..end], &rest[end..]);
+        }
+    }
+    let mut parts = message.split("any$");
+    let mut out = String::from(parts.next().unwrap_or(""));
+    for p in parts {
+        let end = p.find(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$').unwrap_or(p.len());
+        let rest = &p[end..];
+        out.push_str(&format!("id<{}>{}", &p[..end], rest.strip_prefix(" *").unwrap_or(rest)));
+    }
+    out
+}
+
 pub fn mistake(line: u64, message: String) -> Mistake {
-    Mistake { message: unnumbered(message), line, notes: Vec::new(), code: None, unsupported: false }
+    Mistake { message: as_id(unnumbered(message)), line, notes: Vec::new(), code: None, unsupported: false }
 }
 
 /// Lines of the first file are numbered from 1, those of the next from here on, and so on.
@@ -761,7 +783,7 @@ fn unhidden(text: &str) -> String {
         let rest = text[i + VERSION.len()..].trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
         text = format!("{}{rest}", &text[..i]);
     }
-    for (name, said) in [("given$", "what the call returns"), ("returned$", "what is returned"), ("other$", "what is returned"), ("made$", "what is returned"), ("these$", "what the loop goes through")] {
+    for (name, said) in [("again$", "what it is given"), ("given$", "what the call returns"), ("returned$", "what is returned"), ("other$", "what is returned"), ("made$", "what is returned"), ("these$", "what the loop goes through")] {
         while let Some(i) = text.find(name) {
             let rest = &text[i + name.len()..];
             let rest = rest.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
@@ -777,6 +799,15 @@ fn unhidden(text: &str) -> String {
 
 /// A message with the names as programs have them: `Wyve$String` inside of the compiler is `String`.
 pub fn as_written(text: &str) -> String {
+    if text.contains(".count$") {
+        let plain = crate::counts::as_written(text);
+        if plain != text {
+            return as_written(&plain);
+        }
+    }
+    if text.contains("Wyve$Wide") {
+        return as_written(&text.replace("Wyve$Wide", "Wyve$UInt64"));
+    }
     // a version of a method: see `Version` in `maps.rt`
     if let Some((before, rest)) = text.split_once(HELD) {
         let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$').unwrap_or(rest.len());
@@ -791,6 +822,10 @@ pub fn as_written(text: &str) -> String {
                 None => (String::new(), rest),
             };
             let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(rest.len());
+            if rest.starts_with(crate::maps::MEMBER_OF) {
+                let of = if key.is_empty() { "String *" } else { key.trim_end_matches(", ") };
+                return as_written(&format!("{before}{}<{of}>{}", if name == MAP { "MutableSet" } else { "Set" }, &rest[end..]));
+            }
             return as_written(&format!("{before}{kind}<{key}{}>{}", &rest[..end], &rest[end..]));
         }
     }
@@ -834,8 +869,31 @@ fn lexed(inside: bool, text: &str, line: u64) -> Result<Vec<Token>, Mistake> {
     Ok(lexer.tokens)
 }
 
+/// `other_name` in a program for a machine whose addresses have 32 bits. As in Objective-C, `Integer` is a name for another
+/// type there. A `UInteger` keeps its 64 bits in memory, as the lengths of the library do, and what is worked out in it has to fit
+/// 32: see `Ctx::sized`. So it is `UInt64` that needs a type of its own.
+fn narrow_name(word: &str) -> Option<&'static str> {
+    match word {
+        "Wyve$UInt64" => Some("Wyve$Wide"),
+        "Wyve$Integer" => Some("int"),
+        "UIntegerMax" => Some("UINT32_MAX"),
+        "IntegerMax" => Some("INT_MAX"),
+        "IntegerMin" => Some("INT_MIN"),
+        _ => None,
+    }
+}
+
 /// With other words for a type made one, and without what says nothing.
-fn settled(tokens: Vec<Token>) -> Vec<Token> {
+fn settled(mut tokens: Vec<Token>, narrow: bool) -> Vec<Token> {
+    if narrow {
+        for t in tokens.iter_mut() {
+            if let Kind::Word(word) = &mut t.kind {
+                if let Some(other) = narrow_name(word) {
+                    *word = String::from(other);
+                }
+            }
+        }
+    }
     without_stars(plainer(with_one_name(tokens)))
 }
 
@@ -852,12 +910,20 @@ fn with_one_name(mut tokens: Vec<Token>) -> Vec<Token> {
 
 /// Those of the compiler's own text, where the names are the compiler's, and which has none of the words that `plainer`
 /// looks for: it is read at each start, so that would be felt.
+/// What the library has for a type of the program is the same for both that have 64 bits.
 pub fn tokens(text: &str, line: u64) -> Result<Vec<Token>, Mistake> {
-    Ok(without_stars(with_one_name(own_tokens(text, line)?)))
+    let mut all = own_tokens(text, line)?;
+    for t in all.iter_mut() {
+        if t.is_word("Wyve$Wide") {
+            t.kind = Kind::Word(String::from("Wyve$UInt64"));
+        }
+    }
+    Ok(without_stars(with_one_name(all)))
 }
 
 /// Those of a program, whose names are made the compiler's. `own` are the types that the program has itself.
-pub fn program_tokens(own: &[String], ts: &[Token]) -> Result<Vec<Token>, Mistake> {
+/// `narrow`: an address has 32 bits.
+pub fn program_tokens(own: &[String], ts: &[Token], narrow: bool) -> Result<Vec<Token>, Mistake> {
     let mut out: Vec<Token> = Vec::new();
     for (i, t) in ts.iter().enumerate() {
         let n = match &t.kind {
@@ -889,5 +955,107 @@ pub fn program_tokens(own: &[String], ts: &[Token]) -> Result<Vec<Token>, Mistak
         let kind = if known { Kind::Word(format!("{PACKAGE}{n}")) } else { t.kind.clone() };
         out.push(Token { kind, line: t.line });
     }
-    Ok(settled(out))
+    crate::regiven::regiven(settled(written_out(out)?, narrow))
+}
+
+/// Where the `]` is for the `[` at `i`, and the commas in between that are not inside of anything else.
+fn closed_at(ts: &[Token], i: usize) -> Option<(usize, Vec<usize>)> {
+    let mut depth = 0;
+    let mut commas = Vec::new();
+    for (j, t) in ts.iter().enumerate().skip(i) {
+        match &t.kind {
+            Kind::Symbol("[" | "@[" | "@{" | "{" | "(") => depth += 1,
+            Kind::Symbol("]" | "}" | ")") => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some((j, commas));
+                }
+            }
+            Kind::Symbol(",") if depth == 1 => commas.push(j),
+            Kind::Symbol(";") if depth == 1 => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// `[Wyve$MutableArray arrayWithObject:x]` is `[@[x] mutableCopy]`, and `[Wyve$Set setWithObjects:x, y, nil]` is
+/// `[Wyve$Set setWithArray:@[x, y]]`: one way to write it is enough for the rest.
+fn written_out(ts: Vec<Token>) -> Result<Vec<Token>, Mistake> {
+    let label = |t: &Token| matches!(&t.kind, Kind::Word(w) if ["arrayWithObject", "arrayWithObjects", "arrayWithArray", "setWithObject", "setWithObjects"].contains(&w.as_str()));
+    if !ts.iter().any(label) {
+        return Ok(ts);
+    }
+    let mut out: Vec<Token> = Vec::new();
+    let mut i = 0;
+    while i < ts.len() {
+        let kind = match (&ts[i].kind, ts.get(i + 1).map(|t| &t.kind)) {
+            (Kind::Symbol("["), Some(Kind::Word(k))) => match k.strip_prefix(PACKAGE) {
+                Some(k @ ("Array" | "MutableArray" | "Set" | "MutableSet")) => k,
+                _ => "",
+            },
+            _ => "",
+        };
+        // the type of the elements may be there again: `[Wyve$Array<int> arrayWithObject:3]`
+        let mut at = i + 2;
+        if !kind.is_empty() && ts.get(at).map_or(false, |t| t.is_symbol("<")) {
+            while at < ts.len() && !ts[at].is_symbol(">") && !ts[at].is_symbol(";") {
+                at += 1;
+            }
+            at += 1;
+        }
+        let how = match (ts.get(at).map(|t| &t.kind), ts.get(at + 1)) {
+            (Some(Kind::Word(w)), Some(c)) if c.is_symbol(":") => w.as_str(),
+            _ => "",
+        };
+        let is_set = kind.ends_with("Set");
+        let fits = !kind.is_empty() && if is_set { ["setWithObject", "setWithObjects"].contains(&how) } else { ["arrayWithObject", "arrayWithObjects"].contains(&how) || how == "arrayWithArray" && kind == "MutableArray" };
+        let Some((end, commas)) = (if fits { closed_at(&ts, i) } else { None }) else {
+            out.push(ts[i].clone());
+            i += 1;
+            continue;
+        };
+        let line = ts[i].line;
+        let mut last = end;
+        // `arrayWithObjects:p count:n` is another method
+        let counted = how.ends_with("Objects") && (at + 2..end).any(|j| ts[j].is_word("count") && ts[j + 1].is_symbol(":"));
+        if how.ends_with("Objects") && !counted {
+            if !ts[end - 1].is_word("nil") || (commas.last() != Some(&(end - 2)) && end != at + 3) {
+                return Err(mistake(line, format!("`{how}:` takes what is in it and then `nil`: `[{kind} {how}:a, b, nil]`")));
+            }
+            last = if end == at + 3 { at + 2 } else { end - 2 };
+        }
+        if counted {
+            out.push(ts[i].clone());
+            i += 1;
+            continue;
+        }
+        let inside = written_out(ts[at + 2..last].to_vec())?;
+        let mut push = |k: Kind, line: u64| out.push(Token { kind: k, line });
+        let word = |w: &str| Kind::Word(String::from(w));
+        if is_set {
+            for t in &ts[i..at] {
+                push(t.kind.clone(), t.line);
+            }
+            push(word("setWithArray"), line);
+            push(Kind::Symbol(":"), line);
+        } else if kind == "MutableArray" {
+            push(Kind::Symbol("["), line);
+        }
+        if how == "arrayWithArray" {
+            inside.into_iter().for_each(|t| push(t.kind, t.line));
+        } else {
+            push(Kind::Symbol("@["), line);
+            inside.into_iter().for_each(|t| push(t.kind, t.line));
+            push(Kind::Symbol("]"), line);
+        }
+        if is_set {
+            push(Kind::Symbol("]"), ts[end].line);
+        } else if kind == "MutableArray" {
+            push(word("mutableCopy"), ts[end].line);
+            push(Kind::Symbol("]"), ts[end].line);
+        }
+        i = end + 1;
+    }
+    Ok(out)
 }

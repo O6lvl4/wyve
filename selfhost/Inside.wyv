@@ -1,0 +1,47 @@
+// The body of a block, which stays words until the passes are through, as statements: what `body_of` and `declared_deep` in `blocks.rt` do.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Parser.wyv"
+#import "Statements.wyv"
+#import "Walk.wyv"
+
+@interface Inside
+/// The statements in the block, and whether it can be read. `said` is what was put into the block around it: see `said` of an `Expr`.
++ (BOOL)read:(Expr *)e said:(Array<Stmt *> *)said into:(MutableArray<Stmt *> *)out;
+/// What was put into it, or into the one around it
++ (Array<Stmt *> *)said:(Expr *)e or:(Array<Stmt *> *)said;
+/// Every name that a body declares, also in the blocks inside of it
++ (void)declared:(Array<Stmt *> *)body said:(Array<Stmt *> *)said into:(MutableArray<String *> *)out;
++ (void)declaredIn:(Expr *)e said:(Array<Stmt *> *)said into:(MutableArray<String *> *)out;
+@end
+@implementation Inside
++ (Array<Stmt *> *)said:(Expr *)e or:(Array<Stmt *> *)said { return e.said.count > 0 ? e.said : said; }
++ (BOOL)read:(Expr *)e said:(Array<Stmt *> *)said into:(MutableArray<Stmt *> *)out
+{
+    Array<Stmt *> *facts = [Inside said:e or:said]; Parser p = [Parser new]; BOOL begins = YES;
+    for (Token t in e.body) {
+        if (begins && t.kind == AtToken && [t.text isEqualToString:@"#said"]) { Stmt *s = facts[t.number]; [out addObjectsFromArray:s.body]; continue; }
+        begins = NO; [p.tokens addObject:t];
+    }
+    [p statements:NO into:out];
+    return p.why.length == 0;
+}
++ (void)declaredIn:(Expr *)e said:(Array<Stmt *> *)said into:(MutableArray<String *> *)out
+{
+    if (e.kind == BlockExpr) {
+        for (BlockParam p in e.params) { [out addObject:p.name]; }
+        MutableArray<Stmt *> *b = [MutableArray array];
+        if ([Inside read:e said:said into:b]) { [Inside declared:b said:[Inside said:e or:said] into:out]; }
+    }
+    for (Expr *a in e.parts) { [Inside declaredIn:a said:said into:out]; }
+}
++ (void)declared:(Array<Stmt *> *)body said:(Array<Stmt *> *)said into:(MutableArray<String *> *)out
+{
+    [Walk declares:body into:out];
+    for (Stmt *s in body) {
+        for (Expr *e in s.exprs) { [Inside declaredIn:e said:said into:out]; }
+        [Inside declared:s.body said:said into:out]; [Inside declared:s.other said:said into:out];
+    }
+}
+@end

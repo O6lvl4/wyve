@@ -72,6 +72,8 @@ declare noalias ptr @malloc(i64)
 declare i32 @memcmp(ptr nocapture, ptr nocapture, i64) nounwind readonly
 ;;;; @signal
 declare ptr @signal(i32, ptr) nounwind
+;;;; @madvise
+declare i32 @madvise(ptr, i64, i32) nounwind
 ;;;; @free
 declare void @free(ptr)
 ;;;; @write
@@ -240,3 +242,51 @@ declare i64 @llvm.uadd.sat.i64(i64, i64)
 declare ptr @realloc(ptr, i64)
 ;;;; @nanosleep
 declare i32 @nanosleep(ptr, ptr)
+;;;; @llvm.aarch64.neon.uaddlp.v2i64.v4i32
+declare <2 x i64> @llvm.aarch64.neon.uaddlp.v2i64.v4i32(<4 x i32>)
+;;;; @llvm.fptosi.sat.v2i64.v2f64
+declare <2 x i64> @llvm.fptosi.sat.v2i64.v2f64(<2 x double>)
+;;;; @llvm.fptosi.sat.v8i32.v8f32
+declare <8 x i32> @llvm.fptosi.sat.v8i32.v8f32(<8 x float>)
+;;;; @llvm.fptosi.sat.v4i32.v4f32
+declare <4 x i32> @llvm.fptosi.sat.v4i32.v4f32(<4 x float>)
+;;;; @llvm.vector.reduce.or.v2i64
+declare i64 @llvm.vector.reduce.or.v2i64(<2 x i64>)
+;;;; @llvm.vector.reduce.or.v8i32
+declare i32 @llvm.vector.reduce.or.v8i32(<8 x i32>)
+;;;; @llvm.vector.reduce.add.v8i32
+declare i32 @llvm.vector.reduce.add.v8i32(<8 x i32>)
+;;;; @llvm.vector.reduce.or.v4i32
+declare i32 @llvm.vector.reduce.or.v4i32(<4 x i32>)
+;;;; @llvm.vector.reduce.add.v4i32
+declare i32 @llvm.vector.reduce.add.v4i32(<4 x i32>)
+;;;; @llvm.smin.v4i32
+declare <4 x i32> @llvm.smin.v4i32(<4 x i32>, <4 x i32>)
+;;;; @llvm.smax.v4i32
+declare <4 x i32> @llvm.smax.v4i32(<4 x i32>, <4 x i32>)
+;;;; @llvm.vector.reduce.add.v4i64
+declare i64 @llvm.vector.reduce.add.v4i64(<4 x i64>)
+;;;; @llvm.smin.v8i32
+declare <8 x i32> @llvm.smin.v8i32(<8 x i32>, <8 x i32>)
+;;;; @llvm.smax.v8i32
+declare <8 x i32> @llvm.smax.v8i32(<8 x i32>, <8 x i32>)
+;;;; @llvm.smax.v16i32
+declare <16 x i32> @llvm.smax.v16i32(<16 x i32>, <16 x i32>)
+;;;; @llvm.smin.v16i32
+declare <16 x i32> @llvm.smin.v16i32(<16 x i32>, <16 x i32>)
+;;;; @llvm.vector.reduce.smax.v16i32
+declare i32 @llvm.vector.reduce.smax.v16i32(<16 x i32>)
+;;;; @llvm.vector.reduce.smin.v16i32
+declare i32 @llvm.vector.reduce.smin.v16i32(<16 x i32>)
+;;;; @llvm.vector.reduce.or.v16i1
+declare i1 @llvm.vector.reduce.or.v16i1(<16 x i1>)
+;;;; @llvm.cttz.i16
+declare i16 @llvm.cttz.i16(i16, i1 immarg)
+;;;; @llvm.umax.v4i32
+declare <4 x i32> @llvm.umax.v4i32(<4 x i32>, <4 x i32>)
+;;;; @llvm.umax.v8i32
+declare <8 x i32> @llvm.umax.v8i32(<8 x i32>, <8 x i32>)
+;;;; @llvm.vector.reduce.or.v8i1
+declare i1 @llvm.vector.reduce.or.v8i1(<8 x i1>)
+;;;; @llvm.cttz.i8
+declare i8 @llvm.cttz.i8(i8, i1 immarg)

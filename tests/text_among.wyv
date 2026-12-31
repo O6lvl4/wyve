@@ -1,0 +1,44 @@
+// `[@[@"a", @"b"] containsObject:x]` with constant strings: `x` is held against each, and no array is made.
+
+@interface Word : Struct
+@property String *text;
+@property UInteger line;
+@end
+@interface Reader : Object
+@property (copy) String *last;
+@property (strong) MutableArray<Word> *words;
+- (BOOL)isKey;
+- (UInteger)keys;
+- (UInteger)from:(UInteger)i;
+@end
+@implementation Reader
+- (instancetype)init { self.last = @""; self.words = [MutableArray array]; return self; }
+- (BOOL)isKey { return [@[@"if", @"while", @"for"] containsObject:self.last]; }
+- (UInteger)keys { UInteger n = 0; for (UInteger i = 0; i < self.words.count; i++) { if ([@[@"if", @"for"] containsObject:self.words[i].text]) { n += self.words[i].line; } } return n; }
+/// The place is worked out, and asked for in the condition of a loop
+- (UInteger)from:(UInteger)i { while (i + 1 < self.words.count && ![@[@"end", @"stop"] containsObject:self.words[i + 1].text]) { i += 1; } return i; }
+@end
+
+@interface T
++ (BOOL)isVowel:(String *)s;
++ (int)kind:(String *)s;
++ (BOOL)isEnd:(Word)w;
+@end
+@implementation T
++ (BOOL)isVowel:(String *)s { return [@[@"a", @"e", @"i", @"o", @"u", @"ä", @""] containsObject:s]; }
++ (int)kind:(String *)s { BOOL one = [@[@"one"] containsObject:s]; return one ? 1 : ![@[@"two", @"zwei"] containsObject:s] && s.length > 0 ? 3 : [@[@"zwei"] containsObject:s] ? 22 : 2; }
++ (BOOL)isEnd:(Word)w { return [@[@"end", @"stop"] containsObject:w.text]; }
+@end
+
+int main(void)
+{
+    Log(@"%d %d %d %d %d", [T isVowel:@"a"], [T isVowel:@"ä"], [T isVowel:@""], [T isVowel:@"b"], [T isVowel:@"ae"]);
+    Log(@"%d %d %d %d", [T kind:@"one"], [T kind:@"two"], [T kind:@"zwei"], [T kind:@"drei"]);
+    Reader *r = [[Reader alloc] init]; Log(@"%d", [r isKey]);
+    r.last = @"while"; Log(@"%d", [r isKey]); r.last = [r.last substringToIndex:4]; Log(@"%d", [r isKey]);
+    for (String *w in [@"if x for y end if" componentsSeparatedByString:@" "]) { [r.words addObject:(Word){.text = w, .line = r.words.count + 1}]; }
+    Log(@"%zu %zu %zu", [r keys], [r from:0], [r from:4]);
+    Log(@"%d %d", [T isEnd:r.words[4]], [T isEnd:r.words[3]]);
+    String *made = [@"i" stringByAppendingString:@"f"]; if ([@[@"for", @"if"] containsObject:made] && [@[@"for", @"if"] containsObject:[made uppercaseString]] == NO) { Log(@"made"); }
+    return 0;
+}

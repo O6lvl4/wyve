@@ -1,0 +1,304 @@
+// What is in a file: interfaces with their methods, constants, protocols and the rest. Does what the second half of `tree.rt` does.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+
+/// Two names that belong together, `bounds(x: n)`, and where that is said
+@interface NamePair : Struct
+@property String *first;
+@property String *second;
+@property UInteger line;
+/// Of a property that a protocol asks for: is it `readonly`?
+@property BOOL isLocked;
+@end
+@interface Count : Struct
+@property String *name;
+@property UInt64 count;
+@end
+
+@interface Param : Object
+@property (copy) String *name;
+/// Its type, as in `Type`
+@property Number number;
+@property (copy) String *typeName;
+@property BOOL isPointer;
+@property BOOL isConst;
+@property BOOL noalias;
+- (Type)type;
++ (Param *)of:(Type)t;
+@end
+@implementation Param
+- (Type)type { return (Type){.number = self.number, .name = self.typeName, .isPointer = self.isPointer, .isConst = self.isConst}; }
++ (Param *)of:(Type)t { Param *p = [[Param alloc] init]; p.name = @""; p.number = t.number; p.typeName = t.name; p.isPointer = t.isPointer; p.isConst = t.isConst; return p; }
+@end
+
+typedef enum { NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, NearAccel, OrderAccel } Accel;
+
+/// What is said of a method above it, with an `@`
+@interface Contracts : Object
+@property BOOL hasEffect;
+@property (strong) MutableArray<String *> *reads;
+@property (strong) MutableArray<String *> *writes;
+@property BOOL vectorizes;
+/// 0 where nothing is said
+@property UInt64 width;
+@property UInt64 interleave;
+@property (strong) MutableArray<NamePair> *bounds;
+@property (strong) MutableArray<Count> *limits;
+@property (strong) MutableArray<Count> *aligns;
+@property BOOL airborne;
+@property Accel accel;
+@property UInt64 threads;
+/// 0 per cent is none, and so is a size of 0
+@property UInt64 peak;
+@property UInt64 peakSize;
+@property UInteger peakLine;
+@property BOOL reassoc;
+@property BOOL interrupts;
+@property UInt64 interrupt;
+@property UInt64 interruptAt;
+@property (copy) String *symbol;
+@property (copy) String *link;
+@property BOOL isTask;
+/// Of an `@async` method, when that is counted: how many values it gives, and whether it is the way for who waits at once
+@property BOOL isCounted;
+@property UInt64 task;
+@property BOOL isHere;
+/// Of a function of C: which numbers stand for something that has to be there, and whether it returns where something is
+@property (strong) MutableArray<String *> *objects;
+@property BOOL givesPlace;
+/// The names of all that is said
+@property (strong) MutableArray<String *> *seen;
++ (Contracts *)none;
+- (BOOL)isNone;
+/// Another one that says the same
+- (Contracts *)copied;
+@end
+@implementation Contracts
+- (instancetype)init
+{
+    self.objects = [MutableArray array];
+    self.reads = [MutableArray array]; self.writes = [MutableArray array]; self.bounds = [MutableArray array]; self.limits = [MutableArray array]; self.aligns = [MutableArray array];
+    self.seen = [MutableArray array]; self.symbol = @""; self.link = @""; self.threads = 1;
+    return self;
+}
++ (Contracts *)none { return [[Contracts alloc] init]; }
+- (Contracts *)copied
+{
+    Contracts *c = [Contracts none]; c.hasEffect = self.hasEffect; c.reads = [self.reads mutableCopy]; c.writes = [self.writes mutableCopy]; c.vectorizes = self.vectorizes; c.width = self.width;
+    c.interleave = self.interleave; c.bounds = [self.bounds mutableCopy]; c.limits = [self.limits mutableCopy]; c.aligns = [self.aligns mutableCopy]; c.airborne = self.airborne; c.accel = self.accel;
+    c.threads = self.threads; c.peak = self.peak; c.peakSize = self.peakSize; c.peakLine = self.peakLine; c.reassoc = self.reassoc; c.interrupts = self.interrupts; c.interrupt = self.interrupt;
+    c.interruptAt = self.interruptAt; c.symbol = self.symbol; c.link = self.link; c.isTask = self.isTask; c.isCounted = self.isCounted; c.task = self.task; c.isHere = self.isHere;
+    c.objects = [self.objects mutableCopy]; c.givesPlace = self.givesPlace; c.seen = [self.seen mutableCopy];
+    return c;
+}
+- (BOOL)isNone
+{
+    if (self.seen.count + self.bounds.count + self.limits.count + self.aligns.count + self.objects.count > 0 || self.symbol.length > 0 || self.link.length > 0) { return NO; }
+    if (self.hasEffect || self.vectorizes || self.airborne || self.accel != NoAccel || self.threads != 1 || self.peak > 0 || self.peakSize > 0) { return NO; }
+    return !self.reassoc && !self.interrupts && !self.isTask && !self.isHere && !self.givesPlace;
+}
+@end
+
+/// How a method is passed what it gets, as numbers and arrays of numbers
+@interface Passing : Object
+/// What it returns, or the first field of that
+@property Number gift;
+/// The other fields of a struct that it returns
+@property (strong) MutableArray<Number> *also;
+/// The parameters as they are written, and the struct that each is, or nothing
+@property (strong) MutableArray<NamePair> *shape;
+/// The parameters that are a struct by value
+@property (strong) MutableArray<String *> *values;
+/// Those that are strings: they arrive as bytes and a length
+@property (strong) MutableArray<String *> *strings;
+/// Those that are arrays the function can grow, and what they hold
+@property (strong) MutableArray<NamePair> *grows;
+/// Those that bring how much is in them along, and that the function only reads
+@property (strong) MutableArray<String *> *reads;
+- (instancetype)init;
+/// Does it say nothing?
+- (BOOL)isNone;
+@end
+@implementation Passing
+- (BOOL)isNone { return self.gift == NoNumber && self.also.count + self.shape.count + self.values.count + self.strings.count + self.grows.count + self.reads.count == 0; }
+- (instancetype)init
+{
+    self.also = [MutableArray array]; self.shape = [MutableArray array]; self.values = [MutableArray array]; self.strings = [MutableArray array]; self.grows = [MutableArray array];
+    self.reads = [MutableArray array];
+    return self;
+}
+@end
+
+/// A method as it is declared
+@interface Sig : Object
+@property (copy) String *selector;
+/// The first part of the selector
+@property (copy) String *first;
+@property (strong) MutableArray<Param *> *params;
+/// What it returns: see `Gives`
+@property GiftKind gift;
+@property Number number;
+@property (copy) String *how;
+@property (copy) String *of;
+@property (strong) Contracts *contracts;
+@property UInteger line;
+/// With a `-`
+@property BOOL isMethod;
+/// The parameters that are `const` values
+@property (strong) MutableArray<String *> *fixed;
+@property BOOL isPrivate;
+/// Nil until `Flattened`
+@property (strong) Passing *passed;
+- (Gives)gives;
+- (void)give:(Gives)g;
++ (Sig *)named:(String *)selector line:(UInteger)line;
+/// Another one that says the same, with parameters and contracts of its own: a pass changes those of one method and not of the other
+- (Sig *)copied;
+@end
+@implementation Sig
+- (instancetype)init
+{
+    self.selector = @""; self.first = @""; self.how = @""; self.of = @""; self.params = [MutableArray array]; self.fixed = [MutableArray array]; self.contracts = [Contracts none];
+    return self;
+}
+- (Gives)gives { return (Gives){.kind = self.gift, .number = self.number, .how = self.how, .name = self.of}; }
+- (void)give:(Gives)g { self.gift = g.kind; self.number = g.number; self.how = g.how; self.of = g.name; }
+- (Sig *)copied
+{
+    Sig *s = [Sig named:self.selector line:self.line]; s.first = self.first; s.gift = self.gift; s.number = self.number; s.how = self.how; s.of = self.of;
+    s.contracts = [self.contracts copied]; s.isMethod = self.isMethod; s.isPrivate = self.isPrivate; s.passed = self.passed;
+    for (Param *p in self.params) { Param *q = [Param of:[p type]]; q.name = p.name; q.noalias = p.noalias; [s.params addObject:q]; }
+    for (String *x in self.fixed) { [s.fixed addObject:x]; }
+    return s;
+}
+/// One without parameters
++ (Sig *)named:(String *)selector line:(UInteger)line { Sig *s = [[Sig alloc] init]; s.selector = selector; s.first = selector; s.line = line; return s; }
+@end
+
+@interface Method : Object
+@property (strong) Sig *sig;
+@property (strong) MutableArray<Stmt *> *body;
++ (Method *)with:(Sig *)sig;
+@end
+@implementation Method
++ (Method *)with:(Sig *)sig { Method *m = [[Method alloc] init]; m.sig = sig; m.body = [MutableArray array]; return m; }
+@end
+
+/// A property. `of` is what it is if the number does not say it: a struct, `Wyve$String`, `[int]`, or in an `Object` `strong Node`.
+@interface Field : Struct
+@property String *name;
+@property Number number;
+@property String *of;
+@end
+
+/// An `@interface`, an `@implementation` or a `@protocol`, or a constant array: something with a name and what is in it
+@interface Named : Object
+@property (copy) String *name;
+@property UInteger line;
+@property (strong) MutableArray<Sig *> *sigs;
+@property (strong) MutableArray<Method *> *methods;
+@property (strong) MutableArray<Field> *fields;
+@property (strong) MutableArray<Stmt *> *body;
++ (Named *)called:(String *)name line:(UInteger)line;
+@end
+@implementation Named
++ (Named *)called:(String *)name line:(UInteger)line
+{
+    Named *n = [[Named alloc] init]; n.name = name; n.line = line;
+    n.sigs = [MutableArray array]; n.methods = [MutableArray array]; n.fields = [MutableArray array]; n.body = [MutableArray array];
+    return n;
+}
+@end
+
+@interface Constant : Object
+@property (copy) String *name;
+/// `NoNumber` for a string
+@property Number number;
+@property (strong) Expr *value;
+@property UInteger line;
+@end
+@implementation Constant
+@end
+
+/// Which of the constants belong to one enumeration
+@interface Members : Struct
+@property UInteger first;
+@property UInteger count;
+@end
+
+@interface Register : Struct
+@property String *name;
+@property UInt64 bits;
+@property UInt64 at;
+/// Is it a `UInt64` where that is no `UInteger`?
+@property BOOL isWide;
+@end
+/// An interface on `Device`, or on `Shared`
+@interface Place : Object
+@property (copy) String *name;
+@property (strong) MutableArray<Register> *registers;
+@property BOOL isShared;
+/// Those of a `Shared` that are `nonatomic`
+@property (strong) MutableArray<String *> *guarded;
+@end
+@implementation Place
+@end
+@interface Interrupt : Struct
+@property UInt64 number;
+@property UInt64 at;
+@property String *type;
+@property String *selector;
+@property UInteger line;
+@end
+
+@interface Module : Object
+@property (strong) MutableArray<Named *> *interfaces;
+@property (strong) MutableArray<Named *> *implementations;
+/// Categories, and `@interface Name ()`
+@property (strong) MutableArray<Named *> *extensions;
+@property (strong) MutableArray<Constant *> *constants;
+@property (strong) MutableArray<Named *> *arrays;
+@property (strong) MutableArray<Members> *enums;
+@property (strong) MutableArray<Named *> *structs;
+/// A type, and its property
+@property (strong) MutableArray<NamePair> *readonly;
+@property (strong) MutableArray<NamePair> *shared;
+@property (strong) MutableArray<String *> *columnar;
+@property (strong) MutableArray<Place *> *devices;
+@property (strong) MutableArray<Interrupt> *interrupts;
+/// Those on `Object`, with their properties
+@property (strong) MutableArray<Named *> *heap;
+/// Those on `CObject`
+@property (strong) MutableArray<String *> *objects;
+@property (strong) MutableArray<Named *> *protocols;
+/// A type, and a protocol that it says it keeps
+@property (strong) MutableArray<NamePair> *keeps;
+/// A protocol, and a property that it asks for
+@property (strong) MutableArray<NamePair> *asked;
+/// Methods that are `@optional`
+@property (strong) MutableArray<NamePair> *optional;
+/// A type, and its property that gets what it does not know itself
+@property (strong) MutableArray<NamePair> *forwards;
+/// The protocols of each `id<…>` that is an object, and the arrays and dictionaries of objects, by the names the parser gets
+@property (strong) MutableArray<NamePair> *anys;
+@property (strong) MutableArray<NamePair> *rows;
++ (Module *)empty;
+- (Named *)interfaceNamed:(String *)name;
+- (Named *)structNamed:(String *)name;
+@end
+@implementation Module
++ (Module *)empty
+{
+    Module *m = [[Module alloc] init];
+    m.interfaces = [MutableArray array]; m.implementations = [MutableArray array]; m.extensions = [MutableArray array]; m.constants = [MutableArray array]; m.arrays = [MutableArray array];
+    m.enums = [MutableArray array]; m.structs = [MutableArray array]; m.readonly = [MutableArray array]; m.shared = [MutableArray array]; m.columnar = [MutableArray array];
+    m.devices = [MutableArray array]; m.interrupts = [MutableArray array]; m.heap = [MutableArray array]; m.objects = [MutableArray array]; m.protocols = [MutableArray array];
+    m.keeps = [MutableArray array]; m.asked = [MutableArray array]; m.optional = [MutableArray array]; m.forwards = [MutableArray array];
+    m.anys = [MutableArray array]; m.rows = [MutableArray array];
+    return m;
+}
+/// `nil` if there is none
+- (Named *)interfaceNamed:(String *)name { for (Named *n in self.interfaces) { if ([n.name isEqualToString:name]) { return n; } } return nil; }
+- (Named *)structNamed:(String *)name { for (Named *n in self.structs) { if ([n.name isEqualToString:name]) { return n; } } return nil; }
+@end

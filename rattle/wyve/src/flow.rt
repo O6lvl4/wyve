@@ -25,7 +25,12 @@ pub enum Instr {
     Bits(Number, Number, usize, Opnd),
     Cmp(Number, Op, usize, Opnd, Opnd),
     Load(Number, usize, String, String, Opnd),
+    Run(usize, String, String, Opnd, Opnd, u32),
+    Apart(usize, (String, String, Opnd), Option<(String, String, Opnd)>, Opnd),
+    Eight(usize, String, String, Opnd, Option<Opnd>),
     Store(Number, String, String, Opnd, Opnd),
+    /// With what each place, each number and the count are, in the order of `values`
+    Packed(Packed, Vec<Opnd>),
     Alloc(usize, Number, String, Opnd),
     Lit(usize, String, Vec<u8>),
     Join(usize, String, String, String, String, String),
@@ -122,7 +127,40 @@ impl Line {
                 let i = self.value(i);
                 self.put(*t, &|d| Instr::Load(*t, d, a.clone(), n.clone(), i.clone()))
             }
+            Val::Apart(a, b, m) => {
+                let i = self.value(&a.2);
+                let b = match b {
+                    Some(b) => Some((b.0.clone(), b.1.clone(), self.value(&b.2))),
+                    None => None,
+                };
+                let m = self.value(m);
+                self.put(Number::UInt64, &|d| Instr::Apart(d, (a.0.clone(), a.1.clone(), i.clone()), b.clone(), m.clone()))
+            }
+            Val::Eight(a, n, i, h) => {
+                let i = self.value(i);
+                let h = match h {
+                    Some(h) => Some(self.value(h)),
+                    None => None,
+                };
+                self.put(Number::UInt64, &|d| Instr::Eight(d, a.clone(), n.clone(), i.clone(), h.clone()))
+            }
+            Val::Run(a, n, i, m, k) => {
+                let i = self.value(i);
+                let m = self.value(m);
+                self.put(Number::UInt64, &|d| Instr::Run(d, a.clone(), n.clone(), i.clone(), m.clone(), *k))
+            }
         }
+    }
+}
+
+fn in_a_row<'a>(c: &'a Code, out: &mut Vec<&'a Code>) {
+    let mut at = c;
+    while let Code::Seq(a, b) = at {
+        in_a_row(a, out);
+        at = b;
+    }
+    if !matches!(at, Code::Skip) {
+        out.push(at);
     }
 }
 
@@ -137,17 +175,30 @@ impl Blocks {
         self.next - 1
     }
 
+    /// The same for what comes one after the other, however it is put together, and without what does nothing.
+    fn put_all(&mut self, c: &Code, s: usize, e: usize) {
+        let mut all: Vec<&Code> = Vec::new();
+        in_a_row(c, &mut all);
+        let last = match all.pop() {
+            Some(last) => last,
+            None => return self.put(&Code::Skip, s, e),
+        };
+        let mut from = s;
+        for c in all.into_iter() {
+            let k = self.fresh();
+            self.put(c, from, k);
+            from = k;
+        }
+        self.put(last, from, e)
+    }
+
     /// Blocks that start at the label `s` and go on at the label `e`.
     fn put(&mut self, c: &Code, s: usize, e: usize) {
         let mut line = Line::new();
         let mut end = End::Jump(e);
         match c {
             Code::Skip => {}
-            Code::Seq(a, b) => {
-                let k = self.fresh();
-                self.put(a, s, k);
-                return self.put(b, k, e);
-            }
+            Code::Seq(_, _) => return self.put_all(c, s, e),
             Code::Set(t, x, v) => {
                 let v = line.value(v);
                 line.code.push(Instr::Set(*t, x.clone(), v));
@@ -156,6 +207,10 @@ impl Blocks {
                 let i = line.value(i);
                 let v = line.value(v);
                 line.code.push(Instr::Store(*t, a.clone(), n.clone(), i, v));
+            }
+            Code::Packed(p) => {
+                let all: Vec<Opnd> = p.values().into_iter().map(|e| line.value(e)).collect();
+                line.code.push(Instr::Packed(p.clone(), all));
             }
             Code::If(c, a, b) => {
                 let (yes, no) = (self.fresh(), self.fresh());

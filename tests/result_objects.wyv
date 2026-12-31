@@ -1,0 +1,149 @@
+// `Result<Node *> *`: an object, or why there is none. `Tree` is about what can be asked of one, `Pools` about when the object goes.
+
+@interface Node : Object
+@property int key;
+@property (copy) String *name;
+@property (weak) Node *up;
+@property (strong) Node *left, *right;
+@end
+@implementation Node
+@end
+
+@interface Tree : Struct
+@property int made;
+- (Result<Node *> *)nodeWithKey:(int)key;
+- (Result<Node *> *)pairOf:(int)a and:(int)b;
++ (int)keyOf:(Result<Node *> *)r;
++ (Result<Node *> *)find:(int)key in:(Node *)n;
+@end
+@implementation Tree
+- (Result<Node *> *)nodeWithKey:(int)key
+{
+    if (key < 0) { return [Result error:NotFound]; }
+    Node *n = [[Node alloc] init]; n.key = key; self.made += 1;
+    return [Result value:n];
+}
+- (Result<Node *> *)pairOf:(int)a and:(int)b
+{
+    Result<Node *> *l = [self nodeWithKey:a];
+    if (!l.ok) { return l; }
+    Result<Node *> *r = [self nodeWithKey:b];
+    if (!r.ok) { return [Result error:r.error]; }
+    Node *n = [[Node alloc] init]; n.left = l.value; n.right = r.value; n.key = l.value.key + r.value.key;
+    return [Result value:n];
+}
++ (int)keyOf:(Result<Node *> *)r { return r.ok ? r.value.key : -1; }
++ (Result<Node *> *)find:(int)key in:(Node *)n
+{
+    for (Node *at = n; at != nil; at = at.left) { if (at.key == key) { return [Result value:at]; } }
+    return [Result error:NotFound];
+}
+@end
+
+@interface Pools
++ (Result<Node *> *)make:(int)k;
++ (Result<Node *> *)churn:(int)k;
++ (int)drain:(int)k;
++ (int)two:(Result<Node *> *)r and:(int)k;
+@end
+@implementation Pools
++ (Result<Node *> *)make:(int)k { if (k < 0) { return [Result error:NotFound]; } Node *n = [[Node alloc] init]; n.key = k; return [Result value:n]; }
++ (Result<Node *> *)churn:(int)k { int s = [Pools drain:k]; return [Pools make:s]; }
++ (int)drain:(int)k { int s = 0; @autoreleasepool { for (int i = 0; i < 50; i++) { Node *n = [[Node alloc] init]; n.key = 1000 + i; s += n.key > 0 ? 0 : 1; } } return s + k; }
++ (int)two:(Result<Node *> *)r and:(int)k { int d = [Pools drain:k]; return r.ok ? r.value.key + d : d; }
+@end
+
+int main(void)
+{
+    Tree t = [Tree new];
+    Result<Node *> *a = [t pairOf:3 and:4];
+    if (a.ok) { Log(@"%d %d %d", a.value.key, a.value.left.key, a.value.right.key); a.value.name = @"top"; Log(@"%@ %zu", a.value.name, a.value.name.length); }
+    a = [t pairOf:3 and:-1];
+    Log(@"%d %d %d", a.ok, a.error == NotFound, t.made);
+    Node *other = [[Node alloc] init]; other.key = 50;
+    Log(@"%d %d", [[t nodeWithKey:-3] valueOr:other].key, [[t nodeWithKey:8] valueOr:other].key);
+    Node *b = [a valueOr:other]; Log(@"%d", b == other);
+    Log(@"%d %d", [Tree keyOf:[t nodeWithKey:6]], [Tree keyOf:a]);
+    auto c = [t nodeWithKey:9];
+    if (c.ok && c.value.left == nil) { Node *n = c.value; n.left = other; Log(@"%d %d", c.value.left.key, [c value].key); }
+    if (c.ok) { Result<Node *> *f = [Tree find:50 in:c.value]; if (f.ok) { Log(@"%d", f.value == other); } }
+    {
+        // kept over a call that drains
+        Result<Node *> *r = [Pools make:7];
+        int d = [Pools drain:1];
+        Node *x = [[Node alloc] init];
+        x.key = 99;
+        if (r.ok) { Log(@"%d %d %d", r.value.key, d, x.key);
+        }
+    }
+    {
+        // kept over a pool
+        Result<Node *> *r = [Pools make:7];
+        @autoreleasepool { Node *x = [[Node alloc] init];
+        x.key = 5;
+        } Node *y = [[Node alloc] init];
+        y.key = 6;
+        if (r.ok) { Log(@"%d %d", r.value.key, y.key);
+        }
+    }
+    {
+        // set in a pool, read after
+        Result<Node *> *r = [Pools make:1];
+        @autoreleasepool { r = [Pools make:8];
+        Node *x = [[Node alloc] init];
+        x.key = 5;
+        } for (int i = 0;
+        i < 9;
+        i++) { Node *y = [[Node alloc] init];
+        y.key = 6;
+        } if (r.ok) { Log(@"%d", r.value.key);
+        }
+    }
+    {
+        // error over a pool
+        Result<Node *> *r = [Pools make:-1];
+        @autoreleasepool { Node *x = [[Node alloc] init];
+        x.key = 5;
+        } Log(@"%d %d", r.ok, r.error == NotFound);
+    }
+    {
+        // goes when nobody looks
+        Node *k = [[Node alloc] init];
+        @autoreleasepool { Result<Node *> *r = [Pools make:3];
+        if (r.ok) { k.up = r.value;
+        } Log(@"%d", k.up == nil);
+        } Log(@"%d", k.up == nil);
+    }
+    {
+        // passed on to one that drains
+        Log(@"%d", [Pools two:[Pools make:5] and:2]);
+        Result<Node *> *r = [Pools make:6];
+        Log(@"%d %d", [Pools two:r and:3], r.ok ? r.value.key : 0);
+    }
+    {
+        // in a loop with a pool
+        int s = 0;
+        Result<Node *> *last = [Pools make:0];
+        for (int i = 0;
+        i < 1000;
+        i++) { @autoreleasepool { last = [Pools churn:i];
+        if (last.ok) { s += last.value.key;
+        } } } Log(@"%d %d", s, last.ok ? last.value.key : -1);
+    }
+    {
+        // one name, for a number and for a result, in both orders
+        {
+            int r = 5;
+            Log(@"%d", r);
+        }
+        {
+            Result<Node *> *r = [Pools make:4];
+            if (r.ok) { Log(@"%d", r.value.key); }
+        }
+        {
+            int r = 6;
+            Log(@"%d", r);
+        }
+    }
+    return 0;
+}

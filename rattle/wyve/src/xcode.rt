@@ -27,6 +27,7 @@ fn swift_type(t: Number) -> &'static str {
         Number::Int64 => "Int64",
         Number::Byte => "UInt8",
         Number::UInt64 => "Int",
+        Number::Wide => "UInt64",
         Number::Bool => "Bool",
     }
 }

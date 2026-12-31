@@ -1,0 +1,98 @@
+// Prints what is declared in each file, going by its tokens, and the tokens after each of the small changes to them, as `rattle/dump` does:
+// the two have to print the same.
+
+#import "Lexer.wyv"
+#import "Scan.wyv"
+#import "Loops.wyv"
+#import "Results.wyv"
+#import "Held.wyv"
+
+@interface Steps
++ (void)show:(Array<Token> *)ts from:(UInteger)from to:(UInteger)to;
++ (String *)text:(String *)name in:(String *)folder;
++ (void)file:(String *)path texts:(HeldTexts)texts;
+@end
+@implementation Steps
++ (void)show:(Array<Token> *)ts from:(UInteger)from to:(UInteger)to
+{
+    for (UInteger i = from; i < to; i++) {
+        Token t = ts[i];
+        switch (t.kind) {
+            case EndToken: Print(@" %zu$", t.line); break;
+            case TextToken:
+                Print(@" %zu\"", t.line);
+                for (UInteger k = 0; k < t.text.length; k++) { Print(@"%02x", (int)t.text[k]); }
+                break;
+            case IntToken: case FloatToken: case DoubleToken: Print(@" %zu#%llu", t.line, t.number); break;
+            default: Print(@" %zu:%@", t.line, t.text); break;
+        }
+    }
+    Log(@"");
+}
++ (String *)text:(String *)name in:(String *)folder
+{
+    Result<String *> *r = [String stringWithContentsOfFile:[folder stringByAppendingPathComponent:name]];
+    if (!r.ok) { Log(@"%@: cannot be read", name); return @""; }
+    return r.value;
+}
++ (void)file:(String *)path texts:(HeldTexts)texts
+{
+    Result<String *> *text = [String stringWithContentsOfFile:path];
+    if (!text.ok) { Log(@"%@: cannot be read", path); return; }
+    Log(@"== %@", path);
+    Lexer lexer = [Lexer new]; lexer.text = text.value; lexer.line = 1;
+    if (![lexer readAll]) { Log(@"%zu wrong %@", lexer.whyLine, lexer.why); return; }
+    MutableArray<UInteger> *places = [MutableArray array]; [Scan interfaces:lexer.tokens into:places];
+    for (UInteger i in places) { Log(@"interface %@ %zu", lexer.tokens[i].text, lexer.tokens[i].line); }
+    [places removeAllObjects]; [Scan enums:lexer.tokens into:places];
+    for (UInteger i in places) { Log(@"enum %@ %zu", lexer.tokens[i].text, lexer.tokens[i].line); }
+    MutableArray<Alias> *aliases = [MutableArray array]; [Scan aliases:lexer.tokens into:aliases];
+    for (Alias a in aliases) {
+        Print(@"alias %@ %zu", lexer.tokens[a.name].text, lexer.tokens[a.name].line);
+        if (a.isBlock) { for (UInteger i = a.from; i < a.name; i++) { Print(@" %@", lexer.tokens[i].text); } }
+        [Steps show:lexer.tokens from:a.isBlock ? a.name + 1 : a.from to:a.to];
+    }
+    MutableArray<String *> *own = [MutableArray array]; [Scan declared:lexer.tokens into:own];
+    Log(@"declared %@", [own componentsJoinedByString:@" "]);
+    MutableArray<CaseName> *cases = [MutableArray array]; [Scan switches:lexer.tokens into:cases];
+    for (CaseName c in cases) { Log(@"case %zu %zu %@", c.number, c.line, c.name); }
+    MutableArray<String *> *types = [MutableArray array]; MutableArray<String *> *names = [MutableArray array]; [Scan properties:lexer.tokens types:types names:names];
+    for (UInteger i = 0; i < types.count; i++) { Log(@"property %@ %@", types[i], names[i]); }
+    // the changes, in the order that a program has them
+    MutableArray<String *> *inEnums = [MutableArray array]; MutableArray<UInteger> *ends = [MutableArray array]; [Scan enumNames:lexer.tokens into:inEnums ends:ends];
+    MutableArray<Token> *a = [MutableArray array]; [Scan withEnds:lexer.tokens names:inEnums ends:ends into:a];
+    MutableArray<Token> *b = [MutableArray array]; [Scan withoutOne:a of:@"FileManager" one:@"defaultManager" to:@"File" into:b];
+    MutableArray<Token> *c = [MutableArray array]; [Scan withArguments:b into:c];
+    [Steps show:c from:0 to:c.count];
+    Looper l = [Looper new];
+    for (String *n in own) { [l.own addObject:n]; }
+    if (![l read:c]) { Log(@"%zu wrong %@", l.whyLine, l.why); return; }
+    [Steps show:l.out from:0 to:l.out.count];
+    Resulter r = [Resulter new];
+    MutableArray<Token> *all = [l.out mutableCopy]; if (![r read:all]) { Log(@"%zu wrong %@", r.whyLine, r.why); return; }
+    MutableArray<Token> *d = [MutableArray array]; MutableArray<Token> *found = [r.out mutableCopy]; [Scan withRanges:found into:d];
+    [Steps show:d from:0 to:d.count];
+    // here all that is declared counts as an object
+    Print(@"%@", [Resulter source:r.found objects:own]);
+    // the structs for what properties hold
+    BOOL lines = [Holder hasLines:d]; Holder f = [Holder new];
+    if (![f fixed:d]) { Log(@"%zu wrong %@ %d", f.whyLine, f.why, f.unsupported); return; }
+    Holder h = [Holder new];
+    MutableArray<Token> *rest = [f.out mutableCopy];
+    if (![h read:rest lines:lines]) { Log(@"%zu wrong %@ %d", h.whyLine, h.why, h.unsupported); return; }
+    [Steps show:h.out from:0 to:h.out.count];
+    for (Made m in h.found) { Log(@"held %@ | %@", m.name, m.of); }
+    Print(@"%@%@", [h source:texts], [Holder fixedSource:f.fixed]);
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments;
+    // the folder with the library's texts comes first
+    HeldTexts texts = [HeldTexts new];
+    texts.map = [Steps text:@"map.wyv" in:given[1]]; texts.mapNumbers = [Steps text:@"map_numbers.wyv" in:given[1]];
+    texts.mapText = [Steps text:@"map_text.wyv" in:given[1]]; texts.texts = [Steps text:@"texts.wyv" in:given[1]];
+    for (UInteger k = 2; k < given.count; k++) { @autoreleasepool { [Steps file:given[k] texts:texts]; } }
+    return 0;
+}

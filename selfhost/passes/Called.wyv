@@ -1,0 +1,141 @@
+// `MutableArray<int> *r = ps[i].xs;`: another name for an array in an element, which may then change by it. From there on `r` is `ps[i].xs`,
+// written out, with the subscripts as they were. While it has its name nothing on the way may move, or `r` would be another array than before.
+// Does what `called.rt` does.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Ways.wyv"
+#import "../Instead.wyv"
+
+@interface Called : Object
+@property (strong) Flat *program;
+/// Puts the ways in, and counts the names that are made
+@property (strong) Instead *instead;
++ (void)run:(Flat *)p;
+/// What may be done to the arrays on the way: all else could move what is in them.
++ (BOOL)stays:(String *)selector;
++ (BOOL)sends:(String *)a in:(Expr *)e;
++ (BOOL)moves:(String *)a ways:(UInteger)ways in:(Array<Stmt *> *)body from:(UInteger)from;
++ (BOOL)isArray:(String *)type;
+- (Expr *)hold:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (Expr *)held:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (Stmt *)rows:(Stmt *)s;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+@implementation Called
++ (BOOL)stays:(String *)selector
+{
+    Array<String *> *all = @[@"addObject:", @"addObjectsFromArray:", @"count", @"length", @"containsObject:", @"indexOfObject:", @"objectAtIndex:", @"#at:"];
+    return [all containsObject:selector];
+}
+/// Does `e` send something to what is on the way to `a` that could move it?
++ (BOOL)sends:(String *)a in:(Expr *)e
+{
+    if (e.kind == CallExpr && [Ways is:a in:e.name] && ![Called stays:e.selector]) { return YES; }
+    if (e.kind == SendExpr && ![e.selector isEqualToString:@"#character:"] && ![e.selector hasPrefix:@"."]) {
+        Way *w = [Ways of:e.parts[0]];
+        if (w) { if ([Ways is:a in:w.name] && ![w.name isEqualToString:a] && ![Called stays:e.selector]) { return YES; } }
+    }
+    for (Expr *p in e.parts) { if ([Called sends:a in:p]) { return YES; } }
+    return NO;
+}
+/// Can what is on the way to `a`, with so many subscripts, become something else in `body`?
++ (BOOL)moves:(String *)a ways:(UInteger)ways in:(Array<Stmt *> *)body from:(UInteger)from
+{
+    for (UInteger k = from; k < body.count; k++) {
+        Stmt *s = body[k];
+        if (s.kind == SetStmt && [Ways is:a in:s.name]) { return YES; }
+        if (s.kind == AssignStmt && [Ways is:a in:s.name]) {
+            Expr *i = s.exprs[0]; UInteger many = i.kind == CallExpr && [i.name isEqualToString:@"#inside"] ? i.parts.count : 1;
+            if (many <= ways) { return YES; }
+        }
+        for (Expr *e in s.exprs) { if ([Called sends:a in:e]) { return YES; } }
+        if ([Called moves:a ways:ways in:s.body from:0]) { return YES; }
+        if ([Called moves:a ways:ways in:s.other from:0]) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)isArray:(String *)type { return [type hasPrefix:@"mutable "] && ![type containsString:@"["] && ![type isEqualToString:@"mutable Wyve$String"]; }
+/// The subscript as it is now
+- (Expr *)hold:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    if (e.kind == IntExpr || e.kind == TextExpr || (e.kind == VarExpr && [e.name hasPrefix:@"nth$"])) { return e; }
+    self.instead.count += 1;
+    String *x = [String stringWithFormat:@"at$c%llu", (UInt64)self.instead.count];
+    [out addObject:[Ways place:x of:e line:line]];
+    return [Ways variable:x];
+}
+/// The way with that done to each subscript
+- (Expr *)held:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    if (e.kind != IndexExpr && e.kind != SendExpr) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (UInteger i = 0; i < e.parts.count; i++) {
+        Expr *p = e.parts[i]; Expr *made = i == 0 && e.kind == SendExpr ? [self held:p line:line out:out] : [self hold:p line:line out:out];
+        [parts addObject:made];
+    }
+    return [Ways rebuilt:e parts:parts];
+}
+/// `for (MutableArray<int> *r in ps[i].rows)`: the counter is one like any other. Nil for any other statement
+- (Stmt *)rows:(Stmt *)s
+{
+    if (s.kind != LoopStmt || ![s.name hasPrefix:@".each."] || s.body.count == 0) { return nil; }
+    Stmt *first = s.body[0];
+    if (first.kind != PointerStmt || ![Called isArray:first.type]) { return nil; }
+    Expr *e = first.exprs[0];
+    if (e.kind != IndexExpr || ![e.name containsString:@"."] || ![e.parts[0] isName:s.name]) { return nil; }
+    self.instead.count += 1;
+    String *nth = [String stringWithFormat:@"nth$c%llu", (UInt64)self.instead.count];
+    Stmt *loop = [Stmt make:LoopStmt name:nth line:s.line]; loop.low = s.low; loop.sub = s.sub;
+    [loop.exprs addObject:[Ways variable:[e.name stringByAppendingString:@".count"]]];
+    Expr *each = [Expr make:IndexExpr name:e.name]; [each.parts addObject:[Ways variable:nth]];
+    MutableArray<Stmt *> *inner = [MutableArray array];
+    [inner addObject:[Stmt make:PointerStmt type:first.type name:first.name of:each line:first.line]];
+    for (UInteger k = 1; k < s.body.count; k++) { Stmt *b = s.body[k]; [inner addObject:b]; }
+    [self statements:inner out:loop.body];
+    return loop;
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (UInteger k = 0; k < body.count; k++) {
+        Stmt *s = body[k];
+        if (s.kind == PointerStmt && [Called isArray:s.type]) {
+            Way *w = [Ways of:s.exprs[0]];
+            if (w) { if ([w.name containsString:@"."]) {
+                if ([Called moves:w.name ways:w.subscripts.count in:body from:k + 1]) {
+                    [self.program unsupported:[String stringWithFormat:@"`%@` as another name for an array, where something on the way to that is replaced or taken out further down: write it out, or take a copy with `mutableCopy`", s.name] line:s.line]; return;
+                }
+                Expr *way = [self held:s.exprs[0] line:s.line out:out];
+                MutableArray<Stmt *> *rest = [MutableArray array]; MutableArray<Stmt *> *made = [MutableArray array];
+                for (UInteger j = k + 1; j < body.count; j++) {
+                    Stmt *t = body[j];
+                    BOOL marks = t.kind == GrowingStmt && [t.name isEqualToString:s.name] && ([t.type isEqualToString:@"frozen"] || [t.type isEqualToString:@"fixed"]);
+                    if (!marks) { [rest addObject:t]; }
+                }
+                [self.instead write:rest from:0 name:s.name way:way out:made];
+                [self statements:made out:out];
+                return;
+            } }
+        }
+        Stmt *loop = [self rows:s];
+        if (loop) { [out addObject:loop]; continue; }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { [new.exprs addObject:e]; }
+        [self statements:s.body out:new.body]; [self statements:s.other out:new.other];
+        [out addObject:new];
+    }
+}
++ (void)run:(Flat *)p
+{
+    Called *c = [[Called alloc] init]; c.program = p; c.instead = [Instead in:p];
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            MutableArray<Stmt *> *made = [MutableArray array]; [c statements:m.body out:made];
+            [m.body removeAllObjects]; [m.body addObjectsFromArray:made];
+            if (p.mistakes.count > 0) { return; }
+        }
+    }
+}
+@end

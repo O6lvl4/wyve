@@ -1,0 +1,221 @@
+// `int xs[2][3]` is one array of 6, as it is in C. `xs[i][j]` is the element `i * 3 + j` of it, and `j` is checked by itself: the check of the
+// whole would let `xs[0][4]` through. The parser writes `#grid` and `#at` for them. Does what `grid.rt` does.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+#import "../Subscripts.wyv"
+
+/// An array that has more than one length, and the lengths. An array of strings is there as `names[]`, with none.
+@interface Grid : Object
+@property (copy) String *name;
+@property (strong) MutableArray<Expr *> *sizes;
+- (instancetype)init;
++ (Grid *)of:(String *)name;
+@end
+
+@interface Gridded : Object
+@property (strong) Flat *program;
+/// The innermost first
+@property (strong) MutableArray<Grid *> *all;
+- (instancetype)init;
++ (void)run:(Flat *)p;
+/// Is it an array of strings?
++ (BOOL)holdsStrings:(String *)type;
++ (String *)strings:(String *)x;
++ (Expr *)sizeOf:(Array<Expr *> *)sizes;
+- (Grid *)named:(String *)x;
+- (void)add:(Grid *)g;
+- (void)forget:(String *)x;
+- (Expr *)flat:(String *)a at:(Expr *)i line:(UInteger)line;
+- (Expr *)row:(Expr *)e line:(UInteger)line;
+- (Expr *)block:(Expr *)e;
+- (Expr *)expression:(Expr *)e line:(UInteger)line;
+- (Stmt *)array:(Stmt *)s;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+
+@implementation Grid
+- (instancetype)init { self.name = @""; self.sizes = [MutableArray array]; return self; }
++ (Grid *)of:(String *)name { Grid *g = [[Grid alloc] init]; g.name = name; return g; }
+@end
+
+@implementation Gridded
+- (instancetype)init { self.all = [MutableArray array]; return self; }
++ (BOOL)holdsStrings:(String *)type
+{
+    Array<String *> *all = @[@"Wyve$String", @"mutable Wyve$String", @"growing Wyve$String", @"reading Wyve$String"];
+    return [all containsObject:type];
+}
++ (String *)strings:(String *)x { return [x stringByAppendingString:@"[]"]; }
+- (Grid *)named:(String *)x { for (Grid *g in self.all) { if ([g.name isEqualToString:x]) { return g; } } return nil; }
+- (void)add:(Grid *)g
+{
+    MutableArray<Grid *> *new = [MutableArray array]; [new addObject:g];
+    for (Grid *o in self.all) { [new addObject:o]; }
+    self.all = new;
+}
+- (void)forget:(String *)x
+{
+    MutableArray<Grid *> *new = [MutableArray array];
+    for (Grid *o in self.all) { if (![o.name isEqualToString:x]) { [new addObject:o]; } }
+    self.all = new;
+}
+/// The lengths, multiplied
++ (Expr *)sizeOf:(Array<Expr *> *)sizes
+{
+    Expr *all = sizes[0];
+    for (UInteger k = 1; k < sizes.count; k++) {
+        Expr *n = sizes[k]; BOOL fits = NO;
+        if (all.kind == IntExpr && n.kind == IntExpr) { fits = n.number == 0 || all.number <= 18446744073709551615 / n.number; }
+        all = fits ? [Expr make:IntExpr number:all.number * n.number] : [Expr make:Mul of:all and:n];
+    }
+    return all;
+}
+/// The one subscript that several are
+- (Expr *)flat:(String *)a at:(Expr *)i line:(UInteger)line
+{
+    Flat *p = self.program; String *head = [Walk head:a]; Grid *g = [self named:head]; BOOL isSeveral = i.kind == CallExpr && [i.name isEqualToString:@"#at"] && i.parts.count > 0;
+    if (!g) {
+        if (isSeveral) {
+            [p wrong:[String stringWithFormat:@"`%@` takes one subscript here", a] line:line
+                note:@"in a method that it is passed to, `int xs[2][3]` is one array of 6\nfor a character of a string in an array, give the string a name first"];
+        }
+        return i;
+    }
+    UInteger many = g.sizes.count;
+    if (!isSeveral) { [p wrong:[String stringWithFormat:@"`%@` takes %llu subscripts: a row of it is no value by itself", head, (UInt64)many] line:line]; return i; }
+    if (i.parts.count != many) { [p wrong:[String stringWithFormat:@"`%@` takes %llu subscripts, not %llu", head, (UInt64)many, (UInt64)i.parts.count] line:line]; return i; }
+    Expr *size = g.sizes[0]; Expr *first = i.parts[0];
+    Expr *sum = size.kind == IntExpr && first.kind == IntExpr ? [Subscripts within:size at:first line:line in:p] : [Subscripts wide:first];
+    for (UInteger k = 1; k < many; k++) {
+        Expr *n = g.sizes[k]; Expr *j = [Subscripts within:n at:i.parts[k] line:line in:p]; BOOL fits = NO;
+        if (sum.kind == IntExpr && n.kind == IntExpr && j.kind == IntExpr) {
+            UInt64 most = 18446744073709551615; fits = n.number == 0 || sum.number <= most / n.number;
+            if (fits) { fits = j.number <= most - sum.number * n.number; }
+        }
+        sum = fits ? [Expr make:IntExpr number:sum.number * n.number + j.number] : [Expr make:Add of:[Expr make:Mul of:sum and:[Subscripts wide:n]] and:j];
+    }
+    return sum;
+}
+/// `cells[i]` of `int cells[2][3]`, as an argument: a part of it, like a row of an array of arrays. Nil for anything else
+- (Expr *)row:(Expr *)e line:(UInteger)line
+{
+    if (e.kind != IndexExpr || [e.name containsString:@"."]) { return nil; }
+    Grid *g = [self named:e.name]; Expr *was = e.parts[0];
+    if (!g) { return nil; }
+    if (g.sizes.count != 2 || (was.kind == CallExpr && [was.name isEqualToString:@"#at"])) { return nil; }
+    Expr *i = [self expression:was line:line]; Flat *p = self.program;
+    if (![Ways isPure:i]) { [p unsupported:[String stringWithFormat:@"a call in the subscript of a row of `%@`: put its result in a variable first", e.name] line:line]; return e; }
+    Expr *many = [Subscripts wide:g.sizes[1]];
+    return [Subscripts part:e.name from:[Expr make:Mul of:[Subscripts within:g.sizes[0] at:i line:line in:p] and:many] many:many];
+}
+/// The block is read later, so it is told the lengths of what it uses.
+- (Expr *)block:(Expr *)e
+{
+    MutableArray<Stmt *> *facts = [MutableArray array]; MutableArray<String *> *seen = [MutableArray array];
+    for (Grid *g in self.all) {
+        String *x = [g.name hasSuffix:@"[]"] ? [g.name substringToIndex:g.name.length - 2] : g.name; BOOL isOwn = NO;
+        for (BlockParam q in e.params) { if ([q.name isEqualToString:x]) { isOwn = YES; } }
+        if ([Bodies block:e says:x] && !isOwn && ![seen containsObject:g.name]) {
+            Expr *fact = [Expr call:@"#lengths" selector:g.name];
+            for (Expr *n in g.sizes) { [fact.parts addObject:n]; }
+            [facts addObject:[Stmt doing:fact line:e.line]];
+        }
+        [seen addObject:g.name];
+    }
+    return facts.count == 0 ? e : [Bodies block:e with:facts];
+}
+- (Expr *)expression:(Expr *)e line:(UInteger)line
+{
+    Flat *p = self.program;
+    if (e.kind == BlockExpr) { return [self block:e]; }
+    if (e.kind == IndexExpr) {
+        Expr *i = [self expression:e.parts[0] line:line];
+        // `names[0][1]` is a byte of a string
+        if (i.kind == CallExpr && [i.name isEqualToString:@"#at"] && i.parts.count == 2) {
+            Grid *names = [self named:[Gridded strings:e.name]];
+            if (names) { return [[Expr send:@"characterAtIndex:" to:[[Expr make:IndexExpr name:e.name] with:i.parts[0]]] with:[Subscripts wide:i.parts[1]]]; }
+        }
+        return [[Expr make:IndexExpr name:e.name] with:[self flat:e.name at:i line:line]];
+    }
+    if (e.kind == CallExpr && ([e.selector isEqualToString:@"count"] || [e.selector isEqualToString:@"length"])) {
+        Grid *g = [self named:e.name];
+        if (g) { [p wrong:[String stringWithFormat:@"`%@` has %llu lengths, so it has no `%@`", e.name, (UInt64)g.sizes.count, e.selector] line:line]; return e; }
+    }
+    if (e.kind == VarExpr) {
+        String *head = [Walk head:e.name]; Grid *g = [self named:head];
+        if (g) { if ([e.name isEqualToString:[head stringByAppendingString:@".count"]]) { [p wrong:[String stringWithFormat:@"`%@` has %llu lengths, so it has no `count`", head, (UInt64)g.sizes.count] line:line]; return e; } }
+        // `sizeof(xs) / sizeof(xs[0])` of `int xs[2][3]` is 2
+        if (![e.name hasSuffix:@".#first"]) { return e; }
+        String *x = [e.name substringToIndex:e.name.length - 7]; Grid *of = [self named:x];
+        if (of) { if (of.sizes.count > 0) { return [Subscripts wide:of.sizes[0]]; } }
+        return [Ways variable:[x stringByAppendingString:@".#"]];
+    }
+    if (e.parts.count == 0) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) {
+        Expr *row = nil;
+        if (e.kind == CallExpr || e.kind == SendExpr) { row = [self row:a line:line]; }
+        Expr *made = row ? row : [self expression:a line:line];
+        [parts addObject:made];
+    }
+    return [Ways rebuilt:e parts:parts];
+}
+/// `int xs[n]` or `Ball balls[2][3]`
+- (Stmt *)array:(Stmt *)s
+{
+    Expr *n = s.exprs[0]; Stmt *new = [Walk copy:s];
+    if (n.kind == CallExpr && [n.name isEqualToString:@"#grid"]) {
+        for (Expr *size in n.parts) { if (size.kind == IntExpr && size.number == 0) { [self.program wrong:[String stringWithFormat:@"a length of `%@` is 0", s.name] line:s.line]; return s; } }
+        Grid *g = [Grid of:s.name];
+        for (Expr *size in n.parts) { [g.sizes addObject:size]; }
+        [self add:g]; [new.exprs addObject:[Gridded sizeOf:n.parts]];
+        return new;
+    }
+    [new.exprs addObject:[self expression:n line:s.line]];
+    [self forget:s.name]; [self forget:[Gridded strings:s.name]];
+    if (s.kind == RecordsStmt && [Gridded holdsStrings:s.type]) { [self add:[Grid of:[Gridded strings:s.name]]]; }
+    return new;
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    MutableArray<Grid *> *before = [MutableArray array];
+    for (Grid *g in self.all) { [before addObject:g]; }
+    for (Stmt *s in body) {
+        if (s.kind == BufferStmt || s.kind == RecordsStmt) { [out addObject:[self array:s]]; continue; }
+        if (s.kind == DoStmt) {
+            Expr *e = s.exprs[0];
+            if (e.kind == CallExpr && [e.name isEqualToString:@"#lengths"]) { Grid *g = [Grid of:e.selector]; for (Expr *n in e.parts) { [g.sizes addObject:n]; } [self add:g]; continue; }
+        }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) {
+            Expr *made = [self expression:e line:s.line];
+            if (s.kind == AssignStmt && new.exprs.count == 0) { made = [self flat:s.name at:made line:s.line]; }
+            [new.exprs addObject:made];
+        }
+        [self statements:s.body out:new.body]; [self statements:s.other out:new.other];
+        [out addObject:new];
+        if (s.kind == PointerStmt || (s.kind == GrowingStmt && ![s.type isEqualToString:@"fixed"] && ![s.type isEqualToString:@"frozen"])) {
+            [self forget:[Gridded strings:s.name]];
+            if ([Gridded holdsStrings:s.type]) { [self add:[Grid of:[Gridded strings:s.name]]]; }
+        }
+        if (s.kind == DeclareStmt || s.kind == RecordStmt) { [self forget:[Gridded strings:s.name]]; }
+    }
+    self.all = before;
+}
++ (void)run:(Flat *)p
+{
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            Gridded *g = [[Gridded alloc] init]; g.program = p; Sig *s = m.sig;
+            for (Param *q in s.params) { if ([q.typeName containsString:@" "] && [Gridded holdsStrings:q.typeName]) { [g.all addObject:[Grid of:[Gridded strings:q.name]]]; } }
+            MutableArray<Stmt *> *made = [MutableArray array]; [g statements:m.body out:made]; m.body = made;
+            if (p.mistakes.count > 0) { return; }
+        }
+    }
+}
+@end

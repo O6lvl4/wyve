@@ -1,0 +1,140 @@
+// A small operating system for a board with 16 KB of memory: tasks that take turns, files in memory, and a shell.
+#import "board.wyv"
+#import "kernel.wyv"
+#import "programs.wyv"
+#import "workers.wyv"
+
+@interface File : Object
+@property (copy) String *name;
+@property (copy) String *text;
+@end
+
+@implementation File
+@end
+
+@interface Shell : Object <Program>
+@property (weak) Kernel *kernel;
+@property (strong) MutableArray<File *> *files;
+@property (copy) String *line;
+@end
+
+@implementation Shell
+
+- (instancetype)initWithKernel:(Kernel *)kernel
+{
+    self = [super init];
+    if (self) {
+        _kernel = kernel;
+        _files = [MutableArray array];
+        _line = @"";
+    }
+    return self;
+}
+
+- (String *)name { return @"shell"; }
+
+- (int)step
+{
+    int key = [Console key];
+    if (key < 0) { return AT_A_KEY; }
+    if (key == 13 || key == 10) {
+        [Console print:@"\n"];
+        [self obey:self.line];
+        self.line = @"";
+        if (!self.kernel.isOff) { [Console print:@"> "]; }
+    } else if (key == 127 || key == 8) {
+        if (self.line.length > 0) {
+            self.line = [self.line substringToIndex:self.line.length - 1];
+            [Console print:[String stringWithFormat:@"%c %c", (Byte)8, (Byte)8]];
+        }
+    } else if (key >= 32 && self.line.length < 60) {
+        String *typed = [String stringWithFormat:@"%c", (Byte)key];
+        self.line = [self.line stringByAppendingString:typed];
+        [Console print:typed];
+    }
+    return AT_ONCE;
+}
+
+- (void)say:(String *)text { [Console print:[text stringByAppendingString:@"\n"]]; }
+
+- (File *)fileNamed:(String *)name
+{
+    for (File *file in self.files) { if ([file.name isEqualToString:name]) { return file; } }
+    return nil;
+}
+
+- (void)work:(UInt32)kind on:(UInt32)input
+{
+    UInt32 worker = [self.kernel freeWorker];
+    if (worker == 0) {
+        [self say:@"all workers are busy"];
+        return;
+    }
+    Job *job = [[Job alloc] initWithWorker:worker kind:kind input:input];
+    [self say:[String stringWithFormat:@"task %d", [self.kernel start:job with:worker]]];
+}
+
+- (void)obey:(String *)line
+{
+    MutableArray<String *> *words = [line componentsSeparatedByString:@" "];
+    String *what = words[0];
+    String *with = words.count > 1 ? words[1] : @"";
+    if ([what isEqualToString:@""]) {
+        return;
+    } else if ([what isEqualToString:@"help"]) {
+        [self say:@"ps  stop N  beat  primes N  spin  crash  dive  ls  write NAME TEXT  cat NAME  rm NAME  uptime  off"];
+    } else if ([what isEqualToString:@"ps"]) {
+        for (Task *task in self.kernel.tasks) {
+            [self say:[String stringWithFormat:@"%d %@ %u", task.number, task.program.name, task.steps]];
+        }
+    } else if ([what isEqualToString:@"stop"]) {
+        [self say:[self.kernel stop:with.intValue] ? @"stopped" : @"no such task"];
+    } else if ([what isEqualToString:@"beat"]) {
+        Beat *beat = [[Beat alloc] init];
+        beat.left = 5;
+        [self say:[String stringWithFormat:@"task %d", [self.kernel start:beat]]];
+    } else if ([what isEqualToString:@"primes"]) {
+        [self work:PRIMES on:(UInt32)MAX(with.intValue, 0)];
+    } else if ([what isEqualToString:@"spin"]) {
+        [self work:SPIN on:0];
+    } else if ([what isEqualToString:@"crash"]) {
+        [self work:CRASH on:4];
+    } else if ([what isEqualToString:@"dive"]) {
+        [self work:DIVE on:0];
+    } else if ([what isEqualToString:@"ls"]) {
+        for (File *file in self.files) { [self say:[String stringWithFormat:@"%@ %zu", file.name, file.text.length]]; }
+    } else if ([what isEqualToString:@"write"] && words.count > 2) {
+        File *file = [self fileNamed:with];
+        if (!file) {
+            file = [[File alloc] init];
+            file.name = with;
+            [self.files addObject:file];
+        }
+        file.text = [line substringFromIndex:what.length + with.length + 2];
+    } else if ([what isEqualToString:@"cat"]) {
+        File *file = [self fileNamed:with];
+        if (file) { [self say:file.text]; } else { [self say:@"no such file"]; }
+    } else if ([what isEqualToString:@"rm"]) {
+        File *file = [self fileNamed:with];
+        if (file) { [self.files removeObject:file]; }
+    } else if ([what isEqualToString:@"uptime"]) {
+        [self say:[String stringWithFormat:@"%u ms", [Console now]]];
+    } else if ([what isEqualToString:@"off"]) {
+        self.kernel.isOff = YES;
+    } else {
+        [self say:[String stringWithFormat:@"%@: what is that? Try help", what]];
+    }
+}
+
+@end
+
+int main(void)
+{
+    [Console open];
+    [Console print:@"\nWyve OS\n> "];
+    Kernel *kernel = [[Kernel alloc] init];
+    [kernel start:[[Shell alloc] initWithKernel:kernel]];
+    [kernel run];
+    [Console print:@"bye\n"];
+    return 0;
+}

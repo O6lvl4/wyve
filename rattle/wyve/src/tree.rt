@@ -4,9 +4,12 @@ use crate::devices::{Device, Interrupt};
 use crate::lex::Token;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Number { Int, UInt64, Float, Double, Byte, Int64, Bool, UInt32 }
+pub enum Number { Int, UInt64, Float, Double, Byte, Int64, Bool, UInt32,
+    /// The `UInt64` of a program for a machine whose addresses have 32 bits, where that is no `UInteger`. Only while types are checked:
+    /// see `wide.rt`
+    Wide }
 
-pub const NUMBERS: [(&str, Number); 8] = [
+pub const NUMBERS: [(&str, Number); 9] = [
     ("int", Number::Int),
     ("Wyve$UInt64", Number::UInt64),
     ("float", Number::Float),
@@ -15,6 +18,7 @@ pub const NUMBERS: [(&str, Number); 8] = [
     ("Wyve$Int64", Number::Int64),
     ("BOOL", Number::Bool),
     ("Wyve$UInt32", Number::UInt32),
+    ("Wyve$Wide", Number::Wide),
 ];
 
 impl Number {
@@ -37,8 +41,13 @@ impl Number {
     }
 }
 
+/// What the library calls a type in the names of its methods: it has one for both that have 64 bits without a sign.
+pub fn in_library(ty: &str) -> &str {
+    if ty == "Wyve$Wide" { "Wyve$UInt64" } else { ty }
+}
+
 /// The numbers that can be the keys of a dictionary.
-pub const KEY_TYPES: [Number; 5] = [Number::Int, Number::Int64, Number::UInt64, Number::Byte, Number::UInt32];
+pub const KEY_TYPES: [Number; 6] = [Number::Int, Number::Int64, Number::UInt64, Number::Byte, Number::UInt32, Number::Wide];
 
 /// Of what follows `dictionary `, what the keys are, if that is not strings, and what it holds: `int, Ball`.
 pub fn keys_of(held: &str) -> (Option<Number>, &str) {
@@ -63,6 +72,10 @@ pub enum Op { Add, Sub, Mul, Div, Rem, Lt, Le, Gt, Ge, Eq, Ne, BitAnd, BitOr, Bi
     Wrap,
     WrapSub,
     WrapMul,
+    /// `<<` and `>>` of what the compiler puts into one number of 64 bits, such as where an array starts and how much is in it. No
+    /// source can say these, and `elab` makes the others of them
+    Pack,
+    Unpack,
     /// `MIN(a, b)` and `MAX(a, b)`
     Min,
     Max,
@@ -76,7 +89,7 @@ impl Op {
             Op::Add => "+", Op::Sub => "-", Op::Mul => "*", Op::Div => "/", Op::Rem => "%",
             Op::Lt => "<", Op::Le => "<=", Op::Gt => ">", Op::Ge => ">=", Op::Eq => "==", Op::Ne => "!=",
             Op::BitAnd => "&", Op::BitOr => "|", Op::BitXor => "^", Op::Shl => "<<", Op::Shr => ">>",
-            Op::And => "&&", Op::Or => "||", Op::Wrap => "?+", Op::WrapSub => "?-", Op::WrapMul => "?*",
+            Op::And => "&&", Op::Or => "||", Op::Wrap => "?+", Op::WrapSub => "?-", Op::WrapMul => "?*", Op::Pack => "<<", Op::Unpack => ">>",
             Op::Min => "MIN", Op::Max => "MAX", Op::Like => "copysign",
         }
     }
@@ -85,25 +98,30 @@ impl Op {
 /// What is worked out of one number, the same on every machine. The last three give a condition back as it is, and say how
 /// often it holds: `__builtin_unpredictable(c)`, and `__builtin_expect(c, YES)` or with `NO`.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum MathOp { Sqrt, Floor, Ceil, Trunc, Round, Fabs, Abs, Unforeseen, Mostly, Seldom, Ahead }
+pub enum MathOp { Sqrt, Floor, Ceil, Trunc, Round, Fabs, Abs, Lowest, Unforeseen, Mostly, Seldom, Ahead,
+    /// How many bits of a number without a sign are 1. No source has a word for it: `bits.rt` finds the loops that count them
+    Ones,
+    /// That a number with a point fits where it is converted to, or that a note has been left: then what comes of it does not matter
+    Held }
 
 impl MathOp {
     pub fn name(self) -> &'static str {
         match self {
             MathOp::Sqrt => "sqrt", MathOp::Floor => "floor", MathOp::Ceil => "ceil", MathOp::Trunc => "trunc",
-            MathOp::Round => "round", MathOp::Fabs => "fabs", MathOp::Abs => "abs",
+            MathOp::Round => "round", MathOp::Fabs => "fabs", MathOp::Abs => "abs", MathOp::Lowest => "__builtin_ctzll",
             MathOp::Unforeseen => "__builtin_unpredictable", MathOp::Mostly => "#mostly", MathOp::Seldom => "#seldom", MathOp::Ahead => "#ahead",
+            MathOp::Ones => "#ones", MathOp::Held => "#held",
         }
     }
 
     pub fn named(s: &str) -> Option<MathOp> {
-        [MathOp::Sqrt, MathOp::Floor, MathOp::Ceil, MathOp::Trunc, MathOp::Round, MathOp::Fabs, MathOp::Abs, MathOp::Unforeseen, MathOp::Mostly, MathOp::Seldom, MathOp::Ahead]
+        [MathOp::Sqrt, MathOp::Floor, MathOp::Ceil, MathOp::Trunc, MathOp::Round, MathOp::Fabs, MathOp::Abs, MathOp::Lowest, MathOp::Unforeseen, MathOp::Mostly, MathOp::Seldom, MathOp::Ahead]
             .iter().find(|f| f.name() == s).copied()
     }
 
     /// Does it only say something, about a condition or about when to calculate? It is what it is given.
     pub fn is_hint(self) -> bool {
-        matches!(self, MathOp::Unforeseen | MathOp::Mostly | MathOp::Seldom | MathOp::Ahead)
+        matches!(self, MathOp::Unforeseen | MathOp::Mostly | MathOp::Seldom | MathOp::Ahead | MathOp::Held)
     }
 }
 
@@ -124,9 +142,12 @@ pub fn hint_of(e: &Expr) -> Option<(MathOp, &Expr)> {
 /// The same for `sin(x)` and its like, which are methods of `Wyve$Math` for a `double` and for a `float`.
 pub const LIB: &str = "#lib";
 
+/// Eight slots of a hash table at once: `in:from:of:` and `takenIn:from:`. Only the prelude calls it.
+pub const EIGHT: &str = "Wyve$Eight";
+
 /// Is a call of this no call, but worked out in place?
 pub fn is_worked(iface: &str) -> bool {
-    iface == "Wyve$Bits" || iface == MATH
+    iface == "Wyve$Bits" || iface == EIGHT || iface == MATH
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -250,8 +271,8 @@ pub struct Contracts {
     pub symbol: Option<String>,
     /// `@link("sqlite3")`: the library that has it
     pub link: Option<String>,
-    /// Of a function of C, what `without_objects` finds: which numbers stand for something that has to be there, and whether it
-    /// returns where something is
+    /// Of a function of C, what `without_objects` finds: which numbers stand for something that has to be there, with `& ` in front
+    /// of the name if C puts one there, and whether it returns where something is
     pub objects: Vec<String>,
     pub gives_place: bool,
     /// `@async`: how many values it gives, when `without_waits` has counted them
@@ -401,6 +422,14 @@ pub struct Module {
     pub keeps: Vec<(String, String, u64)>,
     /// The methods of those that are properties: of which, the name, and whether it may only be read
     pub asked: Vec<(String, String, bool)>,
+    /// The protocols of which there is an `id<Engine>` that is no parameter, and where: see `protocols::at_places`
+    pub anys: Vec<(String, u64)>,
+    /// The types of arrays of objects, as `lists.rt` names them, and where
+    pub rows: Vec<(String, u64)>,
+    /// The methods of protocols that are `@optional`: the selector, and where
+    pub optional: Vec<(String, u64)>,
+    /// `forwardingTargetForSelector:`: of which type, the property that gets what the type does not answer itself, and where
+    pub forwards: Vec<(String, String, u64)>,
 }
 
 impl Module {
@@ -408,7 +437,7 @@ impl Module {
         Module {
             ifaces: Vec::new(), impls: Vec::new(), extensions: Vec::new(), defs: Vec::new(), arrays: Vec::new(), enums: Vec::new(),
             structs: Vec::new(), readonly: Vec::new(), shared: Vec::new(), columnar: Vec::new(), devices: Vec::new(), interrupts: Vec::new(), heap: Vec::new(), objects: Vec::new(),
-            protocols: Vec::new(), keeps: Vec::new(), asked: Vec::new(),
+            protocols: Vec::new(), keeps: Vec::new(), asked: Vec::new(), anys: Vec::new(), rows: Vec::new(), optional: Vec::new(), forwards: Vec::new(),
         }
     }
 }

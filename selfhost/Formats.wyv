@@ -1,0 +1,160 @@
+// What `[String stringWithFormat:]` calls: a method of `Format` for each format that a program has, whose name says its pieces. Does what `source` and
+// `pieces_of` in `format.rt` do.
+
+#import "Lexer.wyv"
+
+/// How one value is shown: `kind` is the letter in the name, `s d u c H h g` or `f`. `number` is how many places or digits, and with `isWide` there is a
+/// width, with flags: 1 for `-`, 2 for `0`, 4 for `+` and 8 for a space.
+@interface Shown : Struct
+@property BOOL isText;
+@property String *text;
+@property Byte kind;
+@property UInteger number;
+@property BOOL isWide;
+@property UInteger width;
+@property UInteger flags;
+- (BOOL)isNumber;
+/// The flags as `Output pad:` has them: 16 is for what has no sign, whatever it begins with.
+- (UInteger)signs;
+/// Room for a number: 20 digits and a sign, or what a `double` with 20 places needs
+- (UInteger)room;
+- (String *)type;
+/// Where the text of a number starts, in the array `to`
+- (String *)spelled:(String *)to at:(UInteger)i;
+@end
+
+@interface Formats
+/// How one piece is named: `d`, `f2`, `w8p1s`
++ (Shown)piece:(String *)key;
+/// The pieces of the format that a method of `Format` is for, also the texts between them
++ (void)parts:(String *)selector into:(MutableArray<Shown> *)out;
++ (BOOL)isShort:(String *)selector;
++ (UInteger)leading:(String *)s;
++ (String *)head:(String *)selector of:(Array<Shown> *)values;
++ (String *)body:(Array<Shown> *)parts;
+/// All of them; nothing if there are none
++ (String *)source:(Array<String *> *)selectors;
+@end
+@implementation Shown
+- (BOOL)isNumber { return self.kind != 's' && (self.kind != 'c' || self.isWide); }
+- (UInteger)signs
+{
+    if (!self.isWide) { return 0; }
+    if (self.kind == 'u') { return self.flags % 4; }
+    return self.kind == 'h' || self.kind == 'H' || self.kind == 'c' || self.kind == 's' ? self.flags % 4 + 16 : self.flags;
+}
+- (UInteger)room { return self.kind == 'f' ? 360 : self.kind == 'g' ? 60 : self.kind == 'c' ? 1 : 24; }
+- (String *)type
+{
+    switch (self.kind) {
+        case 's': return @"Wyve$String"; case 'u': case 'H': case 'h': return @"Wyve$UInt64"; case 'd': return @"Wyve$Int64"; case 'c': return @"Wyve$Byte"; default: return @"double";
+    }
+}
+- (String *)spelled:(String *)to at:(UInteger)i
+{
+    switch (self.kind) {
+        case 'u': return [String stringWithFormat:@"[Wyve$Output spell:%@ size:24 digits:p%lu minus:NO]", to, i];
+        case 'd': return [String stringWithFormat:@"[Wyve$Output spell:%@ size:24 integer:p%lu]", to, i];
+        case 'f': return [String stringWithFormat:@"[Wyve$Output spell:%@ size:360 number:p%lu places:%lu]", to, i, self.number];
+        case 'g': return [String stringWithFormat:@"[Wyve$Short spell:%@ size:60 number:p%lu digits:%lu]", to, i, self.number];
+        case 'H': return [String stringWithFormat:@"[Wyve$Output spell:%@ size:24 hex:p%lu upper:YES]", to, i];
+        case 'h': return [String stringWithFormat:@"[Wyve$Output spell:%@ size:24 hex:p%lu upper:NO]", to, i];
+        default: return @"0";
+    }
+}
+@end
+@implementation Formats
+/// How many digits it begins with
++ (UInteger)leading:(String *)s { UInteger n = 0; while (n < s.length && s[n] >= '0' && s[n] <= '9') { n += 1; } return n; }
++ (Shown)piece:(String *)key
+{
+    Shown p = {.text = @"", .kind = 'f'};
+    if (key.length == 0) { return p; }
+    Byte c = key[0]; String *rest = [key substringFromIndex:1]; UInteger n = [Formats leading:rest];
+    if (c == 'w') {
+        UInteger width = n > 0 ? (UInteger)[[rest substringToIndex:n] intValue] : 0; String *more = [rest substringFromIndex:n]; String *after = [more hasPrefix:@"p"] ? [more substringFromIndex:1] : more;
+        UInteger k = [Formats leading:after]; UInteger flags = k > 0 ? (UInteger)[[after substringToIndex:k] intValue] : 0; Shown inside = [Formats piece:[after substringFromIndex:k]];
+        inside.isWide = YES; inside.width = width; inside.flags = flags;
+        return inside;
+    }
+    if (c == 's' || c == 'd' || c == 'u' || c == 'c' || c == 'H' || c == 'h' || c == 'g') { p.kind = c; }
+    if (n > 0) { p.number = (UInteger)[[rest substringToIndex:n] intValue]; }
+    return p;
+}
++ (void)parts:(String *)selector into:(MutableArray<Shown> *)out
+{
+    Array<String *> *labels = [selector componentsSeparatedByString:@":"];
+    for (String *k in [labels[0] componentsSeparatedByString:@"_"]) {
+        if (![k hasPrefix:@"x"]) { [out addObject:[Formats piece:k]]; continue; }
+        MutableString *text = [MutableString string];
+        for (UInteger i = 1; i + 1 < k.length; i += 2) {
+            int high = k[i] <= '9' ? k[i] - 48 : k[i] - 87; int low = k[i + 1] <= '9' ? k[i + 1] - 48 : k[i + 1] - 87; Byte one[1] = {(Byte)(high * 16 + low)};
+            [text appendString:[String stringWithBytes:one length:1]];
+        }
+        [out addObject:(Shown){.isText = YES, .text = [text copy]}];
+    }
+}
++ (BOOL)isShort:(String *)selector
+{
+    MutableArray<Shown> *all = [MutableArray array]; [Formats parts:selector into:all];
+    for (Shown p in all) { if (!p.isText && p.kind == 'g') { return YES; } }
+    return NO;
+}
++ (String *)head:(String *)selector of:(Array<Shown> *)values
+{
+    MutableArray<String *> *params = [MutableArray array];
+    for (String *l in [selector componentsSeparatedByString:@":"]) {
+        if (l.length > 0 && params.count < values.count) { [params addObject:[String stringWithFormat:@"%@:(%@)p%lu", l, [values[params.count] type], params.count]]; }
+    }
+    return [@"+ (Wyve$String *)" stringByAppendingString:[params componentsJoinedByString:@" "]];
+}
++ (String *)body:(Array<Shown> *)parts
+{
+    MutableArray<Shown> *values = [MutableArray array]; MutableArray<String *> *lines = [MutableArray array];
+    for (Shown p in parts) { if (!p.isText) { [values addObject:p]; } }
+    if (parts.count == 1 && values.count == 1) {
+        Shown p = values[0];
+        // a number alone is made where it stays
+        if (!p.isWide && (p.kind == 'u' || p.kind == 'd')) {
+            return [String stringWithFormat:@"Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:24];\nWyve$UInteger at = %@;\nreturn [Wyve$String stringWithBytes:text + at length:24 - at];",
+                [p spelled:@"text" at:0]];
+        }
+    }
+    MutableArray<String *> *spelled = [MutableArray array]; MutableArray<String *> *sizes = [MutableArray array]; MutableArray<String *> *puts = [MutableArray array];
+    for (UInteger i = 0; i < values.count; i++) {
+        Shown p = values[i]; String *of = [p isNumber] ? @"s" : @"p"; UInteger room = [p room];
+        if ([p isNumber]) {
+            [lines addObject:[String stringWithFormat:@"Wyve$Byte n%lu[%lu];", i, room]]; String *first = p.kind == 'c' ? [String stringWithFormat:@"n%lu[0] = p%lu; ", i, i] : @"";
+            String *start = [p spelled:[String stringWithFormat:@"n%lu", i] at:i];
+            [spelled addObject:[String stringWithFormat:@"%@Wyve$UInteger a%lu = %@; Wyve$String *s%lu = [Wyve$String stringWithBytes:n%lu + a%lu length:%lu - a%lu];", first, i, start, i, i, i, room, i]];
+        }
+        if (p.isWide) { [sizes addObject:[String stringWithFormat:@"[Wyve$Output widthOf:%@%lu width:%lu flags:%lu]", of, i, p.width, [p signs]]]; }
+        else if (p.kind != 'c') { [sizes addObject:[String stringWithFormat:@"%@%lu.length", of, i]]; }
+    }
+    [lines addObjectsFromArray:spelled]; UInteger fixed = 0; UInteger i = 0;
+    for (Shown p in parts) {
+        if (p.isText) { fixed += p.text.length; for (UInteger k = 0; k < p.text.length; k++) { [puts addObject:[String stringWithFormat:@"text[at] = %d; at += 1;", (int)p.text[k]]]; } continue; }
+        String *of = [p isNumber] ? @"s" : @"p";
+        if (p.isWide) { [puts addObject:[String stringWithFormat:@"at += [Wyve$Output pad:%@%lu to:text + at room:text.length - at width:%lu flags:%lu];", of, i, p.width, [p signs]]]; }
+        else if (p.kind == 'c') { fixed += 1; [puts addObject:[String stringWithFormat:@"text[at] = p%lu; at += 1;", i]]; }
+        else { [puts addObject:[String stringWithFormat:@"at += [Wyve$Output put:%@%lu to:text + at room:text.length - at];", of, i]]; }
+        i += 1;
+    }
+    [sizes addObject:[String stringWithFormat:@"%lu", fixed]];
+    [lines addObject:[String stringWithFormat:@"Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:%@];", [sizes componentsJoinedByString:@" + "]]]; [lines addObject:@"Wyve$UInteger at = 0;"];
+    [lines addObjectsFromArray:puts]; [lines addObject:@"return [Wyve$String stringWithBytes:text length:at];"];
+    return [lines componentsJoinedByString:@"\n"];
+}
++ (String *)source:(Array<String *> *)selectors
+{
+    if (selectors.count == 0) { return @""; }
+    MutableString *heads = [MutableString string]; MutableString *bodies = [MutableString string];
+    for (String *s in selectors) {
+        MutableArray<Shown> *parts = [MutableArray array]; [Formats parts:s into:parts]; MutableArray<Shown> *values = [MutableArray array];
+        for (Shown p in parts) { if (!p.isText) { [values addObject:p]; } }
+        String *head = [Formats head:s of:values]; [heads appendString:head]; [heads appendString:@";\n"];
+        [bodies appendString:head]; [bodies appendString:@"\n{\n"]; [bodies appendString:[Formats body:parts]]; [bodies appendString:@"\n}\n"];
+    }
+    return [String stringWithFormat:@"@interface Wyve$Format\n%@@end\n@implementation Wyve$Format\n%@@end\n", [heads copy], [bodies copy]];
+}
+@end

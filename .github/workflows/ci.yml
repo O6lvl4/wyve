@@ -11,7 +11,8 @@ permissions:
 
 # A new push to a pull request ends the run for the one before.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  # of what waits on develop only the newest is run: it holds what the others do
+  group: ci-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 
@@ -22,6 +23,8 @@ jobs:
     timeout-minutes: 20
     outputs:
       passed: ${{ steps.passed.outputs.passed }}
+      less: ${{ steps.passed.outputs.less }}
+      whole: ${{ steps.passed.outputs.whole }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,11 +33,11 @@ jobs:
         id: passed
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/passed.py >> "$GITHUB_OUTPUT"
+        run: .github/passed.sh >> "$GITHUB_OUTPUT"
       - run: |
           rattle/linux/get.sh "$RUNNER_TEMP/rattle"
-          rattle/linux/build.sh "$RUNNER_TEMP/rattle/build/rattle" "$RUNNER_TEMP/rattle/library" out wyvec
-          mkdir bin; cp out/wyvec bin/
+          rattle/linux/build.sh "$RUNNER_TEMP/rattle/build/rattle" "$RUNNER_TEMP/rattle/library" out wyvec dump
+          mkdir bin; cp out/wyvec out/dump bin/
           for t in arm64-macos aarch64-linux; do rattle/linux/cross.sh "$RUNNER_TEMP/rattle" $t bin/wyvec-$t; done
           bin/wyvec --version; tar -czf bin.tar.gz bin; sha256sum bin/*
       - uses: actions/upload-artifact@v4
@@ -48,7 +51,7 @@ jobs:
   # Linux only: development happens on a Mac, where all of it runs anyway.
   part:
     needs: rattle
-    if: needs.rattle.outputs.passed != 'true'
+    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -63,11 +66,29 @@ jobs:
           name: rattle-bin
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: python3 test.py quick ${{ matrix.part }}
+      # the tests that are in Wyve
+      - if: matrix.part == '1/6'
+        run: |
+          build/wyvec exe tests/scripts/little.wyv -o little && ./little build/wyvec
+          build/wyvec exe tests/scripts/checks.wyv -o checks && ./checks build/wyvec
+
+  # Programs made at random that change arrays, dictionaries and structs, however far down, have to print what they should.
+  steps:
+    needs: rattle
+    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rattle-bin
+      - run: tar -xzf bin.tar.gz && bin/wyvec exe tests/scripts/steps.wyv -o steps && ./steps bin/wyvec 40
 
   # Programs without an operating system, started in QEMU.
   bare:
     needs: rattle
-    if: needs.rattle.outputs.passed != 'true'
+    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -76,8 +97,105 @@ jobs:
         with:
           name: rattle-bin
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
-      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends qemu-system-arm lld
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends qemu-system-arm qemu-system-misc lld
+      - run: |
+          rustup toolchain install 1.100.0 --profile minimal -c llvm-tools -t thumbv7em-none-eabihf -t thumbv7m-none-eabi -t thumbv6m-none-eabi; rustup default 1.100.0
+          cargo install --locked --git https://github.com/wyve-lang/llvm-irlink --rev 9e473234b8007a6bd20cd88c0d479285e8217376
       - run: python3 test.py boots
+
+  # Each program in WebAssembly, where an address has 32 bits.
+  wasi:
+    needs: rattle
+    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rattle-bin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
+      - run: |
+          rustup toolchain install 1.100.0 --profile minimal -c llvm-tools -t wasm32-wasip1; rustup default 1.100.0
+          cargo install --locked --git https://github.com/wyve-lang/llvm-irlink --rev 9e473234b8007a6bd20cd88c0d479285e8217376
+      - run: python3 test.py wasi
+
+  # The same compiler, built by rustc: it has to say what the one built by Rattle says.
+  crate:
+    needs: rattle
+    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rattle-bin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
+      - run: |
+          rustup toolchain install 1.100.0 --profile minimal -c llvm-tools -c clippy -c rustfmt -t wasm32-wasip1 -t aarch64-unknown-linux-musl
+          rustup default 1.100.0
+      - run: cargo fmt --check && cargo clippy --all-targets -- -D warnings
+        working-directory: rust
+      - run: WYVEC=$PWD/../build/wyvec cargo test -- --nocapture
+        working-directory: rust
+
+  # The compiler in Wyve (selfhost/README.md) has to make of each text what the one in Rattle makes of it, down to the mistakes. What
+  # changes one of them changes the other, too. The texts are made at random, but the same each time. Four parts next to each other, as
+  # one after the other they take longer than 15 minutes on a slow machine.
+  selfhost:
+    needs: rattle
+    if: needs.rattle.outputs.passed != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      # each says something else
+      fail-fast: false
+      matrix:
+        include:
+          - part: passes
+            programs: stage
+            compare: bin/wyvec exe selfhost/scripts/stages.wyv -o stages && ./stages stage out/dump 1 1000
+          - part: check
+            programs: funs last swept
+            compare: bin/wyvec exe selfhost/scripts/funs.wyv -o functions && ./functions funs out/dump && bin/wyvec exe selfhost/scripts/last.wyv -o checks && ./checks last out/dump && bin/wyvec exe selfhost/scripts/swept.wyv -o loops && ./loops swept out/dump
+          - part: whole
+            programs: wyvec joined loads modules exprs passes tokens packages
+            compare: bin/wyvec exe selfhost/scripts/compare.wyv -o comparing && ./comparing . out/dump 1500 && bin/wyvec exe selfhost/scripts/funs.wyv -o functions && ./functions - out/dump wyvec
+          - part: text
+            programs: wyvec whole
+            compare: bin/wyvec exe selfhost/scripts/whole.wyv -o compare && ./compare whole out/dump wyvec bin/wyvec
+    name: selfhost ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rattle-bin
+      - run: |
+          tar -xzf bin.tar.gz; mkdir out; cp bin/dump out/
+          printf '%s\n' ${{ matrix.programs }} | xargs -P 4 -I{} bin/wyvec exe selfhost/{}.wyv -o {}
+      - run: ${{ matrix.compare }}
+
+  # The compiler in Wyve compiles itself, and once more with the result: the two have to be the same
+  itself:
+    needs: rattle
+    if: needs.rattle.outputs.passed != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rattle-bin
+      - run: tar -xzf bin.tar.gz
+      - run: bin/wyvec exe selfhost/scripts/rooms.wyv -o rooms && ./rooms selfhost/passes
+      - run: bin/wyvec exe selfhost/scripts/itself.wyv -o itself && ./itself bin/wyvec
 
   # Would the tests notice code that is broken? It is about them and not about wyvec, so it runs when asked for:
   #   gh workflow run ci.yml --ref BRANCH
@@ -99,7 +217,7 @@ jobs:
   # and only a wrong result is an error. The race that counts is the one on a quiet Mac.
   race:
     needs: rattle
-    if: needs.rattle.outputs.passed != 'true'
+    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
     runs-on: ubuntu-26.04 # clang 20 or later, the versions that speed is measured with
     steps:
       - uses: actions/checkout@v4
@@ -109,15 +227,18 @@ jobs:
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: grep -m1 "model name" /proc/cpuinfo; python3 bench/race/race.py --report
 
-  # One name for all of them. The name is an old one: passed.py looks for it.
+  # One name for all of them. The name is an old one: passed.sh looks for it. It has another one where some were left out, and the branch
+  # that this goes into has not passed them either: then they still have to run on develop.
   lean-core:
-    needs: [rattle, part, race, bare]
+    name: ${{ needs.rattle.outputs.whole == 'false' && 'lean-core, in part' || 'lean-core' }}
+    needs: [rattle, part, steps, race, bare, wasi, crate, selfhost, itself]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - run: |
-          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }} ${{ needs.bare.result }}" in
-            "success false success success success") ;;
-            "success true skipped skipped skipped") echo "The same files have passed before." ;;
+          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.rattle.outputs.less }} ${{ needs.part.result }} ${{ needs.steps.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.crate.result }} ${{ needs.selfhost.result }} ${{ needs.itself.result }}" in
+            "success false false success success success success success success success success") ;;
+            "success false true skipped skipped skipped skipped skipped skipped success success") echo "Only what holds the two compilers against each other." ;;
+            "success true "*" skipped skipped skipped skipped skipped skipped skipped skipped") echo "The same files have passed before." ;;
             *) exit 1 ;;
           esac

@@ -32,6 +32,7 @@ enum When {
 
 struct Literals<'a> {
     program: &'a Program,
+    methods: &'a Methods,
     count: u64,
     /// Has a method been called in this statement by now?
     acted: bool,
@@ -67,6 +68,24 @@ fn is_steady(e: &Expr) -> bool {
         Expr::Call(_, make, all) => make == "#make" && all.iter().all(|a| is_steady(a)),
         e => is_constant(e),
     }
+}
+
+/// `[@[@"a", @"b"] containsObject:x]`: the strings, and `x`
+pub fn among(e: &Expr) -> Option<(&[Expr], &Expr)> {
+    let Expr::Send(to, s, args) = e else { return None };
+    let (Expr::Call(l, _, all), [x]) = (&**to, args.as_slice()) else { return None };
+    let fits = l == LIST && s == "containsObject:" && !all.is_empty() && all.len() <= 64 && all.iter().all(|a| matches!(a, Expr::Text(_)));
+    if fits { Some((all.as_slice(), x)) } else { None }
+}
+
+/// The same without the array: `x` is held against one after the other. For an `x` that can be worked out again and again
+pub fn one_of(all: &[Expr], x: &Expr) -> Expr {
+    let asked = |t: &Expr| match x {
+        Expr::Var(x) => Expr::Call(x.clone(), String::from("isEqualToString:"), vec![t.clone()]),
+        x => Expr::Send(Box::new(x.clone()), String::from("isEqualToString:"), vec![t.clone()]),
+    };
+    let first = asked(&all[0]);
+    all[1..].iter().fold(first, |a, t| Expr::Binary(Op::Or, Box::new(a), Box::new(asked(t))))
 }
 
 /// What takes a key, or an element of a set, and as which of its arguments
@@ -191,8 +210,7 @@ pub fn declare(names: &mut Names, s: &Stmt) {
 impl<'a> Literals<'a> {
     /// What the method `s` of `ty` takes as its argument `k`. If it is not known of what, all methods of that name have to take the same.
     fn takes(&self, ty: Option<&String>, s: &str, k: usize) -> Option<String> {
-        let mut all = self.program.ifaces.iter().chain(self.program.extensions.iter()).filter(|i| ty.map_or(true, |t| *t == i.0))
-            .flat_map(|i| i.1.iter()).filter(|m| m.selector == s).map(|m| m.params.get(k).and_then(|p| held(&p.ty)));
+        let mut all = self.methods.named(s).into_iter().filter(|m| ty.map_or(true, |t| t == m.0)).map(|m| m.1.params.get(k).and_then(|p| held(&p.ty)));
         let first = all.next()??;
         if all.all(|t| t.as_ref() == Some(&first)) { Some(first) } else { None }
     }
@@ -270,7 +288,7 @@ impl<'a> Literals<'a> {
 
     /// May working it out do more than read? A block may do anything, and so may a method of the program or one that asks the system.
     fn calls(&self, names: &Names, e: &Expr) -> bool {
-        let own = |s: &String| self.program.ifaces.iter().chain(self.program.extensions.iter()).any(|i| i.1.iter().any(|m| m.selector == *s));
+        let own = |s: &String| self.methods.has(s);
         e.any(&|e| match e {
             Expr::Block(_, _, _) => true,
             _ if is_literal(e) => false,
@@ -395,6 +413,12 @@ impl<'a> Literals<'a> {
     }
 
     fn expr(&mut self, names: &Names, e: &Expr, when: When, first: &mut Vec<Stmt>, line: u64) -> E<Expr> {
+        if let Some((all, x @ Expr::Var(n))) = among(e) {
+            if lookup(names, n).is_some_and(|t| t == TEXT) && !self.methods.has("isEqualToString:") {
+                self.read = true;
+                return Ok(one_of(all, x));
+            }
+        }
         let later = if when == When::Again { When::Again } else { When::Maybe };
         let lazy = |k: usize| match e {
             Expr::Binary(Op::And | Op::Or, _, _) | Expr::Cond(_, _, _) => k > 0,
@@ -584,7 +608,8 @@ impl Program {
             return Ok(self);
         }
         let mut all = Vec::new();
-        let mut l = Literals { program: &self, count: 0, acted: false, read: false, made: Vec::new() };
+        let methods = Methods::declared(&self, true);
+        let mut l = Literals { program: &self, methods: &methods, count: 0, acted: false, read: false, made: Vec::new() };
         for (n, defs, line) in self.impls.iter() {
             let mut new = Vec::new();
             for (d, b) in defs.iter() {

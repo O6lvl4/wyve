@@ -1,0 +1,138 @@
+// The prelude is read at each start, and a program uses little of it. So the bodies of its methods are cut out of the text before it is parsed, and each
+// is parsed when something calls it. Does what `outlined` in `later.rt` does.
+
+#import "Lexer.wyv"
+
+/// A method in the text of the prelude: declared, with what is said of it, or written out
+@interface Unit : Object
+@property UInteger from;
+@property UInteger to;
+/// The line it starts on, and how many it has
+@property UInteger line;
+@property UInteger lines;
+/// Where its body starts, if that stands between a `{` and a `}` with lines of their own, and on which line, or 0
+@property UInteger body;
+@property UInteger bodyLine;
+/// The words of its name, and how many of them have not been seen yet
+@property (strong) MutableArray<String *> *labels;
+@property UInteger missing;
+@end
+@implementation Unit
+- (instancetype)init { self.labels = [MutableArray array]; return self; }
+@end
+
+@interface Outline : Object
+/// The text without the bodies. All lines stay where they are.
+@property (copy) String *text;
+/// The bodies that were cut out, and the line of each
+@property (strong) MutableArray<String *> *bodies;
+@property (strong) MutableArray<UInteger> *lines;
+/// With `words`, only the methods all of whose labels are among these, or are in a method that is there: whoever calls one writes them.
++ (Outline *)of:(String *)text words:(Array<String *> *)words all:(BOOL)all;
++ (BOOL)isLetter:(Byte)c;
++ (void)words:(String *)text into:(MutableArray<String *> *)out;
++ (void)labels:(String *)line into:(MutableArray<String *> *)out;
++ (BOOL)units:(String *)text into:(MutableArray<Unit *> *)out;
++ (void)use:(Array<Unit *> *)units of:(String *)text words:(Array<String *> *)words;
+- (void)cut:(Array<Unit *> *)units of:(String *)text;
+@end
+@implementation Outline
+- (instancetype)init { self.text = @""; self.bodies = [MutableArray array]; self.lines = [MutableArray array]; return self; }
++ (BOOL)isLetter:(Byte)c { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; }
+/// The words in a text
++ (void)words:(String *)text into:(MutableArray<String *> *)out
+{
+    UInteger i = 0;
+    while (i < text.length) {
+        if (![Outline isLetter:text[i]]) { i += 1; continue; }
+        UInteger from = i;
+        while (i < text.length && [Outline isLetter:text[i]]) { i += 1; }
+        if (!(text[from] >= '0' && text[from] <= '9')) { [out addObject:[text substringFrom:from length:i - from]]; }
+    }
+}
+/// The words in the name of the method that this line starts: `put` and `at` of `+ (void)put:(int)x at:(int)i`, each once
++ (void)labels:(String *)line into:(MutableArray<String *> *)out
+{
+    // the type of what it returns comes first, and that of a parameter after each `:`
+    UInteger i = 0; UInteger n = line.length;
+    while (i < n && line[i] != ')') { i += 1; }
+    if (i < n) { i += 1; }
+    while (i < n) {
+        while (i < n && line[i] == ' ') { i += 1; }
+        UInteger from = i;
+        while (i < n && [Outline isLetter:line[i]]) { i += 1; }
+        if (from < i) { String *w = [line substringFrom:from length:i - from]; if (![out containsObject:w]) { [out addObject:w]; } }
+        if (i >= n) { return; }
+        if (line[i] != ':') { return; }
+        // `:(const int *)xs`, or the type of a block
+        int deep = 0; i += 1;
+        while (i < n) {
+            if (deep == 0 && line[i] != '(') { break; }
+            if (line[i] == '(') { deep += 1; }
+            if (line[i] == ')') { deep -= 1; }
+            i += 1;
+        }
+        while (i < n && [Outline isLetter:line[i]]) { i += 1; }
+    }
+}
+/// NO: one does not end, which is for the parser to complain of.
++ (BOOL)units:(String *)text into:(MutableArray<Unit *> *)out
+{
+    // what stands before a method and is about it starts at `start`; `open` is the method that is not at its end yet
+    UInteger at = 0; UInteger line = 1; UInteger start = 0; UInteger startLine = 1; Unit *open = nil;
+    for (String *l in [text componentsSeparatedByString:@"\n"]) {
+        UInteger next = at + l.length + 1; BOOL isHead = !open && ([l hasPrefix:@"- ("] || [l hasPrefix:@"+ ("]); BOOL ends = NO;
+        if (isHead) { Unit *u = [[Unit alloc] init]; u.from = start; u.line = startLine; [Outline labels:l into:u.labels]; u.missing = u.labels.count; open = u; }
+        if (open) {
+            if (!isHead && open.bodyLine == 0 && [l isEqualToString:@"{"]) { open.body = at; open.bodyLine = line; }
+            ends = open.bodyLine > 0 ? [l isEqualToString:@"}"] : [l hasSuffix:@";"] || [l hasSuffix:@"}"];
+        } else { ends = [l hasPrefix:@"@interface"] || [l hasPrefix:@"@implementation"] || [l hasPrefix:@"@end"] || [l hasPrefix:@"@protocol"]; }
+        if (ends) {
+            if (open) { Unit *u = open; u.to = MIN(next, text.length); u.lines = line + 1 - u.line; [out addObject:u]; open = nil; }
+            start = next; startLine = line + 1;
+        }
+        at = next; line += 1;
+    }
+    return !open;
+}
+/// Counts down what is missing of each: a method that is there has words, too.
++ (void)use:(Array<Unit *> *)units of:(String *)text words:(Array<String *> *)words
+{
+    MutableDictionary<String *, MutableArray<UInteger> *> *named = [MutableDictionary dictionary]; MutableArray<String *> *todo = [words mutableCopy];
+    for (UInteger k = 0; k < units.count; k++) {
+        for (String *w in units[k].labels) { if (!named[w]) { named[w] = [MutableArray array]; } [named[w] addObject:k]; }
+    }
+    while (todo.count > 0) {
+        String *w = todo[todo.count - 1]; [todo removeLastObject];
+        if (!named[w]) { continue; }
+        MutableArray<UInteger> *all = [named[w] mutableCopy]; [named removeObjectForKey:w];
+        for (UInteger k in all) {
+            Unit *u = units[k]; u.missing -= 1;
+            if (u.missing == 0) { [Outline words:[text substringFrom:u.from length:u.to - u.from] into:todo]; }
+        }
+    }
+}
+- (void)cut:(Array<Unit *> *)units of:(String *)text
+{
+    MutableString *out = [MutableString string]; UInteger at = 0;
+    for (Unit *u in units) {
+        [out appendString:[text substringFrom:at length:u.from - at]]; at = u.to; UInteger left = u.lines;
+        if (u.missing == 0) {
+            if (u.bodyLine == 0) { [out appendString:[text substringFrom:u.from length:u.to - u.from]]; continue; }
+            [out appendString:[text substringFrom:u.from length:u.body - u.from]]; [out appendString:@"{"]; left = u.line + u.lines - u.bodyLine;
+            UInteger end = text[u.to - 1] == '\n' ? u.to - 1 : u.to;
+            [self.lines addObject:u.bodyLine]; [self.bodies addObject:[text substringFrom:u.body length:end - u.body]];
+        }
+        for (UInteger k = 0; k < left; k++) { if (k + 1 == left && u.missing == 0) { [out appendString:@"}"]; } [out appendString:@"\n"]; }
+    }
+    [out appendString:[text substringFromIndex:at]]; self.text = [out copy];
+}
++ (Outline *)of:(String *)text words:(Array<String *> *)words all:(BOOL)all
+{
+    Outline *o = [[Outline alloc] init]; MutableArray<Unit *> *units = [MutableArray array]; o.text = text;
+    if (![Outline units:text into:units]) { return o; }
+    if (all) { for (Unit *u in units) { u.missing = 0; } } else { [Outline use:units of:text words:words]; }
+    [o cut:units of:text];
+    return o;
+}
+@end

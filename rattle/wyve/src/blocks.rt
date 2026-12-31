@@ -10,6 +10,8 @@
 //!     + (void)each$…:(int *)xs … low$1:(int)low$1                        `each:do:`, for this block
 //!       { … body(xs[i]); … }    →    { … [T f$block1:xs[i] low:low$1]; … }
 
+use crate::texts::AS;
+use crate::conform::renamed_all;
 use crate::conform::ADDED_TO_STRINGS;
 use crate::constants::{common, worked, written};
 use crate::lex::{tokens, Kind, Mistake, Token};
@@ -42,6 +44,17 @@ struct Ran {
 
 /// The innermost comes first.
 type Scope = Vec<(String, Held)>;
+
+/// What `x`, as it is written, is called here: `apart` gave names of their own to variables that shared one, but it does not look into
+/// blocks, nor at what is called. The innermost is meant.
+fn meant(env: &Scope, x: &str) -> String {
+    let head = x.split(['.', '$']).next().unwrap_or(x);
+    let is_it = |y: &str| y.strip_prefix(head).map_or(false, |more| more.is_empty() || more.strip_prefix(AS).map_or(false, |k| k.parse::<u64>().is_ok()));
+    match env.iter().find(|c| is_it(&c.0)) {
+        Some(c) if !head.is_empty() && !x.starts_with(&c.0) => format!("{}{}", c.0, &x[head.len()..]),
+        _ => String::from(x),
+    }
+}
 
 /// One thing from around a block, with its name there.
 type Capture = (String, Held);
@@ -234,6 +247,97 @@ fn direction(a: &str, b: &str, body: &[Stmt]) -> Option<bool> {
 
 fn body_of(toks: &[Token]) -> Result<Vec<Stmt>, Mistake> {
     Parser::new(toks.to_vec()).stmts()
+}
+
+/// Every name that a body declares, also in the blocks inside of it.
+fn declared_deep(body: &[Stmt], out: &mut Vec<String>) {
+    fn inside(e: &Expr, out: &mut Vec<String>) {
+        if let Expr::Block(ps, toks, _) = e {
+            out.extend(ps.iter().map(|p| p.1.clone()));
+            if let Ok(b) = body_of(toks) {
+                declared_deep(&b, out);
+            }
+        }
+        for a in e.parts() {
+            inside(a, out);
+        }
+    }
+    declares(body, out);
+    for s in body.iter() {
+        for e in s.exprs() {
+            inside(e, out);
+        }
+        for b in s.bodies() {
+            declared_deep(b, out);
+        }
+    }
+}
+
+/// Brackets that are open while the words of a block are gone through.
+struct Open {
+    /// `[a b:c]` and not `a[b]`
+    is_message: bool,
+    /// Where in the tokens it is
+    at: usize,
+    /// How many `?` wait for their `:`
+    asks: usize,
+}
+
+/// The body of a block with `name` for each variable in it. It is still words, so what is no variable has to be told from its place: a
+/// field, a label, and the name of a message. A block that declares one of the names itself stays as it is, and `meant` sees to it.
+pub fn renamed_inside(name: &dyn Fn(&str) -> String, ps: &[(String, String)], toks: &[Token]) -> Vec<Token> {
+    let is_new = |t: &Token| matches!(&t.kind, Kind::Word(w) if name(w) != *w);
+    if !toks.iter().any(is_new) {
+        return toks.to_vec();
+    }
+    let mut own: Vec<String> = ps.iter().map(|p| p.1.clone()).collect();
+    match body_of(toks) {
+        Ok(b) => declared_deep(&b, &mut own),
+        Err(_) => return toks.to_vec(),
+    }
+    if own.iter().any(|x| name(x) != *x) {
+        return toks.to_vec();
+    }
+    let mut open: Vec<Open> = Vec::new();
+    // is there a value right before this, so that a word is the name of a message?
+    let mut value = false;
+    let mut out: Vec<Token> = Vec::new();
+    for (k, t) in toks.iter().enumerate() {
+        let mut new = t.clone();
+        let mut is_value = false;
+        match &t.kind {
+            Kind::Word(w) => {
+                let after_dot = k > 0 && toks[k - 1].is_symbol(".");
+                let in_message = open.last().is_some_and(|o| o.is_message);
+                let is_label = toks.get(k + 1).is_some_and(|n| n.is_symbol(":")) && open.last().map_or(true, |o| o.asks == 0);
+                if !after_dot && !(in_message && (value || is_label)) {
+                    new.kind = Kind::Word(name(w));
+                }
+                is_value = !["return", "in", "else", "case", "do"].contains(&w.as_str());
+            }
+            Kind::Symbol(s) => match *s {
+                "[" | "(" | "{" | "@[" | "@{" => open.push(Open { is_message: *s == "[" && !value, at: k, asks: 0 }),
+                "]" | ")" | "}" => {
+                    let closed = open.pop();
+                    // `[(a) b]`: what is in the parentheses is what it is sent to, and `(int)b` is no value yet
+                    let is_receiver = |c: &Open| open.last().is_some_and(|o| o.is_message && o.at + 1 == c.at);
+                    is_value = *s == "]" || *s == ")" && closed.as_ref().is_some_and(is_receiver);
+                }
+                "?" => if let Some(o) = open.last_mut() {
+                    o.asks += 1;
+                },
+                ":" => if let Some(o) = open.last_mut() {
+                    o.asks = o.asks.saturating_sub(1);
+                },
+                _ => {}
+            },
+            Kind::Text(_) | Kind::Int(_) | Kind::Float(_) | Kind::Double(_) => is_value = true,
+            _ => {}
+        }
+        value = is_value;
+        out.push(new);
+    }
+    out
 }
 
 /// Whether a block puts whole numbers in order, upwards or downwards. Those that it calls equal are then
@@ -541,8 +645,14 @@ pub fn parsed(text: &str) -> E<Module> {
     })
 }
 
+/// That a block may not change what it was made with.
+pub fn not_in_a_block(x: &str) -> String {
+    format!("a block gets a copy of `{}`, so it cannot change it; what it finds can go in an array that grows", x)
+}
+
 impl Rewriting {
     fn sorted(&mut self, ty: &str) {
+        let ty = in_library(ty);
         self.sorts.retain(|t| t != ty);
         self.sorts.insert(0, String::from(ty));
     }
@@ -634,10 +744,22 @@ impl Rewriting {
         self.count += 1;
         let n = self.count;
         let has: Vec<String> = ps.iter().map(|p| p.0.clone()).collect();
-        if has != types {
+        // a block that takes any `UInt64` takes a `UInteger`, too
+        let same = has.len() == types.len() && has.iter().zip(types.iter()).all(|(a, b)| a == b || a == "Wyve$Wide" && b == "Wyve$UInt64");
+        if !same {
             return wrong(line, format!("this block is a `^({})`, and is passed where a `^({})` is expected", has.join(", "), types.join(", ")));
         }
         let mut body = body_of(toks).map_err(|m| vec![m])?;
+        let mut here: Vec<String> = ps.iter().map(|p| p.1.clone()).collect();
+        declares(&body, &mut here);
+        let real = |x: &str| {
+            let head = x.split(['.', '$']).next().unwrap_or(x);
+            if head.is_empty() || here.iter().any(|h| h == head) {
+                return String::from(x);
+            }
+            meant(env, x)
+        };
+        body = renamed_all(&real, &body);
         if let Some(a) = &self.answers {
             let mut around: Vec<(String, Type)> = ps.iter().map(|p| (p.1.clone(), named_type(&p.0))).collect();
             around.extend(env.iter().map(|(x, h)| (x.clone(), match h {
@@ -652,6 +774,8 @@ impl Rewriting {
         declares(&body, &mut own);
         let mut used = Vec::new();
         uses(&body, &mut used);
+        // those in a block inside of this one
+        used = used.iter().map(|x| real(x)).collect();
         if used.iter().any(|x| x == "self") {
             return unsupported(line, String::from("`self` in a block: put what it needs of it in a variable first"));
         }
@@ -669,7 +793,7 @@ impl Rewriting {
         sets(&body, &mut changed);
         if let Some(x) = changed.iter().find(|x| around.iter().any(|c| c.0 == **x)) {
             let x = if x == THIS { "self" } else { x.as_str() };
-            return wrong(line, format!("a block gets a copy of `{}`, so it cannot change it; what it finds can go in an array that grows", x));
+            return wrong(line, not_in_a_block(x));
         }
         let mut captures: Vec<Capture> = Vec::new();
         for (x, h) in around.iter() {
@@ -725,9 +849,11 @@ impl Rewriting {
             }
         }
         inside.extend(env.iter().filter(|c| matches!(c.1, Held::Block(_))).cloned());
+        // what comes along stays as it was
+        let fixed = captures.iter().filter(|c| matches!(&c.1, Held::Value(Type::Record(_, false, _)))).map(|c| c.0.clone()).collect();
         let sig = Sig {
             selector: first.clone(), first: first.clone(), params, gives, contracts, line, method: false,
-            fixed: Vec::new(), is_private: false, flat: Flat::none()
+            fixed, is_private: false, flat: Flat::none()
         };
         let there = Place { at: place.at, iface: place.iface.clone(), first: first.clone() };
         let body = self.stmts(&there, inside, &body)?;
@@ -892,6 +1018,8 @@ impl Rewriting {
 
     fn call(&mut self, place: &Place, env: &Scope, line: u64, x: &str, s: &str, args: &[Expr]) -> E<Expr> {
         if let Some(f) = x.strip_prefix("^") {
+            let f = meant(env, f);
+            let f = f.as_str();
             if f == "exp" && lookup(env, f).is_none() {
                 if args.len() != 1 {
                     return wrong(line, format!("`exp` takes one number, not {}", args.len()));
@@ -1011,6 +1139,7 @@ impl Rewriting {
             Expr::Block(ps, body, l) if ps.len() == 2 && ps[0].0 == ty && ps[1].0 == ty => Some((ps, body, *l)),
             _ => None,
         };
+        let ty = String::from(in_library(&ty));
         if let Some((ps, body, _)) = written {
             if let Some(up) = plain_order(ps, body) {
                 self.sorted(&ty);
@@ -1112,7 +1241,7 @@ impl Rewriting {
             },
             Expr::Binary(op, a, b) => match op {
                 Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::And | Op::Or => Some(Number::Bool),
-                Op::Shl | Op::Shr => worked(self.number_of(env, a), None),
+                Op::Shl | Op::Shr | Op::Pack | Op::Unpack => worked(self.number_of(env, a), None),
                 _ => {
                     let own = |e: &Expr| if matches!(e, Expr::Int(_)) { Some(None) } else { self.number_of(env, e).map(|t| Some(t)) };
                     let (a, b) = (own(a)?, own(b)?);
@@ -1173,6 +1302,8 @@ impl Rewriting {
                 // a block may read it
                 Stmt::Growing(t, x, _, _) if t == "fixed" => match lookup(&env, x) {
                     Some(Held::Array(t, _)) => Some((x, Held::Array(t.clone(), true))),
+                    // what a call returned, or what is held as it was made
+                    Some(Held::Growing(t)) if t != "Wyve$String" => Some((x, Held::Array(t.clone(), true))),
                     _ => None,
                 },
                 // a dictionary, too

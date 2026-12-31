@@ -1,0 +1,202 @@
+// Names of their own for variables that share one: which kinds of variables a name stands for, and the statements with other names. The pass that
+// goes over a program with this is `Apart`; `Stored` asks it for the structs of one function.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Walk.wyv"
+#import "Scope.wyv"
+#import "Ways.wyv"
+#import "Inside.wyv"
+#import "Shapes.wyv"
+
+/// A name, and the kinds of variables that it stands for. One of the compiler's own that keeps its name has none.
+@interface Meaning : Object
+@property (copy) String *name;
+@property (strong) MutableArray<String *> *kinds;
++ (Meaning *)of:(String *)name;
+@end
+@implementation Meaning
++ (Meaning *)of:(String *)name { Meaning *m = [[Meaning alloc] init]; m.name = name; m.kinds = [MutableArray array]; return m; }
+@end
+/// Brackets that are open while the words of a block are gone through
+@interface Bracket : Struct
+/// `[a b:c]` and not `a[b]`
+@property BOOL isMessage;
+/// Where in the words it is
+@property UInteger at;
+/// How many `?` wait for their `:`
+@property UInteger asks;
+@end
+
+@interface OwnNames : Object
+@property (strong) MutableArray<Meaning *> *all;
+/// If this is there, only structs and arrays of them are told apart, and not by the pool.
+@property (strong) Shapes *shapes;
+- (instancetype)init;
++ (NamePair)declared:(Stmt *)s level:(UInteger)level;
+- (NamePair)declares:(Stmt *)s level:(UInteger)level;
+- (void)mean:(String *)name as:(String *)kind;
+- (Meaning *)meaning:(String *)name;
+- (String *)name:(String *)x now:(Array<NamePair> *)now;
+- (Expr *)inside:(Expr *)e now:(Array<NamePair> *)now;
+- (Expr *)blocks:(Expr *)e now:(Array<NamePair> *)now;
+- (void)rename:(Array<Stmt *> *)body level:(UInteger)level now:(Array<NamePair> *)was out:(MutableArray<Stmt *> *)out;
++ (String *)walked:(String *)i now:(Array<NamePair> *)now;
+@end
+@implementation OwnNames
+- (instancetype)init { self.all = [MutableArray array]; return self; }
+/// The variable that `s` declares, and as what: an array, a string or a struct in another pool is another one. What says that an array does not
+/// change any more declares nothing.
++ (NamePair)declared:(Stmt *)s level:(UInteger)level
+{
+    String *kind = @""; UInt64 n = level;
+    switch (s.kind) {
+        case DeclareStmt: case LoopStmt: break;
+        case RecordStmt: kind = [String stringWithFormat:@"%llu %@", n, s.type]; break;
+        case RecordsStmt: kind = [String stringWithFormat:@"%llu %@[]", n, s.type]; break;
+        case PointerStmt: kind = [String stringWithFormat:@"%llu %@ *", n, s.type]; break;
+        case GrowingStmt:
+            if ([s.type isEqualToString:@"fixed"] || [s.type isEqualToString:@"frozen"]) { return (NamePair){.first = @"", .second = @""}; }
+            kind = [String stringWithFormat:@"%llu %@ +", n, s.type]; break;
+        case BufferStmt: kind = [String stringWithFormat:@"%llu %@[]", n, [Numbers nameOf:s.number]]; break;
+        default: return (NamePair){.first = @"", .second = @""};
+    }
+    return (NamePair){.first = s.name, .second = kind};
+}
+- (NamePair)declares:(Stmt *)s level:(UInteger)level
+{
+    if (!self.shapes) { return [OwnNames declared:s level:level]; }
+    switch (s.kind) {
+        case DeclareStmt: case BufferStmt: case LoopStmt: return (NamePair){.first = s.name, .second = @""};
+        case RecordStmt: case RecordsStmt: case PointerStmt: case GrowingStmt: {
+            String *kind = @"";
+            if ([self.shapes has:s.type]) { kind = s.kind == RecordStmt ? s.type : [@"*" stringByAppendingString:s.type]; }
+            return (NamePair){.first = s.name, .second = kind};
+        }
+        default: return (NamePair){.first = @"", .second = @""};
+    }
+}
+- (void)mean:(String *)name as:(String *)kind
+{
+    Meaning *m = [self meaning:name];
+    if (!m) { m = [Meaning of:name]; [self.all addObject:m]; }
+    if (![m.kinds containsObject:kind]) { [m.kinds addObject:kind]; }
+}
+- (Meaning *)meaning:(String *)name { for (Meaning *m in self.all) { if ([m.name isEqualToString:name]) { return m; } } return nil; }
+/// What the variable `x`, maybe with fields after it, is called now
+- (String *)name:(String *)x now:(Array<NamePair> *)now
+{
+    // what a block keeps of `m` is `m$f`, a variable of its own
+    String *head = [Walk head:x];
+    if ([head containsString:@"$"]) { for (Meaning *m in self.all) { if (m.kinds.count == 0 && [m.name isEqualToString:head]) { return x; } } }
+    for (UInteger i = now.count; i > 0; i--) {
+        String *m = now[i - 1].first;
+        if ([x hasPrefix:m] && (x.length == m.length || x[m.length] == '.' || x[m.length] == '$')) { return [now[i - 1].second stringByAppendingString:[x substringFromIndex:m.length]]; }
+    }
+    return x;
+}
+/// The body of a block with the new name for each variable in it. It is still words, so what is no variable has to be told from its place: a field,
+/// a label, and the name of a message. A block that declares one of the names itself stays as it is.
+- (Expr *)inside:(Expr *)e now:(Array<NamePair> *)now
+{
+    BOOL any = NO;
+    for (Token t in e.body) { if (t.kind == WordToken) { if (![[self name:t.text now:now] isEqualToString:t.text]) { any = YES; } } }
+    if (!any) { return e; }
+    MutableArray<String *> *own = [MutableArray array]; MutableArray<Stmt *> *b = [MutableArray array];
+    if (![Inside read:e said:@[] into:b]) { return e; }
+    [Inside declared:b said:e.said into:own];
+    for (BlockParam p in e.params) { [own addObject:p.name]; }
+    for (String *x in own) { if (![[self name:x now:now] isEqualToString:x]) { return e; } }
+    Expr *new = [Expr make:BlockExpr number:0]; new.line = e.line;
+    for (BlockParam p in e.params) { [new.params addObject:p]; }
+    for (Stmt *s in e.said) { [new.said addObject:s]; }
+    // is there a value right before this, so that a word is the name of a message?
+    MutableArray<Bracket> *open = [MutableArray array]; BOOL value = NO;
+    for (UInteger k = 0; k < e.body.count; k++) {
+        Token t = e.body[k]; BOOL isValue = NO; UInteger last = open.count;
+        if (t.kind == WordToken) {
+            BOOL afterDot = k > 0 && [e.body[k - 1] isSymbol:@"."]; BOOL inMessage = last > 0 && open[last - 1].isMessage;
+            BOOL isLabel = k + 1 < e.body.count && [e.body[k + 1] isSymbol:@":"] && (last == 0 || open[last - 1].asks == 0);
+            isValue = ![@[@"return", @"in", @"else", @"case", @"do"] containsObject:t.text];
+            if (!afterDot && !(inMessage && (value || isLabel))) { t.text = [self name:t.text now:now]; }
+        }
+        if (t.kind == TextToken || t.kind == IntToken || t.kind == FloatToken || t.kind == DoubleToken) { isValue = YES; }
+        if (t.kind == SymbolToken) {
+            String *s = t.text;
+            if ([@[@"[", @"(", @"{", @"@[", @"@{"] containsObject:s]) { [open addObject:(Bracket){.isMessage = !value && [s isEqualToString:@"["], .at = k, .asks = 0}]; }
+            else if ([s isEqualToString:@"]"] || [s isEqualToString:@")"] || [s isEqualToString:@"}"]) {
+                // `[(a) b]`: what is in the parentheses is what it is sent to, and `(int)b` is no value yet
+                BOOL isReceiver = last > 1 && open[last - 2].isMessage && open[last - 2].at + 1 == open[last - 1].at;
+                isValue = [s isEqualToString:@"]"] || ([s isEqualToString:@")"] && isReceiver);
+                if (last > 0) { [open removeLastObject]; }
+            }
+            else if (last > 0 && [s isEqualToString:@"?"]) { open[last - 1].asks += 1; }
+            else if (last > 0 && [s isEqualToString:@":"] && open[last - 1].asks > 0) { open[last - 1].asks -= 1; }
+        }
+        value = isValue; [new.body addObject:t];
+    }
+    return new;
+}
+- (Expr *)blocks:(Expr *)e now:(Array<NamePair> *)now
+{
+    if (e.kind == BlockExpr) { return [self inside:e now:now]; }
+    if (e.parts.count == 0) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) { [parts addObject:[self blocks:a now:now]]; }
+    return [Ways rebuilt:e parts:parts];
+}
+/// `body` with another name for a variable whose name stood for another kind first. `was` says what the names mean where it begins, the innermost
+/// last.
+/// The name of a loop, `.each.q.d.k`, with the name that `q` has now; empty if that is the same one.
++ (String *)walked:(String *)i now:(Array<NamePair> *)now
+{
+    if (![i hasPrefix:@".each."]) { return @""; }
+    String *rest = [i substringFromIndex:6]; UInteger dot = rest.length;
+    for (UInteger k = rest.length; k > 0; k--) { if (rest[k - 1] == '.') { dot = k - 1; break; } }
+    if (dot == rest.length) { return @""; }
+    String *path = [rest substringToIndex:dot];
+    for (UInteger k = now.count; k > 0; k--) {
+        NamePair m = now[k - 1];
+        if (![Ways is:path in:m.first]) { continue; }
+        return [m.first isEqualToString:m.second] ? @"" : [String stringWithFormat:@".each.%@%@", m.second, [rest substringFromIndex:m.first.length]];
+    }
+    return @"";
+}
+- (void)rename:(Array<Stmt *> *)body level:(UInteger)level now:(Array<NamePair> *)was out:(MutableArray<Stmt *> *)out
+{
+    MutableArray<NamePair> *now = [was mutableCopy];
+    for (Stmt *s in body) {
+        NamePair d = [self declares:s level:level]; String *to = @"";
+        if (d.first.length > 0) {
+            // what comes a second time in one place says something about the same variable
+            for (UInteger i = was.count; i < now.count; i++) { if (to.length == 0) { if ([now[i].first isEqualToString:d.first]) { to = now[i].second; } } }
+            Meaning *m = to.length == 0 ? [self meaning:d.first] : nil;
+            if (m) {
+                for (UInteger k = 0; k < m.kinds.count; k++) {
+                    if ([m.kinds[k] isEqualToString:d.second]) { to = k == 0 ? d.first : [String stringWithFormat:@"%@$as%llu", d.first, (UInt64)k]; }
+                }
+            }
+        }
+        // what a loop goes through is in its name, and may have another one now
+        if (s.kind == LoopStmt) { String *walked = [OwnNames walked:s.name now:now]; if (walked.length > 0) { to = walked; d.first = s.name; } }
+        BOOL isNew = to.length > 0; NamePair n = {.first = d.first, .second = to}; Stmt *new = [Walk copy:s]; Array<NamePair> *known = [now copy];
+        for (Expr *e in s.exprs) {
+            Expr *named = [Bodies rename:e by:^String *(String *x) { return [self name:x now:known]; }];
+            [new.exprs addObject:[self blocks:named now:now]];
+        }
+        UInteger deeper = s.kind == PoolStmt ? level + 1 : level;
+        if (s.body.count > 0 || s.other.count > 0) {
+            MutableArray<NamePair> *inside = [now mutableCopy];
+            if (isNew && s.kind == LoopStmt) { [inside addObject:n]; }
+            [self rename:s.body level:deeper now:inside out:new.body]; [self rename:s.other level:deeper now:inside out:new.other];
+        }
+        // `fixed` says something of an array, and is no new one
+        if (s.kind == AssignStmt || s.kind == SetStmt || (s.kind == GrowingStmt && !isNew)) { new.name = [self name:s.name now:now]; }
+        else if (isNew) { new.name = to; }
+        [out addObject:new];
+        if (isNew && s.kind != LoopStmt) { [now addObject:n]; }
+    }
+}
+@end

@@ -1,0 +1,27 @@
+// The compiler in Wyve, from the files to the text for LLVM: `wyvec SOURCES [HOW] FILE…`, with the folder of the texts that the one in
+// Rattle has inside. Prints for each file what comes out. Without a `HOW` these are the checked functions, as `dump checked` writes them.
+//
+// `--said`: only what is wrong with it, as `wyvec check` prints it, and nothing if nothing is
+// `--ir=mac-arm`, or `mac-x86`, `linux-arm`, `linux-x86`: the text for LLVM, which clang makes a program of
+// `--pieces=N`: the text of the pieces that `dump module` makes of the file with the number `N`
+
+#import "Compiler.wyv"
+#import "Building.wyv"
+#import "Emitted.wyv"
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments;
+    Aim *t = nil; BOOL isTest = NO; BOOL says = NO; int code = 0;
+    for (UInteger k = 2; k < given.count; k++) {
+        String *x = given[k];
+        if ([x isEqualToString:@"--said"]) { says = YES; continue; }
+        if ([x hasPrefix:@"--pieces="]) { t = [Aim numbered:[Spelled number:[x substringFromIndex:9]]]; isTest = YES; continue; }
+        if ([x hasPrefix:@"--ir="]) { t = [Aim named:[x substringFromIndex:5]]; isTest = NO; if (!t) { Log(@"no such machine: %@", x); return 1; } continue; }
+        @autoreleasepool {
+            Compiler *c = [[Compiler alloc] init]; c.path = x; c.sources = given[1]; c.says = says;
+            if (!t) { [c printChecked]; } else { BOOL ok = [c buildFor:t isTest:isTest]; if (!ok) { code = 1; } }
+        }
+    }
+    return code;
+}

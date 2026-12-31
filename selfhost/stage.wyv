@@ -1,0 +1,70 @@
+// `stage SOURCES PASS FOLDER COUNT`: runs one pass on each program that `dump stage` wrote down before it, and prints what comes out, which has to be what
+// that wrote after it. With `-` for the pass it is only read and printed.
+//
+// `stage SOURCES + FILE…`: reads each program with all that it imports and runs all passes.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Files.wyv"
+#import "Join.wyv"
+#import "Program.wyv"
+#import "Flat.wyv"
+#import "Format.wyv"
+#import "Parsed.wyv"
+#import "Chain.wyv"
+
+@interface Stage
++ (void)file:(String *)path pass:(String *)pass sources:(String *)sources;
+/// Prints the bodies that are read when something calls them.
++ (void)later:(Flat *)p;
+/// `at`: its number in the row, which says for which machine it is, as in `dump stage`
++ (void)whole:(String *)path at:(UInteger)at sources:(String *)sources;
+@end
+@implementation Stage
++ (void)later:(Flat *)p
+{
+    [Writer number:p.later.count];
+    for (Later l in p.later) { [Writer text:l.type]; [Writer text:l.selector]; [Writer number:l.isMethod ? 1 : 0]; [Writer number:l.line]; [Writer text:[Format hexadecimal:l.text]]; }
+}
++ (void)file:(String *)path pass:(String *)pass sources:(String *)sources
+{
+    Result<String *> *text = [String stringWithContentsOfFile:path];
+    if (!text.ok) { return; }
+    Log(@"@@ %@", [path lastPathComponent]);
+    Reading *r = [[Reading alloc] init]; [r take:text.value];
+    Flat *p = [r program]; p.sources = sources;
+    if ([pass hasPrefix:@"surfaced"]) { p.written = [r program]; }
+    if ([pass isEqualToString:@"with_prelude"]) { p.hasTables = [r yes]; [r names:p.sorts]; }
+    if (![Passes run:pass on:p]) { Log(@"there is no pass `%@` here yet", pass); return; }
+    [Writer program:p];
+    if (![pass isEqualToString:@"with_prelude"] || p.mistakes.count > 0) { return; }
+    [Stage later:p];
+}
++ (void)whole:(String *)path at:(UInteger)at sources:(String *)sources
+{
+    Loader *all = [[Loader alloc] init]; all.sources = sources;
+    [all load:path];
+    Log(@"@@ %@", path);
+    if (all.bySystem || [all failed]) { Log(@"not read"); return; }
+    Whole *w = [[Whole alloc] init]; w.files = all;
+    if (![w join]) { Log(@"not read"); return; }
+    Flat *p = [Parsed from:w sources:sources];
+    p.x86 = at % 3 > 0; p.masked = at % 3 == 2; p.readsAll = at % 11 == 0;
+    [Chain allPassesOn:p];
+    [Writer program:p];
+    if (p.mistakes.count == 0) { [Stage later:p]; }
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; 
+    if ([given[2] isEqualToString:@"+"]) {
+        for (UInteger k = 3; k < given.count; k++) { @autoreleasepool { [Stage whole:given[k] at:k - 3 sources:given[1]]; } }
+        return 0;
+    }
+    int count = [given[4] intValue];
+    for (int k = 0; k < count; k++) { @autoreleasepool { [Stage file:[String stringWithFormat:@"%@/%d.%@.before", given[3], k, given[2]] pass:given[2] sources:given[1]]; } }
+    return 0;
+}

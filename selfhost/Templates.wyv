@@ -1,0 +1,76 @@
+// The compiler's own texts that a pass adds to a program, for one type at a time: `sources.rt`, and `parsed` in `blocks.rt`.
+
+#import "SourceTexts.wyv"
+#import "Lexer.wyv"
+#import "Names.wyv"
+#import "Module.wyv"
+#import "Parser.wyv"
+#import "Declarations.wyv"
+#import "Flat.wyv"
+
+@interface Templates
+/// The file `name`, with `type` for `TYPE`
++ (String *)file:(String *)name type:(String *)type in:(Flat *)p;
+/// What is declared and written in a text
++ (Module *)read:(String *)text in:(Flat *)p;
+/// The same for a long one, a part at a time: what the lexer has on the way is many times the text
++ (Module *)readMuch:(String *)text in:(Flat *)p;
+/// `joins`: does it go on with the methods that the last part had not all of?
++ (void)readPart:(String *)text line:(UInteger)line into:(Module *)m joins:(BOOL)joins in:(Flat *)p;
+/// Adds that to the program.
++ (void)add:(String *)text to:(Flat *)p;
+@end
+@implementation Templates
++ (String *)file:(String *)name type:(String *)type in:(Flat *)p
+{
+    String *all = [SourceTexts named:name in:p.sources];
+    if (all.length == 0) { [p wrong:[String stringWithFormat:@"the compiler's file `%@` cannot be read", name] line:0]; return @""; }
+    return [all stringByReplacingOccurrencesOfString:@"TYPE" withString:type];
+}
++ (Module *)read:(String *)text in:(Flat *)p
+{
+    Module *m = [Module empty];
+    Lexer lexer = [Lexer new]; lexer.text = text; lexer.line = 1; lexer.inside = YES;
+    if (![lexer readAll]) { [p wrong:[@"in the prelude: " stringByAppendingString:lexer.why] line:lexer.whyLine]; return m; }
+    Namer n = [Namer new]; [n readOwn:lexer.tokens];
+    Parser parser = [Parser new]; parser.tokens = n.tokens;
+    [parser moduleInto:m];
+    if (parser.why.length > 0) { [p wrong:[@"in the prelude: " stringByAppendingString:parser.why] line:parser.whyLine]; }
+    return m;
+}
++ (Module *)readMuch:(String *)text in:(Flat *)p
+{
+    Module *m = [Module empty]; String *head = @""; String *was = @""; UInteger start = 0; UInteger line = 1; UInteger first = 1; BOOL goesOn = NO; UInteger i = 0;
+    while (i < text.length) {
+        UInteger from = i; while (i < text.length && text[i] != '\n') { i += 1; }
+        i = MIN(i + 1, text.length); line += 1;
+        if (text[from] == '@') { String *l = [text substringFrom:from length:i - from]; if ([l hasPrefix:@"@implementation "]) { head = l; } else if ([l hasPrefix:@"@end"]) { head = @""; } }
+        // where a method ends
+        BOOL cuts = i - start > 100000 && head.length > 0 && text[from] == '}'; if (!cuts && i < text.length) { continue; }
+        String *part = [text substringFrom:start length:i - start]; String *whole = [String stringWithFormat:@"%@%@%@", goesOn ? was : @"", part, cuts ? @"@end\n" : @""];
+        [Templates readPart:whole line:goesOn ? first - 1 : first into:m joins:goesOn in:p]; if (p.mistakes.count > 0) { return m; }
+        start = i; first = line; goesOn = cuts; was = head;
+    }
+    return m;
+}
++ (void)readPart:(String *)text line:(UInteger)line into:(Module *)m joins:(BOOL)joins in:(Flat *)p
+{
+    UInteger had = m.implementations.count; Parser parser = [Parser new];
+    @autoreleasepool {
+        Lexer lexer = [Lexer new]; lexer.text = text; lexer.line = line; lexer.inside = YES;
+        if ([lexer readAll]) { Namer n = [Namer new]; [n readOwn:lexer.tokens]; parser.tokens = n.tokens; }
+        else { [p wrong:[@"in the prelude: " stringByAppendingString:lexer.why] line:lexer.whyLine]; }
+    }
+    if (p.mistakes.count > 0) { return; }
+    [parser moduleInto:m];
+    if (parser.why.length > 0) { [p wrong:[@"in the prelude: " stringByAppendingString:parser.why] line:parser.whyLine]; return; }
+    if (joins && had > 0 && m.implementations.count > had) { Named *rest = m.implementations[had]; Named *whole = m.implementations[had - 1]; for (Method *d in rest.methods) { [whole.methods addObject:d]; } [m.implementations removeObjectAtIndex:had]; }
+}
++ (void)add:(String *)text to:(Flat *)p
+{
+    Module *m = [Templates read:text in:p];
+    if (p.mistakes.count > 0) { return; }
+    for (Named *i in m.interfaces) { [p.interfaces addObject:i]; }
+    for (Named *i in m.implementations) { [p.implementations addObject:i]; }
+}
+@end

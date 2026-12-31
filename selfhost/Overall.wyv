@@ -1,0 +1,230 @@
+// The check of a program: all of its own methods, and of the language's own those that are called. Does what `elab_in` and what comes after it in
+// `whole.rt` do.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Join.wyv"
+#import "Typed.wyv"
+#import "Context.wyv"
+#import "Functions.wyv"
+#import "Looping.wyv"
+#import "Ready.wyv"
+#import "Kernels.wyv"
+
+/// `LaterMade`: it is not checked here yet
+typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKind;
+
+/// What a method has become
+@interface Definition : Object
+@property (copy) String *symbol;
+@property MadeKind kind;
+@property (strong) Fun *made;
+/// The same with a pool of its own, where that may be of use
+@property (strong) Fun *own;
+/// In place of these if it is a kernel
+@property (strong) Kernel *kernel;
+/// How it is declared, if the system does it or it is written in C
+@property (strong) Sig *sig;
++ (Definition *)named:(String *)symbol kind:(MadeKind)kind;
+/// The functions that it calls
+- (void)calls:(MutableArray<String *> *)out;
+@end
+
+@interface Overall : Object
+@property (strong) Flat *program;
+@property (strong) Ready *ready;
+@property (strong) Callees *callees;
+@property (strong) MutableArray<Definition *> *all;
+/// Each of these by its symbol, and which it is, and 1
+@property (strong) NameTable *places;
+- (instancetype)init;
+/// If it cannot be, the program has a mistake.
++ (Overall *)ofProgram:(Flat *)p;
++ (Shape *)shape:(Sig *)s in:(Flat *)p;
+- (BOOL)failed;
+- (void)add:(Definition *)d;
+/// What is declared and has no body here: what the system does, and what is written in C
+- (void)outside;
+- (Definition *)define:(Method *)m of:(Named *)n;
+- (void)ownMethods;
+/// Of the language's own methods, those that something calls, and that these call
+- (void)methodsCalled;
+/// Only what the program's own functions reach stays.
+- (void)reached;
+/// Does `f` take memory that stays when it returns, if the functions in `leaving` do?
++ (BOOL)leaves:(Fun *)f given:(NameTable *)leaving in:(Overall *)o;
+/// A function that takes memory for itself gets a pool of its own.
+- (void)pools;
+@end
+
+@implementation Definition
++ (Definition *)named:(String *)symbol kind:(MadeKind)kind { Definition *d = [[Definition alloc] init]; d.symbol = symbol; d.kind = kind; return d; }
+- (void)calls:(MutableArray<String *> *)out
+{
+    if (self.made == nil) { return; }
+    MutableArray<Code *> *each = [MutableArray array]; Fun *f = self.made; [Coded each:f.body into:each];
+    for (Code *c in each) { if (c.kind == CallCode) { [out addObject:c.call.symbol]; } }
+    if (f.within.count > 0) { [out addObject:[f.symbol stringByAppendingString:@".inside"]]; return; }
+    // what waits at once may have to start a task after all
+    MutableArray<String *> *tasks = [MutableArray array];
+    for (String *c in out) { if ([c hasSuffix:@"$here"]) { [tasks addObject:[c substringToIndex:c.length - 5]]; } }
+    if (tasks.count > 0) { [out addObject:@"Wyve$Tasks_stringAt_of_"]; }
+    [out addObjectsFromArray:tasks];
+}
+@end
+
+@implementation Overall
+- (instancetype)init { self.all = [MutableArray array]; self.places = [[NameTable alloc] init]; self.callees = [[Callees alloc] init]; return self; }
++ (Overall *)ofProgram:(Flat *)p
+{
+    Overall *o = [[Overall alloc] init]; o.program = p; o.ready = [Ready of:p];
+    if (![o failed]) { [o.ready declared]; }
+    if ([o failed]) { return o; }
+    for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { [o.callees add:s of:n.name shape:[Overall shape:s in:p]]; } }
+    [o outside]; [o ownMethods];
+    if (![o failed]) { [o methodsCalled]; }
+    if (![o failed]) { [o reached]; }
+    if (![o failed]) { [o pools]; }
+    return o;
+}
+- (BOOL)failed { return self.program.mistakes.count > 0; }
+- (void)add:(Definition *)d { [self.all addObject:d]; [self.places set:d.symbol to:self.all.count]; }
++ (Shape *)shape:(Sig *)s in:(Flat *)p
+{
+    Shape *f = [[Shape alloc] init]; Passing *w = s.passed;
+    if (w == nil) { return f; }
+    f.gives = w.gift; [f.also addObjectsFromArray:w.also]; [f.values addObjectsFromArray:w.values]; [f.strings addObjectsFromArray:w.strings];
+    [f.grows addObjectsFromArray:w.grows]; [f.reads addObjectsFromArray:w.reads];
+    for (NamePair q in w.shape) {
+        [f.params addObject:(NamePair){.first = q.first, .second = q.second, .isLocked = q.second.length > 0}];
+        if (q.second.length == 0) { continue; }
+        Fields *r = [[Fields alloc] init]; r.name = q.first; r.type = q.second; Named *t = [p structNamed:q.second];
+        if (t != nil) { for (Field x in t.fields) { [r.all addObject:(Typed){.type = x.number, .name = x.name}]; } }
+        [f.structs addObject:r];
+    }
+    return f;
+}
+- (void)outside
+{
+    Set<String *> *system = [Ready system];
+    for (Named *n in self.program.interfaces) {
+        for (Sig *s in n.sigs) {
+            BOOL isSystem = [system containsObject:[String stringWithFormat:@"%@ %@", n.name, s.selector]];
+            if (!isSystem && s.contracts.symbol.length == 0) { continue; }
+            Definition *d = [Definition named:[Ready symbol:n.name method:isSystem && s.isMethod selector:s.selector] kind:isSystem ? SystemMade : ForeignMade]; d.sig = s; [self add:d];
+        }
+    }
+}
+/// `nil` after a mistake
+- (Definition *)define:(Method *)m of:(Named *)n
+{
+    Flat *p = self.program; [self.ready method:m of:n];
+    if ([self failed]) { return nil; }
+    Sig *s = self.ready.sig; String *symbol = [Ready symbol:n.name method:s.isMethod selector:s.selector];
+    if (self.ready.isKernel) {
+        Definition *k = [Definition named:symbol kind:KernelMade]; k.kernel = [Kernel of:self.ready.body sig:s interface:n.name line:m.sig.line program:p];
+        return [self failed] ? nil : k;
+    }
+    Subject *a = [[Subject alloc] init]; a.interface = n.name; a.symbol = symbol; a.line = m.sig.line; [a.body addObjectsFromArray:self.ready.body];
+    FileValues *known = [self.ready constants:m of:n]; UInteger k = [self.callees find:s.selector of:n.name method:s.isMethod];
+    Verdict *c = [Verdict function:a of:k - 1 in:self.callees constants:known.names program:p];
+    if (c.later) { return [Definition named:symbol kind:LaterMade]; }
+    if (c.made == nil) { p.mistakes = c.mistakes; return nil; }
+    Definition *d = [Definition named:symbol kind:FunMade]; d.made = c.made; d.own = c.own;
+    return d;
+}
+- (void)ownMethods
+{
+    Flat *p = self.program;
+    for (UInteger i = 0; i < MIN(p.mine, p.implementations.count); i++) {
+        Named *n = p.implementations[i];
+        if (n.methods.count == 0 && !self.ready.interfaces[n.name]) { [p wrong:[String stringWithFormat:@"@implementation %@ has no @interface", n.name] line:n.line note:@"" code:@"WVN001"]; return; }
+        for (Method *m in n.methods) {
+            Definition *d = nil;
+            @autoreleasepool { d = [self define:m of:n]; }
+            if (d == nil) { return; }
+            if ([self.places of:d.symbol] > 0) {
+                [p wrong:[String stringWithFormat:@"`%@ %@` of %@ is implemented twice", m.sig.isMethod ? @"-" : @"+", m.sig.selector, n.name] line:m.sig.line];
+                return;
+            }
+            [self add:d];
+        }
+    }
+}
+- (void)methodsCalled
+{
+    Flat *p = self.program; NameTable *known = [[NameTable alloc] init]; MutableArray<Named *> *whose = [MutableArray array]; MutableArray<Method *> *methods = [MutableArray array];
+    for (UInteger i = p.mine; i < p.implementations.count; i++) {
+        Named *n = p.implementations[i];
+        for (Method *m in n.methods) { [whose addObject:n]; [methods addObject:m]; [known set:[Ready symbol:n.name method:m.sig.isMethod selector:m.sig.selector] to:methods.count]; }
+    }
+    NameTable *lates = [[NameTable alloc] init];
+    for (UInteger i = p.later.count; i > 0; i--) { Later l = p.later[i - 1]; [lates set:[Ready symbol:l.type method:l.isMethod selector:l.selector] to:i]; }
+    MutableArray<Definition *> *done = [MutableArray array]; MutableArray<UInteger> *made = [MutableArray array]; MutableArray<String *> *todo = [MutableArray array];
+    for (UInteger i = 0; i < methods.count; i++) { [made addObject:0]; }
+    for (Definition *d in self.all) { [d calls:todo]; }
+    while (todo.count > 0) {
+        // which of them are next, in the order in which they stand there
+        MutableArray<UInteger> *next = [MutableArray array];
+        for (String *x in todo) { UInteger k = [known of:x]; if (k > 0) { if (made[k - 1] == 0) { made[k - 1] = 1; [next addObject:k - 1]; } } }
+        [next sort]; [todo removeAllObjects];
+        for (UInteger at in next) {
+            Method *m = methods[at]; UInteger late = [lates of:[Ready symbol:whose[at].name method:m.sig.isMethod selector:m.sig.selector]];
+            if (late > 0) { m = [Method with:m.sig]; [self.ready late:p.later[late - 1] into:m.body]; if ([self failed]) { return; } }
+            Definition *d = nil;
+            @autoreleasepool { d = [self define:m of:whose[at]]; }
+            if (d == nil) { return; }
+            [done addObject:d]; made[at] = done.count + 1; [d calls:todo];
+        }
+    }
+    for (UInteger at in made) { if (at > 0) { Definition *d = done[at - 2]; [self add:d]; } }
+}
+- (void)reached
+{
+    MutableArray<String *> *seen = [MutableArray array]; NameTable *there = [[NameTable alloc] init];
+    for (Definition *d in self.all) { if (![d.symbol containsString:@"$"]) { [seen addObject:d.symbol]; [there set:d.symbol to:1]; } }
+    if (seen.count == 0) { [self.program wrong:@"no kernels" line:1]; return; }
+    UInteger at = 0;
+    while (at < seen.count) {
+        UInteger k = [self.places of:seen[at]]; at += 1;
+        if (k == 0) { continue; }
+        MutableArray<String *> *calls = [MutableArray array]; [self.all[k - 1] calls:calls];
+        for (String *c in calls) { if ([there of:c] == 0) { [there set:c to:1]; [seen addObject:c]; } }
+    }
+    MutableArray<Definition *> *left = [MutableArray array];
+    for (Definition *d in self.all) { if ([there of:d.symbol] > 0) { [left addObject:d]; } }
+    self.all = left; self.places = [[NameTable alloc] init];
+    for (UInteger i = 0; i < left.count; i++) { [self.places set:left[i].symbol to:i + 1]; }
+}
++ (BOOL)leaves:(Fun *)f given:(NameTable *)leaving in:(Overall *)o
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each];
+    for (Code *c in each) {
+        if ((c.kind == AllocCode || c.kind == JoinCode || c.kind == GrowCode) && c.level == 0) { return YES; }
+        if (c.kind != CallCode) { continue; }
+        // what is for a pool inside goes with that
+        if (c.call.hasArray) { if (c.call.array[0].level > 0) { continue; } }
+        if ([leaving of:c.call.symbol] > 0) { return YES; }
+        UInteger k = [o.places of:c.call.symbol];
+        if (k > 0 && (c.call.hasArray || c.call.takes.count > 0)) { if (o.all[k - 1].kind == SystemMade) { return YES; } }
+    }
+    return NO;
+}
+- (void)pools
+{
+    BOOL any = NO; NameTable *leaving = [[NameTable alloc] init]; BOOL more = YES;
+    for (Definition *d in self.all) { if (d.own != nil) { any = YES; } }
+    if (!any) { return; }
+    while (more) {
+        MutableArray<String *> *new = [MutableArray array];
+        for (Definition *d in self.all) {
+            if (d.made == nil || d.own != nil || [leaving of:d.symbol] > 0) { continue; }
+            if ([Overall leaves:d.made given:leaving in:self]) { [new addObject:d.symbol]; }
+        }
+        for (String *x in new) { [leaving set:x to:1]; }
+        more = new.count > 0;
+    }
+    for (Definition *d in self.all) { if (d.own != nil && d.made != nil) { if ([Overall leaves:d.made given:leaving in:self]) { d.made = d.own; } } }
+}
+@end

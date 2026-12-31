@@ -1,0 +1,67 @@
+// Prints the files that each program has, what they see of each other, and their tokens when all is known that these need, as `rattle/dump`
+// does: the two have to print the same.
+
+#import "Lexer.wyv"
+#import "Written.wyv"
+#import "Files.wyv"
+
+@interface Loads
++ (void)show:(Array<Token> *)ts;
++ (void)file:(String *)path sources:(String *)sources narrow:(BOOL)narrow;
+@end
+@implementation Loads
++ (void)show:(Array<Token> *)ts
+{
+    for (Token t in ts) {
+        switch (t.kind) {
+            case EndToken: Print(@" %zu$", t.line); break;
+            case TextToken:
+                Print(@" %zu\"", t.line);
+                for (UInteger k = 0; k < t.text.length; k++) { Print(@"%02x", (int)t.text[k]); }
+                break;
+            case IntToken: case FloatToken: case DoubleToken: Print(@" %zu#%llu", t.line, t.number); break;
+            default: Print(@" %zu:%@", t.line, t.text); break;
+        }
+    }
+    Log(@"");
+}
++ (void)file:(String *)path sources:(String *)sources narrow:(BOOL)narrow
+{
+    Log(@"== %@", path);
+    Loader *all = [[Loader alloc] init]; all.sources = sources; all.narrow = narrow;
+    [all load:path];
+    if (all.bySystem) { Log(@"system"); return; }
+    if ([all failed]) {
+        UInteger k = all.whyLine >> 32; String *shown = path;
+        if (k > 0 && k < all.files.count) { shown = all.files[k].shown; }
+        Log(@"%@:%zu wrong %@ | %@", shown, all.whyLine & 0xffffffff, all.why, [Written inLine:all.note]); return;
+    }
+    for (Package *p in all.packages) {
+        Print(@"package %@ %@ %@ %@ %d of", p.name, p.unique, p.shown, p.real, p.fetched);
+        for (UInteger j in p.face) { Print(@" %zu", j); }
+        Log(@"");
+    }
+    for (Source *f in all.files) {
+        Print(@"file %@ %@ %@ sees", f.shown, f.real, f.hasPackage ? all.packages[f.package].unique : @"-");
+        for (UInteger j in f.sees) { Print(@" %zu", j); }
+        for (Import *i in f.packages) {
+            Print(@" %@ %zu %zu", i.package, i.line, i.to);
+            Array<String *> *from = i.from; Array<String *> *as = i.as;
+            for (UInteger x = 0; x < from.count; x++) { Print(@" %@ as %@", from[x], as[x]); }
+        }
+        Log(@"");
+        [Loads show:f.tokens];
+    }
+}
+@end
+
+int main(void)
+{
+    // the folder with the library's texts comes first
+    Array<String *> *given = ProcessInfo.arguments; BOOL narrow = NO;
+    for (UInteger k = 2; k < given.count; k++) {
+        if ([given[k] isEqualToString:@"--narrow"]) { narrow = YES; continue; }
+        @autoreleasepool { [Loads file:given[k] sources:given[1] narrow:narrow]; }
+    }
+    return 0;
+}

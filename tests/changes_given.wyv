@@ -1,0 +1,95 @@
+// What a method makes for itself goes when it returns, also if it was given an array to change. What it puts into that array stays.
+
+@interface Given
++ (void)mix:(MutableArray<int> *)xs by:(int)k;
++ (void)sort:(MutableArray<int> *)xs;
++ (void)add:(int)k to:(MutableArray<int> *)xs;
++ (void)through:(int)k to:(MutableArray<int> *)xs;
++ (void)maybe:(int)k to:(MutableArray<int> *)xs;
++ (void)name:(int)k in:(MutableArray<String *> *)names;
++ (void)shorten:(MutableArray<int> *)xs;
++ (int)swap:(MutableArray<int> *)xs with:(MutableArray<int> *)ys;
++ (void)all:(int)k into:(MutableArray<int> *)xs;
+@end
+@implementation Given
+/// Only changes what is there
++ (void)mix:(MutableArray<int> *)xs by:(int)k
+{
+    MutableArray<int> *own = [MutableArray array];
+    for (int i = 0; i < 200; i++) { [own addObject:(i * 7 + k) % 1000]; }
+    for (UInteger i = 0; i < xs.count; i++) { xs[i] = (xs[i] + own[i % own.count]) % 1000; }
+}
++ (void)sort:(MutableArray<int> *)xs
+{
+    MutableArray<int> *own = [xs mutableCopy];
+    for (UInteger i = 0; i < own.count; i++) { xs[own.count - 1 - i] = own[i]; }
+}
+/// Makes it longer
++ (void)add:(int)k to:(MutableArray<int> *)xs
+{
+    MutableArray<int> *own = [MutableArray array];
+    for (int i = 0; i < 50; i++) { [own addObject:i * k]; }
+    for (int x in own) { if (x % 3 == 0) { [xs addObject:x]; } }
+}
+/// Lets another do that
++ (void)through:(int)k to:(MutableArray<int> *)xs
+{
+    MutableArray<int> *own = [MutableArray array];
+    for (int i = 0; i < 60; i++) { [own addObject:i + k]; }
+    [Given add:own[own.count - 1] to:xs];
+}
++ (void)maybe:(int)k to:(MutableArray<int> *)xs
+{
+    MutableArray<int> *own = [MutableArray array];
+    for (int i = 0; i < 90; i++) { [own addObject:i ^ k]; }
+    if (k % 1000 == 7) { [xs addObjectsFromArray:own]; } else { xs[0] = own[3]; }
+}
+/// The string is made here and stays in the array
++ (void)name:(int)k in:(MutableArray<String *> *)names
+{
+    String *s = [String stringWithFormat:@"name %d", k]; String *t = [s uppercaseString];
+    names[(UInteger)k % names.count] = k % 2 == 0 ? s : t;
+}
++ (void)shorten:(MutableArray<int> *)xs
+{
+    MutableArray<int> *own = [xs mutableCopy];
+    [xs removeAllObjects];
+    for (UInteger i = 0; i < own.count; i += 2) { [xs addObject:own[i]]; }
+}
++ (int)swap:(MutableArray<int> *)xs with:(MutableArray<int> *)ys
+{
+    MutableArray<int> *own = [xs mutableCopy]; int s = 0;
+    for (UInteger i = 0; i < own.count; i++) { xs[i] = ys[i]; ys[i] = own[i]; s = (s + own[i]) % 10007; }
+    return s;
+}
++ (void)all:(int)k into:(MutableArray<int> *)xs
+{
+    MutableArray<int> *own = [MutableArray array];
+    for (int i = 0; i < 30; i++) { [own addObject:i * k]; }
+    [xs setArray:own];
+}
+@end
+
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; int sum = 0;
+    for (int i = 0; i < 300; i++) { [xs addObject:i]; [ys addObject:i * i % 1000]; }
+    for (int i = 0; i < 60000; i++) { [Given mix:xs by:i]; if (i % 100 == 0) { [Given sort:xs]; sum = (sum + [Given swap:xs with:ys]) % 10007; } }
+    int s = 0; for (int x in xs) { s = (s * 31 + x) % 1000003; }
+    Log(@"%d %d %zu", s, sum, xs.count);
+
+    MutableArray<int> *longer = [MutableArray array]; [longer addObject:5];
+    for (int i = 0; i < 40; i++) { [Given add:i to:longer]; [Given through:i to:longer]; [Given maybe:i to:longer]; }
+    s = 0; for (int x in longer) { s = (s * 31 + x) % 1000003; }
+    Log(@"%d %zu", s, longer.count);
+    [Given shorten:longer]; [Given shorten:longer];
+    s = 0; for (int x in longer) { s = (s * 31 + x) % 1000003; }
+    Log(@"%d %zu", s, longer.count);
+    [Given all:9 into:longer];
+    Log(@"%d %zu", longer[29], longer.count);
+
+    MutableArray<String *> *names = [@[@"a", @"b", @"c"] mutableCopy];
+    for (int i = 0; i < 1000; i++) { [Given name:i in:names]; }
+    Log(@"%@", [names componentsJoinedByString:@", "]);
+    return 0;
+}

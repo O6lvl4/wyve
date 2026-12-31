@@ -1,0 +1,58 @@
+// What is asked of a string or of a field in an array of an object is read where it is, and gives what a copy would.
+@interface Token : Struct
+@property int kind;
+@property String *text;
+@property BOOL first;
+@property double value;
+@property String *file;
+@end
+
+@interface Lexer : Object
+@property (strong) MutableArray<String *> *names;
+@property (strong) MutableArray<Token> *tokens;
+@property (strong) MutableArray<Byte> *bytes;
+@property (strong) Lexer *inner;
+@property (copy) String *word;
+- (String *)renamed:(int)i;
+- (int)ownNames:(String *)s;
+@end
+
+@implementation Lexer
+- (String *)renamed:(int)i { self.names[i] = @"another and longer name than it was"; [self.names addObject:@"more"]; return @"b"; }
+- (int)ownNames:(String *)s { int n = 0; for (int i = 0; i < (int)_names.count; i++) { if ([_names[i] isEqualToString:s] || [self.names[i] isEqual:@"c"]) { n += 1; } } return n; }
+@end
+
+int main(int argc, const char *argv[])
+{
+    @autoreleasepool {
+        Lexer *l = [[Lexer alloc] init];
+        l.names = [MutableArray array];
+        l.tokens = [MutableArray array];
+        l.bytes = [MutableArray array];
+        l.inner = [[Lexer alloc] init];
+        l.inner.names = [MutableArray array];
+        l.word = @"b";
+        Array<String *> *all = @[@"a", @"b", @"", @"c", @"été", @"b"];
+        for (String *s in all) { [l.names addObject:s]; [l.inner.names addObject:[s stringByAppendingString:@"b"]]; }
+        for (int i = 0; i < 4; i++) {
+            Token t = [Token new];
+            t.kind = i * 7; t.text = [String stringWithFormat:@"t%d", i]; t.first = i == 0; t.value = i / 2.0; if (i % 2 == 0) { t.file = @"a.wyv"; }
+            [l.tokens addObject:t]; [l.bytes addObject:(Byte)(250 + i)];
+        }
+        for (int i = 0; i < 6; i++) {
+            Log(@"%d %d %d %d %d", (int)l.names[i].length, [l.names[i] isEqualToString:l.word], [l.names[i] isEqualToString:l.names[5 - i]], (int)[l.names[i] compare:@"b"], [l.inner.names[i] isEqualToString:@"b"]);
+        }
+        for (int i = 0; i < 4; i++) {
+            Log(@"%d %@ %d %.1f %d %d %d %d", l.tokens[i].kind, l.tokens[i].text, l.tokens[i].first, l.tokens[i].value, (int)l.tokens[i].file.length, [l.tokens[i].file isEqualToString:@"a.wyv"], [l.tokens[i].text characterAtIndex:1] - '0', (int)l.bytes[i]);
+        }
+        Log(@"%d %d %d", [l.names[0] hasPrefix:@"a"], [[l.names[1] uppercaseString] isEqualToString:@"B"], [l ownNames:@"b"]);
+        // what it is compared with changes the array: the string is the one from before
+        Log(@"%d %@ %d", [l.names[1] isEqualToString:[l renamed:1]], l.names[1], (int)l.names.count);
+        String *kept = l.names[0];
+        l.names[0] = @"z";
+        Log(@"%@ %@ %d", kept, l.names[0], [l.names[0] isEqualToString:kept]);
+        if (argc > 1) { Log(@"%d", [l.names[l.names.count] isEqualToString:@"a"]); }
+        if (argc > 1) { Log(@"not here"); }
+    }
+    return 0;
+}

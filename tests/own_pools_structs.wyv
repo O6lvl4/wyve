@@ -1,0 +1,60 @@
+// What the structs of a method have in their arrays and strings goes when it returns. What it gives to others stays.
+@interface Ball : Struct
+@property float x, y;
+@property int k;
+@end
+@interface Box : Struct
+@property MutableArray<Ball> *balls;
+@property MutableArray<String *> *names;
+@property MutableDictionary<int> *counts;
+@property String *title;
+- (int)take:(Box)other;
+- (void)add:(int)k;
+@end
+@interface Work
++ (int)fill:(int)n;
++ (int)fill:(int)n until:(int)end;
++ (int)deep:(int)n;
++ (int)words:(Array<String *> *)words;
++ (int)change:(int)n of:(MutableArray<Box> *)boxes;
++ (Box)made:(int)n;
++ (int)sum:(Box)b;
+@end
+@implementation Box
+- (void)add:(int)k { Ball o = {1.0f, 2.0f, k}; [self.balls addObject:o]; [self.names addObject:[String stringWithFormat:@"n%d", k]]; self.counts[@"all"] += 1; self.title = [String stringWithFormat:@"box of %d", k]; }
+- (int)take:(Box)other { Box mine = other; [mine add:5]; [self.balls addObject:mine.balls[mine.balls.count - 1]]; return (int)mine.balls.count; }
+@end
+@implementation Work
++ (int)fill:(int)n { Box b = [Box new]; for (int i = 0; i < n; i++) { Ball o = {1.0f, 2.0f, i}; [b.balls addObject:o]; } return b.balls[n / 2].k + (int)b.balls.count; }
++ (int)fill:(int)n until:(int)end
+{
+    Box b = [Box new];
+    for (int i = 0; i < n; i++) {
+        [b add:i];
+        if (i == end) { return (int)(b.names[(UInteger)i / 2].length + b.title.length) + b.counts[@"all"]; }
+    }
+    return -(int)b.names.count;
+}
++ (int)deep:(int)n { Box b = [Box new]; [b add:n]; if (n > 0) { int below = [Work deep:n - 1]; return below + b.balls[0].k + (int)b.names[0].length; } return 0; }
++ (int)words:(Array<String *> *)words { Box b = [Box new]; for (String *w in words) { [b.names addObject:[w uppercaseString]]; b.counts[w] += 1; } return (int)b.names[1].length * 10 + b.counts[words[0]]; }
++ (int)change:(int)n of:(MutableArray<Box> *)boxes { Box b = [Box new]; [b add:n]; [boxes addObject:b]; [boxes[0] add:n * 2]; return (int)boxes.count; }
++ (Box)made:(int)n { Box b = [Box new]; for (int i = 0; i < n; i++) { [b add:i]; } return b; }
++ (int)sum:(Box)b { int s = 0; Box other = b; [other add:100]; for (Ball o in other.balls) { s += o.k; } return s; }
+@end
+int main(void)
+{
+    MutableArray<Box> *boxes = [MutableArray array];
+    int s = 0;
+    for (int i = 0; i < 40; i++) { s += [Work change:i of:boxes]; }
+    Box m = [Work made:6];
+    s += [m take:boxes[0]];
+    Log(@"%d %d %@ %@ %@", s, (int)boxes[0].balls.count, boxes[0].title, boxes[39].names[0], boxes[0].names[40]);
+    Log(@"%d %d %@ %d", (int)m.balls.count, m.balls[6].k, m.title, m.counts[@"all"]);
+    Array<String *> *words = @[@"one", @"three", @"one"];
+    Log(@"%d %d %d %d %d", [Work fill:10 until:7], [Work fill:10 until:70], [Work deep:50], [Work words:words], [Work sum:m]);
+    Log(@"%d %@", (int)boxes[0].names.count, boxes[0].names[1]);
+    int t = 0;
+    for (int i = 0; i < 20000; i++) { t = (t + [Work fill:6102] + [Work fill:50 until:i % 60]) % 1000003; }
+    Log(@"%d", t);
+    return 0;
+}

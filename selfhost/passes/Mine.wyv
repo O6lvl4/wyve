@@ -1,0 +1,89 @@
+// A struct that is passed is the method's own. One that it changes is a variable, with what was passed in it. Does what `with_mine` in `selves.rt` does.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+#import "../Changing.wyv"
+
+@interface Mine : Object
+@property (strong) Changing *changing;
+/// The parameter, and its type
+@property (copy) String *name;
+@property (copy) String *type;
++ (void)run:(Flat *)p;
+- (BOOL)isInside:(String *)x;
+/// Is a message sent that changes the struct, or something in it?
+- (BOOL)sends:(Expr *)e;
+- (BOOL)any:(Expr *)e;
+- (BOOL)anyIn:(Array<Stmt *> *)body;
+/// The line that changes it, or -1
+- (Int64)line:(Array<Stmt *> *)body;
+@end
+@implementation Mine
+- (BOOL)isInside:(String *)x { return x.length > self.name.length && [Ways is:x in:self.name]; }
+- (BOOL)sends:(Expr *)e
+{
+    if (e.kind == CallExpr) { return ([e.name isEqualToString:self.name] || [self isInside:e.name]) && [self.changing calls:e.selector on:e.name in:self.type]; }
+    if (e.kind != SendExpr) { return NO; }
+    Way *w = [Ways of:e.parts[0]];
+    if (!w) { return NO; }
+    return [self isInside:w.name] && [self.changing calls:e.selector on:w.name in:self.type];
+}
+- (Int64)line:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        if ((s.kind == SetStmt || s.kind == AssignStmt) && [self isInside:s.name]) { return (Int64)s.line; }
+        Int64 inside = [self line:s.body];
+        if (inside < 0) { inside = [self line:s.other]; }
+        if (inside >= 0) { return inside; }
+        for (Expr *e in s.exprs) { if ([self any:e]) { return (Int64)s.line; } }
+        if ([self anyIn:s.body] || [self anyIn:s.other]) { return (Int64)s.line; }
+    }
+    return -1;
+}
+- (BOOL)any:(Expr *)e
+{
+    if ([self sends:e]) { return YES; }
+    for (Expr *a in e.parts) { if ([self any:a]) { return YES; } }
+    return NO;
+}
+- (BOOL)anyIn:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        for (Expr *e in s.exprs) { if ([self any:e]) { return YES; } }
+        if ([self anyIn:s.body] || [self anyIn:s.other]) { return YES; }
+    }
+    return NO;
+}
++ (void)run:(Flat *)p
+{
+    Mine *mine = [[Mine alloc] init]; mine.changing = [Changing after:p];
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            Sig *d = m.sig; MutableArray<String *> *own = [MutableArray array]; MutableArray<Stmt *> *out = [MutableArray array];
+            for (Param *q in d.params) {
+                if (q.typeName.length == 0 || q.isPointer || ![p structNamed:q.typeName]) { continue; }
+                mine.name = q.name; mine.type = q.typeName; Int64 line = [mine line:m.body];
+                if (line < 0) { continue; }
+                if ([d.fixed containsObject:q.name]) {
+                    BOOL isBlock = [d.selector containsString:@"$block"];
+                    [p wrong:isBlock ? [String stringWithFormat:@"a block gets a copy of `%@`, so it cannot change it; what it finds can go in an array that grows", q.name] : [String stringWithFormat:@"`%@` is `const`", q.name] line:(UInteger)line];
+                    return;
+                }
+                [own addObject:q.name];
+                [out addObject:[Stmt make:RecordStmt type:q.typeName name:[q.name stringByAppendingString:@"$mine"] of:[Ways variable:q.name] line:d.line]];
+            }
+            if (own.count == 0) { continue; }
+            [Bodies rename:m.body from:0 by:^String *(String *x) {
+                String *head = [Walk head:x];
+                for (String *o in own) { if ([o isEqualToString:head]) { return [String stringWithFormat:@"%@$mine%@", head, [x substringFromIndex:head.length]]; } }
+                return x;
+            } loops:NO out:out];
+            m.body = out;
+        }
+    }
+}
+@end

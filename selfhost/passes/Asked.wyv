@@ -1,0 +1,197 @@
+// What is asked of a dictionary that a method returns: `s.values[key]`, `for (String *k in s.values)`. A method that only returns a property is
+// that property here, so nothing is copied. What another one returns gets a name before the statement. Does what `asked.rt` does.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+#import "../Holds.wyv"
+
+/// A path to a method that gives a dictionary: what it is sent to, the method, what comes after that with a `.` before it, and what the
+/// dictionary holds. `stored` is the property, if it returns nothing else.
+@interface Found : Object
+@property (copy) String *to;
+@property (copy) String *method;
+@property (copy) String *rest;
+@property (copy) String *held;
+@property (copy) String *stored;
+- (instancetype)init;
+@end
+@implementation Found
+- (instancetype)init { self.to = @""; self.method = @""; self.rest = @""; self.held = @""; self.stored = @""; return self; }
+@end
+
+@interface Asked : Object
+@property (strong) Flat *program;
+@property (strong) Scope *scope;
+@property UInteger count;
+/// What goes before the statement
+@property (strong) MutableArray<Stmt *> *first;
+- (instancetype)init;
++ (void)run:(Flat *)p;
++ (BOOL)gives:(Sig *)s;
+- (Found *)method:(String *)m of:(String *)type;
+- (Found *)split:(String *)x;
+- (String *)named:(Found *)f line:(UInteger)line sure:(BOOL)sure;
+- (Expr *)expression:(Expr *)e line:(UInteger)line sure:(BOOL)sure;
+- (Stmt *)through:(Stmt *)s;
+- (Stmt *)keys:(Stmt *)s;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+@implementation Asked
+- (instancetype)init { self.first = [MutableArray array]; return self; }
++ (BOOL)gives:(Sig *)s { return s.gift == HeldGift && ([s.how isEqualToString:@"keys"] || [s.how isEqualToString:@"dictionary"]); }
+/// Nil unless it is one that gives a dictionary
+- (Found *)method:(String *)m of:(String *)type
+{
+    Flat *p = self.program; Found *f = nil; BOOL isKnown = NO;
+    for (Named *i in p.interfaces) {
+        if (![i.name isEqualToString:type]) { continue; }
+        for (Sig *s in i.sigs) {
+            if (isKnown || !s.isMethod || ![s.selector isEqualToString:m]) { continue; }
+            isKnown = YES;
+            if ([Asked gives:s]) { f = [[Found alloc] init]; f.held = s.of; f.method = m; }
+        }
+    }
+    if (!f) { return nil; }
+    for (Named *i in p.implementations) {
+        if (![i.name isEqualToString:type]) { continue; }
+        for (Method *d in i.methods) {
+            Sig *s = d.sig;
+            if (!s.isMethod || ![s.selector isEqualToString:m] || s.params.count > 0) { continue; }
+            if (d.body.count != 1) { return f; }
+            Stmt *only = d.body[0];
+            if (only.kind != ReturnStmt || only.exprs.count == 0) { return f; }
+            Expr *e = only.exprs[0];
+            if (e.kind != VarExpr) { return f; }
+            String *x = [e.name hasPrefix:@"self."] ? [e.name substringFromIndex:5] : [e.name hasPrefix:@"_"] ? [e.name substringFromIndex:1] : @"";
+            if (x.length > 0 && ![x containsString:@"."]) { if ([p partOf:type field:x].length > 0) { f.stored = x; } }
+            return f;
+        }
+    }
+    return f;
+}
+- (Found *)split:(String *)x
+{
+    Array<String *> *parts = [x componentsSeparatedByString:@"."]; Scope *scope = self.scope; String *to = parts[0];
+    if (![scope knows:to]) { return nil; }
+    String *type = [scope held:to];
+    for (UInteger k = 1; k < parts.count; k++) {
+        String *t = [Holds typed:parts[k] in:type of:self.program];
+        if (t.length > 0) { type = t; to = [String stringWithFormat:@"%@.%@", to, parts[k]]; continue; }
+        Found *f = [self method:parts[k] of:type];
+        if (!f) { return nil; }
+        f.to = to; f.rest = [x substringFromIndex:to.length + 1 + parts[k].length];
+        return f;
+    }
+    return nil;
+}
+/// The dictionary by a name: the property, or a new one that `first` declares. Empty: it may not be asked for at all.
+- (String *)named:(Found *)f line:(UInteger)line sure:(BOOL)sure
+{
+    if (f.stored.length > 0) { return [String stringWithFormat:@"%@.%@", f.to, f.stored]; }
+    if (!sure) { return @""; }
+    self.count += 1;
+    String *x = [String stringWithFormat:@"asked$%llu", (UInt64)self.count];
+    [self.first addObject:[Stmt make:PointerStmt type:[@"keys " stringByAppendingString:f.held] name:x of:[Expr call:f.to selector:f.method] line:line]];
+    return x;
+}
+- (Expr *)expression:(Expr *)e line:(UInteger)line sure:(BOOL)sure
+{
+    BOOL maybe = e.kind == CondExpr || (e.kind == BinaryExpr && (e.op == And || e.op == Or)); MutableArray<Expr *> *parts = [MutableArray array];
+    for (UInteger k = 0; k < e.parts.count; k++) { Expr *made = [self expression:e.parts[k] line:line sure:sure && !(k > 0 && maybe)]; [parts addObject:made]; }
+    Expr *new = [Ways rebuilt:e parts:parts];
+    if (e.kind != VarExpr && e.kind != IndexExpr && e.kind != CallExpr) { return new; }
+    Found *f = [self split:e.name];
+    if (!f) { return new; }
+    // all of it is what the method returns
+    if (f.rest.length == 0 && e.kind == VarExpr) { return new; }
+    String *name = [self named:f line:line sure:sure];
+    if (name.length == 0) {
+        [self.program unsupported:[String stringWithFormat:@"`%@` where it may not be asked for: give what `%@` returns a name first, `Wyve$Dictionary<…> *d = %@.%@;`", e.name, f.method, f.to, f.method] line:line];
+        return new;
+    }
+    String *all = [name stringByAppendingString:f.rest];
+    if (e.kind == VarExpr) { return [Ways variable:all]; }
+    if (e.kind == IndexExpr) { return [[Expr make:IndexExpr name:all] with:new.parts[0]]; }
+    Expr *call = [Expr call:all selector:e.selector];
+    for (Expr *p in new.parts) { [call.parts addObject:p]; }
+    return call;
+}
+/// `for (String *k in s.values)`: what it goes through is asked for once. Any other statement comes back as it is.
+- (Stmt *)through:(Stmt *)s
+{
+    if (s.kind != LoopStmt || s.body.count == 0) { return s; }
+    Expr *end = s.exprs[0];
+    if (end.kind != VarExpr) { return s; }
+    String *path = end.name;
+    while ([path hasSuffix:@".#"]) { path = [path substringToIndex:path.length - 2]; }
+    if (![s.name hasPrefix:[String stringWithFormat:@".each.%@.", path]]) { return s; }
+    Found *f = [self split:path];
+    if (!f) { return s; }
+    String *new = [[self named:f line:s.line sure:YES] stringByAppendingString:f.rest]; String *was = path;
+    Stmt *loop = [Walk copy:s]; loop.name = [Ways name:s.name from:was to:new];
+    [loop.exprs addObject:[Ways variable:[Ways name:end.name from:was to:new]]];
+    // only what gives the variable its value is about the loop
+    MutableArray<Stmt *> *head = [MutableArray array]; [head addObject:s.body[0]];
+    [Bodies rename:head from:0 by:^String *(String *y) { return [Ways name:y from:was to:new]; } loops:YES out:loop.body];
+    for (UInteger k = 1; k < s.body.count; k++) { Stmt *b = s.body[k]; [loop.body addObject:b]; }
+    return loop;
+}
+/// `for (String *k in [s valuesFrom:2])`: the keys of what it returns
+- (Stmt *)keys:(Stmt *)s
+{
+    if (s.kind != PointerStmt || ![s.name hasPrefix:@"these$"] || ([s.type containsString:@" "] && ![s.type isEqualToString:@"mutable Wyve$String"])) { return s; }
+    Expr *e = s.exprs[0]; Scope *scope = self.scope; Flat *p = self.program;
+    if (e.kind != CallExpr) { return s; }
+    String *of = [scope knows:e.name] ? [scope held:e.name] : e.name;
+    for (Named *i in p.interfaces) {
+        if (![i.name isEqualToString:of]) { continue; }
+        for (Sig *g in i.sigs) {
+            if (![g.selector isEqualToString:e.selector]) { continue; }
+            if (![Asked gives:g]) { return s; }
+            return [Stmt make:PointerStmt type:[@"keys " stringByAppendingString:g.of] name:s.name of:e line:s.line];
+        }
+    }
+    return s;
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    Scope *scope = self.scope; UInteger known = [scope count]; Array<String *> *changing = @[@"setObject:forKey:", @"removeObjectForKey:", @"removeAllObjects", @"addEntriesFromDictionary:"];
+    for (Stmt *was in body) {
+        // the statements in it have their own
+        MutableArray<Stmt *> *first = [MutableArray array]; self.first = first;
+        Stmt *s = [self keys:[self through:was]];
+        // what is returned is not there to be changed
+        String *to = s.kind == AssignStmt ? s.name : @"";
+        if (s.kind == DoStmt) { Expr *e = s.exprs[0]; if (e.kind == CallExpr) { if ([changing containsObject:e.selector]) { to = e.name; } } }
+        if (to.length > 0) {
+            Found *f = [self split:to];
+            if (f) { [self.program wrong:[String stringWithFormat:@"what `%@` returns does not change here: change what it is made of, or take a copy with `mutableCopy`", f.method] line:s.line]; return; }
+        }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { Expr *made = [self expression:e line:s.line sure:s.kind != WhileStmt && s.kind != LoopStmt]; [new.exprs addObject:made]; }
+        [self statements:s.body out:new.body]; [self statements:s.other out:new.other];
+        if (self.program.mistakes.count > 0) { return; }
+        for (Stmt *f in first) { [Holds after:f in:scope]; [out addObject:f]; }
+        [Holds after:new in:scope]; [out addObject:new];
+    }
+    [scope forget:known];
+}
++ (void)run:(Flat *)p
+{
+    BOOL has = NO;
+    for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { if ([Asked gives:s]) { has = YES; } } }
+    if (!has) { return; }
+    Asked *a = [[Asked alloc] init]; a.program = p;
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            Scope *scope = [Holds passed:m.sig to:i.name]; a.scope = scope;
+            MutableArray<Stmt *> *made = [MutableArray array]; [a statements:m.body out:made]; m.body = made;
+            if (p.mistakes.count > 0) { return; }
+        }
+    }
+}
+@end

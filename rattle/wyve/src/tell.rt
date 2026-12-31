@@ -113,7 +113,11 @@ fn tell(k: &mut Known, i: &Instr) -> Option<String> {
             let v = format!("{}({})", f.name(), operand(k, a));
             let s = shorter(&v);
             k.push((*d, v));
-            if *f == MathOp::Abs { Some(format!("`{}` fits `{}`", s, shown(*t))) } else { None }
+            match f {
+                MathOp::Abs => Some(format!("`{}` fits `{}`", s, shown(*t))),
+                MathOp::Lowest => Some(format!("`{}` gets no 0", s)),
+                _ => None,
+            }
         }
         Instr::Fma(_, d, _, _, _) => {
             k.push((*d, String::from("fma(…)")));
@@ -135,6 +139,11 @@ fn tell(k: &mut Known, i: &Instr) -> Option<String> {
         Instr::Cmp(_, _, d, _, _) => {
             k.push((*d, String::from("…")));
             None
+        }
+        Instr::Eight(d, a, _, i, _) => {
+            let v = element(k, a, i);
+            k.push((*d, String::from("…")));
+            Some(format!("`{}` and the seven after it are there", shorter(&v)))
         }
         Instr::Load(_, d, a, _, i) => {
             let v = element(k, a, i);

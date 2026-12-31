@@ -1,0 +1,45 @@
+// A pass asks no other pass for anything: `./rooms selfhost/passes`. What two of them need is in a file of its own beside `passes`. Three do
+// one job in two files, and are named here. Prints each import that should not be there, and then ends with 1.
+
+#import "Shell.wyv"
+
+@interface Rooms
+/// `Texts Stored`: the first may import the second
++ (Array<String *> *)allowed;
+/// What `path` imports of the folder it is in, without the `.wyv`
++ (MutableArray<String *> *)besides:(String *)path;
+@end
+@implementation Rooms
++ (Array<String *> *)allowed { return @[@"Prelude Unblock", @"Stored Adding", @"Texts Stored"]; }
++ (MutableArray<String *> *)besides:(String *)path
+{
+    MutableArray<String *> *out = [MutableArray array]; Result<String *> *text = [String stringWithContentsOfFile:path];
+    if (!text.ok) { return out; }
+    for (String *line in [text.value componentsSeparatedByString:@"\n"]) {
+        if (![line hasPrefix:@"#import \""] || ![line hasSuffix:@".wyv\""]) { continue; }
+        String *what = [[line substringFrom:9 length:line.length - 14] stringByReplacingOccurrencesOfString:@"../passes/" withString:@""];
+        if (![what containsString:@"/"]) { [out addObject:what]; }
+    }
+    return out;
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments;
+    if (given.count != 2) { Log(@"usage: rooms <folder of the passes>"); return 2; }
+    MutableArray<String *> *files = [MutableArray array]; [Shell below:given[1] end:@".wyv" without:@[] into:files];
+    if (files.count == 0) { Log(@"no passes in %@", given[1]); return 1; }
+    Array<String *> *allowed = [Rooms allowed]; UInteger wrong = 0; MutableArray<String *> *seen = [MutableArray array];
+    for (String *path in files) {
+        String *name = [path substringFrom:given[1].length + 1 length:path.length - given[1].length - 5];
+        for (String *other in [Rooms besides:path]) {
+            String *both = [String stringWithFormat:@"%@ %@", name, other]; [seen addObject:both];
+            if ([allowed containsObject:both]) { continue; }
+            Log(@"%@: imports the pass `%@`. What both need goes into a file of its own beside `passes`", path, other); wrong += 1;
+        }
+    }
+    for (String *both in allowed) { if (![seen containsObject:both]) { Log(@"`%@` is allowed in selfhost/scripts/rooms.wyv, and not needed any more", both); wrong += 1; } }
+    if (wrong == 0) { Log(@"%zu passes, and none asks another but for the %zu that do one job in two files", files.count, allowed.count); }
+    return wrong == 0 ? 0 : 1;
+}

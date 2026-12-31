@@ -1,0 +1,782 @@
+// The check of a function: loops, blocks, pools, and what is asked of the function as a whole. Does what `elab.rt` does from `rounds` on, and `elab_fn`.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Walk.wyv"
+#import "Scope.wyv"
+#import "Ways.wyv"
+#import "Join.wyv"
+#import "Typed.wyv"
+#import "Visible.wyv"
+#import "Context.wyv"
+#import "Valued.wyv"
+#import "Functions.wyv"
+#import "Giving.wyv"
+#import "Ready.wyv"
+#import "passes/Unblock.wyv"
+
+/// What comes of a function, and, where that may be of use, the same with a pool of its own. What it makes for itself goes when it returns then, as with
+/// ARC, which nobody can tell but by the memory. Which of them it is, the whole program says.
+@interface Verdict : Object
+@property (strong) Fun *made;
+@property (strong) Fun *own;
+@property (strong) MutableArray<Four> *mistakes;
+/// Is there something in it that is not checked here yet?
+@property BOOL later;
++ (Verdict *)function:(Subject *)a of:(UInteger)k in:(Callees *)all constants:(Array<String *> *)constants program:(Flat *)p;
+/// Once: with a pool of its own, and with rounds of loops that give back what they made. What comes of it is in `made`, or it has `mistakes`.
+- (void)check:(Subject *)a of:(UInteger)k in:(Callees *)all constants:(Array<String *> *)constants program:(Flat *)p pool:(BOOL)hasPool rounds:(BOOL)byRounds;
+@end
+
+/// What is asked of code that is made already
+@interface Coded
+/// Each statement, and those inside of it after it
++ (void)each:(Array<Code *> *)all into:(MutableArray<Code *> *)out;
+/// Whatever grows in the pool `k` and is from outside of it is kept when that closes.
++ (void)keep:(Array<Code *> *)all pool:(UInteger)k;
+/// The same, handing back these arrays wherever it returns
++ (void)hand:(Array<Code *> *)all arrays:(Array<NamePair> *)arrays out:(MutableArray<Code *> *)out;
+/// The arrays that it binds
++ (void)binds:(Array<Code *> *)each into:(MutableArray<Typed> *)out;
+/// Does it take memory that stays when it returns?
++ (BOOL)leavesMemory:(Array<Code *> *)body;
+/// Does it make an array longer that it was given, or may what it calls do so? That would have to move out of a pool each time
++ (BOOL)lengthensGiven:(Fun *)f;
+/// Have the arrays that are bound along the way names of their own, and one pool each?
++ (BOOL)bindsWell:(Fun *)f each:(Array<Code *> *)each;
+/// Does no returned array lead into a buffer, which is freed on return, or into what the function may not hand back?
++ (BOOL)returnsWell:(Fun *)f each:(Array<Code *> *)each;
+/// How much work a value is, about: what starts threads and what cuts the text into pieces go by the same numbers
++ (UInt64)weight:(Val *)v;
+/// The same of statements, without those inside of them
++ (UInt64)weightOf:(Array<Code *> *)each;
+@end
+
+/// What is asked of statements
+@interface Looks
+/// Can it jump out of the block that it is in?
++ (BOOL)leaves:(Stmt *)s;
++ (BOOL)anyLeaves:(Array<Stmt *> *)all;
+/// Is there a `break` in them for what is around them?
++ (BOOL)breaks:(Array<Stmt *> *)all;
+/// Does it return, with nothing to work out?
++ (BOOL)isShortReturn:(Stmt *)s;
+/// Is there arithmetic in it, or an element, which can stop the program?
++ (BOOL)canStop:(Expr *)e;
+/// Is there an element of an array in it?
++ (BOOL)hasElement:(Expr *)e;
++ (BOOL)does:(Expr *)e mention:(String *)x;
+/// Is what comes after it never reached?
++ (BOOL)endsThere:(Stmt *)s;
++ (BOOL)lastEnds:(Array<Stmt *> *)all;
++ (BOOL)ends:(Array<Stmt *> *)all;
++ (BOOL)does:(Expr *)e call:(String *)x;
+/// Does something happen to `x` in these, other than that its elements are read or written?
++ (BOOL)isCalled:(String *)x in:(Array<Stmt *> *)body;
+/// The arrays of structs that get their memory along the way
++ (void)allocated:(Array<Stmt *> *)body into:(MutableArray<NamePair> *)out;
++ (void)resets:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
++ (Expr *)binary:(Op)op of:(String *)x and:(UInt64)n;
++ (Stmt *)block:(Array<Stmt *> *)body line:(UInteger)line;
+/// Is it a function of the library by one of these names?
++ (BOOL)is:(Expr *)e among:(Array<String *> *)names;
++ (BOOL)any:(Expr *)e among:(Array<String *> *)names;
+/// The same, called `how` and its name, where it is one of them, and nothing else changed
++ (Expr *)name:(Array<String *> *)names as:(String *)how in:(Expr *)e;
++ (void)calls:(Expr *)e among:(Array<String *> *)names into:(MutableArray<Expr *> *)out;
+/// How often an element of `x` is set
++ (UInteger)stores:(String *)x in:(Array<Stmt *> *)body;
+@end
+
+@interface Context (Loops)
+- (void)pool:(Stmt *)s into:(MutableArray<Code *> *)out;
+/// An `if` that needs no variable for what it asks, or a block. NO if it is another one.
+- (BOOL)simple:(Stmt *)s into:(MutableArray<Code *> *)out;
+- (void)loop:(Stmt *)s into:(MutableArray<Code *> *)out;
+/// While `test`, does `body` and then `step`. What it asks is worked out into a variable ahead of each round, unless it is a plain expression.
+- (void)rounds:(Expr *)test body:(Array<Stmt *> *)body step:(Array<Code *> *)step into:(MutableArray<Code *> *)out;
+- (void)round:(Array<Stmt *> *)body into:(MutableArray<Code *> *)out;
+/// The same question for the two ways that a round has for its memory
+- (BOOL)makes:(Array<Code *> *)code;
+- (BOOL)lengthens:(Array<Code *> *)code;
+/// `for (int i = 0; i < n; i++)` with a `UInteger` that counts in the place of `i`; or it gives NO
+- (BOOL)counted:(Array<Stmt *> *)a name:(MutableArray<String *> *)name out:(MutableArray<Stmt *> *)out;
+/// What stands for `s`, if that has to be written in another way first
+- (BOOL)apart:(Stmt *)s into:(MutableArray<Stmt *> *)out;
+- (BOOL)atOnce:(Stmt *)s into:(MutableArray<Stmt *> *)out;
+/// Does `e` read an array that is filled, or do something that is not known?
+- (BOOL)reads:(Expr *)e filled:(Array<String *> *)filled;
+/// A function of the library as the method for the type of what it is given
+- (Expr *)typed:(Expr *)e;
+- (Expr *)method:(Expr *)e;
+/// The bytes of an element that is written out; NO if it is none
+- (BOOL)element:(Expr *)e as:(Number)t into:(MutableArray<Byte> *)out;
+- (void)buffer:(String *)x of:(Number)t count:(Val *)n bytes:(Array<Byte> *)bytes fixed:(BOOL)isConst into:(Fun *)f;
+/// The arrays that are `const` and have all their elements written out, and the statements without them
+- (void)tables:(Array<Stmt *> *)body function:(Fun *)f out:(MutableArray<Stmt *> *)out;
+/// The arrays at the top. How many there are, so where the rest begins
+- (UInteger)buffers:(Array<Stmt *> *)body function:(Fun *)f;
+/// The arrays that it can grow get a name that can move.
+- (void)growing:(MutableArray<Code *> *)first hands:(MutableArray<NamePair> *)hands;
+@end
+
+@implementation Verdict
++ (Verdict *)function:(Subject *)a of:(UInteger)k in:(Callees *)all constants:(Array<String *> *)constants program:(Flat *)p
+{
+    Verdict *c = [[Verdict alloc] init]; Sig *s = all.sigs[k]; Contracts *w = s.contracts;
+    BOOL isOurs = ![a.interface hasPrefix:@"Wyve$"] && ![a.interface containsString:@"any$"] && ![Joiner isPrelude:a.interface] && !w.isTask && !w.isHere && w.accel == NoAccel && !w.interrupts;
+    BOOL isKept = isOurs && ![a.interface hasPrefix:@"WYVProgram"] && s.gift != StringGiven && s.gift != NumberArray && s.gift != HeldGift
+        && w.symbol.length == 0 && !w.givesPlace;
+    // the loops first with rounds that give back what they made. Where that does not fit, and where there is a mistake, without
+    [c check:a of:k in:all constants:constants program:p pool:NO rounds:isOurs];
+    if (!c.later && c.made == nil && isOurs) { [c check:a of:k in:all constants:constants program:p pool:NO rounds:NO]; }
+    if (c.later || c.made == nil || !isKept || [Coded lengthensGiven:c.made] || ![Coded leavesMemory:c.made.body]) { return c; }
+    Verdict *own = [[Verdict alloc] init]; [own check:a of:k in:all constants:constants program:p pool:YES rounds:isOurs];
+    if (!own.later && own.made == nil) { [own check:a of:k in:all constants:constants program:p pool:YES rounds:NO]; }
+    c.own = own.made; c.later = own.later;
+    return c;
+}
+- (void)check:(Subject *)a of:(UInteger)k in:(Callees *)all constants:(Array<String *> *)constants program:(Flat *)p pool:(BOOL)hasPool rounds:(BOOL)byRounds
+{
+    Context *c = [[Context alloc] init]; c.program = p; c.callees = all; c.sig = all.sigs[k]; c.shape = all.shapes[k]; [c.constants addObjectsFromArray:constants]; c.byRounds = byRounds;
+    a.hasPool = hasPool; self.made = [c check:a]; self.later = c.later; self.mistakes = [c.mistakes mutableCopy];
+    if (self.mistakes.count > 0) { self.made = nil; }
+}
+@end
+
+@implementation Coded
++ (void)each:(Array<Code *> *)all into:(MutableArray<Code *> *)out { for (Code *c in all) { [out addObject:c]; [Coded each:c.body into:out]; [Coded each:c.otherwise into:out]; } }
++ (void)keep:(Array<Code *> *)all pool:(UInteger)k
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:all into:each]; MutableArray<Typed> *kept = [MutableArray array]; MutableSet<String *> *names = [MutableSet set];
+    for (Code *c in each) {
+        if (c.kind == GrowCode && c.level <= k && ![names containsObject:c.name]) { [names addObject:c.name]; [kept addObject:(Typed){.type = c.type, .name = c.name, .level = 0}]; }
+        if (c.kind != CallCode) { continue; }
+        for (Taken t in c.call.takes) { if (t.level <= k && ![names containsObject:t.name]) { [names addObject:t.name]; [kept addObject:(Typed){.type = t.type, .name = t.name, .level = 0}]; } }
+    }
+    if (kept.count == 0) { return; }
+    for (Code *c in each) { if ((c.kind == OpenCode || c.kind == CloseCode) && c.level == k) { [c.kept removeAllObjects]; [c.kept addObjectsFromArray:kept]; } }
+}
++ (void)hand:(Array<Code *> *)all arrays:(Array<NamePair> *)arrays out:(MutableArray<Code *> *)out
+{
+    for (Code *c in all) {
+        if (c.kind == IfCode || c.kind == WhileCode) {
+            Code *new = [Code make:c.kind]; [new.values addObjectsFromArray:c.values]; [Coded hand:c.body arrays:arrays out:new.body]; [Coded hand:c.otherwise arrays:arrays out:new.otherwise];
+            [out addObject:new]; continue;
+        }
+        if (c.kind != RetCode && c.kind != GiveCode && c.kind != HandCode) { [out addObject:c]; continue; }
+        Code *new = [Code make:HandCode]; [new.arrays addObjectsFromArray:arrays]; new.gives = c.kind == GiveCode || c.gives; [new.kept addObjectsFromArray:c.kept];
+        if (c.kind == GiveCode) { [out addObject:[Code set:c.type name:@".value" to:c.values[0]]]; [new.kept addObject:(Typed){.type = c.type, .name = @".value", .level = 0}]; }
+        [out addObject:new];
+    }
+}
++ (void)binds:(Array<Code *> *)each into:(MutableArray<Typed> *)out
+{
+    for (Code *c in each) {
+        if (c.kind == AllocCode || c.kind == GrowCode || c.kind == NameCode) { [out addObject:(Typed){.type = c.type, .name = c.name, .level = c.level}]; }
+        if (c.kind == BytesCode || c.kind == JoinCode) { [out addObject:(Typed){.type = ByteNumber, .name = c.name, .level = c.level}]; }
+        if (c.kind != CallCode) { continue; }
+        if (c.call.hasArray) { [out addObject:c.call.array[0]]; }
+        for (Taken t in c.call.takes) { [out addObject:(Typed){.type = t.type, .name = t.name, .level = t.level}]; }
+    }
+}
++ (BOOL)lengthensGiven:(Fun *)f
+{
+    if (f.hands.count == 0) { return NO; }
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each]; MutableSet<String *> *given = [MutableSet set];
+    for (NamePair h in f.hands) { [given addObject:h.first]; }
+    for (Code *c in each) {
+        if (c.kind == GrowCode && [given containsObject:c.name]) { return YES; }
+        if (c.kind == CallCode) { for (Taken t in c.call.takes) { if ([given containsObject:t.name]) { return YES; } } }
+    }
+    return NO;
+}
++ (BOOL)leavesMemory:(Array<Code *> *)body
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:body into:each];
+    for (Code *c in each) {
+        if ((c.kind == AllocCode || c.kind == JoinCode || c.kind == GrowCode) && c.level == 0) { return YES; }
+        if (c.kind != CallCode) { continue; }
+        // what is for a pool inside goes with that
+        if (c.call.hasArray) { if (c.call.array[0].level == 0) { return YES; } continue; }
+        for (Taken t in c.call.takes) { if (t.level == 0) { return YES; } }
+    }
+    return NO;
+}
++ (BOOL)bindsWell:(Fun *)f each:(Array<Code *> *)each
+{
+    MutableArray<Typed> *binds = [MutableArray array]; [Coded binds:each into:binds];
+    if (binds.count == 0) { return YES; }
+    if (f.hasEffect) { return NO; }
+    MutableSet<String *> *names = [MutableSet set]; MutableSet<String *> *sizes = [MutableSet set]; MutableDictionary<String *, String *> *seen = [MutableDictionary dictionary];
+    for (NamePair b in f.bounds) { [names addObject:b.first]; [sizes addObject:b.second]; }
+    for (Buffer *b in f.buffers) { [names addObject:b.name]; [sizes addObject:[Code size:b.name]]; }
+    for (Typed b in binds) {
+        String *what = [String stringWithFormat:@"%@ %zu", [Numbers nameOf:b.type], b.level];
+        String *was = seen[b.name];
+        if (was.length > 0) { if (![was isEqualToString:what]) { return NO; } continue; }
+        // two names have the same size only if they are the same
+        if ([names containsObject:b.name] || [sizes containsObject:[Code size:b.name]]) { return NO; }
+        seen[b.name] = what;
+    }
+    return YES;
+}
++ (BOOL)returnsWell:(Fun *)f each:(Array<Code *> *)each
+{
+    MutableArray<String *> *returned = [MutableArray array]; MutableArray<Code *> *calls = [MutableArray array]; MutableArray<Code *> *named = [MutableArray array];
+    for (Code *c in each) {
+        if (c.kind == PartCode) { [returned addObject:c.name]; }
+        if (c.kind == HandCode) { for (NamePair a in c.arrays) { [returned addObject:a.first]; } }
+        if (c.kind == CallCode) { [calls addObject:c]; }
+        if (c.kind == NameCode) { [named addObject:c]; }
+    }
+    if (returned.count == 0) { return YES; }
+    // no array of bytes leads into one of numbers: a pointer is neither cast nor stored. The first of a name is the one that counts
+    MutableDictionary<String *, String *> *holds = [MutableDictionary dictionary]; MutableArray<Typed> *binds = [MutableArray array]; [Coded binds:each into:binds];
+    for (UInteger i = f.params.count; i > 0; i--) { Param *p = f.params[i - 1]; if (p.isPointer && p.number != NoNumber) { holds[p.name] = [Numbers nameOf:p.number]; } }
+    for (UInteger i = binds.count; i > 0; i--) { Typed b = binds[i - 1]; holds[b.name] = [Numbers nameOf:b.type]; }
+    for (UInteger i = f.buffers.count; i > 0; i--) { Buffer *b = f.buffers[i - 1]; holds[b.name] = [Numbers nameOf:b.type]; }
+    // the arrays that may lead there: these, and what a call returned that was passed one, or handed back when it came for one that can grow
+    MutableSet<String *> *tied = [MutableSet set]; BOOL more = YES;
+    // a constant is in the program, and stays there
+    for (Buffer *b in f.buffers) { if (b.bytes.count == 0) { [tied addObject:b.name]; } }
+    for (NamePair b in f.bounds) { if (f.hands.count > 0 && ![b.first hasPrefix:@".in."]) { [tied addObject:b.first]; } }
+    while (more) {
+        more = NO;
+        for (Code *c in named) { if ([tied containsObject:c.of] && ![tied containsObject:c.name]) { [tied addObject:c.name]; more = YES; } }
+        for (Code *k in calls) {
+            Calling *c = k.call; MutableArray<Typed> *given = [MutableArray array];
+            if (c.hasArray) { [given addObject:c.array[0]]; }
+            UInteger first = given.count;
+            for (Taken t in c.takes) { [given addObject:(Typed){.type = t.type, .name = t.name, .level = 0}]; }
+            for (UInteger i = 0; i < given.count; i++) {
+                Typed b = given[i]; String *type = [Numbers nameOf:b.type];
+                if ([tied containsObject:b.name]) { continue; }
+                for (UInteger j = 0; j < c.args.count; j++) {
+                    Argument *a = c.args[j];
+                    if (!a.isPointer || ![tied containsObject:a.name] || (i >= first && (j >= c.names.count || ![c.names[j] hasPrefix:@".in."]))) { continue; }
+                    String *held = holds[a.name];
+                    if (held.length > 0 && ![held isEqualToString:type]) { continue; }
+                    [tied addObject:b.name]; more = YES; break;
+                }
+            }
+        }
+    }
+    for (String *x in returned) { if ([tied containsObject:x]) { return NO; } }
+    return YES;
+}
++ (UInt64)weight:(Val *)v
+{
+    UInt64 n = 1;
+    switch (v.kind) {
+        case BinVal: case CmpVal: n = 3; break;
+        case NegVal: case MathVal: case ConvVal: case BitsVal: n = 2; break;
+        case LoadVal: n = 5; break;
+        case EightVal: n = 12; break;
+        case RunVal: n = 40; break;
+        // the second array counts as what is loaded
+        case ApartVal: n = v.parts.count > 2 ? 35 : 40; break;
+        case VarVal: case LitVal: case FmaVal: case SizeVal: break;
+    }
+    for (Val *p in v.parts) { n += [Coded weight:p]; }
+    return n;
+}
++ (UInt64)weightOf:(Array<Code *> *)each
+{
+    UInt64 n = 0;
+    for (Code *c in each) {
+        switch (c.kind) {
+            case IfCode: case WhileCode: n += 3; break;
+            case SetCode: case GiveCode: n += 1; break;
+            case AllocCode: n += 5; continue;
+            case CallCode: for (Argument *a in c.call.args) { n += [Coded weight:a.value] + 2; } n += 5 + 4 * c.call.checks.count; break;
+            case StoreCode: case RetCode: case PartCode: case HandCode: case NameCode: case BytesCode: case JoinCode: case GrowCode: case AssumeCode: case OpenCode: case CloseCode: n += 5; break;
+            case PackedCode: n += 60; continue;
+        }
+        for (Val *v in c.values) { n += [Coded weight:v]; }
+    }
+    return n;
+}
+@end
+
+@implementation Looks
++ (BOOL)anyLeaves:(Array<Stmt *> *)all { for (Stmt *s in all) { if ([Looks leaves:s]) { return YES; } } return NO; }
++ (BOOL)leaves:(Stmt *)s { return s.kind == LeaveStmt || ((s.kind == IfStmt || s.kind == PoolStmt) && ([Looks anyLeaves:s.body] || [Looks anyLeaves:s.other])); }
++ (BOOL)breaks:(Array<Stmt *> *)all
+{
+    for (Stmt *s in all) {
+        if (s.kind == LeaveStmt && !s.flag) { return YES; }
+        if ((s.kind == IfStmt || s.kind == PoolStmt) && ([Looks breaks:s.body] || [Looks breaks:s.other])) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)isShortReturn:(Stmt *)s
+{
+    if (s.kind != ReturnStmt) { return NO; }
+    if (s.exprs.count == 0) { return YES; }
+    Expr *e = s.exprs[0];
+    return e.kind == IntExpr || e.kind == BoolExpr || e.kind == VarExpr || (e.kind == NegExpr && e.parts[0].kind == IntExpr);
+}
++ (BOOL)canStop:(Expr *)e
+{
+    if (e.kind == IndexExpr || (e.kind == BinaryExpr && (e.op == Add || e.op == Sub || e.op == Mul))) { return YES; }
+    for (Expr *p in e.parts) { if ([Looks canStop:p]) { return YES; } }
+    return NO;
+}
++ (BOOL)hasElement:(Expr *)e
+{
+    if (e.kind == IndexExpr) { return YES; }
+    for (Expr *p in e.parts) { if ([Looks hasElement:p]) { return YES; } }
+    return NO;
+}
++ (BOOL)does:(Expr *)e mention:(String *)x
+{
+    if (e.kind == VarExpr) { return [e.name isEqualToString:x]; }
+    BOOL inside = e.kind == IndexExpr || e.kind == BinaryExpr || e.kind == NegExpr || e.kind == NotExpr || e.kind == CastExpr || (e.kind == CallExpr && [Ways isWorked:e.name]);
+    if (!inside) { return NO; }
+    for (Expr *p in e.parts) { if ([Looks does:p mention:x]) { return YES; } }
+    return NO;
+}
++ (BOOL)lastEnds:(Array<Stmt *> *)all { return all.count > 0 && [Looks endsThere:all[all.count - 1]]; }
++ (BOOL)endsThere:(Stmt *)s
+{
+    if (s.kind == LeaveStmt || s.kind == ReturnStmt) { return YES; }
+    if (s.kind == IfStmt) { return [Looks lastEnds:s.body] && ((s.exprs[0].kind == BoolExpr && s.exprs[0].number != 0) || [Looks lastEnds:s.other]); }
+    return s.kind == PoolStmt && [Looks lastEnds:s.body];
+}
++ (BOOL)ends:(Array<Stmt *> *)all
+{
+    if (all.count == 0) { return NO; }
+    Stmt *s = all[all.count - 1]; BOOL isYes = NO;
+    if (s.kind == WhileStmt || s.kind == IfStmt) { isYes = s.exprs[0].kind == BoolExpr && s.exprs[0].number != 0; }
+    if (s.kind == WhileStmt && isYes) { return ![Looks breaks:s.body]; }
+    if (s.kind == IfStmt) { return [Looks ends:s.body] && (isYes || [Looks ends:s.other]); }
+    if (s.kind == PoolStmt) { return [Looks ends:s.body]; }
+    return [Looks endsThere:s];
+}
++ (BOOL)does:(Expr *)e call:(String *)x
+{
+    // what is inside of a call is looked at as something that it may change
+    if (e.kind == CallExpr) { return [[Walk head:e.name] isEqualToString:x]; }
+    for (Expr *p in e.parts) { if ([Looks does:p call:x]) { return YES; } }
+    return NO;
+}
++ (BOOL)isCalled:(String *)x in:(Array<Stmt *> *)body
+{
+    if ([Bodies grows:x in:body]) { return YES; }
+    for (Stmt *s in body) {
+        for (Expr *e in s.exprs) { if ([Looks does:e call:x]) { return YES; } }
+        if ([Looks isCalled:x in:s.body] || [Looks isCalled:x in:s.other]) { return YES; }
+    }
+    return NO;
+}
++ (void)allocated:(Array<Stmt *> *)body into:(MutableArray<NamePair> *)out
+{
+    for (Stmt *s in body) {
+        if (s.kind == PointerStmt || (s.kind == GrowingStmt && ![s.type isEqualToString:@"fixed"])) {
+            BOOL isThere = NO;
+            for (NamePair p in out) { if ([p.first isEqualToString:s.type] && [p.second isEqualToString:s.name]) { isThere = YES; } }
+            if (!isThere) { [out addObject:(NamePair){.first = s.type, .second = s.name}]; }
+        }
+        [Looks allocated:s.body into:out];
+        if (s.kind != WhileStmt) { [Looks allocated:s.other into:out]; }
+    }
+}
++ (void)resets:(Array<Stmt *> *)body into:(MutableArray<String *> *)out
+{
+    for (Stmt *s in body) { if (s.kind == SetStmt) { [out addObject:s.name]; } [Looks resets:s.body into:out]; [Looks resets:s.other into:out]; }
+}
++ (Expr *)binary:(Op)op of:(String *)x and:(UInt64)n { return [Expr make:op of:[Ways variable:x] and:[Expr make:IntExpr number:n]]; }
++ (Stmt *)block:(Array<Stmt *> *)body line:(UInteger)line { Stmt *s = [Stmt when:[Expr make:BoolExpr number:1] line:line]; [s.body addObjectsFromArray:body]; return s; }
++ (BOOL)is:(Expr *)e among:(Array<String *> *)names { return e.kind == CallExpr && [e.name isEqualToString:@"#lib"] && [names containsObject:e.selector]; }
++ (BOOL)any:(Expr *)e among:(Array<String *> *)names
+{
+    if ([Looks is:e among:names]) { return YES; }
+    for (Expr *p in e.parts) { if ([Looks any:p among:names]) { return YES; } }
+    return NO;
+}
++ (Expr *)name:(Array<String *> *)names as:(String *)how in:(Expr *)e
+{
+    if (e.parts.count == 0) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *p in e.parts) { [parts addObject:[Looks name:names as:how in:p]]; }
+    Expr *new = [Ways rebuilt:e parts:parts];
+    if ([Looks is:e among:names]) { new.selector = [how stringByAppendingString:e.selector]; }
+    return new;
+}
++ (void)calls:(Expr *)e among:(Array<String *> *)names into:(MutableArray<Expr *> *)out
+{
+    for (Expr *p in e.parts) { [Looks calls:p among:names into:out]; }
+    if ([Looks is:e among:names]) { [out addObject:e]; }
+}
++ (UInteger)stores:(String *)x in:(Array<Stmt *> *)body
+{
+    UInteger n = 0;
+    for (Stmt *s in body) { if (s.kind == AssignStmt && [s.name isEqualToString:x]) { n += 1; } n += [Looks stores:x in:s.body] + [Looks stores:x in:s.other]; }
+    return n;
+}
+@end
+
+@implementation Context (Loops)
+- (void)pool:(Stmt *)s into:(MutableArray<Code *> *)out
+{
+    Extent e = [self mark]; MutableArray<Code *> *all = [MutableArray array]; Code *open = [Code make:OpenCode]; open.level = e.pools; [all addObject:open]; self.pools += 1;
+    [self statements:s.body from:0 into:all]; [self back:e];
+    if (self.later || [self failed]) { return; }
+    Code *close = [Code make:CloseCode]; close.level = e.pools; [all addObject:close]; [Coded keep:all pool:e.pools]; [out addObjectsFromArray:all];
+}
+- (BOOL)simple:(Stmt *)s into:(MutableArray<Code *> *)out
+{
+    Expr *q = s.exprs[0]; Extent e = [self mark];
+    if (s.other.count > 0) { return NO; }
+    if (q.kind == BoolExpr && q.number != 0) {
+        // a block, for the names in it
+        MutableArray<String *> *name = [MutableArray array]; MutableArray<Stmt *> *made = [MutableArray array];
+        if (![self counted:s.body name:name out:made]) { [self statements:s.body from:0 into:out]; [self back:e]; return YES; }
+        if ([self isFresh:name[0]]) { [self statements:made from:0 into:out]; [self back:e]; }
+        return YES;
+    }
+    if (q.kind != BinaryExpr) { return NO; }
+    if (q.op == And) {
+        // with nothing else to do, one test inside the other says the same without a variable
+        Stmt *inner = [Stmt when:q.parts[1] line:s.line]; [inner.body addObjectsFromArray:s.body]; Stmt *outer = [Stmt when:q.parts[0] line:s.line]; [outer.body addObject:inner];
+        [self statement:outer into:out];
+        return YES;
+    }
+    if (q.op != Or || s.body.count != 1 || ![Looks canStop:q.parts[1]] || ![Looks isShortReturn:s.body[0]]) { return NO; }
+    // `if (n < 8 || i > n - 8) { return 0; }` is two tests that return: in a variable, LLVM does not see what holds after them, and asks again at each element
+    MutableArray<Stmt *> *two = [MutableArray array];
+    for (Expr *p in q.parts) { Stmt *one = [Stmt when:p line:s.line]; [one.body addObjectsFromArray:s.body]; [two addObject:one]; }
+    [self statements:two from:0 into:out]; [self back:e];
+    return YES;
+}
+- (void)loop:(Stmt *)s into:(MutableArray<Code *> *)out
+{
+    if (s.kind == WhileStmt) {
+        Extent e = [self mark]; MutableArray<Code *> *step = [MutableArray array]; [self statements:s.other from:0 into:step]; [self back:e];
+        if (!self.later && ![self failed]) { [self rounds:s.exprs[0] body:s.body step:step into:out]; }
+        return;
+    }
+    String *i = s.name;
+    if (![self isFresh:i]) { return; }
+    [out addObject:[Code set:UInt64Number name:i to:[Val count:s.low]]];
+    Extent e = [self mark]; [self.seen declare:i type:UInt64Number free:NO];
+    if ([i hasPrefix:@".each."]) {
+        String *w = [i substringFromIndex:6]; UInteger to = 0;
+        for (UInteger k = 0; k < w.length; k++) { if (w[k] == '.') { to = k; } }
+        [self.seen walk:[w substringToIndex:to]];
+    }
+    MutableArray<Code *> *step = [MutableArray array]; if ([self isMarked]) { [step addObject:[self markOf:[String stringWithFormat:@"%zu", s.line]]]; }
+    [step addObject:[Code set:UInt64Number name:i to:[Val make:Add of:[Val var:UInt64Number name:i] and:[Val count:1]]]];
+    Expr *left = s.sub == 0 ? [Ways variable:i] : [Looks binary:Add of:i and:s.sub];
+    [self rounds:[Expr make:Less of:left and:s.exprs[0]] body:s.body step:step into:out]; [self back:e];
+}
+- (void)rounds:(Expr *)test body:(Array<Stmt *> *)body step:(Array<Code *> *)step into:(MutableArray<Code *> *)out
+{
+    // an array never holds more than there is room for: said once here, so that LLVM need not ask again in each round
+    for (UInteger i = self.seen.growing.count; i > 0; i--) {
+        String *g = self.seen.growing[i - 1].name; String *count = [g stringByAppendingString:@".count"];
+        if ([Looks does:test mention:count]) { [out addObject:[Code set:UInt64Number name:@".fits" to:[Val make:Sub of:[self room:g] and:[Val var:UInt64Number name:count]]]]; }
+    }
+    BOOL jumps = [Looks anyLeaves:body]; String *j = [String stringWithFormat:@".j%zu", self.depth]; String *x = [String stringWithFormat:@".w%zu", self.depth]; Extent e = [self mark];
+    Pulled *p = [Pulled named:self.temp]; [p pull:[self fitted:test]]; Code *loop = [Code make:WhileCode];
+    if (!jumps && p.names.count == 0) {
+        [loop.values addObject:[self asked:test]];
+        if ([self failed]) { return; }
+        self.depth += 1; self.jump = @""; [self round:body into:loop.body]; [self back:e]; [loop.body addObjectsFromArray:step]; [out addObject:loop];
+        return;
+    }
+    MutableArray<Code *> *ask = [MutableArray array]; Expr *left = [self ahead:test into:ask];
+    if (self.later || [self failed]) { return; }
+    [ask addObject:[Code set:BoolNumber name:x to:[self asked:left]]]; [self back:e];
+    if ([self failed]) { return; }
+    Code *none = [Code set:IntNumber name:j to:[Val lit:IntNumber bits:0]];
+    if (jumps) { [out addObject:none]; [loop.body addObject:none]; }
+    [out addObjectsFromArray:ask]; [loop.values addObject:[Val var:BoolNumber name:x]];
+    self.depth += 1; self.jump = jumps ? j : @""; [self round:body into:loop.body]; [self back:e];
+    if (jumps) {
+        // after a `break` neither the step nor what the loop asks is run
+        Code *next = [Code when:[Val compare:IntNumber with:Equal of:[Val var:IntNumber name:j] and:[Val lit:IntNumber bits:1]]];
+        [next.body addObject:[Code set:BoolNumber name:x to:[Val truth:NO]]]; [next.otherwise addObjectsFromArray:step]; [next.otherwise addObjectsFromArray:ask]; [loop.body addObject:next];
+    } else { [loop.body addObjectsFromArray:step]; [loop.body addObjectsFromArray:ask]; }
+    [out addObject:loop];
+}
+/// What a round makes for itself goes with it, as with ARC: it has a pool then, if the language lets it have one there, which is if nothing of that is for later.
+- (void)round:(Array<Stmt *> *)body into:(MutableArray<Code *> *)out
+{
+    Extent e = [self mark]; MutableArray<Code *> *plain = [MutableArray array]; [self statements:body from:0 into:plain]; [self back:e];
+    if (self.later || [self failed]) { return; }
+    if (!self.byRounds || ![self makes:plain] || [self lengthens:plain]) { [out addObjectsFromArray:plain]; return; }
+    MutableArray<Code *> *all = [MutableArray array]; Code *open = [Code make:OpenCode]; open.level = e.pools; [all addObject:open]; self.pools += 1; [self statements:body from:0 into:all]; [self back:e];
+    if (self.later) { return; }
+    if ([self failed]) { [self.mistakes removeAllObjects]; [out addObjectsFromArray:plain]; return; }
+    Code *close = [Code make:CloseCode]; close.level = e.pools; [all addObject:close]; [Coded keep:all pool:e.pools]; [out addObjectsFromArray:all];
+}
+/// Does an array from outside get longer? It would have to move out of a pool there each time that this closes.
+- (BOOL)lengthens:(Array<Code *> *)code
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:code into:each]; MutableArray<Typed> *grown = [MutableArray array];
+    for (Code *c in each) {
+        if (c.kind == GrowCode) { [grown addObject:(Typed){.type = c.type, .name = c.name, .level = c.level}]; }
+        if (c.kind == CallCode) { for (Taken t in c.call.takes) { [grown addObject:(Typed){.type = t.type, .name = t.name, .level = t.level}]; } }
+    }
+    for (Typed t in grown) {
+        if (t.level < self.pools || [self.seen array:t.name] > 0) { return YES; }
+        for (Growth g in self.seen.growing) { if ([g.name isEqualToString:t.name]) { return YES; } }
+    }
+    return NO;
+}
+/// Does the round take memory for something of its own? A part of a string is only read where it is.
+- (BOOL)makes:(Array<Code *> *)code
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:code into:each];
+    for (Code *c in each) {
+        if ((c.kind == AllocCode || c.kind == JoinCode) && c.level == self.pools) { return YES; }
+        if (c.kind == GrowCode && c.level == self.pools && [self.seen array:c.name] == 0) { return YES; }
+        if (c.kind != CallCode || !c.call.hasArray) { continue; }
+        if (c.call.array[0].level != self.pools) { continue; }
+        BOOL reads = NO;
+        if ([c.call.symbol hasPrefix:@"Wyve$"]) {
+            for (String *r in @[@"substringToIndex_", @"substringFromIndex_", @"substringWithRange_", @"substringFrom_length_", @"stringByTrimmingWhitespace", @"keyAt_"]) {
+                if ([c.call.symbol containsString:r]) { reads = YES; }
+            }
+        }
+        if (!reads) { return YES; }
+    }
+    return NO;
+}
+/// An `int` that counts is asked in each round if it still fits, which keeps the loop off vectors. Here that is known before the loop: it ends at 2^31 at the
+/// latest, and where the `int` would have grown past what it can be, the program stops as it would have. Not if `i` changes inside, or if what it runs to may.
+- (BOOL)counted:(Array<Stmt *> *)a name:(MutableArray<String *> *)name out:(MutableArray<Stmt *> *)out
+{
+    if (a.count != 2) { return NO; }
+    Stmt *first = a[0]; Stmt *loop = a[1]; UInt64 most = 2147483648;
+    if (first.kind != DeclareStmt || first.number != IntNumber || first.exprs[0].kind != IntExpr || loop.kind != WhileStmt || loop.other.count != 1) { return NO; }
+    String *i = first.name; UInt64 low = first.exprs[0].number; UInteger l = first.line; Expr *test = loop.exprs[0]; Stmt *step = loop.other[0];
+    if (test.kind != BinaryExpr || test.op != Less || ![test.parts[0] isName:i] || step.kind != SetStmt || step.flag || ![step.name isEqualToString:i]) { return NO; }
+    Expr *more = step.exprs[0]; Expr *hi = test.parts[1];
+    if (more.kind != BinaryExpr || more.op != Add || ![more.parts[0] isName:i] || more.parts[1].kind != IntExpr || more.parts[1].number != 1) { return NO; }
+    MutableArray<String *> *set = [MutableArray array]; [Walk sets:loop.body into:set]; MutableArray<String *> *declared = [MutableArray array]; [Walk declares:loop.body into:declared];
+    if (low >= most || [Unblock hasBlock:loop.body] || [set containsObject:i] || [declared containsObject:i]) { return NO; }
+    String *at = [@".at." stringByAppendingString:i]; String *to = [@".to." stringByAppendingString:i];
+    MutableDictionary<String *, Expr *> *counter = [MutableDictionary dictionary]; counter[i] = [Fit cast:[Ways variable:at] to:IntNumber];
+    MutableArray<Stmt *> *body = [MutableArray array]; [Ready put:counter into:loop.body out:body];
+    // `(int)xs.count` as well: it stops the program at the first test, or never
+    Expr *end = hi.kind == CastExpr && hi.type == IntNumber && hi.parts[0].kind == VarExpr ? hi.parts[0] : hi;
+    Stmt *rounds = [Stmt make:LoopStmt name:at line:l]; rounds.low = low; [rounds.body addObjectsFromArray:body];
+    if (end.kind == IntExpr && end.number < most) { [rounds.exprs addObject:hi]; [name addObject:i]; [out addObject:rounds]; return YES; }
+    if (end.kind != VarExpr) { return NO; }
+    String *x = end.name; String *array = [Walk head:x]; String *rest = [x substringFromIndex:array.length];
+    BOOL ofArray = [rest isEqualToString:@".count"] || [rest isEqualToString:@".#"] || [rest isEqualToString:@".length"];
+    if ((rest.length > 0 && !ofArray) || [set containsObject:array]) { return NO; }
+    if (ofArray) { if ([Looks isCalled:array in:body]) { return NO; } }
+    Number t = [self typeOf:hi];
+    if (t == IntNumber) {
+        Stmt *when = [Stmt when:[Expr make:Greater of:hi and:[Expr make:IntExpr number:0]] line:l]; [when.body addObject:[Stmt set:to to:[Fit cast:hi to:UInt64Number] line:l]];
+        [out addObject:[Stmt declare:UInt64Number name:to of:[Expr make:IntExpr number:0] line:l]]; [out addObject:when]; [rounds.exprs addObject:[Ways variable:to]]; [out addObject:rounds];
+        [name addObject:i];
+        return YES;
+    }
+    if (t != UInt64Number) { return NO; }
+    Stmt *cut = [Stmt when:[Looks binary:Greater of:to and:most] line:l]; [cut.body addObject:[Stmt set:to to:[Expr make:IntExpr number:most] line:l]];
+    Stmt *turns = [[Stmt make:WhileStmt name:@"" line:l] with:[Expr make:Less of:[Ways variable:at] and:[Ways variable:to]]]; [turns.body addObjectsFromArray:body];
+    [turns.other addObject:[Stmt set:at to:[Looks binary:Add of:at and:1] line:l]];
+    // there it was `i++` that did not fit
+    Stmt *over = [Stmt when:[Looks binary:GreaterEqual of:at and:most] line:l];
+    [over.body addObject:[Stmt declare:IntNumber name:[@".over." stringByAppendingString:i] of:[Fit cast:[Ways variable:at] to:IntNumber] line:l]];
+    [out addObject:[Stmt declare:UInt64Number name:to of:hi line:l]]; [out addObject:cut]; [out addObject:[Stmt declare:UInt64Number name:at of:[Expr make:IntExpr number:low] line:l]];
+    [out addObject:turns]; [out addObject:over]; [name addObject:i];
+    return YES;
+}
+- (BOOL)apart:(Stmt *)s into:(MutableArray<Stmt *> *)out
+{
+    if (s.kind != LoopStmt) { return [self first:s into:out]; }
+    if (![Fit hasCall:s.exprs[0]]) { return NO; }
+    // worked out again for each round, as it says
+    String *i = s.name; Expr *left = s.sub == 0 ? [Ways variable:i] : [Looks binary:Add of:i and:s.sub]; Stmt *rounds = [[Stmt make:WhileStmt name:@"" line:s.line] with:[Expr make:Less of:left and:s.exprs[0]]];
+    [rounds.body addObjectsFromArray:s.body]; [rounds.other addObject:[Stmt set:i to:[Looks binary:Add of:i and:1] line:s.line]];
+    MutableArray<Stmt *> *two = [MutableArray array]; [two addObject:[Stmt declare:UInt64Number name:i of:[Expr make:IntExpr number:s.low] line:s.line]]; [two addObject:rounds];
+    [out addObject:[Looks block:two line:s.line]];
+    return YES;
+}
+/// A loop with `sin`, `cos` or `tan`, which take a way of their own for an angle above 2^30, or with `log` or `pow`, which do for what is not above 0 or comes
+/// out too large. That would keep it off vectors, and is rare: first all go the short way, and if one was beyond it, the whole loop runs again as it is
+/// written. So it may do nothing but fill arrays that nothing else leads to, and that it does not read.
+- (BOOL)atOnce:(Stmt *)s into:(MutableArray<Stmt *> *)out
+{
+    if (s.kind != LoopStmt) { return NO; }
+    Array<String *> *turns = @[@"sin", @"cos", @"tan", @"log", @"pow"];
+    BOOL has = NO;
+    for (Stmt *t in s.body) { for (Expr *e in t.exprs) { if ([Looks any:e among:turns]) { has = YES; } } }
+    if (!has) { return NO; }
+    MutableArray<String *> *filled = [MutableArray array];
+    for (Stmt *t in s.body) {
+        UInteger k = t.kind == AssignStmt && !t.flag ? [self.seen array:t.name] : 0;
+        if (k == 0) { return NO; }
+        if (!self.seen.arrays[k - 1].isAlone) { return NO; }
+        [filled addObject:t.name];
+    }
+    for (Stmt *t in s.body) { for (Expr *e in t.exprs) { if ([self reads:e filled:filled]) { return NO; } } }
+    Stmt *quick = [[Stmt make:LoopStmt name:s.name line:s.line] with:s.exprs[0]]; quick.low = s.low; quick.sub = s.sub; Stmt *whole = [[Stmt make:LoopStmt name:s.name line:s.line] with:s.exprs[0]]; whole.low = s.low; whole.sub = s.sub;
+    for (Stmt *t in s.body) {
+        MutableArray<Expr *> *calls = [MutableArray array]; Stmt *near = [Walk copy:t]; Stmt *all = [Walk copy:t];
+        for (Expr *e in t.exprs) { [Looks calls:e among:turns into:calls]; [near.exprs addObject:[Looks name:turns as:@"near " in:e]]; [all.exprs addObject:[Looks name:turns as:@"whole " in:e]]; }
+        for (Expr *a in calls) {
+            // what is inside of it goes the short way
+            MutableArray<Expr *> *parts = [MutableArray array];
+            for (Expr *p in a.parts) { [parts addObject:[Looks name:turns as:@"near " in:p]]; }
+            Expr *beyond = [Ways rebuilt:a parts:parts]; beyond.selector = [@"beyond " stringByAppendingString:a.selector];
+            [quick.body addObject:[Stmt set:@".beyond" to:[Expr make:BitOr of:[Ways variable:@".beyond"] and:beyond] line:s.line]];
+        }
+        [quick.body addObject:near]; [whole.body addObject:all];
+    }
+    Stmt *again = [Stmt when:[Looks binary:NotEqual of:@".beyond" and:0] line:s.line]; [again.body addObject:whole];
+    MutableArray<Stmt *> *three = [MutableArray array]; [three addObject:[Stmt declare:UInt64Number name:@".beyond" of:[Expr make:IntExpr number:0] line:s.line]]; [three addObject:quick]; [three addObject:again];
+    [out addObject:[Looks block:three line:s.line]];
+    return YES;
+}
+- (BOOL)reads:(Expr *)e filled:(Array<String *> *)filled
+{
+    if (e.kind == IndexExpr) { if ([filled containsObject:e.name] || [self.seen array:e.name] == 0) { return YES; } }
+    // what else a call may do is not known here
+    if (e.kind == CallExpr && ![e.name isEqualToString:@"#lib"] && ![Ways isWorked:e.name]) { return YES; }
+    if (e.kind == SendExpr || e.kind == NotExpr || e.kind == CondExpr || (e.kind == BinaryExpr && (e.op == And || e.op == Or))) { return YES; }
+    for (Expr *p in e.parts) { if ([self reads:p filled:filled]) { return YES; } }
+    return NO;
+}
+- (Expr *)typed:(Expr *)e
+{
+    if (e.parts.count == 0) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *p in e.parts) { [parts addObject:[self typed:p]]; }
+    Expr *new = [Ways rebuilt:e parts:parts];
+    return new.kind == CallExpr && [new.name isEqualToString:@"#lib"] ? [self method:new] : new;
+}
+/// The one for a `float`, if nothing in it is more
+- (Expr *)method:(Expr *)e
+{
+    String *f = e.selector; String *part = @""; BOOL isSingle = YES; BOOL hasFloat = NO;
+    // a loop of `sin` in two: see `atOnce:`
+    for (UInteger i = 0; i < f.length; i++) { if (f[i] == ' ') { part = [f substringToIndex:i]; break; } }
+    if (part.length > 0) { f = [f substringFromIndex:part.length + 1]; }
+    for (Expr *a in e.parts) { Number t = [self typeOf:a]; if (t == FloatNumber) { hasFloat = YES; } else if (a.kind != IntExpr) { isSingle = NO; } }
+    isSingle = isSingle && hasFloat; BOOL isFlat = [part isEqualToString:@"flat"]; String *first = isSingle ? [f stringByAppendingString:@"f"] : f;
+    // the first there was, which a kernel has too
+    if ([f isEqualToString:@"exp"]) { first = isSingle ? (isFlat ? @"exp" : @"expOne") : (isFlat ? @"expd" : @"expdOne"); }
+    else if (!isSingle && !isFlat && ([f isEqualToString:@"atan2"] || [f isEqualToString:@"tanh"] || [f isEqualToString:@"exp2"])) { first = [f stringByAppendingString:@"One"]; }
+    // the logarithm of a `float` has only one way, and an angle is one, whichever function it goes to
+    if ([part isEqualToString:@"beyond"]) {
+        if ([first isEqualToString:@"logf"]) { return [Expr make:IntExpr number:0]; }
+        if ([first isEqualToString:@"log"] || [first isEqualToString:@"pow"] || [first isEqualToString:@"powf"]) { first = [first stringByAppendingString:@"Beyond"]; }
+        else { first = isSingle ? @"beyondf" : @"beyond"; }
+    }
+    if ([part isEqualToString:@"near"] && ![first isEqualToString:@"logf"]) { first = [first stringByAppendingString:@"Near"]; }
+    String *rest = @"";
+    if ([f isEqualToString:@"pow"]) { rest = @"to:"; } else if ([f isEqualToString:@"atan2"]) { rest = @"x:"; } else if ([f isEqualToString:@"fmod"]) { rest = @"by:"; }
+    else if ([f isEqualToString:@"hypot"]) { rest = @"and:"; } else if ([f isEqualToString:@"fmin"] || [f isEqualToString:@"fmax"]) { rest = @"or:"; }
+    Expr *call = [Expr call:@"Wyve$Math" selector:[String stringWithFormat:@"%@:%@", first, rest]]; [call.parts addObjectsFromArray:e.parts];
+    return call;
+}
+
+- (BOOL)element:(Expr *)e as:(Number)t into:(MutableArray<Byte> *)out
+{
+    BOOL minus = e.kind == NegExpr; Expr *a = minus ? e.parts[0] : e; UInt64 bits = a.number; UInteger size = 8;
+    switch (t) {
+        case BoolNumber: if (minus || a.kind != BoolExpr) { return NO; } size = 1; break;
+        case DoubleNumber: case FloatNumber: {
+            BOOL isShort = t == FloatNumber; size = isShort ? 4 : 8;
+            if (a.kind == (isShort ? FloatExpr : DoubleExpr)) { if (minus) { bits = bits ^ ((UInt64)1 << (isShort ? 31 : 63)); } break; }
+            if (minus || a.kind != IntExpr) { return NO; }
+            Val *v = [self whole:a.number minus:NO as:t];
+            if ([self failed]) { [self.mistakes removeAllObjects]; return NO; }
+            if (v.kind != LitVal) { return NO; }
+            bits = v.bits; break;
+        }
+        case ByteNumber: case IntNumber: case UInt32Number: case Int64Number: case UInt64Number: case WideNumber: {
+            BOOL isSigned = t == IntNumber || t == Int64Number; UInt64 most = 0xffffffffffffffff;
+            if (t == ByteNumber) { most = 255; size = 1; } else if (t == IntNumber) { most = 2147483647; size = 4; } else if (t == UInt32Number) { most = 4294967295; size = 4; }
+            else if (t == Int64Number) { most = 9223372036854775807; }
+            if (a.kind != IntExpr || bits > most || (minus && !isSigned)) { return NO; }
+            if (minus && bits > 0) { bits = 0xffffffffffffffff - bits + 1; }
+            break;
+        }
+        case NoNumber: return NO;
+    }
+    for (UInteger i = 0; i < size; i++) { [out addObject:(Byte)((bits >> (i * 8)) & 255)]; }
+    return YES;
+}
+- (void)buffer:(String *)x of:(Number)t count:(Val *)n bytes:(Array<Byte> *)bytes fixed:(BOOL)isConst into:(Fun *)f
+{
+    Buffer *b = [[Buffer alloc] init]; b.name = x; b.type = t; b.count = n; [b.bytes addObjectsFromArray:bytes]; [f.buffers addObject:b];
+    [self.seen addSized:x type:t fixed:isConst alone:!isConst];
+}
+/// All arrays stand first by now, and each is filled where it was declared.
+- (void)tables:(Array<Stmt *> *)body function:(Fun *)f out:(MutableArray<Stmt *> *)out
+{
+    [out addObjectsFromArray:body];
+    for (Stmt *s in body) {
+        if (s.kind != BufferStmt && s.kind != RecordsStmt) { return; }
+        if (s.kind != BufferStmt || s.exprs[0].kind != IntExpr) { continue; }
+        String *x = s.name; UInteger n = s.exprs[0].number; UInteger end = out.count; MutableArray<Byte> *bytes = [MutableArray array]; BOOL isTable = YES;
+        for (UInteger i = 0; i < out.count; i++) { Stmt *t = out[i]; if (t.kind == GrowingStmt && [t.type isEqualToString:@"fixed"] && [t.name isEqualToString:x]) { end = i; break; } }
+        if (end == out.count || n == 0 || end <= n) { continue; }
+        if ([Looks stores:x in:body] != n) { continue; }
+        for (UInteger k = 0; isTable && k < n; k++) {
+            Stmt *t = out[end - n + k];
+            if (t.kind != AssignStmt || t.flag || ![t.name isEqualToString:x]) { isTable = NO; break; }
+            isTable = t.exprs[0].kind == IntExpr && t.exprs[0].number == k;
+            if (isTable) { isTable = [self element:t.exprs[1] as:s.number into:bytes]; }
+        }
+        if (!isTable) { continue; }
+        MutableArray<Stmt *> *left = [MutableArray array];
+        for (UInteger i = 0; i < out.count; i++) { Stmt *t = out[i]; if ((i < end - n || i > end) && !(t.kind == BufferStmt && [t.name isEqualToString:x])) { [left addObject:t]; } }
+        [out removeAllObjects]; [out addObjectsFromArray:left]; self.line = s.line;
+        if (![self isFresh:x]) { return; }
+        [self buffer:x of:s.number count:[Val count:n] bytes:bytes fixed:YES into:f];
+    }
+}
+- (UInteger)buffers:(Array<Stmt *> *)body function:(Fun *)f
+{
+    MutableArray<Byte> *none = [MutableArray array];
+    for (UInteger i = 0; i < body.count; i++) {
+        Stmt *s = body[i];
+        if (s.kind != BufferStmt && s.kind != RecordsStmt) { return i; }
+        self.line = s.line; Expr *many = s.exprs[0]; String *x = s.name;
+        if (![self isFresh:x]) { return i; }
+        if (s.kind == RecordsStmt && ![self hasFields:s.type]) { [self wrong:[String stringWithFormat:@"`%@` is not a struct", s.type]]; return i; }
+        if ([Fit hasCall:many] || [Looks hasElement:many]) { [self wrong:@"a buffer's length may use only the function's parameters"]; return i; }
+        if (s.kind == BufferStmt) {
+            Val *n = [self value:[self place:many] as:UInt64Number];
+            if ([self failed]) { return i; }
+            [self buffer:x of:s.number count:n bytes:none fixed:NO into:f]; continue;
+        }
+        Fields *r = [[Fields alloc] init]; r.name = x; r.type = s.type; [r.all addObjectsFromArray:[self fieldsOf:s.type]];
+        for (Typed t in r.all) {
+            Val *n = [self value:[self place:many] as:UInt64Number];
+            if ([self failed]) { return i; }
+            [self buffer:[r field:t.name] of:t.type count:n bytes:none fixed:NO into:f];
+        }
+        [self.seen addRecord:r];
+    }
+    return body.count;
+}
+/// All but the checks of who calls it see only that name.
+- (void)growing:(MutableArray<Code *> *)first hands:(MutableArray<NamePair> *)hands
+{
+    for (NamePair g in self.shape.grows) {
+        String *x = g.first; Number of = [Numbers named:g.second]; String *count = [x stringByAppendingString:@".count"]; MutableArray<Typed> *own = [MutableArray array];
+        if (![self isFresh:x]) { return; }
+        if (of != NoNumber) { [own addObject:(Typed){.type = of, .name = @"", .level = 0}]; }
+        else { for (Typed t in [self fieldsOf:g.second]) { [own addObject:(Typed){.type = t.type, .name = [@"." stringByAppendingString:t.name], .level = 0}]; } }
+        for (Typed t in own) {
+            String *y = [x stringByAppendingString:t.name]; [self bind:y type:t.type fixed:NO alone:NO]; Code *c = [Code make:NameCode]; c.type = t.type; c.name = y;
+            c.of = [String stringWithFormat:@".in.%@%@", x, t.name]; c.limit = [@".room." stringByAppendingString:x]; [first addObject:c]; [hands addObject:(NamePair){.first = y, .second = count}];
+        }
+        if (of == NoNumber && [self hasFields:g.second]) { Fields *r = [[Fields alloc] init]; r.name = x; r.type = g.second; [r.all addObjectsFromArray:[self fieldsOf:g.second]]; [self.seen addRecord:r]; }
+        [first addObject:[Code set:UInt64Number name:count to:[Val var:UInt64Number name:[@".had." stringByAppendingString:x]]]];
+        [self.seen addGrowing:x type:g.second level:0]; [self.seen declare:count type:UInt64Number free:NO];
+    }
+}
+@end

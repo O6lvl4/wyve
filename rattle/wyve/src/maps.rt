@@ -23,6 +23,10 @@ pub const KEPT: &str = "Wyve$KeptMap_";
 pub const TEXTS: &str = "Wyve$Texts_";
 pub const KEPT_TEXTS: &str = "Wyve$KeptTexts_";
 
+/// What the dictionary for a set holds
+const MEMBERS: &str = "BOOL";
+/// What is before that in the name of its struct: a dictionary of `BOOL` is something else
+pub const MEMBER_OF: &str = "Member_";
 /// The field of the struct for a dictionary that has all values, the first of which is for no key
 const VALUES: &str = "kValues";
 /// `@{…}` where a property gets it: keys and values, one after the other
@@ -36,8 +40,13 @@ pub fn is_map(ty: &str) -> bool {
     ty.starts_with(MAP) || ty.starts_with(KEPT) || is_texts(ty)
 }
 
-fn is_texts(ty: &str) -> bool {
+pub fn is_texts(ty: &str) -> bool {
     ty.starts_with(TEXTS) || ty.starts_with(KEPT_TEXTS)
+}
+
+/// Is it what a set becomes?
+fn is_member(ty: &str) -> bool {
+    (ty.starts_with(MAP) || ty.starts_with(KEPT)) && ty.contains(&format!("_{MEMBER_OF}"))
 }
 
 fn is(ts: &[Token], i: usize, s: &str) -> bool {
@@ -65,7 +74,14 @@ pub fn spelled(ts: Vec<Token>, lines: bool, found: &mut Vec<(String, String)>) -
     let mut out: Vec<Token> = Vec::new();
     let mut i = 0;
     let mut own: Option<usize> = None;
+    // an object has its arrays another way: see `lists.rt`
+    let mut in_object = false;
     while i < ts.len() {
+        match &ts[i].kind {
+            Kind::At(n) if n == "interface" => in_object = is(&ts, i + 2, ":") && ts.get(i + 3).is_some_and(|t| t.is_word("Object")),
+            Kind::At(n) if n == "end" => in_object = false,
+            _ => {}
+        }
         // in `@implementation Settings { MutableDictionary<…> *_all; }` each variable is like a property
         if matches!(&ts[i].kind, Kind::At(n) if n == "implementation" || n == "interface") {
             let more = |t: &Token| matches!(t.kind, Kind::Word(_)) || [":", "<", ">", ",", "(", ")"].iter().any(|s| t.is_symbol(s));
@@ -81,7 +97,7 @@ pub fn spelled(ts: Vec<Token>, lines: bool, found: &mut Vec<(String, String)>) -
         let line = ts[i].line;
         out.push(ts[i].clone());
         i += 1;
-        if !is_property {
+        if !is_property || in_object {
             continue;
         }
         let mut told: Vec<Token> = Vec::new();
@@ -106,6 +122,30 @@ pub fn spelled(ts: Vec<Token>, lines: bool, found: &mut Vec<(String, String)>) -
             }
             out.push(Token { kind: Kind::Word(name), line });
             i += 6;
+            continue;
+        }
+        // a set is a dictionary in which only the keys count
+        if (has(i, "MutableSet") || has(i, "Set")) && is(&ts, i + 1, "<") {
+            let changes = has(i, "MutableSet");
+            let kind = if changes { "MutableSet" } else { "Set" };
+            if changes && told.iter().any(|t| t.is_word("strong")) {
+                return Err(mistake(line, String::from("`strong` would be one set in two structs, and a struct is a value: leave it out, and each has its own")));
+            }
+            let (by, end) = match ts.get(i + 2) {
+                Some(Token { kind: Kind::Word(n), .. }) if n == "String" && is(&ts, i + 3, "*") => (String::new(), i + 4),
+                Some(Token { kind: Kind::Word(n), .. }) if numbered(n).is_some() => (format!("${n}_"), i + 3),
+                _ => return Err(mistake(line, format!("a `{kind}` can hold strings and whole numbers: `{kind}<String *> *`"))),
+            };
+            if !is(&ts, end, ">") || !is(&ts, end + 1, "*") {
+                return Err(mistake(line, format!("a set is written `{kind}<String *> *` or `{kind}<int> *`")));
+            }
+            out.append(&mut without_copy(told, line));
+            let name = format!("{}{by}{MEMBER_OF}{MEMBERS}", if changes { MAP } else { KEPT });
+            if !found.iter().any(|f| f.0 == name) {
+                found.push((name.clone(), String::from(MEMBERS)));
+            }
+            out.push(Token { kind: Kind::Word(name), line });
+            i = end + 2;
             continue;
         }
         if let Some((mut ty, end)) = nested::spelled(&ts, i, found)? {
@@ -176,11 +216,12 @@ pub fn spelled_texts(changes: bool, found: &mut Vec<(String, String)>) -> String
 pub fn source(found: &[(String, String)]) -> String {
     let mut out = String::new();
     let mut all = found.to_vec();
-    for (name, of) in found.iter().filter(|f| is_row(&f.0) || is_group(&f.0)) {
-        out.push_str(&nested::source(name, of, &mut all));
-    }
     for (name, of) in found.iter().filter(|f| is_record(&f.0)) {
         out.push_str(&crate::records::source(name, of, &mut all));
+    }
+    let rows: Vec<(String, String)> = all.iter().filter(|f| is_row(&f.0) || is_group(&f.0)).cloned().collect();
+    for (name, of) in rows.iter() {
+        out.push_str(&nested::source(name, of, &mut all));
     }
     for (name, of) in all.iter().filter(|f| !is_row(&f.0) && !is_group(&f.0) && !is_record(&f.0)) {
         if is_texts(name) {
@@ -212,8 +253,14 @@ pub fn source(found: &[(String, String)]) -> String {
         // `d[key] += v` looks for the key once
         let adds = !is_text && of != "BOOL" && none.ends_with("= 0;");
         text = text
-            .replace("ADDS", if adds { "- (void)add:(HELD)v forKey:(TYPE)key;\n" } else { "" })
-            .replace("ADDING", if adds { "- (void)add:(HELD)v forKey:(TYPE)key { UInteger k = [self place:key]; self.kValues[k] += v; }\n" } else { "" });
+            .replace("ADDS", if adds { "- (void)add:(HELD)v forKey:(TYPE)key;\n" } else if is_member(name) { "- (void)join:(TYPE)key;\n- (void)joinAll:(Array<TYPE> *)all;\n" } else { "" })
+            .replace("ADDING", if adds {
+                "- (void)add:(HELD)v forKey:(TYPE)key { UInteger k = [self place:key]; self.kValues[k] += v; }\n"
+            } else if is_member(name) {
+                "- (void)join:(TYPE)key { UInteger k = [self place:key]; self.kValues[k] = YES; }\n- (void)joinAll:(Array<TYPE> *)all { for (UInteger i = 0; i < all.count; i++) { [self join:all[i]]; } }\n"
+            } else {
+                ""
+            });
         let hash = match key.and_then(numbered) {
             Some(Number::Int | Number::Byte | Number::UInt32) => "UInt64 h = ((UInt64)((Int64)key & 0xFFFFFFFF) * 0x9E3779B1) & 0xFFFFFFFF; h = h ^ (h >> 16);",
             _ => "UInt64 h = ((UInt64)(key & 0xFFFFFFFF) * 0x9E3779B1) ^ ((UInt64)((key >> 32) & 0xFFFFFFFF) * 0x85EBCA77); h = (h ^ (h >> 32)) & 0xFFFFFFFF;",
@@ -266,6 +313,18 @@ fn renamed(s: &str) -> Option<&'static str> {
         "allKeys" => "allKeys",
         "allValues" => "allValues",
         _ => return None,
+    })
+}
+
+/// What those of a set are called there.
+fn renamed_member(s: &str) -> Option<&'static str> {
+    Some(match s {
+        "addObject:" => "join:",
+        "addObjectsFromArray:" => "joinAll:",
+        "removeObject:" => "drop:",
+        "containsObject:" => "containsKey:",
+        "allObjects" => "allKeys",
+        _ => return ["join:", "joinAll:"].iter().find(|m| **m == s).copied(),
     })
 }
 
@@ -380,8 +439,56 @@ impl<'a> Maps<'a> {
         None
     }
 
+    /// Of `v[i].leaves[j].names.count`, so many arrays down: `v[i].leaves[j].names`, its type, and what comes after.
+    fn deep(&self, env: &Holds, e: &Expr) -> Option<(Expr, String, String)> {
+        let (to, f) = match e {
+            Expr::Send(to, f, none) if f.starts_with('.') && none.is_empty() => (to, &f[1..]),
+            _ => return None,
+        };
+        let (x, ways) = way_of(to)?;
+        let mut left = ways.len();
+        let mut parts = x.split('.');
+        let mut ty = lookup(env, parts.next()?)?.clone();
+        if let Some(t) = ty.clone().strip_prefix(MANY).map(String::from).or(ty.strip_prefix("dictionary ").map(|t| String::from(keys_of(t).1))) {
+            ty = t;
+            left -= 1;
+        }
+        let one = |ty: String, left: &mut usize| match ty.strip_prefix('[') {
+            Some(t) if *left > 0 => {
+                *left -= 1;
+                Some(String::from(t.trim_start_matches('+').trim_end_matches(']')))
+            }
+            Some(_) => None,
+            None => Some(ty),
+        };
+        for p in parts {
+            // a dictionary on the way has its own
+            if is_map(&ty) {
+                return None;
+            }
+            ty = one(self.program.part(&ty, p)?.clone(), &mut left)?;
+        }
+        if left > 0 {
+            return None;
+        }
+        let mut own = Vec::new();
+        let mut more = f.split('.');
+        while let Some(p) = more.next() {
+            ty = self.program.part(&ty, p)?.clone();
+            own.push(p);
+            if is_map(&ty) {
+                let rest: Vec<&str> = more.collect();
+                return Some((Expr::Send(to.clone(), format!(".{}", own.join(".")), Vec::new()), ty, rest.join(".")));
+            }
+        }
+        None
+    }
+
     /// The dictionary that `e` is, as what a message is sent to, and its type.
     fn whole(&self, env: &Holds, e: &Expr) -> Option<String> {
+        if let Some((_, ty, rest)) = self.deep(env, e) {
+            return if rest.is_empty() { Some(ty) } else { None };
+        }
         let found = match e {
             Expr::Var(x) => self.split(env, x, false),
             Expr::Index(x, _) if self.is_many(env, x) => self.split(env, x, true),
@@ -411,6 +518,13 @@ impl<'a> Maps<'a> {
     fn inner(&self, env: &Holds, line: u64, to: &Expr) -> E<Expr> {
         Ok(match to {
             Expr::Index(x, i) => Expr::Index(x.clone(), Box::new(self.expr(env, line, i)?)),
+            Expr::Send(to, s, all) => {
+                let mut new = Vec::new();
+                for a in all.iter() {
+                    new.push(self.expr(env, line, a)?);
+                }
+                Expr::Send(Box::new(self.inner(env, line, to)?), s.clone(), new)
+            }
             to => to.clone(),
         })
     }
@@ -421,10 +535,30 @@ impl<'a> Maps<'a> {
         if self.whole(env, &var(a)).map_or(false, |t| is_texts(&t)) { Some((String::from(a), String::from(x))) } else { None }
     }
 
+    /// `p.set.allObjects` as `p.set.allKeys`, which is what a dictionary calls that.
+    fn asking_keys(&self, env: &Holds, s: &Stmt) -> Option<Stmt> {
+        let path = |x: &str| -> Option<String> {
+            let (a, more) = x.split_once(".allObjects").filter(|p| p.1.is_empty() || p.1.starts_with('.'))?;
+            self.whole(env, &var(a)).filter(|t| is_member(t)).map(|_| format!("{a}.allKeys{more}"))
+        };
+        let one = |e: Expr| match &e {
+            Expr::Var(x) => path(x).map(|y| var(&y)).unwrap_or(e),
+            Expr::Index(x, i) => path(x).map(|y| Expr::Index(y, i.clone())).unwrap_or(e),
+            Expr::Call(x, f, all) => path(x).map(|y| Expr::Call(y, f.clone(), all.clone())).unwrap_or(e),
+            _ => e,
+        };
+        if !s.exprs().iter().any(|e| crate::surface::mapped(&one, e) != **e) {
+            return None;
+        }
+        Some(s.with(&|e| crate::surface::mapped(&one, e), &|b| b.to_vec()))
+    }
+
     /// `for (String *k in p.sums)` as `for (String *k in p.sums.allKeys)`
     fn through_keys(&self, env: &Holds, s: &Stmt) -> Option<Stmt> {
         let Stmt::Loop(i, lo, sub, _, b, line) = s else { return None };
         let (a, x) = i.strip_prefix(".each.")?.rsplit_once('.')?;
+        // `p.set.allObjects` as well
+        let a = a.strip_suffix(".allObjects").filter(|a| self.whole(env, &var(a)).map_or(false, |t| is_member(&t))).unwrap_or(a);
         self.whole(env, &var(a)).filter(|t| !is_texts(t))?;
         let all = format!("{a}.allKeys");
         let to = format!(".each.{all}.{x}");
@@ -746,6 +880,9 @@ impl<'a> Maps<'a> {
                 if let Some(e) = self.passing(env, &e) {
                     return Ok(e);
                 }
+                if args.iter().any(|a| self.whole(env, a).map_or(false, |t| is_member(&t))) {
+                    return unsupported(line, String::from("a set of a struct as an argument, but for a `Wyve$Set`: give the method a copy, `Wyve$MutableSet<…> *s = [… mutableCopy];`"));
+                }
                 return unsupported(line, String::from("a dictionary of a struct as an argument: give the method a copy, `Wyve$MutableDictionary<…> *d = [… mutableCopy];`"));
             }
         }
@@ -770,9 +907,13 @@ impl<'a> Maps<'a> {
                     _ => e,
                 }
             }
-            Expr::Call(x, s, args) => match self.whole(env, &var(x)) {
-                Some(_) => self.message(var(x), self.known(line, s)?, args.clone()),
-                None => e,
+            Expr::Call(x, s, args) => match (self.whole(env, &var(x)), self.split(env, x, false)) {
+                (Some(ty), _) => self.message(var(x), self.known(line, &ty, s)?, args.clone()),
+                // `[p.names.firstObject uppercaseString]`
+                (None, Some((d, ty, end))) if is_texts(&ty) && (end == "firstObject" || end == "lastObject") => {
+                    Expr::Send(Box::new(self.message(var(&d), if end == "firstObject" { "first" } else { "last" }, Vec::new())), s.clone(), args.clone())
+                }
+                _ => e,
             },
             Expr::Send(to, s, args) if self.whole(env, to).is_some() => {
                 if s == "#character:" {
@@ -780,7 +921,8 @@ impl<'a> Maps<'a> {
                 } else if s.starts_with('.') || s.starts_with('#') && s != "#place:" {
                     e
                 } else {
-                    self.message((**to).clone(), self.known(line, s)?, args.clone())
+                    let ty = self.whole(env, to).unwrap_or(String::new());
+                    self.message((**to).clone(), self.known(line, &ty, s)?, args.clone())
                 }
             }
             _ => e,
@@ -814,6 +956,8 @@ impl<'a> Maps<'a> {
             };
             match &p.ty {
                 Type::Record(t, true, true) if !is_texts(&ty) && t.strip_prefix("dictionary ") == Some(self.whole_type(&ty).as_str()) => given.push((k, ty)),
+                // a `Set`, which does not change
+                Type::Record(t, true, _) if t.contains(crate::sets::FIXED) && t.strip_prefix("dictionary ").map(|t| t.replace(crate::sets::FIXED, MEMBERS)) == Some(self.whole_type(&ty)) => given.push((k, ty)),
                 _ => return None,
             }
         }
@@ -861,6 +1005,9 @@ impl<'a> Maps<'a> {
             let (f, more) = rest.split_once('.').unwrap_or((rest, ""));
             renamed_text(f).filter(|_| ["count", "firstObject", "lastObject"].contains(&f)).map(|m| self.field(self.message(to, m, Vec::new()), more))
         };
+        if let Some((to, ty, rest)) = self.deep(env, e).filter(|d| !d.2.is_empty()) {
+            return if is_texts(&ty) { along(to, &rest) } else { None };
+        }
         match e {
             Expr::Var(x) => {
                 let (d, ty, rest) = self.split(env, x, false)?;
@@ -891,7 +1038,21 @@ impl<'a> Maps<'a> {
         })
     }
 
-    fn known(&self, line: u64, s: &str) -> E<&'static str> {
+    fn known(&self, line: u64, ty: &str, s: &str) -> E<&'static str> {
+        if is_member(ty) {
+            if ty.starts_with(KEPT) && ["addObject:", "addObjectsFromArray:", "removeObject:", "removeAllObjects"].contains(&s) {
+                return wrong(line, String::from("this set does not change; make the property a `Wyve$MutableSet`"));
+            }
+            if let Some(m) = renamed_member(s) {
+                return Ok(m);
+            }
+            if ["unionSet:", "minusSet:", "intersectSet:", "isSubsetOfSet:", "isEqualToSet:", "intersectsSet:"].contains(&s) {
+                return unsupported(line, format!("`{s}` on a set that is a property: take a copy, `[… mutableCopy]`, and put it back"));
+            }
+            if !["allKeys", "removeAllObjects", "count", "containsKey:", "drop:", "clear", "many", "keyAtIndex:", "valueAtIndex:", "put:forKey:", "place:", "kFind:"].contains(&s) && !s.starts_with("allKeys") {
+                return wrong(line, format!("a set in a struct has `addObject:`, `addObjectsFromArray:`, `removeObject:`, `removeAllObjects`, `containsObject:`, `count` and `allObjects`; there is no `{s}`"));
+            }
+        }
         // the second time these are what they are to be
         if s == format!("allKeys{INTO}") {
             return Ok("allKeys__into:");
@@ -907,6 +1068,9 @@ impl<'a> Maps<'a> {
 
     /// `d[key] = e`, `d[key] += e`, or `d[key].x = e`.
     fn put(&mut self, to: Expr, ty: &str, rest: &str, key: Expr, add: bool, e: Expr, line: u64) -> E<Vec<Stmt>> {
+        if is_member(ty) {
+            return wrong(line, String::from("this is a set: `addObject:` puts something into it"));
+        }
         if ty.starts_with(KEPT_TEXTS) {
             return wrong(line, String::from("this array does not change; make the property a `Wyve$MutableArray<Wyve$String *>`"));
         }
@@ -989,7 +1153,11 @@ impl<'a> Maps<'a> {
     /// `p.sums = d;`
     fn give_all(&mut self, env: &Holds, to: &Expr, e: &Expr, line: u64, out: &mut Vec<Stmt>) -> E<()> {
         let mut made: Option<(String, String)> = None;
-
+        // what is given is copied
+        let e = match e {
+            Expr::Send(d, f, _) if (f == "mutableCopy" || f == "copy") && matches!(&**d, Expr::Call(l, _, _) if l == KEYS) => &**d,
+            e => e,
+        };
         let from = match e {
             Expr::Call(d, _, all) if d == KEYS => {
                 self.count += 1;
@@ -1005,7 +1173,20 @@ impl<'a> Maps<'a> {
             }
             Expr::Var(d) => d.clone(),
             Expr::Call(d, f, _) if (f == "mutableCopy" || f == "copy") && lookup(env, d).is_some() => d.clone(),
-            Expr::Call(d, f, _) if d == "Wyve$MutableDictionary" && (f == "dictionary" || f == "new") => {
+            // of a set as well
+            Expr::Call(d, f, all) if d.ends_with("Set") && d.starts_with("Wyve$") && f == "setWithArray:" && all.len() == 1 => {
+                out.push(Stmt::Do(self.message(to.clone(), "clear", Vec::new()), line));
+                match &all[0] {
+                    Expr::Call(l, _, es) if l == "#list" => {
+                        for one in es.iter() {
+                            out.push(Stmt::Do(self.message(to.clone(), "join:", vec![self.expr(env, line, one)?]), line));
+                        }
+                    }
+                    e => out.push(Stmt::Do(self.message(to.clone(), "joinAll:", vec![self.expr(env, line, e)?]), line)),
+                }
+                return Ok(());
+            }
+            Expr::Call(d, f, _) if d == "Wyve$MutableDictionary" && (f == "dictionary" || f == "new") || (d == "Wyve$MutableSet" || d == "Wyve$Set") && (f == "set" || f == "new") => {
                 out.push(Stmt::Do(self.message(to.clone(), "clear", Vec::new()), line));
                 return Ok(());
             }
@@ -1032,6 +1213,8 @@ impl<'a> Maps<'a> {
         let mut out = Vec::new();
         for s in body.iter() {
             let line = s.line();
+            let asked = self.asking_keys(&env, s);
+            let s = asked.as_ref().unwrap_or(s);
             let keys = self.through_keys(&env, s);
             let s = keys.as_ref().unwrap_or(s);
             if let Some(all) = self.changed_in(&env, s) {
@@ -1069,6 +1252,29 @@ impl<'a> Maps<'a> {
                 if let Some(h) = after(&env, f) {
                     env.insert(0, h);
                 }
+            }
+            match s {
+                // `v[i].leaves[j].names[k] = s;`, and `v[i].leaves[j].names = xs;`
+                Stmt::Assign(x, Expr::Call(inside, _, ways), add, e, _) if inside == INSIDE && ways.len() > 1 => {
+                    let own = crate::nested::way_to(self.program, &env, x, ways).filter(|to| self.whole(&env, to).is_some());
+                    if let Some(to) = own {
+                        if self.whole(&env, e) != self.whole(&env, &to) {
+                            let to = self.inner(&env, line, &to)?;
+                            let mut all = Vec::new();
+                            self.give(&env, &to, e, line, &mut all)?;
+                            out.push(Stmt::If(Expr::Bool(true), all, Vec::new(), line));
+                            continue;
+                        }
+                    }
+                    let last = ways.len() - 1;
+                    let own = if last > 1 { crate::nested::way_to(self.program, &env, x, &ways[..last]) } else { None };
+                    if let Some((to, ty)) = own.and_then(|to| self.whole(&env, &to).map(|ty| (to, ty))) {
+                        let (to, key, e) = (self.inner(&env, line, &to)?, self.expr(&env, line, &ways[last])?, self.expr(&env, line, e)?);
+                        out.append(&mut self.put(to, &ty, "", key, *add, e, line)?);
+                        continue;
+                    }
+                }
+                _ => {}
             }
             match s {
                 // `ps[i].names = xs;`
@@ -1125,7 +1331,7 @@ impl<'a> Maps<'a> {
                             out.append(&mut self.put(place, t, "", i, false, v, line)?);
                             continue;
                         }
-                        if let (true, "addObjectsFromArray:", [Expr::Call(list, _, all)]) = (t.starts_with(TEXTS), f.as_str(), args.as_slice()) {
+                        if let (true, "addObjectsFromArray:", [Expr::Call(list, _, all)]) = (t.starts_with(TEXTS) || is_member(t), f.as_str(), args.as_slice()) {
                             if list == "#list" {
                                 for one in all.iter() {
                                     let add = match e {
@@ -1197,6 +1403,8 @@ impl<'a> Maps<'a> {
                     let (count, at) = (format!("many${}", self.count), format!("at${}", self.count));
                     let mut b = b.clone();
                     if let Some(first) = b.first_mut() {
+                        // `apart` may have given it another name than the loop has
+                        let one = crate::texts::declared_name(first).unwrap_or(one);
                         *first = Stmt::Record(String::from("Wyve$String"), one, vec![self.message(var(&a), "textAt:", vec![var(&at)])], false, line);
                     }
                     let b = self.stmts(&env, &b)?;
@@ -1312,22 +1520,6 @@ impl Program {
         let mut p = self.clone();
         p.lists.extend(self.parts.iter().filter_map(|p| Some((p.0.clone(), p.1.clone(), String::from(p.2.strip_prefix("[")?.trim_end_matches(']'))))));
         let maps: Vec<String> = self.parts.iter().filter(|p| is_map(&p.2)).map(|p| p.1.clone()).collect();
-        // `_x` in a method is `self.x`
-        for (n, defs, _) in p.impls.iter_mut() {
-            let fields: Vec<String> = self.fields(n).map_or(Vec::new(), |fs| fs.iter().map(|f| f.0.clone()).collect());
-            for (d, b) in defs.iter_mut().filter(|d| d.0.method) {
-                let mut mine: Vec<String> = d.params.iter().map(|p| p.name.clone()).collect();
-                declares(b, &mut mine);
-                let own = |x: &str| {
-                    let y = head_of(x);
-                    match y.strip_prefix("_") {
-                        Some(f) if !mine.contains(&y) && fields.iter().any(|g| g == f) => format!("self.{}", &x[1..]),
-                        _ => String::from(x),
-                    }
-                };
-                *b = crate::conform::renamed_all(&own, b);
-            }
-        }
         if !maps.is_empty() {
             for (_, defs, _) in p.impls.iter_mut() {
                 for (_, b) in defs.iter_mut() {
@@ -1335,12 +1527,7 @@ impl Program {
                 }
             }
         }
-        // of an array or a dictionary it is one of them
-        let held = |t: &String| String::from(t.trim_start_matches('[').trim_start_matches('+').trim_end_matches(']'));
-        p.mutated().map_or(Vec::new(), |mut p| {
-            p.parts = p.parts.iter().chain(p.lists.iter()).map(|p| (p.0.clone(), p.1.clone(), held(&p.2))).collect();
-            p.changing()
-        })
+        p.mutated().map_or(Vec::new(), |p| p.changing())
     }
 
     /// The program without dictionaries in structs.

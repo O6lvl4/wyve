@@ -1,6 +1,7 @@
 //! LLVM IR text. An instruction that may trap prints as its test, a branch to `.trap`, and
 //! a label to go on from. Every name made here starts with `.`, which no Wyve identifier can. It is trusted, and tested.
 
+use crate::sweep::BIG_FACTOR;
 use crate::elab::factors;
 use crate::emit_scan;
 use crate::emit_sme::{Sme, Which};
@@ -9,7 +10,9 @@ use crate::flow::{blocks_of, Block, End, Given, Instr, Line, Opnd};
 use crate::load::is_prelude;
 use crate::opt::Asking;
 use crate::matrix;
+use crate::packed;
 use crate::sources;
+use crate::texts::at_once;
 use crate::tell::{shown_name, tell_all};
 use crate::tree::*;
 use crate::typed::*;
@@ -44,7 +47,7 @@ fn float_text(b: u32) -> String {
 pub fn text_of(t: Number) -> &'static str {
     match t {
         Number::Int | Number::UInt32 => "i32",
-        Number::UInt64 | Number::Int64 => "i64",
+        Number::UInt64 | Number::Int64 | Number::Wide => "i64",
         Number::Float => "float",
         Number::Double => "double",
         Number::Bool => "i1",
@@ -140,8 +143,8 @@ fn name_of(op: Op) -> &'static str {
         Op::BitAnd | Op::And => "and",
         Op::BitOr | Op::Or => "or",
         Op::BitXor => "xor",
-        Op::Shl => "shl",
-        Op::Shr => "shr",
+        Op::Shl | Op::Pack => "shl",
+        Op::Shr | Op::Unpack => "shr",
         Op::Lt => "lt",
         Op::Le => "le",
         Op::Gt => "gt",
@@ -161,6 +164,33 @@ fn len_text(n: &str) -> String {
         None => format!("%{n}"),
         Some((a, b)) => format!("%.size.{a}.{b}"),
     }
+}
+
+/// `first` is `n - 1`, and `then` takes `i` from that: the `n`. That neither is below 0 is one question, whether `i` is below `n`.
+fn from_the_end<'a>(first: &'a Instr, then: &Instr) -> Option<&'a Opnd> {
+    match (first, then) {
+        (Instr::Bin(Number::UInt64, Op::Sub, d, n, Opnd::Lit(_, 1)), Instr::Bin(Number::UInt64, Op::Sub, _, Opnd::Reg(_, r), _)) if d == r => Some(n),
+        _ => None,
+    }
+}
+
+/// Where there are two such, and the `n`. Of `n - 1 - 1 - i` the last two go together, and the first has a question of its own.
+fn pairs_from_the_end(code: &[Instr]) -> Vec<(usize, usize, Opnd)> {
+    let mut out: Vec<(usize, usize, Opnd)> = Vec::new();
+    for (j, then) in code.iter().enumerate().rev() {
+        if out.iter().any(|p| p.0 == j) {
+            continue;
+        }
+        if let Some((k, n)) = code[..j].iter().enumerate().find_map(|(k, first)| from_the_end(first, then).map(|n| (k, n.clone()))) {
+            out.push((k, j, n));
+        }
+    }
+    out
+}
+
+/// Is `a` below `b`, by the numbers themselves?
+fn is_below(a: &str, b: &str) -> bool {
+    matches!((a.parse::<u64>(), b.parse::<u64>()), (Ok(a), Ok(b)) if a < b)
 }
 
 /// A struct as LLVM lays it out, which is as C does.
@@ -223,7 +253,7 @@ fn part_of_place(places: &[(usize, String)], x: &str) -> Option<(usize, usize)> 
 }
 
 /// Where a field's array really is, as in `Text::home`.
-fn home_in<'a>(f: &'a Fun, x: &str) -> Option<(&'a Record, usize)> {
+pub fn home_in<'a>(f: &'a Fun, x: &str) -> Option<(&'a Record, usize)> {
     for r in f.records.iter() {
         if r.columns {
             continue;
@@ -242,6 +272,9 @@ fn base_in(f: &Fun, x: &str) -> String {
 }
 
 /// The text of one function.
+/// How a number is written that is known to fit where it goes
+const HELD: &str = "select i1 true, ";
+
 struct Text<'a> {
     f: &'a Fun,
     /// What it gets by its place.
@@ -253,7 +286,11 @@ struct Text<'a> {
     elems: HashMap<String, Number>,
     calls: Vec<Call>,
     named: Vec<(String, String)>,
+    /// The arrays that are never null: see `is_steady`
+    steady: HashSet<String>,
     literals: Vec<(String, Vec<u8>)>,
+    /// The lengths of buffers that are a number, by their names
+    sizes: HashMap<String, u64>,
     out: Vec<String>,
 }
 
@@ -282,7 +319,15 @@ impl<'a> Text<'a> {
             }
         }
         let bound = binds.iter().map(|b| b.0.clone()).collect();
-        Text { f, places: in_places(f), placed, binds, bound, elems: f.elems(), calls: f.body.calls(), named: f.body.named(), literals, out: Vec::new() }
+        let sizes = f.bufs.iter().filter_map(|b| match &b.len {
+            _ if !b.data.is_empty() => Some((size_name(&b.name), b.data.len() as u64 / bytes_of(b.elem))),
+            Val::Lit(_, n) => Some((size_name(&b.name), *n)),
+            _ => None,
+        }).collect();
+        let mut t = Text { f, places: in_places(f), placed, binds, bound, elems: f.elems(), calls: f.body.calls(), named: f.body.named(), steady: HashSet::new(), literals, sizes, out: Vec::new() };
+        let handed: HashSet<String> = f.hands.iter().map(|h| t.base(&h.0)).collect();
+        t.steady = handed.into_iter().filter(|x| t.is_steady(x)).collect();
+        t
     }
 
     fn line(&mut self, s: String) {
@@ -319,11 +364,24 @@ impl<'a> Text<'a> {
         self.home(x).map_or(bytes_of(t), |h| record_bytes(h.0))
     }
 
+    /// A length by its name, or the number that it is.
+    fn length(&self, len: &str) -> String {
+        self.sizes.get(len).map_or_else(|| len_text(len), |n| n.to_string())
+    }
+
+    /// What says how long the array is: its place if it is bound along the way, else its length.
+    fn said_by(&self, arr: Option<&String>, len: &str) -> String {
+        match arr {
+            Some(a) if self.bound.contains(a) => self.base(a),
+            _ => self.length(len),
+        }
+    }
+
     /// Where an array starts and how long it is. One bound along the way is in slots, which this loads.
     fn fetch(&mut self, arr: &str, len: &str, tag: &str) -> (String, String) {
         let base = self.base(arr);
         if !self.bound.contains(arr) {
-            return (format!("%{base}"), len_text(len));
+            return (format!("%{base}"), self.length(len));
         }
         self.line(format!("%.d{tag} = load ptr, ptr %.ptr.{base}"));
         self.line(format!("%.z{tag} = load i64, ptr %.len.{base}"));
@@ -351,7 +409,8 @@ impl<'a> Text<'a> {
     fn index(&mut self, t: Number, arr: &str, len: &str, i: &str, tag: &str) {
         let known = len == crate::parallel::WITHIN;
         let (start, len) = self.fetch(arr, len, tag);
-        if !known {
+        // a struct in memory is an array of one, and its place is known to be there
+        if !known && !is_below(i, &len) {
             self.line(format!("%.o{tag} = icmp uge i64 {i}, {len}"));
             self.guard(&format!("%.o{tag}"), tag);
         }
@@ -361,6 +420,13 @@ impl<'a> Text<'a> {
 
     /// `op` with an overflow test, through LLVM's intrinsic.
     fn overflowing(&mut self, sign: &str, op: &str, ty: &str, d: &str, a: &str, b: &str, tag: &str) {
+        // with a 0 there is nothing to test
+        if b == "0" && op != "mul" {
+            return self.line(format!("{d} = add {ty} {a}, 0"));
+        }
+        if op == "mul" && (a == "0" || b == "0") {
+            return self.line(format!("{d} = add {ty} 0, 0"));
+        }
         // of a subtraction without a sign, LLVM can only drop the test if it is a comparison
         if sign == "u" && op == "sub" {
             self.line(format!("%.o{tag} = icmp ult {ty} {a}, {b}"));
@@ -410,8 +476,11 @@ impl<'a> Text<'a> {
             }
             Op::Shl | Op::Shr => {
                 let how = if op == Op::Shl { "shl" } else if is_signed(t) { "ashr" } else { "lshr" };
-                self.line(format!("%.o{tag} = icmp uge {ty} {b}, {}", 8 * bytes_of(t)));
-                self.guard(&format!("%.o{tag}"), tag);
+                let bits = 8 * bytes_of(t);
+                if !is_below(b, &bits.to_string()) {
+                    self.line(format!("%.o{tag} = icmp uge {ty} {b}, {bits}"));
+                    self.guard(&format!("%.o{tag}"), tag);
+                }
                 self.line(format!("{d} = {how} {ty} {a}, {b}"));
             }
             _ => self.line(format!("{d} = {name} {ty} {a}, {b}")),
@@ -426,9 +495,22 @@ impl<'a> Text<'a> {
             // LLVM puts sums in an order of its own, but not through this. It is no instruction
             return self.line(format!("{d} = call {ty} asm \"\", \"=r,0\"({ty} {a})"));
         }
+        if f == MathOp::Held {
+            // the same number: `converting` looks for this line
+            return self.line(format!("{d} = {HELD}{ty} {a}, {ty} {a}"));
+        }
         if f.is_hint() {
             // what it says stands at the jump: see `said_of`
             return self.line(format!("{d} = or i1 {a}, false"));
+        }
+        if f == MathOp::Lowest {
+            // C leaves open what it is of 0, and there is no such bit
+            self.line(format!("%.o{tag} = icmp eq {ty} {a}, 0"));
+            self.guard(&format!("%.o{tag}"), tag);
+            return self.line(format!("{d} = call {ty} @llvm.cttz.{ty}({ty} {a}, i1 true)"));
+        }
+        if f == MathOp::Ones {
+            return self.line(format!("{d} = call {ty} @llvm.ctpop.{ty}({ty} {a})"));
         }
         if f == MathOp::Abs {
             let least = if ty == "i32" { "-2147483648" } else { "-9223372036854775808" };
@@ -452,6 +534,9 @@ impl<'a> Text<'a> {
             return self.line(format!("{d} = {how} {from} {v} to {to}"));
         }
         let bad = format!("%.o{tag}");
+        if is_float(a) && self.out.last().map_or(false, |l| l.contains(&format!("{v} = {HELD}"))) {
+            return self.line(format!("{d} = {} {from} {v} to {to}", if is_signed(b) { "fptosi" } else { "fptoui" }));
+        }
         if is_float(a) {
             // the nearest bounds that the type itself can hold; the high one is always excluded
             let (low, high) = match b {
@@ -515,6 +600,8 @@ impl<'a> Text<'a> {
             (Number::Double, Number::UInt64) => ("double", "i64", "9221120237041090560"),
             (Number::Float, Number::UInt64) => ("float", "i32", "2143289344"),
             (Number::UInt64, Number::Double) => return self.line(format!("{d} = bitcast i64 {v} to double")),
+            // a number below 0 is a large one then: see `signs`
+            (Number::Int64, Number::UInt64) => return self.line(format!("{d} = add i64 {v}, 0")),
             (Number::UInt64, Number::Float) => {
                 self.line(format!("%.o{tag} = icmp ugt i64 {v}, 4294967295"));
                 self.guard(&format!("%.o{tag}"), tag);
@@ -567,6 +654,20 @@ impl<'a> Text<'a> {
         }
     }
 
+    /// Is the array `base` never null here? That is what an array becomes when the pool closes in which it has grown. What a
+    /// function is passed to grow is never null, as `call` sees to that, and so is what a call hands back. So is an array
+    /// that only comes from there, where no pool opens.
+    fn is_steady(&self, base: &str) -> bool {
+        let mut fine = pools_of(&self.f.body) == 0 && self.f.task.is_none() && self.f.hands.iter().any(|h| self.base(&h.0) == base);
+        self.f.body.each(&mut |c| match c {
+            Code::Name(_, _, x, a, _) => fine = fine && (self.base(x) != base || a.strip_prefix(".in.") == Some(x.as_str())),
+            Code::Alloc(_, _, x, _) | Code::Lit(_, x, _) | Code::Join(_, x, _, _, _, _) => fine = fine && self.base(x) != base,
+            Code::Call(c) => fine = fine && c.bind.as_ref().map_or(true, |b| self.base(&b.0) != base),
+            _ => {}
+        });
+        fine
+    }
+
     fn put_array(&mut self, x: &str, start: &str, len: &str) {
         self.line(format!("store ptr {start}, ptr %.ptr.{x}"));
         self.line(format!("store i64 {len}, ptr %.len.{x}"));
@@ -608,8 +709,57 @@ impl<'a> Text<'a> {
                     self.line(format!("%.y{tag} = load i8, ptr %.p{tag}, align 1"));
                     self.line(format!("{} = icmp ne i8 %.y{tag}, 0", r(d)));
                 } else {
-                    self.line(format!("{} = load {}, ptr %.p{tag}, align {}", r(d), text_of(*t), bytes_of(*t)));
+                    // Nothing in an array is undefined. If that is not said, LLVM may put a `freeze` into a loop that notes how large numbers
+                    // are, and then does not see that it is a sum: products of small `int`s took 12 times as long as in C
+                    let known = if len == crate::parallel::WITHIN { ", !noundef !{}" } else { "" };
+                    self.line(format!("{} = load {}, ptr %.p{tag}, align {}{known}", r(d), text_of(*t), bytes_of(*t)));
                 }
+            }
+            Instr::Apart(d, a, b, m) => {
+                self.index(Number::Int, &a.0, &a.1, &opnd(l, &a.2), tag);
+                match b {
+                    Some(b) => {
+                        let other = format!("{tag}.b");
+                        self.index(Number::Int, &b.0, &b.1, &opnd(l, &b.2), &other);
+                        self.line(format!("{} = call i64 @wyve_few_apart(ptr %.p{tag}, ptr %.p{other}, i64 {})", r(d), opnd(l, m)));
+                    }
+                    None => self.line(format!("{} = call i64 @wyve_few_from_0(ptr %.p{tag}, i64 {})", r(d), opnd(l, m))),
+                }
+            }
+            Instr::Eight(d, arr, len, i, h) => {
+                let i = opnd(l, i);
+                let (start, len) = self.fetch(arr, len, tag);
+                // `i` is below the length, which is far from 2^64, or the first question says no
+                self.line(format!("%.e{tag} = add i64 {i}, 7"));
+                self.line(format!("%.f{tag} = icmp uge i64 {i}, {len}"));
+                self.line(format!("%.h{tag} = icmp uge i64 %.e{tag}, {len}"));
+                self.line(format!("%.o{tag} = or i1 %.f{tag}, %.h{tag}"));
+                self.guard(&format!("%.o{tag}"), tag);
+                let at = self.address(stored(Number::UInt64), arr, &start, &i);
+                self.line(format!("%.p{tag} = {at}"));
+                match h {
+                    Some(h) => self.line(format!("{} = call i64 @wyve_eight(ptr %.p{tag}, i64 {})", r(d), opnd(l, h))),
+                    None => self.line(format!("{} = call i64 @wyve_eight_taken(ptr %.p{tag})", r(d))),
+                }
+            }
+            Instr::Run(d, arr, len, i, m, k) => {
+                self.index(Number::Int, arr, len, &opnd(l, i), tag);
+                self.line(format!("{} = call i64 @wyve_few_sum(ptr %.p{tag}, i64 {}, i32 {k})", r(d), opnd(l, m)));
+            }
+            Instr::Packed(p, all) => {
+                let places = p.places();
+                let mut args = Vec::new();
+                for (k, x) in places.iter().enumerate() {
+                    let tag = format!("{tag}.{k}");
+                    self.index(packed::kind_of(&p.how), &x.0, &x.1, &opnd(l, &all[k]), &tag);
+                    args.push(format!("ptr %.p{tag}"));
+                }
+                for v in all[places.len()..all.len() - 1].iter() {
+                    args.push(format!("{} {}", text_of(packed::kind_of(&p.how)), opnd(l, v)));
+                }
+                args.push(format!("i64 {}", opnd(l, &all[all.len() - 1])));
+                self.line(format!("%.y{tag} = call i64 @wyve_packed_{}({})", p.how, args.join(", ")));
+                self.line(format!("store i64 %.y{tag}, ptr {}", word_slot(&p.said)));
             }
             Instr::Store(t, arr, len, i, v) => {
                 self.index(*t, arr, len, &opnd(l, i), tag);
@@ -765,16 +915,24 @@ impl<'a> Text<'a> {
             Some(Given::Val(Number::UInt64, v)) => opnd(l, v),
             _ => String::from("; no such length"),
         };
+        // what says how long an array is: that is one for all fields of an array of structs
+        let mut asked: BTreeSet<(String, String, String)> = BTreeSet::new();
         for (j, (x, n, len)) in c.checks.iter().enumerate() {
             let tag = format!("{l}.q{j}");
             let off = match given(x, false) {
                 Some(Given::Ptr(_, v)) => opnd(l, v),
                 _ => String::from("; no such pointer"),
             };
+            let whose = self.said_by(c.passed(x), len);
+            // an array with its own length fits
+            let is_whole = off == "0" && c.names.iter().zip(c.args.iter()).any(|a| a.0 == n && matches!(a.1, Arg::Val(_, Val::Size(b, m)) if self.said_by(Some(b), m) == whose));
+            if is_whole || !asked.insert((whose, n.clone(), off.clone())) {
+                continue;
+            }
             // off + n <= len, without overflow
             let len = match c.passed(x) {
                 Some(a) => self.fetch(a, len, &tag).1,
-                None => len_text(len),
+                None => self.length(len),
             };
             let n = match factors(n) {
                 None if n == "1" => n.clone(),
@@ -784,10 +942,22 @@ impl<'a> Text<'a> {
                     format!("%.k{tag}")
                 }
             };
-            self.line(format!("%.f{tag} = icmp ugt i64 {off}, {len}"));
-            self.guard(&format!("%.f{tag}"), &format!("{tag}a"));
-            self.line(format!("%.e{tag} = sub i64 {len}, {off}"));
-            self.line(format!("%.g{tag} = icmp ugt i64 {n}, %.e{tag}"));
+            // a struct is passed as so many arrays of one element: what the numbers say by themselves is not asked
+            let number = |v: &str| v.parse::<u64>().ok();
+            if let (Some(off), Some(n), Some(len)) = (number(&off), number(&n), number(&len)) {
+                if off <= len && n <= len - off {
+                    continue;
+                }
+            }
+            let left = if number(&off) == Some(0) {
+                len
+            } else {
+                self.line(format!("%.f{tag} = icmp ugt i64 {off}, {len}"));
+                self.guard(&format!("%.f{tag}"), &format!("{tag}a"));
+                self.line(format!("%.e{tag} = sub i64 {len}, {off}"));
+                format!("%.e{tag}")
+            };
+            self.line(format!("%.g{tag} = icmp ugt i64 {n}, {left}"));
             self.guard(&format!("%.g{tag}"), &format!("{tag}b"));
         }
         // fields of one array of structs go together, as the pointer to its first
@@ -813,6 +983,10 @@ impl<'a> Text<'a> {
                 Given::Val(t, v) => texts.push(format!("{} {}", passed(*t), opnd(l, v))),
                 Given::Ptr(x, v) if self.is_first(x) => {
                     let (start, _) = self.fetch(x, "", &format!("{l}.p{j}"));
+                    if c.names.get(j).is_some_and(|n| n.starts_with(".in.")) && !self.steady.contains(&self.base(x)) {
+                        self.line(format!("%.pg{l}.{j} = icmp eq ptr {start}, null"));
+                        self.guard(&format!("%.pg{l}.{j}"), &format!("{l}.g{j}"));
+                    }
                     let at = self.address(self.elem_of(x), x, &start, &opnd(l, v));
                     self.line(format!("%.a{l}.{j} = {at}"));
                     match part(j) {
@@ -892,12 +1066,24 @@ impl<'a> Text<'a> {
         let l = b.label;
         self.line(format!(".L{l}:"));
         let told = if self.f.marked { tell_all(&b.code) } else { Vec::new() };
+        let pairs = pairs_from_the_end(&b.code);
         for (j, i) in b.code.iter().enumerate() {
             if let Some(t) = told.get(j) {
                 self.line(t.clone());
                 if matches!(i, Instr::Assume(a, _) if a.starts_with("@")) {
                     continue;
                 }
+            }
+            let pair = pairs.iter().find(|p| p.0 == j || p.1 == j);
+            if let (Some((first, _, n)), Instr::Bin(_, _, d, last, k)) = (pair, i) {
+                if *first == j {
+                    self.line(format!("%.r{l}.{d} = sub i64 {}, 1", opnd(l, n)));
+                    continue;
+                }
+                self.line(format!("%.o{l}.{j} = icmp uge i64 {}, {}", opnd(l, k), opnd(l, n)));
+                self.guard(&format!("%.o{l}.{j}"), &format!("{l}.{j}"));
+                self.line(format!("%.r{l}.{d} = sub nuw i64 {}, {}", opnd(l, last), opnd(l, k)));
+                continue;
             }
             self.instr(l, j, i);
         }
@@ -944,8 +1130,10 @@ impl<'a> Text<'a> {
             let t = format!("{l}.{j}");
             let base = self.base(x);
             self.line(format!("%.hp{t} = load ptr, ptr %.ptr.{base}"));
-            self.line(format!("%.hg{t} = icmp eq ptr %.hp{t}, null"));
-            self.guard(&format!("%.hg{t}"), &format!("{l}.h{j}"));
+            if !self.steady.contains(&base) {
+                self.line(format!("%.hg{t} = icmp eq ptr %.hp{t}, null"));
+                self.guard(&format!("%.hg{t}"), &format!("{l}.h{j}"));
+            }
             self.line(format!("%.hn{t} = load i64, ptr %.len.{base}"));
             self.line(format!("%.hc{t} = load i64, ptr {}", word_slot(n)));
             self.line(format!("store ptr %.hp{t}, ptr %.hand.{j}"));
@@ -1011,6 +1199,20 @@ impl<'a> Text<'a> {
         self.guard(&format!("%.e{l}"), &format!("e{l}"));
     }
 
+    /// Is the struct `x` apart from all else that the function gets? The arrays that many share lie in memory of their own, so a struct could only
+    /// be in one of them as an element or a part of one, and is not if it is larger than that. Anything else may be a part of the struct.
+    fn is_set_apart(&self, x: &str) -> bool {
+        let own = self.base(x);
+        let Some((r, _)) = self.home(x) else { return false };
+        let is_shared = |b: &str| b.starts_with(".rooms_") || b.starts_with(".in..rooms_");
+        let size = record_bytes(r);
+        !is_shared(&own) && self.f.params.iter().filter(|p| p.ty.scalar().is_none()).all(|p| {
+            let b = self.base(&p.name);
+            let Type::Pointer(t, _) = &p.ty else { return false };
+            b == own || is_shared(&b) && self.element_bytes(&p.name, *t) < size
+        })
+    }
+
     /// A parameter; the fields of a struct after its first come with that.
     fn param(&self, p: &Param) -> Option<String> {
         if let Some(t) = p.ty.scalar() {
@@ -1021,7 +1223,7 @@ impl<'a> Text<'a> {
         }
         let fields = self.home(&p.name).map_or(vec![p.name.clone()], |h| h.0.names());
         let ro = self.f.effect.as_ref().map_or(false, |e| fields.iter().all(|x| !e.1.contains(x)));
-        Some(format!("ptr{}{} %{}", if p.noalias { " noalias" } else { "" }, if ro { " readonly" } else { "" }, self.base(&p.name)))
+        Some(format!("ptr{}{} %{}", if p.noalias || self.is_set_apart(&p.name) { " noalias" } else { "" }, if ro { " readonly" } else { "" }, self.base(&p.name)))
     }
 
     /// Constant bytes, outside the function.
@@ -1043,6 +1245,7 @@ fn locals_of(c: &Code) -> Vec<(Number, String)> {
         let word = Number::UInt64;
         match c {
             Code::Set(t, x, _) => add(*t, x.clone()),
+            Code::Packed(p) => add(word, p.said.clone()),
             Code::Hand(_, _, more) => for (t, x) in more.iter() {
                 add(*t, x.clone());
             },
@@ -1114,6 +1317,12 @@ pub struct Machine {
     pub mac: bool,
     /// Is there no system?
     pub bare: bool,
+    /// Is it WebAssembly? Then the first addresses are memory as any other.
+    pub wasm: bool,
+    /// Is it a Cortex-M? Then `bare` holds, too.
+    pub thumb: bool,
+    /// A RISC-V with 64 bits, in the mode of a kernel: see `bare::for_riscv`
+    pub riscv: bool,
 }
 
 /// The loop that ends with the block at `q`, if one does: from where on.
@@ -1164,6 +1373,14 @@ fn asks_under(b: &Block, n: u64) -> bool {
 /// Is it that of `opt::brief`? Nearly all are.
 fn asks_small(b: &Block) -> bool {
     asks_under(b, 48)
+}
+
+/// Does it note how large the factors of a sum in 64 bits are?
+fn multiplies_long(b: &Block) -> bool {
+    b.code.iter().any(|i| match i {
+        Instr::Set(Number::Int64, x, _) => x == BIG_FACTOR,
+        _ => false,
+    })
 }
 
 /// Or that of `opt::calmly`, before several rounds?
@@ -1262,6 +1479,7 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
     }
     let knobs = md + loops.len();
     let mut told = Told { ends: Vec::new(), marks: Vec::new() };
+    let mut eight = false;
     for (k, l) in loops.iter().enumerate() {
         let mut refs = format!("!{}, !{knobs}", md + k);
         if scattered.contains(l) && on.scatter != Scatter::Free {
@@ -1272,6 +1490,11 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
         let inside = &blocks[l.0..l.1 + 1];
         if inside.iter().any(asks_small) && !inside.iter().any(asks_many) {
             refs.push_str(&format!(", !{}", knobs + 3));
+        }
+        // Arm has no product of two whole numbers with 64 bits in vectors, and LLVM would bring each there and back
+        if !on.x86 && inside.iter().any(multiplies_long) {
+            refs.push_str(&format!(", !{}, !{}", knobs + 1, knobs + 7));
+            eight = true;
         }
         told.marks.push(format!("distinct !{{{refs}}}"));
         told.ends.push((blocks[l.1].label, format!(", !llvm.loop !{}", md + k)));
@@ -1296,6 +1519,9 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
             "!{!\"branch_weights\", i32 1, i32 8}", "!{!\"branch_weights\", i32 8, i32 1}"] {
             told.marks.push(String::from(m));
         }
+        if eight {
+            told.marks.push(String::from("!{!\"llvm.loop.interleave.count\", i32 8}"));
+        }
     }
     told
 }
@@ -1311,6 +1537,16 @@ fn in_place(symbol: &str) -> &'static str {
         | "Wyve$Bytes_nearDifferenceOf_and_count_" => "alwaysinline ",
         "Wyve$String__orderUneven_" | "Wyve$Bytes_same_and_count_" | "Wyve$Bytes_restSame_and_count_" => "noinline ",
         s if s.starts_with("Wyve$Math_") => math_in_place(&s["Wyve$Math_".len()..]),
+        _ => "",
+    }
+}
+
+/// A program's own `@scan(require, near)` is always put in place, for the same reason as `compare:`. Where it is called for each short
+/// text of a file, as in jq, all came to 5 to 6% less on two kinds of x86, and to the same on Apple's.
+fn near_in_place(accel: Option<Accel>, iface: &str) -> &'static str {
+    match accel {
+        Some(Accel::Near) if !is_prelude(iface) => "alwaysinline ",
+        Some(Accel::Near | Accel::Order) => "inlinehint ",
         _ => "",
     }
 }
@@ -1669,7 +1905,7 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
     // may be asked for by C as well.
     let shared = if f.iface == "Wyve$Output" { "weak_odr " } else if is_prelude(&f.iface) || f.here { "weak_odr hidden " } else { "" };
     s.push_str(&format!("define {shared}{}{gives} @{}({params}) nounwind {}{}{}{}{{\n.entry:\n", keeping(&f.symbol), f.symbol,
-        if matches!(f.accel, Some(Accel::Near | Accel::Order)) { "inlinehint " } else { "" }, in_place(&f.symbol), match &unit {
+        near_in_place(f.accel, &f.iface), in_place(&f.symbol), match &unit {
             Some(_) => "\"target-features\"=\"+sme\" ",
             // a constant made in five steps, where it is needed once, takes longer than one that is read
             None if f.iface == "Wyve$Math" && !on.x86 => "\"target-features\"=\"-fuse-literals\" ",
@@ -1765,6 +2001,13 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
     for j in 0..backs {
         s.push_str(&format!("  %.back.{j} = alloca {HANDED}\n"));
     }
+    if let (Some(u), false) = (matrix::marks(f), on.bare || on.wasm || on.thumb) {
+        s.push_str(&emit_scan::all_at_once(&u, on));
+    }
+    let whole = if f.accel == Some(Accel::Product) { matrix::product(f) } else { None };
+    if let Some(u) = &whole {
+        s.push_str(&emit_vec::small_guard(u, &f.symbol, &all, unit.is_some()));
+    }
     if let Some(u) = &unit {
         s.push_str(&u.guard_text(&all));
     }
@@ -1809,6 +2052,9 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
         s.push_str(&lines_of(&t.out));
     }
     s.push_str(".trap:\n  call void @llvm.trap()\n  unreachable\n}\n");
+    if let Some(u) = &whole {
+        s.push_str(&emit_vec::small_text(u, &f.symbol, &params));
+    }
     if let Some(u) = &unit {
         s.push_str(&u.units_text(&params, &all));
     }
@@ -2009,8 +2255,10 @@ pub struct Part {
     pub copied: Prog,
     /// Defined elsewhere
     pub declared: Prog,
-    /// Those that were made for a block and that another piece asks for: they have to be seen there
+    /// Those that another piece asks for: they have to be seen there. Without `inside`, only what was made for a block.
     pub reached: BTreeSet<String>,
+    /// Is it of a program? Nobody outside calls its functions, but for `main`.
+    pub inside: bool,
     /// Does the whole module print? Then what was printed has to come out before a trap.
     pub prints: bool,
     /// Does the whole module look at the program's arguments?
@@ -2032,6 +2280,8 @@ fn weight(e: &Val) -> usize {
         Val::Bin(_, _, _, _) | Val::Cmp(_, _, _, _) => 3,
         Val::Neg(_, _) | Val::Math(_, _, _) | Val::Conv(_, _, _) | Val::Bits(_, _, _) => 2,
         Val::Load(_, _, _, _) => 5,
+        Val::Run(_, _, _, _, _) | Val::Apart(_, _, _) => 40,
+        Val::Eight(_, _, _, _) => 12,
         _ => 1,
     };
     e.parts().iter().map(|a| weight(a)).sum::<usize>() + own
@@ -2044,6 +2294,9 @@ pub fn code_weight(c: &Code) -> usize {
         Code::If(e, _, _) | Code::While(e, _) => weight(e) + 3,
         Code::Set(_, _, e) | Code::RetVal(_, e) => weight(e) + 1,
         Code::Store(_, _, _, i, e) => weight(i) + weight(e) + 5,
+        Code::Packed(_) => 60,
+        // how statements are put together says nothing about them
+        Code::Skip => 0,
         Code::Call(c) => {
             let args = c.args.iter().map(|a| match a {
                 Arg::Val(_, e) | Arg::Ptr(_, e) => weight(e) + 2,
@@ -2100,7 +2353,7 @@ fn twice(f: &Fun, text: String, on: Machine) -> String {
 
 /// What C gets for each parameter, and how: a type and a value. Two are one for a string, of which C gets a copy that ends in 0.
 /// `before` and `after` stand around the call.
-fn for_c(f: &Foreign, before: &mut String, after: &mut String) -> Vec<(String, String)> {
+fn for_c(f: &Foreign, on: Machine, before: &mut String, after: &mut String) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for p in f.params.iter() {
         if let (Some(x), true) = (p.name.strip_suffix(".bytes"), p.ty.scalar().is_none()) {
@@ -2110,7 +2363,15 @@ fn for_c(f: &Foreign, before: &mut String, after: &mut String) -> Vec<(String, S
         } else if f.objects.contains(&p.name) {
             before.push_str(&format!("  %.c.{0} = call ptr @wyve_c_there(i64 %{0})\n", p.name));
             out.push((String::from("ptr"), format!("%.c.{}", p.name)));
+        } else if f.sizes.contains(&p.name) {
+            // a `UInteger` is below 2^32 there
+            before.push_str(&format!("  %.c.{0} = trunc i64 %{0} to i32\n", p.name));
+            out.push((String::from("i32"), format!("%.c.{}", p.name)));
         } else if !p.name.ends_with(".length") {
+            if on.wasm && f.objects.contains(&format!("& {}", p.name)) {
+                // C puts 32 bits there, and Wyve reads 64
+                after.push_str(&format!("  %.c.{0} = load i32, ptr %{0}\n  %.c.{0}.w = zext i32 %.c.{0} to i64\n  store i64 %.c.{0}.w, ptr %{0}\n", p.name));
+            }
             out.push((p.ty.scalar().map_or(String::from("ptr"), |t| passed(t)), format!("%{}", p.name)));
         }
     }
@@ -2118,21 +2379,23 @@ fn for_c(f: &Foreign, before: &mut String, after: &mut String) -> Vec<(String, S
 }
 
 fn returned_by_c(f: &Foreign) -> String {
-    if f.gives_place { String::from("ptr") } else { returned(f.ret) }
+    if f.gives_place { String::from("ptr") } else if f.gives_size { String::from("i32") } else { returned(f.ret) }
 }
 
 /// A function of C, called by the name that the rest of a program knows it by. What C leaves to who calls it, as the
 /// widening of a `BOOL`, is done here, and `in place` it costs nothing.
-fn foreign_text(d: &Def, f: &Foreign) -> String {
+fn foreign_text(d: &Def, f: &Foreign, on: Machine) -> String {
+    let name = if on.wasm { format!("{}{}", crate::wasi::REAL, f.name) } else { f.name.clone() };
     let type_of = |p: &Param| p.ty.scalar().map_or(String::from("ptr"), |t| passed(t));
     let list: Vec<String> = f.params.iter().map(|p| format!("{} %{}", type_of(p), p.name)).collect();
     let (mut before, mut after) = (String::new(), String::new());
-    let args: Vec<String> = for_c(f, &mut before, &mut after).into_iter().map(|a| format!("{} {}", a.0, a.1)).collect();
+    let args: Vec<String> = for_c(f, on, &mut before, &mut after).into_iter().map(|a| format!("{} {}", a.0, a.1)).collect();
     let (list, args, ret) = (list.join(", "), args.join(", "), returned(d.ret()));
     let end = match f.ret {
-        None => format!("  call void @{}({args})\n{after}  ret void", f.name),
-        Some(_) if f.gives_place => format!("  %.p = call ptr @{}({args})\n{after}  %.r = ptrtoint ptr %.p to i64\n  ret i64 %.r", f.name),
-        Some(t) => format!("  %.r = call {ret} @{}({args})\n{after}  ret {} %.r", f.name, text_of(t)),
+        None => format!("  call void @{}({args})\n{after}  ret void", name),
+        Some(_) if f.gives_place => format!("  %.p = call ptr @{}({args})\n{after}  %.r = ptrtoint ptr %.p to i64\n  ret i64 %.r", name),
+        Some(_) if f.gives_size => format!("  %.p = call i32 @{}({args})\n{after}  %.r = zext i32 %.p to i64\n  ret i64 %.r", name),
+        Some(t) => format!("  %.r = call {ret} @{}({args})\n{after}  ret {} %.r", name, text_of(t)),
     };
     format!("\n; C's `{}`\ndefine weak_odr hidden {ret} @{}({list}) nounwind alwaysinline {{\n.entry:\n{before}{end}\n}}\n", f.name, symbol_of(&f.iface, false, &f.selector))
 }
@@ -2272,13 +2535,58 @@ define weak_odr hidden void {thunk}(ptr %.job, i64 {from}, i64 {to}) nounwind {{
 {text}", f.selector, (640000 / a.weight.max(1)).max(2))
 }
 
+/// Does `f` go around a loop that asks for the marks of 64 elements, itself or by a function that has no loop? These are the loops for
+/// which twice as wide a vector pays while all else in them stays as it is.
+fn asks_marks(f: &Fun, near: Near) -> bool {
+    fn leads(f: &Fun, near: Near, deep: usize) -> bool {
+        matrix::marks(f).is_some()
+            || deep > 0 && !has_loop(f) && f.body.calls().iter().any(|c| near(&c.fun).map_or(false, |g| leads(g, near, deep - 1)))
+    }
+    matrix::marks(f).is_none() && has_loop(f) && f.body.calls().iter().any(|c| near(&c.fun).map_or(false, |g| leads(g, near, 2)))
+}
+
+fn has_loop(f: &Fun) -> bool {
+    let mut any = false;
+    f.body.each(&mut |c| any = any || matches!(c, Code::While(_, _)));
+    any
+}
+
+/// `text`, a function of a program that any x86 may run, in two forms: as it is, and with the vectors of 32 bytes that nearly all have had
+/// since 2013. Which of them runs is asked each time, as in `at_start`: the bits are those of `avx2`, `bmi` and `bmi2`.
+fn in_two_widths(f: &Fun, text: &str) -> Option<String> {
+    let own = format!("@{}", f.symbol);
+    let (plain, wide) = (format!("{own}.plain"), format!("{own}.wide"));
+    let (params, one) = renamed(f, text, &plain)?;
+    let (before, rest) = one.split_once("\ndefine ")?;
+    let (head, body) = rest.split_once(&format!("{plain}({params}) nounwind "))?;
+    let gives = head.trim_start_matches("weak_odr hidden ").trim();
+    let bare = gives.trim_start_matches("zeroext ").trim_start_matches("signext ");
+    let way = |x: &str, to: &str| match gives {
+        "void" => format!("  tail call void {to}({params})\n  ret void\n"),
+        _ => format!("  %.{x} = tail call {gives} {to}({params})\n  ret {bare} %.{x}\n"),
+    };
+    Some(format!("{before}
+define {head}{own}({params}) nounwind {{
+.entry:
+  %.cpu = load i32, ptr getelementptr inbounds (i8, ptr @__cpu_model, i64 12), align 4
+  %.both = and i32 %.cpu, 197632
+  %.has = icmp eq i32 %.both, 197632
+  br i1 %.has, label %.wide, label %.plain
+.wide:
+{}.plain:
+{}}}
+
+define internal {gives} {wide}({params}) nounwind noinline \"target-features\"=\"+avx2,+bmi,+bmi2\" {body}
+define internal {gives} {plain}({params}) nounwind {body}", way("w", &wide), way("p", &plain)))
+}
+
 /// The text of a definition, with metadata from number `md` on. `whole` is for the one place where it is defined, and
 /// not for a copy that is only there to be put in place.
 fn def_text(d: &Def, on: Machine, md: usize, whole: bool, near: Near) -> (String, Vec<String>) {
     match d {
         Def::Kernel(k) => emit_kernel(k, md),
         Def::Fun(f) => {
-            if let (Some(a), false) = (&f.apart, on.bare) {
+            if let (Some(a), false) = (&f.apart, on.bare || on.wasm) {
                 return (shared_out(f, a, &emit_fn(f, on, None, near).0), Vec::new());
             }
             if !f.within.is_empty() && f.apart.is_none() {
@@ -2296,11 +2604,25 @@ fn def_text(d: &Def, on: Machine, md: usize, whole: bool, near: Near) -> (String
             if whole && is_twice(f) {
                 return (twice(f, emit_fn(f, on, None, near).0, on), Vec::new());
             }
-            emit_fn(f, on, if whole { Some(md) } else { None }, near)
+            let made = emit_fn(f, on, if whole { Some(md) } else { None }, near);
+            let is_any = on.x86 && !on.masked && !on.bare && !on.wasm && !f.marked && f.accel.is_none() && f.task.is_none();
+            if let (true, Some(two)) = (whole && is_any && asks_marks(f, near), in_two_widths(f, &made.0)) {
+                return (two, made.1);
+            }
+            made
         }
-        Def::C(f) => (foreign_text(d, f), Vec::new()),
+        Def::C(f) => (foreign_text(d, f, on), Vec::new()),
         Def::Sys(_) => (String::new(), Vec::new()),
     }
+}
+
+/// The text of a definition alone, as it is checked and before any optimizer sees it, and what goes with it: for `Emitted.wyv` to be held against. What
+/// depends on the machine is taken from `n`, which also is the first number of the metadata.
+pub fn plain_text<'a>(d: &'a Def, n: usize, near: &'a dyn Fn(&str) -> Option<&'a Fun>) -> String {
+    let scatter = [Scatter::Free, Scatter::One, Scatter::Four][n % 3];
+    let on = Machine { sme: n % 6 == 4, x86: n % 2 == 1, masked: n % 5 == 3, full: n % 4 == 3, asking: Asking::Plain, scatter, mac: false, bare: false, wasm: false, thumb: false, riscv: false };
+    let (text, marks) = def_text(d, on, n, true, near);
+    text + &marks.iter().enumerate().map(|(i, m)| format!("!{} = {m}\n", n + i)).collect::<String>()
 }
 
 /// Every `@name` in a text.
@@ -2349,14 +2671,48 @@ pub fn opened(ir: &str) -> String {
 }
 
 pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
+    part_text(file, q, on, &declarations(std::slice::from_ref(q), on))
+}
+
+/// The same for several pieces of one program, on several threads.
+pub fn emit_parts(file: &str, all: &[Part], on: Machine) -> Vec<String> {
+    let known = declarations(all, on);
+    at_once(all, &|q| q.own.iter().chain(q.copied.iter()).map(|d| def_weight(&d.1)).sum(), &|q| part_text(file, q, on, &known))
+}
+
+/// What the function `x` is among those of a piece.
+fn near_in<'a>(q: &'a Part, x: &str) -> Option<&'a Fun> {
+    [&q.own, &q.copied, &q.declared].into_iter().find_map(|p| lookup(p, x)).and_then(|d| if let Def::Fun(f) = d { Some(f) } else { None })
+}
+
+/// How the functions that are defined elsewhere are declared, by name. That takes the whole text of each, so it is done once
+/// and not for each piece that calls them.
+fn declarations(all: &[Part], on: Machine) -> HashMap<String, String> {
+    let plain = Machine { sme: false, ..on };
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut todo: Vec<(&Part, &String, &Def)> = Vec::new();
+    for q in all.iter() {
+        for (x, d) in q.declared.iter() {
+            if seen.insert(x.as_str()) {
+                todo.push((q, x, d));
+            }
+        }
+    }
+    let made = at_once(&todo, &|a| def_weight(a.2), &|a| declaration(&def_text(a.2, plain, 0, false, &|x| near_in(a.0, x)).0));
+    todo.into_iter().map(|a| a.1.clone()).zip(made).collect()
+}
+
+fn part_text(file: &str, q: &Part, on: Machine, known: &HashMap<String, String>) -> String {
     let plain = Machine { sme: false, ..on };
     let file: String = file.chars().map(|c| if c == '\n' || c == '\r' { ' ' } else { c }).collect();
-    let near: Near = &|x| [&q.own, &q.copied, &q.declared].into_iter().find_map(|p| lookup(p, x)).and_then(|d| if let Def::Fun(f) = d { Some(f) } else { None });
+    let near: Near = &|x| near_in(q, x);
     let mut texts = vec![format!("; generated by wyvec\n; source: {file}\n")];
     let mut mds: Vec<String> = Vec::new();
     for (f, d) in q.own.iter() {
         let (t, m) = def_text(d, on, mds.len(), true, near);
-        let t = if is_made(d) && !q.reached.contains(f) { kept_inside(&t, f) } else { t };
+        let hidden = is_made(d) || (q.inside && is_own(d) && f != "WYVProgram_main");
+        // else LLVM would compile it once more for somebody outside, after it is in place wherever it is called
+        let t = if hidden && !q.reached.contains(f) { kept_inside(&t, f) } else { t };
         // once it is in place wherever it is called, nobody needs the function itself
         texts.push(if q.linked { t.replace("\ndefine weak_odr hidden ", "\ndefine linkonce_odr hidden ") } else { t });
         mds.extend(m);
@@ -2366,8 +2722,8 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         texts.push(t.replace("\ndefine ", "\ndefine available_externally "));
         mds.extend(m);
     }
-    for (_, d) in q.declared.iter() {
-        texts.push(declaration(&def_text(d, plain, 0, false, near).0));
+    for (x, _) in q.declared.iter() {
+        texts.push(known.get(x).cloned().unwrap_or(String::new()));
     }
     let mut names = BTreeSet::new();
     for t in texts.iter() {
@@ -2388,7 +2744,14 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     if names.iter().any(|n| n.starts_with("wyve_pool_")) {
         let keeps = names.contains("wyve_pool_aside");
         let (raw, moves) = (names.contains("wyve_pool_alloc_raw"), keeps || names.contains("wyve_pool_stretch"));
-        add(sources::POOL, &mut names, &mut more);
+        let parts = if on.wasm || on.bare {
+            [("LARGE", ""), ("LONG", sources::POOL_SHORT), ("WHOLE", ""), ("FIRST", "at"), ("KEPT", "67108864")]
+        } else if on.mac {
+            [("LARGE", ""), ("LONG", sources::POOL_LONG), ("WHOLE", ""), ("FIRST", "at"), ("KEPT", "134217728")]
+        } else {
+            [("LARGE", sources::POOL_LARGE), ("LONG", sources::POOL_LONG), ("WHOLE", sources::POOL_WHOLE), ("FIRST", "first"), ("KEPT", "134217728")]
+        };
+        add(&parts.iter().fold(String::from(sources::POOL), |t, (name, with)| t.replace(name, with)), &mut names, &mut more);
         if raw {
             add(sources::POOL_RAW, &mut names, &mut more);
         }
@@ -2416,10 +2779,30 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         add(&sources::LOOP.replace("CORES", cores).replace("PAUSE", pause).replace("CLOCK", if on.mac { "6" } else { "1" }), &mut names, &mut more);
     }
     if names.iter().any(|n| n.starts_with("Wyve$Heap_")) {
-        add(&sources::heap(on.bare), &mut names, &mut more);
-        if q.main && q.prints && !on.bare {
+        let says = q.prints && !on.bare && !on.wasm;
+        let heap = sources::heap(on.bare || on.wasm);
+        add(&if says { sources::heap_that_says(&heap) } else { heap }, &mut names, &mut more);
+        if says {
+            add(sources::HEAP_NOTHING, &mut names, &mut more);
+        }
+        if says && q.main {
             add(&sources::HEAP_STOP.replace("BUS", if on.mac { "10" } else { "7" }), &mut names, &mut more);
         }
+    }
+    for (name, two) in [("wyve_few_apart", true), ("wyve_few_from_0", false)] {
+        if names.contains(name) {
+            add(&sources::few_apart(on.x86, name, two), &mut names, &mut more);
+        }
+    }
+    let packs: Vec<String> = names.iter().filter_map(|n| n.strip_prefix("wyve_packed_").map(|h| String::from(h))).collect();
+    for how in packs {
+        add(&packed::function(&how, !on.x86 && !on.wasm && !on.thumb && !on.riscv, on.x86), &mut names, &mut more);
+    }
+    if names.contains("wyve_eight") || names.contains("wyve_eight_taken") {
+        add(sources::EIGHT, &mut names, &mut more);
+    }
+    if names.contains("wyve_few_sum") {
+        add(&sources::few_sum(on.x86), &mut names, &mut more);
     }
     if names.contains("wyve_expf") {
         add(sources::EXP, &mut names, &mut more);
@@ -2427,14 +2810,15 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     if names.iter().any(|n| n.starts_with("wyve_c_")) {
         add(sources::C, &mut names, &mut more);
     }
-    let asked: Vec<&str> = sources::system(q.prints, on.bare).into_iter().filter(|s| names.contains(s.0)).map(|s| s.1).collect();
+    let asked: Vec<&str> = sources::system(q.prints, on.bare, on.thumb, on.riscv).into_iter().filter(|s| names.contains(s.0)).map(|s| s.1).collect();
     for t in asked.into_iter() {
         let (lock, unlock) = if on.mac {
             ("call void @os_unfair_lock_lock(ptr @wyve_shared_lock)", "call void @os_unfair_lock_unlock(ptr @wyve_shared_lock)")
         } else {
             ("%taken = call i32 @pthread_mutex_lock(ptr @wyve_shared_lock)", "%given = call i32 @pthread_mutex_unlock(ptr @wyve_shared_lock)")
         };
-        add(&t.replace("NAME_AT", if on.mac { "21" } else { "19" }).replace("UPTIME", if on.mac { "8" } else { "1" }).replace("UNLOCK", unlock).replace("LOCK", lock), &mut names, &mut more);
+        let t = if on.wasm { crate::wasi::asked(t) } else { String::from(t) };
+        add(&t.replace("NAME_AT", if on.wasm { "9" } else if on.mac { "21" } else { "19" }).replace("UPTIME", if on.mac { "8" } else { "1" }).replace("UNLOCK", unlock).replace("LOCK", lock), &mut names, &mut more);
     }
     if names.contains("wyve_argc") || (q.main && q.args) {
         more.push(String::from(sources::ARGUMENTS));
@@ -2463,10 +2847,10 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     let mut declared: Vec<&str> = Vec::new();
     for (_, d) in q.own.iter().chain(q.copied.iter()) {
         if let Def::C(f) = d {
-            if !declared.contains(&f.name.as_str()) && !sources::declarations().iter().any(|d| d.0[1..] == *f.name) {
+            if !declared.contains(&f.name.as_str()) && (on.wasm || !sources::declarations().iter().any(|d| d.0[1..] == *f.name)) {
                 declared.push(&f.name);
-                let types: Vec<String> = for_c(f, &mut String::new(), &mut String::new()).into_iter().map(|a| a.0).collect();
-                more.push(format!("\ndeclare {} @{}({})\n", returned_by_c(f), f.name, types.join(", ")));
+                let types: Vec<String> = for_c(f, on, &mut String::new(), &mut String::new()).into_iter().map(|a| a.0).collect();
+                more.push(format!("\ndeclare {} @{}{}({})\n", returned_by_c(f), if on.wasm { crate::wasi::REAL } else { "" }, f.name, types.join(", ")));
             }
         }
     }
@@ -2482,7 +2866,51 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
             s.push_str(&format!("!{i} = {m}\n"));
         }
     }
+    if on.x86 { any_width(&s) } else { s }
+}
+
+/// LLVM takes vectors of 64 bytes unless a function says that it needs none, as clang says of C's. For numbers one after
+/// another they pay. Where a loop picks one field out of every struct and only reads, two of 32 are faster on the Intel
+/// that were measured: there is an instruction that picks from two of them at once. A function that is put into another
+/// takes the word away from it if it does not say so itself, so those that are always put into others say so, too.
+fn any_width(ir: &str) -> String {
+    let mut s = String::with_capacity(ir.len() + ir.len() / 64);
+    for (i, f) in ir.split("\ndefine ").enumerate() {
+        if i > 0 {
+            s.push_str("\ndefine ");
+        }
+        let head = f.split('\n').next().unwrap_or("");
+        if i > 0 && !is_wide(f) && (head.contains(" alwaysinline") || picks(f)) {
+            s.push_str(&f.replacen(" nounwind", " nounwind \"min-legal-vector-width\"=\"0\"", 1));
+        } else {
+            s.push_str(f);
+        }
+    }
     s
+}
+
+/// Does it name a vector of 64 bytes itself?
+fn is_wide(f: &str) -> bool {
+    ["<64 x i8>", "<32 x i16>", "<16 x i32>", "<8 x i64>", "<16 x float>", "<8 x double>"].iter().any(|t| f.contains(t))
+}
+
+/// Does it have a loop that LLVM may gather, read fields of structs, and write none?
+fn picks(f: &str) -> bool {
+    let mut fields: BTreeSet<&str> = BTreeSet::new();
+    let mut reads = false;
+    for l in f.split('\n') {
+        let l = l.trim_start();
+        if let Some((name, _)) = l.split_once(" = getelementptr inbounds { ") {
+            fields.insert(name);
+        } else if l.starts_with("store ") {
+            if l.split_once(", ptr ").map_or(false, |x| fields.contains(x.1.split(',').next().unwrap_or(""))) {
+                return false;
+            }
+        } else if let Some((_, from)) = l.split_once(" = load ") {
+            reads = reads || from.split_once(", ptr ").map_or(false, |x| fields.contains(x.1.split(',').next().unwrap_or("")));
+        }
+    }
+    reads && f.contains("!llvm.loop ")
 }
 
 pub fn prints(p: &Prog) -> bool {
@@ -2495,7 +2923,7 @@ pub fn uses_args(p: &Prog) -> bool {
 
 /// All of a module at once. `best` is what `opt::best` made of `p`.
 pub fn emit(file: &str, p: &Prog, best: Prog, on: Machine) -> String {
-    let q = Part { linked: false, own: best, copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints: prints(p), args: uses_args(p), main: false };
+    let q = Part { linked: false, own: best, copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: prints(p), args: uses_args(p), main: false };
     emit_part(file, &q, on)
 }
 
@@ -2565,7 +2993,7 @@ fn surround(all: &Prog, prints: bool, own: Prog) -> Part {
     let mut seen: Vec<String> = own.iter().map(|d| d.0.clone()).collect();
     let mut todo: Vec<String> = own.iter().flat_map(|d| calls_of(&d.1)).collect();
     todo.reverse();
-    let mut q = Part { linked: true, own, copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints, args: false, main: false };
+    let mut q = Part { linked: true, own, copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints, args: false, main: false };
     while let Some(f) = todo.pop() {
         if seen.contains(&f) {
             continue;
@@ -2725,6 +3153,7 @@ pub fn pieces(p: &Prog, best: &Prog, full: usize, main: bool, many: usize) -> Ve
         let mut q = surround(best, prints(p), own);
         q.args = uses_args(p);
         q.main = main && has_main;
+        q.inside = main;
         q
     };
     let weights = p.iter().map(|d| (d.0.as_str(), def_weight(&d.1))).collect();
@@ -2735,7 +3164,7 @@ pub fn pieces(p: &Prog, best: &Prog, full: usize, main: bool, many: usize) -> Ve
     let mut parts: Vec<Part> = cuts.into_iter().map(one).collect();
     let mut reached = BTreeSet::new();
     for (f, d) in parts.iter().flat_map(|q| q.copied.iter().chain(q.declared.iter())) {
-        if is_made(d) {
+        if main || is_made(d) {
             reached.insert(f.clone());
         }
     }

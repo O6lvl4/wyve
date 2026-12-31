@@ -1,6 +1,7 @@
 
 @interface Wyve$Table
 + (Wyve$UInt64)hash:(Wyve$String *)key;
++ (Wyve$UInt64)mix:(Wyve$UInt64)v with:(Wyve$UInt64)h;
 @bounds(keys: used, ends: count, slots: room)
 + (Wyve$UInteger)find:(Wyve$String *)key keys:(const Wyve$Byte *)keys used:(Wyve$UInteger)used ends:(const Wyve$UInteger *)ends count:(Wyve$UInteger)count slots:(const Wyve$UInteger *)slots room:(Wyve$UInteger)room;
 @bounds(keys: used, ends: count, slots: room)
@@ -56,12 +57,27 @@
 
 @implementation Wyve$Table
 
-// FNV-1a, in 32 bits
+// The two halves of eight bytes times each other, and the halves of that together: one product where a byte at a time took eight, each
+// of which waits for the one before. What it gives is only for tables in memory, as it differs between machines.
++ (Wyve$UInt64)mix:(Wyve$UInt64)v with:(Wyve$UInt64)h
+{
+    Wyve$UInt64 p = ((v & 4294967295) ^ 2654435761) * ((v >> 32) ^ h);
+    return (p ^ (p >> 32)) & 4294967295;
+}
+
+// In 32 bits
 + (Wyve$UInt64)hash:(Wyve$String *)key
 {
-    Wyve$UInt64 h = 2166136261;
-    for (Wyve$UInteger i = 0; i < key.length; i++) { h = ((h ^ (Wyve$UInt64)key[i]) * 16777619) & 0xffffffff; }
-    return h ^ (h >> 15);
+    Wyve$UInteger n = key.length;
+    Wyve$UInt64 h = ((Wyve$UInt64)n ^ 2246822519) & 4294967295;
+    if (n >= 8) {
+        for (Wyve$UInteger i = 0; i + 8 < n; i += 8) { h = [Wyve$Table mix:[[key substringFromIndex:i] eight] with:h]; }
+        return [Wyve$Table mix:[[key substringFromIndex:n - 8] eight] with:h];
+    }
+    if (n >= 4) { return [Wyve$Table mix:((Wyve$UInt64)[key fourInOrder] << 32) | (Wyve$UInt64)[[key substringFromIndex:n - 4] fourInOrder] with:h]; }
+    if (n == 0) { return h; }
+    Wyve$UInt64 v = (Wyve$UInt64)key[0] | ((Wyve$UInt64)key[n / 2] << 8) | ((Wyve$UInt64)key[n - 1] << 16);
+    return [Wyve$Table mix:v * 16777619 with:h];
 }
 
 // The number of the key, or 0. There always is a slot without one.

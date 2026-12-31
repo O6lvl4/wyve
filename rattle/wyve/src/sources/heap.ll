@@ -30,7 +30,7 @@ one:
   %sum = add i64 %start, %i
   %at = and i64 %sum, 255
   %k = getelementptr %wyve.heap, ptr %h, i64 0, i32 3, i64 %at
-  %p = getelementptr i8, ptr %k, i64 24
+  %p = getelementptr %wyve.kind, ptr %k, i64 0, i32 3
   %has = load i64, ptr %p
   %same = icmp eq i64 %has, %key
   br i1 %same, label %found, label %else
@@ -149,7 +149,7 @@ define linkonce_odr i64 @Wyve$Heap_make_size_strong_(i64 %start, i64 %size, i64 
   %key = or i64 %high, %strong
   %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
   %k0 = getelementptr %wyve.heap, ptr %h, i64 0, i32 3, i64 %start
-  %k0.key = getelementptr i8, ptr %k0, i64 24
+  %k0.key = getelementptr %wyve.kind, ptr %k0, i64 0, i32 3
   %has = load i64, ptr %k0.key
   %same = icmp eq i64 %has, %key
   br i1 %same, label %known, label %find
@@ -169,9 +169,9 @@ again:
   store ptr %f.next, ptr %k
   br label %here
 new:
-  %k.at = getelementptr i8, ptr %k, i64 8
+  %k.at = getelementptr %wyve.kind, ptr %k, i64 0, i32 1
   %at = load ptr, ptr %k.at
-  %k.end = getelementptr i8, ptr %k, i64 16
+  %k.end = getelementptr %wyve.kind, ptr %k, i64 0, i32 2
   %end = load ptr, ptr %k.end
   %full = icmp eq ptr %at, %end
   br i1 %full, label %piece, label %next
@@ -194,7 +194,7 @@ piece:
 
 define linkonce_odr void @wyve_heap_more() nounwind noinline cold {
   %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
-  %p.room = getelementptr i8, ptr %h, i64 16
+  %p.room = getelementptr %wyve.heap, ptr %h, i64 0, i32 2
   %room = load i64, ptr %p.room
   %twice = shl i64 %room, 1
   %more = call i64 @llvm.umax.i64(i64 %twice, i64 512)
@@ -214,9 +214,9 @@ trap:
 
 define linkonce_odr i64 @Wyve$Heap_note_(i64 %object) nounwind alwaysinline {
   %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
-  %p.many = getelementptr i8, ptr %h, i64 8
+  %p.many = getelementptr %wyve.heap, ptr %h, i64 0, i32 1
   %many = load i64, ptr %p.many
-  %p.room = getelementptr i8, ptr %h, i64 16
+  %p.room = getelementptr %wyve.heap, ptr %h, i64 0, i32 2
   %room = load i64, ptr %p.room
   %full = icmp eq i64 %many, %room
   br i1 %full, label %more, label %put
@@ -357,9 +357,81 @@ trap:
 
 define linkonce_odr i64 @Wyve$Heap_mark() nounwind alwaysinline {
   %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
-  %p.many = getelementptr i8, ptr %h, i64 8
+  %p.many = getelementptr %wyve.heap, ptr %h, i64 0, i32 1
   %many = load i64, ptr %p.many
   ret i64 %many
+}
+
+; An array of objects: the address of the elements, how many there are, and room for how many. See `lists.rt`. What says that it is one
+; is that it has 65535 strings. The top 8 bits of an element are the number of its type.
+; With 65534 it is one of strings, or of structs with some: after the room come how many words an element has, and a bit for each of those
+; where a string begins.
+define linkonce_odr void @wyve_heap_list_gone(ptr %list, i64 %what) nounwind noinline {
+  %all = load ptr, ptr %list
+  %p.many = getelementptr i64, ptr %list, i64 1
+  %many = load i64, ptr %p.many
+  %has.objects = icmp eq i64 %what, 65535
+  br i1 %has.objects, label %look, label %texts
+texts:
+  %p.words = getelementptr i64, ptr %list, i64 3
+  %words = load i64, ptr %p.words
+  %p.bits = getelementptr i64, ptr %list, i64 4
+  %bits = load i64, ptr %p.bits
+  %count = mul i64 %many, %words
+  br label %word
+word:
+  %w = phi i64 [ 0, %texts ], [ %w.next, %word.next ]
+  %w.done = icmp uge i64 %w, %count
+  br i1 %w.done, label %out, label %word.one
+word.one:
+  %in = urem i64 %w, %words
+  %bit = lshr i64 %bits, %in
+  %is.text = trunc i64 %bit to i1
+  br i1 %is.text, label %word.free, label %word.next
+word.free:
+  ; a word is 8 bytes, also where an address has 4
+  %w.at = getelementptr i64, ptr %all, i64 %w
+  %w.bytes = load ptr, ptr %w.at
+  call void @free(ptr %w.bytes)
+  br label %word.next
+word.next:
+  %w.next = add i64 %w, 1
+  br label %word
+look:
+  %i = phi i64 [ 0, %0 ], [ %i.next, %one ]
+  %done = icmp uge i64 %i, %many
+  br i1 %done, label %out, label %one
+one:
+  %p = getelementptr i64, ptr %all, i64 %i
+  %e = load i64, ptr %p
+  %object = and i64 %e, 72057594037927935
+  call void @Wyve$Heap_lose_(i64 %object)
+  %i.next = add i64 %i, 1
+  br label %look
+out:
+  call void @free(ptr %all)
+  ret void
+}
+
+define linkonce_odr void @Wyve$Heap_grow_size_(i64 %object, i64 %size) nounwind noinline cold {
+  %o = inttoptr i64 %object to ptr
+  %p.all = getelementptr i64, ptr %o, i64 1
+  %p.room = getelementptr i64, ptr %o, i64 3
+  %all = load ptr, ptr %p.all
+  %room = load i64, ptr %p.room
+  %twice = shl i64 %room, 1
+  %more = call i64 @llvm.umax.i64(i64 %twice, i64 4)
+  %bytes = mul i64 %more, %size
+  %new = call ptr @realloc(ptr %all, i64 %bytes)
+  %no = icmp eq ptr %new, null
+  br i1 %no, label %trap, label %fine
+fine:
+  store ptr %new, ptr %p.all
+  store i64 %more, ptr %p.room
+  ret void
+trap:
+  call void @llvm.trap()
+  unreachable
 }
 
 ; What was noted since goes, if nobody has it now, and with it what only that had.
@@ -367,7 +439,7 @@ define linkonce_odr i64 @Wyve$Heap_mark() nounwind alwaysinline {
 ; is quicker on x86, where many additions to one number wait for each other, and slower on Apple's chips.
 define linkonce_odr void @Wyve$Heap_drain_but_and_and_and_(i64 %mark0, i64 %a, i64 %b, i64 %c, i64 %d) nounwind alwaysinline {
   %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
-  %p.many = getelementptr i8, ptr %h, i64 8
+  %p.many = getelementptr %wyve.heap, ptr %h, i64 0, i32 1
   br label %next
 next:
   %mark = phi i64 [ %mark0, %0 ], [ %mark, %had ], [ %mark.up, %keep ], [ %mark, %free ], [ %mark, %maybe ], [ %mark, %list ]
@@ -412,7 +484,7 @@ gone:
   %piece = inttoptr i64 %a.piece to ptr
   %what = load i64, ptr %piece
   %strong = and i64 %what, 65535
-  %p.kind = getelementptr i8, ptr %piece, i64 8
+  %p.kind = getelementptr %wyve.piece, ptr %piece, i64 0, i32 1
   %k = load ptr, ptr %p.kind
   %first = getelementptr i8, ptr %o, i64 8
   br label %each
@@ -431,10 +503,16 @@ texts:
   %first.text = getelementptr i64, ptr %first, i64 %strong
   br label %text
 text:
-  %t = phi i64 [ 0, %texts ], [ %t.next, %text.one ]
+  %t = phi i64 [ 0, %texts ], [ %t.next, %text.free ]
   %texts.done = icmp uge i64 %t, %many.texts
   br i1 %texts.done, label %free, label %text.one
 text.one:
+  %is.list = icmp uge i64 %many.texts, 65534
+  br i1 %is.list, label %list.gone, label %text.free
+list.gone:
+  call void @wyve_heap_list_gone(ptr %first, i64 %many.texts)
+  br label %free
+text.free:
   %t.two = shl i64 %t, 1
   %t.at = getelementptr i64, ptr %first.text, i64 %t.two
   %t.bytes = load ptr, ptr %t.at
@@ -476,7 +554,7 @@ out:
 
 define linkonce_odr void @Wyve$Heap_drain_(i64 %mark) nounwind alwaysinline {
   %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
-  %p.many = getelementptr i8, ptr %h, i64 8
+  %p.many = getelementptr %wyve.heap, ptr %h, i64 0, i32 1
   br label %next
 next:
   %many = load i64, ptr %p.many
@@ -502,7 +580,7 @@ gone:
   %piece = inttoptr i64 %a.piece to ptr
   %what = load i64, ptr %piece
   %strong = and i64 %what, 65535
-  %p.kind = getelementptr i8, ptr %piece, i64 8
+  %p.kind = getelementptr %wyve.piece, ptr %piece, i64 0, i32 1
   %k = load ptr, ptr %p.kind
   %first = getelementptr i8, ptr %o, i64 8
   br label %each
@@ -521,10 +599,16 @@ texts:
   %first.text = getelementptr i64, ptr %first, i64 %strong
   br label %text
 text:
-  %t = phi i64 [ 0, %texts ], [ %t.next, %text.one ]
+  %t = phi i64 [ 0, %texts ], [ %t.next, %text.free ]
   %texts.done = icmp uge i64 %t, %many.texts
   br i1 %texts.done, label %free, label %text.one
 text.one:
+  %is.list = icmp uge i64 %many.texts, 65534
+  br i1 %is.list, label %list.gone, label %text.free
+list.gone:
+  call void @wyve_heap_list_gone(ptr %first, i64 %many.texts)
+  br label %free
+text.free:
   %t.two = shl i64 %t, 1
   %t.at = getelementptr i64, ptr %first.text, i64 %t.two
   %t.bytes = load ptr, ptr %t.at
@@ -858,6 +942,12 @@ define linkonce_odr void @Wyve$Heap_bytesAt_into_count_(i64 %address, ptr %into,
   %from = inttoptr i64 %address to ptr
   call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %count, i1 false)
   ret void
+}
+
+; an element that is not there, or an object of another type
+define linkonce_odr i64 @Wyve$Heap_stop_(i64 %object) nounwind alwaysinline {
+  call void @llvm.trap()
+  unreachable
 }
 
 define linkonce_odr i64 @Wyve$Heap_there_(i64 %object) nounwind alwaysinline {

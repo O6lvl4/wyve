@@ -1,0 +1,81 @@
+// Arrays of numbers and structs as properties of an object.
+
+typedef struct { int kind; double at; BOOL isLast; } Token;
+
+@interface Lexer : Object
+@property (strong) MutableArray<int> *lines;
+@property (strong) MutableArray<Token> *tokens;
+@property (copy) Array<double> *weights;
+@property (strong) MutableArray<BOOL> *flags;
+@property (strong) Lexer *next;
+- (void)read:(int)n;
+- (Array<int> *)even;
+- (int)total;
+@end
+
+@interface Test
++ (int)sum:(Array<int> *)xs;
++ (int)kinds:(Array<Token> *)ts;
+@end
+
+@implementation Lexer
+- (void)read:(int)n
+{
+    self.lines = [MutableArray array];
+    _tokens = [MutableArray array];
+    for (int i = 0; i < n; i++) {
+        [self.lines addObject:i * i];
+        Token t = {i, i * 0.5, i == n - 1};
+        [self.tokens addObject:t];
+    }
+}
+- (Array<int> *)even { MutableArray<int> *all = [MutableArray array]; for (int x in self.lines) { if (x % 2 == 0) { [all addObject:x]; } } return all; }
+- (int)total { int all = 0; for (int i = 0; i < _lines.count; i++) { all += _lines[i]; } return all; }
+@end
+
+@implementation Test
++ (int)sum:(Array<int> *)xs { int all = 0; for (int x in xs) { all += x; } return all; }
++ (int)kinds:(Array<Token> *)ts { int all = 0; for (int i = 0; i < ts.count; i++) { all = all * 10 + ts[i].kind; } return all; }
+@end
+
+int main(void)
+{
+    Lexer *a = [[Lexer alloc] init];
+    Log(@"%d %d", a.lines == nil, a.tokens != nil);
+    [a read:5];
+    Log(@"%d %d %d", (int)a.lines.count, [a total], [Test sum:a.lines]);
+    Log(@"%d %.1f %d %d", a.tokens[3].kind, a.tokens[3].at, a.tokens[3].isLast, a.tokens[4].isLast);
+    a.lines[0] = 100;
+    a.lines[1] += 5;
+    a.tokens[2].kind = 7;
+    a.tokens[2].at += 0.25;
+    [a.lines insertObject:-1 atIndex:2];
+    [a.lines removeObjectAtIndex:0];
+    Token t = a.tokens[2];
+    Log(@"%d %d %.2f %d", [a total], t.kind, t.at, [Test kinds:a.tokens]);
+    Log(@"%d %d %d %d", a.lines.firstObject, a.lines.lastObject, [a.lines containsObject:9], [a.lines containsObject:100]);
+
+    // a variable has a copy, and so has the property
+    Array<int> *xs = a.lines;
+    MutableArray<int> *ys = [a.lines mutableCopy];
+    [ys addObject:50];
+    [a.lines removeAllObjects];
+    Log(@"%d %d %d", (int)xs.count, (int)ys.count, (int)a.lines.count);
+    a.lines = ys;
+    [ys addObject:60];
+    a.weights = @[0.5, 1.5];
+    a.flags = [@[YES, NO, YES] mutableCopy];
+    Log(@"%d %d %.1f %d", [a total], (int)ys.count, a.weights[1], a.flags[1]);
+    Log(@"%d %d", (int)[a even].count, [Test sum:[a even]]);
+
+    // two objects can have one array
+    Lexer *b = [[Lexer alloc] init];
+    b.lines = a.lines;
+    a.next = b;
+    [a.next.lines addObject:1000];
+    Log(@"%d %d", a.lines.lastObject, a.next.lines == a.lines);
+    int all = 0;
+    for (int k = 0; k < 1000; k++) { @autoreleasepool { Lexer *c = [[Lexer alloc] init]; [c read:k % 9]; all = (all + [c total] + [Test kinds:c.tokens] % 7) & 65535; } }
+    Log(@"%d", all);
+    return a.lines[(int)a.lines.count];
+}

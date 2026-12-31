@@ -1,0 +1,15 @@
+// The compiler's own texts: from a folder, or from inside the program where no folder is named
+
+#import "TextsInside.wyv"
+
+@interface SourceTexts
+/// An empty text if it is not there. None of them is empty.
++ (String *)named:(String *)name in:(String *)folder;
+@end
+@implementation SourceTexts
++ (String *)named:(String *)name in:(String *)folder
+{
+    if (folder.length == 0) { return [TextsInside text:name]; }
+    Result<String *> *r = [String stringWithContentsOfFile:[String stringWithFormat:@"%@/%@", folder, name]]; return r.ok ? r.value : @"";
+}
+@end

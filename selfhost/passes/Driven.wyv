@@ -1,0 +1,144 @@
+// Devices: an interface on `Device` lives at an address, and its properties are the registers there. Each access becomes a call to
+// `Wyve$Registers`, which is never left out, done twice or moved past another one. An interface on `Shared` is the same thing in memory, and
+// its calls go to `Wyve$Memory`. What is left of either is a struct with its address. Does what `devices.rt` does.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+#import "../Devices.wyv"
+
+/// What is seen to in the whole program
+@interface Devices (Driven)
++ (UInt64)sizeOf:(FlatDevice *)d;
++ (UInteger)synchronizedIn:(Array<Stmt *> *)body;
++ (BOOL)word:(String *)w isIn:(String *)type;
+- (void)single:(Sig *)s;
+- (void)method:(Method *)m of:(String *)type;
+- (BOOL)place;
+@end
+@implementation Devices (Driven)
++ (UInt64)sizeOf:(FlatDevice *)d
+{
+    UInt64 most = 0;
+    for (Slot s in d.slots) { UInt64 end = s.at + s.bits / 8; if (end > most) { most = end; } }
+    return most;
+}
+/// The line of the first one, or 0
++ (UInteger)synchronizedIn:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        if ([Devices isSynchronized:s]) { return s.line; }
+        UInteger l = [Devices synchronizedIn:s.body]; if (l > 0) { return l; }
+        l = [Devices synchronizedIn:s.other]; if (l > 0) { return l; }
+    }
+    return 0;
+}
+/// `(UART *)uart` is one device, and no array of them.
+- (void)single:(Sig *)s
+{
+    for (Param *p in s.params) { if (p.typeName.length > 0) { FlatDevice *d = [self device:p.typeName]; if (d) { p.isPointer = NO; } } }
+}
+- (void)method:(Method *)m of:(String *)type
+{
+    // the first one of a name counts, and the last one that is added
+    Scope *scope = [[Scope alloc] init]; Sig *sig = m.sig;
+    if (sig.isMethod) { [scope add:@"self" as:type]; }
+    for (UInteger i = sig.params.count; i > 0; i--) { Param *p = sig.params[i - 1]; [scope add:p.name as:[Devices structIn:p.typeName]]; }
+    MutableArray<Stmt *> *body = [MutableArray array];
+    FlatDevice *own = sig.isMethod ? [self device:type] : nil;
+    if (own) {
+        // `_data` is `self.data` in a method of the device
+        MutableArray<String *> *names = [MutableArray array];
+        for (Param *p in sig.params) { [names addObject:p.name]; }
+        [Walk declares:m.body into:names];
+        [Bodies rename:m.body from:0 by:^String *(String *x) {
+            if (![x hasPrefix:@"_"]) { return x; }
+            if ([names containsObject:x]) { return x; }
+            String *f = [x substringFromIndex:1]; Reached *r = [Devices in:own named:f];
+            return r ? [@"self." stringByAppendingString:f] : x;
+        } loops:NO out:body];
+    } else { [body addObjectsFromArray:m.body]; }
+    [self single:sig];
+    self.isInterrupted = NO;
+    for (Interrupt i in self.program.interrupts) { if (sig.isMethod && [i.type isEqualToString:type] && [i.selector isEqualToString:sig.selector]) { self.isInterrupted = YES; } }
+    MutableArray<Stmt *> *made = [MutableArray array]; [self statements:body scope:scope out:made];
+    [m.body removeAllObjects]; [m.body addObjectsFromArray:made];
+}
+/// Where each that is shared starts; no if something is wrong with one
+- (BOOL)place
+{
+    UInt64 start = 0;
+    for (FlatDevice *d in self.devices) {
+        Named *n = [self.program interfaceNamed:d.name]; UInteger line = 1;
+        if (n) { line = n.line; }
+        for (UInteger i = 0; i < d.slots.count; i++) {
+            // a `UInteger` has 32 bits there, and one that is shared stops at the end of those
+            Slot s = d.slots[i];
+            if (!self.program.narrow || s.bits != 64 || s.isWide) { continue; }
+            if (!d.isShared) {
+                [self.program wrong:[String stringWithFormat:@"the register `%@` is a `UInteger`, which has 32 bits here: say `UInt32` or `UInt64`", s.name] line:line]; return NO;
+            }
+            s.bits = 32; d.slots[i] = s;
+        }
+        if (!d.isShared) { continue; }
+        d.start = start; start += ([Devices sizeOf:d] + 7) / 8 * 8;
+        if (start > 4096) { [self.program unsupported:@"more than 4096 bytes in all that is `Shared`" line:line]; return NO; }
+    }
+    return YES;
+}
++ (BOOL)word:(String *)w isIn:(String *)type
+{
+    UInteger from = 0;
+    for (UInteger i = 0; i <= type.length; i++) {
+        if (i < type.length) {
+            Byte c = type[i];
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '$') { continue; }
+        }
+        if ([[type substringWithRange:MakeRange(from, i - from)] isEqualToString:w]) { return YES; }
+        from = i + 1;
+    }
+    return NO;
+}
+@end
+
+@interface Driven
++ (void)run:(Flat *)p;
+@end
+@implementation Driven
+/// `readonly` is seen to here, as after this no register is a property any more.
++ (void)run:(Flat *)p
+{
+    if (p.devices.count == 0) {
+        for (Named *i in p.implementations) {
+            for (Method *m in i.methods) {
+                UInteger l = [Devices synchronizedIn:m.body];
+                if (l > 0) { [p wrong:@"`@synchronized` is for a `Shared`, and there is none: everything else has one place that uses it at a time" line:l]; return; }
+            }
+        }
+        return;
+    }
+    Devices *all = [[Devices alloc] init]; all.program = p; all.devices = [MutableArray array]; all.held = [MutableArray array];
+    [all.devices addObjectsFromArray:p.devices]; [p.devices removeAllObjects];
+    if (![all place]) { return; }
+    for (Four part in p.parts) {
+        for (FlatDevice *d in all.devices) {
+            if (![Devices word:d.name isIn:part.c]) { continue; }
+            Named *n = [p interfaceNamed:part.a]; UInteger line = 1;
+            if (n) { line = n.line; }
+            [p unsupported:[String stringWithFormat:@"`%@`, a device in a struct: `%@`", part.b, d.name] line:line]; return;
+        }
+    }
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) { [all method:m of:i.name]; if (p.mistakes.count > 0) { return; } }
+    }
+    [p.driven removeAllObjects]; [p.driven addObjectsFromArray:all.devices];
+    for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { [all single:s]; } }
+    for (Named *i in p.extensions) { for (Sig *s in i.sigs) { [all single:s]; } }
+    MutableArray<Four> *left = [MutableArray array];
+    for (Four k in p.readonly) { FlatDevice *d = [all device:k.a]; if (!d) { [left addObject:k]; } }
+    [p.readonly removeAllObjects]; [p.readonly addObjectsFromArray:left];
+}
+@end

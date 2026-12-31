@@ -1,0 +1,116 @@
+// Arrays of objects. Such an array is an object itself: passed as what it is, `strong` or `weak`, and `nil` at first.
+
+@protocol Shape
+- (int)area;
+@end
+
+@interface Node : Object
+@property int key;
+@property (strong) MutableArray<Node *> *children;
+@property (weak) Node *parent;
+- (instancetype)initWithKey:(int)key;
+- (Node *)add:(int)key;
+- (int)sum;
+- (int)depth;
+@end
+
+@interface Square : Object <Shape>
+@property int side;
+@end
+
+@interface Oblong : Object <Shape>
+@property int width;
+@property int height;
+@end
+
+@interface Drawing : Object
+@property (strong) MutableArray<id<Shape>> *shapes;
+@property (strong) Array<Node *> *fixed;
+@end
+
+@interface Test
++ (Array<Node *> *)upTo:(int)n;
++ (int)keys:(Array<Node *> *)nodes;
++ (void)grow:(MutableArray<Node *> *)nodes by:(int)n;
++ (int)total:(MutableArray<id<Shape>> *)shapes;
+@end
+
+@implementation Node
+- (instancetype)initWithKey:(int)key { self = [super init]; if (self) { _key = key; _children = [MutableArray array]; } return self; }
+- (Node *)add:(int)key { Node *n = [[Node alloc] initWithKey:key]; n.parent = self; [self.children addObject:n]; return n; }
+- (int)sum { int all = self.key; for (Node *n in self.children) { all += [n sum]; } return all; }
+- (int)depth { int d = 0; for (Node *n in _children) { d = MAX(d, [n depth]); } return d + 1; }
+@end
+
+@implementation Square
+- (int)area { return self.side * self.side; }
+@end
+
+@implementation Oblong
+- (int)area { return self.width * self.height; }
+@end
+
+@implementation Drawing
+@end
+
+@implementation Test
++ (Array<Node *> *)upTo:(int)n { MutableArray<Node *> *all = [MutableArray array]; for (int i = 0; i < n; i++) { [all addObject:[[Node alloc] initWithKey:i]]; } return all; }
++ (int)keys:(Array<Node *> *)nodes { int all = 0; for (Node *n in nodes) { all = all * 10 + n.key; } return all; }
++ (void)grow:(MutableArray<Node *> *)nodes by:(int)n { for (int i = 0; i < n; i++) { [nodes addObject:[[Node alloc] initWithKey:9]]; } }
++ (int)total:(MutableArray<id<Shape>> *)shapes { int all = 0; for (int i = 0; i < shapes.count; i++) { all += [shapes[i] area]; } return all; }
+@end
+
+int main(void)
+{
+    Node *root = [[Node alloc] initWithKey:1];
+    Node *two = [root add:2];
+    [root add:3];
+    [[two add:4] add:5];
+    Log(@"%d %d %d", [root sum], [root depth], (int)root.children.count);
+    Log(@"%d %d %d", root.children[0].children[0].key, root.children[1].parent.key, root.children.lastObject.key);
+
+    MutableArray<Node *> *xs = [@[root, two] mutableCopy];
+    [Test grow:xs by:3];
+    Log(@"%d %d", (int)xs.count, [Test keys:xs]);
+    [xs removeLastObject];
+    [xs insertObject:[[Node alloc] initWithKey:7] atIndex:1];
+    [xs removeObjectAtIndex:0];
+    xs[1].key = 8;
+    xs[1].key += 1;
+    xs[2] = root;
+    Log(@"%d %d %d %d", [Test keys:xs], [xs containsObject:two], [xs containsObject:root], two.key);
+    [xs removeObject:root];
+    MutableArray<Node *> *other = [xs mutableCopy];
+    [xs removeAllObjects];
+    Log(@"%d %d %d %d", (int)xs.count, [Test keys:other], xs.firstObject == nil, xs == other);
+    [xs addObjectsFromArray:other];
+    [xs addObjectsFromArray:xs];
+    Log(@"%d", [Test keys:xs]);
+
+    Square *s = [[Square alloc] init];
+    s.side = 3;
+    Oblong *o = [[Oblong alloc] init];
+    o.width = 4;
+    o.height = 5;
+    Drawing *d = [[Drawing alloc] init];
+    Log(@"%d", d.shapes == nil);
+    d.shapes = [@[s, o, s] mutableCopy];
+    d.fixed = @[two];
+    Log(@"%d %d", [Test total:d.shapes], d.fixed[0].key);
+    d.shapes[0] = o;
+    Log(@"%d %d", [Test total:d.shapes], [d.shapes.lastObject area]);
+
+    // what an array has stays, and goes with it
+    MutableArray<Node *> *kept = [MutableArray array];
+    Node *seen = [[Node alloc] init];
+    @autoreleasepool {
+        Array<Node *> *all = [Test upTo:6];
+        for (int i = 0; i < all.count; i += 2) { [kept addObject:all[i]]; }
+        seen.parent = all[3];
+        Log(@"%d %d", [Test keys:all], seen.parent != nil);
+    }
+    Log(@"%d %d", [Test keys:kept], seen.parent == nil);
+    @autoreleasepool { seen.parent = kept[1]; [kept removeObjectAtIndex:1]; }
+    Log(@"%d %d", [Test keys:kept], seen.parent == nil);
+    return kept[(int)kept.count].key;
+}

@@ -1,0 +1,155 @@
+//! The search in the middle: `while (lo < hi) { mid = lo + (hi - lo) / 2; … }`, and the same with `lo <= hi`.
+//!
+//! `mid` is never less than `lo` and never more than `hi`. If all that is ever put into `hi` is `mid`, or one less, and into `lo` `mid`,
+//! or one more, then neither gets out of where it began. So if that is within the arrays, each `mid` is, and no sum of these overflows.
+//! That is asked once, before the loop. LLVM does not find it, and asked twice in each round.
+
+use crate::parallel::WITHIN;
+use crate::sweep::listed;
+use crate::tree::{Number, Op};
+use crate::typed::*;
+
+const WORD: Number = Number::UInt64;
+const T: Number = Number::Int;
+
+struct Halves<'a> {
+    t: Number,
+    lo: &'a str,
+    hi: &'a str,
+    mid: &'a str,
+    /// The arrays that are read there, each with its length
+    ways: Vec<(String, String)>,
+}
+
+fn of(t: Number, op: Op, a: Val, b: Val) -> Val {
+    Val::Bin(t, op, Box::new(a), Box::new(b))
+}
+
+fn is(e: &Val, t: Number, x: &str) -> bool {
+    matches!(e, Val::Var(u, y) if *u == t && y == x)
+}
+
+/// `lo + (hi - lo) / 2`, or `(lo + hi) / 2`.
+fn is_middle(e: &Val, t: Number, lo: &str, hi: &str) -> bool {
+    let half = |e: &Val| -> Option<Val> {
+        match e {
+            Val::Bin(u, Op::Div, a, k) if *u == t && **k == Val::Lit(t, 2) => Some((**a).clone()),
+            Val::Bin(u, Op::Shr, a, k) if *u == t && **k == Val::Lit(t, 1) => Some((**a).clone()),
+            _ => None,
+        }
+    };
+    let sum = |e: &Val| matches!(e, Val::Bin(u, Op::Add, a, b) if *u == t && (is(a, t, lo) && is(b, t, hi) || is(a, t, hi) && is(b, t, lo)));
+    let far = |e: &Val| matches!(e, Val::Bin(u, Op::Sub, a, b) if *u == t && is(a, t, hi) && is(b, t, lo));
+    match e {
+        Val::Bin(u, Op::Add, a, b) if *u == t => is(a, t, lo) && half(b).map_or(false, |e| far(&e)),
+        e => half(e).map_or(false, |e| sum(&e)),
+    }
+}
+
+impl<'a> Halves<'a> {
+    /// `e` with each element at `mid` read as one that is there.
+    fn value(&mut self, e: &Val) -> Val {
+        let at = |e: &Val, s: &Halves| match (s.t, e) {
+            (WORD, e) => is(e, WORD, s.mid),
+            (_, Val::Conv(T, WORD, e)) => is(e, T, s.mid),
+            _ => false,
+        };
+        match e {
+            Val::Load(t, a, n, i) if at(i, self) => {
+                let way = (a.clone(), n.clone());
+                if !self.ways.contains(&way) {
+                    self.ways.push(way);
+                }
+                // so that LLVM sees that it is not below 0
+                let i = if self.t == T { Val::Conv(T, WORD, Box::new(of(T, Op::BitAnd, var(T, self.mid), Val::Lit(T, i32::MAX as u64)))) } else { (**i).clone() };
+                Val::Load(*t, a.clone(), String::from(WITHIN), Box::new(i))
+            }
+            Val::Load(t, a, n, i) => Val::Load(*t, a.clone(), n.clone(), Box::new(self.value(i))),
+            Val::Bin(t, op, a, b) => {
+                let a = self.value(a);
+                of(*t, *op, a, self.value(b))
+            }
+            Val::Cmp(t, op, a, b) => {
+                let a = self.value(a);
+                Val::Cmp(*t, *op, Box::new(a), Box::new(self.value(b)))
+            }
+            Val::Neg(t, a) => Val::Neg(*t, Box::new(self.value(a))),
+            Val::Math(t, f, a) => Val::Math(*t, *f, Box::new(self.value(a))),
+            Val::Conv(a, b, e) => Val::Conv(*a, *b, Box::new(self.value(e))),
+            e => e.clone(),
+        }
+    }
+
+    /// What may be in the loop, and no more than that is put into the three.
+    fn body(&mut self, s: &Code) -> Option<Code> {
+        Some(match s {
+            Code::Skip => Code::Skip,
+            Code::Assume(_, _) => s.clone(),
+            Code::Seq(a, b) => {
+                let a = self.body(a)?;
+                seq(a, self.body(b)?)
+            }
+            Code::If(c, a, b) => {
+                let c = self.value(c);
+                let a = self.body(a)?;
+                Code::If(c, Box::new(a), Box::new(self.body(b)?))
+            }
+            Code::Set(t, x, e) if x == self.lo || x == self.hi => {
+                let up = x == self.lo;
+                match e {
+                    e if is(e, *t, self.mid) => s.clone(),
+                    Val::Bin(u, op, a, k) if *u == self.t && *op == (if up { Op::Add } else { Op::Sub }) && is(a, self.t, self.mid) && **k == Val::Lit(self.t, 1) => {
+                        // a `UInteger` that is 0 has nothing below it, so that is asked as before
+                        let to = if up { Op::Wrap } else if self.t == T { Op::WrapSub } else { Op::Sub };
+                        Code::Set(*t, x.clone(), of(self.t, to, (**a).clone(), (**k).clone()))
+                    }
+                    _ => return None,
+                }
+            }
+            Code::Set(_, x, _) if x == self.mid => return None,
+            Code::Set(t, x, e) => Code::Set(*t, x.clone(), self.value(e)),
+            Code::Ret => Code::Ret,
+            Code::RetVal(t, e) => Code::RetVal(*t, self.value(e)),
+            _ => return None,
+        })
+    }
+}
+
+pub fn halved(c: &Val, b: &Code) -> Option<Code> {
+    let Val::Cmp(t @ (WORD | T), op @ (Op::Lt | Op::Le), lo, hi) = c else { return None };
+    let (Val::Var(_, lo), Val::Var(_, hi)) = (&**lo, &**hi) else { return None };
+    let mut all = Vec::new();
+    listed(b, &mut all);
+    let (Code::Set(u, mid, middle), rest) = all.split_first()? else { return None };
+    if u != t || mid == lo || mid == hi || lo == hi || !is_middle(middle, *t, lo, hi) {
+        return None;
+    }
+    let mut h = Halves { t: *t, lo, hi, mid, ways: Vec::new() };
+    let mut round = Code::Skip;
+    for s in rest.iter().rev() {
+        let s = h.body(s)?;
+        round = if round == Code::Skip { s } else { seq(s, round) };
+    }
+    if h.ways.is_empty() {
+        return None;
+    }
+    let far = of(*t, Op::WrapSub, var(*t, hi), var(*t, lo));
+    let middle = of(*t, Op::Wrap, var(*t, lo), of(*t, Op::Shr, far, Val::Lit(*t, 1)));
+    let quick = Code::While(c.clone(), Box::new(seq(Code::Set(*t, mid.clone(), middle), round)));
+    let word = |x: &str| if *t == T { Val::Conv(T, WORD, Box::new(var(T, x))) } else { var(WORD, x) };
+    let ask = |t: Number, op: Op, a: Val, b: Val| Val::Cmp(t, op, Box::new(a), Box::new(b));
+    let slow = || Code::While(c.clone(), Box::new(b.clone()));
+    // `hi` is one past the end, or the last one
+    let mut asks: Vec<Val> = h.ways.iter().filter(|w| w.1 != WITHIN).map(|(a, n)| ask(WORD, *op, word(hi), Val::Size(a.clone(), n.clone()))).map(|e| match e {
+        Val::Cmp(t, Op::Lt, a, b) => Val::Cmp(t, Op::Le, a, b),
+        Val::Cmp(t, _, a, b) => Val::Cmp(t, Op::Lt, a, b),
+        e => e,
+    }).collect();
+    asks.push(ask(*t, Op::Lt, var(*t, hi), Val::Lit(*t, if *t == T { 1 << 30 } else { 1 << 62 })));
+    if *t == T {
+        asks.push(ask(T, Op::Ge, var(T, lo), Val::Lit(T, 0)));
+    }
+    // there is a round, so `hi` is no less than `lo`; it is over after that, or it goes on as it is written
+    let quick = asks.into_iter().fold(quick, |then, c| Code::If(c, Box::new(then), Box::new(Code::Skip)));
+    Some(seq(Code::If(c.clone(), Box::new(quick), Box::new(Code::Skip)), slow()))
+}

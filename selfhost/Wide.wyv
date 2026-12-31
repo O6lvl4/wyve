@@ -1,0 +1,46 @@
+// `WideNumber` is a `UInt64` that a program wrote for a machine whose addresses have 32 bits. It is a type of its own while types are checked, so that none
+// becomes a `UInteger` without a cast. To the processor it is a `UInt64`, and here it is made one. Does what `wide.rt` does.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Looping.wyv"
+
+@interface Wide
++ (Number)of:(Number)t;
++ (Val *)value:(Val *)v;
++ (void)values:(MutableArray<Val *> *)all;
++ (void)typed:(MutableArray<Typed> *)all;
+/// The function itself changes.
++ (void)run:(Fun *)f;
+@end
+@implementation Wide
++ (Number)of:(Number)t { return t == WideNumber ? UInt64Number : t; }
++ (Val *)value:(Val *)v
+{
+    Number t = [Wide of:v.type]; Number to = [Wide of:v.to];
+    // from one to the other there is nothing left to do
+    if (v.kind == ConvVal && t == to) { return [Wide value:v.parts[0]]; }
+    Val *new = [Val make:v.kind type:t]; new.to = to; new.op = v.op; new.name = v.name; new.limit = v.limit; new.bits = v.bits;
+    for (Val *p in v.parts) { [new.parts addObject:[Wide value:p]]; }
+    return new;
+}
++ (void)values:(MutableArray<Val *> *)all { for (UInteger i = 0; i < all.count; i++) { Val *v = [Wide value:all[i]]; all[i] = v; } }
++ (void)typed:(MutableArray<Typed> *)all { for (UInteger i = 0; i < all.count; i++) { all[i].type = [Wide of:all[i].type]; } }
++ (void)run:(Fun *)f
+{
+    for (Param *p in f.params) { p.number = [Wide of:p.number]; }
+    f.gives = [Wide of:f.gives]; f.givesArray = [Wide of:f.givesArray];
+    for (UInteger i = 0; i < f.also.count; i++) { f.also[i] = [Wide of:f.also[i]]; }
+    for (Buffer *b in f.buffers) { b.type = [Wide of:b.type]; b.count = [Wide value:b.count]; }
+    for (Fields *r in f.records) { [Wide typed:r.all]; }
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each];
+    for (Code *c in each) {
+        c.type = [Wide of:c.type]; [Wide values:c.values]; [Wide typed:c.kept];
+        if (c.kind != CallCode) { continue; }
+        Calling *k = c.call; k.gives = [Wide of:k.gives]; [Wide typed:k.result]; [Wide typed:k.array]; [Wide typed:k.also];
+        for (UInteger i = 0; i < k.takes.count; i++) { k.takes[i].type = [Wide of:k.takes[i].type]; }
+        for (Argument *a in k.args) { a.type = [Wide of:a.type]; a.value = [Wide value:a.value]; }
+    }
+}
+@end

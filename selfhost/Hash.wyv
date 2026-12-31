@@ -1,0 +1,66 @@
+// SHA-256, in hexadecimal: `Package.lock` has that of the files of each package.
+
+/// The numbers have 32 bits. They are kept in 64, where a sum of a few cannot get too large, and `cut:` takes off what is above.
+@interface Hash : Struct
+@property MutableArray<UInt64> *h;
+@property MutableArray<UInt64> *w;
+- (void)block:(Array<Byte> *)m at:(UInteger)at rounds:(Array<UInt64> *)rounds;
++ (UInt64)cut:(UInt64)x;
++ (UInt64)turn:(UInt64)x by:(UInt64)n;
++ (String *)of:(String *)text;
+@end
+@implementation Hash
++ (UInt64)cut:(UInt64)x { return x & 0xffffffff; }
++ (UInt64)turn:(UInt64)x by:(UInt64)n { return [Hash cut:(x >> n) | (x << (32 - n))]; }
+- (void)block:(Array<Byte> *)m at:(UInteger)at rounds:(Array<UInt64> *)rounds
+{
+    [self.w removeAllObjects];
+    for (UInteger i = 0; i < 16; i++) {
+        UInteger k = at + 4 * i;
+        [self.w addObject:(UInt64)m[k] << 24 | (UInt64)m[k + 1] << 16 | (UInt64)m[k + 2] << 8 | (UInt64)m[k + 3]];
+    }
+    for (UInteger i = 16; i < 64; i++) {
+        UInt64 x = self.w[i - 15]; UInt64 y = self.w[i - 2];
+        UInt64 s = [Hash turn:x by:7] ^ [Hash turn:x by:18] ^ (x >> 3);
+        UInt64 t = [Hash turn:y by:17] ^ [Hash turn:y by:19] ^ (y >> 10);
+        [self.w addObject:[Hash cut:self.w[i - 16] + s + self.w[i - 7] + t]];
+    }
+    UInt64 a = self.h[0]; UInt64 b = self.h[1]; UInt64 c = self.h[2]; UInt64 d = self.h[3];
+    UInt64 e = self.h[4]; UInt64 f = self.h[5]; UInt64 g = self.h[6]; UInt64 last = self.h[7];
+    for (UInteger i = 0; i < 64; i++) {
+        UInt64 s = [Hash turn:e by:6] ^ [Hash turn:e by:11] ^ [Hash turn:e by:25];
+        UInt64 one = last + s + ((e & f) ^ (~e & g)) + rounds[i] + self.w[i];
+        UInt64 t = [Hash turn:a by:2] ^ [Hash turn:a by:13] ^ [Hash turn:a by:22];
+        UInt64 two = t + ((a & b) ^ (a & c) ^ (b & c));
+        last = g; g = f; f = e; e = [Hash cut:d + one]; d = c; c = b; b = a; a = [Hash cut:one + two];
+    }
+    Array<UInt64> *more = @[a, b, c, d, e, f, g, last];
+    for (UInteger i = 0; i < 8; i++) { self.h[i] = [Hash cut:self.h[i] + more[i]]; }
+}
++ (String *)of:(String *)text
+{
+    Array<UInt64> *rounds = @[
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+    MutableArray<Byte> *m = [MutableArray array];
+    for (UInteger i = 0; i < text.length; i++) { [m addObject:text[i]]; }
+    [m addObject:(Byte)0x80];
+    while (m.count % 64 != 56) { [m addObject:(Byte)0]; }
+    UInt64 bits = (UInt64)text.length * 8;
+    for (UInt64 i = 0; i < 8; i++) { [m addObject:(Byte)((bits >> (56 - 8 * i)) & 255)]; }
+    Hash made = [Hash new];
+    Array<UInt64> *first = @[0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    for (UInt64 x in first) { [made.h addObject:x]; }
+    UInteger at = 0;
+    while (at < m.count) { [made block:m at:at rounds:rounds]; at += 64; }
+    MutableString *out = [MutableString string];
+    for (UInt64 x in made.h) { [out appendFormat:@"%08llx", x]; }
+    return [out copy];
+}
+@end

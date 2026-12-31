@@ -84,7 +84,7 @@ pub fn word_of(t: Number) -> &'static str {
     match t {
         Number::Int => "Int32",
         Number::UInt32 => "UInt32",
-        Number::UInt64 => "UInt64",
+        Number::UInt64 | Number::Wide => "UInt64",
         Number::Float => "Float",
         Number::Double => "Double",
         Number::Byte => "Byte",
@@ -241,7 +241,7 @@ impl Waits {
             Expr::Binary(Op::And | Op::Or, _, b) if b.any(&is_await) => unsupported(line, String::from("`await` after `&&` or `||`, where it may not be needed: give it a name first, or use `if`. It")),
             Expr::Cond(_, a, b) if a.any(&is_await) || b.any(&is_await) => unsupported(line, String::from("`await` after `?`, where it may not be needed: use `if`. It")),
             Expr::Block(_, body, _) => {
-                if body.iter().any(|t| t.is_word("await") || env.iter().any(|v| v.1.is_some() && t.is_word(&v.0))) {
+                if says(body, "await") || env.iter().any(|v| v.1.is_some() && says(body, &v.0)) {
                     return unsupported(line, String::from("`await` in a block"));
                 }
                 Ok(e.clone())

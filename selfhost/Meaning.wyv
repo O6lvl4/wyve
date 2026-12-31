@@ -1,0 +1,986 @@
+// What a program means, worked out without a machine: the half of `wyvec oracle` that says what has to come out. `oracle.rt` in the version in Rattle.
+// Every value here is a cell of 64 bits, with zeros where a type has fewer.
+//
+// The functions are written down once as flat tables of numbers, and those are gone through: no names are looked up and no object is touched as it runs.
+
+#import "Tree.wyv"
+#import "Join.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Kernels.wyv"
+#import "Emitted.wyv"
+#import "Ready.wyv"
+#import "Overall.wyv"
+#import "Assembled.wyv"
+
+/// What cells hold, and what is done with them. What cannot be done sets `wrong`, and gives 0.
+@interface Cells : Object
+@property BOOL wrong;
++ (UInt64)ofFloat:(float)x;
++ (UInt64)ofDouble:(double)x;
+/// Without a stop where it does not fit
++ (UInt64)add:(UInt64)a to:(UInt64)b;
++ (UInt64)take:(UInt64)b from:(UInt64)a;
++ (UInt64)multiply:(UInt64)a by:(UInt64)b;
+/// The number in 32 bits with a sign
++ (Int64)small:(UInt64)v;
++ (Int64)signedOf:(UInt64)v;
++ (UInt64)cellOf:(Int64)v;
++ (float)exp:(float)x;
+- (UInt64)trap;
+- (UInt64)math:(UInt64)which type:(Number)t of:(UInt64)v;
+- (UInt64)arith:(Op)op type:(Number)t of:(UInt64)a and:(UInt64)b;
+- (UInt64)whole:(Op)op type:(Number)t of:(UInt64)a and:(UInt64)b;
++ (BOOL)compare:(Op)op type:(Number)t of:(UInt64)a and:(UInt64)b;
+- (UInt64)convert:(UInt64)v from:(Number)a to:(Number)b;
+- (UInt64)fit:(double)x to:(Number)b;
+- (UInt64)rebit:(UInt64)v from:(Number)a to:(Number)b;
+@end
+
+/// A place in memory: which block, and how far from its start
+@interface MemoryPlace : Struct
+@property UInteger block;
+@property Int64 at;
+@end
+@interface Chunk : Struct
+@property BOOL isThere;
+@property UInt64 length;
+@property UInteger start;
+/// So many elements of it are really there.
+@property UInteger near;
+@end
+/// What was written to a block that is too large to be there whole
+@interface Remote : Struct
+@property UInteger block;
+@property UInt64 at;
+@property UInt64 value;
+@end
+
+@interface Memory : Object
+@property (strong) MutableArray<Chunk> *blocks;
+@property (strong) MutableArray<UInt64> *cells;
+@property (strong) MutableArray<Remote> *far;
+@property (strong) MutableArray<Byte> *printed;
+- (instancetype)init;
+- (UInteger)make:(UInt64)length;
+/// In place of the block `b`, which is not there
+- (void)fill:(UInteger)b length:(UInt64)length;
+- (void)release:(UInteger)from to:(UInteger)to;
+- (BOOL)has:(MemoryPlace)l;
+- (UInt64)at:(MemoryPlace)l;
+- (void)put:(UInt64)v at:(MemoryPlace)l;
+@end
+
+/// A value, by the numbers of its parts and variables. `a`, `b` and `c` are parts, `slot` is a variable or an array, and `size` how long that is.
+@interface Node : Struct
+@property ValKind kind;
+@property Number type;
+@property Number to;
+@property Op op;
+@property UInt64 bits;
+@property UInteger a;
+@property UInteger b;
+@property UInteger c;
+@property UInteger slot;
+@property UInteger size;
+@end
+/// A statement. `next` is the one after it, 0 for none, and so are `body` and `otherwise`.
+@interface Act : Struct
+@property CodeKind kind;
+@property Number type;
+@property UInteger next;
+@property UInteger body;
+@property UInteger otherwise;
+@property UInteger a;
+@property UInteger b;
+@property UInteger slot;
+@property UInteger size;
+@property UInteger from;
+@property UInteger fromSize;
+@property UInteger with;
+@property UInteger withSize;
+@property UInteger amount;
+@property UInteger level;
+@property UInteger first;
+@property UInteger count;
+@property UInteger moreFirst;
+@property UInteger moreCount;
+@property BOOL gives;
+@end
+/// An argument, or a variable with its type
+@interface Handing : Struct
+@property BOOL isPointer;
+@property Number type;
+@property UInteger node;
+@property UInteger slot;
+@property UInteger size;
+@property UInteger amount;
+@property UInteger level;
+@end
+/// How long an array is by its name: a constant 1, or one or two arguments multiplied, each counted from 1
+@interface Length : Struct
+@property BOOL isOne;
+@property UInteger a;
+@property UInteger b;
+@end
+/// That the argument `pointer` with `length` elements is within what the caller has
+@interface WithinOfOracle : Struct
+@property UInteger pointer;
+@property Length length;
+@property UInteger size;
+@end
+@interface CallTable : Struct
+@property UInteger target;
+@property UInteger args;
+@property UInteger argCount;
+@property UInteger checks;
+@property UInteger checkCount;
+@property UInteger takes;
+@property UInteger takeCount;
+@property UInteger also;
+@property UInteger alsoCount;
+@property BOOL hasResult;
+@property BOOL hasArray;
+@property Handing result;
+@property Handing array;
+@end
+/// An array that a function has a name for
+@interface Pointing : Struct
+@property MemoryPlace spot;
+@property BOOL isGone;
+/// How many pools were open when it was bound, and 0 for one that never was
+@property BOOL isBound;
+@property UInteger level;
+@end
+/// A value that is passed, or a pointer and how far past the caller's own it is
+@interface PassedOn : Struct
+@property BOOL isPointer;
+@property Number type;
+@property UInt64 value;
+@property MemoryPlace spot;
+@end
+/// An array that is given back: where it is, how long, and how much is in it
+@interface GivenBack : Struct
+@property MemoryPlace spot;
+@property UInt64 length;
+@property UInt64 filled;
+@end
+typedef enum { NothingBack, ValueBack, ArrayBack, ManyBack } BackKind;
+
+/// A constant or a buffer at the top of a function
+@interface TopBuffer : Struct
+@property Number type;
+@property UInteger node;
+@property UInteger slot;
+@property UInteger size;
+@property UInteger bytes;
+@property UInteger byteCount;
+@end
+
+/// A function in tables
+@interface TableOfOracle : Object
+@property (copy) String *symbol;
+@property UInteger body;
+@property UInteger variables;
+@property UInteger arrays;
+@property UInteger lengths;
+/// For each length that has a name: what it is when the function starts
+@property (strong) MutableArray<Length> *sizes;
+/// For each parameter: its variable, or its array
+@property (strong) MutableArray<Handing> *params;
+@property (strong) MutableArray<TopBuffer> *buffers;
+@property (strong) MutableArray<UInteger> *bound;
+@property BOOL givesNothing;
+@property BOOL isPrint;
+/// It cannot be run: a function of C, or something else that is asked of the system
+@property BOOL isOutside;
+@property (strong) Kernel *kernel;
+- (instancetype)init;
+@end
+
+/// Writes functions down as tables, all of one program in the same ones
+@interface TabledOfOracle : Object
+@property (strong) MutableArray<Node> *nodes;
+@property (strong) MutableArray<Act> *acts;
+@property (strong) MutableArray<CallTable> *calls;
+@property (strong) MutableArray<Handing> *handed;
+@property (strong) MutableArray<WithinOfOracle> *checks;
+@property (strong) MutableArray<Byte> *bytes;
+@property (strong) MutableArray<TableOfOracle *> *all;
+@property (strong) NameTable *places;
+@property (strong) NameTable *variables;
+@property (strong) NameTable *arrays;
+@property (strong) NameTable *sizes;
+@property (strong) TableOfOracle *now;
+@property (strong) MutableArray<Param *> *params;
++ (TabledOfOracle *)of:(Array<Emittable *> *)all;
+- (void)write:(Fun *)f into:(TableOfOracle *)t;
+- (UInteger)variable:(String *)x type:(Number)t;
+- (UInteger)array:(String *)x;
+- (UInteger)size:(String *)n;
++ (Length)length:(String *)n in:(Array<String *> *)names kinds:(Array<Param *> *)params;
+- (UInteger)node:(Val *)v;
+- (UInteger)acts:(Array<Code *> *)all;
+- (Act)act:(Code *)c;
+- (UInteger)call:(Calling *)c;
+@end
+
+/// Runs functions by their tables
+@interface Runner : Object
+@property (strong) TabledOfOracle *tables;
+@property (strong) Memory *memory;
+@property (strong) Cells *cells;
+/// It took too long.
+@property BOOL isLate;
+@property (strong) MutableArray<UInt64> *values;
+@property (strong) MutableArray<UInt64> *sizes;
+@property (strong) MutableArray<Pointing> *arrays;
+/// For each open pool, the innermost last, the first block that belongs to it
+@property (strong) MutableArray<UInteger> *pools;
+/// Where those of the function that runs now start
+@property UInteger valueBase;
+@property UInteger sizeBase;
+@property UInteger arrayBase;
+@property UInteger poolBase;
+@property UInteger arrayCount;
+/// What is passed, one after the other: a call takes the last ones
+@property (strong) MutableArray<PassedOn> *passed;
+@property BackKind back;
+@property BOOL hasFirst;
+@property Number backType;
+@property UInt64 backValue;
+@property UInteger backBlock;
+@property Int64 backAt;
+@property (strong) MutableArray<GivenBack> *backArrays;
+@property (strong) MutableArray<PassedOn> *backMore;
+- (instancetype)init;
+/// Runs the function with the number `k`, which may call `n` deep, with so many rounds for each loop. It takes the last `count` that are passed.
+- (void)call:(UInteger)k deep:(UInteger)n count:(UInteger)count;
+/// YES if the function is over
+- (BOOL)act:(UInteger)first deep:(UInteger)n;
+- (void)store:(Act)a;
+- (BOOL)repeat:(Act)a deep:(UInteger)n;
+- (void)givePart:(Act)a;
+- (void)handBack:(Act)a;
+- (void)setUp:(Act)a;
+- (UInt64)value:(UInteger)k;
+- (MemoryPlace)spot:(UInteger)array size:(UInteger)size at:(UInt64)i;
+- (void)lead:(UInteger)array size:(UInteger)size to:(MemoryPlace)l length:(UInt64)n level:(UInteger)level;
+- (void)cells:(UInteger)array size:(UInteger)size into:(MutableArray<UInt64> *)out;
+- (void)setDown:(UInteger)array size:(UInteger)size length:(UInt64)n cells:(Array<UInt64> *)cells level:(UInteger)level;
+- (void)closePool:(Act)a;
+- (void)send:(UInteger)k deep:(UInteger)n;
+- (void)receive:(CallTable)c;
++ (UInt64)measure:(Length)l in:(Array<PassedOn> *)all from:(UInteger)first;
+- (void)print:(UInteger)first;
+- (void)kernel:(Kernel *)k passed:(UInteger)first;
+- (MemoryPlace)place:(String *)a moves:(BOOL)moves minus:(BOOL)minus size:(UInt64)size round:(UInt64)i of:(Kernel *)k passed:(UInteger)first;
+- (float)term:(Term *)e round:(UInt64)i of:(Kernel *)k passed:(UInteger)first;
+@end
+
+@implementation Cells
+/// Which bits a NaN has differs from machine to machine, so all have the same here.
++ (UInt64)ofFloat:(float)x { return [Bits ofFloat:x]; }
++ (UInt64)ofDouble:(double)x { return [Bits ofDouble:x]; }
++ (UInt64)add:(UInt64)a to:(UInt64)b { UInt64 both = 0x7fffffffffffffff; return ((a & both) + (b & both)) ^ ((a ^ b) & ~both); }
++ (UInt64)take:(UInt64)b from:(UInt64)a { return a >= b ? a - b : 0xffffffffffffffff - (b - a) + 1; }
++ (UInt64)multiply:(UInt64)a by:(UInt64)b
+{
+    UInt64 half = 0xffffffff; UInt64 x = a & half; UInt64 y = b & half; UInt64 cross = ((a >> 32) * y & half) + ((b >> 32) * x & half);
+    return [Cells add:x * y to:(cross & half) << 32];
+}
++ (Int64)signedOf:(UInt64)v { return v >> 63 == 0 ? (Int64)v : -(Int64)(0xffffffffffffffff - v) - 1; }
++ (UInt64)cellOf:(Int64)v { return v >= 0 ? (UInt64)v : 0xffffffffffffffff - (UInt64)-(v + 1); }
++ (Int64)small:(UInt64)v { UInt64 w = v & 0xffffffff; return w < 0x80000000 ? (Int64)w : (Int64)w - 0x100000000; }
+/// e to the power of `x`, in the steps of `exp.ll`
++ (float)exp:(float)x
+{
+    float least = [Bits toFloat:0xC2D00000]; float most = [Bits toFloat:0x42B20000]; float shift = [Bits toFloat:0x4B400000];
+    float y = x < least ? least : x; if (y > most) { y = most; }
+    float t = fma(y, [Bits toFloat:0x3FB8AA3B], shift); float k = t - shift; float r = fma(k, [Bits toFloat:0xB5BFBE8E], fma(k, [Bits toFloat:0xBF317200], y)); float z = r * r;
+    float p = fma(z, [Bits toFloat:0x3AB51227], fma(r, [Bits toFloat:0x3C091CF8], [Bits toFloat:0x3D2AAC79]));
+    p = fma(z * z, p, fma(z, fma(r, [Bits toFloat:0x3E2AAA49], [Bits toFloat:0x3EFFFFFE]), r)) + [Bits toFloat:0x3F800000];
+    Int64 n = [Cells small:[Cells take:0x4B400000 from:[Bits ofFloat:t]]]; Int64 h = n >> 1; Int64 rest = n - h;
+    UInt64 a = [Cells cellOf:h + 127] & 0x1ff; UInt64 b = [Cells cellOf:rest + 127] & 0x1ff;
+    return p * [Bits toFloat:a << 23] * [Bits toFloat:b << 23];
+}
+- (UInt64)trap { self.wrong = YES; return 0; }
+- (UInt64)math:(UInt64)which type:(Number)t of:(UInt64)v
+{
+    if (which >= 20) { return v; }
+    if (which == 8) { UInt64 n = 0; UInt64 w = v; while (w != 0) { w = w & (w - 1); n += 1; } return n; }
+    if (which == 7) { if (v == 0) { return [self trap]; } UInt64 n = 0; UInt64 w = v; while ((w & 1) == 0) { w = w >> 1; n += 1; } return n; }
+    if (t != FloatNumber && t != DoubleNumber) {
+        if (t == IntNumber) { Int64 x = [Cells small:v]; if (x == -2147483648) { return [self trap]; } return (UInt64)(x < 0 ? -x : x); }
+        if (t == Int64Number) { if (v == 0x8000000000000000) { return [self trap]; } Int64 x = [Cells signedOf:v]; return (UInt64)(x < 0 ? -x : x); }
+        return v;
+    }
+    // the root of a `float`, worked out as a `double` and rounded again, is the right one
+    double x = t == FloatNumber ? (double)[Bits toFloat:v] : [Bits toDouble:v]; double y = fabs(x);
+    switch (which) { case 0: y = sqrt(x); break; case 1: y = floor(x); break; case 2: y = ceil(x); break; case 3: y = trunc(x); break; case 4: y = round(x); break; default: break; }
+    return t == FloatNumber ? [Bits ofFloat:(float)y] : [Bits ofDouble:y];
+}
++ (BOOL)compare:(Op)op type:(Number)t of:(UInt64)a and:(UInt64)b
+{
+    if (t == FloatNumber || t == DoubleNumber) {
+        double x = t == FloatNumber ? (double)[Bits toFloat:a] : [Bits toDouble:a]; double y = t == FloatNumber ? (double)[Bits toFloat:b] : [Bits toDouble:b];
+        switch (op) { case Less: return x < y; case LessEqual: return x <= y; case Greater: return x > y; case GreaterEqual: return x >= y; case Equal: return x == y; default: return x != y; }
+    }
+    // there is no order between `YES` and `NO`
+    if (t == BoolNumber) { return op == Equal ? a == b : op == NotEqual && a != b; }
+    UInt64 x = a; UInt64 y = b;
+    // with the other sign, numbers with one are in the order of those without
+    if (t == IntNumber) { x = (a & 0xffffffff) ^ 0x80000000; y = (b & 0xffffffff) ^ 0x80000000; } else if (t == Int64Number) { x = a ^ 0x8000000000000000; y = b ^ 0x8000000000000000; }
+    switch (op) { case Less: return x < y; case LessEqual: return x <= y; case Greater: return x > y; case GreaterEqual: return x >= y; case Equal: return x == y; default: return x != y; }
+}
+- (UInt64)arith:(Op)op type:(Number)t of:(UInt64)a and:(UInt64)b
+{
+    if (op == Least || op == Most) { return [Cells compare:Less type:t of:a and:b] == (op == Least) ? a : b; }
+    if (t == FloatNumber) {
+        float x = [Bits toFloat:a]; float y = [Bits toFloat:b];
+        switch (op) {
+            case Add: return [Bits ofFloat:x + y]; case Sub: return [Bits ofFloat:x - y]; case Mul: return [Bits ofFloat:x * y]; case Div: return [Bits ofFloat:x / y];
+            case Like: return [Bits ofFloat:copysign(x, y)]; default: return [self trap];
+        }
+    }
+    if (t == DoubleNumber) {
+        double x = [Bits toDouble:a]; double y = [Bits toDouble:b];
+        switch (op) {
+            case Add: return [Bits ofDouble:x + y]; case Sub: return [Bits ofDouble:x - y]; case Mul: return [Bits ofDouble:x * y]; case Div: return [Bits ofDouble:x / y];
+            case Like: return [Bits ofDouble:copysign(x, y)]; default: return [self trap];
+        }
+    }
+    if (t == ByteNumber || t == BoolNumber) { return [self trap]; }
+    BOOL isSmall = t == IntNumber || t == UInt32Number; UInt64 mask = isSmall ? 0xffffffff : 0xffffffffffffffff;
+    switch (op) {
+        case WrapAdd: return [Cells add:a to:b] & mask;
+        case WrapSub: return [Cells take:b from:a] & mask;
+        case WrapMul: return [Cells multiply:a by:b] & mask;
+        case BitAnd: return a & b;
+        case BitOr: return a | b;
+        case BitXor: return a ^ b;
+        case ShiftLeft: return b < (isSmall ? 32 : 64) ? (a << b) & mask : [self trap];
+        case ShiftRight: {
+            if (b >= (isSmall ? 32 : 64)) { return [self trap]; }
+            if (t == IntNumber) { return [Cells cellOf:[Cells small:a] >> (Int64)b] & mask; }
+            return t == Int64Number ? [Cells cellOf:[Cells signedOf:a] >> (Int64)b] : a >> b;
+        }
+        default: return [self whole:op type:t of:a and:b];
+    }
+}
+/// `+ - * / %` of whole numbers, and none that does not fit
+- (UInt64)whole:(Op)op type:(Number)t of:(UInt64)a and:(UInt64)b
+{
+    if (t == IntNumber || t == UInt32Number) {
+        Int64 x = t == IntNumber ? [Cells small:a] : (Int64)a; Int64 y = t == IntNumber ? [Cells small:b] : (Int64)b; Int64 r = 0; UInt64 wide = 0; BOOL isWide = NO;
+        switch (op) {
+            case Add: r = x + y; break;
+            case Sub: r = x - y; break;
+            // the product of two numbers without a sign may have 64 bits
+            case Mul: if (t == UInt32Number) { wide = a * b; isWide = YES; } else { r = x * y; } break;
+            case Div: if (y == 0) { return [self trap]; } r = x / y; break;
+            // where the quotient does not fit, the rest is refused too
+            case Rem: if (y == 0) { return [self trap]; } if (t == IntNumber && x / y > 2147483647) { return [self trap]; } r = x % y; break;
+            default: return [self trap];
+        }
+        if (isWide) { return wide <= 0xffffffff ? wide : [self trap]; }
+        if (t == IntNumber ? r < -2147483648 || r > 2147483647 : r < 0 || r > 0xffffffff) { return [self trap]; }
+        return [Cells cellOf:r] & 0xffffffff;
+    }
+    if (t == Int64Number) {
+        Int64 x = [Cells signedOf:a]; Int64 y = [Cells signedOf:b]; UInt64 sign = 0x8000000000000000;
+        switch (op) {
+            case Add: { UInt64 r = [Cells add:a to:b]; return ((a ^ r) & (b ^ r) & sign) != 0 ? [self trap] : r; }
+            case Sub: { UInt64 r = [Cells take:b from:a]; return ((a ^ b) & (a ^ r) & sign) != 0 ? [self trap] : r; }
+            case Mul: {
+                UInt64 p = x < 0 ? [Cells take:a from:0] : a; UInt64 q = y < 0 ? [Cells take:b from:0] : b; BOOL isMinus = (x < 0) != (y < 0);
+                if (p != 0 && q > (isMinus ? sign : sign - 1) / p) { return [self trap]; }
+                UInt64 r = p * q; return isMinus ? [Cells take:r from:0] : r;
+            }
+            default:
+                if (y == 0 || (a == sign && y == -1)) { return [self trap]; }
+                return [Cells cellOf:op == Div ? x / y : x % y];
+        }
+    }
+    switch (op) {
+        case Add: { UInt64 r = [Cells add:a to:b]; return r < a ? [self trap] : r; }
+        case Sub: return b > a ? [self trap] : a - b;
+        case Mul: return a != 0 && b > 0xffffffffffffffff / a ? [self trap] : a * b;
+        case Div: return b == 0 ? [self trap] : a / b;
+        case Rem: return b == 0 ? [self trap] : a % b;
+        default: return [self trap];
+    }
+}
+/// A number with a point, cut, if it fits
+- (UInt64)fit:(double)x to:(Number)b
+{
+    double y = trunc(x);
+    switch (b) {
+        case IntNumber: return y >= -2147483648.0 && y <= 2147483647.0 ? [Cells cellOf:(Int64)y] & 0xffffffff : [self trap];
+        case Int64Number: return y >= -9223372036854775808.0 && y < 9223372036854775808.0 ? [Cells cellOf:(Int64)y] : [self trap];
+        case UInt64Number: return y >= 0.0 && y < 18446744073709551616.0 ? (UInt64)fabs(y) : [self trap];
+        case UInt32Number: return y >= 0.0 && y <= 4294967295.0 ? (UInt64)fabs(y) : [self trap];
+        case ByteNumber: return y >= 0.0 && y <= 255.0 ? (UInt64)fabs(y) : [self trap];
+        default: return [self trap];
+    }
+}
+- (UInt64)convert:(UInt64)v from:(Number)a to:(Number)b
+{
+    if (a == FloatNumber && b == DoubleNumber) { return [Bits ofDouble:(double)[Bits toFloat:v]]; }
+    if (a == DoubleNumber && b == FloatNumber) { return [Bits ofFloat:(float)[Bits toDouble:v]]; }
+    if (a == FloatNumber) { return [self fit:(double)[Bits toFloat:v] to:b]; }
+    if (a == DoubleNumber) { return [self fit:[Bits toDouble:v] to:b]; }
+    if (a == BoolNumber) { return [self trap]; }
+    BOOL isMinus = a == IntNumber ? [Cells small:v] < 0 : a == Int64Number && v >> 63 != 0;
+    UInt64 size = !isMinus ? v : a == IntNumber ? (UInt64)-[Cells small:v] : [Cells take:v from:0];
+    if (b == FloatNumber) { float x = (float)size; return [Bits ofFloat:isMinus ? -x : x]; }
+    if (b == DoubleNumber) { double x = (double)size; return [Bits ofDouble:isMinus ? -x : x]; }
+    UInt64 most = 0;
+    switch (b) {
+        case IntNumber: most = isMinus ? 0x80000000 : 0x7fffffff; break;
+        case Int64Number: most = isMinus ? 0x8000000000000000 : 0x7fffffffffffffff; break;
+        case UInt64Number: most = isMinus ? 0 : 0xffffffffffffffff; break;
+        case UInt32Number: most = isMinus ? 0 : 0xffffffff; break;
+        case ByteNumber: most = isMinus ? 0 : 255; break;
+        default: return [self trap];
+    }
+    if (size > most) { return [self trap]; }
+    UInt64 r = isMinus ? [Cells take:size from:0] : size; return b == IntNumber ? r & 0xffffffff : r;
+}
+- (UInt64)rebit:(UInt64)v from:(Number)a to:(Number)b
+{
+    if (a == DoubleNumber && b == UInt64Number) { return [Bits ofDouble:[Bits toDouble:v]]; }
+    if (a == FloatNumber && b == UInt64Number) { return [Bits ofFloat:[Bits toFloat:v]]; }
+    if (a == UInt64Number && (b == DoubleNumber || (b == FloatNumber && v <= 0xffffffff))) { return v; }
+    return [self trap];
+}
+@end
+
+@implementation Memory
+- (instancetype)init { self.blocks = [MutableArray array]; self.cells = [MutableArray array]; self.far = [MutableArray array]; self.printed = [MutableArray array]; return self; }
+- (UInteger)make:(UInt64)length { [self.blocks addObject:[Chunk new]]; UInteger b = self.blocks.count - 1; [self fill:b length:length]; return b; }
+- (void)fill:(UInteger)b length:(UInt64)length
+{
+    UInteger near = length < 65536 ? (UInteger)length : 65536; self.blocks[b] = (Chunk){.isThere = YES, .length = length, .start = self.cells.count, .near = near};
+    for (UInteger i = 0; i < near; i++) { [self.cells addObject:0]; }
+}
+- (void)release:(UInteger)from to:(UInteger)to
+{
+    if (from >= to) { return; }
+    for (UInteger b = from; b < to; b++) { self.blocks[b].isThere = NO; }
+    if (to < self.blocks.count) { return; }
+    // nothing lies behind these
+    UInteger start = self.blocks[from].start; while (self.cells.count > start) { [self.cells removeLastObject]; }
+}
+- (BOOL)has:(MemoryPlace)l
+{
+    if (l.block >= self.blocks.count || l.at < 0) { return NO; }
+    Chunk b = self.blocks[l.block]; return b.isThere && (UInt64)l.at < b.length;
+}
+- (UInt64)at:(MemoryPlace)l
+{
+    Chunk b = self.blocks[l.block]; UInt64 i = (UInt64)l.at; if (i < b.near) { return self.cells[b.start + (UInteger)i]; }
+    for (UInteger k = self.far.count; k > 0; k--) { Remote r = self.far[k - 1]; if (r.block == l.block && r.at == i) { return r.value; } }
+    return 0;
+}
+- (void)put:(UInt64)v at:(MemoryPlace)l
+{
+    Chunk b = self.blocks[l.block]; UInt64 i = (UInt64)l.at;
+    if (i < b.near) { self.cells[b.start + (UInteger)i] = v; } else { [self.far addObject:(Remote){.block = l.block, .at = i, .value = v}]; }
+}
+@end
+
+@implementation TableOfOracle
+- (instancetype)init { self.symbol = @""; self.sizes = [MutableArray array]; self.params = [MutableArray array]; self.buffers = [MutableArray array]; self.bound = [MutableArray array]; return self; }
+@end
+
+@implementation TabledOfOracle
++ (TabledOfOracle *)of:(Array<Emittable *> *)all
+{
+    TabledOfOracle *t = [[TabledOfOracle alloc] init]; t.nodes = [MutableArray array]; t.acts = [MutableArray array]; t.calls = [MutableArray array]; t.handed = [MutableArray array]; t.checks = [MutableArray array];
+    t.bytes = [MutableArray array]; t.all = [MutableArray array]; t.places = [[NameTable alloc] init]; [t.nodes addObject:[Node new]]; [t.acts addObject:[Act new]];
+    for (Emittable *d in all) { TableOfOracle *f = [[TableOfOracle alloc] init]; f.symbol = d.symbol; f.kernel = d.kernel; [t.all addObject:f]; [t.places set:d.symbol to:t.all.count]; }
+    for (UInteger i = 0; i < all.count; i++) {
+        Emittable *d = all[i]; TableOfOracle *f = t.all[i];
+        if (d.made) { [t write:d.made into:f]; } else if (!d.kernel) { f.isPrint = [d.symbol isEqualToString:@"Wyve$Output_print_"]; f.isOutside = !f.isPrint; }
+    }
+    return t;
+}
+- (UInteger)variable:(String *)x type:(Number)t
+{
+    String *key = [String stringWithFormat:@"%d %@", (int)t, x]; UInteger k = [self.variables of:key]; if (k > 0) { return k - 1; }
+    self.now.variables += 1; [self.variables set:key to:self.now.variables]; return self.now.variables - 1;
+}
+- (UInteger)array:(String *)x
+{
+    UInteger k = [self.arrays of:x]; if (k > 0) { return k - 1; }
+    self.now.arrays += 1; [self.arrays set:x to:self.now.arrays]; return self.now.arrays - 1;
+}
++ (Length)length:(String *)n in:(Array<String *> *)names kinds:(Array<Param *> *)params
+{
+    Length l = [Length new]; if ([n isEqualToString:@"1"]) { l.isOne = YES; return l; }
+    NamePair two = [Ready factors:n]; BOOL isProduct = two.second.length > 0; String *a = isProduct ? two.first : n;
+    for (UInteger i = 0; i < names.count; i++) {
+        if (params.count > i) { if ([Spelled isValue:params[i]] ? params[i].number != UInt64Number : YES) { continue; } }
+        if (l.a == 0 && [names[i] isEqualToString:a]) { l.a = i + 1; }
+        if (isProduct && l.b == 0 && [names[i] isEqualToString:two.second]) { l.b = i + 1; }
+    }
+    // one of two that is not there counts as 0
+    if (isProduct && (l.a == 0 || l.b == 0)) { l.a = 0; l.b = 0; }
+    return l;
+}
+- (UInteger)size:(String *)n
+{
+    UInteger k = [self.sizes of:n]; if (k > 0) { return k - 1; }
+    MutableArray<String *> *names = [MutableArray array]; for (Param *p in self.params) { [names addObject:p.name]; }
+    [self.now.sizes addObject:[TabledOfOracle length:n in:names kinds:self.params]]; [self.sizes set:n to:self.now.sizes.count]; return self.now.sizes.count - 1;
+}
+- (void)write:(Fun *)f into:(TableOfOracle *)t
+{
+    self.now = t; self.variables = [[NameTable alloc] init]; self.arrays = [[NameTable alloc] init]; self.sizes = [[NameTable alloc] init]; self.params = f.params;
+    t.givesNothing = f.gives == NoNumber && f.givesArray == NoNumber && f.hands.count == 0;
+    for (Param *p in f.params) {
+        Handing h = [Handing new]; h.type = p.number;
+        if ([Spelled isValue:p]) { h.slot = [self variable:p.name type:p.number]; } else { h.isPointer = YES; h.slot = [self array:p.name]; }
+        [t.params addObject:h];
+    }
+    for (Buffer *b in f.buffers) {
+        TopBuffer u = [TopBuffer new]; u.type = b.type; u.node = [self node:b.count]; u.slot = [self array:b.name]; u.size = [self size:[Code size:b.name]]; u.bytes = self.bytes.count; u.byteCount = b.bytes.count;
+        [self.bytes addObjectsFromArray:b.bytes]; [t.buffers addObject:u];
+    }
+    t.body = [self acts:f.body]; t.lengths = t.sizes.count;
+}
+- (UInteger)node:(Val *)v
+{
+    Node n = [Node new]; n.kind = v.kind; n.type = v.type; n.to = v.to; n.op = v.op; n.bits = v.bits;
+    if (v.parts.count > 0) { n.a = [self node:v.parts[0]]; }
+    if (v.parts.count > 1) { n.b = [self node:v.parts[1]]; }
+    if (v.parts.count > 2) { n.c = [self node:v.parts[2]]; }
+    switch (v.kind) {
+        case VarVal: n.slot = [self variable:v.name type:v.type]; break;
+        case LoadVal: case SizeVal: case EightVal: n.slot = [self array:v.name]; n.size = [self size:v.limit]; break;
+        case MathVal: {
+            Array<String *> *names = @[@"sqrt", @"floor", @"ceil", @"trunc", @"round", @"fabs", @"abs", @"__builtin_ctzll", @"#ones"]; n.bits = 20;
+            for (UInteger i = 0; i < names.count; i++) { if ([names[i] isEqualToString:v.name]) { n.bits = i; } }
+            break;
+        }
+        default: break;
+    }
+    [self.nodes addObject:n]; return self.nodes.count - 1;
+}
+- (UInteger)acts:(Array<Code *> *)all
+{
+    UInteger next = 0;
+    // the last one first, as each says what comes after it. But names get their numbers in any order.
+    for (UInteger i = all.count; i > 0; i--) { Act a = [self act:all[i - 1]]; a.next = next; [self.acts addObject:a]; next = self.acts.count - 1; }
+    return next;
+}
+- (Act)act:(Code *)c
+{
+    Act a = [Act new]; a.kind = c.kind; a.type = c.type; a.level = c.level;
+    if (c.values.count > 0) { a.a = [self node:c.values[0]]; }
+    if (c.values.count > 1) { a.b = [self node:c.values[1]]; }
+    switch (c.kind) {
+        case SetCode: a.slot = [self variable:c.name type:c.type]; break;
+        case StoreCode: a.slot = [self array:c.name]; a.size = [self size:c.limit]; break;
+        case IfCode: a.body = [self acts:c.body]; a.otherwise = [self acts:c.otherwise]; break;
+        case WhileCode: a.body = [self acts:c.body]; break;
+        case PartCode: a.slot = [self array:c.name]; a.size = [self size:c.limit]; a.from = [self variable:c.of type:UInt64Number]; a.amount = [self variable:c.amount type:UInt64Number]; break;
+        case HandCode:
+            a.gives = c.gives; a.first = self.handed.count; a.count = c.arrays.count;
+            for (NamePair p in c.arrays) { Handing h = [Handing new]; h.isPointer = YES; h.slot = [self array:p.first]; h.size = [self size:[Code size:p.first]]; h.amount = [self variable:p.second type:UInt64Number]; [self.handed addObject:h]; }
+            a.moreFirst = self.handed.count; a.moreCount = c.kept.count;
+            for (Typed k in c.kept) { Handing h = [Handing new]; h.type = k.type; h.slot = [self variable:k.name type:k.type]; [self.handed addObject:h]; }
+            break;
+        case CallCode: a.first = [self call:c.call]; break;
+        case NameCode:
+            a.slot = [self array:c.name]; a.size = [self size:[Code size:c.name]]; a.from = [self array:c.of]; a.fromSize = [self size:c.limit]; [self.now.bound addObject:a.slot]; break;
+        case AllocCode: a.slot = [self array:c.name]; a.size = [self size:[Code size:c.name]]; [self.now.bound addObject:a.slot]; break;
+        case BytesCode:
+            a.slot = [self array:c.name]; a.size = [self size:[Code size:c.name]]; a.first = self.bytes.count; a.count = c.bytes.count; [self.bytes addObjectsFromArray:c.bytes]; [self.now.bound addObject:a.slot]; break;
+        case JoinCode:
+            a.slot = [self array:c.name]; a.size = [self size:[Code size:c.name]]; a.from = [self array:c.of]; a.fromSize = [self size:c.limit]; a.with = [self array:c.with]; a.withSize = [self size:c.other];
+            [self.now.bound addObject:a.slot]; break;
+        case GrowCode: a.slot = [self array:c.name]; a.size = [self size:[Code size:c.name]]; a.amount = [self variable:c.amount type:UInt64Number]; [self.now.bound addObject:a.slot]; break;
+        case AssumeCode: a.slot = [self variable:c.name type:UInt64Number]; a.from = [self variable:c.of type:UInt64Number]; break;
+        case OpenCode: case CloseCode:
+            a.first = self.handed.count; a.count = c.kept.count;
+            for (Typed k in c.kept) { Handing h = [Handing new]; h.slot = [self array:k.name]; h.size = [self size:[Code size:k.name]]; [self.handed addObject:h]; }
+            break;
+        case RetCode: case GiveCode: break;
+        // only the optimizer makes these, and what a program means is worked out before that
+        case PackedCode: break;
+    }
+    return a;
+}
+- (UInteger)call:(Calling *)c
+{
+    CallTable t = [CallTable new]; t.target = [self.places of:c.symbol]; MutableArray<Handing> *args = [MutableArray array]; MutableArray<Param *> *kinds = [MutableArray array];
+    for (Argument *a in c.args) {
+        Handing h = [Handing new]; h.isPointer = a.isPointer; h.type = a.type; h.node = [self node:a.value]; if (a.isPointer) { h.slot = [self array:a.name]; } [args addObject:h];
+        [kinds addObject:[Param of:(Type){.number = a.type, .name = @"", .isPointer = a.isPointer}]];
+    }
+    t.args = self.handed.count; t.argCount = args.count; [self.handed addObjectsFromArray:args]; t.checks = self.checks.count; t.checkCount = c.checks.count;
+    for (Fits f in c.checks) {
+        WithinOfOracle w = [WithinOfOracle new]; w.size = [self size:f.within]; w.length = [TabledOfOracle length:f.limit in:c.names kinds:kinds];
+        for (UInteger i = 0; i < c.names.count && i < c.args.count; i++) { if (w.pointer == 0 && c.args[i].isPointer && [c.names[i] isEqualToString:f.name]) { w.pointer = i + 1; } }
+        [self.checks addObject:w];
+    }
+    MutableArray<Handing> *takes = [MutableArray array];
+    for (Taken k in c.takes) {
+        Handing h = [Handing new]; h.isPointer = YES; h.type = k.type; h.slot = [self array:k.name]; h.size = [self size:[Code size:k.name]]; h.level = k.level; h.amount = [self variable:k.amount type:UInt64Number]; [takes addObject:h];
+        [self.now.bound addObject:h.slot];
+    }
+    t.takes = self.handed.count; t.takeCount = takes.count; [self.handed addObjectsFromArray:takes]; MutableArray<Handing> *also = [MutableArray array];
+    for (Typed k in c.also) { Handing h = [Handing new]; h.type = k.type; h.slot = [self variable:k.name type:k.type]; [also addObject:h]; }
+    t.also = self.handed.count; t.alsoCount = also.count; [self.handed addObjectsFromArray:also]; t.hasResult = c.hasResult; t.hasArray = c.hasArray;
+    if (c.hasResult) { Handing h = [Handing new]; h.type = c.result[0].type; h.slot = [self variable:c.result[0].name type:h.type]; t.result = h; }
+    if (c.hasArray) {
+        String *x = c.array[0].name; Handing h = [Handing new]; h.slot = [self array:x]; h.size = [self size:[Code size:x]]; h.level = c.array[0].level; h.amount = [self variable:[x stringByAppendingString:@".length"] type:UInt64Number]; t.array = h;
+        [self.now.bound addObject:h.slot];
+    }
+    [self.calls addObject:t]; return self.calls.count - 1;
+}
+@end
+
+@implementation Runner
+- (instancetype)init
+{
+    self.values = [MutableArray array]; self.sizes = [MutableArray array]; self.arrays = [MutableArray array]; self.pools = [MutableArray array]; self.passed = [MutableArray array];
+    self.backArrays = [MutableArray array]; self.backMore = [MutableArray array]; self.cells = [[Cells alloc] init]; self.memory = [[Memory alloc] init]; return self;
+}
++ (UInt64)measure:(Length)l in:(Array<PassedOn> *)all from:(UInteger)first
+{
+    if (l.isOne) { return 1; }
+    if (l.a == 0) { return 0; }
+    UInt64 a = all[first + l.a - 1].value; if (l.b == 0) { return a; }
+    // a product too large for 64 bits counts as the largest number
+    UInt64 b = all[first + l.b - 1].value; if (a != 0) { if (b > 0xffffffffffffffff / a) { return 0xffffffffffffffff; } }
+    return a * b;
+}
+- (void)call:(UInteger)k deep:(UInteger)n count:(UInteger)count
+{
+    UInteger first = self.passed.count - count; TableOfOracle *f = self.tables.all[k];
+    if (n == 0) { self.isLate = YES; return; }
+    self.back = NothingBack;
+    if (f.kernel) { [self kernel:f.kernel passed:first]; self.back = NothingBack; return; }
+    if (f.isPrint) { [self print:first]; self.back = NothingBack; return; }
+    // what C does has no meaning here, and what calls it is not run
+    if (f.isOutside) { [self.cells trap]; return; }
+    UInteger valueBase = self.valueBase; UInteger sizeBase = self.sizeBase; UInteger arrayBase = self.arrayBase; UInteger poolBase = self.poolBase; UInteger arrayCount = self.arrayCount;
+    UInteger values = self.values.count; UInteger sizes = self.sizes.count; UInteger arrays = self.arrays.count; UInteger pools = self.pools.count;
+    for (UInteger i = 0; i < f.variables; i++) { [self.values addObject:0]; }
+    for (UInteger i = 0; i < f.lengths; i++) { [self.sizes addObject:[Runner measure:f.sizes[i] in:self.passed from:first]]; }
+    for (UInteger i = 0; i < f.arrays; i++) { [self.arrays addObject:[Pointing new]]; }
+    for (UInteger i = 0; i < f.params.count && i < count; i++) {
+        Handing p = f.params[i]; PassedOn v = self.passed[first + i];
+        if (p.isPointer) { self.arrays[arrays + p.slot].spot = v.spot; } else { self.values[values + p.slot] = v.value; }
+    }
+    self.valueBase = values; self.sizeBase = sizes; self.arrayBase = arrays; self.poolBase = pools; self.arrayCount = f.arrays; UInteger from = self.memory.blocks.count;
+    for (UInteger i = 0; i < f.buffers.count; i++) {
+        TopBuffer b = f.buffers[i]; UInt64 length = [self value:b.node]; if (self.cells.wrong) { break; }
+        UInteger size = b.type == ByteNumber || b.type == BoolNumber ? 1 : b.type == IntNumber || b.type == UInt32Number || b.type == FloatNumber ? 4 : 8;
+        MutableArray<UInt64> *cells = [MutableArray array];
+        for (UInteger at = 0; at < b.byteCount; at += size) {
+            UInt64 v = 0; for (UInteger j = size; j > 0; j--) { if (at + j <= b.byteCount) { v = (v & 0x00ffffffffffffff) << 8 | self.tables.bytes[b.bytes + at + j - 1]; } } [cells addObject:v];
+        }
+        [self setDown:b.slot size:b.size length:length cells:cells level:0];
+    }
+    UInteger to = self.memory.blocks.count;
+    if (!self.cells.wrong) {
+        for (UInteger i = 0; i < f.arrays; i++) { self.arrays[arrays + i].isBound = NO; }
+        for (UInteger x in f.bound) { self.arrays[arrays + x].isGone = YES; }
+        BOOL isOver = [self act:f.body deep:n];
+        if (!self.cells.wrong && !self.isLate) {
+            // falling off the end returns from a `void` function and stops any other
+            if (!isOver) { if (f.givesNothing) { self.back = NothingBack; } else { [self.cells trap]; } }
+            [self.memory release:from to:to];
+        }
+    }
+    while (self.values.count > values) { [self.values removeLastObject]; }
+    while (self.sizes.count > sizes) { [self.sizes removeLastObject]; }
+    while (self.arrays.count > arrays) { [self.arrays removeLastObject]; }
+    while (self.pools.count > pools) { [self.pools removeLastObject]; }
+    self.valueBase = valueBase; self.sizeBase = sizeBase; self.arrayBase = arrayBase; self.poolBase = poolBase; self.arrayCount = arrayCount;
+}
+- (MemoryPlace)spot:(UInteger)array size:(UInteger)size at:(UInt64)i
+{
+    Pointing p = self.arrays[self.arrayBase + array];
+    if (p.isGone || i >= self.sizes[self.sizeBase + size] || i >= 0x4000000000000000) { [self.cells trap]; return [MemoryPlace new]; }
+    return (MemoryPlace){.block = p.spot.block, .at = p.spot.at + (Int64)i};
+}
+- (UInt64)value:(UInteger)k
+{
+    Node n = self.tables.nodes[k]; Cells *c = self.cells;
+    if (c.wrong) { return 0; }
+    switch (n.kind) {
+        case VarVal: return self.values[self.valueBase + n.slot];
+        case LitVal: return n.bits;
+        case BinVal: { UInt64 a = [self value:n.a]; UInt64 b = [self value:n.b]; return c.wrong ? 0 : [c arith:n.op type:n.type of:a and:b]; }
+        case NegVal: {
+            UInt64 a = [self value:n.a]; if (c.wrong) { return 0; }
+            return n.type == FloatNumber ? [Bits ofFloat:-[Bits toFloat:a]] : [Bits ofDouble:-[Bits toDouble:a]];
+        }
+        case FmaVal: {
+            UInt64 x = [self value:n.a]; UInt64 y = [self value:n.b]; UInt64 z = [self value:n.c]; if (c.wrong) { return 0; }
+            return n.type == DoubleNumber ? [Bits ofDouble:fma([Bits toDouble:x], [Bits toDouble:y], [Bits toDouble:z])] : [Bits ofFloat:fma([Bits toFloat:x], [Bits toFloat:y], [Bits toFloat:z])];
+        }
+        case MathVal: { UInt64 a = [self value:n.a]; return c.wrong ? 0 : [c math:n.bits type:n.type of:a]; }
+        case CmpVal: { UInt64 a = [self value:n.a]; UInt64 b = [self value:n.b]; return !c.wrong && [Cells compare:n.op type:n.type of:a and:b] ? 1 : 0; }
+        case ConvVal: { UInt64 a = [self value:n.a]; return c.wrong ? 0 : [c convert:a from:n.type to:n.to]; }
+        case BitsVal: { UInt64 a = [self value:n.a]; return c.wrong ? 0 : [c rebit:a from:n.type to:n.to]; }
+        case LoadVal: {
+            UInt64 i = [self value:n.a]; if (c.wrong) { return 0; }
+            MemoryPlace l = [self spot:n.slot size:n.size at:i]; if (c.wrong) { return 0; }
+            return [self.memory has:l] ? [self.memory at:l] : [c trap];
+        }
+        case SizeVal: return self.arrays[self.arrayBase + n.slot].isGone ? 0 : self.sizes[self.sizeBase + n.size];
+        case EightVal: {
+            UInt64 from = [self value:n.a]; UInt64 h = n.b > 0 ? [self value:n.b] : 0; if (c.wrong) { return 0; }
+            UInt64 many = 0; UInt64 out = 0;
+            for (UInt64 j = 0; j < 8; j++) {
+                MemoryPlace l = [self spot:n.slot size:n.size at:[Cells add:from to:j]]; if (c.wrong) { return 0; }
+                if (![self.memory has:l]) { return [c trap]; }
+                UInt64 v = [self.memory at:l]; if ((v & 0xffffffff) != 0) { many += 1; }
+                if (v >> 32 == (h & 0xffffffff)) { out |= v & 0xffffffff; }
+                if (j == 7 && v == 0) { out |= 0x100000000; }
+            }
+            return n.b > 0 ? out : many;
+        }
+        case RunVal: case ApartVal: return [c trap];
+    }
+}
+- (void)lead:(UInteger)array size:(UInteger)size to:(MemoryPlace)l length:(UInt64)n level:(UInteger)level
+{
+    if (self.pools.count - self.poolBase < level) { [self.cells trap]; return; }
+    self.sizes[self.sizeBase + size] = n; self.arrays[self.arrayBase + array] = (Pointing){.spot = l, .isBound = YES, .level = level};
+}
+- (void)cells:(UInteger)array size:(UInteger)size into:(MutableArray<UInt64> *)out
+{
+    UInt64 n = self.sizes[self.sizeBase + size];
+    for (UInt64 i = 0; i < n; i++) {
+        MemoryPlace l = [self spot:array size:size at:i]; if (self.cells.wrong) { return; }
+        if (![self.memory has:l]) { [self.cells trap]; return; }
+        [out addObject:[self.memory at:l]];
+    }
+}
+- (void)setDown:(UInteger)array size:(UInteger)size length:(UInt64)n cells:(Array<UInt64> *)cells level:(UInteger)level
+{
+    if (n >= 0x4000000000000000 || cells.count > n) { [self.cells trap]; return; }
+    UInteger b = [self.memory make:n]; Memory *m = self.memory;
+    for (UInteger i = 0; i < cells.count; i++) { [m put:cells[i] at:(MemoryPlace){.block = b, .at = (Int64)i}]; }
+    [self lead:array size:size to:(MemoryPlace){.block = b} length:n level:level];
+}
+- (BOOL)act:(UInteger)first deep:(UInteger)n
+{
+    UInteger k = first; Cells *c = self.cells;
+    while (k != 0) {
+        Act a = self.tables.acts[k]; k = a.next; UInteger open = self.pools.count - self.poolBase;
+        switch (a.kind) {
+            case SetCode: { UInt64 v = [self value:a.a]; if (c.wrong) { return YES; } self.values[self.valueBase + a.slot] = v; break; }
+            case StoreCode: [self store:a]; break;
+            case IfCode: { UInt64 v = [self value:a.a]; if (c.wrong) { return YES; } if ([self act:v != 0 ? a.body : a.otherwise deep:n]) { return YES; } break; }
+            case WhileCode: if ([self repeat:a deep:n]) { return YES; } break;
+            case RetCode: self.back = NothingBack; return YES;
+            case GiveCode: { UInt64 v = [self value:a.a]; if (!c.wrong) { self.back = ValueBack; self.backType = a.type; self.backValue = v; } return YES; }
+            case PartCode: [self givePart:a]; return YES;
+            case HandCode: [self handBack:a]; return YES;
+            case CallCode: [self send:a.first deep:n]; if (c.wrong || self.isLate) { return YES; } break;
+            case NameCode: case AllocCode: case BytesCode: case JoinCode: case GrowCode: [self setUp:a]; break;
+            case AssumeCode: if (self.values[self.valueBase + a.slot] > self.values[self.valueBase + a.from]) { [c trap]; return YES; } break;
+            case OpenCode: if (open != a.level) { [c trap]; return YES; } [self.pools addObject:self.memory.blocks.count]; break;
+            case CloseCode: [self closePool:a]; break;
+            case PackedCode: [c trap]; return YES;
+        }
+        if (c.wrong || self.isLate) { return YES; }
+    }
+    return NO;
+}
+- (void)store:(Act)a
+{
+    Cells *c = self.cells;
+    UInt64 i = [self value:a.a]; UInt64 v = [self value:a.b]; if (c.wrong) { return; }
+    MemoryPlace l = [self spot:a.slot size:a.size at:i]; if (c.wrong) { return; }
+    if (![self.memory has:l]) { [c trap]; return; }
+    [self.memory put:v at:l];
+}
+/// The rounds of a loop. YES if the function is over
+- (BOOL)repeat:(Act)a deep:(UInteger)n
+{
+    Cells *c = self.cells;
+    BOOL isDone = NO;
+    for (UInteger i = 0; i < n; i++) {
+        UInt64 v = [self value:a.a]; if (c.wrong) { return YES; }
+        if (v == 0) { isDone = YES; break; }
+        if ([self act:a.body deep:n]) { return YES; }
+    }
+    if (!isDone) { self.isLate = YES; }
+    return !isDone;
+}
+/// `return [xs subarrayWithRange:…];`
+- (void)givePart:(Act)a
+{
+    Cells *c = self.cells;
+    UInt64 off = self.values[self.valueBase + a.from]; UInt64 many = self.values[self.valueBase + a.amount]; UInt64 size = self.sizes[self.sizeBase + a.size]; Pointing p = self.arrays[self.arrayBase + a.slot];
+    if (p.isGone || off > size || many > size - off) { [c trap]; return; }
+    self.back = ArrayBack; self.backBlock = p.spot.block; self.backAt = p.spot.at + (Int64)off; self.backValue = many;
+}
+/// Gives the arrays that grew back to who passed them, with what else is returned
+- (void)handBack:(Act)a
+{
+    Cells *c = self.cells;
+    for (UInteger i = 0; i < a.count; i++) { if (self.arrays[self.arrayBase + self.tables.handed[a.first + i].slot].isGone) { [c trap]; return; } }
+    [self.backArrays removeAllObjects]; [self.backMore removeAllObjects]; self.back = ManyBack; self.hasFirst = a.gives;
+    for (UInteger i = 0; i < a.count; i++) {
+        Handing h = self.tables.handed[a.first + i];
+        [self.backArrays addObject:(GivenBack){.spot = self.arrays[self.arrayBase + h.slot].spot, .length = self.sizes[self.sizeBase + h.size], .filled = self.values[self.valueBase + h.amount]}];
+    }
+    for (UInteger i = 0; i < a.moreCount; i++) {
+        Handing h = self.tables.handed[a.moreFirst + i]; UInt64 v = self.values[self.valueBase + h.slot];
+        if (i == 0 && a.gives) { self.backType = h.type; self.backValue = v; } else { [self.backMore addObject:(PassedOn){.type = h.type, .value = v}]; }
+    }
+}
+/// A name gets an array: one that is there, or a new one
+- (void)setUp:(Act)a
+{
+    Cells *c = self.cells; UInteger open = self.pools.count - self.poolBase;
+    switch (a.kind) {
+        case NameCode: {
+            Pointing p = self.arrays[self.arrayBase + a.from]; if (p.isGone || open != a.level) { [c trap]; return; }
+            [self lead:a.slot size:a.size to:p.spot length:self.sizes[self.sizeBase + a.fromSize] level:a.level]; break;
+        }
+        case AllocCode: {
+            UInt64 v = [self value:a.a]; if (open != a.level) { [c trap]; }
+            if (c.wrong) { return; }
+            Array<UInt64> *none = @[]; [self setDown:a.slot size:a.size length:v cells:none level:a.level]; break;
+        }
+        case BytesCode: {
+            if (open != a.level) { [c trap]; return; }
+            MutableArray<UInt64> *cells = [MutableArray array]; for (UInteger i = 0; i < a.count; i++) { [cells addObject:self.tables.bytes[a.first + i]]; }
+            [self setDown:a.slot size:a.size length:cells.count cells:cells level:a.level]; break;
+        }
+        case JoinCode: {
+            MutableArray<UInt64> *cells = [MutableArray array]; [self cells:a.from size:a.fromSize into:cells]; if (!c.wrong) { [self cells:a.with size:a.withSize into:cells]; }
+            if (open != a.level) { [c trap]; }
+            if (c.wrong) { return; }
+            [self setDown:a.slot size:a.size length:cells.count cells:cells level:a.level]; break;
+        }
+        case GrowCode: {
+            UInt64 v = self.values[self.valueBase + a.amount]; if (self.sizes[self.sizeBase + a.size] > v) { [c trap]; return; }
+            MutableArray<UInt64> *cells = [MutableArray array]; [self cells:a.slot size:a.size into:cells]; if (c.wrong) { return; }
+            [self setDown:a.slot size:a.size length:v cells:cells level:a.level]; break;
+        }
+        default: break;
+    }
+}
+- (void)closePool:(Act)a
+{
+    if (self.pools.count == self.poolBase) { [self.cells trap]; return; }
+    // one that has grown since then lies in the pool
+    UInteger from = self.pools[self.pools.count - 1]; MutableArray<UInteger> *which = [MutableArray array]; MutableArray<UInt64> *lengths = [MutableArray array]; MutableArray<UInteger> *starts = [MutableArray array];
+    MutableArray<UInt64> *cells = [MutableArray array];
+    for (UInteger i = 0; i < a.count; i++) {
+        Handing h = self.tables.handed[a.first + i]; Pointing p = self.arrays[self.arrayBase + h.slot]; if (p.isGone || p.spot.block < from) { continue; }
+        [which addObject:a.first + i]; [lengths addObject:self.sizes[self.sizeBase + h.size]]; [starts addObject:cells.count]; [self cells:h.slot size:h.size into:cells]; if (self.cells.wrong) { return; }
+    }
+    [starts addObject:cells.count]; [self.pools removeLastObject]; if (self.pools.count - self.poolBase != a.level) { [self.cells trap]; return; }
+    [self.memory release:from to:self.memory.blocks.count];
+    for (UInteger i = 0; i < self.arrayCount; i++) { Pointing p = self.arrays[self.arrayBase + i]; if (p.isBound && p.level > a.level) { self.arrays[self.arrayBase + i].isGone = YES; } }
+    for (UInteger k = 0; k < which.count; k++) {
+        Handing h = self.tables.handed[which[k]]; Pointing p = self.arrays[self.arrayBase + h.slot]; MutableArray<UInt64> *own = [MutableArray array];
+        for (UInteger i = starts[k]; i < starts[k + 1]; i++) { [own addObject:cells[i]]; }
+        [self setDown:h.slot size:h.size length:lengths[k] cells:own level:p.isBound ? p.level : 0]; if (self.cells.wrong) { return; }
+    }
+}
+- (void)send:(UInteger)k deep:(UInteger)n
+{
+    CallTable t = self.tables.calls[k]; UInteger first = self.passed.count; Cells *c = self.cells;
+    for (UInteger i = 0; i < t.argCount; i++) {
+        Handing h = self.tables.handed[t.args + i]; UInt64 v = [self value:h.node]; if (c.wrong) { return; }
+        if (!h.isPointer) { [self.passed addObject:(PassedOn){.type = h.type, .value = v}]; continue; }
+        Pointing p = self.arrays[self.arrayBase + h.slot]; if (v >= 0x4000000000000000) { [c trap]; return; }
+        [self.passed addObject:(PassedOn){.isPointer = YES, .value = v, .spot = (MemoryPlace){.block = p.spot.block, .at = p.spot.at + (Int64)v}}];
+    }
+    for (UInteger i = 0; i < t.argCount; i++) { Handing h = self.tables.handed[t.args + i]; if (h.isPointer) { if (self.arrays[self.arrayBase + h.slot].isGone) { [c trap]; return; } } }
+    for (UInteger i = 0; i < t.checkCount; i++) {
+        WithinOfOracle w = self.tables.checks[t.checks + i]; if (w.pointer == 0) { [c trap]; return; }
+        UInt64 off = self.passed[first + w.pointer - 1].value; UInt64 many = [Runner measure:w.length in:self.passed from:first]; UInt64 size = self.sizes[self.sizeBase + w.size];
+        if (off > size || many > size - off) { [c trap]; return; }
+    }
+    if (t.target == 0) { [c trap]; return; }
+    [self call:t.target - 1 deep:n - 1 count:t.argCount]; if (c.wrong || self.isLate) { return; }
+    while (self.passed.count > first) { [self.passed removeLastObject]; }
+    [self receive:t];
+}
+- (void)receive:(CallTable)t
+{
+    if (t.hasArray) {
+        if (self.back != ArrayBack || self.pools.count - self.poolBase != t.array.level) { [self.cells trap]; return; }
+        [self lead:t.array.slot size:t.array.size to:(MemoryPlace){.block = self.backBlock, .at = self.backAt} length:self.backValue level:t.array.level]; self.values[self.valueBase + t.array.amount] = self.backValue; return;
+    }
+    BOOL hasValue = self.back == ValueBack || (self.back == ManyBack && self.hasFirst); BOOL isMany = self.back == ManyBack;
+    if (t.hasResult && hasValue) { if (t.result.type == self.backType) { self.values[self.valueBase + t.result.slot] = self.backValue; } }
+    for (UInteger i = 0; i < t.alsoCount && isMany && i < self.backMore.count; i++) { Handing h = self.tables.handed[t.also + i]; if (h.type == self.backMore[i].type) { self.values[self.valueBase + h.slot] = self.backMore[i].value; } }
+    if (t.takeCount > (isMany ? self.backArrays.count : 0)) { [self.cells trap]; return; }
+    for (UInteger i = 0; i < t.takeCount; i++) {
+        Handing h = self.tables.handed[t.takes + i]; GivenBack g = self.backArrays[i]; [self lead:h.slot size:h.size to:g.spot length:g.length level:h.level]; if (self.cells.wrong) { return; }
+        self.values[self.valueBase + h.amount] = g.filled;
+    }
+}
+- (void)print:(UInteger)first
+{
+    if (self.passed.count < first + 2) { [self.cells trap]; return; }
+    MemoryPlace l = self.passed[first].spot; UInt64 n = self.passed[first + 1].value;
+    for (UInt64 i = 0; i < n; i++) { MemoryPlace x = (MemoryPlace){.block = l.block, .at = l.at + (Int64)i}; if (![self.memory has:x]) { [self.cells trap]; return; } [self.memory.printed addObject:(Byte)([self.memory at:x] & 255)]; }
+}
+- (MemoryPlace)place:(String *)a moves:(BOOL)moves minus:(BOOL)minus size:(UInt64)size round:(UInt64)i of:(Kernel *)k passed:(UInteger)first
+{
+    for (UInteger p = 0; p < k.sig.params.count; p++) {
+        if (![k.sig.params[p].name isEqualToString:a] || !k.sig.params[p].isPointer) { continue; }
+        MemoryPlace l = self.passed[first + p].spot; if (size >= 0x4000000000000000) { break; }
+        return (MemoryPlace){.block = l.block, .at = l.at + (minus ? -(Int64)size : (Int64)size) + (moves ? (Int64)i : 0)};
+    }
+    return (MemoryPlace){.block = 0, .at = -1};
+}
+- (float)term:(Term *)e round:(UInt64)i of:(Kernel *)k passed:(UInteger)first
+{
+    if (self.cells.wrong) { return 0; }
+    switch (e.kind) {
+        case LitTerm: return [Bits toFloat:e.bits];
+        case VarTerm: for (UInteger p = 0; p < k.sig.params.count; p++) { if ([k.sig.params[p].name isEqualToString:e.name] && !k.sig.params[p].isPointer) { return [Bits toFloat:self.passed[first + p].value]; } } return 0;
+        case LoadTerm: {
+            MemoryPlace l = [self place:e.name moves:e.moves minus:e.minus size:e.size round:i of:k passed:first]; if (![self.memory has:l]) { [self.cells trap]; return 0; }
+            return [Bits toFloat:[self.memory at:l]];
+        }
+        case BinTerm: {
+            float a = [self term:e.parts[0] round:i of:k passed:first]; float b = [self term:e.parts[1] round:i of:k passed:first];
+            return [Bits toFloat:[self.cells arith:e.op type:FloatNumber of:[Bits ofFloat:a] and:[Bits ofFloat:b]]];
+        }
+        case NegTerm: { float a = [self term:e.parts[0] round:i of:k passed:first]; return -a; }
+        case ExpTerm: { float a = [self term:e.parts[0] round:i of:k passed:first]; return [Cells exp:a]; }
+        case FmaTerm: {
+            float a = [self term:e.parts[0] round:i of:k passed:first]; float b = [self term:e.parts[1] round:i of:k passed:first]; float c = [self term:e.parts[2] round:i of:k passed:first];
+            return fma(a, b, c);
+        }
+    }
+}
+/// Its accesses have to be inside live memory, and to arrays with a length.
+- (void)kernel:(Kernel *)k passed:(UInteger)first
+{
+    MutableArray<String *> *names = [MutableArray array]; for (Param *p in k.sig.params) { [names addObject:p.name]; }
+    for (Turn *t in k.turns) {
+        UInt64 low = 0; UInt64 high = 1;
+        if (t.isLoop) {
+            low = t.low; high = t.end;
+            if (t.limit.length > 0) { UInt64 n = [Runner measure:[TabledOfOracle length:t.limit in:names kinds:k.sig.params] in:self.passed from:first]; high = n > t.sub ? n - t.sub : 0; }
+        }
+        for (UInt64 i = low; i < high; i++) {
+            for (Put *p in t.puts) {
+                float v = [self term:p.value round:i of:k passed:first]; if (self.cells.wrong) { return; }
+                MemoryPlace l = [self place:p.name moves:p.moves minus:p.minus size:p.size round:i of:k passed:first]; if (![self.memory has:l]) { [self.cells trap]; return; }
+                [self.memory put:[Bits ofFloat:v] at:l];
+            }
+        }
+    }
+}
+@end

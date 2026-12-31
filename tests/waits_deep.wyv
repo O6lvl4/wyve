@@ -1,0 +1,67 @@
+// Tasks that call themselves more often than they are written in place, and give a number, a string, or a struct
+@interface Range : Struct
+@property int low;
+@property double high;
+@end
+
+@interface T
+@async
++ (int)add:(int)n;
+@async
++ (String *)name:(int)n;
+@async
++ (Range)range:(int)n;
+@async
++ (int)both:(int)n;
+@async
++ (void)count:(int)n;
+@async
++ (int)run;
+@end
+
+@implementation T
++ (int)add:(int)n
+{
+    await [Async sleepForTimeInterval:0.0];
+    if (n <= 0) { return 0; }
+    int rest = await [T add:n - 1];
+    return rest + n;
+}
++ (String *)name:(int)n
+{
+    await [Async sleepForTimeInterval:0.0];
+    if (n <= 0) { return @"end"; }
+    String *rest = await [T name:n - 1];
+    return [String stringWithFormat:@"%d %@", n, rest];
+}
++ (Range)range:(int)n
+{
+    await [Async sleepForTimeInterval:0.0];
+    if (n <= 0) { return (Range){0, 0.5}; }
+    Range r = await [T range:n - 1];
+    return (Range){r.low - 1, r.high + 1};
+}
++ (int)both:(int)n
+{
+    int a = await [T add:n];
+    Range r = await [T range:n];
+    return a + r.low;
+}
++ (void)count:(int)n
+{
+    await [Async sleepForTimeInterval:0.0];
+    if (n > 0) { await [T count:n - 1]; }
+}
++ (int)run
+{
+    int sum = await [T add:9];
+    String *all = await [T name:8];
+    Range r = await [T range:7];
+    await [T count:6];
+    int both = await [T both:6];
+    Log(@"%d %@ %d %.1f %d", sum, all, r.low, r.high, both);
+    return 0;
+}
+@end
+
+int main(void) { return await [T run]; }

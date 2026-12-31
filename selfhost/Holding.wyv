@@ -1,0 +1,89 @@
+// Compiles what `Oracle` makes with the text for LLVM at several levels, runs that, and says how it went
+
+#import "Assembled.wyv"
+#import "Oracle.wyv"
+#import "Host.wyv"
+#import "scripts/Shell.wyv"
+
+@interface Holding : Object
+@property (strong) Oracle *oracle;
+@property (copy) String *folder;
+- (instancetype)init;
+/// With the driver for these, compiled; or `nil` after telling why not
++ (Holding *)of:(Array<Emittable *> *)all patience:(UInteger)patience finished:(BOOL)isFinished;
+/// Each of the texts at each of the levels: `out` gets what they print, and what is returned is which levels failed, for each text
+- (MutableArray<String *> *)hold:(Array<String *> *)texts printed:(MutableArray<String *> *)out all:(BOOL)all;
+/// YES if all of it is as the program says
+- (BOOL)levels:(String *)ir;
+- (BOOL)others:(Array<String *> *)files;
+- (BOOL)cpu:(String *)name text:(String *)ir;
+/// A finished object, at `path`
+- (BOOL)object:(String *)path level:(String *)level;
+- (void)close;
+@end
+@implementation Holding
+- (instancetype)init { self.folder = @""; return self; }
+- (void)close { [Shell remove:self.folder]; }
++ (Holding *)of:(Array<Emittable *> *)all patience:(UInteger)patience finished:(BOOL)isFinished
+{
+    Holding *h = [[Holding alloc] init]; h.oracle = [Oracle of:all]; h.oracle.isFinished = isFinished; String *text = [h.oracle driver:patience sources:[Host sources]];
+    if (h.oracle.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: %@\n", h.oracle.why]]; return nil; }
+    h.folder = [Shell folder]; String *file = [h.folder stringByAppendingString:@"/o.c"];
+    if (![text writeToFile:file]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", file]]; [h close]; return nil; }
+    if ([Host status:[String stringWithFormat:@"%@ -O0 -fno-strict-aliasing -c -o %@ %@", [Host compiler], [Shell quoted:[h.folder stringByAppendingString:@"/o.o"]], [Shell quoted:file]]] != 0) { [Host tell:@"wyvec: clang failed\n"]; [h close]; return nil; }
+    return h;
+}
+- (MutableArray<String *> *)hold:(Array<String *> *)texts printed:(MutableArray<String *> *)out all:(BOOL)all
+{
+    MutableArray<String *> *failed = [MutableArray array]; Array<String *> *levels = @[@"-O0", @"-O2", @"-O3"]; [out removeAllObjects];
+    for (UInteger i = 0; i < texts.count; i++) { BOOL ok = [[Oracle opened:texts[i]] writeToFile:[String stringWithFormat:@"%@/%zu.ll", self.folder, i]]; [failed addObject:ok ? @"" : @"-"]; }
+    // eight at a time, each level of a text by itself; and with `all`, also what comes after one that failed
+    MutableString *s = [MutableString string]; [s appendFormat:@"cd %@ && one() { %@ $2 -Wno-override-module -o $1$2 $1.ll o.o -lm 2>$1$2.err && ./$1$2 >$1$2.out 2>&1; echo $? >$1$2.code; }\n", [Shell quoted:self.folder], [Host compiler]];
+    UInteger k = 0;
+    for (UInteger i = 0; i < texts.count; i++) { for (String *l in levels) { [s appendFormat:@"one %zu %@ &\n", i, l]; k += 1; if (k % 8 == 0) { [s appendString:@"wait\n"]; } } }
+    [s appendString:@"wait\n"]; [Shell run:[s copy]];
+    for (UInteger i = 0; i < texts.count; i++) {
+        for (String *l in levels) {
+            String *at = [String stringWithFormat:@"%@/%zu%@", self.folder, i, l]; Result<String *> *code = [String stringWithContentsOfFile:[at stringByAppendingString:@".code"]]; Result<String *> *said = [String stringWithContentsOfFile:[at stringByAppendingString:@".out"]];
+            Result<String *> *wrong = [String stringWithContentsOfFile:[at stringByAppendingString:@".err"]]; if (wrong.ok) { [Host tell:wrong.value]; }
+            [out addObject:said.ok ? said.value : @""]; BOOL isGood = NO; if (code.ok) { isGood = [code.value isEqualToString:@"0\n"]; }
+            if (!isGood) { failed[i] = failed[i].length == 0 ? l : [String stringWithFormat:@"%@, %@", failed[i], l]; }
+        }
+    }
+    return failed;
+}
+- (BOOL)levels:(String *)ir
+{
+    MutableArray<String *> *out = [MutableArray array]; MutableArray<String *> *failed = [self hold:@[ir] printed:out all:YES]; Array<String *> *levels = @[@"-O0", @"-O2", @"-O3"];
+    for (UInteger i = 0; i < 3; i++) { Print(@"%@", out[i]); Log(@"oracle %@: %@ (%@)", levels[i], [failed[0] containsString:levels[i]] ? @"FAILED" : @"bit-exact", [self.oracle tally]); }
+    return failed[0].length == 0 && self.oracle.runs > 0;
+}
+- (BOOL)object:(String *)path level:(String *)level
+{
+    String *to = [self.folder stringByAppendingString:@"/whole"]; String *said = [to stringByAppendingString:@".out"];
+    if ([Host status:[String stringWithFormat:@"%@ -o %@ %@ %@ -lm", [Host compiler], [Shell quoted:to], [Shell quoted:[self.folder stringByAppendingString:@"/o.o"]], [Shell quoted:path]]] != 0) { [Host tell:@"wyvec: clang failed\n"]; return NO; }
+    BOOL ok = [Host status:[String stringWithFormat:@"%@ >%@", [Shell quoted:to], [Shell quoted:said]]] == 0; Result<String *> *out = [String stringWithContentsOfFile:said]; if (out.ok) { Print(@"%@", out.value); }
+    Log(@"oracle %@: %@ (%@)", level, ok ? @"bit-exact" : @"FAILED", [self.oracle tally]); return ok && self.oracle.runs > 0;
+}
+- (BOOL)others:(Array<String *> *)files
+{
+    MutableArray<String *> *texts = [MutableArray array];
+    for (String *f in files) {
+        Result<String *> *r = [String stringWithContentsOfFile:f]; if (!r.ok) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be read\n", f]]; return NO; }
+        [texts addObject:r.value];
+    }
+    MutableArray<String *> *out = [MutableArray array]; MutableArray<String *> *failed = [self hold:texts printed:out all:NO]; BOOL ok = self.oracle.runs > 0; Array<String *> *levels = @[@"-O0", @"-O2", @"-O3"];
+    for (UInteger i = 0; i < files.count; i++) {
+        if (failed[i].length == 0) { Log(@"oracle %@: bit-exact (%@)", files[i], [self.oracle tally]); continue; }
+        ok = NO; UInteger k = 0; while (k < 2) { if ([failed[i] containsString:levels[k]]) { break; } k += 1; }
+        Log(@"%@oracle %@: FAILED at %@ (%@)", out[3 * i + k], files[i], levels[k], [self.oracle tally]);
+    }
+    return ok;
+}
+- (BOOL)cpu:(String *)name text:(String *)ir
+{
+    MutableArray<String *> *out = [MutableArray array]; MutableArray<String *> *failed = [self hold:@[ir] printed:out all:YES]; for (String *x in out) { Print(@"%@", x); }
+    String *how = failed[0].length == 0 ? @"bit-exact at -O0, -O2 and -O3" : [@"FAILED at " stringByAppendingString:failed[0]]; Log(@"oracle, as on %@: %@ (%@)", name, how, [self.oracle tally]);
+    return failed[0].length == 0;
+}
+@end

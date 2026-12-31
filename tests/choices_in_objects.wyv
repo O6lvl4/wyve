@@ -1,0 +1,41 @@
+// One of two strings as the property of an object: only that one is asked for.
+@interface M : Object
+@property int kind;
+@property String *name;
+@property M *next;
+@end
+@implementation M
+@end
+@interface T : Object
++ (void)set:(M *)m from:(M *)n by:(String *(^)(String *))name;
++ (String *)say:(String *)s;
+@end
+@implementation T
++ (void)set:(M *)m from:(M *)n by:(String *(^)(String *))name {
+    m.name = n.kind == 1 ? name(n.name) : n.name;
+    Log(@"%@", m.name);
+    m.name = n.kind == 2 ? name(n.name) : name(@"z");
+    Log(@"%@", m.name);
+    m.name = n.kind == 1 ? [n.name uppercaseString] : n.name;
+    Log(@"%@", m.name);
+    m.name = n.kind == 1 ? m.name : [m.name lowercaseString];
+    Log(@"%@", m.name);
+}
++ (String *)say:(String *)s { Log(@"say %@", s); return s; }
+@end
+int main(void) {
+    @autoreleasepool {
+        M *a = [M new]; a.name = @"ab"; a.kind = 1; M *b = [M new]; a.next = b;
+        [T set:b from:a by:^String *(String *x) { return [x stringByAppendingString:@"!"]; }];
+        // only one of the two is asked for
+        b.name = a.kind == 1 ? [T say:@"one"] : [T say:@"two"];
+        a.next.name = a.kind == 2 ? [T say:@"one"] : a.kind == 1 ? [a.name stringByAppendingString:b.name] : @"no";
+        Log(@"%@ %@", b.name, a.name);
+        MutableArray<String *> *l = [MutableArray array];
+        [l addObject:a.kind == 1 ? a.name : b.name];
+        Log(@"%@ %@", l[0], [T say:a.kind == 1 ? [a.name uppercaseString] : a.name]);
+        for (int i = 0; i < 3; i++) { b.name = i == 1 ? [b.name stringByAppendingString:@"x"] : b.name; }
+        Log(@"%@ %zu", b.name, [(a.kind == 1 ? b.name : a.name) length]);
+    }
+    return 0;
+}

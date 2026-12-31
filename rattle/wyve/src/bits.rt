@@ -1,0 +1,100 @@
+//! Loops that count the bits of a number, as what they count.
+//!
+//! `while (x != 0) { x = x & (x - 1); s += 1; }` has as many rounds as `x` has bits that are 1, and so does `s` grow. Every processor
+//! has an instruction for that. LLVM knows this loop from C, but not with a question in each round whether `s + 1` fits. Here it is
+//! asked once: `s` goes up, so if the last sum fits, all did.
+
+use crate::sweep::listed;
+use crate::tree::{MathOp, Number, Op};
+use crate::typed::*;
+
+fn is_var(e: &Val, t: Number, x: &str) -> bool {
+    matches!(e, Val::Var(u, y) if *u == t && y == x)
+}
+
+fn is_lit(e: &Val, k: u64) -> bool {
+    matches!(e, Val::Lit(_, n) if *n == k)
+}
+
+/// `x & (x - 1)`: one bit less.
+fn takes_lowest(e: &Val, t: Number, x: &str) -> bool {
+    let less = |e: &Val| matches!(e, Val::Bin(u, Op::Sub | Op::WrapSub, a, k) if *u == t && is_var(a, t, x) && is_lit(k, 1));
+    matches!(e, Val::Bin(u, Op::BitAnd, a, b) if *u == t && (is_var(a, t, x) && less(b) || is_var(b, t, x) && less(a)))
+}
+
+/// `x >> 1`, or `x / 2`.
+fn halves(e: &Val, t: Number, x: &str) -> bool {
+    matches!(e, Val::Bin(u, op, a, k) if *u == t && is_var(a, t, x) && (*op == Op::Shr && is_lit(k, 1) || *op == Op::Div && is_lit(k, 2)))
+}
+
+/// The lowest bit of `x`, also in another type.
+fn is_lowest(e: &Val, t: Number, x: &str) -> bool {
+    match e {
+        Val::Conv(u, _, a) if *u == t => is_lowest(a, t, x),
+        Val::Bin(u, Op::BitAnd, a, k) if *u == t => is_var(a, t, x) && is_lit(k, 1) || is_var(k, t, x) && is_lit(a, 1),
+        Val::Bin(u, Op::Rem, a, k) if *u == t => is_var(a, t, x) && is_lit(k, 2),
+        _ => false,
+    }
+}
+
+/// `s = s + e`: the type, the variable, and `e`.
+fn adds(s: &Code) -> Option<(Number, &String, &Val)> {
+    match s {
+        Code::Set(t @ (Number::Int | Number::Int64 | Number::UInt32 | Number::UInt64), s, Val::Bin(_, Op::Add, a, e)) if is_var(a, *t, s) => Some((*t, s, &**e)),
+        _ => None,
+    }
+}
+
+fn counted(c: &Val, b: &Code) -> Option<Code> {
+    let (t, x) = match c {
+        Val::Cmp(t @ (Number::UInt32 | Number::UInt64), Op::Ne | Op::Gt, a, k) if is_lit(k, 0) => match &**a {
+            Val::Var(_, x) => (*t, x),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let mut all = Vec::new();
+    listed(b, &mut all);
+    let [one, two] = all.as_slice() else { return None };
+    let goes = |s: &Code| match s {
+        Code::Set(u, y, e) if *u == t && y == x => Some(e.clone()),
+        _ => None,
+    };
+    let (kind, sum) = match (goes(one), goes(two)) {
+        // before or after makes no difference to a sum that does not look at `x`
+        (Some(e), None) if takes_lowest(&e, t, x) => adds(two).filter(|a| is_lit(a.2, 1)).map(|a| (a.0, a.1))?,
+        (None, Some(e)) if takes_lowest(&e, t, x) => adds(one).filter(|a| is_lit(a.2, 1)).map(|a| (a.0, a.1))?,
+        (None, Some(e)) if halves(&e, t, x) => match one {
+            Code::If(Val::Cmp(_, op, a, k), then, or) if **or == Code::Skip && is_lowest(a, t, x) && (*op == Op::Eq && is_lit(k, 1) || *op == Op::Ne && is_lit(k, 0)) => {
+                let mut then_all = Vec::new();
+                listed(then, &mut then_all);
+                let [s] = then_all.as_slice() else { return None };
+                adds(s).filter(|a| is_lit(a.2, 1)).map(|a| (a.0, a.1))?
+            }
+            s => adds(s).filter(|a| is_lowest(a.2, t, x)).map(|a| (a.0, a.1))?,
+        },
+        _ => return None,
+    };
+    if sum == x {
+        return None;
+    }
+    let ones = Val::Math(t, MathOp::Ones, Box::new(Val::Var(t, x.clone())));
+    // the mask says that it fits
+    let ones = Val::Bin(t, Op::BitAnd, Box::new(ones), Box::new(Val::Lit(t, 127)));
+    let ones = if kind == t { ones } else { Val::Conv(t, kind, Box::new(ones)) };
+    let to = Code::Set(kind, sum.clone(), Val::Bin(kind, Op::Add, Box::new(Val::Var(kind, sum.clone())), Box::new(ones)));
+    Some(seq(to, Code::Set(t, x.clone(), Val::Lit(t, 0))))
+}
+
+/// The same with such loops as what they count.
+pub fn without_counting(s: &Code) -> Code {
+    match s {
+        Code::Seq(a, b) => seq(without_counting(a), without_counting(b)),
+        Code::If(c, a, b) => branch(c.clone(), without_counting(a), without_counting(b)),
+        Code::While(c, b) => match counted(c, b) {
+            Some(s) => s,
+            None => Code::While(c.clone(), Box::new(without_counting(b))),
+        },
+        s => s.clone(),
+    }
+}

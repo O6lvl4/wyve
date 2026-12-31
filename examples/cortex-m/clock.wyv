@@ -1,0 +1,21 @@
+// Three ticks from a timer, each by an interrupt, and the processor sleeps in between.
+#import "mps2.wyv"
+
+int main(void)
+{
+    [Port open];
+    [Clock start];
+
+    Ticks *ticks = [Ticks shared];
+    UInteger seen = 0;
+    while (seen < 3) {
+        if (ticks.count > seen) {
+            seen += 1;
+            [Port print:@"tick\n"];
+        } else {
+            [Processor waitForInterrupt];
+        }
+    }
+    [Port print:@"done\n"];
+    return 0;
+}

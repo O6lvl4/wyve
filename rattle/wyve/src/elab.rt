@@ -1,7 +1,9 @@
 //! From surface syntax to functions: types, scopes, calls, and the length each access is checked against.
 //! As with kernels, `verify` has the last word.
 
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use crate::dots::gives_text;
 use crate::elements::PLACE;
 use crate::blocks::{grows_in, has_block};
 use crate::constants::{common, exact, of_both, widens, worked, written, Settled};
@@ -105,23 +107,35 @@ fn uv(x: &str) -> Val {
 pub fn shown(t: Number) -> &'static str {
     match t {
         Number::UInt64 => "Wyve$UInteger",
+        Number::Wide => "Wyve$UInt64",
         t => t.name(),
     }
 }
 
 /// The type in the names of the prelude's functions that there are one of for each type.
-/// The length of an array without room for `.all`: twice as long, or as long as that if it is more. All of it is cleared, so
-/// more than that costs time.
-fn longer(length: &str, room: &Val) -> Code {
-    let twice = set(length, bin(Op::Add, bin(Op::Mul, room.clone(), u64_of(2)), u64_of(8)));
-    seq(twice, branch(cmp(Number::UInt64, Op::Lt, uv(length), uv(".all")), set(length, uv(".all")), Code::Skip))
+/// The length of an array without room for `.all`: twice as long, or as long as that if it is more. Memory that was in use before
+/// is cleared, so more than that costs time for a short one.
+/// `size`: how many bytes an element takes, or 0 where addresses are few.
+fn longer(length: &str, room: &Val, size: u64) -> Code {
+    let times = |n: u64| set(length, bin(Op::Add, bin(Op::Mul, room.clone(), u64_of(n)), u64_of(8)));
+    let below = |n: u64| cmp(Number::UInt64, Op::Lt, room.clone(), u64_of(n));
+    // a long one moves less often so. Memory that nothing was written to is only an address.
+    let short = branch(below(1 << 16), times(2), times(4));
+    let more = if size == 0 {
+        short
+    } else {
+        // From 4 to 32 MB the next step is the last for most, to 128 MB: each one is a copy if something else lies behind it. Not before that: each
+        // array would take a page of 2 MB for itself. Nor more: a few of them have to fit into what a pool takes at once.
+        branch(below((4 << 20) / size), short, branch(below((32 << 20) / size), set(length, u64_of((128 << 20) / size)), times(4)))
+    };
+    seq(more, branch(cmp(Number::UInt64, Op::Lt, uv(length), uv(".all")), set(length, uv(".all")), Code::Skip))
 }
 
 pub fn word(t: Number) -> &'static str {
     match t {
         Number::Int => "int",
         Number::Int64 => "int64",
-        Number::UInt64 => "uint64",
+        Number::UInt64 | Number::Wide => "uint64",
         Number::UInt32 => "uint32",
         Number::Float => "float",
         Number::Double => "double",
@@ -130,12 +144,21 @@ pub fn word(t: Number) -> &'static str {
     }
 }
 
+/// How many bytes one takes in an array
+fn size_of(t: Number) -> u64 {
+    match t {
+        Number::Byte | Number::Bool => 1,
+        Number::Int | Number::UInt32 | Number::Float => 4,
+        _ => 8,
+    }
+}
+
 fn is_float(t: Number) -> bool {
     matches!(t, Number::Float | Number::Double)
 }
 
 fn has_bits(t: Number) -> bool {
-    matches!(t, Number::Int | Number::Int64 | Number::UInt64 | Number::UInt32)
+    matches!(t, Number::Int | Number::Int64 | Number::UInt64 | Number::UInt32 | Number::Wide)
 }
 
 /// `m*k` names the product of two lengths.
@@ -203,6 +226,35 @@ fn mentions(e: &Expr, x: &str) -> bool {
     }
 }
 
+/// Made of nothing but whole numbers that are written: `4`, `-1`, `2 + 1`.
+fn only_numbers(e: &Expr) -> bool {
+    match e {
+        Expr::Int(_) => true,
+        Expr::Neg(n) => matches!(&**n, Expr::Int(_)),
+        Expr::Binary(op, a, b) => matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div) && only_numbers(a) && only_numbers(b),
+        _ => false,
+    }
+}
+
+/// Such numbers, each of them of type `t`.
+fn all_of(e: &Expr, t: Number) -> Expr {
+    match e {
+        Expr::Binary(op, a, b) => eb(*op, all_of(a, t), all_of(b, t)),
+        e => Expr::Cast(t, Box::new(e.clone())),
+    }
+}
+
+/// A `? :` that gives one of some written numbers, so it has no type of its own.
+fn picks_number(e: &Expr) -> bool {
+    match e {
+        Expr::Cond(_, a, b) => [a, b].iter().all(|x| only_numbers(x) || picks_number(x)),
+        _ => false,
+    }
+}
+
+/// The one method of a string that is not in its @interface
+const PART: &str = "substringFrom:length:";
+
 /// In a `? :` of plain numbers these are of the type that is needed.
 fn fit(e: &Expr, t: Number) -> Expr {
     if is_float(t) || t == Number::Bool {
@@ -211,6 +263,7 @@ fn fit(e: &Expr, t: Number) -> Expr {
     let arm = |a: &Expr| match a {
         Expr::Int(_) => Box::new(Expr::Cast(t, Box::new(a.clone()))),
         Expr::Neg(n) if matches!(&**n, Expr::Int(_)) => Box::new(Expr::Cast(t, Box::new(a.clone()))),
+        a if only_numbers(a) => Box::new(all_of(a, t)),
         a => Box::new(fit(a, t)),
     };
     match e {
@@ -394,6 +447,25 @@ fn allocated(body: &[Stmt], out: &mut Vec<(String, String)>) {
     }
 }
 
+/// Does it return, with nothing to work out?
+fn is_short_return(s: &Stmt) -> bool {
+    match s {
+        Stmt::Return(None, _) | Stmt::Return(Some(Expr::Int(_) | Expr::Bool(_) | Expr::Var(_)), _) => true,
+        Stmt::Return(Some(Expr::Neg(k)), _) => matches!(&**k, Expr::Int(_)),
+        _ => false,
+    }
+}
+
+/// Is there arithmetic in it, or an element, which can stop the program?
+fn can_stop(e: &Expr) -> bool {
+    let here = match e {
+        Expr::Index(_, _) => true,
+        Expr::Binary(op, _, _) => matches!(op, Op::Add | Op::Sub | Op::Mul),
+        _ => false,
+    };
+    here || e.parts().iter().any(|p| can_stop(p))
+}
+
 /// Can it jump out of the block it is in?
 fn leaves(s: &Stmt) -> bool {
     match s {
@@ -445,6 +517,31 @@ fn one_of(ty: &str) -> String {
     format!(".one.{}", ty)
 }
 
+/// The places for one struct of each type, `.one.Ball.x`. All functions have the same, and most use none.
+pub struct Ones {
+    records: Vec<Record>,
+    arrays: HashMap<String, (Param, String)>,
+}
+
+impl Ones {
+    pub fn of(structs: &[(String, Fields)]) -> Ones {
+        let records: Vec<Record> = structs.iter().map(|(ty, fs)| Record { base: one_of(ty), ty: ty.clone(), fields: fs.clone(), columns: false, layout: None }).collect();
+        let mut arrays = HashMap::new();
+        for r in records.iter() {
+            for (f, t) in r.fields.iter() {
+                let (name, length) = (r.field(f), size_name(&r.field(f)));
+                arrays.insert(name.clone(), (Param { name, ty: Type::Pointer(*t, false), noalias: true }, length));
+            }
+        }
+        Ones { records, arrays }
+    }
+
+    /// Those that `x` could be in.
+    fn with(&self, x: &str) -> &[Record] {
+        if x.starts_with(".one.") { &self.records } else { &[] }
+    }
+}
+
 /// A struct's array, or a `.n.` of one, that waits for a method.
 fn waiting(there: &str, f: &str) -> (String, String) {
     let x = format!("{}.{}", there, f);
@@ -485,6 +582,9 @@ impl<T: Clone> std::ops::DerefMut for Kept<T> {
 struct Ctx<'a> {
     /// Everything the module declares, itself included
     callees: &'a [Callee],
+    /// Where those with each selector are among them, in order
+    by_selector: &'a HashMap<&'a str, Vec<usize>>,
+    ones: &'a Ones,
     sig: &'a Sig,
     consts: &'a [(String, Expr)],
     structs: &'a [(String, Fields)],
@@ -518,6 +618,8 @@ struct Ctx<'a> {
     growing: Kept<(String, String, usize)>,
     /// Should every statement carry its line, for `wyvec why`?
     marks: Marks,
+    /// Does each round of a loop give back what it made?
+    by_rounds: bool,
     /// The array that is to receive what the next call returns
     into: Option<Bind>,
     /// The variable that is to receive the struct which the next call returns
@@ -526,6 +628,8 @@ struct Ctx<'a> {
     resets: Kept<String>,
     /// What the `for (… in …)`s around this walk through
     walked: Kept<String>,
+    /// Is this a program's own code, for a machine whose addresses have 32 bits?
+    narrow: bool,
     /// The `const` variables
     fixed: Kept<String>,
 }
@@ -590,7 +694,7 @@ impl<'a> Ctx<'a> {
     }
 
     fn array_of_structs(&self, x: &str) -> Option<&Record> {
-        self.records.iter().find(|r| r.base == x)
+        self.records.iter().chain(self.ones.with(x).iter()).find(|r| r.base == x)
     }
 
     /// `x`, or the array of its first field.
@@ -611,11 +715,16 @@ impl<'a> Ctx<'a> {
 
     /// The growing array that `x` is, or is a field of.
     fn grown(&self, x: &str) -> Option<&String> {
-        self.growing.iter().map(|g| &g.0).find(|g| *g == x || self.records.iter().any(|r| r.base == **g && r.has(x)))
+        self.growing.iter().map(|g| &g.0).find(|g| *g == x || x.starts_with(g.as_str()) && self.records.iter().any(|r| r.base == **g && r.has(x)))
     }
 
     fn array_named(&self, x: &str) -> Option<&Param> {
-        self.arrays.iter().find(|p| p.name == x)
+        self.arrays.iter().find(|p| p.name == x).or_else(|| self.ones.arrays.get(x).map(|a| &a.0))
+    }
+
+    /// What says how long the array `x` is.
+    fn length_of(&self, x: &str) -> Option<&String> {
+        lookup(&self.lens, x).or_else(|| self.ones.arrays.get(x).map(|a| &a.1))
     }
 
     fn is_param(&self, x: &str) -> bool {
@@ -643,7 +752,15 @@ impl<'a> Ctx<'a> {
     }
 
     fn find_callee(&self, iface: &str, method: bool, selector: &str) -> Option<&'a Callee> {
-        let find = |iface: &str| self.callees.iter().find(|d| d.sig.selector == selector && d.sig.method == method && d.iface == iface);
+        let named;
+        let selector = if selector.contains("Wyve$Wide") {
+            named = selector.replace("Wyve$Wide", "Wyve$UInt64");
+            named.as_str()
+        } else {
+            selector
+        };
+        let all = self.by_selector.get(selector)?;
+        let find = |iface: &str| all.iter().map(|i| &self.callees[*i]).find(|d| d.sig.method == method && d.iface == iface);
         match find(iface) {
             Some(d) => Some(d),
             None if iface == "Wyve$String" => find("WYVString_added"),
@@ -721,7 +838,7 @@ impl<'a> Ctx<'a> {
     }
 
     fn record(&self, x: &str) -> Option<Record> {
-        self.among(&self.records, x)
+        self.among(&self.records, x).or_else(|| self.among(self.ones.with(x), x))
     }
 
     fn value(&self, x: &str) -> Option<Record> {
@@ -776,8 +893,24 @@ impl<'a> Ctx<'a> {
         gives_number(match to {
             Expr::Index(a, _) => self.sig_of(&self.type_of(a), true, s)?,
             Expr::Text(_) => self.sig_of("Wyve$String", true, s)?,
+            to if self.makes_text(to) => self.sig_of("Wyve$String", true, s)?,
             to => self.sig_of(&self.struct_of(to)?, true, s)?,
         })
+    }
+
+    /// Does this call give a string? `[s uppercaseString]`, `[T name:1]`
+    fn makes_text(&self, e: &Expr) -> bool {
+        let gives = |s: Option<&Sig>| s.map_or(false, |s| matches!(s.gives, Gives::String));
+        match e {
+            Expr::Call(x, f, _) => gives_text(f) && (x == "Wyve$String" || self.string(x).is_some()) || gives(self.named_sig(x, f)),
+            Expr::Send(to, f, _) => gives_text(f) && (matches!(**to, Expr::Text(_)) || self.makes_text(to)) || gives(self.struct_of(to).and_then(|n| self.sig_of(&n, true, f))),
+            _ => false,
+        }
+    }
+
+    fn bits_op(&self, s: &str) -> Option<(Number, Number)> {
+        let own = |t: Number| if self.narrow && t == Number::UInt64 { Number::Wide } else { t };
+        bits_op(s).map(|o| (own(o.0), own(o.1)))
     }
 
     /// The type an expression has by itself; an integer literal has none.
@@ -798,7 +931,7 @@ impl<'a> Ctx<'a> {
                 Op::Wrap => self.ty_of(a),
                 Op::Min | Op::Max | Op::Like => common(self.ty_of(a), self.ty_of(b)),
                 // as in C, how far it is shifted does not matter
-                Op::Shl | Op::Shr => worked(self.ty_of(a).or(self.ty_of(b)), None),
+                Op::Shl | Op::Shr | Op::Pack | Op::Unpack => worked(self.ty_of(a).or(self.ty_of(b)), None),
                 _ => worked(self.ty_of(a), self.ty_of(b)),
             },
             Expr::Cast(t, _) => Some(*t),
@@ -807,14 +940,17 @@ impl<'a> Ctx<'a> {
                 common(self.ty_of(a), self.ty_of(b)).or(Some(of_both(a, b)))
             }
             Expr::Call(i, _, _) if i == "#mixed" => Some(Number::Bool),
-            Expr::Call(i, s, _) if i == "Wyve$Bits" => bits_op(s).map(|o| o.1),
+            Expr::Call(i, _, _) if i == EIGHT => Some(Number::UInt64),
+            Expr::Call(i, s, _) if i == "Wyve$Bits" => self.bits_op(s).map(|o| o.1),
             Expr::Call(_, _, _) if hint_of(e).is_some() => Some(Number::Bool),
+            Expr::Call(i, s, _) if i == MATH && s == MathOp::Lowest.name() => Some(Number::Int),
             Expr::Call(i, s, args) if i == MATH => Some(match (s == "abs", args.first().and_then(|a| self.ty_of(a))) {
                 (true, t) => worked(t, None).unwrap_or(Number::Int),
                 (false, Some(Number::Float)) => Number::Float,
                 _ => Number::Double,
             }),
-            Expr::Call(i, s, _) => gives_number(self.named_sig(i, s)?),
+            Expr::Call(i, s, _) => gives_number(self.named_sig(i, s)?).map(|t| if self.narrow && i == "Wyve$Memory" && s.starts_with("read64") { Number::Wide } else { t }),
+            Expr::Send(to, s, _) if s.trim_start_matches('.') == "length" && self.makes_text(to) => Some(Number::UInt64),
             Expr::Send(to, s, args) => match s.strip_prefix(".") {
                 Some(f) if args.is_empty() => lookup(self.fields(&self.struct_of(to)?)?, f).copied(),
                 _ => self.sent_to(to, s),
@@ -860,7 +996,7 @@ impl<'a> Ctx<'a> {
                 }
             }
         }
-        match lookup(&self.lens, arr) {
+        match self.length_of(arr) {
             Some(n) => Ok(n.clone()),
             None => self.cannot_note(format!("a function needs the length of `{}` to check its accesses", arr),
                 vec![format!("add @bounds({}: <length parameter>)", arr)]),
@@ -928,13 +1064,16 @@ impl<'a> Ctx<'a> {
 
     /// A whole number that is written out.
     fn whole(&self, t: Number, minus: bool, n: u64) -> E<Val> {
+        let t_name = &format!("`{}`", if t == Number::Wide { shown(t) } else { t.name() });
         let sign = if minus { "-" } else { "" };
         let most: u64 = match t {
             Number::Int => (1 << 31) - 1,
             Number::Int64 => (1 << 63) - 1,
             Number::Byte => 255,
             Number::UInt32 => u32::MAX as u64,
-            Number::UInt64 => u64::MAX,
+            // what `heap.rt` puts above an address says of which type the object is, and is no number of the program
+            Number::UInt64 if self.narrow && !crate::heap::is_kind(n) => u32::MAX as u64,
+            Number::UInt64 | Number::Wide => u64::MAX,
             Number::Float | Number::Double => {
                 let v = if minus { -(n as i128) } else { n as i128 };
                 return match exact(v, t) {
@@ -946,14 +1085,38 @@ impl<'a> Ctx<'a> {
             Number::Bool => return self.err(String::from("a `BOOL` is `YES` or `NO`, not a number")),
         };
         if n > most && !(minus && n == most + 1) {
-            return self.err(format!("`{}{}` does not fit `{}`", sign, n, t.name()));
+            return self.err(format!("`{}{}` does not fit {}", sign, n, if t == Number::UInt64 && self.narrow { "a `Wyve$UInteger`, which has 32 bits here" } else { t_name }));
         }
         let bits = if minus { n.wrapping_neg() } else { n };
         Ok(Val::Lit(t, if t == Number::Int { bits & 0xffff_ffff } else { bits }))
     }
 
-    /// `e`, which is worked out as a `t`.
+    /// `e`, which is worked out as a `t`. Where an address has 32 bits, what is worked out as a `UInteger` stops the program if it does
+    /// not fit these, as it does for 64 elsewhere. What it is worked out from did fit.
     fn typed(&self, t: Number, e: &Expr) -> E<Val> {
+        let half = |v: Val| Val::Conv(Number::UInt32, t, Box::new(Val::Conv(t, Number::UInt32, Box::new(v))));
+        if self.narrow && t == Number::UInt64 {
+            match e {
+                // as those of a `UInt32`: what does not fit is dropped, and it stops at a shift by 32
+                Expr::Binary(op @ (Op::Shl | Op::Shr), a, b) => {
+                    let of = |e: &Expr| -> E<Box<Val>> { Ok(Box::new(Val::Conv(t, Number::UInt32, self.boxed(t, e)?))) };
+                    // unless that is a part of what was put into one number: it takes off no more than what is above the rest
+                    if *op == Op::Shl || !matches!(&**b, Expr::Int(n) if *n < 32) {
+                        return Ok(Val::Conv(Number::UInt32, t, Box::new(Val::Bin(Number::UInt32, *op, of(a)?, of(b)?))));
+                    }
+                }
+                Expr::Binary(Op::BitXor, a, one) if matches!(&**one, Expr::Neg(n) if matches!(&**n, Expr::Int(1))) => {
+                    return Ok(Val::Bin(t, Op::BitXor, self.boxed(t, a)?, Box::new(u64_of(u32::MAX as u64))));
+                }
+                Expr::Binary(Op::Add | Op::Mul, _, _) => return Ok(half(self.typed_as(t, e)?)),
+                Expr::Cast(Number::UInt64, a) if is_counter(a).is_none() && self.ty_of(a) != Some(t) => return Ok(half(self.typed_as(t, e)?)),
+                _ => {}
+            }
+        }
+        self.typed_as(t, e)
+    }
+
+    fn typed_as(&self, t: Number, e: &Expr) -> E<Val> {
         match e {
             Expr::Int(n) => self.whole(t, false, *n),
             Expr::Neg(a) => {
@@ -1003,7 +1166,7 @@ impl<'a> Ctx<'a> {
                 }
             }
             Expr::Call(i, s, args) if i == "Wyve$Bits" => {
-                let (from, to) = match bits_op(s) {
+                let (from, to) = match self.bits_op(s) {
                     Some(o) if args.len() == 1 => o,
                     _ => return self.err(format!("no `{}` in Wyve$Bits, which has `ofDouble:`, `ofFloat:`, `toDouble:` and `toFloat:`", s)),
                 };
@@ -1012,6 +1175,17 @@ impl<'a> Ctx<'a> {
                 }
                 Ok(Val::Bits(from, t, self.boxed(from, &args[0])?))
             }
+            Expr::Call(i, _, args) if i == EIGHT => match args.as_slice() {
+                [Expr::Var(a), at, rest @ ..] if t == Number::UInt64 && rest.len() < 2 => {
+                    let len = self.array(a, t, false)?;
+                    let h = match rest.first() {
+                        Some(h) => Some(self.boxed(t, h)?),
+                        None => None,
+                    };
+                    Ok(Val::Eight(a.clone(), len, self.boxed(t, at)?, h))
+                }
+                _ => self.not_one(t),
+            },
             Expr::Call(i, s, args) if i == MATH => self.math(t, s, &args[0]),
             Expr::Fma(a, b, d) if self.ty_of(e) == Some(t) => Ok(Val::Fma(t, self.boxed(t, a)?, self.boxed(t, b)?, self.boxed(t, d)?)),
             Expr::Bool(yes) if t == Number::Bool => Ok(truth(*yes)),
@@ -1030,10 +1204,21 @@ impl<'a> Ctx<'a> {
             return if t == Number::Bool { Ok(Val::Math(t, f, Box::new(self.asked(a)?))) } else { self.not_one(t) };
         }
         let own = self.ty_of(a);
+        if f == MathOp::Lowest {
+            let bits = if self.narrow { Number::Wide } else { Number::UInt64 };
+            if own.is_some_and(|own| own != bits) {
+                return self.err(format!("`{}` takes the bits of a `UInt64`, and this is a `{}`: convert it with `(UInt64)`", s, own.map_or("number", |t| shown(t))));
+            }
+            // an `int`, as in C
+            if t != Number::Int {
+                return self.not_one(t);
+            }
+            return Ok(Val::Conv(bits, t, Box::new(Val::Math(bits, f, self.boxed(bits, a)?))));
+        }
         if f == MathOp::Abs {
             match own {
                 Some(Number::Float | Number::Double) => return self.err(String::from("`abs` takes a whole number, and drops the fraction in C: `fabs` is for these")),
-                Some(t @ (Number::UInt64 | Number::UInt32)) => return self.err(format!("a `{}` is never below 0, so it needs no `abs`", if t == Number::UInt64 { "Wyve$UInteger" } else { "Wyve$UInt32" })),
+                Some(t @ (Number::UInt64 | Number::UInt32 | Number::Wide)) => return self.err(format!("a `{}` is never below 0, so it needs no `abs`", shown(t))),
                 Some(Number::Bool) => return self.err(String::from("a `BOOL` has no `abs`")),
                 _ => {}
             }
@@ -1070,7 +1255,7 @@ impl<'a> Ctx<'a> {
         if lookup(&self.levels, &first).is_some() {
             return Ok(uv(&length_name(x)));
         }
-        let n = match lookup(&self.lens, &first) {
+        let n = match self.length_of(&first) {
             Some(n) => n,
             None => return self.err(format!("how long `{}` is, is not known: it needs @bounds({}: <length parameter>), or it is no array", x, x)),
         };
@@ -1102,6 +1287,11 @@ impl<'a> Ctx<'a> {
     }
 
     fn binary(&self, t: Number, op: Op, a: &Expr, b: &Expr) -> E<Val> {
+        let op = match op {
+            Op::Pack => Op::Shl,
+            Op::Unpack => Op::Shr,
+            op => op,
+        };
         let byte = if t == Number::Byte { ": this is an `int`, and `(Wyve$Byte)(…)` around it makes a byte of it" } else { "" };
         match op {
             Op::Add | Op::Sub | Op::Mul | Op::Div => {
@@ -1136,12 +1326,18 @@ impl<'a> Ctx<'a> {
                 }
             }
             _ => {
-                if t == Number::UInt64 {
+                if t == Number::UInt64 || t == Number::Wide {
                     match (op, a, b) {
                         // see `call`
                         (Op::Wrap, Expr::Var(x), Expr::Int(0)) => return Ok(self.room(x)),
                         (Op::BitXor, a, Expr::Neg(one)) if matches!(&**one, Expr::Int(1)) => return Ok(Val::Bin(t, op, self.boxed(t, a)?, Box::new(u64_of(u64::MAX)))),
                         _ => {}
+                    }
+                }
+                // `~a`
+                if let (Op::BitXor, Number::UInt32, Expr::Neg(one)) = (op, t, b) {
+                    if matches!(&**one, Expr::Int(1)) {
+                        return Ok(Val::Bin(t, op, self.boxed(t, a)?, Box::new(Val::Lit(t, u32::MAX as u64))));
                     }
                 }
                 if let (Op::Wrap, Expr::Var(x), false) = (op, a, has_bits(t)) {
@@ -1174,10 +1370,10 @@ impl<'a> Ctx<'a> {
         let (types, needs): (&[Number], &str) = match piece.plain() {
             Piece::String | Piece::Text => (&[], "a string: a name, or `@\"…\"`"),
             Piece::Integer => (&[Number::Int, Number::Int64, Number::UInt32, Number::Bool], "an `int` or a `Wyve$Int64`"),
-            Piece::Size => (&[Number::UInt64, Number::UInt32], "a `Wyve$UInteger`"),
+            Piece::Size => (&[Number::UInt64, Number::UInt32, Number::Wide], "a `Wyve$UInteger`"),
             Piece::Byte => (&[Number::Byte], "a `Wyve$Byte`"),
             Piece::Real(_) | Piece::Short(_) => (&[Number::Float, Number::Double], "a `float` or a `double`"),
-            Piece::Hex(_) => (&[Number::Int, Number::Int64, Number::UInt64, Number::UInt32, Number::Byte], "a whole number"),
+            Piece::Hex(_) => (&[Number::Int, Number::Int64, Number::UInt64, Number::UInt32, Number::Wide, Number::Byte], "a whole number"),
             Piece::Wide(_, _, _) => (&[], ""),
         };
         // what has no type of its own is made of literals alone, or is a string
@@ -1208,26 +1404,27 @@ impl<'a> Ctx<'a> {
         let own = self.ty_of(e);
         if matches!(piece.plain(), Piece::Hex(_)) {
             // its bits: 32 of an `int`
+            let all = if self.narrow { Number::Wide } else { Number::UInt64 };
             let mut whole = self.with_var(&part, Number::Int64);
-            whole.add_var(String::from(x), Number::UInt64, false);
+            whole.add_var(String::from(x), all, false);
             let v = ev(&part);
-            let low = |mask: u64| cast(Number::UInt64, &eb(Op::BitAnd, v.clone(), ei(mask)));
+            let low = |mask: u64| cast(all, &eb(Op::BitAnd, v.clone(), ei(mask)));
             let bits = match own {
-                Some(Number::UInt64 | Number::UInt32 | Number::Byte) => {
-                    return Ok((set(x, self.expr(Number::UInt64, &cast(Number::UInt64, e))?), whole));
+                Some(Number::UInt64 | Number::UInt32 | Number::Byte | Number::Wide) => {
+                    return Ok((set(x, self.expr(all, &cast(all, e))?), whole));
                 }
                 Some(Number::Int64) => {
                     let top = eb(Op::BitAnd, eb(Op::Shr, v.clone(), ei(63)), ei(1));
-                    eb(Op::BitOr, low(0x7fff_ffff_ffff_ffff), eb(Op::Shl, cast(Number::UInt64, &top), ei(63)))
+                    eb(Op::BitOr, low(0x7fff_ffff_ffff_ffff), eb(Op::Shl, cast(all, &top), ei(63)))
                 }
                 _ => low(0xffff_ffff),
             };
             let first = Code::Set(Number::Int64, part.clone(), self.expr(Number::Int64, &cast(Number::Int64, e))?);
-            let code = seq(first, set(x, whole.expr(Number::UInt64, &bits)?));
+            let code = seq(first, set(x, whole.expr(all, &bits)?));
             return Ok((code, whole));
         }
         let t = match piece.plain() {
-            Piece::Size => Number::UInt64,
+            Piece::Size => if self.narrow { Number::Wide } else { Number::UInt64 },
             Piece::Byte => Number::Byte,
             Piece::Real(_) | Piece::Short(_) => Number::Double,
             _ => Number::Int64,
@@ -1323,7 +1520,7 @@ impl<'a> Ctx<'a> {
                 None => return self.err(format!("{} needs a `Wyve$MutableArray<{}>`, and `{}` is none", what, ty, y)),
             };
             self.still(y)?;
-            if own != ty {
+            if own != ty && !(iface.starts_with("Wyve$") && in_library(own) == ty) {
                 // by the names that the program has for them
                 let said = |t: &String| if t == BOX { String::from("Wyve$String *") } else { t.clone() };
                 return self.err(format!("`{}` holds `{}`, and {} is of `{}`", before_dollar(y), said(own), what, said(ty)));
@@ -1339,7 +1536,7 @@ impl<'a> Ctx<'a> {
                 Some(r) => for (f, t) in r.fields.iter() {
                     takes.push(((r.field(f), *t, level), count.clone()));
                 },
-                None => if let Some(t) = Number::named(ty) {
+                None => if let Some(t) = Number::named(own) {
                     takes.push(((y.clone(), t, level), count.clone()));
                 },
             }
@@ -1392,6 +1589,16 @@ impl<'a> Ctx<'a> {
         let mut out: Vec<Arg> = Vec::new();
         for (p, a) in sig.params.iter().zip(args.iter()) {
             if let Some(t) = p.ty.scalar() {
+                // the system takes all 64 bits of a number, whatever the program calls it, and so does what the library has for
+                // arrays and dictionaries of them
+                if self.narrow && t == Number::UInt64 && (selector.contains("Wyve$Wide") || iface.contains("Wyve$Wide") || iface == "Wyve$Output" || iface == "Wyve$Format" || SYSTEM.iter().any(|s| s.1 == iface)) {
+                    let a = if let Expr::Cast(Number::UInt64, a) = a { &**a } else { a };
+                    let wide = self.ty_of(a) == Some(Number::Wide) || ["Wyve$Memory", "Wyve$Registers"].contains(&iface) && selector.contains("64:") && self.ty_of(a).is_none();
+                    if wide {
+                        out.push(Arg::Val(t, self.expr(Number::Wide, a)?));
+                        continue;
+                    }
+                }
                 out.push(Arg::Val(t, self.expr(t, a)?));
                 continue;
             }
@@ -1401,11 +1608,13 @@ impl<'a> Ctx<'a> {
                 None => return self.err(format!("`{}` is not defined", x)),
             };
             let of_struct = shape.iter().any(|s| s.1.as_ref().map_or(false, |r| r.has(&p.name)));
-            if !of_struct && self.records.iter().any(|r| !self.columnar.contains(&r.ty) && r.has(&x)) {
+            if !of_struct && self.records.iter().chain(self.ones.with(&x).iter()).any(|r| !self.columnar.contains(&r.ty) && r.has(&x)) {
                 return self.err_note(format!("`{}` is not an array of its own: its values lie between the other fields", x),
                     vec![String::from("@layout(columns) on the struct would make it one")]);
             }
-            if q.ty.elem() != p.ty.elem() {
+            // to the library, both with 64 bits are one
+            let bits = |t: Option<Number>| if iface.starts_with("Wyve$") && t == Some(Number::Wide) { Some(Number::UInt64) } else { t };
+            if bits(q.ty.elem()) != bits(p.ty.elem()) {
                 return self.err(format!("`{}` does not point at what `{}` expects", x, p.name));
             }
             if q.ty.is_const() && !p.ty.is_const() {
@@ -1477,7 +1686,7 @@ impl<'a> Ctx<'a> {
                 None if sig.contracts.symbol.is_some() => continue,
                 None => return self.cannot(format!("calling `{}` needs @bounds on its parameter `{}`", selector, p.name)),
             };
-            match lookup(&self.lens, x) {
+            match self.length_of(x) {
                 Some(len) => checks.push((p.name.clone(), n.clone(), len.clone())),
                 None => return self.cannot(format!("passing `{}` on needs its length: add @bounds({}: <length parameter>)", x, x)),
             }
@@ -1522,7 +1731,7 @@ impl<'a> Ctx<'a> {
                         }
                     }
                 }
-                let before = lookup(&self.lens, l);
+                let before = self.length_of(l);
                 for c in checks.iter_mut() {
                     if Some(&c.2) == before {
                         c.2 = size_name(&y);
@@ -1669,7 +1878,7 @@ impl<'a> Ctx<'a> {
                     if self.array_of_structs(a).is_none() {
                         return self.invoke_inside(dst, &r, i, s, args);
                     }
-                    self.call(dst, &r.ty, s, &on(eb(Op::Add, ev(a), (**i).clone()), args), true)
+                    self.call(dst, &r.ty, s, &on(eb(Op::Add, ev(a), self.place(i)), args), true)
                 }
                 Expr::Text(_) => self.call(dst, "Wyve$String", s, &on((**to).clone(), args), true),
                 // the result of a call, by now in a variable
@@ -1772,6 +1981,13 @@ impl<'a> Ctx<'a> {
 
     /// Something else may lead to `x` now.
     fn lose(&mut self, x: &str) {
+        // the program has only one list of these, so what is so here only goes in front of it
+        if let Some((one, length)) = self.ones.arrays.get(x) {
+            if !self.arrays.iter().any(|p| p.name == x) {
+                self.arrays.push(one.clone());
+                self.lens.push((String::from(x), length.clone()));
+            }
+        }
         for p in self.arrays.iter_mut() {
             if p.name == x {
                 p.noalias = false;
@@ -1810,7 +2026,7 @@ impl<'a> Ctx<'a> {
                 return Ok((seq(code, Code::Lit(self.pools, own, text.clone())), self.clone()));
             }
         }
-        let len = match lookup(&self.lens, &v.bytes) {
+        let len = match self.length_of(&v.bytes) {
             Some(len) => len,
             None => return self.err(String::from("this string has no known length")),
         };
@@ -1945,9 +2161,18 @@ impl<'a> Ctx<'a> {
                 let args = all(args).into_iter().enumerate().map(|(k, a)| tops.get(k).map_or(a.clone(), |f| fit(&a, f.1))).collect();
                 Expr::Call(i.clone(), s.clone(), args)
             }
+            Expr::Call(i, s, args) if s == PART && self.string(i).is_some() => {
+                Expr::Call(i.clone(), s.clone(), all(args).iter().map(|a| fit(a, Number::UInt64)).collect())
+            }
             Expr::Call(i, s, args) => Expr::Call(i.clone(), s.clone(), self.fitted_args(self.named_sig(i, s), all(args))),
             Expr::Send(to, s, args) => {
-                let sig = self.struct_of(to).and_then(|n| self.sig_of(&n, true, s));
+                // `[p.name substringFromIndex:b ? 2 : 3]`: what is sent to may be a string that has no name
+                let is_text = matches!(&**to, Expr::Text(_)) || self.makes_text(to);
+                let ty = if is_text { Some(String::from("Wyve$String")) } else { self.struct_of(to) };
+                let sig = ty.and_then(|n| self.sig_of(&n, true, s));
+                if is_text && s == PART {
+                    return Expr::Send(Box::new(self.fitted(to)), s.clone(), all(args).iter().map(|a| fit(a, Number::UInt64)).collect());
+                }
                 Expr::Send(Box::new(self.fitted(to)), s.clone(), self.fitted_args(sig, all(args)))
             }
             Expr::Binary(op, a, b) if matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne) => {
@@ -1959,6 +2184,15 @@ impl<'a> Ctx<'a> {
                     }
                 }
                 eb(*op, a, b)
+            }
+            // `n >> (big ? 4 : 5)` is as `n >> 4`: the number is of the type of what it is used with
+            Expr::Binary(op, a, b) if picks_number(a) != picks_number(b) => {
+                let (a, b) = (self.fitted(a), self.fitted(b));
+                let other = if picks_number(&a) { &b } else { &a };
+                match self.ty_of(other) {
+                    Some(t) if t != Number::Int && self.ty_of(&eb(*op, other.clone(), Expr::Int(1))) == Some(t) => eb(*op, fit(&a, t), fit(&b, t)),
+                    _ => eb(*op, a, b),
+                }
             }
             e => e.with_parts(&|a| self.fitted(a)),
         }
@@ -2219,7 +2453,8 @@ impl<'a> Ctx<'a> {
                     inner.add_var(x.clone(), Number::Bool, false);
                 }
                 Expr::Index(a, i) => {
-                    if let Some(r) = inner.array_of_structs(a).cloned() {
+                    // or of structs that it is in, as `self.libs`
+                    if let Some(r) = inner.record(a) {
                         for (f, t) in r.fields.iter() {
                             pre.push(Code::Set(*t, format!("{}.{}", x, f), inner.expr(*t, &Expr::Index(r.field(f), i.clone()))?));
                         }
@@ -2233,9 +2468,11 @@ impl<'a> Ctx<'a> {
                     pre.push(Code::Set(t, x.clone(), inner.expr(t, e)?));
                     inner.add_var(x.clone(), t, false);
                 }
+                // how many there are, or a field of a struct with that name
                 Expr::Var(_) => {
-                    pre.push(set(x, inner.expr(Number::UInt64, e)?));
-                    inner.add_var(x.clone(), Number::UInt64, false);
+                    let t = inner.ty_of(e).unwrap_or(Number::UInt64);
+                    pre.push(Code::Set(t, x.clone(), inner.expr(t, e)?));
+                    inner.add_var(x.clone(), t, false);
                 }
                 _ => {}
             }
@@ -2312,7 +2549,7 @@ impl<'a> Ctx<'a> {
             Stmt::Record(ty, b, es, list, l) if es.len() == 1 => {
                 if let Expr::Index(_, _) = &es[0] {
                     let (a, i) = of_struct(&es[0])?;
-                    return Some(vec![Stmt::Declare(size, x.clone(), i, *l), Stmt::Record(ty.clone(), b.clone(), vec![eat(&a, Expr::Var(x))], *list, *l)]);
+                    return Some(vec![Stmt::Declare(size, x.clone(), self.place(&i), *l), Stmt::Record(ty.clone(), b.clone(), vec![eat(&a, Expr::Var(x))], *list, *l)]);
                 }
                 if ty != "Wyve$String" {
                     return None;
@@ -2334,11 +2571,11 @@ impl<'a> Ctx<'a> {
             }
             Stmt::Set(b, add, e, l) => {
                 let (a, i) = of_struct(e)?;
-                Some(vec![Stmt::Declare(size, x.clone(), i, *l), Stmt::Set(b.clone(), *add, eat(&a, Expr::Var(x)), *l)])
+                Some(vec![Stmt::Declare(size, x.clone(), self.place(&i), *l), Stmt::Set(b.clone(), *add, eat(&a, Expr::Var(x)), *l)])
             }
             Stmt::Return(Some(e), l) => {
                 let (a, i) = of_struct(e)?;
-                Some(vec![Stmt::Declare(size, x.clone(), i, *l), Stmt::Return(Some(eat(&a, Expr::Var(x))), *l)])
+                Some(vec![Stmt::Declare(size, x.clone(), self.place(&i), *l), Stmt::Return(Some(eat(&a, Expr::Var(x))), *l)])
             }
             Stmt::Loop(iv, lo, sub, hi, b, l) => {
                 // worked out again for each round, as it says
@@ -2439,6 +2676,51 @@ impl<'a> Ctx<'a> {
         Ok(all_then(room, self.turns(test, b, step)?))
     }
 
+    /// The body of a loop. What a round makes for itself goes with it, as with ARC: it has a pool then, if the language lets it have one
+    /// there, which is if nothing of that is for later.
+    fn round(&self, b: &[Stmt]) -> E<Code> {
+        let plain = self.stmts(b)?;
+        if !self.by_rounds || !self.makes(&plain) || self.lengthens(&plain) {
+            return Ok(plain);
+        }
+        let mut c = self.clone();
+        c.pools += 1;
+        Ok(match c.stmts(b) {
+            Ok(code) => seq(Code::Open(self.pools, Vec::new()), seq(code, Code::Close(self.pools, Vec::new()))).keeping(self.pools),
+            Err(_) => plain,
+        })
+    }
+
+    /// Does an array from outside get longer in `code`? It would have to move out of a pool there each time that this closes.
+    fn lengthens(&self, code: &Code) -> bool {
+        let is_old = |x: &String, k: usize| k < self.pools || self.array_named(x).is_some() || self.growing.iter().any(|g| g.0 == *x);
+        let mut found = false;
+        code.each(&mut |c| match c {
+            Code::Grow(k, _, x, _) => found = found || is_old(x, *k),
+            Code::Call(c) => for ((x, _, k), _) in c.takes.iter() {
+                found = found || is_old(x, *k);
+            },
+            _ => {}
+        });
+        found
+    }
+
+    /// Does the round of a loop, `code`, take memory for something of its own? A part of a string is only read where it is.
+    fn makes(&self, code: &Code) -> bool {
+        const READS: [&str; 6] = ["substringToIndex_", "substringFromIndex_", "substringWithRange_", "substringFrom_length_", "stringByTrimmingWhitespace", "keyAt_"];
+        let is_new = |x: &String| self.array_named(x).is_none();
+        let mut found = false;
+        code.each(&mut |c| match c {
+            Code::Alloc(k, _, _, _) | Code::Join(k, _, _, _, _, _) => found = found || *k == self.pools,
+            Code::Grow(k, _, x, _) => found = found || *k == self.pools && is_new(x),
+            Code::Call(c) => if let Some((_, _, k)) = &c.bind {
+                found = found || *k == self.pools && !(c.fun.starts_with("Wyve$") && READS.iter().any(|r| c.fun.contains(r)));
+            },
+            _ => {}
+        });
+        found
+    }
+
     fn turns(&self, test: &Expr, b: &[Stmt], step: Code) -> E<Code> {
         let jumps = b.iter().any(|s| leaves(s));
         let j = format!(".j{}", self.depth);
@@ -2449,7 +2731,7 @@ impl<'a> Ctx<'a> {
         let mut n = 0;
         if !jumps && pull(&self.temp, &self.fitted(test), &mut n).0.is_empty() {
             let test = self.asked(test)?;
-            return Ok(Code::While(test, Box::new(and_then(inner.stmts(b)?, step))));
+            return Ok(Code::While(test, Box::new(and_then(inner.round(b)?, step))));
         }
         let go = |c: Code| if jumps { seq(Code::Set(Number::Int, j.clone(), Val::Lit(Number::Int, 0)), c) } else { c };
         let ask = self.asked_into(self.temp.clone(), &x, test)?;
@@ -2459,7 +2741,7 @@ impl<'a> Ctx<'a> {
             let left = cmp(Number::Int, Op::Eq, var(Number::Int, &j), Val::Lit(Number::Int, 1));
             next = branch(left, Code::Set(Number::Bool, x.clone(), truth(false)), next);
         }
-        let round = and_then(inner.stmts(b)?, next);
+        let round = and_then(inner.round(b)?, next);
         Ok(go(seq(ask, Code::While(var(Number::Bool, &x), Box::new(go(round))))))
     }
 
@@ -2598,7 +2880,7 @@ impl<'a> Ctx<'a> {
         let (calls, e) = pulled_call(&c.temp, &c.fitted(e));
         let code = c.with_pulled(&calls, &e, &|c, e| {
             let d = c.target(e)?;
-            if d.sig.gives != Gives::Array(t) {
+            if d.sig.gives != Gives::Array(t) && !(c.narrow && t == Number::Wide && d.sig.gives == Gives::Array(Number::UInt64)) {
                 return c.err(format!("`{}` does not return a `{} *`", d.sig.selector, ty));
             }
             c.invoke_into(x, t, e)
@@ -2820,11 +3102,12 @@ impl<'a> Ctx<'a> {
                     ("addObjectsFromArray:", [y]) => c.add_all(x, ty, *level, y)?,
                     // of itself, for the prelude: see `ROOMS`
                     ("add$part:count:", [start, many]) => c.add_all(x, ty, *level, &crate::rows::part_of(x, start.clone(), many.clone()))?,
+                    ("add$room:", [many]) => c.add_room(x, ty, *level, many)?,
                     ("sort", []) => {
                         if Number::named(ty).is_none() {
                             return c.cannot(format!("sorting an array of `{}` by itself; `sortUsingComparator:` takes a block that says how", ty));
                         }
-                        c.call(None, "Wyve$Sort", &format!("{}:count:", ty), &[ev(x), ev(&count)], false)?
+                        c.call(None, "Wyve$Sort", &format!("{}:count:", in_library(ty)), &[ev(x), ev(&count)], false)?
                     }
                     ("removeLastObject", []) => set(&count, bin(Op::Sub, uv(&count), u64_of(1))),
                     _ => return c.err(format!("an array has `addObject:`, `insertObject:atIndex:`, `removeObjectAtIndex:`, `removeLastObject`, `removeAllObjects` and `sort`, and `{}`, and `addObjectsFromArray:`; there is no `{}`", count, s)),
@@ -2846,7 +3129,7 @@ impl<'a> Ctx<'a> {
                         });
                     }
                     let n = if lookup(&c.levels, x).is_some() { length_name(x) } else {
-                        match lookup(&c.lens, x) {
+                        match c.length_of(x) {
                             Some(n) => n.clone(),
                             None => return c.err(format!("sorting `{}` needs its length: add @bounds({}: <length parameter>)", x, x)),
                         }
@@ -2855,7 +3138,7 @@ impl<'a> Ctx<'a> {
                         return c.cannot(String::from("sorting an array whose length is a product"));
                     }
                     let n = if n.starts_with(".n.") { many_of(x) } else { n };
-                    let code = c.call(None, "Wyve$Sort", &format!("{}:count:", t.name()), &[ev(x), Expr::Var(n)], false)?;
+                    let code = c.call(None, "Wyve$Sort", &format!("{}:count:", in_library(t.name())), &[ev(x), Expr::Var(n)], false)?;
                     return Ok((code, c));
                 }
             }
@@ -2901,7 +3184,7 @@ impl<'a> Ctx<'a> {
             return c.err(String::from("what a pool holds is gone when it closes: make outside it the string that is to be returned"));
         }
         c.lives(&v.bytes)?;
-        match lookup(&c.lens, &v.bytes) {
+        match c.length_of(&v.bytes) {
             Some(len) => {
                 let last = Code::RetPart(v.bytes.clone(), len.clone(), off, n);
                 Ok((all_then(all, last), c))
@@ -2936,11 +3219,11 @@ impl<'a> Ctx<'a> {
         if p.ty.is_const() && !c.is_own_array(&x) {
             return c.err(format!("`{}` is `const`, and what is returned may be written to", x));
         }
-        if c.records.iter().any(|r| r.has(&x)) {
+        if c.records.iter().chain(c.ones.with(&x).iter()).any(|r| r.has(&x)) {
             return c.cannot(String::from("returning a field of an array of structs"));
         }
         c.lives(&x)?;
-        let len = match lookup(&c.lens, &x) {
+        let len = match c.length_of(&x) {
             Some(len) => len.clone(),
             None => return c.err(format!("returning `{}` needs its length: add @bounds({}: <length parameter>)", x, x)),
         };
@@ -3122,6 +3405,13 @@ impl<'a> Ctx<'a> {
                             let inner = Stmt::If((**q).clone(), a.clone(), Vec::new(), *line);
                             return self.stmt(&Stmt::If((**p).clone(), vec![inner], Vec::new(), *line));
                         }
+                        // `if (n < 8 || i > n - 8) { return 0; }` is two tests that return: in a variable, LLVM
+                        // does not see what holds after them, and asks again at each element
+                        Expr::Binary(Op::Or, p, q) if can_stop(q) && matches!(&a[..], [one] if is_short_return(one)) => {
+                            let first = Stmt::If((**p).clone(), a.clone(), Vec::new(), *line);
+                            let second = Stmt::If((**q).clone(), a.clone(), Vec::new(), *line);
+                            return Ok((c.stmts(&[first, second])?, c));
+                        }
                         _ => {}
                     }
                 }
@@ -3188,7 +3478,7 @@ impl<'a> Ctx<'a> {
                     None => return self.err(format!("`{}` is not a type", ty)),
                 };
                 let v = format!(".new.{}", shown(t));
-                let value = self.assigned(t, &v, e)?;
+                let value = self.assigned(t, &v, &fit(e, t))?;
                 parts.push((String::from(x), v, t));
                 value
             }
@@ -3203,6 +3493,23 @@ impl<'a> Ctx<'a> {
         // in each branch by itself: where there was room, it need not be checked again
         let test = cmp(Number::UInt64, Op::Ge, uv(&count), room);
         Ok(all_then(vec![value, branch(test, all_then(grow, put.clone()), put), set(&count, bin(Op::Add, uv(&count), u64_of(1)))], Code::Skip))
+    }
+
+    /// So many elements more at the end of `x`, for the prelude: see `ROOMS`. What is in them is whatever is there.
+    fn add_room(&self, x: &str, ty: &str, level: usize, many: &Expr) -> E<Code> {
+        let (count, length, room) = (count_name(x), length_name(x), self.room(x));
+        let parts: Vec<(String, Number)> = match (self.array_of_structs(x), Number::named(ty)) {
+            (Some(q), _) => q.fields.iter().map(|(f, t)| (q.field(f), *t)).collect(),
+            (None, Some(t)) => vec![(String::from(x), t)],
+            _ => return self.err(format!("`{}` is not a type", ty)),
+        };
+        let size = parts.iter().map(|p| size_of(p.1)).sum();
+        let mut more = vec![longer(&length, &room, if self.narrow { 0 } else { size })];
+        more.extend(parts.into_iter().map(|(a, t)| Code::Grow(level, t, a, length.clone())));
+        Ok(all_then(vec![
+            set(".all", bin(Op::Add, uv(&count), self.expr(Number::UInt64, many)?)),
+            branch(cmp(Number::UInt64, Op::Gt, uv(".all"), room), all_then(more, Code::Skip), Code::Skip),
+        ], set(&count, uv(".all"))))
     }
 
     /// `[x addObjectsFromArray:y]`: room for all of them at once, then a copy. `y` may be a string.
@@ -3228,7 +3535,7 @@ impl<'a> Ctx<'a> {
         let length = length_name(x);
         let room = self.room(x);
         let inner = self.with_var(".many", Number::UInt64).with_var(".was", Number::UInt64);
-        let more = seq(longer(&length, &room), Code::Grow(level, t, String::from(x), length.clone()));
+        let more = seq(longer(&length, &room, if self.narrow { 0 } else { size_of(t) }), Code::Grow(level, t, String::from(x), length.clone()));
         let all = vec![
             set(".many", self.expr(Number::UInt64, &many)?),
             set(".was", uv(&count)),
@@ -3272,7 +3579,7 @@ impl<'a> Ctx<'a> {
             // the first there was, which a kernel has too
             ("exp", true) => String::from(if part == "flat" { "exp" } else { "expOne" }),
             ("exp", false) => String::from(if part == "flat" { "expd" } else { "expdOne" }),
-            ("atan2" | "tanh", false) => format!("{}{}", name, if part == "flat" { "" } else { "One" }),
+            ("atan2" | "tanh" | "exp2", false) => format!("{}{}", name, if part == "flat" { "" } else { "One" }),
             (n, true) => format!("{}f", n),
             (n, false) => String::from(n),
         };
@@ -3355,8 +3662,8 @@ impl<'a> Ctx<'a> {
             all.extend_from_slice(&body[1..]);
             return self.stmts(&all);
         }
-        // `exp`, `atan2` and `tanh` have a way without a branch for loops that fill arrays, and one that is shorter by itself
-        let has_both = |e: &Expr| matches!(e, Expr::Call(i, f, _) if i == LIB && ["exp", "atan2", "tanh"].contains(&f.as_str()));
+        // `exp`, `exp2`, `atan2` and `tanh` have a way without a branch for loops that fill arrays, and one that is shorter by itself
+        let has_both = |e: &Expr| matches!(e, Expr::Call(i, f, _) if i == LIB && ["exp", "exp2", "atan2", "tanh"].contains(&f.as_str()));
         let flat;
         let s = match s {
             Stmt::Loop(_, _, _, _, body, _) if body.iter().all(|s| matches!(s, Stmt::Assign(_, _, _, _, _))) && any_expr(body, &has_both) => {
@@ -3400,7 +3707,7 @@ fn element_of(t: Number, e: &Expr) -> Option<Vec<u8>> {
             Number::Int => ((1 << 31) - 1, 4),
             Number::UInt32 => (u32::MAX as u64, 4),
             Number::Int64 => ((1 << 63) - 1, 8),
-            Number::UInt64 => (u64::MAX, 8),
+            Number::UInt64 | Number::Wide => (u64::MAX, 8),
             _ => return None,
         };
         if n > most || minus && !matches!(t, Number::Int | Number::Int64) {
@@ -3485,6 +3792,10 @@ pub struct Shared<'a> {
     pub parts: &'a [(String, String, String)],
     pub layouts: &'a [(String, Vec<u64>, u64)],
     pub callees: &'a [Callee],
+    /// Where those with each selector are among them, in order
+    pub by_selector: &'a HashMap<&'a str, Vec<usize>>,
+    pub ones: &'a Ones,
+    pub narrow: bool,
 }
 
 /// Is there a hint in `e` that no jump would get? `whole`: is `e` all that an `if` asks?
@@ -3505,7 +3816,69 @@ fn refused<T>(line: u64, message: &str, notes: &[&str]) -> E<T> {
     Err(vec![m])
 }
 
-pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s: &Sig, body: &[Stmt], line: u64, marks: Marks) -> E<Fun> {
+/// May the method have a pool of its own? What it makes and gives back cannot be in that, and is refused there.
+fn may_keep_to_itself(iface: &str, s: &Sig) -> bool {
+    let k = &s.contracts;
+    let is_ours = !iface.starts_with("Wyve$") && !iface.contains("any$") && !iface.starts_with("WYVProgram") && !crate::load::is_prelude(iface);
+    is_ours && !matches!(s.gives, Gives::String | Gives::Array(_) | Gives::Held(_, _))
+        && k.task.is_none() && !k.here && k.accel.is_none() && k.interrupt.is_none() && k.symbol.is_none() && !k.gives_place
+}
+
+/// Is it a method of the program, where each round of a loop can give back what it made? A task may wait in the middle of one.
+fn gives_by_rounds(iface: &str, s: &Sig) -> bool {
+    let k = &s.contracts;
+    let is_ours = !iface.starts_with("Wyve$") && !iface.contains("any$") && !crate::load::is_prelude(iface);
+    is_ours && k.task.is_none() && !k.here && k.accel.is_none() && k.interrupt.is_none()
+}
+
+/// Does it make an array longer that it was given, or may what it calls do so? That would have to move out of a pool each time.
+fn lengthens_given(f: &Fun) -> bool {
+    let is_given = |x: &String| f.hands.iter().any(|h| h.0 == *x);
+    let mut found = false;
+    f.body.each(&mut |c| match c {
+        Code::Grow(_, _, x, _) => found = found || is_given(x),
+        Code::Call(c) => found = found || c.takes.iter().any(|t| is_given(&t.0.0)),
+        _ => {}
+    });
+    found
+}
+
+/// Does it take memory that stays when it returns, if what it calls does as `leaves` says?
+pub fn leaves_memory(b: &Code, leaves: &dyn Fn(&crate::typed::Call) -> bool) -> bool {
+    let mut found = false;
+    b.each(&mut |c| match c {
+        Code::Alloc(0, _, _, _) | Code::Join(0, _, _, _, _, _) | Code::Grow(0, _, _, _) => found = true,
+        // what is for a pool inside goes with that
+        Code::Call(c) if matches!(&c.bind, Some((_, _, k)) if *k > 0) => {}
+        Code::Call(c) => found = found || leaves(c),
+        _ => {}
+    });
+    found
+}
+
+/// Is what it gives for the outermost pool of who calls it?
+fn is_outermost(c: &crate::typed::Call) -> bool {
+    matches!(&c.bind, Some((_, _, 0))) || c.takes.iter().any(|t| t.0.2 == 0)
+}
+
+/// The function of a method, and, where that may be of use, the same with a pool of its own: what it makes for itself goes when it
+/// returns then, as with ARC, which nobody can tell but by the memory. Which of them it is, the whole program says.
+pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s: &Sig, body: &[Stmt], line: u64, marks: Marks) -> E<(Fun, Option<Fun>)> {
+    // the loops first with rounds that give back what they made. Where that does not fit, and where there is a mistake, without
+    let one = |has_pool: bool| match elab_in(all, consts, iface, symbol, s, body, line, marks, has_pool, gives_by_rounds(iface, s)) {
+        Err(_) if gives_by_rounds(iface, s) => elab_in(all, consts, iface, symbol, s, body, line, marks, has_pool, false),
+        done => done,
+    };
+    let f = one(false)?;
+    let own = if may_keep_to_itself(iface, s) && !lengthens_given(&f) && leaves_memory(&f.body, &is_outermost) {
+        one(true).ok()
+    } else {
+        None
+    };
+    Ok((f, own))
+}
+
+fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s: &Sig, body: &[Stmt], line: u64, marks: Marks, has_pool: bool, by_rounds: bool) -> E<Fun> {
     let k = &s.contracts;
     let structs = all.structs;
     if k.vectorize.is_some() || k.airborne || !k.limits.is_empty() {
@@ -3524,12 +3897,12 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
     // a parameter is a variable like any other, but for a length, which the checks go by
     let is_length = |x: &str| k.bounds.iter().any(|b| b.1 == x || factors(&b.1).map_or(false, |f| f.0 == x || f.1 == x));
     let mut c = Ctx {
-        callees: all.callees, sig: s, consts, structs, parts: all.parts, columnar: all.columnar,
+        callees: all.callees, by_selector: all.by_selector, ones: all.ones, sig: s, consts, structs, parts: all.parts, columnar: all.columnar,
         arrays: Kept::of(s.params.iter().filter(|p| p.ty.elem().is_some()).cloned().collect()),
         lens: Kept::of(k.bounds.clone()), vars: Kept::of(Vec::new()), line, temp: String::from(".c"), depth: 0, jump: None,
         records: Kept::of(Vec::new()), values: Kept::of(Vec::new()), strings: Kept::of(Vec::new()), literals: Kept::of(Vec::new()), pools: 0, levels: Kept::of(Vec::new()),
-        growing: Kept::of(Vec::new()), marks: if k.accel.is_none() { marks } else { Marks::None }, into: None, base: None, resets: Kept::of(Vec::new()),
-        walked: Kept::of(Vec::new()), fixed: Kept::of(Vec::new()),
+        growing: Kept::of(Vec::new()), marks: if k.accel.is_none() { marks } else { Marks::None }, by_rounds, into: None, base: None, resets: Kept::of(Vec::new()),
+        walked: Kept::of(Vec::new()), fixed: Kept::of(Vec::new()), narrow: all.narrow && !crate::load::is_prelude(iface) && !iface.starts_with("Wyve$") && !iface.contains("any$") && k.accel.is_none(),
     };
     for p in s.params.iter() {
         if let Some(t) = p.ty.scalar() {
@@ -3605,15 +3978,6 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
         add_buf(&mut c, &mut bufs, name.clone(), Number::Byte, u64_of(text.len() as u64), text.clone(), true);
         c.literals.push((text, name));
     }
-    // somewhere to put a struct from a variable, for the types that turn out to need it
-    let ones: Vec<Record> = structs.iter().map(|(ty, fs)| Record { base: one_of(ty), ty: ty.clone(), fields: fs.clone(), columns: false, layout: None }).collect();
-    for r in ones.iter() {
-        for (f, t) in r.fields.iter() {
-            c.arrays.push(Param { name: r.field(f), ty: Type::Pointer(*t, false), noalias: true });
-            c.lens.push((r.field(f), size_name(&r.field(f))));
-        }
-        c.records.push(r.clone());
-    }
     // the arrays it can grow get a name that can move, and all but the callers' own checks see only that
     let mut first: Vec<Code> = Vec::new();
     let mut hands: Vec<(String, String)> = Vec::new();
@@ -3640,7 +4004,13 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
         c.add_var(count, Number::UInt64, false);
     }
     resets(rest, &mut c.resets);
-    let mut b = c.stmts(rest)?;
+    let mut b = if has_pool {
+        let mut c = c.clone();
+        c.pools = 1;
+        seq(Code::Open(0, Vec::new()), seq(c.stmts(rest)?, Code::Close(0, Vec::new()))).keeping(0)
+    } else {
+        c.stmts(rest)?
+    };
     if !hands.is_empty() {
         b = b.handing(&hands);
         if s.flat.ret.is_none() {
@@ -3649,15 +4019,18 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
         b = all_then(first, b);
     }
     let calls = b.calls();
-    let passes = |x: &String| calls.iter().any(|k| k.args.iter().any(|a| matches!(a, Arg::Ptr(y, _) if x == y)));
+    let passed: HashSet<&str> = calls.iter().flat_map(|k| k.args.iter()).filter_map(|a| match a {
+        Arg::Ptr(y, _) => Some(y.as_str()),
+        _ => None,
+    }).collect();
     let mut records = c.records.to_vec();
-    for r in ones.iter() {
-        if r.names().iter().any(|x| passes(x)) {
+    // somewhere to put a struct from a variable, for the types that turned out to need it
+    if passed.iter().any(|x| x.starts_with(".one.")) {
+        for r in all.ones.records.iter().filter(|r| r.names().iter().any(|x| passed.contains(x.as_str()))) {
             for (f, t) in r.fields.iter() {
                 bufs.push(Buf { name: r.field(f), elem: *t, len: u64_of(1), data: Vec::new() });
             }
-        } else {
-            records.retain(|o| o.base != r.base);
+            records.push(r.clone());
         }
     }
     let mut made = Vec::new();
@@ -3712,7 +4085,9 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
             Some(Accel::Scan | Accel::Near | Accel::Order) => refused(line, "scan required, but these are not the loops of one", &[
                 "@bounds(a: n, b: n) on arrays of Wyve$Byte, and no more than this, with one or more tests:",
                 "  for (Wyve$UInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }",
+                "  or with `||` in place of each `&&`, and",
                 "  return n;",
+                "or `Wyve$UInt64 m = 0;`, `if (a[i] == c || a[i] < d) { m |= (Wyve$UInt64)1 << i; }` in the same loop, and `return m;`",
             ]),
             _ => refused(line, "transposition required, but these are not the loops of one", &[
                 "@bounds(a: rows * columns, out: columns * rows), with `out` `restrict`, and",

@@ -1,0 +1,27 @@
+// Variables that share a name but are of another kind, each taken along by a block: the one that is known there is meant. So with blocks.
+@interface P : Struct
+@property int k;
+@end
+@interface Q : Struct
+@property int k;
+@property int z;
+@end
+int main(void) {
+    { Log(@"@0"); { Q a = {2, 3}; void (^f)(int) = ^(int n) { Log(@"%d", a.k + n); }; f(0); } P a = {1}; Log(@"%d", a.k); }
+    { Log(@"@1"); { Q a = {2, 3}; a.k += 1; } P a = {1}; void (^f)(int) = ^(int n) { Log(@"%d", a.k + n); }; f(0); }
+    { Log(@"@2"); { MutableArray<int> *m = [MutableArray array]; [m addObject:7]; void (^f)(int) = ^(int n) { Log(@"%d %zu", m[0], m.count); }; f(1); } Array<int> *m = @[1, 2]; Log(@"%zu", m.count); }
+    { Log(@"@3"); { String *m = @"q"; Log(@"%@", m); } int m = 4; [@[1, 2] enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { Log(@"%d", x * m); }]; }
+    { Log(@"@4"); { String *m = @"q"; Log(@"%@", m); } __block int m = 4; [@[1, 2] enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { m += x; }]; Log(@"%d", m); }
+    { Log(@"@5"); { String *m = @"q"; Log(@"%@", m); } int m = 4; int (^f)(int) = ^int(int n) { return n * m; }; int (^g)(int) = ^int(int n) { return f(n) + m; }; Log(@"%d", g(2)); }
+    { Log(@"@6"); { String *m = @"q"; Log(@"%@", m); } int m = 4; int (^g)(int) = ^int(int m) { return m + 1; }; Log(@"%d %d", g(2), m); }
+    { Log(@"@7"); { String *m = @"q"; Log(@"%@", m); } int m = 4; int (^g)(int) = ^int(int n) { int m = n; return m + 1; }; Log(@"%d %d", g(2), m); }
+    { Log(@"@8"); { String *m = @"q"; Log(@"%@", m); } int m = 4; MutableArray<int> *xs = [@[5, 1, 3] mutableCopy]; [xs sortUsingComparator:^ComparisonResult(int a, int b) { return abs(a - m) < abs(b - m) ? OrderedAscending : abs(a - m) > abs(b - m) ? OrderedDescending : a < b ? OrderedAscending : OrderedDescending; }]; Log(@"%d %d %d", xs[0], xs[1], xs[2]); }
+    { Log(@"@9"); { int m = 3; Log(@"%d", m); } P m = {6}; void (^f)(P) = ^(P q) { Log(@"%d", q.k * m.k); }; f(m); }
+    { Log(@"@10"); { int m = 3; Log(@"%d", m); } MutableDictionary<int> *m = [MutableDictionary dictionary]; m[@"a"] = 5; int (^f)(String *) = ^int(String *s) { return m[s]; }; Log(@"%d", f(@"a")); }
+    { Log(@"@11"); { int m = 3; Log(@"%d", m); } MutableString *m = [MutableString string]; [m appendString:@"ab"]; int (^f)(int) = ^int(int s) { return (int)m.length + s; }; Log(@"%d", f(1)); }
+    { Log(@"@12"); { int m = 3; Log(@"%d", m); } String *m = @"ab"; [@[1, 2] enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { void (^f)(int) = ^(int n) { Log(@"%@%d", m, n); }; f(x); }]; }
+    { Log(@"@13"); { int (^f)(int) = ^int(int n) { return n * 2; }; Log(@"%d", f(4)); void (^g)(void) = ^{ Log(@"%d", f(5)); }; g(); } void (^f)(int) = ^(int n) { Log(@"out %d", n); }; f(1); }
+    { Log(@"@14"); { P m = {5}; for (int i = 0; i < 2; i++) { int (^g)(int) = ^int(int n) { return m.k + n + i; }; Log(@"%d", g(m.k)); } } int m = 1; m += 1; Log(@"%d", m); }
+    { Log(@"@15"); { P m = {5}; Log(@"%d", m.k); } { int m = 2; Log(@"%d", m); } { String *m = @"s"; void (^g)(int) = ^(int n) { Log(@"%@%zu", m, m.length); }; g(1); } }
+    return 0;
+}

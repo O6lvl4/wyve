@@ -1,0 +1,85 @@
+// Loops over arrays that may have more room than elements: what is behind the last one is no element, although there is memory.
+@interface T
++ (void)to:(MutableArray<int> *)out from:(Array<int> *)xs upTo:(UInteger)n;
++ (void)moved:(MutableArray<int> *)xs by:(UInteger)k upTo:(UInteger)n;
++ (int)sum:(MutableArray<int> *)xs upTo:(UInteger)n;
++ (int)steps:(MutableArray<int> *)xs upTo:(UInteger)n;
++ (void)rows:(MutableArray<int> *)xs to:(MutableArray<int> *)out wide:(UInteger)k upTo:(UInteger)n;
++ (UInteger)most:(MutableArray<int> *)xs upTo:(UInteger)n;
+@end
+
+@implementation T
++ (void)to:(MutableArray<int> *)out from:(Array<int> *)xs upTo:(UInteger)n {
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] * 3 + 1; }
+}
+
++ (void)moved:(MutableArray<int> *)xs by:(UInteger)k upTo:(UInteger)n {
+    for (UInteger i = 0; i < n; i++) { xs[i + k] = xs[i] + 1; }
+}
+
++ (int)sum:(MutableArray<int> *)xs upTo:(UInteger)n {
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) { s += xs[i]; }
+    [xs addObject:s];
+    return s;
+}
+
++ (int)steps:(MutableArray<int> *)xs upTo:(UInteger)n {
+    int s = 0;
+    for (UInteger i = 0; i + 1 < n; i++) {
+        if (xs[i + 1] < xs[i]) { s += 1; }
+    }
+    [xs addObject:s];
+    return s;
+}
+
++ (void)rows:(MutableArray<int> *)xs to:(MutableArray<int> *)out wide:(UInteger)k upTo:(UInteger)n {
+    for (UInteger r = 0; r < n; r++) {
+        int s = 0;
+        for (UInteger c = 0; c < k; c++) { s += xs[r * k + c]; }
+        out[r] = s;
+    }
+    [xs addObject:0];
+}
+
++ (UInteger)most:(MutableArray<int> *)xs upTo:(UInteger)n {
+    UInteger m = 0;
+    for (UInteger i = 1; i < n; i++) {
+        if (xs[i] > xs[m]) { m = i; }
+    }
+    [xs addObject:0];
+    return m;
+}
+@end
+
+// what to do, how many rounds, how many elements, how far apart, and which number to put where
+int main(void) {
+    @autoreleasepool {
+        Array<String *> *with = [ProcessInfo arguments];
+        int what = with[1].intValue;
+        UInteger n = (UInteger)with[2].intValue;
+        UInteger count = (UInteger)with[3].intValue;
+        UInteger k = (UInteger)with[4].intValue;
+        int at = with[5].intValue;
+        int big = with[6].intValue;
+        MutableArray<int> *xs = [MutableArray array];
+        MutableArray<int> *out = [MutableArray array];
+        for (int i = 0; i < 400; i++) { [xs addObject:(i * 7919) % 1000 - 500]; }
+        if (at >= 0) { xs[(UInteger)at] = big; }
+        for (int i = 0; i < 300; i++) { [out addObject:i]; }
+        while (out.count > count) { [out removeLastObject]; }
+        if (what > 1) {
+            while (xs.count > count) { [xs removeLastObject]; }
+        }
+        if (what == 0) { [T to:out from:xs upTo:n]; }
+        if (what == 1) { [T moved:out by:k upTo:n]; }
+        if (what == 2) { Log(@"%d", [T sum:xs upTo:n]); }
+        if (what == 3) { Log(@"%d", [T steps:xs upTo:n]); }
+        if (what == 4) { [T rows:xs to:out wide:k upTo:n]; }
+        if (what == 5) { Log(@"%zu", [T most:xs upTo:n]); }
+        int h = 0;
+        for (int x in out) { h = (h * 31 + x % 1000) % 1000003; }
+        Log(@"%d", h);
+    }
+    return 0;
+}

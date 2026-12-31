@@ -1,0 +1,40 @@
+// Reads each file as a whole, and prints all that the parser makes of it, as `rattle/dump` does: the two have to print the same.
+
+#import "Lexer.wyv"
+#import "Names.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Parser.wyv"
+#import "Statements.wyv"
+#import "Declarations.wyv"
+#import "ShowModule.wyv"
+
+@interface Modules
++ (void)file:(String *)path;
+@end
+@implementation Modules
++ (void)file:(String *)path
+{
+    Result<String *> *text = [String stringWithContentsOfFile:path];
+    if (!text.ok) { Log(@"%@: cannot be read", path); return; }
+    Log(@"== %@", path);
+    Lexer lexer = [Lexer new]; lexer.text = text.value; lexer.line = 1;
+    if (![lexer readAll]) { Log(@"%zu wrong %@", lexer.whyLine, lexer.why); return; }
+    Namer n = [Namer new];
+    if (![n read:lexer.tokens]) { Log(@"%zu wrong %@", n.whyLine, n.why); return; }
+    Parser p = [Parser new]; BOOL begins = YES;
+    // what the first lines import is looked at elsewhere
+    for (Token t in n.tokens) { if (t.kind != ImportToken) { begins = NO; } if (!begins) { [p.tokens addObject:t]; } }
+    Module *m = [Module empty];
+    [p moduleInto:m];
+    if (p.why.length > 0) { Log(@"%zu wrong %@ | %@", p.whyLine, p.why, p.note); return; }
+    [ShowModule module:m];
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments;
+    for (UInteger k = 1; k < given.count; k++) { @autoreleasepool { [Modules file:given[k]]; } }
+    return 0;
+}

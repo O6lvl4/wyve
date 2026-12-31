@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
+use wyve::bare;
 use wyve::debug::with_lines;
 use wyve::elab::Marks;
 use wyve::emit;
@@ -20,13 +21,14 @@ use outside::system::*;
 use wyve::tree::*;
 use wyve::typed::*;
 use wyve::walk::lookup;
+use wyve::wasi;
 use outside::why::{compared, plural, reports, why, Report};
 use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 
-const VERSION: &str = "0.5.1";
+const VERSION: &str = "0.6.0";
 const MAIN: &str = "WYVProgram_main";
-const COMMANDS: [&str; 16] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare"];
-const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release]\n       wyvec exe <file.wyv> [--debug | --quick] -o <program>\n       wyvec build <file.wyv> --bare -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
+const COMMANDS: [&str; 23] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare", "bare-heap", "bare-thumb", "bare-thumb-heap", "bare-riscv", "bare-riscv-heap", "wasi", "check-narrow"];
+const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe <file.wyv> [--debug | --quick] [--static] -o <program>\n       wyvec build <file.wyv> --bare [--heap] [--target thumbv7em-none-eabihf | thumbv7m-none-eabi | thumbv6m-none-eabi | riscv64gc-unknown-none-elf] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
 
 /// How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches and puts more calls in
 /// place, but it also writes out all rounds of a loop of up to twenty, which is slower: the limit for that is the one of
@@ -65,7 +67,7 @@ fn machine() -> emit::Machine {
 fn machine_for(unit: bool) -> emit::Machine {
     let x86 = is_x86();
     let cpu = Cpu::here(x86);
-    emit::Machine { sme: unit && has_sme(), x86, masked: cpu.is_masked(), full: cpu.is_full(), asking: cpu.asking(), scatter: cpu.scatter(x86), mac: is_mac(), bare: false }
+    emit::Machine { sme: unit && has_sme(), x86, masked: cpu.is_masked(), full: cpu.is_full(), asking: cpu.asking(x86), scatter: cpu.scatter(x86), mac: is_mac(), bare: false, wasm: false, thumb: false, riscv: false }
 }
 
 /// Has it something that a matrix unit could do?
@@ -83,15 +85,16 @@ fn level_of(quick: bool) -> Vec<String> {
 
 /// What is compiled for this machine.
 fn improved(p: &Prog) -> Prog {
-    best(p, Cpu::here(is_x86()).asking())
+    best(p, Cpu::here(is_x86()).asking(is_x86()))
 }
 
-fn program_of(files: &Files) -> Result<Program, Vec<Mistake>> {
+/// `narrow`: for WebAssembly or a Cortex-M, whatever this machine is
+fn program_of(files: &Files, narrow: bool) -> Result<Program, Vec<Mistake>> {
     match files.join() {
         Ok(j) => {
-            let mut p = Program { x86: is_x86(), masked: Cpu::here(is_x86()).is_masked(), ..Program::of(j) };
+            let mut p = Program { x86: is_x86() && !narrow, masked: Cpu::here(is_x86()).is_masked() && !narrow, narrow, ..Program::of(j) };
             // what the CPU has that is compiled for, if `@available` asks
-            if !p.askers().is_empty() {
+            if !p.askers().is_empty() && !narrow {
                 p.here = cpu_present();
             }
             Ok(p)
@@ -111,22 +114,36 @@ fn cache_dir() -> Option<String> {
     }
 }
 
-/// Forget pieces made more than a week ago, once there are many.
-fn sweep(dir: &str) {
+/// How much the kept pieces may take up, and how much stays when it was more: else the next run would do it all again.
+const KEPT_MOST: u64 = 2 << 30;
+const KEPT_AFTER: u64 = 3 << 29;
+
+/// Forget pieces made more than a week ago, once there are many, and the oldest ones while all together are too large.
+/// `most`, `after`: as above
+fn sweep(dir: &str, most: u64, after: u64) {
     let all: Vec<_> = match fs::read_dir(dir) {
         Ok(all) => all.filter_map(|e| e.ok()).collect(),
         Err(_) => return,
     };
-    if all.len() < 4000 {
+    if all.len() < 500 {
         return;
     }
     let now = std::time::SystemTime::now();
-    for e in all.iter() {
+    let mut pieces: Vec<(u64, u64, std::path::PathBuf)> = all.iter().filter_map(|e| {
         // another `wyvec` may have been here first
-        if let Some(age) = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| now.duration_since(t).ok()) {
-            if age.as_secs() > 7 * 86400 {
-                let _ = fs::remove_file(e.path());
-            }
+        let m = e.metadata().ok().filter(|m| m.is_file())?;
+        let age = m.modified().ok().and_then(|t| now.duration_since(t).ok()).map_or(0, |a| a.as_secs());
+        Some((age, m.len(), e.path()))
+    }).collect();
+    // the youngest first
+    pieces.sort();
+    let whole: u64 = pieces.iter().map(|p| p.1).sum();
+    let room = if whole > most { after } else { whole };
+    let mut left = 0;
+    for (age, size, path) in pieces.iter() {
+        left += *size;
+        if left > room || (all.len() >= 4000 && *age > 7 * 86400) {
+            let _ = fs::remove_file(path);
         }
     }
 }
@@ -252,11 +269,11 @@ fn objects(dir: &Folder, file: &str, todo: &[emit::Part], main: bool, quick: boo
     let how = format!("{} #[{}] #[{}]", tool(&clang_path(), &["--version"])?, level_of(quick).join(", "), flags.join(", "));
     let mut running: Vec<Job> = Vec::new();
     let mut made = false;
-    for (k, q) in todo.iter().enumerate() {
+    for (k, text) in emit::emit_parts(file, todo, on).iter().enumerate() {
         if running.len() == WORKERS {
             running.remove(0).finish()?;
         }
-        if let Some(j) = Job::start(cache.as_deref(), &how, quick, &flags, &emit::emit_part(file, q, on), &dir.file(&format!("{k}")))? {
+        if let Some(j) = Job::start(cache.as_deref(), &how, quick, &flags, text, &dir.file(&format!("{k}")))? {
             running.push(j);
             made = true;
         }
@@ -265,7 +282,7 @@ fn objects(dir: &Folder, file: &str, todo: &[emit::Part], main: bool, quick: boo
         j.finish()?;
     }
     if let (true, Some(d)) = (made, &cache) {
-        sweep(d);
+        sweep(d, KEPT_MOST, KEPT_AFTER);
     }
     Ok((0..todo.len()).map(|k| dir.file(&format!("{k}.o"))).collect())
 }
@@ -294,8 +311,7 @@ fn compiled(dir: &Folder, file: &str, prog: &Prog, main: bool, quick: bool, wait
     // if there are enough clangs that wait, they get the pieces, and the others are told that there is nothing
     if many > 0 && many >= todo.len() {
         let on = machine_for(wants_unit(prog));
-        let texts: Vec<String> = todo.iter().map(|q| emit::emit_part(file, q, on)).collect();
-        waiting.finish(&texts)?;
+        waiting.finish(&emit::emit_parts(file, &todo, on))?;
         return Ok(if many == 1 { None } else { Some((0..todo.len()).map(|k| dir.file(&format!("{k}.o"))).collect()) });
     }
     waiting.cancel();
@@ -420,7 +436,9 @@ fn run(dir: &Folder, file: &str, prog: &Prog, links: &[String], quick: bool, ir:
     if lookup(prog, MAIN).is_some() {
         let exe = dir.file("p");
         link(dir, &exe, file, prog, links, quick, waiting)?;
-        let code = match start(&exe, &[], None) {
+        // what stands after `--` is for the program
+        let given: Vec<String> = std::env::args().skip_while(|a| a != "--").skip(1).collect();
+        let code = match start(&exe, &given, None) {
             Some(r) => r.wait(),
             None => return Err(format!("cannot run {exe}")),
         };
@@ -449,8 +467,18 @@ fn run(dir: &Folder, file: &str, prog: &Prog, links: &[String], quick: bool, ir:
     Ok(if honored && code == 0 { 0 } else { 1 })
 }
 
-fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: bool) -> S<i32> {
-    let mut files = Files::none();
+fn dispatch(cmd: &str, file: &str, opt: Option<&str>, target: &str, quick: bool, whole_libc: bool, as_clang: bool) -> S<i32> {
+    let thumb = ["bare-thumb", "bare-thumb-heap"].contains(&cmd);
+    let riscv = ["bare-riscv", "bare-riscv-heap"].contains(&cmd);
+    // an address has 32 bits
+    let narrow = thumb || cmd == "wasi" || cmd == "check-narrow";
+    let cmd = match cmd {
+        "check-narrow" => "check",
+        "bare-thumb" | "bare-riscv" => "bare",
+        "bare-thumb-heap" | "bare-riscv-heap" => "bare-heap",
+        c => c,
+    };
+    let mut files = Files { narrow, ..Files::none() };
     let read = match files.load(file) {
         Err(Stop::System(e)) => return Err(e),
         Err(Stop::Wrong(m)) => Err(vec![m]),
@@ -468,7 +496,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
         (Some(dir), "run", _) if has_text => early(dir, &dir.file("p"), true, many, quick)?,
         _ => Early::none(),
     };
-    let read = read.and_then(|_| program_of(&files));
+    let read = read.and_then(|_| program_of(&files, narrow));
     let checked: Result<(Program, Prog), Vec<Mistake>> = read.and_then(|m| m.clone().checked().map(|p| (m, p)));
     let (module, prog) = match checked {
         Ok(p) => p,
@@ -488,8 +516,13 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
     if ["check", "build", "lib", "exe"].contains(&cmd) && !goals.is_empty() {
         eprintln!("note: @peak of {} is not looked at here: only `wyvec peak` measures it", goals.join(", "));
     }
-    if !["check", "bare", "header"].contains(&cmd) && (!module.interrupts.is_empty() || prog.iter().any(|d| matches!(&d.1, Def::Sys(op) if op.is_for_interrupts()))) {
+    if !["check", "bare", "bare-heap", "header"].contains(&cmd) && (!module.interrupts.is_empty() || prog.iter().any(|d| matches!(&d.1, Def::Sys(op) if op.is_for_interrupts()))) {
         eprintln!("wyvec: `Processor` and `@interrupt` are for programs without a system: `wyvec build {file} --bare -o <out.ll>`");
+        waiting.cancel();
+        return Ok(1);
+    }
+    if !["check", "bare", "bare-heap", "header"].contains(&cmd) && bare::stopped(&module, &prog).map_or(true, |s| !s.is_empty()) {
+        eprintln!("wyvec: `@interruptible` is for programs without a system: `wyvec build {file} --bare --heap -o <out.ll>`");
         waiting.cancel();
         return Ok(1);
     }
@@ -502,7 +535,10 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
         }
     };
     let has_main = lookup(&prog, MAIN).is_some();
-    let links = links_of(&module);
+    let mut links = links_of(&module);
+    if whole_libc {
+        links.push(String::from("-static"));
+    }
     match (cmd, opt) {
         ("check", _) => {
             let kernels = prog.iter().filter(|d| matches!(&d.1, Def::Kernel(_))).count();
@@ -518,23 +554,56 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
         ("build", to) => write(to, whole()),
         // the IR with the `main` that the system calls, if there is one; `exe` adds it by itself
         ("program", Some(to)) => {
-            let q = emit::Part { linked: false, own: improved(&prog), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints: emit::prints(&prog), args: false, main: has_main };
+            let q = emit::Part { linked: false, own: improved(&prog), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: emit::prints(&prog), args: emit::uses_args(&prog), main: has_main };
             write(Some(to), emit::emit_part(file, &q, machine_for(wants_unit(&prog))))
         }
-        ("bare", Some(to)) => {
-            let plain = emit::Machine { sme: false, x86: false, masked: false, full: false, bare: true, ..machine_for(false) };
-            let q = emit::Part { linked: false, own: best(&prog, plain.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints: false, args: false, main: has_main };
+        ("bare" | "bare-heap", Some(to)) => {
+            let heap = cmd == "bare-heap";
+            let plain = emit::Machine { sme: false, x86: false, masked: false, full: false, bare: true, thumb, riscv, asking: if thumb || riscv { wyve::opt::Asking::Plain } else { wyve::opt::Asking::Small }, ..machine_for(false) };
+            let plain = if thumb || riscv { emit::Machine { scatter: emit::Scatter::Free, mac: false, ..plain } } else { plain };
+            let q = emit::Part { linked: false, own: best(&prog, plain.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: false, args: false, main: has_main };
             let mut text = emit::emit_part(file, &q, plain);
             text.push_str(&interrupts(&module));
+            text = bare::with_own_shared(&text, wyve::devices::shared_size(&module.devices));
             if !text.contains("declare void @llvm.trap()") {
                 text.push_str("\ndeclare void @llvm.trap()\n");
             }
-            let needs = system_needs(&prog, &text);
+            if heap {
+                let called: Vec<String> = module.interrupts.iter().map(|i| symbol_of(&i.iface, true, &i.selector)).collect();
+                let mut taking = bare::taking(&text, &prog, &called, false);
+                match bare::stopped(&module, &prog) {
+                    Ok(stopped) => taking.extend(bare::taking(&text, &prog, &stopped, true)),
+                    Err(e) => taking.push(e),
+                }
+                if !taking.is_empty() {
+                    for t in taking.iter() {
+                        eprintln!("error: {t}");
+                    }
+                    return Ok(1);
+                }
+                text = bare::with_heap(&text, thumb);
+            }
+            if thumb {
+                text = bare::for_thumb(&text, target);
+            }
+            if riscv {
+                text = bare::for_riscv(&text);
+            }
+            let needs = system_needs(&prog, &text, heap);
             for n in needs.iter() {
                 eprintln!("error: with `--bare` there is no system, and this program {n}");
             }
             if needs.is_empty() { write(Some(to), text) } else { Ok(1) }
         }
+        ("wasi", Some(to)) => match wasi::module(file, &prog) {
+            Ok(text) => write(Some(to), text),
+            Err(whys) => {
+                for w in whys.iter() {
+                    eprintln!("error: {w}");
+                }
+                Ok(1)
+            }
+        },
         ("debug-program", Some(to)) => write(Some(to), debugged(file, &files, &module, &prog)?),
         ("exe" | "debug", Some(_)) if !has_main => {
             eprintln!("wyvec: a program needs `int main(void) {{ … }}`");
@@ -597,26 +666,30 @@ fn interrupts(module: &Program) -> String {
 }
 
 /// What the program, whose IR is `text`, needs a system for.
-fn system_needs(prog: &Prog, text: &str) -> Vec<String> {
+fn system_needs(prog: &Prog, text: &str, heap: bool) -> Vec<String> {
     let mut out = Vec::new();
     for (_, d) in prog.iter() {
         if let Def::Sys(op) = d {
-            if !op.is_device() && !op.is_bare() {
+            if !op.is_device() && !op.is_bare() && !(heap && op.is_heap()) {
                 let what = SYSTEM.iter().find(|s| s.0 == *op).map_or("", |s| s.2);
                 out.push(if *op == Sys::Print { String::from("prints") } else if op.is_heap() { String::from("makes objects") } else { format!("asks it for `{what}`") });
             }
         }
     }
-    if text.contains("@wyve_pool_") {
+    if !heap && text.contains("@wyve_pool_") {
         out.push(String::from("takes memory from a pool: a string or an array is made as it runs"));
     }
     if text.contains("@wyve_team_") {
         out.push(String::from("starts threads"));
     }
     if out.is_empty() {
+        // what the program names with `@symbol` is there for the linker to find: assembly, or C that goes with it
+        let named = |n: &str| prog.iter().any(|d| matches!(&d.1, Def::C(f) if f.name == n));
         for l in text.lines().filter(|l| l.starts_with("declare ") && !l.contains("@llvm.")) {
             let name = l.split('@').nth(1).and_then(|n| n.split('(').next()).unwrap_or("");
-            out.push(format!("calls `{name}` of C's library"));
+            if !named(name) {
+                out.push(format!("calls `{name}` of C's library"));
+            }
         }
     }
     out
@@ -633,7 +706,7 @@ fn debugged(file: &str, files: &Files, module: &Program, prog: &Prog) -> S<Strin
         }
     }
     let main = lookup(prog, MAIN).is_some();
-    let q = emit::Part { linked: false, own: all, copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints: emit::prints(prog), args: emit::uses_args(prog), main };
+    let q = emit::Part { linked: false, own: all, copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: emit::prints(prog), args: emit::uses_args(prog), main };
     let ir = emit::emit_part(file, &q, machine_for(false));
     Ok(with_lines(&ir, &q.own, &module.parts, &files.files.iter().map(|f| f.real.clone()).collect::<Vec<String>>()))
 }
@@ -726,7 +799,7 @@ fn compare(dir: &Folder, first: &str, second: &str, first_name: &str) -> S<i32> 
         let m = match files.load(f) {
             Err(Stop::System(e)) => return Err(e),
             Err(Stop::Wrong(m)) => Err(vec![m]),
-            Ok(()) => program_of(&files),
+            Ok(()) => program_of(&files, false),
         };
         match m.and_then(|m| m.clone().checked().map(|_| m)) {
             Err(ms) => {
@@ -814,6 +887,10 @@ fn command_line() {
     if as_clang {
         args.remove(0);
     }
+    // these are for the program: see `run`
+    if let (true, Some(k)) = (args.first().map_or(false, |a| a == "run"), args.iter().position(|a| a == "--")) {
+        args.truncate(k);
+    }
     // `run` is for a program that is being written, `exe` and `lib` are for one that is used; each can be asked for the other
     let mut quick = args.first().map_or(false, |a| a == "run");
     for (cmds, flag) in [(&["run"][..], "--release"), (&["exe", "lib"][..], "--quick")] {
@@ -821,6 +898,19 @@ fn command_line() {
             args.remove(k + 1);
             quick = !quick;
         }
+    }
+    // the libraries of C go into the program: it starts faster, and needs none where it runs
+    let is_exe = args.first().map_or(false, |a| a == "exe");
+    let whole_libc = match args.iter().skip(1).position(|a| is_exe && a == "--static") {
+        Some(k) => {
+            args.remove(k + 1);
+            true
+        }
+        None => false,
+    };
+    if whole_libc && is_mac() {
+        eprintln!("wyvec: `--static` is for Linux: macOS has its system library only as a shared one");
+        std::process::exit(1);
     }
     let all: Vec<&str> = args.iter().map(|a| a.as_str()).collect();
     let others_ir = if all.len() > 3 { all[3..].join("\n") } else { String::new() };
@@ -836,21 +926,29 @@ fn command_line() {
         ["clangd", folder] => ends(clangd(folder), 1),
         ["diff", f] => ends(diff(f, "HEAD"), 2),
         ["diff", f, since] => ends(diff(f, since), 2),
-        [c, f] if !["evidence", "exe", "lib", "xcode", "program", "debug", "debug-program", "bare"].contains(c) => (*c, *f, None),
+        [c, f] if !["evidence", "exe", "lib", "xcode", "program", "debug", "debug-program", "bare", "bare-heap", "bare-thumb", "bare-thumb-heap", "bare-riscv", "bare-riscv-heap", "wasi", "check-narrow"].contains(c) => (*c, *f, None),
         ["why", f, only] => ("why", *f, Some(*only)),
         ["build", f, "--program", "-o", o] => ("program", *f, Some(*o)),
         ["build", f, "--bare", "-o", o] => ("bare", *f, Some(*o)),
+        ["build", f, "--bare", "--heap", "-o", o] => ("bare-heap", *f, Some(*o)),
+        ["check", f, "--target", t] if *t == "wasm32-wasip1" || bare::is_thumb(t) => ("check-narrow", *f, None),
+        ["build", f, "--bare", "--target", t, "-o", o] if bare::is_thumb(t) => ("bare-thumb", *f, Some(*o)),
+        ["build", f, "--bare", "--heap", "--target", t, "-o", o] if bare::is_thumb(t) => ("bare-thumb-heap", *f, Some(*o)),
+        ["build", f, "--bare", "--target", bare::RISCV, "-o", o] => ("bare-riscv", *f, Some(*o)),
+        ["build", f, "--bare", "--heap", "--target", bare::RISCV, "-o", o] => ("bare-riscv-heap", *f, Some(*o)),
+        ["build", f, "--target", "wasm32-wasip1", "-o", o] => ("wasi", *f, Some(*o)),
         ["build", f, "--program", "--debug", "-o", o] => ("debug-program", *f, Some(*o)),
         ["exe", f, "--debug", "-o", o] => ("debug", *f, Some(*o)),
         [c, f, "-o", o] if ["build", "header", "xcode", "exe", "lib", "evidence"].contains(c) => (*c, *f, Some(*o)),
         ["oracle", f, "--ir", _, ..] => ("oracle", *f, Some(others_ir.as_str())),
         _ => ("", "", None),
     };
+    let target = all.iter().position(|a| *a == "--target").and_then(|k| all.get(k + 1)).map_or("", |t| *t);
     let code = if !COMMANDS.contains(&cmd) {
         eprintln!("{USAGE}");
         2
     } else {
-        match dispatch(cmd, file, opt, quick, as_clang) {
+        match dispatch(cmd, file, opt, target, quick, whole_libc, as_clang) {
             Ok(code) => code,
             Err(e) => {
                 eprintln!("{}wyvec: {e}", if as_clang { "error: " } else { "" });

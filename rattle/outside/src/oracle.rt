@@ -2,10 +2,11 @@
 
 use wyve::elab::factors;
 use wyve::emit;
-use wyve::header::{c_name, c_type, home};
+use wyve::header::{c_name, c_type, home, array_home};
 use wyve::lex::Mistake;
 use wyve::load::is_prelude;
 use wyve::opt::best;
+use wyve::packed;
 use wyve::program::Program;
 use wyve::sources;
 use crate::system::*;
@@ -208,7 +209,7 @@ fn whole(t: Number, v: u64) -> R<i128> {
     match t {
         Number::Int => Ok(v as u32 as i32 as i128),
         Number::Int64 => Ok(v as i64 as i128),
-        Number::UInt64 | Number::UInt32 | Number::Byte => Ok(v as i128),
+        Number::UInt64 | Number::Wide | Number::UInt32 | Number::Byte => Ok(v as i128),
         Number::Float => cut(float(v) as f64),
         Number::Double => cut(double(v)),
         Number::Bool => Err(Trap),
@@ -219,6 +220,12 @@ fn whole(t: Number, v: u64) -> R<i128> {
 fn math(t: Number, f: MathOp, v: u64) -> R<u64> {
     if f.is_hint() {
         return Ok(v);
+    }
+    if f == MathOp::Ones {
+        return Ok(v.count_ones() as u64);
+    }
+    if f == MathOp::Lowest {
+        return if v == 0 { Err(Trap) } else { Ok(v.trailing_zeros() as u64) };
     }
     let of = |x: f64| match f {
         MathOp::Sqrt => x.sqrt(),
@@ -349,6 +356,7 @@ fn rebits(a: Number, b: Number, v: u64) -> R<u64> {
         (Number::Double, Number::UInt64) => Ok(of_double(double(v))),
         (Number::Float, Number::UInt64) => Ok(of_float(float(v))),
         (Number::UInt64, Number::Double) => Ok(v),
+        (Number::Int64, Number::UInt64) => Ok(v),
         (Number::UInt64, Number::Float) if v < 1 << 32 => Ok(v),
         _ => Err(Trap),
     }
@@ -368,12 +376,13 @@ struct Args<'a> {
 }
 
 impl<'a> Args<'a> {
-    fn find(&self, x: &str) -> Option<&Passed> {
-        self.names.iter().position(|n| *n == x).and_then(|i| self.all.get(i))
+    /// The array, or the number, `x`: how many structs there are may have the name of a field called `count`.
+    fn find(&self, x: &str, is_array: bool) -> Option<&Passed> {
+        self.names.iter().zip(self.all.iter()).find(|(n, a)| **n == x && matches!(a, Passed::Ptr(_, _)) == is_array).map(|p| p.1)
     }
 
     fn number(&self, x: &str) -> u64 {
-        match self.find(x) {
+        match self.find(x, false) {
             Some(Passed::Val(Number::UInt64, v)) => *v,
             _ => 0,
         }
@@ -389,14 +398,14 @@ impl<'a> Args<'a> {
     }
 
     fn ptr(&self, x: &str) -> Loc {
-        match self.find(x) {
+        match self.find(x, true) {
             Some(Passed::Ptr(l, _)) => *l,
             _ => (0, 0),
         }
     }
 
     fn value(&self, t: Number, x: &str) -> u64 {
-        match self.find(x) {
+        match self.find(x, false) {
             Some(Passed::Val(u, v)) if *u == t => *v,
             _ => 0,
         }
@@ -452,6 +461,120 @@ impl<'a> Frame<'a> {
         self.vars.insert(String::from(x), vec![(t, v)]);
     }
 
+    /// What `packed::function` gives, and does.
+    fn packed(&self, m: &mut Mem, p: &Packed) -> R<u64> {
+        let n = self.eval(m, &p.count)?;
+        let kind = packed::kind_of(&p.how);
+        if packed::is_sizes(&p.how) {
+            let from = self.eval(m, &p.from[0].2)?;
+            let first = self.at(&p.from[0].0, &p.from[0].1, from)?;
+            if let Some(o) = &p.to {
+                let to = self.eval(m, &o.2)?;
+                let to = self.at(&o.0, &o.1, to)?;
+                let many = self.eval(m, &p.with[0])? as i128;
+                if to.0 == first.0 && to.1 < first.1 + n as i128 && first.1 < to.1 + many {
+                    return Ok(u64::MAX);
+                }
+            }
+            let mut all = Vec::new();
+            for j in 0..n {
+                all.push(m.get(self.at(&p.from[0].0, &p.from[0].1, from.wrapping_add(j))?)?);
+            }
+            return Ok(packed::size_of_all(kind, &all));
+        }
+        if p.how == packed::TALL || p.how == packed::TALL_DOT {
+            let mut each: Vec<Vec<u64>> = Vec::new();
+            for of in p.from.iter() {
+                let from = self.eval(m, &of.2)?;
+                let mut all = Vec::new();
+                for j in 0..n {
+                    all.push(m.get(self.at(&of.0, &of.1, from.wrapping_add(j))?)?);
+                }
+                each.push(all);
+            }
+            return Ok(if p.how == packed::TALL { packed::sum_of_tall(&each[0]) } else { packed::sum_of_tall_dot(&each[0], &each[1]) });
+        }
+        if kind != Number::Int && packed::of_others(&p.how).is_none() {
+            // the first that is over all before it, and over what there was
+            let mut best = self.eval(m, &p.with[0])?;
+            let mut said = u64::MAX;
+            let from = self.eval(m, &p.from[0].2)?;
+            for j in 0..n {
+                let x = m.get(self.at(&p.from[0].0, &p.from[0].1, from.wrapping_add(j))?)?;
+                if compare(kind, if p.how.starts_with(packed::MOST) { Op::Gt } else { Op::Lt }, x, best) {
+                    best = x;
+                    said = j << 32;
+                }
+            }
+            return Ok(said);
+        }
+        let mut with = Vec::new();
+        let mut wide = Vec::new();
+        for e in p.with.iter() {
+            let k = self.eval(m, e)?;
+            wide.push(k);
+            with.push(k as u32 as i32);
+        }
+        // where each array begins. All of its places are asked about
+        let mut all: Vec<Vec<Loc>> = Vec::new();
+        for x in p.places() {
+            let from = self.eval(m, &x.2)?;
+            // of an array of groups each number of a group is one of its own
+            let by = if p.to.as_ref() == Some(x) { 1 } else { packed::groups_of(&p.how).0 as u64 };
+            for k in 0..by {
+                let mut at = Vec::new();
+                for j in 0..n {
+                    at.push(self.at(&x.0, &x.1, from.wrapping_add(j * by + k))?);
+                }
+                all.push(at);
+            }
+        }
+        let to = if p.to.is_some() { Some(all.remove(0)) } else { None };
+        let Some(to) = to else {
+            let mut both = Vec::new();
+            for x in all.iter() {
+                let mut xs = Vec::new();
+                for l in x.iter() {
+                    xs.push(m.get(*l)? as u32 as i32);
+                }
+                both.push(xs);
+            }
+            if p.how == packed::MOST || p.how == packed::LEAST {
+                return Ok(packed::placed(&p.how, &both[0], with[0]));
+            }
+            if p.how != packed::DOT {
+                let rounds: Vec<Vec<i32>> = (0..n as usize).map(|j| both.iter().map(|x| x[j]).collect()).collect();
+                return Ok(packed::summed(&p.how, &rounds, &with));
+            }
+            return Ok(packed::dotted(with[0], &both[0], &both[1]));
+        };
+        if let Some(o) = to.first() {
+            if all.iter().any(|x| x[0].0 == o.0 && o.1 > x[0].1 && o.1 - x[0].1 < n as i128) {
+                return Ok(2);
+            }
+        }
+        let same = to.first().map_or(false, |o| all.iter().any(|x| x[0].0 == o.0 && x[0].1 >= o.1 && x[0].1 - o.1 < n as i128));
+        let mut fits = true;
+        for j in 0..n as usize {
+            let mut xs = Vec::new();
+            for x in all.iter() {
+                xs.push(m.get(x[j])?);
+            }
+            let r = if packed::of_others(&p.how).is_some() {
+                packed::worked_of_others(&p.how, &xs, &wide)
+            } else {
+                let xs: Vec<i32> = xs.iter().map(|x| *x as u32 as i32).collect();
+                packed::worked(&p.how, &xs, &with).map(|r| r as u32 as u64)
+            };
+            match r {
+                Some(r) => m.set(to[j], r)?,
+                None => fits = false,
+            }
+        }
+        // what is written over cannot be read once more
+        Ok(if fits { 0 } else if same { 1 } else { 2 })
+    }
+
     fn size_of(&self, n: &str) -> u64 {
         self.sizes.get(n).copied().unwrap_or(self.args.size(n))
     }
@@ -503,6 +626,45 @@ impl<'a> Frame<'a> {
             Val::Conv(a, b, e) => convert(*a, *b, self.eval(m, e)?),
             Val::Bits(a, b, e) => rebits(*a, *b, self.eval(m, e)?),
             Val::Load(_, a, n, i) => m.get(self.at(a, n, self.eval(m, i)?)?),
+            Val::Apart(a, b, k) => {
+                let (from, k) = (self.eval(m, &a.2)?, self.eval(m, k)?);
+                let other = match b {
+                    Some(b) => Some((&b.0, &b.1, self.eval(m, &b.2)?)),
+                    None => None,
+                };
+                let mut sum = 0u64;
+                for j in 0..k {
+                    let x = m.get(self.at(&a.0, &a.1, from.wrapping_add(j))?)? as u32 as i32;
+                    let y = match &other {
+                        Some((b, n, at)) => m.get(self.at(b, n, at.wrapping_add(j))?)? as u32 as i32,
+                        None => 0,
+                    };
+                    sum = sum.wrapping_add((x as i64 - y as i64).unsigned_abs());
+                }
+                Ok(sum)
+            }
+            Val::Eight(a, n, i, h) => {
+                let from = self.eval(m, i)?;
+                let h = match h {
+                    Some(h) => Some(self.eval(m, h)?),
+                    None => None,
+                };
+                self.at(a, n, from)?;
+                let mut slots = Vec::new();
+                for j in 0..8 {
+                    slots.push(m.get(self.at(a, n, from.wrapping_add(j))?)?);
+                }
+                Ok(eight_of(&slots, h))
+            }
+            Val::Run(a, n, i, k, more) => {
+                let from = self.eval(m, i)?;
+                let mut sum = 0u64;
+                for j in 0..self.eval(m, k)? {
+                    let x = m.get(self.at(a, n, from.wrapping_add(j))?)? as u32;
+                    sum = sum.wrapping_add(x.wrapping_add(*more) as u64);
+                }
+                Ok(sum)
+            }
             Val::Size(a, n) => Ok(if self.gone.contains(a) { 0 } else { self.size_of(n) }),
         }
     }
@@ -637,6 +799,10 @@ impl<'a> Runner<'a> {
                 let v = f.eval(m, e)?;
                 m.set(f.at(a, len, i)?, v)?;
             }
+            Code::Packed(p) => {
+                let v = f.packed(m, p)?;
+                f.set(Number::UInt64, &p.said, v);
+            }
             Code::If(q, a, b) => return self.run(n, if f.eval(m, q)? != 0 { a } else { b }, f, m),
             Code::While(q, b) => {
                 for _ in 0..n {
@@ -685,7 +851,7 @@ impl<'a> Runner<'a> {
                 }
                 let args = Args { names: k.names.iter().map(|n| n.as_str()).collect(), all };
                 for (x, n, len) in k.checks.iter() {
-                    match args.find(x) {
+                    match args.find(x, true) {
                         Some(Passed::Ptr(_, off)) if *off as u128 + args.size(n) as u128 <= f.size_of(len) as u128 => {}
                         _ => return Err(Trap),
                     }
@@ -892,7 +1058,7 @@ fn sample_cell(t: Number, seed: u64) -> u64 {
     match t {
         Number::Float => of_float(sample(seed)),
         Number::Int | Number::UInt32 => sample_int(seed) as u64 & 0xffff_ffff,
-        Number::Int64 | Number::UInt64 => {
+        Number::Int64 | Number::UInt64 | Number::Wide => {
             let edges: [i64; 5] = [i64::MIN, i64::MAX, -(1 << 31) - 1, 1 << 32, 3037000500];
             if h % 13 == 0 { edges[(h / 13 % 5) as usize] as u64 } else { sample_int(seed) as u64 }
         }
@@ -947,7 +1113,7 @@ pub fn prototype(d: &Def) -> String {
             format!("extern void {}({});\n", k.symbol, types.join(", "))
         }
         Def::Fun(f) if f.hands.is_empty() && f.also.is_empty() => {
-            let types: Vec<String> = f.params.iter().filter_map(|p| match home(f, &p.name) {
+            let types: Vec<String> = f.params.iter().filter_map(|p| match array_home(f, p) {
                 None => Some(c_type(&p.ty)),
                 Some((_, 0)) => Some(String::from("void*")),
                 Some(_) => None,
@@ -1132,7 +1298,8 @@ fn function_case(p: &Prog, f: &Fun, case: u64, shared: bool, prints: bool) -> Op
     let square = lens.iter().any(|n| factors(n).is_some());
     let length = |x: &str| -> u64 {
         let k = dims.iter().position(|d| *d == x).unwrap_or(dims.len()) as u64;
-        let all: [u64; 8] = if square { [3, 0, 1, 9, 2, 5, 4, 17] } else { [0, 1, 2, 3, 5, 8, 13, 40] };
+        // 43 is no whole number of steps of 4, 8 or 16, not from 0 and not from 8: one step too many goes past the end
+        let all: [u64; 8] = if square { [3, 0, 1, 9, 2, 5, 4, 17] } else { [0, 1, 2, 3, 5, 8, 13, 43] };
         all[((case + k * (1 + case / 8)) % 8) as usize]
     };
     let total = |n: &str| match factors(n) {
@@ -1201,16 +1368,30 @@ fn function_case(p: &Prog, f: &Fun, case: u64, shared: bool, prints: bool) -> Op
         s.push_str(&format!("    static __attribute__((aligned(16))) {} b{a}[] = {{{}}};\n", struct_type(q), rows.join(",")));
     }
     let mut texts: Vec<String> = Vec::new();
+    // which of `texts` are pointers, and to what: a struct is one of them, and several of the parameters
+    let mut to: Vec<(usize, usize)> = Vec::new();
     for (q, v) in f.params.iter().zip(passed.iter()) {
         match v {
             Passed::Val(Number::Float, v) => texts.push(format!("bits({v}u)")),
             Passed::Val(Number::Double, v) => texts.push(format!("dbits({v}ull)")),
             Passed::Val(t, v) => texts.push(format!("({}){v}ull", c_name(*t))),
             Passed::Ptr(_, _) => if let Some(i) = all.iter().position(|o| o.fields[0].0 == q.name) {
+                to.push((texts.len(), i));
                 texts.push(format!("(void*)(b{} + {})", place[i].0, place[i].1));
             },
         }
     }
+    // the same call with arrays of just the length that `@bounds` gives, where one step further stops the program
+    let at_edge = |before: usize| -> String {
+        let mut texts = texts.clone();
+        for (k, i) in to.iter() {
+            if let Some(n) = lookup(&f.bounds, &all[*i].fields[0].0) {
+                texts[*k] = format!("edge(b{0} + {1}, {2} * sizeof *b{0}, {before})", place[*i].0, place[*i].1, total(n));
+            }
+        }
+        format!("{}({});", f.symbol, texts.join(", "))
+    };
+    let has_edges = !shared && all.iter().any(|o| lookup(&f.bounds, &o.fields[0].0).is_some());
     let call = format!("{}({})", f.symbol, texts.join(", "));
     let name = format!("{} case {case}{}", f.symbol, if shared { " overlapping" } else { "" });
     let result = match (Runner { p }).call(300, &f.symbol, passed, &mut m) {
@@ -1248,7 +1429,14 @@ fn function_case(p: &Prog, f: &Fun, case: u64, shared: bool, prints: bool) -> Op
         // the model does not say what was printed before a trap
         body = format!("{}{call};", if prints { "hush(); " } else { "" });
     }
-    s.push_str(&format!("    fflush(stdout); pid_t pid = fork();\n    if (!pid) {{ int bad = 0; catch(); {body} fflush(stdout); _exit(bad != 0); }}\n    bad += verdict(\"{name}\", pid, {});\n  }}\n", if traps { 42 } else { 0 }));
+    s.push_str(&format!("    fflush(stdout); pid_t pid = fork();\n    if (!pid) {{ int bad = 0; catch(); {body} fflush(stdout); _exit(bad != 0); }}\n    bad += verdict(\"{name}\", pid, {});\n", if traps { 42 } else { 0 }));
+    if has_edges {
+        let hush = if prints { "hush(); " } else { "" };
+        // one that traps is over with the first call
+        let calls = if traps { at_edge(case as usize % 2) } else { format!("{} {}", at_edge(0), at_edge(1)) };
+        s.push_str(&format!("    fflush(stdout); pid = fork();\n    if (!pid) {{ catch(); {hush}{calls} _exit(0); }}\n    bad += verdict(\"{name}, with nothing beside the arrays\", pid, {});\n", if traps { 42 } else { 0 }));
+    }
+    s.push_str("  }\n");
     Some((s, traps))
 }
 

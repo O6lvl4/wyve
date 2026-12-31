@@ -1,0 +1,62 @@
+// Where the largest number is, or the least: see where_largest.c.
+@interface WhereLargest
+@bounds(xs: n)
++ (int)most:(const int *)xs count:(UInteger)n from:(int)from;
+@bounds(xs: n)
++ (UInteger)least:(const int *)xs count:(UInteger)n from:(UInteger)from;
+@bounds(xs: n)
++ (int)best:(const int *)xs count:(UInteger)n from:(int)from;
+@bounds(xs: n)
++ (UInteger)low:(const int *)xs count:(UInteger)n from:(UInteger)from;
+@bounds(xs: n)
++ (UInteger)last:(const int *)xs count:(UInteger)n from:(UInteger)from;
+@bounds(xs: n)
++ (int)named:(const int *)xs count:(UInteger)n from:(int)from;
+@bounds(xs: n)
++ (UInteger)part:(const int *)xs count:(UInteger)n from:(UInteger)from;
+@end
+
+@implementation WhereLargest
++ (int)most:(const int *)xs count:(UInteger)n from:(int)from
+{
+    int m = from;
+    for (UInteger i = 1; i < n; i++) { if (xs[i] > xs[(UInteger)m]) { m = (int)i; } }
+    return m;
+}
++ (UInteger)least:(const int *)xs count:(UInteger)n from:(UInteger)from
+{
+    UInteger m = from;
+    for (UInteger i = 0; i < n; i++) { int v = xs[i]; if (v < xs[m]) { m = i; } }
+    return m;
+}
++ (int)best:(const int *)xs count:(UInteger)n from:(int)from
+{
+    int m = from; int best = xs[0];
+    for (UInteger i = 0; i < n; i++) { if (xs[i] > best) { best = xs[i]; m = (int)i; } }
+    return m;
+}
++ (UInteger)low:(const int *)xs count:(UInteger)n from:(UInteger)from
+{
+    UInteger m = from; int low = 5;
+    for (UInteger i = 0; i < n; i++) { if (low > xs[i]) { m = i; low = xs[i]; } }
+    return m + (UInteger)(low < 0 ? 100000 : 0);
+}
++ (UInteger)last:(const int *)xs count:(UInteger)n from:(UInteger)from
+{
+    UInteger m = from; int best = -1000000000;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] >= best) { best = xs[i]; m = i; } }
+    return m;
+}
++ (int)named:(const int *)xs count:(UInteger)n from:(int)from
+{
+    int m = from; int best = xs[0]; int v = 0;
+    for (UInteger i = 0; i < n; i++) { v = xs[i]; if (v > best) { best = v; m = (int)i; } }
+    return v ^ m;
+}
++ (UInteger)part:(const int *)xs count:(UInteger)n from:(UInteger)from
+{
+    UInteger m = from;
+    for (UInteger i = 3; i < n / 2; i++) { if (xs[m] < xs[i]) { m = i; } }
+    return m;
+}
+@end

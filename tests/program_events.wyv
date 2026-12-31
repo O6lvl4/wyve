@@ -1,0 +1,49 @@
+// Events in the order of their time, and blocks that are passed.
+@interface Event : Struct
+@property double at;
+@property String *name;
+@property int priority;
+@end
+@interface Queue : Struct
+@property MutableArray<Event> *events;
+@property double now;
+- (void)at:(double)t name:(String *)name priority:(int)p;
+- (int)runUntil:(double)end each:(void (^)(Event e, double now))block;
+- (Array<Event> *)eventsWhere:(BOOL (^)(Event e))test;
+@end
+@implementation Queue
+- (void)at:(double)t name:(String *)name priority:(int)p {
+    Event e = [Event new]; e.at = t; e.name = name; e.priority = p;
+    UInteger i = 0;
+    while (i < self.events.count && (self.events[i].at < t || (self.events[i].at == t && self.events[i].priority >= p))) { i++; }
+    [self.events insertObject:e atIndex:i];
+}
+- (int)runUntil:(double)end each:(void (^)(Event e, double now))block {
+    int n = 0;
+    while (self.events.count > 0 && self.events.firstObject.at <= end) {
+        Event e = self.events[0];
+        [self.events removeObjectAtIndex:0];
+        self.now = e.at;
+        block(e, self.now);
+        n++;
+    }
+    return n;
+}
+- (Array<Event> *)eventsWhere:(BOOL (^)(Event e))test {
+    MutableArray<Event> *out = [MutableArray array];
+    for (Event e in self.events) { if (test(e)) { [out addObject:e]; } }
+    return out;
+}
+@end
+int main(void) {
+    Queue q = [Queue new];
+    [q at:3 name:@"stop" priority:0]; [q at:1 name:@"start" priority:0]; [q at:1 name:@"first" priority:5]; [q at:9.5 name:@"late" priority:1];
+    int limit = 1;
+    Array<Event> *big = [q eventsWhere:^BOOL(Event e) { return e.priority >= limit; }];
+    Log(@"%lu %@ %@", big.count, big[0].name, big.lastObject.name);
+    int n = [q runUntil:5 each:^(Event e, double now) { Log(@"%.1f %@", now, e.name); }];
+    Log(@"%d run, %lu left, now %.1f", n, q.events.count, q.now);
+    Event none = {0};
+    Log(@"[%@] %d", none.name, none.priority);
+    return 0;
+}

@@ -1,0 +1,159 @@
+// What an object holds is passed to each of its methods: the arrays of a struct that change are kept beside it, and every method gets all of them. Most look at
+// one or two. Here each function is asked which of them it reads, itself or through what it calls, and the rest is no longer passed. That is for programs
+// only: a library's methods are called from C, by what its header says. Does what `unused.rt` does.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Join.wyv"
+#import "Typed.wyv"
+#import "Looping.wyv"
+#import "Linked.wyv"
+
+/// The arrays of one kind that a function gets: their names, one for each field, and those of their lengths
+@interface RoomGroup : Object
+@property (strong) MutableArray<String *> *names;
+@end
+@implementation RoomGroup
+@end
+/// A function that gets some
+@interface Asker : Object
+@property (strong) Fun *made;
+@property (strong) MutableArray<RoomGroup *> *groups;
+@property (strong) MutableArray<Calling *> *calls;
+/// All names in `groups`, which can go as far as it is known
+@property (strong) NameTable *gone;
+/// Can less go than was thought in the round before?
+@property BOOL isNew;
+@end
+@implementation Asker
+@end
+
+@interface Unused
++ (void)leaveOut:(Linked *)p;
+/// The arrays that may be left out of what `f` gets
++ (void)groups:(Fun *)f into:(MutableArray<RoomGroup *> *)out;
+/// The names in these that are of such arrays. What is only handed on in a call does not count.
++ (void)named:(Array<Code *> *)body into:(MutableSet<String *> *)out;
++ (void)value:(Val *)v into:(MutableSet<String *> *)out;
++ (void)add:(String *)x to:(MutableSet<String *> *)out;
+/// What a call hands on that is still asked for there; `to` is `nil` for one that gets none.
++ (void)handed:(Calling *)c to:(Asker *)to into:(MutableSet<String *> *)out;
++ (void)renew:(Asker *)a;
+@end
+@implementation Unused
++ (void)add:(String *)x to:(MutableSet<String *> *)out { if ([x hasPrefix:@".rooms_"]) { [out addObject:x]; } }
++ (void)value:(Val *)v into:(MutableSet<String *> *)out
+{
+    if (v.kind == VarVal) { [Unused add:v.name to:out]; }
+    if (v.kind == LoadVal || v.kind == SizeVal || v.kind == RunVal || v.kind == ApartVal) { [Unused add:v.name to:out]; [Unused add:v.limit to:out]; }
+    for (Val *p in v.parts) { [Unused value:p into:out]; }
+}
++ (void)named:(Array<Code *> *)body into:(MutableSet<String *> *)out
+{
+    for (Code *c in body) {
+        for (Val *v in c.values) { [Unused value:v into:out]; }
+        if (c.kind != BytesCode) { [Unused add:c.name to:out]; [Unused add:c.of to:out]; [Unused add:c.with to:out]; [Unused add:c.limit to:out]; [Unused add:c.other to:out]; [Unused add:c.amount to:out]; }
+        for (Typed t in c.kept) { [Unused add:t.name to:out]; }
+        for (NamePair a in c.arrays) { [Unused add:a.first to:out]; [Unused add:a.second to:out]; }
+        if (c.kind == CallCode) {
+            for (Typed t in c.call.result) { [Unused add:t.name to:out]; }
+            for (Typed t in c.call.also) { [Unused add:t.name to:out]; }
+            for (Typed t in c.call.array) { [Unused add:t.name to:out]; }
+            for (Taken t in c.call.takes) { [Unused add:t.name to:out]; [Unused add:t.amount to:out]; }
+        }
+        [Unused named:c.body into:out]; [Unused named:c.otherwise into:out];
+    }
+}
++ (void)groups:(Fun *)f into:(MutableArray<RoomGroup *> *)out
+{
+    if (f.accel != 0 || f.isApart || f.isTask || f.isHere || f.hasEffect || f.within.count > 0) { return; }
+    MutableSet<String *> *seen = [MutableSet set];
+    for (Param *p in f.params) {
+        if (![p.name hasPrefix:@".rooms_"] || (!p.isPointer && p.typeName.length == 0) || [seen containsObject:p.name]) { continue; }
+        RoomGroup *g = [[RoomGroup alloc] init]; g.names = [MutableArray array]; Fields *of = nil;
+        for (Fields *r in f.records) { if (!of && [r has:p.name]) { of = r; } }
+        if (of) { for (Typed t in of.all) { [g.names addObject:[of field:t.name]]; } } else { [g.names addObject:p.name]; }
+        MutableArray<String *> *sizes = [MutableArray array]; BOOL stays = NO;
+        for (NamePair b in f.bounds) { if ([g.names containsObject:b.first]) { [sizes addObject:b.second]; if (![b.second hasPrefix:@".rooms_"]) { stays = YES; } } }
+        // a length that is that of another array as well stays, and so does the array
+        for (NamePair b in f.bounds) { if ([sizes containsObject:b.second] && ![g.names containsObject:b.first]) { stays = YES; } }
+        if (stays || sizes.count == 0) { continue; }
+        [g.names addObjectsFromArray:sizes]; [out addObject:g];
+        for (String *x in g.names) { [seen addObject:x]; }
+    }
+}
++ (void)handed:(Calling *)c to:(Asker *)to into:(MutableSet<String *> *)out
+{
+    for (UInteger i = 0; i < MIN(c.names.count, c.args.count); i++) {
+        if (to) { if ([to.gone of:c.names[i]] > 0) { continue; } }
+        Argument *a = c.args[i];
+        if (a.isPointer) { [Unused add:a.name to:out]; }
+        [Unused value:a.value into:out];
+    }
+    for (Fits k in c.checks) { if (to) { if ([to.gone of:k.name] > 0) { continue; } } [Unused add:k.within to:out]; }
+}
++ (void)renew:(Asker *)a { a.gone = [[NameTable alloc] init]; for (RoomGroup *g in a.groups) { for (String *x in g.names) { [a.gone set:x to:1]; } } }
++ (void)leaveOut:(Linked *)p
+{
+    if (![p find:@"WYVProgram_main"]) { return; }
+    // all of it could go, until somebody is found who asks for it
+    MutableDictionary<String *, Asker *> *open = [MutableDictionary dictionary]; MutableArray<Asker *> *all = [MutableArray array];
+    for (Callable *d in p.all) {
+        if (!d.made) { continue; }
+        MutableArray<RoomGroup *> *groups = [MutableArray array]; [Unused groups:d.made into:groups];
+        if (groups.count == 0) { continue; }
+        Asker *a = [[Asker alloc] init]; a.made = d.made; a.groups = groups; a.calls = [MutableArray array]; [Linked calls:d.made.body into:a.calls]; [Unused renew:a]; open[d.symbol] = a; [all addObject:a];
+    }
+    if (all.count == 0) { return; }
+    // first what each says itself, and then only the calls of those of which less can go than was thought
+    BOOL isFirst = YES; BOOL more = YES;
+    while (more) {
+        more = NO; MutableArray<Asker *> *less = [MutableArray array];
+        for (Asker *a in all) {
+            if (a.groups.count == 0) { continue; }
+            @autoreleasepool {
+                MutableSet<String *> *asked = [MutableSet set]; MutableArray<RoomGroup *> *left = [MutableArray array];
+                if (isFirst) { [Unused named:a.made.body into:asked]; }
+                for (Calling *c in a.calls) {
+                    Asker *to = open[c.symbol]; BOOL looks = isFirst;
+                    if (to) { looks = looks || to.isNew; }
+                    if (looks) { [Unused handed:c to:to into:asked]; }
+                }
+                for (RoomGroup *g in a.groups) {
+                    BOOL isAsked = NO;
+                    for (String *x in g.names) { if ([asked containsObject:x]) { isAsked = YES; } }
+                    if (!isAsked) { [left addObject:g]; }
+                }
+                if (left.count < a.groups.count) { a.groups = left; [less addObject:a]; more = YES; }
+            }
+        }
+        for (Asker *a in all) { a.isNew = NO; }
+        for (Asker *a in less) { a.isNew = YES; [Unused renew:a]; }
+        isFirst = NO;
+    }
+    for (Callable *d in p.all) {
+        if (!d.made) { continue; }
+        Fun *f = d.made; MutableArray<Calling *> *calls = [MutableArray array]; [Linked calls:f.body into:calls];
+        for (Calling *c in calls) {
+            Asker *to = open[c.symbol];
+            if (!to) { continue; }
+            MutableArray<String *> *names = [MutableArray array]; MutableArray<Argument *> *args = [MutableArray array]; MutableArray<Fits> *checks = [MutableArray array];
+            for (UInteger i = 0; i < MIN(c.names.count, c.args.count); i++) { if ([to.gone of:c.names[i]] == 0) { [names addObject:c.names[i]]; [args addObject:c.args[i]]; } }
+            for (Fits k in c.checks) { if ([to.gone of:k.name] == 0) { [checks addObject:k]; } }
+            c.names = names; c.args = args; c.checks = checks;
+        }
+        Asker *a = open[d.symbol];
+        if (!a) { continue; }
+        MutableArray<Param *> *params = [MutableArray array]; MutableArray<NamePair> *bounds = [MutableArray array]; MutableArray<Fields *> *records = [MutableArray array];
+        for (Param *q in f.params) { if ([a.gone of:q.name] == 0) { [params addObject:q]; } }
+        for (NamePair b in f.bounds) { if ([a.gone of:b.first] == 0) { [bounds addObject:b]; } }
+        for (Fields *r in f.records) {
+            BOOL isGone = NO;
+            for (Typed t in r.all) { String *x = [r field:t.name]; if ([a.gone of:x] > 0) { isGone = YES; } }
+            if (!isGone) { [records addObject:r]; }
+        }
+        f.params = params; f.bounds = bounds; f.records = records;
+        [d.params removeAllObjects]; [d.params addObjectsFromArray:params]; [d.bounds removeAllObjects]; [d.bounds addObjectsFromArray:bounds];
+    }
+}
+@end

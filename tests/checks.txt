@@ -1,0 +1,4689 @@
+== refused WVN014: read ahead
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = x[i + 1]; }
+}
+@end
+== refused WVN014: read behind
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = x[i - 1]; }
+}
+@end
+== refused WVN014: cross statement
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; y[i] = x[i + 1]; }
+}
+@end
+== refused WVN014: output dependence
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; x[i + 1] = s; }
+}
+@end
+== refused WVN014: invariant write
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[0] = s; }
+}
+@end
+== refused WVN014: invariant read
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = x[0]; }
+}
+@end
+== refused WVN010: no loop
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+x[0] = s;
+}
+@end
+== refused WVN012: may alias
+@interface T
+@vectorize(require)
++ (void)f:(float *)x y:(float *)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *)x y:(float *)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = y[i]; }
+}
+@end
+== ok: may alias, no vectorize
+@interface T
+
++ (void)f:(float *)x y:(float *)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *)x y:(float *)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = y[i]; }
+}
+@end
+== ok: one noalias
+@interface T
+@vectorize(require)
++ (void)f:(float *)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = y[i]; }
+}
+@end
+== ok: scalar recurrence
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = x[i - 1]; }
+}
+@end
+== refused WVN003: undeclared read
+@interface T
+@effect(writes(x))
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = y[i]; }
+}
+@end
+== refused WVN071: negative zero
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s / 0.0f; }
+}
+@end
+== refused: bad effect name
+@interface T
+@effect(writes(q))
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; }
+}
+@end
+== refused: effect on scalar
+@interface T
+@effect(writes(x, s))
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; }
+}
+@end
+== refused: huge float
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = 1e39f; }
+}
+@end
+== refused: int as float
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = 2; }
+}
+@end
+== refused: UInteger as float
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = i; }
+}
+@end
+== refused: write to scalar
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { s = 1.0f; }
+}
+@end
+== refused: width 3
+@interface T
+@vectorize(require, width: 3)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; }
+}
+@end
+== unsupported: typo contract
+@interface T
+@vectorise(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; }
+}
+@end
+== refused: passing: another type
+@interface T
++ (void)add:(MutableArray<double> *)xs;
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b;
++ (void)count:(MutableDictionary<int> *)d;
+@end
+@implementation T
++ (void)add:(MutableArray<double> *)xs { [xs addObject:1.0]; }
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b { [a addObject:b[0]]; }
++ (void)count:(MutableDictionary<int> *)d { d[@"n"] += 1; }
+@end
+int main(void) { MutableArray<double> *xs = [MutableArray<double> array]; MutableArray<int> *d = [MutableArray<int> array]; [T add:d]; return 0; }
+== refused: passing: fixed length
+@interface T
++ (void)add:(MutableArray<double> *)xs;
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b;
++ (void)count:(MutableDictionary<int> *)d;
+@end
+@implementation T
++ (void)add:(MutableArray<double> *)xs { [xs addObject:1.0]; }
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b { [a addObject:b[0]]; }
++ (void)count:(MutableDictionary<int> *)d { d[@"n"] += 1; }
+@end
+int main(void) { MutableArray<double> *xs = [MutableArray<double> array]; Array<double> *d = @[1.0, 2.0]; [T add:d]; return 0; }
+== refused: passing: a part
+@interface T
++ (void)add:(MutableArray<double> *)xs;
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b;
++ (void)count:(MutableDictionary<int> *)d;
+@end
+@implementation T
++ (void)add:(MutableArray<double> *)xs { [xs addObject:1.0]; }
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b { [a addObject:b[0]]; }
++ (void)count:(MutableDictionary<int> *)d { d[@"n"] += 1; }
+@end
+int main(void) { MutableArray<double> *xs = [MutableArray<double> array];  [T add:xs + 1]; return 0; }
+== refused: passing: twice
+@interface T
++ (void)add:(MutableArray<double> *)xs;
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b;
++ (void)count:(MutableDictionary<int> *)d;
+@end
+@implementation T
++ (void)add:(MutableArray<double> *)xs { [xs addObject:1.0]; }
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b { [a addObject:b[0]]; }
++ (void)count:(MutableDictionary<int> *)d { d[@"n"] += 1; }
+@end
+int main(void) { MutableArray<double> *xs = [MutableArray<double> array];  [T both:xs and:xs]; return 0; }
+== ok: passing: another pool
+@interface T
++ (void)add:(MutableArray<double> *)xs;
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b;
++ (void)count:(MutableDictionary<int> *)d;
+@end
+@implementation T
++ (void)add:(MutableArray<double> *)xs { [xs addObject:1.0]; }
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b { [a addObject:b[0]]; }
++ (void)count:(MutableDictionary<int> *)d { d[@"n"] += 1; }
+@end
+int main(void) { MutableArray<double> *xs = [MutableArray<double> array];  @autoreleasepool { [T add:xs]; } return 0; }
+== refused: passing: an array as a dictionary
+@interface T
++ (void)add:(MutableArray<double> *)xs;
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b;
++ (void)count:(MutableDictionary<int> *)d;
+@end
+@implementation T
++ (void)add:(MutableArray<double> *)xs { [xs addObject:1.0]; }
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b { [a addObject:b[0]]; }
++ (void)count:(MutableDictionary<int> *)d { d[@"n"] += 1; }
+@end
+int main(void) { MutableArray<double> *xs = [MutableArray<double> array];  [T count:xs]; return 0; }
+== refused: passing: a dictionary as an array
+@interface T
++ (void)add:(MutableArray<double> *)xs;
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b;
++ (void)count:(MutableDictionary<int> *)d;
+@end
+@implementation T
++ (void)add:(MutableArray<double> *)xs { [xs addObject:1.0]; }
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b { [a addObject:b[0]]; }
++ (void)count:(MutableDictionary<int> *)d { d[@"n"] += 1; }
+@end
+int main(void) { MutableArray<double> *xs = [MutableArray<double> array]; MutableDictionary<double> *d = [MutableDictionary<double> dictionary]; [T add:d]; return 0; }
+== refused: passing: another dictionary
+@interface T
++ (void)add:(MutableArray<double> *)xs;
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b;
++ (void)count:(MutableDictionary<int> *)d;
+@end
+@implementation T
++ (void)add:(MutableArray<double> *)xs { [xs addObject:1.0]; }
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b { [a addObject:b[0]]; }
++ (void)count:(MutableDictionary<int> *)d { d[@"n"] += 1; }
+@end
+int main(void) { MutableArray<double> *xs = [MutableArray<double> array]; MutableDictionary<double> *d = [MutableDictionary<double> dictionary]; [T count:d]; return 0; }
+== ok: passing: grown in a pool of its own
+@interface T
++ (void)add:(MutableArray<double> *)xs;
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b;
++ (void)count:(MutableDictionary<int> *)d;
+@end
+@implementation T
++ (void)add:(MutableArray<double> *)xs { @autoreleasepool { [xs addObject:1.0]; } }
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b { [a addObject:b[0]]; }
++ (void)count:(MutableDictionary<int> *)d { d[@"n"] += 1; }
+@end
+int main(void) { MutableArray<double> *xs = [MutableArray<double> array];   return 0; }
+== refused: passing: restrict
+@interface T
++ (void)add:(MutableArray<double> *restrict)xs;
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b;
++ (void)count:(MutableDictionary<int> *)d;
+@end
+@implementation T
++ (void)add:(MutableArray<double> *restrict)xs { [xs addObject:1.0]; }
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b { [a addObject:b[0]]; }
++ (void)count:(MutableDictionary<int> *)d { d[@"n"] += 1; }
+@end
+int main(void) { MutableArray<double> *xs = [MutableArray<double> array];   return 0; }
+== unsupported: passing: @effect
+@interface T
+@effect(reads(xs)) + (void)add:(MutableArray<double> *)xs;
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b;
++ (void)count:(MutableDictionary<int> *)d;
+@end
+@implementation T
++ (void)add:(MutableArray<double> *)xs { [xs addObject:1.0]; }
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b { [a addObject:b[0]]; }
++ (void)count:(MutableDictionary<int> *)d { d[@"n"] += 1; }
+@end
+int main(void) { MutableArray<double> *xs = [MutableArray<double> array];   return 0; }
+== unsupported: passing: const
+@interface T
++ (void)add:(const MutableArray<double> *)xs;
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b;
++ (void)count:(MutableDictionary<int> *)d;
+@end
+@implementation T
++ (void)add:(const MutableArray<double> *)xs { [xs addObject:1.0]; }
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b { [a addObject:b[0]]; }
++ (void)count:(MutableDictionary<int> *)d { d[@"n"] += 1; }
+@end
+int main(void) { MutableArray<double> *xs = [MutableArray<double> array];   return 0; }
+== ok: passing: and return an array
+@interface T
++ (Array<int> *)f:(MutableArray<int> *)xs;
+@end
+@implementation T
++ (Array<int> *)f:(MutableArray<int> *)xs { return xs; }
+@end
+== unsupported: dictionary: of arrays
+int main(void) { MutableDictionary<Array> *d = [MutableDictionary<Array> dictionary]; return 0; }
+== refused: dictionary: a number as key
+int main(void) { MutableDictionary<int> *d = [MutableDictionary<int> dictionary]; d[1] = 2; return 0; }
+== refused: dictionary: another type
+int main(void) { MutableDictionary<int> *d = [MutableDictionary<int> dictionary]; d[@"a"] = 2.5; return 0; }
+== refused: dictionary: by itself
+int main(void) { MutableDictionary<int> *d = [MutableDictionary<int> dictionary]; int n = d; return 0; }
+== refused: dictionary: no such method
+int main(void) { MutableDictionary<int> *d = [MutableDictionary<int> dictionary]; [d addObject:1]; return 0; }
+== ok: dictionary: another pool
+int main(void) { MutableDictionary<int> *d = [MutableDictionary<int> dictionary]; @autoreleasepool { d[@"a"] = 1; } return 0; }
+== refused: dictionary: declared twice
+int main(void) { MutableDictionary<int> *d = [MutableDictionary<int> dictionary]; MutableDictionary<int> *d = [MutableDictionary<int> dictionary]; return 0; }
+== refused: dictionary: the name again
+int main(void) { MutableDictionary<int> *d = [MutableDictionary<int> dictionary]; int d = 1; return d; }
+== refused: sort: const
+@interface T
+@bounds(xs: n) + (void)f:(const int *)xs count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(const int *)xs count:(UInteger)n { [xs sort]; }
+@end
+== refused: old name: a type
+int main(void) { usize i = 0; return (int)i; }
+== refused: peak: nothing
+@interface T
+@peak(0%)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; }
+}
+@end
+== refused: peak: too much
+@interface T
+@peak(101%)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; }
+}
+@end
+== refused: peak: past the limit
+@interface T
+@limit(n: 100) @peak(50%, at: 101)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; }
+}
+@end
+== unsupported: peak: two loops
+@interface T
+@peak(50%)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; }for (UInteger i = 0; i < n; i++) { x[i] = s; }
+}
+@end
+== unsupported: peak: a function
+@interface T
+@peak(50%) @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
++ (void)g:(String)t { return; }
+@end
+== unsupported: nested loop
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { for (UInteger j = 0; j < n; j++) { x[j] = s; } }
+}
+@end
+== refused: nested loop, one name
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { for (UInteger i = 0; i < n; i++) { x[i] = s; } }
+}
+@end
+== ok: bounds: canonical
+@interface T
+@bounds(x: n, y: n)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = y[i]; }
+}
+@end
+== refused WVN070: bounds: ahead
+@interface T
+@bounds(x: n, y: n)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = y[i + 1]; }
+}
+@end
+== ok: bounds: ahead, narrowed
+@interface T
+@bounds(x: n, y: n)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i + 1 < n; i++) { x[i] = y[i + 1]; }
+}
+@end
+== refused WVN070: bounds: narrowed by one, reads two
+@interface T
+@bounds(x: n, y: n)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i + 1 < n; i++) { x[i] = y[i + 2]; }
+}
+@end
+== refused WVN070: bounds: behind
+@interface T
+@bounds(x: n, y: n)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = y[i - 1]; }
+}
+@end
+== ok: bounds: behind, later start
+@interface T
+@bounds(x: n, y: n)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 1; i < n; i++) { x[i] = y[i - 1]; }
+}
+@end
+== refused WVN070: bounds: constant
+@interface T
+@bounds(x: n, y: n)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+x[0] = s;
+}
+@end
+== refused WVN070: bounds: literal loop
+@interface T
+@bounds(x: n, y: n)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < 4; i++) { x[i] = s; }
+}
+@end
+== refused WVN070: bounds: write
+@interface T
+@bounds(x: n, y: n)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i + 1] = s; }
+}
+@end
+== refused WVN070: bounds: not a length
+@interface T
+@bounds(x: s)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; }
+}
+@end
+== refused: bounds: duplicate
+@interface T
+@bounds(x: n, x: n)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; }
+}
+@end
+== refused: condition overflow
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 1; i + 18446744073709551615 < n; i++) { x[i] = s; }
+}
+@end
+== refused: subscript near 2^64
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = y[i + 9223372036854775808]; }
+}
+@end
+== refused: bound near 2^64
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < 18446744073709551615; i++) { x[i] = s; }
+}
+@end
+== ok: airborne: complete
+@interface T
+@profile(airborne) @effect(reads(y), writes(x)) @bounds(x: n, y: n) @limit(n: 64)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = y[i]; }
+}
+@end
+== refused WVN080: airborne: no effect
+@interface T
+@profile(airborne)  @bounds(x: n, y: n) @limit(n: 64)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = y[i]; }
+}
+@end
+== refused WVN080: airborne: no length
+@interface T
+@profile(airborne) @effect(reads(y), writes(x)) @bounds(x: n) @limit(n: 64)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = y[i]; }
+}
+@end
+== refused WVN080: airborne: no limit
+@interface T
+@profile(airborne) @effect(reads(y), writes(x)) @bounds(x: n, y: n) 
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = y[i]; }
+}
+@end
+== refused WVN080: airborne: bare access
+@interface T
+@profile(airborne) @effect(reads(y), writes(x)) @bounds(y: n) @limit(n: 64)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+x[0] = s;
+}
+@end
+== refused: unknown profile
+@interface T
+@profile(space)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; }
+}
+@end
+== unsupported: fn: no length
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+while (n > 5) { x[n] = s; }
+}
+@end
+== refused WVN003: fn: undeclared write
+@interface T
+@bounds(x: n) @effect(reads(x))
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+while (n > 5) { x[n] = s; }
+}
+@end
+== ok: fn: assign parameter
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+if (n > 5) { n = 3; }
+}
+@end
+== refused WVN072: fn: assign loop variable
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { int a = 1; i = 0; }
+}
+@end
+== refused: fn: undefined after scope
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+if (n > 5) { int a = 1; } if (a > 1) { return; }
+}
+@end
+== refused: fn: shadowing
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int s = 1;
+}
+@end
+== ok: fn: mixed types
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int a = 1; if (a < n) { return; }
+}
+@end
+== refused: fn: float index
+@interface T
+@bounds(x: n, y: n)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+while (n > 5) { x[s] = s; }
+}
+@end
+== refused: fn: huge int
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int a = 2147483648;
+}
+@end
+== ok: fn: smallest int
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int a = -2147483648;
+}
+@end
+== refused: fn: value from void
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+return 1;
+}
+@end
+== unsupported: fn: vectorize
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int a = 1;
+}
+@end
+== ok: fn: no comparison
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+while (n) { return; }
+}
+@end
+== refused: fn: missing return
+@interface T
+
++ (int)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+if (n > 5) { return 1; }
+}
+@end
+== ok: call: sound
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { [T g:x y:y count:n]; }
+@end
+== refused WVN050: call: aliased
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { [T g:x y:x count:n]; }
+@end
+== refused WVN050: call: not noalias
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { [T g:x y:z count:n]; }
+@end
+== refused WVN003: call: effect leak
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+@effect(reads(x)) @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { [T g:x y:y count:n]; }
+@end
+== unsupported: call: no length
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { [T g:x y:y count:n]; }
+@end
+== refused: call: labels swapped
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { [T g:x count:n y:y]; }
+@end
+== ok: label: a keyword
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y in:(float)s for:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y in:(float)s for:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; }
+}
+@end
+== refused: parameter: a keyword
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)in count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)in count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; }
+}
+@end
+== refused: call: unknown
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { [T h:x]; }
+@end
+== refused: call: too few
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { [T g:x y:y]; }
+@end
+== refused: call: value from void
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { int a = [T g:x y:y count:n]; }
+@end
+== refused: call: wrong type
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { [T g:n y:y count:n]; }
+@end
+== refused: call: through const
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { [T g:x y:c count:n]; }
+@end
+== ok: call: in while
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { while ([T k:1] > 0) { return; } }
+@end
+== ok: call: beside array
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { float a = x[0] + [T q:1.0f]; }
+@end
+== ok: call: nested
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { int a = [T k:[T k:2] + 1]; }
+@end
+== ok: call: discard result
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { [T k:2]; }
+@end
+== ok: buffer: ok
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+float b[n]; b[0] = s;
+}
+@end
+== ok: buffer: not declared in effect
+@interface T
+@effect(reads(x))
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+float b[n]; b[0] = s;
+}
+@end
+== ok: buffer: too late
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int a = 1; float b[n];
+}
+@end
+== ok: buffer: in a block
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+if (n > 1) { float b[n]; }
+}
+@end
+== refused: buffer: name taken
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+float x[n];
+}
+@end
+== refused: buffer: twice
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+float b[n]; int b[n];
+}
+@end
+== refused: buffer: length from memory
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int a[n]; float b[a[0]];
+}
+@end
+== ok: buffer: UInteger
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+UInteger b[n];
+}
+@end
+== refused: buffer: returned
+@interface T
+
++ (float)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (float)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+float b[n]; return b;
+}
+@end
+== refused WVN050: buffer: passed twice
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { float b[n]; [T g:b y:b count:n]; }
+@end
+== ok: buffer: passed on
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+@effect(reads(x)) @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { float b[n]; [T g:x y:b count:n]; }
+@end
+== ok: fma: kernel
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = fma(s, y[i], x[i]); }
+}
+@end
+== refused WVN014: fma: carried
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = fma(s, x[i - 1], y[i]); }
+}
+@end
+== refused WVN071: fma: zero division
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = fma(s, y[i], x[i] / 0.0f); }
+}
+@end
+== refused: fma: two arguments
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = fma(s, y[i]); }
+}
+@end
+== refused: fma: of an int
+@interface T
+@bounds(x: n)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int a = 1; x[0] = fma(a, s, s);
+}
+@end
+== ok: slice: ok
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { [T g:x + 1 y:y count:n - 1]; }
+@end
+== refused WVN050: slice: still aliased
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { [T g:x y:x + n count:1]; }
+@end
+== refused: slice: by a pointer
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { [T g:x + y y:y count:n]; }
+@end
+== refused: slice: minus
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { [T g:x - 1 y:y count:n]; }
+@end
+== unsupported: product: kernel
+@interface T
+@bounds(x: n * n) @vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; }
+}
+@end
+== ok: product: function
+@interface T
+@bounds(x: n * n)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+x[n * n - 1] = s;
+}
+@end
+== refused: product: not a length
+@interface T
+@bounds(x: n * s)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+x[0] = s;
+}
+@end
+== ok: outer: ok
+@interface T
+@bounds(a: k * r, b: k * w, c: r * s) @outer(require) + (void)f:(const float *)a b:(const float *)b c:(float *restrict)c r:(UInteger)r w:(UInteger)w k:(UInteger)k s:(UInteger)s o:(UInteger)o;
+@end
+@implementation T
++ (void)f:(const float *)a b:(const float *)b c:(float *restrict)c r:(UInteger)r w:(UInteger)w k:(UInteger)k s:(UInteger)s o:(UInteger)o { for (UInteger p = 0; p < k; p++) { for (UInteger i = 0; i < r; i++) { for (UInteger j = 0; j < w; j++) { c[i * s + o + j] = fma(a[p * r + i], b[p * w + j], c[i * s + o + j]); } } } }
+@end
+== refused WVN081: outer: no fma
+@interface T
+@bounds(a: k * r, b: k * w, c: r * s) @outer(require) + (void)f:(const float *)a b:(const float *)b c:(float *restrict)c r:(UInteger)r w:(UInteger)w k:(UInteger)k s:(UInteger)s o:(UInteger)o;
+@end
+@implementation T
++ (void)f:(const float *)a b:(const float *)b c:(float *restrict)c r:(UInteger)r w:(UInteger)w k:(UInteger)k s:(UInteger)s o:(UInteger)o { for (UInteger p = 0; p < k; p++) { for (UInteger i = 0; i < r; i++) { for (UInteger j = 0; j < w; j++) { c[i * s + o + j] = a[p * r + i] * b[p * w + j] + c[i * s + o + j]; } } } }
+@end
+== refused WVN081: outer: starts at one
+@interface T
+@bounds(a: k * r, b: k * w, c: r * s) @outer(require) + (void)f:(const float *)a b:(const float *)b c:(float *restrict)c r:(UInteger)r w:(UInteger)w k:(UInteger)k s:(UInteger)s o:(UInteger)o;
+@end
+@implementation T
++ (void)f:(const float *)a b:(const float *)b c:(float *restrict)c r:(UInteger)r w:(UInteger)w k:(UInteger)k s:(UInteger)s o:(UInteger)o { for (UInteger p = 0; p < k; p++) { for (UInteger i = 1; i < r; i++) { for (UInteger j = 0; j < w; j++) { c[i * s + o + j] = fma(a[p * r + i], b[p * w + j], c[i * s + o + j]); } } } }
+@end
+== refused WVN081: outer: factors swapped
+@interface T
+@bounds(a: k * r, b: k * w, c: r * s) @outer(require) + (void)f:(const float *)a b:(const float *)b c:(float *restrict)c r:(UInteger)r w:(UInteger)w k:(UInteger)k s:(UInteger)s o:(UInteger)o;
+@end
+@implementation T
++ (void)f:(const float *)a b:(const float *)b c:(float *restrict)c r:(UInteger)r w:(UInteger)w k:(UInteger)k s:(UInteger)s o:(UInteger)o { for (UInteger p = 0; p < k; p++) { for (UInteger i = 0; i < r; i++) { for (UInteger j = 0; j < w; j++) { c[i * s + o + j] = fma(b[p * w + j], a[p * r + i], c[i * s + o + j]); } } } }
+@end
+== refused WVN081: outer: other element
+@interface T
+@bounds(a: k * r, b: k * w, c: r * s) @outer(require) + (void)f:(const float *)a b:(const float *)b c:(float *restrict)c r:(UInteger)r w:(UInteger)w k:(UInteger)k s:(UInteger)s o:(UInteger)o;
+@end
+@implementation T
++ (void)f:(const float *)a b:(const float *)b c:(float *restrict)c r:(UInteger)r w:(UInteger)w k:(UInteger)k s:(UInteger)s o:(UInteger)o { for (UInteger p = 0; p < k; p++) { for (UInteger i = 0; i < r; i++) { for (UInteger j = 0; j < w; j++) { c[i * s + o + i] = fma(a[p * r + i], b[p * w + j], c[i * s + o + j]); } } } }
+@end
+== refused WVN081: outer: may alias
+@interface T
+@bounds(a: k * r, b: k * w, c: r * s) @outer(require) + (void)f:(const float *)a b:(const float *)b c:(float *)c r:(UInteger)r w:(UInteger)w k:(UInteger)k s:(UInteger)s o:(UInteger)o;
+@end
+@implementation T
++ (void)f:(const float *)a b:(const float *)b c:(float *)c r:(UInteger)r w:(UInteger)w k:(UInteger)k s:(UInteger)s o:(UInteger)o { for (UInteger p = 0; p < k; p++) { for (UInteger i = 0; i < r; i++) { for (UInteger j = 0; j < w; j++) { c[i * s + o + j] = fma(a[p * r + i], b[p * w + j], c[i * s + o + j]); } } } }
+@end
+== refused WVN081: outer: other length
+@interface T
+@bounds(a: k * r, b: k * w, c: s * r) @outer(require) + (void)f:(const float *)a b:(const float *)b c:(float *restrict)c r:(UInteger)r w:(UInteger)w k:(UInteger)k s:(UInteger)s o:(UInteger)o;
+@end
+@implementation T
++ (void)f:(const float *)a b:(const float *)b c:(float *restrict)c r:(UInteger)r w:(UInteger)w k:(UInteger)k s:(UInteger)s o:(UInteger)o { for (UInteger p = 0; p < k; p++) { for (UInteger i = 0; i < r; i++) { for (UInteger j = 0; j < w; j++) { c[i * s + o + j] = fma(a[p * r + i], b[p * w + j], c[i * s + o + j]); } } } }
+@end
+== refused WVN081: outer: one loop
+@interface T
+@bounds(x: n) @outer(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; }
+}
+@end
+== ok: scan: ok
+@interface T
+@bounds(a: n, b: n) @scan(require)
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n;
+@end
+@implementation T
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n
+{ for (UInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return i; } } return n; }
+@end
+== ok: scan: three tests
+@interface T
+@bounds(a: n, b: n) @scan(require)
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n;
+@end
+@implementation T
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n
+{ for (UInteger i = 0; i < n; i++) { if (a[i] != b[i] && a[i] >= c && b[i] < 'z') { return i; } } return n; }
+@end
+== refused WVN081: scan: a sum
+@interface T
+@bounds(a: n, b: n) @scan(require)
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n;
+@end
+@implementation T
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n
+{ for (UInteger i = 0; i < n; i++) { if ((int)a[i] + 1 == 5) { return i; } } return n; }
+@end
+== refused WVN081: scan: elsewhere
+@interface T
+@bounds(a: n, b: n) @scan(require)
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n;
+@end
+@implementation T
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n
+{ for (UInteger i = 0; i < n; i++) { if (a[i + 1] == c) { return i; } } return n; }
+@end
+== ok: scan: either
+@interface T
+@bounds(a: n, b: n) @scan(require)
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n;
+@end
+@implementation T
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n
+{ for (UInteger i = 0; i < n; i++) { if (a[i] == c || b[i] == c) { return i; } } return n; }
+@end
+== refused WVN081: scan: both and either
+@interface T
+@bounds(a: n, b: n) @scan(require)
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n;
+@end
+@implementation T
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n
+{ for (UInteger i = 0; i < n; i++) { if ((a[i] == c && b[i] == c) || a[i] < 9) { return i; } } return n; }
+@end
+== refused WVN081: scan: either, not at once
+@interface T
+@bounds(a: n, b: n) @scan(require)
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n;
+@end
+@implementation T
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n
+{ for (UInteger i = 0; i < n; i++) { if (a[i] == c || b[i + 1] == c) { return i; } } return n; }
+@end
+== refused WVN081: scan: returns more
+@interface T
+@bounds(a: n, b: n) @scan(require)
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n;
+@end
+@implementation T
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n
+{ for (UInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return i + 1; } } return n; }
+@end
+== refused WVN081: scan: from the second
+@interface T
+@bounds(a: n, b: n) @scan(require)
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n;
+@end
+@implementation T
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n
+{ for (UInteger i = 1; i < n; i++) { if (a[i] != b[i]) { return i; } } return n; }
+@end
+== refused WVN081: scan: ints
+@interface T
+@bounds(a: n, b: n) @scan(require)
++ (UInteger)scan:(const int *)a and:(const int *)b for:(Byte)c count:(UInteger)n;
+@end
+@implementation T
++ (UInteger)scan:(const int *)a and:(const int *)b for:(Byte)c count:(UInteger)n
+{ for (UInteger i = 0; i < n; i++) { if (a[i] == b[i]) { return i; } } return n; }
+@end
+== refused: scan: other length
+@interface T
+@bounds(a: n, b: m) @scan(require)
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n;
+@end
+@implementation T
++ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n
+{ for (UInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return i; } } return n; }
+@end
+== ok: transpose: ok
+@interface T
+@bounds(a: r * w, b: w * r) @transpose(require) + (void)f:(const float *)a b:(float *restrict)b r:(UInteger)r w:(UInteger)w;
+@end
+@implementation T
++ (void)f:(const float *)a b:(float *restrict)b r:(UInteger)r w:(UInteger)w { for (UInteger p = 0; p < w; p++) { for (UInteger i = 0; i < r; i++) { b[p * r + i] = a[i * w + p]; } } }
+@end
+== refused WVN081: transpose: a copy
+@interface T
+@bounds(a: r * w, b: w * r) @transpose(require) + (void)f:(const float *)a b:(float *restrict)b r:(UInteger)r w:(UInteger)w;
+@end
+@implementation T
++ (void)f:(const float *)a b:(float *restrict)b r:(UInteger)r w:(UInteger)w { for (UInteger p = 0; p < w; p++) { for (UInteger i = 0; i < r; i++) { b[p * r + i] = a[p * r + i]; } } }
+@end
+== refused WVN081: transpose: scaled
+@interface T
+@bounds(a: r * w, b: w * r) @transpose(require) + (void)f:(const float *)a b:(float *restrict)b r:(UInteger)r w:(UInteger)w;
+@end
+@implementation T
++ (void)f:(const float *)a b:(float *restrict)b r:(UInteger)r w:(UInteger)w { for (UInteger p = 0; p < w; p++) { for (UInteger i = 0; i < r; i++) { b[p * r + i] = a[i * w + p] * 2.0f; } } }
+@end
+== refused WVN081: transpose: may alias
+@interface T
+@bounds(a: r * w, b: w * r) @transpose(require) + (void)f:(const float *)a b:(float *)b r:(UInteger)r w:(UInteger)w;
+@end
+@implementation T
++ (void)f:(const float *)a b:(float *)b r:(UInteger)r w:(UInteger)w { for (UInteger p = 0; p < w; p++) { for (UInteger i = 0; i < r; i++) { b[p * r + i] = a[i * w + p]; } } }
+@end
+== refused: transpose: and outer
+@interface T
+@bounds(a: r * w, b: w * r) @transpose(require) @outer(require) + (void)f:(const float *)a b:(float *restrict)b r:(UInteger)r w:(UInteger)w;
+@end
+@implementation T
++ (void)f:(const float *)a b:(float *restrict)b r:(UInteger)r w:(UInteger)w { for (UInteger p = 0; p < w; p++) { for (UInteger i = 0; i < r; i++) { b[p * r + i] = a[i * w + p]; } } }
+@end
+== refused: outer: no require
+@interface T
+@bounds(a: k * r, b: k * w, c: r * s) @outer(maybe) + (void)f:(const float *)a b:(const float *)b c:(float *restrict)c r:(UInteger)r w:(UInteger)w k:(UInteger)k s:(UInteger)s o:(UInteger)o;
+@end
+@implementation T
++ (void)f:(const float *)a b:(const float *)b c:(float *restrict)c r:(UInteger)r w:(UInteger)w k:(UInteger)k s:(UInteger)s o:(UInteger)o { for (UInteger p = 0; p < k; p++) { for (UInteger i = 0; i < r; i++) { for (UInteger j = 0; j < w; j++) { c[i * s + o + j] = fma(a[p * r + i], b[p * w + j], c[i * s + o + j]); } } } }
+@end
+== ok: and: of numbers
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+if (n && n) { return; }
+}
+@end
+== refused: and: as a number
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int a = n > 1 && n < 3;
+}
+@end
+== refused: bits: of floats
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+float a = s & s;
+}
+@end
+== refused: bits: as in C
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int a = 1; if (a & 1 == 0) { return; }
+}
+@end
+== refused: cast: wrong type
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int a = (float)n;
+}
+@end
+== refused: cast: condition
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int a = (int)(n > 1);
+}
+@end
+== refused: cast: implicit
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int a = n;
+}
+@end
+== refused: cast: double
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+float a = (double)n;
+}
+@end
+== ok: struct: ok
+@interface P : Struct
+@property float x;
+@property int hits;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { p[0].x += 1.0f; P a = {1.0f, 2}; a.hits += 1; p[0] = a; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== refused: struct: no such field
+@interface P : Struct
+@property float x;
+@property int hits;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { p[0].y = 1.0f; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== refused: struct: field's type
+@interface P : Struct
+@property float x;
+@property int hits;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { p[0].hits = 1.0f; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== refused: struct: whole as number
+@interface P : Struct
+@property float x;
+@property int hits;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { p[0] = 1.0f; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== refused: struct: other struct
+@interface P : Struct
+@property float x;
+@property int hits;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { Q a = p[0]; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== ok: struct: fewer values, and the rest is zero
+@interface P : Struct
+@property float x;
+@property int hits;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { P a = {1.0f}; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== refused: struct: a value for what is not there
+@interface P : Struct
+@property float x;
+@property int hits;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { P a = {.zz = 1.0f}; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== refused: struct: added
+@interface P : Struct
+@property float x;
+@property int hits;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { P a = p[0]; a += p[0]; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== refused: struct: name taken
+@interface P : Struct
+@property float x;
+@property int hits;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { P a = p[0]; int a = 1; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== refused: struct: const
+@interface P : Struct
+@property float x;
+@property int hits;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+@bounds(p: n) + (void)f:(const P *)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(const P *)p count:(UInteger)n { p[0].x = 1.0f; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== refused: struct: passed as other
+@interface P : Struct
+@property float x;
+@property int hits;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { [T g:p count:n]; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== refused: struct: passed as floats
+@interface P : Struct
+@property float x;
+@property int hits;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { [T h:p count:n]; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== refused: struct: a field's array
+@interface P : Struct
+@property float x;
+@property int hits;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { [T h:p.x count:n]; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== unsupported: struct: no length
+@interface P : Struct
+@property float x;
+@property int hits;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+ + (void)f:(P *)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { p[0].x = 1.0f; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== ok: struct: by value
+@interface P : Struct
+@property float x;
+@property int hits;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+ + (void)f:(P)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P)p count:(UInteger)n { return; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== refused: struct: inherits
+@interface P : Q
+@property float x;
+@property int hits;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { return; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== refused: struct: field twice
+typedef struct { float x; int x; } P;
+@interface T
++ (float)f:(P)p;
+@end
+@implementation T
++ (float)f:(P)p { return p.x; }
+@end
+== refused: struct: no fields
+typedef struct { } P;
+int main(void) { return 0; }
+== unsupported: struct: pointer field
+@interface P : Struct
+@property float *x;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { return; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== ok: struct: buffer
+@interface P : Struct
+@property float x;
+@property int hits;
+@end
+typedef struct { float x; int hits; } Q;
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@bounds(q: n) + (void)g:(Q *)q count:(UInteger)n;
+@bounds(x: n) + (void)h:(float *)x count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { P b[n]; b[0] = p[0]; [T f:b count:n]; }
++ (void)g:(Q *)q count:(UInteger)n { q[0].x = 1.0f; }
++ (void)h:(float *)x count:(UInteger)n { if (n > 1) { x[n - 1] = 1.0f; } }
+@end
+== ok: method: ok
+@interface P : Struct
+@property float x;
+- (void)moveBy:(float)d;
+- (float)twice;
+@end
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@end
+@implementation P
+- (void)moveBy:(float)d { self.x += d; }
+- (float)twice { return self.x * 2.0f; }
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { [p[0] moveBy:1.0f]; P a = p[0]; [a moveBy:[a twice]]; p[0] = a; }
+@end
+== ok: method: const array
+@interface P : Struct
+@property float x;
+- (void)moveBy:(float)d;
+- (float)twice;
+@end
+@interface T
+@bounds(p: n) + (void)f:(const P *)p count:(UInteger)n;
+@end
+@implementation P
+- (void)moveBy:(float)d { self.x += d; }
+- (float)twice { return self.x * 2.0f; }
+@end
+@implementation T
++ (void)f:(const P *)p count:(UInteger)n { float a = [p[0] twice]; }
+@end
+== refused: method: changes const
+@interface P : Struct
+@property float x;
+- (void)moveBy:(float)d;
+- (float)twice;
+@end
+@interface T
+@bounds(p: n) + (void)f:(const P *)p count:(UInteger)n;
+@end
+@implementation P
+- (void)moveBy:(float)d { self.x += d; }
+- (float)twice { return self.x * 2.0f; }
+@end
+@implementation T
++ (void)f:(const P *)p count:(UInteger)n { [p[0] moveBy:1.0f]; }
+@end
+== refused: method: changes const indirectly
+@interface P : Struct
+@property float x;
+- (void)moveBy:(float)d;
+- (float)twice;
+@end
+@interface T
+@bounds(p: n) + (void)f:(const P *)p count:(UInteger)n;
+@end
+@implementation P
+- (void)moveBy:(float)d { [self moveBy:d]; self.x = d; }
+- (float)twice { return self.x * 2.0f; }
+@end
+@implementation T
++ (void)f:(const P *)p count:(UInteger)n { [p[0] moveBy:1.0f]; }
+@end
+== ok: method: only asks
+@interface P : Struct
+@property float x;
+- (void)moveBy:(float)d;
+- (float)twice;
+@end
+@interface T
+@bounds(p: n) + (void)f:(const P *)p count:(UInteger)n;
+@end
+@implementation P
+- (void)moveBy:(float)d { float a = [self twice]; }
+- (float)twice { return self.x * 2.0f; }
+@end
+@implementation T
++ (void)f:(const P *)p count:(UInteger)n { [p[0] moveBy:1.0f]; }
+@end
+== refused: method: unknown
+@interface P : Struct
+@property float x;
+- (void)moveBy:(float)d;
+- (float)twice;
+@end
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@end
+@implementation P
+- (void)moveBy:(float)d { self.x += d; }
+- (float)twice { return self.x * 2.0f; }
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { [p[0] stop]; }
+@end
+== refused: method: on the array
+@interface P : Struct
+@property float x;
+- (void)moveBy:(float)d;
+- (float)twice;
+@end
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@end
+@implementation P
+- (void)moveBy:(float)d { self.x += d; }
+- (float)twice { return self.x * 2.0f; }
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { [p moveBy:1.0f]; }
+@end
+== refused: method: on the type
+@interface P : Struct
+@property float x;
+- (void)moveBy:(float)d;
+- (float)twice;
+@end
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@end
+@implementation P
+- (void)moveBy:(float)d { self.x += d; }
+- (float)twice { return self.x * 2.0f; }
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { [P moveBy:1.0f]; }
+@end
+== refused: method: on a number
+@interface P : Struct
+@property float x;
+- (void)moveBy:(float)d;
+- (float)twice;
+@end
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@end
+@implementation P
+- (void)moveBy:(float)d { self.x += d; }
+- (float)twice { return self.x * 2.0f; }
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { float a = 1.0f; [a moveBy:1.0f]; }
+@end
+== refused: method: no value
+@interface P : Struct
+@property float x;
+- (void)moveBy:(float)d;
+- (float)twice;
+@end
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@end
+@implementation P
+- (void)moveBy:(float)d { self.x += d; }
+- (float)twice { return self.x * 2.0f; }
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { float a = [p[0] moveBy:1.0f]; }
+@end
+== refused: method: no such field
+@interface P : Struct
+@property float x;
+- (void)moveBy:(float)d;
+- (float)twice;
+@end
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@end
+@implementation P
+- (void)moveBy:(float)d { self.y = d; }
+- (float)twice { return self.x * 2.0f; }
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { return; }
+@end
+== refused: method: not a struct
+@interface P
+- (void)moveBy:(float)d;
+- (float)twice;
+@end
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@end
+@implementation P
+- (void)moveBy:(float)d { return; }
+- (float)twice { return self.x * 2.0f; }
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { return; }
+@end
+== refused: method: self in +
+@interface P : Struct
+@property float x;
++ (void)moveBy:(float)d;
+- (float)twice;
+@end
+@interface T
+@bounds(p: n) + (void)f:(P *)p count:(UInteger)n;
+@end
+@implementation P
++ (void)moveBy:(float)d { self.x += d; }
+- (float)twice { return self.x * 2.0f; }
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n { return; }
+@end
+== refused: method: self as name
+@interface P : Struct
+@property float x;
+- (void)moveBy:(float)d;
+- (float)twice;
+@end
+@interface T
+@bounds(self: n) + (void)f:(P *)self count:(UInteger)n;
+@end
+@implementation P
+- (void)moveBy:(float)d { self.x += d; }
+- (float)twice { return self.x * 2.0f; }
+@end
+@implementation T
++ (void)f:(P *)self count:(UInteger)n { return; }
+@end
+== ok: columns: kernel
+@layout(columns) typedef struct { float x, v; int hits; } P;
+@interface T
+@bounds(p: n) @vectorize(require) + (void)f:(P *restrict)p count:(UInteger)n by:(float)d;
+@end
+@implementation T
++ (void)f:(P *restrict)p count:(UInteger)n by:(float)d { for (UInteger i = 0; i < n; i++) { p[i].x += p[i].v * d; } }
+@end
+== refused WVN014: columns: carried
+@layout(columns) typedef struct { float x, v; int hits; } P;
+@interface T
+@bounds(p: n) @vectorize(require) + (void)f:(P *restrict)p count:(UInteger)n by:(float)d;
+@end
+@implementation T
++ (void)f:(P *restrict)p count:(UInteger)n by:(float)d { for (UInteger i = 1; i < n; i++) { p[i].x += p[i - 1].x * d; } }
+@end
+== refused WVN012: columns: may alias
+@layout(columns) typedef struct { float x, v; int hits; } P;
+@interface T
+@bounds(p: n) @vectorize(require) + (void)f:(P *)p count:(UInteger)n by:(float)d;
+@end
+@implementation T
++ (void)f:(P *)p count:(UInteger)n by:(float)d { for (UInteger i = 0; i < n; i++) { p[i].x += p[i].v * d; } }
+@end
+== refused WVN070: columns: out of bounds
+@layout(columns) typedef struct { float x, v; int hits; } P;
+@interface T
+@bounds(p: n) @vectorize(require) + (void)f:(P *restrict)p count:(UInteger)n by:(float)d;
+@end
+@implementation T
++ (void)f:(P *restrict)p count:(UInteger)n by:(float)d { for (UInteger i = 0; i < n; i++) { p[i].x += p[i + 1].v * d; } }
+@end
+== unsupported: columns: int field
+@layout(columns) typedef struct { float x, v; int hits; } P;
+@interface T
+@bounds(p: n) @vectorize(require) + (void)f:(P *restrict)p count:(UInteger)n by:(float)d;
+@end
+@implementation T
++ (void)f:(P *restrict)p count:(UInteger)n by:(float)d { for (UInteger i = 0; i < n; i++) { p[i].hits += 1; } }
+@end
+== unsupported: columns: kernel on rows
+@layout(rows) typedef struct { float x, v; int hits; } P;
+@interface T
+@bounds(p: n) @vectorize(require) + (void)f:(P *restrict)p count:(UInteger)n by:(float)d;
+@end
+@implementation T
++ (void)f:(P *restrict)p count:(UInteger)n by:(float)d { for (UInteger i = 0; i < n; i++) { p[i].x += p[i].v * d; } }
+@end
+== refused: layout: unknown
+@layout(tiles) typedef struct { float x, v; int hits; } P;
+@interface T
+@bounds(p: n) @vectorize(require) + (void)f:(P *restrict)p count:(UInteger)n by:(float)d;
+@end
+@implementation T
++ (void)f:(P *restrict)p count:(UInteger)n by:(float)d { for (UInteger i = 0; i < n; i++) { p[i].x += p[i].v * d; } }
+@end
+== refused: layout: no struct
+@layout(columns) @interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+return;
+}
+@end
+== ok: string: ok
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { String a = @"x"; if ([a isEqualToString:s] && s[0] == a[0]) { [T g:s]; [T g:@"y"]; } }
++ (void)g:(String)t { return; }
+@end
+== refused: string: written
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { s[0] = 'x'; }
++ (void)g:(String)t { return; }
+@end
+== refused: string: renamed
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { s = @"x"; }
++ (void)g:(String)t { return; }
+@end
+== refused: string: by ==
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { if (s == s) { return; } }
++ (void)g:(String)t { return; }
+@end
+== ok: string: as int
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { int a = s[0]; }
++ (void)g:(String)t { return; }
+@end
+== refused: string: as number
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { int a = @"1"; }
++ (void)g:(String)t { return; }
+@end
+== refused: string: as array
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { [T f:s into:s count:n]; }
++ (void)g:(String)t { return; }
+@end
+== refused: string: array as string
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { [T g:b]; }
++ (void)g:(String)t { return; }
+@end
+== ok: string: of bytes
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { String a = [String stringWithBytes:b length:n]; [T g:a]; }
++ (void)g:(String)t { return; }
+@end
+== refused: string: of ints
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { String a = [String stringWithBytes:n length:n]; }
++ (void)g:(String)t { return; }
+@end
+== refused: string: no message
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { [s shout]; }
++ (void)g:(String)t { return; }
+@end
+== ok: string: message to literal
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { int a = [@"12" intValue]; }
++ (void)g:(String)t { return; }
+@end
+== refused: string: unfinished
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { String a = @"x; }
++ (void)g:(String)t { return; }
+@end
+== refused: string: bad escape
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { String a = @"\q"; }
++ (void)g:(String)t { return; }
+@end
+== refused: string: name taken
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { String n = @"x"; }
++ (void)g:(String)t { return; }
+@end
+== refused: string: pointer
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
++ (void)h:(String **)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
++ (void)g:(String)t { return; }
+@end
+== ok: string: effect
+@interface T
+@effect(writes(b)) @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { b[0] = s[0]; }
++ (void)g:(String)t { return; }
+@end
+== ok: pool: ok
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { @autoreleasepool { MutableArray<int> *x = [MutableArray arrayWithLength:n]; if (x.count > 0) { x[0] = 1; } } }
++ (void)g:(String)t { return; }
+@end
+== ok: growing: ok
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { MutableArray<int> *x = [MutableArray<int> array]; [x addObject:1]; if (x.count == 1) { x[0] = 2; } }
++ (void)g:(String)t { return; }
+@end
+== ok: growing: in another pool
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { MutableArray<int> *x = [MutableArray<int> array]; @autoreleasepool { [x addObject:1]; } }
++ (void)g:(String)t { return; }
+@end
+== refused: growing: length
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { MutableArray<int> *x = [MutableArray<int> array]; UInteger k = x.length; }
++ (void)g:(String)t { return; }
+@end
+== refused: growing: count written
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { MutableArray<int> *x = [MutableArray<int> array]; x.count = 3; }
++ (void)g:(String)t { return; }
+@end
+== refused: growing: no such message
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { MutableArray<int> *x = [MutableArray<int> array]; [x insertObject:1]; }
++ (void)g:(String)t { return; }
+@end
+== refused: growing: wrong type
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { MutableArray<int> *x = [MutableArray<int> array]; [x addObject:1.5f]; }
++ (void)g:(String)t { return; }
+@end
+== refused: growing: gone outside
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { @autoreleasepool { MutableArray<int> *x = [MutableArray<int> array]; } [x addObject:1]; }
++ (void)g:(String)t { return; }
+@end
+== refused: pool: gone outside
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { @autoreleasepool { MutableArray<int> *x = [MutableArray arrayWithLength:n]; } x[0] = 1; }
++ (void)g:(String)t { return; }
+@end
+== refused: pool: returned from inside
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
++ (int *)h:(UInteger)n;
+@end
+@implementation T
++ (int *)h:(UInteger)n { @autoreleasepool { MutableArray<int> *x = [MutableArray arrayWithLength:n]; return x; } }
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
++ (void)g:(String)t { return; }
+@end
+== refused: pool: string returned from inside
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
++ (String)h:(String)s;
+@end
+@implementation T
++ (String)h:(String)s { @autoreleasepool { return [s stringByAppendingString:s]; } }
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
++ (void)g:(String)t { return; }
+@end
+== refused: return: a buffer
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
++ (int *)h:(UInteger)n;
+@end
+@implementation T
++ (int *)h:(UInteger)n { int x[n]; return x; }
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
++ (void)g:(String)t { return; }
+@end
+== refused: return: a string in a buffer
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
++ (String)h:(UInteger)n;
+@end
+@implementation T
++ (String)h:(UInteger)n { Byte x[n]; return [String stringWithBytes:x length:n]; }
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
++ (void)g:(String)t { return; }
+@end
+== refused: return: a buffer by way of a call
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
++ (String)i:(String)s;
++ (String)h:(UInteger)n;
+@end
+@implementation T
++ (String)i:(String)s { return s; }
++ (String)h:(UInteger)n { Byte x[n]; String a = [String stringWithBytes:x length:n]; String b = [T i:a]; return b; }
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
++ (void)g:(String)t { return; }
+@end
+== refused: return: const
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@bounds(x: n) + (int *)h:(const int *)x count:(UInteger)n;
+@end
+@implementation T
++ (int *)h:(const int *)x count:(UInteger)n { return x; }
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
++ (void)g:(String)t { return; }
+@end
+== refused: return: other type
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
++ (int *)h:(UInteger)n;
+@end
+@implementation T
++ (int *)h:(UInteger)n { MutableArray<float> *x = [MutableArray arrayWithLength:n]; return x; }
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
++ (void)g:(String)t { return; }
+@end
+== refused: return: not every path
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
++ (String)h:(UInteger)n;
+@end
+@implementation T
++ (String)h:(UInteger)n { if (n > 1) { return @"x"; } }
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
++ (void)g:(String)t { return; }
+@end
+== refused: alloc: other type
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { MutableArray<int> *x = [MutableArray<float> arrayWithLength:n]; }
++ (void)g:(String)t { return; }
+@end
+== refused: alloc: as before
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { Array<int> *x = [int alloc:n]; }
++ (void)g:(String)t { return; }
+@end
+== refused: alloc: and init
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { Array<int> *x = [[int alloc] initWithLength:n]; }
++ (void)g:(String)t { return; }
+@end
+== refused: array: wrong label
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { Array<int> *x = [Array<int> arrayWithCapacity:n]; }
++ (void)g:(String)t { return; }
+@end
+== ok: array: named as int *
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { int *x = [MutableArray<int> arrayWithLength:n]; }
++ (void)g:(String)t { return; }
+@end
+== refused: alloc: no array
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { int *x = n; }
++ (void)g:(String)t { return; }
+@end
+== unsupported: alloc: effect
+@interface T
+@effect(reads(b)) @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { MutableArray<int> *x = [MutableArray arrayWithLength:n]; }
++ (void)g:(String)t { return; }
+@end
+== refused: alloc: write to a string
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { String a = [s stringByAppendingString:s]; a[0] = 1; }
++ (void)g:(String)t { return; }
+@end
+== refused WVN050: alloc: noalias, once shared
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@bounds(x: n) + (int *)h:(int *)x count:(UInteger)n;
+@bounds(x: n, y: n) + (void)k:(int *restrict)x to:(int *)y count:(UInteger)n;
+@end
+@implementation T
++ (int *)h:(int *)x count:(UInteger)n { return x; }
++ (void)k:(int *restrict)x to:(int *)y count:(UInteger)n { return; }
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { MutableArray<int> *x = [MutableArray arrayWithLength:n]; int *y = [T h:x count:n]; [T k:x to:y count:n]; }
++ (void)g:(String)t { return; }
+@end
+== ok: alloc: one name, two types
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { if (n > 1) { MutableArray<int> *x = [MutableArray arrayWithLength:n]; } else { MutableArray<float> *x = [MutableArray arrayWithLength:n]; } }
++ (void)g:(String)t { return; }
+@end
+== ok: format: ok
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { String a = [String stringWithFormat:@"%@ %d %zu %f %.3f %c %% %d", s, -1, n, 1.0f, 2.0, b[0], n > 1]; [T g:a]; }
++ (void)g:(String)t { return; }
+@end
+== refused: format: too few
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { String a = [String stringWithFormat:@"%d %d", 1]; }
++ (void)g:(String)t { return; }
+@end
+== refused: format: too many
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { String a = [String stringWithFormat:@"x", 1]; }
++ (void)g:(String)t { return; }
+@end
+== refused: format: UInteger as %d
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { String a = [String stringWithFormat:@"%d", n]; }
++ (void)g:(String)t { return; }
+@end
+== refused: format: int as %f
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { int i = 1; String a = [String stringWithFormat:@"%f", i]; }
++ (void)g:(String)t { return; }
+@end
+== ok: format: number as %@
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { String a = [String stringWithFormat:@"%@", n]; }
++ (void)g:(String)t { return; }
+@end
+== refused: format: string as %zu
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { String a = [String stringWithFormat:@"%zu", s]; }
++ (void)g:(String)t { return; }
+@end
+== refused: format: unknown
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { String a = [String stringWithFormat:@"%s", s]; }
++ (void)g:(String)t { return; }
+@end
+== refused: format: no literal
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { String a = [String stringWithFormat:s]; }
++ (void)g:(String)t { return; }
+@end
+== refused: inside: a call
+int main(void) { return (int)[WYVSystem close:3]; }
+== refused: inside: in a block
+int main(void) { MutableArray<int> *a = [MutableArray<int> array]; [a sortUsingComparator:^(int x, int y) { return [WYVSystem close:3] > 0; }]; return 0; }
+== refused: inside: by its name
+int main(void) { return (int)[System close:3]; }
+== refused: inside: by its whole name
+int main(void) { return (int)[Wyve$System close:3]; }
+== refused: inside: a register
+int main(void) { [Device write32:1 to:5]; return 0; }
+== ok: names: of one's own
+@interface WYVKit
++ (int)f;
+@end
+@implementation WYVKit
++ (int)f { int WYVLength = 3; return WYVLength; }
+@end
+int main(void) { return [WYVKit f]; }
+== ok: names: like one inside
+@interface System
++ (int)close:(int)x;
+@end
+@implementation System
++ (int)close:(int)x { return x; }
+@end
+@interface Sort
++ (int)f;
+@end
+@implementation Sort
++ (int)f { return 1; }
+@end
+int main(void) { Log(@"%d", [System close:3]); return [Sort f]; }
+== ok: format: a name of one's own
+@interface WYVFormat
+@end
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
++ (void)g:(String)t { return; }
+@end
+== ok: return: a literal's join
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
++ (String)h:(String)s;
+@end
+@implementation T
++ (String)h:(String)s { String x = @"x"; return [x stringByAppendingString:s]; }
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
++ (void)g:(String)t { return; }
+@end
+== ok: log: ok
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { Log(@"%@ %d %zu %f %.3f %c %% %d", s, -1, n, 1.0f, 2.0, b[0], n > 1); }
++ (void)g:(String)t { return; }
+@end
+== refused: log: too few
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { Log(@"%d %d", 1); }
++ (void)g:(String)t { return; }
+@end
+== refused: log: too many
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { Log(@"%d", 1, 2); }
++ (void)g:(String)t { return; }
+@end
+== refused: log: UInteger as %d
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { Log(@"%d", n); }
++ (void)g:(String)t { return; }
+@end
+== refused: log: int as %f
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { int a = 1; Log(@"%f", a); }
++ (void)g:(String)t { return; }
+@end
+== ok: log: number as %@
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { Log(@"%@", n); }
++ (void)g:(String)t { return; }
+@end
+== refused: log: string as %d
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { Log(@"%d", s); }
++ (void)g:(String)t { return; }
+@end
+== refused: log: byte as %d
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { Log(@"%d", b[0]); }
++ (void)g:(String)t { return; }
+@end
+== refused: log: unknown
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { Log(@"%s", s); }
++ (void)g:(String)t { return; }
+@end
+== refused: log: lone percent
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { Log(@"100%"); }
++ (void)g:(String)t { return; }
+@end
+== refused: log: too fine
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { Log(@"%.21f", 1.0); }
++ (void)g:(String)t { return; }
+@end
+== refused: log: no literal
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { Log(s); }
++ (void)g:(String)t { return; }
+@end
+== refused: log: effect
+@interface T
+@effect(reads(b)) @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { Log(@"x"); }
++ (void)g:(String)t { return; }
+@end
+== refused: log: NSLog
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { NSLog(@"x"); }
++ (void)g:(String)t { return; }
+@end
+== ok: log: a name of one's own
+@interface WYVOutput
+@end
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
++ (void)g:(String)t { return; }
+@end
+== ok: log: a constant named like the prelude's own
+const UInteger at = 3;
+const UInteger value = 5;
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { Log(@"%zu", at + value); }
++ (void)g:(String)t { return; }
+@end
+== ok: main: alone
+int main(void) { Log(@"x"); }
+== refused: main: two
+int main(void) { return 0; }
+int main(void) { return 0; }
+== unsupported: main: arguments
+int main(int argc) { return 0; }
+== refused: main: other name
+int start(void) { return 0; }
+== refused: main: name taken
+@interface WYVProgram
+@end
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
++ (void)g:(String)t { return; }
+@end
+== ok: bool: ok
+const BOOL Q = YES;
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { BOOL a = n > 1 && Q; a = !a; if (a == NO || a != Q) { b[0] = 1; } }
++ (void)g:(String)t { return; }
+@end
+== refused: bool: number
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { BOOL a = 1; }
++ (void)g:(String)t { return; }
+@end
+== refused: bool: compared with a number
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { BOOL a = YES; if (a == 1) { return; } }
++ (void)g:(String)t { return; }
+@end
+== refused: bool: order
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { BOOL a = YES; if (a < NO) { return; } }
++ (void)g:(String)t { return; }
+@end
+== refused: bool: sum
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { BOOL a = YES; a += YES; }
++ (void)g:(String)t { return; }
+@end
+== refused: bool: as int
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { BOOL a = YES; int c = a; }
++ (void)g:(String)t { return; }
+@end
+== ok: bool: int as condition
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { int a = 1; if (a) { return; } }
++ (void)g:(String)t { return; }
+@end
+== refused: bool: C's name
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { bool a = YES; }
++ (void)g:(String)t { return; }
+@end
+== refused: bool: C's true
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { BOOL a = true; }
++ (void)g:(String)t { return; }
+@end
+== refused: string: the language's own
+@interface String
+@end
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
++ (void)g:(String)t { return; }
+@end
+== ok: double: ok
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+double a = (double)s * 2.0;
+}
+@end
+== ok: double: float literal
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+double a = 2.0f;
+}
+@end
+== refused: float: double literal
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+float a = 2.0;
+}
+@end
+== refused: double: mixed
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+double a = 2.0; float b = s * a;
+}
+@end
+== refused: double: %
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+double a = 2.0 % 1.0;
+}
+@end
+== ok: byte: ok
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+Byte a = 'x'; if (a == '\n') { return; }
+}
+@end
+== refused: byte: too large
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+Byte a = 256;
+}
+@end
+== refused: byte: arithmetic
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+Byte a = 1; Byte b = a + a;
+}
+@end
+== ok: byte: as int
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+Byte a = 1; int b = a;
+}
+@end
+== refused: byte: bad escape
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+Byte a = '\q';
+}
+@end
+== refused: integer: too large
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+Int64 a = 9223372036854775808;
+}
+@end
+== ok: integer: least
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+Int64 a = -9223372036854775808;
+}
+@end
+== refused: integer: from UInteger
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+Int64 a = n;
+}
+@end
+== refused: C's char
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+char a = 1;
+}
+@end
+== refused: C's long
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int b = (int)(long)n;
+}
+@end
+== refused: pointer: other type
+@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) + (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
++ (int)k:(int)a;
++ (float)q:(float)a;
+ @bounds(x: n, y: n, z: n, c: n) + (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n;
+@end
+@implementation T
++ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i]; } }
++ (int)k:(int)a { return a - 1; }
++ (float)q:(float)a { return a; }
++ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z c:(const float *restrict)c count:(UInteger)n { Byte b[n]; [T g:x y:b count:n]; }
+@end
+== refused: break: no loop
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+break;
+}
+@end
+== ok: break: in an if
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+while (n > 1) { if (n > 2) { break; } }
+}
+@end
+== ok: const: in a kernel
+const float K = 2.0f;
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = K; }
+}
+@end
+== refused: const: assigned
+const int K = 2;
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+K = 3;
+}
+@end
+== refused: const: hidden
+const int K = 2;
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int K = 3;
+}
+@end
+== refused: const: as parameter
+const int n = 2;
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int a = 3;
+}
+@end
+== refused: const: too large
+const int K = 2147483648;
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int a = K;
+}
+@end
+== refused: const: wrong type
+const int K = 1.0f;
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int a = K;
+}
+@end
+== refused: hex: malformed
+@interface T
+
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+int a = 0xfg;
+}
+@end
+== refused: trailing junk
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) { x[i] = s; }
+}
+@end
+
+x
+== refused: truncated
+@interface T
+@vectorize(require)
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
+{
+for (UInteger i = 0; i < n; i++) {
+== refused: empty
+
+== refused: syntax: two defaults
+int main(void) { int x = 0; switch (x) { default: break; default: break; } return 0; }
+== refused: syntax: the same case twice
+int main(void) { int x = 0; switch (x) { case 1: break; case 1: break; } return 0; }
+== refused: syntax: a case without switch
+int main(void) { case 1: return 0; return 0; }
+== refused: syntax: switch on a double
+int main(void) { double x = 0.0; switch (x) { case 1: break; } return 0; }
+== refused: syntax: in no array
+int main(void) { int n = 3; for (int x in n) { } return 0; }
+== refused: syntax: in an array of another type
+int main(void) { MutableArray<int> *xs = [MutableArray<int> array]; for (BOOL x in xs) { } return 0; }
+== refused: syntax: in: adding
+int main(void) { MutableArray<int> *xs = [MutableArray<int> array]; for (int x in xs) { [xs addObject:x]; } return 0; }
+== refused: syntax: in: removing
+int main(void) { MutableArray<int> *xs = [MutableArray<int> array]; for (int x in xs) { [xs removeLastObject]; } return 0; }
+== refused: syntax: in: sorting
+int main(void) { MutableArray<int> *xs = [MutableArray<int> array]; for (int x in xs) { [xs sort]; } return 0; }
+== refused: syntax: in: adding strings
+int main(void) { MutableArray<String> *ws = [MutableArray<String> array]; for (String w in ws) { [ws addObject:w]; } return 0; }
+== refused: syntax: in: setting a key
+int main(void) { MutableDictionary<int> *d = [MutableDictionary<int> dictionary]; for (String k in d) { d[k] = 1; } return 0; }
+== refused: syntax: cut strings, adding
+int main(void) { Array<String> *ws = [@"a b" componentsSeparatedByString:@" "]; [ws addObject:@"c"]; return 0; }
+== refused: syntax: cut strings, sorting
+int main(void) { Array<String> *ws = [@"a b" componentsSeparatedByString:@" "]; [ws sort]; return 0; }
+== refused: syntax: adding to a string
+int main(void) { MutableArray<String> *ws = [MutableArray<String> array]; ws[0] += @"c"; return 0; }
+== refused: syntax: a number among strings
+int main(void) { MutableArray<String> *ws = [MutableArray<String> array]; [ws addObject:1]; return 0; }
+== refused: syntax: adding from another type
+int main(void) { MutableArray<int> *xs = [MutableArray<int> array]; MutableArray<double> *ds = [MutableArray<double> array]; [xs addObjectsFromArray:ds]; return 0; }
+== refused: syntax: ?: of two types
+int main(void) { int x = 1 > 0 ? 1 : 2.5; return 0; }
+== refused: syntax: ?: on a string
+int main(void) { int x = @"a" ? 1 : 2; return 0; }
+== refused: syntax: do without while
+int main(void) { int x = 0; do { x++; } return 0; }
+== refused: syntax: a comment without end
+int main(void) { /* no end return 0; }
+== refused: syntax: changing a counter
+int main(void) { for (UInteger i = 0; i < 9; i++) { i += 1; } return 0; }
+== refused: syntax: a boxed string
+int main(void) { Array<int> *xs = @[@"a"]; return 0; }
+== refused: syntax: a literal that can change
+int main(void) { MutableArray<int> *xs = @[1]; return 0; }
+== refused: syntax: a literal of another type
+int main(void) { Array<int> *xs = @[1.5]; return 0; }
+== refused: syntax: a string among numbers
+int main(void) { Array<int> *xs = @[@"a"]; return 0; }
+== refused: syntax: an array of itself
+int main(void) { Array<int> *xs = @[xs[0]]; return 0; }
+== refused: syntax: a literal without a name
+int main(void) { int n = @[1, 2][0]; return 0; }
+== refused: syntax: a key twice
+int main(void) { Dictionary<int> *d = @{@"a": 1, @"a": 2}; return 0; }
+== refused: syntax: a dictionary that can change
+int main(void) { MutableDictionary<int> *d = @{@"a": 1}; return 0; }
+== refused: syntax: changing a constant dictionary
+int main(void) { Dictionary<int> *d = @{@"a": 1}; d[@"b"] = 2; return 0; }
+== refused: syntax: emptying a constant dictionary
+int main(void) { Dictionary<int> *d = @{@"a": 1}; [d removeAllObjects]; return 0; }
+== refused: syntax: adding to constant strings
+int main(void) { Array<String> *ws = @[@"a"]; [ws addObject:@"b"]; return 0; }
+== refused: syntax: the length of a number
+int main(void) { int n = 3; int m = (int)[n length]; return 0; }
+== refused: enumeration: twice
+const int LIMIT = 3;
+typedef enum : int { X, X } A;
+int main(void) {  return 0; }
+== refused: enumeration: of double
+const int LIMIT = 3;
+typedef enum : double { X } A;
+int main(void) {  return 0; }
+== refused: enumeration: a constant's name
+const int LIMIT = 3;
+typedef enum : int { LIMIT } A;
+int main(void) {  return 0; }
+== refused: enumeration: without a name
+const int LIMIT = 3;
+typedef enum : int { X };
+int main(void) {  return 0; }
+== refused: enumeration: too big
+const int LIMIT = 3;
+typedef enum : int { X = 2147483647, Y } A;
+int main(void) {  return 0; }
+== refused: enumeration: the type twice
+const int LIMIT = 3;
+typedef enum : int { X } A; typedef enum : int { Y } A;
+int main(void) {  return 0; }
+== refused: syntax: in: passing it on
+@interface T
++ (void)add:(MutableArray<int> *)a;
+@end
+@implementation T
++ (void)add:(MutableArray<int> *)a { [a addObject:1]; }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray<int> array]; for (int x in xs) { [T add:xs]; } return 0; }
+== ok: self: a method that is there
+@interface P : Struct
+@property int a;
+- (int)x;
+@end
+@interface T
++ (int)f;
++ (int)g;
+@end
+@implementation P
+- (int)x { return self.a; }
+@end
+@implementation T
++ (int)f { return [self g]; }
++ (int)g { return 1; }
+@end
+== refused: self: a method that is not
+@interface P : Struct
+@property int a;
+- (int)x;
+@end
+@interface T
++ (int)f;
++ (int)g;
+@end
+@implementation P
+- (int)x { return self.a; }
+@end
+@implementation T
++ (int)f { return [self h]; }
++ (int)g { return 1; }
+@end
+== refused: self: a method of a struct
+@interface P : Struct
+@property int a;
+- (int)x;
+@end
+@interface T
++ (int)f;
++ (int)g;
+@end
+@implementation P
+- (int)x { return self.a; }
+@end
+@implementation T
++ (int)f { return [self x]; }
++ (int)g { return 1; }
+@end
+== refused: returned struct: number
+@interface B : Struct
+@property float x;
+@property int k;
+- (float)half;
+- (B)next;
+@end
+@interface T
++ (B)b:(int)k;
++ (int)g;
+@end
+@implementation B
+- (float)half { return self.x * 0.5f; }
+- (B)next { return (B){self.x + 1.0f, self.k + 1}; }
+@end
+@implementation T
++ (B)b:(int)k { return (B){(float)k, k}; }
++ (int)g { int n = [T b:1]; return n; }
+@end
+== refused: returned struct: sum
+@interface B : Struct
+@property float x;
+@property int k;
+- (float)half;
+- (B)next;
+@end
+@interface T
++ (B)b:(int)k;
++ (int)g;
+@end
+@implementation B
+- (float)half { return self.x * 0.5f; }
+- (B)next { return (B){self.x + 1.0f, self.k + 1}; }
+@end
+@implementation T
++ (B)b:(int)k { return (B){(float)k, k}; }
++ (int)g { return [T b:1] + 1; }
+@end
+== refused: returned struct: no field
+@interface B : Struct
+@property float x;
+@property int k;
+- (float)half;
+- (B)next;
+@end
+@interface T
++ (B)b:(int)k;
++ (int)g;
+@end
+@implementation B
+- (float)half { return self.x * 0.5f; }
+- (B)next { return (B){self.x + 1.0f, self.k + 1}; }
+@end
+@implementation T
++ (B)b:(int)k { return (B){(float)k, k}; }
++ (int)g { return [T b:1].z; }
+@end
+== refused: returned struct: field of a number
+@interface B : Struct
+@property float x;
+@property int k;
+- (float)half;
+- (B)next;
+@end
+@interface T
++ (B)b:(int)k;
++ (int)g;
+@end
+@implementation B
+- (float)half { return self.x * 0.5f; }
+- (B)next { return (B){self.x + 1.0f, self.k + 1}; }
+@end
+@implementation T
++ (B)b:(int)k { return (B){(float)k, k}; }
++ (int)g { return [T g].z; }
+@end
+== refused: returned struct: made of what it has not
+@interface B : Struct
+@property float x;
+@property int k;
+- (float)half;
+- (B)next;
+@end
+@interface T
++ (B)b:(int)k;
++ (int)g;
+@end
+@implementation B
+- (float)half { return self.x * 0.5f; }
+- (B)next { return (B){self.x + 1.0f, self.k + 1}; }
+@end
+@implementation T
++ (B)b:(int)k { return (B){(float)k, k}; }
++ (int)g { B b = (B){.zz = 1}; return b.k; }
+@end
+== refused: returned struct: no such struct
+@interface B : Struct
+@property float x;
+@property int k;
+- (float)half;
+- (B)next;
+@end
+@interface T
++ (B)b:(int)k;
++ (int)g;
+@end
+@implementation B
+- (float)half { return self.x * 0.5f; }
+- (B)next { return (B){self.x + 1.0f, self.k + 1}; }
+@end
+@implementation T
++ (B)b:(int)k { return (B){(float)k, k}; }
++ (int)g { B b = (D){1}; return b.k; }
+@end
+== refused: returned struct: too much
+@interface B : Struct
+@property float x;
+@property int k;
+- (float)half;
+- (B)next;
+@end
+@interface T
++ (B)b:(int)k;
++ (int)g;
+@end
+@implementation B
+- (float)half { return self.x * 0.5f; }
+- (B)next { return (B){self.x + 1.0f, self.k + 1}; }
+@end
+@implementation T
++ (B)b:(int)k { return (B){(float)k, k}; }
++ (int)g { return [T b:1]; }
+@end
+== refused: returning: another struct
+typedef struct { float x; int k; } C;
+@interface B : Struct
+@property float x;
+@property int k;
+- (float)half;
+- (B)next;
+@end
+@interface T
++ (B)b:(int)k;
++ (int)g;
+@end
+@implementation B
+- (float)half { return self.x * 0.5f; }
+- (B)next { return (B){self.x + 1.0f, self.k + 1}; }
+@end
+@implementation T
++ (B)b:(int)k { C c = {1.0f, 1}; return c; }
++ (int)g { return 1; }
+@end
+== refused: returning: nothing
+typedef struct { float x; int k; } C;
+@interface B : Struct
+@property float x;
+@property int k;
+- (float)half;
+- (B)next;
+@end
+@interface T
++ (B)b:(int)k;
++ (int)g;
+@end
+@implementation B
+- (float)half { return self.x * 0.5f; }
+- (B)next { return (B){self.x + 1.0f, self.k + 1}; }
+@end
+@implementation T
++ (B)b:(int)k { return; }
++ (int)g { return 1; }
+@end
+== refused: returning: a number
+typedef struct { float x; int k; } C;
+@interface B : Struct
+@property float x;
+@property int k;
+- (float)half;
+- (B)next;
+@end
+@interface T
++ (B)b:(int)k;
++ (int)g;
+@end
+@implementation B
+- (float)half { return self.x * 0.5f; }
+- (B)next { return (B){self.x + 1.0f, self.k + 1}; }
+@end
+@implementation T
++ (B)b:(int)k { return 1.0f; }
++ (int)g { return 1; }
+@end
+== refused: returning: falls off
+typedef struct { float x; int k; } C;
+@interface B : Struct
+@property float x;
+@property int k;
+- (float)half;
+- (B)next;
+@end
+@interface T
++ (B)b:(int)k;
++ (int)g;
+@end
+@implementation B
+- (float)half { return self.x * 0.5f; }
+- (B)next { return (B){self.x + 1.0f, self.k + 1}; }
+@end
+@implementation T
++ (B)b:(int)k { if (k > 0) { return (B){1.0f, 1}; } }
++ (int)g { return 1; }
+@end
+== refused: nested: flat list
+typedef struct { A a; int n; } B;
+@interface A : Struct
+@property float x;
+@property int k;
+- (void)hit;
+@end
+@interface T
+@bounds(xs: n)
++ (void)all:(A *)xs count:(UInteger)n;
+@bounds(bs: n)
++ (void)look:(const B *)bs count:(UInteger)n;
+@end
+@implementation A
+- (void)hit { self.k += 1; }
+@end
+@implementation T
++ (void)all:(A *)xs count:(UInteger)n { }
++ (void)look:(const B *)bs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<B> *bs = [MutableArray arrayWithLength:3]; B b = {1.0f, 2, 3}; return 0; }
+== refused: nested: wrong type
+typedef struct { A a; int n; } B;
+@interface A : Struct
+@property float x;
+@property int k;
+- (void)hit;
+@end
+@interface T
+@bounds(xs: n)
++ (void)all:(A *)xs count:(UInteger)n;
+@bounds(bs: n)
++ (void)look:(const B *)bs count:(UInteger)n;
+@end
+@implementation A
+- (void)hit { self.k += 1; }
+@end
+@implementation T
++ (void)all:(A *)xs count:(UInteger)n { }
++ (void)look:(const B *)bs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<B> *bs = [MutableArray arrayWithLength:3]; B b = {(B){(A){1.0f, 2}, 3}, 3}; return 0; }
+== refused: nested: as a number
+typedef struct { A a; int n; } B;
+@interface A : Struct
+@property float x;
+@property int k;
+- (void)hit;
+@end
+@interface T
+@bounds(xs: n)
++ (void)all:(A *)xs count:(UInteger)n;
+@bounds(bs: n)
++ (void)look:(const B *)bs count:(UInteger)n;
+@end
+@implementation A
+- (void)hit { self.k += 1; }
+@end
+@implementation T
++ (void)all:(A *)xs count:(UInteger)n { }
++ (void)look:(const B *)bs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<B> *bs = [MutableArray arrayWithLength:3]; int k = bs[0].a; return 0; }
+== refused: nested: no field
+typedef struct { A a; int n; } B;
+@interface A : Struct
+@property float x;
+@property int k;
+- (void)hit;
+@end
+@interface T
+@bounds(xs: n)
++ (void)all:(A *)xs count:(UInteger)n;
+@bounds(bs: n)
++ (void)look:(const B *)bs count:(UInteger)n;
+@end
+@implementation A
+- (void)hit { self.k += 1; }
+@end
+@implementation T
++ (void)all:(A *)xs count:(UInteger)n { }
++ (void)look:(const B *)bs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<B> *bs = [MutableArray arrayWithLength:3]; int k = bs[0].a.z; return 0; }
+== refused: nested: const
+typedef struct { A a; int n; } B;
+@interface A : Struct
+@property float x;
+@property int k;
+- (void)hit;
+@end
+@interface T
+@bounds(xs: n)
++ (void)all:(A *)xs count:(UInteger)n;
+@bounds(bs: n)
++ (void)look:(const B *)bs count:(UInteger)n;
+@end
+@implementation A
+- (void)hit { self.k += 1; }
+@end
+@implementation T
++ (void)all:(A *)xs count:(UInteger)n { }
++ (void)look:(const B *)bs count:(UInteger)n { [bs[0].a hit]; }
+@end
+int main(void) { MutableArray<B> *bs = [MutableArray arrayWithLength:3];  return 0; }
+== unsupported: nested: as an array
+typedef struct { A a; int n; } B;
+@interface A : Struct
+@property float x;
+@property int k;
+- (void)hit;
+@end
+@interface T
+@bounds(xs: n)
++ (void)all:(A *)xs count:(UInteger)n;
+@bounds(bs: n)
++ (void)look:(const B *)bs count:(UInteger)n;
+@end
+@implementation A
+- (void)hit { self.k += 1; }
+@end
+@implementation T
++ (void)all:(A *)xs count:(UInteger)n { }
++ (void)look:(const B *)bs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<B> *bs = [MutableArray arrayWithLength:3]; [T all:bs.a count:3]; return 0; }
+== ok: struct: property
+@interface P : Struct
+@property (nonatomic, assign) float x, y;
+@end
+@interface T
++ (float)f:(P)p;
+@end
+@implementation T
++ (float)f:(P)p { return p.x; }
+@end
+== ok: struct: typedef
+typedef struct { float x; } P;
+@interface T
++ (float)f:(P)p;
+@end
+@implementation T
++ (float)f:(P)p { return p.x; }
+@end
+== ok: struct: typedef, tagged
+typedef struct P { float x; } P;
+@interface T
++ (float)f:(P)p;
+@end
+@implementation T
++ (float)f:(P)p { return p.x; }
+@end
+== ok: struct: in columns
+@layout(columns)
+typedef struct { float x; } P;
+@interface T
++ (float)f:(P)p;
+@end
+@implementation T
++ (float)f:(P)p { return p.x; }
+@end
+== refused: struct: braces
+@interface P : Struct { float x; }
+@end
+@interface T
++ (float)f:(P)p;
+@end
+@implementation T
++ (float)f:(P)p { return p.x; }
+@end
+== refused: struct: no properties
+@interface P : Struct
+@end
+@interface T
++ (float)f:(P)p;
+@end
+@implementation T
++ (float)f:(P)p { return p.x; }
+@end
+== refused: struct: property of no struct
+@interface P
+@property float x;
+@end
+@interface T
++ (float)f:(P)p;
+@end
+@implementation T
++ (float)f:(P)p { return p.x; }
+@end
+== refused: struct: strong
+@interface P : Struct
+@property (strong) float x;
+@end
+@interface T
++ (float)f:(P)p;
+@end
+@implementation T
++ (float)f:(P)p { return p.x; }
+@end
+== unsupported: struct: readonly columns
+@layout(columns)
+@interface P : Struct
+@property (readonly) float x;
+@end
+@interface T
++ (float)f:(P)p;
+@end
+@implementation T
++ (float)f:(P)p { return p.x; }
+@end
+== refused: struct: twice
+typedef struct { float x; } P;
+typedef struct { float x; } P;
+@interface T
++ (float)f:(P)p;
+@end
+@implementation T
++ (float)f:(P)p { return p.x; }
+@end
+== unsupported: struct: property with a contract
+@interface P : Struct
+@bounds(x: n)
+@property float x;
+@end
+@interface T
++ (float)f:(P)p;
+@end
+@implementation T
++ (float)f:(P)p { return p.x; }
+@end
+== refused: nested: in itself
+typedef struct { B b; } A;
+typedef struct { int k; A a; } B;
+int main(void) { return 0; }
+== refused: returning: no such type
+@interface T
++ (Bal)b;
+@end
+@implementation T
++ (Bal)b { return 1; }
+@end
+== ok: block: ok
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { int n = [T on:3 do:^(int x) { return x + 1; }]; Log(@"%d", n); return 0; }
+== ok: block: empty
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { [T run:^{ Log(@"hi"); }]; return 0; }
+== refused: block: two args
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { [T on:3 do:^(int x, int y) { return x; }]; return 0; }
+== refused: block: wrong type
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { [T on:3 do:^(float x) { return 1; }]; return 0; }
+== refused: block: returns wrong
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { [T on:3 do:^(int x) { return 1.5; }]; return 0; }
+== refused: block: returns nothing
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { [T on:3 do:^(int x) { }]; return 0; }
+== refused: block: void returns
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { [T run:^{ return 1; }]; return 0; }
+== refused: block: changes a copy
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { int s = 0; [T run:^{ s += 1; }]; return 0; }
+== refused: block: no block
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { [T on:3 do:4]; return 0; }
+== refused: block: undefined name
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { [T on:3 do:^(int x) { return y; }]; return 0; }
+== refused: block: block to none
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { [T of:^(int x) { return x; }]; return 0; }
+== ok: block: kept
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { int (^f)(int) = ^(int x) { return x; }; return 0; }
+== refused: block: stored
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { int n = ^(int x) { return x; }; return 0; }
+== refused: block: returned
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f; }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) {  return 0; }
+== refused: block: called with two
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x, x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { [T on:3 do:^(int x) { return x; }]; return 0; }
+== refused: block: called no block
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return x(1); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) {  return 0; }
+== refused: block: call what is not
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { int n = strlen(3); return 0; }
+== refused: block: not used
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return nothing; }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) {  return 0; }
+== ok: block: value: changes
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { b.k = 1; return 1; }
+@end
+int main(void) {  return 0; }
+== ok: block: value: changed by method
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { [b zero]; return 1; }
+@end
+int main(void) {  return 0; }
+== refused: block: value: another
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { int n = [T of:3]; return 0; }
+== refused: block: value: array
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { MutableArray<B> *bs = [MutableArray arrayWithLength:2]; int n = [T of:bs]; return 0; }
+== ok: block: value: element
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { B b = {4, 1.0f}; Array<B> *bs = @[b, b]; int n = [T of:bs[1]]; Log(@"%d", n); return 0; }
+== ok: block: value: past
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { MutableArray<B> *bs = [MutableArray arrayWithLength:2]; int n = [T of:bs[2]]; return 0; }
+== refused: block: sort: bool
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { MutableArray<int> *xs = [@[3, 1, 2] mutableCopy]; [xs sortUsingComparator:^(int a, int b) { return a < b; }]; return 0; }
+== refused: block: sort: type
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { MutableArray<int> *xs = [@[3, 1, 2] mutableCopy]; [xs sortUsingComparator:^(float a, float b) { return 0; }]; return 0; }
+== ok: block: sort: strings
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { MutableArray<String> *ws = [@[@"b", @"a"] mutableCopy]; [ws sortUsingComparator:^(String a, String b) { return [a compare:b]; }]; return 0; }
+== refused: block: sort: itself grows
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { MutableArray<int> *xs = [@[3, 1, 2] mutableCopy]; [xs sortUsingComparator:^(int a, int b) { [xs addObject:1]; return a - b; }]; return 0; }
+== ok: block: sort: reads itself
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { MutableArray<int> *xs = [@[3, 1, 2] mutableCopy]; [xs sortUsingComparator:^(int a, int b) { return xs.count == 3 ? a - b : 0; }]; Log(@"%d %d", xs[0], xs[2]); return 0; }
+== refused: block: walk and sort
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { MutableArray<int> *xs = [@[3, 1, 2] mutableCopy]; for (int x in xs) { [xs sort]; } return 0; }
+== refused: block: walk and sort by
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { MutableArray<int> *xs = [@[3, 1, 2] mutableCopy]; for (int x in xs) { [xs sortUsingComparator:^(int a, int b) { return a % 7 - b % 7; }]; } return 0; }
+== refused: block: walk and grow
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { MutableArray<int> *xs = [@[3, 1, 2] mutableCopy]; for (int x in xs) { [T run:^{ [xs addObject:1]; }]; } return 0; }
+== refused: block: syntax error
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { [T run:^{ int 3; }]; return 0; }
+== refused: block: unclosed
+@interface B : Struct
+@property int k;
+@property float v;
+- (int)get;
+- (void)zero;
+@end
+@interface T
++ (int)on:(int)x do:(int (^)(int x))f;
++ (void)run:(void (^)(void))f;
++ (int)of:(B)b;
+@end
+@implementation B
+- (int)get { return self.k; }
+- (void)zero { self.k = 0; }
+@end
+@implementation T
++ (int)on:(int)x do:(int (^)(int x))f { return f(x); }
++ (void)run:(void (^)(void))f { f(); }
++ (int)of:(B)b { return b.k; }
+@end
+int main(void) { [T 
+== ok: syntax: switches in a case
+int main(void) { int a = 1; switch (a) { case 1: switch (a + 1) { case 2: do { do { a = 5; } while (NO); } while (NO); return 0; default: return 8; } default: a = 2; } return 0; }
+== ok: syntax: a loop in a case
+int main(void) { int x = 0; switch (x) { case 0: while (x < 3) { x++; if (x == 2) { break; } } break; default: x = 9; } return 0; }

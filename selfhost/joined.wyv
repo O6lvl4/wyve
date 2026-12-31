@@ -1,0 +1,51 @@
+// Reads each program with all that it imports, and prints the one module that it makes and what its constants come to, as `rattle/dump` does: the two have to print the same.
+
+#import "Lexer.wyv"
+#import "Written.wyv"
+#import "Module.wyv"
+#import "Files.wyv"
+#import "Join.wyv"
+#import "Program.wyv"
+#import "Show.wyv"
+#import "ShowModule.wyv"
+
+@interface Joined
++ (void)say:(String *)why line:(UInteger)line note:(String *)note in:(Loader *)all path:(String *)path;
++ (void)file:(String *)path sources:(String *)sources;
+@end
+@implementation Joined
++ (void)say:(String *)why line:(UInteger)line note:(String *)note in:(Loader *)all path:(String *)path
+{
+    UInteger k = line >> 32; String *shown = path;
+    if (k > 0 && k < all.files.count) { shown = all.files[k].shown; }
+    Log(@"%@:%zu wrong %@ | %@", shown, line & 0xffffffff, why, [Written inLine:note]);
+}
++ (void)file:(String *)path sources:(String *)sources
+{
+    Log(@"== %@", path);
+    Loader *all = [[Loader alloc] init]; all.sources = sources;
+    [all load:path];
+    if (all.bySystem) { Log(@"system"); return; }
+    if ([all failed]) { [Joined say:all.why line:all.whyLine note:all.note in:all path:path]; return; }
+    Whole *w = [[Whole alloc] init]; w.files = all;
+    BOOL ok = [w join]; Joiner *j = w.joiner;
+    if (!ok) { [Joined say:j.why line:j.whyLine note:j.note in:all path:path]; return; }
+    [ShowModule module:j.module];
+    for (NamePair p in j.module.anys) { Log(@"any %@ %zu", p.first, p.line); }
+    for (NamePair p in j.module.rows) { Log(@"row %@ %zu", p.first, p.line); }
+    MutableString *out = [MutableString string];
+    for (UInteger i = 0; i < j.module.constants.count; i++) { [out setString:@""]; [Show expression:w.values[i] into:out]; Log(@"value %@ %zu %@", j.module.constants[i].name, j.module.constants[i].line >> 32, out); }
+    for (UInteger k = 0; k < w.seen.count; k++) {
+        Seen *s = w.seen[k];
+        for (UInteger i = 0; i < s.names.count; i++) { [out setString:@""]; [Show expression:s.values[i] into:out]; Log(@"sees %zu %@ %@", k, s.names[i], out); }
+    }
+}
+@end
+
+int main(void)
+{
+    // the folder with the library's texts comes first
+    Array<String *> *given = ProcessInfo.arguments;
+    for (UInteger k = 2; k < given.count; k++) { @autoreleasepool { [Joined file:given[k] sources:given[1]]; } }
+    return 0;
+}

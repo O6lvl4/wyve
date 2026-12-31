@@ -1,0 +1,85 @@
+// Strings, a dictionary and objects without a system, on a RISC-V: `examples/bare/memory.wyv` for another processor.
+// It takes its memory from where `virt.ld` says that there is some, and is built with `--bare --heap`.
+
+/// The serial port of QEMU's `virt` machine, a 16550.
+@interface UART : Device
+@property Byte data;
+@offset(5)
+@property (readonly) Byte flags;
+
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) == 0) { }
+        self.data = text[i];
+    }
+}
+
+@end
+
+@interface Node : Object
+@property int key;
+@property (strong) Node *left, *right;
+- (instancetype)initWithKey:(int)key;
+@end
+
+@implementation Node
+
+- (instancetype)initWithKey:(int)key
+{
+    _key = key;
+    return self;
+}
+
+@end
+
+@interface Tree
++ (Node *)add:(int)key to:(Node *)node;
++ (int)sumOf:(Node *)node;
+@end
+
+@implementation Tree
+
++ (Node *)add:(int)key to:(Node *)node
+{
+    if (!node) { return [[Node alloc] initWithKey:key]; }
+    if (key < node.key) { node.left = [Tree add:key to:node.left]; }
+    if (key > node.key) { node.right = [Tree add:key to:node.right]; }
+    return node;
+}
+
++ (int)sumOf:(Node *)node
+{
+    if (!node) { return 0; }
+    return node.key + [Tree sumOf:node.left] + [Tree sumOf:node.right];
+}
+
+@end
+
+int main(void)
+{
+    UART *uart = [UART at:0x10000000];
+
+    MutableDictionary<String *, int> *counts = [MutableDictionary dictionary];
+    for (String *word in [@"to be or not to be" componentsSeparatedByString:@" "]) { counts[word] += 1; }
+    [uart print:[String stringWithFormat:@"%d words, `be` %d times\n", (int)counts.count, counts[@"be"]]];
+
+    // far more than there is, but never at once: what a turn has made is given back at its end
+    int all = 0;
+    for (int turn = 0; turn < 200; turn++) {
+        @autoreleasepool {
+            Node *root;
+            for (int i = 0; i < 500; i++) { root = [Tree add:(i * 7919) % 1009 to:root]; }
+            MutableArray<int> *xs = [MutableArray array];
+            for (int i = 0; i < 5000; i++) { [xs addObject:i]; }
+            all += [Tree sumOf:root] % 10 + xs[turn];
+        }
+    }
+    [uart print:[String stringWithFormat:@"%d after 200 turns\n", all]];
+    return 0;
+}

@@ -12,6 +12,7 @@ pub fn c_name(t: Number) -> &'static str {
         Number::Int => "int",
         Number::UInt32 => "uint32_t",
         Number::UInt64 => "size_t",
+        Number::Wide => "uint64_t",
         Number::Byte => "unsigned char",
         Number::Int64 => "int64_t",
         Number::Double => "double",
@@ -37,7 +38,7 @@ const C_WORDS: [&str; 56] = [
 ];
 
 fn clean(x: &str) -> String {
-    x.replace(RESULT, "WYVResult_").replace(".", "_").replace("$", "_")
+    crate::counts::plain_name(x).replace(RESULT, "WYVResult_").replace(".", "_").replace("$", "_")
 }
 
 /// `text.bytes` is a name in the IR, but not in C.
@@ -49,6 +50,11 @@ pub fn c_ident(x: &str) -> String {
 /// Where a field's array really is, if not by itself: in which array of structs, and which field.
 pub fn home<'a>(f: &'a Fun, x: &str) -> Option<(&'a Record, usize)> {
     f.records.iter().filter(|r| !r.columns).find_map(|r| r.names().iter().position(|n| n == x).map(|k| (r, k)))
+}
+
+/// The same for a parameter. How many there are of an array of structs is a number, also if they have a field called `count`.
+pub fn array_home<'a>(f: &'a Fun, p: &Param) -> Option<(&'a Record, usize)> {
+    p.ty.elem().and_then(|_| home(f, &p.name))
 }
 
 /// A function as C sees it: each parameter with its type, an array of structs being one.
@@ -108,7 +114,7 @@ fn seen(d: &Def) -> Option<Seen> {
             let mut params = Vec::new();
             let mut records = Vec::new();
             for p in f.params.iter() {
-                match home(f, &p.name) {
+                match array_home(f, p) {
                     None => params.push((c_ident(&p.name), c_type(&p.ty), Some(p.ty.clone()))),
                     Some((r, 0)) => {
                         params.push((c_ident(&r.base), format!("{}{}*", if p.ty.is_const() { "const " } else { "" }, c_ident(&r.ty)), None));
@@ -151,7 +157,7 @@ fn slice_name(t: Number) -> String {
         Number::Float => "float",
         Number::Int => "int",
         Number::UInt32 => "uint32",
-        Number::UInt64 => "uint64",
+        Number::UInt64 | Number::Wide => "uint64",
         Number::Byte => "byte",
         Number::Int64 => "int64",
         Number::Double => "double",

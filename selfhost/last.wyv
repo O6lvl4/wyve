@@ -1,0 +1,130 @@
+// Reads what `dump proved` writes: all that a program has when it is checked, and some of its functions with something changed in them. Prints for each what
+// `Proved.wyv` says of it, which `scripts/last.wyv` holds against what `verify.rt` says. And reads what `dump after` writes, and prints what the steps after the check
+// make of it.
+
+#import "Tree.wyv"
+#import "Written.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Typed.wyv"
+#import "Linked.wyv"
+#import "Unused.wyv"
+#import "Alone.wyv"
+#import "Threads.wyv"
+#import "Wide.wyv"
+#import "Proved.wyv"
+#import "Facts.wyv"
+#import "Rounds.wyv"
+
+@interface Last
++ (Linked *)program:(Reading *)r;
++ (void)passing:(Linked *)p;
++ (void)alone:(Linked *)p;
++ (void)shared:(Linked *)p;
++ (void)facts:(Linked *)p;
++ (void)rounds:(Linked *)p how:(Asked)how;
++ (void)after:(Reading *)r;
++ (void)file:(Reading *)r;
++ (void)show:(Fun *)f symbol:(String *)symbol in:(Proved *)all;
+@end
+@implementation Last
++ (void)show:(Fun *)f symbol:(String *)symbol in:(Proved *)all { Print(@"%@ %d %d %d\n", symbol, [all isTyped:f], [all isTogether:f], [all isProved:f]); }
++ (Linked *)program:(Reading *)r
+{
+    Linked *all = [[Linked alloc] init]; UInt64 count = [r number];
+    for (UInt64 i = 0; i < count; i++) {
+        String *symbol = [r word]; String *kind = [r word];
+        if ([kind isEqualToString:@"fun"]) { [all add:[Callable function:[r function] symbol:symbol]]; continue; }
+        Callable *d = [[Callable alloc] init]; d.kind = [kind isEqualToString:@"kernel"] ? KernelCall : [kind isEqualToString:@"c"] ? ForeignCall : SystemCall; d.symbol = symbol; d.selector = [r word]; UInt64 params = [r number];
+        for (UInt64 k = 0; k < params; k++) { Param *p = [r param]; [d.params addObject:p]; }
+        [r pairs:d.bounds]; d.gives = [r type]; d.hasEffect = [r yes];
+        if (d.hasEffect) { [r names:d.reads]; [r names:d.writes]; }
+        d.isCallable = [r yes]; [all add:d];
+    }
+    return all;
+}
++ (void)passing:(Linked *)p
+{
+    [Writer number:p.all.count];
+    for (Callable *d in p.all) {
+        [Writer text:d.symbol];
+        if (!d.made) { continue; }
+        Fun *f = d.made; [Writer number:f.params.count]; for (Param *q in f.params) { [Writer text:q.name]; }
+        [Writer pairs:f.bounds]; [Writer number:f.records.count]; for (Fields *x in f.records) { [Writer text:x.name]; }
+        MutableArray<Calling *> *calls = [MutableArray array]; [Linked calls:f.body into:calls]; [Writer number:calls.count];
+        for (Calling *c in calls) {
+            [Writer text:c.symbol]; [Writer names:c.names]; [Writer number:c.args.count];
+            for (Argument *a in c.args) { [Writer text:a.isPointer ? a.name : @""]; }
+            [Writer number:c.checks.count]; for (Fits k in c.checks) { [Writer text:k.name]; }
+        }
+    }
+}
++ (void)alone:(Linked *)p
+{
+    [Writer number:p.all.count];
+    for (Callable *d in p.all) {
+        [Writer text:d.symbol];
+        if (!d.made) { continue; }
+        [Writer text:d.made.symbol]; [Writer names:d.made.alone]; MutableArray<Calling *> *calls = [MutableArray array]; [Linked calls:d.made.body into:calls]; [Writer number:calls.count];
+        for (Calling *c in calls) { [Writer text:c.symbol]; }
+    }
+}
++ (void)shared:(Linked *)p
+{
+    [Writer number:p.all.count];
+    for (Callable *d in p.all) {
+        [Writer text:d.symbol];
+        if (!d.made) { continue; }
+        Fun *f = d.made; [Writer yes:f.isApart]; if (f.isApart) { [Writer names:f.written]; [Writer number:f.weight]; }
+        [Writer number:f.within.count]; for (Count w in f.within) { [Writer text:w.name]; [Writer number:w.count]; }
+    }
+}
++ (void)facts:(Linked *)p
+{
+    [Writer number:p.all.count];
+    for (Callable *d in p.all) { [Writer text:d.symbol]; if (d.made) { [Writer codes:[Facts of:d.made.body]]; } }
+}
++ (void)rounds:(Linked *)p how:(Asked)how
+{
+    [Writer number:p.all.count];
+    for (Callable *d in p.all) { @autoreleasepool { [Writer text:d.symbol]; Fun *f = d.made; if (f) { if (f.accel == 0) { [Writer codes:[Rounds of:f.body how:how in:f]]; } else { [Writer codes:f.body]; } } } }
+}
++ (void)after:(Reading *)r
+{
+    UInt64 times = [r number];
+    for (UInt64 k = 0; k < times; k++) {
+        @autoreleasepool {
+            // each step changes the program, so it is read once for each
+            UInteger from = r.at; Linked *p = [Last program:r]; [Writer text:@"== unused"]; [Unused leaveOut:p]; [Last passing:p];
+            r.at = from; p = [Last program:r]; [Writer text:@"== alone"]; [Alone run:p]; [Last alone:p];
+            r.at = from; p = [Last program:r]; [Writer text:@"== threads"]; Flat *flat = [[Flat alloc] init]; [Threads run:p program:flat];
+            if (flat.mistakes.count == 0) { [Last shared:p]; }
+            for (Four m in flat.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, [Written inLine:m.b]); }
+            if (k == 0) { r.at = from; p = [Last program:r]; [Writer text:@"== facts"]; [Last facts:p]; UInteger how = [r number]; Array<Asked> *each = @[SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked]; [Writer text:@"== rounds"]; [Last rounds:p how:each[how]]; }
+        }
+    }
+    UInt64 wide = [r number];
+    for (UInt64 k = 0; k < wide; k++) { Fun *f = [r function]; [Wide run:f]; [Writer function:f]; }
+}
++ (void)file:(Reading *)r
+{
+    Proved *all = [[Proved alloc] init]; all.program = [Last program:r];
+    for (Callable *d in all.program.all) { if (d.made) { [Last show:d.made symbol:d.symbol in:all]; } }
+    UInt64 changed = [r number];
+    for (UInt64 i = 0; i < changed; i++) { String *symbol = [r word]; Fun *f = [r function]; [Last show:f symbol:symbol in:all]; }
+}
+@end
+
+int main(void)
+{
+    Array<String *> *paths = ProcessInfo.arguments;
+    for (UInteger i = 1; i < paths.count; i++) {
+        @autoreleasepool {
+            Result<String *> *text = [String stringWithContentsOfFile:paths[i]];
+            if (!text.ok) { return 1; }
+            Reading *r = [[Reading alloc] init]; [r take:text.value];
+            if ([paths[i] hasSuffix:@".after.before"]) { [Last after:r]; } else { [Last file:r]; }
+        }
+    }
+    return 0;
+}

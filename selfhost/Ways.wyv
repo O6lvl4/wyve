@@ -1,0 +1,166 @@
+// The way to a value: `ps[i].xs[j]` is the name `ps.xs` and the subscripts `i` and `j`. What several passes do with it.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+
+/// `name`, and the subscripts from the left
+@interface Way : Object
+@property (copy) String *name;
+@property (strong) MutableArray<Expr *> *subscripts;
+@end
+@implementation Way
+- (instancetype)init { self.name = @""; self.subscripts = [MutableArray array]; return self; }
+@end
+
+@interface Ways
+/// Nil for what is no way
++ (Way *)of:(Expr *)e;
++ (Expr *)field:(String *)f of:(Expr *)e;
++ (Stmt *)place:(String *)x of:(Expr *)e line:(UInteger)line;
++ (Expr *)rebuilt:(Expr *)e parts:(Array<Expr *> *)parts;
++ (Expr *)variable:(String *)x;
++ (Expr *)text:(String *)s;
+/// Is `x` the name `r`, or something in it, as `r.count`?
++ (BOOL)is:(String *)x in:(String *)r;
+/// `y` with `new` for `was` at its start, also in the counter of a loop, `.each.was.x`
++ (String *)name:(String *)y from:(String *)was to:(String *)new;
+/// Is a function of this interface worked out like an operator?
++ (BOOL)isWorked:(String *)name;
+/// Is it there to be worked out, and not to do something? No call is in it, and no block.
++ (BOOL)isPure:(Expr *)e;
+/// `Ball` of `growing Ball`
++ (String *)last:(String *)type;
+/// Where the last `.` is, or the length
++ (UInteger)lastDot:(String *)x;
+/// Is it `nil`, as it is written?
++ (BOOL)isNil:(Expr *)e;
+/// `[to selector…]` and `[(to) selector…]`, with these arguments
++ (Expr *)call:(String *)to selector:(String *)selector with:(Array<Expr *> *)all;
++ (Expr *)send:(String *)selector to:(Expr *)to with:(Array<Expr *> *)all;
+/// `setName:` for `name`
++ (String *)setterOf:(String *)property;
+/// The message that sets what `s` gives; nil if nothing can
++ (Sig *)setting:(Sig *)s;
+/// Is `name` one of the words of the type `of`?
++ (BOOL)says:(String *)of name:(String *)name;
+/// What is in `[+Ball]`
++ (String *)held:(String *)type;
+/// Of the strings' own methods, those that return a string
++ (BOOL)givesText:(String *)selector;
+/// `@[…]`
++ (BOOL)isList:(Expr *)e;
+/// Is it `[@[@"a", @"b"] containsObject:x]`?
++ (BOOL)isAmong:(Expr *)e;
+/// The same without the array: `x` is held against one after the other. For an `x` that can be worked out again and again
++ (Expr *)oneOf:(Expr *)e;
+@end
+@implementation Ways
++ (Expr *)variable:(String *)x { return [Expr make:VarExpr name:x]; }
++ (Expr *)text:(String *)s { return [Expr make:TextExpr name:s]; }
++ (BOOL)isWorked:(String *)name { return [name isEqualToString:@"Wyve$Bits"] || [name isEqualToString:@"Wyve$Eight"] || [name isEqualToString:@"#math"]; }
++ (BOOL)is:(String *)x in:(String *)r { return [x hasPrefix:r] && (x.length == r.length || x[r.length] == '.'); }
++ (String *)name:(String *)y from:(String *)was to:(String *)new
+{
+    String *own = [y hasPrefix:@".each."] ? [y substringFromIndex:6] : y;
+    if (![Ways is:own in:was]) { return y; }
+    return [String stringWithFormat:@"%@%@%@", own.length < y.length ? @".each." : @"", new, [own substringFromIndex:was.length]];
+}
++ (Way *)of:(Expr *)e
+{
+    if (e.kind == IndexExpr) { Way *w = [[Way alloc] init]; w.name = e.name; Expr *i = e.parts[0]; [w.subscripts addObject:i]; return w; }
+    if (e.kind != SendExpr) { return nil; }
+    Way *w = [Ways of:e.parts[0]];
+    if (!w) { return nil; }
+    if ([e.selector isEqualToString:@"#character:"] && e.parts.count == 2) { Expr *i = e.parts[1]; [w.subscripts addObject:i]; return w; }
+    if ([e.selector hasPrefix:@"."] && e.parts.count == 1) { w.name = [w.name stringByAppendingString:e.selector]; return w; }
+    return nil;
+}
+/// The same kind with other parts, as many as it has
++ (Expr *)rebuilt:(Expr *)e parts:(Array<Expr *> *)parts
+{
+    if (e.parts.count == 0) { return e; }
+    Expr *new = [Expr make:e.kind number:e.number];
+    new.name = e.name; new.selector = e.selector; new.op = e.op; new.type = e.type; new.line = e.line;
+    for (Expr *p in parts) { [new.parts addObject:p]; }
+    return new;
+}
++ (Expr *)field:(String *)f of:(Expr *)e
+{
+    String *more = [@"." stringByAppendingString:f];
+    if (e.kind == VarExpr) { return [Ways variable:[e.name stringByAppendingString:more]]; }
+    if (e.kind == IndexExpr) { Expr *new = [Ways rebuilt:e parts:e.parts]; new.name = [e.name stringByAppendingString:more]; return new; }
+    if (e.kind == SendExpr && [e.selector hasPrefix:@"."] && e.parts.count == 1) { return [Expr send:[e.selector stringByAppendingString:more] to:e.parts[0]]; }
+    return [Expr send:more to:e];
+}
+/// A name for the place where `e` is, worked out once
++ (Stmt *)place:(String *)x of:(Expr *)e line:(UInteger)line { return [Stmt make:RecordStmt type:@"#place" name:x of:e line:line]; }
++ (BOOL)isPure:(Expr *)e
+{
+    if (e.kind == CallExpr || e.kind == SendExpr || e.kind == BlockExpr) { return NO; }
+    for (Expr *p in e.parts) { if (![Ways isPure:p]) { return NO; } }
+    return YES;
+}
++ (String *)last:(String *)type
+{
+    UInteger at = type.length;
+    while (at > 0) { if (type[at - 1] == ' ') { break; } at -= 1; }
+    return [type substringFromIndex:at];
+}
++ (UInteger)lastDot:(String *)x { UInteger i = x.length; while (i > 0) { i -= 1; if (x[i] == '.') { return i; } } return x.length; }
++ (BOOL)isNil:(Expr *)e { return [e isName:@"nil"]; }
++ (Expr *)call:(String *)to selector:(String *)selector with:(Array<Expr *> *)all { Expr *e = [Expr call:to selector:selector]; for (Expr *a in all) { [e.parts addObject:a]; } return e; }
++ (Expr *)send:(String *)selector to:(Expr *)to with:(Array<Expr *> *)all { Expr *e = [Expr send:selector to:to]; for (Expr *a in all) { [e.parts addObject:a]; } return e; }
++ (String *)setterOf:(String *)property { return [String stringWithFormat:@"set%@%@:", [[property substringToIndex:1] uppercaseString], [property substringFromIndex:1]]; }
++ (Sig *)setting:(Sig *)s
+{
+    Type t = (Type){.number = NoNumber, .name = @"", .isPointer = NO, .isConst = NO};
+    if (s.gift == NumberGiven) { t.number = s.number; } else if (s.gift == StringGiven) { t.name = @"Wyve$String"; }
+    else if (s.gift == StructGiven) { t.isPointer = [s.of hasPrefix:@"* "]; t.name = t.isPointer ? [s.of substringFromIndex:2] : s.of; } else { return nil; }
+    Sig *to = [s copied]; to.selector = [Ways setterOf:s.selector]; to.first = [to.selector substringToIndex:to.selector.length - 1];
+    Param *p = [Param of:t]; p.name = @"to"; [to.params removeAllObjects]; [to.params addObject:p]; [to give:(Gives){.kind = NothingGiven, .number = NoNumber, .how = @"", .name = @""}];
+    return to;
+}
++ (BOOL)says:(String *)of name:(String *)name
+{
+    UInteger from = 0;
+    for (UInteger i = 0; i <= of.length; i++) {
+        BOOL inWord = NO;
+        if (i < of.length) { Byte c = of[i]; inWord = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '$'; }
+        if (inWord) { continue; }
+        if ([[of substringWithRange:MakeRange(from, i - from)] isEqualToString:name]) { return YES; }
+        from = i + 1;
+    }
+    return NO;
+}
++ (String *)held:(String *)type
+{
+    UInteger from = 1; UInteger to = type.length;
+    while (from < to && type[from] == '+') { from += 1; }
+    while (to > from && type[to - 1] == ']') { to -= 1; }
+    return [type substringFrom:from length:to - from];
+}
++ (BOOL)givesText:(String *)selector
+{
+    Array<String *> *all = @[@"stringBy", @"stringWith", @"substring", @"uppercaseString", @"lowercaseString"];
+    for (String *s in all) { if ([selector hasPrefix:s]) { return YES; } }
+    return NO;
+}
++ (BOOL)isList:(Expr *)e { return e.kind == CallExpr && [e.name isEqualToString:@"#list"]; }
++ (BOOL)isAmong:(Expr *)e
+{
+    if (e.kind != SendExpr || e.parts.count != 2 || ![e.selector isEqualToString:@"containsObject:"]) { return NO; }
+    Expr *all = e.parts[0];
+    if (![Ways isList:all] || all.parts.count == 0 || all.parts.count > 64) { return NO; }
+    for (Expr *a in all.parts) { if (a.kind != TextExpr) { return NO; } }
+    return YES;
+}
++ (Expr *)oneOf:(Expr *)e
+{
+    Expr *x = e.parts[1]; Expr *done = nil;
+    for (Expr *t in e.parts[0].parts) {
+        Expr *asked = x.kind == VarExpr ? [Expr call:x.name selector:@"isEqualToString:"] : [Expr send:@"isEqualToString:" to:x]; [asked.parts addObject:t];
+        done = done ? [Expr make:Or of:done and:asked] : asked;
+    }
+    return done;
+}
+@end

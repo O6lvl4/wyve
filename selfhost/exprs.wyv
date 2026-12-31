@@ -1,0 +1,53 @@
+// Reads an expression, a type and a statement from every token of each file, and prints what they are, as `rattle/dump` does: the two have to print the same.
+
+#import "Lexer.wyv"
+#import "Names.wyv"
+#import "Tree.wyv"
+#import "Parser.wyv"
+#import "Statements.wyv"
+#import "Show.wyv"
+
+@interface Reader
++ (void)file:(String *)path;
+@end
+@implementation Reader
++ (void)file:(String *)path
+{
+    Result<String *> *text = [String stringWithContentsOfFile:path];
+    if (!text.ok) { Log(@"%@: cannot be read", path); return; }
+    Log(@"== %@", path);
+    Lexer lexer = [Lexer new]; lexer.text = text.value; lexer.line = 1;
+    if (![lexer readAll]) { Log(@"%zu wrong %@", lexer.whyLine, lexer.why); return; }
+    Namer n = [Namer new];
+    if (![n read:lexer.tokens]) { Log(@"%zu wrong %@", n.whyLine, n.why); return; }
+    Parser p = [Parser new]; MutableString *out = [MutableString string];
+    for (Token t in n.tokens) { [p.tokens addObject:t]; }
+    MutableArray<Gives> *gives = [MutableArray array];
+    [gives addObject:(Gives){NothingGiven, NoNumber, @"", @""}]; [gives addObject:(Gives){HeldGift, NoNumber, @"growing", @"int"}];
+    [gives addObject:(Gives){HeldGift, NoNumber, @"dictionary", @"Wyve$String"}]; [gives addObject:(Gives){NumberArray, IntNumber, @"", @""}];
+    for (UInteger at = 0; at < n.tokens.count; at++) {
+        [p reset:at]; [out setString:@""];
+        Expr *e = [p expression];
+        if (p.why.length > 0) { [out appendFormat:@"%zu e %zu wrong %@ | %@", at, p.whyLine, p.why, p.note]; }
+        else { [out appendFormat:@"%zu e to %zu ", at, p.at]; [Show expression:e into:out]; }
+        Log(@"%@", out);
+        [p reset:at];
+        Type t = [p type]; UInteger past = p.at;
+        if (p.why.length > 0) { Log(@"%zu t %zu wrong %@ | %@", at, p.whyLine, p.why, p.note); }
+        else { Log(@"%zu t to %zu %@ %@ %d %d", at, past, [Numbers nameOf:t.number], t.name, t.isPointer, t.isConst); }
+        [p reset:at]; [out setString:@""]; p.gives = gives[at % 4];
+        MutableArray<Stmt *> *all = [MutableArray array];
+        [p statement:all];
+        if (p.why.length > 0) { [out appendFormat:@"%zu s %zu wrong %@ | %@", at, p.whyLine, p.why, p.note]; }
+        else { [out appendFormat:@"%zu s to %zu ", at, p.at]; [Show statements:all into:out]; }
+        Log(@"%@", out);
+    }
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments;
+    for (UInteger k = 1; k < given.count; k++) { @autoreleasepool { [Reader file:given[k]]; } }
+    return 0;
+}

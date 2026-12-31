@@ -1,0 +1,161 @@
+// Programs made at random for what comes after the check. `sharing`: one parallel loop, whose rounds read and write at places that may be their own or not. `made`: loops as the
+// optimizer looks for them, each of them now and then not quite: counters that follow each other, sums of small numbers, `i * i`, numbers in a text, bits that are counted, answers,
+// searches in the middle, places in rows, grids, sums of rows, and the largest number. The same each time for one seed. How the rules are written says Shapes.wyv.
+
+#import "Shell.wyv"
+#import "Programs.wyv"
+#import "Shapes.wyv"
+
+@interface Loops : Object
+@property (strong) Shapes *sharing;
+@property (strong) Shapes *loops;
+- (instancetype)init;
+- (String *)sharing:(UInteger)seed;
+- (String *)made:(UInteger)seed;
++ (void)texts:(Shapes *)s;
++ (void)rows:(Shapes *)s;
++ (void)orders:(Shapes *)s;
++ (void)others:(Shapes *)s;
++ (void)threads:(Shapes *)s;
+@end
+@implementation Loops
+- (instancetype)init
+{
+    Shapes *s = [[Shapes alloc] init]; [Loops texts:s]; [Loops rows:s]; [Loops orders:s]; [Loops others:s]; self.loops = s;
+    Shapes *t = [[Shapes alloc] init]; t.mostly = 75; [Loops threads:t]; self.sharing = t; return self;
+}
+- (String *)sharing:(UInteger)seed { return [self.sharing made:@"program" seed:seed]; }
+- (String *)made:(UInteger)seed { return [self.loops made:@"program" seed:seed]; }
+/// Numbers in a text, bits, and answers
++ (void)texts:(Shapes *)s
+{
+    // one byte after the other
+    [s rule:@"digit" of:@[@"~(~v = ~v * ~ten + ~of~c - 48;~|~v = ~v * ~ten + ~as(~c - 48);~|~v = (~v + ~c) * 2 + ~v;~|~v = ~v * ~ten + ~v - 1;~|~v = ~v + 1;~)"]];
+    [s rule:@"ends" of:@[@"~(s += ~v; ~v = 0;~|s += ~v; ~v = 0; k += 1;~|~v = 0;~|s -= ~v; ~v = 5;~|s = s + ~v * 2; ~v = 0;~|s = s + ~v * 2 - 1; s = s + ~v; ~v = 0;~)"]];
+    [s rule:@"Reads" parts:@[
+        @"~75(~:v=t~;~:of=(Int64)~;~:as=(Int64)~;~|~:v=q~;~:of=~;~:as=(int)~;~)~:name=~;~[~:c=xs[i#]~;~|~:c=bs[i#]~;~|~:c=c~;~:name=int c = ~[xs~|bs~][i#]; ~;~]~:ten=~(10~|8~|100~|-3~)~;",
+        @"~(~v = 0;~|~|~v = 7;~) for (UInteger i# = ~(0~|k~); i# ~67(<~|<=~) ~(n~|w~); i# += ~67(1~|2~)) { ~name",
+        @"~(if (~c == 44) { ~ends } else { ~digit }~|~digit~|if (~c >= 48 && ~c <= 57) { ~digit } else if (~c == 45) { q = 1; } else { ~ends }~|if (~c == 44) { ~ends ~digit }~)",
+        @" ~60(~|xs[0] = 1; ~|q = q * 3 + 1 - q; ~)}"]];
+    [s rule:@"odd" of:@[@"~x & 1", @"1 1 & ~x", @"~x % 2"]];
+    [s rule:@"less" of:@[@"~(~x = ~x & (~x - 1);~|~x = (~x - 1) & ~x;~|~x &= ~x - 2;~)"]];
+    [s rule:@"half" of:@[@"~(~x = ~x >> 1;~|~x = ~x / 2;~|~x = ~x >> 2;~)"]];
+    [s rule:@"more" of:@[@"~sum += ~(1~|2~);"]];
+    [s rule:@"bits" of:@[@"3 ~:x=u~;~:type=UInteger~;~[~:sum=k~;~:as=(UInteger)~;~|~:sum=s~;~:as=(Int64)~;~|~:sum=q~;~:as=(int)~;~]~*while", @"3 ~:x=y~;~:type=UInt32~;~[~:sum=k~;~:as=(UInteger)~;~|~:sum=s~;~:as=(Int64)~;~|~:sum=q~;~:as=(int)~;~]~*while",
+        @"~:x=u~;~:type=UInteger~;~:sum=u~;~:as=~;~*while"]];
+    [s rule:@"Bits" of:@[@"~:while=counting~;~bits"]];
+    [s rule:@"counting" parts:@[@"~x = (~type)xs[k]; while (~x ~(!= 0~|> 0~|!= 1~)) { ~[~less ~more~|~more ~less~|~sum += ~as(~odd); ~half~|if ((~odd) == 1) { ~more } ~half~|if ((~odd) != 0) { ~more } ~half",
+        @"~|if ((~odd) != 0) { ~more } else { t = 1; } ~half~|~half ~more~] }"]];
+    [s rule:@"to" of:@[@"~(q += 1;~|k += 3;~|s += 2;~|m += 1; k += 1;~|q -= 1;~|xs[0] += 1;~)"]];
+    [s rule:@"Answers" parts:@[@"~:e=~15( else { ~[q = 0;~|k += 1;~] }~)~;~:a=[T is:xs[i#]]~;for (UInteger i# = 0; i# < n; i#++) { ~(if (~a) { ~to }~e~|BOOL b = ~a; if (b) { ~to }~e~|if (!~a) { ~to }",
+        @"~|if ([T one:xs[i#]] ~[==~|>~] 3) { ~to }~|BOOL b = ~a; q = 2; if (b) { ~to }~|int a = [T one:xs[i#]]; if (a > 2) { ~to }~) }"]];
+}
+/// Places in rows, grids, sums of rows
++ (void)rows:(Shapes *)s
+{
+    [s rule:@"length" of:@[@"~(w~|n~|m~|8~|w - 1~|w * 2~)"]];
+    [s rule:@"place" of:@[@"~(y# * w + x#~|x# * w + y#~|y# * w + x# + 1~|(y# + 1) * w + x#~|y# * w + x# - 1~|y# * k + x#~|y# * x#~|(y# - 1) * w + (x# - 1)~|x#~|y# * 8 + x# * 2~|p# + x#~|y# * w + y#~|m~)"]];
+    [s rule:@"put" parts:@[@"~(xs[~place] = ys[~place];~|s += (Int64)ys[~place] * (Int64)xs[~place];~|xs[~place] += ys[~place] * 2;~|xs[~place] = (int)(y# * w + x#);~|if (ys[~place] > 0) { xs[~place] = 1; }",
+        @"~|k += x#;~|m += 1;~|m = w;~|x# += 1;~|p# += 1;~|q = ys[~place]; xs[~place] = q + (int)x#;~)"]];
+    [s rule:@"Nests" parts:@[@"~:i=x#~;for (UInteger y# = ~(0~|1~|k~); y# ~(<~|+ 1 <~|<=~) ~length; y#++) { UInteger p# = y# * w; for (UInteger x# = ~(0~|1~|k~|y#~); x# ~(<~|+ 1 <~|<=~) ~(~length~|p#~); x# += ~67(1~|2~)) { ~put ~40(~put~) ",
+        @"~30(for (UInteger z# = ~(0~|x#~); z# < ~length; z#++) { xs[~(y# * w + z#~|z# * w + x#~|y# * w + x#~)] += ys[~(z# * w + x#~|y# * w + z#~)]; }~) ~10(~line0~) } }"]];
+    // numbers that are read several times, as those of a grid and of a product of matrices
+    [s rule:@"spot" of:@[@"~(~a[~(y#~|(y# + 1)~|(y# + 2)~) * w + x#~(~| + 1~| + 2~)]~|~a[y# * w + ~z]~|~a[x# * w + y#]~)"]];
+    Array<String *> *known = @[@"3 ~spot", @"1 3", @"1 -7", @"1 ~t", @"1 1000"];
+    [s deep:@"g" flat:known of:@[@"35 ~g0", @"45 (~g' ~[+~|-~|*~|+~] ~g')", @"20 ~[(~g' / ~[2~|9~|-3~])~|MAX(~g', ~g')~|MIN(~g', ~spot)~|~abs(~spot)~|(~g' % 10)~|(~type)bs[x#]~]"]];
+    [s rule:@"ask" of:@[@"if (~t ~[>~|<~|==~] ~g1) { ~t = ~g1; }~[~| else { ~t += 1; }~]"]];
+    [s rule:@"whole" of:@[@"~(xs[y# * w + x#] = ~t;~|xs[x#] = ~t;~|xs[y# * w + x#] += ~t;~|s += (Int64)~t;~)"]];
+    [s rule:@"long" of:@[@"s += ~t;"]];
+    [s rule:@"product" parts:@[@"~type ~t = ~(0~|5~|~:z=x#~;~spot~); ~:z=z#~;for (UInteger z# = 0; z# < ~(w~|8~|m~); z#++) { ~t ~(+=~|-=~) ~(~a[y# * w + z#] * ~a[z# * w + x#]~|~g1~|~a[y# * w + z#]~); ~30(~35(~ask~)~) } ",
+            @"~*store"]];
+    [s rule:@"cell" of:@[@"15 Int64 ~t = 0; for (UInteger z# = 0; z# < w; z#++) { ~t += ~((Int64)ys[y# * w + z#] * (Int64)ys[z# * w + x#]~|(Int64)(ys[y# * w + z#] + ys[z# * w + x#])~|(Int64)ys[y# * w + z#]~); } if (~t > 100) { q = ~[1~|2~]; }",
+        @"34 ~product",
+        @"51 ~:z=x#~;~:first=~[~spot~|3~|-7~|1~|1000~]~;~type ~t = ~first; ~t = ~g3; ~35(~ask~) ~*store"]];
+    [s rule:@"Grids" parts:@[@"~:t=t#~;~70(~:a=ys~;~:type=int~;~:abs=abs~;~:store=whole~;~|~:a=ls~;~:type=Int64~;~:abs=~;~:store=long~;~)",
+        @"for (UInteger y# = 0; y# < ~(m~|w~|9~); y#++) { for (UInteger x# = 0; x# < ~(w~|16~|m~); x#++) { ~cell } }"]];
+    // short rows that are added up, and rows that are nothing but one long one
+    [s rule:@"near" of:@[@"~(y# * ~wide + x#~|x#~|y# + x#~|x# * ~wide + y#~)"]];
+    Array<String *> *few = @[@"2 ys[~near]", @"1 (int)bs[~near]", @"1 3", @"1 -7", @"1 70000"];
+    [s deep:@"w" flat:few of:@[@"5 ~w0", @"(~w' ~[+~|-~|*~] ~w')", @"abs(~w')", @"MAX(~w', ~w0)", @"MIN(~w0, ~w')", @"(~w' / 2)"]];
+    [s rule:@"longRow" parts:@[@"~:i=x#~;~:wide=~(w~|4~|k~)~;for (UInteger y# = ~(0~|k~); y# < ~(m~|9~|n~); y#++) { for (UInteger x# = ~(0~|1~); x# < ~wide; x#++) { ",
+            @"~(xs[~near] = ~w2;~|s += (Int64)ys[~near];~|if (ys[~near] > ~[0~|9~]) { ~(k += 1;~|xs[~near] = 0;~) }~|xs[~near] += ~w1;~) ~10(~line0~) } }"]];
+    [s rule:@"shortRows" parts:@[@"~:t=t#~;~:wide=~(w~|4~|k~)~;for (UInteger y# = ~(0~|1~|k~); y# < ~(m~|9~|n~); y#++) { int t# = ~(0~|1~|-9~|xs[0]~|999999999~); ~:two=~;~:o=t#~;",
+            @"~30(int o# = ~(0~|5~|999999999~); ~:two=~(o# += ~w1;~|o# += t#;~|o# += ~w0; k += 1;~)~;~:o=o#~;~)for (UInteger x# = ~(0~|1~); x# < ~wide; x#++) { t# ~(+=~|-=~) ~w2; ~two } ",
+            @"~(xs[~(y#~|0~|k~)] = ~(t#~|t# / 3~|t# / -1~|t# + 1~|t# % 7~);~|s += (Int64)t#;~|xs[y#] = t#; xs[y# + 1] = ~o;~) }"]];
+    [s rule:@"Sums" of:@[@"40 ~longRow", @"60 ~shortRows"]];
+}
+/// Where something is: searches in the middle, and the largest number or the least
++ (void)orders:(Shapes *)s
+{
+    [s rule:@"low" of:@[@"lo# = ~(mid# + 1~|mid#~|mid# + 2~|lo# + 1~);"]];
+    [s rule:@"high" of:@[@"hi# = ~(mid#~|mid# - 1~|hi# - 1~);"]];
+    [s rule:@"Halves" parts:@[@"~65(~:type=UInteger~;~:n=n~;~:as=~;~|~:type=int~;~:n=(int)n~;~:as=(UInteger)~;~)~[~:a=xs~;~:key=q~;~|~:a=ys~;~:key=q~;~|~:a=ls~;~:key=(Int64)w~;~]~type lo# = ~(0~|1~); ~type hi# = ~(~n~|~n - 1~); ",
+        @"while (lo# ~(<~|<=~) hi#) { ~type mid# = ~(lo# + (hi# - lo#) / 2~|(lo# + hi#) / 2~|lo# + ((hi# - lo#) >> 1)~|(hi# + lo#) >> 1~|hi# - (hi# - lo#) / 2~|lo# + (hi# - lo#) / 3~); ",
+        @"~43(~|k += 1; ~|s += (Int64)ys[~as~mid]; ~|xs[0] = 1; ~|q = xs[~as~mid - 1]; ~)",
+        @"~[if (~a[~as~mid] < ~key) { ~low } else { ~high }~|if (~a[~as~mid] == ~key) { ~(return s;~|k = ~as~mid;~|break;~) } if (~a[~as~mid] < ~key) { ~low } else { ~high }",
+        @"~|BOOL b = xs[~as~mid] < ys[~as~mid]; if (b) { ~low } else { ~high }~|if (k > w) { ~low } else { ~high }~] } m = ~as~lo;"]];
+    [s rule:@"mid" of:@[@"mid#"]]; [s rule:@"lo" of:@[@"lo#"]];
+    [s rule:@"here" of:@[@"~(~a[i#]~|~a[i# + 1]~|xs[k]~)"]];
+    // one with a variable for the largest so far, and one that reads it where it was found
+    [s rule:@"Largest" parts:@[@"~:i=i#~;~[~:a=xs~;~:of=int~;~|~:a=ys~;~:of=int~;~|~:a=ls~;~:of=Int64~;~]~67(~:type=UInteger~;~:as=~;~:back=~;~|~:type=int~;~:as=(int)~;~:back=(UInteger)~;~)~:e=~here~;~:first=~;",
+        @"~30(~:first=~of v# = ~(~here~|~a[k]~);~;~:e=~(v#~|~here~)~;~)~[~:best=b#~;~:start=~of b# = ~a[0];~;~:then=b# = ~(~e~|0~); p# = ~(~as~i~|0~);~;~:sum= + (Int64)b#~;~|~:best=~a[~back~p]~;~:start=~;~:then=p# = ~(~as~i~|1~);~;~:sum=~;~]",
+        @"~start ~type p# = 0; for (UInteger i# = ~(0~|1~|k~); i# < ~(n~|m~); i#++) { ~first if (~60(~e ~[>~|<~] ~best~|~best ~[>~|<~] ~e~)) { ~then ~8(k += 1;~) } } s += (Int64)p#~sum;"]];
+    [s rule:@"p" of:@[@"p#"]];
+}
+/// Counters, sums, numbers that others are a multiple of, and anything
++ (void)others:(Shapes *)s
+{
+    [s rule:@"at" of:@[@"~:x=~[i~|k~|m~|n~|w~]~;~(~x~|~x + 1~|~x - 1~|~x * 2~|(UInteger)xs[~x]~)"]];
+    Array<String *> *lines = @[@"20 xs[~at] = ~(xs[~at]~|ys[~at] + 1~|xs[k] + ys[m]~);", @"20 if (xs[~at] ~[>~|==~|<~] ~[0~|ys[~at]~]) { ~[k~|m~] ~(+=~|-=~) ~(1~|2~|w~); ~30(~line@~) }~30( else { ~line@ }~)",
+        @"10 ~[k~|m~] ~(+= 1~|-= 1~|+= 4294967296~|= 0~|= i~|= n~|= k~|= m~);", @"8 s += ~((Int64)~|(Int64)ys[k] * (Int64)~)xs[~at];", @"5 UInteger v~new = ~(~i~|k~|0~|m + 1~);", @"4 xs[~i] = [T one:xs[~at]];"];
+    MutableArray<String *> *flat = [MutableArray array]; for (String *t in lines) { [flat addObject:[t stringByReplacingOccurrencesOfString:@"@" withString:@"0"]]; }
+    MutableArray<String *> *deep = [MutableArray array]; [deep addObjectsFromArray:lines]; [flat addObject:@"33 xs[~i] += 1;"]; [deep addObject:@"33 ~Loop'"];
+    [s deep:@"line" flat:flat of:deep];
+    [s rule:@"end" of:@[@"~(n~|w~|m~|10~)"]];
+    [s rule:@"Added" of:@[@"32 for (int x# in ~[xs~|ys~]) { ~(s~|t~) ~(+=~|-=~) (Int64)x#; ~15(~:i=k~;~line0~) }", @"8 for (Byte x# in bs) { ~(s~|t~) ~(+=~|-=~) (Int64)x#; ~15(~:i=k~;~line0~) }",
+        @"60 ~:i=i#~;for (UInteger i# = ~(0~|k~|1~); i# < ~end; ~(i#++~|i# += 2~)) { s += ~((Int64)xs[i#]~|(Int64)ys[i#]~|(Int64)(xs[i#] + 1)~|(Int64)bs[i#]~|ls[i#]~); ~15(~line0~) }"]];
+    [s rule:@"stays" of:@[@""]]; [s rule:@"moves" of:@[@"85 ", @"15 ~[~end += 1;~|k = 7;~|m -= 1;~]"]];
+    [s rule:@"twice" of:@[@"~(i# * i#~|i# * 2~|i# * k~)"]];
+    [s rule:@"Primes" parts:@[@"~:i=i#~;~:shift=stays~;~[~:end=~end~;~|~:end=m~;~:shift=moves~;~|~:end=k~;~:shift=moves~;~]for (UInteger i# = 2; i# < ~end; i#++) { ~10(~line0~) ~*shift if (xs[i#] == 0) { ~20(~line0~) ~*shift ",
+        @"~30(UInteger h# = ~twice; UInteger j# = ~(h#~|0~);~|UInteger j# = ~twice;~) ~10(~line0~) ~*shift while (j# ~(<~|<=~) ~(~end~|w~)) { ~(xs[j#] = 1;~|~line0~) j# += ~(i#~|1~); ~10(~line0~) } ~10(~line0~) }",
+        @"~20( else { ~line0 }~) ~20(~line0~) }"]];
+    MutableArray<String *> *many = [MutableArray array]; MutableString *starts = [MutableString string]; MutableString *each = [MutableString string];
+    for (UInteger k = 0; k < 6; k++) {
+        [starts appendFormat:@"UInteger a%zu_# = ~(0~|k~); ", k]; [each appendFormat:@"~(if (xs[i#] > %zu) { xs[a%zu_#] = ys[i#]; a%zu_#++; }~|xs[a%zu_#] = 1; a%zu_#++;~|a%zu_#++;~) ", k, k, k, k, k, k];
+        if (k > 1) { [many addObject:[String stringWithFormat:@"%@for (UInteger i# = 0; i# < ~end; i#++) { %@}", [starts copy], [each copy]]]; }
+    }
+    [s rule:@"Tails" of:many];
+    Array<String *> *known = @[@"120 ~Grids", @"147 ~Sums", @"73 ~Largest", @"73 ~Reads", @"37 ~Bits", @"37 ~Answers", @"73 ~Halves", @"110 ~Nests", @"99 ~Added", @"66 ~Primes", @"33 ~Tails"];
+    String *any = @"132 ~40(k = ~(0~|1~|m~|k~);~) ~40(m = ~(0~|1~|m~|k~);~) ~:i=i#~;for (UInteger i# = ~(0~|k~|1~); i# ~(<~|<=~|!=~) ~end; i# += ~(1~|2~)) { ~line@ ~75(~line@ ~67(~line@ ~50(~line@~)~)~) }";
+    MutableArray<String *> *at_end = [MutableArray array]; [at_end addObjectsFromArray:known]; MutableArray<String *> *inside = [MutableArray array]; [inside addObjectsFromArray:known];
+    [at_end addObject:[any stringByReplacingOccurrencesOfString:@"@" withString:@"0"]]; [inside addObject:any]; [s deep:@"Loop" flat:at_end of:inside];
+    [s rule:@"program" parts:@[@"@interface T\n+ (int)one:(int)a;\n+ (BOOL)is:(int)a;\n@bounds(ls: n)\n~head;\n@end\n@implementation T\n+ (int)one:(int)a { return a + 1; }\n+ (BOOL)is:(int)a { return a > 3; }\n~head\n{\n",
+        @"    Int64 s = 0; Int64 t = 0; UInteger k = 0; UInteger m = 0; UInteger i = 0; int q = 0; UInteger u = 0; UInt32 y = 0;\n    ~Loop2 ~67(~Loop2 ~50(~Loop2~)~)\n",
+        @"    return s + t + (Int64)(k + m + i + u) + (Int64)q + (Int64)y;\n}\n@end\nint main(void) { return 0; }\n"]];
+    [s rule:@"head" of:@[@"+ (Int64)go:(MutableArray<int> *)xs and:(Array<int> *)ys bytes:(Array<Byte> *)bs longs:(const Int64 *)ls w:(UInteger)w count:(UInteger)n"]];
+}
++ (void)threads:(Shapes *)s
+{
+    // up to three names for places, `k0` to `k2`: `naming` is the rule for the next one, and `any` the one that takes a place by one of them
+    [s rule:@"any0" of:@[@"2 i", @"1 (UInteger)(UInt32)i"]]; [s rule:@"any1" of:@[@"3 ~any0", @"1 k0"]]; [s rule:@"any2" of:@[@"3 ~any0", @"1 k0", @"1 k1"]]; [s rule:@"any3" of:@[@"3 ~any0", @"1 k0", @"1 k1", @"1 k2"]];
+    [s rule:@"named0" of:@[@"UInteger k0 = ~place;~:any=any1~;~:naming=named1~;~:change=change1~;"]]; [s rule:@"named1" of:@[@"UInteger k1 = ~place;~:any=any2~;~:naming=named2~;~:change=change2~;"]];
+    [s rule:@"named2" of:@[@"UInteger k2 = ~place;~:any=any3~;~:naming=named3~;~:change=change3~;"]]; [s rule:@"named3" of:@[@"~put"]];
+    [s rule:@"changed" of:@[@"~(if (xs[i] > 2) { ~x = ~place; }~|if (xs[i] > 2) { ~x = ~place; } else { ~x = ~place; }~|~x += 1;~)"]];
+    [s rule:@"change0" of:@[@"~put"]]; [s rule:@"change1" of:@[@"~:x=k0~;~changed"]]; [s rule:@"change2" of:@[@"~:x=~[k0~|k1~]~;~changed"]]; [s rule:@"change3" of:@[@"~:x=~[k0~|k1~|k2~]~;~changed"]];
+    [s rule:@"few" of:@[@"0", @"1", @"2", @"3", @"7"]];
+    [s rule:@"place" parts:@[@"~:o=~*any~;~:k=~[2~|3~|4~|8~]~;~:c=~few~;~(~[~o~|~o~|~o + ~c~|~o * ~k~|~o * ~k + ~c~|~c + ~k * ~o~|(~o + ~c) * ~k~|~k * ~o + ~k - ~c~|(~o * ~k + 1) * 2~]",
+        @"~|~o - ~c~|~c~|w~|~o * w~|~o * ~o~|~o * ~k + ~o~|w - ~o~|(UInteger)xs[~o]~|~o % 4~|~o * 0~|(UInteger)(int)~o~|~o * 1000003~)"]];
+    [s rule:@"inner" of:@[@"40 ~place", @"60 ~:o=~*any~;~:c=~few~;~[~o * w + j~|~o * w + j~|j + w * ~o~|~o * ~[2~|3~|4~|8~] + j~|~o * h + j~|~o * w + j + ~c~|j * w + ~o~]"]];
+    String *put = @"~(~[out~|out~|more~]~|xs~)[~place] ~(=~|+=~) ~(xs[~place]~|1~|out[~place]~|more[~place]~|[Calm twice:3]~|[Calm slow:4]~);";
+    [s rule:@"put" of:@[put]]; String *puts = [put stringByReplacingOccurrencesOfString:@"~place" withString:@"~inner"]; [s rule:@"puts" of:@[puts]];
+    [s rule:@"odd" parts:@[@"~(~put~|@autoreleasepool { ~put }~|Log(@\"%zu\", i);~|String *s = [NSString stringWithFormat:@\"%zu\", i]; out[i] = (int)s.length;~|[Calm fill:out count:n];~|int one[2]; one[0] = 1; out[i] = one[0];",
+        @"~|MutableArray<int> *made = [MutableArray array]; [made addObject:1]; out[i] = made[0];~|return;~|[Parallel forCount:2 body:^(UInteger z) { }];~)"]];
+    [s rule:@"some" of:@[@"45 ~put", @"15 ~*naming", @"10 ~*change", @"20 for (UInteger j = ~(0~|1~); j < ~[w~|w~|3~|4~|h~|w + 1~|i~]; j++) { ~puts ~40(~puts~) }", @"10 ~odd"]];
+    [s rule:@"body" of:@[@"~:next=some~;~*next ~67(~*next ~50(~*next~)~)"]];
+    [s rule:@"loop" of:@[@"85 ~:next=body~;[Parallel forCount:n body:^(UInteger i) { ~*next }];", @"15 ~:next=body~;out[0] = (int)[Parallel sumInt64Count:n body:^Int64(UInteger i) { ~*next return (Int64)xs[~place]; }];"]];
+    [s rule:@"head" of:@[@"+ (void)go:(int *)xs out:(int *)out more:(int *)more w:(UInteger)w h:(UInteger)h count:(UInteger)n"]];
+    [s rule:@"program" parts:@[@"@interface Calm\n+ (int)twice:(int)a;\n+ (int)slow:(int)a;\n@bounds(a: n)\n+ (void)fill:(int *)a count:(UInteger)n;\n@end\n@implementation Calm\n+ (int)twice:(int)a { return a * 2; }\n",
+        @"+ (int)slow:(int)a { int s = 0; for (int i = 0; i < a; i++) { s += [Calm twice:i]; } return s; }\n+ (void)fill:(int *)a count:(UInteger)n { for (UInteger i = 0; i < n; i++) { a[i] = 1; } }\n@end\n",
+        @"@interface T\n@bounds(xs: n, out: n, more: n)\n~head;\n@end\n@implementation T\n~head { ~:any=any0~;~:naming=named0~;~:change=change0~;~loop }\n@end\nint main(void) { return 0; }\n"]];
+}
+@end

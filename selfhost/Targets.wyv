@@ -1,0 +1,408 @@
+// What is done to the text for LLVM where addresses have 32 bits, or no system is below: `wasi.rt` and `bare.rt` in the version in Rattle.
+
+#import "Debugging.wyv"
+#import "Lexer.wyv"
+#import "Join.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Typed.wyv"
+#import "Kernels.wyv"
+#import "Ready.wyv"
+#import "Assembled.wyv"
+
+/// The memory that a kind of system has too much of, and how much less is taken: a text and the one in its place
+@interface Lessened : Struct
+@property String *from;
+@property String *into;
+@end
+
+/// WebAssembly with WASI: a program does the same there as elsewhere, but C is called in another way, as its `size_t` has 32 bits. Between the two are
+/// the functions of `wasi.ll`.
+@interface Wasi : Object
+/// The folder with the parts of the language
+@property (strong) Assembled *parts;
+/// The functions of C that are not there
+@property (strong) MutableArray<String *> *missing;
+- (instancetype)init;
+- (String *)adapt:(String *)ir;
+@end
+
+/// The name of the function that a line declares, or an empty text
+@interface LineOf
++ (String *)declared:(String *)line;
++ (UInteger)place:(String *)mark in:(String *)text;
+@end
+@implementation LineOf
++ (UInteger)place:(String *)mark in:(String *)text { return [Around find:mark in:text from:0]; }
++ (String *)declared:(String *)line
+{
+    if (![line hasPrefix:@"declare "]) { return @""; }
+    UInteger at = [LineOf place:@"@" in:line]; if (at == line.length) { return @""; }
+    String *rest = [line substringFromIndex:at + 1]; return [rest substringToIndex:[LineOf place:@"(" in:rest]];
+}
+@end
+
+@implementation Wasi
+- (instancetype)init { self.missing = [MutableArray array]; return self; }
+- (String *)adapt:(String *)ir
+{
+    // what WASI's library has as it is elsewhere
+    Array<String *> *alike = @[@"free", @"exit", @"isatty", @"getenv", @"pthread_mutex_lock", @"pthread_mutex_unlock", @"open", @"creat", @"close", @"lseek", @"access", @"remove", @"mkdir", @"opendir", @"readdir", @"closedir"];
+    MutableArray<NamePair> *bridges = [MutableArray array]; [self.parts list:@"wasi.ll" into:bridges]; MutableArray<NamePair> *own = [MutableArray array]; [self.parts list:@"declarations.ll" into:own];
+    MutableArray<NamePair> *over = [MutableArray array]; MutableArray<NamePair> *real = [MutableArray array]; MutableString *out = [MutableString string];
+    [out appendString:@"target triple = \"wasm32-unknown-wasip1\"\n"];
+    for (String *l in [ir componentsSeparatedByString:@"\n"]) {
+        String *name = [LineOf declared:l];
+        if (name.length > 0) {
+            if ([name hasPrefix:@"c."]) {
+                UInteger at = [LineOf place:@"c." in:l]; NamePair p = [NamePair new]; p.first = [name substringFromIndex:2];
+                p.second = [[l substringToIndex:at] stringByAppendingString:[l substringFromIndex:at + 2]]; [real addObject:p]; continue;
+            }
+            BOOL isOver = NO; for (NamePair b in bridges) { if ([b.first isEqualToString:name]) { [over addObject:b]; isOver = YES; break; } }
+            if (isOver) { continue; }
+            // what the program declares itself is its own affair
+            if (![name hasPrefix:@"llvm."] && ![alike containsObject:name]) {
+                for (NamePair d in own) { if ([[d.first substringFromIndex:1] isEqualToString:name]) { [self.missing addObject:name]; break; } }
+            }
+        }
+        [out appendString:l]; [out appendString:@"\n"];
+    }
+    if (self.missing.count > 0) { return @""; }
+    String *s = [out copy];
+    for (NamePair b in over) { s = [s stringByReplacingOccurrencesOfString:[String stringWithFormat:@"@%@(", b.first] withString:[String stringWithFormat:@"@wyve_wasi_%@(", b.first]]; }
+    for (NamePair b in over) { s = [String stringWithFormat:@"%@%@\n", s, b.second]; }
+    // Wyve may have declared the same one
+    for (NamePair r in real) {
+        BOOL isThere = NO; for (String *l in [s componentsSeparatedByString:@"\n"]) { if ([[LineOf declared:l] isEqualToString:r.first]) { isThere = YES; break; } }
+        if (!isThere) { s = [String stringWithFormat:@"%@%@\n", s, r.second]; }
+        s = [s stringByReplacingOccurrencesOfString:[String stringWithFormat:@"@c.%@(", r.first] withString:[String stringWithFormat:@"@%@(", r.first]];
+    }
+    if (![s containsString:@"declare void @llvm.trap()"]) { s = [s stringByAppendingString:@"declare void @llvm.trap()\n"]; }
+    return s;
+}
+@end
+
+/// A program without a system. What it takes from C's library elsewhere, it takes from between `wyve_heap_start` and `wyve_heap_end` here, two names that
+/// the linker is given. There is one processor and no thread, so what each thread has elsewhere is there once. And as the memory of a small machine is
+/// small, less is taken at a time.
+@interface Alonely : Object
+@property (strong) Assembled *parts;
+/// A Cortex-M, by the name that Rust and LLVM have for it, or an empty text
+@property (copy) String *target;
+- (instancetype)init;
+/// A Cortex-M4 or M7 with a unit for floats, a Cortex-M3, and a Cortex-M0
++ (BOOL)isThumb:(String *)target;
+/// A RISC-V with 64 bits, as Rust and LLVM call it
++ (BOOL)isRiscV:(String *)target;
+/// With memory to take
+- (String *)giveMemory:(String *)ir;
+/// With room for the kinds of objects that it makes, and for no others. Elsewhere there is room for 256 in each thread, as parts that were compiled
+/// apart meet there. Here the module is all there is. Each kind is given its own place, so the first look finds it.
++ (String *)ownKinds:(String *)ir;
+/// The least piece for objects, of 512 to 4096 bytes, that has room for eight of the largest one that is made
++ (UInt64)pieceFor:(String *)ir;
++ (Array<String *> *)textsFor:(UInt64)n;
+/// `bare_memory.ll` where the `size_t` of C has 32 bits, and what stands between it and a program, which counts with 64
+- (String *)narrowMemory;
+- (String *)forThumb:(String *)ir;
++ (String *)forRiscV:(String *)ir;
+/// 32 bits are in a register of 64 with their sign in the upper half, whether they have one or not, and who passes or returns them says so. LLVM's own
+/// functions and assembly are not called that way.
++ (String *)withSigns:(String *)line;
+/// A line of a function for a Cortex-M0: LLVM would call a library for what is atomic. To read or to write a number is one step anyway. For what does
+/// both, interrupts wait.
++ (String *)withoutAtomics:(String *)line;
+/// How many bytes are enough for all that is shared
++ (UInt64)sharedSize:(Array<FlatDevice *> *)all;
+/// What the start of a program calls with the number of an interrupt. One that no method waits for stops the program.
++ (String *)interrupts:(Array<Interrupt> *)all;
+/// What the program needs a system for
++ (MutableArray<String *> *)needs:(Array<Emittable *> *)all selectors:(Array<NamePair> *)selectors text:(String *)text heap:(BOOL)heap;
+/// Which of the methods that interrupts call take or give back memory, and by way of which other one: the program may be in the middle of taking some
+/// `stops`: they are `@interruptible`, and not called by an interrupt.
++ (MutableArray<String *> *)taking:(String *)ir all:(Array<Emittable *> *)all called:(Array<String *> *)called stops:(BOOL)stops;
+/// Adds the symbols of the methods with `@interruptible` in `named` to `out`. One that is compiled once for each type or block that it is passed has none of its
+/// own, and could not be looked at: what is wrong then, or an empty text.
++ (String *)stopped:(Array<Named *> *)named all:(Array<Emittable *> *)all into:(MutableArray<String *> *)out;
++ (String *)stoppedIn:(Flat *)p all:(Array<Emittable *> *)all into:(MutableArray<String *> *)out;
++ (BOOL)isMemory:(String *)name;
+/// What the program calls one of its own methods, or an empty text
++ (String *)shownIn:(Array<Emittable *> *)all symbol:(String *)symbol;
+/// All that a text names after an `@`
++ (MutableArray<String *> *)namedIn:(String *)text;
+@end
+@implementation Alonely
+- (instancetype)init { self.target = @""; return self; }
++ (BOOL)isRiscV:(String *)target { return [target isEqualToString:@"riscv64gc-unknown-none-elf"]; }
++ (BOOL)isThumb:(String *)target { return [@[@"thumbv7em-none-eabihf", @"thumbv7m-none-eabi", @"thumbv6m-none-eabi"] containsObject:target]; }
++ (Array<String *> *)textsFor:(UInt64)n
+{
+    MutableArray<String *> *out = [MutableArray array];
+    [out addObject:[String stringWithFormat:@"(ptr %%out, i64 %llu, i64 %llu)", n, n - 16]]; [out addObject:[String stringWithFormat:@"%%p.after = getelementptr i8, ptr %%p, i64 %llu", n]];
+    [out addObject:[String stringWithFormat:@"(ptr align %llu %%p, i8 0, i64 %llu, i1 false)", n, n - 16]]; [out addObject:[String stringWithFormat:@"%%many = udiv i64 %llu, %%size", n - 80]];
+    [out addObject:[String stringWithFormat:@"%%a.piece = and i64 %%object, -%llu", n]]; return [out copy];
+}
++ (UInt64)pieceFor:(String *)ir
+{
+    UInt64 largest = 0; String *make = @"@Wyve$Heap_make_size_strong_(";
+    for (String *l in [ir componentsSeparatedByString:@"\n"]) {
+        if ([l hasPrefix:@"define "]) { continue; }
+        UInteger at = [LineOf place:make in:l]; if (at == l.length) { continue; }
+        Array<String *> *parts = [[l substringFromIndex:at + make.length] componentsSeparatedByString:@", i64 "]; UInt64 n = 4096;
+        if (parts.count > 1) { Result<Integer> *r = [parts[1] parseInteger]; if (r.ok) { if (r.value >= 0) { n = (UInt64)r.value; } } }
+        if (n > largest) { largest = n; }
+    }
+    if (largest > 4096) { largest = 4096; }
+    for (UInt64 n in @[(UInt64)512, (UInt64)1024, (UInt64)2048]) { if (largest * 8 + 80 <= n) { return n; } }
+    return 4096;
+}
++ (String *)ownKinds:(String *)ir
+{
+    MutableArray<String *> *kinds = [MutableArray array]; MutableString *s = [MutableString string]; String *make = @"@Wyve$Heap_make_size_strong_(";
+    for (String *l in [ir componentsSeparatedByString:@"\n"]) {
+        UInteger at = [LineOf place:make in:l];
+        if (at < l.length && ![l hasPrefix:@"define "]) {
+            String *rest = [l substringFromIndex:at + make.length]; UInteger end = [LineOf place:@")" in:rest]; UInteger comma = [LineOf place:@", " in:rest];
+            if (comma == rest.length || end == rest.length || [[rest substringToIndex:end] containsString:@"%"]) { return ir; }
+            String *kind = [rest substringFromIndex:comma + 2]; UInteger k = 0;
+            while (k < kinds.count) { if ([kinds[k] isEqualToString:kind]) { break; } k += 1; }
+            if (k == kinds.count) { [kinds addObject:kind]; }
+            [s appendFormat:@"%@%@i64 %zu, %@\n", [l substringToIndex:at], make, k, kind];
+        } else { [s appendString:l]; [s appendString:@"\n"]; }
+    }
+    // none at all would be a table of nothing, and a division by 0
+    UInteger many = kinds.count > 0 ? kinds.count : 1; if (many > 256) { return ir; }
+    String *t = [[s copy] stringByReplacingOccurrencesOfString:@"[256 x %wyve.kind]" withString:[String stringWithFormat:@"[%zu x %%wyve.kind]", many]];
+    t = [t stringByReplacingOccurrencesOfString:@"  %over = icmp eq i64 %i, 256\n" withString:[String stringWithFormat:@"  %%over = icmp eq i64 %%i, %zu\n", many]];
+    return [t stringByReplacingOccurrencesOfString:@"  %at = and i64 %sum, 255\n" withString:[String stringWithFormat:@"  %%at = urem i64 %%sum, %zu\n", many]];
+}
+- (String *)narrowMemory
+{
+    String *t = [[self.parts source:@"bare_memory.ll"] stringByReplacingOccurrencesOfString:@", i64 %n) nounwind \"no-builtins\" {\n" withString:@", i32 %n.c) nounwind \"no-builtins\" {\n  %n = zext i32 %n.c to i64\n"];
+    MutableString *s = [MutableString string]; [s appendString:t];
+    for (int k = 0; k < 2; k++) {
+        String *gives = k == 0 ? @"i32" : @"ptr"; String *name = k == 0 ? @"memcmp" : @"memchr"; String *second = k == 0 ? @"ptr" : @"i32";
+        [s appendFormat:@"\ndefine internal %@ @wyve_bare_%@(ptr %%a, %@ %%b, i64 %%n) nounwind alwaysinline {\n  %%n.c = trunc i64 %%n to i32\n  %%r = call %@ @%@(ptr %%a, %@ %%b, i32 %%n.c)\n  ret %@ %%r\n}\n",
+            gives, name, second, gives, name, second, gives];
+    }
+    return [s copy];
+}
+- (String *)giveMemory:(String *)ir
+{
+    Array<String *> *own = @[@"malloc", @"calloc", @"realloc", @"free", @"posix_memalign"]; Array<String *> *into = @[@"wyve_bare_malloc", @"wyve_bare_calloc", @"wyve_bare_realloc", @"wyve_bare_free_", @"wyve_bare_posix_memalign"];
+    MutableString *out = [MutableString string]; String *local = @"call ptr @llvm.threadlocal.address.p0(ptr "; BOOL isThumb = [Alonely isThumb:self.target];
+    for (String *l in [ir componentsSeparatedByString:@"\n"]) {
+        String *name = [LineOf declared:l];
+        if ([own containsObject:name] || [name isEqualToString:@"memcmp"] || [name isEqualToString:@"memchr"] || [name hasPrefix:@"llvm.threadlocal.address"]) { continue; }
+        UInteger at = [LineOf place:local in:l]; UInteger word = [LineOf place:@" thread_local " in:l];
+        if ([l hasPrefix:@"@"]) { if (word < l.length) { [out appendString:[l substringToIndex:word]]; [out appendString:[l substringFromIndex:word + 13]]; } else { [out appendString:l]; } }
+        else if (at < l.length) {
+            String *rest = [l substringFromIndex:at + local.length]; while ([rest hasSuffix:@")"]) { rest = [rest substringToIndex:rest.length - 1]; }
+            [out appendFormat:@"%@getelementptr i8, ptr %@, i64 0", [l substringToIndex:at], rest];
+        } else { [out appendString:l]; }
+        [out appendString:@"\n"];
+    }
+    String *s = [Alonely ownKinds:[out copy]];
+    // Objects are in pieces of 4 KB here, and one is taken at a time. The last 16 bytes of each are left out, as what the next block starts with is
+    // there: so pieces that are taken one after the other are side by side, with nothing between them.
+    MutableArray<Lessened> *less = [MutableArray array];
+    [less addObject:(Lessened){.from = @"@llvm.umax.i64(i64 %twice, i64 512)", .into = @"@llvm.umax.i64(i64 %twice, i64 16)"}];
+    [less addObject:(Lessened){.from = @"@wyve_pool_chunk = weak global i64 65536", .into = @"@wyve_pool_chunk = weak global i64 4000"}];
+    [less addObject:(Lessened){.from = @"@posix_memalign(ptr %out, i64 65536, i64 1048576)", .into = @"@posix_memalign(ptr %out, i64 4096, i64 4080)"}];
+    [less addObject:(Lessened){.from = @"%has = phi i64 [ %left, %new ], [ 16, %got ]", .into = @"%has = phi i64 [ %left, %new ], [ 1, %got ]"}];
+    [less addObject:(Lessened){.from = @"%p.after = getelementptr i8, ptr %p, i64 65536", .into = @"%p.after = getelementptr i8, ptr %p, i64 4096"}];
+    [less addObject:(Lessened){.from = @"(ptr align 65536 %p, i8 0, i64 65536, i1 false)", .into = @"(ptr align 4096 %p, i8 0, i64 4080, i1 false)"}];
+    [less addObject:(Lessened){.from = @"%many = udiv i64 65472, %size", .into = @"%many = udiv i64 4016, %size"}];
+    [less addObject:(Lessened){.from = @"%a.piece = and i64 %object, -65536", .into = @"%a.piece = and i64 %object, -4096"}];
+    [less addObject:(Lessened){.from = @"%old = atomicrmw xchg ptr @wyve_pool_spare, ptr %c acq_rel", .into = @"%old = load ptr, ptr @wyve_pool_spare\n  store ptr %c, ptr @wyve_pool_spare"}];
+    [less addObject:(Lessened){.from = @"%other = atomicrmw xchg ptr @wyve_pool_spare, ptr %old acq_rel", .into = @"%other = load ptr, ptr @wyve_pool_spare\n  store ptr %old, ptr @wyve_pool_spare"}];
+    [less addObject:(Lessened){.from = @"%spare = atomicrmw xchg ptr @wyve_pool_spare, ptr null acq_rel", .into = @"%spare = load ptr, ptr @wyve_pool_spare\n  store ptr null, ptr @wyve_pool_spare"}];
+    for (Lessened x in less) { s = [s stringByReplacingOccurrencesOfString:x.from withString:x.into]; }
+    for (UInteger k = 0; k < own.count; k++) { s = [s stringByReplacingOccurrencesOfString:[String stringWithFormat:@"@%@(", own[k]] withString:[String stringWithFormat:@"@%@(", into[k]]]; }
+    s = [s stringByAppendingString:[self.parts source:@"bare_heap.ll"]];
+    if (isThumb) {
+        // which may have 16 KB for everything: less at a time, and for an array that grows no more than it asks for, which is twice what it had
+        s = [s stringByReplacingOccurrencesOfString:@"@wyve_pool_chunk = weak global i64 4000" withString:@"@wyve_pool_chunk = weak global i64 1000"];
+        s = [s stringByReplacingOccurrencesOfString:@"%four = add i64 %times, 4096" withString:@"%four = add i64 %up, 0"];
+        // there is a piece for each kind of object, so where the memory is small, a program with many kinds and a few of each needs small ones
+        Array<String *> *more = [Alonely textsFor:4096]; Array<String *> *small = [Alonely textsFor:[Alonely pieceFor:s]];
+        for (UInteger k = 0; k < more.count; k++) { s = [s stringByReplacingOccurrencesOfString:more[k] withString:small[k]]; }
+        s = [[s stringByReplacingOccurrencesOfString:@"@memcmp(" withString:@"@wyve_bare_memcmp("] stringByReplacingOccurrencesOfString:@"@memchr(" withString:@"@wyve_bare_memchr("];
+        s = [s stringByAppendingString:[self narrowMemory]];
+    } else { s = [s stringByAppendingString:[self.parts source:@"bare_memory.ll"]]; }
+    Array<String *> *asked = @[@"@llvm.umax.i64(", @"@llvm.umul.with.overflow.i64(", @"@llvm.memset.p0.i64(", @"@llvm.memcpy.p0.p0.i64(", @"@llvm.trap("];
+    Array<String *> *texts = @[@"declare i64 @llvm.umax.i64(i64, i64)", @"declare {i64, i1} @llvm.umul.with.overflow.i64(i64, i64)", @"declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)",
+        @"declare void @llvm.memcpy.p0.p0.i64(ptr noalias nocapture writeonly, ptr noalias nocapture readonly, i64, i1 immarg)", @"declare void @llvm.trap()"];
+    MutableArray<BOOL> *has = [MutableArray array]; for (UInteger k = 0; k < asked.count; k++) { [has addObject:NO]; }
+    for (String *l in [s componentsSeparatedByString:@"\n"]) { if ([l hasPrefix:@"declare "]) { for (UInteger k = 0; k < asked.count; k++) { if ([l containsString:asked[k]]) { has[k] = YES; } } } }
+    for (UInteger k = 0; k < asked.count; k++) { if (!has[k]) { s = [String stringWithFormat:@"%@\n%@\n", s, texts[k]]; } }
+    return s;
+}
++ (String *)withoutAtomics:(String *)line
+{
+    // nothing is moved from one side of it to the other. There is one processor, so no more is asked for.
+    String *stays = @"  call void asm sideeffect \"\", \"~{memory}\"()";
+    for (int k = 0; k < 2; k++) {
+        String *atomic = k == 0 ? @"load atomic " : @"store atomic ";
+        if ([line containsString:atomic]) {
+            String *plain = [[line stringByReplacingOccurrencesOfString:atomic withString:k == 0 ? @"load volatile " : @"store volatile "] stringByReplacingOccurrencesOfString:@" seq_cst," withString:@","];
+            return [String stringWithFormat:@"%@\n%@\n%@", stays, plain, stays];
+        }
+    }
+    // `OLD = atomicrmw OP ptr AT, TYPE VALUE seq_cst, ALIGN`
+    String *mark = @" = atomicrmw "; UInteger a = [LineOf place:mark in:line]; if (a == line.length) { return line; }
+    String *old = [line substringToIndex:a]; String *r = [line substringFromIndex:a + mark.length]; UInteger b = [LineOf place:@" ptr " in:r]; if (b == r.length) { return line; }
+    String *op = [r substringToIndex:b]; r = [r substringFromIndex:b + 5]; UInteger c = [LineOf place:@", " in:r]; if (c == r.length) { return line; }
+    String *at = [r substringToIndex:c]; r = [r substringFromIndex:c + 2]; UInteger d = [LineOf place:@" seq_cst, " in:r]; if (d == r.length) { return line; }
+    String *what = [r substringToIndex:d]; String *align = [r substringFromIndex:d + 10]; UInteger e = [LineOf place:@" " in:what]; if (e == what.length) { return line; }
+    String *type = [what substringToIndex:e]; String *value = [what substringFromIndex:e + 1]; UInteger start = 0; while (start < old.length && old[start] == ' ') { start += 1; }
+    String *name = [old substringFromIndex:start]; MutableString *s = [MutableString string];
+    [s appendFormat:@"  %%step.was = call i32 asm sideeffect \"mrs $0, primask\\0Acpsid i\", \"=r,~{memory}\"()\n%@ = load volatile %@, ptr %@, %@\n", old, type, at, align];
+    [s appendFormat:@"  %%step.now = %@ %@ %@, %@\n  store volatile %@ %%step.now, ptr %@, %@\n  call void asm sideeffect \"msr primask, $0\", \"r,~{memory}\"(i32 %%step.was)", op, type, name, value, type, at, align];
+    return [s copy];
+}
++ (String *)withSigns:(String *)line
+{
+    BOOL isHead = [line hasPrefix:@"define "] || [line hasPrefix:@"declare "]; BOOL calls = [line hasPrefix:@"call "] || [line containsString:@" call "];
+    if ((!isHead && !calls) || [line containsString:@" asm "]) { return line; }
+    UInteger at = [StartLines find:@"@" in:line]; if (at == line.length) { return line; }
+    String *rest = [line substringFromIndex:at + 1]; if ([rest hasPrefix:@"llvm."]) { return line; }
+    UInteger open = [StartLines find:@"(" in:rest]; if (open == rest.length) { return line; }
+    String *inside = [rest substringFromIndex:open + 1]; UInteger close = [StartLines find:@")" in:inside]; if (close == inside.length) { return line; }
+    MutableArray<String *> *all = [MutableArray array];
+    for (String *a in [[inside substringToIndex:close] componentsSeparatedByString:@", "]) { [all addObject:[a isEqualToString:@"i32"] || [a hasPrefix:@"i32 "] ? [@"i32 signext" stringByAppendingString:[a substringFromIndex:3]] : a]; }
+    String *before = [line substringToIndex:at]; if ([before hasSuffix:@" i32 "]) { before = [[before substringToIndex:before.length - 4] stringByAppendingString:@"signext i32 "]; }
+    return [String stringWithFormat:@"%@@%@(%@%@", before, [rest substringToIndex:open], [all componentsJoinedByString:@", "], [inside substringFromIndex:close]];
+}
++ (String *)forRiscV:(String *)ir
+{
+    MutableArray<String *> *all = [MutableArray array]; for (String *l in [ir componentsSeparatedByString:@"\n"]) { [all addObject:[Alonely withSigns:l]]; }
+    return [@"target triple = \"riscv64gc-unknown-none-elf\"\n" stringByAppendingString:[all componentsJoinedByString:@"\n"]];
+}
+- (String *)forThumb:(String *)ir
+{
+    if (![self.target isEqualToString:@"thumbv6m-none-eabi"]) { return [String stringWithFormat:@"target triple = \"%@\"\n%@", self.target, ir]; }
+    MutableArray<String *> *all = [MutableArray array]; for (String *l in [ir componentsSeparatedByString:@"\n"]) { [all addObject:[Alonely withoutAtomics:l]]; }
+    return [String stringWithFormat:@"target triple = \"%@\"\n%@", self.target, [all componentsJoinedByString:@"\n"]];
+}
++ (UInt64)sharedSize:(Array<FlatDevice *> *)all
+{
+    UInt64 sum = 0;
+    for (FlatDevice *d in all) {
+        if (!d.isShared) { continue; }
+        UInt64 most = 0; for (Slot r in d.slots) { UInt64 end = r.at + r.bits / 8; if (end > most) { most = end; } }
+        sum += (most + 7) / 8 * 8;
+    }
+    return sum;
+}
++ (String *)interrupts:(Array<Interrupt> *)all
+{
+    MutableString *s = [MutableString string]; [s appendString:@"\ndefine void @wyve_interrupt(i32 %number) nounwind {\n  switch i32 %number, label %unknown [\n"];
+    for (Interrupt i in all) { [s appendFormat:@"    i32 %llu, label %%n%llu\n", i.number, i.number]; }
+    [s appendString:@"  ]\nunknown:\n  call void @llvm.trap()\n  unreachable\n"];
+    for (Interrupt i in all) {
+        [s appendFormat:@"n%llu:\n  %%self%llu = alloca i64\n  store i64 %llu, ptr %%self%llu\n  call void @%@(ptr %%self%llu)\n  ret void\n", i.number, i.number, i.at, i.number, [Ready symbol:i.type method:YES selector:i.selector], i.number];
+    }
+    [s appendString:@"}\n"]; return [s copy];
+}
++ (MutableArray<String *> *)needs:(Array<Emittable *> *)all selectors:(Array<NamePair> *)selectors text:(String *)text heap:(BOOL)heap
+{
+    MutableArray<String *> *out = [MutableArray array];
+    for (Emittable *d in all) {
+        if (d.kind != SystemDefinition) { continue; }
+        BOOL isHeap = [d.symbol hasPrefix:@"Wyve$Heap_"];
+        if ([d.symbol hasPrefix:@"Wyve$Registers_"] || [d.symbol hasPrefix:@"Wyve$Memory_"] || [d.symbol hasPrefix:@"Wyve$Processor_"] || (heap && isHeap)) { continue; }
+        String *what = @""; for (NamePair s in selectors) { if ([s.first isEqualToString:d.symbol]) { what = s.second; } }
+        if ([d.symbol isEqualToString:@"Wyve$Output_print_"]) { [out addObject:@"prints"]; } else if (isHeap) { [out addObject:@"makes objects"]; }
+        else { [out addObject:[String stringWithFormat:@"asks it for `%@`", what]]; }
+    }
+    if (!heap && [text containsString:@"@wyve_pool_"]) { [out addObject:@"takes memory from a pool: a string or an array is made as it runs"]; }
+    if ([text containsString:@"@wyve_team_"]) { [out addObject:@"starts threads"]; }
+    if (out.count == 0) {
+        // what the program names with `@symbol` is there for the linker to find: assembly, or C that goes with it
+        MutableSet<String *> *named = [MutableSet set]; for (Emittable *d in all) { if (d.foreign) { [named addObject:d.foreign.name]; } }
+        for (String *l in [text componentsSeparatedByString:@"\n"]) {
+            if (![l hasPrefix:@"declare "] || [l containsString:@"@llvm."]) { continue; }
+            String *name = [LineOf declared:l]; if (![named containsObject:name]) { [out addObject:[String stringWithFormat:@"calls `%@` of C's library", name]]; }
+        }
+    }
+    return out;
+}
++ (BOOL)isMemory:(String *)name
+{
+    return [@[@"malloc", @"calloc", @"realloc", @"free", @"posix_memalign"] containsObject:name] || [name hasPrefix:@"wyve_pool"] || [name hasPrefix:@"wyve_heap"] || [name hasPrefix:@"wyve_bare_"];
+}
++ (String *)shownIn:(Array<Emittable *> *)all symbol:(String *)symbol
+{
+    for (Emittable *d in all) {
+        if (![d.symbol isEqualToString:symbol]) { continue; }
+        if (!d.made && !d.kernel) { return @""; }
+        String *type = d.made ? d.made.interface : d.kernel.interface;
+        if (![d isOwn] || [type hasPrefix:@"Wyve$"]) { return @""; }
+        return d.made ? d.made.selector : d.kernel.sig.selector;
+    }
+    return @"";
+}
++ (MutableArray<String *> *)namedIn:(String *)text
+{
+    MutableArray<String *> *out = [MutableArray array]; NameTable *seen = [[NameTable alloc] init]; UInteger i = 0;
+    while (i < text.length) {
+        if (text[i] != '@') { i += 1; continue; }
+        UInteger k = i + 1; while (k < text.length && ([Letters isInWord:text[k]] || text[k] == '.' || text[k] == '$')) { k += 1; }
+        String *x = [text substringFrom:i + 1 length:k - i - 1]; i = k;
+        if (x.length > 0 && [seen of:x] == 0) { [seen set:x to:1]; [out addObject:x]; }
+    }
+    [out sortUsingSelector:@selector(compare:)]; return out;
+}
++ (String *)stopped:(Array<Named *> *)named all:(Array<Emittable *> *)all into:(MutableArray<String *> *)out
+{
+    for (Named *n in named) {
+        MutableArray<Sig *> *sigs = [MutableArray array]; for (Sig *s in n.sigs) { [sigs addObject:s]; } for (Method *m in n.methods) { [sigs addObject:m.sig]; }
+        for (Sig *s in sigs) {
+            Contracts *k = s.contracts; if (![k.seen containsObject:@"interruptible"]) { continue; }
+            // the method of an object is a function that takes the object
+            String *own = [Ready symbol:n.name method:s.isMethod selector:s.selector]; String *plain = [Ready symbol:n.name method:NO selector:s.selector]; String *found = @"";
+            for (Emittable *d in all) { if ([d.symbol isEqualToString:own]) { found = own; break; } if ([d.symbol isEqualToString:plain]) { found = plain; } }
+            if (found.length == 0) { return [String stringWithFormat:@"`%@` is `@interruptible`, and is not one function that can be looked at: it takes a block or an `id<...>`, or nothing calls it", s.selector]; }
+            if (![out containsObject:found]) { [out addObject:found]; }
+        }
+    }
+    return @"";
+}
++ (String *)stoppedIn:(Flat *)p all:(Array<Emittable *> *)all into:(MutableArray<String *> *)out
+{
+    String *why = [Alonely stopped:p.interfaces all:all into:out]; if (why.length == 0) { why = [Alonely stopped:p.extensions all:all into:out]; }
+    return why.length == 0 ? [Alonely stopped:p.implementations all:all into:out] : why;
+}
++ (MutableArray<String *> *)taking:(String *)ir all:(Array<Emittable *> *)all called:(Array<String *> *)called stops:(BOOL)stops
+{
+    MutableArray<String *> *out = [MutableArray array]; if (called.count == 0) { return out; }
+    NameTable *places = [[NameTable alloc] init]; MutableArray<String *> *bodies = [MutableArray array]; Array<String *> *parts = [ir componentsSeparatedByString:@"\ndefine "];
+    for (UInteger i = 1; i < parts.count; i++) {
+        // the head has the name, and the text ends where the function does
+        String *body = [parts[i] substringToIndex:[LineOf place:@"\n}" in:parts[i]]]; UInteger at = [LineOf place:@"@" in:body]; if (at == body.length) { continue; }
+        String *rest = [body substringFromIndex:at + 1]; [bodies addObject:body]; [places set:[rest substringToIndex:[LineOf place:@"(" in:rest]] to:bodies.count];
+    }
+    for (String *first in called) {
+        // each with the method of the program that it was found by
+        NameTable *seen = [[NameTable alloc] init]; MutableArray<NamePair> *left = [MutableArray array]; [left addObject:(NamePair){.first = first, .second = @""}];
+        while (left.count > 0) {
+            NamePair p = left[left.count - 1]; [left removeLastObject];
+            if ([Alonely isMemory:p.first]) {
+                String *way = p.second.length > 0 ? [String stringWithFormat:@" by way of `%@`", p.second] : @""; String *shown = [Alonely shownIn:all symbol:first];
+                if (shown.length == 0) { shown = first; }
+                [out addObject:stops ? [String stringWithFormat:@"`%@` is `@interruptible` and takes memory%@: it may be stopped in the middle of that, and then others take some", shown, way]
+                    : [String stringWithFormat:@"`%@` is called by an interrupt and takes memory%@: the program may be in the middle of taking some itself", shown, way]];
+                break;
+            }
+            if ([seen of:p.first] > 0) { continue; }
+            [seen set:p.first to:1]; UInteger k = [places of:p.first]; if (k == 0) { continue; }
+            // the last one before it is where to look
+            for (String *m in [Alonely namedIn:bodies[k - 1]]) {
+                String *by = [m isEqualToString:first] ? @"" : [Alonely shownIn:all symbol:m]; [left addObject:(NamePair){.first = m, .second = by.length > 0 ? by : p.second}];
+            }
+        }
+    }
+    return out;
+}
+@end

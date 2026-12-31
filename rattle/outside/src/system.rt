@@ -277,9 +277,10 @@ impl Cpu {
 
     /// `WYVE_ASK` has another one taken, for tests. Measured on EPYC 7763 (family 25, model 1), 9V74 (25, 17) and 9V45
     /// (26), and on Xeon 8370C (6, 106), 8573C (6, 207), and 6973P and 6975P (6, 173).
-    pub fn asking(&self) -> Asking {
+    pub fn asking(&self, x86: bool) -> Asking {
         match std::env::var("WYVE_ASK").unwrap_or(String::new()).as_str() {
             "small" => return Asking::Small,
+            "pairs" => return Asking::Pairs,
             "plain" => return Asking::Plain,
             "under" => return Asking::Under,
             "many" => return Asking::Many,
@@ -289,7 +290,7 @@ impl Cpu {
             // by its model, as some hosts hide that a 9V74 has AVX-512
             ("AuthenticAMD", 25, 0..=15 | 32..=95) => Asking::Under,
             ("AuthenticAMD", 25 | 26, _) | ("GenuineIntel", 6, 106 | 173 | 207) => Asking::Many,
-            _ => if self.any { Asking::Plain } else { Asking::Small },
+            _ => if self.any { Asking::Plain } else if x86 { Asking::Small } else { Asking::Pairs },
         }
     }
 

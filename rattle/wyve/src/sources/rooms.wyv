@@ -1,0 +1,133 @@
+@bounds(from: n, to: n) + (void)layT:(const T *)from to:(T *)to count:(Wyve$UInteger)n
+{
+    for (Wyve$UInteger i = 0; i < n; i++) { T one = from[i]; to[i] = one; }
+}
+////
++ (Wyve$UInteger)addT:(T)one to:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text
+{
+    Wyve$UInteger n = v & 268435455;
+    Wyve$UInteger k = (v >> 28) & 31;
+    // with no room at all this is 2, and the place that begins at 0 may be another's
+    if (k > 0 && n < ((Wyve$UInteger)2 << k)) {
+        // by a name its check is one question, and not three
+        Wyve$UInteger at = ((v >> 33) << 2) + n;
+        text[at] = one;
+        return v + 1;
+    }
+    return [Wyve$Rooms moreT:one to:v into:text];
+}
+////
++ (Wyve$UInteger)moreT:(T)one to:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text
+{
+    Wyve$UInteger n = v & 268435455;
+    Wyve$UInteger k = (v >> 28) & 31;
+    Wyve$UInteger start = (v >> 33) << 2;
+    Wyve$UInteger wanted = (Wyve$UInteger)2 << (k + 1);
+    // these stop a program with an array, or a text, that is too long
+    Wyve$UInteger a = 134217728 - wanted;
+    Wyve$UInteger b = 8589934588 - text.count;
+    // the last one can stay where it is
+    if (k == 0 || start + n != text.count) {
+        Wyve$UInteger to = text.count;
+        [text add$room:n];
+        for (Wyve$UInteger i = 0; i < n; i++) { T moved = text[start + i]; text[to + i] = moved; }
+        start = to;
+    }
+    // nobody reads what is after the last one
+    [text add$room:wanted - n];
+    text[start + n] = one;
+    return ((start >> 2) << 33) | ((k + 1) << 28) | (n + 1);
+}
+////
++ (Wyve$UInteger)allT:(Wyve$Array<T> *)xs to:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text
+{
+    Wyve$UInteger now = v;
+    Wyve$UInteger i = 0;
+    while (i < xs.count) {
+        Wyve$UInteger n = now & 268435455;
+        Wyve$UInteger k = (now >> 28) & 31;
+        Wyve$UInteger room = k > 0 ? (Wyve$UInteger)2 << k : 0;
+        Wyve$UInteger left = xs.count - i;
+        if (n < room) {
+            // what there is room for. That it lies in both is asked once, and then not for each
+            Wyve$UInteger many = left < room - n ? left : room - n;
+            Wyve$UInteger to = ((now >> 33) << 2) + n;
+            [Wyve$Rooms layT:xs + i to:text + to count:many];
+            now += many;
+            i += many;
+        } else {
+            T one = xs[i];
+            now = [Wyve$Rooms moreT:one to:now into:text];
+            i += 1;
+        }
+    }
+    return now;
+}
+////
++ (Wyve$UInteger)setT:(Wyve$Array<T> *)xs over:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text
+{
+    Wyve$UInteger k = (v >> 28) & 31;
+    if (k > 0 && xs.count <= ((Wyve$UInteger)2 << k)) {
+        // it may be the same one, but never a later part of it
+        Wyve$UInteger start = (v >> 33) << 2;
+        for (Wyve$UInteger i = 0; i < xs.count; i++) { text[start + i] = xs[i]; }
+        return ((v >> 28) << 28) | xs.count;
+    }
+    return [Wyve$Rooms putT:xs into:text];
+}
+////
++ (Wyve$UInteger)putT:(Wyve$Array<T> *)xs into:(Wyve$MutableArray<T> *)text
+{
+    Wyve$UInteger n = xs.count;
+    if (n == 0) { return 0; }
+    Wyve$UInteger a = 134217728 - n;
+    Wyve$UInteger k = 1;
+    while (((Wyve$UInteger)2 << k) < n) { k += 1; }
+    Wyve$UInteger to = text.count;
+    Wyve$UInteger b = 8589934588 - to;
+    for (T one in xs) { [text addObject:one]; }
+    [text add$room:((Wyve$UInteger)2 << k) - n];
+    return ((to >> 2) << 33) | (k << 28) | n;
+}
+////
+more
+{
+    Wyve$UInteger n = v & 268435455;
+    Wyve$UInteger k = (v >> 28) & 31;
+    Wyve$UInteger start = (v >> 33) << 2;
+    Wyve$UInteger wanted = (Wyve$UInteger)2 << (k + 1);
+    // these stop a program with an array, or a text, that is too long
+    Wyve$UInteger a = 134217728 - wanted;
+    Wyve$UInteger b = 8589934588 - text.count;
+    // the last one can stay where it is
+    if (k == 0 || start + n != text.count) {
+        Wyve$UInteger to = text.count;
+        if (n > 0) { [text add$part:start count:n]; }
+        start = to;
+    }
+    [text add$room:wanted - n];
+    text[start + n] = one;
+    return ((start >> 2) << 33) | ((k + 1) << 28) | (n + 1);
+}
+////
+all
+{
+    Wyve$UInteger now = v;
+    Wyve$UInteger i = 0;
+    while (i < xs.count) {
+        Wyve$UInteger n = now & 268435455;
+        Wyve$UInteger k = (now >> 28) & 31;
+        Wyve$UInteger room = k > 0 ? (Wyve$UInteger)2 << k : 0;
+        Wyve$UInteger left = xs.count - i;
+        if (n < room) {
+            Wyve$UInteger many = left < room - n ? left : room - n;
+            [Wyve$Copy WORD:xs + i to:text + (((now >> 33) << 2) + n) count:many];
+            now += many;
+            i += many;
+        } else {
+            now = [Wyve$Rooms moreT:xs[i] to:now into:text];
+            i += 1;
+        }
+    }
+    return now;
+}

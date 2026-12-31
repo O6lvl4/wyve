@@ -1,0 +1,558 @@
+//! `dump typed <folder> <file>…`: what the type check gets and what comes of it, for `Typed.wyv` and the check in Wyve to be held against.
+//! `<n>.typed.before` has the flat program, what `flatten` found for each method, and each function that is checked, with the constants that it
+//! knows. `<n>.typed.text` has the text of each function and kernel for LLVM, before the optimizer: `n` says for what machine. `<n>.typed.after` has what each of them became, or its mistakes, and what is wrong with the program as a whole. Each value is a line, as in `stages.rt`.
+
+use crate::stages::*;
+use std::collections::HashMap;
+use std::fs;
+use std::sync::Mutex;
+use wyve::emit::plain_text;
+use wyve::lex::Mistake;
+use wyve::load::Files;
+use wyve::program::*;
+use wyve::tree::*;
+use wyve::typed::*;
+use wyve::typed::Def;
+use wyve::whole::{Checking, Looking};
+
+fn record(r: &Record, out: &mut Out) {
+    text(&r.base, out);
+    text(&r.ty, out);
+    all(&r.fields, out, &|f, o| {
+        text(&f.0, o);
+        text(f.1.name(), o);
+    });
+    yes(r.columns, out);
+    maybe(&r.layout, out, &|l, o| {
+        all(&l.0, o, &|n, o| number(*n, o));
+        number(l.1, o);
+    });
+}
+
+fn flat(f: &Flat, out: &mut Out) {
+    text(f.ret.map_or("none", |t| t.name()), out);
+    all(&f.also, out, &|t, o| text(t.name(), o));
+    all(&f.shape, out, &|s, o| {
+        text(&s.0, o);
+        maybe(&s.1, o, &record);
+    });
+    names(&f.values, out);
+    names(&f.strings, out);
+    pairs(&f.grows, out);
+    names(&f.reads, out);
+}
+
+pub fn value(v: &Val, out: &mut Out) {
+    val(v, out);
+}
+
+/// The kinds are numbered by their names, and the parts of each come last.
+fn val(v: &Val, out: &mut Out) {
+    let line = |out: &mut Out, all: &[&str]| all.iter().for_each(|s| text(s, out));
+    match v {
+        Val::Var(t, x) => line(out, &["var", t.name(), x]),
+        Val::Lit(t, n) => {
+            line(out, &["lit", t.name()]);
+            number(*n, out);
+        }
+        Val::Bin(t, op, _, _) => line(out, &["bin", t.name(), op.sign()]),
+        Val::Neg(t, _) => line(out, &["neg", t.name()]),
+        Val::Fma(t, _, _, _) => line(out, &["fma", t.name()]),
+        Val::Math(t, f, _) => line(out, &["math", t.name(), f.name()]),
+        Val::Cmp(t, op, _, _) => line(out, &["cmp", t.name(), op.sign()]),
+        Val::Conv(s, t, _) => line(out, &["conv", s.name(), t.name()]),
+        Val::Bits(s, t, _) => line(out, &["bits", s.name(), t.name()]),
+        Val::Load(t, a, n, _) => line(out, &["load", t.name(), a, n]),
+        Val::Size(a, n) => line(out, &["size", a, n]),
+        Val::Eight(a, n, _, h) => {
+            line(out, &["eight", a, n]);
+            yes(h.is_some(), out);
+        }
+        // only the optimizer makes these
+        Val::Run(a, n, _, _, k) => {
+            line(out, &["run", Number::UInt64.name(), a, n]);
+            number(*k as u64, out);
+        }
+        Val::Apart(a, b, m) => {
+            line(out, &["apart", Number::UInt64.name(), &a.0, &a.1]);
+            yes(b.is_some(), out);
+            val(&a.2, out);
+            // the second array as what is loaded from it
+            if let Some(b) = b {
+                line(out, &["load", Number::Int.name(), &b.0, &b.1]);
+                val(&b.2, out);
+            }
+            return val(m, out);
+        }
+    }
+    v.parts().into_iter().for_each(|p| val(p, out));
+}
+
+fn typed_name(d: &Option<(Number, String)>, out: &mut Out) {
+    maybe(d, out, &|d, o| {
+        text(d.0.name(), o);
+        text(&d.1, o);
+    });
+}
+
+fn numbered(xs: &[(Number, String)], out: &mut Out) {
+    all(xs, out, &|x, o| {
+        text(x.0.name(), o);
+        text(&x.1, o);
+    });
+}
+
+fn bind(b: &Bind, out: &mut Out) {
+    text(&b.0, out);
+    text(b.1.name(), out);
+    number(b.2 as u64, out);
+}
+
+fn call(c: &Call, out: &mut Out) {
+    typed_name(&c.dst, out);
+    text(&c.fun, out);
+    text(c.ret.map_or("none", |t| t.name()), out);
+    names(&c.names, out);
+    all(&c.args, out, &|a, o| match a {
+        Arg::Val(t, v) => {
+            text("val", o);
+            text(t.name(), o);
+            val(v, o);
+        }
+        Arg::Ptr(p, v) => {
+            text("ptr", o);
+            text(p, o);
+            val(v, o);
+        }
+    });
+    all(&c.checks, out, &|k, o| [&k.0, &k.1, &k.2].iter().for_each(|s| text(s, o)));
+    maybe(&c.bind, out, &bind);
+    all(&c.takes, out, &|t, o| {
+        bind(&t.0, o);
+        text(&t.1, o);
+    });
+    numbered(&c.also, out);
+}
+
+/// One statement after the other is a list here, however they are put together: how many there are, and each. An empty one is none.
+pub fn code(c: &Code, out: &mut Out) {
+    let mut all_of: Vec<&Code> = Vec::new();
+    fn gather<'a>(c: &'a Code, to: &mut Vec<&'a Code>) {
+        match c {
+            Code::Seq(a, b) => {
+                gather(a, to);
+                gather(b, to);
+            }
+            Code::Skip => {}
+            c => to.push(c),
+        }
+    }
+    gather(c, &mut all_of);
+    number(all_of.len() as u64, out);
+    all_of.into_iter().for_each(|c| one(c, out));
+}
+
+fn one(c: &Code, out: &mut Out) {
+    let line = |out: &mut Out, all: &[&str]| all.iter().for_each(|s| text(s, out));
+    let kept = |k: &Kept, out: &mut Out| all(k, out, &|x, o| {
+        text(&x.0, o);
+        text(x.1.name(), o);
+    });
+    match c {
+        Code::Set(t, x, v) => {
+            line(out, &["set", t.name(), x]);
+            val(v, out);
+        }
+        Code::Store(t, a, n, i, v) => {
+            line(out, &["store", t.name(), a, n]);
+            val(i, out);
+            val(v, out);
+        }
+        Code::If(q, a, b) => {
+            text("if", out);
+            val(q, out);
+            code(a, out);
+            code(b, out);
+        }
+        Code::While(q, b) => {
+            text("while", out);
+            val(q, out);
+            code(b, out);
+        }
+        Code::Ret => text("ret", out),
+        Code::RetVal(t, v) => {
+            line(out, &["give", t.name()]);
+            val(v, out);
+        }
+        Code::RetPart(a, len, off, n) => line(out, &["part", a, len, off, n]),
+        Code::Hand(v, xs, more) => {
+            text("hand", out);
+            typed_name(v, out);
+            pairs(xs, out);
+            numbered(more, out);
+        }
+        Code::Call(c) => {
+            text("call", out);
+            call(c, out);
+        }
+        Code::Name(k, t, x, a, n) => {
+            text("name", out);
+            number(*k as u64, out);
+            line(out, &[t.name(), x, a, n]);
+        }
+        Code::Alloc(k, t, x, v) => {
+            text("alloc", out);
+            number(*k as u64, out);
+            line(out, &[t.name(), x]);
+            val(v, out);
+        }
+        Code::Lit(k, x, b) => {
+            text("bytes", out);
+            number(*k as u64, out);
+            text(x, out);
+            bytes(b, out);
+        }
+        Code::Join(k, x, a, n, b, m) => {
+            text("join", out);
+            number(*k as u64, out);
+            line(out, &[x, a, n, b, m]);
+        }
+        Code::Grow(k, t, x, n) => {
+            text("grow", out);
+            number(*k as u64, out);
+            line(out, &[t.name(), x, n]);
+        }
+        Code::Assume(a, b) => line(out, &["assume", a, b]),
+        Code::Open(k, xs) => {
+            text("open", out);
+            number(*k as u64, out);
+            kept(xs, out);
+        }
+        Code::Close(k, xs) => {
+            text("close", out);
+            number(*k as u64, out);
+            kept(xs, out);
+        }
+        // only the optimizer makes this. The places are written as what is loaded from them
+        Code::Packed(p) => {
+            line(out, &["packed", &p.said, &p.how]);
+            yes(p.to.is_some(), out);
+            let places = p.places();
+            number(places.len() as u64, out);
+            number(p.values().len() as u64, out);
+            for x in places {
+                line(out, &["load", wyve::packed::kind_of(&p.how).name(), &x.0, &x.1]);
+                val(&x.2, out);
+            }
+            p.with.iter().for_each(|e| val(e, out));
+            val(&p.count, out);
+        }
+        Code::Skip | Code::Seq(_, _) => {}
+    }
+}
+
+pub fn fun(f: &Fun, out: &mut Out) {
+    [&f.iface, &f.selector, &f.symbol].iter().for_each(|s| text(s, out));
+    all(&f.params, out, &param);
+    text(f.ret.map_or("none", |t| t.name()), out);
+    text(f.gives.map_or("none", |t| t.name()), out);
+    pairs(&f.hands, out);
+    all(&f.also, out, &|t, o| text(t.name(), o));
+    maybe(&f.effect, out, &|e, o| {
+        names(&e.0, o);
+        names(&e.1, o);
+    });
+    pairs(&f.bounds, out);
+    all(&f.bufs, out, &|b, o| {
+        text(&b.name, o);
+        text(b.elem.name(), o);
+        val(&b.len, o);
+        bytes(&b.data, o);
+    });
+    code(&f.body, out);
+    number(accel(&f.accel), out);
+    number(f.threads, out);
+    maybe(&f.task, out, &|n, o| number(*n, o));
+    yes(f.here, out);
+    maybe(&f.apart, out, &|a, o| {
+        names(&a.written, o);
+        number(a.weight, o);
+    });
+    all(&f.within, out, &|w, o| {
+        text(&w.0, o);
+        number(w.1, o);
+    });
+    names(&f.alone, out);
+    all(&f.records, out, &record);
+    number(f.line, out);
+    goal(&f.peak, out);
+    yes(f.marked, out);
+}
+
+fn place(i: &Idx, out: &mut Out) {
+    yes(i.iv, out);
+    text(&format!("{}", i.off), out);
+}
+
+fn term(t: &Term, out: &mut Out) {
+    let mut line = |all: &[&str]| all.iter().for_each(|s| text(s, out));
+    let parts: Vec<&Term> = match t {
+        Term::Lit(b) => {
+            line(&["lit", &format!("{}", b)]);
+            Vec::new()
+        }
+        Term::Var(x) => {
+            line(&["var", x]);
+            Vec::new()
+        }
+        Term::Load(a, i) => {
+            line(&["load", a]);
+            place(i, out);
+            Vec::new()
+        }
+        Term::Bin(op, a, b) => {
+            line(&["bin", op.sign()]);
+            vec![&**a, &**b]
+        }
+        Term::Neg(a) => {
+            line(&["neg"]);
+            vec![&**a]
+        }
+        Term::Exp(a) => {
+            line(&["exp"]);
+            vec![&**a]
+        }
+        Term::Fma(a, b, c) => {
+            line(&["fma"]);
+            vec![&**a, &**b, &**c]
+        }
+    };
+    parts.into_iter().for_each(|p| term(p, out));
+}
+
+/// Its loops. What is said of it above them is in the program.
+pub fn kernel(k: &Kernel, out: &mut Out) {
+    number(k.line, out);
+    yes(k.is_callable(), out);
+    all(&k.body, out, &|s, o| {
+        yes(matches!(s, Step::Loop(..)), o);
+        if let Step::Loop(i, lo, hi, _, line) = s {
+            text(i, o);
+            number(*lo, o);
+            let (x, n) = match hi {
+                Bound::Param(x, n) => (x.as_str(), *n),
+                Bound::Lit(n) => ("", *n),
+            };
+            text(x, o);
+            number(n, o);
+            number(*line, o);
+        }
+        all(s.puts(), o, &|p, o| {
+            text(&p.arr, o);
+            place(&p.idx, o);
+            term(&p.rhs, o);
+            number(p.line, o);
+        });
+    });
+}
+
+struct Pen {
+    program: Mutex<Out>,
+    /// The symbol, and what goes into both files
+    functions: Mutex<Vec<(String, Out, String)>>,
+    /// Those without a mistake, each with the one that has a pool of its own
+    made: Mutex<Vec<(Fun, Option<Fun>)>>,
+    kernels: Mutex<Vec<(String, String)>>,
+    /// The kernels without a mistake
+    sound: Mutex<Vec<Kernel>>,
+}
+
+impl Looking for Pen {
+    fn program(&self, p: &Program, mine: usize) {
+        let mut out = vec![program(p).trim_end_matches('\n').to_string()];
+        text("== later", &mut out);
+        out.push(later(p).trim_end_matches('\n').to_string());
+        text("== mine", &mut out);
+        number(mine as u64, &mut out);
+        // in the order of the interfaces, and of the methods in each
+        text("== flat", &mut out);
+        p.ifaces.iter().for_each(|i| i.1.iter().for_each(|s| flat(&s.flat, &mut out)));
+        *self.program.lock().unwrap() = out;
+    }
+
+    fn function(&self, c: &Checking) {
+        let mut before = Vec::new();
+        [c.iface, c.symbol, &c.sig.selector].iter().for_each(|s| text(s, &mut before));
+        yes(c.sig.method, &mut before);
+        number(c.line, &mut before);
+        all(c.consts, &mut before, &|k, o| {
+            text(&k.0, o);
+            expr(&k.1, o);
+        });
+        all(c.body, &mut before, &stmt);
+        let after = match c.made {
+            Err(ms) => mistakes(ms).trim_end_matches('\n').to_string(),
+            Ok((f, own)) => {
+                let mut out = Vec::new();
+                fun(f, &mut out);
+                maybe(own, &mut out, &fun);
+                self.made.lock().unwrap().push((f.clone(), own.clone()));
+                out.join("\n")
+            }
+        };
+        self.functions.lock().unwrap().push((String::from(c.symbol), before, after));
+    }
+
+    fn kernel(&self, symbol: &str, made: &E<Kernel>) {
+        let out = match made {
+            Err(ms) => mistakes(ms).trim_end_matches('\n').to_string(),
+            Ok(k) => {
+                self.sound.lock().unwrap().push(k.clone());
+                let mut out = Vec::new();
+                kernel(k, &mut out);
+                out.join("\n")
+            }
+        };
+        self.kernels.lock().unwrap().push((String::from(symbol), out));
+    }
+}
+
+pub fn written(folder: &str, at: usize, path: &str) {
+    let mut files = Files::none();
+    if files.load(path).is_err() {
+        return;
+    }
+    let p = match files.join() {
+        Ok(j) => Program::of(j),
+        Err(_) => return,
+    };
+    let pen = Pen { program: Mutex::new(Vec::new()), functions: Mutex::new(Vec::new()), made: Mutex::new(Vec::new()), kernels: Mutex::new(Vec::new()), sound: Mutex::new(Vec::new()) };
+    let whole = p.elab_shown(&pen);
+    let mut before = pen.program.lock().unwrap().clone();
+    if before.is_empty() {
+        return;
+    }
+    // several threads may have written them
+    let mut fs_ = pen.functions.lock().unwrap().clone();
+    fs_.sort_by(|a, b| a.0.cmp(&b.0));
+    text("== functions", &mut before);
+    number(fs_.len() as u64, &mut before);
+    let mut after = Vec::new();
+    for (name, b, a) in fs_ {
+        before.extend(b);
+        text(&format!("== {name}"), &mut after);
+        after.push(a);
+    }
+    let mut kernels = pen.kernels.lock().unwrap().clone();
+    kernels.sort_by(|a, b| a.0.cmp(&b.0));
+    for (name, k) in kernels {
+        text(&format!("== kernel {name}"), &mut after);
+        after.push(k);
+    }
+    // what is told of the program: the first of all these mistakes, or one that is in no function
+    text("== whole", &mut after);
+    if let Err(ms) = &whole {
+        after.push(mistakes(ms).trim_end_matches('\n').to_string());
+    }
+    before.push(String::new());
+    after.push(String::new());
+    let _ = fs::write(format!("{folder}/{at}.typed.before"), before.join("\n"));
+    let _ = fs::write(format!("{folder}/{at}.typed.after"), after.join("\n"));
+    let mut made = pen.made.lock().unwrap().clone();
+    made.sort_by(|a, b| a.0.symbol.cmp(&b.0.symbol));
+    let mut kernels = pen.sound.lock().unwrap().clone();
+    kernels.sort_by(|a, b| a.symbol.cmp(&b.symbol));
+    let mut all: Vec<(String, Def)> = Vec::new();
+    for (f, own) in made {
+        let name = f.symbol.clone();
+        all.push((name.clone(), Def::Fun(f)));
+        if let Some(g) = own {
+            all.push((format!("{name} own"), Def::Fun(g)));
+        }
+    }
+    all.extend(kernels.into_iter().map(|k| (format!("kernel {}", k.symbol), Def::Kernel(k))));
+    let by_name: HashMap<&str, &Def> = all.iter().rev().map(|d| (d.0.as_str(), &d.1)).collect();
+    let near = |x: &str| match by_name.get(x) {
+        Some(Def::Fun(f)) => Some(f),
+        _ => None,
+    };
+    let texts: String = all.iter().map(|d| format!("== {}\n{}", d.0, plain_text(&d.1, at, &near))).collect();
+    let _ = fs::write(format!("{folder}/{at}.typed.text"), texts);
+}
+
+/// Keeps what the program has become.
+struct Last(Mutex<Prog>);
+
+impl Looking for Last {
+    fn program(&self, _: &Program, _: usize) {}
+    fn function(&self, _: &Checking) {}
+    fn kernel(&self, _: &str, _: &E<Kernel>) {}
+    fn whole(&self, p: &Prog) {
+        *self.0.lock().unwrap() = p.clone();
+    }
+}
+
+/// The check, first with what is used of the prelude, and after a mistake with all of it.
+fn looked_at(p: Program, last: &Last) -> E<Prog> {
+    match p.clone().elab_shown(last) {
+        Err(_) => Program { reads_all: true, ..p }.elab_shown(last),
+        made => made,
+    }
+}
+
+/// What is wrong with a program, as `wyvec check` prints it, and nothing if nothing is.
+pub fn said(path: &str, out: &mut String) {
+    out.push_str(&format!("@@ {path}\n"));
+    let mut files = Files::none();
+    match files.load(path) {
+        Ok(()) => {}
+        Err(wyve::load::Stop::System(_)) => return out.push_str("system\n"),
+        Err(wyve::load::Stop::Wrong(m)) => return out.push_str(&files.rendered(&m, path, false)),
+    }
+    let made = files.join().map_err(|m| vec![m]).and_then(|j| Program::of(j).checked().map(|_| ()));
+    if let Err(ms) = made {
+        ms.iter().for_each(|m| out.push_str(&files.rendered(m, path, false)));
+    }
+}
+
+/// A whole program as it is checked, for `wyvec.wyv`: each function, or the mistakes.
+pub fn checked(path: &str, out: &mut String) {
+    out.push_str(&format!("@@ {path}\n"));
+    let mut files = Files::none();
+    let told = |m: &Mistake| format!("not read {} {} | {}\n", m.line, m.message, m.notes.join(" "));
+    match files.load(path) {
+        Ok(()) => {}
+        Err(wyve::load::Stop::System(_)) => return out.push_str("system\n"),
+        Err(wyve::load::Stop::Wrong(m)) => return out.push_str(&told(&m)),
+    }
+    let j = match files.join() {
+        Ok(j) => j,
+        Err(m) => return out.push_str(&told(&m)),
+    };
+    let p = Program::of(j);
+    let last = Last(Mutex::new(Vec::new()));
+    let made = looked_at(p, &last);
+    if let Err(ms) = made {
+        out.push_str(&mistakes(&ms));
+        return;
+    }
+    for (name, d) in last.0.lock().unwrap().iter() {
+        out.push_str(&format!("== {name}\n"));
+        match d {
+            wyve::typed::Def::Fun(f) => {
+                let mut lines = vec![String::from("function")];
+                fun(f, &mut lines);
+                lines.push(String::new());
+                out.push_str(&lines.join("\n"));
+            }
+            wyve::typed::Def::Kernel(k) => {
+                let mut lines = vec![String::from("kernel")];
+                kernel(k, &mut lines);
+                lines.push(String::new());
+                out.push_str(&lines.join("\n"));
+            }
+            wyve::typed::Def::Sys(_) => out.push_str("system\n"),
+            _ => out.push_str("foreign\n"),
+        }
+    }
+}

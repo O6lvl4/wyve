@@ -1,0 +1,462 @@
+//! `dump proved <folder> <file>…`: what `verify` says of each function, for `Proved.wyv` to be held against. A program that has come so far has
+//! nothing wrong in it, so each function is written down some more times, with one thing in it changed: a name for another one, a type, or
+//! something left out. `<n>.proved.before` has the definitions and the changed functions, `<n>.proved.after` three answers for each:
+//! `typed`, `together` and `verify`.
+
+use crate::stages::*;
+use crate::typed::fun;
+use std::fs;
+use wyve::load::Files;
+use wyve::parallel::shared_out;
+use wyve::program::Program;
+use wyve::tree::*;
+use wyve::typed::*;
+
+/// Something in a function that can be another one
+enum Slot<'a> {
+    Name(&'a mut String),
+    Kind(&'a mut Number),
+    Level(&'a mut usize),
+    Count(&'a mut u64),
+}
+
+type Visit<'v> = &'v mut dyn FnMut(Slot<'_>);
+
+fn in_val(v: &mut Val, f: Visit) {
+    match v {
+        Val::Var(t, x) => {
+            f(Slot::Kind(t));
+            f(Slot::Name(x));
+        }
+        Val::Lit(t, n) => {
+            f(Slot::Kind(t));
+            f(Slot::Count(n));
+        }
+        Val::Bin(_, _, a, b) | Val::Cmp(_, _, a, b) => {
+            in_val(a, f);
+            in_val(b, f);
+        }
+        Val::Neg(_, a) | Val::Math(_, _, a) | Val::Conv(_, _, a) | Val::Bits(_, _, a) => in_val(a, f),
+        Val::Fma(_, a, b, c) => {
+            in_val(a, f);
+            in_val(b, f);
+            in_val(c, f);
+        }
+        Val::Load(t, a, n, i) => {
+            f(Slot::Kind(t));
+            f(Slot::Name(a));
+            f(Slot::Name(n));
+            in_val(i, f);
+        }
+        Val::Size(a, n) => {
+            f(Slot::Name(a));
+            f(Slot::Name(n));
+        }
+        Val::Eight(a, n, i, h) => {
+            f(Slot::Name(a));
+            f(Slot::Name(n));
+            in_val(i, f);
+            if let Some(h) = h {
+                in_val(h, f);
+            }
+        }
+        Val::Run(..) | Val::Apart(..) => {}
+    }
+}
+
+fn in_bind(b: &mut Bind, f: Visit) {
+    f(Slot::Name(&mut b.0));
+    f(Slot::Kind(&mut b.1));
+    f(Slot::Level(&mut b.2));
+}
+
+fn in_call(c: &mut Call, f: Visit) {
+    if let Some((t, x)) = &mut c.dst {
+        f(Slot::Kind(t));
+        f(Slot::Name(x));
+    }
+    if let Some(t) = &mut c.ret {
+        f(Slot::Kind(t));
+    }
+    for x in c.names.iter_mut() {
+        f(Slot::Name(x));
+    }
+    for a in c.args.iter_mut() {
+        match a {
+            Arg::Val(t, v) => {
+                f(Slot::Kind(t));
+                in_val(v, f);
+            }
+            Arg::Ptr(p, v) => {
+                f(Slot::Name(p));
+                in_val(v, f);
+            }
+        }
+    }
+    for k in c.checks.iter_mut() {
+        f(Slot::Name(&mut k.0));
+        f(Slot::Name(&mut k.1));
+        f(Slot::Name(&mut k.2));
+    }
+    if let Some(b) = &mut c.bind {
+        in_bind(b, f);
+    }
+    for t in c.takes.iter_mut() {
+        in_bind(&mut t.0, f);
+        f(Slot::Name(&mut t.1));
+    }
+    for a in c.also.iter_mut() {
+        f(Slot::Kind(&mut a.0));
+        f(Slot::Name(&mut a.1));
+    }
+}
+
+fn in_code(c: &mut Code, f: Visit) {
+    match c {
+        Code::Skip | Code::Ret | Code::Packed(_) => {}
+        Code::Seq(a, b) => {
+            in_code(a, f);
+            in_code(b, f);
+        }
+        Code::Set(t, x, e) => {
+            f(Slot::Kind(t));
+            f(Slot::Name(x));
+            in_val(e, f);
+        }
+        Code::Store(t, a, n, i, e) => {
+            f(Slot::Kind(t));
+            f(Slot::Name(a));
+            f(Slot::Name(n));
+            in_val(i, f);
+            in_val(e, f);
+        }
+        Code::If(q, a, b) => {
+            in_val(q, f);
+            in_code(a, f);
+            in_code(b, f);
+        }
+        Code::While(q, b) => {
+            in_val(q, f);
+            in_code(b, f);
+        }
+        Code::RetVal(t, e) => {
+            f(Slot::Kind(t));
+            in_val(e, f);
+        }
+        Code::RetPart(a, n, x, y) => {
+            f(Slot::Name(a));
+            f(Slot::Name(n));
+            f(Slot::Name(x));
+            f(Slot::Name(y));
+        }
+        Code::Hand(v, xs, more) => {
+            if let Some(v) = v {
+                f(Slot::Kind(&mut v.0));
+            }
+            for x in xs.iter_mut() {
+                f(Slot::Name(&mut x.0));
+                f(Slot::Name(&mut x.1));
+            }
+            for m in more.iter_mut() {
+                f(Slot::Kind(&mut m.0));
+            }
+        }
+        Code::Call(c) => in_call(c, f),
+        Code::Name(k, t, x, a, n) => {
+            f(Slot::Level(k));
+            f(Slot::Kind(t));
+            f(Slot::Name(x));
+            f(Slot::Name(a));
+            f(Slot::Name(n));
+        }
+        Code::Alloc(k, t, x, e) => {
+            f(Slot::Level(k));
+            f(Slot::Kind(t));
+            f(Slot::Name(x));
+            in_val(e, f);
+        }
+        Code::Lit(k, x, _) => {
+            f(Slot::Level(k));
+            f(Slot::Name(x));
+        }
+        Code::Join(k, x, a, an, b, bn) => {
+            f(Slot::Level(k));
+            for s in [x, a, an, b, bn] {
+                f(Slot::Name(s));
+            }
+        }
+        Code::Grow(k, t, x, n) => {
+            f(Slot::Level(k));
+            f(Slot::Kind(t));
+            f(Slot::Name(x));
+            f(Slot::Name(n));
+        }
+        Code::Assume(a, b) => {
+            f(Slot::Name(a));
+            f(Slot::Name(b));
+        }
+        Code::Open(_, xs) | Code::Close(_, xs) => {
+            for x in xs.iter_mut() {
+                f(Slot::Name(&mut x.0));
+                f(Slot::Kind(&mut x.1));
+            }
+        }
+    }
+}
+
+fn in_fun(g: &mut Fun, f: Visit) {
+    for p in g.params.iter_mut() {
+        f(Slot::Name(&mut p.name));
+        if let Type::Pointer(t, _) = &mut p.ty {
+            f(Slot::Kind(t));
+        }
+    }
+    for t in g.ret.iter_mut().chain(g.gives.iter_mut()).chain(g.also.iter_mut()) {
+        f(Slot::Kind(t));
+    }
+    for b in g.bounds.iter_mut().chain(g.hands.iter_mut()) {
+        f(Slot::Name(&mut b.0));
+        f(Slot::Name(&mut b.1));
+    }
+    for b in g.bufs.iter_mut() {
+        f(Slot::Name(&mut b.name));
+        f(Slot::Kind(&mut b.elem));
+        in_val(&mut b.len, f);
+    }
+    if let Some((reads, writes)) = &mut g.effect {
+        for x in reads.iter_mut().chain(writes.iter_mut()) {
+            f(Slot::Name(x));
+        }
+    }
+    for r in g.records.iter_mut() {
+        f(Slot::Name(&mut r.base));
+        for (x, t) in r.fields.iter_mut() {
+            f(Slot::Name(x));
+            f(Slot::Kind(t));
+        }
+    }
+    in_code(&mut g.body, f);
+}
+
+fn calls_in(c: &mut Code, f: &mut dyn FnMut(&mut Call)) {
+    match c {
+        Code::Seq(a, b) | Code::If(_, a, b) => {
+            calls_in(a, f);
+            calls_in(b, f);
+        }
+        Code::While(_, b) => calls_in(b, f),
+        Code::Call(c) => f(c),
+        _ => {}
+    }
+}
+
+/// Numbers that look random, the same in each run
+pub struct Dice(pub u64);
+
+impl Dice {
+    pub fn next(&mut self, most: usize) -> usize {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        if most == 0 { 0 } else { (self.0 >> 33) as usize % most }
+    }
+}
+
+const TYPES: [Number; 4] = [Number::Int, Number::Byte, Number::Float, Number::UInt64];
+
+/// Returns without what it says that it returns
+fn bare_returns(c: &mut Code) {
+    match c {
+        Code::Seq(a, b) | Code::If(_, a, b) => {
+            bare_returns(a);
+            bare_returns(b);
+        }
+        Code::While(_, b) => bare_returns(b),
+        Code::Hand(_, _, _) | Code::RetVal(_, _) | Code::RetPart(_, _, _, _) => *c = Code::Ret,
+        _ => {}
+    }
+}
+
+/// The names of constant bytes
+fn constants(c: &Code) -> Vec<String> {
+    let mut out = Vec::new();
+    c.each(&mut |c| if let Code::Lit(_, x, _) = c {
+        out.push(x.clone());
+    });
+    out
+}
+
+/// Something left out, or put there. `symbols`: all that can be called
+fn cut(g: &mut Fun, d: &mut Dice, symbols: &[&String]) {
+    let mut calls = 0;
+    calls_in(&mut g.body, &mut |_| calls += 1);
+    match d.next(if calls > 0 { 30 } else { 14 }) {
+        0 => drop(g.bounds.pop()),
+        1 => drop(g.hands.pop()),
+        2 => drop(g.also.pop()),
+        3 => g.effect = if g.effect.is_some() { None } else { Some((Vec::new(), Vec::new())) },
+        4 => g.ret = if g.ret.is_some() { None } else { Some(Number::Int) },
+        5 => g.gives = if g.gives.is_some() { None } else { Some(Number::Byte) },
+        6 => drop(g.records.pop()),
+        7 => if let Some(b) = g.bufs.first().cloned() {
+            g.bufs.push(b);
+        },
+        8 => if let Some(b) = g.bufs.first_mut() {
+            b.data = if b.data.is_empty() { vec![1] } else { Vec::new() };
+        },
+        9 => g.body = seq(g.body.clone(), Code::Assume(String::from("a"), String::from("b"))),
+        10 => if let Some(r) = g.records.first_mut() {
+            r.columns = !r.columns;
+        },
+        11 => bare_returns(&mut g.body),
+        12 => {
+            let mut all = constants(&g.body);
+            all.extend(g.bufs.iter().filter(|b| !b.data.is_empty()).map(|b| b.name.clone()));
+            if !all.is_empty() {
+                let x = all[d.next(all.len())].clone();
+                g.body = seq(g.body.clone(), Code::Store(Number::Byte, x.clone(), size_name(&x), u64_of(0), Val::Lit(Number::Byte, 0)));
+            }
+        }
+        13 => if let Some((reads, writes)) = &mut g.effect {
+            if d.next(2) == 0 { drop(reads.pop()) } else { drop(writes.pop()) }
+        },
+        k => {
+            let at = d.next(calls);
+            let other = symbols[d.next(symbols.len())].clone();
+            let mut i = 0;
+            calls_in(&mut g.body, &mut |c| {
+                if i == at {
+                    match k {
+                        14 => drop(c.names.pop()),
+                        15 => drop(c.args.pop()),
+                        16 => drop(c.checks.pop()),
+                        17 => drop(c.takes.pop()),
+                        18 => drop(c.also.pop()),
+                        19 => c.bind = None,
+                        20 => c.ret = None,
+                        21 => c.names.reverse(),
+                        22 => c.fun = other.clone(),
+                        23 => c.fun = String::from("nothing"),
+                        24 => for a in c.also.iter_mut() {
+                            a.0 = if a.0 == Number::Float { Number::Int } else { Number::Float };
+                        },
+                        25 => c.bind = Some((String::from("more"), Number::Double, 0)),
+                        26 => c.takes.push(((String::from("more"), Number::Int, 0), String::from("many"))),
+                        // a call of a kernel, or of what else names its arrays, with others than it may have
+                        27 => for a in c.args.iter_mut() {
+                            if let Arg::Ptr(x, _) = a {
+                                *x = String::from("more");
+                            }
+                        },
+                        28 => c.dst = Some((Number::Double, String::from("more"))),
+                        _ => c.also.push((Number::Int, String::from("more"))),
+                    }
+                }
+                i += 1;
+            });
+        }
+    }
+}
+
+pub fn changed(f: &Fun, d: &mut Dice, symbols: &[&String]) -> Fun {
+    let mut g = f.clone();
+    if d.next(2) == 0 {
+        cut(&mut g, d, symbols);
+        return g;
+    }
+    let mut known: Vec<String> = Vec::new();
+    let mut slots = 0;
+    in_fun(&mut g, &mut |s| {
+        slots += 1;
+        if let Slot::Name(x) = s {
+            if !known.contains(x) {
+                known.push(x.clone());
+            }
+        }
+    });
+    let at = d.next(slots);
+    let name = known.get(d.next(known.len())).cloned().unwrap_or_default();
+    let kind = TYPES[d.next(TYPES.len())];
+    let more = d.next(5);
+    let mut i = 0;
+    in_fun(&mut g, &mut |s| {
+        if i == at {
+            match s {
+                Slot::Name(x) => *x = name.clone(),
+                Slot::Kind(t) => *t = kind,
+                Slot::Level(k) => *k += 1,
+                Slot::Count(n) => *n = more as u64,
+            }
+        }
+        i += 1;
+    });
+    g
+}
+
+/// Another type at so many places, as a program for 32 bits has
+pub fn widened(f: &Fun, d: &mut Dice) -> Fun {
+    let mut g = f.clone();
+    in_fun(&mut g, &mut |s| if let Slot::Kind(t) = s {
+        if d.next(4) == 0 {
+            *t = Number::Wide;
+        }
+    });
+    g
+}
+
+/// All that has a symbol. Of what is no function, how it is called
+pub fn definitions(p: &Prog, out: &mut Out) {
+    all(p, out, &|(name, d), o| {
+        text(name, o);
+        text(match d { Def::Fun(_) => "fun", Def::Kernel(_) => "kernel", Def::C(_) => "c", Def::Sys(_) => "sys" }, o);
+        if let Def::Fun(f) = d {
+            fun(f, o);
+            return;
+        }
+        text(match d { Def::Kernel(k) => &k.selector, Def::C(f) => &f.selector, _ => "" }, o);
+        all(&d.params(), o, &param);
+        pairs(&d.bounds(), o);
+        text(d.ret().map_or("none", |t| t.name()), o);
+        maybe(&d.effect(), o, &|e, o| {
+            names(&e.0, o);
+            names(&e.1, o);
+        });
+        yes(!matches!(d, Def::Kernel(k) if !k.is_callable()), o);
+    });
+}
+
+pub fn written(folder: &str, at: usize, path: &str) {
+    let mut files = Files::none();
+    if files.load(path).is_err() {
+        return;
+    }
+    let p = match files.join() {
+        Ok(j) => Program::of(j),
+        Err(_) => return,
+    };
+    let Ok(p) = p.elab(wyve::elab::Marks::None).and_then(|p| shared_out(p)) else { return };
+    let mut before = Vec::new();
+    definitions(&p, &mut before);
+    let mut tried: Vec<(&String, Fun)> = Vec::new();
+    let mut dice = Dice(at as u64 + 1);
+    let symbols: Vec<&String> = p.iter().map(|d| &d.0).collect();
+    let funs: Vec<(&String, &Fun)> = p.iter().filter_map(|(n, d)| if let Def::Fun(f) = d { Some((n, f)) } else { None }).collect();
+    for (n, f) in funs.iter() {
+        tried.push((*n, (*f).clone()));
+    }
+    for _ in 0..if funs.is_empty() { 0 } else { 60 } {
+        let (n, f) = &funs[dice.next(funs.len())];
+        tried.push((*n, changed(f, &mut dice, &symbols)));
+    }
+    let mut after = Vec::new();
+    number((tried.len() - funs.len()) as u64, &mut before);
+    for (k, (n, f)) in tried.iter().enumerate() {
+        if k >= funs.len() {
+            text(n, &mut before);
+            fun(f, &mut before);
+        }
+        text(&format!("{} {} {} {}", n, f.typed(&p) as u8, f.together(&p) as u8, f.verify(&p) as u8), &mut after);
+    }
+    before.push(String::new());
+    after.push(String::new());
+    let _ = fs::write(format!("{folder}/{at}.proved.before"), before.join("\n"));
+    let _ = fs::write(format!("{folder}/{at}.proved.after"), after.join("\n"));
+}

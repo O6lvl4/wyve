@@ -1,0 +1,160 @@
+// The programs that the compilers are compared on, and how to tell what is different: for the scripts here
+
+#import "Shell.wyv"
+
+/// Numbers at random, but the same each time for one seed
+@interface Chance : Object
+@property UInt64 state;
++ (Chance *)seed:(UInteger)seed;
+- (UInteger)below:(UInteger)n;
+/// YES that many times of a hundred
+- (BOOL)in:(UInteger)hundred;
+- (String *)pick:(Array<String *> *)all;
+@end
+@implementation Chance
++ (Chance *)seed:(UInteger)seed { Chance *c = [[Chance alloc] init]; c.state = (UInt64)seed * 2654435761 % 2147483648 + 7; return c; }
+- (UInteger)below:(UInteger)n
+{
+    // the low bits of such a number come again soon
+    self.state = (self.state * 1103515245 + 12345) % 2147483648; UInt64 high = self.state / 65536; self.state = (self.state * 1103515245 + 12345) % 2147483648;
+    return (UInteger)((high * 32768 + self.state / 65536) % (UInt64)n);
+}
+- (BOOL)in:(UInteger)hundred { return [self below:100] < hundred; }
+- (String *)pick:(Array<String *> *)all { return all[[self below:all.count]]; }
+@end
+
+@interface Programs
+/// The file, or `@""`
++ (String *)read:(String *)path;
+/// The programs in tests, examples and bench
++ (void)files:(MutableArray<String *> *)out;
+/// The small ones that test.py makes: those have what is rare, and the mistakes. Also `altered` more, each one of them with a word less, twice, or another one in its
+/// place. They are written to `folder`. How many there are, or 0 if that cannot be done
++ (UInteger)small:(MutableArray<String *> *)out folder:(String *)folder altered:(UInteger)altered seed:(UInteger)seed;
+/// The words of a program, with the spaces between them; a text and a comment is one
++ (void)words:(String *)text into:(MutableArray<String *> *)out;
++ (BOOL)isInWord:(Byte)c;
++ (String *)altered:(String *)text by:(Chance *)r;
+/// The headings that stand before the first difference
++ (String *)place:(String *)a and:(String *)b;
+/// The first line in which they differ, with what is around it
++ (String *)difference:(String *)a and:(String *)b;
++ (String *)lines:(Array<String *> *)all around:(UInteger)at;
+/// Where `mark` is in `text`, from `at` on, or the length of the text
++ (UInteger)find:(String *)mark in:(String *)text from:(UInteger)at;
+/// How many times `mark` is in `text`
++ (UInteger)count:(String *)mark in:(String *)text;
+/// The parts of a text, each after a line that begins with `mark` and then has its name
++ (void)parts:(String *)text mark:(String *)mark into:(MutableDictionary<String *, String *> *)out;
+/// Without the line breaks at the end
++ (String *)trimmed:(String *)text;
+/// Runs `count` parts of a kind next to each other: each is the script itself with `arguments`, `kind`, and a number, and writes to `<kind><n>.wrong` or `.count` in
+/// `folder`. Tells what is different.
++ (BOOL)all:(String *)kind count:(UInteger)count given:(String *)arguments folder:(String *)folder;
+@end
+@implementation Programs
++ (String *)read:(String *)path { Result<String *> *r = [String stringWithContentsOfFile:path]; return r.ok ? r.value : @""; }
++ (void)files:(MutableArray<String *> *)out { for (String *d in @[@"bench", @"examples", @"tests"]) { [Shell below:d end:@".wyv" without:@[@"invalid", @"planned"] into:out]; } }
++ (String *)trimmed:(String *)text { UInteger end = text.length; while (end > 0 && text[end - 1] == '\n') { end -= 1; } return [text substringToIndex:end]; }
++ (UInteger)find:(String *)mark in:(String *)text from:(UInteger)at
+{
+    Byte first = mark[0];
+    for (UInteger i = at; i + mark.length <= text.length; i++) {
+        if (text[i] != first) { continue; }
+        UInteger k = 1; while (k < mark.length && text[i + k] == mark[k]) { k += 1; }
+        if (k == mark.length) { return i; }
+    }
+    return text.length;
+}
++ (UInteger)count:(String *)mark in:(String *)text
+{
+    UInteger n = 0; UInteger at = [Programs find:mark in:text from:0];
+    while (at < text.length) { n += 1; at = [Programs find:mark in:text from:at + mark.length]; }
+    return n;
+}
++ (void)parts:(String *)text mark:(String *)mark into:(MutableDictionary<String *, String *> *)out
+{
+    UInteger k = 0;
+    for (String *part in [[@"\n" stringByAppendingString:text] componentsSeparatedByString:[@"\n" stringByAppendingString:mark]]) {
+        UInteger end = 0; while (end < part.length && part[end] != '\n') { end += 1; }
+        if (k > 0) { out[[part substringToIndex:end]] = end < part.length ? [part substringFromIndex:end + 1] : @""; }
+        k += 1;
+    }
+}
++ (void)words:(String *)t into:(MutableArray<String *> *)out
+{
+    UInteger i = 0;
+    while (i < t.length) {
+        UInteger k = i + 1; Byte c = t[i]; BOOL isSpace = c == ' ' || c == '\n' || c == '\t';
+        if (c == '@' && k < t.length && t[k] == '"') {
+            UInteger e = k + 1; while (e < t.length && t[e] != '"') { if (t[e] == '\\') { e += 1; } e += 1; }
+            if (e < t.length) { k = e + 1; }
+        } else if (c == '/' && k < t.length && t[k] == '/') { while (k < t.length && t[k] != '\n') { k += 1; } }
+        else if (isSpace) { while (k < t.length && (t[k] == ' ' || t[k] == '\n' || t[k] == '\t')) { k += 1; } }
+        else if ([Programs isInWord:c]) { while (k < t.length && [Programs isInWord:t[k]]) { k += 1; } }
+        [out addObject:[t substringFrom:i length:k - i]]; i = k;
+    }
+}
++ (BOOL)isInWord:(Byte)c { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c >= 128; }
++ (String *)altered:(String *)text by:(Chance *)r
+{
+    MutableArray<String *> *all = [MutableArray array]; [Programs words:text into:all]; MutableArray<UInteger> *words = [MutableArray array];
+    for (UInteger i = 0; i < all.count; i++) { Byte c = all[i][0]; if (c != ' ' && c != '\n' && c != '\t') { [words addObject:i]; } }
+    if (words.count == 0) { return text; }
+    UInteger i = words[[r below:words.count]]; UInteger j = words[[r below:words.count]]; String *a = all[i]; String *b = all[j];
+    switch ([r below:4]) {
+        case 0: all[i] = @""; break;
+        case 1: all[i] = [b stringByAppendingString:a]; break;
+        case 2: all[i] = b; break;
+        default: all[i] = b; all[j] = a; break;
+    }
+    return [all componentsJoinedByString:@""];
+}
++ (UInteger)small:(MutableArray<String *> *)out folder:(String *)folder altered:(UInteger)altered seed:(UInteger)seed
+{
+    MutableArray<String *> *texts = [MutableArray array]; MutableArray<String *> *all = [MutableArray array]; Result<Array<String *> *> *names = [File contentsOfDirectoryAtPath:@"selfhost"]; if (!names.ok) { return 0; }
+    for (String *x in names.value) { if ([x hasPrefix:@"aimed"] && [x hasSuffix:@".txt"]) { [texts addObject:[@"selfhost/" stringByAppendingString:x]]; } }
+    [texts addObject:@"selfhost/small.txt"];
+    for (String *path in texts) { for (String *t in [[Programs trimmed:[Programs read:path]] componentsSeparatedByString:@"\n//////// \n"]) { [all addObject:t]; } }
+    Chance *r = [Chance seed:seed];
+    for (UInteger k = 0; k < all.count + altered; k++) {
+        @autoreleasepool {
+            String *to = [String stringWithFormat:@"%@/small%zu.wyv", folder, k]; String *t = k < all.count ? all[k] : [Programs altered:all[[r below:all.count]] by:r];
+            if (![t writeToFile:to]) { return 0; }
+            [out addObject:to];
+        }
+    }
+    return all.count + altered;
+}
++ (String *)lines:(Array<String *> *)all around:(UInteger)at
+{
+    MutableString *s = [MutableString string]; UInteger from = at > 3 ? at - 3 : 0;
+    for (UInteger i = from; i < at + 3 && i < all.count; i++) { [s appendFormat:@"\n    %@", all[i]]; }
+    return [s copy];
+}
++ (String *)place:(String *)a and:(String *)b
+{
+    Array<String *> *x = [a componentsSeparatedByString:@"\n"]; Array<String *> *y = [b componentsSeparatedByString:@"\n"]; UInteger at = 0; String *loop = @""; String *way = @"";
+    while (at < x.count && at < y.count) {
+        if (![x[at] isEqualToString:y[at]]) { break; }
+        if ([y[at] hasPrefix:@"== "]) { loop = y[at]; way = @""; } else if ([y[at] hasPrefix:@"-- "]) { way = y[at]; }
+        at += 1;
+    }
+    return [String stringWithFormat:@"%@ %@", loop, way];
+}
++ (String *)difference:(String *)a and:(String *)b
+{
+    Array<String *> *x = [a componentsSeparatedByString:@"\n"]; Array<String *> *y = [b componentsSeparatedByString:@"\n"]; UInteger at = 0;
+    while (at < x.count && at < y.count && [x[at] isEqualToString:y[at]]) { at += 1; }
+    return [String stringWithFormat:@"line %zu\n  Wyve:%@\n  Rattle:%@", at + 1, [Programs lines:x around:at], [Programs lines:y around:at]];
+}
++ (BOOL)all:(String *)kind count:(UInteger)count given:(String *)arguments folder:(String *)folder
+{
+    BOOL ok = [Shell again:[arguments stringByAppendingString:kind] count:count width:4];
+    for (UInteger i = 0; i < count; i++) {
+        String *wrong = [Programs read:[String stringWithFormat:@"%@/%@%zu.wrong", folder, kind, i]]; if (wrong.length > 0) { Log(@"%@", wrong); ok = NO; }
+        else if (![File fileExistsAtPath:[String stringWithFormat:@"%@/%@%zu.count", folder, kind, i]]) { Log(@"%@ %zu did not come to its end", kind, i); ok = NO; }
+    }
+    return ok;
+}
+@end

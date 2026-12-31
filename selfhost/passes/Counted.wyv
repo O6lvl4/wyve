@@ -1,0 +1,174 @@
+// A property may be called `count`. An array of structs is one array for each field from `flattened` on, and `xs.count` would be the one of that field
+// and how many elements there are at once. So the field has another name inside, `count$`. Does what `counts.rt` does.
+//
+// There are no blocks here any more, and what a struct has of another struct is among its own fields: `a.count`. A name begins with a variable, and the
+// type of that says which fields follow. What has a subscript is an array, so in `xs.count[i]` it is the field.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Ways.wyv"
+#import "../Holds.wyv"
+#import "../Scope.wyv"
+
+@interface Counted : Object
+/// The structs with such fields, and those: `count`, or `a.count`
+@property (strong) MutableArray<NamePair> *has;
+/// The fields that are arrays, by their names, and what they hold
+@property (strong) MutableArray<NamePair> *lists;
+/// The methods that return such a struct
+@property (strong) MutableArray<NamePair> *gives;
+- (instancetype)init;
++ (void)run:(Flat *)p;
++ (BOOL)isCount:(String *)f;
+- (BOOL)isIt:(String *)type;
+/// `x` with the other name for a field of `type` that follows its first `n` letters, `xs.count` or `xs.count.length`; or `@""`
+- (String *)field:(String *)x from:(UInteger)n of:(String *)type;
+/// The same for one of these variables, or `x`. The last that is declared counts.
+- (String *)name:(String *)x in:(Array<NamePair> *)known;
+/// And for an array in a struct that is in a variable. The subscript is of the first array on the way: `s.boxes.items.count[i]` says how many the
+/// items of a box are. What is given another value is the field at the `last`: `s.boxes.items.count[…]` is that of an item.
+- (String *)listed:(String *)x last:(BOOL)last;
+- (String *)array:(String *)x values:(Array<NamePair> *)values arrays:(Array<NamePair> *)arrays;
+/// The struct that a call gives, `[box itemFor:x].count`, or an element of an array in one; or `@""`
+- (String *)given:(Expr *)e;
+- (Expr *)mapped:(Expr *)e values:(Array<NamePair> *)values arrays:(Array<NamePair> *)arrays;
+- (void)statements:(Array<Stmt *> *)all values:(Array<NamePair> *)outer arrays:(Array<NamePair> *)around into:(MutableArray<Stmt *> *)out;
++ (void)forget:(String *)x in:(MutableArray<NamePair> *)all;
+/// The same for the names of the fields in these, whose types are `a`
+- (void)fours:(MutableArray<Four> *)all;
+@end
+
+@implementation Counted
+- (instancetype)init { self.has = [MutableArray array]; self.lists = [MutableArray array]; self.gives = [MutableArray array]; return self; }
++ (BOOL)isCount:(String *)f { return [f isEqualToString:@"count"] || [f hasSuffix:@".count"]; }
+- (BOOL)isIt:(String *)type { for (NamePair h in self.has) { if ([h.first isEqualToString:type]) { return YES; } } return NO; }
+- (String *)field:(String *)x from:(UInteger)n of:(String *)type
+{
+    if (n >= x.length || x[n] != '.') { return @""; }
+    String *rest = [x substringFromIndex:n + 1];
+    for (NamePair h in self.has) {
+        if (![h.first isEqualToString:type] || ![Ways is:rest in:h.second]) { continue; }
+        return [String stringWithFormat:@"%@%@$%@", [x substringToIndex:n + 1], h.second, [rest substringFromIndex:h.second.length]];
+    }
+    return @"";
+}
+- (String *)name:(String *)x in:(Array<NamePair> *)known
+{
+    for (UInteger i = known.count; i > 0; i--) {
+        String *v = known[i - 1].first;
+        if (x.length == v.length || ![Ways is:x in:v]) { continue; }
+        String *new = [self field:x from:v.length of:known[i - 1].second];
+        if (new.length > 0) { return new; }
+    }
+    return x;
+}
+- (String *)listed:(String *)x last:(BOOL)last
+{
+    MutableArray<UInteger> *ends = [MutableArray array]; UInteger points = 0;
+    for (UInteger i = 0; i < x.length; i++) { if (x[i] == '.') { if (points > 0) { [ends addObject:i]; } points += 1; } }
+    for (UInteger k = 0; k < ends.count; k++) {
+        UInteger n = ends[last ? ends.count - 1 - k : k]; String *before = [x substringToIndex:n]; BOOL there = NO;
+        for (NamePair l in self.lists) {
+            if (![before hasSuffix:[@"." stringByAppendingString:l.first]]) { continue; }
+            there = YES; String *new = [self field:x from:n of:l.second];
+            if (new.length > 0) { return new; }
+        }
+        if (there && !last) { return @""; }
+    }
+    return @"";
+}
+- (String *)array:(String *)x values:(Array<NamePair> *)values arrays:(Array<NamePair> *)arrays
+{
+    String *new = [self name:x in:arrays]; String *head = [Walk head:x];
+    if (![new isEqualToString:x]) { return new; }
+    for (NamePair v in values) {
+        if (![v.first isEqualToString:head]) { continue; }
+        String *inside = [self listed:x last:NO];
+        return inside.length > 0 ? inside : x;
+    }
+    return x;
+}
+- (String *)given:(Expr *)e
+{
+    if (e.kind != SendExpr && e.kind != CallExpr) { return @""; }
+    if (e.kind == SendExpr && [e.selector isEqualToString:@"#character:"]) {
+        Expr *to = e.parts[0]; String *x = @"";
+        if (to.kind == VarExpr || to.kind == IndexExpr) { x = to.name; } else if (to.kind == SendExpr && to.parts.count == 1) { x = to.selector; } else { return @""; }
+        for (NamePair l in self.lists) { if ([x hasSuffix:[@"." stringByAppendingString:l.first]]) { return l.second; } }
+        return @"";
+    }
+    for (NamePair g in self.gives) { if ([g.first isEqualToString:e.selector]) { return g.second; } }
+    return @"";
+}
+- (Expr *)mapped:(Expr *)e values:(Array<NamePair> *)values arrays:(Array<NamePair> *)arrays
+{
+    if (e.kind == BlockExpr || e.parts.count == 0) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *p in e.parts) { Expr *new = [self mapped:p values:values arrays:arrays]; [parts addObject:new]; }
+    Expr *new = [Ways rebuilt:e parts:parts];
+    if (e.kind == IndexExpr) { new.name = [self array:e.name values:values arrays:arrays]; }
+    if (e.kind == SendExpr && parts.count == 1 && [e.selector hasPrefix:@"."]) {
+        String *type = [self given:parts[0]];
+        if (type.length > 0) { String *f = [self field:e.selector from:0 of:type]; if (f.length > 0) { new.selector = f; } }
+    }
+    return new;
+}
++ (void)forget:(String *)x in:(MutableArray<NamePair> *)all
+{
+    UInteger i = 0;
+    while (i < all.count) { if ([all[i].first isEqualToString:x]) { [all removeObjectAtIndex:i]; } else { i += 1; } }
+}
+- (void)statements:(Array<Stmt *> *)all values:(Array<NamePair> *)outer arrays:(Array<NamePair> *)around into:(MutableArray<Stmt *> *)out
+{
+    MutableArray<NamePair> *values = [outer mutableCopy]; MutableArray<NamePair> *arrays = [around mutableCopy];
+    for (Stmt *s in all) {
+        Stmt *new = [Walk copy:s];
+        // the first sees to those of a struct in a variable, and the second to those of an array
+        for (Expr *e in s.exprs) { Expr *named = [Bodies rename:e by:^(String *x) { return [self name:x in:values]; }]; Expr *m = [self mapped:named values:values arrays:arrays]; [new.exprs addObject:m]; }
+        [self statements:s.body values:values arrays:arrays into:new.body]; [self statements:s.other values:values arrays:arrays into:new.other];
+        if (s.kind == AssignStmt) {
+            String *x = [self listed:s.name last:YES];
+            new.name = x.length > 0 ? x : [self array:[self name:s.name in:values] values:values arrays:arrays];
+        }
+        if (s.kind == SetStmt) { new.name = [self name:s.name in:values]; }
+        [out addObject:new];
+        String *x = [Scope declaredBy:s];
+        if (x.length == 0 || [x containsString:@"."]) { continue; }
+        [Counted forget:x in:values]; [Counted forget:x in:arrays];
+        if (s.kind == RecordStmt) { [values addObject:(NamePair){.first = x, .second = s.type}]; }
+        if (s.kind == RecordsStmt || s.kind == PointerStmt || s.kind == GrowingStmt) { [arrays addObject:(NamePair){.first = x, .second = [Holds structIn:s.type]}]; }
+    }
+}
++ (void)run:(Flat *)p
+{
+    Counted *c = [[Counted alloc] init];
+    for (Named *s in p.structs) { for (Field f in s.fields) { if ([Counted isCount:f.name]) { [c.has addObject:(NamePair){.first = s.name, .second = f.name}]; } } }
+    if (c.has.count == 0) { return; }
+    for (Four l in p.lists) {
+        UInteger from = 0;
+        while (from < l.c.length && l.c[from] == '+') { from += 1; }
+        [c.lists addObject:(NamePair){.first = l.b, .second = [Holds structIn:[l.c substringFromIndex:from]]}];
+    }
+    for (int k = 0; k < 2; k++) {
+        MutableArray<Named *> *all = [MutableArray array]; [all addObjectsFromArray:k == 0 ? p.interfaces : p.extensions];
+        for (Named *i in all) { for (Sig *s in i.sigs) { if (s.gift == StructGiven && [c isIt:s.of]) { [c.gives addObject:(NamePair){.first = s.selector, .second = s.of}]; } } }
+    }
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            MutableArray<NamePair> *values = [MutableArray array]; MutableArray<NamePair> *arrays = [MutableArray array];
+            for (Param *q in m.sig.params) {
+                if (q.typeName.length == 0) { continue; }
+                if (q.isPointer) { [arrays addObject:(NamePair){.first = q.name, .second = [Holds structIn:q.typeName]}]; } else { [values addObject:(NamePair){.first = q.name, .second = q.typeName}]; }
+            }
+            if (m.sig.isMethod) { [values addObject:(NamePair){.first = @"self", .second = i.name}]; }
+            MutableArray<Stmt *> *body = [MutableArray array]; [c statements:m.body values:values arrays:arrays into:body];
+            [m.body removeAllObjects]; [m.body addObjectsFromArray:body];
+        }
+    }
+    for (Named *s in p.structs) { for (UInteger k = 0; k < s.fields.count; k++) { if ([Counted isCount:s.fields[k].name]) { s.fields[k].name = [s.fields[k].name stringByAppendingString:@"$"]; } } }
+    [c fours:p.parts]; [c fours:p.texts]; [c fours:p.lists]; [c fours:p.readonly];
+}
+- (void)fours:(MutableArray<Four> *)all { for (UInteger k = 0; k < all.count; k++) { if ([Counted isCount:all[k].b] && [self isIt:all[k].a]) { all[k].b = [all[k].b stringByAppendingString:@"$"]; } } }
+@end

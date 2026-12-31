@@ -88,6 +88,18 @@ impl Used {
                 self.writes.push((a.clone(), n.clone()));
                 self.touches.push((a.clone(), *t));
             }
+            Code::Packed(p) => {
+                for e in p.values() {
+                    self.value(e);
+                }
+                for x in p.places() {
+                    self.reads.push((x.0.clone(), x.1.clone()));
+                    self.touches.push((x.0.clone(), crate::packed::kind_of(&p.how)));
+                }
+                if let Some(x) = &p.to {
+                    self.writes.push((x.0.clone(), x.1.clone()));
+                }
+            }
             Code::Call(k) => for a in k.args.iter() {
                 match a {
                     Arg::Val(_, e) | Arg::Ptr(_, e) => self.value(e),
@@ -276,8 +288,9 @@ impl Fun {
 }
 
 pub fn verify(p: &Prog) -> bool {
-    p.iter().all(|d| match &d.1 {
+    let one = |d: &(String, Def)| match &d.1 {
         Def::Fun(f) => f.typed(p) && f.together(p) && f.verify(p),
         _ => true,
-    })
+    };
+    crate::texts::at_once(p, &|d| crate::emit::def_weight(&d.1), &one).into_iter().all(|ok| ok)
 }

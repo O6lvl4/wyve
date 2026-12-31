@@ -1,0 +1,134 @@
+// A method that is only in an `@implementation`, or in an `@interface Ball ()`, joins the others of its type, as one that only its own file can call.
+// Where the two call a parameter by different names, that of the `@implementation` counts. A constant string is declared where it is used.
+// Does what `conform` in `conform.rt` does.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Join.wyv"
+#import "../Scope.wyv"
+#import "../Walk.wyv"
+
+@interface Conform
++ (void)run:(Flat *)p;
++ (void)extend:(Flat *)p;
++ (void)join:(Named *)n in:(Flat *)p;
++ (BOOL)is:(Sig *)a same:(Sig *)b;
++ (void)name:(Sig *)s as:(Sig *)d;
++ (Stmt *)fixed:(String *)x line:(UInteger)line;
+@end
+@implementation Conform
++ (BOOL)is:(Sig *)a same:(Sig *)b { return a.isMethod == b.isMethod && [a.selector isEqualToString:b.selector]; }
++ (Stmt *)fixed:(String *)x line:(UInteger)line { return [Stmt make:GrowingStmt type:@"fixed" name:x of:[Expr make:IntExpr number:0] line:line]; }
+/// With the names that the definition has for its parameters, in its contracts as well
++ (void)name:(Sig *)s as:(Sig *)d
+{
+    MutableArray<NamePair> *names = [MutableArray array]; BOOL changes = NO;
+    for (UInteger i = 0; i < s.params.count; i++) {
+        Param *a = s.params[i]; Param *b = d.params[i]; [names addObject:(NamePair){.first = a.name, .second = b.name}];
+        if (![a.name isEqualToString:b.name]) { changes = YES; a.name = b.name; }
+    }
+    if (!changes) { return; }
+    String *(^new)(String *) = ^String *(String *x) { for (NamePair n in names) { if ([n.first isEqualToString:x]) { return n.second; } } return x; };
+    Contracts *c = s.contracts;
+    if (c.hasEffect) {
+        MutableArray<String *> *reads = [MutableArray array]; MutableArray<String *> *writes = [MutableArray array];
+        for (String *x in c.reads) { String *y = new(x); [reads addObject:y]; }
+        for (String *x in c.writes) { String *y = new(x); [writes addObject:y]; }
+        c.reads = reads; c.writes = writes;
+    }
+    MutableArray<NamePair> *bounds = [MutableArray array]; MutableArray<Count> *limits = [MutableArray array]; MutableArray<Count> *aligns = [MutableArray array];
+    for (NamePair b in c.bounds) {
+        MutableArray<String *> *factors = [MutableArray array];
+        for (String *f in [b.second componentsSeparatedByString:@"*"]) { String *y = new(f); [factors addObject:y]; }
+        NamePair q = b; q.first = new(b.first); q.second = [factors componentsJoinedByString:@"*"]; [bounds addObject:q];
+    }
+    for (Count l in c.limits) { Count q = l; q.name = new(l.name); [limits addObject:q]; }
+    for (Count l in c.aligns) { Count q = l; q.name = new(l.name); [aligns addObject:q]; }
+    c.bounds = bounds; c.limits = limits; c.aligns = aligns;
+}
+/// What is added to strings stays apart from their own methods.
++ (void)extend:(Flat *)p
+{
+    String *string = @"Wyve$String"; String *added = @"WYVString_added"; BOOL found = NO; UInteger line = 0;
+    for (Named *x in p.extensions) {
+        if (![x.name isEqualToString:string]) { continue; }
+        if (!found) { found = YES; line = x.line; }
+        x.name = added;
+    }
+    if (found) {
+        [p.interfaces addObject:[Named called:added line:line]];
+        for (Named *n in p.implementations) { if ([n.name isEqualToString:string]) { n.name = added; } }
+    }
+    for (Named *x in p.extensions) {
+        if ([Joiner isPrelude:x.name] || [@[@"Wyve$Array", @"Wyve$MutableArray", @"Wyve$MutableDictionary", @"Wyve$Dictionary"] containsObject:x.name]) {
+            [p unsupported:[String stringWithFormat:@"methods for `%@`: of the language's own types, only `Wyve$String` can be given more", x.name] line:x.line]; return;
+        }
+        BOOL known = NO;
+        for (Named *i in p.interfaces) { if ([i.name isEqualToString:x.name]) { known = YES; for (Sig *s in x.sigs) { [i.sigs addObject:s]; } } }
+        if (!known) { [p wrong:[String stringWithFormat:@"there is no @interface %@ that this could extend", x.name] line:x.line]; return; }
+    }
+    p.extensions = [MutableArray array];
+}
++ (void)join:(Named *)n in:(Flat *)p
+{
+    Named *first = [p interfaceNamed:n.name];
+    if (!first) { return; }
+    MutableArray<Sig *> *sigs = [MutableArray array];
+    for (Sig *was in first.sigs) {
+        Sig *s = [was copied]; [sigs addObject:s];
+        for (Method *m in n.methods) {
+            if (![Conform is:m.sig same:s]) { continue; }
+            if (m.sig.params.count == s.params.count) { [Conform name:s as:m.sig]; }
+            break;
+        }
+    }
+    for (Method *m in n.methods) {
+        BOOL known = NO;
+        for (Sig *s in sigs) { if ([Conform is:s same:m.sig]) { known = YES; break; } }
+        if (!known) { Sig *d = [m.sig copied]; d.isPrivate = YES; [sigs addObject:d]; }
+    }
+    for (Named *i in p.interfaces) {
+        if (![i.name isEqualToString:n.name]) { continue; }
+        MutableArray<Sig *> *own = [MutableArray array];
+        for (Sig *s in sigs) { [own addObject:s]; }
+        i.sigs = own;
+    }
+}
++ (void)run:(Flat *)p
+{
+    [Conform extend:p];
+    if (p.mistakes.count > 0) { return; }
+    for (Named *n in p.implementations) { [Conform join:n in:p]; }
+    for (Named *n in p.implementations) {
+        MutableArray<String *> *names = [MutableArray array]; MutableArray<Expr *> *texts = [MutableArray array]; UInteger file = n.line >> 32;
+        if (file < p.constants.count) {
+            FileValues *v = p.constants[file];
+            for (UInteger i = v.names.count; i > 0; i--) { Expr *e = v.values[i - 1]; if (e.kind == TextExpr) { [names addObject:v.names[i - 1]]; [texts addObject:e]; } }
+        }
+        for (Method *m in n.methods) {
+            UInteger line = m.sig.line; MutableArray<Stmt *> *out = [MutableArray array]; MutableArray<String *> *changed = [MutableArray array];
+            if (names.count > 0) {
+                MutableArray<String *> *used = [MutableArray array]; [Bodies usesAll:m.body into:used];
+                for (UInteger i = 0; i < names.count; i++) {
+                    String *x = names[i]; BOOL isGiven = NO;
+                    if (![used containsObject:x]) { continue; }
+                    for (Param *q in m.sig.params) { if ([q.name isEqualToString:x]) { isGiven = YES; } }
+                    if (isGiven) { continue; }
+                    Expr *e = texts[i]; [out addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:x of:e line:line]]; [out addObject:[Conform fixed:x line:line]];
+                }
+            }
+            if (m.sig.fixed.count > 0) { [Walk sets:m.body into:changed]; }
+            for (String *x in m.sig.fixed) { if ([changed containsObject:x]) { [out addObject:[Conform fixed:x line:line]]; } }
+            if (out.count == 0) { continue; }
+            for (Stmt *s in m.body) { [out addObject:s]; }
+            m.body = out;
+        }
+    }
+    for (FileValues *v in p.constants) {
+        FileValues *left = [[FileValues alloc] init];
+        for (UInteger i = 0; i < v.names.count; i++) { Expr *e = v.values[i]; if (e.kind != TextExpr) { [left.names addObject:v.names[i]]; [left.values addObject:e]; } }
+        v.names = left.names; v.values = left.values;
+    }
+}
+@end

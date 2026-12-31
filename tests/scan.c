@@ -10,7 +10,7 @@
 typedef const unsigned char* P; typedef unsigned char B;
 typedef struct { void* p; size_t n; } Slice; typedef struct { void *cur, *chunk; } Mark;
 Mark wyve_pool_open(void); void wyve_pool_close(Mark);
-size_t Scan_differenceOf_and_count_(P, P, size_t), Scan_nearDifferenceOf_and_count_(P, P, size_t), Scan_find_in_count_(B, P, size_t), Scan_findBoth_in_and_in_count_(B, P, B, P, size_t), Scan_controlIn_count_(P, size_t),
+size_t Scan_differenceOf_and_count_(P, P, size_t), Scan_nearDifferenceOf_and_count_(P, P, size_t), Scan_find_in_count_(B, P, size_t), Scan_findBoth_in_and_in_count_(B, P, B, P, size_t), Scan_controlIn_count_(P, size_t), Scan_stopIn_count_(P, size_t), Scan_nearStopIn_count_(P, size_t), Scan_either_in_orLessIn_count_(B, P, P, size_t),
   Scan_from_to_in_count_(B, B, P, size_t), Scan_lessIn_than_count_(P, P, size_t), Scan_place_in_(P, size_t, P, size_t);
 int Scan_order_and_(P, size_t, P, size_t), Scan_ends_of_(P, size_t, P, size_t); Slice Scan_join_and_(P, size_t, P, size_t);
 
@@ -41,6 +41,14 @@ int main(void) {
       is("both", n, at, Scan_findBoth_in_and_in_count_('x', a, 'y', b, n), FIRST(a[i] == 'x' && b[i] == 'y'));
       if (at < n) a[at] = (B)(rand() % 32);
       is("control", n, at, Scan_controlIn_count_(a, n), at);
+      for (int k = 0; k < 3; k++) {
+        // one of them at the place, and another somewhere after it
+        if (at < n) { a[at] = (B)("\"\\\0"[k]); a[at + (size_t)rand() % (n - at)] = (B)("\"\\\x1f"[rand() % 3]); }
+        is("any", n, at, Scan_stopIn_count_(a, n), at);
+        is("near any", n, at, Scan_nearStopIn_count_(a, n), at);
+      }
+      memcpy(b, a, n); if (n) b[(size_t)rand() % n]--;
+      is("either", n, at, Scan_either_in_orLessIn_count_('"', a, b, n), FIRST(a[i] == '"' || b[i] < a[i]));
     }
   }
   for (int r = 0; r < 60000; r++) {

@@ -1,0 +1,105 @@
+// Objects that keep a protocol. An `id<Engine>` that is one is the object itself, and not a copy of it.
+
+@class Car;
+
+@protocol Named
+@property (readonly) String *name;
+@end
+
+@protocol Engine <Named>
+@property int used;
+- (int)powerAt:(int)speed;
+- (void)putInto:(Car *)car;
+- (Car *)car;
+@end
+
+@interface Diesel : Object <Engine>
+@property (copy) String *name;
+@property int used;
+@property int size;
+@property (weak) Car *car;
+@end
+
+@interface Electric : Object <Engine>
+@property (copy) String *name;
+@property int used;
+@property (weak) Car *car;
+@end
+
+@interface Car : Object <Named>
+@property (copy) String *name;
+@property (strong) Diesel *diesel;
+@property (strong) Electric *electric;
+@end
+
+@interface Badge : Struct <Named>
+@property String *name;
+@end
+
+@implementation Diesel
+- (int)powerAt:(int)speed { self.used += 1; return self.size * speed; }
+- (void)putInto:(Car *)car { car.diesel = self; self.car = car; }
+- (int)tried { return [Garage try:self at:2]; }
+@end
+
+@implementation Electric
+- (int)powerAt:(int)speed { self.used += 10; return 100; }
+- (void)putInto:(Car *)car { car.electric = self; self.car = car; }
+@end
+
+@implementation Car
+@end
+
+@implementation Badge
+@end
+
+@interface Garage
++ (int)try:(id<Engine>)engine at:(int)speed;
++ (int)twice:(id<Engine>)engine;
++ (void)show:(id<Named>)one;
++ (int)busy:(id<Engine>)engine with:(id<Engine>)other;
++ (Diesel *)newOf:(int)size;
+@end
+
+@implementation Garage
++ (int)try:(id<Engine>)engine at:(int)speed { return [engine powerAt:speed]; }
++ (int)twice:(id<Engine>)engine { return [Garage try:engine at:3] + [Garage try:engine at:4]; }
++ (void)show:(id<Named>)one { Log(@"%@", one.name); }
+// what nobody has goes at the end of a pool, but not what a caller still sees
++ (int)busy:(id<Engine>)engine with:(id<Engine>)other
+{
+    int sum = 0;
+    for (int i = 1; i <= 3; i++) {
+        @autoreleasepool {
+            Diesel *d = [Garage newOf:i];
+            sum += [Garage try:d at:i];
+        }
+        sum += [engine powerAt:1] + [Garage try:other at:1];
+    }
+    return sum;
+}
++ (Diesel *)newOf:(int)size { Diesel *d = [[Diesel alloc] init]; d.size = size; d.name = @"diesel"; return d; }
+@end
+
+int main(void)
+{
+    Diesel *d = [Garage newOf:3];
+    Electric *e = [[Electric alloc] init];
+    e.name = @"electric";
+    Log(@"%d %d %d", [Garage try:d at:5], [Garage twice:e], [d tried]);
+    Log(@"%d %d", d.used, e.used);
+    [Garage show:d];
+    [Garage show:e];
+    Badge b = {@"badge"};
+    [Garage show:b];
+    Car *car = [[Car alloc] init];
+    car.name = @"car";
+    [d putInto:car];
+    [e putInto:car];
+    [Garage show:car.diesel];
+    [Garage show:d.car];
+    Log(@"%d", [Garage busy:car.electric with:[Garage newOf:7]]);
+    Log(@"%d", [Garage busy:[Garage newOf:2] with:[Garage newOf:5]]);
+    Log(@"%d %d", [Garage try:(d.used == 2 ? d : nil) at:1], car.electric.used);
+    return 0;
+}

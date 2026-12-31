@@ -146,16 +146,22 @@ Packages are kept in `~/.cache/wyve/packages`, or where `WYVE_PACKAGES` says.
 These names are the language's, and no type of a program can have one; nor `Struct`, `Array`, `MutableArray`,
 `Dictionary`, `MutableDictionary`, `Log` and `Print`. `File`, `Input`, `ProcessInfo`, `Bits` and `Math` only come with it:
 a type of your own by such a name goes before them, wherever it is seen. Up to 0.3 all of them began
-with `WYV`. `python3 tools/drop_prefix.py <folder>` rewrites older sources.
+with `WYV`. `wyvec run tools/drop_prefix.wyv -- <folder>` rewrites older sources.
 
 What comes with the language is a package, `Wyve`, to the compiler. A program sees the names above and those this text tells of; what
 they are made of has names that cannot be written in a program. So any other name is free, and no package can be called `Wyve`.
 
-`UInteger` is to Wyve what `NSUInteger` is to Objective-C: another name for `UInt64` where an
-address has 64 bits, which is every machine that Wyve runs on so far. There the two mix without
-a cast. Where an address has 32 bits they would be two types, so code that is to run there as well
-casts between them. Take `UInt64` for what may outgrow 32 bits whatever the machine: hashes, the
-bits of a `double`, large sums. Messages say `UInteger` for both.
+`Integer` and `UInteger` are to Wyve what `NSInteger` and `NSUInteger` are to Objective-C: the whole numbers that are natural to
+the machine, as wide as an address. On a Mac and on Linux that is 64 bits, and in [WebAssembly](#webassembly) 32. On both, a result
+that does not fit stops the program.
+
+- Take `UInteger` to count and to point: how many, how long, which one.
+- Take a type that says its width for what is kept or sent: `Int64` or `UInt64` for the size of a file, a time, an id, a hash or a
+  large sum, and `UInt32` or `Byte` for many in an array, or for the format of a file.
+
+Where an address has 64 bits, `UInteger` is another name for `UInt64`, and the two mix without a cast. Messages say `UInteger` for
+both. Where it has 32, a `UInt64` becomes a `UInteger` only by a cast, `(UInteger)size`, which stops the program if the value does
+not fit; the other way goes by itself. `wyvec check f.wyv --target wasm32-wasip1` finds the places on any machine.
 
 C's `char` and `long` differ between machines, and are refused. Whole numbers may be written
 in hexadecimal or as `'a'`.
@@ -204,6 +210,8 @@ in hexadecimal or as `'a'`.
   any `UInteger`. In C it is more than nearly all of them. Sums of the two still take a cast.
 - Operands and arguments are worked out from left to right.
 - A parameter can be assigned to, unless it is a length in `@bounds`.
+- A struct that is passed is the method's own copy. `a.n = 5;`, `[a.xs addObject:1];` and `[a up];` change that one, and what was
+  passed stays as it was. A block cannot change a struct from outside it.
 - `const int x = 1;` cannot be changed after that. Neither can a `const` struct, array or parameter.
 - `010` is octal, so 8. `.5`, `1.5F` and `@"one " @"two"` are as in C.
 - `int a;` is 0 at first, `BOOL b;` is `NO`, `String *s;` is empty, and so is each field of `Ball b;`. In C such a variable
@@ -211,8 +219,8 @@ in hexadecimal or as `'a'`.
 - `const double xs[] = {1.5, 2.5};` in a function, with all its numbers written out, is a part of the program: nothing is
   made or filled when the function runs.
 - `static const int days[12] = {31, 28, 31};` and `static String *const names[] = {@"a", @"b"};` outside of methods are such arrays for all of
-  them, and for the files that `#import` this one. What is left out is 0, or empty.
-- `int a = 1, b = 2;` declares both, and so does `Array<int> *a = @[1], *b = @[2];`. Comments are `// …` and `/* … */`.
+  them, and for the files that `#import` this one. What is left out is 0, or empty. A method may return `names[n]`.
+- `int a = 1, b = 2;` declares both, and so does `Array<int> *a = @[1], *b = @[2];`, for any type. Comments are `// …` and `/* … */`.
 
 `for (UInteger i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
 changed inside. In a function `for (int i = 0; i < n; i++)` is as fast, if neither `i` nor `n` changes inside; else each
@@ -278,7 +286,9 @@ Memory that lives longer comes from a pool:
 ```
 
 As in Objective-C, what is made by a method like `arrayWithLength:` belongs to the innermost pool
-that is open, or, in a function that opens none, to its caller's. There is no `alloc`, as nothing
+that is open, or, in a function that opens none, to its caller's. What only a method itself
+uses is freed when it returns, and what only a round of a loop uses when the round is over, as if there were a pool. That is so where nothing made there
+is given back, kept for later or added to an array from outside; else it waits for the pool that is open, and an `@autoreleasepool` in the loop is of use. There is no `alloc`, as nothing
 is owned by a variable. A function may return a string, or an array or a dictionary of anything (see below),
 but not a buffer of its own. Pointers cannot be stored, and a
 name cannot be used outside its pool, so there is no way to write a use after free. A single
@@ -407,6 +417,23 @@ MutableArray<int> *primes = [@[2, 3, 5] mutableCopy];
 for (String *s in @[@"one", @"two"]) { … }
 ```
 
+`[MutableArray arrayWithObject:x]`, `[MutableArray arrayWithObjects:x, y, nil]` and `[MutableArray arrayWithArray:xs]` are other ways to write
+`[@[x] mutableCopy]`, `[@[x, y] mutableCopy]` and `[xs mutableCopy]`. The first two are there for `Array` as well.
+
+A variable can be given another array, dictionary or set:
+
+```objc
+MutableArray<int> *row = [MutableArray array];
+for (int x in xs) {
+    [row addObject:x];
+    if (row.count == 8) { [rows addObject:row]; row = [MutableArray array]; }
+}
+```
+
+What is in the other one is copied into it, but for `[MutableArray array]`, which only empties it. That cannot be told from what Objective-C does as long as
+nobody else holds either of the two, and where that may be so there is an error: after `MutableArray<int> *same = row;`, in a loop over `row`, when a block uses
+`row`, or in `row = other;` if `other` is used afterwards. `row = [other mutableCopy];` always goes. An `Array` stays what it is, and so does what a method was passed.
+
 The elements are values, so there is no `@1`. A literal can be passed as it is, and so can
 `@{…}` and `[Set setWithArray:…]`: `[T sum:@[1, 2, n]]`, `[xs addObjectsFromArray:@[3, 4]]`, `[@[@"a", @"b"] componentsJoinedByString:@"-"]`. It is made
 in front of the statement. Where that would change what is in it, after a method was called in the same statement, behind `&&`, `||` or `?` or in the
@@ -462,6 +489,19 @@ A row whose room is used up moves to the end of the memory, with room for twice 
 one in order, and so does `sortUsingComparator:`.
 `[xs mutableCopy]` makes an array of its own from any other.
 
+They can be three deep, in a variable, a parameter or a property:
+
+```objc
+MutableArray<MutableArray<MutableArray<int> *> *> *cube = [MutableArray array];
+[cube addObject:@[@[1, 2], @[3]]];
+[cube[0][1] addObject:4];
+cube[0][0][1] += 5;
+for (Array<Array<int> *> *plane in cube) { for (Array<int> *row in plane) { … } }
+```
+
+Here `plane` has what is there at that moment. What they hold in the end is a number, a string or a struct. For deeper ones put a struct with an
+array in between: `levels[i].rooms[j].cells`.
+
 ## Sets
 
 ```objc
@@ -472,6 +512,12 @@ for (String *one in seen) { Log(@"%@", one); }
 
 Set<String *> *words = [Set setWithArray:@[@"if", @"else"]];
 ```
+
+`[Set setWithObject:x]` and `[Set setWithObjects:x, y, nil]` are there too.
+
+A set can be a property of a struct, and then each struct has its own: `@property MutableSet<int> *seen;`, `[self.seen addObject:n]`. It has `addObject:`,
+`addObjectsFromArray:`, `removeObject:`, `removeAllObjects`, `containsObject:`, `count` and `allObjects`, and `for (int n in self.seen)` goes through it. It can be passed where a
+`Set` is taken. For the rest there is `[self.seen mutableCopy]`.
 
 A `Set` does not change, and a `MutableSet` does: `removeObject:`, `removeAllObjects`, `addObjectsFromArray:`, `unionSet:`, `minusSet:` and `intersectSet:`. Both
 have `count`, `allObjects`, `isSubsetOfSet:`, `isEqualToSet:`, `intersectsSet:` and `mutableCopy`. What is in one stays in the order in which it came, where Foundation
@@ -767,8 +813,8 @@ Array<int> *before = player.items;             // and this stays as it is now
 ```
 
 As a struct is a value, each has an array of its own: a copy of the struct copies it, but where neither of the two changes while both are
-there, as in `for (Player p in players)`. It has all of the methods above; for `sort`, or for
-a method that takes a `MutableArray`, take a copy, `[player.items mutableCopy]`, and put it back.
+there, as in `for (Player p in players)`. It has all of the methods above, and can be passed to a method that takes a
+`MutableArray`. `[player.items sort]`, also with a comparator, sorts a copy and puts that back.
 
 An array that is given to the property goes where the old one was, if there is room. So a loop can replace it for as long as it
 likes, and needs no more memory than for the longest one. What a method is passed stays what it was: in `[player take:player.items]`
@@ -793,7 +839,8 @@ is copied. For one that takes a `MutableDictionary`, or for another name, take a
 what is in `d`. Strings that were replaced do not pile up: their room is used again.
 
 An array that is a property is an argument for an `Array` as it is, `[Bank total:self.accounts]`, also one of structs, whatever these have in them. Nothing is
-copied. Where a method takes a `MutableArray`, take a copy and put it back.
+copied. Where a method takes a `MutableArray` it is changed where it is, `[Bank add:5 to:self.accounts[i].entries]`, and nothing is copied either, unless the
+method sorts it or uses it in a block.
 
 An array of strings can be a property in the same way:
 
@@ -807,7 +854,7 @@ for (String *s in player.names) { … }
 [Words longest:player.names];                  // is passed a copy
 ```
 
-For what sorts it by a block, take a copy, `[player.names mutableCopy]`, and put it back.
+`[player.names sort]` and `sortUsingComparator:` put it in order.
 
 The elements can have strings, arrays and dictionaries themselves, as deep as you like. Each struct still has its own:
 
@@ -848,6 +895,9 @@ levels[0].rooms[1].doors[2] += 5;
 [byName[@"cellar"].rooms[0].doors removeObjectAtIndex:0];
 for (int door in levels[0].rooms.lastObject.doors) { … }
 ```
+
+`MutableArray<int> *doors = levels[0].rooms[i].doors;` is another name for the one that is there, with `i` as it is now. While it has that name nothing on
+the way may be replaced or taken out; that is an error when compiling.
 
 ## Devices
 
@@ -956,6 +1006,60 @@ the program.
 `wyvec build f.wyv --bare -o f.ll` makes the IR of a program that runs without an operating system, and refuses what would
 need one. [`examples/bare`](../examples/bare/README.md) starts one in QEMU.
 
+Such a program cannot run out of memory, as it takes none: strings, arrays, dictionaries and objects that are made as it runs are
+refused. With `--bare --heap` they are allowed, and come from between two names that the linker script gives:
+
+```ld
+wyve_heap_start = .;
+. += 0x100000;
+wyve_heap_end = .;
+```
+
+- When it is used up, the program stops. What an `@autoreleasepool` has made is there again after it.
+- **What an interrupt calls cannot take memory**, by itself or by way of another method: the program may be in the middle of taking some.
+  `wyvec` says which method does. What an interrupt has to tell goes through a `Shared`.
+- **A method that may be stopped anywhere says `@interruptible`**, such as the work of a task that an operating system takes the processor
+  away from. It cannot take memory either, by whatever way: it could be stopped in the middle of that, and then others take some.
+  `wyvec` cannot see by itself who is stopped, as that is done in assembly. See [`examples/os`](../examples/os/README.md).
+
+  ```objc
+  @interface Workers
+  @interruptible
+  + (void)run:(UInt32)number;
+  @end
+  ```
+- An object with all of its properties has at most 4008 bytes. The objects of a kind that are gone leave their room to others of the
+  same size.
+- It is for one processor.
+- What a [`CLibrary`](#functions-of-c) names with `@symbol` is there for the linker to find: assembly, or C that goes with the program.
+- On a Cortex-M it takes little at a time, so that 16 KB are enough for a small program.
+
+For a RISC-V of 64 bits, in the mode of a kernel, there is `--target riscv64gc-unknown-none-elf`, with or without `--heap`: see
+[`examples/riscv`](../examples/riscv/README.md).
+
+For a Cortex-M there is `--target`, with or without `--heap`: `thumbv7em-none-eabihf` for a Cortex-M4 or M7 with a unit for floats,
+`thumbv7m-none-eabi` for a Cortex-M3, and `thumbv6m-none-eabi` for a Cortex-M0. See
+[`examples/cortex-m`](../examples/cortex-m/README.md). An address has 32 bits there, and so have [`Integer` and `UInteger`](#types).
+`wyvec check f.wyv --target thumbv7em-none-eabihf` asks for the same on any machine. A step with a `UInt64` of a `Shared`
+keeps interrupts waiting for that moment, as the processor has none of 64 bits; one with a `UInteger` or a `UInt32` does not, but on a Cortex-M0, which has no such step at all.
+
+### WebAssembly
+
+`wyvec build f.wyv --target wasm32-wasip1 -o f.ll` makes the IR of a program for WebAssembly with WASI, the same on every machine.
+[`llvm-irlink`](https://github.com/wyve-lang/llvm-irlink) makes the program of it, with tools that come with Rust:
+
+```console
+$ wyvec build hello.wyv --target wasm32-wasip1 -o hello.ll
+$ llvm-irlink hello.ll --target wasm32-wasip1 -o hello.wasm
+$ wasmtime hello.wasm
+```
+
+An address has 32 bits there, and so have [`Integer` and `UInteger`](#types). One that asks for more memory than there can be is
+stopped. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
+wait are not there yet, and `wyvec` refuses a program that needs them.
+For a [function of C](#functions-of-c) a `UInteger` is a `size_t` there too, but an array of them has 64 bits for each: where C takes a
+`size_t *`, an array of `UInt32` is needed. A `long` of C has 32 bits there, and is an `Integer`.
+
 ## Functions of C
 
 An interface on `CLibrary` is a set of functions that C has, and the only way to call one:
@@ -967,7 +1071,7 @@ An interface on `CLibrary` is a set of functions that C has, and the only way to
 
 @symbol("write")
 @bounds(bytes: count)
-+ (Int64)file:(int)file write:(const Byte *)bytes count:(UInteger)count;
++ (Integer)file:(int)file write:(const Byte *)bytes count:(UInteger)count;
 @end
 
 [POSIX file:1 write:bytes count:n];
@@ -977,8 +1081,8 @@ An interface on `CLibrary` is a set of functions that C has, and the only way to
 - There is no `@implementation`: what the function does is up to C.
 - It takes and returns numbers, `BOOL` and strings, and takes arrays of numbers. For every array `@bounds` says how long it has to be,
   and it is not called with less.
-- An `int` is C's `int`, an `Int64` its `int64_t`, a `UInteger` its `size_t`, a `Byte` its `uint8_t`. A `long` of C has 64
-  bits on macOS and Linux.
+- An `int` is C's `int`, an `Int64` its `int64_t`, a `UInteger` its `size_t`, an `Integer` its `ssize_t`, a `Byte`
+  its `uint8_t`. A `long` of C has 64 bits on macOS and Linux.
 
 **Nothing can check what C does**, nor that the declaration is what C has: a wrong type, or an array that C writes beyond its
 `@bounds`, is not found. A function with `...`, such as `printf`, cannot be declared, and no error says so. Of a package,
@@ -1048,6 +1152,7 @@ for (Node *n = root; n != nil; n = n.left) { Log(@"%d", n.key); }
 - `Node *n;` and a property start empty, which is `nil`: `n.left = nil;` empties one, and a method can take and return it. `if (n)` and
   `n != nil` ask, and `==` asks whether two are the same one. Nothing else can be `nil`.
 - A property of `nil` stops the program, if what is read is used, and so does a message to `nil`. Objective-C goes on with 0.
+  The program says that it was `nil`. An array that is a property is `nil`, too, until it is made: `_all = [MutableArray array];` in `init`.
 - What a `strong` property has stays, and a property that says neither is `strong`. What is `weak` is empty when the object is gone.
 - An object that no `strong` property has goes at the end of the `@autoreleasepool`, but not while a variable sees it that is still used.
   Where there is none around it, it stays until the program ends, so a loop that makes and drops many needs one inside.
@@ -1060,8 +1165,40 @@ for (Node *n = root; n != nil; n = n.left) { Log(@"%d", n.key); }
 Only the `strong` properties are counted, no variable is, and in a program without an `@autoreleasepool` nothing is. An object takes 8
 bytes more than its properties, and a `weak` property takes 16.
 
-Not yet: arrays, dictionaries and structs in an object, objects in an array or a struct, in a block, in an `@async` method, and one that keeps a
-protocol.
+An array of objects is an object itself, as in Objective-C:
+
+```objc
+@interface Node : Object
+@property int key;
+@property (strong) MutableArray<Node *> *children;
+@end
+
+node.children = [MutableArray array];
+[node.children addObject:child];
+for (Node *n in node.children) { sum += n.key; }
+```
+
+It is passed as what it is and not as a copy, can be `strong` or `weak`, and is `nil` at first. It has its elements as a `strong` property has its object: they stay
+as long as it has them. `MutableArray<id<Shape>> *` holds objects of several types. There are `count`, `xs[i]`, `firstObject`, `lastObject`, `addObject:`,
+`insertObject:atIndex:`, `removeObjectAtIndex:`, `removeLastObject`, `removeAllObjects`, `removeObject:`, `containsObject:`, `addObjectsFromArray:`, `copy`, `mutableCopy` and
+`@[a, b]`. An `Array<Node *> *` is one that is not changed through this name. A subscript that is out of range, and `nil` as an element, stop the program. To sort them, or
+to search with a block, is not there yet.
+
+Arrays of numbers, of strings, and of structs of those, also with such structs in them, can be properties as well: `@property (strong) MutableArray<int> *lines;`. The object has the array: `lexer.lines[i]`,
+`[lexer.lines addObject:3]` and `for (int x in lexer.lines)` are about that one, and two objects can have the same. A variable of such a type is an array of its own as
+everywhere, so it gets a copy: `Array<int> *xs = lexer.lines;`, or `[lexer.lines mutableCopy]` for one that changes. A method that takes an `Array<int> *` gets a copy too. (Of strings, or of structs with strings, none is made where the method changes no array of an object, with all that it calls: nobody could tell.)
+One that takes a `MutableArray<int> *` gets the array itself, `[Lexer read:source into:parser.tokens]`, and changes it: the compiler makes a version of the method for that. What
+would change a copy unnoticed is an error.
+
+A dictionary of objects is an object in the same way, `MutableDictionary<String *, Node *> *`, as a variable and as a property. `d[@"a"]` is `nil` where there is no such key.
+There are `d[key] = n`, `objectForKey:`, `setObject:forKey:`, `removeObjectForKey:`, `removeAllObjects`, `addEntriesFromDictionary:`, `count`, `allKeys`, `allValues`, `copy`,
+`mutableCopy`, `@{@"a": n}` and `for (String *key in d)`. The keys stay in the order in which they came, so to take one out looks at all of them.
+
+Not yet: dictionaries of numbers and structs in an object, whole numbers as the keys of objects, structs in an object, objects in a struct, and in an `@async` method.
+
+A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
+`@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once
+would be counted wrong.
 
 ## Blocks
 
@@ -1089,6 +1226,9 @@ is worked out once for each element instead of once for each comparison; such an
 A block sees the variables around it. As in Objective-C it gets copies of numbers, strings and structs,
 and cannot change those. A `__block` variable is for the blocks that walk, further down. Arrays and dictionaries are the ones outside, and what
 it finds can go there. What a block returns follows from where it is passed.
+
+A block can get objects and return them: `- (void)each:(void (^)(Node *n))body;`, `Node *(^way)(Node *)` as a parameter. It has to be the same
+type of object as is passed.
 
 A block is written where it is passed, or given to a variable:
 
@@ -1125,7 +1265,7 @@ somewhere, and what a function does depends on what it is passed.
 
 ## Protocols
 
-A protocol says which messages something answers. A method with an `id<Player>` takes every struct that says it is a `Player`:
+A protocol says which messages something answers. A method with an `id<Player>` takes every struct or object that says it is a `Player`:
 
 ```objc
 @protocol Player
@@ -1159,7 +1299,11 @@ the type that it passes: no table, no search, and LLVM can put it in place. So C
 it out. Inside, only what `Player` declares is known: `[to play:x]`, or passing `to` on as an `id<Player>`. That is checked
 once, against the protocol. The rest of the body is checked for each type, so not at all while there is none.
 
-What is passed is a copy, as with any struct. Its type has to be plain to see: a variable, an element, a property, or what a method returns.
+A struct that is passed is a copy, as always. An object, `@interface Diesel : Object <Engine>`, is the object itself: a property that the
+protocol lets be set, `engine.used = 1`, is set in it. That is only allowed where no struct is an `Engine`, since there it would change the copy. An object can be
+`nil`, so `if (engine)` and `engine == nil` can be asked; a message to `nil` stops the program, as elsewhere. A struct is never `nil`.
+
+The type of what is passed has to be plain to see: a variable, an element, a property, or what a method returns.
 
 A protocol can say `@bounds` and `@effect` of its methods. A type that declares such a method itself has to promise the same.
 
@@ -1167,7 +1311,72 @@ A protocol can have properties, `@property (nonatomic, readonly) String *name;`.
 `readonly`, one that can be set. `@protocol Loud <Named>` takes in what `Named` declares, so what is `Loud` is `Named` as well. And a category can say it of a
 struct that is there: `@interface Dot (Names) <Named>`.
 
-Not there yet: an array, a variable or a property of `id<Player>`, and `@optional` and `+` methods in a protocol.
+An object can also be kept as an `id<Engine>`: in a property of another object, in a variable, and as what a method returns.
+
+```objc
+@interface Car : Object
+@property (strong) id<Engine> engine;
+@property (weak) id<Listener> listener;
+@end
+
+car.engine = is_old ? diesel : electric;
+int p = [car.engine powerAt:30];
+```
+
+Which type it is, is known as the program runs. All types that are an `Engine` are known when compiling, so the number of the type is kept beside the address, and
+a message compares it and calls the method of that type: with one type that is a direct call, and with several about what a `switch` in C costs. Nothing is searched
+for by name. A struct cannot be kept this way, and there is no way back from an `id<Engine>` to a `Diesel *`.
+
+What a type does not answer itself can go to one of its properties:
+
+```objc
+@interface Counting : Object <Storage>
+@property (strong) id<Storage> inner;
+@property int writes;
+@end
+
+@implementation Counting
+- (id)forwardingTargetForSelector:(SEL)selector { return self.inner; }
+- (void)write:(int)value { self.writes += 1; [self.inner write:value]; }
+@end
+```
+
+The compiler writes the missing methods of the protocols that `Counting` keeps, each a message to `inner`. So it is not asked as the program runs, and can only
+return one property: an object, or in a struct also a struct. A property that can be set is not passed on to a struct, as that would set it in a copy.
+
+What comes after `@optional` in a protocol need not be there, and is asked for first:
+
+```objc
+@protocol Listener
+- (void)began;
+@optional
+- (void)moved:(int)by;
+@end
+
+if ([self.listener respondsToSelector:@selector(moved:)]) {
+    [self.listener moved:3];
+}
+```
+
+To call one that was not asked for is an error when compiling. It counts as asked for in the `if`, after `&&` and `?`, and after `if (![…]) { return; }`, until the
+variable or property is set. For a parameter the answer is known when compiling, and what a type does not need leaves no code. For an `id<Listener>` that is kept, the
+number of the type is compared. `nil` has no method, so the `if` above is enough for a listener that may be gone. If a method called in between puts another object
+there, one without the method, the program stops.
+
+An optional method is not passed on by `forwardingTargetForSelector:`.
+
+Not there yet: `id<Player>` in a struct, `+` methods in a protocol, and properties that are `@optional`.
+
+Which type is behind an `id<Expr>` can be asked, for a tree with a type for each kind of node:
+
+```objc
+if ([e isKindOfClass:[Add class]]) {
+    Add *sum = (Add *)e;
+    …
+}
+```
+
+`(Add *)e` stops the program where `e` is another type; Objective-C goes on with the wrong one. `nil` is of no type, and stays `nil`.
 
 ## Results
 
@@ -1194,8 +1403,9 @@ String *name = [[Table cityIn:line] valueOr:@"Tokyo"];
 - `error` is an `Error`: `NotFound`, `NotReadable` or `NotANumber`. A `switch` over it that forgets one, and has no `default`, does not
   compile.
 
-It is as fast as a struct with the two in it, which is what it becomes. `T` is a type for a number, a string or a struct. A result is
-kept in a variable: not in a struct, an array or a dictionary yet.
+It is as fast as a struct with the two in it, which is what it becomes. `T` is a type for a number, a string or a struct, or an
+object: `Result<Node *> *`. That object stays as long as the variable with the result is used. A result is kept in a variable: not in a struct,
+an array or a dictionary yet.
 
 There can be an array in it, `Result<Array<String *> *> *`, and `names.value` is that array. Such a result needs a variable of its own, and cannot be
 passed on: pass the array.
@@ -1457,6 +1667,7 @@ parameter's type as in C, `(float *restrict)x`, and `@layout`, which goes before
 | `@bounds(x: n)` | both | `x` holds `n` elements. A kernel must prove its subscripts; a function checks them |
 | `@vectorize(require, width: 8, interleave: 4)` | kernel | The loop must be vectorized like this |
 | `@fp(reassoc)` | function | Its loops that only add up, `sum += …`, do so in lanes, and the order is always the same: see below |
+| `@interruptible` | both | It may be stopped anywhere, so it takes no memory, by itself or through others. For programs [without a system](#without-a-system) |
 | `@limit(n: 256)` | kernel | `n` is at most 256, so the loop has a ceiling |
 | `@profile(airborne)` | kernel | `@effect`, a length for every array and a limit for every loop are required |
 | `@product(require)` | function | Runs a whole matrix product, written as the three loops of a textbook, on Arm's matrix unit (SME2). Where there is none, on the vectors that any CPU has |
@@ -1491,12 +1702,34 @@ for (UInteger i = 0; i < n; i++) { if (a[i] >= low && a[i] != b[i]) { return i; 
 return n;
 ```
 
-Each test compares a `Byte` of an array, at `i`, with another, a variable or a constant.
+Each test compares a `Byte` of an array, at `i`, with another, a variable or a constant. With `||` between all of them,
+as in `if (a[i] == '"' || a[i] < 32)`, it is the first place where any of them holds; `&&` and `||` do not mix.
 It runs on 64, 16 or 8 bytes at a time, on any CPU, and never reads past the arrays. Strings
 compare and search with it. `indexOfString:` looks for the first and last byte of a word
 together; on text made to defeat that, its time grows with both lengths multiplied.
 `@scan(require, near)` is for what mostly ends within the first bytes, such as ordering two texts:
-it goes 16 bytes at a time at most, and starts sooner.
+it goes 16 bytes at a time at most, and starts sooner. It is also put in place wherever it is called.
+
+`@scan` also takes the loop that says for each of up to 64 bytes whether one of the tests holds, as a bit:
+
+```objc
++ (UInt64)quotes:(const Byte *)a count:(UInteger)n
+{
+    UInt64 m = 0;
+    for (UInteger i = 0; i < n; i++) { if (a[i] == '"' || a[i] < 32) { m |= (UInt64)1 << i; } }
+    return m;
+}
+```
+
+If `n` is 64, that is one comparison of all of them; otherwise the loop runs as it stands, and stops the program if a test holds for a byte
+behind the 64th, as each shift that is too far does. To go from one bit to the next there is `__builtin_ctzll(m)`, by the name that it has in
+C: how many bits there are below the lowest that is 1, as an `int`. C leaves open what it is of 0; here that stops the program.
+
+```objc
+while (m != 0) { int at = __builtin_ctzll(m); …; m &= m - 1; }
+```
+
+So a loop that looks for many short things, as a reader of JSON does, asks 64 bytes at once, and not once for each word.
 
 ## Another way for some CPUs
 

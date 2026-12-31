@@ -1,0 +1,92 @@
+// Whose turn it is: `main`, or a worker that has a stack of its own. The stacks are changed in `switch.S`.
+
+@interface Turn : Shared
+@property (atomic) UInt32 next;         // the worker that `main` lets go on, and 256 more if it starts afresh
+@property (atomic) UInt32 running;      // 1 while it does
+@property (atomic) UInt32 left;         // for how many milliseconds yet
+@property (atomic) UInt32 failed;       // 1 if something went wrong in it
+@property (atomic) UInt32 place;        // and where in the program, or 0
+@end
+
+/// A register of the processor: 1 << 28 asks for a change of the stack, as soon as no interrupt is being worked on.
+@interface Exceptions : Device
+@property UInt32 ask;
+@end
+
+@interface Turns
+/// Lets the worker go on for some milliseconds, or until a key is typed. `main` stands still meanwhile. `NO` if the worker has failed: it cannot
+/// go on after that, only start afresh.
++ (BOOL)give:(UInt32)worker for:(UInt32)milliseconds;
+/// A millisecond is over, says the timer.
++ (void)tick;
+/// Back to `main` now, says an interrupt.
++ (void)end;
+/// Where a worker failed, if one did.
++ (UInt32)place;
+/// These are for `switch.S`, which calls them between two others.
+@interruptible
++ (UInt32)next;
+@interruptible
++ (void)back;
+@interruptible
++ (void)failedAt:(UInt32)place;
+@end
+
+@implementation Turns
+
++ (BOOL)give:(UInt32)worker for:(UInt32)milliseconds
+{
+    Turn *turn = [Turn shared];
+    turn.next = worker;
+    turn.left = milliseconds;
+    turn.failed = 0;
+    turn.running = 1;
+    Exceptions *exceptions = [Exceptions at:0xE000ED04];
+    exceptions.ask = 1 << 28;
+    // it may take the processor a moment to stop here
+    while (turn.running != 0) { }
+    return turn.failed == 0;
+}
+
++ (UInt32)place
+{
+    Turn *turn = [Turn shared];
+    return turn.place;
+}
+
++ (void)tick
+{
+    Turn *turn = [Turn shared];
+    if (turn.running == 0) { return; }
+    if (turn.left > 1) { turn.left -= 1; } else { [Turns end]; }
+}
+
++ (void)end
+{
+    Turn *turn = [Turn shared];
+    if (turn.running == 0) { return; }
+    Exceptions *exceptions = [Exceptions at:0xE000ED04];
+    exceptions.ask = 1 << 28;
+}
+
++ (UInt32)next
+{
+    Turn *turn = [Turn shared];
+    return turn.running != 0 ? turn.next : 0;
+}
+
++ (void)back
+{
+    Turn *turn = [Turn shared];
+    turn.running = 0;
+}
+
++ (void)failedAt:(UInt32)place
+{
+    Turn *turn = [Turn shared];
+    turn.place = place;
+    turn.failed = 1;
+    turn.running = 0;
+}
+
+@end

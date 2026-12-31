@@ -1,0 +1,964 @@
+// Blocks. One can only be written where it is passed, and only be called or passed on by what it is passed to, so it is always known which one a
+// call runs. So each becomes a function, and a method that takes one is there once for each that it is passed:
+//
+//     [Table each:xs do:^(int x) { if (x > low) { … } }];
+//
+//     + (void)f$block1:(int)x low:(int)low { if (x > low) { … } }        what the block does; `low` from around it is a copy
+//     + (void)each$…:(int *)xs … low$1:(int)low$1                        `each:do:`, for this block
+//
+// Does what `unblock` in `blocks.rt` does.
+
+#import "../Lexer.wyv"
+#import "../Names.wyv"
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Ways.wyv"
+#import "../Scope.wyv"
+#import "../Blocks.wyv"
+#import "../Constants.wyv"
+#import "../Templates.wyv"
+#import "../Orders.wyv"
+#import "../Answers.wyv"
+#import "../Devices.wyv"
+
+typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
+
+/// The function that a block has become: how many arguments the program passes, and what else it gets
+@interface Runs : Object
+@property (copy) String *type;
+@property (copy) String *selector;
+@property UInteger arity;
+@property (strong) MutableArray<Expr *> *more;
+- (Runs *)bare;
+@end
+
+/// What a name stands for, as far as passing it on goes
+@interface InReach : Object
+@property (copy) String *name;
+@property KeptKind kind;
+/// Of a value: its type, as in `Type`
+@property Number number;
+@property (copy) String *typeName;
+@property BOOL isPointer;
+@property BOOL isLocked;
+/// What an array holds, and whether that is `const`
+@property (copy) String *of;
+@property BOOL isConst;
+@property (strong) Runs *runs;
++ (InReach *)named:(String *)name type:(Type)t;
++ (InReach *)named:(String *)name kind:(KeptKind)kind of:(String *)of;
++ (InReach *)named:(String *)name runs:(Runs *)r;
++ (InReach *)of:(Param *)p;
+- (void)be:(Type)t;
+- (Type)type;
+- (InReach *)called:(String *)name;
+/// The struct or number it is, or that it holds
+- (String *)held;
+- (void)params:(MutableArray<Param *> *)out;
+- (void)bounds:(Contracts *)c;
+- (void)args:(MutableArray<Expr *> *)out;
+@end
+
+/// The names in reach. The innermost comes first.
+@interface Near : Object
+@property (strong) MutableArray<InReach *> *all;
++ (Near *)none;
+- (InReach *)find:(String *)name;
+- (Near *)copied;
+- (void)first:(InReach *)k;
+/// What `x`, as it is written, is called here: `apart` gave names of their own to variables that shared one, but it does not look into blocks
+- (String *)meant:(String *)x;
+/// The same, but the names in `own` stay as they are
+- (String *)meant:(String *)x but:(Array<String *> *)own;
+/// Where the name itself ends in `x`, as in `ps.count` and `n$as2`
++ (UInteger)endOf:(String *)x;
+@end
+
+/// A definition that a block has led to, and the implementation it goes to, by its place
+@interface Added : Object
+@property UInteger at;
+@property (copy) String *type;
+@property (strong) Method *method;
+@end
+@implementation Added
+@end
+
+/// Where something is: the place of the implementation, its interface, and the start of a label for what is made there
+@interface Site : Object
+@property UInteger at;
+@property (copy) String *type;
+@property (copy) String *first;
++ (Site *)at:(UInteger)at of:(String *)type first:(String *)first;
+@end
+@implementation Site
++ (Site *)at:(UInteger)at of:(String *)type first:(String *)first { Site *s = [[Site alloc] init]; s.at = at; s.type = type; s.first = first; return s; }
+@end
+
+/// A block that is passed: for which parameter, and what it brings along, under the names it has in the version
+@interface Passed : Object
+@property (copy) String *name;
+@property (strong) Runs *runs;
+@property (strong) MutableArray<InReach *> *with;
+@end
+@implementation Passed
+@end
+
+@interface Unblock : Object
+@property (strong) Flat *program;
+@property (strong) MutableArray<Added *> *made;
+/// The versions there are: for which function and which blocks
+@property (strong) MutableArray<NamePair> *versions;
+/// The types to sort by a block, and those that `[xs sort]` is for, the last first
+@property (strong) MutableArray<String *> *orders;
+@property (strong) MutableArray<String *> *sorts;
+/// How many blocks the function at hand has had
+@property UInteger count;
+/// The `auto` variables whose type is only known later
+@property (strong) MutableArray<String *> *unknown;
+/// What the blocks ask of protocols and of devices
+@property (strong) Answers *answers;
++ (void)run:(Flat *)p;
++ (BOOL)isBlockType:(String *)t;
++ (void)types:(String *)t into:(MutableArray<String *> *)out;
++ (BOOL)takes:(Sig *)s;
++ (Type)typeNamed:(String *)t;
++ (BOOL)anyBlock:(Array<Expr *> *)es;
++ (String *)stem:(Sig *)s;
++ (Contracts *)copy:(Contracts *)c;
++ (BOOL)hasBlock:(Array<Stmt *> *)body;
++ (BOOL)hasSort:(Array<Stmt *> *)body;
++ (BOOL)hasWork:(Array<Stmt *> *)body;
++ (void)this:(String *)type of:(Sig *)s into:(Near *)env;
++ (void)self:(Sig *)s in:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
++ (BOOL)isMath:(String *)f;
++ (UInteger)library:(String *)f;
+- (BOOL)failed;
+- (void)wrong:(String *)why line:(UInteger)line;
+- (void)take:(Flat *)from;
+- (void)sorted:(String *)type;
+- (UInt64)sizeOf:(String *)type;
+- (void)add:(String *)name file:(String *)file type:(String *)type;
+- (Expr *)about:(Expr *)block in:(Near *)env;
+- (BOOL)anyTakes:(String *)selector;
+- (String *)sentTo:(Expr *)to selector:(String *)s in:(Near *)env line:(UInteger)line;
+- (Runs *)block:(Expr *)block type:(String *)type at:(Site *)spot in:(Near *)env captures:(MutableArray<InReach *> *)captures;
+- (BOOL)does:(Expr *)block take:(Array<String *> *)types;
+- (BOOL)read:(Expr *)block in:(Near *)env names:(MutableArray<String *> *)here into:(MutableArray<Stmt *> *)body;
+- (BOOL)ask:(MutableArray<Stmt *> *)body of:(Expr *)block in:(Near *)env;
+- (BOOL)drive:(MutableArray<Stmt *> *)body;
+- (BOOL)find:(Array<Stmt *> *)body of:(Expr *)block names:(Array<String *> *)here in:(Near *)env into:(Near *)around;
+- (BOOL)leaves:(Near *)around unchanged:(Array<Stmt *> *)body line:(UInteger)line;
++ (Near *)broughtFrom:(Near *)around to:(Array<Stmt *> *)body in:(Near *)env;
+- (BOOL)let:(Sig *)sig give:(String *)ret;
+- (BOOL)write:(Array<Stmt *> *)body of:(Expr *)block as:(Sig *)sig with:(Near *)brought at:(Site *)spot in:(Near *)env;
+- (Expr *)version:(String *)x to:(Expr *)to selector:(String *)s args:(Array<Expr *> *)args at:(Site *)spot in:(Near *)env line:(UInteger)line;
+- (Expr *)expression:(Expr *)e at:(Site *)spot in:(Near *)env line:(UInteger)line;
+- (Expr *)single:(BOOL)isShort of:(Expr *)e;
+- (Expr *)function:(String *)f args:(Array<Expr *> *)args at:(Site *)spot in:(Near *)env line:(UInteger)line;
+- (Expr *)call:(Expr *)e at:(Site *)spot in:(Near *)env line:(UInteger)line;
+- (Expr *)sort:(String *)x by:(Expr *)by at:(Site *)spot in:(Near *)env line:(UInteger)line;
+- (void)variable:(Stmt *)s at:(Site *)spot in:(Near *)env out:(MutableArray<Stmt *> *)out;
+- (Number)given:(String *)type method:(BOOL)method selector:(String *)s;
+- (Number)numberOf:(Expr *)e in:(Near *)env;
+- (void)after:(Stmt *)s in:(Near *)env;
+- (void)statements:(Array<Stmt *> *)body at:(Site *)spot in:(Near *)around out:(MutableArray<Stmt *> *)out;
+- (void)unused:(Method *)m of:(Named *)n at:(UInteger)at;
+- (void)work;
+@end
+
+@implementation Runs
+- (Runs *)bare { Runs *r = [[Runs alloc] init]; r.type = self.type; r.selector = self.selector; r.arity = self.arity; r.more = [MutableArray array]; return r; }
+@end
+
+@implementation InReach
++ (InReach *)named:(String *)name type:(Type)t { InReach *k = [[InReach alloc] init]; k.name = name; k.kind = ValueKept; [k be:t]; k.of = @""; return k; }
++ (InReach *)named:(String *)name kind:(KeptKind)kind of:(String *)of { InReach *k = [[InReach alloc] init]; k.name = name; k.kind = kind; k.typeName = @""; k.of = of; return k; }
++ (InReach *)named:(String *)name runs:(Runs *)r { InReach *k = [InReach named:name kind:BlockKept of:@""]; k.runs = r; return k; }
++ (InReach *)of:(Param *)p
+{
+    String *t = p.typeName; InReach *k = nil;
+    if (t.length == 0) {
+        if (!p.isPointer) { return [InReach named:p.name type:[p type]]; }
+        k = [InReach named:p.name kind:ArrayKept of:[Numbers nameOf:p.number]]; k.isConst = p.isConst; return k;
+    }
+    if ([t hasPrefix:@"growing "]) { return [InReach named:p.name kind:GrowingKept of:[t substringFromIndex:8]]; }
+    if ([t hasPrefix:@"reading "]) { k = [InReach named:p.name kind:ArrayKept of:[t substringFromIndex:8]]; k.isConst = YES; return k; }
+    if ([t hasPrefix:@"dictionary "] || !p.isPointer) { return [InReach named:p.name type:[p type]]; }
+    k = [InReach named:p.name kind:ArrayKept of:t]; k.isConst = p.isConst;
+    return k;
+}
+- (InReach *)called:(String *)name { InReach *k = [InReach named:name kind:self.kind of:self.of]; [k be:[self type]]; k.isConst = self.isConst; k.runs = self.runs; return k; }
+- (void)be:(Type)t { self.number = t.number; self.typeName = t.name; self.isPointer = t.isPointer; self.isLocked = t.isConst; }
+- (Type)type { return (Type){.number = self.number, .name = self.typeName, .isPointer = self.isPointer, .isConst = self.isLocked}; }
+- (String *)held { return self.kind == ValueKept ? self.typeName : self.of; }
+/// The parameters that bring it along
+- (void)params:(MutableArray<Param *> *)out
+{
+    if (self.kind == BlockKept) { return; }
+    Type t = [self type];
+    if (self.kind == GrowingKept) { t = (Type){.number = NoNumber, .name = [@"growing " stringByAppendingString:self.of], .isPointer = YES, .isConst = NO}; }
+    if (self.kind == ArrayKept) { t = [Unblock typeNamed:self.of]; t.isPointer = YES; t.isConst = self.isConst; }
+    Param *p = [Param of:t]; p.name = self.name; [out addObject:p];
+    if (self.kind == ArrayKept) { Param *n = [Param of:[Unblock typeNamed:@"Wyve$UInt64"]]; n.name = [self.name stringByAppendingString:@"$n"]; [out addObject:n]; }
+}
+- (void)bounds:(Contracts *)c { if (self.kind == ArrayKept) { [c.bounds addObject:(NamePair){.first = self.name, .second = [self.name stringByAppendingString:@"$n"]}]; } }
+/// What is passed for them
+- (void)args:(MutableArray<Expr *> *)out
+{
+    if (self.kind == BlockKept) { return; }
+    [out addObject:[Ways variable:self.name]];
+    if (self.kind == ArrayKept) { [out addObject:[Ways variable:[self.name stringByAppendingString:@".#"]]]; }
+}
+@end
+
+@implementation Near
++ (Near *)none { Near *r = [[Near alloc] init]; r.all = [MutableArray array]; return r; }
+- (InReach *)find:(String *)name { for (InReach *k in self.all) { if ([k.name isEqualToString:name]) { return k; } } return nil; }
+- (Near *)copied { Near *r = [Near none]; for (InReach *k in self.all) { [r.all addObject:k]; } return r; }
+- (void)first:(InReach *)k { [self.all insertObject:k atIndex:0]; }
++ (UInteger)endOf:(String *)x
+{
+    UInteger end = 0;
+    while (end < x.length && x[end] != '.' && x[end] != '$') { end += 1; }
+    return end;
+}
+- (String *)meant:(String *)x but:(Array<String *> *)own { return [own containsObject:[x substringToIndex:[Near endOf:x]]] ? x : [self meant:x]; }
+- (String *)meant:(String *)x
+{
+    UInteger end = [Near endOf:x];
+    if (end == 0) { return x; }
+    String *head = [x substringToIndex:end];
+    for (InReach *k in self.all) {
+        if (![k.name hasPrefix:head]) { continue; }
+        String *more = [k.name substringFromIndex:end]; BOOL isIt = more.length == 0;
+        if ([more hasPrefix:@"$as"] && more.length > 3) { isIt = YES; for (UInteger i = 3; i < more.length; i++) { if (![Letters isDigit:more[i]]) { isIt = NO; } } }
+        if (!isIt) { continue; }
+        return [x hasPrefix:k.name] ? x : [k.name stringByAppendingString:[x substringFromIndex:end]];
+    }
+    return x;
+}
+@end
+
+@implementation Unblock
++ (BOOL)isBlockType:(String *)t { return [t hasPrefix:@"^"]; }
+/// `^int|Ball|Ball`, taken apart: what it returns, and what it gets
++ (void)types:(String *)t into:(MutableArray<String *> *)out { for (String *p in [[t substringFromIndex:1] componentsSeparatedByString:@"|"]) { [out addObject:p]; } }
++ (BOOL)takes:(Sig *)s { for (Param *p in s.params) { if ([Unblock isBlockType:p.typeName]) { return YES; } } return NO; }
++ (Type)typeNamed:(String *)t { Number n = [Numbers named:t]; return (Type){.number = n, .name = n == NoNumber ? t : @"", .isPointer = NO, .isConst = NO}; }
++ (BOOL)anyBlock:(Array<Expr *> *)es { for (Expr *e in es) { if (e.kind == BlockExpr) { return YES; } } return NO; }
+/// The start of a label for what is made from a method. A `$` follows, which is not in it, so no method's stem is the start of another's.
++ (String *)stem:(Sig *)s
+{
+    String *one = [s.selector stringByReplacingOccurrencesOfString:@"_" withString:@"_1"]; String *plain = [one stringByReplacingOccurrencesOfString:@":" withString:@"_"];
+    return s.isMethod ? [@"_" stringByAppendingString:plain] : plain;
+}
+/// Another one with bounds of its own
++ (Contracts *)copy:(Contracts *)c
+{
+    Contracts *n = [Contracts none];
+    n.hasEffect = c.hasEffect; n.vectorizes = c.vectorizes; n.width = c.width; n.interleave = c.interleave; n.airborne = c.airborne; n.accel = c.accel; n.threads = c.threads;
+    n.peak = c.peak; n.peakSize = c.peakSize; n.peakLine = c.peakLine; n.reassoc = c.reassoc; n.interrupts = c.interrupts; n.interrupt = c.interrupt; n.interruptAt = c.interruptAt;
+    n.symbol = c.symbol; n.link = c.link; n.isTask = c.isTask; n.isCounted = c.isCounted; n.task = c.task; n.isHere = c.isHere; n.givesPlace = c.givesPlace;
+    [n.reads addObjectsFromArray:c.reads]; [n.writes addObjectsFromArray:c.writes]; [n.objects addObjectsFromArray:c.objects]; [n.seen addObjectsFromArray:c.seen];
+    for (NamePair b in c.bounds) { [n.bounds addObject:b]; }
+    for (Count l in c.limits) { [n.limits addObject:l]; }
+    for (Count a in c.aligns) { [n.aligns addObject:a]; }
+    return n;
+}
+/// Is there a block, something that takes one, or a variable for one, anywhere in it?
++ (BOOL)hasBlock:(Array<Stmt *> *)body
+{
+    if ([Bodies any:body from:0 is:^BOOL(Expr *e) { return e.kind == BlockExpr || (e.kind == CallExpr && [e.name hasPrefix:@"^"]); }]) { return YES; }
+    return [Bodies anyStatement:body from:0 is:^BOOL(Stmt *s) { return s.kind == RecordStmt && [s.type hasPrefix:@"^"]; }];
+}
++ (BOOL)hasSort:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        if (s.kind == DoStmt) { Expr *e = s.exprs[0]; if (e.kind == CallExpr && e.parts.count == 0 && [e.selector isEqualToString:@"sort"]) { return YES; } }
+        if ([Unblock hasSort:s.body] || (s.kind != WhileStmt && [Unblock hasSort:s.other])) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)hasWork:(Array<Stmt *> *)body { return [Unblock hasBlock:body] || [Unblock hasSort:body]; }
+/// What a block calls the `self` of the method around it, `this$`: a struct like any other from there, so it gets a copy
++ (void)this:(String *)type of:(Sig *)s into:(Near *)env
+{
+    if (s.isMethod) { [env.all addObject:[InReach named:@"this$" type:(Type){.number = NoNumber, .name = [type isEqualToString:@"WYVString_added"] ? @"Wyve$String" : type, .isPointer = NO, .isConst = NO}]]; }
+}
+/// In the method itself that is `self`.
++ (void)self:(Sig *)s in:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    if (!s.isMethod) { [out addObjectsFromArray:body]; return; }
+    MutableArray<String *> *name = [MutableArray array]; [name addObject:@"this$"]; MutableArray<Expr *> *value = [MutableArray array]; [value addObject:[Ways variable:@"self"]];
+    [Pair put:name values:value into:body from:0 out:out];
+}
++ (BOOL)isMath:(String *)f { for (String *m in @[@"sqrt", @"floor", @"ceil", @"trunc", @"round", @"fabs", @"abs", @"__builtin_ctzll", @"__builtin_unpredictable"]) { if ([m isEqualToString:f]) { return YES; } } return NO; }
+/// How many numbers a function of the library takes; 0 if there is none
++ (UInteger)library:(String *)f
+{
+    for (String *m in @[@"sin", @"cos", @"tan", @"atan", @"log", @"tanh", @"exp", @"asin", @"acos", @"sinh", @"cosh", @"log2", @"log10", @"exp2", @"cbrt"]) { if ([m isEqualToString:f]) { return 1; } }
+    for (String *m in @[@"pow", @"atan2", @"fmod", @"hypot", @"fmin", @"fmax"]) { if ([m isEqualToString:f]) { return 2; } }
+    return 0;
+}
+
+- (BOOL)failed { return self.program.mistakes.count > 0; }
+- (void)wrong:(String *)why line:(UInteger)line { [self.program wrong:why line:line]; }
+/// The mistake that was found with a part of the program
+- (void)take:(Flat *)from { if (from.mistakes.count > 0 && ![self failed]) { [self.program.mistakes addObject:from.mistakes[0]]; } }
+- (void)sorted:(String *)type
+{
+    String *t = [type isEqualToString:@"Wyve$Wide"] ? @"Wyve$UInt64" : type; MutableArray<String *> *all = [MutableArray array]; [all addObject:t];
+    for (String *s in self.sorts) { if (![s isEqualToString:t]) { [all addObject:s]; } }
+    self.sorts = all;
+}
+/// About how many bytes one is
+- (UInt64)sizeOf:(String *)type
+{
+    Number n = [Numbers named:type]; UInt64 size = 0;
+    if (n != NoNumber) { return n == IntNumber || n == UInt32Number || n == FloatNumber ? 4 : n == ByteNumber || n == BoolNumber ? 1 : 8; }
+    Named *s = [self.program structNamed:type];
+    if (s) { for (Field f in s.fields) { size += [self sizeOf:[Numbers nameOf:f.number]]; } }
+    return size;
+}
+/// Adds a part of the compiler's own text for an order, once
+- (void)add:(String *)name file:(String *)file type:(String *)type
+{
+    if ([self.orders containsObject:name] || [self failed]) { return; }
+    Flat *new = [[Flat alloc] init]; new.sources = self.program.sources;
+    [Templates add:[Templates file:file type:type in:new] to:new]; [self take:new];
+    if ([self failed]) { return; }
+    [self.orders addObject:name];
+    Named *there = [name isEqualToString:@"#parallel"] ? nil : [self.program interfaceNamed:@"Wyve$Order"];
+    for (Named *i in new.interfaces) { if (there) { [there.sigs addObjectsFromArray:i.sigs]; } else { [self.program.interfaces addObject:i]; } }
+    for (Named *i in new.implementations) { [self.program.implementations addObject:i]; }
+}
+/// The block with a name of its own for `self`, and for `_x`
+- (Expr *)about:(Expr *)block in:(Near *)env
+{
+    InReach *this = [env find:@"this$"];
+    if (!this) { return block; }
+    Named *type = [self.program structNamed:this.typeName];
+    Expr *new = [Expr make:BlockExpr number:0]; new.line = block.line; [new.said addObjectsFromArray:block.said];
+    for (BlockParam p in block.params) { [new.params addObject:p]; }
+    BOOL afterDot = NO;
+    for (Token t in block.body) {
+        BOOL isName = t.kind == WordToken && !afterDot; afterDot = [t isSymbol:@"."];
+        if (!isName) { [new.body addObject:t]; continue; }
+        if ([t.text isEqualToString:@"self"]) { [new.body addObject:[Pair word:@"this$" line:t.line]]; continue; }
+        BOOL isField = NO;
+        if ([t.text hasPrefix:@"_"] && type) {
+            String *f = [t.text substringFromIndex:1];
+            for (Field one in type.fields) { if ([[Walk head:one.name] isEqualToString:f]) { isField = YES; } }
+            for (BlockParam p in block.params) { if ([p.name isEqualToString:t.text]) { isField = NO; } }
+            if (isField) { if ([env find:t.text]) { isField = NO; } }
+        }
+        if (!isField) { [new.body addObject:t]; continue; }
+        [new.body addObject:[Pair word:@"this$" line:t.line]]; [new.body addObject:[Pair sign:@"." line:t.line]]; [new.body addObject:[Pair word:[t.text substringFromIndex:1] line:t.line]];
+    }
+    return new;
+}
+- (BOOL)anyTakes:(String *)selector
+{
+    for (Named *i in self.program.interfaces) { for (Sig *s in i.sigs) { if (s.isMethod && [s.selector isEqualToString:selector] && [Unblock takes:s]) { return YES; } } }
+    return NO;
+}
+/// The interface with the `-` method `s` that takes a block, for what it is sent to
+- (String *)sentTo:(Expr *)to selector:(String *)s in:(Near *)env line:(UInteger)line
+{
+    InReach *k = nil; String *known = @"";
+    if (to.kind == VarExpr || to.kind == IndexExpr) { k = [env find:to.kind == VarExpr && [to.name isEqualToString:@"self"] ? @"this$" : to.name]; }
+    if (k) { if (k.kind == ValueKept ? k.typeName.length > 0 : to.kind == IndexExpr && k.kind != BlockKept) { known = [k held]; } }
+    if ([known isEqualToString:@"Wyve$String"]) { known = @"WYVString_added"; }
+    String *one = @""; int many = 0;
+    for (Named *i in self.program.interfaces) {
+        BOOL has = NO;
+        for (Sig *d in i.sigs) { if (d.isMethod && [d.selector isEqualToString:s] && [Unblock takes:d]) { has = YES; } }
+        if (!has) { continue; }
+        if ([known isEqualToString:i.name]) { return known; }
+        one = i.name; many += 1;
+    }
+    if ([known isEqualToString:@"WYVString_added"]) { [self wrong:[String stringWithFormat:@"`%@` of `Wyve$String` takes no block", s] line:line]; return @""; }
+    if (known.length > 0) { [self wrong:[String stringWithFormat:@"`%@` of `%@` takes no block", s, known] line:line]; return @""; }
+    if (many == 1) { return one; }
+    if (many == 0) { [self wrong:[String stringWithFormat:@"no `-` method `%@` takes a block", s] line:line]; return @""; }
+    [self wrong:[String stringWithFormat:@"more than one type has a `%@` that takes a block: give what it is sent to a name first", s] line:line];
+    return @"";
+}
+/// The function that a block becomes, in the interface and the implementation around it
+- (Runs *)block:(Expr *)written type:(String *)type at:(Site *)spot in:(Near *)env captures:(MutableArray<InReach *> *)captures
+{
+    Expr *block = [self about:written in:env]; UInteger line = block.line;
+    self.count += 1; UInteger number = self.count;
+    MutableArray<String *> *types = [MutableArray array]; [Unblock types:type into:types]; String *ret = types[0]; [types removeObjectAtIndex:0];
+    if (![self does:block take:types]) { return nil; }
+    MutableArray<String *> *here = [MutableArray array]; MutableArray<Stmt *> *body = [MutableArray array];
+    if (![self read:block in:env names:here into:body]) { return nil; }
+    if (![self ask:body of:block in:env]) { return nil; }
+    if (![self drive:body]) { return nil; }
+    Near *around = [Near none];
+    if (![self find:body of:block names:here in:env into:around]) { return nil; }
+    if (![self leaves:around unchanged:body line:line]) { return nil; }
+    Near *brought = [Unblock broughtFrom:around to:body in:env];
+    String *first = [String stringWithFormat:@"%@$block%lu", spot.first, number]; Sig *sig = [Sig named:first line:line]; sig.first = first;
+    if (![self let:sig give:ret]) { return nil; }
+    if (![self write:body of:block as:sig with:brought at:spot in:env]) { return nil; }
+    for (InReach *k in brought.all) { [captures addObject:k]; }
+    Runs *r = [[Runs alloc] init]; r.type = spot.type; r.selector = first; r.arity = block.params.count; r.more = [MutableArray array];
+    return r;
+}
+/// Are the parameters of the block of these types? A block that takes any `UInt64` takes a `UInteger`, too.
+- (BOOL)does:(Expr *)block take:(Array<String *> *)types
+{
+    BOOL same = types.count == block.params.count; MutableArray<String *> *has = [MutableArray array];
+    for (UInteger i = 0; i < block.params.count; i++) {
+        String *a = block.params[i].type; [has addObject:a];
+        if (same) { if (![a isEqualToString:types[i]] && !([a isEqualToString:@"Wyve$Wide"] && [types[i] isEqualToString:@"Wyve$UInt64"])) { same = NO; } }
+    }
+    if (!same) {
+        [self wrong:[String stringWithFormat:@"this block is a `^(%@)`, and is passed where a `^(%@)` is expected", [has componentsJoinedByString:@", "], [types componentsJoinedByString:@", "]] line:block.line];
+    }
+    return same;
+}
+/// What is in the block, with the names that things have around it; `here` gets the names that are its own
+- (BOOL)read:(Expr *)block in:(Near *)env names:(MutableArray<String *> *)here into:(MutableArray<Stmt *> *)body
+{
+    Stmt *read = [Blocks read:block];
+    if (read.name.length > 0) { [self.program wrong:read.name line:read.line note:read.type]; return NO; }
+    for (BlockParam q in block.params) { [here addObject:q.name]; }
+    [Walk declares:read.body into:here];
+    [Bodies rename:read.body from:0 by:^String *(String *x) { return [env meant:x but:here]; } loops:NO out:body];
+    return YES;
+}
+/// What the block asks of protocols
+- (BOOL)ask:(MutableArray<Stmt *> *)body of:(Expr *)block in:(Near *)env
+{
+    Flat *p = self.program;
+    if (!p.answers) { return YES; }
+    if (!self.answers) { self.answers = [Answers from:p.answers]; }
+    Answers *a = self.answers; Reach *reach = [[Reach alloc] init]; reach.all = [MutableArray array]; UInteger many = env.all.count;
+    for (UInteger i = many; i > 0; i--) {
+        InReach *k = env.all[i - 1]; String *seen = @"";
+        if (k.kind == ValueKept && k.typeName.length > 0) { seen = [a seenAs:k.typeName pointer:k.isPointer]; }
+        if (k.kind == ArrayKept || k.kind == GrowingKept) { seen = [a seenAs:k.of pointer:YES]; }
+        [reach add:k.name as:seen];
+    }
+    for (UInteger i = block.params.count; i > 0; i--) {
+        BlockParam q = block.params[i - 1]; Type t = [Unblock typeNamed:q.type]; String *seen = @""; if (t.name.length > 0) { seen = [a seenAs:t.name pointer:NO]; } [reach add:q.name as:seen];
+    }
+    MutableArray<Stmt *> *asked = [MutableArray array]; [a body:body in:reach out:asked]; [self take:a.program];
+    if ([self failed]) { return NO; }
+    [body removeAllObjects]; [body addObjectsFromArray:asked];
+    return YES;
+}
+/// What the block asks of devices
+- (BOOL)drive:(MutableArray<Stmt *> *)body
+{
+    Flat *p = self.program;
+    if (p.driven.count == 0) { return YES; }
+    Flat *apart = [[Flat alloc] init]; Devices *d = [[Devices alloc] init]; d.program = apart; d.devices = [MutableArray array]; d.held = [MutableArray array];
+    [d.devices addObjectsFromArray:p.driven]; MutableArray<Stmt *> *driven = [MutableArray array];
+    [d statements:body scope:[[Scope alloc] init] out:driven]; [self take:apart];
+    if ([self failed]) { return NO; }
+    [body removeAllObjects]; [body addObjectsFromArray:driven];
+    return YES;
+}
+/// What the block uses of what is around it
+- (BOOL)find:(Array<Stmt *> *)body of:(Expr *)block names:(Array<String *> *)here in:(Near *)env into:(Near *)around
+{
+    Flat *p = self.program; UInteger line = block.line;
+    MutableArray<String *> *own = [MutableArray array]; MutableArray<String *> *used = [MutableArray array]; MutableArray<String *> *raw = [MutableArray array];
+    for (BlockParam q in block.params) { [own addObject:q.name]; }
+    [Walk declares:body into:own]; [Bodies usesAll:body into:raw];
+    // those in a block inside of this one
+    for (String *x in raw) { [used addObject:[env meant:x but:here]]; }
+    if ([used containsObject:@"self"]) { [p unsupported:@"`self` in a block: put what it needs of it in a variable first" line:line]; return NO; }
+    // what was said last of a name is what it is
+    for (InReach *k in env.all) {
+        if (![used containsObject:k.name] || [own containsObject:k.name]) { continue; }
+        if (![around find:k.name]) { [around.all addObject:k]; }
+    }
+    for (String *x in self.unknown) {
+        if (![used containsObject:x] || [own containsObject:x]) { continue; }
+        if (![env find:x]) { [p unsupported:[String stringWithFormat:@"`%@` in a block, where `auto` stands for the type: write that instead. This", x] line:line]; return NO; }
+    }
+    return YES;
+}
+/// A block has copies of what is around it, and changes none of that.
+- (BOOL)leaves:(Near *)around unchanged:(Array<Stmt *> *)body line:(UInteger)line
+{
+    MutableArray<String *> *changed = [MutableArray array]; [Walk sets:body from:0 into:changed];
+    for (String *x in changed) {
+        if (![around find:x]) { continue; }
+        [self wrong:[String stringWithFormat:@"a block gets a copy of `%@`, so it cannot change it; what it finds can go in an array that grows", [x isEqualToString:@"this$"] ? @"self" : x] line:line];
+        return NO;
+    }
+    return YES;
+}
+/// What comes along with the block: what it uses, and what a block that is called in it needs
++ (Near *)broughtFrom:(Near *)around to:(Array<Stmt *> *)body in:(Near *)env
+{
+    Near *brought = [Near none];
+    for (InReach *k in around.all) {
+        if (k.kind == BlockKept) { continue; }
+        BOOL onlyReads = k.kind == GrowingKept && ![Bodies grows:k.name in:body];
+        if (!onlyReads) { [brought.all addObject:k]; continue; }
+        // strings lie elsewhere: a function that only reads an array of them takes it as `Wyve$Array<Wyve$String *> *`
+        if ([k.of isEqualToString:@"Wyve$String"]) { [brought.all addObject:[InReach named:k.name type:(Type){.number = NoNumber, .name = @"reading Wyve$String", .isPointer = YES, .isConst = YES}]]; }
+        else { [brought.all addObject:[InReach named:k.name kind:ArrayKept of:k.of]]; }
+    }
+    MutableArray<InReach *> *more = [MutableArray array];
+    for (InReach *k in around.all) {
+        if (k.kind != BlockKept) { continue; }
+        for (Expr *e in k.runs.more) {
+            if (e.kind != VarExpr) { continue; }
+            InReach *c = [env find:e.name];
+            if (c && ![brought find:e.name]) { [more addObject:c]; }
+        }
+    }
+    [brought.all addObjectsFromArray:more];
+    return brought;
+}
+- (BOOL)let:(Sig *)sig give:(String *)ret
+{
+    Flat *p = self.program;
+    Number gives = [Numbers named:ret];
+    if ([ret isEqualToString:@"void"]) { sig.gift = NothingGiven; }
+    else if (gives != NoNumber) { sig.gift = NumberGiven; sig.number = gives; }
+    else if ([ret isEqualToString:@"Wyve$String"]) { sig.gift = StringGiven; }
+    else if ([p structNamed:ret]) { sig.gift = StructGiven; sig.of = ret; }
+    else { [p unsupported:[String stringWithFormat:@"a block that returns a `%@`", ret] line:sig.line]; return NO; }
+    return YES;
+}
+/// The function that the block becomes
+- (BOOL)write:(Array<Stmt *> *)body of:(Expr *)block as:(Sig *)sig with:(Near *)brought at:(Site *)spot in:(Near *)env
+{
+    Near *inside = [Near none];
+    for (BlockParam q in block.params) { Param *one = [Param of:[Unblock typeNamed:q.type]]; one.name = q.name; [sig.params addObject:one]; [inside.all addObject:[InReach named:q.name type:[one type]]]; }
+    // an array that comes along has the length it is passed with, whatever it is where it is from
+    MutableArray<String *> *names = [MutableArray array]; MutableArray<Expr *> *lengths = [MutableArray array];
+    for (InReach *k in brought.all) {
+        [k params:sig.params]; [k bounds:sig.contracts]; [inside.all addObject:k];
+        if (k.kind == ValueKept && k.typeName.length > 0 && !k.isPointer) { [sig.fixed addObject:k.name]; }
+        if (k.kind != ArrayKept) { continue; }
+        for (String *how in @[@".count", @".length"]) { [names addObject:[k.name stringByAppendingString:how]]; [lengths addObject:[Ways variable:[k.name stringByAppendingString:@".#"]]]; }
+    }
+    for (InReach *k in env.all) { if (k.kind == BlockKept) { [inside.all addObject:k]; } }
+    MutableArray<Stmt *> *made = [MutableArray array]; [self statements:body at:[Site at:spot.at of:spot.type first:sig.first] in:inside out:made];
+    if ([self failed]) { return NO; }
+    Added *a = [[Added alloc] init]; a.at = spot.at; a.type = spot.type; a.method = [Method with:sig]; [Pair put:names values:lengths into:made from:0 out:a.method.body];
+    [self.made addObject:a];
+    return YES;
+}
+/// The call `[x s args]` with a block among its arguments, to a version of what it calls for just that block. A `-` method is sent to `to`.
+- (Expr *)version:(String *)x to:(Expr *)to selector:(String *)s args:(Array<Expr *> *)args at:(Site *)spot in:(Near *)env line:(UInteger)line
+{
+    Sig *callee = nil; Named *of = [self.program interfaceNamed:x]; BOOL isMethod = to != nil;
+    if (of) { for (Sig *d in of.sigs) { if (!callee && d.isMethod == isMethod && [d.selector isEqualToString:s] && [Unblock takes:d]) { callee = d; } } }
+    if (!callee) { [self wrong:[String stringWithFormat:@"`%@` of `%@` takes no block", s, x] line:line]; return nil; }
+    if (callee.params.count != args.count) { [self wrong:[String stringWithFormat:@"`%@` takes %lu arguments", s, callee.params.count] line:line]; return nil; }
+    // the arguments that stay, the blocks, and what those bring along, with its name in the version
+    MutableArray<Expr *> *out = [MutableArray array]; MutableArray<Param *> *kept = [MutableArray array]; MutableArray<Passed *> *blocks = [MutableArray array];
+    MutableArray<Expr *> *brought = [MutableArray array];
+    for (UInteger i = 0; i < args.count; i++) {
+        Param *p = callee.params[i]; Expr *a = args[i];
+        if (![Unblock isBlockType:p.typeName]) {
+            if (a.kind == BlockExpr) { [self wrong:[String stringWithFormat:@"`%@` of `%@` is no block", p.name, s] line:line]; return nil; }
+            Expr *made = [self expression:a at:spot in:env line:line];
+            if ([self failed]) { return nil; }
+            [out addObject:made]; [kept addObject:p]; continue;
+        }
+        UInteger k = blocks.count + 1; Runs *runs = nil; MutableArray<InReach *> *captures = [MutableArray array];
+        if (a.kind == BlockExpr) { runs = [self block:a type:p.typeName at:spot in:env captures:captures]; if ([self failed]) { return nil; } }
+        if (a.kind == VarExpr) {
+            // passed on: what it brings has names here already
+            InReach *f = [env find:a.name];
+            if (f) { if (f.kind == BlockKept) {
+                runs = f.runs;
+                for (Expr *e in f.runs.more) { if (e.kind == VarExpr) { InReach *h = [env find:e.name]; if (h) { [captures addObject:[h called:e.name]]; } } }
+            } }
+        }
+        if (!runs) { [self wrong:[String stringWithFormat:@"`%@` of `%@` needs a block, `^(…) { … }`", p.name, s] line:line]; return nil; }
+        // two that began as one variable, at different times, stay apart
+        Passed *new = [[Passed alloc] init]; new.name = p.name; new.runs = runs; new.with = [MutableArray array]; MutableArray<String *> *begun = [MutableArray array];
+        for (UInteger j = 0; j < captures.count; j++) {
+            InReach *c = captures[j]; [c args:brought]; UInteger end = 0; String *whole = c.name;
+            while (end < whole.length && whole[end] != '$') { end += 1; }
+            String *first = [whole substringToIndex:end];
+            String *name = [begun containsObject:first] ? [String stringWithFormat:@"%@$%lu$again%lu", first, k, j] : [String stringWithFormat:@"%@$%lu", first, k];
+            [begun addObject:first]; [new.with addObject:[c called:name]];
+        }
+        [blocks addObject:new];
+    }
+    MutableArray<String *> *which = [MutableArray array];
+    for (Passed *b in blocks) { [which addObject:[String stringWithFormat:@"%@_%@", b.runs.type, b.runs.selector]]; }
+    String *first = [String stringWithFormat:@"%@$%@", [Unblock stem:callee], [which componentsJoinedByString:@"_"]];
+    for (Expr *b in brought) { [out addObject:b]; }
+    Expr *call = nil;
+    if (!to) { call = [Expr call:x selector:first]; }
+    else if (to.kind == VarExpr) { call = [Expr call:to.name selector:first]; }
+    else { Expr *made = [self expression:to at:spot in:env line:line]; if ([self failed]) { return nil; } call = [Expr send:first to:made]; }
+    for (Expr *o in out) { [call.parts addObject:o]; }
+    for (NamePair v in self.versions) { if ([v.first isEqualToString:x] && [v.second isEqualToString:first]) { return call; } }
+    [self.versions addObject:(NamePair){.first = x, .second = first}];
+    UInteger at = 0; Method *found = nil;
+    for (UInteger i = 0; i < self.program.implementations.count; i++) {
+        Named *n = self.program.implementations[i];
+        if (found || ![n.name isEqualToString:x]) { continue; }
+        for (Method *m in n.methods) { if (!found && m.sig.isMethod == callee.isMethod && [m.sig.selector isEqualToString:callee.selector]) { found = m; at = i; } }
+    }
+    if (!found) { [self wrong:[String stringWithFormat:@"`%@` is declared in @interface %@ but never implemented", s, x] line:callee.line]; return nil; }
+    Near *inside = [Near none]; Sig *sig = [callee copied]; sig.selector = first; sig.first = first; sig.contracts = [Unblock copy:callee.contracts];
+    for (Passed *b in blocks) { Runs *r = [b.runs bare]; for (InReach *k in b.with) { [k args:r.more]; } [inside.all addObject:[InReach named:b.name runs:r]]; }
+    [sig.params removeAllObjects];
+    for (Param *p in kept) { [inside.all addObject:[InReach of:p]]; [sig.params addObject:p]; }
+    [Unblock this:x of:callee into:inside];
+    for (Passed *b in blocks) { for (InReach *k in b.with) { [k params:sig.params]; [k bounds:sig.contracts]; [inside.all addObject:k]; } }
+    UInteger saved = self.count; self.count = 0; MutableArray<Stmt *> *body = [MutableArray array];
+    [self statements:found.body at:[Site at:at of:x first:first] in:inside out:body];
+    self.count = saved;
+    if ([self failed]) { return nil; }
+    Added *a = [[Added alloc] init]; a.at = at; a.type = x; a.method = [Method with:sig]; [Unblock self:callee in:body out:a.method.body]; [self.made addObject:a];
+    return call;
+}
+/// After a mistake it gives back what it got.
+- (Expr *)expression:(Expr *)e at:(Site *)spot in:(Near *)env line:(UInteger)line
+{
+    if ([self failed]) { return e; }
+    if (e.kind == BlockExpr) { [self wrong:@"a block can only be passed, or given to a variable of its type: it cannot be returned, or put in an array" line:line]; return e; }
+    if (e.kind == CallExpr) { Expr *made = [self call:e at:spot in:env line:line]; return made ? made : e; }
+    if (e.kind == SendExpr) {
+        MutableArray<Expr *> *args = [MutableArray array];
+        for (UInteger i = 1; i < e.parts.count; i++) { [args addObject:e.parts[i]]; }
+        if ([Unblock anyBlock:args] || [self anyTakes:e.selector]) {
+            String *of = [self sentTo:e.parts[0] selector:e.selector in:env line:line];
+            if ([self failed]) { return e; }
+            Expr *made = [self version:of to:e.parts[0] selector:e.selector args:args at:spot in:env line:line];
+            return made ? made : e;
+        }
+    }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *p in e.parts) { Expr *made = [self expression:p at:spot in:env line:line]; [parts addObject:made]; }
+    return [Ways rebuilt:e parts:parts];
+}
+- (Expr *)single:(BOOL)isShort of:(Expr *)e { if (!isShort) { return e; } Expr *c = [Expr make:CastExpr of:e]; c.type = FloatNumber; return c; }
+/// `f(…)`, which is a block, or one of the functions that are always there
+- (Expr *)function:(String *)f args:(Array<Expr *> *)args at:(Site *)spot in:(Near *)env line:(UInteger)line
+{
+    InReach *k = [env find:f];
+    if (k) {
+        if (k.kind == BlockKept) {
+            if (args.count != k.runs.arity) { [self wrong:[String stringWithFormat:@"the block `%@` takes %lu arguments, not %lu", f, k.runs.arity, args.count] line:line]; return nil; }
+            Expr *call = [Expr call:k.runs.type selector:k.runs.selector];
+            for (Expr *a in args) { Expr *made = [self expression:a at:spot in:env line:line]; [call.parts addObject:made]; }
+            for (Expr *m in k.runs.more) { [call.parts addObject:m]; }
+            return call;
+        }
+        [self wrong:[String stringWithFormat:@"`%@` is not a block, and there are no functions but in an @interface: `[Name %@:…]`", f, f] line:line]; return nil;
+    }
+    if ([f isEqualToString:@"exp"]) {
+        if (args.count != 1) { [self wrong:[String stringWithFormat:@"`exp` takes one number, not %lu", args.count] line:line]; return nil; }
+        Expr *of = [self expression:args[0] at:spot in:env line:line];
+        return [Expr send:@"^exp" to:of];
+    }
+    // C's `sqrtf` is `sqrt` of a `float`
+    BOOL ends = [f hasSuffix:@"f"]; String *cut = ends ? [f substringToIndex:f.length - 1] : f;
+    BOOL isShort = ends && ![cut isEqualToString:@"abs"] && [Unblock isMath:cut]; String *plain = isShort ? cut : f;
+    if ([Unblock isMath:plain]) {
+        if (args.count != 1) { [self wrong:[String stringWithFormat:@"`%@` takes one number, not %lu", f, args.count] line:line]; return nil; }
+        Expr *of = [self expression:args[0] at:spot in:env line:line]; Expr *call = [Expr call:@"#math" selector:plain]; [call.parts addObject:[self single:isShort of:of]];
+        return call;
+    }
+    BOOL isSingle = [f isEqualToString:@"copysignf"];
+    if ([f isEqualToString:@"MIN"] || [f isEqualToString:@"MAX"] || [f isEqualToString:@"copysign"] || isSingle) {
+        if (args.count != 2) { [self wrong:[String stringWithFormat:@"`%@` takes two numbers, not %lu", f, args.count] line:line]; return nil; }
+        Expr *a = [self expression:args[0] at:spot in:env line:line]; Expr *b = [self expression:args[1] at:spot in:env line:line];
+        return [Expr make:[f isEqualToString:@"MIN"] ? Least : [f isEqualToString:@"MAX"] ? Most : Like of:[self single:isSingle of:a] and:[self single:isSingle of:b]];
+    }
+    if ([f isEqualToString:@"__builtin_expect"]) {
+        BOOL isSaid = args.count == 2;
+        if (isSaid) { Expr *how = args[1]; isSaid = (how.kind == BoolExpr || how.kind == IntExpr) && how.number < 2; }
+        if (!isSaid) { [self wrong:@"`__builtin_expect` takes a condition, and `YES` or `NO` for what it mostly is" line:line]; return nil; }
+        Expr *of = [self expression:args[0] at:spot in:env line:line]; Expr *call = [Expr call:@"#math" selector:args[1].number == 1 ? @"#mostly" : @"#seldom"]; [call.parts addObject:of];
+        return call;
+    }
+    if ([f isEqualToString:@"min"] || [f isEqualToString:@"max"]) { [self wrong:[String stringWithFormat:@"write `%@`, as in Objective-C", [f isEqualToString:@"min"] ? @"MIN" : @"MAX"] line:line]; return nil; }
+    isShort = ends && [Unblock library:cut] > 0; plain = isShort ? cut : f; UInteger takes = [Unblock library:plain];
+    if (takes > 0) {
+        if (args.count != takes) { [self wrong:[String stringWithFormat:@"`%@` takes %@, not %lu", f, takes == 1 ? @"one number" : @"two numbers", args.count] line:line]; return nil; }
+        Expr *call = [Expr call:@"#lib" selector:plain];
+        for (Expr *a in args) { Expr *made = [self expression:a at:spot in:env line:line]; [call.parts addObject:[self single:isShort of:made]]; }
+        return call;
+    }
+    [self wrong:[String stringWithFormat:@"`%@` is not a block, and there are no functions but in an @interface: `[Name %@:…]`", f, f] line:line];
+    return nil;
+}
+- (Expr *)call:(Expr *)e at:(Site *)spot in:(Near *)env line:(UInteger)line
+{
+    String *x = e.name; String *s = e.selector;
+    if ([x hasPrefix:@"^"]) { return [self function:[env meant:[x substringFromIndex:1]] args:e.parts at:spot in:env line:line]; }
+    if ([s isEqualToString:@"sortUsingComparator:"] && e.parts.count == 1) { return [self sort:x by:e.parts[0] at:spot in:env line:line]; }
+    InReach *k = [env find:x];
+    if ([s isEqualToString:@"sort"] && e.parts.count == 0 && k) {
+        if ((k.kind == ArrayKept || k.kind == GrowingKept) && [Numbers named:k.of] != NoNumber) { [self sorted:k.of]; }
+    }
+    if ([x isEqualToString:@"Wyve$Parallel"] && ![self.program interfaceNamed:x]) { [self add:@"#parallel" file:@"parallel.wyv" type:@""]; if ([self failed]) { return nil; } }
+    BOOL takes = NO; Named *of = [self.program interfaceNamed:x]; BOOL has = [Unblock anyBlock:e.parts];
+    if (of) { for (Sig *d in of.sigs) { if ([d.selector isEqualToString:s] && [Unblock takes:d]) { takes = YES; } } }
+    if ((k || [x isEqualToString:@"self"] || [x containsString:@"."]) && (has || [self anyTakes:s])) {
+        Expr *to = [Ways variable:x]; String *type = [self sentTo:to selector:s in:env line:line];
+        if ([self failed]) { return nil; }
+        return [self version:type to:to selector:s args:e.parts at:spot in:env line:line];
+    }
+    if (takes || has) { return [self version:x to:nil selector:s args:e.parts at:spot in:env line:line]; }
+    Expr *call = [Expr call:x selector:s];
+    for (Expr *a in e.parts) { Expr *made = [self expression:a at:spot in:env line:line]; [call.parts addObject:made]; }
+    return call;
+}
+/// `[xs sortUsingComparator:by]`
+- (Expr *)sort:(String *)x by:(Expr *)by at:(Site *)spot in:(Near *)env line:(UInteger)line
+{
+    InReach *k = [env find:x]; BOOL isArray = NO;
+    if (k) { isArray = k.kind == ArrayKept || k.kind == GrowingKept; }
+    if (!isArray) { [self wrong:[String stringWithFormat:@"`%@` is not an array", x] line:line]; return nil; }
+    if (k.kind == ArrayKept && k.isConst) { [self wrong:[String stringWithFormat:@"`%@` is `const`, so it cannot be sorted", x] line:line]; return nil; }
+    Pair *two = nil; String *type = [k.of isEqualToString:@"Wyve$Wide"] ? @"Wyve$UInt64" : k.of;
+    if (by.kind == BlockExpr && by.params.count == 2) { if ([by.params[0].type isEqualToString:k.of] && [by.params[1].type isEqualToString:k.of]) { two = [Pair of:by in:self.program]; } }
+    MutableArray<Expr *> *args = [MutableArray array]; [args addObject:[Ways variable:x]];
+    int way = 0;
+    if (two) { way = [two plain]; }
+    if (way != 0) {
+        [self sorted:type]; Expr *call = [Expr call:@"Wyve$Sort" selector:[String stringWithFormat:@"%@%@:count:", type, way > 0 ? @"" : @"Down"]];
+        [call.parts addObject:args[0]]; [call.parts addObject:[Ways variable:[x stringByAppendingString:@".#"]]];
+        return call;
+    }
+    if ([type isEqualToString:@"Wyve$String"]) {
+        [self add:type file:@"order_strings.wyv" type:@""]; [args addObject:by];
+        if ([self failed]) { return nil; }
+        return [self version:@"Wyve$Order" to:nil selector:@"strings:by:" args:args at:spot in:env line:line];
+    }
+    [args addObject:[Ways variable:[x stringByAppendingString:@".#"]]]; [args addObject:by]; UInt64 size = [self sizeOf:type];
+    [self add:type file:size > 32 ? @"order_wide.wyv" : size > 12 ? @"order_middle.wyv" : [Numbers named:type] != NoNumber ? @"order_numbers.wyv" : @"order_small.wyv" type:type];
+    if ([self failed]) { return nil; }
+    if (two) {
+        // by a number that each has: that is worked out once
+        Expr *key = [two key];
+        if (key) {
+            [self add:[type stringByAppendingString:@" by number"] file:size > 12 ? @"keyed_wide.wyv" : @"keyed_small.wyv" type:type]; [self sorted:@"Wyve$UInt64"]; [args addObject:key];
+            if ([self failed]) { return nil; }
+            return [self version:@"Wyve$Order" to:nil selector:[type stringByAppendingString:@"Keyed:count:by:key:"] args:args at:spot in:env line:line];
+        }
+        MutableArray<Expr *> *asked = [MutableArray array]; [two texts:asked];
+        if (asked.count > 0) {
+            [self add:@"Wyve$Start" file:@"order_middle.wyv" type:@"Wyve$Start"]; [self add:[type stringByAppendingString:@" by text"] file:@"by_text.wyv" type:type];
+            for (Expr *a in asked) { [args addObject:a]; }
+            if ([self failed]) { return nil; }
+            return [self version:@"Wyve$Order" to:nil selector:[type stringByAppendingString:@"ByText:count:by:start:common:size:"] args:args at:spot in:env line:line];
+        }
+    }
+    return [self version:@"Wyve$Order" to:nil selector:[type stringByAppendingString:@":count:by:"] args:args at:spot in:env line:line];
+}
+/// `int (^more)(int) = …;` gives the block a name. As in Objective-C it keeps what the numbers, strings and structs around it are now: these are the copies.
+- (void)variable:(Stmt *)s at:(Site *)spot in:(Near *)env out:(MutableArray<Stmt *> *)out
+{
+    String *x = s.name; UInteger l = s.line; Expr *e = s.exprs[0];
+    if ([env find:x]) { [self wrong:[String stringWithFormat:@"`%@` is already defined", x] line:l]; return; }
+    if (e.kind == VarExpr) { InReach *k = [env find:e.name]; if (k) { if (k.kind == BlockKept) { [env first:[InReach named:x runs:k.runs]]; return; } } }
+    if (e.kind != BlockExpr) { [self wrong:[String stringWithFormat:@"`%@` needs a block, `^(…) { … }`", x] line:l]; return; }
+    MutableArray<InReach *> *captures = [MutableArray array]; Runs *r = [self block:e type:s.type at:spot in:env captures:captures];
+    if ([self failed]) { return; }
+    MutableArray<InReach *> *kept = [MutableArray array]; [kept addObject:[InReach named:x runs:r]];
+    for (InReach *c in captures) {
+        BOOL isCopy = c.kind == ValueKept && !c.isPointer; InReach *k = isCopy ? [c called:[String stringWithFormat:@"%@$%@", c.name, x]] : c;
+        if (isCopy) {
+            Stmt *copy = c.typeName.length > 0 ? [Stmt make:RecordStmt type:c.typeName name:k.name of:[Ways variable:c.name] line:l] : [Stmt declare:c.number name:k.name of:[Ways variable:c.name] line:l];
+            [out addObject:copy];
+        }
+        [k args:r.more];
+        // an array stays what it is, also if this block only reads it
+        if (isCopy) { [kept addObject:k]; } else if (![env find:k.name]) { [kept addObject:k]; }
+    }
+    for (InReach *k in env.all) { [kept addObject:k]; }
+    env.all = kept;
+}
+- (Number)given:(String *)type method:(BOOL)method selector:(String *)s
+{
+    for (Named *i in self.program.interfaces) {
+        if (![i.name isEqualToString:type]) { continue; }
+        for (Sig *d in i.sigs) { if (d.isMethod == method && [d.selector isEqualToString:s]) { return d.gift == NumberGiven ? d.number : NoNumber; } }
+    }
+    return NoNumber;
+}
+/// The type of a number, where that is plain to see: it is worked out for all only when there are no blocks any more.
+- (Number)numberOf:(Expr *)e in:(Near *)env
+{
+    if (e.kind == IntExpr) { return [Constants written:[Expr make:Add of:e and:[Expr make:IntExpr number:0]]]; }
+    if (e.kind == FloatExpr) { return FloatNumber; }
+    if (e.kind == DoubleExpr) { return DoubleNumber; }
+    if (e.kind == BoolExpr || e.kind == NotExpr) { return BoolNumber; }
+    if (e.kind == CastExpr) { return e.type; }
+    if (e.kind == NegExpr) { return [self numberOf:e.parts[0] in:env]; }
+    if (e.kind == VarExpr) {
+        String *x = e.name;
+        if ([x hasSuffix:@".count"] || [x hasSuffix:@".length"] || [x hasSuffix:@".#"]) { return UInt64Number; }
+        String *head = [Walk head:x]; InReach *k = [env find:[head isEqualToString:@"self"] ? @"this$" : head];
+        if (!k) { return NoNumber; }
+        if (k.kind != ValueKept) { return NoNumber; }
+        if (head.length == x.length) { return k.isPointer ? NoNumber : k.number; }
+        if (k.typeName.length == 0 || k.isPointer) { return NoNumber; }
+        Named *n = [self.program structNamed:k.typeName]; String *f = [x substringFromIndex:head.length + 1];
+        if (n) { for (Field one in n.fields) { if ([one.name isEqualToString:f]) { return one.number; } } }
+        return NoNumber;
+    }
+    if (e.kind == IndexExpr) {
+        InReach *k = [env find:e.name];
+        if (!k) { return NoNumber; }
+        if (k.kind == ArrayKept || k.kind == GrowingKept) { return [Numbers named:k.of]; }
+        return k.kind == ValueKept && !k.isPointer && [k.typeName isEqualToString:@"Wyve$String"] ? ByteNumber : NoNumber;
+    }
+    if (e.kind == BinaryExpr) {
+        if ([Constants isTest:e.op]) { return BoolNumber; }
+        if (e.op == ShiftLeft || e.op == ShiftRight || e.op == Pack || e.op == Unpack) { return [Constants worked:[self numberOf:e.parts[0] in:env] and:NoNumber]; }
+        BOOL first = e.parts[0].kind == IntExpr; BOOL second = e.parts[1].kind == IntExpr;
+        if (first && second) { return [Constants written:e]; }
+        Number a = first ? NoNumber : [self numberOf:e.parts[0] in:env]; Number b = second ? NoNumber : [self numberOf:e.parts[1] in:env];
+        if ((!first && a == NoNumber) || (!second && b == NoNumber)) { return NoNumber; }
+        return e.op == Least || e.op == Most ? [Constants common:a and:b] : [Constants worked:a and:b];
+    }
+    if (e.kind == CallExpr) {
+        InReach *k = [env find:e.name];
+        if (k) { return k.kind == ValueKept && k.typeName.length > 0 && !k.isPointer ? [self given:k.typeName method:YES selector:e.selector] : NoNumber; }
+        if (![e.name isEqualToString:@"self"]) { return [self given:e.name method:NO selector:e.selector]; }
+        InReach *this = [env find:@"this$"];
+        return this ? [self given:this.typeName method:YES selector:e.selector] : NoNumber;
+    }
+    return NoNumber;
+}
+/// What is known after the statement
+- (void)after:(Stmt *)s in:(Near *)env
+{
+    String *t = s.type; String *x = s.name;
+    switch (s.kind) {
+        case DeclareStmt: [env first:[InReach named:x type:(Type){.number = s.number, .name = @"", .isPointer = NO, .isConst = NO}]]; break;
+        case RecordStmt:
+            if (![t hasPrefix:@"#"]) { [env first:[InReach named:x type:(Type){.number = NoNumber, .name = t, .isPointer = NO, .isConst = NO}]]; break; }
+            if ([t isEqualToString:@"#auto"]) {
+                Number n = NoNumber;
+                if (s.exprs.count > 0) { n = [self numberOf:s.exprs[0] in:env]; }
+                if (n == NoNumber) { [self.unknown addObject:x]; } else { [env first:[InReach named:x type:(Type){.number = n, .name = @"", .isPointer = NO, .isConst = NO}]]; }
+            }
+            break;
+        case RecordsStmt: [env first:[InReach named:x kind:ArrayKept of:t]]; break;
+        case BufferStmt: [env first:[InReach named:x kind:ArrayKept of:[Numbers nameOf:s.number]]]; break;
+        case PointerStmt:
+            if ([t isEqualToString:@"Wyve$String"] || [t isEqualToString:@"mutable Wyve$String"]) { [env first:[InReach named:x kind:GrowingKept of:@"Wyve$String"]]; }
+            else { [env first:[InReach named:x kind:ArrayKept of:t]]; }
+            break;
+        case GrowingStmt: {
+            InReach *k = [env find:x];
+            if ([t isEqualToString:@"fixed"]) {
+                // a block may read it: also what a call returned, or what is held as it was made
+                if (k) { if (k.kind == ArrayKept || (k.kind == GrowingKept && ![k.of isEqualToString:@"Wyve$String"])) { InReach *n = [InReach named:x kind:ArrayKept of:k.of]; n.isConst = YES; [env first:n]; } }
+            } else if ([t isEqualToString:@"frozen"]) {
+                // a dictionary, too
+                if (k) { if (k.kind == ValueKept && k.isPointer && !k.isLocked && [k.typeName hasPrefix:@"dictionary "]) { Type c = [k type]; c.isConst = YES; [env first:[InReach named:x type:c]]; } }
+            } else if ([t hasPrefix:@"dictionary "]) { [env first:[InReach named:x type:(Type){.number = NoNumber, .name = t, .isPointer = YES, .isConst = NO}]]; }
+            else { [env first:[InReach named:x kind:GrowingKept of:t]]; }
+            break;
+        }
+        default: break;
+    }
+}
+- (void)statements:(Array<Stmt *> *)body at:(Site *)spot in:(Near *)around out:(MutableArray<Stmt *> *)out
+{
+    Near *env = [around copied];
+    for (Stmt *s in body) {
+        if ([self failed]) { return; }
+        UInteger l = s.line;
+        if (s.kind == RecordStmt && [s.type hasPrefix:@"^"] && s.exprs.count == 1) { [self variable:s at:spot in:env out:out]; continue; }
+        if (s.kind == SetStmt) {
+            InReach *k = [env find:s.name];
+            if (k) { if (k.kind == BlockKept) { [self wrong:[String stringWithFormat:@"`%@` keeps the block that it has: which one a call runs is known when compiling", s.name] line:l]; return; } }
+        }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { Expr *made = [self expression:e at:spot in:env line:l]; [new.exprs addObject:made]; }
+        if ([self failed]) { return; }
+        Near *inside = env;
+        if (s.kind == LoopStmt) { inside = [env copied]; [inside first:[InReach named:s.name type:[Unblock typeNamed:@"Wyve$UInt64"]]]; }
+        [self statements:s.body at:spot in:inside out:new.body]; [self statements:s.other at:spot in:inside out:new.other];
+        [out addObject:new]; [self after:s in:env];
+    }
+}
+/// A function that is passed no block here is still to be checked: with one that does nothing
+- (void)unused:(Method *)m of:(Named *)n at:(UInteger)at
+{
+    Sig *d = m.sig; String *start = [[Unblock stem:d] stringByAppendingString:@"$"]; BOOL declared = NO; Named *i = [self.program interfaceNamed:n.name];
+    for (NamePair v in self.versions) { if ([v.first isEqualToString:n.name] && [v.second hasPrefix:start]) { return; } }
+    if (i) { for (Sig *s in i.sigs) { if (s.isMethod == d.isMethod && [s.selector isEqualToString:d.selector]) { declared = YES; } } }
+    if (!declared) { [self wrong:[String stringWithFormat:@"`%@` is not declared in @interface %@", d.selector, n.name] line:d.line]; return; }
+    MutableArray<Expr *> *args = [MutableArray array]; Near *env = [Near none];
+    for (Param *p in d.params) {
+        [env.all addObject:[InReach of:p]];
+        if (![Unblock isBlockType:p.typeName]) { [args addObject:[Ways variable:p.name]]; continue; }
+        MutableArray<String *> *types = [MutableArray array]; [Unblock types:p.typeName into:types]; String *ret = types[0]; String *text = @"";
+        if ([ret isEqualToString:@"void"]) { text = @"}"; }
+        else if ([ret isEqualToString:@"BOOL"]) { text = @"return NO; }"; }
+        else if ([ret isEqualToString:@"Wyve$String"]) { text = @"return @\"\"; }"; }
+        else if ([Numbers named:ret] == NoNumber) { text = [String stringWithFormat:@"return (%@){0}; }", ret]; }
+        else { text = [String stringWithFormat:@"return (%@)0; }", ret]; }
+        Lexer lexer = [Lexer new]; lexer.text = text; lexer.line = d.line; lexer.inside = YES;
+        if (![lexer readAll]) { [self wrong:lexer.why line:lexer.whyLine]; return; }
+        Namer names = [Namer new]; [names readOwn:lexer.tokens]; Expr *block = [Expr make:BlockExpr number:0]; block.line = d.line;
+        for (UInteger k = 1; k < types.count; k++) { [block.params addObject:(BlockParam){.type = types[k], .name = [String stringWithFormat:@"x%lu", k - 1]}]; }
+        for (Token t in names.tokens) { if (t.kind != EndToken) { [block.body addObject:t]; } }
+        [args addObject:block];
+    }
+    self.count = 0; [Unblock this:n.name of:d into:env];
+    [self version:n.name to:d.isMethod ? [Ways variable:@"self"] : nil selector:d.selector args:args at:[Site at:at of:n.name first:[[Unblock stem:d] stringByAppendingString:@"$unused"]] in:env line:d.line];
+}
+- (void)work
+{
+    Flat *p = self.program; BOOL takes = NO; BOOL works = NO;
+    for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { if ([Unblock takes:s]) { takes = YES; } } }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!takes && !works) { works = [Unblock hasWork:m.body]; } } }
+    if (!takes && !works) { return; }
+    // what is written is there until the end: a version is made from it
+    UInteger many = p.implementations.count; MutableArray<Named *> *done = [MutableArray array];
+    for (UInteger at = 0; at < many; at++) {
+        Named *n = p.implementations[at]; Named *out = [Named called:n.name line:n.line]; [done addObject:out];
+        for (Method *m in n.methods) {
+            if ([Unblock takes:m.sig]) { continue; }
+            if (!takes) { if (![Unblock hasWork:m.body]) { [out.methods addObject:m]; continue; } }
+            self.count = 0; Near *env = [Near none]; MutableArray<Stmt *> *body = [MutableArray array];
+            for (Param *q in m.sig.params) { [env.all addObject:[InReach of:q]]; }
+            [Unblock this:n.name of:m.sig into:env];
+            [self statements:m.body at:[Site at:at of:n.name first:[Unblock stem:m.sig]] in:env out:body];
+            if ([self failed]) { return; }
+            Method *new = [Method with:m.sig]; [Unblock self:m.sig in:body out:new.body]; [out.methods addObject:new];
+        }
+    }
+    for (UInteger at = 0; at < many; at++) {
+        Named *n = p.implementations[at];
+        for (Method *m in n.methods) { if ([Unblock takes:m.sig]) { [self unused:m of:n at:at]; if ([self failed]) { return; } } }
+    }
+    // the versions of what is in the compiler's own text have an implementation of their own
+    for (UInteger at = many; at < p.implementations.count; at++) {
+        Named *n = p.implementations[at]; Named *out = [Named called:n.name line:n.line]; [done addObject:out];
+        for (Method *m in n.methods) { if (![Unblock takes:m.sig]) { [out.methods addObject:m]; } }
+    }
+    for (Named *i in p.interfaces) {
+        MutableArray<Sig *> *left = [MutableArray array];
+        for (Sig *s in i.sigs) { if (![Unblock takes:s]) { [left addObject:s]; } }
+        i.sigs = left;
+    }
+    for (Added *a in self.made) { Named *i = [p interfaceNamed:a.type]; if (i) { [i.sigs addObject:[a.method.sig copied]]; } [done[a.at].methods addObject:a.method]; }
+    p.implementations = done;
+}
++ (void)run:(Flat *)p
+{
+    Unblock *u = [[Unblock alloc] init]; u.program = p; u.made = [MutableArray array]; u.versions = [MutableArray array]; u.orders = [MutableArray array]; u.sorts = [MutableArray array];
+    u.unknown = [MutableArray array];
+    [u work]; p.sorts = u.sorts;
+}
+@end

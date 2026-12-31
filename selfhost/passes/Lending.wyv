@@ -1,0 +1,452 @@
+// `[U add:6 to:p.xs]`, where the method changes the array that it is passed, and that is one in a struct. An array in a struct is no array of its
+// own: a later pass has all of them in one. So there is a version of the method that gets the struct, or what that is in with the subscripts, and
+// in which `xs` is `p.xs`, written out. Nothing is copied. What cannot be done to an array in a struct, such as sorting it, is done to a copy that
+// is then put back. Does what `lent.rt` does.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Join.wyv"
+#import "../Walk.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+#import "../Instead.wyv"
+#import "../Holds.wyv"
+#import "../Subscripts.wyv"
+
+/// An argument that is such an array: which one, the variable that it is in, the path from there, and the subscripts
+@interface Lent : Object
+@property UInteger place;
+@property (copy) String *head;
+@property (copy) String *path;
+@property (strong) MutableArray<Expr *> *ways;
+- (instancetype)init;
+@end
+
+/// A call with such arguments: of which interface, what it is sent to, or nil if it belongs to the interface, and the method
+@interface LentCall : Object
+@property (copy) String *name;
+@property (strong) Expr *to;
+@property (strong) Method *method;
+@property (strong) MutableArray<Lent *> *all;
+- (instancetype)init;
+@end
+
+/// Where an argument of a version is: which one, its path, and how many subscripts it has
+@interface LentPlace : Struct
+@property UInteger place;
+@property String *path;
+@property UInteger ways;
+@end
+
+/// A version of a method that is wanted. `of` is the type of what the arrays are in, as for a variable.
+@interface Wanted : Object
+@property (copy) String *name;
+@property (strong) Method *method;
+@property (strong) MutableArray<LentPlace> *lent;
+@property (copy) String *of;
+- (instancetype)init;
+- (BOOL)isSame:(Wanted *)other;
+/// Is it a struct itself, and no array or dictionary of some?
+- (BOOL)isSingle;
+/// The first part of its selector, and all of it for so many arguments
+- (String *)first:(UInteger)number;
+- (String *)selector:(UInteger)number arguments:(UInteger)many;
+@end
+
+@interface Lending : Object
+@property (strong) Flat *program;
+@property (strong) Scope *scope;
+@property (strong) MutableArray<Wanted *> *wanted;
+@property UInteger count;
+- (instancetype)init;
++ (void)run:(Flat *)p;
++ (BOOL)isSingle:(String *)type;
+/// Is `x`, all of it or something in it, in `e`?
++ (BOOL)says:(String *)x in:(Expr *)e;
++ (BOOL)saysAny:(String *)x in:(Array<Stmt *> *)body;
+/// Can what is asked of the array `x` be asked of one in a struct?
++ (BOOL)fits:(String *)x in:(Expr *)e;
++ (BOOL)fitsAll:(String *)x in:(Array<Stmt *> *)body;
+- (Method *)method:(String *)selector of:(String *)name isMethod:(BOOL)isMethod;
+- (String *)end:(String *)x ways:(UInteger)ways;
+- (Lent *)lent:(Expr *)e of:(String *)of place:(UInteger)place;
+- (LentCall *)called:(Expr *)e;
+- (Expr *)version:(Expr *)e;
+- (UInteger)want:(Wanted *)w;
+- (Expr *)expression:(Expr *)e;
+- (Method *)made:(UInteger)k;
+- (Stmt *)borrow:(Lent *)l of:(String *)of as:(String *)t line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (Stmt *)sorted:(Stmt *)s;
+- (Expr *)copying:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out after:(MutableArray<Stmt *> *)after;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+
+@implementation Lent
+- (instancetype)init { self.head = @""; self.path = @""; self.ways = [MutableArray array]; return self; }
+@end
+@implementation LentCall
+- (instancetype)init { self.name = @""; self.all = [MutableArray array]; return self; }
+@end
+@implementation Wanted
+- (instancetype)init { self.name = @""; self.of = @""; self.lent = [MutableArray array]; return self; }
+- (BOOL)isSame:(Wanted *)o
+{
+    Method *m = self.method; Method *n = o.method; Sig *a = m.sig; Sig *b = n.sig;
+    if (![self.name isEqualToString:o.name] || ![self.of isEqualToString:o.of] || a.isMethod != b.isMethod || ![a.selector isEqualToString:b.selector]) { return NO; }
+    if (self.lent.count != o.lent.count) { return NO; }
+    for (UInteger i = 0; i < self.lent.count; i++) {
+        LentPlace x = self.lent[i]; LentPlace y = o.lent[i];
+        if (x.place != y.place || x.ways != y.ways || ![x.path isEqualToString:y.path]) { return NO; }
+    }
+    return YES;
+}
+- (BOOL)isSingle { return [Lending isSingle:self.of]; }
+- (String *)first:(UInteger)number
+{
+    Method *m = self.method; Sig *s = m.sig; String *all = s.selector; UInteger end = 0;
+    while (end < all.length && all[end] != ':') { end += 1; }
+    return [String stringWithFormat:@"%@$held%llu", [all substringToIndex:end], (UInt64)number];
+}
+- (String *)selector:(UInteger)number arguments:(UInteger)many
+{
+    MutableString *all = [MutableString string]; [all appendString:[self first:number]];
+    if (many > 0) { [all appendString:@":"]; }
+    for (UInteger i = 1; i < many; i++) { [all appendString:@"a:"]; }
+    return [all copy];
+}
+@end
+
+@implementation Lending
+- (instancetype)init { self.wanted = [MutableArray array]; return self; }
++ (BOOL)isSingle:(String *)type { return ![type hasPrefix:@"[]"] && ![type hasPrefix:@"dictionary "]; }
++ (BOOL)says:(String *)x in:(Expr *)e
+{
+    // what is in a block is only read later
+    if (e.kind == BlockExpr) { return YES; }
+    if ((e.kind == VarExpr || e.kind == IndexExpr || e.kind == CallExpr) && [Ways is:e.name in:x]) { return YES; }
+    for (Expr *p in e.parts) { if ([Lending says:x in:p]) { return YES; } }
+    return NO;
+}
++ (BOOL)saysAny:(String *)x in:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        if ((s.kind == SetStmt || s.kind == AssignStmt) && [Ways is:s.name in:x]) { return YES; }
+        for (Expr *e in s.exprs) { if ([Lending says:x in:e]) { return YES; } }
+        if ([Lending saysAny:x in:s.body]) { return YES; }
+        if ([Lending saysAny:x in:s.other]) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)fits:(String *)x in:(Expr *)e
+{
+    if (e.kind == BlockExpr) { return NO; }
+    if (e.kind == CallExpr && [e.name isEqualToString:x]) {
+        Array<String *> *anywhere = @[@"addObject:", @"addObjectsFromArray:", @"removeLastObject", @"removeAllObjects", @"removeObjectAtIndex:", @"insertObject:atIndex:",
+            @"replaceObjectAtIndex:withObject:", @"removeObject:", @"exchangeObjectAtIndex:withObjectAtIndex:", @"containsObject:", @"objectAtIndex:", @"count", @"#at:"];
+        if (![anywhere containsObject:e.selector]) { return NO; }
+    }
+    for (Expr *p in e.parts) { if (![Lending fits:x in:p]) { return NO; } }
+    return YES;
+}
++ (BOOL)fitsAll:(String *)x in:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        // another name for it is seen to before
+        if (s.kind == SetStmt && [s.name isEqualToString:x]) { return NO; }
+        if ((s.kind == PointerStmt || s.kind == ReturnStmt) && s.exprs.count > 0) { if ([s.exprs[0] isName:x]) { return NO; } }
+        for (Expr *e in s.exprs) { if (![Lending fits:x in:e]) { return NO; } }
+        if (![Lending fitsAll:x in:s.body]) { return NO; }
+        if (![Lending fitsAll:x in:s.other]) { return NO; }
+    }
+    return YES;
+}
+- (Method *)method:(String *)selector of:(String *)name isMethod:(BOOL)isMethod
+{
+    Flat *p = self.program;
+    for (Named *i in p.implementations) {
+        if (![i.name isEqualToString:name]) { continue; }
+        for (Method *m in i.methods) { Sig *s = m.sig; if (s.isMethod == isMethod && [s.selector isEqualToString:selector]) { return m; } }
+    }
+    return nil;
+}
+/// The type at the end of a way, which has so many subscripts. Empty: it does not have that many.
+- (String *)end:(String *)x ways:(UInteger)ways
+{
+    Array<String *> *parts = [x componentsSeparatedByString:@"."]; Scope *scope = self.scope; UInteger left = ways;
+    if (![scope knows:parts[0]]) { return @""; }
+    String *type = [scope held:parts[0]];
+    if (![Lending isSingle:type]) {
+        if (left == 0) { return @""; }
+        left -= 1;
+        type = [type hasPrefix:@"[]"] ? [type substringFromIndex:2] : [Holds valueIn:[type substringFromIndex:11]];
+    }
+    for (UInteger k = 1; k < parts.count; k++) {
+        if ([type hasPrefix:@"["]) {
+            if (left == 0) { return @""; }
+            left -= 1; type = [Ways held:type];
+        }
+        type = [Holds typed:parts[k] in:type of:self.program];
+        if (type.length == 0) { return @""; }
+    }
+    return left == 0 ? type : @"";
+}
+/// The array of `of` in a struct that `e` is, if that can grow, or nil. With an empty `of` it can hold anything.
+- (Lent *)lent:(Expr *)e of:(String *)of place:(UInteger)place
+{
+    Lent *l = [[Lent alloc] init]; String *x = e.name; l.place = place;
+    if (e.kind != VarExpr) {
+        Way *w = [Ways of:e];
+        if (!w) { return nil; }
+        x = w.name; l.ways = w.subscripts;
+    }
+    String *head = [Walk head:x];
+    if (head.length == x.length) { return nil; }
+    String *type = [self end:x ways:l.ways.count]; l.head = head; l.path = [x substringFromIndex:head.length + 1];
+    BOOL isTexts = [type hasPrefix:@"Wyve$Texts_"]; BOOL fits = NO;
+    if ([of isEqualToString:@"Wyve$String"]) { fits = isTexts; }
+    else { fits = [type isEqualToString:[String stringWithFormat:@"[+%@]", of]] || [type isEqualToString:[@"[+" stringByAppendingString:of]]; }
+    return fits ? l : nil;
+}
+/// The method that is called, with what is sent to it, if it gets such an array. Nil for all else
+- (LentCall *)called:(Expr *)e
+{
+    if (e.kind != CallExpr && e.kind != SendExpr) { return nil; }
+    LentCall *c = [[LentCall alloc] init]; Scope *scope = self.scope; UInteger first = e.kind == SendExpr ? 1 : 0;
+    if (e.kind == CallExpr) {
+        if ([e.name containsString:@"."] || [scope knows:e.name]) { c.name = [self end:e.name ways:0]; c.to = [Ways variable:e.name]; if (c.name.length == 0) { return nil; } }
+        else { c.name = e.name; }
+    } else {
+        Way *w = [Ways of:e.parts[0]];
+        if (!w) { return nil; }
+        String *type = [self end:w.name ways:w.subscripts.count]; c.to = e.parts[0];
+        if (type.length == 0) { return nil; }
+        c.name = [type hasPrefix:@"["] ? [Ways held:type] : type;
+    }
+    if ([Joiner isPrelude:c.name]) { return nil; }
+    Method *m = [self method:e.selector of:c.name isMethod:c.to ? YES : NO];
+    if (!m) { return nil; }
+    c.method = m; Sig *s = m.sig;
+    for (UInteger k = 0; k < s.params.count && k + first < e.parts.count; k++) {
+        Param *p = s.params[k];
+        if (!p.isPointer || p.isConst || ![p.typeName hasPrefix:@"growing "]) { continue; }
+        Lent *l = [self lent:e.parts[k + first] of:[p.typeName substringFromIndex:8] place:k];
+        if (l) { [c.all addObject:l]; }
+    }
+    return c.all.count > 0 ? c : nil;
+}
+- (UInteger)want:(Wanted *)w
+{
+    for (UInteger k = 0; k < self.wanted.count; k++) { if ([self.wanted[k] isSame:w]) { return k; } }
+    [self.wanted addObject:w];
+    return self.wanted.count - 1;
+}
+/// The call of a version of the method. Nil: there cannot be one.
+- (Expr *)version:(Expr *)e
+{
+    LentCall *c = [self called:e]; Scope *scope = self.scope;
+    if (!c) { return nil; }
+    String *head = c.all[0].head; Method *m = c.method; Sig *s = m.sig; Contracts *said = s.contracts; UInteger first = e.kind == SendExpr ? 1 : 0;
+    if (![scope knows:head] || ![said isNone]) { return nil; }
+    String *of = [scope held:head]; BOOL single = [Lending isSingle:of]; Expr *to = c.to; BOOL same = NO;
+    for (Lent *l in c.all) { if (![l.head isEqualToString:head]) { return nil; } }
+    // what they are in arrives once, and by no other name
+    for (UInteger k = first; k < e.parts.count; k++) {
+        BOOL own = NO;
+        for (Lent *l in c.all) { if (l.place == k - first) { own = YES; } }
+        if (!own) { if ([e.parts[k] isName:head]) { return nil; } }
+    }
+    if (to) { same = [to isName:head]; if ([Lending says:head in:to] && !(single && same)) { return nil; } if (single && !same) { return nil; } }
+    for (Lent *l in c.all) { if (![Lending fitsAll:s.params[l.place].name in:m.body]) { return nil; } }
+    if (single && !s.isMethod) { if ([Lending saysAny:@"self" in:m.body]) { return nil; } }
+    Wanted *w = [[Wanted alloc] init]; w.name = c.name; w.method = m; w.of = of;
+    for (Lent *l in c.all) { [w.lent addObject:(LentPlace){.place = l.place, .path = l.path, .ways = l.ways.count}]; }
+    UInteger number = [self want:w]; MutableArray<Expr *> *new = [MutableArray array]; BOOL isKeyed = [of hasPrefix:@"dictionary "];
+    for (UInteger k = first; k < e.parts.count; k++) {
+        Lent *here = nil;
+        for (Lent *l in c.all) { if (l.place == k - first) { here = l; } }
+        if (!here) { [new addObject:e.parts[k]]; continue; }
+        if (!single && c.all[0].place == k - first) { [new addObject:[Ways variable:head]]; }
+        for (UInteger j = 0; j < here.ways.count; j++) { Expr *i = here.ways[j]; [new addObject:j == 0 && isKeyed ? i : [Subscripts wide:i]]; }
+    }
+    String *selector = [w selector:number arguments:new.count]; Expr *call = [Expr call:single ? head : w.name selector:selector];
+    if (!single && to) { call = to.kind == VarExpr ? [Expr call:to.name selector:selector] : [Expr send:selector to:to]; }
+    for (Expr *a in new) { [call.parts addObject:a]; }
+    return call;
+}
+/// The version `k`, or nil if there cannot be one. Whose it is: the struct, or the interface of the method
+- (Method *)made:(UInteger)k
+{
+    Wanted *w = self.wanted[k]; Method *old = w.method; Sig *s = old.sig; BOOL single = [w isSingle]; UInteger lead = w.lent[0].place;
+    Sig *new = [s copied]; [new.params removeAllObjects]; Stmt *body = [Stmt make:PoolStmt name:@"" line:s.line]; BOOL isKeyed = [w.of hasPrefix:@"dictionary "];
+    for (Stmt *b in old.body) { [body.body addObject:b]; }
+    String *holder = single ? @"self" : [s.params[lead].name stringByAppendingString:@"$of"];
+    Scope *was = self.scope; Scope *scope = [[Scope alloc] init]; self.scope = scope; [scope add:holder as:w.of];
+    for (UInteger j = 0; j < s.params.count; j++) {
+        Param *p = s.params[j]; UInteger at = w.lent.count;
+        for (UInteger i = 0; i < w.lent.count; i++) { if (w.lent[i].place == j) { at = i; } }
+        if (at == w.lent.count) { [new.params addObject:p]; continue; }
+        if (!single && lead == j) {
+            Type t = (Type){.number = NoNumber, .name = isKeyed ? w.of : [@"growing " stringByAppendingString:[w.of substringFromIndex:2]], .isPointer = YES};
+            Param *h = [Param of:t]; h.name = holder; [new.params addObject:h];
+        }
+        MutableArray<Expr *> *ways = [MutableArray array];
+        for (UInteger i = 0; i < w.lent[at].ways; i++) {
+            Type t = (Type){.number = UInt64Number, .name = @""};
+            if (i == 0 && isKeyed) {
+                String *key = [Holds keyIn:[w.of substringFromIndex:11]];
+                if (key.length > 0) { t = (Type){.number = [Numbers named:key], .name = @""}; } else { t = (Type){.number = NoNumber, .name = @"Wyve$String"}; }
+            }
+            Param *x = [Param of:t]; x.name = [String stringWithFormat:@"%@$k%llu", p.name, (UInt64)i]; [new.params addObject:x];
+            [scope add:x.name as:@""]; [ways addObject:[Ways variable:x.name]];
+        }
+        String *there = [String stringWithFormat:@"%@.%@", holder, w.lent[at].path]; String *r = p.name; Stmt *next = [Stmt make:PoolStmt name:@"" line:s.line];
+        if (ways.count == 0) {
+            Stmt *uses = [Stmt make:PoolStmt name:@"" line:s.line];
+            [Bodies rename:body.body from:0 by:^String *(String *x) { return [Ways name:x from:r to:there]; } loops:NO out:uses.body];
+            [Bodies count:uses.body by:^String *(String *x) { return [Ways name:x from:r to:there]; } out:next.body];
+        } else {
+            Expr *way = [Holds way:there with:ways in:scope of:self.program];
+            if (!way) { self.scope = was; return nil; }
+            [[Instead in:self.program] write:body.body from:0 name:r way:way out:next.body];
+        }
+        body = next;
+    }
+    self.scope = was;
+    new.isMethod = s.isMethod || single; new.selector = [w selector:k arguments:new.params.count]; new.first = [w first:k];
+    Method *m = [[Method alloc] init]; m.sig = new; m.body = body.body;
+    return m;
+}
+- (Expr *)expression:(Expr *)e
+{
+    if (e.parts.count == 0) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) { Expr *made = [self expression:a]; [parts addObject:made]; }
+    Expr *new = [Ways rebuilt:e parts:parts]; Expr *other = [self version:new];
+    return other ? other : new;
+}
+/// `out` gets what makes `t` a copy of such an array, and what puts it back comes back. Nil: it cannot be copied.
+- (Stmt *)borrow:(Lent *)l of:(String *)of as:(String *)t line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    Scope *scope = self.scope; BOOL isKeyed = [[scope held:l.head] hasPrefix:@"dictionary "]; MutableArray<Expr *> *ways = [MutableArray array];
+    // each subscript is worked out once
+    for (UInteger j = 0; j < l.ways.count; j++) {
+        Expr *i = l.ways[j]; BOOL isPlain = i.kind == IntExpr || i.kind == TextExpr || (i.kind == VarExpr && ![i.name containsString:@"."]);
+        if (isPlain) { [ways addObject:i]; continue; }
+        if (j == 0 && isKeyed) { [self.program unsupported:@"a key that is worked out, for an array that is copied and put back: put the key in a variable first" line:line]; return nil; }
+        self.count += 1;
+        String *x = [String stringWithFormat:@"at$l%llu", (UInt64)self.count];
+        [out addObject:[Ways place:x of:i line:line]]; [ways addObject:[Ways variable:x]];
+    }
+    String *x = [String stringWithFormat:@"%@.%@", l.head, l.path]; Expr *from = [Ways variable:x];
+    if (ways.count > 0) { from = [Holds way:x with:ways in:scope of:self.program]; if (!from) { return nil; } }
+    Expr *copy = from.kind == VarExpr ? [Expr call:from.name selector:@"mutableCopy"] : [Expr send:@"mutableCopy" to:from];
+    [out addObject:[Stmt make:PointerStmt type:[@"mutable " stringByAppendingString:of] name:t of:copy line:line]];
+    if (ways.count == 0) { return [Stmt set:x to:[Ways variable:t] line:line]; }
+    Expr *at = ways[0];
+    if (ways.count > 1) { at = [Expr call:@"#inside" selector:@""]; for (Expr *i in ways) { [at.parts addObject:i]; } }
+    return [[[Stmt make:AssignStmt name:x line:line] with:at] with:[Ways variable:t]];
+}
+/// `[p.xs sort]`, and `[v[i].xs sortUsingComparator:^(…) { … }]`. Nil for anything else
+- (Stmt *)sorted:(Stmt *)s
+{
+    Expr *e = s.exprs[0]; UInteger line = s.line;
+    if ((e.kind != CallExpr && e.kind != SendExpr) || ![e.selector hasPrefix:@"sort"]) { return nil; }
+    Expr *to = e.kind == CallExpr ? [Ways variable:e.name] : e.parts[0]; String *x = to.name; UInteger many = 0;
+    if (to.kind != VarExpr) { Way *w = [Ways of:to]; if (!w) { return nil; } x = w.name; many = w.subscripts.count; }
+    String *type = [self end:x ways:many]; BOOL isTexts = [type hasPrefix:@"Wyve$Texts_"] || [type hasPrefix:@"Wyve$KeptTexts_"];
+    if (!isTexts && ![type hasPrefix:@"[+"]) { return nil; }
+    String *of = isTexts ? @"Wyve$String" : [Ways held:type]; Lent *l = [self lent:to of:of place:0];
+    if (!l) { return nil; }
+    // strings are put in order where they are
+    if (isTexts && [e.selector isEqualToString:@"sort"]) { return nil; }
+    self.count += 1;
+    String *t = [String stringWithFormat:@"lent$%llu", (UInt64)self.count]; Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:line];
+    Stmt *back = [self borrow:l of:of as:t line:line out:all.body];
+    if (!back) { return nil; }
+    Expr *call = [Expr call:t selector:e.selector];
+    for (UInteger k = e.kind == SendExpr ? 1 : 0; k < e.parts.count; k++) { [call.parts addObject:e.parts[k]]; }
+    [all.body addObject:[Stmt doing:call line:line]]; [all.body addObject:back];
+    return all;
+}
+/// The call `e` with a copy of each such array. `out` gets what makes these, and `after` what puts them back. Nil: there is none.
+- (Expr *)copying:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out after:(MutableArray<Stmt *> *)after
+{
+    LentCall *c = [self called:e]; UInteger first = e.kind == SendExpr ? 1 : 0;
+    if (!c) { return nil; }
+    Method *m = c.method; Sig *s = m.sig; Expr *to = c.to; MutableArray<Expr *> *parts = [MutableArray array]; MutableArray<Stmt *> *before = [MutableArray array];
+    for (Expr *p in e.parts) { [parts addObject:p]; }
+    for (Lent *l in c.all) {
+        BOOL others = NO;
+        for (UInteger k = first; k < e.parts.count; k++) {
+            if (k - first == l.place) { continue; }
+            if (![Lending says:l.head in:e.parts[k]]) { continue; }
+            Param *p = s.params[k - first];
+            if (p.typeName.length > 0 || p.isPointer) { others = YES; }
+        }
+        if (to) { if ([Lending says:l.head in:to]) { others = YES; } }
+        if (others) {
+            [self.program unsupported:[String stringWithFormat:@"`%@.%@` for a method that changes it, and `%@` for the same method: take a copy, `[… mutableCopy]`, and put it back", l.head, l.path, l.head] line:line];
+            return nil;
+        }
+        self.count += 1;
+        String *t = [String stringWithFormat:@"lent$%llu", (UInt64)self.count]; Stmt *back = [self borrow:l of:[s.params[l.place].typeName substringFromIndex:8] as:t line:line out:before];
+        if (!back) { return nil; }
+        [after addObject:back]; parts[l.place + first] = [Ways variable:t];
+    }
+    for (Stmt *b in before) { [out addObject:b]; }
+    return [Ways rebuilt:e parts:parts];
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    Scope *scope = self.scope; UInteger known = [scope count];
+    for (Stmt *s in body) {
+        if (self.program.mistakes.count > 0) { return; }
+        if (s.kind == DoStmt) { Stmt *all = [self sorted:s]; if (all) { [out addObject:all]; continue; } }
+        Stmt *new = [Walk copy:s]; MutableArray<Stmt *> *after = [MutableArray array];
+        for (Expr *e in s.exprs) { Expr *made = [self expression:e]; [new.exprs addObject:made]; }
+        [self statements:s.body out:new.body]; [self statements:s.other out:new.other];
+        if ((s.kind == DoStmt || s.kind == DeclareStmt || s.kind == SetStmt || s.kind == RecordStmt) && new.exprs.count == 1) {
+            Expr *e = [self copying:new.exprs[0] line:s.line out:out after:after];
+            if (e) { new.exprs[0] = e; } else { [after removeAllObjects]; }
+        }
+        [out addObject:new];
+        for (Stmt *b in after) { [out addObject:b]; }
+        [Holds after:s in:scope];
+    }
+    [scope forget:known];
+}
++ (void)run:(Flat *)p
+{
+    if (p.parts.count == 0) { return; }
+    // the methods stay as they are until all is done: a version is made of what was written
+    Lending *l = [[Lending alloc] init]; l.program = p; MutableArray<Stmt *> *bodies = [MutableArray array];
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            Scope *scope = [Holds passed:m.sig to:i.name]; l.scope = scope; Stmt *made = [Stmt make:PoolStmt name:@"" line:0];
+            [l statements:m.body out:made.body]; [bodies addObject:made];
+            if (p.mistakes.count > 0) { return; }
+        }
+    }
+    // a version may need others
+    MutableArray<Method *> *versions = [MutableArray array]; MutableArray<Four> *whose = [MutableArray array]; UInteger k = 0;
+    while (k < l.wanted.count) {
+        Method *m = [l made:k]; Wanted *w = l.wanted[k]; k += 1;
+        if (p.mistakes.count > 0) { return; }
+        if (!m) { continue; }
+        String *name = [w isSingle] ? w.of : w.name; Scope *scope = [Holds passed:m.sig to:name]; l.scope = scope;
+        MutableArray<Stmt *> *made = [MutableArray array]; [l statements:m.body out:made]; m.body = made;
+        if (p.mistakes.count > 0) { return; }
+        [versions addObject:m]; [whose addObject:(Four){.a = name, .line = w.lent.count}];
+    }
+    UInteger at = 0;
+    for (Named *i in p.implementations) { for (Method *m in i.methods) { Stmt *b = bodies[at]; m.body = b.body; at += 1; } }
+    for (UInteger n = 0; n < versions.count; n++) {
+        String *name = whose[n].a; Method *m = versions[n]; Named *to = nil; Named *there = [p interfaceNamed:name];
+        for (Named *i in p.implementations) { if (!to && [i.name isEqualToString:name]) { to = i; } }
+        if (!to) { to = [Named called:name line:whose[n].line]; [p.implementations addObject:to]; }
+        if (!there) { there = [Named called:name line:1]; [p.interfaces addObject:there]; }
+        [to.methods addObject:m]; [there.sigs addObject:[m.sig copied]];
+    }
+}
+@end

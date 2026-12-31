@@ -3,7 +3,15 @@
 //! while the numbers are small.
 
 use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know, Ranges, Span};
-use crate::sweep::{sought, swept};
+use crate::bits::without_counting;
+use crate::carried::carried;
+use crate::freed::{known_loop, known_nest};
+use crate::halved::halved;
+use crate::signs::one_question;
+use crate::small::{small_nest, SMALL};
+use crate::most::placed;
+use crate::nest::nested;
+use crate::sweep::{written_out, alone, bounded, sought, swept, turned, unsigned, up_to};
 use crate::tell::{last_mark, mark, unmarked};
 use crate::tree::{MathOp, Number, Op};
 use crate::typed::*;
@@ -16,7 +24,9 @@ const WORD: Number = Number::UInt64;
 pub enum Asking {
     /// Eight, if they are from -2^36 to 2^36
     Small,
-    /// The same, for a program that any x86 may run: that has no instruction for the larger of two `int`s
+    /// The same on Arm, which adds up pairs of numbers without a sign in 64 bits with one instruction
+    Pairs,
+    /// As `Small`, for a program that any x86 may run: that has no instruction for the larger of two `int`s
     Plain,
     /// Eight, if they are from 0 to 2^31: one comparison
     Under,
@@ -53,10 +63,10 @@ fn below_of(c: &Val) -> Option<(&String, &String)> {
     None
 }
 
-/// `x + k` or `x - k`: by how much it differs from `x`.
+/// `x + k` or `x - k`: by how much it differs from `x`, if that is not so much that nobody counts with it.
 fn step(x: &str, e: &Val) -> Option<i128> {
     if let Val::Bin(_, op, a, k) = e {
-        if let (true, Val::Lit(_, k)) = (is_var(a, x), &**k) {
+        if let (true, Val::Lit(_, k @ 0..=0xffff_ffff)) = (is_var(a, x), &**k) {
             return match op {
                 Op::Add => Some(*k as i128),
                 Op::Sub => Some(-(*k as i128)),
@@ -173,19 +183,13 @@ fn widen_sum(c: &Val, first: &Code, last: &Code) -> Option<(Val, Code)> {
 
 /// The same for the whole body. It may begin with giving what is added a name, as `for (int x in xs)` does.
 fn widen(c: &Val, b: &Code) -> Option<(Val, Code)> {
-    let (first, last) = match b {
-        Code::Seq(a, b) => (&**a, &**b),
-        _ => return None,
-    };
-    if let Code::Seq(name, a) = first {
-        if !matches!(&**name, Code::Set(Number::Int | Number::Byte, _, _)) {
-            return None;
-        }
-        let (ask, a) = widen_sum(c, a, last)?;
-        return Some((ask, seq(seq((**name).clone(), a), last.clone())));
+    let Code::Seq(first, rest) = b else { return None };
+    if let (Code::Set(Number::Int | Number::Byte, _, _), Code::Seq(sum, last)) = (&**first, &**rest) {
+        let (ask, a) = widen_sum(c, sum, last)?;
+        return Some((ask, seq((**first).clone(), seq(a, (**last).clone()))));
     }
-    let (ask, a) = widen_sum(c, first, last)?;
-    Some((ask, seq(a, last.clone())))
+    let (ask, a) = widen_sum(c, first, rest)?;
+    Some((ask, seq(a, (**rest).clone())))
 }
 
 fn vars(e: &Val, out: &mut Vec<String>) {
@@ -593,6 +597,27 @@ fn brief(t: Number, x: &String, e: &Val) -> Code {
     whole
 }
 
+/// The same with each statement before all that follow it, and without what does nothing: how the passes before put them
+/// together says nothing about the program, and what is done here must not depend on it.
+fn in_order(s: &Code) -> Code {
+    fn put(s: &Code, rest: Code) -> Code {
+        let one = match s {
+            Code::Skip => return rest,
+            Code::Seq(a, b) => return put(a, put(b, rest)),
+            Code::If(c, a, b) => branch(c.clone(), in_order(a), in_order(b)),
+            Code::While(c, b) => repeat(c.clone(), in_order(b)),
+            s => s.clone(),
+        };
+        if rest == Code::Skip { one } else { seq(one, rest) }
+    }
+    put(s, Code::Skip)
+}
+
+/// What is done first.
+fn first(s: &Code, marks: bool) -> Code {
+    opt(&in_order(s), &Vec::new(), marks)
+}
+
 /// With `marks`, of a copy for `wyvec why`: a loop with lines in it would not be known.
 fn opt(s: &Code, f: &Facts, marks: bool) -> Code {
     match s {
@@ -703,7 +728,7 @@ impl Asking {
     /// short way as a long one, and up to 80 is no better. On those of AMD and Intel it is the short way that takes longer.
     fn start(self) -> usize {
         match self {
-            Asking::Small | Asking::Plain => 80,
+            Asking::Small | Asking::Pairs | Asking::Plain => 80,
             _ => LONG,
         }
     }
@@ -726,10 +751,10 @@ fn left(i: &str, h: &str, n: usize) -> Val {
 ///
 /// This is `small` for numbers with a sign. In `if (c == ',') { sum += v; v = 0; } else { v = v * 10 + c - 48; }` one
 /// question for eight rounds tells that nothing about `v` can overflow. The rounds look for the end, so they do for a few
-/// as well. That there are eight left is asked only so that LLVM makes a copy that does not look: it drops the test of
-/// `i` in each of them, and the bounds of `s[i]`.
+/// as well. They are there once: a second copy for when eight are left, without the look for the end, was no faster on lists
+/// of 4 bytes to 1 MB, and clang took a fourth longer for the function.
 fn calmly(how: Asking, c: &Val, b: &Code) -> Option<Code> {
-    let (i, h) = below_of(c)?;
+    below_of(c)?;
     let mut l = Vec::new();
     signed(b, &mut l);
     if l.is_empty() || l.len() > 3 || !is_flat(b) {
@@ -739,8 +764,7 @@ fn calmly(how: Asking, c: &Val, b: &Code) -> Option<Code> {
     if !is_clear_on(&turn, &l) {
         return None;
     }
-    let asked = branch(how.eight(&l), turn, b.clone());
-    Some(branch(left(i, h, ROUNDS), asked.clone(), asked))
+    Some(branch(how.eight(&l), turn, b.clone()))
 }
 
 /// For a loop with many rounds: when to take it, and its body. There what is done with a few to go hardly counts, and
@@ -954,32 +978,178 @@ fn late(t: Number, c: &Val, b: &Code, slow: &Code) -> Option<Code> {
     Some(branch(left(i, h, FEW), slow.clone(), few))
 }
 
+/// From how many rounds on it is worth it, and a loop that adds up a few numbers in each round and stores them, if it is one for which the processor marks what does not fit.
+/// That takes no more than C needs, however large the numbers are.
+fn marked_sums(f: &Fun, how: Asking, s: &Code) -> Option<(u64, Code)> {
+    if how != Asking::Pairs {
+        return None;
+    }
+    let mut parts = Vec::new();
+    crate::sweep::listed(s, &mut parts);
+    let at = parts.iter().position(|s| matches!(s, Code::While(_, _)))?;
+    let Code::While(c, b) = parts[at] else { return None };
+    let all = written_out(f, c, b, false, true)?;
+    let mut from = None;
+    all.each(&mut |s| match s {
+        Code::Packed(p) if p.to.is_some() => from = Some((crate::packed::enough_of_sums(&p.how), p.from.len())),
+        _ => {}
+    });
+    // of more than four that lie next to each other C reads each vector once, and the function would read it several times
+    let (from, many) = from?;
+    if many > 4 && crate::sweep::has_window(b) {
+        return None;
+    }
+    let mut out: Vec<Code> = parts.iter().map(|s| (*s).clone()).collect();
+    out[at] = all;
+    Some((from, out.into_iter().fold(Code::Skip, |all, s| crate::sweep::joined(all, s))))
+}
+
+/// All rows as one loop, if they are that and something is won by it, and else `or`.
+fn one_loop(f: &Fun, how: Asking, s: &Code, or: Code) -> Code {
+    let mut parts = Vec::new();
+    crate::sweep::listed(s, &mut parts);
+    let Some(at) = parts.iter().position(|s| matches!(s, Code::While(_, _))) else { return or };
+    let Code::While(c, b) = parts[at] else { return or };
+    let Some(u) = crate::nest::flat(c, b) else { return or };
+    let all = rounds(Some(f), how, &repeat(u.test.clone(), u.body.clone()), &Vec::new());
+    if all == looked(Some(f), how, &u.test, &u.body, &Vec::new()) {
+        return or;
+    }
+    let one = seq(u.first, seq(all, u.last));
+    let mut out: Vec<Code> = parts.iter().map(|s| (*s).clone()).collect();
+    out[at] = one;
+    let quick = out.into_iter().fold(Code::Skip, |all, s| crate::sweep::joined(all, s));
+    u.fits.into_iter().rev().fold(quick, |then, c| branch(c, then, or.clone()))
+}
+
+/// Is there a function with a mark for numbers that are no `int`s?
+fn marks_others(s: &Code) -> bool {
+    let mut any = false;
+    s.each(&mut |s| any = any || match s {
+        Code::Packed(p) => crate::packed::of_others(&p.how).is_some(),
+        _ => false,
+    });
+    any
+}
+
 /// Eight rounds of the innermost loops at once, where small numbers are worth asking for. `known` is what the variables
-/// can be before `s`.
-fn rounds(how: Asking, s: &Code, known: &Ranges) -> Code {
+/// can be before `s`. Without a function no sweep is tried.
+fn rounds(f: Option<&Fun>, how: Asking, s: &Code, known: &Ranges) -> Code {
     match s {
         Code::Seq(a, b) => {
             let mut then = known.clone();
             bare_code(a, &mut then);
-            seq(rounds(how, a, known), rounds(how, b, &then))
+            seq(rounds(f, how, a, known), rounds(f, how, b, &then))
         }
-        Code::If(c, a, b) => branch(c.clone(), rounds(how, a, known), rounds(how, b, known)),
+        Code::If(c, a, b) => branch(c.clone(), rounds(f, how, a, known), rounds(f, how, b, known)),
         Code::While(c, b) => {
-            if let Some(all) = swept(c, b, how == Asking::Plain) {
+            let whole = f;
+            if let Some(all) = halved(c, b) {
                 return all;
             }
-            if let Some(first) = sought(c, b, how == Asking::Plain) {
-                // `i` may be anywhere after that
-                return seq(first, looked(how, c, b, &Vec::new()));
+            // each round waits for the one before, so that several at once are of no use
+            if let Some(all) = carried(c, b) {
+                return all;
             }
-            looked(how, c, b, known)
+            if let Some(n) = known_nest(c, b) {
+                let quick = rounds(whole, how, &n.all, &Vec::new());
+                let quick = match f.and_then(|_| small_nest(&n, how == Asking::Pairs)) {
+                    Some((first, calm)) => seq(first, branch(cmp(WORD, Op::Eq, uv(SMALL), u64_of(1)), calm, quick)),
+                    None => quick,
+                };
+                let quick = match (f.and_then(|f| marked_sums(f, how, &n.all)), c) {
+                    (Some((from, all)), Val::Cmp(WORD, Op::Lt, at, to)) => {
+                        let left = bin(Op::WrapSub, (**to).clone(), (**at).clone());
+                        branch(cmp(WORD, Op::Lt, left, u64_of(from)), quick, all)
+                    }
+                    _ => quick,
+                };
+                let quick = match f {
+                    Some(f) => one_loop(f, how, &n.all, quick),
+                    None => quick,
+                };
+                let quick = n.asks.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
+                // it is over then, if all that was so
+                return seq(branch(c.clone(), quick, Code::Skip), looked(whole, how, c, b, &Vec::new()));
+            }
+            let Some(f) = f else { return looked(None, how, c, b, known) };
+            if let Some(u) = unsigned(c, b) {
+                let all = rounds(whole, how, &repeat(u.test.clone(), u.body.clone()), &Vec::new());
+                if all != looked(whole, how, &u.test, &u.body, &Vec::new()) {
+                    let quick = seq(u.first, seq(all, u.last));
+                    let quick = u.fits.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
+                    // it is over then, if it was that
+                    return seq(branch(c.clone(), quick, Code::Skip), looked(whole, how, c, b, &Vec::new()));
+                }
+            }
+            if let Some(u) = alone(c, b) {
+                let all = rounds(whole, how, &repeat(c.clone(), u.body.clone()), &Vec::new());
+                if all != looked(whole, how, c, &u.body, &Vec::new()) {
+                    let quick = u.first.into_iter().rev().fold(seq(all, u.last), |then, s| seq(s, then));
+                    let quick = u.fits.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
+                    return seq(branch(c.clone(), quick, Code::Skip), looked(whole, how, c, b, &Vec::new()));
+                }
+            }
+            if let Some(u) = up_to(c, b) {
+                let all = rounds(whole, how, &repeat(u.test.clone(), (**b).clone()), &Vec::new());
+                if all == looked(whole, how, &u.test, b, &Vec::new()) {
+                    return looked(whole, how, c, b, known);
+                }
+                let is_small = |e: Val| cmp(WORD, Op::Lt, e, u64_of(1 << 62));
+                let quick = seq(Code::Set(WORD, u.to, u.end), all);
+                let slow = || looked(whole, how, c, b, &Vec::new());
+                let quick = match u.from {
+                    Some(i) => branch(is_small(i), quick, slow()),
+                    None => quick,
+                };
+                return branch(is_small(u.least), quick, slow());
+            }
+            if let Some(all) = placed(f, c, b, &|| looked(whole, how, c, b, known)) {
+                return all;
+            }
+            // a number and those beside it: here the loop does not have to be there three times
+            if let Some((n, (first, calm))) = known_loop(c, b).and_then(|n| small_nest(&n, how == Asking::Pairs).map(|s| (n, s))) {
+                let quick = seq(first, branch(cmp(WORD, Op::Eq, uv(SMALL), u64_of(1)), calm, Code::Skip));
+                let quick = n.asks.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
+                let taken = swept(f, c, b, how == Asking::Plain, how == Asking::Pairs);
+                // long numbers need no look at them where the processor marks what does not fit, if there are enough for that
+                let quick = match (taken.as_ref().filter(|s| marks_others(s)), c) {
+                    (Some(_), Val::Cmp(WORD, Op::Lt, at, to)) => {
+                        let left = bin(Op::WrapSub, (**to).clone(), (**at).clone());
+                        branch(cmp(WORD, Op::Lt, left, u64_of(crate::packed::ENOUGH_LONG)), quick, Code::Skip)
+                    }
+                    _ => quick,
+                };
+                let slow = taken.unwrap_or(looked(whole, how, c, b, &Vec::new()));
+                return seq(branch(c.clone(), quick, Code::Skip), slow);
+            }
+            if let Some(all) = swept(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
+                return all;
+            }
+            if let Some(all) = turned(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
+                return all;
+            }
+            if let Some(all) = written_out(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
+                return all;
+            }
+            if let Some(first) = nested(c, b, how == Asking::Pairs) {
+                return seq(first, looked(whole, how, c, b, &Vec::new()));
+            }
+            if let Some(first) = sought(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
+                // `i` may be anywhere after that
+                return seq(first, looked(whole, how, c, b, &Vec::new()));
+            }
+            if let Some(all) = bounded(c, b, how == Asking::Plain, how == Asking::Pairs, &|c, b| looked(whole, how, c, b, &Vec::new())) {
+                return all;
+            }
+            looked(whole, how, c, b, known)
         }
         s => s.clone(),
     }
 }
 
 /// `while (c) b`, one round after the other.
-fn looked(how: Asking, c: &Val, b: &Code, known: &Ranges) -> Code {
+fn looked(f: Option<&Fun>, how: Asking, c: &Val, b: &Code, known: &Ranges) -> Code {
     if let Some(l) = small(b) {
         let turn = turns(ROUNDS, c, b, &mut all_in(WORD, &l, (0, (1 << 32) - 1)));
         if sums_of(&turn).is_empty() {
@@ -987,7 +1157,7 @@ fn looked(how: Asking, c: &Val, b: &Code, known: &Ranges) -> Code {
         }
     }
     let Some(few) = calmly(how, c, b) else {
-        let all = repeat(c.clone(), easy(rounds(how, b, &Vec::new())));
+        let all = repeat(c.clone(), easy(rounds(f, how, b, &Vec::new())));
         return late(Number::Int, c, b, &all).unwrap_or(all);
     };
     let few = repeat(c.clone(), few);
@@ -1002,7 +1172,7 @@ fn looked(how: Asking, c: &Val, b: &Code, known: &Ranges) -> Code {
     // On x86, with numbers of any length, a list of 12 to 60 bytes takes 0.5 to 0.8 times as long so. One that repeats, which
     // the processor learns, takes 2 to 4 times as long, and that is not what counts. On an M4 all of them got slower.
     match how {
-        Asking::Small | Asking::Plain => all,
+        Asking::Small | Asking::Pairs | Asking::Plain => all,
         _ => late(Number::Int64, c, b, &all).unwrap_or(all),
     }
 }
@@ -1020,7 +1190,74 @@ fn briefs(s: &Code) -> Code {
 
 /// The body with what is told to LLVM about its variables, which changes nothing of what it does.
 pub fn told_facts(s: &Code) -> Code {
-    opt(s, &Vec::new(), false)
+    first(s, false)
+}
+
+/// What becomes of the body of `f`.
+pub fn improved(f: &Fun, how: Asking) -> Code {
+    // the matrix unit's functions are known by their shape
+    if f.accel.is_some() {
+        return f.body.clone();
+    }
+    counted(&briefs(&rounds(Some(f), how, &without_counting(&first(&f.body, false)), &Vec::new())), &mut None)
+}
+
+/// The variable that `s` adds a known number to, if that is all it does: of which type, and the number.
+fn added(s: &Code) -> Option<(Number, &String, &Val)> {
+    match s {
+        Code::Seq(a, b) if **b == Code::Skip => added(a),
+        Code::Seq(a, b) if **a == Code::Skip => added(b),
+        Code::Set(t, x, Val::Bin(_, Op::Add, a, k)) if matches!(t, Number::Int | Number::UInt32 | Number::Int64 | Number::UInt64) && is_var(a, x) && matches!(**k, Val::Lit(_, _)) => Some((*t, x, &**k)),
+        _ => None,
+    }
+}
+
+/// Is `e` about `answer` alone: the variable, or how it compares with a known number?
+fn asks(e: &Val, answer: &Option<String>) -> bool {
+    let is_it = |e: &Val| matches!((e, answer), (Val::Var(_, x), Some(y)) if x == y);
+    match e {
+        Val::Cmp(_, _, a, b) => is_it(a) && matches!(**b, Val::Lit(_, _)) || is_it(b) && matches!(**a, Val::Lit(_, _)),
+        e => is_it(e),
+    }
+}
+
+/// `if ([all has:x]) { n += 1; }` as `n += [all has:x] ? 1 : 0`, which LLVM does without a jump: what a call answers is hard for the
+/// processor to guess. Adding 0 changes nothing and always fits. `answer` is the variable that has just got one.
+fn counted(s: &Code, answer: &mut Option<String>) -> Code {
+    match s {
+        Code::Skip => Code::Skip,
+        Code::Seq(a, b) => {
+            let a = counted(a, answer);
+            seq(a, counted(b, answer))
+        }
+        Code::Call(k) => {
+            *answer = k.dst.as_ref().map(|d| d.1.clone());
+            s.clone()
+        }
+        Code::Set(Number::Bool, x, e) if asks(e, answer) => {
+            *answer = Some(x.clone());
+            s.clone()
+        }
+        Code::If(c, a, b) => {
+            let is_answer = asks(c, answer);
+            *answer = None;
+            if let (true, Some((t, x, k)), Code::Skip) = (is_answer, added(a), &**b) {
+                let one = String::from(".counts");
+                let picks = branch(c.clone(), Code::Set(t, one.clone(), k.clone()), Code::Set(t, one.clone(), Val::Lit(t, 0)));
+                return seq(picks, Code::Set(t, x.clone(), Val::Bin(t, Op::Add, Box::new(Val::Var(t, x.clone())), Box::new(Val::Var(t, one)))));
+            }
+            let a = counted(a, &mut None);
+            branch(c.clone(), a, counted(b, &mut None))
+        }
+        Code::While(c, b) => {
+            *answer = None;
+            repeat(c.clone(), counted(b, &mut None))
+        }
+        s => {
+            *answer = None;
+            s.clone()
+        }
+    }
 }
 
 /// What is compiled.
@@ -1028,13 +1265,18 @@ pub fn best(p: &Prog, how: Asking) -> Prog {
     let mut out = p.clone();
     for (_, d) in out.iter_mut() {
         if let Def::Fun(f) = d {
-            // the matrix unit's functions are known by their shape
-            if f.accel.is_none() {
-                f.body = briefs(&rounds(how, &opt(&f.body, &Vec::new(), false), &Vec::new()));
-            }
+            f.body = improved(f, how);
         }
     }
     crate::parallel::opened(&mut out);
+    // the last, as what is known to be within by now has no question that could stand for the others
+    for (_, d) in out.iter_mut() {
+        if let Def::Fun(f) = d {
+            if f.accel.is_none() {
+                f.body = one_question(&f.body);
+            }
+        }
+    }
     out
 }
 
@@ -1044,8 +1286,10 @@ pub fn one_form(p: &Prog) -> Prog {
     for (_, d) in out.iter_mut() {
         if let Def::Fun(f) = d {
             if f.accel.is_none() {
-                f.body = opt(&f.body, &Vec::new(), false);
+                f.body = first(&f.body, false);
             }
+            // there is no copy that asks once for all rounds: `opened` makes those
+            f.within.clear();
         }
     }
     out
@@ -1058,7 +1302,7 @@ pub fn opt_marked(p: &Prog, how: Asking) -> Prog {
         if let Def::Fun(f) = d {
             f.marked = true;
             if f.accel.is_none() {
-                f.body = briefs(&rounds(how, &opt(&f.body, &Vec::new(), true), &Vec::new()));
+                f.body = briefs(&rounds(Some(&*f), how, &first(&f.body, true), &Vec::new()));
             }
         }
     }

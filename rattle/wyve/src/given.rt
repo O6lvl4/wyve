@@ -21,6 +21,8 @@ type Names = Vec<(String, String)>;
 
 struct Given<'a> {
     program: &'a Program,
+    /// Those in the `@interface`s
+    methods: &'a Methods,
     giving: &'a [Giving],
     /// Those that return an array of numbers as it is
     plain: &'a [Giving],
@@ -102,6 +104,18 @@ impl<'a> Given<'a> {
     fn type_at(&self, names: &Names, e: &Expr) -> Option<String> {
         match e {
             Expr::Text(_) => Some(String::from("Wyve$String")),
+            // `v[i].leaves[j].names`, so many arrays down
+            Expr::Send(to, f, none) if f.starts_with('.') && none.is_empty() => {
+                let mut ty = self.type_at(names, to)?;
+                for f in f[1..].split('.') {
+                    ty = self.program.part(&ty, f)?.clone();
+                }
+                Some(ty)
+            }
+            Expr::Send(to, s, _) if s == "#character:" => {
+                let ty = self.type_at(names, to)?;
+                Some(String::from(ty.strip_prefix('[')?.trim_start_matches('+').trim_end_matches(']')))
+            }
             // of an element of an array
             Expr::Index(x, _) => {
                 let mut parts = x.split('.');
@@ -111,6 +125,10 @@ impl<'a> Given<'a> {
                 loop {
                     if let (false, Some(held)) = (inside, ty.clone().strip_prefix('[')) {
                         ty = String::from(held.trim_start_matches("+").trim_end_matches(']'));
+                        // `d[key].names`
+                        if let Some(of) = ty.clone().strip_prefix("dictionary ") {
+                            ty = String::from(keys_of(of).1);
+                        }
                         inside = true;
                     }
                     match parts.next() {
@@ -155,7 +173,7 @@ impl<'a> Given<'a> {
             // what it is called on is not known here: if every method of that name gives the same, it is that
             None => {
                 let first = all.next()?;
-                let others = self.program.ifaces.iter().filter(|i| i.1.iter().any(|o| o.selector == *s)).count();
+                let others = self.methods.owners(s);
                 if all.next().is_none() && others <= 1 { Some(first) } else { None }
             }
         }
@@ -178,7 +196,7 @@ impl<'a> Given<'a> {
     /// Does it call a method of the program? That may do more than give a value.
     fn acts(&self, e: &Expr) -> bool {
         e.any(&|e| match e {
-            Expr::Call(_, s, _) | Expr::Send(_, s, _) => self.program.ifaces.iter().any(|i| i.1.iter().any(|m| m.selector == *s || m.selector.strip_suffix(INTO) == Some(s.as_str()))),
+            Expr::Call(_, s, _) | Expr::Send(_, s, _) => self.methods.has(s) || self.methods.has(&format!("{s}{INTO}")),
             _ => false,
         })
     }
@@ -190,9 +208,10 @@ impl<'a> Given<'a> {
             Expr::Send(to, s, _) => (self.type_at(names, to), s),
             _ => return None,
         };
-        let known = |i: &(String, Vec<Sig>, u64)| to.as_ref().map_or(false, |t| *t == i.0) && i.1.iter().any(|m| m.selector == *s);
-        let one = self.program.ifaces.iter().any(known);
-        let mut all = self.program.ifaces.iter().filter(|i| !one || known(i)).flat_map(|i| i.1.iter()).filter(|m| m.selector == *s).map(|m| &m.gives);
+        let named = self.methods.named(s);
+        let known = |m: &(&String, &Sig)| to.as_ref() == Some(m.0);
+        let one = named.iter().any(known);
+        let mut all = named.iter().filter(|m| !one || known(m)).map(|m| &m.1.gives);
         let first = all.next()?;
         if all.all(|g| g == first) { Some(first.clone()) } else { None }
     }
@@ -557,9 +576,13 @@ impl Program {
     pub fn handed(mut self) -> E<Program> {
         // an array of numbers can also be returned as it is, but not one that is another's
         let mut as_well: Vec<(String, String)> = Vec::new();
+        // nor from a method that may add to an array in its struct
+        let has_some = self.impls.iter().any(|i| i.1.iter().any(|d| d.0.method && matches!(d.0.gives, Gives::Array(_))));
+        let changing = if has_some { self.changing_early() } else { Vec::new() };
+        let adds = |n: &String, d: &Sig| d.method && changing.iter().any(|c| c.0 == *n && c.1 == d.selector);
         for (n, defs, _) in self.impls.iter() {
             for (d, b) in defs.iter() {
-                if matches!(d.gives, Gives::Array(_)) && d.contracts.effect.is_none() && (does_grow(d) || gives_read(d, b)) {
+                if matches!(d.gives, Gives::Array(_)) && d.contracts.effect.is_none() && (does_grow(d) || adds(n, d) || gives_read(d, b)) {
                     as_well.push((n.clone(), d.selector.clone()));
                 }
             }
@@ -619,7 +642,10 @@ impl Program {
             }
         }
         let mut all = Vec::new();
-        let mut g = Given { program: &self, giving: &giving, plain: &plain, count: 0 };
+        // what is returned goes by the name that it has in the method, in the @interface, too
+        let mut outs: Vec<(String, String, String)> = Vec::new();
+        let methods = Methods::declared(&self, false);
+        let mut g = Given { program: &self, methods: &methods, giving: &giving, plain: &plain, count: 0 };
         for (n, defs, line) in self.impls.iter() {
             let mut new = Vec::new();
             for (d, b) in defs.iter() {
@@ -641,6 +667,7 @@ impl Program {
                         None => returned(kind, &of, None, false, out, &b)?,
                     };
                     d.params.push(param(kind, &of, out));
+                    outs.push((n.clone(), d.selector.clone(), String::from(out)));
                     d.selector.push_str(INTO);
                     d.gives = Gives::Nothing;
                 }
@@ -661,10 +688,11 @@ impl Program {
             all.push((n.clone(), new, *line));
         }
         self.impls = all;
-        for (_, sigs, _) in self.ifaces.iter_mut().chain(self.extensions.iter_mut()) {
+        for (n, sigs, _) in self.ifaces.iter_mut().chain(self.extensions.iter_mut()) {
             for s in sigs.iter_mut() {
                 if let Gives::Held(kind, of) = s.gives.clone() {
-                    s.params.push(param(whole_kind(&kind), &of, OUT));
+                    let out = outs.iter().find(|o| o.0 == *n && o.1 == s.selector).map_or(OUT, |o| o.2.as_str());
+                    s.params.push(param(whole_kind(&kind), &of, out));
                     s.selector.push_str(INTO);
                     s.gives = Gives::Nothing;
                 }

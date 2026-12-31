@@ -1,0 +1,45 @@
+// Prints what each file says as a `Package.wyv` and as a `Package.lock`, its hash, and what each of its lines is as a path, an address and a
+// version, as `rattle/dump` does: the two have to print the same.
+
+#import "Lexer.wyv"
+#import "Parser.wyv"
+#import "Paths.wyv"
+#import "Hash.wyv"
+#import "Manifest.wyv"
+
+@interface Reader
++ (void)file:(String *)path;
+@end
+@implementation Reader
++ (void)file:(String *)path
+{
+    Result<String *> *text = [String stringWithContentsOfFile:path];
+    if (!text.ok) { Log(@"%@: cannot be read", path); return; }
+    Log(@"== %@", path);
+    Log(@"hash %@", [Hash of:text.value]);
+    Manifest m = [Manifests read:text.value line:1];
+    if (m.why.length > 0) { Log(@"%zu wrong %@", m.whyLine, m.why); }
+    else {
+        Log(@"package %@ from %@ to %zu", m.name, m.address, m.last);
+        for (Need n in m.needs) {
+            if (n.isFolder) { Log(@"needs %@ %zu at %@", n.name, n.line, n.folder); } else { Log(@"needs %@ %zu %@ of %@", n.name, n.line, [n.version shown], n.address); }
+        }
+    }
+    MutableArray<Locked> *locked = [MutableArray array]; String *why = [Manifest lock:text.value into:locked];
+    if (why.length > 0) { Log(@"1 wrong %@", why); }
+    else { for (Locked l in locked) { Log(@"locked %@ %@ %@", l.address, [l.version shown], l.hash); } }
+    String *before = @"";
+    for (String *l in [text.value componentsSeparatedByString:@"\n"]) {
+        Version v = [Version read:l]; Version w = [Version read:before];
+        Log(@"%@ | %@ | %@ | %@ | %d %d %d", [Path tidy:l], [Path parent:l or:@"none"], [Path name:l], [Path join:before with:l], [Manifest isAddress:l], v.ok, v.ok && w.ok && [v atMost:w]);
+        before = l;
+    }
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments;
+    for (UInteger k = 1; k < given.count; k++) { @autoreleasepool { [Reader file:given[k]]; } }
+    return 0;
+}

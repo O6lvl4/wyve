@@ -1,0 +1,164 @@
+// The machine that the compiler runs on, and what it asks of the system: `system.rt` in the version in Rattle.
+
+#import "TextsInside.wyv"
+#import "Rounds.wyv"
+#import "Emitted.wyv"
+#import "Building.wyv"
+#import "Machines.wyv"
+#import "scripts/Shell.wyv"
+
+@interface HostCalls : CLibrary
+@symbol("write")
++ (Integer)file:(int)file write:(String *)text count:(UInteger)count;
+@symbol("realpath")
+@bounds(room: count)
++ (String *)real:(String *)path into:(Byte *)room count:(UInteger)count;
+/// C takes only the first, which has room for five or six texts.
+@symbol("uname")
+@bounds(bytes: count)
++ (int)about:(Byte *)bytes count:(UInteger)count;
+@end
+
+@interface Host
+/// To standard error, where what is wrong goes
++ (void)tell:(String *)text;
+/// A setting of the environment, or an empty text
++ (String *)setting:(String *)name;
++ (BOOL)isMac;
++ (BOOL)isX86;
+/// Is there a matrix unit? `WYVE_SME=0` or `1` overrides the answer.
++ (BOOL)hasUnit;
+/// The status that a command of the shell ends with, or 128 and the number of the signal that stopped it
++ (int)status:(String *)command;
+/// What a program is made for here, one piece for all of it
++ (Aim *)aim;
+/// What holds for the CPU that is compiled for: without `WYVE_CPU` only its architecture. `WYVE_AVAILABLE` says something else, for tests.
++ (MutableArray<String *> *)ownFeatures;
++ (void)take:(String *)cpu into:(MutableArray<String *> *)out;
+/// Runs clang with these arguments, and says nothing if all goes well. NO after telling why not. `folder` has a place for what it says.
++ (BOOL)compile:(String *)arguments in:(String *)folder;
++ (void)explain:(int)status in:(String *)folder;
+/// What a command prints, or an empty text
++ (String *)output:(String *)command in:(String *)folder;
+/// `clang`, or what `WYVE_CLANG` says, as a word for the shell
++ (String *)compiler;
+/// How hard clang is to work, and for what, up to the files. `quick`: for a program that is built again and again
++ (String *)flags:(BOOL)quick isProgram:(BOOL)isProgram;
+/// The folder with the texts of the library: `WYVE_SOURCES`, or none if the program has them inside, or `sources` beside it
++ (String *)sources;
+/// Without links, from the root on
++ (String *)realOf:(String *)path;
+/// This program, from the root on
++ (String *)ownPath;
+@end
+@implementation Host
++ (void)tell:(String *)text { [HostCalls file:2 write:text count:text.length]; }
++ (String *)setting:(String *)name { Result<String *> *v = [Environment valueForName:name]; if (v.ok) { return v.value; } return @""; }
++ (BOOL)isMac { return [File fileExistsAtPath:@"/System/Library/CoreServices/SystemVersion.plist"]; }
++ (BOOL)isX86
+{
+    Byte about[4096]; for (UInteger i = 0; i < 4096; i++) { about[i] = 0; }
+    if ([HostCalls about:about count:4096] < 0) { return NO; }
+    // the last of five texts, each with the same room, is the kind of the machine
+    UInteger at = [Host isMac] ? 1024 : 260; String *kind = @"x86_64";
+    for (UInteger i = 0; i < kind.length; i++) { if (at + i >= 4096) { return NO; } if (about[at + i] != kind[i]) { return NO; } }
+    return YES;
+}
++ (void)take:(String *)cpu into:(MutableArray<String *> *)out { for (String *x in [Machines hadBy:cpu]) { if (![out containsObject:x]) { [out addObject:x]; } } }
++ (MutableArray<String *> *)ownFeatures
+{
+    MutableArray<String *> *out = [MutableArray array]; Result<String *> *said = [Environment valueForName:@"WYVE_AVAILABLE"];
+    if (said.ok) { for (String *x in [said.value componentsSeparatedByString:@","]) { [Host take:x into:out]; } return out; }
+    BOOL isX86 = [Host isX86]; [out addObject:isX86 ? @"x86_64" : @"arm64"]; String *cpu = [Host setting:@"WYVE_CPU"];
+    if (cpu.length == 0) { return out; }
+    if (![cpu isEqualToString:@"native"]) { [Host take:[cpu stringByReplacingOccurrencesOfString:@"-" withString:@"_"] into:out]; return out; }
+    String *folder = [Shell folder];
+    if ([Host isMac]) {
+        String *brand = [[Host output:@"/usr/sbin/sysctl -n machdep.cpu.brand_string" in:folder] stringByReplacingOccurrencesOfString:@"\n" withString:@""]; Array<String *> *words = [[brand lowercaseString] componentsSeparatedByString:@" "];
+        if (words.count > 1) { [Host take:[String stringWithFormat:@"%@_%@", words[0], words[1]] into:out]; }
+    } else {
+        // what Linux says that it has, by the names of `@available`
+        String *about = [Host output:@"grep -m1 -E '^(flags|Features)' /proc/cpuinfo" in:folder];
+        for (String *w in [[about stringByReplacingOccurrencesOfString:@"\n" withString:@" "] componentsSeparatedByString:@" "]) { if (![w isEqualToString:@"x86_64"] && ![w isEqualToString:@"arm64"]) { [Host take:w into:out]; } }
+    }
+    [Shell remove:folder]; return out;
+}
++ (String *)output:(String *)command in:(String *)folder
+{
+    String *to = [folder stringByAppendingString:@"/said"]; if (![Shell run:[String stringWithFormat:@"%@ >%@ 2>/dev/null", command, [Shell quoted:to]]]) { return @""; }
+    Result<String *> *r = [String stringWithContentsOfFile:to]; return r.ok ? r.value : @"";
+}
++ (BOOL)compile:(String *)arguments in:(String *)folder
+{
+    int status = [Host status:[String stringWithFormat:@"%@ %@ 2>%@", [Host compiler], arguments, [Shell quoted:[folder stringByAppendingString:@"/err"]]]];
+    if (status != 0) { [Host explain:status in:folder]; }
+    return status == 0;
+}
++ (void)explain:(int)status in:(String *)folder
+{
+    String *path = [Host setting:@"WYVE_CLANG"]; String *name = path.length > 0 ? path : @"clang";
+    if (status == 127) {
+        [Host tell:[String stringWithFormat:@"wyvec: cannot run `%@`. wyvec needs clang to compile. To get it:\n  macOS           xcode-select --install\n  Debian, Ubuntu  sudo apt install clang\n  Fedora          sudo dnf install clang\nIt has to be 18 or later, or Apple's 17. If it has another name, set WYVE_CLANG to it.\n", name]]; return;
+    }
+    String *line = [Host output:[[Host compiler] stringByAppendingString:@" --version"] in:folder]; Array<String *> *parts = [line componentsSeparatedByString:@"clang version "]; BOOL isApple = [line hasPrefix:@"Apple"];
+    if (parts.count > 1) {
+        Result<Integer> *major = [[parts[1] componentsSeparatedByString:@"."][0] parseInteger]; Integer oldest = isApple ? 17 : 18;
+        if (major.ok) { if (major.value < oldest) { [Host tell:[String stringWithFormat:@"wyvec: %@ failed. wyvec needs clang 18 or later, or Apple's 17. This is: %@\n", name, [line componentsSeparatedByString:@"\n"][0]]]; return; } }
+    }
+    Result<String *> *said = [String stringWithContentsOfFile:[folder stringByAppendingString:@"/err"]]; [Host tell:[String stringWithFormat:@"wyvec: %@ failed:\n%@\n", name, said.ok ? said.value : @""]];
+}
++ (BOOL)hasUnit
+{
+    String *said = [Host setting:@"WYVE_SME"]; if (said.length > 0) { return [said isEqualToString:@"1"]; }
+    if ([Host isMac]) { return [Shell run:@"[ \"$(sysctl -n hw.optional.arm.FEAT_SME2 2>/dev/null)\" = 1 ]"]; }
+    return [Shell run:@"grep -m1 '^Features' /proc/cpuinfo 2>/dev/null | grep -qw sme2"];
+}
++ (int)status:(String *)command
+{
+    int s = [System run:command]; int signal = s & 127;
+    return signal != 0 ? 128 + signal : (s >> 8) & 255;
+}
++ (Aim *)aim
+{
+    BOOL isX86 = [Host isX86]; BOOL isMac = [Host isMac];
+    Aim *t = [Aim named:isMac ? (isX86 ? @"mac-x86" : @"mac-arm") : isX86 ? @"linux-x86" : @"linux-arm"];
+    // four side by side was measured on the Arm of Apple, one on x86
+    t.scatter = isX86 ? OneScatter : FourScatter; t.isFull = YES;
+    t.isMasked = [[Host setting:@"WYVE_SCAN"] isEqualToString:@"masked"];
+    Array<String *> *asked = @[@"small", @"pairs", @"plain", @"under", @"many"]; Array<Asked> *how = @[SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked]; String *ask = [Host setting:@"WYVE_ASK"];
+    for (UInteger i = 0; i < asked.count; i++) { if ([asked[i] isEqualToString:ask]) { t.how = how[i]; } }
+    Array<String *> *ways = @[@"free", @"one", @"four"]; Array<Scatter> *scatter = @[FreeScatter, OneScatter, FourScatter]; String *way = [Host setting:@"WYVE_SCATTER"];
+    for (UInteger i = 0; i < ways.count; i++) { if ([ways[i] isEqualToString:way]) { t.scatter = scatter[i]; } }
+    return t;
+}
++ (String *)compiler { String *path = [Host setting:@"WYVE_CLANG"]; return [Shell quoted:path.length > 0 ? path : @"clang"]; }
++ (String *)flags:(BOOL)quick isProgram:(BOOL)isProgram
+{
+    MutableString *out = [MutableString string]; BOOL isX86 = [Host isX86];
+    // `-O3` also writes out all rounds of a loop of up to twenty, which is slower: the limit for that is the one of `-O2`
+    [out appendString:quick ? @" -O1" : @" -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700"]; [out appendString:@" -Wno-override-module"];
+    String *cpu = [Host setting:@"WYVE_CPU"];
+    if (cpu.length > 0) { [out appendString:isX86 ? @" -march=" : @" -mcpu="]; [out appendString:[Shell quoted:cpu]]; }
+    if (isX86 && [[Host setting:@"WYVE_GATHER"] isEqualToString:@"no"]) { [out appendString:@" -mno-gather"]; }
+    // on Linux a shared library has to be made of code that can lie anywhere
+    if (!isProgram && ![Host isMac]) { [out appendString:@" -fPIC"]; }
+    return [out copy];
+}
++ (String *)realOf:(String *)path { Byte *room = [MutableArray<Byte> arrayWithLength:4096]; return [HostCalls real:path into:room count:4096]; }
++ (String *)ownPath
+{
+    Byte *room = [MutableArray<Byte> arrayWithLength:4096]; String *name = [ProcessInfo argumentAtIndex:0]; if ([name containsString:@"/"]) { return [HostCalls real:name into:room count:4096]; }
+    // the shell found it by its name
+    Result<String *> *path = [Environment valueForName:@"PATH"]; if (!path.ok) { return name; }
+    for (String *folder in [path.value componentsSeparatedByString:@":"]) { String *at = [String stringWithFormat:@"%@/%@", folder, name]; if ([File fileExistsAtPath:at]) { return [HostCalls real:at into:room count:4096]; } }
+    return name;
+}
++ (String *)sources
+{
+    String *said = [Host setting:@"WYVE_SOURCES"]; if (said.length > 0) { return said; }
+    if ([TextsInside hasTexts]) { return @""; }
+    String *own = [Host ownPath]; UInteger end = own.length;
+    while (end > 0 && own[end - 1] != '/') { end -= 1; }
+    return [[own substringToIndex:end] stringByAppendingString:@"sources"];
+}
+@end

@@ -5,7 +5,7 @@
 //! All who call such a function are in the program, as C cannot call it.
 
 use crate::typed::*;
-use crate::walk::lookup;
+use std::collections::{HashMap, HashSet};
 
 type Pair = (String, String);
 
@@ -14,100 +14,267 @@ fn given(x: &str) -> String {
     format!(".in.{x}")
 }
 
-/// Does nothing but the name `x` lead to its memory in `f`, but for who calls `f`? As `is_alone` in `emit.rt`, and more careful:
-/// what a call returns may be a part of what it was given, and a task goes on with that.
-fn has_one_name(p: &Prog, f: &Fun, calls: &[Call], named: &[Pair], x: &str) -> bool {
-    let is_given = |c: &Call| c.args.iter().any(|a| matches!(a, Arg::Ptr(y, _) if y == x));
-    let is_task = |c: &Call| matches!(lookup(p, &c.fun), Some(Def::Fun(g)) if g.task.is_some());
-    let made_of = |c: &Call| c.args.iter().any(|a| matches!(a, Arg::Ptr(..)));
-    let first = given(x);
-    let is_first = |n: &Pair| n.0 == x && n.1 == first;
-    named.iter().filter(|n| is_first(n)).count() <= 1
-        && named.iter().all(|n| is_first(n) || (n.0 != x && n.1 != x && n.0 != first && n.1 != first))
-        && calls.iter().all(|c| c.args.iter().all(|a| !matches!(a, Arg::Ptr(y, _) if *y == first)))
-        && calls.iter().all(|c| !(is_given(c) && (c.bind.is_some() || is_task(c))) && !(made_of(c) && c.bind.as_ref().is_some_and(|b| b.0 == x)))
+/// What the calls and the second names in a function say about its arrays, gathered once: a function may have thousands of calls,
+/// each with a hundred arrays.
+struct Uses {
+    /// How often an array is given that second name, and in how many of the second names each array has a part
+    named: HashMap<(String, String), usize>,
+    parts: HashMap<String, usize>,
+    /// All that is passed, and what is passed to a call that returns an array, or to a task
+    passed: HashSet<String>,
+    held: HashSet<String>,
+    /// What receives an array from a call that was given one
+    made: HashSet<String>,
 }
 
-/// Is the array `y` passed once in `c`? The fields of a struct lie together. So all that are passed have to go to the same array of
-/// structs, each to the field of its own name.
-fn is_passed_once(f: &Fun, c: &Call, y: &str) -> bool {
-    let to: Vec<(&String, &String)> = c.names.iter().zip(c.args.iter()).filter_map(|(n, a)| if let Arg::Ptr(z, _) = a { Some((z, n)) } else { None }).collect();
-    if to.iter().filter(|t| t.0 == y).count() != 1 {
-        return false;
-    }
-    let Some(r) = f.records.iter().find(|r| r.names().iter().any(|n| *n == y)) else { return true };
-    let mut bases: Vec<&str> = Vec::new();
-    for (z, n) in to.iter() {
-        if !r.names().iter().any(|m| m == *z) {
-            continue;
+impl Uses {
+    fn of(f: &Fun, calls: &[Call], tasks: &HashSet<String>) -> Uses {
+        let mut u = Uses { named: HashMap::new(), parts: HashMap::new(), passed: HashSet::new(), held: HashSet::new(), made: HashSet::new() };
+        for (x, a) in f.body.named().into_iter() {
+            *u.parts.entry(x.clone()).or_insert(0) += 1;
+            if a != x {
+                *u.parts.entry(a.clone()).or_insert(0) += 1;
+            }
+            *u.named.entry((x, a)).or_insert(0) += 1;
         }
-        match z.strip_prefix(r.base.as_str()).and_then(|field| n.strip_suffix(field)) {
-            Some(base) => bases.push(base),
-            None => return false,
+        for c in calls.iter() {
+            let holds = c.bind.is_some() || tasks.contains(&c.fun);
+            let mut any = false;
+            for a in c.args.iter() {
+                if let Arg::Ptr(y, _) = a {
+                    any = true;
+                    if !u.passed.contains(y) {
+                        u.passed.insert(y.clone());
+                    }
+                    if holds && !u.held.contains(y) {
+                        u.held.insert(y.clone());
+                    }
+                }
+            }
+            if let (Some(b), true) = (&c.bind, any) {
+                u.made.insert(b.0.clone());
+            }
+        }
+        u
+    }
+
+    /// Does nothing but the name `x` lead to its memory, but for who calls the function? As `is_alone` in `emit.rt`, and more
+    /// careful: what a call returns may be a part of what it was given, and a task goes on with that.
+    fn has_one_name(&self, x: &str) -> bool {
+        let first = given(x);
+        let begins = self.named.get(&(String::from(x), first.clone())).copied().unwrap_or(0);
+        let parts = |n: &str| self.parts.get(n).copied().unwrap_or(0);
+        begins <= 1 && parts(x) == begins && parts(&first) == begins && !self.passed.contains(&first) && !self.held.contains(x) && !self.made.contains(x)
+    }
+}
+
+/// Which of the arrays that `c` passes are passed once. The fields of a struct lie together. So all that are passed have to go to
+/// the same array of structs, each to the field of its own name. `records`: the arrays of each struct, and the name they begin with.
+fn passed_once(records: &[(String, Vec<String>)], c: &Call) -> HashSet<String> {
+    let mut to: HashMap<&str, (usize, &str)> = HashMap::new();
+    for (n, a) in c.names.iter().zip(c.args.iter()) {
+        if let Arg::Ptr(z, _) = a {
+            to.entry(z.as_str()).or_insert((0, n.as_str())).0 += 1;
         }
     }
-    bases.iter().all(|b| *b == bases[0]) && to.iter().enumerate().all(|(i, t)| to[..i].iter().all(|o| o.0 != t.0 || !r.names().iter().any(|m| m == t.0)))
+    let is_whole = |r: &(String, Vec<String>)| {
+        let mut base: Option<&str> = None;
+        for m in r.1.iter() {
+            let Some((times, n)) = to.get(m.as_str()) else { continue };
+            let Some(b) = m.strip_prefix(r.0.as_str()).and_then(|field| n.strip_suffix(field)) else { return false };
+            if *times > 1 || base.is_some_and(|o| o != b) {
+                return false;
+            }
+            base = Some(b);
+        }
+        true
+    };
+    let mut out: HashSet<String> = to.iter().filter(|t| t.1 .0 == 1).map(|t| String::from(*t.0)).collect();
+    // the first struct that has an array is the one that counts
+    let mut seen: HashSet<&str> = HashSet::new();
+    for r in records.iter() {
+        let mine: Vec<&str> = r.1.iter().map(|m| m.as_str()).filter(|m| to.contains_key(m) && !seen.contains(m)).collect();
+        if !mine.is_empty() && !is_whole(r) {
+            for m in mine.iter() {
+                out.remove(*m);
+            }
+        }
+        seen.extend(mine);
+    }
+    out
+}
+
+/// The functions of the prelude that make an array longer which lies in a pool with others. All that grows calls them, so one call
+/// with two names for a pool would count for the whole program. They are there once more for such calls, with this after the name.
+const ROOMS: &str = "Wyve$Rooms_";
+const BESIDE: &str = "$beside";
+
+/// The body, in which the calls that `is_beside` says go to the other copy.
+fn sent_beside(body: Code, is_beside: &dyn Fn(&Call) -> bool) -> Code {
+    match body {
+        Code::Seq(a, b) => seq(sent_beside(*a, is_beside), sent_beside(*b, is_beside)),
+        Code::If(c, a, b) => branch(c, sent_beside(*a, is_beside), sent_beside(*b, is_beside)),
+        Code::While(c, b) => Code::While(c, Box::new(sent_beside(*b, is_beside))),
+        Code::Call(mut c) => {
+            if is_beside(&c) {
+                c.fun.push_str(BESIDE);
+            }
+            Code::Call(c)
+        }
+        c => c,
+    }
+}
+
+/// Which of the arrays a call passes to be grown have another name here, by the parameter, and which are the caller's own parameters.
+struct Passed {
+    to: String,
+    names: Vec<String>,
+    args: Vec<Arg>,
+    other: Vec<Pair>,
+    on: Vec<(Pair, Pair)>,
 }
 
 /// Each function is told which of its parameters are so.
 pub fn told(mut p: Prog) -> Prog {
-    let mut alone: Vec<Pair> = Vec::new();
+    let tasks: HashSet<String> = p.iter().filter(|d| matches!(&d.1, Def::Fun(f) if f.task.is_some())).map(|d| d.0.clone()).collect();
+    // in the order of the program
+    let mut all: Vec<Pair> = Vec::new();
     for (s, d) in p.iter() {
         if let Def::Fun(f) = d {
             if f.hands.is_empty() || f.task.is_some() || f.here {
                 continue;
             }
-            let (calls, named) = (f.body.calls(), f.body.named());
+            let uses = Uses::of(f, &f.body.calls(), &tasks);
             for (x, _) in f.hands.iter() {
-                if f.params.iter().any(|q| q.name == given(x)) && has_one_name(&p, f, &calls, &named, x) {
-                    alone.push((s.clone(), x.clone()));
+                if f.params.iter().any(|q| q.name == given(x)) && uses.has_one_name(x) {
+                    all.push((s.clone(), x.clone()));
                 }
             }
         }
     }
-    if alone.is_empty() {
+    if all.is_empty() {
         return p;
     }
-    // each call that passes one of them: from where, what, and to which
-    let mut passed: Vec<(Pair, bool, Pair)> = Vec::new();
+    let mut alone: HashSet<Pair> = all.iter().cloned().collect();
+    let asked: HashSet<String> = all.iter().map(|a| a.0.clone()).collect();
+    // each call that passes one of them, by who calls
+    let mut passed: HashMap<String, Vec<Passed>> = HashMap::new();
     for (s, d) in p.iter() {
         if let Def::Fun(f) = d {
             let calls = f.body.calls();
-            if !calls.iter().any(|c| alone.iter().any(|a| a.0 == c.fun)) {
+            if !calls.iter().any(|c| asked.contains(&c.fun)) {
                 continue;
             }
-            let named = f.body.named();
-            for c in calls.iter() {
+            let uses = Uses::of(f, &calls, &tasks);
+            let params: HashSet<&str> = f.params.iter().map(|q| q.name.as_str()).collect();
+            let records: Vec<(String, Vec<String>)> = f.records.iter().map(|r| (r.base.clone(), r.names())).collect();
+            for c in calls.iter().filter(|c| asked.contains(&c.fun)) {
+                let once = passed_once(&records, c);
+                let mut q = Passed { to: c.fun.clone(), names: c.names.clone(), args: c.args.clone(), other: Vec::new(), on: Vec::new() };
                 for (n, a) in c.names.iter().zip(c.args.iter()) {
+                    let Arg::Ptr(y, _) = a else { continue };
                     let to = (c.fun.clone(), String::from(n.strip_prefix(".in.").unwrap_or("")));
-                    if let (Arg::Ptr(y, _), true) = (a, alone.contains(&to)) {
-                        let once = is_passed_once(f, c, y);
-                        let fine = once && has_one_name(&p, f, &calls, &named, y);
-                        passed.push(((s.clone(), y.clone()), fine && !f.params.iter().any(|q| q.name == *y || q.name == given(y)), to.clone()));
-                        if !fine {
-                            alone.retain(|a| *a != to);
-                        }
+                    if !alone.contains(&to) {
+                        continue;
+                    }
+                    if !(once.contains(y) && uses.has_one_name(y)) {
+                        q.other.push(to);
+                    } else if params.contains(y.as_str()) || params.contains(given(y).as_str()) {
+                        q.on.push(((s.clone(), y.clone()), to));
                     }
                 }
+                passed.entry(s.clone()).or_insert(Vec::new()).push(q);
             }
+        }
+    }
+    // a call from outside to one that is there twice says nothing about it: it can go to the other
+    let is_twice = |from: &str, to: &str| to.starts_with(ROOMS) && !from.starts_with(ROOMS);
+    let counts: Vec<&Passed> = passed.iter().flat_map(|(s, qs)| qs.iter().filter(|q| !is_twice(s, &q.to))).collect();
+    for q in counts.iter() {
+        for to in q.other.iter() {
+            alone.remove(to);
         }
     }
     // one that comes from a parameter is so if that is
     loop {
         let had = alone.len();
-        for (from, is_own, to) in passed.iter() {
-            if !is_own && !alone.contains(from) {
-                alone.retain(|a| a != to);
+        for (from, to) in counts.iter().flat_map(|q| q.on.iter()) {
+            if !alone.contains(from) {
+                alone.remove(to);
             }
         }
         if alone.len() == had {
             break;
         }
     }
+    let has_other = |q: &Passed| q.other.iter().any(|to| alone.contains(to)) || q.on.iter().any(|(from, to)| alone.contains(to) && !alone.contains(from));
+    let mut beside: HashSet<String> = HashSet::new();
     for (s, d) in p.iter_mut() {
-        if let Def::Fun(f) = d {
-            f.alone = alone.iter().filter(|a| a.0 == *s).map(|a| a.1.clone()).collect();
+        let (Def::Fun(f), Some(qs)) = (d, passed.get(s)) else { continue };
+        let others: Vec<&Passed> = qs.iter().filter(|q| is_twice(s, &q.to) && has_other(q)).collect();
+        if others.is_empty() {
+            continue;
+        }
+        beside.extend(others.iter().map(|q| q.to.clone()));
+        let is_beside = |c: &Call| others.iter().any(|q| q.to == c.fun && q.names == c.names && q.args == c.args);
+        f.body = sent_beside(std::mem::replace(&mut f.body, Code::Skip), &is_beside);
+    }
+    let mut left: HashMap<String, Vec<String>> = HashMap::new();
+    for a in all.into_iter() {
+        if alone.contains(&a) {
+            left.entry(a.0).or_insert(Vec::new()).push(a.1);
         }
     }
-    p
+    for (s, d) in p.iter_mut() {
+        if let Def::Fun(f) = d {
+            f.alone = left.remove(s).unwrap_or(Vec::new());
+        }
+    }
+    with_copies(p, beside)
+}
+
+/// The program with the other copies of these, and of what they call: they know of no array that has one name only.
+fn with_copies(mut p: Prog, mut beside: HashSet<String>) -> Prog {
+    if beside.is_empty() {
+        return p;
+    }
+    loop {
+        let had = beside.len();
+        for (s, d) in p.iter() {
+            if let (Def::Fun(f), true) = (d, beside.contains(s)) {
+                beside.extend(f.body.calls().into_iter().map(|c| c.fun).filter(|c| c.starts_with(ROOMS)));
+            }
+        }
+        if beside.len() == had {
+            break;
+        }
+    }
+    let mut out: Prog = Vec::new();
+    for (s, d) in p.drain(..) {
+        let copy = match &d {
+            Def::Fun(f) if beside.contains(&s) => {
+                let mut f = f.clone();
+                f.symbol.push_str(BESIDE);
+                f.alone = Vec::new();
+                f.body = sent_beside(f.body, &|c| c.fun.starts_with(ROOMS));
+                Some((format!("{s}{BESIDE}"), Def::Fun(f)))
+            }
+            _ => None,
+        };
+        out.push((s, d));
+        out.extend(copy);
+    }
+    // of the two, those that are still called
+    let mut called: HashSet<String> = HashSet::new();
+    let mut todo: Vec<&Fun> = out.iter().filter(|d| !d.0.starts_with(ROOMS)).filter_map(|d| if let Def::Fun(f) = &d.1 { Some(f) } else { None }).collect();
+    while let Some(f) = todo.pop() {
+        for c in f.body.calls().into_iter().map(|c| c.fun).filter(|c| c.starts_with(ROOMS)) {
+            if let (false, Some(Def::Fun(g))) = (called.contains(&c), out.iter().find(|d| d.0 == c).map(|d| &d.1)) {
+                todo.push(g);
+                called.insert(c);
+            }
+        }
+    }
+    out.retain(|d| !d.0.starts_with(ROOMS) || called.contains(&d.0));
+    out
 }
