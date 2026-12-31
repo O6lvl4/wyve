@@ -47,7 +47,7 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self
 | A `Data` has its bytes as an `Array<Byte> *`, and there is no `MutableData` | An array can be read, cut and gone through, and a `MutableArray<Byte> *` be changed |
 | No properties of a class | They would be variables outside of methods |
 | `i++` is a statement, not a value | So that it is plain what comes first |
-| No `&x`, `*p`, `goto`, or `sizeof` but in `sizeof(xs) / sizeof(xs[0])` | A method returns what it makes, a struct if that is more than one value |
+| No `&x` but for an [object of C](language.md#objects-of-c), no `*p`, `goto`, or `sizeof` but in `sizeof(xs) / sizeof(xs[0])` | A method returns what it makes, a struct if that is more than one value |
 | No `@try` | A method returns what went wrong. What must not happen stops the program |
 | No `#define`, `#if` | `const` names a number or a text, a method takes arguments, and all of a file is compiled on every machine |
 | No variables outside of methods but constants, and no functions outside of an `@implementation` but `main` | What a method does depends on what it is passed |
