@@ -1,0 +1,71 @@
+# A property of an object that a message gives back is set where it stands: the message is sent once, and to a struct there is nothing to set
+== begins
+@interface Node : Object
+@property int k;
+@property (strong) Node *next;
+@property (copy) String *name;
+@end
+@implementation Node
+@end
+@interface P : Struct
+@property int x;
+@end
+@implementation P
+@end
+@interface T
++ (Node *)last:(Node *)n;
++ (P)make;
+@end
+@implementation T
++ (Node *)last:(Node *)n { Log(@"asked"); Node *l = n; while (l.next) { l = l.next; } return l; }
++ (P)make { P p; return p; }
+@end
+int main(void)
+{
+    Node *n = [Node new];
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    [T last:n].next = [Node new]; [T last:n].k = 7; [T last:n].name = @"end"; [T last:n.next].next = n.next.next;
+    Log(@"%d %d %@", n.k, n.next.k, n.next.name); [T last:n].next = nil; Log(@"%d", n.next.next == nil);
+-- gives
+asked
+asked
+asked
+asked
+0 7 end
+asked
+1
+== run 0 b.wyv
+    [T last:n].next = [Node new]; n.next.next = [Node new]; [T last:n].k = 3; Node *m = [Node new]; m.next = n; [T last:m].name = @"far"; Log(@"%d %@", n.next.next.k, n.next.next.name);
+-- gives
+asked
+asked
+asked
+3 far
+== run stops c.wyv
+    n.next.next = n;
+-- gives
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
+== check 1 d.wyv
+    [T last:n].k += 1;
+-- gives
+error: only `=` sets a property of what a message gives back, not `+=`: give that a name first
+  --> @/d.wyv:24
+== check 1 e.wyv
+    [T make].x = 1;
+-- gives
+error: no kernel or function `setX:` in @interface P
+  --> @/e.wyv:24
+== check 1 f.wyv
+    [T last:n].other = 1;
+-- gives
+error: `Node` declares no `- setOther:`
+  --> @/f.wyv:24
+== check 1 g.wyv
+    [T last:n].k = @"a";
+-- gives
+error: a string cannot be used here
+  --> @/g.wyv:24
