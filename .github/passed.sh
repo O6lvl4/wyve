@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Says `passed=true` if the tests have run on these files already, for ci.yml.
 #
-# A merge has two parents. Where one of them has passed `lean-core`, and the merge differs from it in nothing but texts that no test reads, there is nothing left to
+# A merge has two parents. Where one of them has passed `all-tests`, and the merge differs from it in nothing but texts that no test reads, there is nothing left to
 # find out. So it is after a pull request that was up to date, and for one from develop to main. In any doubt the tests run. It is no script in Wyve, as it runs
 # before there is a wyvec.
 #
@@ -10,7 +10,7 @@
 # `whole=false` says that this is not all: the check then has another name.
 set -euo pipefail
 passed() {
-  gh api "repos/$GITHUB_REPOSITORY/commits/$1/check-runs?check_name=lean-core" \
+  gh api "repos/$GITHUB_REPOSITORY/commits/$1/check-runs?check_name=all-tests" \
     --jq '[.check_runs[] | select(.app.slug == "github-actions") | .conclusion] | length > 0 and all(. == "success")' || echo false
 }
 found=false

@@ -18,7 +18,7 @@
 
 @implementation Wyve$Keyed
 
-// A key that is taken out leaves its place, with no value in it, so that the keys behind it keep their numbers. How many such places there are is
+// A key that is taken out leaves its place, with a length that no string has, so that the keys behind it keep their numbers. How many such places there are is
 // where a list has how much room it has: the slots never grow. Before anybody goes through the keys by their numbers, `settle:` closes the gaps.
 + (Wyve$UInt64)count:(Wyve$UInt64)d
 {
@@ -43,11 +43,10 @@
     Wyve$UInt64 values = [Wyve$Heap readUInt64:other offset:8];
     Wyve$UInt64 to = 0;
     for (Wyve$UInt64 i = 0; i < many; i++) {
-        Wyve$UInt64 e = [Wyve$Heap readUInt64:values offset:i * 8];
-        if (e == 0) { continue; }
+        if ([Wyve$Heap readUInt64:keys offset:i * 16 + 8] == 18446744073709551615) { continue; }
         if (to < i) {
             // both are only moved: nobody gets or loses anything
-            [Wyve$Heap writeUInt64:e at:values offset:to * 8];
+            [Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:values offset:i * 8] at:values offset:to * 8];
             [Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:keys offset:i * 16] at:keys offset:to * 16];
             [Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:keys offset:i * 16 + 8] at:keys offset:to * 16 + 8];
         }
@@ -172,6 +171,7 @@
     Wyve$UInt64 gone = [Wyve$Heap readUInt64:slots offset:24] + 1;
     [Wyve$Heap writeUInt64:gone at:slots offset:24];
     [Wyve$List$Wyve_String in:[Wyve$Heap readUInt64:d offset:8] at:k - 1 put:@""];
+    [Wyve$Heap writeUInt64:18446744073709551615 at:[Wyve$Heap readUInt64:[Wyve$Heap readUInt64:d offset:8] offset:8] offset:(k - 1) * 16 + 8];
     [Wyve$List in:[Wyve$Heap readUInt64:d offset:16] leave:k - 1];
     if (gone * 2 > [Wyve$Heap readUInt64:[Wyve$Heap readUInt64:d offset:8] offset:16]) { [Wyve$Keyed settle:d]; }
 }

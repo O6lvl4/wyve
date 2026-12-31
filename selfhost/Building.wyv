@@ -16,6 +16,7 @@
 #import "Rounds.wyv"
 #import "Opening.wyv"
 #import "Signs.wyv"
+#import "SmallPlaces.wyv"
 #import "AtOnce.wyv"
 #import "AloneRounds.wyv"
 #import "Assembled.wyv"
@@ -85,6 +86,8 @@
 /// Eight rounds at once where the program asks for that
 + (void)inLanes:(Callable *)c how:(Asked)how;
 - (void)improve:(Asked)how;
+/// `isAlone`: for a program without a system, or for WebAssembly. What is known there of the CPU says nothing of its vectors
+- (void)improve:(Asked)how alone:(BOOL)isAlone;
 /// For a copy with marks, which the steps after the first keep as they are
 - (void)improveMarked:(Asked)how;
 /// One form of each loop, without what is only there to be faster: for a program that is built again and again
@@ -160,13 +163,16 @@
     if (!g) { return; }
     if ((how != PlainAsked && how != PairsAsked) || ![AtOnce hasLongProducts:g.body]) { c.made = g; }
 }
-- (void)improve:(Asked)how
+- (void)improve:(Asked)how { [self improve:how alone:NO]; }
+- (void)improve:(Asked)how alone:(BOOL)isAlone
 {
+    // does the CPU make a `double` of a number of 64 bits only one at a time?
+    BOOL isSlow = !isAlone && (how == SmallAsked || how == PlainAsked || how == UnderAsked);
     Linked *l = self.linked; UInteger before = l.all.count;
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; f.body = [Rounds of:f.body how:how in:f]; }
+        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; if (isSlow) { f.body = [SmallPlaces asDoubles:f.body]; } f.body = [Rounds of:f.body how:how in:f]; }
     }
     [Opening run:l];
     // the last, as what is known to be within by now has no question that could stand for the others
