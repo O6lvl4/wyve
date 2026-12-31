@@ -1712,7 +1712,8 @@ fn swept_with(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool, most: usize)
         return None;
     }
     // on Arm there is an instruction for the sums of `run`
-    let many = if long.is_empty() && !in_steps && is_near { packed(f, &mut w, &all) } else { None };
+    let in_groups = pairs && w.ways.iter().any(|x| matches!(x.2, Beside::Far(_, Some(2..=4))));
+    let many = if long.is_empty() && !in_steps && (is_near || in_groups) { packed(f, &mut w, &all) } else { None };
     let is_dot = many.is_some() && !w.totals.is_empty();
     let body = seq(body, set_word(i, bin(Op::Wrap, uv(i), u64_of(1))));
     let below = |x: &str| cmp(WORD, Op::Lt, uv(i), uv(x));
@@ -2124,6 +2125,65 @@ fn only_one(s: &Code) -> Option<&Code> {
     if all.len() == 1 { all.pop() } else { None }
 }
 
+/// Are these the numbers of a group, each group after the one before? Then how many there are in one, which of them each is, and where
+/// the first group begins. The first `None`: they are neither that nor one after the other.
+fn grouped(w: &Sweep, from: &[Place]) -> Option<Option<(u64, Vec<usize>, Place)>> {
+    if w.ways.iter().all(|x| !matches!(x.2, Beside::Far(_, _) | Beside::Loose)) {
+        return Some(None);
+    }
+    let mut all: Vec<(u64, &Place)> = Vec::new();
+    let mut by = None;
+    for p in from.iter() {
+        let Val::Bin(WORD, Op::Wrap, at, on) = &p.2 else { return None };
+        let Val::Bin(WORD, Op::WrapMul, i, k) = &**on else { return None };
+        let Val::Lit(WORD, k) = **k else { return None };
+        let at = (0..w.beside.len()).find(|b| **at == uv(&beside_name(*b)))?;
+        let Val::Lit(WORD, at) = w.beside[at] else { return None };
+        if !is_var(i, w.i) || *by.get_or_insert(k) != k || p.0 != from[0].0 {
+            return None;
+        }
+        all.push((at, p));
+    }
+    let by = by?;
+    let least = all.iter().map(|a| a.0).min()?;
+    // each of them is read, so that nothing is that the program does not read
+    let order: Vec<usize> = all.iter().map(|a| (a.0 - least) as usize).collect();
+    if by < 2 || by > 4 || all.len() as u64 != by || (0..by as usize).any(|k| !order.contains(&k)) {
+        return None;
+    }
+    let first = all.iter().find(|a| a.0 == least)?.1.clone();
+    Some(Some((by, order, first)))
+}
+
+/// The words with the number of each element by its place in the group.
+fn in_order(how: &str, order: &[usize]) -> String {
+    let named = |w: &str| match w.strip_prefix('x').and_then(|k| k.parse::<usize>().ok()) {
+        Some(k) => format!("x{}", order[k]),
+        None => String::from(w),
+    };
+    how.split('_').map(|w| named(w)).collect::<Vec<String>>().join("_")
+}
+
+/// `if (v < k) { v = k; }` as `v = MAX(v, k)`, and the other way round.
+fn no_further(s: &Code) -> Option<Code> {
+    let Code::If(Val::Cmp(T, op, a, b), then, or) = s else { return None };
+    let mut rest = Vec::new();
+    listed(or, &mut rest);
+    let Code::Set(T, x, k) = only_one(then)? else { return None };
+    let is_v = |e: &Val| matches!(e, Val::Var(T, y) if y == x);
+    let less = match op {
+        Op::Lt | Op::Le => true,
+        Op::Gt | Op::Ge => false,
+        _ => return None,
+    };
+    // `k > v` is `v < k`
+    let less = if is_v(a) && **b == *k { less } else if is_v(b) && **a == *k { !less } else { return None };
+    if !rest.is_empty() || reads(k, x) {
+        return None;
+    }
+    Some(put(T, x, int(if less { Op::Max } else { Op::Min }, var(T, x), k.clone())))
+}
+
 /// What a round stores at its end, if it is one number, with what it is worked out from on the way put in. Nothing else that a
 /// round does may stop.
 fn at_the_end(body: &Code) -> Option<Code> {
@@ -2135,7 +2195,8 @@ fn at_the_end(body: &Code) -> Option<Code> {
     let mut open: Vec<String> = Vec::new();
     let used = |e: &Val, open: &mut Vec<String>| open.retain(|x| !reads(e, x));
     for s in parts.iter() {
-        let Code::Set(u, x, e) = s else { return None };
+        let bounded = no_further(s);
+        let Code::Set(u, x, e) = bounded.as_ref().unwrap_or(*s) else { return None };
         used(e, &mut open);
         // another number for one that nothing has read
         if open.contains(x) {
@@ -2188,6 +2249,17 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
         Some(s) => s,
         None => only_one(body)?,
     };
+    // where not all is one after the other, that is for what is stored one after the other and read in groups
+    if w.ways.iter().any(|x| matches!(x.2, Beside::Far(_, _) | Beside::Loose)) {
+        let Code::Store(_, a, n, at, _) = one else { return None };
+        let near = match element_of(f, w, a, n, at)?.2 {
+            Val::Bin(WORD, Op::Wrap | Op::WrapSub, a, k) => is_var(&a, &i) && matches!(*k, Val::Var(_, _) | Val::Lit(_, _)),
+            at => is_var(&at, &i),
+        };
+        if !near {
+            return None;
+        }
+    }
     let (some, one) = match of_some(one) {
         Some((c, s)) if matches!(s, Code::Set(T, _, _)) => (Some(c), s),
         _ => (None, one),
@@ -2205,8 +2277,12 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             if words.from.is_empty() {
                 return None;
             }
+            let (how, from_all) = match grouped(w, &words.from)? {
+                Some((by, order, from)) => (crate::packed::in_groups(by, &in_order(&how, &order)), vec![from]),
+                None => (how, words.from),
+            };
             let name = if w.pairs { how.clone() } else { format!("{}{how}", BRIEF) };
-            let said = Packed { said: String::from(RUN), to: Some(to), from: words.from, with: words.with, count: uv(ROW), how: name };
+            let said = Packed { said: String::from(RUN), to: Some(to), from: from_all, with: words.with, count: uv(ROW), how: name };
             // 0: they are done, 1: something does not fit, and 2: they have to be taken as before
             let stop = put(T, NOTE, int(Op::Add, lit(T, i32::MAX as u64), lit(T, 1)));
             let below = |k: u64| cmp(WORD, Op::Lt, uv(RUN), u64_of(k));

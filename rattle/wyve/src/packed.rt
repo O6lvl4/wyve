@@ -56,6 +56,22 @@ const UNSIGNED: &str = "unsigned";
 /// The word for a number with a point, of as many bits, as a whole one. If it does not fit, or is no number, Arm sets another mark
 pub const WHOLE: &str = "whole";
 
+/// Before the words for groups: `by3_x0_x1_add_x2_add` adds up three numbers, and the next three for the next. There is one array, of
+/// which `x1` is the second number of each group.
+pub fn in_groups(by: u64, how: &str) -> String {
+    format!("by{by}_{how}")
+}
+
+/// How many are in a group, 1 if there are none, and the words after that.
+pub fn groups_of(how: &str) -> (usize, &str) {
+    for by in 2..=4usize {
+        if let Some(words) = how.strip_prefix(&format!("by{by}_")) {
+            return (by, words);
+        }
+    }
+    (1, how)
+}
+
 /// The words for numbers of this type.
 pub fn named_for(t: Number, how: &str) -> String {
     match t {
@@ -67,7 +83,7 @@ pub fn named_for(t: Number, how: &str) -> String {
 
 /// The words after that, if there is such a type.
 pub fn of_others(how: &str) -> Option<&str> {
-    match how.split_once('_') {
+    match groups_of(how).1.split_once('_') {
         Some((LONG | UNSIGNED, words)) => Some(words),
         _ => None,
     }
@@ -135,6 +151,7 @@ const NOT_SMALL: u64 = 1 << 32;
 
 /// What becomes of the words for one element. `None`: something does not fit.
 pub fn worked(how: &str, xs: &[i32], with: &[i32]) -> Option<i32> {
+    let how = groups_of(how).1;
     let how = how.strip_prefix(BRIEF).or(how.strip_prefix(SPAN)).unwrap_or(how);
     let mut all: Vec<i32> = Vec::new();
     for word in how.split('_') {
@@ -208,7 +225,7 @@ pub fn dotted(s: i32, x: &[i32], y: &[i32]) -> u64 {
 
 /// What a function that looks for the largest goes through: the words after `most` or `least` say it.
 pub fn kind_of(how: &str) -> Number {
-    match how.split_once('_') {
+    match groups_of(how).1.split_once('_') {
         Some((MOST | LEAST | SIZES, "long")) | Some((SIZES, "beside_long")) | Some((LONG, _)) => Number::Int64,
         Some((UNSIGNED, _)) => Number::UInt32,
         Some((MOST | LEAST, "double")) => Number::Double,
@@ -712,6 +729,18 @@ impl Lines {
         self.set(&format!("load {v}, ptr {at}, align {}", self.size()))
     }
 
+    /// The first number of each of some groups from `%i + k` on, the second of each, and so on: `ld3` and its like do that at once.
+    fn group(&mut self, x: &str, k: usize, by: usize) -> Vec<String> {
+        let (ty, all) = (self.ty(), vector(self.each * by, self.ty()));
+        let from = self.set(&format!("mul i64 %i{k}, {by}"));
+        let at = self.set(&format!("getelementptr inbounds {ty}, ptr {x}, i64 {from}"));
+        let v = self.set(&format!("load {all}, ptr {at}, align {}", self.size()));
+        (0..by).map(|n| {
+            let which: Vec<String> = (0..self.each).map(|j| format!("i32 {}", j * by + n)).collect();
+            self.set(&format!("shufflevector {all} {v}, {all} poison, <{} x i32> <{}>", which.len(), which.join(", ")))
+        }).collect()
+    }
+
     /// The same number as often as one instruction takes some.
     fn all_of(&self, k: i32) -> String {
         splat(self.each, k as i64)
@@ -739,13 +768,16 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
     let span = how.strip_prefix(SPAN);
     let arm = arm && few.is_none() && span.is_none();
     let mut w = Lines { out: String::new(), of: kind_of(how), marks: if how.split('_').any(|w| w == WHOLE) { 134217729 } else { 134217728 }, arm, n: 0, mark: 0, span: None, each: if kind_of(how) == Number::Int64 { 2 } else if x86 && how != DOT { 8 } else { 4 } };
-    let words: Vec<&str> = few.or(span).or(of_others(how)).unwrap_or(how).split('_').collect();
+    let words: Vec<&str> = few.or(span).or(of_others(how)).unwrap_or(groups_of(how).1).split('_').collect();
+    let by = groups_of(how).0;
     let count = |c: u8| words.iter().filter(|w| w.as_bytes()[0] == c && w.as_bytes().get(1).map_or(false, |d| d.is_ascii_digit())).map(|w| w[1..].parse::<usize>().unwrap_or(0) + 1).max().unwrap_or(0);
     let dot = how == DOT;
     let sum = sum_of(how);
     // the first number that stays is what the sum is added to
     let least = if matches!(sum, Some((_, false, _))) { 1 } else { 0 };
     let (arrays, held) = if dot { (2, 1) } else { (count(b'x'), count(b'c').max(least)) };
+    // of groups there is one array
+    let arrays = if by > 1 { 1 } else { arrays };
     let to = if dot || sum.is_some() { "" } else { "ptr %o, " };
     let xs: String = (0..arrays).map(|k| format!("ptr nocapture readonly %x{k}, ")).collect();
     let cs: String = (0..held).map(|k| format!("{} %c{k}, ", w.ty())).collect();
@@ -772,17 +804,19 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
         } else if span.is_some() {
             many_rounds(&mut w, &words, arrays, held);
         } else {
-            rounds(&mut w, &words, arrays, held);
+            rounds(&mut w, &words, arrays, held, by);
         }
     }
     w.out.push_str("}\n");
     w.out
 }
 
-fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
+fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize, by: usize) {
     let (v, each) = (w.v(), w.each);
     w.line(&format!("%bytes = mul i64 %n, {}", w.size()));
-    w.line("%last = sub i64 %bytes, 1");
+    // what is read is as many times as long
+    let read = if by > 1 { w.set(&format!("mul i64 %bytes, {by}")) } else { String::from("%bytes") };
+    w.line(&format!("%last = sub i64 {read}, 1"));
     w.line("%to = ptrtoint ptr %o to i64");
     let mut apart = String::from("true");
     let mut same = String::from("false");
@@ -816,7 +850,7 @@ fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
     // all are read before one is written, as they may be the same
     let mut gives = Vec::new();
     for k in 0..16 / each {
-        let xs: Vec<String> = (0..arrays).map(|x| w.loaded(&format!("%x{x}"), k)).collect();
+        let xs: Vec<String> = if by > 1 { w.group("%x0", k, by) } else { (0..arrays).map(|x| w.loaded(&format!("%x{x}"), k)).collect() };
         gives.push(four(w, words, &xs, &with));
     }
     for (k, r) in gives.iter().enumerate() {
