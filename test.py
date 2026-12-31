@@ -7642,6 +7642,13 @@ def parts_of_elements():
     expect("in_at_" in calls["kept"], f"kept needs whole elements: {calls['kept']}")
 tests["parts of elements"] = parts_of_elements
 
+def three_levels():
+    """Strings three arrays down in a struct change through an array that was passed, and only there: a copy keeps its own"""
+    there = ("0 0 a,zz,new,via\n0 1 c\n7 0 m7\n7 1 c,q,q\n7 2 r1,r2\nold 0 0 a,b\nold 0 1 c\nold 1 0 a,b\nold 1 1 c\n5 4\n")
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", HERE / "tests/three_levels.wyv", *how); expect((rc, out) == (0, there), out)
+tests["three levels"] = three_levels
+
 def empty_methods():
     """A method that does nothing may be called as any other, also by what passes messages on."""
     for how in ([], ["--quick"]):

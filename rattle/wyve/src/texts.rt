@@ -666,7 +666,12 @@ impl<'a> Texts<'a> {
 
     /// Does the method change a struct that it is passed, or its own?
     fn changes_any(&self, m: &Method) -> bool {
-        self.sig_of(&m.0, m.1, &m.2).map_or(true, |s| self.params(m, s).iter().any(|p| p.1.param == Some(true) && self.shapes.has_text(&p.1.ty)))
+        self.sig_of(&m.0, m.1, &m.2).map_or(true, |s| {
+            let all = self.params(m, s);
+            // what an earlier pass found in it is in a parameter of its own, `.rooms_Ball.b` for `b`
+            let holds = |x: &str| all.iter().any(|p| p.0.strip_prefix(".rooms_").and_then(|r| r.strip_suffix(x)).is_some_and(|r| r.ends_with('.')) && self.shapes.has_text(&p.1.ty));
+            all.iter().any(|p| p.1.param == Some(true) && (self.shapes.has_text(&p.1.ty) || holds(&p.0)))
+        })
     }
 
     /// The text that a parameter is with.

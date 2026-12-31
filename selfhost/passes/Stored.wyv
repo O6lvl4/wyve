@@ -75,6 +75,7 @@
 - (MutableArray<String *> *)written:(String *)type;
 - (BOOL)mayBePart:(Expr *)e;
 - (BOOL)changesAny:(Target *)t;
+- (BOOL)is:(String *)x heldBy:(Array<Owner *> *)all;
 - (String *)homeOf:(Target *)t owner:(Owner *)o;
 - (MutableArray<String *> *)extraOf:(Target *)t;
 - (void)origins:(Expr *)e copied:(BOOL)copied into:(MutableArray<String *> *)out;
@@ -360,7 +361,17 @@
 {
     Target *known = [self find:t.selector of:t.iface method:t.isMethod];
     if (!known) { return YES; }
-    for (Owner *o in [self parametersOf:known]) { if (o.param == 1) { if ([self hasText:o.type]) { return YES; } } }
+    Array<Owner *> *all = [self parametersOf:known];
+    for (Owner *o in all) { if (o.param == 1) { if ([self hasText:o.type] || [self is:o.name heldBy:all]) { return YES; } } }
+    return NO;
+}
+/// Has what an earlier pass found in the parameter `x` a text? It is in a parameter of its own, `.rooms_Ball.b` for `b`.
+- (BOOL)is:(String *)x heldBy:(Array<Owner *> *)all
+{
+    for (Owner *o in all) {
+        if (![o.name hasPrefix:@".rooms_"] || ![o.name hasSuffix:x] || o.name.length < x.length + 8) { continue; }
+        if (o.name[o.name.length - x.length - 1] == '.' && [self hasText:o.type]) { return YES; }
+    }
     return NO;
 }
 /// The text that a parameter is with
