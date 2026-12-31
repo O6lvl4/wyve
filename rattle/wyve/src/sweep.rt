@@ -43,6 +43,8 @@ const SOME: u64 = 16;
 const LONG: u64 = 256;
 /// The same for a product of two arrays, which has a way of its own for a short one
 const FEW: u64 = 8;
+/// From how many on sums are taken row by row, and not all at once
+const FEW_ROWS: u64 = 80;
 
 const NOTE: &str = ".note";
 /// The same for products, which are worked out in 64 bits for it
@@ -2378,7 +2380,7 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
                 Some(from) => rows(Packed { from, how: String::from(DOT), ..said.clone() }, bin(Op::Wrap, uv(&i), sixteens(left.clone())), FIRST, 4096),
                 None => Code::Skip,
             };
-            Some(branch(cmp(WORD, Op::Ge, left.clone(), u64_of(enough(DOT))), many, once))
+            Some(branch(cmp(WORD, Op::Ge, left.clone(), u64_of(FEW_ROWS)), many, once))
         }
         _ => None,
     }

@@ -91,10 +91,10 @@ bare processor yet, and a piece with something that `Emitted.wyv` leaves out is 
     ./compare whole dump wyvec by-rattle          and that of `wyvec.wyv`, from the files on; some programs are made by both and run
 
 [`Proved.wyv`](Proved.wyv) is the last check, of a whole program: every access is checked against the length that the caller vouches for, and every call is allowed. A program that has come so far has nothing
-wrong in it, so `dump proved` changes one thing in some of its functions, and [`last.py`](last.py) asks both about these, too.
+wrong in it, so `dump proved` changes one thing in some of its functions, and [`scripts/last.wyv`](scripts/last.wyv) asks both about these, too.
 
 After that a program is one [`Linked`](Linked.wyv), all that has a symbol. [`Unused.wyv`](Unused.wyv) leaves out what is passed and never read, [`Alone.wyv`](Alone.wyv) finds the arrays that
-have one name only, [`Threads.wyv`](Threads.wyv) shows that the rounds of a parallel loop do not meet, and [`Wide.wyv`](Wide.wyv) is for machines with 32 bits. `last.py` compares these, too.
+have one name only, [`Threads.wyv`](Threads.wyv) shows that the rounds of a parallel loop do not meet, and [`Wide.wyv`](Wide.wyv) is for machines with 32 bits. The same script compares these, too.
 
 ## The optimizer
 
@@ -130,7 +130,7 @@ A method with an `@autoreleasepool` needs a name that no other method has: whoev
     wyvec rattle/wyve/src/sources --ir=mac-arm <file>     the text for LLVM, of which `clang` makes a program; also mac-x86, linux-arm, linux-x86
     ./functions funs dump wyvec                   holds them against each other as well
 
-With `--said` and `--ir` a program that asks `@available` is looked at for each CPU on which it differs: [`Machines.wyv`](Machines.wyv) says which these are, and whether a method does the same there. For that both versions go through [`Facts.wyv`](Facts.wyv), the first step of the optimizer. [`Rounds.wyv`](Rounds.wyv) is the rest of `opt.rt`, with `bits.rt`, and [`Spans.wyv`](Spans.wyv) is `range.rt`. The sweeps, `sweep.rt` and the files that it goes with, are not written in Wyve yet. `--ir` uses the rest, and [`Opening.wyv`](Opening.wyv), which is `opened` in `parallel.rt`. `last.py` holds each against Rattle, `Rounds.wyv` against `unswept`, which is `best` without the sweeps.
+With `--said` and `--ir` a program that asks `@available` is looked at for each CPU on which it differs: [`Machines.wyv`](Machines.wyv) says which these are, and whether a method does the same there. For that both versions go through [`Facts.wyv`](Facts.wyv), the first step of the optimizer. [`Rounds.wyv`](Rounds.wyv) is the rest of `opt.rt`, with `bits.rt`, and [`Spans.wyv`](Spans.wyv) is `range.rt`. `--ir` uses all of it, and [`Opening.wyv`](Opening.wyv), which is `opened` in `parallel.rt`. `scripts/last.wyv` holds each against Rattle, `Rounds.wyv` against `improved` in `opt.rt`.
 
 The notes of a mistake are in one string, one below the other. Its code, `WVN050` and the like, is next to it. [`Said.wyv`](Said.wyv) makes the text of both, with the names as the program has them.
 
