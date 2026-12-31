@@ -511,7 +511,8 @@ impl<'a> Sweep<'a> {
             _ => 0,
         };
         let sign = if op == Op::Sub { -sign } else { sign };
-        let one = !self.inside && !first && matches!(op, Op::Add | Op::Sub);
+        // where that is in a branch, too: what each begins with fits with such a number
+        let one = !first && matches!(op, Op::Add | Op::Sub) && (!self.inside || sign != 0);
         let mut asks = Code::Skip;
         for (x, from, to, needed) in [(&most, i32::MIN, Op::Max, !one || sign >= 0), (&least, i32::MAX, Op::Min, !one || sign <= 0)] {
             if needed {
@@ -522,7 +523,7 @@ impl<'a> Sweep<'a> {
             }
         }
         // in a branch there may have been none
-        self.ends.push(if self.inside { branch(cmp(T, Op::Le, var(T, &least), var(T, &most)), asks, Code::Skip) } else { asks });
+        self.ends.push(if self.inside && !one { branch(cmp(T, Op::Le, var(T, &least), var(T, &most)), asks, Code::Skip) } else { asks });
     }
 
     /// `x * 3 + 1` and the like, with several steps by known numbers: from which to which `x` all of them fit is worked out here, so
