@@ -626,6 +626,13 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     if ([f isEqualToString:@"#ahead"]) { [self line:[String stringWithFormat:@"%@ = call %@ asm \"\", \"=r,0\"(%@ %@)", d, ty, ty, a]]; return; }
     // what it says stands at the jump
     if ([f hasPrefix:@"#"] || [f isEqualToString:@"__builtin_unpredictable"]) { [self line:[String stringWithFormat:@"%@ = or i1 %@, false", d, a]]; return; }
+    if ([f isEqualToString:@"__builtin_ctzll"]) {
+        // C leaves open what it is of 0, and there is no such bit
+        String *bad = [@"%.o" stringByAppendingString:tag];
+        [self line:[String stringWithFormat:@"%@ = icmp eq %@ %@, 0", bad, ty, a]]; [self guard:bad tag:tag];
+        [self line:[String stringWithFormat:@"%@ = call %@ @llvm.cttz.%@(%@ %@, i1 true)", d, ty, ty, ty, a]];
+        return;
+    }
     if ([f isEqualToString:@"abs"]) {
         String *bad = [@"%.o" stringByAppendingString:tag];
         [self line:[String stringWithFormat:@"%@ = icmp eq %@ %@, %@", bad, ty, a, [ty isEqualToString:@"i32"] ? @"-2147483648" : @"-9223372036854775808"]]; [self guard:bad tag:tag];
@@ -1513,6 +1520,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     UInteger most = 0;
     for (Code *c in self.each) { if (c.kind == CallCode) { UInteger n = 0; for (Taken t in c.call.takes) { if ([self.homes isFirst:t.name]) { n += 1; } } most = MAX(most, n); } }
     for (UInteger j = 0; j < most; j++) { [self line:[String stringWithFormat:@"%%.back.%zu = alloca {ptr, i64, i64}", j]]; }
+    if (f.accel > 3 && [Matrix isMarks:f]) { Scanned *u = [Scanned marksOf:f by:self]; Array<String *> *once = [u allAtOnce]; for (String *l in once) { [self line:l]; } }
     MutableSet<String *> *sizes = [MutableSet set];
     for (NamePair b in f.bounds) {
         UInteger star = [Spelled product:b.second]; if (star == 0 || [sizes containsObject:b.second]) { continue; }
@@ -1526,7 +1534,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     self.labels = 2; [self put:f.body from:0 to:1]; [self ended]; if (tells) { [self tell]; }
     for (UInteger i = 0; i < self.blocks.count; i++) { String *w = self.blocks[i].said; if (w.length > 0) { [self end:i with:w]; } }
     // on vectors, with the marks that the loop would have
-    if (f.accel > 3 && [Matrix isScan:f]) {
+    if (f.accel > 3 && [Matrix isScan:f] && ![Matrix isMarks:f]) {
         Scanned *u = [Scanned of:f by:self]; String *body = [u text]; String *rest = [u rest]; [s appendString:body]; [s appendString:@"}\n"]; [s appendString:rest]; return [s copy];
     }
     if (self.isX86 && [f.symbol isEqualToString:@"Wyve$Bytes_manySame_and_count_"]) {

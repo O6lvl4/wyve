@@ -98,7 +98,7 @@ impl Op {
 /// What is worked out of one number, the same on every machine. The last three give a condition back as it is, and say how
 /// often it holds: `__builtin_unpredictable(c)`, and `__builtin_expect(c, YES)` or with `NO`.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum MathOp { Sqrt, Floor, Ceil, Trunc, Round, Fabs, Abs, Unforeseen, Mostly, Seldom, Ahead,
+pub enum MathOp { Sqrt, Floor, Ceil, Trunc, Round, Fabs, Abs, Lowest, Unforeseen, Mostly, Seldom, Ahead,
     /// How many bits of a number without a sign are 1. No source has a word for it: `bits.rt` finds the loops that count them
     Ones,
     /// That a number with a point fits where it is converted to, or that a note has been left: then what comes of it does not matter
@@ -108,14 +108,14 @@ impl MathOp {
     pub fn name(self) -> &'static str {
         match self {
             MathOp::Sqrt => "sqrt", MathOp::Floor => "floor", MathOp::Ceil => "ceil", MathOp::Trunc => "trunc",
-            MathOp::Round => "round", MathOp::Fabs => "fabs", MathOp::Abs => "abs",
+            MathOp::Round => "round", MathOp::Fabs => "fabs", MathOp::Abs => "abs", MathOp::Lowest => "__builtin_ctzll",
             MathOp::Unforeseen => "__builtin_unpredictable", MathOp::Mostly => "#mostly", MathOp::Seldom => "#seldom", MathOp::Ahead => "#ahead",
             MathOp::Ones => "#ones", MathOp::Held => "#held",
         }
     }
 
     pub fn named(s: &str) -> Option<MathOp> {
-        [MathOp::Sqrt, MathOp::Floor, MathOp::Ceil, MathOp::Trunc, MathOp::Round, MathOp::Fabs, MathOp::Abs, MathOp::Unforeseen, MathOp::Mostly, MathOp::Seldom, MathOp::Ahead]
+        [MathOp::Sqrt, MathOp::Floor, MathOp::Ceil, MathOp::Trunc, MathOp::Round, MathOp::Fabs, MathOp::Abs, MathOp::Lowest, MathOp::Unforeseen, MathOp::Mostly, MathOp::Seldom, MathOp::Ahead]
             .iter().find(|f| f.name() == s).copied()
     }
 

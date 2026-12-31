@@ -268,7 +268,7 @@
     Expr *new = [Ways rebuilt:e parts:parts];
     if (new.kind != CallExpr || ![new.name hasPrefix:@"^"]) { return new; }
     String *f = [new.name substringFromIndex:1];
-    if ([@[@"sqrt", @"floor", @"ceil", @"trunc", @"round", @"fabs", @"abs"] containsObject:f]) {
+    if ([@[@"sqrt", @"floor", @"ceil", @"trunc", @"round", @"fabs", @"abs", @"__builtin_ctzll"] containsObject:f]) {
         Expr *call = [Expr call:@"#math" selector:f]; [call.parts addObjectsFromArray:parts];
         return call;
     }
