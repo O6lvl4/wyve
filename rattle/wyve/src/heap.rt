@@ -2511,6 +2511,30 @@ impl Method<'_> {
                     if !around.is_empty() {
                         return unsupported(l, format!("a method with an `@autoreleasepool`{} in the condition of a loop, where objects are seen: call it before the loop,", self.heap.drains.way(&self.types, hi)));
                     }
+                    // `for (String *s in node.table.allKeys)`: the array of them is made once, not for each round
+                    let keys = match hi {
+                        Expr::Var(n) if n.ends_with(".allKeys.#") => {
+                            let a = &n[..n.len() - 2];
+                            let e = b.first().and_then(|s| s.exprs().first().map(|e| (*e).clone()));
+                            match (e, self.array_in(&env, a, l)?) {
+                                (Some(Expr::Call(x, f, at)), Some(((e, Some(of)), ""))) if x == a && f == "#at:" && matches!(&e, Expr::Call(_, f, _) if f == "in:keys:") => Some((e, of, f, at)),
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    };
+                    if let Some((e, of, f, at)) = keys {
+                        let these = format!("keys${depth}_{k}");
+                        out.push(Stmt::Declare(Number::UInt64, these.clone(), e, l));
+                        env.insert(0, (these.clone(), Some(of)));
+                        let hi = self.plain(&env, &Expr::Var(format!("{these}.#")), l)?;
+                        let mut inner = env.clone();
+                        inner.insert(0, (i.clone(), None));
+                        let mut b = b.clone();
+                        b[0] = b[0].rebuilt(vec![Expr::Call(these, f, at)], Vec::new());
+                        out.push(Stmt::Loop(i.clone(), *lo, *sub, hi, self.body(&inner, pools, pools.len(), depth + 1, &later, &b)?, l));
+                        continue;
+                    }
                     let hi = self.plain(&env, hi, l)?;
                     let mut inner = env.clone();
                     inner.insert(0, (i.clone(), None));

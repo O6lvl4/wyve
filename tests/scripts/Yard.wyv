@@ -1,0 +1,96 @@
+// Objects as numbers, with their owners counted by hand: what is made at random with them is held against what Wyve does with its own.
+
+/// One object, or one array of them
+@interface Cell : Object
+@property Integer key;
+/// The numbers of what it owns, 0 for `nil`
+@property (strong) MutableArray<Integer> *has;
+/// The number of what its `weak` property sees
+@property Integer seen;
+@property Integer owners;
+@property BOOL gone;
+/// A variable had it when a pool ended, or it was only had by such a one: it may stay until the pool around that ends
+@property BOOL stays;
+@end
+@implementation Cell
+- (instancetype)init { self.has = [MutableArray array]; return self; }
+@end
+
+@interface Yard : Object
+@property (strong) MutableArray<Cell *> *cells;
+- (instancetype)init;
+/// The number of a new one that owns `places` times `nil`. Nobody has it yet
+- (Integer)make:(Integer)key places:(UInteger)places;
+- (Cell *)at:(Integer)n;
+/// The `weak` property of `n` sees `other`
+- (void)let:(Integer)n see:(Integer)other;
+- (void)hold:(Integer)n;
+/// A variable has `n` where a pool ends
+- (void)keep:(Integer)n;
+/// One owner less, and without any it is gone, with what only it had
+- (void)drop:(Integer)n;
+- (void)put:(Integer)n in:(Integer)owner at:(UInteger)place;
+/// Is `n` owned by `from`, or by what that owns?
+- (BOOL)from:(Integer)from reaches:(Integer)n;
+/// What the `weak` property of `n` has to print: `5`, or `5?` if it may also be gone, which is 0
+- (String *)seen:(Integer)n surely:(BOOL)surely;
+@end
+@implementation Yard
+- (instancetype)init { self.cells = [MutableArray array]; return self; }
+- (Integer)make:(Integer)key places:(UInteger)places
+{
+    Cell *c = [[Cell alloc] init]; c.key = key; for (UInteger i = 0; i < places; i++) { [c.has addObject:0]; }
+    [self.cells addObject:c]; return (Integer)self.cells.count;
+}
+- (Cell *)at:(Integer)n { return self.cells[(UInteger)(n - 1)]; }
+- (void)let:(Integer)n see:(Integer)other { Cell *c = [self at:n]; c.seen = other; }
+- (void)hold:(Integer)n { if (n > 0) { Cell *c = [self at:n]; c.owners += 1; } }
+- (void)keep:(Integer)n { if (n > 0) { Cell *c = [self at:n]; c.stays = YES; } }
+- (void)drop:(Integer)n
+{
+    if (n == 0) { return; }
+    Cell *c = [self at:n]; c.owners -= 1; if (c.owners > 0) { return; }
+    c.gone = YES; for (UInteger i = 0; i < c.has.count; i++) { if (c.stays) { [self keep:c.has[i]]; } [self drop:c.has[i]]; }
+}
+- (void)put:(Integer)n in:(Integer)owner at:(UInteger)place { [self hold:n]; Cell *c = [self at:owner]; Integer old = c.has[place]; c.has[place] = n; [self drop:old]; }
+- (BOOL)from:(Integer)from reaches:(Integer)n
+{
+    MutableArray<Integer> *todo = [MutableArray array]; MutableSet<Integer> *done = [MutableSet set]; [todo addObject:from];
+    while (todo.count > 0) {
+        Integer x = todo[todo.count - 1]; [todo removeLastObject]; if (x == n) { return YES; }
+        if (x == 0 || [done containsObject:x]) { continue; }
+        [done addObject:x]; Cell *c = [self at:x]; for (UInteger i = 0; i < c.has.count; i++) { [todo addObject:c.has[i]]; }
+    }
+    return NO;
+}
+- (String *)seen:(Integer)n surely:(BOOL)surely
+{
+    if (n == 0) { return @"0"; }
+    Integer s = [self at:n].seen; if (s == 0) { return @"0"; }
+    Cell *c = [self at:s]; if (c.gone && !c.stays) { return @"0"; }
+    return [String stringWithFormat:@"%ld%@", c.key, c.gone || !surely ? @"?" : @""];
+}
+@end
+
+/// One step of a program, with the steps in it
+@interface Move : Object
+@property UInteger kind;
+/// Numbers of variables
+@property UInteger v;
+@property UInteger w;
+@property UInteger x;
+/// 0 is `left`, and 1 `right`
+@property UInteger side;
+@property UInteger other;
+/// The key of what it makes, and a number for the names of its variables
+@property Integer n;
+@property UInteger times;
+@property BOOL same;
+@property BOOL pool;
+@property BOOL out;
+@property (strong) MutableArray<Move *> *body;
+- (instancetype)init;
+@end
+@implementation Move
+- (instancetype)init { self.body = [MutableArray array]; return self; }
+@end

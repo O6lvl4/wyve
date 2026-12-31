@@ -127,7 +127,7 @@ pub fn written(folder: &str, at: usize, path: &str) {
             number(how as u64, &mut before);
             // without `opened`, which is about several functions and has a file of its own in Wyve
             let best = wyve::opt::improved(given, [Small, Pairs, Plain, Under, Many][how]);
-            let best = if f.accel.is_none() { wyve::signs::one_question(&best) } else { best };
+            let best = if f.accel.is_none() { wyve::apart::told_apart(&wyve::signs::one_question(&best)) } else { best };
             text(&format!("== loop {} of {}", how, f.symbol), &mut after);
             text("-- best", &mut after);
             code(&best, &mut after);
