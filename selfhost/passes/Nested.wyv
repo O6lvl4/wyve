@@ -9,7 +9,7 @@
 #import "../Scope.wyv"
 #import "../Ways.wyv"
 #import "../Holds.wyv"
-#import "Gridded.wyv"
+#import "../Subscripts.wyv"
 
 /// A path to rows: up to them, what comes after, and the struct that a row is
 @interface RowPath : Object
