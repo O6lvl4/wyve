@@ -53,6 +53,10 @@
 + (Code *)up:(String *)x type:(Number)t;
 /// `e` of a number that is not below 0, or the same bits
 + (Val *)word:(Val *)e type:(Number)t;
+/// Does it stay the same in all rounds? It is worked out before all of this, for the test, so that it does not stop here
+- (BOOL)rests:(Val *)e;
+/// How many rounds there are to go, from `at` to `end`
++ (Val *)from:(Val *)at to:(Val *)end type:(Number)t;
 /// Is one of the arrays stored to, at `count`?
 - (BOOL)isStore:(Code *)c count:(String *)count;
 + (BOOL)is:(Code *)a sameStoreAs:(Code *)b;
@@ -184,6 +188,22 @@
     if (t == UInt64Number) { return e; }
     Val *bits = [Val make:BitsVal type:Int64Number]; bits.to = UInt64Number; [bits.parts addObject:t == IntNumber ? [Val from:IntNumber to:Int64Number of:e] : e]; return bits;
 }
+- (BOOL)rests:(Val *)e
+{
+    if (e.kind == LitVal) { return YES; }
+    if (e.kind == VarVal) { return ![self.set containsObject:e.name]; }
+    if (e.kind == SizeVal) { return ![self.grown containsObject:e.name]; }
+    BOOL isSum = e.op == Add || e.op == Sub || e.op == Mul || e.op == WrapAdd || e.op == WrapSub || e.op == WrapMul; Number t = e.type;
+    if (e.kind != BinVal || !isSum || (t != IntNumber && t != Int64Number && t != UInt64Number)) { return NO; }
+    return [self rests:e.parts[0]] && [self rests:e.parts[1]];
+}
++ (Val *)from:(Val *)at to:(Val *)end type:(Number)t
+{
+    // in 64 bits, where the difference of two `int`s fits
+    Number l = Int64Number;
+    if (t == IntNumber) { return [Filling word:[Swept make:l op:WrapSub of:[Val from:t to:l of:end] and:[Val from:t to:l of:at]] type:l]; }
+    return [Filling word:[Swept make:t op:WrapSub of:end and:at] type:t];
+}
 - (BOOL)isStore:(Code *)c count:(String *)count
 {
     if (c.kind != StoreCode) { return NO; }
@@ -222,14 +242,16 @@
     }
     [f.rooms addObject:room];
     for (Code *s in stores) { if (![f isStore:s count:count]) { return nil; } }
-    BOOL rests = end.kind == LitVal;
-    if (end.kind == VarVal) { rests = ![f.set containsObject:end.name]; }
-    if (end.kind == SizeVal) { rests = ![f.grown containsObject:end.name]; }
-    if (!rests) { return nil; }
+    if (![f rests:end]) { return nil; }
     Filling *best = [Filling best:f sets:sets stores:stores]; Filling *near = best.wide == 0 ? nil : [Filling near:best sets:sets stores:stores]; MutableArray<Code *> *out = [MutableArray array];
     // first with numbers so near to 0 that they are divided in 32 bits
-    if (near) { [out addObject:[near whole:c body:b count:count]]; }
-    [out addObject:[best whole:c body:b count:count]]; return out;
+    if (near) {
+        // To divide some numbers in another way takes longer than it saves. Measured on five x86 at 1 to 4096
+        Code *q = [near whole:c body:b count:count]; Val *isLong = [Asking is:[Val count:32] below:[Filling from:at to:end type:t]]; [out addObject:[Asking when:isLong then:@[q]]];
+    }
+    [out addObject:[best whole:c body:b count:count]];
+    // to ask all this for some rounds does too
+    return [Asking one:[Asking when:[Asking is:[Val count:12] below:[Filling from:at to:end type:t]] then:out]];
 }
 + (BOOL)isLong:(Val *)e by:(NumberSpan *)k { return e.op == Rem && e.type != IntNumber && k && k.low == k.high && k.low > 1 && k.low <= 2147483647; }
 + (BOOL)isNear:(NumberSpan *)s { return s && [s far] <= 2147483647; }
@@ -267,10 +289,7 @@
 {
     Number t = c.type; Val *at = c.parts[0]; Val *end = c.parts[1]; String *turn = @".fill.turn"; String *turns = @".fill.turns"; MutableArray<Code *> *round = self.round;
     [round addObject:[Filling up:count type:UInt64Number]]; [round addObject:[Filling up:self.i type:t]]; [round addObject:[Asking word:turn to:[Val make:WrapAdd of:[Swept word:turn] and:[Val count:1]]]];
-    // in 64 bits, where the difference of two `int`s fits
-    Number l = Int64Number; Val *left = nil;
-    if (t == IntNumber) { left = [Filling word:[Swept make:l op:WrapSub of:[Val from:t to:l of:end] and:[Val from:t to:l of:at]] type:l]; } else { left = [Filling word:[Swept make:t op:WrapSub of:end and:at] type:t]; }
-    Val *now = [Swept word:count];
+    Val *left = [Filling from:at to:end type:t]; Val *now = [Swept word:count];
     for (Val *r in self.rooms) { left = [Val make:Least of:left and:[Val make:WrapSub of:r and:now]]; }
     MutableArray<Code *> *quick = [MutableArray array]; [quick addObject:[Asking word:turns to:left]]; [quick addObject:[Asking word:turn is:0]];
     [quick addObject:[Swept repeat:[Asking is:[Swept word:turn] below:[Swept word:turns]] body:round]];

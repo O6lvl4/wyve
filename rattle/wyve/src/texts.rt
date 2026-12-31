@@ -1350,6 +1350,16 @@ impl<'a> Texts<'a> {
         }
     }
 
+    /// The fields of a struct in a variable, or in an array at a place that costs nothing to work out again.
+    fn taken_apart(&self, ty: &str, e: &Expr) -> Option<Vec<Expr>> {
+        let of = |f: &String| match e {
+            Expr::Var(x) => Some(Expr::Var(format!("{x}.{f}"))),
+            Expr::Index(a, i) if is_plain(i) => Some(index(&format!("{a}.{f}"), (**i).clone())),
+            _ => None,
+        };
+        self.shapes.written(ty).iter().map(of).collect()
+    }
+
     /// What a struct is made of, with strings in the text `want`.
     fn fields(&mut self, ty: &str, es: &[Expr], want: &str) -> E<Vec<Expr>> {
         let fields = self.shapes.written(ty);
@@ -1364,6 +1374,11 @@ impl<'a> Texts<'a> {
                     let from = e;
                     let (e, h) = self.made(e, want)?;
                     if (h != want || self.is_kept(from)) && self.shapes.has_text(&s) {
+                        // one that is somewhere is taken apart, so that each string is put into the text by itself
+                        if let Some(parts) = self.taken_apart(&s, from) {
+                            out.push(Expr::Call(s.clone(), String::from("#make"), self.fields(&s, &parts, want)?));
+                            continue;
+                        }
                         return self.cannot(format!("the `{}` in this has its characters elsewhere: put it in a variable first, and give that its strings", s), None);
                     }
                     e

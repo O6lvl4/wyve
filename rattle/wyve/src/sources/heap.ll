@@ -10,12 +10,14 @@
 %wyve.kind = type { ptr, ptr, ptr, i64, ptr, ptr }
 ; The start of a piece: the number of strong properties, and 65536 for each string, which come after those, its kind, the places that became free since it was taken, how many are
 ; not among those, how many there are, the next piece with free places, and the end. A piece of which all are free starts afresh, so
-; that what is made one after the other is side by side again.
-%wyve.piece = type { i64, ptr, ptr, i64, i64, ptr, ptr }
+; that what is made one after the other is side by side again. Last, if the memory of an empty one went back to the system, the turn that
+; its places begin with when it is used again: above all that were in it, or what is weak could take a new object for its own.
+%wyve.piece = type { i64, ptr, ptr, i64, i64, ptr, ptr, i64 }
 ; For each thread: where those are noted that nobody had at some time, how many there are, and room for how many. Then the kinds,
-; and where the next piece is, and how many there are from there on.
+; and where the next piece is, and how many there are from there on. Then how many megabytes were asked for, at how many to look for empty
+; pieces, and an object that is gone, for what is noted and has no place any more.
 ; One may be noted twice, or be another by then: whatever has no owner when a pool ends is seen by no variable, or it is held.
-%wyve.heap = type { ptr, i64, i64, [256 x %wyve.kind], ptr, i64 }
+%wyve.heap = type { ptr, i64, i64, [256 x %wyve.kind], ptr, i64, i64, i64, i64 }
 @wyve_heap = linkonce_odr thread_local global %wyve.heap zeroinitializer
 
 ; Its place among those. Libraries that were compiled apart may meet here, so it goes by what they have in common.
@@ -92,6 +94,7 @@ some:
   store ptr %t.free, ptr %k.free
   ret void
 afresh:
+  call void @wyve_heap_wake(ptr %t, i64 %size)
   %t.first = getelementptr i8, ptr %t, i64 64
   store ptr %t.first, ptr %k.at
   %t.end.at = getelementptr %wyve.piece, ptr %t, i64 0, i32 6
@@ -105,6 +108,7 @@ new:
   %none = icmp eq i64 %left, 0
   br i1 %none, label %get, label %fine
 get:
+  call void @wyve_heap_rest(ptr %h)
   %bad = call i32 @posix_memalign(ptr %out, i64 65536, i64 1048576)
   %no = icmp ne i32 %bad, 0
   br i1 %no, label %trap, label %got
@@ -142,6 +146,130 @@ trap:
   call void @llvm.trap()
   unreachable
 }
+
+; back
+; Gives the memory of empty pieces back to the system, all but what is beside the head. Their addresses stay, as something weak may ask there:
+; it reads 0 then, or what was there, and neither is what it saw. To look costs time, so it is done when there is a quarter more than last time.
+define linkonce_odr void @wyve_heap_rest(ptr %h) nounwind noinline cold {
+  %p.had = getelementptr %wyve.heap, ptr %h, i64 0, i32 6
+  %had = load i64, ptr %p.had
+  %has = add i64 %had, 1
+  store i64 %has, ptr %p.had
+  %p.next = getelementptr %wyve.heap, ptr %h, i64 0, i32 7
+  %next = load i64, ptr %p.next
+  %least = call i64 @llvm.umax.i64(i64 %next, i64 32)
+  %early = icmp ult i64 %has, %least
+  br i1 %early, label %out, label %begin
+begin:
+  %part = lshr i64 %has, 2
+  %then = add i64 %has, %part
+  store i64 %then, ptr %p.next
+  %gone = getelementptr %wyve.heap, ptr %h, i64 0, i32 8
+  store i64 -1, ptr %gone
+  %a.gone = ptrtoint ptr %gone to i64
+  %all = load ptr, ptr %h
+  %p.many = getelementptr %wyve.heap, ptr %h, i64 0, i32 1
+  %many = load i64, ptr %p.many
+  br label %note
+note:
+  ; what is noted and gone would read 0 there, which is one that nobody has
+  %n = phi i64 [ 0, %begin ], [ %n.next, %note.next ]
+  %n.done = icmp uge i64 %n, %many
+  br i1 %n.done, label %kind, label %note.one
+note.one:
+  %n.at = getelementptr i64, ptr %all, i64 %n
+  %noted = load i64, ptr %n.at
+  %noted.o = inttoptr i64 %noted to ptr
+  %noted.count = load i32, ptr %noted.o
+  %is.gone = icmp eq i32 %noted.count, -1
+  br i1 %is.gone, label %note.gone, label %note.next
+note.gone:
+  store i64 %a.gone, ptr %n.at
+  br label %note.next
+note.next:
+  %n.next = add i64 %n, 1
+  br label %note
+kind:
+  %i = phi i64 [ 0, %note ], [ %i.next, %kind.next ]
+  %i.done = icmp uge i64 %i, 256
+  br i1 %i.done, label %out, label %kind.one
+kind.one:
+  %k.key = getelementptr %wyve.heap, ptr %h, i64 0, i32 3, i64 %i, i32 3
+  %key = load i64, ptr %k.key
+  %size = lshr i64 %key, 32
+  %k.more = getelementptr %wyve.heap, ptr %h, i64 0, i32 3, i64 %i, i32 5
+  %first = load ptr, ptr %k.more
+  br label %piece
+piece:
+  %p = phi ptr [ %first, %kind.one ], [ %p.after, %piece.next ]
+  %none = icmp eq ptr %p, null
+  br i1 %none, label %kind.next, label %piece.one
+piece.one:
+  %p.used = getelementptr %wyve.piece, ptr %p, i64 0, i32 3
+  %used = load i64, ptr %p.used
+  %p.turn = getelementptr %wyve.piece, ptr %p, i64 0, i32 7
+  %is.back = load i64, ptr %p.turn
+  %both = or i64 %used, %is.back
+  %is.empty = icmp eq i64 %both, 0
+  br i1 %is.empty, label %empty, label %piece.next
+empty:
+  %p.end = getelementptr %wyve.piece, ptr %p, i64 0, i32 6
+  %end = load ptr, ptr %p.end
+  %o.first = getelementptr i8, ptr %p, i64 64
+  br label %place
+place:
+  %o = phi ptr [ %o.first, %empty ], [ %o.next, %place ]
+  %most = phi i32 [ 0, %empty ], [ %most.now, %place ]
+  %o.turn = getelementptr i8, ptr %o, i64 4
+  %turn = load i32, ptr %o.turn
+  %most.now = call i32 @llvm.umax.i32(i32 %most, i32 %turn)
+  %o.next = getelementptr i8, ptr %o, i64 %size
+  %last = icmp uge ptr %o.next, %end
+  br i1 %last, label %give, label %place
+give:
+  %most.wide = zext i32 %most.now to i64
+  %above = add i64 %most.wide, 1
+  store i64 %above, ptr %p.turn
+  %rest = getelementptr i8, ptr %p, i64 16384
+  %said = call i32 @madvise(ptr %rest, i64 49152, i32 GIVEBACK)
+  br label %piece.next
+piece.next:
+  %p.next.at = getelementptr %wyve.piece, ptr %p, i64 0, i32 5
+  %p.after = load ptr, ptr %p.next.at
+  br label %piece
+kind.next:
+  %i.next = add i64 %i, 1
+  br label %kind
+out:
+  ret void
+}
+
+; An empty piece is used again
+define linkonce_odr void @wyve_heap_wake(ptr %p, i64 %size) nounwind noinline cold {
+  %p.turn = getelementptr %wyve.piece, ptr %p, i64 0, i32 7
+  %from = load i64, ptr %p.turn
+  %is.there = icmp eq i64 %from, 0
+  br i1 %is.there, label %out, label %begin
+begin:
+  store i64 0, ptr %p.turn
+  %back = getelementptr i8, ptr %p, i64 16384
+  %said = call i32 @madvise(ptr %back, i64 49152, i32 TAKEBACK)
+  %p.end = getelementptr %wyve.piece, ptr %p, i64 0, i32 6
+  %end = load ptr, ptr %p.end
+  %o.first = getelementptr i8, ptr %p, i64 64
+  %high = shl i64 %from, 32
+  %head = or i64 %high, 4294967295
+  br label %place
+place:
+  %o = phi ptr [ %o.first, %begin ], [ %o.next, %place ]
+  store i64 %head, ptr %o
+  %o.next = getelementptr i8, ptr %o, i64 %size
+  %last = icmp uge ptr %o.next, %end
+  br i1 %last, label %out, label %place
+out:
+  ret void
+}
+; so far
 
 ; the size is 8 or more, so a key is never 0
 define linkonce_odr i64 @Wyve$Heap_make_size_strong_(i64 %start, i64 %size, i64 %strong) nounwind alwaysinline {
@@ -318,7 +446,10 @@ fine:
 some:
   %o = inttoptr i64 %object to ptr
   %o.turn = getelementptr i8, ptr %o, i64 4
-  %turn = load i32, ptr %o.turn
+  ; never 0, as that is what memory reads that went back to the system
+  %turn.was = load i32, ptr %o.turn
+  %turn = call i32 @llvm.umax.i32(i32 %turn.was, i32 1)
+  store i32 %turn, ptr %o.turn
   %p.turn = getelementptr i8, ptr %p, i64 8
   store i32 %turn, ptr %p.turn
   br label %done
@@ -437,12 +568,15 @@ trap:
 ; What was noted since goes, if nobody has it now, and with it what only that had.
 ; The same where up to four variables see an object, which stays if nobody else has it. The other way is to `hold` them meanwhile. This
 ; is quicker on x86, where many additions to one number wait for each other, and slower on Apple's chips.
-define linkonce_odr void @Wyve$Heap_drain_but_and_and_and_(i64 %mark0, i64 %a, i64 %b, i64 %c, i64 %d) nounwind alwaysinline {
+; What a variable has is noted below the mark, where the next pool in a loop does not look. So where more than 16 such notes are left
+; since the mark `turns` from before the loop, it goes on from there. One note is enough for each of them, so at most four stay.
+define linkonce_odr void @Wyve$Heap_drain_since_but_and_and_and_(i64 %mark0, i64 %turns, i64 %a, i64 %b, i64 %c, i64 %d) nounwind alwaysinline {
   %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
   %p.many = getelementptr %wyve.heap, ptr %h, i64 0, i32 1
   br label %next
 next:
-  %mark = phi i64 [ %mark0, %0 ], [ %mark, %had ], [ %mark.up, %keep ], [ %mark, %free ], [ %mark, %maybe ], [ %mark, %list ]
+  %mark = phi i64 [ %mark0, %0 ], [ %mark, %had ], [ %mark, %keep ], [ %mark.next, %keep.one ], [ %mark, %free ], [ %mark, %maybe ], [ %mark, %list ]
+  %kept = phi i32 [ 0, %0 ], [ %kept, %had ], [ %kept, %keep ], [ %kept.next, %keep.one ], [ %kept, %free ], [ %kept, %maybe ], [ %kept, %list ]
   %many = load i64, ptr %p.many
   %done = icmp ule i64 %many, %mark
   br i1 %done, label %out, label %one
@@ -467,6 +601,13 @@ look:
   %is.seen = or i1 %ab, %cd
   br i1 %is.seen, label %keep, label %gone
 keep:
+  %bit.cd = select i1 %is.c, i32 4, i32 8
+  %bit.bcd = select i1 %is.b, i32 2, i32 %bit.cd
+  %bit = select i1 %is.a, i32 1, i32 %bit.bcd
+  %was = and i32 %kept, %bit
+  %again = icmp ne i32 %was, 0
+  br i1 %again, label %next, label %keep.one
+keep.one:
   ; its note goes below what is still to be looked at
   %low.at = getelementptr i64, ptr %all, i64 %mark
   %other = load i64, ptr %low.at
@@ -474,6 +615,11 @@ keep:
   store i64 %object, ptr %low.at
   store i64 %many, ptr %p.many
   %mark.up = add i64 %mark, 1
+  %left = sub i64 %mark.up, %turns
+  %far = icmp ugt i64 %left, 16
+  %mark.next = select i1 %far, i64 %turns, i64 %mark.up
+  %kept.more = or i32 %kept, %bit
+  %kept.next = select i1 %far, i32 0, i32 %kept.more
   br label %next
 had:
   %said = or i32 %count, -2147483648

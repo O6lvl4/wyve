@@ -24,7 +24,7 @@
 + (UInt64)back:(Int64)n from:(Int64)first plus:(Int64)k
 {
     MutableArray<Int64> *v = [MutableArray array];
-    for (Int64 i = first; i < n; i++) { [v addObject:(k - i * 3) % 1000003]; }
+    for (Int64 i = first; i < first + (n - first); i++) { [v addObject:(k - i * 3) % 1000003]; }
     UInt64 s = v.count; for (Int64 x in v) { s = (s * 31 + (UInt64)(x + 2147483648)) % 1000003; }
     return s;
 }

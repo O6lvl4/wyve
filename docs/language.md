@@ -249,11 +249,13 @@ constant: `ColorBoth = ColorRed | ColorGreen`.
 
 As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`. A `switch` whose cases are names of one has to have
 all of them, or a `default`: one that is forgotten is an error. If each `return`s and nothing comes after the `switch`, that is a `return` on every path, and a
-number that has no name stops the program. An enumeration of the library, such as `JSONType`, still needs a `default` for that. For a number, `case 3:`, nothing is asked. `Color c = KindA;`, a name of another
+number that has no name stops the program. So it is with those of the library, such as `JSONType`. For a number, `case 3:`, nothing is asked. `Color c = KindA;`, a name of another
 enumeration, is an error, too, where the type of a variable, a parameter or a property is known; `(int)KindA` is its number.
 
 These stop the program: a subscript past the end, integer overflow, division by zero, a shift
 by the width or more, and a cast whose value does not fit.
+
+A hash calculates with numbers that start again at 0 when they are too large, as those without a sign do in C. For 32 bits write that with 64: `h = (UInt32)(((UInt64)(h ^ c) * 16777619) & 0xffffffff);`.
 
 ## Arrays and buffers
 
@@ -562,7 +564,7 @@ groups[name].rows++;                                 // starts from a struct wit
 if (groups[@"Tokyo"].rows > 10) { … }                // asking adds nothing
 ```
 
-A method that changes it can also return a number, as in `BOOL ok = [accounts[name] withdraw:30.0];`. It is sent before the rest of the statement, so not
+A method that changes it can also return something, as in `BOOL ok = [accounts[name] withdraw:30.0];`. It is sent before the rest of the statement, so not
 behind a `&&`. An array or a dictionary in the struct is changed there as well: `[groups[name].sums addObject:3];`, `groups[name].sums[0] = 4;`.
 
 Or arrays, which puts things into groups:
@@ -1185,7 +1187,7 @@ to search with a block, is not there yet.
 
 Arrays of numbers, of strings, and of structs of those, also with such structs in them, can be properties as well: `@property (strong) MutableArray<int> *lines;`. The object has the array: `lexer.lines[i]`,
 `[lexer.lines addObject:3]` and `for (int x in lexer.lines)` are about that one, and two objects can have the same. A loop goes through the one that was there when it began, also if the property gets another one meanwhile. A variable of such a type is an array of its own as
-everywhere, so it gets a copy: `Array<int> *xs = lexer.lines;`, or `[lexer.lines mutableCopy]` for one that changes. A method that takes an `Array<int> *` gets a copy too. (Of strings, or of structs with strings, none is made where the method changes no array of an object, with all that it calls: nobody could tell.)
+everywhere, so it gets a copy: `Array<int> *xs = lexer.lines;`, or `[lexer.lines mutableCopy]` for one that changes. A method that takes an `Array<int> *` gets a copy too. One that takes a pointer, `(int *)a`, gets a copy that is put back into the array when it returns; `wyvec` refuses that where the method could get at the array by another way in the meantime. (Of strings, or of structs with strings, none is made where the method changes no array of an object, with all that it calls: nobody could tell.)
 One that takes a `MutableArray<int> *` gets the array itself, `[Lexer read:source into:parser.tokens]`, and changes it: the compiler makes a version of the method for that. What
 would change such a copy unnoticed is an error.
 

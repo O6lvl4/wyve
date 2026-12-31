@@ -21,7 +21,7 @@ int main(void)
 {
     static int64_t xs[N * 14]; static int ys[N * 14]; size_t m = 0;
     for (size_t a = 0; a < N; a++) for (int minus = 0; minus < 2; minus++) for (int by = -3; by < 4; by++) { int64_t x = (minus ? -ends[a] : ends[a]) + by; xs[m] = x; ys[m++] = (int)(uint32_t)(uint64_t)x; }
-    for (size_t a = 0; a < m; a++) for (size_t b = 0; b < m; b += 3) for (int many = 1; many < 40; many += 19) {
+    for (size_t a = 0; a < m; a++) for (size_t b = 0; b < m; b += 3) for (int many = 1; many < 60; many += 19) {
         int64_t first = xs[a], n = first + many, k = xs[b]; int fits = first >= -2147483648 && n <= 2147483647 && k >= -2147483648 && k <= 2147483647;
         near += -(1 << 26) <= first && n <= 1 << 26 && -(1 << 26) <= k && k <= 1 << 26;
         TRY(signed, int64_t, 1, (i * 17 + (W)k) % 997);
