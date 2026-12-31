@@ -1,0 +1,17 @@
+# strings in structs, uses 1
+== begins
+typedef struct { String name; int n; } P;
+int main(void)
+{
+== ends
+    return 0;
+}
+== run stops a.wyv
+    @autoreleasepool { P p = {@"abc", 1}; UInteger i = 3; Log(@"%c", p.name[i]); }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 1 a.wyv
+    @autoreleasepool { P p = {@"abc", 1}; P q = {3, 1}; }
+-- gives
+error: a string is needed here
+  --> @/a.wyv:4

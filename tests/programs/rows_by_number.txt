@@ -1,0 +1,29 @@
+# rows by number
+== run 0 tests/rowsat.wyv
+-- gives
+179
+15
+1289
+6689 7
+32 2
+-49
+6891
+7891 3
+72 6 6
+a bc 
+== run stops a.wyv
+int main(void) { MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:@[1, 2]]; int s = 0; UInteger i = 1; Print(@"a"); for (UInteger j = 0; j < rows[i].count; j++) { s += rows[i][j]; } Print(@"end"); return 0; }
+-- gives
+awyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:@[1, 2]]; int s = 0; UInteger i = 1; Print(@"a"); for (UInteger j = 5; j < rows[i].count; j++) { } Print(@"end"); return 0; }
+-- gives
+awyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:@[1, 2]]; int s = 0; UInteger i = 1; Print(@"a"); for (UInteger j = 0; j <= rows[0].count; j++) { Print(@"%d", rows[0][j]); } Print(@"end"); return 0; }
+-- gives
+a12wyvec: the program was stopped by one of its run-time checks
+== run 0 a.wyv
+int main(void) { MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:@[1, 2]]; int s = 0; UInteger i = 1; Print(@"a"); UInteger n = 0; while (n > 0 && n < rows[i].count) { n++; } Print(@"end"); return 0; }
+-- gives
+aend

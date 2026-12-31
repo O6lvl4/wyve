@@ -1,0 +1,23 @@
+# loops without a type
+== begins
+int main(void)
+{
+    Array<int> *xs = @[1, 2];
+== ends
+    return 0;
+}
+== check 1 a.wyv
+    for ([ *n in xs) { Log(@"x"); }
+-- gives
+error: expected an interface or a struct, found `*`
+  --> @/a.wyv:4
+== check 1 a.wyv
+    for (3 *n in xs) { Log(@"x"); }
+-- gives
+error: expected a variable, found `3`
+  --> @/a.wyv:4
+== check 1 a.wyv
+    for (@"a" *n in xs) { Log(@"x"); }
+-- gives
+error: expected a variable, found a string
+  --> @/a.wyv:4

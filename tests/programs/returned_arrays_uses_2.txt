@@ -1,0 +1,160 @@
+# returned arrays, uses 2
+== begins
+typedef struct { int k; } Q;
+@interface P : Struct
+@property int k;
+@property String *name;
+@property MutableArray<int> *xs;
+- (Array<int> *)more;
+- (Array<String *> *)words;
+@end
+@implementation P
+- (Array<int> *)more { return @[self.k, 2]; }
+- (Array<String *> *)words { return @[@"w", self.name]; }
+@end
+@interface T
++ (MutableArray<String *> *)names:(int)n;
+== run 1 g6.wyv
+
+@end
+@implementation T
++ (MutableArray<String *> *)names:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"n%d", i]]; } return r; }
+
+@end
+int main(void) { @autoreleasepool { MutableArray<int> *x = [T names:3]; } return 0; }
+-- gives
+error: `names:` returns an array of `String *`, and `x` is an array of `int`
+  --> @/g6.wyv:21
+== run 0 g10.wyv
++ (Array<String *> *)all;
+@end
+@implementation T
++ (MutableArray<String *> *)names:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"n%d", i]]; } return r; }
++ (Array<String *> *)all { return @[@"a", @"b"]; }
+@end
+int main(void) { @autoreleasepool { MutableArray<String *> *x = [[T all] mutableCopy]; [x addObject:@"c"]; Log(@"%lu %lu", x.count, [T all].count); } return 0; }
+-- gives
+3 2
+== run 1 g22.wyv
++ (Dictionary<String *> *)f;
+@end
+@implementation T
++ (MutableArray<String *> *)names:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"n%d", i]]; } return r; }
++ (Dictionary<String *> *)f { return @{@"a": @"x", @"b": @"y"}; }
+@end
+int main(void) { @autoreleasepool { Dictionary<String *> *d = [T f]; d[@"a"] = @"z"; } return 0; }
+-- gives
+error: `d` does not change; make it a `MutableDictionary`
+  --> @/g22.wyv:21
+== run 0 g18.wyv
++ (Array<int> *)f:(MutableArray<int> *)a;
+@end
+@implementation T
++ (MutableArray<String *> *)names:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"n%d", i]]; } return r; }
++ (Array<int> *)f:(MutableArray<int> *)a { [a addObject:4]; return a; }
+@end
+int main(void) { @autoreleasepool { MutableArray<int> *a = [@[1] mutableCopy]; Array<int> *b = [T f:a]; [a addObject:5]; Log(@"%lu %lu", a.count, b.count); } return 0; }
+-- gives
+3 2
+== run 0 g14.wyv
++ (Array<String *> *)f:(int)n;
+@end
+@implementation T
++ (MutableArray<String *> *)names:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"n%d", i]]; } return r; }
++ (Array<String *> *)f:(int)n { return n > 0 ? [T names:n] : [T names:1]; }
+@end
+int main(void) { @autoreleasepool { Log(@"%lu", [T f:4].count); } return 0; }
+-- gives
+4
+== run 0 g2.wyv
+
+@end
+@implementation T
++ (MutableArray<String *> *)names:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"n%d", i]]; } return r; }
+
+@end
+int main(void) { @autoreleasepool { if ([[T names:3] containsObject:@"n1"]) { Log(@"yes"); } } return 0; }
+-- gives
+yes
+== run 0 g26.wyv
++ (int)n:(Array<String *> *)a;
+@end
+@implementation T
++ (MutableArray<String *> *)names:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"n%d", i]]; } return r; }
++ (int)n:(Array<String *> *)a { return (int)a.count; }
+@end
+int main(void) { @autoreleasepool { int k = [T n:[T names:5]]; Log(@"%d %d", k, [T n:[T names:2]] + [T n:[T names:1]]); } return 0; }
+-- gives
+5 3
+== run 0 g30.wyv
++ (Array<int> *)f;
+@end
+@implementation T
++ (MutableArray<String *> *)names:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"n%d", i]]; } return r; }
++ (Array<int> *)f { return @[4, 5]; }
+@end
+int main(void) { @autoreleasepool { Log(@"%d %lu %d", [T f][1], [T f].count, [T f].lastObject); } return 0; }
+-- gives
+5 2 5
+== run 0 g34.wyv
++ (MutableArray<int> *)f:(int)n;
+@end
+@implementation T
++ (MutableArray<String *> *)names:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"n%d", i]]; } return r; }
++ (MutableArray<int> *)f:(int)n { MutableArray<int> *r = [MutableArray arrayWithLength:(UInteger)n]; r[0] = 5; return r; }
+@end
+int main(void) { @autoreleasepool { MutableArray<int> *a = [T f:3]; [a addObject:1]; Log(@"%d %lu", a[0], a.count); } return 0; }
+-- gives
+5 4
+== run 1 g50.wyv
+
+@end
+@implementation T
++ (MutableArray<String *> *)names:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"n%d", i]]; } return r; }
+
+@end
+int main(void) { @autoreleasepool { [T names:3 of:4]; } return 0; }
+-- gives
+error: no kernel or function `names:of:` in @interface T
+  --> @/g50.wyv:21
+note: the labels of `names` are `names:`
+== run 0 g38.wyv
++ (Array<String *> *)f:(int (^)(int))g;
+@end
+@implementation T
++ (MutableArray<String *> *)names:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"n%d", i]]; } return r; }
++ (Array<String *> *)f:(int (^)(int))g { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < 3; i++) { [r addObject:[String stringWithFormat:@"%d", g(i)]]; } return r; }
+@end
+int main(void) { @autoreleasepool { int k = 10; Log(@"%@", [[T f:^(int x) { return x * k; }] componentsJoinedByString:@","]); } return 0; }
+-- gives
+0,10,20
+== run 0 g42.wyv
+
+@end
+@implementation T
++ (MutableArray<String *> *)names:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"n%d", i]]; } return r; }
+
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int> *d = [@{@"a": 1} mutableCopy]; MutableDictionary<int> *e = [d mutableCopy]; e[@"a"] += 5; Log(@"%d %d", d[@"a"], e[@"a"]); } return 0; }
+-- gives
+1 6
+== run 0 g46.wyv
++ (MutableDictionary<int> *)f;
+@end
+@implementation T
++ (MutableArray<String *> *)names:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"n%d", i]]; } return r; }
++ (MutableDictionary<int> *)f { return [MutableDictionary dictionary]; }
+@end
+int main(void) { @autoreleasepool { Log(@"%lu", [T f].count); } return 0; }
+-- gives
+0
+== run stops g54.wyv
++ (Array<P> *)f;
+@end
+@implementation T
++ (MutableArray<String *> *)names:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"n%d", i]]; } return r; }
++ (Array<P> *)f { return @[]; }
+@end
+int main(void) { @autoreleasepool { Log(@"%d", [T f][0].k); } return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks

@@ -1,0 +1,54 @@
+# parts of arrays
+== run 0 tests/subarrays.wyv
+-- gives
+2 2 3 0 3 9 6 3
+bb-c
+1 8
+3 1 0
+1 1 0
+2 1 1
+1
+b c y y
+== run stops p.wyv
+typedef struct { int k; } B;
+int main(void) { Array<int> *a = @[1, 2, 3, 4]; Array<int> *b = [a subarrayWithRange:MakeRange(3, 2)]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops p.wyv
+typedef struct { int k; } B;
+int main(void) { Array<int> *a = @[1, 2, 3, 4]; Array<int> *b = [a subarrayWithRange:MakeRange(5, 0)]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops p.wyv
+typedef struct { int k; } B;
+int main(void) { Array<int> *a = @[1, 2, 3, 4]; Array<int> *b = [a subarrayWithRange:MakeRange(UIntegerMax, 2)]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 1 p.wyv
+typedef struct { int k; } B;
+int main(void) { Array<int> *a = @[1, 2, 3, 4]; Array<double> *d = @[1.0]; BOOL k = [a isEqualToArray:d]; return 0; }
+-- gives
+error: one is an array of `int`, and the other of `double`
+  --> @/p.wyv:2
+== run 3 p.wyv
+typedef struct { int k; } B;
+int main(void) { Array<int> *a = @[1, 2, 3, 4]; Array<B> *d = @[]; BOOL k = [d isEqualToArray:d]; return 0; }
+-- gives
+unsupported: comparing arrays of `B`: a struct has no equality of its own; go through both
+  --> @/p.wyv:2
+== run 0 p.wyv
+int main(void) { Array<int> *a = @[1, 2, 3, 4]; Log(@"%zu", [a subarrayWithRange:MakeRange(1, 2)].count); return 0; }
+-- gives
+2
+== run 0 p.wyv
+@interface T : Struct
+@property String *text;
+@property UInteger at;
+- (Byte)next;
+@end
+@implementation T
+- (Byte)next { return self.at < 3 ? [self.text characterAtIndex:self.at] : 0; }
+@end
+int main(void) { T t = {@"abc", 1}; Log(@"%c", [t next]); return 0; }
+-- gives
+b

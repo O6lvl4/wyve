@@ -1,0 +1,36 @@
+# lines of Objective-C
+== run 0 tests/objc_lines.wyv
+-- gives
+Write Read
+1 0 1 0
+1 file1 File9 file10 1
+2 3
+== run 0 a.wyv
+int main(void) { Log(@"%d", [@"file10" compare:@"file9" options:NumericSearch]); Log(@"%d", [@"file10" compare:@"file9" options:CaseInsensitiveSearch]); Log(@"%d", [@"file10" compare:@"file9" options:CaseInsensitiveSearch | NumericSearch]); Log(@"%d", [@"a007" compare:@"a7" options:NumericSearch]); Log(@"%d", [@"a007" compare:@"a7" options:CaseInsensitiveSearch]); Log(@"%d", [@"a007" compare:@"a7" options:CaseInsensitiveSearch | NumericSearch]); Log(@"%d", [@"A2" compare:@"a10" options:NumericSearch]); Log(@"%d", [@"A2" compare:@"a10" options:CaseInsensitiveSearch]); Log(@"%d", [@"A2" compare:@"a10" options:CaseInsensitiveSearch | NumericSearch]); Log(@"%d", [@"a" compare:@"B" options:NumericSearch]); Log(@"%d", [@"a" compare:@"B" options:CaseInsensitiveSearch]); Log(@"%d", [@"a" compare:@"B" options:CaseInsensitiveSearch | NumericSearch]); Log(@"%d", [@"x1y" compare:@"x01y" options:NumericSearch]); Log(@"%d", [@"x1y" compare:@"x01y" options:CaseInsensitiveSearch]); Log(@"%d", [@"x1y" compare:@"x01y" options:CaseInsensitiveSearch | NumericSearch]); Log(@"%d", [@"" compare:@"0" options:NumericSearch]); Log(@"%d", [@"" compare:@"0" options:CaseInsensitiveSearch]); Log(@"%d", [@"" compare:@"0" options:CaseInsensitiveSearch | NumericSearch]); Log(@"%d", [@"Zz" compare:@"zZ" options:NumericSearch]); Log(@"%d", [@"Zz" compare:@"zZ" options:CaseInsensitiveSearch]); Log(@"%d", [@"Zz" compare:@"zZ" options:CaseInsensitiveSearch | NumericSearch]); return 0; }
+-- gives
+1
+-1
+1
+0
+-1
+0
+-1
+1
+-1
+1
+-1
+-1
+0
+1
+0
+-1
+-1
+-1
+-1
+0
+0
+== check 1 a.wyv
+int main(void) { unichar c = 3; return 0; }
+-- gives
+error: there is no `unichar`: a string is made of the bytes of UTF-8, so write `Byte`
+  --> @/a.wyv:1

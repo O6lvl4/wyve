@@ -1,0 +1,57 @@
+# dictionaries as properties, uses 1
+== begins
+@interface Q : Struct
+@property int x;
+@property double t;
+@end
+@implementation Q
+@end
+@interface P : Struct
+@property int k;
+@property (nonatomic, copy) MutableDictionary<int> *n;
+@property MutableDictionary<String *, String *> *s;
+@property MutableDictionary<Q> *q;
+@property Dictionary<double> *f;
+- (void)win:(String *)who;
+- (int)total;
+@end
+@implementation P
+- (void)win:(String *)who { self.n[who] += 1; }
+- (int)total { int t = 0; for (int v in self.n.allValues) { t += v; } return t; }
+@end
+== run 1 m13.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; p.f[@"a"] = 2.0; return 0; }
+-- gives
+error: this dictionary does not change; make the property a `MutableDictionary`
+  --> @/m13.wyv:20
+== run 0 m9.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; p.n[@"a"] = 1; [p.n removeAllObjects]; Log(@"%lu", p.n.count); p.n[@"q"] = 7; Log(@"%lu %d", p.n.count, p.n[@"q"]); return 0; }
+-- gives
+0
+1 7
+== run 0 m5.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; [ps addObject:p]; [ps addObject:p]; ps[i].n[@"a"] = 4; ps[1].n[@"a"] += 5; [ps[1] win:@"a"]; Log(@"%d %d %lu", ps[0].n[@"a"], ps[i + 1].n[@"a"], ps[0].n.count); return 0; }
+-- gives
+4 6 1
+== run 0 m17.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; for (int j = 0; j < 200; j++) { @autoreleasepool { p.n[[String stringWithFormat:@"key%d", j % 60]] += j; } } Log(@"%lu %d %d", p.n.count, p.n[@"key7"], p.n[@"key59"]); return 0; }
+-- gives
+60 388 357
+== run 1 m29.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; p.n[3] = 4; return 0; }
+-- gives
+error: the argument for `key` must be a string: a name, or `@"…"`
+  --> @/m29.wyv:20
+== run 0 m1.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; [ps addObject:p]; [ps addObject:p]; ps[i].n = @{@"a": 4}; ps[1].n = ps[i].n; ps[1].n[@"a"] += 1; MutableDictionary<int> *d = [ps[1].n mutableCopy]; d[@"b"] = 1; ps[i].n = d; Log(@"%d %lu %lu", ps[1].n[@"a"], ps[0].n.count, ps[1].n.count); return 0; }
+-- gives
+5 2 1
+== run 0 m21.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; p.n = [MutableDictionary dictionary]; p.n[@"a"] = 1; p.n = [MutableDictionary dictionary]; Log(@"%lu", p.n.count); return 0; }
+-- gives
+0
+== run 0 m25.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; for (int j = 0; j < 500; j++) { p.s[[String stringWithFormat:@"k%d", j % 7]] = [String stringWithFormat:@"value %d", j * 7919]; } Log(@"%@ %@ %lu", p.s[@"k0"], p.s[@"k2"], p.s.count); [p.s removeObjectForKey:@"k0"]; p.s[@"k2"] = p.s[@"k3"]; p.s[@"k3"] = @""; Log(@"%@|%@|%@", p.s[@"k0"], p.s[@"k2"], p.s[@"k3"]); return 0; }
+-- gives
+value 3935743 value 3951581 7
+|value 3904067|

@@ -1,0 +1,9 @@
+# objects: a method by a dot
+== run 0 tests/objects_by_dot.wyv
+-- gives
+1 1 70
+2 2 80
+6 12 3 90
+5 5 70
+6 6 80
+6 12 7 90

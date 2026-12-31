@@ -1,0 +1,17 @@
+# strings in structs, uses 0
+== begins
+typedef struct { String name; int n; } P;
+int main(void)
+{
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    @autoreleasepool { P p = {@"abc", 1}; Log(@"%c%c", p.name[0], p.name[2]); }
+-- gives
+ac
+== run 1 a.wyv
+    @autoreleasepool { P p = {@"abc", 1}; p.name = 5; }
+-- gives
+error: a string is needed here
+  --> @/a.wyv:4
