@@ -1474,8 +1474,36 @@ pub fn turned(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Co
     Some(seq(branch(c.clone(), small(uv(i), small(end.clone(), quick)), Code::Skip), repeat(c.clone(), b.clone())))
 }
 
+/// `for (x in v) { s += x; }`, where the element has a name that is read in one statement and nowhere else: the round with the element itself
+/// there, so that it reads as `s += v[i]`, and what gives the name its last value, for after the loop.
+fn without_name(c: &Val, b: &Code) -> Option<(Code, Code)> {
+    let (i, _, _) = until(c)?;
+    let all = without_step(b, i)?;
+    let mut parts = Vec::new();
+    listed(&all, &mut parts);
+    let [Code::Set(t, x, load), one] = parts.as_slice() else { return None };
+    let Val::Load(_, _, _, at) = load else { return None };
+    let of = of_some(one);
+    let (test, set) = match of {
+        Some((c, s)) => (Some(c), s),
+        None => (None, *one),
+    };
+    let Code::Set(_, s, e) = set else { return None };
+    if x == i || s == x || s == i || reads(load, x) || reads(at, s) || !(reads(e, x) || test.map_or(false, |c| reads(c, x))) {
+        return None;
+    }
+    let round = joined(counted(one, &[(x.clone(), load.clone())]), set_word(i, bin(Op::Add, uv(i), u64_of(1))));
+    let last = renamed(load, &[(i.clone(), bin(Op::WrapSub, uv(i), u64_of(1)))]);
+    Some((round, put(*t, x, last)))
+}
+
 /// `while (c) b` as a loop that asks nothing in its rounds, and next to it as it is, for when that cannot be.
 pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
+    if let Some((round, last)) = without_name(c, b) {
+        if let Some(all) = swept_with(f, c, &round, signs, pairs, 12) {
+            return Some(branch(c.clone(), seq(all, last), Code::Skip));
+        }
+    }
     swept_with(f, c, b, signs, pairs, 12)
 }
 
