@@ -2142,6 +2142,13 @@
     for (UInteger i = 0; i < p.heap.count; i++) {
         Named *c = p.heap[i]; Kind *k = self.kinds[i];
         if (k.size > 4096) { [self unsupported:[String stringWithFormat:@"more than 4096 bytes in an object: `%@` has %llu", c.name, k.size] line:c.line]; return; }
+        for (Named *n in p.implementations) {
+            if (![n.name isEqualToString:c.name]) { continue; }
+            for (Method *m in n.methods) {
+                if (!m.sig.isMethod || ![m.sig.selector isEqualToString:@"dealloc"]) { continue; }
+                [self wrong:[String stringWithFormat:@"`dealloc` of `%@` would never be called: give it a method as `- (void)close;`, and call that when you are done with it. Only an object of C, a `CObject`, has a `dealloc`", c.name] line:m.sig.line]; return;
+            }
+        }
         for (Seat *s in k.seats) {
             String *set = [Ways setterOf:s.name];
             for (Named *n in p.implementations) {
