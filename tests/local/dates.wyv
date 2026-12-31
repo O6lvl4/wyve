@@ -1,0 +1,26 @@
+@interface Compare
++ (void)read:(String *)format of:(Array<String *> *)texts zone:(TimeZone)zone;
+@end
+@implementation Compare
++ (void)read:(String *)format of:(Array<String *> *)texts zone:(TimeZone)zone
+{
+    DateFormatter *f = [DateFormatter new];
+    f.dateFormat = format;
+    f.timeZone = zone;
+    for (String *s in texts) {
+        Result<Date> *d = [f dateFromString:s];
+        if (d.ok) { Log(@"%@ | %@ | %.3f", format, s, d.value.timeIntervalSince1970); } else { Log(@"%@ | %@ | no", format, s); }
+    }
+}
+@end
+int main(void)
+{
+    [Compare read:@"yyyy-MM-dd HH:mm:ss" of:@[@"2026-03-08 01:59:59", @"2026-03-08 02:00:00", @"2026-03-08 02:30:00", @"2026-03-08 03:00:00", @"2026-11-01 00:59:59", @"2026-11-01 01:00:00", @"2026-11-01 01:30:00",
+        @"2026-11-01 02:00:00", @"2026-03-29 00:59:59", @"2026-03-29 01:00:00", @"2026-03-29 01:30:00", @"2026-03-29 02:00:00", @"2026-10-25 01:00:00", @"2026-10-25 01:30:00", @"2026-10-25 02:00:00", @"2026-10-04 02:10:00", @"2026-10-04 02:30:00", @"2026-04-05 01:45:00", @"2026-04-05 02:00:00"] zone:[TimeZone localTimeZone]];
+    DateFormatter *f = [DateFormatter new];
+    f.dateFormat = @"yyyy-MM-dd HH:mm:ss Z XXX";
+    for (int k = 0; k < 400; k++) { Log(@"%@", [f stringFromDate:[Date dateWithTimeIntervalSince1970:1767225600.0 + (double)k * 90000.0]]); }
+    for (int k = 0; k < 300; k += 7) { DateComponents *c = [[Date dateWithTimeIntervalSince1970:1767225600.25 + (double)k * 86400.0 * 31.0] componentsInTimeZone:[TimeZone localTimeZone]]; Log(@"%zd %zd %zd %zd %zd %zd %zd %zd", c.year, c.month, c.day, c.hour, c.minute, c.second, c.nanosecond, c.weekday); }
+    Log(@"%d", [[f stringFromDate:[Date dateWithTimeIntervalSince1970:1782000000.0]] hasSuffix:@"-04:00"]);
+    return 0;
+}

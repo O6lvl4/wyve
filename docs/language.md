@@ -1596,8 +1596,42 @@ Log(@"%.3f s since %@", [[Date date] timeIntervalSinceDate:start], start.descrip
 
 It has what an `NSDate` has: `dateWithTimeIntervalSince1970:`, `timeIntervalSince1970`, `timeIntervalSinceNow`, `dateByAddingTimeInterval:`, `compare:`,
 `isEqualToDate:`, `earlierDate:`, `laterDate:` and so on. `description` is in UTC, and uses today's calendar also for days before it began in 1582, where
-Foundation does not. There are no other formats and no time zones yet. The clock of a date can be set back while a program runs: `ProcessInfo.systemUptime` only goes
+Foundation does not. The clock of a date can be set back while a program runs: `ProcessInfo.systemUptime` only goes
 forward, and is better to measure how long something takes.
+
+A `DateFormatter` makes a text of a date, and a date of a text:
+
+```objc
+DateFormatter *f = [[DateFormatter alloc] init];
+f.dateFormat = @"yyyy-MM-dd HH:mm:ss";
+f.timeZone = [TimeZone timeZoneForSecondsFromGMT:9 * 3600];   // without it, the local time of the computer
+Log(@"%@", [f stringFromDate:[Date date]]);                   // 2026-12-31 21:00:00
+Result<Date *> *d = [f dateFromString:@"2026-02-30 00:00:00"];
+if (d.error == NotValid) { Log(@"there is no such day"); }
+
+ISO8601DateFormatter *iso = [[ISO8601DateFormatter alloc] init];
+Log(@"%@", [iso stringFromDate:[Date date]]);                 // 2026-12-31T12:00:00Z
+```
+
+| In a format | What it is |
+|---|---|
+| `yyyy`, `yy`, `y` | The year: with at least four digits, its last two, or as it is. `yy` is read as 1950 to 2049 |
+| `MM` `dd` `HH` `mm` `ss`, and with one letter | Month, day, hour (0 to 23), minute, second: with two digits, or as they are |
+| `S`, `SSS`, … | So many digits of a second's parts. A date is shown to the nearest thousandth |
+| `Z`, `ZZZZZ` | `+0900`, `+09:00` (and `Z` for 0) |
+| `X` `XX` `XXX`, `x` `xx` `xxx` | `+09`, `+0900`, `+09:00`. With the large letter, `Z` for 0 |
+| `'at'`, `''` | Text as it is, and a `'` |
+
+They are the letters of `NSDateFormatter`, and give what it does with the locale `en_US_POSIX`. What is not there: names of months and
+days, locales, hours to 12, and time zones by their names. **Any other letter stops the program and says so**, rather than give a wrong text. `[TimeZone localTimeZone]`
+follows the computer, with summer time. An hour that is left out in spring is `NotValid`, and of one that is there twice in autumn it is the later one, as in
+Foundation. In WebAssembly nobody knows the local time: there a `DateFormatter` without a `timeZone` stops the program. With `--bare`, there is none of this.
+
+An `ISO8601DateFormatter` is in UTC if it has no `timeZone`. With `f.formatOptions = ISO8601DateFormatWithInternetDateTime | ISO8601DateFormatWithFractionalSeconds`
+it writes thousandths, too; it reads both. It refuses 30 February and 24:00, which Foundation's takes for the day after.
+
+`[date componentsInTimeZone:zone]` has a date's `year`, `month`, `day`, `hour`, `minute`, `second`, `nanosecond` and `weekday` (1 is Sunday), and
+`[Date dateWithComponents:c timeZone:zone]` is a `Result<Date *> *`, or `NotValid`.
 
 `Data` is bytes that do not change, of a file or for one, with any byte in it. It is a value, too: `Data *d` and `Data d` are the same.
 

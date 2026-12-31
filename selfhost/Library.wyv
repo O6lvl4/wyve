@@ -15,7 +15,7 @@
 @implementation Library
 + (Array<String *> *)files
 {
-    return @[@"Errors.wyv", @"Orders.wyv", @"Ranges.wyv", @"Search.wyv", @"Environment.wyv", @"Dates.wyv", @"JSON.wyv", @"Data.wyv", @"Uptime.wyv", @"Random.wyv", @"Folders.wyv", @"Arguments.wyv", @"Files.wyv", @"Letters.wyv", @"Characters.wyv", @"Copies.wyv", @"Equal.wyv", @"Options.wyv", @"Lines.wyv", @"Sets.wyv", @"Mutable.wyv", @"Numbers.wyv", @"Parse.wyv", @"Paths.wyv", @"RegularExpressions.wyv"];
+    return @[@"Errors.wyv", @"Orders.wyv", @"Ranges.wyv", @"Search.wyv", @"Environment.wyv", @"Dates.wyv", @"DateFormats.wyv", @"JSON.wyv", @"Data.wyv", @"Uptime.wyv", @"Random.wyv", @"Folders.wyv", @"Arguments.wyv", @"Files.wyv", @"Letters.wyv", @"Characters.wyv", @"Copies.wyv", @"Equal.wyv", @"Options.wyv", @"Lines.wyv", @"Sets.wyv", @"Mutable.wyv", @"Numbers.wyv", @"Parse.wyv", @"Paths.wyv", @"RegularExpressions.wyv"];
 }
 + (BOOL)file:(String *)name hasWord:(String *)word
 {
@@ -25,6 +25,9 @@
     if ([name isEqualToString:@"Search.wyv"]) { return [@[@"rangeOfString"] containsObject:word]; }
     if ([name isEqualToString:@"Environment.wyv"]) { return [@[@"Environment"] containsObject:word]; }
     if ([name isEqualToString:@"Dates.wyv"]) { return [@[@"Date", @"TimeInterval"] containsObject:word]; }
+    if ([name isEqualToString:@"DateFormats.wyv"]) {
+        return [@[@"DateFormatter", @"ISO8601DateFormatter", @"ISO8601DateFormatWithInternetDateTime", @"ISO8601DateFormatWithFractionalSeconds", @"TimeZone", @"DateComponents", @"componentsInTimeZone", @"dateWithComponents"] containsObject:word];
+    }
     if ([name isEqualToString:@"JSON.wyv"]) {
         return [@[@"JSON", @"JSONError", @"JSONType", @"JSONTypeNull", @"JSONTypeBool", @"JSONTypeNumber", @"JSONTypeString", @"JSONTypeArray", @"JSONTypeObject", @"JSONWritingOptions", @"JSONWritingPrettyPrinted",
             @"JSONWritingSortedKeys"] containsObject:word];
@@ -57,7 +60,7 @@
 /// The methods of the library that return a result, by the first word of their names
 + (Array<String *> *)resultMethods
 {
-    return @[@"rangeOfString", @"stringWithContentsOfFile", @"parseInteger", @"parseDouble", @"valueForName", @"contentsOfDirectoryAtPath", @"indexOfObject", @"dataWithContentsOfFile", @"dataWithBase64EncodedString", @"dataWithHexString", @"stringWithData"];
+    return @[@"rangeOfString", @"stringWithContentsOfFile", @"parseInteger", @"parseDouble", @"valueForName", @"contentsOfDirectoryAtPath", @"indexOfObject", @"dataWithContentsOfFile", @"dataWithBase64EncodedString", @"dataWithHexString", @"stringWithData", @"dateFromString", @"dateWithComponents"];
 }
 /// What is in the result of one of these, and whether that has a `*`
 + (ResultType)resultOf:(String *)method
@@ -66,6 +69,7 @@
     if ([method isEqualToString:@"parseInteger"]) { return (ResultType){@"Integer", NO}; }
     if ([method isEqualToString:@"parseDouble"]) { return (ResultType){@"double", NO}; }
     if ([method isEqualToString:@"contentsOfDirectoryAtPath"]) { return (ResultType){@"Array_String", YES}; }
+    if ([method isEqualToString:@"dateFromString"] || [method isEqualToString:@"dateWithComponents"]) { return (ResultType){@"Date", NO}; }
     if ([method isEqualToString:@"indexOfObject"]) { return (ResultType){@"UInteger", NO}; }
     if ([@[@"dataWithContentsOfFile", @"dataWithBase64EncodedString", @"dataWithHexString"] containsObject:method]) { return (ResultType){@"Data", NO}; }
     return (ResultType){@"String", YES};
