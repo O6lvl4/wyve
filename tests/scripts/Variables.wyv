@@ -1,0 +1,175 @@
+// Programs made at random with string variables that get other strings, in `if`, loops and pools inside each other. What they print is found by going through the same statements here.
+
+#import "../../selfhost/scripts/Programs.wyv"
+
+/// A string variable, or an array of strings
+@interface Slot : Object
+@property (copy) String *name;
+@property (copy) String *text;
+@property (strong) MutableArray<String *> *items;
++ (Slot *)called:(String *)name;
+@end
+@implementation Slot
+- (instancetype)init { self.name = @""; self.text = @""; self.items = [MutableArray array]; return self; }
++ (Slot *)called:(String *)name { Slot *s = [[Slot alloc] init]; s.name = name; return s; }
+@end
+
+typedef enum { PlainText, FromText, UpToText, JoinedText, ItemText, PickedText, WrittenText } TextKind;
+
+/// An expression that is a string
+@interface TextNode : Object
+@property TextKind kind;
+@property (strong) Slot *x;
+@property (strong) Slot *y;
+@property UInteger n;
+/// How the program writes it
+@property (copy) String *code;
+@property (copy) String *text;
++ (TextNode *)make:(TextKind)kind of:(Slot *)x code:(String *)code;
+- (String *)value;
+@end
+@implementation TextNode
+- (instancetype)init { self.code = @""; self.text = @""; return self; }
++ (TextNode *)make:(TextKind)kind of:(Slot *)x code:(String *)code { TextNode *t = [[TextNode alloc] init]; t.kind = kind; t.x = x; t.code = code; return t; }
+- (String *)value
+{
+    switch (self.kind) {
+        case PlainText: return self.x.text;
+        case FromText: return [self.x.text substringFromIndex:self.x.text.length / self.n];
+        case UpToText: return [self.x.text substringToIndex:self.x.text.length / self.n];
+        case JoinedText: return [[self.x.text substringToIndex:self.x.text.length / 2] stringByAppendingString:self.y.text];
+        case ItemText: return self.x.items[self.n % self.x.items.count];
+        case PickedText: return self.x.text.length > 3 ? self.x.text : @"or";
+        case WrittenText: return self.text;
+    }
+}
+@end
+
+typedef enum { SetAct, NewArrayAct, AddAct, WhenAct, RepeatAct, PoolAct, WalkAct, TellAct, EndAct } ActKind;
+
+@interface Act : Object
+@property ActKind kind;
+@property (strong) Slot *x;
+@property (strong) Slot *y;
+@property (strong) TextNode *text;
+@property UInteger n;
+@property (strong) MutableArray<Act *> *body;
+@property (strong) MutableArray<Act *> *other;
++ (Act *)make:(ActKind)kind of:(Slot *)x;
+@end
+@implementation Act
+- (instancetype)init { self.body = [MutableArray array]; self.other = [MutableArray array]; return self; }
++ (Act *)make:(ActKind)kind of:(Slot *)x { Act *a = [[Act alloc] init]; a.kind = kind; a.x = x; return a; }
+@end
+
+@interface Variables : Object
+@property (strong) Chance *r;
+@property (strong) MutableArray<Act *> *all;
+@property (strong) MutableArray<String *> *lines;
+@property (strong) MutableArray<String *> *wanted;
+@property UInteger names;
+- (instancetype)init;
++ (Variables *)seed:(UInteger)seed;
+- (Slot *)new:(String *)head;
+- (TextNode *)textOf:(Array<Slot *> *)seen lists:(Array<Slot *> *)lists;
+/// `mine` are the variables of this pool, which can be given another string here, and `own` the arrays of it.
+- (void)block:(UInteger)steps deep:(UInteger)deep seen:(Array<Slot *> *)seenBefore mine:(Array<Slot *> *)mineBefore lists:(Array<Slot *> *)listsBefore own:(Array<Slot *> *)ownBefore into:(MutableArray<Act *> *)out;
+- (void)write:(Array<Act *> *)all indent:(String *)indent;
+- (void)run:(Array<Act *> *)all;
+- (String *)program;
+- (String *)prints;
+@end
+@implementation Variables
+- (instancetype)init { self.all = [MutableArray array]; self.lines = [MutableArray array]; self.wanted = [MutableArray array]; return self; }
++ (Variables *)seed:(UInteger)seed { Variables *v = [[Variables alloc] init]; v.r = [Chance seed:seed]; return v; }
+- (Slot *)new:(String *)head { self.names += 1; return [Slot called:[String stringWithFormat:@"%@%zu", head, self.names]]; }
+- (TextNode *)textOf:(Array<Slot *> *)seen lists:(Array<Slot *> *)lists
+{
+    Chance *r = self.r; UInteger k = [r below:9];
+    if (seen.count > 0 && k < 9 && k != 6) {
+        Slot *x = seen[[r below:seen.count]]; String *v = x.name; UInteger n = 1 + [r below:4];
+        if (k <= 2) { return [TextNode make:PlainText of:x code:v]; }
+        if (k == 3) { TextNode *t = [TextNode make:FromText of:x code:[String stringWithFormat:@"[%@ substringFromIndex:%@.length / %zu]", v, v, n]]; t.n = n; return t; }
+        if (k == 4) { TextNode *t = [TextNode make:UpToText of:x code:[String stringWithFormat:@"[%@ substringToIndex:%@.length / %zu]", v, v, n]]; t.n = n; return t; }
+        if (k == 5) { Slot *y = seen[[r below:seen.count]]; TextNode *t = [TextNode make:JoinedText of:x code:[String stringWithFormat:@"[[%@ substringToIndex:%@.length / 2] stringByAppendingString:%@]", v, v, y.name]]; t.y = y; return t; }
+        if (k == 7) { return [TextNode make:PlainText of:x code:[String stringWithFormat:@"[T same:%@]", v]]; }
+        if ([r in:70]) { return [TextNode make:PickedText of:x code:[String stringWithFormat:@"[T pick:%@ or:@\"or\"]", v]]; }
+    }
+    if (k == 6 && lists.count > 0) { Slot *a = lists[[r below:lists.count]]; UInteger n = [r below:9]; TextNode *t = [TextNode make:ItemText of:a code:[String stringWithFormat:@"%@[%zu %% %@.count]", a.name, n, a.name]]; t.n = n; return t; }
+    String *w = [r pick:@[@"", @"a", @"bc", @"defg", @"hello there"]]; TextNode *t = [TextNode make:WrittenText of:nil code:[String stringWithFormat:@"@\"%@\"", w]]; t.text = w; return t;
+}
+- (void)block:(UInteger)steps deep:(UInteger)deep seen:(Array<Slot *> *)seenBefore mine:(Array<Slot *> *)mineBefore lists:(Array<Slot *> *)listsBefore own:(Array<Slot *> *)ownBefore into:(MutableArray<Act *> *)out
+{
+    Chance *r = self.r; MutableArray<Slot *> *seen = [seenBefore mutableCopy]; MutableArray<Slot *> *mine = [mineBefore mutableCopy]; MutableArray<Slot *> *lists = [listsBefore mutableCopy]; MutableArray<Slot *> *own = [ownBefore mutableCopy];
+    for (UInteger i = 0; i < steps; i++) {
+        UInteger k = [r below:13];
+        if (k <= 1 || mine.count == 0) {
+            Slot *x = [self new:@"v"]; Act *a = [Act make:SetAct of:x]; a.n = 1; a.text = [self textOf:seen lists:lists]; [out addObject:a]; [seen addObject:x]; [mine addObject:x];
+        } else if (k <= 5) {
+            Act *a = [Act make:SetAct of:mine[[r below:mine.count]]]; a.text = [self textOf:seen lists:lists]; [out addObject:a];
+        } else if (k == 6) {
+            Slot *x = [self new:@"a"]; Act *a = [Act make:NewArrayAct of:x]; a.text = [self textOf:seen lists:lists]; [out addObject:a]; [lists addObject:x]; [own addObject:x];
+        } else if (k == 7 && own.count > 0) {
+            Act *a = [Act make:AddAct of:own[[r below:own.count]]]; a.text = [self textOf:seen lists:lists]; [out addObject:a];
+        } else if (k == 8 && deep < 3) {
+            Act *a = [Act make:WhenAct of:seen[[r below:seen.count]]]; a.n = [r below:5]; [out addObject:a];
+            [self block:1 + [r below:3] deep:deep + 1 seen:seen mine:mine lists:lists own:own into:a.body]; [self block:1 + [r below:3] deep:deep + 1 seen:seen mine:mine lists:lists own:own into:a.other];
+        } else if (k == 9 && deep < 3) {
+            Act *a = [Act make:RepeatAct of:[self new:@"i"]]; a.n = 1 + [r below:3]; [out addObject:a]; [self block:1 + [r below:3] deep:deep + 1 seen:seen mine:mine lists:lists own:own into:a.body];
+        } else if (k == 10 && deep < 3) {
+            Act *a = [Act make:PoolAct of:nil]; [out addObject:a]; MutableArray<Slot *> *none = [MutableArray array]; [self block:1 + [r below:4] deep:deep + 1 seen:seen mine:none lists:lists own:none into:a.body];
+        } else if (k == 11 && lists.count > 0) {
+            Act *a = [Act make:WalkAct of:lists[[r below:lists.count]]]; a.y = mine[[r below:mine.count]]; a.text = [TextNode make:WrittenText of:nil code:[self new:@"v"].name]; [out addObject:a];
+        } else { [out addObject:[Act make:TellAct of:seen[[r below:seen.count]]]]; }
+    }
+    for (Slot *x in seen) { [out addObject:[Act make:EndAct of:x]]; }
+}
+- (void)write:(Array<Act *> *)all indent:(String *)indent
+{
+    String *more = [indent stringByAppendingString:@"    "];
+    for (Act *a in all) {
+        String *x = a.x ? a.x.name : @""; String *t = a.text ? a.text.code : @""; String *l = @"";
+        switch (a.kind) {
+            case SetAct: l = [String stringWithFormat:@"%@%@ = %@;", a.n == 1 ? @"String *" : @"", x, t]; break;
+            case NewArrayAct: l = [String stringWithFormat:@"MutableArray<String *> *%@ = [MutableArray array]; [%@ addObject:%@];", x, x, t]; break;
+            case AddAct: l = [String stringWithFormat:@"[%@ addObject:%@];", x, t]; break;
+            case WhenAct: l = [String stringWithFormat:@"if (%@.length > %zu) {", x, a.n]; break;
+            case RepeatAct: l = [String stringWithFormat:@"for (int %@ = 0; %@ < %zu; %@++) {", x, x, a.n, x]; break;
+            case PoolAct: l = @"@autoreleasepool {"; break;
+            case WalkAct: l = [String stringWithFormat:@"for (String *%@ in %@) { if (%@.length %% 2 == 0) { %@ = %@; } }", t, x, t, a.y.name, t]; break;
+            case TellAct: l = [String stringWithFormat:@"Log(@\"%@ %%@\", %@);", x, x]; break;
+            case EndAct: l = [String stringWithFormat:@"Log(@\"%%@ %%zu\", %@, %@.length);", x, x]; break;
+        }
+        [self.lines addObject:[indent stringByAppendingString:l]];
+        if (a.kind != WhenAct && a.kind != RepeatAct && a.kind != PoolAct) { continue; }
+        [self write:a.body indent:more]; if (a.kind == WhenAct) { [self.lines addObject:[indent stringByAppendingString:@"} else {"]]; [self write:a.other indent:more]; }
+        [self.lines addObject:[indent stringByAppendingString:@"}"]];
+    }
+}
+- (void)run:(Array<Act *> *)all
+{
+    for (Act *a in all) {
+        switch (a.kind) {
+            case SetAct: a.x.text = [a.text value]; break;
+            case NewArrayAct: { String *t = [a.text value]; a.x.items = [MutableArray array]; [a.x.items addObject:t]; break; }
+            case AddAct: { String *t = [a.text value]; [a.x.items addObject:t]; break; }
+            case WhenAct: if (a.x.text.length > a.n) { [self run:a.body]; } else { [self run:a.other]; } break;
+            case RepeatAct: for (UInteger i = 0; i < a.n; i++) { [self run:a.body]; } break;
+            case PoolAct: [self run:a.body]; break;
+            case WalkAct: for (UInteger i = 0; i < a.x.items.count; i++) { String *t = a.x.items[i]; if (t.length % 2 == 0) { a.y.text = t; } } break;
+            case TellAct: [self.wanted addObject:[String stringWithFormat:@"%@ %@", a.x.name, a.x.text]]; break;
+            case EndAct: [self.wanted addObject:[String stringWithFormat:@"%@ %zu", a.x.text, a.x.text.length]]; break;
+        }
+    }
+}
+- (String *)program
+{
+    MutableArray<Slot *> *none = [MutableArray array]; [self block:8 + [self.r below:16] deep:0 seen:none mine:none lists:none own:none into:self.all]; [self write:self.all indent:@"    "]; [self run:self.all];
+    MutableString *out = [MutableString string]; [out appendString:@"@interface T\n+ (String *)same:(String *)s;\n+ (String *)pick:(String *)s or:(String *)t;\n@end\n@implementation T\n"];
+    [out appendString:@"+ (String *)same:(String *)s { String *a = @\"\"; for (int i = 0; i < 3; i++) { if (i == 1) { a = s; } } return a; }\n"];
+    [out appendString:@"+ (String *)pick:(String *)s or:(String *)t { String *a = t; if (s.length > 3) { a = s; } return a; }\n@end\nint main(void)\n{\n"];
+    for (String *l in self.lines) { [out appendFormat:@"%@\n", l]; }
+    [out appendString:@"    return 0;\n}\n"]; return [out copy];
+}
+- (String *)prints { MutableString *out = [MutableString string]; for (String *l in self.wanted) { [out appendFormat:@"%@\n", l]; } return [out copy]; }
+@end
