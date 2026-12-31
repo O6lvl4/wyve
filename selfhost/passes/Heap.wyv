@@ -363,6 +363,7 @@
 - (void)apart:(Array<Expr *> *)before after:(Array<Worth *> *)after line:(UInteger)line;
 - (void)arguments:(Array<Expr *> *)all from:(UInteger)from of:(Sig *)s line:(UInteger)line into:(MutableArray<Worth *> *)out;
 - (String *)version:(String *)of sig:(Sig *)s selector:(String *)selector all:(Array<Expr *> *)all from:(UInteger)from given:(Array<Worth *> *)given line:(UInteger)line;
+- (void)loses:(Array<Expr *> *)all from:(UInteger)from given:(Array<Worth *> *)given selector:(String *)selector line:(UInteger)line;
 - (void)seen:(Array<Expr *> *)all from:(UInteger)from by:(Sig *)s of:(String *)of selector:(String *)selector given:(Array<Worth *> *)given into:(MutableArray<String *> *)which;
 - (Worth *)sent:(Expr *)whole to:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line;
 - (Expr *)store:(Expr *)e in:(FoundSeat *)to own:(BOOL)own add:(BOOL)add line:(UInteger)line;
@@ -1162,6 +1163,7 @@
         if (self.unclear) { [self moreThanOne:selector line:line]; return [Worth of:e type:@""]; }
     }
     [self arguments:e.parts from:0 of:s line:line into:given];
+    if (!s) { [self loses:e.parts from:0 given:given selector:selector line:line]; }
     if ([self failed]) { return [Worth of:e type:@""]; }
     // a struct's method, where it is known which struct that is
     String *whose = to;
@@ -1234,6 +1236,7 @@
     Sig *s = [self called:@"" selector:e.selector];
     if (self.unclear) { [self moreThanOne:e.selector line:line]; return to; }
     [self arguments:e.parts from:1 of:s line:line into:given];
+    if (!s) { [self loses:e.parts from:1 given:given selector:e.selector line:line]; }
     if ([self failed]) { return to; }
     String *same = [self version:@"" sig:s selector:e.selector all:e.parts from:1 given:given line:line];
     Expr *new = [Expr send:same.length > 0 ? e.selector : same to:to.e];
@@ -1415,6 +1418,25 @@
     if (at.count == 0 || ![selector isEqualToString:s.selector]) { return; }
     for (UInteger i = from; i < all.count; i++) { if (![seeing isQuiet:all[i] env:self.env] || [self endsOne:all[i]]) { return; } }
     for (UInteger i in at) { given[i].e = given[i].e.parts[0]; [which addObject:[String stringWithFormat:@"%zu", i]]; }
+}
+/// A struct without a name gets this message, so which method it is, is not known here, and an array of an object among `all` was copied. If a method with this
+/// selector could change that array, what it does would be lost
+- (void)loses:(Array<Expr *> *)all from:(UInteger)from given:(Array<Worth *> *)given selector:(String *)selector line:(UInteger)line
+{
+    for (UInteger i = 0; i < given.count; i++) {
+        Expr *a = all[from + i]; Expr *g = given[i].e;
+        if (g.kind != CallExpr || ![g.selector isEqualToString:@"copied:"] || [a.selector isEqualToString:@"mutableCopy"] || [a.selector isEqualToString:@"copy"]) { continue; }
+        for (Named *n in self.sigs) {
+            if ([self kind:n.name]) { continue; }
+            for (Sig *s in n.sigs) {
+                if (!s.isMethod || ![s.selector isEqualToString:selector] || i >= s.params.count) { continue; }
+                if (![s.params[i].typeName hasPrefix:@"growing "]) { continue; }
+                String *how = [selector stringByReplacingOccurrencesOfString:@":" withString:@": "]; how = [how hasSuffix:@" "] ? [how substringToIndex:how.length - 1] : how;
+                [self unsupported:[String stringWithFormat:@"`%@` of a struct without a name, which may change the array of an object that it gets: give the struct a name first, as in `%@ b = …; [b %@…];`,", how, n.name, selector] line:line];
+                return;
+            }
+        }
+    }
 }
 /// The selector for what is given to the method `s` of `of`: of a version of it, if that takes a `MutableArray<int> *` and gets one that an
 /// object has. Nothing is copied then. Nor if it takes an `Array<Token> *`, and nobody could tell that this is no copy. `all`: what was written, from
