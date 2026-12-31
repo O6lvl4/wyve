@@ -108,6 +108,12 @@
 @bounds(from: n, to: n, counts: m)
 + (void)intDigit:(const int *)from to:(int *)to count:(Wyve$UInteger)n by:(int)shift flip:(int)flip counts:(Wyve$UInteger *)counts size:(Wyve$UInteger)m;
 @bounds(xs: n)
++ (void)intWide:(int *)xs count:(Wyve$UInteger)n from:(Wyve$Int64)low bits:(Wyve$Int64)bits;
+@bounds(from: n, counts: m)
++ (void)intTally:(const int *)from count:(Wyve$UInteger)n by:(Wyve$Int64)shift low:(Wyve$Int64)low counts:(Wyve$UInteger *)counts size:(Wyve$UInteger)m;
+@bounds(from: n, to: n, counts: m)
++ (void)intEleven:(const int *)from to:(int *)to count:(Wyve$UInteger)n by:(Wyve$Int64)shift low:(Wyve$Int64)low counts:(Wyve$UInteger *)counts size:(Wyve$UInteger)m;
+@bounds(xs: n)
 + (void)intBoxes:(int *)xs count:(Wyve$UInteger)n;
 @bounds(xs: n)
 + (void)intFill:(int *)xs count:(Wyve$UInteger)n by:(int)shift low:(int)least high:(int)greatest;

@@ -1,0 +1,47 @@
+// Many numbers of the types `int` and `UInt64` in order: by digits, as `sort` does it, and by a comparator have to be the same, whatever their range is.
+@interface Some
++ (int)small:(Int64)st kind:(int)kind at:(UInteger)i;
++ (UInt64)large:(Int64)st kind:(int)kind at:(UInteger)i;
+@end
+@implementation Some
++ (int)small:(Int64)st kind:(int)kind at:(UInteger)i
+{
+    if (kind == 0) { return (int)(st - 1073741824); }
+    if (kind == 1) { return (int)(st % 4194304); }                                              // 22 bits, and one more
+    if (kind == 2) { return (int)(st % 4194305); }
+    if (kind == 3) { return (int)(st % 3000000) - 2147483647 - 1; }                             // at the lower end
+    if (kind == 4) { return 2147483647 - (int)(st % 3000000); }                                 // at the upper end
+    if (kind == 5) { return i % 1000 == 7 ? -2147483647 - 1 : i % 1000 == 8 ? 2147483647 : (int)(st % 9); }
+    return i % 2 == 0 ? (int)st : -(int)st;
+}
++ (UInt64)large:(Int64)st kind:(int)kind at:(UInteger)i
+{
+    UInt64 x = (UInt64)st;
+    if (kind == 0) { return x; }
+    if (kind == 1) { return 18446744073709551615 - x % 4194304; }                               // at the upper end
+    if (kind == 2) { return i % 1000 == 7 ? 18446744073709551615 : i % 1000 == 8 ? 0 : x; }     // all there is
+    if (kind == 3) { return x * 4294967296 + x; }                                               // 63 bits
+    if (kind == 4) { return i % 5000 == 0 ? 8589934591 : x % 3; }                               // most in one part, 33 bits
+    if (kind == 5) { return i % 5000 == 0 ? 8589934592 : x % 3000000; }                         // 34 bits
+    return i % 2 == 0 ? 4611686018427387904 + x % 9 : 9223372036854775807 + x % 9;
+}
+@end
+int main(void)
+{
+    UInteger sizes[6] = {16383, 16384, 20011, 100003, 1600000, 3100000};
+    for (int s = 0; s < 6; s++) {
+        UInteger n = sizes[s]; Int64 st = 42 + (Int64)n; UInteger other = 0;
+        for (int kind = 0; kind < 7; kind++) {
+            if (n > 1000000 && kind != 0 && kind != 1 && kind != 4) { continue; }
+            @autoreleasepool {
+                MutableArray<int> *a = [MutableArray arrayWithLength:n]; MutableArray<UInt64> *c = [MutableArray arrayWithLength:n];
+                for (UInteger i = 0; i < n; i++) { st = (st * 1103515245 + 12345) & 2147483647; a[i] = [Some small:st kind:kind at:i]; c[i] = [Some large:st kind:kind at:i]; }
+                MutableArray<int> *b = [a mutableCopy]; MutableArray<UInt64> *d = [c mutableCopy];
+                [a sort]; [b sortUsingComparator:^(int x, int y) { return x < y ? -1 : x > y ? 1 : 0; }]; [c sort]; [d sortUsingComparator:^(UInt64 x, UInt64 y) { return x < y ? -1 : x > y ? 1 : 0; }];
+                for (UInteger i = 0; i < n; i++) { if (a[i] != b[i] || c[i] != d[i]) { other += 1; } }
+            }
+        }
+        Log(@"%zu: %zu are at another place", n, other);
+    }
+    return 0;
+}
