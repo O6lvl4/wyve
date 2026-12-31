@@ -13,6 +13,7 @@
 #import "Functions.wyv"
 #import "Matrix.wyv"
 #import "EmittedScan.wyv"
+#import "Worded.wyv"
 #import "Waiting.wyv"
 #import "Products.wyv"
 #import "EmittedProducts.wyv"
@@ -100,6 +101,8 @@
 /// that is written there, or is not
 @property BOOL asksSmall;
 @property BOOL asksMany;
+/// Does it note how large the factors of a sum in 64 bits are?
+@property BOOL multipliesLong;
 @property BOOL isRare;
 @property BOOL isUsual;
 /// What the program says of the condition
@@ -324,6 +327,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         case NegVal: case MathVal: case ConvVal: case BitsVal: n = 2; break;
         case LoadVal: n = 5; break;
         case EightVal: n = 12; break;
+        case RunVal: n = 40; break;
+        // the second array counts as what is loaded
+        case ApartVal: n = v.parts.count > 2 ? 35 : 40; break;
         case VarVal: case LitVal: case FmaVal: case SizeVal: break;
     }
     for (Val *p in v.parts) { n += [Spelled weight:p]; }
@@ -334,6 +340,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 {
     UInteger n = 0;
     for (Code *c in each) {
+        if (c.kind == PackedCode) { n += 60; continue; }
         for (Val *v in c.values) { if (c.kind != AllocCode) { n += [Spelled weight:v]; } }
         n += c.kind == IfCode || c.kind == WhileCode ? 3 : c.kind == SetCode || c.kind == GiveCode ? 1 : 5;
         if (c.kind == CallCode) { for (Argument *a in c.call.args) { n += [Spelled weight:a.value] + 2; } n += 4 * c.call.checks.count; }
@@ -566,6 +573,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         [self line:[String stringWithFormat:@"%%.o%@ = icmp uge i64 %@, %@", where, b, a]]; [self guard:[@"%.o" stringByAppendingString:where] tag:where];
         [self line:[String stringWithFormat:@"%@ = sub nuw i64 %@, %@", left, k, b]]; return left;
     }
+    if (v.kind == ApartVal) { return [self apart:v]; }
     if (v.parts.count > 0) { a = [self value:v.parts[0]]; }
     if (v.parts.count > 1) { b = [self value:v.parts[1]]; }
     if (v.parts.count > 2) { c = [self value:v.parts[2]]; }
@@ -597,6 +605,10 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             break;
         case SizeVal: { NamePair p = [self fetch:v.name length:v.limit tag:tag]; [self line:[String stringWithFormat:@"%@ = add i64 %@, 0", d, p.second]]; break; }
         case EightVal: [self eight:v at:a hash:b to:d tag:tag]; break;
+        case RunVal:
+            [self index:IntNumber of:v.name length:v.limit at:a tag:tag];
+            [self line:[String stringWithFormat:@"%@ = call i64 @wyve_few_sum(ptr %%.p%@, i64 %@, i32 %llu)", d, tag, b, v.bits]]; break;
+        case ApartVal: break;
     }
     return d;
 }
@@ -638,6 +650,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     // LLVM puts sums in an order of its own, but not through this. It is no instruction
     if ([f isEqualToString:@"#ahead"]) { [self line:[String stringWithFormat:@"%@ = call %@ asm \"\", \"=r,0\"(%@ %@)", d, ty, ty, a]]; return; }
     if ([f isEqualToString:@"#ones"]) { [self line:[String stringWithFormat:@"%@ = call %@ @llvm.ctpop.%@(%@ %@)", d, ty, ty, ty, a]]; return; }
+    // a number that is known to fit where it goes
+    if ([f isEqualToString:@"#held"]) { [self line:[String stringWithFormat:@"%@ = select i1 true, %@ %@, %@ %@", d, ty, a, ty, a]]; return; }
     // what it says stands at the jump
     if ([f hasPrefix:@"#"] || [f isEqualToString:@"__builtin_unpredictable"]) { [self line:[String stringWithFormat:@"%@ = or i1 %@, false", d, a]]; return; }
     if ([f isEqualToString:@"__builtin_ctzll"]) {
@@ -662,6 +676,10 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         String *how = a == FloatNumber ? @"fpext" : a == DoubleNumber ? @"fptrunc" : [Spelled isSigned:a] ? @"sitofp" : @"uitofp";
         [self line:[String stringWithFormat:@"%@ = %@ %@ %@ to %@", d, how, from, v, to]];
         return;
+    }
+    if ([Spelled isFloat:a] && self.lines.count > 0) {
+        String *before = self.lines[self.lines.count - 1];
+        if ([before hasPrefix:[String stringWithFormat:@"%@ = select i1 true, ", v]]) { [self line:[String stringWithFormat:@"%@ = %@ %@ %@ to %@", d, [Spelled isSigned:b] ? @"fptosi" : @"fptoui", from, v, to]]; return; }
     }
     if ([Spelled isFloat:a]) {
         // the nearest bounds that the type itself can hold; the high one is always excluded
@@ -700,6 +718,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 }
 - (void)bitsFrom:(Number)a to:(Number)b result:(String *)d of:(String *)v tag:(String *)tag
 {
+    // a number below 0 is a large one then: see `Signs`
+    if (a == Int64Number && b == UInt64Number) { [self line:[String stringWithFormat:@"%@ = add i64 %@, 0", d, v]]; return; }
     if (b == DoubleNumber) { [self line:[String stringWithFormat:@"%@ = bitcast i64 %@ to double", d, v]]; return; }
     if (b == FloatNumber) {
         String *bad = [@"%.o" stringByAppendingString:tag];
@@ -748,6 +768,10 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 - (void)grow:(Code *)c;
 - (void)open:(Code *)c;
 - (void)close:(Code *)c;
+/// The call of a function that does many rounds
+- (void)packed:(Code *)c;
+/// How far so many numbers are from 0, or from those of a second array, added up
+- (String *)apart:(Val *)v;
 - (void)part:(Code *)c;
 - (void)hand:(Code *)c;
 /// Frees the buffers that are not on the stack.
@@ -912,6 +936,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         case AllocCode: case GrowCode: case JoinCode: case BytesCode: case NameCode: case OpenCode: case CloseCode: self.blocks[at].isSimple = NO; return;
         case StoreCode: { Count n = [Count new]; n.name = c.name; n.count = at; [self.stores addObject:n]; return; }
         case IfCode: case WhileCode: { String *w = [self said:c]; self.blocks[at].said = w; break; }
+        case SetCode: if (c.type == Int64Number && [c.name isEqualToString:@".big.factor"]) { self.blocks[at].multipliesLong = YES; } return;
         default: return;
     }
     Val *v = c.values[0];
@@ -1022,6 +1047,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         }
         case OpenCode: [self open:c]; break;
         case CloseCode: [self close:c]; break;
+        case PackedCode: [self packed:c]; break;
     }
     [self jump:e];
 }
@@ -1053,6 +1079,28 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     }
     [self line:[String stringWithFormat:@"%%.d%@ = call {ptr, ptr} @wyve_pool_open()", tag]];
     [self line:[String stringWithFormat:@"store {ptr, ptr} %%.d%@, ptr %%.mark.%zu", tag, c.level]];
+}
+- (String *)apart:(Val *)v
+{
+    BOOL hasOther = v.parts.count > 2; Val *other = v.parts[1]; String *a = [self value:v.parts[0]]; String *b = @"";
+    if (hasOther) { b = [self value:other.parts[0]]; }
+    String *m = [self value:v.parts[v.parts.count - 1]]; String *d = [self result]; String *tag = [self tag]; [self index:IntNumber of:v.name length:v.limit at:a tag:tag];
+    if (!hasOther) { [self line:[String stringWithFormat:@"%@ = call i64 @wyve_few_from_0(ptr %%.p%@, i64 %@)", d, tag, m]]; return d; }
+    String *second = [tag stringByAppendingString:@".b"]; [self index:IntNumber of:other.name length:other.limit at:b tag:second];
+    [self line:[String stringWithFormat:@"%@ = call i64 @wyve_few_apart(ptr %%.p%@, ptr %%.p%@, i64 %@)", d, tag, second, m]];
+    return d;
+}
+- (void)packed:(Code *)c
+{
+    MutableArray<String *> *all = [MutableArray array]; MutableArray<String *> *args = [MutableArray array]; Number t = [Worded kindOf:c.of];
+    for (UInteger k = 0; k < c.values.count; k++) { Val *v = c.values[k]; String *x = [self value:k < c.level ? v.parts[0] : v]; [all addObject:x]; }
+    String *tag = [self tag];
+    for (UInteger k = 0; k < c.level; k++) {
+        Val *v = c.values[k]; String *at = [String stringWithFormat:@"%@.%zu", tag, k]; [self index:t of:v.name length:v.limit at:all[k] tag:at]; [args addObject:[@"ptr %.p" stringByAppendingString:at]];
+    }
+    for (UInteger k = c.level; k < all.count; k++) { [args addObject:[String stringWithFormat:@"%@ %@", k + 1 == all.count ? @"i64" : [Spelled type:t], all[k]]]; }
+    [self line:[String stringWithFormat:@"%%.y%@ = call i64 @wyve_packed_%@(%@)", tag, c.of, [args componentsJoinedByString:@", "]]];
+    [self line:[String stringWithFormat:@"store i64 %%.y%@, ptr %@", tag, [Spelled word:c.name]]];
 }
 - (void)close:(Code *)c
 {
@@ -1238,7 +1286,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
                 self.placed[k.symbol] = p;
                 break;
             }
-            case SetCode: case StoreCode: case IfCode: case WhileCode: case RetCode: case GiveCode: case PartCode: case HandCode: case AssumeCode: case OpenCode: case CloseCode: break;
+            case SetCode: case StoreCode: case IfCode: case WhileCode: case RetCode: case GiveCode: case PartCode: case HandCode: case AssumeCode: case OpenCode: case CloseCode: case PackedCode: break;
         }
     }
     for (Param *p in f.params) { if (p.isPointer) { [self holds:p.name type:p.number]; } }
@@ -1261,6 +1309,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         Typed t = [Typed new]; t.type = UInt64Number;
         switch (c.kind) {
             case SetCode: t.type = c.type; t.name = c.name; [all addObject:t]; break;
+            case PackedCode: t.type = UInt64Number; t.name = c.name; [all addObject:t]; break;
             case HandCode: for (UInteger i = c.gives ? 1 : 0; i < c.kept.count; i++) { [all addObject:c.kept[i]]; } break;
             case PartCode: t.name = c.of; [all addObject:t]; t.name = c.amount; [all addObject:t]; break;
             case CallCode:
@@ -1450,18 +1499,20 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     // How fast the very same loop is depends on where it comes to lie, by up to a half, and so on whatever stands before it. Each loop starts at a
     // multiple of 32 bytes. Not so the comparisons in the prelude, which mostly end in their first round: the way to it would be longer.
     BOOL isMine = ![Bare isPrelude:self.f.interface]; MutableArray<UInteger> *from = [MutableArray array]; MutableArray<UInteger> *to = [MutableArray array];
-    MutableArray<BOOL> *scattered = [MutableArray array]; BOOL hasMany = NO; BOOL hasEnd = NO;
+    MutableArray<BOOL> *scattered = [MutableArray array]; BOOL hasMany = NO; BOOL hasEnd = NO; BOOL eight = NO;
     for (UInteger q = 0; q < self.blocks.count; q++) {
         hasMany = hasMany || self.blocks[q].asksMany; UInteger p = [self round:q]; if (p == 0) { continue; }
         BOOL is = [self isScattered:p - 1 to:q]; if (isMine || is) { [from addObject:p - 1]; [to addObject:q]; [scattered addObject:is]; }
     }
     UInteger knobs = self.first + from.count;
     for (UInteger k = 0; k < from.count; k++) {
-        MutableString *refs = [MutableString string]; [refs appendFormat:@"!%zu, !%zu", self.first + k, knobs]; BOOL small = NO; BOOL many = NO;
+        MutableString *refs = [MutableString string]; [refs appendFormat:@"!%zu, !%zu", self.first + k, knobs]; BOOL small = NO; BOOL many = NO; BOOL isLong = NO;
         if (scattered[k] && self.scatter != FreeScatter) { [refs appendFormat:@", !%zu, !%zu", knobs + 1, knobs + 2]; }
         // LLVM does not make several rounds of a loop that may trap by itself, and on x86 two rounds are felt where one is so short
-        for (UInteger i = from[k]; i <= to[k]; i++) { small = small || self.blocks[i].asksSmall; many = many || self.blocks[i].asksMany; }
+        for (UInteger i = from[k]; i <= to[k]; i++) { small = small || self.blocks[i].asksSmall; many = many || self.blocks[i].asksMany; isLong = isLong || self.blocks[i].multipliesLong; }
         if (small && !many) { [refs appendFormat:@", !%zu", knobs + 3]; }
+        // Arm has no product of two whole numbers with 64 bits in vectors, and LLVM would bring each there and back
+        if (!self.isX86 && isLong) { [refs appendFormat:@", !%zu, !%zu", knobs + 1, knobs + 7]; eight = YES; }
         [self.marks addObject:[String stringWithFormat:@"distinct !{%@}", refs]];
         [self end:to[k] with:[String stringWithFormat:@", !llvm.loop !%zu", self.first + k]]; hasEnd = YES;
     }
@@ -1475,6 +1526,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     [self.marks addObject:self.scatter == FourScatter ? @"!{!\"llvm.loop.interleave.count\", i32 4}" : @"!{!\"llvm.loop.interleave.count\", i32 1}"];
     [self.marks addObject:@"!{!\"llvm.loop.unroll.count\", i32 2}"]; [self.marks addObject:@"!{!\"branch_weights\", i32 1000, i32 1}"];
     [self.marks addObject:@"!{!\"branch_weights\", i32 1, i32 8}"]; [self.marks addObject:@"!{!\"branch_weights\", i32 8, i32 1}"];
+    if (eight) { [self.marks addObject:@"!{!\"llvm.loop.interleave.count\", i32 8}"]; }
 }
 @end
 

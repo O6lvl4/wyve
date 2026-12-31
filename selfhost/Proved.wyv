@@ -79,6 +79,8 @@
         }
         case GrowCode: [self whole:c.name]; [self.touches addObject:(Typed){.type = c.type, .name = c.name, .level = 0}]; break;
         case OpenCode: case CloseCode: for (Typed t in c.kept) { [self whole:t.name]; [self.touches addObject:t]; } break;
+        // the places are loads, which are read as such
+        case PackedCode: if (c.gives) { Val *to = c.values[0]; [self.writes addObject:(NamePair){.first = to.name, .second = to.limit}]; } break;
         case BytesCode: [self.constants addObject:c.name]; break;
         case AssumeCode: self.isFrank = NO; break;
         case SetCode: case IfCode: case WhileCode: case RetCode: case GiveCode: case AllocCode: break;

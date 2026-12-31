@@ -34,7 +34,6 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
 + (Stmt *)close:(Standing)h line:(UInteger)line;
 + (BOOL)fills:(String *)x in:(Expr *)e;
 + (BOOL)says:(String *)of name:(String *)name;
-+ (String *)last:(String *)type;
 - (BOOL)isObject:(String *)type;
 - (void)add:(String *)name type:(String *)type holds:(Holds)holds;
 - (void)forget:(UInteger)count;
@@ -88,13 +87,6 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
         from = i + 1;
     }
     return NO;
-}
-/// `Ball` of `growing Ball`
-+ (String *)last:(String *)type
-{
-    UInteger at = type.length;
-    while (at > 0) { if (type[at - 1] == ' ') { break; } at -= 1; }
-    return [type substringFromIndex:at];
 }
 - (BOOL)isObject:(String *)type { return [self.program.objects containsObject:type]; }
 - (void)add:(String *)name type:(String *)type holds:(Holds)holds { [self.known addObject:(Standing){.name = name, .type = type, .holds = holds}]; }
@@ -272,7 +264,7 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
         [p wrong:[String stringWithFormat:@"only C knows how large a `%@` is: write `%@ *%@`", s.type, s.type, s.name] line:l]; return YES;
     }
     if (s.kind == RecordsStmt || s.kind == GrowingStmt) {
-        String *of = [Closed last:s.type];
+        String *of = [Ways last:s.type];
         if ([self isObject:of]) { [p unsupported:[String stringWithFormat:@"a `%@` in an array", of] line:l]; return YES; }
     }
     if (s.kind == SetStmt) {
@@ -328,7 +320,7 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
         [self statements:s.body inside:loop out:new.body]; [self statements:s.other inside:loop out:new.other];
         [self forget:here];
         if (s.kind == RecordStmt || s.kind == RecordsStmt || s.kind == PointerStmt || s.kind == GrowingStmt) {
-            if (![s.type isEqualToString:@"frozen"] && ![s.type isEqualToString:@"fixed"]) { [self add:s.name type:[Closed last:s.type] holds:OtherValue]; }
+            if (![s.type isEqualToString:@"frozen"] && ![s.type isEqualToString:@"fixed"]) { [self add:s.name type:[Ways last:s.type] holds:OtherValue]; }
         }
         if (s.kind == DeclareStmt || s.kind == BufferStmt) { [self add:s.name type:@"" holds:OtherValue]; }
         [out addObject:new];
@@ -393,7 +385,7 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
             for (UInteger k = m.sig.params.count; k > 0; k--) {
                 Param *a = m.sig.params[k - 1];
                 BOOL taken = a.isPointer && a.typeName.length > 0 && [c isObject:a.typeName];
-                [c add:a.name type:taken ? a.typeName : [Closed last:a.typeName] holds:taken ? GivenObject : OtherValue];
+                [c add:a.name type:taken ? a.typeName : [Ways last:a.typeName] holds:taken ? GivenObject : OtherValue];
             }
             MutableArray<Stmt *> *made = [MutableArray array]; [c statements:m.body inside:0 out:made];
             if (p.mistakes.count > 0) { return; }

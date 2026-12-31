@@ -1,0 +1,84 @@
+// What a round has just stored, kept for the rounds after it: `ys[i] = (ys[i - 1] + ys[i - 2]) % m` reads what the two rounds before it stored. Here these are variables, and
+// only what is stored goes to memory. Does what `carried.rt` does, where it is told why.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Facts.wyv"
+#import "Sweep.wyv"
+#import "Looped.wyv"
+
+@interface Carried
++ (String *)name:(UInteger)k;
+/// `while (c) b`, if what it stores is read again in the next two or three rounds, and nothing else is stored. `nil`: it is another loop
++ (MutableArray<Code *> *)loop:(Val *)c body:(Array<Code *> *)b;
+/// `i - k`: the `k`, from 1 to 3, or 0
++ (UInteger)before:(Val *)at of:(String *)i;
+/// Notes how far back `e` reads `a`. NO: at another place
++ (BOOL)note:(Val *)e of:(String *)a at:(String *)i into:(MutableArray<UInteger> *)far;
+/// With the variables in place of what is read of `a`
++ (Val *)named:(Val *)e of:(String *)a at:(String *)i;
+@end
+@implementation Carried
++ (String *)name:(UInteger)k { return [String stringWithFormat:@".carried.%zu", k]; }
++ (UInteger)before:(Val *)at of:(String *)i
+{
+    if (at.kind != BinVal || at.type != UInt64Number || (at.op != Sub && at.op != WrapSub)) { return 0; }
+    Val *k = at.parts[1];
+    return [Swept is:at.parts[0] word:i] && k.kind == LitVal && k.type == UInt64Number && k.bits >= 1 && k.bits <= 3 ? (UInteger)k.bits : 0;
+}
++ (BOOL)note:(Val *)e of:(String *)a at:(String *)i into:(MutableArray<UInteger> *)far
+{
+    if (e.kind == LoadVal && [e.name isEqualToString:a]) {
+        UInteger k = [Carried before:e.parts[0] of:i];
+        if (k == 0) { return NO; }
+        [far addObject:k];
+        return YES;
+    }
+    switch (e.kind) {
+        case LoadVal: case VarVal: case LitVal: case BinVal: case CmpVal: case NegVal: case MathVal: case ConvVal: case BitsVal: case FmaVal: break;
+        default: return NO;
+    }
+    for (Val *p in e.parts) { if (![Carried note:p of:a at:i into:far]) { return NO; } }
+    return YES;
+}
++ (Val *)named:(Val *)e of:(String *)a at:(String *)i
+{
+    if (e.kind == LoadVal && [e.name isEqualToString:a]) { return [Val var:e.type name:[Carried name:[Carried before:e.parts[0] of:i]]]; }
+    if (e.parts.count == 0) { return e; }
+    Val *new = [Swept bare:e];
+    for (Val *p in e.parts) { [new.parts addObject:[Carried named:p of:a at:i]]; }
+    return new;
+}
++ (MutableArray<Code *> *)loop:(Val *)c body:(Array<Code *> *)b
+{
+    Until *u = [Until of:c];
+    if (!u) { return nil; }
+    String *i = u.i; MutableArray<Code *> *round = [Swept withoutStep:b of:i];
+    if (!round) { return nil; }
+    MutableArray<Code *> *parts = [Asking doing:round];
+    if (parts.count == 0) { return nil; }
+    Code *last = parts[parts.count - 1]; [parts removeLastObject];
+    if (last.kind != StoreCode) { return nil; }
+    if (![Swept is:last.values[0] word:i]) { return nil; }
+    // only what is done in each round, so that the first one would read these places as well
+    String *a = last.name; Number t = last.type; MutableArray<UInteger> *far = [MutableArray array]; UInteger most = 0;
+    for (Code *s in parts) {
+        if (s.kind != SetCode || [s.name isEqualToString:i]) { return nil; }
+        if (![Carried note:s.values[0] of:a at:i into:far]) { return nil; }
+    }
+    if (![Carried note:last.values[1] of:a at:i into:far]) { return nil; }
+    for (UInteger k in far) { most = MAX(most, k); }
+    if (most < 2) { return nil; }
+    for (UInteger k = 1; k <= most; k++) { if (![far containsObject:k]) { return nil; } }
+    Val *here = [Swept word:i]; MutableArray<Code *> *out = [MutableArray array]; MutableArray<Code *> *first = [MutableArray array];
+    for (Code *s in parts) { [out addObject:[Code set:s.type name:s.name to:[Carried named:s.values[0] of:a at:i]]]; }
+    [out addObject:[Code set:t name:[Carried name:0] to:[Carried named:last.values[1] of:a at:i]]];
+    [out addObject:[Code store:t into:a length:last.limit at:here value:[Val var:t name:[Carried name:0]]]];
+    for (UInteger k = most; k > 0; k--) { [out addObject:[Code set:t name:[Carried name:k] to:[Val var:t name:[Carried name:k - 1]]]]; }
+    [out addObject:[Asking word:i to:[Val make:WrapAdd of:here and:[Val count:1]]]];
+    for (UInteger k = 1; k <= most; k++) { [first addObject:[Code set:t name:[Carried name:k] to:[Val load:t from:a length:last.limit at:[Val make:Sub of:here and:[Val count:(UInt64)k]]]]]; }
+    [first addObject:[Swept repeat:c body:out]]; MutableArray<Code *> *all = [Asking one:[Asking when:c then:first]];
+    return all;
+}
+@end

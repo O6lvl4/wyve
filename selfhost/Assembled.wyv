@@ -11,6 +11,8 @@
 #import "Kernels.wyv"
 #import "Emitted.wyv"
 #import "EmittedKernel.wyv"
+#import "EmittedPacked.wyv"
+#import "EmittedPlaces.wyv"
 
 /// A function of C
 @interface Foreign : Object
@@ -114,6 +116,10 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 
 /// Texts of a function that go around the text of another
 @interface Around
+/// The sum of a run, from `few_sum.ll`. `x86`: two steps and the addition in place of `PAIRS`, as it has no such instruction. Only tests take it there
++ (String *)few:(String *)text x86:(BOOL)x86;
+/// The same for how far numbers are from those at `y`, or from 0
++ (String *)apart:(String *)text name:(String *)name isOfTwo:(BOOL)isOfTwo;
 + (Heading)of:(String *)text symbol:(String *)symbol;
 /// The last word of a parameter, and the first
 + (String *)name:(String *)param;
@@ -140,6 +146,44 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 + (UInteger)find:(String *)mark in:(String *)text from:(UInteger)from;
 @end
 @implementation Around
++ (String *)few:(String *)text x86:(BOOL)x86
+{
+    MutableString *out = [MutableString string];
+    for (String *line in [text componentsSeparatedByString:@"\n"]) {
+        if (![line hasPrefix:@"  PAIRS("]) { [out appendFormat:@"%@\n", line]; continue; }
+        // PAIRS(%to, %x)
+        Array<String *> *two = [[line substringFrom:8 length:line.length - 9] componentsSeparatedByString:@", "]; String *to = two[0]; String *x = two[1];
+        if (!x86) { [out appendFormat:@"  %@ = call <2 x i64> @llvm.aarch64.neon.uaddlp.v2i64.v4i32(<4 x i32> %@)\n", to, x]; continue; }
+        [out appendFormat:@"  %@.w = bitcast <4 x i32> %@ to <2 x i64>\n  %@.l = and <2 x i64> %@.w, <i64 4294967295, i64 4294967295>\n", to, x, to, to];
+        [out appendFormat:@"  %@.h = lshr <2 x i64> %@.w, <i64 32, i64 32>\n  %@ = add <2 x i64> %@.l, %@.h\n", to, to, to, to, to];
+    }
+    return [String stringWithFormat:@"%@", out];
+}
++ (String *)apart:(String *)text name:(String *)name isOfTwo:(BOOL)isOfTwo
+{
+    MutableString *out = [MutableString string];
+    for (String *line in [text componentsSeparatedByString:@"\n"]) {
+        if ([line hasPrefix:@"define"]) {
+            String *one = [[line stringByReplacingOccurrencesOfString:@"wyve_few_sum" withString:name] stringByReplacingOccurrencesOfString:@", i32 %b)" withString:@")"];
+            if (isOfTwo) { one = [one stringByReplacingOccurrencesOfString:@"ptr nocapture readonly %x" withString:@"ptr nocapture readonly %x, ptr nocapture readonly %y"]; }
+            [out appendFormat:@"%@\n", one]; continue;
+        }
+        if ([line hasPrefix:@";"] || [line hasPrefix:@"  %b1 "] || [line hasPrefix:@"  %bs "]) { continue; }
+        UInteger end = [Around find:@" = add " in:line from:0];
+        if ([line hasPrefix:@"  %w"] && end < line.length) {
+            // how far the two are apart, whichever is the larger
+            String *w = [line substringFrom:2 length:end - 2]; String *n = [w substringFromIndex:2]; BOOL isFour = [Around find:@"<4 x i32>" in:line from:0] < line.length;
+            String *ty = isFour ? @"<4 x i32>" : @"i32"; String *y = isOfTwo ? [@"%u" stringByAppendingString:n] : isFour ? @"zeroinitializer" : @"0";
+            [out appendFormat:@"  %@.g = icmp sgt %@ %%v%@, %@\n  %@.m = sub %@ %%v%@, %@\n  %@.l = sub %@ %@, %%v%@\n", w, ty, n, y, w, ty, n, y, w, ty, y, n];
+            [out appendFormat:@"  %@ = select %@ %@.g, %@ %@.m, %@ %@.l\n", w, isFour ? @"<4 x i1>" : @"i1", w, ty, w, ty, w]; continue;
+        }
+        [out appendFormat:@"%@\n", line];
+        if (!isOfTwo || (![line hasPrefix:@"  %p"] && ![line hasPrefix:@"  %v"])) { continue; }
+        String *other = [[line stringByReplacingOccurrencesOfString:@"%p" withString:@"%yp"] stringByReplacingOccurrencesOfString:@"ptr %x" withString:@"ptr %y"];
+        [out appendFormat:@"%@\n", [other stringByReplacingOccurrencesOfString:@"%v" withString:@"%u"]];
+    }
+    return [String stringWithFormat:@"%@", out];
+}
 + (BOOL)is:(String *)mark at:(UInteger)i in:(String *)text
 {
     if (i + mark.length > text.length) { return NO; }
@@ -474,8 +518,15 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         if (says && q.hasMain) { [self add:[[self source:@"heap_stop.ll"] stringByReplacingOccurrencesOfString:@"BUS" withString:self.isMac ? @"10" : @"7"]]; }
     }
     // these are what the optimizer makes
-    for (String *x in @[@"wyve_few_", @"wyve_packed_"]) { if ([self hasAny:x]) { self.why = x; } }
+    BOOL x86 = self.emitted.isX86; String *few = [self hasAny:@"wyve_few_"] ? [Around few:[self source:@"few_sum.ll"] x86:x86] : @"";
+    if ([self has:@"wyve_few_apart"]) { [self add:[Around apart:few name:@"wyve_few_apart" isOfTwo:YES]]; }
+    if ([self has:@"wyve_few_from_0"]) { [self add:[Around apart:few name:@"wyve_few_from_0" isOfTwo:NO]]; }
+    MutableArray<String *> *packed = [MutableArray array];
+    for (String *x in self.names.names) { if ([x hasPrefix:@"wyve_packed_"] && [self has:x]) { [packed addObject:x]; } }
+    [packed sortUsingSelector:@selector(compare:)];
+    for (String *x in packed) { String *how = [x substringFromIndex:12]; [self add:[EmittedPlaces has:how] ? [EmittedPlaces of:how] : [PackedLines of:how arm:!x86 x86:x86]]; }
     if ([self has:@"wyve_eight"] || [self has:@"wyve_eight_taken"]) { [self add:[self source:@"eight.ll"]]; }
+    if ([self has:@"wyve_few_sum"]) { [self add:few]; }
     if ([self has:@"wyve_expf"]) { [self add:[self source:@"exp.ll"]]; }
     if ([self hasAny:@"wyve_c_"]) { [self add:[self source:@"c.ll"]]; }
 }

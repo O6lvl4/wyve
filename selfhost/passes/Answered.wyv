@@ -13,7 +13,6 @@
 #import "../Kinds.wyv"
 #import "../Written.wyv"
 #import "../Blocks.wyv"
-#import "Heap.wyv"
 
 /// The names in reach: a struct or a string by its name, `[Ball]` for what holds some, and nothing for the rest. `x!power` says that `x` was asked
 /// whether it has `power`, and does, and `x?` that `x` was an `id<Player>` and is a struct here. The last one of a name counts.
@@ -189,7 +188,7 @@
 - (String *)seenAs:(String *)t pointer:(BOOL)pointer
 {
     if ([Answered isAny:t] || [self isObject:t] || (!pointer && ![t containsString:@" "] && ![t hasPrefix:@"^"])) { return t; }
-    return [String stringWithFormat:@"[%@]", [Things last:t]];
+    return [String stringWithFormat:@"[%@]", [Ways last:t]];
 }
 - (Reach *)typesIn:(String *)name of:(Sig *)s
 {
@@ -251,7 +250,7 @@
             UInteger end = t.length; UInteger from = 1;
             while (end > from && t[end - 1] == ']') { end -= 1; }
             while (from < end && t[from] == '+') { from += 1; }
-            return [Things last:[t substringFrom:from length:end - from]];
+            return [Ways last:[t substringFrom:from length:end - from]];
         }
         case CondExpr: { String *t = [self typeOf:e.parts[1] in:env]; return t.length > 0 ? t : [self typeOf:e.parts[2] in:env]; }
         case CallExpr:
@@ -305,7 +304,7 @@
 /// The type that goes in for an `id<Player>`
 - (String *)passed:(Expr *)a as:(String *)p in:(Reach *)env line:(UInteger)line
 {
-    if ([Things isNil:a]) {
+    if ([Ways isNil:a]) {
         // any of them does: a message to it stops, whichever it is
         for (Four k in self.program.keeps) { if ([k.b isEqualToString:p]) { if ([self isObject:k.a]) { return k.a; } } }
         [self wrong:[String stringWithFormat:@"`nil` is no `%@`: all types that are one are structs", p] line:line]; return @"";
@@ -332,7 +331,7 @@
     BOOL isObject = [type hasPrefix:@"any$"] || [self structFor:p].length == 0;
     if (isObject) {
         if ([@[@"isEqual:", @"isKindOfClass:", @"isMemberOfClass:"] containsObject:selector]) { return; }
-        for (NamePair s in self.settable) { if ([s.first isEqualToString:p]) { if ([[Things setterOf:s.second] isEqualToString:selector]) { return; } } }
+        for (NamePair s in self.settable) { if ([s.first isEqualToString:p]) { if ([[Ways setterOf:s.second] isEqualToString:selector]) { return; } } }
     }
     if ([self method:selector of:type isMethod:YES]) { return; }
     [self wrong:[String stringWithFormat:@"the protocol `%@` has no `- %@`, and more is not known of an `id<%@>`", p, selector, p] line:line];
@@ -390,15 +389,15 @@
     if ([Answered asks:e]) { return [self responds:e in:env line:line]; }
     if (e.kind == VarExpr) {
         [self alone:e.name in:env line:line];
-        UInteger dot = [Things lastDot:e.name];
+        UInteger dot = [Ways lastDot:e.name];
         if (dot < e.name.length) { String *before = [e.name substringToIndex:dot]; [self sure:[e.name substringFromIndex:dot + 1] of:[self typeOf:[Ways variable:before] in:env] name:before in:env line:line]; }
         return e;
     }
     if (e.kind == BlockExpr) { return [self block:e in:env line:line]; }
     if (e.kind == NotExpr || (e.kind == BinaryExpr && (e.op == And || e.op == Or))) { return [self truth:e in:env line:line]; }
     if (e.kind == CallExpr || e.kind == SendExpr) { return [self message:e in:env line:line]; }
-    if (e.kind == BinaryExpr && (e.op == Equal || e.op == NotEqual) && ([Things isNil:e.parts[0]] || [Things isNil:e.parts[1]])) {
-        Expr *x = [Things isNil:e.parts[0]] ? e.parts[1] : e.parts[0];
+    if (e.kind == BinaryExpr && (e.op == Equal || e.op == NotEqual) && ([Ways isNil:e.parts[0]] || [Ways isNil:e.parts[1]])) {
+        Expr *x = [Ways isNil:e.parts[0]] ? e.parts[1] : e.parts[0];
         if (x.kind == VarExpr) {
             if ([env knows:[x.name stringByAppendingString:@"?"]]) { return [Expr make:BoolExpr number:e.op == NotEqual ? 1 : 0]; }
             if ([Answered isAny:[env typeOf:x.name]]) { return e; }
@@ -434,8 +433,8 @@
         [given addObject:made];
     }
     String *selector = types.count > 0 ? [Answered version:e.selector types:types] : e.selector;
-    if (!sends) { return [Things call:e.name selector:selector with:given]; }
-    return [Things send:selector to:e.parts[0].kind == VarExpr ? e.parts[0] : [self expression:e.parts[0] in:env line:line] with:given];
+    if (!sends) { return [Ways call:e.name selector:selector with:given]; }
+    return [Ways send:selector to:e.parts[0].kind == VarExpr ? e.parts[0] : [self expression:e.parts[0] in:env line:line] with:given];
 }
 /// A struct that keeps the protocol, if there is one
 - (String *)structFor:(String *)p
@@ -531,7 +530,7 @@
                 else { String *of = s.exprs.count > 0 ? [self typeOf:s.exprs[0] in:env] : @""; [env add:s.name as:of]; }
                 break;
             case PointerStmt: [env add:s.name as:[self seenAs:t pointer:YES]]; break;
-            case RecordsStmt: case GrowingStmt: if (s.kind == RecordsStmt || (![t isEqualToString:@"frozen"] && ![t isEqualToString:@"fixed"])) { [env add:s.name as:[String stringWithFormat:@"[%@]", [Things last:t]]]; } break;
+            case RecordsStmt: case GrowingStmt: if (s.kind == RecordsStmt || (![t isEqualToString:@"frozen"] && ![t isEqualToString:@"fixed"])) { [env add:s.name as:[String stringWithFormat:@"[%@]", [Ways last:t]]]; } break;
             case DeclareStmt: case BufferStmt: [env add:s.name as:@""]; break;
             default: break;
         }
@@ -680,7 +679,7 @@
     if (!isProperty) { e = [Expr call:way selector:s.selector]; for (Param *q in s.params) { [e.parts addObject:[Ways variable:q.name]]; } }
     Method *one = [Method with:[s copied]]; one.sig.contracts = [Contracts none]; Method *set = nil;
     [one.body addObject:s.gift == NothingGiven ? [Stmt doing:e line:s.line] : [[Stmt make:ReturnStmt name:@"" line:s.line] with:e]];
-    if (canSet) { Sig *sets = [Heap setting:s]; if (sets) { set = [Method with:sets]; [set.body addObject:[Stmt set:[String stringWithFormat:@"%@.%@", way, s.selector] to:[Ways variable:sets.params[0].name] line:s.line]]; } }
+    if (canSet) { Sig *sets = [Ways setting:s]; if (sets) { set = [Method with:sets]; [set.body addObject:[Stmt set:[String stringWithFormat:@"%@.%@", way, s.selector] to:[Ways variable:sets.params[0].name] line:s.line]]; } }
     for (Named *n in f.interfaces) { if ([n.name isEqualToString:type]) { [n.sigs addObject:[s copied]]; if (set) { [n.sigs addObject:[set.sig copied]]; } break; } }
     for (Named *n in f.implementations) { if ([n.name isEqualToString:type]) { [n.methods addObject:one]; if (set) { [n.methods addObject:set]; } break; } }
     return YES;
@@ -731,7 +730,7 @@
             [missing addObject:[String stringWithFormat:@"`- %@`", s.selector]]; continue;
         }
         if ([self asksFor:k.b property:s.selector set:YES]) {
-            Sig *set = [Sig named:[Things setterOf:s.selector] line:0]; set.isMethod = YES; BOOL there = NO;
+            Sig *set = [Sig named:[Ways setterOf:s.selector] line:0]; set.isMethod = YES; BOOL there = NO;
             if ([self find:set in:k.a declared:YES]) { there = YES; } else if ([self find:set in:k.a declared:NO]) { there = YES; }
             if (!there) { [missing addObject:[String stringWithFormat:@"`- %@`", set.selector]]; }
         }
