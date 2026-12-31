@@ -163,6 +163,7 @@ fn arm(name: &str, prog: &Prog, mac: bool) -> String {
         bare: false,
         wasm: false,
         thumb: false,
+        riscv: false,
     };
     let main = lookup(prog, "WYVProgram_main").is_some();
     let part = Part {

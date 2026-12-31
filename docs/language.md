@@ -1034,6 +1034,9 @@ wyve_heap_end = .;
 - What a [`CLibrary`](#functions-of-c) names with `@symbol` is there for the linker to find: assembly, or C that goes with the program.
 - On a Cortex-M it takes little at a time, so that 16 KB are enough for a small program.
 
+For a RISC-V of 64 bits, in the mode of a kernel, there is `--target riscv64gc-unknown-none-elf`, with or without `--heap`: see
+[`examples/riscv`](../examples/riscv/README.md).
+
 For a Cortex-M there is `--target`, with or without `--heap`: `thumbv7em-none-eabihf` for a Cortex-M4 or M7 with a unit for floats,
 `thumbv7m-none-eabi` for a Cortex-M3, and `thumbv6m-none-eabi` for a Cortex-M0. See
 [`examples/cortex-m`](../examples/cortex-m/README.md). An address has 32 bits there, and so have [`Integer` and `UInteger`](#types).

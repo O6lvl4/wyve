@@ -1,0 +1,36 @@
+// How numbers of 32 bits go from Wyve to C and back on a RISC-V: `signs.c`. And what is shared.
+@interface UART : Device
+@property Byte data;
+@end
+@interface Own : CLibrary
+@symbol("c_same")
++ (BOOL)same:(int)a as:(UInt32)b;
+@symbol("c_back")
++ (int)back:(UInt32)n;
+@end
+@interface Ticks : Shared
+@property (nonatomic) UInt64 count;
+@property (atomic) UInt32 few;
+@end
+@interface T
++ (int)low:(UInt64)n;
++ (UInt32)lowOf:(UInt64)n;
+@end
+@implementation T
++ (int)low:(UInt64)n { return (int)(n & 0x7FFFFFFF) - 2147483647 - 1; }
++ (UInt32)lowOf:(UInt64)n { return (UInt32)(n & 0xFFFFFFFF); }
+@end
+int main(void)
+{
+    UART *uart = [UART at:0x10000000];
+    Ticks *ticks = [Ticks shared];
+    @synchronized (ticks) { ticks.count += 3; }
+    ticks.few += 2;
+    UInt64 all = 0;
+    @synchronized (ticks) { all = ticks.count; }
+    uart.data = [Own same:-5 as:4000000000] ? 'y' : 'n';
+    uart.data = [Own back:4000000001] == -294967295 ? 'y' : 'n';
+    uart.data = all == 3 && ticks.few == 2 ? 'y' : 'n';
+    uart.data = 10;
+    return 0;
+}
