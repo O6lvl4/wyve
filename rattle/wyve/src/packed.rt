@@ -1373,6 +1373,10 @@ fn four(w: &mut Lines, words: &[&str], xs: &[String], with: &[String]) -> String
                     "sub" => w.asked(true, &a, &b),
                     "min" => w.intrinsic("smin", &a, &b),
                     "max" => w.intrinsic("smax", &a, &b),
+                    "div" if shifts(words, at).is_some() => {
+                        let by = w.all_of(shifts(words, at).unwrap_or(0));
+                        w.set(&format!("ashr {v} {a}, {by}"))
+                    }
                     word => {
                         let op = match word {
                             "wadd" => "add",
@@ -1390,6 +1394,15 @@ fn four(w: &mut Lines, words: &[&str], xs: &[String], with: &[String]) -> String
         }
     }
     all.pop().unwrap_or(String::new())
+}
+
+/// `k8_div_k0_max`: how far to the right instead of the division. They differ by 1 below 0, and there the larger of the two is that `0`, or more. Else
+/// the division takes an instruction more, or two.
+fn shifts(words: &[&str], at: usize) -> Option<i32> {
+    let number = |k: usize| words.get(k).and_then(|w| w.strip_prefix('k')).and_then(|w| w.parse::<u32>().ok()).filter(|k| *k < 1 << 31);
+    let by = number(at.checked_sub(1)?)?;
+    number(at + 1)?;
+    if by > 1 && by.is_power_of_two() && words.get(at + 2) == Some(&"max") { Some(by.trailing_zeros() as i32) } else { None }
 }
 
 fn dot_rounds(w: &mut Lines) {

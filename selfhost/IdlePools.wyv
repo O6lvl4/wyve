@@ -1,0 +1,88 @@
+// A pool that nothing is put into does not have to be opened. `@autoreleasepool { }` in a loop is there for the objects that are made in it, and these are
+// noted elsewhere: see `heap.ll`. The pool that this is about holds the bytes of strings and arrays. Around a few objects it is a good part of the time.
+
+#import "Typed.wyv"
+
+@interface IdlePools : Object
+/// All functions, by their symbols
+@property (strong) MutableDictionary<String *, Fun *> *near;
+/// What is known already: do these, or what they call, put something into the pool that is open?
+@property (strong) MutableDictionary<String *, Fun *> *quiet;
+@property (strong) MutableDictionary<String *, Fun *> *busy;
+- (instancetype)init;
+/// Sets `isIdle` for the pools of `f`.
+- (void)look:(Fun *)f;
+@end
+
+@interface IdlePools (Inside)
+- (void)pools:(Array<Code *> *)all;
+/// Is something put into the pool here? What is called goes to `calls`, to be asked about after.
+- (BOOL)fills:(Code *)c calls:(MutableArray<String *> *)calls;
+- (BOOL)isQuiet:(String *)symbol;
+/// The end of the pool in these, also before a `return`
++ (void)close:(Code *)c level:(UInteger)level;
+@end
+
+@implementation IdlePools
+- (instancetype)init { self.near = [MutableDictionary dictionary]; self.quiet = [MutableDictionary dictionary]; self.busy = [MutableDictionary dictionary]; return self; }
+- (void)look:(Fun *)f
+{
+    // one that waits has a pool of its own
+    if (f.isTask) { return; }
+    [self pools:f.body];
+}
+@end
+@implementation IdlePools (Inside)
+- (void)pools:(Array<Code *> *)all
+{
+    for (UInteger i = 0; i < all.count; i++) {
+        Code *c = all[i]; [self pools:c.body]; [self pools:c.otherwise];
+        if (c.kind != OpenCode) { continue; }
+        UInteger end = i + 1; BOOL fills = c.kept.count > 0; MutableArray<String *> *calls = [MutableArray array];
+        while (end < all.count && !(all[end].kind == CloseCode && all[end].level == c.level)) { fills = fills || [self fills:all[end] calls:calls]; end += 1; }
+        if (end < all.count && all[end].kept.count > 0) { fills = YES; }
+        for (String *s in calls) { if (!fills && ![self isQuiet:s]) { fills = YES; } }
+        if (fills) { continue; }
+        c.isIdle = YES;
+        for (UInteger k = i + 1; k <= end && k < all.count; k++) { [IdlePools close:all[k] level:c.level]; }
+    }
+}
+- (BOOL)fills:(Code *)c calls:(MutableArray<String *> *)calls
+{
+    switch (c.kind) {
+        // what is handed back or grows may lie in the pool
+        case AllocCode: case JoinCode: case GrowCode: case PartCode: return YES;
+        case HandCode: if (c.arrays.count > 0) { return YES; } break;
+        case OpenCode: case CloseCode: if (c.kept.count > 0) { return YES; } break;
+        case CallCode: if (c.call.hasArray || c.call.takes.count > 0) { return YES; } if (![calls containsObject:c.call.symbol]) { [calls addObject:c.call.symbol]; } break;
+        default: break;
+    }
+    for (Code *d in c.body) { if ([self fills:d calls:calls]) { return YES; } }
+    for (Code *d in c.otherwise) { if ([self fills:d calls:calls]) { return YES; } }
+    return NO;
+}
+- (BOOL)isQuiet:(String *)symbol
+{
+    if (self.quiet[symbol]) { return YES; }
+    if (self.busy[symbol]) { return NO; }
+    // it and all that it calls, each once
+    MutableArray<String *> *all = [MutableArray array]; [all addObject:symbol];
+    for (UInteger i = 0; i < all.count; i++) {
+        String *s = all[i];
+        // what is written by hand in `heap.ll` knows no pool
+        if ([s hasPrefix:@"Wyve$Heap_"] || self.quiet[s]) { continue; }
+        Fun *f = self.near[s]; BOOL fills = f == nil || self.busy[s] != nil;
+        if (!fills) { fills = f.isTask || f.buffers.count > 0; }
+        if (!fills) { for (Code *c in f.body) { if ([self fills:c calls:all]) { fills = YES; break; } } }
+        if (fills) { if (self.near[symbol]) { self.busy[symbol] = self.near[symbol]; } return NO; }
+    }
+    for (String *s in all) { Fun *f = self.near[s]; if (f) { self.quiet[s] = f; } }
+    return YES;
+}
++ (void)close:(Code *)c level:(UInteger)level
+{
+    if (c.kind == CloseCode && c.level == level) { c.isIdle = YES; }
+    for (Code *d in c.body) { [IdlePools close:d level:level]; }
+    for (Code *d in c.otherwise) { [IdlePools close:d level:level]; }
+}
+@end
