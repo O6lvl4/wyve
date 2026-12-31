@@ -500,11 +500,11 @@ impl Fun {
         self.hands.is_empty() || is_place(x)
     }
 
-    /// No returned array leads into a buffer, which is freed on return, nor into what it may not hand back.
+    /// No returned array leads into a buffer, which is freed on return unless it is a constant, nor into what it may not hand back.
     pub fn returns_ok(&self) -> bool {
         // arrays that may lead there: these, and what a call returned that was passed one, or handed back
         // when it came for one that can grow
-        let mut tied: HashSet<String> = self.bufs.iter().map(|b| b.name.clone()).collect();
+        let mut tied: HashSet<String> = self.bufs.iter().filter(|b| b.data.is_empty()).map(|b| b.name.clone()).collect();
         for b in self.bounds.iter() {
             if !self.yields(&b.0) {
                 tied.insert(b.0.clone());

@@ -224,7 +224,8 @@
     for (UInteger i = f.buffers.count; i > 0; i--) { Buffer *b = f.buffers[i - 1]; holds[b.name] = [Numbers nameOf:b.type]; }
     // the arrays that may lead there: these, and what a call returned that was passed one, or handed back when it came for one that can grow
     MutableSet<String *> *tied = [MutableSet set]; BOOL more = YES;
-    for (Buffer *b in f.buffers) { [tied addObject:b.name]; }
+    // a constant is in the program, and stays there
+    for (Buffer *b in f.buffers) { if (b.bytes.count == 0) { [tied addObject:b.name]; } }
     for (NamePair b in f.bounds) { if (f.hands.count > 0 && ![b.first hasPrefix:@".in."]) { [tied addObject:b.first]; } }
     while (more) {
         more = NO;
