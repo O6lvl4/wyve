@@ -132,3 +132,26 @@ int main(void) { Node *n = [[Node alloc] init]; Log(@"before"); n.left.key = 3; 
 before
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
 wyvec: the program was stopped by one of its run-time checks
+== check 1 a.wyv
+@end
+@implementation Node
+- (void)dealloc { Log(@"gone"); }
+@end
+int main(void) { return 0; }
+-- gives
+error: `dealloc` of `Node` would never be called: give it a method as `- (void)close;`, and call that when you are done with it. Only an object of C, a `CObject`, has a `dealloc`
+  --> @/a.wyv:9
+== check 1 a.wyv
+@end
+@interface Node (More)
+- (void)dealloc;
+@end
+@implementation Node
+@end
+@implementation Node (More)
+- (void)dealloc { }
+@end
+int main(void) { return 0; }
+-- gives
+error: `dealloc` of `Node` would never be called: give it a method as `- (void)close;`, and call that when you are done with it. Only an object of C, a `CObject`, has a `dealloc`
+  --> @/a.wyv:14

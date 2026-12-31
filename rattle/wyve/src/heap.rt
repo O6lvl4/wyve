@@ -127,6 +127,23 @@ fn for_own(selector: &str, which: &[usize]) -> String {
     format!("{}$own{}:", selector.strip_suffix(':').unwrap_or(selector), all.join("_"))
 }
 
+/// What is in the pools of `body`, without these
+fn without_pools(body: &[Stmt]) -> Vec<Stmt> {
+    body.iter().map(|s| match s {
+        Stmt::Pool(b, l) => Stmt::If(Expr::Bool(true), without_pools(b), Vec::new(), *l),
+        s => s.with(&|e| e.clone(), &|b| without_pools(b)),
+    }).collect()
+}
+
+/// `e` with `these[key]` for `whole[key]`, where `key` is a variable
+fn asked_of(e: &Expr, whole: &str, these: &str) -> Expr {
+    match e.with_parts(&|a| asked_of(a, whole, these)) {
+        Expr::Index(x, i) if x == whole && matches!(*i, Expr::Var(_)) => Expr::Index(String::from(these), i),
+        Expr::Call(x, f, args) if x == whole && matches!(args.as_slice(), [Expr::Var(_)]) => Expr::Call(String::from(these), f, args),
+        e => e,
+    }
+}
+
 /// `? next` for `Lexer next`
 fn any_of(s: &str) -> String {
     format!("? {}", s.split_once(' ').map_or(s, |p| p.1))
@@ -1395,6 +1412,13 @@ impl Method<'_> {
         Ok(Some(done))
     }
 
+    /// A type that `of` can be and that says by itself what is equal
+    fn own_equal(&self, of: &str) -> Option<String> {
+        let sigs = self.heap.sigs.named("isEqual:");
+        let mut own = sigs.iter().filter(|m| m.1.method && (*m.0 == of || is_any(of) && !is_any(m.0) && self.heap.is_kept(m.0, of)));
+        own.next().map(|m| m.0.clone())
+    }
+
     /// `[xs addObject:e]` and the like, if `ty` is an array of objects.
     fn of_list(&self, env: &Env, to: &Typed, ty: &str, selector: &str, all: &[Expr], line: u64) -> E<Option<Typed>> {
         let of = match held_in(ty) {
@@ -1420,6 +1444,10 @@ impl Method<'_> {
             ("removeObjectAtIndex:", 1) => ("in:removeAt:", vec![at(0)?], None),
             ("insertObject:atIndex:", 2) => ("in:at:insert:", vec![at(1)?, had(one(0)?)], None),
             ("replaceObjectAtIndex:withObject:", 2) => ("in:at:put:", vec![at(0)?, had(one(1)?)], None),
+            ("containsObject:" | "removeObject:", 1) if self.own_equal(&of).is_some() => {
+                let own = self.own_equal(&of).unwrap_or(String::new());
+                return unsupported(line, format!("`{selector}` where `{own}` has its own `isEqual:`: it would only find the same object. Go through the array and ask `[one isEqual:…]` of each, or `one == …` for the same object"));
+            }
             ("containsObject:", 1) => ("in:has:", vec![one(0)?], None),
             ("removeObject:", 1) => ("in:remove:", vec![one(0)?], None),
             ("addObjectsFromArray:", 1) => ("in:addAll:", vec![self.of_type(env, &as_kind(ty, false), &all[0], line)?], None),
@@ -1647,6 +1675,12 @@ impl Method<'_> {
         }
         if selector == "init" && all.is_empty() {
             return Ok(to);
+        }
+        if selector == "isEqual:" && all.len() == 1 && held_in(&ty).is_some() {
+            return unsupported(line, String::from("`isEqual:` of an array or a dictionary that is an object: it would only say whether both are the same one, as `==` does. Go through them to compare what they have"));
+        }
+        if let ("isEqual:", 1, Some(own)) = (selector, all.len(), self.own_equal(&ty).filter(|_| is_any(&ty))) {
+            return unsupported(line, format!("`isEqual:` where only a protocol is known, and `{own}` has its own: declare it in the protocol"));
         }
         if selector == "isEqual:" && all.len() == 1 && is_any(&ty) {
             let other = self.typed(env, &all[0], line)?;
@@ -2472,27 +2506,54 @@ impl Method<'_> {
                     if !around.is_empty() {
                         return unsupported(l, format!("a method with an `@autoreleasepool`{} in the condition of a loop, where objects are seen: call it before the loop,", self.heap.drains.way(self.of.as_deref(), hi)));
                     }
-                    // `for (String *s in node.table.allKeys)`: the array of them is made once, not for each round
-                    let keys = match hi {
-                        Expr::Var(n) if n.ends_with(".allKeys.#") => {
+                    // `for (String *s in node.names)`: what is gone through is looked up once, and stays till the end of the loop, also if
+                    // the property gets another array meanwhile. And `node.table.allKeys` is made once, not for each round.
+                    let once = match hi {
+                        Expr::Var(n) if n.ends_with(".#") && n[..n.len() - 2].contains('.') => {
                             let a = &n[..n.len() - 2];
-                            let e = b.first().and_then(|s| s.exprs().first().map(|e| (*e).clone()));
-                            match (e, self.array_in(&env, a, l)?) {
-                                (Some(Expr::Call(x, f, at)), Some(((e, Some(of)), ""))) if x == a && f == "#at:" && matches!(&e, Expr::Call(_, f, _) if f == "in:keys:") => Some((e, of, f, at)),
+                            let first = match b.first().and_then(|s| s.exprs().first().map(|e| (*e).clone())) {
+                                Some(Expr::Call(x, f, at)) if x == a && f == "#at:" => Some((f, at)),
+                                Some(Expr::Index(x, at)) if x == a => Some((String::new(), vec![*at])),
+                                _ => None,
+                            };
+                            match (first, self.array_in(&env, a, l)?) {
+                                (Some((f, at)), Some(((e, Some(of)), ""))) => Some((e, of, f, at)),
                                 _ => None,
                             }
                         }
                         _ => None,
                     };
-                    if let Some((e, of, f, at)) = keys {
+                    if let Some((e, of, f, at)) = once {
                         let these = format!("keys${depth}_{k}");
+                        // a property lets go of it when it gets another one, and a pool in the loop may not take it then. Where nothing is changed
+                        // there is no need, and new keys are from before that pool.
+                        let mut later = later.clone();
+                        if !matches!(&e, Expr::Call(_, f, _) if f == "in:keys:") && !self.heap.are_quiet(&env, &without_pools(b)) {
+                            later.push(these.clone());
+                        }
                         out.push(Stmt::Declare(Number::UInt64, these.clone(), e, l));
                         env.insert(0, (these.clone(), Some(of)));
                         let hi = self.plain(&env, &Expr::Var(format!("{these}.#")), l)?;
                         let mut inner = env.clone();
                         inner.insert(0, (i.clone(), None));
                         let mut b = b.clone();
-                        b[0] = b[0].rebuilt(vec![Expr::Call(these, f, at)], Vec::new());
+                        let one = match at.first() {
+                            Some(at) if f.is_empty() => Expr::Index(these.clone(), Box::new(at.clone())),
+                            _ => Expr::Call(these.clone(), f, at),
+                        };
+                        let into = these.clone();
+                        let whole = match b[0].exprs().first() {
+                            Some(Expr::Call(x, _, _) | Expr::Index(x, _)) => x.clone(),
+                            _ => String::new(),
+                        };
+                        b[0] = b[0].rebuilt(vec![one], Vec::new());
+                        // `[d enumerateKeysAndObjectsUsingBlock:…]` is a loop that asks for `d[key]`: that is of the same one
+                        let by_block = |e: &Expr| matches!(e, Expr::Var(x) if x.starts_with("one$") || x.starts_with("stop$"));
+                        if b.get(1).is_some_and(|s| s.exprs().iter().any(|e| e.any(&by_block))) {
+                            for s in b.iter_mut().skip(1).take(2) {
+                                *s = s.with(&|e| asked_of(e, &whole, &into), &|b| b.to_vec());
+                            }
+                        }
                         out.push(Stmt::Loop(i.clone(), *lo, *sub, hi, self.body(&inner, pools, pools.len(), depth + 1, &later, &b)?, l));
                         continue;
                     }
@@ -2985,6 +3046,17 @@ impl Program {
                 no_objects(&kinds, b)?;
             }
         }
+        // Objective-C calls these by itself. (`- (void)load` can be here once more, with its object as a parameter.)
+        for (name, defs, _) in self.impls.iter() {
+            for (d, _) in defs.iter() {
+                if !d.method && ["initialize", "load"].contains(&d.selector.as_str()) && d.gives == Gives::Nothing && d.params.is_empty() {
+                    return wrong(d.line, format!("`+ (void){}` of `{name}` would never be called: nothing runs by itself before a type is used. Give it another name, and call it where the program begins", d.selector));
+                }
+                if d.method && d.selector == "dealloc" && !kinds.iter().any(|k| k.name == *name) {
+                    return wrong(d.line, format!("`dealloc` of `{name}` would never be called: a struct is a value, and nothing runs when it goes. Give it a method as `- (void)close;`, and call that when you are done with it"));
+                }
+            }
+        }
         if kinds.is_empty() {
             if let Some((t, line)) = self.rows.first() {
                 let of = held_in(t).unwrap_or("");
@@ -2998,6 +3070,9 @@ impl Program {
         for (c, k) in self.heap.iter().zip(kinds.iter()) {
             if k.size > 4096 {
                 return unsupported(c.line, format!("more than 4096 bytes in an object: `{}` has {}", c.name, k.size));
+            }
+            if let Some(d) = self.impls.iter().filter(|i| i.0 == c.name).flat_map(|i| i.1.iter()).find(|d| d.0.method && d.0.selector == "dealloc") {
+                return wrong(d.0.line, format!("`dealloc` of `{}` would never be called: give it a method as `- (void)close;`, and call that when you are done with it. Only an object of C, a `CObject`, has a `dealloc`", c.name));
             }
             for p in k.places.iter() {
                 let set = setter_of(&p.name);
