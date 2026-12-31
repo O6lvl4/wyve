@@ -69,10 +69,8 @@
 /// Something of this type. What has to be made for it first goes before it.
 - (Given *)given:(Form *)f;
 - (Given *)new:(Form *)f deep:(UInteger)deep;
-/// A number or a string for `@[…]`, where nothing can be that comes from rows of rows
+/// A number or a string for `@[…]`
 - (Given *)inList:(Form *)f;
-/// How many `[…]` there are
-+ (UInteger)depthOf:(String *)text;
 /// Strings in arrays, as they are written
 + (Given *)literal:(Form *)f chance:(Chance *)r;
 - (void)say:(String *)format of:(String *)arguments wanted:(String *)text;
@@ -162,9 +160,7 @@
 {
     if ([self.r in:30]) { 
         Spot *s = [self spotOf:nil kind:NumberForm changes:NO];
-        if (s && [Steps depthOf:s.text] < 3) { return [Given by:s.text thing:s.thing]; }
-        // from far down it goes into a variable first
-        if (s) { self.made += 1; String *x = [String stringWithFormat:@"n%zu", self.made]; [self line:[String stringWithFormat:@"int %@ = %@;", x, s.text]]; return [Given by:x thing:s.thing]; }
+        if (s) { return [Given by:s.text thing:s.thing]; }
     }
     UInteger n = [self.r below:50]; return [Given by:[String stringWithFormat:@"%zu", n] thing:[Thing number:(Int64)n]];
 }
@@ -182,12 +178,10 @@
     for (UInteger i = 0; i < n; i++) { Given *g = [Steps literal:f.of chance:r]; [all appendFormat:@"%@%@", i == 0 ? @"" : @", ", g.text]; [t.items addObject:g.thing]; }
     return [Given by:[String stringWithFormat:@"@[%@]", [all copy]] thing:t];
 }
-+ (UInteger)depthOf:(String *)text { UInteger n = 0; for (UInteger i = 0; i < text.length; i++) { if (text[i] == '[') { n += 1; } } return n; }
 - (Given *)inList:(Form *)f
 {
     if (f.kind == TextForm) { return [Steps literal:f chance:self.r]; }
-    Given *g = [self number]; if ([Steps depthOf:g.text] < 2) { return g; }
-    UInteger n = [self.r below:50]; return [Given by:[String stringWithFormat:@"%zu", n] thing:[Thing number:(Int64)n]];
+    return [self number];
 }
 - (Given *)new:(Form *)f deep:(UInteger)deep
 {
@@ -220,7 +214,7 @@
 {
     if (f.kind == NumberForm) { return [self number]; }
     if (f.kind == TextForm) { return [self text]; }
-    if (!f.isLiteral && [self.r in:50]) { Spot *s = [self spotOf:f kind:f.kind changes:NO]; if (s && !(f.kind == ListForm && [s.text containsString:@"."] && [s.text containsString:@"]["])) { return [Given by:s.text thing:s.thing]; } }
+    if (!f.isLiteral && [self.r in:50]) { Spot *s = [self spotOf:f kind:f.kind changes:NO]; if (s) { return [Given by:s.text thing:s.thing]; } }
     return [self new:f deep:0];
 }
 - (void)line:(String *)l { [self.lines addObject:l]; }

@@ -3337,22 +3337,7 @@ def movable():
             expect((rc != 0 and want[1:] in out and "WYV" not in out) if want.startswith("!") else (rc == 0 and out.strip() == want.strip()), f"{body}: {rc} {out[:400]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(WITH_MOVABLE))))
 
-def movable_by_chance(k):
-    sys.path.insert(0, str(HERE / "tests")); from random_held import program
-    with tempfile.TemporaryDirectory() as d:
-        def random_one(seed):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(random_one, range(k, 40, CHANCE_PARTS)))
-
 OUTER_POOLS = '1 1\n100 4950\n4951 9900\n3 12\n100 2450\n8 36\n21 21 210\n9 36\n9 8 0.5\nb\nn7 1 4\np29 30 435\n2 x 9 6\n-0-0 -1-1\n2 2\n50 4\n60 v0 v59\no other\n3\n4 8\n2 3\n'
-def pools_by_chance(k):
-    """These take a second or two each to compile, so they are not run beside each other."""
-    sys.path.insert(0, str(HERE / "tests")); from random_pools import program
-    with tempfile.TemporaryDirectory() as d:
-        for seed in range(k, 60, CHANCE_PARTS):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
 
 def outer_pools():
     """What grows in a pool inside the one it is from moves out when that closes, however it is left."""
@@ -3457,12 +3442,8 @@ def starred():
 def variables():
     for env in ({}, PIECES):
         rc, out = run(WYVEC, "run", HERE / "tests/variables.wyv", env=env); expect(rc == 0 and out == VARIABLES, out)
-    sys.path.insert(0, str(HERE / "tests")); from random_variables import program
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"
-        for seed in range(1000, 1020):
-            text, want = program(seed); f.write_text(text)
-            rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, f"seed {seed}: {out[:600]}")
         for code, want in WITH_VARIABLE:
             f.write_text("@interface T\n+ (String)f:(String)p;\n@end\n@implementation T\n+ (String)f:(String)p { " + (code[2:] if code.startswith("f:") else "return p;") + " }\n@end\nint main(void)\n{\n    String s = @\"abc\"; " + ("Log(@\"%@\", [T f:s]);" if code.startswith("f:") else code) + "\n    return 0;\n}\n")
             rc, out = run(WYVEC, "run", f); expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want), f"{code}: {out[:400]}")
@@ -5133,14 +5114,6 @@ def giving_whole():
     rc, out = run(WYVEC, "header", HERE / "tests/giving.wyv"); expect(rc == 0 and "`Words longer:in:` is not here: C has no form for what it returns" in out and "into" not in out, out)
     rc, out = run(WYVEC, "why", HERE / "tests/giving.wyv"); expect(rc == 0 and "+[Words longer:in:]" in out and "__into:" not in out and "given$" not in out and "`.in." not in out, out)
 
-def giving_by_chance(k):
-    sys.path.insert(0, str(HERE / "tests")); from random_giving import program
-    with tempfile.TemporaryDirectory() as d:
-        def one(seed):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, 40, CHANCE_PARTS)))
-
 MAPS = '@interface Q : Struct\n@property int x;\n@property double t;\n@end\n@implementation Q\n@end\n@interface P : Struct\n@property int k;\n@property (nonatomic, copy) MutableDictionary<int> *n;\n@property MutableDictionary<String *, String *> *s;\n@property MutableDictionary<Q> *q;\n@property Dictionary<double> *f;\n- (void)win:(String *)who;\n- (int)total;\n@end\n@implementation P\n- (void)win:(String *)who { self.n[who] += 1; }\n- (int)total { int t = 0; for (int v in self.n.allValues) { t += v; } return t; }\n@end\nint main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; '
 WITH_MAPS = [
     ('P r = [P new]; p.n[@"x"] = 1; r.s[@"y"] = @"t"; r.f = @{@"z": 0.5}; r.n = p.n; p.s = r.s; p.f = r.f; Log(@"%d %@ %.1f", r.n[@"x"], p.s[@"y"], p.f[@"z"]);', '1 t 0.5'),
@@ -6096,14 +6069,6 @@ def exchanged():
                 "[v exchangeObjectAtIndex:0 withObjectAtIndex:2]; [v insertObject:v[1] atIndex:0]; for (E e in v) { Print(@\"%d\", e.k); " + show + " }"))
             rc, out = run(WYVEC, "run", f); want = "".join(f"{k}{said[k]}" for k in (1, 2, 1, 0)); expect(rc == 0 and out == want, f"{field}: {rc} {out[:300]}, not {want}")
 
-def reused(part):
-    """Strings that are gone make room for others, and one that was taken out before stays what it was: against Python."""
-    sys.path.insert(0, str(HERE / "tests")); from random_reuse import program
-    with tempfile.TemporaryDirectory() as d:
-        for seed in range(part, 48, 4):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-
 REUSED = ['names[0] = [String stringWithFormat:@"a name that is number %d", i];', '[names addObject:[String stringWithFormat:@"a name that is number %d", i]]; [names removeObjectAtIndex:0];',
           '[names insertObject:[String stringWithFormat:@"number %d", i] atIndex:0]; [names removeAllObjects]; [names addObject:@"one"];', 'String *s = names[0]; n += s.length; names[0] = [s isEqualToString:@"some text"] ? @"some more text" : @"some text";',
           'd[@"a key"] = i; [d removeObjectForKey:@"a key"]; d[@"another"] = 2; [d removeAllObjects];']
@@ -6136,7 +6101,6 @@ def lying_arrays():
             f.write_text(text + "\nint main(void) { return 0; }"); got = run(WYVEC, "check", f); expect(got[0] == rc and says in got[1], (text, got))
 tests |= {"arrays that lie in a struct": lying_arrays, "oracle: lying_arrays.wyv": lambda: oracle(HERE / "tests/lying_arrays.wyv")}
 tests["strings that make room"] = reused_memory
-for k in range(4): tests[f"strings that make room, by chance {k}"] = lambda k=k: reused(k)
 
 def nested_memory():
     """Taking elements out and putting others in needs no more memory the longer it goes on."""
@@ -6437,10 +6401,7 @@ for k in range(CHANCE_PARTS):
     tests[f"names down {k}"] = lambda k=k: names_down(k)
     tests[f"number keys as properties {k}"] = lambda k=k: numbers_in(k)
     tests[f"arrays of arrays as properties, uses {k}"] = lambda k=k: rows_in(k)
-    tests[f"growing in an inner pool, by chance {k}"] = lambda k=k: pools_by_chance(k)
     tests[f"structs in structs in arrays as properties {k}"] = lambda k=k: deep(k)
-    tests[f"returned arrays, by chance {k}"] = lambda k=k: giving_by_chance(k)
-    tests[f"arrays that grow as properties, by chance {k}"] = lambda k=k: movable_by_chance(k)
     tests[f"arrays as properties, uses {k}"] = lambda k=k: held_uses(k)
     tests[f"arrays as properties, given by methods {k}"] = lambda k=k: held_ways(k)
 for k in range(NAMED_PARTS):

@@ -271,6 +271,7 @@
 - (FoundSeat *)property:(String *)path line:(UInteger)line;
 - (FoundSeat *)text:(String *)to line:(UInteger)line;
 - (FoundSeat *)arrayIn:(String *)x line:(UInteger)line;
+- (Expr *)last:(FoundSeat *)a of:(Expr *)i given:(Expr *)e line:(UInteger)line;
 - (Worth *)elementOf:(Expr *)list type:(String *)t at:(Expr *)i line:(UInteger)line;
 - (FoundSeat *)spot:(Expr *)list type:(String *)t field:(String *)field at:(Expr *)i line:(UInteger)line;
 - (FoundSeat *)textAt:(Expr *)e line:(UInteger)line;
@@ -1865,11 +1866,34 @@
     return YES;
 }
 /// `xs[i] = e`, where `xs` is an array of an object
+/// `all[i].xs[j]`, which is `all.xs` and both subscripts: `a` is then the last array on the way, and what is left of the way behind it. The result is the subscript of that one.
+- (Expr *)last:(FoundSeat *)a of:(Expr *)i given:(Expr *)e line:(UInteger)line
+{
+    if (i.kind != CallExpr || ![i.name isEqualToString:@"#inside"]) { return i; }
+    MutableArray<Expr *> *none = [MutableArray array]; UInteger many = i.parts.count;
+    for (UInteger k = 0; k + 1 < many; k++) {
+        Worth *one = [self elementOf:a.from type:a.type at:i.parts[k] line:line];
+        if ([self failed]) { return i; }
+        while ([Rows heldBy:one.type].length == 0) {
+            if (a.rest.length == 0 || one.type.length == 0) { [self wrong:@"there is one `[…]` too many here" line:line]; return i; }
+            String *way = a.rest; UInteger dot = 0;
+            while (dot < way.length && way[dot] != '.') { dot += 1; }
+            one = [self sent:e to:one selector:[@"." stringByAppendingString:[way substringToIndex:dot]] with:none line:line];
+            if ([self failed]) { return i; }
+            a.rest = dot < way.length ? [way substringFromIndex:dot + 1] : @"";
+        }
+        a.from = one.e; a.type = one.type;
+    }
+    Expr *at = i.parts[many - 1]; [self apart:@[at, e] after:@[[Worth of:a.from type:a.type], [Worth of:[Things number:0] type:@""]] line:line];
+    return at;
+}
 - (BOOL)assigns:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out
 {
-    UInteger l = s.line; Expr *i = s.exprs[0]; Expr *e = s.exprs[1]; FoundSeat *a = [self arrayIn:s.name line:l];
+    UInteger l = s.line; Expr *e = s.exprs[1]; FoundSeat *a = [self arrayIn:s.name line:l];
     if ([self failed]) { return YES; }
     if (!a) { return NO; }
+    Expr *i = [self last:a of:s.exprs[0] given:e line:l];
+    if ([self failed]) { return YES; }
     String *ty = a.type; String *rest = a.rest; Expr *new = nil; BOOL values = [Rows hasValues:ty];
     if ((rest.length == 0 || values) && ![Rows doesChange:ty]) { [self wrong:[String stringWithFormat:@"an `%@ *` does not change: `%@ *` is one that does", ty, [Rows kind:ty changes:YES]] line:l]; return YES; }
     if (rest.length == 0) {

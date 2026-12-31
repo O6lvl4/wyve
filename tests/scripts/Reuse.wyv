@@ -1,0 +1,112 @@
+// Programs made at random that put strings into arrays and dictionaries and take them out again. Some hold on to a string that they took out while others go in: what the array has is the same,
+// whether the compiler uses the bytes of what is gone again or not.
+
+#import "../../selfhost/scripts/Programs.wyv"
+
+@interface Reuse : Object
+@property (strong) Chance *r;
+/// `q`
+@property (strong) MutableArray<String *> *q;
+/// `d`
+@property (strong) MutableArray<String *> *keys;
+@property (strong) MutableArray<Integer> *values;
+@property (strong) MutableArray<String *> *lines;
+@property (strong) MutableArray<String *> *wanted;
+@property UInteger names;
+- (instancetype)init;
++ (Reuse *)seed:(UInteger)seed;
+- (String *)text;
+- (String *)name;
+- (void)count:(String *)key;
+- (void)drop:(String *)key;
+- (void)line:(String *)l;
+/// Enough that what is gone is more than what is there
+- (void)churn;
+- (void)one;
+- (void)show;
+- (String *)program;
+- (String *)prints;
+@end
+@implementation Reuse
+- (instancetype)init { self.q = [MutableArray array]; self.keys = [MutableArray array]; self.values = [MutableArray array]; self.lines = [MutableArray array]; self.wanted = [MutableArray array]; return self; }
++ (Reuse *)seed:(UInteger)seed
+{
+    Reuse *u = [[Reuse alloc] init]; u.r = [Chance seed:seed]; for (int i = 0; i < 4; i++) { [u.q addObject:[String stringWithFormat:@"start %d", i]]; }
+    [u.keys addObject:@"stay"]; [u.values addObject:1]; return u;
+}
+- (String *)text
+{
+    MutableString *out = [MutableString string]; UInteger k = [self.r below:5]; UInteger many = k == 0 ? 0 : k == 1 ? 1 : k == 2 ? 5 : k == 3 ? 17 : 40;
+    for (UInteger i = 0; i < many; i++) { [out appendString:[self.r pick:@[@"a", @"b", @"c", @"d", @"e", @"f", @"g", @" "]]]; }
+    return [out copy];
+}
+- (String *)name { self.names += 1; return [String stringWithFormat:@"v%zu", self.names]; }
+- (void)count:(String *)key
+{
+    for (UInteger i = 0; i < self.keys.count; i++) { if ([self.keys[i] isEqualToString:key]) { self.values[i] += 1; return; } }
+    [self.keys addObject:key]; [self.values addObject:1];
+}
+- (void)drop:(String *)key { for (UInteger i = 0; i < self.keys.count; i++) { if ([self.keys[i] isEqualToString:key]) { [self.keys removeObjectAtIndex:i]; [self.values removeObjectAtIndex:i]; return; } } }
+- (void)line:(String *)l { [self.lines addObject:l]; }
+- (void)churn
+{
+    UInteger n = 40 + [self.r below:51]; String *i = [self name]; String *word = [self text]; UInteger at = [self.r below:self.q.count]; String *made = [String stringWithFormat:@"[String stringWithFormat:@\"%@%%d\", %@]", word, i];
+    String *last = [String stringWithFormat:@"%@%zu", word, n - 1]; String *body = @"";
+    switch ([self.r below:4]) {
+        case 0: body = [String stringWithFormat:@"[q addObject:%@]; [q removeObjectAtIndex:0];", made]; for (UInteger k = 0; k < n; k++) { [self.q addObject:[String stringWithFormat:@"%@%zu", word, k]]; [self.q removeObjectAtIndex:0]; } break;
+        case 1: body = [String stringWithFormat:@"q[%zu] = %@;", at, made]; self.q[at] = last; break;
+        case 2: body = [String stringWithFormat:@"[q addObject:%@]; [q removeLastObject];", made]; break;
+        default: body = [String stringWithFormat:@"String *k%@ = %@; d[k%@] = %@; [d removeObjectForKey:k%@];", i, made, i, i, i]; for (UInteger k = 0; k < n; k++) { [self drop:[String stringWithFormat:@"%@%zu", word, k]]; } break;
+    }
+    [self line:[String stringWithFormat:@"for (int %@ = 0; %@ < %zu; %@++) { %@ }", i, i, n, i, body]];
+}
+- (void)one
+{
+    UInteger at = [self.r below:self.q.count]; UInteger to = [self.r below:self.q.count]; String *w = [self text]; String *there = self.q[at]; String *other = self.q[to];
+    switch ([self.r below:10]) {
+        case 0: [self line:[String stringWithFormat:@"q[%zu] = q[%zu];", at, to]]; self.q[at] = other; return;
+        case 1: [self line:[String stringWithFormat:@"[q addObject:q[%zu]];", at]]; [self.q addObject:there]; return;
+        case 2: [self line:[String stringWithFormat:@"[q insertObject:@\"%@\" atIndex:%zu];", w, at]]; [self.q insertObject:w atIndex:at]; return;
+        case 3: if (self.q.count > 2) { [self line:[String stringWithFormat:@"[q removeObjectAtIndex:%zu];", at]]; [self.q removeObjectAtIndex:at]; } return;
+        case 4: [self line:[String stringWithFormat:@"[q exchangeObjectAtIndex:%zu withObjectAtIndex:%zu];", at, to]]; self.q[at] = other; self.q[to] = there; return;
+        case 5: {
+            // not by `sort`, which is what is looked at
+            [self line:@"[q sort];"];
+            for (UInteger i = 1; i < self.q.count; i++) { UInteger k = i; while (k > 0) { String *a = self.q[k - 1]; String *b = self.q[k]; if ([a compare:b] != OrderedDescending) { break; } self.q[k - 1] = b; self.q[k] = a; k -= 1; } }
+            return;
+        }
+        case 6: [self line:[String stringWithFormat:@"d[q[%zu]] += 1;", at]]; [self count:there]; return;
+        case 7: [self line:[String stringWithFormat:@"q[%zu] = [q[%zu] stringByAppendingString:@\"%@\"];", at, to, w]]; self.q[at] = [other stringByAppendingString:w]; return;
+        case 8: [self line:[String stringWithFormat:@"if (q[%zu].length > 3) { q[%zu] = [q[%zu] substringToIndex:3]; }", at, at, at]]; if (there.length > 3) { self.q[at] = [there substringToIndex:3]; } return;
+        default: { String *v = [self name]; [self line:[String stringWithFormat:@"{ String *%@ = q[%zu]; Log(@\"%%@\", %@); }", v, at, v]]; [self.wanted addObject:there]; return; }
+    }
+}
+- (void)show
+{
+    MutableString *all = [MutableString string]; for (UInteger i = 0; i < self.q.count; i++) { [all appendFormat:@"%@%@", i == 0 ? @"" : @"|", self.q[i]]; }
+    Integer sum = 0; Integer stay = 0; for (UInteger i = 0; i < self.keys.count; i++) { sum += self.values[i]; if ([self.keys[i] isEqualToString:@"stay"]) { stay = self.values[i]; } }
+    [self.wanted addObject:[all copy]]; [self.wanted addObject:[String stringWithFormat:@"%zu %ld %ld", self.keys.count, sum, stay]]; String *k = [self name];
+    [self line:[String stringWithFormat:@"Log(@\"%%@\", [q componentsJoinedByString:@\"|\"]); { int %@ = 0; for (String *k in d) { %@ += d[k]; } Log(@\"%%zu %%d %%d\", d.count, %@, d[@\"stay\"]); }", k, k, k]];
+}
+- (String *)program
+{
+    // only some hold strings where others go in: in the others the bytes are used again
+    BOOL holds = [self.r in:33]; UInteger many = 8 + [self.r below:7];
+    for (UInteger i = 0; i < many; i++) {
+        if (holds && [self.r in:50]) {
+            UInteger at = [self.r below:self.q.count]; String *v = [self name]; String *was = self.q[at]; BOOL isPart = [self.r in:50];
+            [self line:[String stringWithFormat:@"{ String *%@ = %@;", v, isPart ? [String stringWithFormat:@"[q[%zu] stringByTrimmingCharactersInSet:[CharacterSet whitespaceCharacterSet]]", at] : [String stringWithFormat:@"q[%zu]", at]]];
+            [self one]; [self churn]; [self line:[String stringWithFormat:@"Log(@\"[%%@]\", %@); }", v]];
+            UInteger from = 0; UInteger to = was.length; if (isPart) { while (from < to && was[from] == ' ') { from += 1; } while (to > from && was[to - 1] == ' ') { to -= 1; } }
+            [self.wanted addObject:[String stringWithFormat:@"[%@]", [[was substringToIndex:to] substringFromIndex:from]]]; continue;
+        }
+        [self one]; [self churn]; if ([self.r in:50]) { [self show]; }
+    }
+    [self show]; MutableString *out = [MutableString string];
+    [out appendString:@"int main(void)\n{\n    MutableArray<String *> *q = [MutableArray array];\n    for (int i = 0; i < 4; i++) { [q addObject:[String stringWithFormat:@\"start %d\", i]]; }\n"];
+    [out appendString:@"    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@\"stay\"] = 1;\n"];
+    for (String *l in self.lines) { [out appendFormat:@"    %@\n", l]; }
+    [out appendString:@"    return 0;\n}\n"]; return [out copy];
+}
+- (String *)prints { MutableString *out = [MutableString string]; for (String *l in self.wanted) { [out appendFormat:@"%@\n", l]; } return [out copy]; }
+@end

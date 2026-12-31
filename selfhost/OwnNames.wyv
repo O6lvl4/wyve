@@ -44,9 +44,31 @@
 - (Expr *)blocks:(Expr *)e now:(Array<NamePair> *)now;
 - (void)rename:(Array<Stmt *> *)body level:(UInteger)level now:(Array<NamePair> *)was out:(MutableArray<Stmt *> *)out;
 + (String *)walked:(String *)i now:(Array<NamePair> *)now;
++ (BOOL)isPart:(String *)x of:(String *)m;
++ (void)beyond:(Array<Meaning *> *)left names:(Array<Meaning *> *)all;
 @end
 @implementation OwnNames
 - (instancetype)init { self.all = [MutableArray array]; return self; }
+/// The numbers of names that an earlier pass made are left out: a variable `x$as1` in `all` is another one than the next `x` to get a name.
++ (void)beyond:(Array<Meaning *> *)left names:(Array<Meaning *> *)all
+{
+    for (Meaning *k in left) {
+        if (k.kinds.count < 2) { continue; }
+        String *head = [k.name stringByAppendingString:@"$as"]; UInteger made = 0;
+        for (Meaning *y in all) {
+            if (![y.name hasPrefix:head]) { continue; }
+            UInteger n = 0; BOOL isNumber = y.name.length > head.length; for (UInteger i = head.length; i < y.name.length; i++) { if (![Letters isDigit:y.name[i]]) { isNumber = NO; break; } n = n * 10 + (UInteger)(y.name[i] - '0'); }
+            if (isNumber && n > made) { made = n; }
+        }
+        for (UInteger i = 0; i < made; i++) { [k.kinds insertObject:@"-" atIndex:1]; }
+    }
+}
+/// Is `x`, which begins with the name `m` of a variable, that or a part of it? `x$as1` is another variable that shared its name.
++ (BOOL)isPart:(String *)x of:(String *)m
+{
+    if (x.length == m.length || x[m.length] == '.') { return YES; }
+    return x[m.length] == '$' && ![[x substringFromIndex:m.length] hasPrefix:@"$as"];
+}
 /// The variable that `s` declares, and as what: an array, a string or a struct in another pool is another one. What says that an array does not
 /// change any more declares nothing.
 + (NamePair)declared:(Stmt *)s level:(UInteger)level
@@ -93,7 +115,7 @@
     if ([head containsString:@"$"]) { for (Meaning *m in self.all) { if (m.kinds.count == 0 && [m.name isEqualToString:head]) { return x; } } }
     for (UInteger i = now.count; i > 0; i--) {
         String *m = now[i - 1].first;
-        if ([x hasPrefix:m] && (x.length == m.length || x[m.length] == '.' || x[m.length] == '$')) { return [now[i - 1].second stringByAppendingString:[x substringFromIndex:m.length]]; }
+        if ([x hasPrefix:m] && [OwnNames isPart:x of:m]) { return [now[i - 1].second stringByAppendingString:[x substringFromIndex:m.length]]; }
     }
     return x;
 }
