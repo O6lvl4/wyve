@@ -4,6 +4,22 @@
 
 #import "Shell.wyv"
 
+@interface Differing
++ (void)tell:(String *)folder;
+@end
+@implementation Differing
+/// What the two compilers in `folder` make of the sources, and which parts of the programs differ, as nobody can look at them later
++ (void)tell:(String *)folder
+{
+    String *in = [Shell quoted:folder];
+    [Shell run:[String stringWithFormat:@"cd %@ && ls -l wyvec2 wyvec3; echo \"$(cmp -l wyvec2 wyvec3 | wc -l) bytes differ, the first at: $(cmp -l wyvec2 wyvec3 | head -8 | awk '{print $1}' | tr '\\n' ' ')\"", in]];
+    [Shell run:[String stringWithFormat:@"cd %@ && command -v readelf >/dev/null && for s in $(readelf -SW wyvec2 | grep -o ' \\.[a-z_.]*' | sort -u); do for k in 2 3; do objcopy -O binary --only-section=$s wyvec$k s$k 2>/dev/null; done; cmp -s s2 s3 || echo \"section $s differs\"; done", in]];
+    // twice each: one that writes something else the second time does not go by its sources
+    for (String *k in @[@"2", @"3", @"2", @"3"]) { [Shell run:[String stringWithFormat:@"%@/wyvec%@ build selfhost/wyvec.wyv -o %@/t%@.ll && echo \"wyvec%@ writes $(cksum < %@/t%@.ll)\"", in, k, in, k, k, in, k]]; }
+    [Shell run:[String stringWithFormat:@"cd %@ && diff t2.ll t3.ll | head -20", in]];
+}
+@end
+
 int main(void)
 {
     Array<String *> *given = ProcessInfo.arguments; if (given.count != 2 && given.count != 3) { Log(@"itself.wyv: WYVEC [OUT]"); return 2; }
@@ -15,6 +31,7 @@ int main(void)
         by = out;
     }
     if (ok) { ok = [Shell run:[String stringWithFormat:@"cmp %@/wyvec2 %@/wyvec3", [Shell quoted:folder], [Shell quoted:folder]]]; Log(@"%@", ok ? @"the second and the third are the same" : @"the second and the third differ"); }
+    if (!ok && [File fileExistsAtPath:[folder stringByAppendingString:@"/wyvec3"]]) { [Differing tell:folder]; }
     if (ok && given.count == 3) { ok = [Shell run:[String stringWithFormat:@"cp %@/wyvec3 %@", [Shell quoted:folder], [Shell quoted:given[2]]]]; }
     [Shell remove:folder]; return ok ? 0 : 1;
 }

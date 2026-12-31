@@ -321,13 +321,19 @@
     for (UInteger j = 0; j < job.passed.count; j++) {
         String *p = s.params[job.places[j]].name; BOOL comesBack = NO; String *g = [self.seen grown:job.passed[j]]; String *n = [Bringing bound:p in:said.bounds];
         for (NamePair q in shape.grows) { if ([Ways is:p in:[@".in." stringByAppendingString:q.first]]) { comesBack = YES; } }
-        if (g.length == 0 || n.length == 0 || comesBack) { continue; }
+        if (g.length == 0 || [g hasPrefix:@"."] || n.length == 0 || comesBack) { continue; }
         UInteger star = [Plainly star:n]; Expr *many = [self given:star > 0 ? [n substringToIndex:star] : n of:s in:job.given];
         if (star > 0) { many = [Expr make:Mul of:many and:[self given:[n substringFromIndex:star + 1] of:s in:job.given]]; }
         Expr *moved = [Bringing moved:job.given[job.places[j]]]; if (moved == nil) { moved = [Bringing number:0]; }
         // only what is wrong with it matters
         [self value:[Expr make:Sub of:[Expr make:Sub of:[Ways variable:[g stringByAppendingString:@".count"]] and:moved] and:many] as:UInt64Number];
         if ([self failed]) { return NO; }
+        // what is behind `count` is room, and no part of the array: `moved + 0 * (count - moved - many)` stops there, and LLVM sees through it
+        Expr *count = [Ways variable:[g stringByAppendingString:@".count"]]; BOOL isWhole = [Bringing moved:job.given[job.places[j]]] == nil && [many isName:count.name];
+        Val *checked = [self value:isWhole ? moved : [Expr make:Add of:[self place:moved] and:[Expr make:Mul of:[Bringing number:0] and:[Expr make:Sub of:[Expr make:Sub of:count and:[self place:moved]] and:many]]] as:UInt64Number];
+        if ([self failed]) { return NO; }
+        if (isWhole) { continue; }
+        UInteger nth = 0; for (Argument *a in job.call.args) { if (!a.isPointer) { continue; } if (nth == j) { a.value = checked; } nth += 1; }
     }
     return YES;
 }

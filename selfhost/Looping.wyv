@@ -562,7 +562,7 @@
     if (low >= most || [Unblock hasBlock:loop.body] || [set containsObject:i] || [declared containsObject:i]) { return NO; }
     String *at = [@".at." stringByAppendingString:i]; String *to = [@".to." stringByAppendingString:i];
     MutableDictionary<String *, Expr *> *counter = [MutableDictionary dictionary]; counter[i] = [Fit cast:[Ways variable:at] to:IntNumber];
-    MutableArray<Stmt *> *body = [MutableArray array]; [Ready put:counter into:loop.body out:body];
+    MutableArray<Stmt *> *body = [MutableArray array]; [Ready put:counter typed:counter into:loop.body out:body];
     // `(int)xs.count` as well: it stops the program at the first test, or never
     Expr *end = hi.kind == CastExpr && hi.type == IntNumber && hi.parts[0].kind == VarExpr ? hi.parts[0] : hi;
     Stmt *rounds = [Stmt make:LoopStmt name:at line:l]; rounds.low = low; [rounds.body addObjectsFromArray:body];

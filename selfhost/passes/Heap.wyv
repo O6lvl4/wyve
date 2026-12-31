@@ -857,6 +857,19 @@
         if (all.count == 1 && [selector isEqualToString:@"compare:"]) { return [Things ask:@"compareAt:offset:string:" with:@[from, at, all[0]]]; }
         if (all.count == 1 && [@[@"isEqualToString:", @"isEqual:", @"compare:"] containsObject:what]) { return [Ways call:@"Wyve$Objects" selector:@"at:offset:isString:" with:@[from, at, all[0]]]; }
         if (all.count == 1 && [@[@"#character:", @"characterAtIndex:"] containsObject:what]) { return [Things ask:@"byte:at:offset:" with:@[all[0], from, at]]; }
+        // a part of it copies no more than that
+        String *objects = @"Wyve$Objects"; String *part = @"at:offset:from:length:";
+        if (all.count == 1 && [selector isEqualToString:@"substringWithRange:"]) {
+            Expr *r = all[0];
+            if (r.kind == VarExpr) { return [Ways call:objects selector:part with:@[from, at, [Ways field:@"location" of:r], [Ways field:@"length" of:r]]]; }
+            if (r.kind == CallExpr && [r.selector isEqualToString:@"#make"] && r.parts.count == 2) { return [Ways call:objects selector:part with:@[from, at, r.parts[0], r.parts[1]]]; }
+        }
+        if (all.count == 2 && [selector isEqualToString:@"substringFrom:length:"]) { return [Ways call:objects selector:part with:@[from, at, all[0], all[1]]]; }
+        if (all.count == 1 && [selector isEqualToString:@"substringToIndex:"]) { return [Ways call:objects selector:part with:@[from, at, [Things number:0], all[0]]]; }
+        if (all.count == 1 && [selector isEqualToString:@"substringFromIndex:"]) { return [Ways call:objects selector:@"at:offset:after:" with:@[from, at, all[0]]]; }
+        if (all.count == 1 && ([selector isEqualToString:@"hasPrefix:"] || [selector isEqualToString:@"hasSuffix:"])) {
+            return [Ways call:objects selector:[@"at:offset:" stringByAppendingString:selector] with:@[from, at, all[0]]];
+        }
     }
     Worth *w = [self read:from seat:p];
     return [Ways send:selector to:w.e with:all];

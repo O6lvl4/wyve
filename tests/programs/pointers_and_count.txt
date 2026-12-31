@@ -1,0 +1,71 @@
+# an array that grows, given as a pointer, is as long as its `count`, whatever room it has
+== begins
+@interface P
+@bounds(a: n)
++ (void)go:(const int *)a count:(UInteger)n;
+@bounds(a: n)
++ (void)put:(int *)a count:(UInteger)n;
+@bounds(a: r * c)
++ (int)two:(const int *)a rows:(UInteger)r by:(UInteger)c;
+@end
+@implementation P
++ (void)go:(const int *)a count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s += a[i]; } Log(@"%d", s); }
++ (void)put:(int *)a count:(UInteger)n { for (UInteger i = 0; i < n; i++) { a[i] = 7; } }
++ (int)two:(const int *)a rows:(UInteger)r by:(UInteger)c { return a[r * c - 1]; }
+@end
+int main(void) { MutableArray<int> *v = [MutableArray arrayWithCapacity:16]; for (int i = 1; i <= 6; i++) { [v addObject:i]; } UInteger k = v.count;
+== ends
+return 0; }
+== run 0 a.wyv
+    [P go:v count:6];
+-- gives
+21
+== run 0 a.wyv
+    [P go:v count:v.count];
+-- gives
+21
+== run 0 a.wyv
+    [P go:v + 2 count:4];
+-- gives
+18
+== run 0 a.wyv
+    [P go:v + k count:0];
+-- gives
+0
+== run 0 a.wyv
+    [P put:v count:k]; Log(@"%d", v[5]);
+-- gives
+7
+== run 0 a.wyv
+    Log(@"%d", [P two:v rows:2 by:3]);
+-- gives
+6
+== run 0 a.wyv
+    int e[4]; [P go:e count:4]; MutableArray<int> *l = [MutableArray arrayWithLength:9]; [P put:l count:9]; [P go:l count:9];
+-- gives
+0
+63
+== run stops a.wyv
+    [P go:v count:7];
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+    [P go:v + 2 count:5];
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+    [P go:v + k count:1];
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+    [P put:v count:k + 1];
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+    Log(@"%d", [P two:v rows:2 by:4]);
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+    [v removeLastObject]; [P go:v count:6];
+-- gives
+wyvec: the program was stopped by one of its run-time checks
