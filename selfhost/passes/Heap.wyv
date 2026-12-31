@@ -1,6 +1,7 @@
 // Objects of the program, an interface on `Object`: what is left of them is numbers, and calls of `Wyve$Heap`. Does what `without_heap` in `heap.rt`
 // does, which says how objects live and what `any$Engine` is. The types of objects and their arrays are in `Kinds.wyv`.
 
+#import "../SourceTexts.wyv"
 #import "../Lexer.wyv"
 #import "../Names.wyv"
 #import "../Tree.wyv"
@@ -2142,8 +2143,7 @@
 }
 - (String *)source:(String *)name
 {
-    Result<String *> *text = [String stringWithContentsOfFile:[String stringWithFormat:@"%@/%@", self.program.sources, name]];
-    return text.ok ? text.value : @"";
+    return [SourceTexts named:name in:self.program.sources];
 }
 /// Which methods can let an object go: those with a pool, and those that call one of them
 - (void)findDrains

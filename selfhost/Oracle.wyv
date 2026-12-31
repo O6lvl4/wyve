@@ -1,5 +1,6 @@
 // `wyvec oracle`: LLVM's machine code against the meaning of the program, bit for bit. `oracle.rt` in the version in Rattle.
 
+#import "SourceTexts.wyv"
 #import "Functions.wyv"
 #import "Tree.wyv"
 #import "Join.wyv"
@@ -395,8 +396,8 @@
 - (String *)driver:(UInteger)patience sources:(String *)sources
 {
     [self workOut]; if (self.why.length > 0) { return @""; }
-    Result<String *> *start = [String stringWithContentsOfFile:[sources stringByAppendingString:@"/oracle.c"]]; if (!start.ok) { self.why = @"oracle.c cannot be read"; return @""; }
-    MutableString *s = [MutableString string]; [s appendString:start.value]; for (Emittable *d in self.all) { [s appendString:[Oracle prototype:d]]; }
+    String *start = [SourceTexts named:@"oracle.c" in:sources]; if (start.length == 0) { self.why = @"oracle.c cannot be read"; return @""; }
+    MutableString *s = [MutableString string]; [s appendString:start]; for (Emittable *d in self.all) { [s appendString:[Oracle prototype:d]]; }
     [s appendString:@"int main(void) {\n  int bad = 0;\n"];
     for (UInteger i = 0; i < self.cases.count; i++) { if (i > 0) { [s appendFormat:@"  if (bad > %zu) return 1;\n", patience]; } [s appendString:self.cases[i]]; }
     [s appendString:@"  return bad != 0;\n}\n"]; return [s copy];

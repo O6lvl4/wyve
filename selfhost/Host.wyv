@@ -1,5 +1,6 @@
 // The machine that the compiler runs on, and what it asks of the system: `system.rt` in the version in Rattle.
 
+#import "TextsInside.wyv"
 #import "Rounds.wyv"
 #import "Emitted.wyv"
 #import "Building.wyv"
@@ -43,7 +44,7 @@
 + (String *)compiler;
 /// How hard clang is to work, and for what, up to the files. `quick`: for a program that is built again and again
 + (String *)flags:(BOOL)quick isProgram:(BOOL)isProgram;
-/// The texts of the library, which the version in Rattle has inside: `WYVE_SOURCES`, or `sources` beside the program
+/// The folder with the texts of the library: `WYVE_SOURCES`, or none if the program has them inside, or `sources` beside it
 + (String *)sources;
 /// Without links, from the root on
 + (String *)realOf:(String *)path;
@@ -155,6 +156,7 @@
 + (String *)sources
 {
     String *said = [Host setting:@"WYVE_SOURCES"]; if (said.length > 0) { return said; }
+    if ([TextsInside hasTexts]) { return @""; }
     String *own = [Host ownPath]; UInteger end = own.length;
     while (end > 0 && own[end - 1] != '/') { end -= 1; }
     return [[own substringToIndex:end] stringByAppendingString:@"sources"];

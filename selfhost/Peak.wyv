@@ -1,6 +1,7 @@
 // `wyvec peak`: how fast could it be on this machine, and how fast is it? The ceiling is measured, not looked up: a loop with the kernel's own mix of
 // vector instructions, but nothing that depends on anything, run from the first-level cache. `peak.rt` in the version in Rattle.
 
+#import "SourceTexts.wyv"
 #import "Tree.wyv"
 #import "Module.wyv"
 #import "Typed.wyv"
@@ -176,8 +177,8 @@
 - (String *)program:(String *)sources
 {
     MutableString *s = [MutableString string]; BOOL hasWhole = NO; UInteger room = 262144; for (MeasuredWork *x in self.all) { if (x.whole) { hasWhole = YES; } }
-    Result<String *> *start = [String stringWithContentsOfFile:[sources stringByAppendingString:@"/peak.c"]]; Result<String *> *unit = [String stringWithContentsOfFile:[sources stringByAppendingString:@"/peak_unit.c"]]; if (!start.ok || !unit.ok) { return @""; }
-    [s appendString:start.value]; if (hasWhole) { [s appendString:unit.value]; }
+    String *start = [SourceTexts named:@"peak.c" in:sources]; String *unit = [SourceTexts named:@"peak_unit.c" in:sources];
+    [s appendString:start]; if (hasWhole) { [s appendString:unit]; }
     MutableArray<String *> *calls = [MutableArray array];
     for (MeasuredWork *x in self.all) {
         Array<Param *> *params = x.kernel ? x.kernel.sig.params : x.whole.params; UInteger one = x.kernel ? x.count : x.count * x.count; UInteger need = (params.count + 1) * (one + 80) + 64; if (need > room) { room = need; }

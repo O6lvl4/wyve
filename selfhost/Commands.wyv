@@ -1,5 +1,6 @@
 // What `wyvec` does with a file: `main.rt` in the version in Rattle.
 
+#import "SourceTexts.wyv"
 #import "Tree.wyv"
 #import "Peak.wyv"
 #import "Fetching.wyv"
@@ -321,8 +322,8 @@
             [Host tell:[String stringWithFormat:@"wyvec: `%@` is there already, and not made by `wyvec clangd`. Move it away, run this again, and add what was in it after a line `---`\n", config]]; return 1;
         }
     }
-    Result<String *> *language = [String stringWithContentsOfFile:[[Host sources] stringByAppendingString:@"/xcode_language.h"]]; if (!language.ok) { [Host tell:@"wyvec: xcode_language.h cannot be read\n"]; return 1; }
-    MutableArray<FileToWrite> *files = [XcodeProject clangd:language.value]; if (![Commands write:files into:folder]) { return 1; }
+    String *language = [SourceTexts named:@"xcode_language.h" in:[Host sources]]; if (language.length == 0) { [Host tell:@"wyvec: xcode_language.h cannot be read\n"]; return 1; }
+    MutableArray<FileToWrite> *files = [XcodeProject clangd:language]; if (![Commands write:files into:folder]) { return 1; }
     Log(@"%@: clangd now reads the .wyv files here; have your editor take them for Objective-C", config); return 0;
 }
 - (int)makeProject:(Judged *)r files:(Loader *)files
@@ -332,7 +333,7 @@
     if ([File fileExistsAtPath:out]) { [Host tell:[String stringWithFormat:@"wyvec: `%@` is there already, perhaps with changes of yours. Remove it first to have it made again\n", out]]; return 1; }
     MutableArray<String *> *texts = [MutableArray array];
     for (String *n in @[@"xcode_language.h", @"xcode_scheme.xml", @"xcode_settings.xml", @"xcode_build.sh"]) {
-        Result<String *> *t = [String stringWithContentsOfFile:[String stringWithFormat:@"%@/%@", [Host sources], n]]; if (!t.ok) { [Host tell:[String stringWithFormat:@"wyvec: %@ cannot be read\n", n]]; return 1; } [texts addObject:t.value];
+        String *t = [SourceTexts named:n in:[Host sources]]; if (t.length == 0) { [Host tell:[String stringWithFormat:@"wyvec: %@ cannot be read\n", n]]; return 1; } [texts addObject:t];
     }
     if (![Shell run:[@"mkdir -p " stringByAppendingString:[Shell quoted:out]]]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be made\n", out]]; return 1; }
     UInteger end = out.length; while (end > 0 && out[end - 1] != '/') { end -= 1; }
