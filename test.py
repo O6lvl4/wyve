@@ -7593,6 +7593,21 @@ def seen_arrays():
     for name in ("clear_seeing", "cut_seeing", "through_seeing", "same", "sum_by", "pooled"): expect(name not in made, f"{name} gets no copy")
 tests["seen arrays"] = seen_arrays
 
+def parts_of_elements():
+    """A loop over the array of an object takes only what it asks for of an element, and a name for such an array is no copy where nobody can tell"""
+    f = HERE / "tests/parts_of_elements.wyv"; there = "14\n304\n3301\n<>\nONE3ONETHREE5THREE0\n106 106\n53\n6\n23\n18\n8\n9\n9\n"
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", f, *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, there), out)
+    with tempfile.TemporaryDirectory() as d:
+        ll = Path(d) / "a.ll"; rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out); ir = ll.read_text()
+    calls = {n: re.findall(r"call [^@\n]*@Wyve\$List\$Tok_(\w+)\(", b) for n, b in re.findall(r"^define [^(\n]*@T_(\w+)_\((.*?)^}", ir, re.M | re.S)}
+    for name in ("named", "moved"): expect(not any(c.startswith("copied") for c in calls[name]), f"{name} gets a copy: {calls[name]}")
+    expect(any(c.startswith("copied") for c in calls["changed"]), f"changed gets no copy: {calls['changed']}")
+    # `in:at:` gives a whole element, with copies of all its strings
+    for name in ("joined", "twice_of"): expect("in_at_" not in calls.get(name, ["in_at_"]), f"{name} takes whole elements: {sorted(calls)} {calls.get(name)}")
+    expect("in_at_" in calls["kept"], f"kept needs whole elements: {calls['kept']}")
+tests["parts of elements"] = parts_of_elements
+
 def empty_methods():
     """A method that does nothing may be called as any other, also by what passes messages on."""
     for how in ([], ["--quick"]):
