@@ -431,6 +431,48 @@ enum { UTF8StringEncoding = 4 };
 - (Data *)dataUsingEncoding:(int)encoding;
 + (Result<String *> *)stringWithData:(Data *)data encoding:(int)encoding;
 @end
+typedef enum : int { JSONTypeNull, JSONTypeBool, JSONTypeNumber, JSONTypeString, JSONTypeArray, JSONTypeObject } JSONType;
+typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } JSONWritingOptions;
+@interface JSONError : Struct
+@property UInteger line;
+@property UInteger column;
+@property String *reason;
+@end
+@interface JSON : Object
+@property JSONType type;
++ (Result<JSON *> *)JSONWithString:(String *)text;
++ (JSONError *)errorInString:(String *)text;
++ (JSON *)null;
++ (JSON *)array;
++ (JSON *)object;
++ (JSON *)valueWithString:(String *)s;
++ (JSON *)valueWithInteger:(Integer)n;
++ (JSON *)valueWithDouble:(double)x;
++ (JSON *)valueWithBool:(BOOL)b;
+- (Result<String *> *)asString;
+- (Result<Integer> *)asInteger;
+- (Result<double> *)asDouble;
+- (Result<BOOL> *)asBool;
+- (UInteger)count;
+- (Array<JSON *> *)allValues;
+- (Array<String *> *)allKeys;
+- (Result<JSON *> *)valueAtIndex:(UInteger)i;
+- (Result<JSON *> *)valueForKey:(String *)key;
+- (Result<JSON *> *)valueForKeyPath:(String *)path;
+- (Result<String *> *)stringForKey:(String *)key;
+- (Result<Integer> *)integerForKey:(String *)key;
+- (Result<double> *)doubleForKey:(String *)key;
+- (Result<BOOL> *)boolForKey:(String *)key;
+- (BOOL)addValue:(JSON *)value;
+- (BOOL)setValue:(JSON *)value forKey:(String *)key;
+- (BOOL)setString:(String *)s forKey:(String *)key;
+- (BOOL)setInteger:(Integer)n forKey:(String *)key;
+- (BOOL)setDouble:(double)x forKey:(String *)key;
+- (BOOL)setBool:(BOOL)b forKey:(String *)key;
+- (BOOL)removeValueForKey:(String *)key;
+- (String *)JSONString;
+- (String *)stringWithOptions:(int)options;
+@end
 @interface Bits : Struct
 + (UInt64)ofDouble:(double)x;
 + (UInt64)ofFloat:(float)x;

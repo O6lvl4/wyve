@@ -17,7 +17,7 @@ pub const PRELUDE_COPY: &str = include_str!("sources/prelude_copy.wyv");
 
 /// Files that a program has as if it imported them, where it uses one of these words and does not declare it itself. Each
 /// is read only then.
-pub const LIBRARY: [(&str, &str, &[&str]); 24] = [
+pub const LIBRARY: [(&str, &str, &[&str]); 25] = [
     ("Errors.wyv", include_str!("sources/library/Errors.wyv"), &["Error", "NotFound", "NotReadable", "NotANumber", "NotValid", "WrongType", "TooComplex"]),
     ("Orders.wyv", include_str!("sources/library/Orders.wyv"), &["ComparisonResult", "OrderedAscending", "OrderedSame", "OrderedDescending"]),
     ("Ranges.wyv", include_str!("sources/library/Ranges.wyv"),
@@ -25,6 +25,9 @@ pub const LIBRARY: [(&str, &str, &[&str]); 24] = [
     ("Search.wyv", include_str!("sources/library/Search.wyv"), &["rangeOfString"]),
     ("Environment.wyv", include_str!("sources/library/Environment.wyv"), &["Environment"]),
     ("Dates.wyv", include_str!("sources/library/Dates.wyv"), &["Date", "TimeInterval"]),
+    ("JSON.wyv", include_str!("sources/library/JSON.wyv"),
+        &["JSON", "JSONError", "JSONType", "JSONTypeNull", "JSONTypeBool", "JSONTypeNumber", "JSONTypeString", "JSONTypeArray", "JSONTypeObject",
+           "JSONWritingOptions", "JSONWritingPrettyPrinted", "JSONWritingSortedKeys"]),
     ("Data.wyv", include_str!("sources/library/Data.wyv"), &["Data", "dataUsingEncoding", "stringWithData", "UTF8StringEncoding"]),
     ("Uptime.wyv", include_str!("sources/library/Uptime.wyv"), &["systemUptime"]),
     ("Random.wyv", include_str!("sources/library/Random.wyv"), &["arc4random", "arc4random_uniform"]),
@@ -54,7 +57,7 @@ pub const LIBRARY_RESULTS: [(&str, &str, bool); 11] =
      ("dataWithBase64EncodedString", "Data", false), ("dataWithHexString", "Data", false), ("stringWithData", "String", true)];
 
 /// The structs of the library that Objective-C has as objects
-pub const LIBRARY_VALUES: [&str; 3] = ["Date", "CharacterSet", "Data"];
+pub const LIBRARY_VALUES: [&str; 4] = ["Date", "CharacterSet", "Data", "JSONError"];
 
 /// Methods of the language's interfaces that are in the library, by another one there.
 pub const LIBRARY_PLACES: [(&str, &str, &str); 3] = [("File", "contentsOfDirectoryAtPath", "Wyve$Folders"), ("ProcessInfo", "arguments", "Wyve$Arguments"),
