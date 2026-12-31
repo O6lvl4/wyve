@@ -1,0 +1,268 @@
+// What other languages see of a program: a C header, which Swift reads as well. `header.rt` in the version in Rattle.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Flat.wyv"
+#import "Kernels.wyv"
+#import "Ready.wyv"
+#import "Assembled.wyv"
+
+/// A parameter as C sees it
+@interface ParamFromC : Struct
+@property String *name;
+@property String *type;
+@end
+
+/// A function as C sees it: each parameter with its type, an array of structs being one
+@interface SeenFromC : Object
+@property (copy) String *symbol;
+@property (copy) String *title;
+@property (strong) MutableArray<ParamFromC> *params;
+@property Number returns;
+@property Number gives;
+@property (strong) MutableArray<String *> *notes;
+@property (strong) MutableArray<Fields *> *records;
+- (instancetype)init;
+/// A parameter `p` of a type of C
+- (void)addPlain:(Param *)p;
+- (void)noteOnce:(String *)text;
+- (void)noteBounds:(Array<NamePair> *)bounds params:(Array<Param *> *)params records:(Array<Fields *> *)records;
+/// Its declaration, with what a caller has to know above it
+- (String *)declared;
+@end
+
+@interface HeaderText
++ (String *)nameOf:(Number)t;
+/// A name of Wyve as one that C and C++ let a program have
++ (String *)word:(String *)x;
++ (String *)cleaned:(String *)x;
++ (String *)slice:(Number)t;
++ (UInt64)bytesOf:(Number)t;
+/// One definition, though several headers may bring it
++ (String *)once:(String *)name text:(String *)text;
+/// Which of the arrays of structs has the array `x`: how many of `records` there are if none has
++ (UInteger)home:(String *)x in:(Array<Fields *> *)records;
+/// Why C cannot call it, or an empty text
++ (String *)reason:(Fun *)f;
++ (BOOL)isOurs:(String *)symbol;
++ (SeenFromC *)seen:(Emittable *)d;
+/// One with structs inside is written out flat, with room where those end, and C checks that everything is where Wyve has it.
++ (String *)structure:(Fields *)r;
+/// The methods that are not in an `@interface`: those are for their own file. `p` is as `declareOn:` leaves it.
++ (MutableArray<String *> *)hiddenIn:(Flat *)p;
++ (MutableArray<SeenFromC *> *)allOf:(Array<Emittable *> *)all hidden:(Array<String *> *)hidden;
++ (String *)of:(Array<Emittable *> *)all hidden:(Array<String *> *)hidden file:(String *)file;
+@end
+
+@implementation SeenFromC
+- (instancetype)init
+{
+    self.symbol = @""; self.title = @""; self.params = [MutableArray array]; self.returns = NoNumber; self.gives = NoNumber; self.notes = [MutableArray array]; self.records = [MutableArray array];
+    return self;
+}
+- (void)addPlain:(Param *)p
+{
+    String *type = [HeaderText nameOf:p.number];
+    if (p.isPointer) { type = [String stringWithFormat:@"%@%@*", p.isConst ? @"const " : @"", type]; }
+    [self.params addObject:(ParamFromC){.name = [HeaderText word:p.name], .type = type}];
+}
+- (void)noteOnce:(String *)text { if (![self.notes containsObject:text]) { [self.notes addObject:text]; } }
+- (void)noteBounds:(Array<NamePair> *)bounds params:(Array<Param *> *)params records:(Array<Fields *> *)records
+{
+    for (NamePair b in bounds) {
+        UInteger k = [HeaderText home:b.first in:records]; String *base = k < records.count ? records[k].name : b.first;
+        if ([base hasPrefix:@"self"] || [b.second isEqualToString:@"1"]) { continue; }
+        [self noteOnce:[String stringWithFormat:@"`%@` has to hold %@ elements.", [HeaderText word:base], [HeaderText cleaned:b.second]]];
+    }
+    for (Param *p in params) {
+        if (!p.noalias) { continue; }
+        UInteger k = [HeaderText home:p.name in:records]; String *base = k < records.count ? records[k].name : p.name;
+        [self noteOnce:[String stringWithFormat:@"Nothing else passed may overlap `%@`.", [HeaderText word:base]]];
+    }
+}
+- (String *)declared
+{
+    MutableString *s = [MutableString string]; [s appendFormat:@"/// %@\n", self.title];
+    for (String *n in self.notes) { [s appendFormat:@"/// %@\n", n]; }
+    [s appendString:self.gives != NoNumber ? [HeaderText slice:self.gives] : self.returns != NoNumber ? [HeaderText nameOf:self.returns] : @"void"];
+    [s appendFormat:@" %@(", self.symbol];
+    for (UInteger i = 0; i < self.params.count; i++) {
+        ParamFromC p = self.params[i]; UInteger many = 0;
+        for (ParamFromC q in self.params) { if ([q.name isEqualToString:p.name]) { many += 1; } }
+        [s appendFormat:@"%@%@ %@", i > 0 ? @", " : @"", p.type, p.name]; if (many > 1) { [s appendFormat:@"_%zu", i]; }
+    }
+    if (self.params.count == 0) { [s appendString:@"void"]; }
+    [s appendString:@");\n"]; return [s copy];
+}
+@end
+
+@implementation HeaderText
++ (String *)nameOf:(Number)t
+{
+    switch (t) {
+        case FloatNumber: return @"float";
+        case IntNumber: return @"int";
+        case UInt32Number: return @"uint32_t";
+        case UInt64Number: return @"size_t";
+        case WideNumber: return @"uint64_t";
+        case ByteNumber: return @"unsigned char";
+        case Int64Number: return @"int64_t";
+        case DoubleNumber: return @"double";
+        case BoolNumber: return @"_Bool";
+        case NoNumber: return @"void";
+    }
+}
++ (String *)slice:(Number)t
+{
+    switch (t) {
+        case FloatNumber: return @"WYVArray_float";
+        case IntNumber: return @"WYVArray_int";
+        case UInt32Number: return @"WYVArray_uint32";
+        case UInt64Number: case WideNumber: return @"WYVArray_uint64";
+        case ByteNumber: return @"WYVArray_byte";
+        case Int64Number: return @"WYVArray_int64";
+        case DoubleNumber: return @"WYVArray_double";
+        case BoolNumber: return @"WYVArray_bool";
+        case NoNumber: return @"";
+    }
+}
++ (UInt64)bytesOf:(Number)t
+{
+    if (t == ByteNumber || t == BoolNumber) { return 1; }
+    return t == IntNumber || t == UInt32Number || t == FloatNumber ? 4 : 8;
+}
++ (String *)cleaned:(String *)x
+{
+    String *s = x;
+    if ([s isEqualToString:@"count$"] || [s hasSuffix:@".count$"]) { s = [s substringToIndex:s.length - 1]; }
+    s = [s stringByReplacingOccurrencesOfString:@"Wyve$Result_" withString:@"WYVResult_"];
+    return [[s stringByReplacingOccurrencesOfString:@"." withString:@"_"] stringByReplacingOccurrencesOfString:@"$" withString:@"_"];
+}
++ (String *)word:(String *)x
+{
+    // words that C or C++ keep for themselves, and Wyve does not
+    Array<String *> *words = @[@"auto", @"bool", @"break", @"case", @"catch", @"char", @"class", @"const", @"continue", @"default", @"delete", @"do", @"double",
+        @"else", @"enum", @"extern", @"false", @"float", @"for", @"friend", @"goto", @"if", @"inline", @"int", @"long", @"namespace", @"new",
+        @"operator", @"private", @"protected", @"public", @"register", @"restrict", @"return", @"short", @"signed", @"sizeof", @"static",
+        @"struct", @"switch", @"template", @"this", @"throw", @"true", @"try", @"typedef", @"typename", @"union", @"unsigned", @"using",
+        @"virtual", @"void", @"volatile", @"while"];
+    String *s = [HeaderText cleaned:x];
+    if ([words containsObject:s]) { return [s stringByAppendingString:@"_"]; }
+    return s;
+}
++ (String *)once:(String *)name text:(String *)text { return [String stringWithFormat:@"#ifndef %@_DEFINED\n#define %@_DEFINED\n%@\n#endif\n", name, name, text]; }
++ (UInteger)home:(String *)x in:(Array<Fields *> *)records
+{
+    for (UInteger k = 0; k < records.count; k++) { if (!records[k].isColumns) { if ([records[k] has:x]) { return k; } } }
+    return records.count;
+}
++ (String *)reason:(Fun *)f
+{
+    if ([f.selector hasSuffix:@"__into:"]) { return @"C has no form for what it returns"; }
+    if (f.hands.count > 0) { return @"it can make an array grow"; }
+    if (f.isTask) { return @"it is `@async`"; }
+    return f.also.count > 0 ? @"it returns a struct" : @"";
+}
++ (BOOL)isOurs:(String *)symbol { return ![symbol containsString:@"$"] && ![symbol hasPrefix:@"WYVProgram_"] && ![symbol hasPrefix:@"WYVString_1added_"]; }
++ (SeenFromC *)seen:(Emittable *)d
+{
+    SeenFromC *s = [[SeenFromC alloc] init]; s.symbol = d.symbol;
+    if (d.kernel) {
+        Kernel *k = d.kernel; Contracts *c = k.sig.contracts; Array<Fields *> *none = @[]; s.title = [String stringWithFormat:@"%@ %@", k.interface, k.sig.selector];
+        for (Param *p in k.sig.params) { [s addPlain:p]; }
+        [s noteBounds:c.bounds params:k.sig.params records:none];
+        for (Count l in c.limits) { [s.notes addObject:[String stringWithFormat:@"`%@` may be at most %llu.", [HeaderText word:l.name], l.count]]; }
+        for (Count a in c.aligns) { [s.notes addObject:[String stringWithFormat:@"`%@` has to begin at a multiple of %llu bytes, or the call traps.", [HeaderText word:a.name], a.count]]; }
+        return s;
+    }
+    Fun *f = d.made; s.title = [String stringWithFormat:@"%@ %@", f.interface, f.selector]; s.returns = f.gives; s.gives = f.givesArray;
+    for (Param *p in f.params) {
+        // how many there are of an array of structs is a number, also if they have a field called `count`
+        UInteger k = p.isPointer ? [HeaderText home:p.name in:f.records] : f.records.count;
+        if (k == f.records.count) { [s addPlain:p]; continue; }
+        Fields *r = f.records[k];
+        if (![[r field:r.all[0].name] isEqualToString:p.name]) { continue; }
+        [s.params addObject:(ParamFromC){.name = [HeaderText word:r.name], .type = [String stringWithFormat:@"%@%@*", p.isConst ? @"const " : @"", [HeaderText word:r.type]]}]; [s.records addObject:r];
+    }
+    [s noteBounds:f.bounds params:f.params records:f.records];
+    if (f.givesArray != NoNumber) { [s.notes addObject:@"The result lives in the pool that is open: see `wyve_pool_open`."]; }
+    return s;
+}
++ (String *)structure:(Fields *)r
+{
+    String *name = [HeaderText word:r.type]; MutableString *s = [MutableString string]; [s appendString:@"typedef struct {\n"]; UInt64 at = 0; UInt64 most = 1;
+    for (UInteger k = 0; k < r.all.count; k++) {
+        Number t = r.all[k].type; UInt64 b = [HeaderText bytesOf:t]; String *x = [HeaderText word:r.all[k].name];
+        if (r.hasLayout) {
+            UInt64 start = r.starts[k];
+            if ((at + b - 1) / b * b != start && start > at) { [s appendFormat:@"    unsigned char room_%zu[%llu];\n", k, start - at]; }
+            at = start + b; if (b > most) { most = b; }
+        }
+        [s appendFormat:@"    %@ %@;\n", [HeaderText nameOf:t], x];
+    }
+    if (!r.hasLayout) { [s appendFormat:@"} %@;", name]; return [s copy]; }
+    if ((at + most - 1) / most * most != r.size && r.size > at) { [s appendFormat:@"    unsigned char room_%zu[%llu];\n", r.all.count, r.size - at]; }
+    [s appendFormat:@"} %@;\n", name];
+    for (UInteger k = 0; k < r.all.count; k++) {
+        String *x = [HeaderText word:r.all[k].name];
+        [s appendFormat:@"typedef char %@_%@_at[offsetof(%@, %@) == %llu ? 1 : -1];\n", name, x, name, x, r.starts[k]];
+    }
+    [s appendFormat:@"typedef char %@_size[sizeof(%@) == %llu ? 1 : -1];", name, name, r.size]; return [s copy];
+}
++ (MutableArray<String *> *)hiddenIn:(Flat *)p
+{
+    MutableArray<String *> *out = [MutableArray array];
+    for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { if (s.isPrivate) { [out addObject:[Ready symbol:n.name method:s.isMethod selector:s.selector]]; } } }
+    return out;
+}
++ (MutableArray<SeenFromC *> *)allOf:(Array<Emittable *> *)all hidden:(Array<String *> *)hidden
+{
+    MutableArray<SeenFromC *> *out = [MutableArray array];
+    for (Emittable *d in all) {
+        if ((!d.made && !d.kernel) || ![HeaderText isOurs:d.symbol] || [hidden containsObject:d.symbol]) { continue; }
+        if (d.made) { if ([HeaderText reason:d.made].length > 0) { continue; } }
+        [out addObject:[HeaderText seen:d]];
+    }
+    return out;
+}
++ (String *)of:(Array<Emittable *> *)all hidden:(Array<String *> *)hidden file:(String *)file
+{
+    MutableArray<SeenFromC *> *seen = [HeaderText allOf:all hidden:hidden];
+    MutableString *parts = [MutableString string]; MutableArray<String *> *known = [MutableArray array]; MutableArray<Number> *slices = [MutableArray array];
+    for (SeenFromC *f in seen) {
+        for (Fields *r in f.records) {
+            if ([known containsObject:r.type]) { continue; }
+            [known addObject:r.type]; [parts appendString:[HeaderText once:[HeaderText word:r.type] text:[HeaderText structure:r]]]; [parts appendString:@"\n"];
+        }
+    }
+    for (SeenFromC *f in seen) {
+        if (f.gives == NoNumber || [slices containsObject:f.gives]) { continue; }
+        [slices addObject:f.gives]; String *name = [HeaderText slice:f.gives];
+        [parts appendString:[HeaderText once:name text:[String stringWithFormat:@"typedef struct { %@ *data; size_t length; } %@;", [HeaderText nameOf:f.gives], name]]]; [parts appendString:@"\n"];
+    }
+    if (slices.count > 0) {
+        [parts appendString:[HeaderText once:@"WYVE_POOL" text:@"/// Results made between the two live until the second.\ntypedef struct { void *chunk, *top; } WYVPool;\nWYVPool wyve_pool_open(void);\nvoid wyve_pool_close(WYVPool pool);"]];
+        [parts appendString:@"\n"];
+    }
+    for (SeenFromC *f in seen) { [parts appendString:[f declared]]; [parts appendString:@"\n"]; }
+    BOOL isLeft = NO;
+    for (Emittable *d in all) {
+        if (!d.made || ![HeaderText isOurs:d.symbol] || [hidden containsObject:d.symbol]) { continue; }
+        Fun *f = d.made; String *why = [HeaderText reason:f]; if (why.length == 0) { continue; }
+        String *selector = f.selector; while ([selector hasSuffix:@"__into:"]) { selector = [selector substringToIndex:selector.length - 7]; }
+        [parts appendFormat:@"// `%@ %@` is not here: %@.\n", f.interface, selector, why]; isLeft = YES;
+    }
+    if (isLeft) { [parts appendString:@"\n"]; }
+    Array<String *> *path = [file componentsSeparatedByString:@"/"]; String *name = path[path.count - 1]; UInteger dot = name.length;
+    for (UInteger i = 1; i < name.length; i++) { if (name[i] == '.') { dot = i; } }
+    MutableString *guard = [MutableString string]; String *stem = [[name substringToIndex:dot] uppercaseString];
+    for (UInteger i = 0; i < stem.length; i++) {
+        Byte c = stem[i];
+        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) { [guard appendString:[stem substringFrom:i length:1]]; } else if (c < 128 || c >= 192) { [guard appendString:@"_"]; }
+    }
+    return [String stringWithFormat:@"// Made by `wyvec header` from %@. Changes here will be lost.\n#ifndef WYVE_%@_H\n#define WYVE_%@_H\n#include <stddef.h>\n#include <stdint.h>\n\n#ifdef __cplusplus\n#define _Bool bool\nextern \"C\" {\n#endif\n\n%@#ifdef __cplusplus\n}\n#undef _Bool\n#endif\n#endif\n",
+        name, [guard copy], [guard copy], [parts copy]];
+}
+@end

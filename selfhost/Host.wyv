@@ -52,6 +52,8 @@
 {
     BOOL isX86 = [Host isX86]; BOOL isMac = [Host isMac];
     Aim *t = [Aim named:isMac ? (isX86 ? @"mac-x86" : @"mac-arm") : isX86 ? @"linux-x86" : @"linux-arm"];
+    // four side by side was measured on the Arm of Apple, one on x86
+    t.scatter = isX86 ? OneScatter : FourScatter; t.isFull = YES;
     t.isMasked = [[Host setting:@"WYVE_SCAN"] isEqualToString:@"masked"]; t.hasUnit = [[Host setting:@"WYVE_SME"] isEqualToString:@"1"];
     Array<String *> *asked = @[@"small", @"pairs", @"plain", @"under", @"many"]; Array<Asked> *how = @[SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked]; String *ask = [Host setting:@"WYVE_ASK"];
     for (UInteger i = 0; i < asked.count; i++) { if ([asked[i] isEqualToString:ask]) { t.how = how[i]; } }

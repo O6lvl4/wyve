@@ -9,7 +9,9 @@
 #import "Building.wyv"
 #import "Emitted.wyv"
 #import "Machines.wyv"
+#import "Chain.wyv"
 #import "Compiler.wyv"
+#import "Header.wyv"
 #import "Host.wyv"
 #import "scripts/Shell.wyv"
 
@@ -28,6 +30,10 @@
 /// NO if this is not how it is used
 - (BOOL)takeAll:(Array<String *> *)all;
 - (int)carryOut;
+/// To where it is to go, or to standard output. The status
+- (int)put:(String *)text;
+/// The methods that only their own file may call
+- (MutableArray<String *> *)hidden;
 - (int)tellChecked:(Judged *)r;
 - (BOOL)hasMain:(Judged *)r;
 /// The libraries of C that `@link` asks for, for the linker
@@ -43,7 +49,7 @@
 - (instancetype)init { self.name = @""; self.path = @""; self.to = @""; self.given = [MutableArray array]; return self; }
 + (String *)usage
 {
-    return @"usage: wyvec check|build <file.wyv> [-o out.ll]\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe|lib <file.wyv> [--quick] -o <out>\n";
+    return @"usage: wyvec check|build|header <file.wyv> [-o out]\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe|lib <file.wyv> [--quick] -o <out>\n";
 }
 + (int)startWith:(Array<String *> *)all
 {
@@ -56,7 +62,7 @@
 {
     if (all.count < 3) { return NO; }
     self.name = all[1]; UInteger k = 2; BOOL isRun = [self.name isEqualToString:@"run"]; BOOL isMade = [@[@"exe", @"lib"] containsObject:self.name];
-    if (![@[@"check", @"build", @"run", @"exe", @"lib"] containsObject:self.name]) { return NO; }
+    if (![@[@"check", @"build", @"run", @"exe", @"lib", @"header"] containsObject:self.name]) { return NO; }
     self.isQuick = isRun; UInteger n = all.count;
     while (k < n) {
         String *x = all[k]; k += 1;
@@ -76,14 +82,13 @@
     if (!r) { return c.isUnsupported ? 3 : 1; }
     Array<Four> *wrong = r.checked.program.mistakes;
     if (wrong.count > 0) { [c tell:wrong]; return c.isUnsupported ? 3 : 1; }
-    if (![self.name isEqualToString:@"run"]) { [self noteGoals:r]; }
+    if (![@[@"run", @"header"] containsObject:self.name]) { [self noteGoals:r]; }
     if ([self.name isEqualToString:@"check"]) { return [self tellChecked:r]; }
     if ([self.name isEqualToString:@"build"]) {
         String *text = [self textOf:r isProgram:NO]; if (text.length == 0) { return 1; }
-        if (self.to.length == 0) { Print(@"%@", text); return 0; }
-        if (![text writeToFile:self.to]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", self.to]]; return 1; }
-        return 0;
+        return [self put:text];
     }
+    if ([self.name isEqualToString:@"header"]) { MutableArray<String *> *hidden = [self hidden]; String *text = [HeaderText of:r.made.all hidden:hidden file:self.path]; return [self put:text]; }
     if ([self.name isEqualToString:@"lib"]) { return [self make:r at:self.to isProgram:NO]; }
     BOOL isRun = [self.name isEqualToString:@"run"];
     if (![self hasMain:r]) {
@@ -91,6 +96,18 @@
     }
     if (isRun) { return [self runProgram:r]; }
     return [self make:r at:self.to isProgram:YES];
+}
+- (int)put:(String *)text
+{
+    if (self.to.length == 0) { Print(@"%@", text); return 0; }
+    if (![text writeToFile:self.to]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", self.to]]; return 1; }
+    return 0;
+}
+- (MutableArray<String *> *)hidden
+{
+    Compiler *c = [[Compiler alloc] init]; c.path = self.path; c.sources = [Host sources]; c.says = YES; c.isCommand = YES; Flat *p = [c readProgram];
+    if (p) { if ([Chain declareOn:p]) { return [HeaderText hiddenIn:p]; } }
+    return [MutableArray array];
 }
 - (BOOL)hasMain:(Judged *)r { for (Definition *d in r.checked.all) { if ([d.symbol isEqualToString:@"WYVProgram_main"]) { return YES; } } return NO; }
 - (int)tellChecked:(Judged *)r
