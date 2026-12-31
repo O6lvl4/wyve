@@ -58,6 +58,8 @@
 + (String *)trimmed:(String *)text { UInteger end = text.length; while (end > 0 && text[end - 1] == '\n') { end -= 1; } return [text substringToIndex:end]; }
 + (UInteger)find:(String *)mark in:(String *)text from:(UInteger)at
 {
+    // nothing is found at once: a piece after the last `…` of a line
+    if (mark.length == 0) { return at; }
     Byte first = mark[0];
     for (UInteger i = at; i + mark.length <= text.length; i++) {
         if (text[i] != first) { continue; }

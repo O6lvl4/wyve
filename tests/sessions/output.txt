@@ -77,8 +77,8 @@ int main(void) { Date *t = [Date date]; Log(@"%.0f %@", t.timeIntervalSince1970 
 $ wyvec exe now.wyv -o now; a=$(date +%s); ./now > said; b=$(date +%s); read s rest < said; [ $s -ge $((a - 2)) ] && [ $s -le $((b + 2)) ] && echo in time
 in time
 == linux: with `--static` a program needs no library where it runs, and does the same
-$ wyvec exe "$REPO/tests/dates.wyv" --static -o a; wyvec exe "$REPO/tests/dates.wyv" -o b; ./a > one; ./b > two; cmp one two; grep -c ld-linux b; head -c 4096 a | grep -c ld-linux
-1
+$ wyvec exe "$REPO/tests/dates.wyv" --static -o a; wyvec exe "$REPO/tests/dates.wyv" -o b; ./a > one; ./b > two; cmp one two; grep -q ld-linux b && echo "b asks for one"; head -c 4096 a | grep -c ld-linux
+b asks for one
 0
 ? 1
 $ wyvec exe "$REPO/tests/waits.wyv" --quick --static -o a; ./a | cmp - "$REPO/tests/waits.txt"

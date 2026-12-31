@@ -890,7 +890,7 @@ see bye|
 # last. `|` is a new line
 at=1; line() { i=1; while [ $i -le ${#1} ]; do k=$(printf '%s' "$1" | cut -c$i); if [ "$k" = @ ]; then printf '\177' >&3; elif [ "$k" = "" ]; then printf ' ' >&3; else printf '%s' "$k" >&3; fi; sleep 0.01; i=$((i + 1)); done; printf '\r' >&3; }
 see() { n=0; while [ $n -lt 600 ]; do now=$(tr -d '\r' < out | tr '\n' '|' | tail -c +$at); case "$now" in *"$1"*) before=${now%%"$1"*}; at=$((at + $(printf '%s' "$before$1" | wc -c))); return 0;; esac; sleep 0.1; n=$((n + 1)); done; echo "not seen: $1"; echo "$now" | tail -c 600; return 1; }
-$ . ./f.sh; . ./talk.sh; cp -R "$REPO/examples/os" os; cp os/board.wyv os/board.wyv; wyvec build os/os.wyv --bare --heap --target thumbv7m-none-eabi -o t.ll
+$ . ./f.sh; . ./talk.sh; cp -R "$REPO/examples/os" os; wyvec build os/os.wyv --bare --heap --target thumbv7m-none-eabi -o t.ll
 > for x in "$m/start.S" "$REPO/examples/os/switch.S"; do clang --target=thumbv7m-none-eabi -mcpu=cortex-m3 -c "$x" -o $(basename "$x" .S).o; done; llvm-irlink t.ll start.o switch.o --target thumbv7m-none-eabi --cpu cortex-m3 --link-arg "-T$m/mps2.ld" --link-arg "-T$m/sections.ld" -o t.elf
 > mkfifo keys; timeout 120 qemu-system-arm -M mps2-an385 -nographic -semihosting -kernel t.elf < keys > out 2>&1 & p=$!; exec 3> keys; see "Wyve OS|> " && while IFS= read -r l; do case "$l" in "type "*) line "${l#type }";; "see "*) see "${l#see }" || break;; esac; done < typed; exec 3>&-; wait $p
 == qemu: `examples/os` on a cortex-m0: somebody types into its shell
