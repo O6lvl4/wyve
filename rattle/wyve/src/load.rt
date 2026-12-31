@@ -996,8 +996,9 @@ impl Files {
                 closed::names_of(&f.tokens, &mut enums);
             }
             // and those of the library that are used here: the files of it are not there yet
-            for (_, text, words) in LIBRARY.iter().chain(LIBRARY_MORE.iter()).filter(|l| l.1.contains("typedef enum")) {
-                if self.files.iter().any(|f| f.tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if words.contains(&w.as_str()) && !own.contains(w)))) {
+            for (name, words) in LIBRARY.iter().chain(LIBRARY_MORE.iter()) {
+                let text = library_text(name);
+                if text.contains("typedef enum") && self.files.iter().any(|f| f.tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if words.contains(&w.as_str()) && !own.contains(w)))) {
                     closed::names_of(&own_tokens(text, 1)?, &mut enums);
                 }
             }

@@ -1697,6 +1697,17 @@ impl Method<'_> {
         })
     }
 
+    /// The method of an object that `s` is there, if it is sent to one.
+    fn of_object(&self, env: &Env, e: &Expr, s: &str) -> Option<&Sig> {
+        let to = match e {
+            Expr::Var(x) => self.receiver(env, x, 0).ok()??.1,
+            Expr::Send(_, f, _) if f == "valueOr:" => self.of_result(env, e, 0).ok()??.1,
+            Expr::Call(_, _, _) | Expr::Send(_, _, _) | Expr::Index(_, _) => self.value(env, e, 0).ok()?.1,
+            _ => None,
+        };
+        self.heap.declared(&to?, s, true)
+    }
+
     /// Of which type the object is in the result that `e` gives, if it gives one with an object.
     fn result<'a>(&'a self, env: &'a Env, e: &'a Expr) -> Option<&'a str> {
         let gives = |s: Option<&'a Sig>| match &s?.gives {
@@ -1712,9 +1723,15 @@ impl Method<'_> {
                         return gives(Some(s));
                     }
                 }
+                if let Some(s) = self.of_object(env, &Expr::Var(to.clone()), s) {
+                    return gives(Some(s));
+                }
                 gives(self.called(env, Some(to), s).ok()?)
             }
-            Expr::Send(_, s, _) => gives(self.called(env, None, s).ok()?),
+            Expr::Send(to, s, _) => match self.of_object(env, to, s) {
+                Some(s) => gives(Some(s)),
+                None => gives(self.called(env, None, s).ok()?),
+            },
             Expr::Cond(_, a, _) => self.result(env, a),
             _ => None,
         }

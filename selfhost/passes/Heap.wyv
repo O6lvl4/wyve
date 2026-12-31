@@ -304,6 +304,7 @@
 + (String *)taking:(Array<String *> *)all;
 // messages
 - (Sig *)called:(String *)to selector:(String *)selector;
+- (Sig *)ofObject:(Expr *)e selector:(String *)selector;
 - (Worth *)ofDictionary:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line;
 - (Worth *)ofList:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line;
 - (void)apart:(Array<Expr *> *)before after:(Array<Worth *> *)after line:(UInteger)line;
@@ -919,6 +920,17 @@
     UInteger before = self.program.mistakes.count; Worth *w = [self typed:e line:line];
     return ![self failedSince:before] && [Rows hasValues:w.type];
 }
+/// The method of an object that `selector` is there, if it is sent to one. Nil without an error for anything else
+- (Sig *)ofObject:(Expr *)e selector:(String *)selector
+{
+    UInteger before = self.program.mistakes.count; Worth *to = nil;
+    if (e.kind == VarExpr) { to = [self receiver:e.name line:0]; }
+    else if (e.kind == SendExpr && [e.selector isEqualToString:@"valueOr:"]) { to = [self ofResult:e line:0]; }
+    else if (e.kind == CallExpr || e.kind == SendExpr || e.kind == IndexExpr) { to = [self value:e line:0]; }
+    if ([self failedSince:before]) { return nil; }
+    if (!to) { return nil; }
+    return to.type.length > 0 ? [self declared:to.type selector:selector isMethod:YES] : nil;
+}
 /// Of which type the object is in the result that `e` gives, if it gives one with an object
 - (String *)result:(Expr *)e
 {
@@ -928,8 +940,12 @@
     if (e.kind == CallExpr) {
         if ([e.selector isEqualToString:@"#make"]) { return [self inResult:e.name]; }
         if (![self knows:e.name]) { s = [self declared:e.name selector:e.selector isMethod:NO]; }
+        if (!s) { s = [self ofObject:[Ways variable:e.name] selector:e.selector]; }
         if (!s) { s = [self called:e.name selector:e.selector]; }
-    } else if (e.kind == SendExpr) { s = [self called:@"" selector:e.selector]; }
+    } else if (e.kind == SendExpr) {
+        s = [self ofObject:e.parts[0] selector:e.selector];
+        if (!s) { s = [self called:@"" selector:e.selector]; }
+    }
     self.unclear = NO;
     if (!s) { return @""; }
     return s.gift == StructGiven ? [self inResult:s.of] : @"";
