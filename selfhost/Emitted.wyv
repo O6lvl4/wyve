@@ -1173,6 +1173,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// The variables with a place of their own, each once
 - (void)locals:(MutableArray<Typed> *)out;
 - (String *)constant:(String *)x bytes:(Array<Byte> *)d size:(UInt64)size;
+- (BOOL)isSetApart:(String *)x;
++ (BOOL)isShared:(String *)x;
 - (String *)parameter:(Param *)p;
 @end
 @implementation Emitted (Whole)
@@ -1273,6 +1275,19 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     [s appendString:@"\""]; if (size > 1) { [s appendFormat:@", align %zu", size]; }
     [s appendString:@"\n"]; return [s copy];
 }
+/// Is the struct `x` apart from all else that the function gets? See `is_set_apart` in `emit.rt`.
+- (BOOL)isSetApart:(String *)x
+{
+    FieldHome *h = self.homes.all[x]; if (!h) { return NO; }
+    String *own = h.record.name; UInt64 size = [Spelled recordBytes:h.record]; if ([Emitted isShared:own]) { return NO; }
+    for (Param *q in self.f.params) {
+        if ([Spelled isValue:q]) { continue; }
+        String *b = [self.homes base:q.name]; if ([b isEqualToString:own]) { continue; }
+        if (![Emitted isShared:b] || [self elementBytes:q.name type:q.number] >= size) { return NO; }
+    }
+    return YES;
+}
++ (BOOL)isShared:(String *)x { return [x hasPrefix:@".rooms_"] || [x hasPrefix:@".in..rooms_"]; }
 /// The fields of a struct after its first come with that: `@""`
 - (String *)parameter:(Param *)p
 {
@@ -1282,7 +1297,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     BOOL isRead = self.f.hasEffect;
     if (h) { for (Typed t in h.record.all) { isRead = isRead && ![self.f.writes containsObject:[String stringWithFormat:@"%@.%@", h.record.name, t.name]]; } }
     else { isRead = isRead && ![self.f.writes containsObject:p.name]; }
-    return [String stringWithFormat:@"ptr%@%@ %%%@", p.noalias ? @" noalias" : @"", isRead ? @" readonly" : @"", [self.homes base:p.name]];
+    return [String stringWithFormat:@"ptr%@%@ %%%@", p.noalias || [self isSetApart:p.name] ? @" noalias" : @"", isRead ? @" readonly" : @"", [self.homes base:p.name]];
 }
 @end
 

@@ -4,6 +4,7 @@
 // and with `--emit=N` it writes the text of each for LLVM.
 
 #import "Tree.wyv"
+#import "Written.wyv"
 #import "Module.wyv"
 #import "Flat.wyv"
 #import "Format.wyv"
@@ -77,7 +78,7 @@
     Flat *p = self.ready.program;
     if (p.mistakes.count == 0) { return @""; }
     Four m = p.mistakes[0]; [p.mistakes removeAllObjects];
-    return [String stringWithFormat:@"wrong %zu %d %@ | %@", m.line, m.yes ? 1 : 0, m.a, m.b];
+    return [String stringWithFormat:@"wrong %zu %d %@ | %@", m.line, m.yes ? 1 : 0, m.a, [Written inLine:m.b]];
 }
 - (void)before:(Reading *)r
 {
@@ -141,7 +142,7 @@
         return;
     }
     MutableArray<String *> *all = [MutableArray array];
-    for (Four f in p.mistakes) { [all addObject:[String stringWithFormat:@"wrong %zu %d %@ | %@", f.line, f.yes ? 1 : 0, f.a, f.b]]; }
+    for (Four f in p.mistakes) { [all addObject:[String stringWithFormat:@"wrong %zu %d %@ | %@", f.line, f.yes ? 1 : 0, f.a, [Written inLine:f.b]]]; }
     [p.mistakes removeAllObjects]; String *lines = [all componentsJoinedByString:@"\n"]; [Writer text:lines];
     if (!self.wrong[symbol]) { self.wrong[symbol] = [Told of:lines]; }
 }
@@ -177,7 +178,7 @@
         UInteger k = [all find:selector of:a.interface method:isMethod]; Verdict *c = [Verdict function:a of:k - 1 in:all constants:known program:p];
         [Writer text:[@"== " stringByAppendingString:a.symbol]];
         if (c.later) { [Writer text:@"later"]; continue; }
-        for (Four m in c.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, m.b); }
+        for (Four m in c.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, [Written inLine:m.b]); }
         if (c.made) { [Writer function:c.made]; [Writer yes:c.own != nil]; }
         if (c.own) { [Writer function:c.own]; }
     }

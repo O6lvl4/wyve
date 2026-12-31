@@ -1,0 +1,140 @@
+// The kernel: programs take turns. Each does a little, and says when it wants to go on. One that has work for long gives it to a worker, which
+// is stopped when its time is over.
+#import "board.wyv"
+#import "turns.wyv"
+#import "workers.wyv"
+
+const int AT_ONCE = 0;
+/// It goes on when a key is typed.
+const int AT_A_KEY = -1;
+const int DONE = -2;
+
+/// How long a worker goes on before the others have their turn, in milliseconds.
+const UInt32 SLICE = 10;
+
+@protocol Program
+@property (nonatomic, readonly) String *name;
+/// Does a little. Gives back after how many milliseconds it wants to go on, or one of the numbers above.
+- (int)step;
+@end
+
+@interface Task : Object
+@property int number;
+@property (strong) id<Program> program;
+@property UInt32 due;
+@property BOOL needsKey;
+@property BOOL isDone;
+@property UInt32 steps;
+@property UInt32 worker;                 // the one that works for it, or 0
+@property BOOL isFresh;                 // it has not started yet
+@end
+
+@implementation Task
+@end
+
+@interface Kernel : Object
+@property (strong) MutableArray<Task *> *tasks;
+@property int last;
+@property BOOL isOff;
+- (instancetype)init;
+- (int)start:(id<Program>)program;
+/// A worker that has nothing to do, or 0.
+- (UInt32)freeWorker;
+- (int)start:(id<Program>)program with:(UInt32)worker;
+- (BOOL)stop:(int)number;
+- (void)run;
+@end
+
+@implementation Kernel
+
+- (instancetype)init
+{
+    self = [super init];
+    if (self) { _tasks = [MutableArray array]; }
+    return self;
+}
+
+- (UInt32)freeWorker
+{
+    for (UInt32 worker = 1; worker <= WORKERS; worker++) {
+        BOOL isFree = YES;
+        for (Task *task in self.tasks) { if (task.worker == worker) { isFree = NO; } }
+        if (isFree) { return worker; }
+    }
+    return 0;
+}
+
+/// Gives back the number of the task.
+- (int)start:(id<Program>)program { return [self start:program with:0]; }
+
+- (int)start:(id<Program>)program with:(UInt32)worker
+{
+    Task *task = [[Task alloc] init];
+    self.last += 1;
+    task.number = self.last;
+    task.program = program;
+    task.worker = worker;
+    task.isFresh = YES;
+    task.due = [Console now];
+    [self.tasks addObject:task];
+    return task.number;
+}
+
+- (BOOL)stop:(int)number
+{
+    for (Task *task in self.tasks) {
+        if (task.number == number) {
+            task.isDone = YES;
+            return YES;
+        }
+    }
+    return NO;
+}
+
+/// Is there a key that nobody has read?
+- (BOOL)hasKey
+{
+    Events *events = [Events shared];
+    UInt32 waiting = 0;
+    @synchronized (events) { waiting = events.waiting; }
+    return waiting > 0;
+}
+
+/// One turn for everybody whose time has come. Was there any?
+- (BOOL)turn
+{
+    BOOL any = NO;
+    for (int i = 0; i < (int)self.tasks.count; i++) {
+        Task *task = self.tasks[i];
+        if (task.isDone || (task.needsKey ? ![self hasKey] : [Console now] < task.due)) { continue; }
+        any = YES;
+        task.steps += 1;
+        int after = [task.program step];
+        task.needsKey = after == AT_A_KEY;
+        if (after == DONE) { task.isDone = YES; }
+        if (after >= 0) { task.due = [Console now] + (UInt32)after; }
+    }
+    for (int i = (int)self.tasks.count - 1; i >= 0; i--) {
+        if (self.tasks[i].isDone) { [self.tasks removeObjectAtIndex:i]; }
+    }
+    // no memory is being taken here, so this is a good place to stand still
+    for (Task *task in self.tasks) {
+        if (task.worker == 0) { continue; }
+        any = YES;
+        [Turns give:task.worker + (task.isFresh ? 256 : 0) for:SLICE];
+        task.isFresh = NO;
+    }
+    return any;
+}
+
+- (void)run
+{
+    while (!self.isOff) {
+        // what a turn has made is given back at its end
+        @autoreleasepool {
+            if (![self turn]) { [Processor waitForInterrupt]; }
+        }
+    }
+}
+
+@end

@@ -61,10 +61,10 @@ fn below_of(c: &Val) -> Option<(&String, &String)> {
     None
 }
 
-/// `x + k` or `x - k`: by how much it differs from `x`.
+/// `x + k` or `x - k`: by how much it differs from `x`, if that is not so much that nobody counts with it.
 fn step(x: &str, e: &Val) -> Option<i128> {
     if let Val::Bin(_, op, a, k) = e {
-        if let (true, Val::Lit(_, k)) = (is_var(a, x), &**k) {
+        if let (true, Val::Lit(_, k @ 0..=0xffff_ffff)) = (is_var(a, x), &**k) {
             return match op {
                 Op::Add => Some(*k as i128),
                 Op::Sub => Some(-(*k as i128)),
@@ -181,19 +181,13 @@ fn widen_sum(c: &Val, first: &Code, last: &Code) -> Option<(Val, Code)> {
 
 /// The same for the whole body. It may begin with giving what is added a name, as `for (int x in xs)` does.
 fn widen(c: &Val, b: &Code) -> Option<(Val, Code)> {
-    let (first, last) = match b {
-        Code::Seq(a, b) => (&**a, &**b),
-        _ => return None,
-    };
-    if let Code::Seq(name, a) = first {
-        if !matches!(&**name, Code::Set(Number::Int | Number::Byte, _, _)) {
-            return None;
-        }
-        let (ask, a) = widen_sum(c, a, last)?;
-        return Some((ask, seq(seq((**name).clone(), a), last.clone())));
+    let Code::Seq(first, rest) = b else { return None };
+    if let (Code::Set(Number::Int | Number::Byte, _, _), Code::Seq(sum, last)) = (&**first, &**rest) {
+        let (ask, a) = widen_sum(c, sum, last)?;
+        return Some((ask, seq((**first).clone(), seq(a, (**last).clone()))));
     }
-    let (ask, a) = widen_sum(c, first, last)?;
-    Some((ask, seq(a, last.clone())))
+    let (ask, a) = widen_sum(c, first, rest)?;
+    Some((ask, seq(a, (**rest).clone())))
 }
 
 fn vars(e: &Val, out: &mut Vec<String>) {
@@ -599,6 +593,27 @@ fn brief(t: Number, x: &String, e: &Val) -> Code {
         }
     }
     whole
+}
+
+/// The same with each statement before all that follow it, and without what does nothing: how the passes before put them
+/// together says nothing about the program, and what is done here must not depend on it.
+fn in_order(s: &Code) -> Code {
+    fn put(s: &Code, rest: Code) -> Code {
+        let one = match s {
+            Code::Skip => return rest,
+            Code::Seq(a, b) => return put(a, put(b, rest)),
+            Code::If(c, a, b) => branch(c.clone(), in_order(a), in_order(b)),
+            Code::While(c, b) => repeat(c.clone(), in_order(b)),
+            s => s.clone(),
+        };
+        if rest == Code::Skip { one } else { seq(one, rest) }
+    }
+    put(s, Code::Skip)
+}
+
+/// What is done first.
+fn first(s: &Code, marks: bool) -> Code {
+    opt(&in_order(s), &Vec::new(), marks)
 }
 
 /// With `marks`, of a copy for `wyvec why`: a loop with lines in it would not be known.
@@ -1112,7 +1127,7 @@ fn briefs(s: &Code) -> Code {
 
 /// The body with what is told to LLVM about its variables, which changes nothing of what it does.
 pub fn told_facts(s: &Code) -> Code {
-    opt(s, &Vec::new(), false)
+    first(s, false)
 }
 
 /// The variable that `s` adds a known number to, if that is all it does: of which type, and the number.
@@ -1180,7 +1195,7 @@ pub fn best(p: &Prog, how: Asking) -> Prog {
         if let Def::Fun(f) = d {
             // the matrix unit's functions are known by their shape
             if f.accel.is_none() {
-                f.body = briefs(&rounds(f, how, &without_counting(&opt(&f.body, &Vec::new(), false)), &Vec::new()));
+                f.body = briefs(&rounds(f, how, &without_counting(&first(&f.body, false)), &Vec::new()));
                 f.body = counted(&f.body, &mut None);
             }
         }
@@ -1195,7 +1210,7 @@ pub fn one_form(p: &Prog) -> Prog {
     for (_, d) in out.iter_mut() {
         if let Def::Fun(f) = d {
             if f.accel.is_none() {
-                f.body = opt(&f.body, &Vec::new(), false);
+                f.body = first(&f.body, false);
             }
             // there is no copy that asks once for all rounds: `opened` makes those
             f.within.clear();
@@ -1211,7 +1226,7 @@ pub fn opt_marked(p: &Prog, how: Asking) -> Prog {
         if let Def::Fun(f) = d {
             f.marked = true;
             if f.accel.is_none() {
-                f.body = briefs(&rounds(f, how, &opt(&f.body, &Vec::new(), true), &Vec::new()));
+                f.body = briefs(&rounds(f, how, &first(&f.body, true), &Vec::new()));
             }
         }
     }

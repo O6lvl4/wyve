@@ -1,5 +1,5 @@
-// Programs made at random for the type check, the same each time for one seed: with expressions, with loops, kernels, and loops for a matrix unit or a search with
-// a word or two exchanged. Mostly right, so that not every one of them is a mistake.
+// Programs made at random for the type check, the same each time for one seed: with expressions, with loops, kernels, loops for a matrix unit or a search with
+// a word or two exchanged, and methods with another way for some CPUs. Mostly right, so that not every one of them is a mistake.
 
 #import "Shell.wyv"
 #import "Programs.wyv"
@@ -40,6 +40,11 @@
 + (String *)looping:(UInteger)seed;
 + (String *)kernels:(UInteger)seed;
 + (String *)turned:(UInteger)seed;
+/// One of the ways to do something, or a question about the CPU with two of them
+- (String *)way;
+- (String *)ask:(BOOL)isDeep;
+/// Methods with another way for some CPUs, which does the same or not quite
++ (String *)asking:(UInteger)seed;
 @end
 @implementation Maker
 + (Maker *)seed:(UInteger)seed { Maker *m = [[Maker alloc] init]; m.r = [Chance seed:seed]; return m; }
@@ -304,6 +309,32 @@
         [bodies appendString:@"}\n"];
     }
     [s appendString:@"@end\n@implementation K\n"]; [s appendString:[bodies copy]]; [s appendString:@"@end"]; return [s copy];
+}
+- (String *)way
+{
+    return [self.r pick:@[@"return x;", @"return x + 1;", @"return (x + 1);", @"int r = x + 1; return r;", @"int s = 0; for (UInteger i = 0; i < n; i++) { s += a[i]; } return s;",
+        @"Int64 s = 0; for (UInteger i = 0; i < n; i++) { s += (Int64)a[i]; } return (int)s;", @"a[0] = x; return x;", @"if (x > 1) { a[1] = 2; } return x;",
+        @"UInteger k = 0; for (UInteger i = 0; i < n; i++) { if (a[i] > 0) { a[k] = a[i]; k += 1; } } return (int)k;", @"return [A twice:x];", @"return y;", @"return x + (int)n;", @"int b[4]; b[0] = x; return b[0];"]];
+}
+- (String *)ask:(BOOL)isDeep
+{
+    Chance *r = self.r; String *a = [self way]; String *b = a; if (![r in:70]) { b = [self way]; }
+    MutableArray<String *> *cpus = [@[@"x86_64", @"avx2", @"bmi2", @"avx512f", @"avx512bw", @"avx512vl", @"znver3", @"znver4", @"znver5", @"icelake_server", @"arm64", @"sme", @"sme2", @"apple_m1", @"apple_m4"] mutableCopy];
+    UInteger count = [r below:4]; if (count == 0) { count = 1; } MutableArray<String *> *some = [MutableArray array];
+    for (UInteger k = 0; k < count; k++) { UInteger at = [r below:cpus.count]; [some addObject:cpus[at]]; [cpus removeObjectAtIndex:at]; }
+    if ([r in:25]) { [some addObject:@"tested"]; }
+    if (isDeep && [r in:30]) { b = [self ask:NO]; }
+    if ([r in:15]) { a = [String stringWithFormat:@"{ %@ }", a]; }
+    BOOL isNot = [r in:20]; return [String stringWithFormat:@"if (%@@available(%@)) { %@ } else { %@ }", isNot ? @"!" : @"", [some componentsJoinedByString:@", "], a, b];
+}
++ (String *)asking:(UInteger)seed
+{
+    Maker *m = [Maker seed:seed + 4000]; MutableString *s = [MutableString stringWithString:@"@interface A\n+ (int)twice:(int)x;\n"]; MutableString *bodies = [MutableString string]; UInteger count = [m.r below:3] == 0 ? 2 : 1;
+    for (UInteger i = 0; i < count; i++) {
+        String *head = [String stringWithFormat:@"+ (int)f%zu:(int)x in:(int *)a count:(UInteger)n", i]; [s appendFormat:@"@bounds(a: n)\n%@;\n", head];
+        BOOL isMore = [m.r in:20]; String *body = [m ask:YES]; [bodies appendFormat:@"%@\n{\n    %@%@\n}\n", head, isMore ? @"int x2 = x; " : @"", body];
+    }
+    [s appendString:@"@end\n@implementation A\n+ (int)twice:(int)x { return x * 2; }\n"]; [s appendString:[bodies copy]]; [s appendString:@"@end\nint main(void) { return 0; }\n"]; return [s copy];
 }
 + (String *)turned:(UInteger)seed
 {

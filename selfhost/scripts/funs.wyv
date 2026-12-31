@@ -28,7 +28,7 @@ const UInteger atOnce = 20;
 - (String *)apart:(String *)got and:(String *)there what:(String *)what of:(String *)f into:(MutableArray<UInteger> *)done;
 /// What is different in the files of lot `n`; and how many programs, functions, functions with a mistake, functions that are checked, kernels, and texts there are
 - (void)lot:(UInteger)n;
-/// The same for the whole way, from the files on
+/// The same for the whole way, from the files on, and for the messages
 - (void)way:(UInteger)n;
 @end
 @implementation Held
@@ -76,14 +76,18 @@ const UInteger atOnce = 20;
 - (void)way:(UInteger)n
 {
     MutableArray<String *> *all = [MutableArray array]; [self files:all]; MutableString *files = [MutableString string]; for (UInteger i = n * atOnce; i < all.count && i < (n + 1) * atOnce; i++) { [files appendFormat:@" %@", [Shell quoted:all[i]]]; }
-    String *base = [String stringWithFormat:@"%@/way%zu", self.folder, n]; String *q = [Shell quoted:base];
-    [Shell run:[String stringWithFormat:@"%@ rattle/wyve/src/sources%@ > %@.a 2> /dev/null", [Shell program:self.front], files, q]]; [Shell run:[String stringWithFormat:@"%@ checked%@ > %@.b 2> /dev/null", [Shell program:self.dump], files, q]];
-    MutableDictionary<String *, String *> *mine = [MutableDictionary dictionary]; [Programs parts:[Programs read:[base stringByAppendingString:@".a"]] mark:@"@@ " into:mine];
-    MutableDictionary<String *, String *> *right = [MutableDictionary dictionary]; [Programs parts:[Programs read:[base stringByAppendingString:@".b"]] mark:@"@@ " into:right]; String *wrong = [String stringWithFormat:@"way%zu.wrong", n];
-    for (UInteger i = n * atOnce; i < all.count && i < (n + 1) * atOnce; i++) {
-        String *f = all[i]; if (![right containsKey:f]) { [self says:[@"the one in Rattle says nothing of " stringByAppendingString:f] of:wrong]; return; }
-        String *a = @"nothing"; if ([mine containsKey:f]) { a = [Programs trimmed:mine[f]]; }
-        String *b = [Programs trimmed:right[f]]; if (![a isEqualToString:b]) { [self says:[String stringWithFormat:@"what comes of %@: %@", f, [Programs difference:a and:b]] of:wrong]; return; }
+    String *base = [String stringWithFormat:@"%@/way%zu", self.folder, n]; String *q = [Shell quoted:base]; String *wrong = [String stringWithFormat:@"way%zu.wrong", n];
+    for (int k = 0; k < 2; k++) {
+        [Shell run:[String stringWithFormat:@"%@ rattle/wyve/src/sources%@%@ > %@.a 2> /dev/null", [Shell program:self.front], k == 0 ? @"" : @" --said", files, q]];
+        [Shell run:[String stringWithFormat:@"%@ %@%@ > %@.b 2> /dev/null", [Shell program:self.dump], k == 0 ? @"checked" : @"said", files, q]];
+        MutableDictionary<String *, String *> *mine = [MutableDictionary dictionary]; [Programs parts:[Programs read:[base stringByAppendingString:@".a"]] mark:@"@@ " into:mine];
+        MutableDictionary<String *, String *> *right = [MutableDictionary dictionary]; [Programs parts:[Programs read:[base stringByAppendingString:@".b"]] mark:@"@@ " into:right];
+        for (UInteger i = n * atOnce; i < all.count && i < (n + 1) * atOnce; i++) {
+            String *f = all[i]; if (![right containsKey:f]) { [self says:[@"the one in Rattle says nothing of " stringByAppendingString:f] of:wrong]; return; }
+            String *a = @"nothing"; if ([mine containsKey:f]) { a = [Programs trimmed:mine[f]]; }
+            String *b = [Programs trimmed:right[f]]; if ([a isEqualToString:b]) { continue; }
+            [self says:[String stringWithFormat:@"%@ %@: %@", k == 0 ? @"what comes of" : @"what is said of", f, [Programs difference:a and:b]] of:wrong]; return;
+        }
     }
     [Shell run:[String stringWithFormat:@"rm -f %@.a %@.b", q, q]]; [self says:@"same" of:[String stringWithFormat:@"way%zu.count", n]];
 }
@@ -99,9 +103,9 @@ int main(void)
     if (given.count != 3 && given.count != 4) { Log(@"usage: functions funs|- dump [wyvec]"); return 2; }
     h.funs = given[1]; h.dump = given[2]; h.front = given.count == 4 ? given[3] : @""; h.folder = [Shell folder]; MutableArray<String *> *files = [MutableArray array]; [Programs files:files]; BOOL ok = YES;
     if (files.count == 0 || [Programs small:files folder:h.folder altered:0 seed:0] == 0) { Log(@"no programs: this is run from the root of the repository"); [Shell remove:h.folder]; return 1; }
-    for (UInteger k = 0; k < 500; k++) {
+    for (UInteger k = 0; k < 650; k++) {
         @autoreleasepool {
-            String *t = k < 200 ? [Maker made:k] : k < 300 ? [Maker looping:k - 200] : k < 400 ? [Maker kernels:k - 300] : [Maker turned:k - 400]; String *to = [String stringWithFormat:@"%@/made%zu.wyv", h.folder, k];
+            String *t = k < 200 ? [Maker made:k] : k < 300 ? [Maker looping:k - 200] : k < 400 ? [Maker kernels:k - 300] : k < 500 ? [Maker turned:k - 400] : [Maker asking:k - 500]; String *to = [String stringWithFormat:@"%@/made%zu.wyv", h.folder, k];
             if (![t writeToFile:to]) { Log(@"cannot write %@", to); return 1; }
             [files addObject:to];
         }
