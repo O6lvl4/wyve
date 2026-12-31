@@ -25,6 +25,8 @@
 + (int)status:(String *)command;
 /// What a program is made for here, one piece for all of it
 + (Aim *)aim;
+/// `clang`, or what `WYVE_CLANG` says, as a word for the shell
++ (String *)compiler;
 /// `clang` with how hard it is to work, up to the files. `quick`: for a program that is built again and again
 + (String *)clang:(BOOL)quick isProgram:(BOOL)isProgram;
 /// The texts of the library, which the version in Rattle has inside: `WYVE_SOURCES`, or `sources` beside the program
@@ -61,10 +63,11 @@
     for (UInteger i = 0; i < ways.count; i++) { if ([ways[i] isEqualToString:way]) { t.scatter = scatter[i]; } }
     return t;
 }
++ (String *)compiler { String *path = [Host setting:@"WYVE_CLANG"]; return [Shell quoted:path.length > 0 ? path : @"clang"]; }
 + (String *)clang:(BOOL)quick isProgram:(BOOL)isProgram
 {
-    String *path = [Host setting:@"WYVE_CLANG"]; MutableString *out = [MutableString string]; BOOL isX86 = [Host isX86];
-    [out appendString:[Shell quoted:path.length > 0 ? path : @"clang"]];
+    MutableString *out = [MutableString string]; BOOL isX86 = [Host isX86];
+    [out appendString:[Host compiler]];
     // `-O3` also writes out all rounds of a loop of up to twenty, which is slower: the limit for that is the one of `-O2`
     [out appendString:quick ? @" -O1" : @" -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700"]; [out appendString:@" -Wno-override-module"];
     String *cpu = [Host setting:@"WYVE_CPU"];

@@ -55,6 +55,8 @@
 - (Judged *)reach:(Flat *)p;
 /// For the CPU that the program is for, after a look at what it is on all others: it may not mean something else there. `nil` as with `readProgram`
 - (Judged *)reachAll;
+/// For a CPU that has these, and no look at others
+- (Judged *)reachOn:(Array<String *> *)has;
 /// With what the program names of the prelude, or with all of it
 - (Overall *)check:(Flat *)p all:(BOOL)all;
 /// Prints the text for LLVM. `isTest`: as `dump module` does. NO if there is none.
@@ -105,6 +107,11 @@
     Judged *r = [[Judged alloc] init]; r.checked = [self checkTwice:p];
     if (![r failed]) { r.made = [Building finished:r.checked]; }
     return r;
+}
+- (Judged *)reachOn:(Array<String *> *)has
+{
+    Flat *p = [self readProgram]; if (!p) { return nil; }
+    [p.here removeAllObjects]; [p.here addObjectsFromArray:has]; return [self reach:p];
 }
 - (Judged *)reachAll
 {

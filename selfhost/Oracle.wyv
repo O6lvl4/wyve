@@ -1,0 +1,413 @@
+// `wyvec oracle`: LLVM's machine code against the meaning of the program, bit for bit. `oracle.rt` in the version in Rattle.
+
+#import "Functions.wyv"
+#import "Tree.wyv"
+#import "Join.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Kernels.wyv"
+#import "Ready.wyv"
+#import "Emitted.wyv"
+#import "Assembled.wyv"
+#import "Header.wyv"
+#import "Meaning.wyv"
+#import "Host.wyv"
+#import "scripts/Shell.wyv"
+
+/// Values that make rounding, and so any reordering or fusing, visible; and whole numbers with the edges of the type mixed in
+@interface Samples
++ (UInt64)mixed:(UInt64)seed;
++ (float)real:(UInt64)seed;
++ (Int64)whole:(UInt64)seed;
++ (UInt64)cell:(Number)t seed:(UInt64)seed;
+@end
+
+/// A pointer parameter as C sees it: an array, or an array of structs with the model's arrays for its fields
+@interface PointerInC : Object
+@property (copy) String *name;
+@property BOOL isAlone;
+@property (strong) Fields *record;
+@property (strong) MutableArray<Typed> *fields;
+/// Which C array it goes to, and where in it
+@property UInteger array;
+@property Int64 at;
+- (instancetype)init;
++ (MutableArray<PointerInC *> *)of:(Fun *)f;
+/// The type of a C struct with these fields, and what lies between them
+- (String *)structure;
+@end
+
+@interface Oracle : Object
+@property (strong) MutableArray<Emittable *> *all;
+@property (strong) TabledOfOracle *tables;
+@property (strong) MutableArray<String *> *cases;
+@property UInteger runs;
+@property UInteger traps;
+@property UInteger unfinished;
+/// Functions that were not run, as they use files, input or arguments
+@property UInteger outside;
+@property BOOL prints;
+/// Why it cannot be done, if it cannot
+@property (copy) String *why;
+@property (strong) MutableArray<BOOL> *isOutside;
+/// What a case is made of on its way
+@property (strong) MutableArray<String *> *dims;
+@property UInt64 number;
+@property BOOL isSquare;
+- (instancetype)init;
++ (Oracle *)of:(Array<Emittable *> *)all;
+/// The program in C that checks everything, and gives up after `patience` mismatches
+- (String *)driver:(UInteger)patience sources:(String *)sources;
+- (String *)tally;
+- (void)findOutside;
+- (void)workOut;
++ (String *)prototype:(Emittable *)d;
++ (UInt64)bytesOf:(Number)t;
++ (String *)cellOf:(Number)t;
+/// The last arguments of `diff`: bytes per element, and whether NaNs count as equal
++ (String *)kindOf:(Number)t;
++ (String *)list:(Memory *)m block:(UInteger)b length:(UInt64)n end:(String *)end;
+/// Lengths to try: around the widths of vectors, and up to what `@limit` allows
++ (MutableArray<UInt64> *)lengthsFor:(Kernel *)k;
+/// One call of a kernel, in C. `shared` puts every pointer that is not `restrict` into one block, each an element further on, so that they overlap.
+- (String *)kernelCase:(Kernel *)k number:(UInt64)number length:(UInt64)n shared:(BOOL)shared;
+- (UInt64)length:(String *)x;
+- (UInt64)total:(String *)n;
+/// One call in a child process
+- (void)functionCase:(UInteger)k number:(UInt64)number shared:(BOOL)shared;
+- (String *)bodyFor:(Fun *)f name:(String *)name call:(String *)call given:(Runner *)r homes:(Array<PointerInC *> *)homes length:(UInt64)len;
+/// The same module, with what is hidden in it to be seen again: each function is called by itself.
++ (String *)opened:(String *)ir;
+@end
+
+@implementation Samples
++ (UInt64)mixed:(UInt64)seed { return [Cells add:[Cells multiply:seed by:2654435761] to:12345] & 0xffffffff; }
++ (float)real:(UInt64)seed
+{
+    UInt64 h = [Samples mixed:seed]; float m = (float)(h % 16777213 + 1) / 1048573.0f; return h / 16777216 % 2 == 0 ? m : -m;
+}
++ (Int64)whole:(UInt64)seed
+{
+    UInt64 h = [Samples mixed:seed] / 256; Array<Int64> *edges = @[-2147483648, 2147483647, -1, 0, 1, 65536, -46341];
+    return h % 11 == 0 ? edges[(UInteger)(h / 11 % 7)] : (Int64)(h / 11 % 25) - 12;
+}
++ (UInt64)cell:(Number)t seed:(UInt64)seed
+{
+    UInt64 h = [Samples mixed:seed] / 256;
+    switch (t) {
+        case FloatNumber: return [Bits ofFloat:[Samples real:seed]];
+        case IntNumber: case UInt32Number: return [Cells cellOf:[Samples whole:seed]] & 0xffffffff;
+        case Int64Number: case UInt64Number: case WideNumber: {
+            Array<UInt64> *edges = @[(UInt64)0x8000000000000000, (UInt64)0x7fffffffffffffff, (UInt64)0xffffffff7fffffff, (UInt64)0x100000000, (UInt64)3037000500];
+            return h % 13 == 0 ? edges[(UInteger)(h / 13 % 5)] : [Cells cellOf:[Samples whole:seed]];
+        }
+        case DoubleNumber: {
+            Array<double> *edges = @[2147483647.5, 2147483648.0, -2147483648.5, -2147483649.0, 9.3e18, -9.3e18, 1.9e19, 1e300, -0.75, 255.5, 256.0];
+            return [Bits ofDouble:h % 7 == 0 ? edges[(UInteger)(h / 7 % 11)] : (double)[Samples real:seed] * 1.1];
+        }
+        // any byte, or often one of `,-./0123456789`, so that text has something to find in it
+        case ByteNumber: return h % 5 == 0 ? h / 5 % 256 : h % 5 < 3 ? 44 + h / 5 % 14 : 32 + h / 5 % 96;
+        case BoolNumber: return h % 2;
+        case NoNumber: return 0;
+    }
+}
+@end
+
+@implementation PointerInC
+- (instancetype)init { self.name = @""; self.fields = [MutableArray array]; return self; }
++ (MutableArray<PointerInC *> *)of:(Fun *)f
+{
+    MutableArray<PointerInC *> *out = [MutableArray array];
+    for (Param *p in f.params) {
+        if (!p.isPointer) { continue; }
+        UInteger k = [HeaderText home:p.name in:f.records]; PointerInC *q = [[PointerInC alloc] init]; q.isAlone = p.noalias;
+        if (k == f.records.count) { q.name = p.name; [q.fields addObject:(Typed){.type = p.number, .name = p.name}]; [out addObject:q]; continue; }
+        Fields *r = f.records[k]; if (![[r field:r.all[0].name] isEqualToString:p.name]) { continue; }
+        q.name = r.name; q.record = r; for (Typed t in r.all) { [q.fields addObject:(Typed){.type = t.type, .name = [r field:t.name]}]; }
+        [out addObject:q];
+    }
+    return out;
+}
+- (String *)structure
+{
+    MutableString *s = [MutableString string]; BOOL isLaid = NO; UInt64 end = 0; if (self.record) { isLaid = self.record.hasLayout; }
+    [s appendString:isLaid ? @"struct __attribute__((packed)) { " : @"struct { "];
+    for (UInteger k = 0; k < self.fields.count; k++) {
+        Number t = self.fields[k].type;
+        if (isLaid) { UInt64 start = self.record.starts[k]; if (start > end) { [s appendFormat:@"uint8_t p%zu[%llu]; ", k, start - end]; } end = start + [Oracle bytesOf:t]; }
+        [s appendFormat:@"%@ f%zu; ", [Oracle cellOf:t], k];
+    }
+    if (isLaid) { if (self.record.size > end) { [s appendFormat:@"uint8_t end[%llu]; ", self.record.size - end]; } }
+    [s appendString:@"}"]; return [s copy];
+}
+@end
+
+@implementation Oracle
+- (instancetype)init { self.cases = [MutableArray array]; self.why = @""; self.isOutside = [MutableArray array]; self.dims = [MutableArray array]; return self; }
++ (Oracle *)of:(Array<Emittable *> *)all
+{
+    Oracle *o = [[Oracle alloc] init]; o.all = [all mutableCopy]; o.tables = [TabledOfOracle of:all]; for (Emittable *d in all) { if ([d.symbol isEqualToString:@"Wyve$Output_print_"]) { o.prints = YES; } }
+    return o;
+}
++ (UInt64)bytesOf:(Number)t { return t == ByteNumber || t == BoolNumber ? 1 : t == IntNumber || t == UInt32Number || t == FloatNumber ? 4 : 8; }
++ (String *)cellOf:(Number)t { UInt64 n = [Oracle bytesOf:t]; return n == 1 ? @"uint8_t" : n == 4 ? @"uint32_t" : @"uint64_t"; }
++ (String *)kindOf:(Number)t { return [String stringWithFormat:@"%llu, %d", [Oracle bytesOf:t], t == FloatNumber || t == DoubleNumber ? 1 : 0]; }
++ (String *)list:(Memory *)m block:(UInteger)b length:(UInt64)n end:(String *)end
+{
+    MutableString *s = [MutableString string];
+    for (UInt64 i = 0; i < n; i++) { MemoryPlace l = (MemoryPlace){.block = b, .at = (Int64)i}; if (i > 0) { [s appendString:@","]; } [s appendFormat:@"%llu%@", [m has:l] ? [m at:l] : 0, end]; }
+    return [s copy];
+}
+- (String *)tally
+{
+    MutableString *s = [MutableString string]; [s appendFormat:@"%zu runs", self.runs];
+    if (self.traps > 0) { [s appendFormat:@", %zu of them traps", self.traps]; }
+    if (self.unfinished > 0) { [s appendFormat:@"; %zu more did not finish in the model and were left out", self.unfinished]; }
+    if (self.outside > 0) { [s appendFormat:@"; %zu functions use files, input or arguments and were not run", self.outside]; }
+    return [s copy];
+}
+/// Does it reach something that asks the system for more than to print?
+- (void)findOutside
+{
+    MutableArray<UInteger> *starts = [MutableArray array]; MutableArray<UInteger> *targets = [MutableArray array];
+    for (UInteger i = 0; i < self.all.count; i++) {
+        [starts addObject:targets.count]; [self.isOutside addObject:self.tables.all[i].isOutside]; Fun *f = self.all[i].made; if (!f) { continue; }
+        MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each];
+        for (Code *c in each) { if (c.kind == CallCode) { UInteger k = [self.tables.places of:c.call.symbol]; if (k > 0) { [targets addObject:k - 1]; } } }
+    }
+    [starts addObject:targets.count]; BOOL more = YES;
+    while (more) {
+        more = NO;
+        for (UInteger i = 0; i < self.all.count; i++) {
+            if (self.isOutside[i]) { continue; }
+            for (UInteger t = starts[i]; t < starts[i + 1]; t++) { if (self.isOutside[targets[t]]) { self.isOutside[i] = YES; more = YES; break; } }
+        }
+    }
+}
++ (String *)prototype:(Emittable *)d
+{
+    MutableArray<String *> *types = [MutableArray array];
+    if (d.kernel) {
+        for (Param *p in d.kernel.sig.params) { [types addObject:p.isPointer ? [String stringWithFormat:@"%@%@*", p.isConst ? @"const " : @"", [HeaderText nameOf:p.number]] : [HeaderText nameOf:p.number]]; }
+        return [String stringWithFormat:@"extern void %@(%@);\n", d.symbol, [types componentsJoinedByString:@", "]];
+    }
+    if ([d.symbol isEqualToString:@"Wyve$Output_print_"]) { return [String stringWithFormat:@"extern void %@(const unsigned char*, size_t);\n", d.symbol]; }
+    if (!d.made) { return @""; }
+    Fun *f = d.made; if (f.hands.count > 0 || f.also.count > 0) { return @""; }
+    for (Param *p in f.params) {
+        UInteger k = p.isPointer ? [HeaderText home:p.name in:f.records] : f.records.count;
+        if (k == f.records.count) { [types addObject:p.isPointer ? [String stringWithFormat:@"%@%@*", p.isConst ? @"const " : @"", [HeaderText nameOf:p.number]] : [HeaderText nameOf:p.number]]; continue; }
+        Fields *r = f.records[k]; if ([[r field:r.all[0].name] isEqualToString:p.name]) { [types addObject:@"void*"]; }
+    }
+    return [String stringWithFormat:@"extern %@ %@(%@);\n", f.givesArray != NoNumber ? @"Slice" : [HeaderText nameOf:f.gives], d.symbol, [types componentsJoinedByString:@", "]];
+}
++ (MutableArray<UInt64> *)lengthsFor:(Kernel *)k
+{
+    MutableArray<UInt64> *out = [MutableArray array]; UInt64 most = 0xffffffffffffffff; Array<Count> *limits = k.sig.contracts.limits; for (Count l in limits) { if (l.count < most) { most = l.count; } }
+    for (UInt64 i = 0; i < 18; i++) { if (limits.count == 0 || i < most) { [out addObject:i]; } }
+    for (UInt64 i in @[(UInt64)31, (UInt64)32, (UInt64)33, (UInt64)63, (UInt64)64, (UInt64)65, (UInt64)100, (UInt64)257]) { if (limits.count == 0 || i < most) { [out addObject:i]; } }
+    if (limits.count > 0) { [out addObject:most < 1024 ? most : 1024]; }
+    return out;
+}
+- (String *)kernelCase:(Kernel *)k number:(UInt64)number length:(UInt64)n shared:(BOOL)overlaps
+{
+    UInt64 pad = 0; UInt64 most = n; Contracts *c = k.sig.contracts; Array<Param *> *params = k.sig.params; UInteger place = [self.tables.places of:[Ready symbol:k.interface method:k.sig.isMethod selector:k.sig.selector]];
+    for (Turn *t in k.turns) {
+        for (Put *p in t.puts) { for (Term *e in [p touches]) { UInt64 off = e.size < 0x4000000000000000 ? e.size : 0x4000000000000000; if (off > pad) { pad = off; } } }
+        if (t.isLoop && t.limit.length == 0 && t.end > most) { most = t.end; }
+    }
+    pad += 16; UInt64 align = 0; for (Count a in c.aligns) { if (a.count / 4 > align) { align = a.count / 4; } }
+    // a pointer with an `@align` has to go where it says
+    if (align > 0) { pad = (pad + align - 1) / align * align; }
+    BOOL shared = overlaps && c.aligns.count == 0; UInt64 sizes = 0; UInteger arrays = 0; UInt64 free = 0; MutableArray<UInteger> *blocks = [MutableArray array]; MutableArray<PassedOn> *all = [MutableArray array];
+    // lengths differ from one parameter to the next, within what `@limit` allows
+    for (UInteger i = 0; i < params.count; i++) {
+        Param *p = params[i];
+        if (p.isPointer) {
+            arrays += 1; MemoryPlace l = shared && !p.noalias ? (MemoryPlace){.block = 0, .at = (Int64)(pad + free)} : (MemoryPlace){.block = arrays, .at = (Int64)pad}; if (!p.noalias) { free += 1; }
+            if (![blocks containsObject:l.block]) { [blocks addObject:l.block]; }
+            [all addObject:(PassedOn){.isPointer = YES, .spot = l}];
+        } else if (p.number == UInt64Number) {
+            UInt64 own = n + 3 * sizes; for (Count l in c.limits) { if ([l.name isEqualToString:p.name] && l.count < own) { own = l.count; } }
+            sizes += 1; if (own > most) { most = own; } [all addObject:(PassedOn){.type = UInt64Number, .value = own}];
+        } else { [all addObject:(PassedOn){.type = FloatNumber, .value = [Bits ofFloat:[Samples real:(UInt64)i + 77 + number]]}]; }
+    }
+    if (most > 4096 || pad > 4096 || most + 2 * pad + params.count > 4096) { self.why = @"subscripts or literal bounds too large for the oracle"; return @""; }
+    UInt64 len = most + 2 * pad + params.count; Runner *r = [[Runner alloc] init]; r.tables = self.tables; Memory *m = r.memory;
+    for (UInteger b = 0; b <= params.count; b++) {
+        [m make:len]; for (UInt64 i = 0; i < len; i++) { [m put:[Bits ofFloat:[Samples real:((UInt64)b + 1) * 100003 + number * 7919 + i]] at:(MemoryPlace){.block = b, .at = (Int64)i}]; }
+    }
+    MutableArray<String *> *before = [MutableArray array]; for (UInteger b in blocks) { [before addObject:[Oracle list:m block:b length:len end:@""]]; }
+    [r.passed addObjectsFromArray:all]; [r call:place - 1 deep:300 count:all.count];
+    if (r.cells.wrong) { self.why = [String stringWithFormat:@"`%@` went outside its memory in the model", self.tables.all[place - 1].symbol]; return @""; }
+    MutableString *s = [MutableString string]; [s appendString:@"  {\n"]; String *symbol = self.tables.all[place - 1].symbol;
+    for (UInteger i = 0; i < blocks.count; i++) {
+        String *after = [Oracle list:m block:blocks[i] length:len end:@""];
+        [s appendFormat:@"    static %@uint32_t b%zu[] = {%@};\n    static const uint32_t w%zu[] = {%@};\n", c.aligns.count == 0 ? @"" : @"__attribute__((aligned(4096))) ", blocks[i], before[i], blocks[i], after];
+    }
+    MutableArray<String *> *texts = [MutableArray array];
+    for (PassedOn a in all) {
+        if (a.isPointer) { [texts addObject:[String stringWithFormat:@"(void*)((float*)b%zu + %lld)", a.spot.block, a.spot.at]]; }
+        else { [texts addObject:a.type == FloatNumber ? [String stringWithFormat:@"bits(%lluu)", a.value] : [String stringWithFormat:@"%llu", a.value]]; }
+    }
+    [s appendFormat:@"    %@(%@);\n", symbol, [texts componentsJoinedByString:@", "]];
+    for (UInteger b in blocks) { [s appendFormat:@"    bad += diff(\"%@ n=%llu%@ block %zu\", b%zu, w%zu, %llu, 4, 4, 1);\n", symbol, n, shared ? @" overlapping" : @"", b, b, b, len]; }
+    [s appendString:@"  }\n"]; return [s copy];
+}
+- (UInt64)length:(String *)x
+{
+    UInt64 k = self.dims.count; for (UInteger i = 0; i < self.dims.count; i++) { if ([self.dims[i] isEqualToString:x]) { k = i; break; } }
+    // 43 is no whole number of steps of 4, 8 or 16, not from 0 and not from 8: one step too many goes past the end
+    Array<UInt64> *square = @[(UInt64)3, (UInt64)0, (UInt64)1, (UInt64)9, (UInt64)2, (UInt64)5, (UInt64)4, (UInt64)17]; Array<UInt64> *plain = @[(UInt64)0, (UInt64)1, (UInt64)2, (UInt64)3, (UInt64)5, (UInt64)8, (UInt64)13, (UInt64)43];
+    UInteger at = (UInteger)((self.number + k * (1 + self.number / 8)) % 8); return self.isSquare ? square[at] : plain[at];
+}
+- (UInt64)total:(String *)n
+{
+    if ([n isEqualToString:@"1"]) { return 1; }
+    NamePair two = [Ready factors:n]; if (two.second.length == 0) { return [self length:n]; }
+    return [self length:two.first] * [self length:two.second];
+}
+- (void)functionCase:(UInteger)k number:(UInt64)number shared:(BOOL)shared
+{
+    Fun *f = self.all[k].made; [self.dims removeAllObjects]; self.number = number; self.isSquare = NO; String *symbol = self.all[k].symbol;
+    for (NamePair b in f.bounds) {
+        NamePair two = [Ready factors:b.second]; if (two.second.length == 0) { if (![self.dims containsObject:b.second]) { [self.dims addObject:b.second]; } continue; }
+        self.isSquare = YES; if (![self.dims containsObject:two.first]) { [self.dims addObject:two.first]; } if (![self.dims containsObject:two.second]) { [self.dims addObject:two.second]; }
+    }
+    UInt64 most = 0; for (NamePair b in f.bounds) { UInt64 n = [self total:b.second]; if (n > most) { most = n; } }
+    UInt64 len = most + 32 + f.params.count; MutableArray<PointerInC *> *all = [PointerInC of:f]; Int64 free = 0;
+    for (UInteger i = 0; i < all.count; i++) {
+        PointerInC *q = all[i]; if (shared && !q.isAlone) { q.array = 0; q.at = 16 + free; } else { q.array = i + 1; q.at = 16; }
+        if (!q.isAlone) { free += 1; }
+    }
+    Runner *r = [[Runner alloc] init]; r.tables = self.tables; Memory *m = r.memory; for (UInteger i = 0; i < (all.count + 1) * 32 + 1; i++) { [m.blocks addObject:[Chunk new]]; }
+    for (UInteger i = 0; i < f.params.count; i++) {
+        Param *p = f.params[i]; UInt64 seed = (UInt64)i + 1 + number * 31;
+        if (!p.isPointer) {
+            UInt64 v = 0;
+            if (p.number == UInt64Number) { v = [self.dims containsObject:p.name] ? [self length:p.name] : number % 13 == 0 ? [Cells cellOf:[Samples whole:seed]] : seed * 7919 % 97; } else { v = [Samples cell:p.number seed:seed]; }
+            [r.passed addObject:(PassedOn){.type = p.number, .value = v}]; continue;
+        }
+        MemoryPlace l = [MemoryPlace new];
+        for (PointerInC *q in all) { for (UInteger j = 0; j < q.fields.count; j++) { if (l.block == 0 && [q.fields[j].name isEqualToString:p.name]) { l = (MemoryPlace){.block = q.array * 32 + j + 1, .at = q.at}; } } }
+        if (!m.blocks[l.block].isThere) { [m fill:l.block length:len]; for (UInt64 j = 0; j < len; j++) { [m put:[Samples cell:p.number seed:((UInt64)l.block + 1) * 100003 + number * 7919 + j] at:(MemoryPlace){.block = l.block, .at = (Int64)j}]; } }
+        [r.passed addObject:(PassedOn){.isPointer = YES, .spot = l}];
+    }
+    // one C array per place, of structs where the pointer is to structs
+    MutableArray<PointerInC *> *homes = [MutableArray array]; MutableString *s = [MutableString string]; [s appendString:@"  {\n"];
+    for (PointerInC *q in all) { BOOL isKnown = NO; for (PointerInC *h in homes) { if (h.array == q.array) { isKnown = YES; } } if (!isKnown) { [homes addObject:q]; } }
+    for (PointerInC *q in homes) {
+        [s appendFormat:@"    static __attribute__((aligned(16))) %@ b%zu[] = {", [q structure], q.array];
+        for (UInt64 i = 0; i < len; i++) {
+            [s appendString:i > 0 ? @",{" : @"{"];
+            for (UInteger j = 0; j < q.fields.count; j++) { MemoryPlace l = (MemoryPlace){.block = q.array * 32 + j + 1, .at = (Int64)i}; [s appendFormat:@"%@.f%zu=%lluull", j > 0 ? @"," : @"", j, [m has:l] ? [m at:l] : 0]; }
+            [s appendString:@"}"];
+        }
+        [s appendString:@"};\n"];
+    }
+    MutableArray<String *> *texts = [MutableArray array]; MutableArray<UInteger> *spots = [MutableArray array]; MutableArray<UInteger> *which = [MutableArray array];
+    for (UInteger i = 0; i < f.params.count; i++) {
+        PassedOn v = r.passed[i];
+        if (v.isPointer) {
+            for (UInteger j = 0; j < all.count; j++) { if ([all[j].fields[0].name isEqualToString:f.params[i].name]) { [spots addObject:texts.count]; [which addObject:j]; [texts addObject:[String stringWithFormat:@"(void*)(b%zu + %lld)", all[j].array, all[j].at]]; break; } }
+        }
+        else if (v.type == FloatNumber) { [texts addObject:[String stringWithFormat:@"bits(%lluu)", v.value]]; }
+        else if (v.type == DoubleNumber) { [texts addObject:[String stringWithFormat:@"dbits(%lluull)", v.value]]; }
+        else { [texts addObject:[String stringWithFormat:@"(%@)%lluull", [HeaderText nameOf:v.type], v.value]]; }
+    }
+    BOOL hasEdges = NO; MutableArray<String *> *edges = [MutableArray array];
+    // the same call with arrays of just the length that `@bounds` gives, where one step further stops the program
+    for (UInteger before = 0; before < 2 && !shared; before++) {
+        MutableArray<String *> *own = [texts mutableCopy];
+        for (UInteger j = 0; j < spots.count; j++) {
+            PointerInC *q = all[which[j]];
+            for (NamePair b in f.bounds) { if ([b.first isEqualToString:q.fields[0].name]) { hasEdges = YES; own[spots[j]] = [String stringWithFormat:@"edge(b%zu + %lld, %llu * sizeof *b%zu, %zu)", q.array, q.at, [self total:b.second], q.array, before]; break; } }
+        }
+        [edges addObject:[String stringWithFormat:@"%@(%@);", symbol, [own componentsJoinedByString:@", "]]];
+    }
+    String *call = [String stringWithFormat:@"%@(%@)", symbol, [texts componentsJoinedByString:@", "]]; String *name = [String stringWithFormat:@"%@ case %llu%@", symbol, number, shared ? @" overlapping" : @""];
+    [r call:k deep:300 count:f.params.count]; if (r.isLate && !r.cells.wrong) { self.unfinished += 1; return; }
+    BOOL traps = r.cells.wrong; String *hush = self.prints ? @"hush(); " : @""; int code = traps ? 42 : 0;
+    // the model does not say what was printed before a trap
+    String *body = traps ? [String stringWithFormat:@"%@%@;", hush, call] : [self bodyFor:f name:name call:call given:r homes:homes length:len];
+    [s appendFormat:@"    fflush(stdout); pid_t pid = fork();\n    if (!pid) { int bad = 0; catch(); %@ fflush(stdout); _exit(bad != 0); }\n    bad += verdict(\"%@\", pid, %d);\n", body, name, code];
+    if (hasEdges) {
+        // one that traps is over with the first call
+        String *calls = traps ? edges[(UInteger)(number % 2)] : [String stringWithFormat:@"%@ %@", edges[0], edges[1]];
+        [s appendFormat:@"    fflush(stdout); pid = fork();\n    if (!pid) { catch(); %@%@ _exit(0); }\n    bad += verdict(\"%@, with nothing beside the arrays\", pid, %d);\n", hush, calls, name, code];
+    }
+    [s appendString:@"  }\n"]; [self.cases addObject:[s copy]]; self.runs += 1; if (traps) { self.traps += 1; }
+}
+- (String *)bodyFor:(Fun *)f name:(String *)name call:(String *)call given:(Runner *)r homes:(Array<PointerInC *> *)homes length:(UInt64)len
+{
+    MutableString *s = [MutableString string]; String *heard = @""; Memory *m = r.memory;
+    if (self.prints) {
+        MutableString *said = [MutableString string]; for (Byte b in m.printed) { [said appendFormat:@"%d,", (int)b]; }
+        [s appendString:@"int keep = listen(); "]; heard = [String stringWithFormat:@" static const uint8_t said[] = {%@0}; bad += heard(\"%@\", keep, said, %zu);", said, name, m.printed.count];
+    }
+    if (r.back == ArrayBack) {
+        Number t = f.givesArray; UInt64 n = r.backValue; MutableString *want = [MutableString string];
+        for (UInt64 i = 0; i < n; i++) { MemoryPlace l = (MemoryPlace){.block = r.backBlock, .at = r.backAt + (Int64)i}; [want appendFormat:@"%@%lluull", i > 0 ? @"," : @"", [m has:l] ? [m at:l] : 0]; }
+        if (n == 0) { [want appendString:@"0"]; }
+        [s appendFormat:@"Slice r = %@;%@ const uint64_t wn = %lluull; bad += diff(\"%@ length\", &r.n, &wn, 1, 8, 8, 0); static const %@ w[] = {%@}; if (!bad) bad += diff(\"%@ result\", r.p, w, %llu, %llu, %@);",
+            call, heard, n, name, [Oracle cellOf:t], want, name, n, [Oracle bytesOf:t], [Oracle kindOf:t]];
+    } else if (r.back == ValueBack) {
+        Number t = r.backType; [s appendFormat:@"%@ r = %@;%@ const %@ w = %lluull; bad += diff(\"%@ result\", &r, &w, 1, sizeof r, %@);", [HeaderText nameOf:t], call, heard, [Oracle cellOf:t], r.backValue, name, [Oracle kindOf:t]];
+    } else { [s appendFormat:@"%@;%@", call, heard]; }
+    for (PointerInC *q in homes) {
+        for (UInteger k = 0; k < q.fields.count; k++) {
+            Number t = q.fields[k].type; String *cells = [Oracle list:m block:q.array * 32 + k + 1 length:len end:@"ull"];
+            [s appendFormat:@" static const %@ w%zu_%zu[] = {%@}; bad += diff(\"%@, array of %@\", &b%zu[0].f%zu, w%zu_%zu, %llu, sizeof *b%zu, %@);",
+                [Oracle cellOf:t], q.array, k, cells, name, q.fields[k].name, q.array, k, q.array, k, len, q.array, [Oracle kindOf:t]];
+        }
+    }
+    return [s copy];
+}
+- (void)workOut
+{
+    [self findOutside]; BOOL own = [[Host setting:@"WYVE_OWN"] isEqualToString:@"1"]; Array<String *> *also = [[Host setting:@"WYVE_ALSO"] componentsSeparatedByString:@","];
+    for (Emittable *d in self.all) {
+        if (!d.kernel) { continue; }
+        // two or more, all of one type: arrays of different types never share memory
+        UInteger free = 0; BOOL isAlike = YES; Number first = NoNumber;
+        for (Param *p in d.kernel.sig.params) { if (p.isPointer && !p.noalias) { if (free == 0) { first = p.number; } else if (p.number != first) { isAlike = NO; } free += 1; } }
+        MutableArray<UInt64> *lengths = [Oracle lengthsFor:d.kernel];
+        for (UInteger c = 0; c < lengths.count; c++) {
+            for (int way = 0; way < (free >= 2 && isAlike ? 2 : 1); way++) {
+                @autoreleasepool { String *text = [self kernelCase:d.kernel number:c length:lengths[c] shared:way == 1]; if (self.why.length > 0) { return; } [self.cases addObject:text]; self.runs += 1; }
+            }
+        }
+    }
+    for (UInteger k = 0; k < self.all.count; k++) {
+        Fun *f = self.all[k].made; if (!f) { continue; }
+        if (self.isOutside[k]) { self.outside += 1; continue; }
+        // the prelude is the same in every program: a setting leaves it to those that test it, but for what is named
+        if (f.hands.count > 0 || f.also.count > 0 || (own && [Bare isPrelude:f.interface] && ![also containsObject:self.all[k].symbol])) { continue; }
+        UInteger free = 0; BOOL isAlike = YES; Number first = NoNumber; String *type = @"";
+        for (PointerInC *q in [PointerInC of:f]) {
+            if (q.isAlone) { continue; }
+            String *own_ = q.record ? q.record.type : @""; if (free == 0) { first = q.fields[0].type; type = own_; } else if (q.fields[0].type != first || ![own_ isEqualToString:type]) { isAlike = NO; } free += 1;
+        }
+        // without parameters there is but one way to call it
+        for (UInt64 c = 0; c < (f.params.count == 0 ? 1 : 96); c++) { for (int way = 0; way < (free >= 2 && isAlike ? 2 : 1); way++) { @autoreleasepool { [self functionCase:k number:c shared:way == 1]; } } }
+    }
+}
+- (String *)driver:(UInteger)patience sources:(String *)sources
+{
+    [self workOut]; if (self.why.length > 0) { return @""; }
+    Result<String *> *start = [String stringWithContentsOfFile:[sources stringByAppendingString:@"/oracle.c"]]; if (!start.ok) { self.why = @"oracle.c cannot be read"; return @""; }
+    MutableString *s = [MutableString string]; [s appendString:start.value]; for (Emittable *d in self.all) { [s appendString:[Oracle prototype:d]]; }
+    [s appendString:@"int main(void) {\n  int bad = 0;\n"];
+    for (UInteger i = 0; i < self.cases.count; i++) { if (i > 0) { [s appendFormat:@"  if (bad > %zu) return 1;\n", patience]; } [s appendString:self.cases[i]]; }
+    [s appendString:@"  return bad != 0;\n}\n"]; return [s copy];
+}
++ (String *)opened:(String *)ir
+{
+    Array<String *> *parts = [ir componentsSeparatedByString:@"\ndefine internal "]; MutableString *s = [MutableString string]; [s appendString:parts[0]];
+    for (UInteger i = 1; i < parts.count; i++) {
+        String *p = parts[i]; UInteger at = [Around find:@"@" in:p from:0]; UInteger end = [Around find:@"(" in:p from:at]; String *symbol = at < p.length ? [p substringFrom:at + 1 length:end - at - 1] : @"";
+        [s appendString:[symbol containsString:@"$"] && ![symbol containsString:@"."] ? @"\ndefine " : @"\ndefine internal "]; [s appendString:p];
+    }
+    return [s copy];
+}
+@end
