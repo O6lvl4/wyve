@@ -1,0 +1,130 @@
+// Where the largest or the least of many numbers is, and how large the largest is, spelled for LLVM: `wyve_packed_most`, `wyve_packed_sizes` and their like. Does what
+// `place_of`, `place_of_others` and `sizes` in `packed.rt` do.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Worded.wyv"
+
+/// A text in which names in braces stand for something, as `{v}` for the type of a vector
+@interface Filled : Object
+@property (strong) MutableArray<NamePair> *names;
+@property (strong) MutableArray<String *> *all;
+- (instancetype)init;
+/// `{name}` is this from here on
+- (void)let:(String *)name be:(String *)x;
+- (void)let:(String *)name number:(UInteger)n;
+- (void)add:(String *)text;
+- (String *)whole;
+@end
+@implementation Filled
+- (instancetype)init { self.names = [MutableArray array]; self.all = [MutableArray array]; return self; }
+- (void)let:(String *)name be:(String *)x
+{
+    NamePair p = [NamePair new]; p.first = [String stringWithFormat:@"{%@}", name]; p.second = x;
+    for (UInteger k = 0; k < self.names.count; k++) { if ([self.names[k].first isEqualToString:p.first]) { [self.names removeObjectAtIndex:k]; break; } }
+    [self.names addObject:p];
+}
+- (void)let:(String *)name number:(UInteger)n { [self let:name be:[String stringWithFormat:@"%zu", n]]; }
+- (void)add:(String *)text { String *t = text; for (NamePair p in self.names) { t = [t stringByReplacingOccurrencesOfString:p.first withString:p.second]; } [self.all addObject:t]; }
+- (String *)whole { MutableArray<String *> *all = [self.all mutableCopy]; return [all componentsJoinedByString:@""]; }
+@end
+
+@interface EmittedPlaces
+/// Is it one of these, and not about words?
++ (BOOL)has:(String *)how;
++ (String *)of:(String *)how;
+/// Of `int`s, with sixteen at a time, for 32 and more: the last ones are taken once more if they are no sixteen
++ (String *)place:(String *)how;
+/// Of numbers of 64 bits and of floats, eight or sixteen at a time: just the place, times 2^32. What is not a number is not larger than another, and none is larger than that
++ (String *)placeOfOthers:(String *)how;
+/// With 256 bytes at a time, for 32 numbers and more: the last ones are looked at once more if they are no 32
++ (String *)sizes:(String *)how;
+@end
+@implementation EmittedPlaces
++ (BOOL)has:(String *)how { return [how hasPrefix:@"most"] || [how hasPrefix:@"least"] || [how hasPrefix:@"sizes"]; }
++ (String *)of:(String *)how
+{
+    if ([how hasPrefix:@"sizes"]) { return [EmittedPlaces sizes:how]; }
+    return [how isEqualToString:@"most"] || [how isEqualToString:@"least"] ? [EmittedPlaces place:how] : [EmittedPlaces placeOfOthers:how];
+}
++ (String *)place:(String *)how
+{
+    Filled *s = [[Filled alloc] init]; BOOL more = [how isEqualToString:@"most"]; [s let:@"how" be:how]; [s let:@"name" be:more ? @"smax" : @"smin"]; [s let:@"far" be:more ? @"sgt" : @"slt"]; [s let:@"v" be:@"<16 x i32>"];
+    [s add:@"\ndefine internal i64 @wyve_packed_{how}(ptr nocapture readonly %x0, i32 %c0, i64 %n) nounwind alwaysinline {\nstart:\n  %one = insertelement {v} poison, i32 %c0, i64 0\n"];
+    [s add:@"  %than = shufflevector {v} %one, {v} poison, {v} zeroinitializer\n  %end = sub i64 %n, 32\n  br label %loop\nloop:\n  %i = phi i64 [ 0, %start ], [ %next, %loop ]\n"];
+    for (UInteger k = 0; k < 2; k++) { [s let:@"k" number:k]; [s add:@"  %a{k} = phi {v} [ %than, %start ], [ %b{k}, %loop ]\n"]; }
+    for (UInteger k = 0; k < 2; k++) {
+        [s let:@"k" number:k]; [s let:@"at" number:16 * k];
+        [s add:@"  %i{k} = add nuw i64 %i, {at}\n  %p{k} = getelementptr inbounds i32, ptr %x0, i64 %i{k}\n  %e{k} = load {v}, ptr %p{k}, align 4\n  %b{k} = call {v} @llvm.{name}.v16i32({v} %a{k}, {v} %e{k})\n"];
+    }
+    // the last turn begins 32 before the end
+    [s add:@"  %is.last = icmp eq i64 %i, %end\n  %on = add nuw i64 %i, 32\n  %next = call i64 @llvm.umin.i64(i64 %on, i64 %end)\n  br i1 %is.last, label %all, label %loop\n"];
+    [s add:@"all:\n  %b = call {v} @llvm.{name}.v16i32({v} %b0, {v} %b1)\n  %best = call i32 @llvm.vector.reduce.{name}.v16i32({v} %b)\n"];
+    [s add:@"  %is.more = icmp {far} i32 %best, %c0\n  br i1 %is.more, label %find, label %none\n"];
+    [s add:@"none:\n  ret i64 -1\n"];
+    [s add:@"find:\n  %two = insertelement {v} poison, i32 %best, i64 0\n  %same = shufflevector {v} %two, {v} poison, {v} zeroinitializer\n  %close = sub i64 %n, 16\n  br label %look\n"];
+    [s add:@"look:\n  %j = phi i64 [ 0, %find ], [ %then, %look ]\n  %q = getelementptr inbounds i32, ptr %x0, i64 %j\n  %f = load {v}, ptr %q, align 4\n"];
+    [s add:@"  %is = icmp eq {v} %f, %same\n  %any = call i1 @llvm.vector.reduce.or.v16i1(<16 x i1> %is)\n  %far = add nuw i64 %j, 16\n  %then = call i64 @llvm.umin.i64(i64 %far, i64 %close)\n  br i1 %any, label %found, label %look\n"];
+    [s add:@"found:\n  %bits = bitcast <16 x i1> %is to i16\n  %k = call i16 @llvm.cttz.i16(i16 %bits, i1 true)\n  %k64 = zext i16 %k to i64\n  %at = add i64 %j, %k64\n"];
+    [s add:@"  %high = shl i64 %at, 32\n  %low = zext i32 %best to i64\n  %said = or i64 %high, %low\n  ret i64 %said\n}\n"];
+    return [s whole];
+}
++ (String *)placeOfOthers:(String *)how
+{
+    Number t = [Worded kindOf:how]; BOOL more = [how hasPrefix:@"most"]; BOOL isLong = t == Int64Number; UInteger n = t == FloatNumber ? 16 : 8; Filled *s = [[Filled alloc] init];
+    [s let:@"how" be:how]; [s let:@"n" number:n]; [s let:@"e" be:isLong ? @"i64" : t == DoubleNumber ? @"double" : @"float"]; [s let:@"v" be:[String stringWithFormat:@"<%zu x %@>", n, isLong ? @"i64" : t == DoubleNumber ? @"double" : @"float"]];
+    [s let:@"over" be:isLong ? (more ? @"icmp sgt" : @"icmp slt") : more ? @"fcmp ogt" : @"fcmp olt"]; [s let:@"same" be:isLong ? @"icmp eq" : @"fcmp oeq"]; [s let:@"size" number:n == 16 ? 4 : 8]; [s let:@"two" number:2 * n];
+    [s add:@"\ndefine internal i64 @wyve_packed_{how}(ptr nocapture readonly %x0, {e} %c0, i64 %n) nounwind alwaysinline {\nstart:\n  %one = insertelement {v} poison, {e} %c0, i64 0\n"];
+    [s add:@"  %than = shufflevector {v} %one, {v} poison, <{n} x i32> zeroinitializer\n  %end = sub i64 %n, {two}\n  br label %loop\nloop:\n  %i = phi i64 [ 0, %start ], [ %next, %loop ]\n"];
+    for (UInteger k = 0; k < 2; k++) { [s let:@"k" number:k]; [s add:@"  %a{k} = phi {v} [ %than, %start ], [ %b{k}, %loop ]\n"]; }
+    for (UInteger k = 0; k < 2; k++) {
+        [s let:@"k" number:k]; [s let:@"at" number:n * k]; [s add:@"  %i{k} = add nuw i64 %i, {at}\n  %p{k} = getelementptr inbounds {e}, ptr %x0, i64 %i{k}\n  %e{k} = load {v}, ptr %p{k}, align {size}\n"];
+        [s add:@"  %o{k} = {over} {v} %e{k}, %a{k}\n  %b{k} = select <{n} x i1> %o{k}, {v} %e{k}, {v} %a{k}\n"];
+    }
+    // the last turn begins two of these before the end
+    [s add:@"  %is.last = icmp eq i64 %i, %end\n  %on = add nuw i64 %i, {two}\n  %next = call i64 @llvm.umin.i64(i64 %on, i64 %end)\n  br i1 %is.last, label %all, label %loop\n"];
+    [s add:@"all:\n  %o = {over} {v} %b0, %b1\n  %m{n} = select <{n} x i1> %o, {v} %b0, {v} %b1\n"];
+    // the larger of each two, until one is left
+    for (UInteger k = n; k > 1; k = k / 2) {
+        UInteger h = k / 2; MutableArray<String *> *low = [MutableArray array]; MutableArray<String *> *high = [MutableArray array]; [s let:@"k" number:k]; [s let:@"h" number:h];
+        for (UInteger j = 0; j < h; j++) { [low addObject:[String stringWithFormat:@"i32 %zu", j]]; [high addObject:[String stringWithFormat:@"i32 %zu", h + j]]; }
+        [s let:@"low" be:[low componentsJoinedByString:@", "]]; [s let:@"high" be:[high componentsJoinedByString:@", "]];
+        [s add:@"  %l{h} = shufflevector <{k} x {e}> %m{k}, <{k} x {e}> poison, <{h} x i32> <{low}>\n"];
+        [s add:@"  %h{h} = shufflevector <{k} x {e}> %m{k}, <{k} x {e}> poison, <{h} x i32> <{high}>\n"];
+        [s add:@"  %u{h} = {over} <{h} x {e}> %l{h}, %h{h}\n  %m{h} = select <{h} x i1> %u{h}, <{h} x {e}> %l{h}, <{h} x {e}> %h{h}\n"];
+    }
+    [s add:@"  %best = extractelement <1 x {e}> %m1, i64 0\n  %is.more = {over} {e} %best, %c0\n  br i1 %is.more, label %find, label %none\n"];
+    [s add:@"none:\n  ret i64 -1\n"];
+    [s add:@"find:\n  %two = insertelement {v} poison, {e} %best, i64 0\n  %like = shufflevector {v} %two, {v} poison, <{n} x i32> zeroinitializer\n  %close = sub i64 %n, {n}\n  br label %look\n"];
+    [s add:@"look:\n  %j = phi i64 [ 0, %find ], [ %then, %look ]\n  %q = getelementptr inbounds {e}, ptr %x0, i64 %j\n  %f = load {v}, ptr %q, align {size}\n"];
+    [s add:@"  %is = {same} {v} %f, %like\n  %any = call i1 @llvm.vector.reduce.or.v{n}i1(<{n} x i1> %is)\n  %far = add nuw i64 %j, {n}\n  %then = call i64 @llvm.umin.i64(i64 %far, i64 %close)\n  br i1 %any, label %found, label %look\n"];
+    [s add:@"found:\n  %bits = bitcast <{n} x i1> %is to i{n}\n  %k = call i{n} @llvm.cttz.i{n}(i{n} %bits, i1 true)\n  %k64 = zext i{n} %k to i64\n  %at = add i64 %j, %k64\n  %said = shl i64 %at, 32\n  ret i64 %said\n}\n"];
+    return [s whole];
+}
++ (String *)sizes:(String *)how
+{
+    BOOL isLong = [Worded kindOf:how] == Int64Number; BOOL isBeside = [how hasPrefix:@"sizes_beside"]; UInteger times = isLong ? 4 : 2; Filled *s = [[Filled alloc] init];
+    // so many in one, and so many of these at a time
+    [s let:@"how" be:how]; [s let:@"v" be:isLong ? @"<8 x i64>" : @"<16 x i32>"]; [s let:@"e" be:isLong ? @"i64" : @"i32"]; [s let:@"shift" number:isLong ? 3 : 2]; [s let:@"size" number:isLong ? 8 : 4];
+    if (isBeside) {
+        [s add:@"\ndefine internal i64 @wyve_packed_{how}(ptr nocapture readonly %o, ptr nocapture readonly %x0, {e} %held, i64 %n) nounwind alwaysinline {\nstart:\n  %end = sub i64 %n, 32\n"];
+        [s add:isLong ? @"  %many = add i64 %held, 0\n" : @"  %many = zext i32 %held to i64\n"];
+        [s add:@"  %to = ptrtoint ptr %o to i64\n  %at = ptrtoint ptr %x0 to i64\n  %bytes = shl i64 %n, {shift}\n  %its = shl i64 %many, {shift}\n  %after = sub i64 %to, %at\n  %before = sub i64 %at, %to\n"];
+        [s add:@"  %one = icmp uge i64 %after, %bytes\n  %two = icmp uge i64 %before, %its\n  %apart = and i1 %one, %two\n  br i1 %apart, label %loop, label %none\n"];
+    } else { [s add:@"\ndefine internal i64 @wyve_packed_{how}(ptr nocapture readonly %x0, i64 %n) nounwind alwaysinline {\nstart:\n  %end = sub i64 %n, 32\n  br label %loop\n"]; }
+    [s add:@"loop:\n  %i = phi i64 [ 0, %start ], [ %next, %loop ]\n"];
+    for (UInteger k = 0; k < times; k++) {
+        [s let:@"k" number:k]; [s add:@"  %a{k} = phi {v} [ zeroinitializer, %start ], [ %b{k}, %loop ]\n"];
+        if (!isLong) { [s add:@"  %c{k} = phi {v} [ zeroinitializer, %start ], [ %d{k}, %loop ]\n"]; }
+    }
+    for (UInteger k = 0; k < times; k++) {
+        [s let:@"k" number:k]; [s let:@"from" number:(isLong ? 8 : 16) * k]; [s add:@"  %i{k} = add nuw i64 %i, {from}\n  %p{k} = getelementptr inbounds {e}, ptr %x0, i64 %i{k}\n  %e{k} = load {v}, ptr %p{k}, align {size}\n"];
+        [s add:isLong ? @"  %s{k} = ashr {v} %e{k}, splat (i64 63)\n  %u{k} = xor {v} %e{k}, %s{k}\n  %b{k} = or {v} %a{k}, %u{k}\n" : @"  %b{k} = call {v} @llvm.smax.v16i32({v} %a{k}, {v} %e{k})\n  %d{k} = call {v} @llvm.smin.v16i32({v} %c{k}, {v} %e{k})\n"];
+    }
+    [s add:@"  %is.last = icmp eq i64 %i, %end\n  %on = add nuw i64 %i, 32\n  %next = call i64 @llvm.umin.i64(i64 %on, i64 %end)\n  br i1 %is.last, label %all, label %loop\nall:\n"];
+    [s add:isLong ? @"  %x = or {v} %b0, %b1\n  %y = or {v} %b2, %b3\n  %z = or {v} %x, %y\n  %any = call i64 @llvm.vector.reduce.or.v8i64({v} %z)\n  %said = add i64 %any, 1\n  ret i64 %said\n" : @"  %b = call {v} @llvm.smax.v16i32({v} %b0, {v} %b1)\n  %d = call {v} @llvm.smin.v16i32({v} %d0, {v} %d1)\n  %most = call i32 @llvm.vector.reduce.smax.v16i32({v} %b)\n  %least = call i32 @llvm.vector.reduce.smin.v16i32({v} %d)\n  %up = sext i32 %most to i64\n  %low = sext i32 %least to i64\n  %down = sub i64 0, %low\n  %size = call i64 @llvm.smax.i64(i64 %up, i64 %down)\n  %said = call i64 @llvm.smax.i64(i64 %size, i64 1)\n  ret i64 %said\n"];
+    [s add:isBeside ? @"none:\n  ret i64 -1\n}\n" : @"}\n"];
+    return [s whole];
+}
+@end

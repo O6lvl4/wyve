@@ -103,6 +103,17 @@ pub fn written(folder: &str, at: usize, path: &str) {
                     text(&format!("== loop {} of {}", how, f.symbol), &mut after);
                     text("-- best", &mut after);
                     code(&g.body, &mut after);
+                    // the functions that it calls for many rounds at once
+                    let mut names: Vec<String> = Vec::new();
+                    g.body.each(&mut |s| if let Code::Packed(p) = s {
+                        if !names.contains(&p.how) {
+                            names.push(p.how.clone());
+                        }
+                    });
+                    for how_named in names.iter() {
+                        text("-- packed", &mut after);
+                        after.push(wyve::packed::function(how_named, how == 1, how == 2));
+                    }
                 }
             }
         }

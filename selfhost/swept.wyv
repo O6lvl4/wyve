@@ -8,6 +8,8 @@
 #import "Sweep.wyv"
 #import "Looped.wyv" #import "Sweeping.wyv"
 #import "Bounding.wyv"
+#import "EmittedPacked.wyv"
+#import "EmittedPlaces.wyv"
 
 @interface Shown
 + (void)made:(String *)name code:(Array<Code *> *)all;
@@ -15,6 +17,8 @@
 + (void)values:(Array<Val *> *)all;
 + (void)ways:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs;
 + (void)loop:(Code *)w of:(Fun *)f;
+/// The functions that it calls for many rounds at once
++ (void)packed:(Array<Code *> *)all arm:(BOOL)arm x86:(BOOL)x86;
 @end
 @implementation Shown
 + (void)made:(String *)name code:(Array<Code *> *)all { [Writer text:name]; [Writer codes:all]; }
@@ -34,6 +38,12 @@
     if (!n) { [Shown none:@"-- bounded"]; return; }
     MutableArray<Code *> *all = [n before]; Code *quick = [Swept repeat:[Asking is:[Swept word:n.w.i] below:[Swept word:@".until"]] body:n.round];
     [all addObject:[Swept when:[Asking is:@".fine" number:1] then:@[quick] otherwise:@[[Swept repeat:c body:b]]]]; [Shown made:@"-- bounded" code:all];
+}
++ (void)packed:(Array<Code *> *)all arm:(BOOL)arm x86:(BOOL)x86
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Sweeping every:all into:each]; MutableArray<String *> *names = [MutableArray array];
+    for (Code *c in each) { if (c.kind == PackedCode) { if (![names containsObject:c.of]) { [names addObject:c.of]; } } }
+    for (String *x in names) { [Writer text:@"-- packed"]; [Writer text:[EmittedPlaces has:x] ? [EmittedPlaces of:x] : [PackedLines of:x arm:arm x86:x86]]; }
 }
 + (void)loop:(Code *)w of:(Fun *)f
 {
@@ -62,7 +72,8 @@ int main(void)
                 for (Code *c in each) { if (c.kind == WhileCode) { [Writer text:[String stringWithFormat:@"== loop %d of %@", n, f.symbol]]; [Shown loop:c of:f]; n += 1; } }
                 for (int way = 0; way < 3; way++) {
                     UInt64 how = [r number]; [Writer text:[String stringWithFormat:@"== loop %llu of %@", how, g.symbol]];
-                    [Shown made:@"-- best" code:g.accel == 0 ? [Rounds of:g.body how:ways[(UInteger)how] in:g] : g.body];
+                    MutableArray<Code *> *best = [MutableArray array]; if (g.accel == 0) { [best addObjectsFromArray:[Rounds of:g.body how:ways[(UInteger)how] in:g]]; } else { [best addObjectsFromArray:g.body]; }
+                    [Shown made:@"-- best" code:best]; [Shown packed:best arm:how == 1 x86:how == 2];
                 }
             }
         }
