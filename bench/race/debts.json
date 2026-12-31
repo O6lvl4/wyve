@@ -3,10 +3,6 @@
     "building 11 programs": 1.2
   },
   "Linux-x86_64": {
-    "building 11 programs": 1.16,
-    "move 4096 structs": 1.12,
-    "move 4096 structs / C++": 1.11,
-    "sum a 1 MB list": 1.47,
-    "sum a 1 MB list / C++": 1.5
+    "building 11 programs": 1.16
   }
 }
