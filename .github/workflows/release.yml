@@ -95,6 +95,8 @@ jobs:
         with:
           name: wyvec-${{ matrix.os == 'ubuntu-24.04' && 'linux-x86_64' || 'linux-arm64' }}
       - run: tar -xJf wyvec-*.tar.xz && mkdir -p build && cp wyvec-*/wyvec build/wyvec && build/wyvec --version
+      # many programs here have to stop at a check. The system starts one more for each of them, to report it, and those once took all of the memory.
+      - run: sudo sysctl -w kernel.core_pattern=/dev/null
       - run: build/wyvec exe tests/scripts/programs.wyv -o programs && ./programs build/wyvec ${{ matrix.part }}
       - run: build/wyvec exe tests/scripts/oracle.wyv -o oracle && ./oracle build/wyvec ${{ matrix.part }}
       - if: startsWith(matrix.part, '1/')

@@ -66,6 +66,8 @@ jobs:
         with:
           name: wyve-bin
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
+      # many programs here have to stop at a check. The system starts one more for each of them, to report it, and those once took all of the memory.
+      - run: sudo sysctl -w kernel.core_pattern=/dev/null
       - run: build/wyvec exe tests/scripts/programs.wyv -o programs && ./programs build/wyvec ${{ matrix.part }}
       - run: build/wyvec exe tests/scripts/oracle.wyv -o oracle && ./oracle build/wyvec ${{ matrix.part }}
       - if: matrix.part == '1/6'
