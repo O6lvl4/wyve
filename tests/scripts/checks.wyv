@@ -1,0 +1,86 @@
+// Short programs that `wyvec check` has to take, or to refuse: `tests/checks.txt` has them one after the other. In front of each stands what is to come of it,
+//
+//     == refused WVN014: read ahead
+//
+// that is `ok`, `refused` or `unsupported`, then the code of the mistake if it is about that, and a name.
+//
+//     wyvec exe tests/scripts/checks.wyv -o checks && ./checks build/wyvec [part of a name]
+//
+// It is run from the root of the repository.
+
+#import "../../selfhost/scripts/Shell.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+
+const UInteger lots = 16;
+
+@interface Checked : Object
+@property (copy) String *wyvec;
+@property (copy) String *folder;
+/// Those whose names have this in them, or all
+@property (copy) String *part;
+/// What is in front of the first `mark`
++ (String *)first:(String *)text before:(String *)mark;
+/// The number that wyvec ends with if `want` comes of a program, or -1
++ (int)ends:(String *)want;
+/// Has `out` the code of this mistake, and no other?
++ (BOOL)has:(String *)out only:(String *)code;
+/// What is wrong with it, or `@""`. `text`: with the line in front
+- (String *)wrong:(String *)text number:(UInteger)n;
+/// Every one of `lots` programs, and how many that were in the file `N.count`; `NO` if one is wrong
+- (BOOL)lot:(UInteger)n;
+@end
+@implementation Checked
++ (String *)first:(String *)text before:(String *)mark { Array<String *> *parts = [text componentsSeparatedByString:mark]; return parts[0]; }
++ (int)ends:(String *)want { return [want isEqualToString:@"ok"] ? 0 : [want isEqualToString:@"refused"] ? 1 : [want isEqualToString:@"unsupported"] ? 3 : -1; }
++ (BOOL)has:(String *)out only:(String *)code
+{
+    Array<String *> *parts = [out componentsSeparatedByString:@"WVN"]; BOOL found = NO;
+    for (UInteger i = 1; i < parts.count; i++) {
+        String *p = parts[i]; UInteger n = 0; while (n < p.length && [p characterAtIndex:n] >= '0' && [p characterAtIndex:n] <= '9') { n += 1; }
+        if (n == 0) { continue; }
+        if (![[p substringToIndex:n] isEqualToString:[code substringFromIndex:3]]) { return NO; }
+        found = YES;
+    }
+    return found;
+}
+- (String *)wrong:(String *)text number:(UInteger)n
+{
+    String *head = [Checked first:text before:@"\n"]; UInteger end = head.length; String *how = [Checked first:head before:@":"];
+    Array<String *> *words = [how componentsSeparatedByString:@" "]; int want = [Checked ends:words[0]];
+    if (want < 0) { return [@"nobody knows what is to come of it: " stringByAppendingString:head]; }
+    String *file = [String stringWithFormat:@"%@/t%zu.wyv", self.folder, n]; String *out = [String stringWithFormat:@"%@/t%zu.out", self.folder, n];
+    if (![[text substringFromIndex:end + 1] writeToFile:file]) { return @"cannot be written"; }
+    [Shell run:[String stringWithFormat:@"%@ check %@ > %@ 2>&1; echo \"ends with $?\" >> %@", [Shell program:self.wyvec], [Shell quoted:file], [Shell quoted:out], [Shell quoted:out]]];
+    String *said = [Programs read:out];
+    if (![said hasSuffix:[String stringWithFormat:@"ends with %d\n", want]]) { return [String stringWithFormat:@"%@\n  should end with %d:\n%@", head, want, said]; }
+    if (words.count > 1) { if (![Checked has:said only:words[1]]) { return [String stringWithFormat:@"%@\n  should be about that and nothing else:\n%@", head, said]; } }
+    return @"";
+}
+- (BOOL)lot:(UInteger)n
+{
+    Array<String *> *all = [[@"\n" stringByAppendingString:[Programs read:@"tests/checks.txt"]] componentsSeparatedByString:@"\n== "]; UInteger count = 0; BOOL ok = YES;
+    for (UInteger i = 1 + n; i < all.count; i += lots) {
+        String *text = [all[i] stringByAppendingString:@"\n"];
+        if (self.part.length > 0) { if (![[Checked first:text before:@"\n"] containsString:self.part]) { continue; } }
+        String *what = [self wrong:text number:i]; count += 1;
+        if (what.length > 0) { Log(@"%@", what); ok = NO; }
+    }
+    [[String stringWithFormat:@"%zu", count] writeToFile:[String stringWithFormat:@"%@/%zu.count", self.folder, n]];
+    return ok;
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; Checked *c = [[Checked alloc] init];
+    if (given.count != 2 && given.count != 3 && given.count != 5) { Log(@"usage: checks wyvec [part of a name]"); return 2; }
+    c.wyvec = given[1]; c.part = given.count > 2 ? given[2] : @"";
+    if (given.count == 5) { c.folder = given[3]; return [c lot:(UInteger)given[4].integerValue] ? 0 : 1; }
+    c.folder = [Shell folder];
+    BOOL ok = [Shell again:[String stringWithFormat:@"%@ %@ %@", [Shell quoted:c.wyvec], [Shell quoted:c.part], [Shell quoted:c.folder]] count:lots width:8];
+    Integer sum = 0; for (UInteger i = 0; i < lots; i++) { sum += [Programs read:[String stringWithFormat:@"%@/%zu.count", c.folder, i]].integerValue; }
+    [Shell remove:c.folder];
+    if (sum == 0) { Log(@"no programs: this is run from the root of the repository"); return 1; }
+    if (ok) { Log(@"%zd short programs are taken or refused as they should", sum); }
+    return ok ? 0 : 1;
+}

@@ -66,7 +66,9 @@ jobs:
       - run: python3 test.py quick ${{ matrix.part }}
       # the tests that are in Wyve
       - if: matrix.part == '1/6'
-        run: build/wyvec exe tests/scripts/little.wyv -o little && ./little build/wyvec
+        run: |
+          build/wyvec exe tests/scripts/little.wyv -o little && ./little build/wyvec
+          build/wyvec exe tests/scripts/checks.wyv -o checks && ./checks build/wyvec
 
   # Programs without an operating system, started in QEMU.
   bare:
