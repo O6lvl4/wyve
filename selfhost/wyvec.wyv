@@ -126,9 +126,9 @@
     self.says = !isTest; Judged *r = nil;
     if (isTest) { Flat *p = [self readProgram]; if (p) { r = [self reach:p]; } } else { r = [self reachAll]; }
     if (!r) { return NO; }
-    Overall *o = r.checked; Building *b = r.made;
-    if (o.program.mistakes.count > 0) {
-        if (isTest) { for (Four m in o.program.mistakes) { Log(@"wrong %zu %@ | %@", m.line, m.a, [Written inLine:m.b]); } } else { [self tell:o.program.mistakes]; }
+    Overall *o = r.checked; Building *b = r.made; Flat *whose = o.program;
+    if (whose.mistakes.count > 0) {
+        if (isTest) { for (Four m in whose.mistakes) { Log(@"wrong %zu %@ | %@", m.line, m.a, [Written inLine:m.b]); } } else { [self tell:whose.mistakes]; }
         return NO;
     }
     if (!b) { return NO; }

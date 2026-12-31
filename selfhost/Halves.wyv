@@ -25,10 +25,10 @@
 /// `lo + (hi - lo) / 2`, or `(lo + hi) / 2`
 - (BOOL)isMiddle:(Val *)e;
 /// `e` with each element at the middle read as one that is there
-- (Val *)value:(Val *)e;
+- (Val *)halvedValue:(Val *)e;
 /// What may be in the loop, and no more than the middle, or one next to it, is put into the ends
-- (Code *)code:(Code *)c;
-- (MutableArray<Code *> *)codes:(Array<Code *> *)all;
+- (Code *)halvedCode:(Code *)c;
+- (MutableArray<Code *> *)halvedCodes:(Array<Code *> *)all;
 /// What comes in place of `while (c) b`, or `nil`
 + (MutableArray<Code *> *)loop:(Val *)c body:(Array<Code *> *)b;
 @end
@@ -53,7 +53,7 @@
     Val *a = sum.parts[0]; Val *b = sum.parts[1];
     return ([Bitwise is:a type:t variable:self.low] && [Bitwise is:b type:t variable:self.high]) || ([Bitwise is:a type:t variable:self.high] && [Bitwise is:b type:t variable:self.low]);
 }
-- (Val *)value:(Val *)e
+- (Val *)halvedValue:(Val *)e
 {
     if (e.kind == LoadVal) {
         Val *i = e.parts[0]; BOOL isThere = NO;
@@ -68,21 +68,21 @@
         }
     } else if (e.kind != BinVal && e.kind != CmpVal && e.kind != NegVal && e.kind != MathVal && e.kind != ConvVal) { return e; }
     Val *new = [Val make:e.kind type:e.type]; new.to = e.to; new.op = e.op; new.name = e.name; new.limit = e.limit; new.bits = e.bits;
-    for (Val *a in e.parts) { [new.parts addObject:[self value:a]]; }
+    for (Val *a in e.parts) { [new.parts addObject:[self halvedValue:a]]; }
     return new;
 }
-- (Code *)code:(Code *)c
+- (Code *)halvedCode:(Code *)c
 {
     Number t = self.type;
     switch (c.kind) {
         case AssumeCode: case RetCode: return c;
-        case GiveCode: { Code *g = [Code make:GiveCode]; g.type = c.type; [g.values addObject:[self value:c.values[0]]]; return g; }
-        case IfCode: { Code *new = [Code when:[self value:c.values[0]]]; [new.body addObjectsFromArray:[self codes:c.body]]; [new.otherwise addObjectsFromArray:[self codes:c.otherwise]]; return new; }
+        case GiveCode: { Code *g = [Code make:GiveCode]; g.type = c.type; [g.values addObject:[self halvedValue:c.values[0]]]; return g; }
+        case IfCode: { Code *new = [Code when:[self halvedValue:c.values[0]]]; [new.body addObjectsFromArray:[self halvedCodes:c.body]]; [new.otherwise addObjectsFromArray:[self halvedCodes:c.otherwise]]; return new; }
         case SetCode: {
             BOOL up = [c.name isEqualToString:self.low]; Val *e = c.values[0];
             if (!up && ![c.name isEqualToString:self.high]) {
                 if ([c.name isEqualToString:self.middle]) { self.failed = YES; return c; }
-                return [Code set:c.type name:c.name to:[self value:e]];
+                return [Code set:c.type name:c.name to:[self halvedValue:e]];
             }
             if ([Bitwise is:e type:c.type variable:self.middle]) { return c; }
             if (e.kind != BinVal || e.type != t || e.op != (up ? Add : Sub)) { self.failed = YES; return c; }
@@ -93,19 +93,19 @@
         default: self.failed = YES; return c;
     }
 }
-- (MutableArray<Code *> *)codes:(Array<Code *> *)all { MutableArray<Code *> *out = [MutableArray array]; for (Code *c in all) { [out addObject:[self code:c]]; } return out; }
+- (MutableArray<Code *> *)halvedCodes:(Array<Code *> *)all { MutableArray<Code *> *out = [MutableArray array]; for (Code *c in all) { [out addObject:[self halvedCode:c]]; } return out; }
 + (MutableArray<Code *> *)loop:(Val *)c body:(Array<Code *> *)b
 {
     Number t = c.type;
     if (c.kind != CmpVal || (t != UInt64Number && t != IntNumber) || (c.op != Less && c.op != LessEqual)) { return nil; }
     if (c.parts[0].kind != VarVal || c.parts[1].kind != VarVal) { return nil; }
-    MutableArray<Code *> *all = [Bitwise listed:b];
+    MutableArray<Code *> *all = [Bitwise statements:b];
     if (all.count == 0) { return nil; }
     Code *first = all[0]; Halves *h = [[Halves alloc] init]; h.type = t; h.low = c.parts[0].name; h.high = c.parts[1].name; h.middle = first.name;
     if (first.kind != SetCode || first.type != t || [h.middle isEqualToString:h.low] || [h.middle isEqualToString:h.high] || [h.low isEqualToString:h.high]) { return nil; }
     if (![h isMiddle:first.values[0]]) { return nil; }
     MutableArray<Code *> *turned = [MutableArray array];
-    for (UInteger k = all.count; k > 1; k--) { Code *new = [h code:all[k - 1]]; if (h.failed) { return nil; } [turned addObject:new]; }
+    for (UInteger k = all.count; k > 1; k--) { Code *new = [h halvedCode:all[k - 1]]; if (h.failed) { return nil; } [turned addObject:new]; }
     if (h.ways.count == 0) { return nil; }
     Val *low = [Val var:t name:h.low]; Val *high = [Val var:t name:h.high]; Val *far = [Rounds make:t op:WrapSub of:high and:low];
     MutableArray<Code *> *round = [MutableArray array]; [round addObject:[Code set:t name:h.middle to:[Rounds make:t op:WrapAdd of:low and:[Rounds make:t op:ShiftRight of:far and:[Val lit:t bits:1]]]]];

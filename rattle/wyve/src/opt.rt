@@ -1013,8 +1013,7 @@ fn marks_others(s: &Code) -> bool {
 }
 
 /// Eight rounds of the innermost loops at once, where small numbers are worth asking for. `known` is what the variables
-/// can be before `s`. Without a function no sweep is
-/// tried.
+/// can be before `s`. Without a function no sweep is tried.
 fn rounds(f: Option<&Fun>, how: Asking, s: &Code, known: &Ranges) -> Code {
     match s {
         Code::Seq(a, b) => {
@@ -1034,7 +1033,7 @@ fn rounds(f: Option<&Fun>, how: Asking, s: &Code, known: &Ranges) -> Code {
                     Some((first, calm)) => seq(first, branch(cmp(WORD, Op::Eq, uv(SMALL), u64_of(1)), calm, quick)),
                     None => quick,
                 };
-                let quick = match (marked_sums(f, how, &n.all), c) {
+                let quick = match (f.and_then(|f| marked_sums(f, how, &n.all)), c) {
                     (Some((from, all)), Val::Cmp(WORD, Op::Lt, at, to)) => {
                         let left = bin(Op::WrapSub, (**to).clone(), (**at).clone());
                         branch(cmp(WORD, Op::Lt, left, u64_of(from)), quick, all)
