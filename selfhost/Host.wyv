@@ -19,6 +19,25 @@
 + (int)about:(Byte *)bytes count:(UInteger)count;
 @end
 
+/// What `/proc/cpuinfo` says of an x86, with `WYVE_CPU=native`; with anything else there is nothing in it. Does what `Cpu` in `system.rt` does, where it is told
+/// on which machines all this was measured.
+@interface OwnCpu : Object
+@property BOOL isIntel;
+@property BOOL isAmd;
+@property Integer family;
+@property Integer model;
+@property (strong) MutableArray<String *> *flags;
++ (OwnCpu *)here;
+/// Those with the instructions to load only the bytes that are told
+- (BOOL)masks;
+- (Asked)asking;
+- (Scatter)scatter;
+/// Does a vector of 64 bytes take less than two of 32?
+- (BOOL)isFull;
+/// Is it worth reading several places of a table with one instruction?
+- (BOOL)gathers;
+@end
+
 @interface Host
 /// To standard error, where what is wrong goes
 + (void)tell:(String *)text;
@@ -51,6 +70,42 @@
 /// This program, from the root on
 + (String *)ownPath;
 @end
+@implementation OwnCpu
++ (OwnCpu *)here
+{
+    OwnCpu *c = [[OwnCpu alloc] init]; c.flags = [MutableArray array];
+    if (![[Host setting:@"WYVE_CPU"] isEqualToString:@"native"] || [Host isMac]) { return c; }
+    String *folder = [Shell folder]; String *about = [Host output:@"for x in vendor_id 'cpu family' model flags; do grep -m1 \"^$x[[:space:]]*:\" /proc/cpuinfo; done" in:folder]; [Shell remove:folder];
+    for (String *l in [about componentsSeparatedByString:@"\n"]) {
+        Array<String *> *p = [l componentsSeparatedByString:@":"]; if (p.count < 2) { continue; }
+        String *value = [p[1] stringByTrimmingCharactersInSet:CharacterSet.whitespaceCharacterSet]; Result<Integer> *n = [value parseInteger];
+        if ([l hasPrefix:@"vendor_id"]) { c.isIntel = [value isEqualToString:@"GenuineIntel"]; c.isAmd = [value isEqualToString:@"AuthenticAMD"]; }
+        if ([l hasPrefix:@"cpu family"]) { if (n.ok) { c.family = n.value; } }
+        if ([l hasPrefix:@"model"]) { if (n.ok) { c.model = n.value; } }
+        if ([l hasPrefix:@"flags"]) { for (String *f in [value componentsSeparatedByString:@" "]) { [c.flags addObject:f]; } }
+    }
+    return c;
+}
+- (BOOL)masks { for (String *f in @[@"avx512bw", @"avx512vl", @"bmi2"]) { if (![self.flags containsObject:f]) { return NO; } } return YES; }
+- (Asked)asking
+{
+    // by its model, as some hosts hide that a 9V74 has AVX-512
+    Integer m = self.model;
+    if (self.isAmd && self.family == 25) { return m <= 15 || (m >= 32 && m <= 95) ? UnderAsked : ManyAsked; }
+    if ((self.isAmd && self.family == 26) || (self.isIntel && self.family == 6 && (m == 106 || m == 173 || m == 207))) { return ManyAsked; }
+    return [Host setting:@"WYVE_CPU"].length == 0 ? PlainAsked : SmallAsked;
+}
+- (Scatter)scatter { return self.isAmd && self.family == 25 && ![self masks] ? FreeScatter : OneScatter; }
+- (BOOL)isFull { return !self.isAmd || self.family != 25; }
+- (BOOL)gathers
+{
+    Integer m = self.model;
+    if (self.isIntel && self.family == 6 && (m == 106 || m == 108)) { return NO; }
+    if (self.isAmd && self.family == 25 && ((m >= 16 && m <= 31) || m >= 96)) { return NO; }
+    return !self.isAmd || self.family != 26;
+}
+@end
+
 @implementation Host
 + (void)tell:(String *)text { [HostCalls file:2 write:text count:text.length]; }
 + (String *)setting:(String *)name { Result<String *> *v = [Environment valueForName:name]; if (v.ok) { return v.value; } return @""; }
@@ -127,8 +182,9 @@
     BOOL isX86 = [Host isX86]; BOOL isMac = [Host isMac];
     Aim *t = [Aim named:isMac ? (isX86 ? @"mac-x86" : @"mac-arm") : isX86 ? @"linux-x86" : @"linux-arm"];
     // four side by side was measured on the Arm of Apple, one on x86
-    t.scatter = isX86 ? OneScatter : FourScatter; t.isFull = YES;
-    t.isMasked = [[Host setting:@"WYVE_SCAN"] isEqualToString:@"masked"];
+    t.scatter = isX86 ? OneScatter : FourScatter; t.isFull = YES; String *scan = [Host setting:@"WYVE_SCAN"]; t.isMasked = NO;
+    if (isX86) { OwnCpu *c = [OwnCpu here]; t.how = [c asking]; t.scatter = [c scatter]; t.isFull = [c isFull]; t.isMasked = [c masks]; }
+    if ([scan isEqualToString:@"masked"] || [scan isEqualToString:@"steps"]) { t.isMasked = [scan isEqualToString:@"masked"]; }
     Array<String *> *asked = @[@"small", @"pairs", @"plain", @"under", @"many"]; Array<Asked> *how = @[SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked]; String *ask = [Host setting:@"WYVE_ASK"];
     for (UInteger i = 0; i < asked.count; i++) { if ([asked[i] isEqualToString:ask]) { t.how = how[i]; } }
     Array<String *> *ways = @[@"free", @"one", @"four"]; Array<Scatter> *scatter = @[FreeScatter, OneScatter, FourScatter]; String *way = [Host setting:@"WYVE_SCATTER"];
@@ -143,7 +199,10 @@
     [out appendString:quick ? @" -O1" : @" -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700"]; [out appendString:@" -Wno-override-module"];
     String *cpu = [Host setting:@"WYVE_CPU"];
     if (cpu.length > 0) { [out appendString:isX86 ? @" -march=" : @" -mcpu="]; [out appendString:[Shell quoted:cpu]]; }
-    if (isX86 && [[Host setting:@"WYVE_GATHER"] isEqualToString:@"no"]) { [out appendString:@" -mno-gather"]; }
+    if (isX86) {
+        String *said = [Host setting:@"WYVE_GATHER"]; OwnCpu *c = [OwnCpu here];
+        if ([said isEqualToString:@"no"] || ![c gathers]) { [out appendString:@" -mno-gather"]; }
+    }
     // on Linux a shared library has to be made of code that can lie anywhere
     if (!isProgram && ![Host isMac]) { [out appendString:@" -fPIC"]; }
     return [out copy];
