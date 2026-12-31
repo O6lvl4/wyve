@@ -115,10 +115,14 @@ pub fn shown(t: Number) -> &'static str {
 /// The type in the names of the prelude's functions that there are one of for each type.
 /// The length of an array without room for `.all`: twice as long, or as long as that if it is more. Memory that was in use before
 /// is cleared, so more than that costs time for a short one.
-fn longer(length: &str, room: &Val) -> Code {
+/// Where addresses are few, `narrow`, the longest steps are not taken.
+fn longer(length: &str, room: &Val, narrow: bool) -> Code {
     let times = |n: u64| set(length, bin(Op::Add, bin(Op::Mul, room.clone(), u64_of(n)), u64_of(8)));
     // a long one moves less often so. Memory that nothing was written to is only an address.
-    let more = branch(cmp(Number::UInt64, Op::Lt, room.clone(), u64_of(1 << 16)), times(2), times(4));
+    // From 262144 to 4194304 the next step is the last for most: each one is a copy if something else lies behind it.
+    let below = |k: u64| cmp(Number::UInt64, Op::Lt, room.clone(), u64_of(1 << k));
+    let long = if narrow { times(4) } else { branch(below(18), times(4), branch(below(22), times(16), times(4))) };
+    let more = branch(below(16), times(2), long);
     seq(more, branch(cmp(Number::UInt64, Op::Lt, uv(length), uv(".all")), set(length, uv(".all")), Code::Skip))
 }
 
@@ -3485,7 +3489,7 @@ impl<'a> Ctx<'a> {
             (None, Some(t)) => vec![(String::from(x), t)],
             _ => return self.err(format!("`{}` is not a type", ty)),
         };
-        let mut more = vec![longer(&length, &room)];
+        let mut more = vec![longer(&length, &room, self.narrow)];
         more.extend(parts.into_iter().map(|(a, t)| Code::Grow(level, t, a, length.clone())));
         Ok(all_then(vec![
             set(".all", bin(Op::Add, uv(&count), self.expr(Number::UInt64, many)?)),
@@ -3516,7 +3520,7 @@ impl<'a> Ctx<'a> {
         let length = length_name(x);
         let room = self.room(x);
         let inner = self.with_var(".many", Number::UInt64).with_var(".was", Number::UInt64);
-        let more = seq(longer(&length, &room), Code::Grow(level, t, String::from(x), length.clone()));
+        let more = seq(longer(&length, &room, self.narrow), Code::Grow(level, t, String::from(x), length.clone()));
         let all = vec![
             set(".many", self.expr(Number::UInt64, &many)?),
             set(".was", uv(&count)),

@@ -7792,13 +7792,13 @@ def read_in_place():
 tests["read in place"] = read_in_place
 
 def large_pages():
-    """On Linux the pool asks for pages of 2 MB for what is large, and nowhere else."""
+    """With a system the pool takes many addresses at once for what is large, and on Linux it asks for pages of 2 MB."""
     src = "int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < 3000000; i++) { [xs addObject:i]; } Log(@\"%zu %d\", xs.count, xs[2999999]); } return 0; }\n"
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"; f.write_text(src); rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "3000000 2999999\n"), (rc, out))
         for target, asks in (([], sys.platform == "linux"), (["--target", "wasm32-wasip1"], False)):
             rc, out = run(WYVEC, "build", f, *target, "-o", Path(d) / "a.ll"); expect(rc == 0, out); ir = (Path(d) / "a.ll").read_text()
-            expect(("@madvise(" in ir) == asks == ("i64 134217664, i64 %asks" in ir) and not re.search("LARGE|LONG|WHOLE|ROOM|FIRST|KEPT", ir), f"{target}: madvise {'@madvise(' in ir}")
+            expect(("@madvise(" in ir) == asks and (target == []) == ("i64 1073741760, i64 %asks" in ir) and not re.search("LARGE|LONG|WHOLE|FIRST|KEPT", ir), f"{target}: madvise {'@madvise(' in ir}")
 tests["large pages"] = large_pages
 
 def static_programs():

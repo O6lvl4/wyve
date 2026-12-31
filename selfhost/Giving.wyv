@@ -294,7 +294,7 @@
     else if (t != NoNumber) { [arrays addObject:(Typed){.type = t, .name = x}]; }
     else { [self wrong:[String stringWithFormat:@"`%@` is not a type", g.type]]; return; }
     [out addObject:[Given size:@".all" to:[Val make:Add of:[Given size:count] and:[self value:many as:UInt64Number]]]];
-    Code *c = [Code when:[Val compare:UInt64Number with:Greater of:[Given size:@".all"] and:room]]; [Given longer:length room:room into:c.body];
+    Code *c = [Code when:[Val compare:UInt64Number with:Greater of:[Given size:@".all"] and:room]]; [Given longer:length room:room narrow:self.narrow into:c.body];
     for (Typed a in arrays) { Code *more = [Code make:GrowCode]; more.level = g.level; more.type = a.type; more.name = a.name; more.amount = length; [c.body addObject:more]; }
     [out addObject:c]; [out addObject:[Given size:count to:[Given size:@".all"]]];
 }
@@ -315,7 +315,7 @@
     [out addObject:[Given size:@".many" to:[self value:many as:UInt64Number]]];
     if ([self failed]) { return; }
     [out addObject:[Given size:@".was" to:[Given size:count]]]; [out addObject:[Given size:@".all" to:[Val make:Add of:[Given size:count] and:[Given size:@".many"]]]];
-    Code *c = [Code when:[Val compare:UInt64Number with:Greater of:[Given size:@".all"] and:room]]; [Given longer:length room:room into:c.body];
+    Code *c = [Code when:[Val compare:UInt64Number with:Greater of:[Given size:@".all"] and:room]]; [Given longer:length room:room narrow:self.narrow into:c.body];
     Code *more = [Code make:GrowCode]; more.level = g.level; more.type = t; more.name = x; more.amount = length; [c.body addObject:more];
     [out addObject:c]; [out addObject:[Given size:count to:[Given size:@".all"]]];
     [self.seen declare:@".many" type:UInt64Number free:NO]; [self.seen declare:@".was" type:UInt64Number free:NO];

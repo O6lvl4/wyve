@@ -68,7 +68,8 @@
 + (String *)library:(String *)type;
 /// The length of an array without room for `.all`: twice as long, or as long as that if it is more. Memory that was in use before is cleared, so
 /// more than that costs time for a short one.
-+ (void)longer:(String *)length room:(Val *)room into:(MutableArray<Code *> *)out;
+/// Where addresses are few, `narrow`, the longest steps are not taken
++ (void)longer:(String *)length room:(Val *)room narrow:(BOOL)narrow into:(MutableArray<Code *> *)out;
 @end
 
 @interface Context (Values)
@@ -124,12 +125,19 @@
     }
 }
 + (String *)library:(String *)type { return [type isEqualToString:@"Wyve$Wide"] ? @"Wyve$UInt64" : type; }
-+ (void)longer:(String *)length room:(Val *)room into:(MutableArray<Code *> *)out
++ (void)longer:(String *)length room:(Val *)room narrow:(BOOL)narrow into:(MutableArray<Code *> *)out
 {
     // a long one moves less often so. Memory that nothing was written to is only an address.
     Code *more = [Code when:[Val compare:UInt64Number with:Less of:room and:[Val count:65536]]];
     [more.body addObject:[Given size:length to:[Val make:Add of:[Val make:Mul of:room and:[Val count:2]] and:[Val count:8]]]];
-    [more.otherwise addObject:[Given size:length to:[Val make:Add of:[Val make:Mul of:room and:[Val count:4]] and:[Val count:8]]]];
+    Code *four = [Given size:length to:[Val make:Add of:[Val make:Mul of:room and:[Val count:4]] and:[Val count:8]]];
+    if (narrow) { [more.otherwise addObject:four]; }
+    else {
+        // from 262144 to 4194304 the next step is the last for most: each one is a copy if something else lies behind it
+        Code *isLess = [Code when:[Val compare:UInt64Number with:Less of:room and:[Val count:262144]]]; Code *isLong = [Code when:[Val compare:UInt64Number with:Less of:room and:[Val count:4194304]]];
+        [isLong.body addObject:[Given size:length to:[Val make:Add of:[Val make:Mul of:room and:[Val count:16]] and:[Val count:8]]]]; [isLong.otherwise addObject:four];
+        [isLess.body addObject:four]; [isLess.otherwise addObject:isLong]; [more.otherwise addObject:isLess];
+    }
     Code *all = [Code when:[Val compare:UInt64Number with:Less of:[Given size:length] and:[Given size:@".all"]]]; [all.body addObject:[Given size:length to:[Given size:@".all"]]];
     [out addObject:more]; [out addObject:all];
 }
