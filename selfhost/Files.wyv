@@ -201,7 +201,14 @@
 }
 - (UInteger)system:(String *)path
 {
-    if (self.why.length == 0) { self.why = [path stringByAppendingString:@": the system says no"]; self.bySystem = YES; }
+    if (self.why.length > 0) { return 0; }
+    String *why = @"it cannot be read";
+    if (![File fileExistsAtPath:path]) { why = @"there is no such file"; } else if ([Loader isFolder:path]) { why = @"this is a folder"; }
+    return [self system:path why:why];
+}
+- (UInteger)system:(String *)path why:(String *)why
+{
+    if (self.why.length == 0) { self.why = [String stringWithFormat:@"%@: %@", path, why]; self.bySystem = YES; }
     return 0;
 }
 /// Lines of the first file are numbered from 1, those of the next from here on, and so on
@@ -212,10 +219,10 @@
 {
     Result<String *> *r = [String stringWithContentsOfFile:path];
     if (!r.ok) { [self system:path]; return @""; }
-    if (![Manifest isText:r.value]) { [self system:path]; return @""; }
+    if (![Manifest isText:r.value]) { [self system:path why:@"this is not text in UTF-8"]; return @""; }
     return r.value;
 }
-- (String *)ownText:(String *)name { String *t = [SourceTexts named:name in:self.sources]; if (t.length == 0) { [self system:name]; } return t; }
+- (String *)ownText:(String *)name { String *t = [SourceTexts named:name in:self.sources]; if (t.length == 0) { [self system:name why:@"this file of the compiler is missing"]; } return t; }
 - (String *)realOf:(String *)path
 {
     Byte *room = [MutableArray<Byte> arrayWithLength:4096]; String *real = [CPaths real:path into:room count:4096];
