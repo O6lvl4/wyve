@@ -40,7 +40,6 @@ $ for f in examples/life examples/route examples/account examples/csvsum tests/v
 > for f in saxpy align stencil matmul transpose; do wyvec build "$REPO/examples/$f.wyv" --program --debug -o k.ll; clang -O0 -Wno-override-module -c k.ll -o k.o; done
 == `--debug`: programs that wait
 $ for f in waits waits_deep waits_texts; do wyvec exe "$REPO/tests/$f.wyv" --debug -o q && wyvec exe "$REPO/tests/$f.wyv" -o r; ./q > a; ./r > b; cmp a b; done
-
 == mac: objects in LLDB
 >> team.wyv
 @interface Ball : Object
@@ -84,7 +83,6 @@ $ xcrun -f lldb > /dev/null 2>&1 || { echo "no lldb"; exit; }; wyvec exe team.wy
 (int) n = 18
 `-[Team add:]
 `-[Team total]
-
 == mac: lines and variables in LLDB
 $ xcrun -f lldb > /dev/null 2>&1 || { echo "no lldb"; exit; }; cp "$REPO/tests/debugged.wyv" .; wyvec exe debugged.wyv --debug -o p; printf '%s\n' "b debugged.wyv:10" "b debugged.wyv:22" "b debugged.wyv:29" "b debugged.wyv:47" "b debugged.wyv:50" run "p self.x" "p d" c c "p x[i]" "frame variable x" "breakpoint disable 2" c c "p total" "p i" "breakpoint disable 3" c "frame variable b xs whole part" "breakpoint disable 4" c "p part" c bt up "p k" "frame variable xs" quit > asks
 > xcrun lldb -b -s asks p > out 2> /dev/null; grep -A1 '^(lldb) p ' out | sed -nE 's/^\([^l].*\) (.*)$/\1/p'; for w in '(float[]) x = ([0] = 0, [1] = 2, [2] = 0)' '(Ball) b = (x = 4.5, hits = 1)' '(int[]) xs = ([0] = 7)' '(char[]) whole = "wyve"' '(char[]) part = "yv"'; do grep -qF "$w" out || echo "not shown: $w"; done; grep -oE 'frame #1: .*' out | grep -oE '\+\[Work pick:from:\] at debugged.wyv:31' | head -1; grep -oE 'frame #2: .*' out | grep -oE 'main at debugged.wyv:52' | head -1
