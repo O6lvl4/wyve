@@ -249,7 +249,7 @@ constant: `ColorBoth = ColorRed | ColorGreen`.
 
 As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`. A `switch` whose cases are names of one has to have
 all of them, or a `default`: one that is forgotten is an error. If each `return`s and nothing comes after the `switch`, that is a `return` on every path, and a
-number that has no name stops the program. For a number, `case 3:`, nothing is asked. `Color c = KindA;`, a name of another
+number that has no name stops the program. An enumeration of the library, such as `JSONType`, still needs a `default` for that. For a number, `case 3:`, nothing is asked. `Color c = KindA;`, a name of another
 enumeration, is an error, too, where the type of a variable, a parameter or a property is known; `(int)KindA` is its number.
 
 These stop the program: a subscript past the end, integer overflow, division by zero, a shift
@@ -524,7 +524,7 @@ have `count`, `allObjects`, `isSubsetOfSet:`, `isEqualToSet:`, `intersectsSet:` 
 promises no order.
 
 `MutableSet<int> *` is one of numbers, which can be `int`, `Int64`, `UInteger`, `UInt64`, `UInt32` or `Byte`. When something is taken out of one of these, the last one goes to its
-place. There are none of structs, and none in a struct.
+place. There are none of structs.
 
 ## Dictionaries
 
@@ -601,8 +601,7 @@ seen[year] += 1;
 for (int year in seen) { Log(@"%d: %d", year, seen[year]); }
 ```
 
-Taking a key out of one of these is as fast with a million keys as with ten: the last key goes to its place, so the order changes. One
-cannot be in a struct yet.
+Taking a key out of one of these is as fast with a million keys as with ten: the last key goes to its place, so the order changes.
 
 Keys that are strings are copied. Without sorting, `0` to `count - 1` is the
 order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`.
@@ -870,7 +869,7 @@ Team other = team;                             // has players of its own
 
 A struct cannot have an array of its own kind.
 
-An array of arrays can be a property as well, two deep:
+An array of arrays can be a property as well, two or three deep:
 
 ```objc
 @property MutableArray<MutableArray<int> *> *rows;
@@ -1116,7 +1115,7 @@ Database *db;
 if ([SQLite open:@"notes.db" into:&db] != 0) { Log(@"%@", [db message]); return 1; }
 ```
 
-- `dealloc` says how one is closed, and is needed. It is called by itself where the scope of the variable ends, on every way out:
+- `dealloc` says how one is closed, and is needed. An `Object` cannot have one, as it would never be called: give it a method as `- (void)close;`, and call that. It is called by itself where the scope of the variable ends, on every way out:
   `return`, `break` and `continue` too. The last one opened is closed first. A program that is stopped by a check closes nothing.
 - C gives one through a `Database **`, which takes `&db`, or by returning a `Database *`. A variable that is filled again closes
   what it had.
@@ -1188,7 +1187,19 @@ Arrays of numbers, of strings, and of structs of those, also with such structs i
 `[lexer.lines addObject:3]` and `for (int x in lexer.lines)` are about that one, and two objects can have the same. A loop goes through the one that was there when it began, also if the property gets another one meanwhile. A variable of such a type is an array of its own as
 everywhere, so it gets a copy: `Array<int> *xs = lexer.lines;`, or `[lexer.lines mutableCopy]` for one that changes. A method that takes an `Array<int> *` gets a copy too. (Of strings, or of structs with strings, none is made where the method changes no array of an object, with all that it calls: nobody could tell.)
 One that takes a `MutableArray<int> *` gets the array itself, `[Lexer read:source into:parser.tokens]`, and changes it: the compiler makes a version of the method for that. What
-would change a copy unnoticed is an error.
+would change such a copy unnoticed is an error.
+
+**An array of numbers, strings or structs that is given to a property is copied**, also where that is `strong`. In Objective-C both would be one array, and here no error says so:
+
+```objc
+MutableArray<int> *mine = [MutableArray array];
+[mine addObject:1];
+lexer.lines = mine;                 // a copy
+[mine addObject:2];                 // lexer.lines.count is 1, and 2 in Objective-C
+[lexer.lines addObject:2];          // this changes the one that the object has
+```
+
+From one property to another, `b.lines = a.lines;`, it is one array for both, and so is an array of objects everywhere.
 
 A dictionary of objects is an object in the same way, `MutableDictionary<String *, Node *> *`, as a variable and as a property. `d[@"a"]` is `nil` where there is no such key.
 There are `d[key] = n`, `objectForKey:`, `setObject:forKey:`, `removeObjectForKey:`, `removeAllObjects`, `addEntriesFromDictionary:`, `count`, `allKeys`, `allValues`, `copy`,
