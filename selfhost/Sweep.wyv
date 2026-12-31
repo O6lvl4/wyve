@@ -89,6 +89,8 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 + (BOOL)isStill:(Val *)e set:(Array<String *> *)set;
 /// `e` with a name for each `int` in it that is worked out anew in each round and stays the same. Not in subscripts, which are looked at by themselves.
 + (Val *)held:(Val *)e set:(Array<String *> *)set into:(MutableArray<Val *> *)out;
+/// The same without its parts
++ (Val *)bare:(Val *)e;
 /// The same for a round, but for what is in a branch: a round may not come there, and what it works out may stop the program.
 + (MutableArray<Code *> *)heldIn:(Array<Code *> *)all set:(Array<String *> *)set into:(MutableArray<Val *> *)out;
 /// Those that come from a number without a sign
@@ -149,6 +151,7 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     for (Val *p in e.parts) { if (![Swept isStill:p set:set]) { return NO; } }
     return YES;
 }
++ (Val *)bare:(Val *)e { Val *new = [Val make:e.kind type:e.type]; new.to = e.to; new.op = e.op; new.name = e.name; new.limit = e.limit; new.bits = e.bits; return new; }
 + (Val *)held:(Val *)e set:(Array<String *> *)set into:(MutableArray<Val *> *)out
 {
     BOOL isInt = ((e.kind == BinVal || e.kind == NegVal) && e.type == IntNumber) || (e.kind == ConvVal && e.to == IntNumber);
@@ -162,7 +165,7 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     }
     BOOL goesOn = ((e.kind == BinVal || e.kind == CmpVal) && e.type != UInt64Number) || e.kind == ConvVal || e.kind == NegVal;
     if (!goesOn) { return e; }
-    Val *new = [Val make:e.kind type:e.type]; new.to = e.to; new.op = e.op; new.name = e.name; new.limit = e.limit; new.bits = e.bits;
+    Val *new = [Swept bare:e];
     for (Val *p in e.parts) { [new.parts addObject:[Swept held:p set:set into:out]]; }
     return new;
 }

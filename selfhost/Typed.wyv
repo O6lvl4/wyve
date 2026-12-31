@@ -9,8 +9,10 @@
 
 /// `BitsVal`: the bits of a float as a number, or the float with these bits. `SizeVal`: how many elements an array has, none if it is gone.
 /// `EightVal`: eight slots of a hash table at once, from the first part on. With a second part, the hash that is looked for, and without it how
-/// many of them are taken
-typedef enum { VarVal, LitVal, BinVal, NegVal, FmaVal, MathVal, CmpVal, ConvVal, BitsVal, LoadVal, SizeVal, EightVal } ValKind;
+/// many of them are taken.
+/// `RunVal`: the sum of so many `int`s from a place on, each with `bits` added and then taken without a sign, in 64 bits. Its parts are the place and how
+/// many. `ApartVal`: the same of how far each is from 0, or from the one of a second array, whose first one is loaded between the two. Only `Sweeping` makes these
+typedef enum { VarVal, LitVal, BinVal, NegVal, FmaVal, MathVal, CmpVal, ConvVal, BitsVal, LoadVal, SizeVal, EightVal, RunVal, ApartVal } ValKind;
 
 /// A value
 @interface Val : Object
@@ -262,14 +264,14 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 + (UInteger)find:(String *)w in:(Array<String *> *)all { for (UInteger i = 0; i < all.count; i++) { if ([all[i] isEqualToString:w]) { return i; } } return 0; }
 + (ValKind)value:(String *)w
 {
-    Array<ValKind> *all = @[VarVal, LitVal, BinVal, NegVal, FmaVal, MathVal, CmpVal, ConvVal, BitsVal, LoadVal, SizeVal, EightVal];
+    Array<ValKind> *all = @[VarVal, LitVal, BinVal, NegVal, FmaVal, MathVal, CmpVal, ConvVal, BitsVal, LoadVal, SizeVal, EightVal, RunVal, ApartVal];
     return all[[Words find:w in:@[@"var", @"lit", @"bin", @"neg", @"fma", @"math", @"cmp", @"conv", @"bits", @"load", @"size", @"eight"]]];
 }
 + (String *)ofValue:(ValKind)k
 {
     switch (k) {
         case VarVal: return @"var"; case LitVal: return @"lit"; case BinVal: return @"bin"; case NegVal: return @"neg"; case FmaVal: return @"fma"; case MathVal: return @"math";
-        case CmpVal: return @"cmp"; case ConvVal: return @"conv"; case BitsVal: return @"bits"; case LoadVal: return @"load"; case SizeVal: return @"size"; case EightVal: return @"eight";
+        case CmpVal: return @"cmp"; case ConvVal: return @"conv"; case BitsVal: return @"bits"; case LoadVal: return @"load"; case SizeVal: return @"size"; case EightVal: return @"eight"; case RunVal: return @"run"; case ApartVal: return @"apart";
     }
 }
 + (CodeKind)code:(String *)w
@@ -448,6 +450,8 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
         case MathVal: v.name = [self word]; parts = 1; break;
         case ConvVal: case BitsVal: v.to = [self type]; parts = 1; break;
         case LoadVal: v.name = [self word]; v.limit = [self word]; parts = 1; break;
+        case RunVal: v.name = [self word]; v.limit = [self word]; v.bits = [self number]; parts = 2; break;
+        case ApartVal: v.name = [self word]; v.limit = [self word]; parts = [self yes] ? 3 : 2; break;
         case SizeVal: case EightVal: break;
     }
     for (int i = 0; i < parts; i++) { Val *p = [self value]; [v.parts addObject:p]; }
@@ -560,6 +564,8 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
         case ConvVal: case BitsVal: [Writer type:v.to]; break;
         case LoadVal: case SizeVal: [Writer text:v.name]; [Writer text:v.limit]; break;
         case EightVal: [Writer text:v.name]; [Writer text:v.limit]; [Writer yes:v.parts.count > 1]; break;
+        case RunVal: [Writer text:v.name]; [Writer text:v.limit]; [Writer number:v.bits]; break;
+        case ApartVal: [Writer text:v.name]; [Writer text:v.limit]; [Writer yes:v.parts.count > 2]; break;
         case NegVal: case FmaVal: break;
     }
     for (Val *p in v.parts) { [Writer value:p]; }

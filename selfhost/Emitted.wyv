@@ -314,6 +314,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         case NegVal: case MathVal: case ConvVal: case BitsVal: n = 2; break;
         case LoadVal: n = 5; break;
         case EightVal: n = 12; break;
+        case RunVal: n = 40; break;
+        // the second array counts as what is loaded
+        case ApartVal: n = v.parts.count > 2 ? 35 : 40; break;
         case VarVal: case LitVal: case FmaVal: case SizeVal: break;
     }
     for (Val *p in v.parts) { n += [Spelled weight:p]; }
@@ -584,6 +587,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             break;
         case SizeVal: { NamePair p = [self fetch:v.name length:v.limit tag:tag]; [self line:[String stringWithFormat:@"%@ = add i64 %@, 0", d, p.second]]; break; }
         case EightVal: [self eight:v at:a hash:b to:d tag:tag]; break;
+        // not written yet, and nothing calls `Sweeping` yet: LLVM refuses this
+        case RunVal: case ApartVal: [self line:@"a run of numbers cannot be written yet"]; break;
     }
     return d;
 }

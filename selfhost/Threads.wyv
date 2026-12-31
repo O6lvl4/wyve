@@ -327,6 +327,9 @@ typedef enum { RangeRest, BelowRest, NamedRest } RestKind;
         case NegVal: case MathVal: case ConvVal: case BitsVal: n = 2; break;
         case LoadVal: n = 5; break;
         case EightVal: n = 12; break;
+        case RunVal: n = 40; break;
+        // the second array counts as what is loaded
+        case ApartVal: n = v.parts.count > 2 ? 35 : 40; break;
         case VarVal: case LitVal: case FmaVal: case SizeVal: break;
     }
     for (Val *p in v.parts) { n += [Threads weight:p]; }
