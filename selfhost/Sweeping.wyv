@@ -112,6 +112,9 @@
 + (Ran *)runOf:(Val *)e in:(Array<Code *> *)body;
 /// The sum of a row in 64 bits, with a note of how large its numbers are
 + (MutableArray<Code *> *)rows:(Sweep *)w body:(Array<Code *> *)body as:(Array<Code *> *)b;
+/// The sum `s` of a run of long numbers in one step, from that of `x` on, if they are small, and else as `rows` does it.
++ (MutableArray<Code *> *)atOnce:(Val *)x into:(String *)s of:(String *)i or:(Array<Code *> *)rows;
++ (Val *)isSmall:(Val *)x;
 /// The rounds of a loop with sums, some at a time. `body` is what they are if the numbers are small, and `b` what they are
 + (MutableArray<Code *> *)parts:(Sweep *)w from:(Array<String *> *)from body:(Array<Code *> *)body as:(Array<Code *> *)b most:(UInt64)most;
 /// A row of rounds as `b`, and what is done if a note says that something was larger: back, and on with the way `k`
@@ -629,7 +632,15 @@
         Array<Code *> *done = @[[Code set:UInt32Number name:s to:[Val from:UInt64Number to:UInt32Number of:whole]], [Asking word:i to:[Swept word:@".until"]]];
         [quick addObject:[Asking word:@".row" to:[Asking left:i]]]; [quick addObject:[Asking word:@".run" to:plain]];
         [quick addObject:[Swept when:[Asking is:whole below:[Val count:(UInt64)1 << 32]] then:done otherwise:@[[Swept repeat:below body:b]]]];
-    } else if (isBig) { [quick addObjectsFromArray:[Sweeping rows:w body:body as:b]]; }
+    } else if (isBig) {
+        // `s += xs[i]` and nothing else: all at once, if they are small. The first and the last tell whether that is likely
+        MutableArray<Code *> *rows = [Sweeping rows:w body:body as:b]; Val *whole = nil; String *s = @"";
+        if (only && pairs && isNear && set.count == 1) {
+            s = only.name; Val *e = [Swept addedTo:s by:only.values[0]];
+            if (e) { if (e.kind == LoadVal && e.type == Int64Number) { if (![Packing isField:e.name of:f]) { Val *to = [w place:e.name length:@"#within" at:e.parts[0]]; if (to) { whole = [Val load:Int64Number from:e.name length:@"#within" at:to]; } } } }
+        }
+        if (whole) { [quick addObjectsFromArray:[Sweeping atOnce:whole into:s of:i or:rows]]; } else { [quick addObjectsFromArray:rows]; }
+    }
     else if (w.totals.count == 0) {
         Code *tooMuch = [Code set:IntNumber name:@".note" to:[Swept int:Add of:[Swept number:IntNumber is:2147483647] and:[Swept number:IntNumber is:1]]];
         [quick addObject:[Asking whole:@".note" is:0]]; [quick addObject:[Code set:Int64Number name:@".note.wide" to:[Swept number:Int64Number is:0]]];
@@ -660,6 +671,26 @@
     // what `i + k < e` works out once in any case
     MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".fine" is:0]]; [out addObjectsFromArray:[Sweeping until:u]]; [out addObject:look];
     [out addObject:[Swept when:[Asking is:@".fine" number:1] then:quick otherwise:@[[Swept repeat:c body:b]]]];
+    return out;
+}
++ (Val *)isSmall:(Val *)x
+{
+    Val *bits = [Val make:BitsVal type:Int64Number]; bits.to = UInt64Number; [bits.parts addObject:x];
+    return [Asking is:[Val make:WrapAdd of:bits and:[Val count:4294967296]] below:[Val count:8589934592]];
+}
++ (MutableArray<Code *> *)atOnce:(Val *)x into:(String *)s of:(String *)i or:(Array<Code *> *)rows
+{
+    Number t = Int64Number; Val *sum = [Val var:t name:s]; Val *at = x.parts[0]; Val *row = [Swept word:@".row"]; Val *run = [Swept word:@".run"]; Val *end = [Swept word:@".until"]; Val *most = [Swept number:t is:4611686018427387904];
+    Val *near = [Val compare:t with:GreaterEqual of:[Swept make:t op:WrapAdd of:sum and:most] and:[Swept number:t is:0]];
+    Val *last = [Val load:t from:x.name length:@"#within" at:[Val make:WrapAdd of:at and:[Val make:WrapSub of:row and:[Val count:1]]]];
+    Val *more = [Swept make:t op:WrapSub of:[Val from:UInt64Number to:t of:run] and:most];
+    Array<Code *> *done = @[[Code set:t name:s to:[Swept make:t op:WrapAdd of:sum and:more]], [Asking word:i to:end]];
+    Array<Code *> *one = @[[Packing code:@"tall" to:nil from:@[x] with:@[] count:row], [Asking when:[Asking is:run below:[Val count:9223372036854775808]] then:done]];
+    // 2^29 numbers below 2^32
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".row" to:[Asking left:i]]];
+    Code *ends = [Asking when:[Sweeping isSmall:x] then:@[[Asking when:[Sweeping isSmall:last] then:one]]];
+    [out addObject:[Asking when:[Asking is:row below:[Val count:536870912]] then:@[[Asking when:near then:@[ends]]]]];
+    [out addObject:[Asking when:[Asking is:[Swept word:i] below:end] then:rows]];
     return out;
 }
 + (MutableArray<Code *> *)rows:(Sweep *)w body:(Array<Code *> *)body as:(Array<Code *> *)b
