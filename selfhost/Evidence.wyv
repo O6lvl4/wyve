@@ -1,0 +1,197 @@
+// What `wyvec evidence` writes down of the IR and the object. What `prove.py` proves of the check of a kernel ends where the kernel is lowered, so nothing here
+// is called proven: what ought to be a theorem is `open`.
+
+#import "Tree.wyv"
+#import "Assembled.wyv"
+#import "Emitted.wyv"
+#import "Json.wyv"
+#import "Kernels.wyv"
+#import "Module.wyv"
+#import "Ready.wyv"
+#import "Typed.wyv"
+
+/// Claims, each with its status and with what it stands on
+@interface Claims : Object
+@property (strong) MutableArray<Json *> *all;
+- (instancetype)init;
+- (void)say:(String *)claim status:(String *)status by:(String *)by;
+/// What the compiler is built to see to, and no theorem says of what comes out
+- (void)theorem:(String *)claim;
+- (void)caller:(String *)claim;
+- (void)goal:(UInt64)percent size:(UInt64)size;
+- (UInteger)count:(String *)status;
+- (Json *)list;
+@end
+
+@interface Evidence
++ (Array<String *> *)states;
++ (String *)commas:(Array<String *> *)names;
+/// What is known about a kernel from its source alone
++ (void)kernel:(Kernel *)k into:(Claims *)out;
++ (BOOL)isAlone:(String *)x in:(Kernel *)k;
+/// How many integer operations that may trap there are in it, and how many accesses
++ (UInteger)arithmetic:(Val *)v;
++ (UInteger)accesses:(Val *)v;
++ (BOOL)binds:(Array<Code *> *)each;
+/// `hasUnit`: is it for the matrix unit? `poolless`: does no function of the program have a pool?
++ (void)function:(Fun *)f hasUnit:(BOOL)hasUnit poolless:(BOOL)poolless into:(Claims *)out;
++ (void)accel:(Fun *)f hasUnit:(BOOL)hasUnit into:(Claims *)out;
+/// What `experiment/tv/tv.py` found out about this very object, of the kernel `symbol`
++ (void)validated:(Json *)found symbol:(String *)symbol into:(Claims *)out;
+@end
+
+@implementation Claims
+- (instancetype)init { self.all = [MutableArray array]; return self; }
+- (void)say:(String *)claim status:(String *)status by:(String *)by
+{
+    Json *j = [Json object]; [j set:@"claim" to:[Json text:claim]]; [j set:@"status" to:[Json text:status]]; [j set:@"by" to:[Json text:by]]; [self.all addObject:j];
+}
+- (void)theorem:(String *)claim { [self say:claim status:@"open" by:@"what the compiler is built to do: tested, not proven"]; }
+- (void)caller:(String *)claim { [self say:claim status:@"assumed" by:@"caller"]; }
+- (void)goal:(UInt64)percent size:(UInt64)size
+{
+    if (percent == 0 && size == 0) { return; }
+    [self say:[String stringWithFormat:@"it reaches %llu%% of what the machine can do", percent] status:@"open" by:@"@peak: `wyvec peak` measures it, on the machine it runs on"];
+}
+- (UInteger)count:(String *)status
+{
+    UInteger n = 0; for (Json *j in self.all) { Json *s = [j of:@"status"]; if ([s.text isEqualToString:status]) { n += 1; } }
+    return n;
+}
+- (Json *)list { Json *j = [Json list]; [j.parts addObjectsFromArray:self.all]; return j; }
+@end
+
+@implementation Evidence
++ (Array<String *> *)states { return @[@"proven", @"checked", @"tested", @"validated", @"assumed", @"open", @"failed"]; }
++ (String *)commas:(Array<String *> *)names { return [names componentsJoinedByString:@", "]; }
++ (BOOL)isAlone:(String *)x in:(Kernel *)k { for (Param *p in k.sig.params) { if (p.noalias && [p.name isEqualToString:x]) { return YES; } } return NO; }
++ (void)kernel:(Kernel *)k into:(Claims *)out
+{
+    MutableArray<String *> *touched = [MutableArray array]; MutableArray<String *> *written = [MutableArray array]; Contracts *c = k.sig.contracts;
+    for (Turn *t in k.turns) {
+        for (Put *p in t.puts) {
+            if (![written containsObject:p.name]) { [written addObject:p.name]; }
+            for (Term *x in [p touches]) { if (![touched containsObject:x.name]) { [touched addObject:x.name]; } }
+        }
+    }
+    [out goal:c.peak size:c.peakSize];
+    if (c.hasEffect) {
+        [out theorem:[@"writes nothing but " stringByAppendingString:[Evidence commas:c.writes]]]; [out theorem:[@"results depend on no array but " stringByAppendingString:[Evidence commas:c.reads]]];
+    } else { [out say:@"which arrays are read and written" status:@"open" by:@"no @effect contract"]; }
+    for (NamePair b in c.bounds) {
+        [out theorem:[String stringWithFormat:@"every access to `%@` is inside live memory, within its %@ elements", b.first, b.second]];
+        [out caller:[String stringWithFormat:@"`%@` points at `%@` or more elements of live memory", b.first, b.second]];
+    }
+    for (String *p in touched) { if ([k lengthOf:p].length == 0) { [out say:[String stringWithFormat:@"every access to `%@` is within its buffer", p] status:@"open" by:@"no @bounds contract"]; } }
+    // only what `restrict` promises. Without it, overlap is allowed and has a defined result.
+    for (String *w in written) {
+        for (String *q in touched) {
+            if ([q isEqualToString:w] || (![Evidence isAlone:w in:k] && ![Evidence isAlone:q in:k])) { continue; }
+            if ([written containsObject:q] && [q compare:w] == OrderedAscending) { continue; }
+            [out caller:[String stringWithFormat:@"`%@` and `%@` do not overlap", w, q]];
+        }
+    }
+    for (Count l in c.limits) { [out caller:[String stringWithFormat:@"`%@` is at most %llu", l.name, l.count]]; }
+    for (Count a in c.aligns) { [out say:[String stringWithFormat:@"`%@` begins at a multiple of %llu bytes", a.name, a.count] status:@"checked" by:@"traps at run time"]; }
+    for (Turn *t in k.turns) {
+        if (!t.isLoop) { continue; }
+        String *at = [Ready line:t.line]; BOOL hasMost = t.limit.length == 0; UInt64 most = t.end;
+        if (!hasMost) { for (Count l in c.limits) { if ([l.name isEqualToString:t.limit]) { hasMost = YES; most = l.count < t.sub ? 0 : l.count - t.sub; break; } } }
+        if (hasMost) { [out theorem:[String stringWithFormat:@"the loop over `%@` at %@ runs at most %llu times", t.counter, at, most < t.low ? 0 : most - t.low]]; }
+        else { [out say:[String stringWithFormat:@"a ceiling on the loop over `%@` at %@", t.counter, at] status:@"open" by:@"no @limit contract"]; }
+    }
+    if (c.vectorizes) { [out theorem:@"vectorizing at any width leaves every result bit unchanged"]; }
+    [out theorem:@"the lowered control-flow graph halts, without undefined arithmetic, in the memory the source specifies"];
+    for (Param *p in k.sig.params) {
+        if (p.isPointer || p.number != UInt64Number) { continue; }
+        BOOL isSmall = NO; for (Count l in c.limits) { if ([l.name isEqualToString:p.name]) { isSmall = l.count < 0x4000000000000000; break; } }
+        if (!isSmall) { [out caller:[String stringWithFormat:@"`%@` is below 2^62", p.name]]; }
+    }
+}
++ (UInteger)arithmetic:(Val *)v
+{
+    UInteger n = v.kind == BinVal && (v.type == IntNumber || v.type == Int64Number || v.type == UInt64Number) ? 1 : 0;
+    for (Val *p in v.parts) { n += [Evidence arithmetic:p]; }
+    return n;
+}
++ (UInteger)accesses:(Val *)v
+{
+    UInteger n = v.kind == LoadVal || v.kind == EightVal ? 1 : 0; for (Val *p in v.parts) { n += [Evidence accesses:p]; }
+    return n;
+}
++ (BOOL)binds:(Array<Code *> *)each
+{
+    for (Code *c in each) {
+        if (c.kind == AllocCode || c.kind == GrowCode || c.kind == NameCode || c.kind == BytesCode || c.kind == JoinCode) { return YES; }
+        if (c.kind == CallCode) { if (c.call.hasArray || c.call.takes.count > 0) { return YES; } }
+    }
+    return NO;
+}
++ (void)accel:(Fun *)f hasUnit:(BOOL)hasUnit into:(Claims *)out
+{
+    if (f.accel == 0) { return; }
+    if (f.accel >= 4) {
+        [out theorem:@"many bytes at a time, it reads only live memory and returns what the loop would"]; [out say:@"the vectors' IR spells the stages meant" status:@"open" by:@"trusted: EmittedScan.wyv"]; return;
+    }
+    if (!hasUnit && f.accel == 3) {
+        [out theorem:@"on vectors of four, matrices of any size give the memory the loops would"]; [out say:@"the vectors' IR spells the program meant" status:@"open" by:@"trusted: EmittedProducts.wyv"]; return;
+    }
+    if (!hasUnit) { [out say:@"runs as ordinary loops: built for a machine without a matrix unit" status:@"checked" by:@"WYVE_SME, or this machine"]; return; }
+    [out theorem:f.accel == 3 ? @"on the matrix unit, matrices of any size give the memory the loops would" : @"on the matrix unit, a block that fits it leaves the memory the loops would"];
+    [out say:@"the matrix unit's IR spells the program meant" status:@"open" by:@"trusted: EmittedProducts.wyv"];
+    if (f.threads < 2) { return; }
+    [out theorem:[String stringWithFormat:@"done in %llu shares of the rows, one after the other in any order, it gives the same", f.threads]];
+    [out say:@"threads that write apart from what the others touch do at once what they would do one after the other" status:@"open" by:@"trusted: team.ll, the memory model"];
+}
++ (void)function:(Fun *)f hasUnit:(BOOL)hasUnit poolless:(BOOL)poolless into:(Claims *)out
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each]; UInteger arith = 0; UInteger index = 0; BOOL loops = NO; BOOL calls = NO;
+    for (Code *c in each) {
+        for (Val *v in c.values) { arith += [Evidence arithmetic:v]; index += [Evidence accesses:v]; }
+        if (c.kind == StoreCode) { index += 1; } else if (c.kind == WhileCode) { loops = YES; }
+        else if (c.kind == CallCode) { calls = YES; for (Argument *a in c.call.args) { arith += [Evidence arithmetic:a.value]; index += [Evidence accesses:a.value]; } }
+    }
+    [out theorem:@"the lowered blocks return, trap or run on exactly when the source does, with the same result"]; [out theorem:@"no access leaves live memory, whatever the arguments"];
+    [Evidence accel:f hasUnit:hasUnit into:out]; [out goal:f.peak size:f.peakSize];
+    if (f.buffers.count > 0) {
+        MutableArray<String *> *names = [MutableArray array]; for (Buffer *b in f.buffers) { [names addObject:b.name]; }
+        [out theorem:[String stringWithFormat:@"its buffers (%@) are never used after it returns", [names componentsJoinedByString:@", "]]];
+        if (poolless) { [out theorem:@"its buffers are freed on return"]; } else { [out say:@"its buffers are freed on return" status:@"open" by:@"with pools and string constants, when the pool closes"]; }
+        [out say:@"there is memory for its buffers" status:@"checked" by:@"traps at run time"];
+    }
+    if ([Evidence binds:each]) {
+        [out theorem:@"no array or string is used after the pool it lives in closes"]; [out theorem:@"a pool that closes ends everything allocated since it was opened"];
+        [out say:@"the memory behind pools behaves as the model says" status:@"open" by:@"trusted: pool.ll"];
+    }
+    if (index > 0) { [out say:[String stringWithFormat:@"%zu array accesses are within the declared length", index] status:@"checked" by:@"traps at run time"]; }
+    if (arith > 0) { [out say:[String stringWithFormat:@"%zu integer operations neither overflow nor divide by zero", arith] status:@"checked" by:@"traps at run time"]; }
+    if (f.hasEffect) {
+        [out theorem:[@"writes nothing but " stringByAppendingString:[Evidence commas:f.writes]]]; [out say:@"reads only what @effect names" status:@"open" by:@"checked by the compiler, not proven"];
+    } else { [out say:@"which arrays are read and written" status:@"open" by:@"no @effect contract"]; }
+    for (NamePair b in f.bounds) { [out caller:[String stringWithFormat:@"`%@` points at `%@` or more elements of live memory, fewer than 2^62", b.first, b.second]]; }
+    for (Param *p in f.params) { if (p.noalias) { [out caller:[String stringWithFormat:@"nothing written is reached both through `%@` and another pointer", p.name]]; } }
+    if (calls) {
+        [out say:@"every buffer passed on is as long as the callee expects" status:@"checked" by:@"traps at run time"];
+        [out say:@"no two pointers passed on break a callee's `restrict`" status:@"open" by:@"checked by the compiler, not proven"]; [out say:@"the stack is deep enough for every call" status:@"open" by:@"not shown"];
+    }
+    if ([f.symbol isEqualToString:@"WYVProgram_main"]) { [out say:@"what it printed before a trap, or in a run without end" status:@"open" by:@"the theorems speak of runs that return"]; }
+    if (loops || calls) { [out say:@"it always ends" status:@"open" by:@"not shown"]; }
+}
++ (void)validated:(Json *)found symbol:(String *)symbol into:(Claims *)out
+{
+    if (!found) { return; }
+    Json *own = [found of:symbol]; if (!own) { return; }
+    Array<String *> *sides = @[@"obj", @"exact-obj"]; Array<String *> *verdicts = @[@"correct", @"refused", @"undecided"]; Array<String *> *states = @[@"validated", @"failed", @"open"];
+    // the second three are with floats as they are, where the solver often gives up
+    Array<String *> *says = @[@"kernels.o loads, combines and stores the values the IR says, whatever the arrays hold; rounding is not covered, and `restrict` is assumed", @"kernels.o was found to differ from the IR",
+        @"the checkers did not decide whether kernels.o does what the IR says", @"kernels.o stores the very floats the IR says, rounding and all, whatever the arrays hold; `restrict` is assumed",
+        @"kernels.o was found to round otherwise than the IR", @"the checkers did not decide whether kernels.o rounds as the IR says"];
+    for (UInteger i = 0; i < 6; i++) {
+        Json *side = [own of:sides[i / 3]]; if (!side) { continue; }
+        Json *all = [side of:verdicts[i % 3]]; if (!all) { continue; }
+        if (all.kind != ListJson || all.parts.count == 0) { continue; }
+        MutableArray<String *> *lengths = [MutableArray array]; for (Json *n in all.parts) { [lengths addObject:[n written:0]]; }
+        [out say:[String stringWithFormat:@"for lengths %@, %@", [lengths componentsJoinedByString:@", "], says[i]] status:states[i % 3] by:@"Alive2 and arm-tv: validation.json"];
+    }
+}
+@end

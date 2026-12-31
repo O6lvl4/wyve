@@ -1,6 +1,7 @@
 // Objects of the program, an interface on `Object`: what is left of them is numbers, and calls of `Wyve$Heap`. Does what `without_heap` in `heap.rt`
 // does, which says how objects live and what `any$Engine` is. The types of objects and their arrays are in `Kinds.wyv`.
 
+#import "../SourceTexts.wyv"
 #import "../Lexer.wyv"
 #import "../Names.wyv"
 #import "../Tree.wyv"
@@ -16,6 +17,7 @@
 #import "../Written.wyv"
 #import "../Blocks.wyv"
 #import "../Seeing.wyv"
+#import "../Format.wyv"
 #import "Closed.wyv"
 #import "Conform.wyv"
 #import "Literals.wyv"
@@ -136,10 +138,10 @@
 {
     if (self.all.count == 0) { return; }
     if (s.kind == SetStmt) {
-        UInteger dot = [Things lastDot:s.name];
+        UInteger dot = [Ways lastDot:s.name];
         if (dot < s.name.length) {
             String *of = [[s.name substringToIndex:dot] isEqualToString:@"self"] ? own : @"";
-            [self sent:[Things setterOf:[s.name substringFromIndex:dot + 1]] to:of into:out]; [self way:s.name own:own into:out];
+            [self sent:[Ways setterOf:[s.name substringFromIndex:dot + 1]] to:of into:out]; [self way:s.name own:own into:out];
         }
     }
     for (Expr *e in s.exprs) { [self calls:e own:own into:out]; }
@@ -191,8 +193,6 @@
 @interface Things
 + (Expr *)number:(UInt64)n;
 + (Expr *)ask:(String *)selector with:(Array<Expr *> *)all;
-+ (Expr *)call:(String *)to selector:(String *)selector with:(Array<Expr *> *)all;
-+ (Expr *)send:(String *)selector to:(Expr *)to with:(Array<Expr *> *)all;
 + (UInt64)below;
 + (BOOL)isAny:(String *)t;
 + (Expr *)address:(Expr *)e type:(String *)t;
@@ -200,11 +200,7 @@
 + (BOOL)isZero:(Expr *)e;
 + (BOOL)isNamed:(Expr *)e;
 + (Expr *)isThere:(Expr *)e;
-+ (BOOL)isNil:(Expr *)e;
 + (Expr *)had:(Expr *)e;
-+ (String *)setterOf:(String *)property;
-+ (String *)last:(String *)type;
-+ (UInteger)lastDot:(String *)x;
 + (UInteger)place:(String *)part in:(String *)x;
 + (BOOL)changes:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from to:(UInteger)to;
 + (BOOL)goesOut:(Stmt *)s;
@@ -216,7 +212,6 @@
 + (void)startingSelf:(Array<Stmt *> *)body into:(MutableArray<Stmt *> *)out;
 + (void)uses:(Array<Stmt *> *)body from:(UInteger)from to:(UInteger)to into:(MutableArray<String *> *)out;
 + (String *)returnedBy:(String *)block;
-+ (BOOL)takesString:(String *)key;
 + (Sig *)named:(String *)selector takes:(Array<String *> *)names gives:(Number)number;
 + (Param *)word:(String *)name;
 @end
@@ -358,7 +353,6 @@
 - (BOOL)isOptional:(Sig *)s;
 + (Expr *)isKind:(UInteger)n;
 + (Stmt *)pass:(Sig *)s to:(String *)t;
-+ (Sig *)setting:(Sig *)s;
 - (String *)source:(String *)name;
 - (void)findDrains;
 - (void)versions:(Array<Named *> *)written;
@@ -375,9 +369,7 @@
 
 @implementation Things
 + (Expr *)number:(UInt64)n { return [Expr make:IntExpr number:n]; }
-+ (Expr *)call:(String *)to selector:(String *)selector with:(Array<Expr *> *)all { Expr *e = [Expr call:to selector:selector]; for (Expr *a in all) { [e.parts addObject:a]; } return e; }
-+ (Expr *)send:(String *)selector to:(Expr *)to with:(Array<Expr *> *)all { Expr *e = [Expr send:selector to:to]; for (Expr *a in all) { [e.parts addObject:a]; } return e; }
-+ (Expr *)ask:(String *)selector with:(Array<Expr *> *)all { return [Things call:@"Wyve$Heap" selector:selector with:all]; }
++ (Expr *)ask:(String *)selector with:(Array<Expr *> *)all { return [Ways call:@"Wyve$Heap" selector:selector with:all]; }
 /// All bits of an address: the number of the type is above it
 + (UInt64)below { return ((UInt64)1 << 56) - 1; }
 + (BOOL)isAny:(String *)t { return [t hasPrefix:@"any$"]; }
@@ -393,7 +385,6 @@
     return e.kind == BinaryExpr && e.op == BitOr && e.parts[0].kind == VarExpr && e.parts[1].kind == IntExpr;
 }
 + (Expr *)isThere:(Expr *)e { return [Expr make:NotEqual of:e and:[Things number:0]]; }
-+ (BOOL)isNil:(Expr *)e { return [e isName:@"nil"]; }
 /// An object that is made here, without the note that nobody has it: for one that somebody has before anything can ask
 + (Expr *)had:(Expr *)e
 {
@@ -406,16 +397,6 @@
     for (Expr *p in e.parts) { Expr *made = parts.count == 0 ? [Things had:p] : p; [parts addObject:made]; }
     return [Ways rebuilt:e parts:parts];
 }
-+ (String *)setterOf:(String *)property { return [String stringWithFormat:@"set%@%@:", [[property substringToIndex:1] uppercaseString], [property substringFromIndex:1]]; }
-/// `Ball` of `growing Ball`
-+ (String *)last:(String *)type
-{
-    UInteger at = type.length;
-    while (at > 0) { if (type[at - 1] == ' ') { break; } at -= 1; }
-    return [type substringFromIndex:at];
-}
-/// Where the last `.` is, or the length
-+ (UInteger)lastDot:(String *)x { UInteger i = x.length; while (i > 0) { i -= 1; if (x[i] == '.') { return i; } } return x.length; }
 /// Where the last `part` in it begins, or the length
 + (UInteger)place:(String *)part in:(String *)x
 {
@@ -501,8 +482,6 @@
 }
 /// What a block of the type `^* Node|int` returns, if it is an object: `* Node`
 + (String *)returnedBy:(String *)block { String *t = [[block substringFromIndex:1] componentsSeparatedByString:@"|"][0]; return [t hasPrefix:@"* "] ? t : @""; }
-/// Does that part of a format show a string?
-+ (BOOL)takesString:(String *)key { return [key isEqualToString:@"s"] || ([key hasPrefix:@"w"] && [key hasSuffix:@"s"]); }
 + (Param *)word:(String *)name { Param *p = [Param of:(Type){.number = UInt64Number, .name = @"", .isPointer = NO, .isConst = NO}]; p.name = name; return p; }
 + (Sig *)named:(String *)selector takes:(Array<String *> *)names gives:(Number)number
 {
@@ -601,28 +580,28 @@
 {
     if ([Rows heldBy:p.by].length > 0) {
         if ([Rows isKeyed:p.by]) {
-            if (p.holds != WeakSeat) { return [Worth of:[Things call:@"Wyve$Keyed" selector:@"count:" with:@[from]] type:@""]; }
-            return [Worth of:[Things call:@"Wyve$Keyed" selector:[p.name isEqualToString:@"allKeys"] ? @"in:keys:" : @"in:values:" with:@[from, [self made:p.type]]] type:p.type];
+            if (p.holds != WeakSeat) { return [Worth of:[Ways call:@"Wyve$Keyed" selector:@"count:" with:@[from]] type:@""]; }
+            return [Worth of:[Ways call:@"Wyve$Keyed" selector:[p.name isEqualToString:@"allKeys"] ? @"in:keys:" : @"in:values:" with:@[from, [self made:p.type]]] type:p.type];
         }
-        Expr *e = [Things call:[Rows methodsFor:p.by] selector:[p.name isEqualToString:@"lastObject"] ? @"last:" : @"first:" with:@[from]];
+        Expr *e = [Ways call:[Rows methodsFor:p.by] selector:[p.name isEqualToString:@"lastObject"] ? @"last:" : @"first:" with:@[from]];
         return [Worth of:e type:p.holds == WeakSeat ? [Rows heldBy:p.by] : @""];
     }
     String *type = [p isObject] ? p.type : @"";
-    if (p.by.length > 0) { return [Worth of:[Things call:p.by selector:p.name with:@[[Things sure:from type:p.by]]] type:type]; }
+    if (p.by.length > 0) { return [Worth of:[Ways call:p.by selector:p.name with:@[[Things sure:from type:p.by]]] type:type]; }
     Expr *at = [Things number:p.offset];
-    if (p.above > 0 && [p isObject]) { return [Worth of:[Things call:@"any$" selector:p.holds == StrongSeat ? @"strong$:" : @"weak$:" with:@[from, at, [Things number:p.above]]] type:type]; }
+    if (p.above > 0 && [p isObject]) { return [Worth of:[Ways call:@"any$" selector:p.holds == StrongSeat ? @"strong$:" : @"weak$:" with:@[from, at, [Things number:p.above]]] type:type]; }
     if (p.holds == StrongSeat) { return [Worth of:[Things ask:@"readUInt64:offset:" with:@[from, at]] type:type]; }
     if (p.holds == WeakSeat) { return [Worth of:[Things ask:@"seenAt:offset:" with:@[from, at]] type:type]; }
-    if (p.holds == TextSeat) { return [Worth of:[Things call:@"Wyve$Objects" selector:@"stringAt:offset:" with:@[from, at]] type:@""]; }
+    if (p.holds == TextSeat) { return [Worth of:[Ways call:@"Wyve$Objects" selector:@"stringAt:offset:" with:@[from, at]] type:@""]; }
     Expr *e = [Things ask:[String stringWithFormat:@"read%@:offset:", [Kind wordFor:p.number]] with:@[from, at]];
     if (p.number == WideNumber) { Expr *wide = [Expr make:CastExpr of:e]; wide.type = WideNumber; e = wide; }
     return [Worth of:e type:@""];
 }
 - (Expr *)write:(Expr *)e to:(Expr *)to seat:(Seat *)p
 {
-    if (p.by.length > 0) { return [Things call:p.by selector:[Things setterOf:p.name] with:@[[Things sure:to type:p.by], e]]; }
+    if (p.by.length > 0) { return [Ways call:p.by selector:[Ways setterOf:p.name] with:@[[Things sure:to type:p.by], e]]; }
     Expr *at = [Things number:p.offset];
-    if (p.above > 0) { return [Things call:@"any$" selector:p.holds == StrongSeat ? @"own$:" : @"see$:" with:@[e, to, at, [Things number:p.above]]]; }
+    if (p.above > 0) { return [Ways call:@"any$" selector:p.holds == StrongSeat ? @"own$:" : @"see$:" with:@[e, to, at, [Things number:p.above]]]; }
     if (p.holds == TextSeat) { return [Things ask:@"giveAt:offset:string:" with:@[to, at, e]]; }
     String *how = p.holds == WeakSeat ? @"see:at:offset:" : p.holds == StrongSeat ? (self.counts ? @"own:at:offset:" : @"writeUInt64:at:offset:") : [String stringWithFormat:@"write%@:at:offset:", [Kind wordFor:p.number]];
     return [Things ask:how with:@[e, to, at]];
@@ -655,9 +634,9 @@
         if ([self object:t].length > 0) {
             if (!p.isPointer) { [self wrong:[String stringWithFormat:@"a `%@` is an object: write `(%@ *)%@`", t, t, p.name] line:s.line]; return; }
             p.typeName = @""; p.number = UInt64Number; p.isPointer = NO; p.isConst = NO;
-        } else if ([self object:[Things last:t]].length > 0) { [self unsupported:[String stringWithFormat:@"`%@`, objects in an array,", p.name] line:s.line]; return; }
+        } else if ([self object:[Ways last:t]].length > 0) { [self unsupported:[String stringWithFormat:@"`%@`, objects in an array,", p.name] line:s.line]; return; }
     }
-    if (s.gift == HeldGift && [self object:[Things last:s.of]].length > 0) { [self unsupported:@"returning objects in an array" line:s.line]; return; }
+    if (s.gift == HeldGift && [self object:[Ways last:s.of]].length > 0) { [self unsupported:@"returning objects in an array" line:s.line]; return; }
     if ([self givenBy:s].length > 0) { [s give:(Gives){.kind = NumberGiven, .number = UInt64Number, .how = @"", .name = @""}]; }
     if (s.isMethod && [self kind:name]) {
         if ([self declared:name selector:s.selector isMethod:NO]) { [self unsupported:[String stringWithFormat:@"`+ %@` and `- %@` in one interface", s.selector, s.selector] line:s.line]; return; }
@@ -703,11 +682,11 @@
     if (p.by.length == 0) {
         if ([what isEqualToString:@"length"] && all.count == 0) { return [Things ask:@"readUInt64:offset:" with:@[from, [Things number:p.offset + 8]]]; }
         if (all.count == 1 && [selector isEqualToString:@"compare:"]) { return [Things ask:@"compareAt:offset:string:" with:@[from, at, all[0]]]; }
-        if (all.count == 1 && [@[@"isEqualToString:", @"isEqual:", @"compare:"] containsObject:what]) { return [Things call:@"Wyve$Objects" selector:@"at:offset:isString:" with:@[from, at, all[0]]]; }
+        if (all.count == 1 && [@[@"isEqualToString:", @"isEqual:", @"compare:"] containsObject:what]) { return [Ways call:@"Wyve$Objects" selector:@"at:offset:isString:" with:@[from, at, all[0]]]; }
         if (all.count == 1 && [@[@"#character:", @"characterAtIndex:"] containsObject:what]) { return [Things ask:@"byte:at:offset:" with:@[all[0], from, at]]; }
     }
     Worth *w = [self read:from seat:p];
-    return [Things send:selector to:w.e with:all];
+    return [Ways send:selector to:w.e with:all];
 }
 /// The object whose property `path` is, and which one, if it starts at an object. `_key` is `self.key`. Else nil
 - (FoundSeat *)property:(String *)path line:(UInteger)line
@@ -770,8 +749,8 @@
 }
 - (Worth *)elementOf:(Expr *)list type:(String *)t at:(Expr *)i line:(UInteger)line
 {
-    if ([Rows isKeyed:t]) { return [Worth of:[Things call:@"Wyve$Keyed" selector:@"in:get:" with:@[list, [self plain:i line:line]]] type:[Rows heldBy:t]]; }
-    return [Worth of:[Things call:[Rows methodsFor:t] selector:@"in:at:" with:@[list, [self placeIn:i line:line]]] type:[Rows hasValues:t] ? @"" : [Rows heldBy:t]];
+    if ([Rows isKeyed:t]) { return [Worth of:[Ways call:@"Wyve$Keyed" selector:@"in:get:" with:@[list, [self plain:i line:line]]] type:[Rows heldBy:t]]; }
+    return [Worth of:[Ways call:[Rows methodsFor:t] selector:@"in:at:" with:@[list, [self placeIn:i line:line]]] type:[Rows hasValues:t] ? @"" : [Rows heldBy:t]];
 }
 /// Where `field` of an element is, so that it is read alone and not with all that the element has. Empty is for a number or a string.
 - (FoundSeat *)spot:(Expr *)list type:(String *)t field:(String *)field at:(Expr *)i line:(UInteger)line
@@ -783,7 +762,7 @@
         for (Part p in e.pieces) {
             if (![p.path isEqualToString:field]) { continue; }
             Seat *s = [p.how isEqualToString:@"Text"] ? [Seat named:field holds:TextSeat type:@"" at:p.at] : [Seat named:field number:[Numbers named:p.type] at:p.at];
-            return [FoundSeat in:[Things call:[Rows methodsFor:t] selector:@"in:spot:" with:@[list, [self placeIn:i line:line]]] type:@"" seat:s];
+            return [FoundSeat in:[Ways call:[Rows methodsFor:t] selector:@"in:spot:" with:@[list, [self placeIn:i line:line]]] type:@"" seat:s];
         }
     }
     return nil;
@@ -839,7 +818,7 @@
 /// An object of the type `t`
 - (Expr *)of:(String *)t value:(Expr *)e line:(UInteger)line
 {
-    if ([Things isNil:e]) { return [Things number:0]; }
+    if ([Ways isNil:e]) { return [Things number:0]; }
     if ([Rows heldBy:t].length > 0) { return [self list:t value:e line:line]; }
     if ([Things isAny:t] && e.kind == CondExpr) {
         // `is_old ? diesel : electric` has no type but this
@@ -875,7 +854,7 @@
             for (UInteger i = 0; i + 1 < given.parts.count; i += 2) {
                 Expr *value = [self of:of value:given.parts[i + 1] line:line];
                 [after addObject:[Worth of:[Things number:0] type:@""]]; [after addObject:[Worth of:value type:of]];
-                made = [Things call:@"Wyve$Keyed" selector:@"in:put:value:" with:@[made, [self plain:given.parts[i] line:line], value]];
+                made = [Ways call:@"Wyve$Keyed" selector:@"in:put:value:" with:@[made, [self plain:given.parts[i] line:line], value]];
             }
             [self apart:given.parts after:after line:line];
             return made;
@@ -892,7 +871,7 @@
             for (Expr *a in e.parts) {
                 Expr *one = [self held:t value:a line:line];
                 [given addObject:[Worth of:one type:[Rows hasValues:t] ? @"" : of]];
-                made = [Things call:[Rows methodsFor:t] selector:@"in:add:" with:@[made, one]];
+                made = [Ways call:[Rows methodsFor:t] selector:@"in:add:" with:@[made, one]];
             }
             [self apart:e.parts after:given line:line];
             return made;
@@ -908,14 +887,14 @@
         [self wrong:[String stringWithFormat:@"this is a `%@ *`, and not a `%@ *`", o, t] line:line]; return w.e;
     }
     // an array of numbers from elsewhere: the property gets a copy
-    if ([Rows hasValues:t] && w.e.kind != IntExpr && w.e.kind != FloatExpr && w.e.kind != DoubleExpr && w.e.kind != BoolExpr && w.e.kind != TextExpr) { return [Things call:[Rows methodsFor:t] selector:@"in:from:" with:@[[self made:t], w.e]]; }
+    if ([Rows hasValues:t] && w.e.kind != IntExpr && w.e.kind != FloatExpr && w.e.kind != DoubleExpr && w.e.kind != BoolExpr && w.e.kind != TextExpr) { return [Ways call:[Rows methodsFor:t] selector:@"in:from:" with:@[[self made:t], w.e]]; }
     [self wrong:[String stringWithFormat:@"this is no `%@ *`", t] line:line];
     return w.e;
 }
 /// `e` as an element of an array of the type `t`
 - (Expr *)held:(String *)t value:(Expr *)e line:(UInteger)line { return [Rows hasValues:t] ? [self plain:e line:line] : [self of:[Rows heldBy:t] value:e line:line]; }
 /// An array of numbers of an object, as one that a variable or a parameter can be: a copy
-- (Expr *)copied:(Expr *)e type:(String *)t { return [Things call:[Rows methodsFor:t] selector:@"copied:" with:@[e]]; }
+- (Expr *)copied:(Expr *)e type:(String *)t { return [Ways call:[Rows methodsFor:t] selector:@"copied:" with:@[e]]; }
 /// A subscript or a number, for the methods of an array
 - (Expr *)placeIn:(Expr *)i line:(UInteger)line
 {
@@ -958,27 +937,27 @@
         if ([self endsOne:e.parts[1]] || ([self endsOne:e.parts[0]] && ![Things isNamed:other] && ![Things isZero:other])) {
             [self unsupported:@"a call of a method with an `@autoreleasepool` beside an object without a name: give both a name first, as this" line:line];
         }
-        return [Worth of:[Things send:e.selector to:[self plain:e.parts[0] line:line] with:@[other]] type:t];
+        return [Worth of:[Ways send:e.selector to:[self plain:e.parts[0] line:line] with:@[other]] type:t];
     }
     if ([e.selector isEqualToString:@"#make"]) {
         String *ty = [self inResult:e.name];
         if (ty.length == 0) { return nil; }
         MutableArray<Expr *> *new = [MutableArray array];
         for (UInteger i = 0; i < e.parts.count; i++) { Expr *made = i == 1 ? [self of:ty value:e.parts[i] line:line] : [self plain:e.parts[i] line:line]; [new addObject:made]; }
-        return [Worth of:[Things call:e.name selector:e.selector with:new] type:@""];
+        return [Worth of:[Ways call:e.name selector:e.selector with:new] type:@""];
     }
     BOOL takes = [e.selector isEqualToString:@"value"] && e.parts.count == 0; BOOL or = [e.selector isEqualToString:@"valueOr:"] && e.parts.count == 1;
     if (!takes && !or) { return nil; }
     String *t = [self objectIn:e.name];
     if (t.length == 0) { return nil; }
     if (takes) { return [Worth of:[Ways variable:[e.name stringByAppendingString:@".value"]] type:t]; }
-    return [Worth of:[Things call:e.name selector:e.selector with:@[[self of:t value:e.parts[0] line:line]]] type:t];
+    return [Worth of:[Ways call:e.name selector:e.selector with:@[[self of:t value:e.parts[0] line:line]]] type:t];
 }
 /// `(Add *)e`
 - (Worth *)cast:(Expr *)e line:(UInteger)line
 {
     String *t = e.selector;
-    if ([Things isNil:e.parts[0]]) { return [Worth of:[Things number:0] type:t]; }
+    if ([Ways isNil:e.parts[0]]) { return [Worth of:[Things number:0] type:t]; }
     Worth *w = [self typed:e.parts[0] line:line];
     if ([self failed]) { return w; }
     if (w.type.length == 0) { [self wrong:[String stringWithFormat:@"only an object can be taken for a `%@ *`, and this is none", t] line:line]; return w; }
@@ -988,7 +967,7 @@
     }
     if ([w.type isEqualToString:t]) { return [Worth of:w.e type:t]; }
     if (![self canBe:t for:w.type line:line]) { return w; }
-    return [Worth of:[Things call:@"any$" selector:@"as$:" with:@[w.e, [Things number:(UInt64)[self numberOf:t]]]] type:t];
+    return [Worth of:[Ways call:@"any$" selector:@"as$:" with:@[w.e, [Things number:(UInt64)[self numberOf:t]]]] type:t];
 }
 /// Can an object that is only known as `is` be a `t`, which has a number? If not, that is a mistake.
 - (BOOL)canBe:(String *)t for:(String *)is line:(UInteger)line
@@ -1005,8 +984,8 @@
     Expr *a = e.parts[first]; Expr *b = e.parts[first + 1];
     // `nil` is of the type of the other one
     Worth *x = [self typed:a line:line]; Worth *y = [self typed:b line:line];
-    if ([Things isNil:a] && y.type.length > 0) { x = [Worth of:[Things number:0] type:y.type]; }
-    if ([Things isNil:b] && x.type.length > 0) { y = [Worth of:[Things number:0] type:x.type]; }
+    if ([Ways isNil:a] && y.type.length > 0) { x = [Worth of:[Things number:0] type:y.type]; }
+    if ([Ways isNil:b] && x.type.length > 0) { y = [Worth of:[Things number:0] type:x.type]; }
     if ([self failed]) { return x; }
     if (c) {
         if (![x.type isEqualToString:y.type]) { [self wrong:@"both ways of `? :` have to give the same type" line:line]; }
@@ -1031,7 +1010,7 @@
             String *x = e.name; String *t = [self typeOf:x];
             if (t.length > 0 && (![x containsString:@"."] || [[self startOf:x] isEqualToString:x])) { return [Worth of:[Ways variable:[x isEqualToString:@"self"] ? @"self$" : x] type:t]; }
             // `n.name.length`
-            UInteger dot = [Things lastDot:x];
+            UInteger dot = [Ways lastDot:x];
             if (dot < x.length) {
                 String *before = [x substringToIndex:dot];
                 if ([before containsString:@"."] || [before hasPrefix:@"_"]) {
@@ -1239,17 +1218,17 @@
     for (Expr *a in all) { [before addObject:a]; [after addObject:none]; }
     [before addObject:[Things number:0]]; [after addObject:to];
     if (n == 1 && [@[@"#character:", @"objectForKey:", @"objectForKeyedSubscript:"] containsObject:selector]) { done = [self elementOf:d type:ty at:all[0] line:line]; }
-    else if (n == 1 && [@[@"#at:", @"keyAtIndex:"] containsObject:selector]) { done = [Worth of:[Things call:k selector:@"in:at:" with:@[d, [self placeIn:all[0] line:line]]] type:@""]; }
+    else if (n == 1 && [@[@"#at:", @"keyAtIndex:"] containsObject:selector]) { done = [Worth of:[Ways call:k selector:@"in:at:" with:@[d, [self placeIn:all[0] line:line]]] type:@""]; }
     else if (n == 2 && [@[@"setObject:forKey:", @"setValue:forKey:"] containsObject:selector]) {
         after[0] = [Worth of:[Things number:0] type:of]; Expr *key = [self plain:all[1] line:line];
-        done = [Worth of:[Things call:k selector:@"in:put:value:" with:@[d, key, [Things had:[self of:of value:all[0] line:line]]]] type:@""];
+        done = [Worth of:[Ways call:k selector:@"in:put:value:" with:@[d, key, [Things had:[self of:of value:all[0] line:line]]]] type:@""];
     }
-    else if (n == 1 && [selector isEqualToString:@"removeObjectForKey:"]) { done = [Worth of:[Things call:k selector:@"in:remove:" with:@[d, [self plain:all[0] line:line]]] type:@""]; }
-    else if (n == 0 && [selector isEqualToString:@"removeAllObjects"]) { done = [Worth of:[Things call:k selector:@"removeAll:" with:@[d]] type:@""]; }
-    else if (n == 1 && [selector isEqualToString:@"addEntriesFromDictionary:"]) { done = [Worth of:[Things call:k selector:@"in:addAll:" with:@[d, [self of:[Rows kind:ty changes:NO] value:all[0] line:line]]] type:@""]; }
+    else if (n == 1 && [selector isEqualToString:@"removeObjectForKey:"]) { done = [Worth of:[Ways call:k selector:@"in:remove:" with:@[d, [self plain:all[0] line:line]]] type:@""]; }
+    else if (n == 0 && [selector isEqualToString:@"removeAllObjects"]) { done = [Worth of:[Ways call:k selector:@"removeAll:" with:@[d]] type:@""]; }
+    else if (n == 1 && [selector isEqualToString:@"addEntriesFromDictionary:"]) { done = [Worth of:[Ways call:k selector:@"in:addAll:" with:@[d, [self of:[Rows kind:ty changes:NO] value:all[0] line:line]]] type:@""]; }
     else if (n == 0 && [@[@"mutableCopy", @"copy"] containsObject:selector]) {
         String *new = [Rows kind:ty changes:[selector isEqualToString:@"mutableCopy"]];
-        done = [Worth of:[Things call:k selector:@"in:addAll:" with:@[[self made:new], d]] type:new];
+        done = [Worth of:[Ways call:k selector:@"in:addAll:" with:@[[self made:new], d]] type:new];
     }
     else if ([selector hasPrefix:@"."] || [@[@"count", @"allKeys", @"allValues", @"isEqual:"] containsObject:selector]) { found = NO; }
     else { [self unsupported:[String stringWithFormat:@"`%@` of a dictionary of objects", selector] line:line]; return none; }
@@ -1272,7 +1251,7 @@
         for (Element *e in self.elements) { if ([e.name isEqualToString:of]) { isOne = e.pieces[0].path.length == 0; } }
         if (!isOne) { [self unsupported:[String stringWithFormat:@"`%@` of an array of structs", selector] line:line]; return none; }
     }
-    Expr *new = [Things call:[Rows methodsFor:ty] selector:@"" with:@[to.e]];
+    Expr *new = [Ways call:[Rows methodsFor:ty] selector:@"" with:@[to.e]];
     if (n == 1 && [selector isEqualToString:@"addObject:"]) { new.selector = @"in:add:"; [new.parts addObject:[Things had:[self held:ty value:all[0] line:line]]]; }
     else if (n == 0 && [selector isEqualToString:@"removeLastObject"]) { new.selector = @"removeLast:"; }
     else if (n == 0 && [selector isEqualToString:@"removeAllObjects"]) { new.selector = @"removeAll:"; }
@@ -1284,7 +1263,7 @@
     else if (n == 1 && [selector isEqualToString:@"addObjectsFromArray:"]) { new.selector = @"in:addAll:"; [new.parts addObject:[self of:[Rows kind:ty changes:NO] value:all[0] line:line]]; }
     else if (n == 0 && [@[@"mutableCopy", @"copy"] containsObject:selector]) {
         String *kind = [Rows kind:ty changes:[selector isEqualToString:@"mutableCopy"]];
-        return [Worth of:[Things call:[Rows methodsFor:ty] selector:@"in:addAll:" with:@[[self made:kind], to.e]] type:kind];
+        return [Worth of:[Ways call:[Rows methodsFor:ty] selector:@"in:addAll:" with:@[[self made:kind], to.e]] type:kind];
     }
     else if ([selector hasPrefix:@"."] || [@[@"count", @"lastObject", @"firstObject", @"isEqual:"] containsObject:selector]) { return nil; }
     else { [self unsupported:[String stringWithFormat:@"`%@` of %@", selector, values ? @"an array that is a property of an object" : @"an array of objects"] line:line]; return none; }
@@ -1313,7 +1292,7 @@
         Worth *w = [self typed:a line:line];
         if ([self failed]) { return; }
         if (w.type.length == 0) {
-            if (wants.length > 0 && ![Things isNil:a]) { [self wrong:[String stringWithFormat:@"this takes a `%@`", wants] line:line]; return; }
+            if (wants.length > 0 && ![Ways isNil:a]) { [self wrong:[String stringWithFormat:@"this takes a `%@`", wants] line:line]; return; }
             [out addObject:wants.length > 0 ? [Worth of:[Things number:0] type:wants] : w];
         } else if (wants.length > 0) {
             if (![w.type isEqualToString:wants]) { [self wrong:[String stringWithFormat:@"this takes a `%@`, and not a `%@`", wants, w.type] line:line]; return; }
@@ -1382,7 +1361,7 @@
     MutableArray<Expr *> *parts = [MutableArray array];
     for (UInteger i = 0; i < e.parts.count; i++) {
         BOOL shows = NO;
-        if (i < keys.count) { shows = [Things takesString:keys[i]]; }
+        if (i < keys.count) { shows = [Format takesString:keys[i]]; }
         Expr *made = shows ? [self shown:e.parts[i] line:line] : [self showing:e.parts[i] line:line];
         [parts addObject:made];
     }
@@ -1397,7 +1376,7 @@
     Stmt *new = [Walk copy:s];
     for (UInteger i = 0; i < s.exprs.count; i++) {
         BOOL shows = NO;
-        if (s.kind == LogStmt && i < s.pieces.count) { shows = [Things takesString:s.pieces[i]]; }
+        if (s.kind == LogStmt && i < s.pieces.count) { shows = [Format takesString:s.pieces[i]]; }
         Expr *made = shows ? [self shown:s.exprs[i] line:s.line] : [self showing:s.exprs[i] line:s.line];
         [new.exprs addObject:made];
     }
@@ -1419,10 +1398,10 @@
         if (self.isVersion && ![Things isAny:ty] && ![ty isEqualToString:of]) { return [Worth of:[Expr make:And of:[Things isThere:to.e] and:[Expr make:BoolExpr number:0]] type:@""]; }
         if ([ty isEqualToString:of]) { return [Worth of:[Things isThere:to.e] type:@""]; }
         if (![self canBe:of for:ty line:line]) { return nothing; }
-        return [Worth of:[Things call:@"any$" selector:@"is$:" with:@[to.e, [Things number:(UInt64)[self numberOf:of]]]] type:@""];
+        return [Worth of:[Ways call:@"any$" selector:@"is$:" with:@[to.e, [Things number:(UInt64)[self numberOf:of]]]] type:@""];
     }
     if ([Things isAny:ty] && [selector isEqualToString:@"respondsToSelector:"] && n > 0) {
-        if (all[0].kind == TextExpr) { return [Worth of:[Things call:ty selector:[Heap responding:all[0].name] with:@[to.e]] type:@""]; }
+        if (all[0].kind == TextExpr) { return [Worth of:[Ways call:ty selector:[Heap responding:all[0].name] with:@[to.e]] type:@""]; }
     }
     Sig *s = [self declared:ty selector:selector isMethod:YES];
     if (s) {
@@ -1808,10 +1787,10 @@
         if ([self object:t].length == 0 && !empty && e.kind != BlockExpr && [self isValues:e line:l]) {
             // `Array<int> *xs = node.values;`
             Worth *w = [self typed:e line:l]; BOOL isNew = w.e.kind == CallExpr && [w.e.selector isEqualToString:@"in:addAll:"];
-            if (![[Rows heldBy:w.type] isEqualToString:[Things last:t]]) { [self wrong:[String stringWithFormat:@"this is a `%@ *`, and `%@` holds `%@`", w.type, x, [Things last:t]] line:l]; return YES; }
+            if (![[Rows heldBy:w.type] isEqualToString:[Ways last:t]]) { [self wrong:[String stringWithFormat:@"this is a `%@ *`, and `%@` holds `%@`", w.type, x, [Ways last:t]] line:l]; return YES; }
             if ([t hasPrefix:@"mutable "] && !isNew) { [self wrong:[String stringWithFormat:@"`%@` would be a copy of an array of an object, and what is changed in it would not be there: `[… mutableCopy]` says so", x] line:l]; return YES; }
             // nobody can tell that this is no copy
-            String *of = [Things last:t]; UInteger from = k + 1;
+            String *of = [Ways last:t]; UInteger from = k + 1;
             if (from < body.count) { Stmt *said = body[from]; if (said.kind == GrowingStmt && [said.name isEqualToString:x] && ([said.type isEqualToString:@"fixed"] || [said.type isEqualToString:@"frozen"])) { from += 1; } }
             MutableArray<Stmt *> *rest = [MutableArray array]; for (UInteger j = from; j < body.count; j++) { [rest addObject:body[j]]; }
             MutableArray<String *> *others = [MutableArray array]; [Walk declares:rest into:others]; Element *held = [self.seeing element:of];
@@ -1852,7 +1831,7 @@
         if ([self kind:t]) { [self wrong:[String stringWithFormat:@"a `%@` is an object: write `%@ *%@ = …`", t, t, x] line:l]; return YES; }
         return NO;
     }
-    if ([self object:[Things last:t]].length > 0) { [self unsupported:[String stringWithFormat:@"a `%@` in an array", [Things last:t]] line:l]; return YES; }
+    if ([self object:[Ways last:t]].length > 0) { [self unsupported:[String stringWithFormat:@"a `%@` in an array", [Ways last:t]] line:l]; return YES; }
     return NO;
 }
 - (BOOL)sets:(Stmt *)s name:(String *)tmp around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out
@@ -1889,7 +1868,7 @@
     if (rest.length == 0) {
         new = [Things had:[self held:ty value:e line:l]];
         if ([self failed]) { return YES; }
-        if ([Rows isKeyed:ty]) { new = [Things call:@"Wyve$Keyed" selector:@"in:put:value:" with:@[a.from, [self plain:i line:l], new]]; }
+        if ([Rows isKeyed:ty]) { new = [Ways call:@"Wyve$Keyed" selector:@"in:put:value:" with:@[a.from, [self plain:i line:l], new]]; }
         else {
             Expr *at = [self placeIn:i line:l];
             if ([self failed]) { return YES; }
@@ -1897,7 +1876,7 @@
                 if (![Things isSteady:a.from] || ![Things isSteady:at]) { [self unsupported:@"`+=` where the array or the subscript is what a call gives" line:l]; return YES; }
                 Worth *old = [self elementOf:a.from type:ty at:i line:l]; new = [Expr make:Add of:old.e and:new];
             }
-            new = [Things call:[Rows methodsFor:ty] selector:@"in:at:put:" with:@[a.from, at, new]];
+            new = [Ways call:[Rows methodsFor:ty] selector:@"in:at:put:" with:@[a.from, at, new]];
         }
     } else if (values) {
         // `xs[i].x = 3`
@@ -1914,9 +1893,9 @@
             if (![Things isSteady:a.from] || ![Things isSteady:at]) { [self unsupported:@"`+=` where the array or the subscript is what a call gives" line:l]; return YES; }
             Worth *old = [self elementOf:a.from type:ty at:i line:l]; new = [Expr make:Add of:[Expr send:[@"." stringByAppendingString:rest] to:old.e] and:new];
         }
-        new = [Things call:[Rows methodsFor:ty] selector:[String stringWithFormat:@"in:at:%@:", [Rows setter:rest]] with:@[a.from, at, new]];
+        new = [Ways call:[Rows methodsFor:ty] selector:[String stringWithFormat:@"in:at:%@:", [Rows setter:rest]] with:@[a.from, at, new]];
     } else {
-        Worth *one = [self elementOf:a.from type:ty at:i line:l]; UInteger dot = [Things lastDot:rest]; String *last = rest;
+        Worth *one = [self elementOf:a.from type:ty at:i line:l]; UInteger dot = [Ways lastDot:rest]; String *last = rest;
         if (dot < rest.length) { MutableArray<Expr *> *none = [MutableArray array]; one = [self sent:e to:one selector:[@"." stringByAppendingString:[rest substringToIndex:dot]] with:none line:l]; last = [rest substringFromIndex:dot + 1]; }
         if ([self failed]) { return YES; }
         Seat *p = [self seat:last of:one.type];
@@ -2054,7 +2033,7 @@
         Named *c = p.heap[i]; Kind *k = self.kinds[i];
         if (k.size > 4096) { [self unsupported:[String stringWithFormat:@"more than 4096 bytes in an object: `%@` has %llu", c.name, k.size] line:c.line]; return; }
         for (Seat *s in k.seats) {
-            String *set = [Things setterOf:s.name];
+            String *set = [Ways setterOf:s.name];
             for (Named *n in p.implementations) {
                 if (![n.name isEqualToString:c.name]) { continue; }
                 for (Method *m in n.methods) {
@@ -2086,7 +2065,7 @@
             if (s.params.count > 0) { continue; }
             Seat *seat = [Heap seatOf:s];
             if (!seat || [k seat:s.selector]) { continue; }
-            String *set = [Things setterOf:s.selector]; BOOL can = NO;
+            String *set = [Ways setterOf:s.selector]; BOOL can = NO;
             for (Sig *o in all) { if ([o.selector isEqualToString:set]) { can = YES; } }
             if (!can) { [self lock:k.name property:s.selector]; }
             [k.seats addObject:[seat by:k.name]];
@@ -2199,19 +2178,9 @@
 /// The method `s` of a `t`, called from the one that sees which type it is
 + (Stmt *)pass:(Sig *)s to:(String *)t
 {
-    MutableArray<Expr *> *none = [MutableArray array]; Expr *e = [Expr send:s.selector to:[Things call:@"any$" selector:[@"#as$" stringByAppendingString:t] with:none]];
+    MutableArray<Expr *> *none = [MutableArray array]; Expr *e = [Expr send:s.selector to:[Ways call:@"any$" selector:[@"#as$" stringByAppendingString:t] with:none]];
     for (Param *p in s.params) { [e.parts addObject:[Ways variable:p.name]]; }
     return s.gift == NothingGiven ? [Stmt doing:e line:s.line] : [[Stmt make:ReturnStmt name:@"" line:s.line] with:e];
-}
-/// The message that sets what `s` gives; nil if nothing can
-+ (Sig *)setting:(Sig *)s
-{
-    Type t = (Type){.number = NoNumber, .name = @"", .isPointer = NO, .isConst = NO};
-    if (s.gift == NumberGiven) { t.number = s.number; } else if (s.gift == StringGiven) { t.name = @"Wyve$String"; }
-    else if (s.gift == StructGiven) { t.isPointer = [s.of hasPrefix:@"* "]; t.name = t.isPointer ? [s.of substringFromIndex:2] : s.of; } else { return nil; }
-    Sig *to = [s copied]; to.selector = [Things setterOf:s.selector]; to.first = [to.selector substringToIndex:to.selector.length - 1];
-    Param *p = [Param of:t]; p.name = @"to"; [to.params removeAllObjects]; [to.params addObject:p]; [to give:(Gives){.kind = NothingGiven, .number = NoNumber, .how = @"", .name = @""}];
-    return to;
 }
 - (void)any:(String *)p line:(UInteger)line of:(UInteger)many
 {
@@ -2229,7 +2198,7 @@
             [sigs addObject:[s copied]];
             Seat *seat = s.params.count == 0 ? [Heap seatOf:s] : nil;
             if (!seat) { continue; }
-            [kind.seats addObject:[seat by:any]]; BOOL can = NO; String *set = [Things setterOf:s.selector]; BOOL there = NO;
+            [kind.seats addObject:[seat by:any]]; BOOL can = NO; String *set = [Ways setterOf:s.selector]; BOOL there = NO;
             for (Four a in f.asked) {
                 if (a.yes || ![a.b isEqualToString:s.selector]) { continue; }
                 for (Named *o in f.protocols) { if ([o.name isEqualToString:a.a]) { for (Sig *d in o.sigs) { if (d.line == s.line) { can = YES; } } } }
@@ -2237,7 +2206,7 @@
             if (!can) { [self lock:any property:s.selector]; continue; }
             for (Named *o in f.protocols) { if ([o.name isEqualToString:p]) { for (Sig *d in o.sigs) { if ([d.selector isEqualToString:set]) { there = YES; } } } }
             if (there) { continue; }
-            Sig *to = [Heap setting:s];
+            Sig *to = [Ways setting:s];
             if (to) { [sigs addObject:to]; }
         }
     }
@@ -2306,8 +2275,7 @@
 }
 - (String *)source:(String *)name
 {
-    Result<String *> *text = [String stringWithContentsOfFile:[String stringWithFormat:@"%@/%@", self.program.sources, name]];
-    return text.ok ? text.value : @"";
+    return [SourceTexts named:name in:self.program.sources];
 }
 /// Which methods can let an object go: those with a pool, and those that call one of them
 - (void)findDrains
@@ -2354,7 +2322,7 @@
         if (!found) { Named *in = [p interfaceNamed:v.of]; [self wrong:[String stringWithFormat:@"`%@` of `%@` gets the array of an object to change, and is not written here", v.selector, v.of] line:in ? in.line : 1]; return; }
         Method *one = [Method with:[found.sig copied]]; [one.body addObjectsFromArray:found.body]; Sig *s = one.sig; s.selector = [Heap own:v.selector which:v.which];
         if (s.params.count == 1) { s.first = [s.selector substringToIndex:s.selector.length - 1]; }
-        for (String *i in [v.which componentsSeparatedByString:@"_"]) { Param *q = s.params[(UInteger)i.intValue]; if (q.typeName.length > 0) { q.typeName = [String stringWithFormat:@"%@%@", [q.typeName hasPrefix:@"growing "] ? @"vals$" : @"fixv$", [Things last:q.typeName]]; } }
+        for (String *i in [v.which componentsSeparatedByString:@"_"]) { Param *q = s.params[(UInteger)i.intValue]; if (q.typeName.length > 0) { q.typeName = [String stringWithFormat:@"%@%@", [q.typeName hasPrefix:@"growing "] ? @"vals$" : @"fixv$", [Ways last:q.typeName]]; } }
         for (Named *n in p.interfaces) { if ([n.name isEqualToString:v.of]) { [n.sigs addObject:[s copied]]; break; } }
         [self settle:one of:v.of];
         if ([self failed]) { return; }

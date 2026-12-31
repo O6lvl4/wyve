@@ -13,8 +13,8 @@
 #import "../Ways.wyv"
 #import "../Holds.wyv"
 #import "../Written.wyv"
+#import "../Format.wyv"
 #import "Dots.wyv"
-#import "Heap.wyv"
 
 /// Dictionaries of strings. `$text` is a string that is a value of one, as a struct. `$given` is the struct in which a method that can make an array
 /// longer returns a string; it owns none, as it is only passed on.
@@ -783,7 +783,7 @@
     MutableArray<Stmt *> *first = [MutableArray array]; Stmt *said = [Walk copy:s];
     for (UInteger k = 0; k < s.exprs.count; k++) {
         Expr *e = s.exprs[k];
-        if (e.kind == CondExpr && [Things takesString:s.pieces[k]]) {
+        if (e.kind == CondExpr && [Format takesString:s.pieces[k]]) {
             String *x = [String stringWithFormat:@".said%lu", k];
             [first addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:x of:e line:s.line]]; [said.exprs addObject:[Ways variable:x]];
         } else { [said.exprs addObject:e]; }
