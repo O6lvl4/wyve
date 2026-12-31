@@ -8,6 +8,9 @@ const UInt32 WORKERS = 2;
 
 const UInt32 SPIN = 1;
 const UInt32 PRIMES = 2;
+/// These two go wrong, to see that nothing else does.
+const UInt32 CRASH = 3;
+const UInt32 DIVE = 4;
 
 /// What each of the two is to do, and what came out.
 @interface Work : Shared
@@ -41,6 +44,22 @@ const UInt32 PRIMES = 2;
     return found;
 }
 
+/// The fifth of four numbers.
++ (UInt32)elementAt:(UInt32)index
+{
+    UInt32 few[4] = {1, 2, 3, 4};
+    return few[index];
+}
+
+/// Calls itself until its stack is used up.
++ (UInt32)dive:(UInt32)depth
+{
+    UInt32 some[8] = {0};
+    some[depth % 8] = depth;
+    UInt32 below = [Workers dive:depth + 1];
+    return below ^ some[(depth + below) % 8];
+}
+
 + (void)run:(UInt32)number
 {
     Work *work = [Work shared];
@@ -48,7 +67,7 @@ const UInt32 PRIMES = 2;
     UInt32 input = number == 1 ? work.firstInput : work.secondInput;
     // this one never comes back
     if (kind == SPIN) { while (YES) { } }
-    UInt32 result = [Workers primesUpTo:input];
+    UInt32 result = kind == CRASH ? [Workers elementAt:input] : kind == DIVE ? [Workers dive:0] : [Workers primesUpTo:input];
     if (number == 1) {
         work.firstResult = result;
         work.firstIsDone = 1;

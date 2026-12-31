@@ -53,7 +53,7 @@
     return self;
 }
 
-- (String *)name { return self.kind == SPIN ? @"spin" : @"primes"; }
+- (String *)name { return self.kind == SPIN ? @"spin" : self.kind == CRASH ? @"crash" : self.kind == DIVE ? @"dive" : @"primes"; }
 
 - (int)step
 {

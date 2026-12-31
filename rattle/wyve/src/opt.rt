@@ -6,6 +6,7 @@ use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know
 use crate::bits::without_counting;
 use crate::freed::{known_loop, known_nest};
 use crate::halved::halved;
+use crate::signs::one_question;
 use crate::small::{small_nest, SMALL};
 use crate::most::placed;
 use crate::nest::nested;
@@ -1031,7 +1032,7 @@ fn marks_others(s: &Code) -> bool {
 }
 
 /// Eight rounds of the innermost loops at once, where small numbers are worth asking for. `known` is what the variables
-/// can be before `s`. Without a function only that is done which `looked` does.
+/// can be before `s`. Without a function no sweep is tried.
 fn rounds(f: Option<&Fun>, how: Asking, s: &Code, known: &Ranges) -> Code {
     match s {
         Code::Seq(a, b) => {
@@ -1042,28 +1043,31 @@ fn rounds(f: Option<&Fun>, how: Asking, s: &Code, known: &Ranges) -> Code {
         Code::If(c, a, b) => branch(c.clone(), rounds(f, how, a, known), rounds(f, how, b, known)),
         Code::While(c, b) => {
             let whole = f;
-            let Some(f) = f else { return looked(None, how, c, b, known) };
             if let Some(all) = halved(c, b) {
                 return all;
             }
             if let Some(n) = known_nest(c, b) {
                 let quick = rounds(whole, how, &n.all, &Vec::new());
-                let quick = match small_nest(&n, how == Asking::Pairs) {
+                let quick = match f.and_then(|_| small_nest(&n, how == Asking::Pairs)) {
                     Some((first, calm)) => seq(first, branch(cmp(WORD, Op::Eq, uv(SMALL), u64_of(1)), calm, quick)),
                     None => quick,
                 };
-                let quick = match (marked_sums(f, how, &n.all), c) {
+                let quick = match (f.and_then(|f| marked_sums(f, how, &n.all)), c) {
                     (Some((from, all)), Val::Cmp(WORD, Op::Lt, at, to)) => {
                         let left = bin(Op::WrapSub, (**to).clone(), (**at).clone());
                         branch(cmp(WORD, Op::Lt, left, u64_of(from)), quick, all)
                     }
                     _ => quick,
                 };
-                let quick = one_loop(f, how, &n.all, quick);
+                let quick = match f {
+                    Some(f) => one_loop(f, how, &n.all, quick),
+                    None => quick,
+                };
                 let quick = n.asks.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
                 // it is over then, if all that was so
                 return seq(branch(c.clone(), quick, Code::Skip), looked(whole, how, c, b, &Vec::new()));
             }
+            let Some(f) = f else { return looked(None, how, c, b, known) };
             if let Some(u) = unsigned(c, b) {
                 let all = rounds(whole, how, &repeat(u.test.clone(), u.body.clone()), &Vec::new());
                 if all != looked(whole, how, &u.test, &u.body, &Vec::new()) {
@@ -1274,6 +1278,14 @@ pub fn best(p: &Prog, how: Asking) -> Prog {
         }
     }
     crate::parallel::opened(&mut out);
+    // the last, as what is known to be within by now has no question that could stand for the others
+    for (_, d) in out.iter_mut() {
+        if let Def::Fun(f) = d {
+            if f.accel.is_none() {
+                f.body = one_question(&f.body);
+            }
+        }
+    }
     out
 }
 
