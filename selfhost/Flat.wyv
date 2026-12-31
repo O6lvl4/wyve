@@ -238,7 +238,8 @@
 + (void)statement:(Stmt *)s
 {
     [Writer text:[FlatNames statement:s.kind]]; [Writer number:s.line]; [Writer text:s.name]; [Writer text:s.type]; [Writer text:[Numbers nameOf:s.number]];
-    [Writer number:s.flag ? 1 : 0]; [Writer number:s.low]; [Writer number:s.sub]; [Writer names:s.pieces];
+    [Writer number:s.flag ? 1 : 0]; [Writer number:s.low]; [Writer number:s.sub];
+    if (s.kind == LogStmt) { [Writer names:s.pieces]; } else { [Writer number:0]; }
     [Writer number:s.exprs.count];
     for (Expr *e in s.exprs) { [Writer expression:e]; }
     [Writer statements:s.body]; [Writer statements:s.other];
@@ -452,7 +453,7 @@
     if ([kind isEqualToString:@"var"]) { return [Expr make:VarExpr name:[self word]]; }
     Expr *e = [Expr make:CallExpr number:0];
     if ([kind isEqualToString:@"block"]) {
-        e.kind = BlockExpr; e.line = [self number];
+        [e beBlock]; e.line = [self number];
         UInt64 params = [self number];
         for (UInt64 i = 0; i < params; i++) { BlockParam p = [BlockParam new]; p.type = [self word]; p.name = [self word]; [e.params addObject:p]; }
         UInt64 count = [self number];
@@ -476,7 +477,8 @@
 {
     String *kind = [self word]; UInteger line = [self number]; Stmt *s = [Stmt make:[FlatNames kindOf:kind] name:@"" line:line];
     s.name = [self word]; s.type = [self word]; String *n = [self word]; s.number = [Numbers named:n];
-    s.flag = [self yes]; s.low = [self number]; s.sub = [self number]; [self names:s.pieces];
+    s.flag = [self yes]; s.low = [self number]; s.sub = [self number];
+    MutableArray<String *> *pieces = [MutableArray array]; [self names:pieces]; if (s.kind == LogStmt) { [s.pieces addObjectsFromArray:pieces]; }
     UInt64 count = [self number];
     for (UInt64 i = 0; i < count; i++) { Expr *e = [self expression]; [s.exprs addObject:e]; }
     [self statements:s.body]; [self statements:s.other];
