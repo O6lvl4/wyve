@@ -7,7 +7,7 @@
 
 use crate::parallel::WITHIN;
 use crate::sweep::{below_count, listed};
-use crate::tree::{Number, Op};
+use crate::tree::{MathOp, Number, Op};
 use crate::typed::*;
 
 const WORD: Number = Number::UInt64;
@@ -17,6 +17,8 @@ const L: Number = Number::Int64;
 const BITS: [u32; 9] = [56, 48, 40, 32, 26, 24, 22, 20, 16];
 /// Names that no program can write
 const TURN: &str = ".fill.turn";
+/// The same where a division in 32 bits is faster
+const NEAR: [u32; 4] = [26, 24, 22, 20];
 const TURNS: &str = ".fill.turns";
 /// Longer rounds are not worth it
 const MOST: usize = 8;
@@ -38,6 +40,8 @@ struct Filling<'a> {
     sizes: Vec<Val>,
     /// Steps that are still asked about in each round
     left: usize,
+    /// Divisions of 64 bits by a number that is known, of what is not known to fit 32 bits
+    long: usize,
 }
 
 /// What a number of this type can be.
@@ -86,6 +90,13 @@ impl<'a> Filling<'a> {
                 let (a, x) = self.value(a);
                 let (b, y) = self.value(b);
                 let (free, s) = worked(*t, *op, x, y);
+                if *op == Op::Rem && *t != T && matches!(y, Some((k, m)) if k == m && 1 < k && k <= i32::MAX as i64) {
+                    if x.map_or(false, |x| far(x) <= i32::MAX as i64) {
+                        let a = Val::Math(*t, MathOp::Held, Box::new(a));
+                        return (Val::Bin(*t, free, Box::new(a), Box::new(b)), s);
+                    }
+                    self.long += 1;
+                }
                 if free == *op && matches!(op, Op::Add | Op::Sub | Op::Mul) {
                     self.left += 1;
                 }
@@ -254,7 +265,7 @@ pub fn filled(c: &Val, b: &Code) -> Option<Code> {
         return None;
     }
     let work = |bits: u32| {
-        let mut f = Filling { i, end, set: set.clone(), grown: grown.clone(), bits, asks: Vec::new(), sizes: Vec::new(), left: 0 };
+        let mut f = Filling { i, end, set: set.clone(), grown: grown.clone(), bits, asks: Vec::new(), sizes: Vec::new(), left: 0, long: 0 };
         let mut round = Vec::new();
         for s in rest.iter().chain(other.iter()) {
             match s {
@@ -272,44 +283,53 @@ pub fn filled(c: &Val, b: &Code) -> Option<Code> {
             best = Some(now);
         }
     }
-    let (f, mut round) = best?;
+    let best = best?;
+    // first with numbers so near to 0 that they are divided in 32 bits
+    let short = if best.0.long == 0 { None } else { NEAR.into_iter().map(&work).find(|w| w.0.left <= best.0.left && w.0.long < best.0.long) };
     let step = |t: Number, x: &str| Code::Set(t, String::from(x), Val::Bin(t, Op::Wrap, Box::new(Val::Var(t, String::from(x))), Box::new(Val::Lit(t, 1))));
-    round.push(step(WORD, count));
-    round.push(step(*t, i));
-    let turn = all_then(round, set_word(TURN, bin(Op::Wrap, uv(TURN), u64_of(1))));
-    // in 64 bits, where the difference of two `int`s fits
-    let long = |e: &Val| Box::new(Val::Conv(T, L, Box::new(e.clone())));
-    let left = match *t {
-        T => as_word(L, Val::Bin(L, Op::WrapSub, long(end), long(at))),
-        t => as_word(t, Val::Bin(t, Op::WrapSub, end.clone(), at.clone())),
+    let gated = |(f, mut round): (Filling, Vec<Code>)| {
+        round.push(step(WORD, count));
+        round.push(step(*t, i));
+        let turn = all_then(round, set_word(TURN, bin(Op::Wrap, uv(TURN), u64_of(1))));
+        // in 64 bits, where the difference of two `int`s fits
+        let long = |e: &Val| Box::new(Val::Conv(T, L, Box::new(e.clone())));
+        let left = match *t {
+            T => as_word(L, Val::Bin(L, Op::WrapSub, long(end), long(at))),
+            t => as_word(t, Val::Bin(t, Op::WrapSub, end.clone(), at.clone())),
+        };
+        let rounds = rooms.iter().fold(left, |all, r| bin(Op::Min, all, bin(Op::WrapSub, r.clone(), uv(count))));
+        let quick = all_then(vec![set_word(TURNS, rounds), set_word(TURN, u64_of(0))], Code::While(cmp(WORD, Op::Lt, uv(TURN), uv(TURNS)), Box::new(turn)));
+        let some = rooms.iter().rev().fold(quick, |then, r| branch(cmp(WORD, Op::Lt, uv(count), r.clone()), then, Code::Skip));
+        let mut out = Code::While(c.clone(), Box::new(seq(some, branch(c.clone(), b.clone(), Code::Skip))));
+        // from -2^bits to 2^bits, for as much of that as the type has
+        let mut asks: Vec<Val> = f.sizes.iter().map(|s| cmp(WORD, Op::Le, as_word(*t, f.end.clone()), s.clone())).collect();
+        let (low, high) = (-(1i64 << f.bits), 1i64 << f.bits);
+        let mut within = |t: Number, e: &Val, below: bool, above: bool| {
+            if t == T && f.bits > 31 {
+                return;
+            }
+            if below && t != WORD {
+                asks.push(cmp(t, Op::Ge, e.clone(), Val::Lit(t, if t == T { low as i32 as u32 as u64 } else { low as u64 })));
+            }
+            if above {
+                asks.push(cmp(t, Op::Le, e.clone(), Val::Lit(t, high as u64)));
+            }
+        };
+        within(*t, at, true, false);
+        within(*t, end, false, true);
+        for e in f.asks.iter() {
+            if let Val::Var(t, _) = e {
+                within(*t, e, true, true);
+            }
+        }
+        for e in asks.into_iter().rev() {
+            out = branch(e, out, Code::Skip);
+        }
+        branch(c.clone(), out, Code::Skip)
     };
-    let rounds = rooms.iter().fold(left, |all, r| bin(Op::Min, all, bin(Op::WrapSub, r.clone(), uv(count))));
-    let quick = all_then(vec![set_word(TURNS, rounds), set_word(TURN, u64_of(0))], Code::While(cmp(WORD, Op::Lt, uv(TURN), uv(TURNS)), Box::new(turn)));
-    let some = rooms.iter().rev().fold(quick, |then, r| branch(cmp(WORD, Op::Lt, uv(count), r.clone()), then, Code::Skip));
-    let mut out = Code::While(c.clone(), Box::new(seq(some, branch(c.clone(), b.clone(), Code::Skip))));
-    // from -2^bits to 2^bits, for as much of that as the type has
-    let mut asks: Vec<Val> = f.sizes.iter().map(|s| cmp(WORD, Op::Le, as_word(*t, f.end.clone()), s.clone())).collect();
-    let (low, high) = (-(1i64 << f.bits), 1i64 << f.bits);
-    let mut within = |t: Number, e: &Val, below: bool, above: bool| {
-        if t == T && f.bits > 31 {
-            return;
-        }
-        if below && t != WORD {
-            asks.push(cmp(t, Op::Ge, e.clone(), Val::Lit(t, if t == T { low as i32 as u32 as u64 } else { low as u64 })));
-        }
-        if above {
-            asks.push(cmp(t, Op::Le, e.clone(), Val::Lit(t, high as u64)));
-        }
-    };
-    within(*t, at, true, false);
-    within(*t, end, false, true);
-    for e in f.asks.iter() {
-        if let Val::Var(t, _) = e {
-            within(*t, e, true, true);
-        }
-    }
-    for e in asks.into_iter().rev() {
-        out = branch(e, out, Code::Skip);
-    }
-    Some(branch(c.clone(), out, Code::Skip))
+    let all = gated(best);
+    Some(match short {
+        Some(near) => seq(gated(near), all),
+        None => all,
+    })
 }

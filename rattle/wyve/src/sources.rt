@@ -193,6 +193,8 @@ pub const POOL_LONG: &str = include_str!("sources/pool_long.ll");
 pub const POOL_SHORT: &str = include_str!("sources/pool_short.ll");
 /// Where it begins on Linux
 pub const POOL_WHOLE: &str = include_str!("sources/pool_whole.ll");
+pub const NEAR_REM: &str = include_str!("sources/near_rem.ll");
+pub const NEAR_REM_SHORT: &str = include_str!("sources/near_rem_short.ll");
 pub const POOL_RAW: &str = include_str!("sources/pool_raw.ll");
 pub const POOL_MOVE: &str = include_str!("sources/pool_move.ll");
 pub const POOL_KEEP: &str = include_str!("sources/pool_keep.ll");

@@ -325,6 +325,7 @@ fn starts_empty(f: &Fun, base: &str) -> bool {
 /// The text of one function.
 /// How a number is written that is known to fit where it goes
 const HELD: &str = "select i1 true, ";
+const NEAR_REM: &str = "wyve_near_";
 
 struct Text<'a> {
     f: &'a Fun,
@@ -532,6 +533,10 @@ impl<'a> Text<'a> {
                     self.line(format!("%.n{tag} = icmp eq {ty} {b}, -1"));
                     self.line(format!("%.o{tag} = and i1 %.m{tag}, %.n{tag}"));
                     self.guard(&format!("%.o{tag}"), &format!("{tag}b"));
+                }
+                if op == Op::Rem && ty == "i64" && self.out.iter().rev().take(12).any(|l| l.contains(&format!("{a} = {HELD}"))) {
+                    // it fits 32 bits: which way is the faster depends on the vectors, see `near_rem.ll`
+                    return self.line(format!("{d} = call i64 @{NEAR_REM}{sign}rem(i64 {a}, i64 {b})"));
                 }
                 self.line(format!("{d} = {sign}{name} {ty} {a}, {b}"));
             }
@@ -2672,8 +2677,18 @@ define {head}{own}({params}) nounwind {{
 {}.plain:
 {}}}
 
-define internal {gives} {wide}({params}) nounwind noinline \"target-features\"=\"+avx2,+bmi,+bmi2\" {body}
-define internal {gives} {plain}({params}) nounwind {body}", way("w", &wide), way("p", &plain)))
+define internal {gives} {wide}({params}) nounwind noinline \"target-features\"=\"+avx2,+bmi,+bmi2\" {}
+define internal {gives} {plain}({params}) nounwind {body}", way("w", &wide), way("p", &plain), in_short(body)))
+}
+
+/// The same with what is known to fit 32 bits divided in 32 bits, which pays with vectors of 32 bytes.
+fn in_short(text: &str) -> String {
+    text.replace("rem(i64 ", "rem_short(i64 ")
+}
+
+/// Does it divide such a number?
+fn divides_near(text: &str) -> bool {
+    text.contains(&format!("@{NEAR_REM}"))
 }
 
 /// The text of a definition, with metadata from number `md` on. `whole` is for the one place where it is defined, and
@@ -2702,8 +2717,11 @@ fn def_text(d: &Def, on: Machine, md: usize, whole: bool, near: Near) -> (String
             }
             let made = emit_fn(f, on, if whole { Some(md) } else { None }, near);
             let is_any = on.x86 && !on.masked && !on.bare && !on.wasm && !f.marked && f.accel.is_none() && f.task.is_none();
-            if let (true, Some(two)) = (whole && is_any && asks_marks(f, near), in_two_widths(f, &made.0)) {
+            if let (true, Some(two)) = (whole && is_any && (asks_marks(f, near) || divides_near(&made.0)), in_two_widths(f, &made.0)) {
                 return (two, made.1);
+            }
+            if on.x86 && on.masked && divides_near(&made.0) {
+                return (in_short(&made.0), made.1);
             }
             made
         }
@@ -2860,6 +2878,12 @@ fn part_text(file: &str, q: &Part, on: Machine, known: &HashMap<String, String>)
     }
     if names.iter().any(|n| n.starts_with("wyve_team_")) {
         add(sources::TEAM, &mut names, &mut more);
+    }
+    if names.contains("wyve_near_srem") || names.contains("wyve_near_urem") {
+        add(sources::NEAR_REM, &mut names, &mut more);
+    }
+    if names.contains("wyve_near_srem_short") || names.contains("wyve_near_urem_short") {
+        add(sources::NEAR_REM_SHORT, &mut names, &mut more);
     }
     if names.contains("wyve_loop_run") {
         let cores = if on.mac {
