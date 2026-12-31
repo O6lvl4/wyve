@@ -201,6 +201,7 @@ jobs:
           compression-level: 0
           retention-days: 3
       - run: bin/wyvec exe selfhost/scripts/rooms.wyv -o rooms && ./rooms selfhost/passes
+      - run: bin/wyvec exe selfhost/scripts/updating.wyv -o updating && ./updating $PWD/bin/wyvec
 
   # Would the tests notice code that is broken? It is about them and not about wyvec, so it runs when asked for:
   #   gh workflow run ci.yml --ref BRANCH
