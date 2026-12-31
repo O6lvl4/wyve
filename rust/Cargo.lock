@@ -9,7 +9,7 @@ source = "git+https://github.com/wyve-lang/llvm-irlink?rev=9e473234b8007a6bd20cd
 
 [[package]]
 name = "wyve"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "llvm-irlink",
 ]
