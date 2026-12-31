@@ -259,9 +259,8 @@
         for (NamePair p in c.arrays) { [passed addObject:p.first]; [passed addObject:p.second]; }
         if (c.kind == CallCode) { for (Taken t in c.call.takes) { [passed addObject:t.name]; } for (Typed t in c.call.array) { [passed addObject:t.name]; } for (Argument *p in c.call.args) { [passed addObject:p.name]; } }
     }
-    // all fields of an array of structs are in one allocation
-    MutableSet<String *> *heads = [MutableSet set]; for (String *x in passed) { [heads addObject:[Walk head:x]]; }
-    for (Code *c in each) { if (c.kind == AllocCode && [c.limit isEqualToString:@"empty"] && ![heads containsObject:[Walk head:c.name]]) { c.limit = @"unseen"; } }
+    // Arrays of structs, which have a dot in their names, keep the zeros: there are more names that lead to them.
+    for (Code *c in each) { if (c.kind == AllocCode && [c.limit isEqualToString:@"empty"] && ![c.name containsString:@"."] && ![passed containsObject:c.name]) { c.limit = @"unseen"; } }
     for (UInteger i = 0; i < known; i++) {
         Fields *r = self.seen.records[i]; BOOL isPassed = i < ones;
         if (!isPassed) { for (Typed t in r.all) { if ([passed containsObject:[r field:t.name]]) { isPassed = YES; } } }
