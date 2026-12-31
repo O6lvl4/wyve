@@ -1,0 +1,21 @@
+# a function of C that writes into the array of an object
+== run 0 a.wyv
+@interface C : CLibrary
+@symbol("memset")
+@bounds(bytes: count)
++ (void)fill:(Byte *)bytes with:(int)x count:(UInteger)count;
+@symbol("abs")
++ (int)abs:(int)x;
+@end
+@interface Box : Object
+@property (strong) MutableArray<Byte> *bs;
+@end
+@implementation Box
+@end
+int main(void) {
+    Box *b = [[Box alloc] init]; b.bs = [MutableArray array]; [b.bs addObject:1]; [b.bs addObject:2];
+    [C fill:b.bs with:5 count:2]; Log(@"%d %d %d", (int)b.bs[0], (int)b.bs[1], [C abs:-3]);
+    return 0;
+}
+-- gives
+5 5 3

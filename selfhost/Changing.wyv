@@ -1,6 +1,7 @@
 // The methods that write to `self`: those that do so themselves, and those that call these. Does what `changing_early` in `maps.rt` does, with what it
 // needs of `texts.rt` and `selves.rt`. The arrays and dictionaries in structs are still among the parts here.
 
+#import "Lexer.wyv"
 #import "Tree.wyv"
 #import "Module.wyv"
 #import "Flat.wyv"
@@ -18,9 +19,13 @@
 /// The methods, by interface and selector in `a` and `b`
 @property (strong) MutableArray<Four> *found;
 @property BOOL failed;
+@property BOOL isEarly;
 - (instancetype)init;
 /// Those methods
 + (Changing *)of:(Flat *)p;
+/// The same as it was written, before anything is known of `_x` and of what is in blocks: a block that says `self` may change it.
++ (Changing *)early:(Flat *)p;
++ (Changing *)of:(Flat *)p early:(BOOL)isEarly;
 /// The same after all passes, when the arrays in structs are apart from the other parts: `Program::changing`
 + (Changing *)after:(Flat *)p;
 - (void)know:(Array<Four> *)all;
@@ -236,6 +241,10 @@
 }
 - (BOOL)changes:(Expr *)e in:(String *)type
 {
+    if (e.kind == BlockExpr) {
+        if (self.isEarly) { for (Token t in e.body) { if (t.kind == WordToken && ([t.text isEqualToString:@"self"] || [t.text hasPrefix:@"_"])) { return YES; } } }
+        return NO;
+    }
     if (e.kind == CallExpr) { return [self passes:e from:0 in:type]; }
     if (e.kind == SendExpr) {
         Way *w = [Ways of:e.parts[0]];
@@ -255,9 +264,11 @@
     }
     return NO;
 }
-+ (Changing *)of:(Flat *)p
++ (Changing *)of:(Flat *)p { return [Changing of:p early:NO]; }
++ (Changing *)early:(Flat *)p { return [Changing of:p early:YES]; }
++ (Changing *)of:(Flat *)p early:(BOOL)isEarly
 {
-    Changing *c = [[Changing alloc] init]; c.program = p; MutableArray<Four> *lists = [MutableArray array];
+    Changing *c = [[Changing alloc] init]; c.program = p; c.isEarly = isEarly; MutableArray<Four> *lists = [MutableArray array];
     for (Four l in p.lists) { [lists addObject:l]; }
     for (Four q in p.parts) {
         String *t = q.c;
@@ -275,7 +286,11 @@
         BOOL isText = [i.name isEqualToString:@"Wyve$String"] || [i.name isEqualToString:@"WYVString_added"];
         for (Method *m in i.methods) {
             MutableArray<Stmt *> *a = [MutableArray array]; MutableArray<Stmt *> *b = [MutableArray array]; Sig *s = m.sig;
-            if (c.maps.count > 0) { [c plain:m.body out:a]; } else { for (Stmt *t in m.body) { [a addObject:t]; } }
+            MutableArray<Stmt *> *body = [MutableArray array];
+            if (isEarly && s.isMethod) {
+                [Bodies rename:m.body from:0 by:^String *(String *x) { if (x.length > 1 && [x hasPrefix:@"_"]) { return [@"self." stringByAppendingString:[x substringFromIndex:1]]; } return x; } loops:NO out:body];
+            } else { for (Stmt *t in m.body) { [body addObject:t]; } }
+            if (c.maps.count > 0) { [c plain:body out:a]; } else { for (Stmt *t in body) { [a addObject:t]; } }
             if (c.lists.count > 0) { [c mutated:a out:b]; } else { for (Stmt *t in a) { [b addObject:t]; } }
             // where that is a mistake it is told later
             if (c.failed) { return c; }

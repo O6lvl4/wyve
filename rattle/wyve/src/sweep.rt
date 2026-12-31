@@ -1885,12 +1885,48 @@ fn without_room(s: &Code) -> Code {
     }
 }
 
+/// So many bytes come to less than 2^30.
+const BYTES: u64 = 1 << 22;
+
+/// Is it from 0 to 255 whatever is read? `names`: those that are.
+fn is_tiny(e: &Val, names: &[String]) -> bool {
+    match e {
+        Val::Conv(Number::Byte, _, _) => true,
+        Val::Lit(T, k) => *k < 256,
+        Val::Var(T, x) => names.contains(x),
+        Val::Bin(T, Op::BitAnd, a, b) => is_tiny(a, names) || is_tiny(b, names),
+        _ => false,
+    }
+}
+
+/// Are only such numbers added up? Then there is nothing to look at after some rounds but the sums, and that seldom.
+fn adds_bytes(w: &Sweep, body: &Code) -> bool {
+    let mut names: Vec<String> = Vec::new();
+    let mut others: Vec<String> = Vec::new();
+    body.each(&mut |s| if let Code::Set(T, x, e) = s {
+        // one of the program may be from before, where it is set only in some rounds
+        if x.starts_with(".swept.") && is_tiny(e, &names) { names.push(x.clone()) } else { others.push(x.clone()) }
+    });
+    names.retain(|x| !others.contains(x));
+    let mut tiny = w.longs.is_empty() && !w.products && !w.factors;
+    body.each(&mut |s| if let Code::Set(T, x, e) = s {
+        if w.totals.contains(x) {
+            tiny = tiny && added(x, e).map_or(false, |e| is_tiny(e, &names));
+        } else if x == LARGE {
+            tiny = tiny && matches!(e, Val::Bin(T, Op::BitOr, _, e) if is_tiny(e, &names));
+        }
+    });
+    tiny
+}
+
 /// The rounds of a loop with sums, some at a time. `body` is what they are if the numbers are small, and `b` what they are.
 fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u64) -> Code {
     let was = |x: &str| format!(".was.{x}");
+    let tiny = adds_bytes(w, body);
+    let cap = || set_word(CAP, u64_of(if tiny { BYTES } else { SWEEP } / most));
     let below = |x: &str| cmp(WORD, Op::Lt, uv(i), uv(x));
     let end = bin(Op::Wrap, uv(i), bin(Op::Min, bin(Op::WrapSub, uv(UNTIL), uv(i)), uv(CAP)));
-    let mut first = vec![set_word(END, end), set_word(CAP, u64_of(SWEEP / most)), set_word(&was(i), uv(i)), put(T, LARGE, lit(T, 0)), put(T, LARGE_FACTOR, lit(T, 0)), put(T, LARGE_PRODUCT, lit(T, 0))];
+    let mut first = vec![set_word(END, end), cap(), set_word(&was(i), uv(i)), put(T, LARGE, lit(T, 0)), put(T, LARGE_FACTOR, lit(T, 0)), put(T, LARGE_PRODUCT, lit(T, 0))];
     let mut back = set_word(i, uv(&was(i)));
     for (t, x) in w.set.iter().filter(|v| from.contains(&v.1)) {
         first.push(put(*t, &was(x), var(*t, x)));
@@ -1940,8 +1976,8 @@ fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u6
     // Elsewhere `packed` takes short ones, but only of what lies next to each other
     let is_far = w.ways.iter().any(|x| matches!(x.2, Beside::Far(_, _) | Beside::Loose));
     let sure = if w.pairs || is_far { next(1) } else { Code::Skip };
-    let try_few = branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), branch(is_long, set_word(CAP, u64_of(TRY)), sure), Code::Skip);
-    seq(set_word(CAP, u64_of(SWEEP / most)), seq(try_few, repeat(below(UNTIL), all_then(first, Code::Skip))))
+    let try_few = if tiny { Code::Skip } else { branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), branch(is_long, set_word(CAP, u64_of(TRY)), sure), Code::Skip) };
+    seq(cap(), seq(try_few, repeat(below(UNTIL), all_then(first, Code::Skip))))
 }
 
 /// `if (a > ys[i]) { ys[i] = a; }`: a store, and nothing else, to a place that the test has read.
@@ -2292,14 +2328,38 @@ fn elements_in(e: &Val) -> usize {
     }
 }
 
+/// Does nothing in `s` ask what these names hold, except in the loops that count with `i`? How many of those there are goes into `loops`.
+fn is_quiet(s: &Code, i: &str, names: &[String], loops: &mut usize) -> bool {
+    let free = |e: &Val| !names.iter().any(|x| reads(e, x));
+    match s {
+        Code::Skip | Code::Ret => true,
+        Code::Set(_, _, e) | Code::RetVal(_, e) => free(e),
+        Code::Store(_, _, _, at, e) => free(at) && free(e),
+        Code::Seq(a, b) => is_quiet(a, i, names, loops) && is_quiet(b, i, names, loops),
+        Code::If(c, a, b) => free(c) && is_quiet(a, i, names, loops) && is_quiet(b, i, names, loops),
+        Code::While(c, _) if reads(c, i) => {
+            *loops += 1;
+            true
+        }
+        Code::While(c, b) => free(c) && is_quiet(b, i, names, loops),
+        Code::Assume(a, b) => !names.contains(a) && !names.contains(b),
+        _ => false,
+    }
+}
+
 /// What may go before the rounds of `body`: it takes sixteen of them at a time as far as that goes, if there are enough, and moves
 /// `i` on. The rounds that are left do the rest.
 fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
     let i = String::from(w.i);
     let left = bin(Op::WrapSub, uv(UNTIL), uv(&i));
     let sixteens = |n: Val| bin(Op::BitAnd, n, u64_of(!15));
-    // where several numbers are added up for each that is stored, one round is left at least, so that it leaves the names as they are
+    // where several numbers are added up for each that is stored, one round is left at least, so that it leaves the names as they are:
+    // not if nothing after the loop asks for them
     let folded = if w.pairs && only_one(body).is_none() { Some(at_the_end(body)?) } else { None };
+    let mut names = Vec::new();
+    each_set(body, &mut |_, x, _| names.push(x.clone()));
+    let mut loops = 0;
+    let to_the_end = is_quiet(&f.body, &i, &names, &mut loops) && loops == 1;
     let from = |how: &str, then: Code| branch(cmp(WORD, Op::Ge, left.clone(), u64_of(if folded.is_some() { enough_of_sums(how) } else { enough(how) })), then, Code::Skip);
     let on = set_word(&i, bin(Op::Wrap, uv(&i), uv(ROW)));
     let one = match &folded {
@@ -2346,7 +2406,7 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             let then = branch(below(1), on, branch(below(2), stop, Code::Skip));
             let many = seq(Code::Packed(said), then);
             if w.pairs {
-                let most = if folded.is_some() { bin(Op::WrapSub, left.clone(), u64_of(1)) } else { left.clone() };
+                let most = if folded.is_some() && !to_the_end { bin(Op::WrapSub, left.clone(), u64_of(1)) } else { left.clone() };
                 return Some(from(&how, seq(set_word(ROW, most), many)));
             }
             // only on Arm is there a mark. Elsewhere this is for the shortest: from 32 on what LLVM makes of the loop is faster
