@@ -465,7 +465,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 {
     NamePair p = [self fetch:x length:n tag:tag];
     // a struct in memory is an array of one, and its place is known to be there
-    if (![Spelled is:i below:p.second]) {
+    if (![n isEqualToString:@"#within"] && ![Spelled is:i below:p.second]) {
         [self line:[String stringWithFormat:@"%%.o%@ = icmp uge i64 %@, %@", tag, i, p.second]];
         [self guard:[@"%.o" stringByAppendingString:tag] tag:tag];
     }
@@ -585,7 +585,10 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             if (t == BoolNumber) {
                 [self line:[String stringWithFormat:@"%%.y%@ = load i8, ptr %%.p%@, align 1", tag, tag]];
                 [self line:[String stringWithFormat:@"%@ = icmp ne i8 %%.y%@, 0", d, tag]];
-            } else { [self line:[String stringWithFormat:@"%@ = load %@, ptr %%.p%@, align %zu", d, ty, tag, [Spelled bytes:t]]]; }
+            } else {
+                // nothing in an array is undefined: `emit.rt` says what comes of it if that is not said
+                String *said = [v.limit isEqualToString:@"#within"] ? @", !noundef !{}" : @""; [self line:[String stringWithFormat:@"%@ = load %@, ptr %%.p%@, align %zu%@", d, ty, tag, [Spelled bytes:t], said]];
+            }
             break;
         case SizeVal: { NamePair p = [self fetch:v.name length:v.limit tag:tag]; [self line:[String stringWithFormat:@"%@ = add i64 %@, 0", d, p.second]]; break; }
         case EightVal: [self eight:v at:a hash:b to:d tag:tag]; break;
@@ -629,6 +632,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     String *ty = [Spelled type:t];
     // LLVM puts sums in an order of its own, but not through this. It is no instruction
     if ([f isEqualToString:@"#ahead"]) { [self line:[String stringWithFormat:@"%@ = call %@ asm \"\", \"=r,0\"(%@ %@)", d, ty, ty, a]]; return; }
+    if ([f isEqualToString:@"#ones"]) { [self line:[String stringWithFormat:@"%@ = call %@ @llvm.ctpop.%@(%@ %@)", d, ty, ty, ty, a]]; return; }
     // what it says stands at the jump
     if ([f hasPrefix:@"#"] || [f isEqualToString:@"__builtin_unpredictable"]) { [self line:[String stringWithFormat:@"%@ = or i1 %@, false", d, a]]; return; }
     if ([f isEqualToString:@"__builtin_ctzll"]) {

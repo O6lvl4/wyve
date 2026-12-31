@@ -987,8 +987,8 @@ fn marks_others(s: &Code) -> bool {
 }
 
 /// Eight rounds of the innermost loops at once, where small numbers are worth asking for. `known` is what the variables
-/// can be before `s`.
-fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
+/// can be before `s`. Without a function only that is done which `looked` does.
+fn rounds(f: Option<&Fun>, how: Asking, s: &Code, known: &Ranges) -> Code {
     match s {
         Code::Seq(a, b) => {
             let mut then = known.clone();
@@ -997,51 +997,53 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
         }
         Code::If(c, a, b) => branch(c.clone(), rounds(f, how, a, known), rounds(f, how, b, known)),
         Code::While(c, b) => {
+            let whole = f;
+            let Some(f) = f else { return looked(None, how, c, b, known) };
             if let Some(all) = halved(c, b) {
                 return all;
             }
             if let Some(n) = known_nest(c, b) {
-                let quick = rounds(f, how, &n.all, &Vec::new());
+                let quick = rounds(whole, how, &n.all, &Vec::new());
                 let quick = match small_nest(&n, how == Asking::Pairs) {
                     Some((first, calm)) => seq(first, branch(cmp(WORD, Op::Eq, uv(SMALL), u64_of(1)), calm, quick)),
                     None => quick,
                 };
                 let quick = n.asks.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
                 // it is over then, if all that was so
-                return seq(branch(c.clone(), quick, Code::Skip), looked(f, how, c, b, &Vec::new()));
+                return seq(branch(c.clone(), quick, Code::Skip), looked(whole, how, c, b, &Vec::new()));
             }
             if let Some(u) = unsigned(c, b) {
-                let all = rounds(f, how, &repeat(u.test.clone(), u.body.clone()), &Vec::new());
-                if all != looked(f, how, &u.test, &u.body, &Vec::new()) {
+                let all = rounds(whole, how, &repeat(u.test.clone(), u.body.clone()), &Vec::new());
+                if all != looked(whole, how, &u.test, &u.body, &Vec::new()) {
                     let quick = seq(u.first, seq(all, u.last));
                     let quick = u.fits.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
                     // it is over then, if it was that
-                    return seq(branch(c.clone(), quick, Code::Skip), looked(f, how, c, b, &Vec::new()));
+                    return seq(branch(c.clone(), quick, Code::Skip), looked(whole, how, c, b, &Vec::new()));
                 }
             }
             if let Some(u) = alone(c, b) {
-                let all = rounds(f, how, &repeat(c.clone(), u.body.clone()), &Vec::new());
-                if all != looked(f, how, c, &u.body, &Vec::new()) {
+                let all = rounds(whole, how, &repeat(c.clone(), u.body.clone()), &Vec::new());
+                if all != looked(whole, how, c, &u.body, &Vec::new()) {
                     let quick = u.first.into_iter().rev().fold(seq(all, u.last), |then, s| seq(s, then));
                     let quick = u.fits.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
-                    return seq(branch(c.clone(), quick, Code::Skip), looked(f, how, c, b, &Vec::new()));
+                    return seq(branch(c.clone(), quick, Code::Skip), looked(whole, how, c, b, &Vec::new()));
                 }
             }
             if let Some(u) = up_to(c, b) {
-                let all = rounds(f, how, &repeat(u.test.clone(), (**b).clone()), &Vec::new());
-                if all == looked(f, how, &u.test, b, &Vec::new()) {
-                    return looked(f, how, c, b, known);
+                let all = rounds(whole, how, &repeat(u.test.clone(), (**b).clone()), &Vec::new());
+                if all == looked(whole, how, &u.test, b, &Vec::new()) {
+                    return looked(whole, how, c, b, known);
                 }
                 let is_small = |e: Val| cmp(WORD, Op::Lt, e, u64_of(1 << 62));
                 let quick = seq(Code::Set(WORD, u.to, u.end), all);
-                let slow = || looked(f, how, c, b, &Vec::new());
+                let slow = || looked(whole, how, c, b, &Vec::new());
                 let quick = match u.from {
                     Some(i) => branch(is_small(i), quick, slow()),
                     None => quick,
                 };
                 return branch(is_small(u.least), quick, slow());
             }
-            if let Some(all) = placed(f, c, b, &|| looked(f, how, c, b, known)) {
+            if let Some(all) = placed(f, c, b, &|| looked(whole, how, c, b, known)) {
                 return all;
             }
             // a number and those beside it: here the loop does not have to be there three times
@@ -1057,7 +1059,7 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
                     }
                     _ => quick,
                 };
-                let slow = taken.unwrap_or(looked(f, how, c, b, &Vec::new()));
+                let slow = taken.unwrap_or(looked(whole, how, c, b, &Vec::new()));
                 return seq(branch(c.clone(), quick, Code::Skip), slow);
             }
             if let Some(all) = swept(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
@@ -1070,23 +1072,23 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
                 return all;
             }
             if let Some(first) = nested(c, b, how == Asking::Pairs) {
-                return seq(first, looked(f, how, c, b, &Vec::new()));
+                return seq(first, looked(whole, how, c, b, &Vec::new()));
             }
             if let Some(first) = sought(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
                 // `i` may be anywhere after that
-                return seq(first, looked(f, how, c, b, &Vec::new()));
+                return seq(first, looked(whole, how, c, b, &Vec::new()));
             }
-            if let Some(all) = bounded(c, b, how == Asking::Plain, how == Asking::Pairs, &|c, b| looked(f, how, c, b, &Vec::new())) {
+            if let Some(all) = bounded(c, b, how == Asking::Plain, how == Asking::Pairs, &|c, b| looked(whole, how, c, b, &Vec::new())) {
                 return all;
             }
-            looked(f, how, c, b, known)
+            looked(whole, how, c, b, known)
         }
         s => s.clone(),
     }
 }
 
 /// `while (c) b`, one round after the other.
-fn looked(f: &Fun, how: Asking, c: &Val, b: &Code, known: &Ranges) -> Code {
+fn looked(f: Option<&Fun>, how: Asking, c: &Val, b: &Code, known: &Ranges) -> Code {
     if let Some(l) = small(b) {
         let turn = turns(ROUNDS, c, b, &mut all_in(WORD, &l, (0, (1 << 32) - 1)));
         if sums_of(&turn).is_empty() {
@@ -1128,6 +1130,25 @@ fn briefs(s: &Code) -> Code {
 /// The body with what is told to LLVM about its variables, which changes nothing of what it does.
 pub fn told_facts(s: &Code) -> Code {
     first(s, false)
+}
+
+/// What becomes of a body without any sweep, for `selfhost/Rounds.wyv` to be held against.
+pub fn unswept(s: &Code, how: Asking) -> Code {
+    counted(&briefs(&rounds(None, how, &without_counting(&first(s, false)), &Vec::new())), &mut None)
+}
+
+/// `best` without any sweep.
+pub fn best_unswept(p: &Prog, how: Asking) -> Prog {
+    let mut out = p.clone();
+    for (_, d) in out.iter_mut() {
+        if let Def::Fun(f) = d {
+            if f.accel.is_none() {
+                f.body = unswept(&f.body, how);
+            }
+        }
+    }
+    crate::parallel::opened(&mut out);
+    out
 }
 
 /// The variable that `s` adds a known number to, if that is all it does: of which type, and the number.
@@ -1195,7 +1216,7 @@ pub fn best(p: &Prog, how: Asking) -> Prog {
         if let Def::Fun(f) = d {
             // the matrix unit's functions are known by their shape
             if f.accel.is_none() {
-                f.body = briefs(&rounds(f, how, &without_counting(&first(&f.body, false)), &Vec::new()));
+                f.body = briefs(&rounds(Some(&*f), how, &without_counting(&first(&f.body, false)), &Vec::new()));
                 f.body = counted(&f.body, &mut None);
             }
         }
@@ -1226,7 +1247,7 @@ pub fn opt_marked(p: &Prog, how: Asking) -> Prog {
         if let Def::Fun(f) = d {
             f.marked = true;
             if f.accel.is_none() {
-                f.body = briefs(&rounds(f, how, &first(&f.body, true), &Vec::new()));
+                f.body = briefs(&rounds(Some(&*f), how, &first(&f.body, true), &Vec::new()));
             }
         }
     }
