@@ -33,7 +33,7 @@ $ wyvec run selfhost/scripts/build.wyv --release -- wyvec out/wyvec
 | [`Loops.wyv`](Loops.wyv) | [`enumerate.rt`](../rattle/wyve/src/enumerate.rt): `enumerateObjectsUsingBlock:` and the like as loops |
 | [`Results.wyv`](Results.wyv) | the first part of [`results.rt`](../rattle/wyve/src/results.rt): `Result<T> *` as a struct |
 | [`Held.wyv`](Held.wyv) | `spelled` and `source` of [`fixed.rt`](../rattle/wyve/src/fixed.rt), [`groups.rt`](../rattle/wyve/src/groups.rt), [`records.rt`](../rattle/wyve/src/records.rt), [`nested.rt`](../rattle/wyve/src/nested.rt) and [`maps.rt`](../rattle/wyve/src/maps.rt): structs for the dictionaries, sets and arrays that a property, an array or a dictionary holds |
-| [`Manifest.wyv`](Manifest.wyv), [`Hash.wyv`](Hash.wyv) | [`packages.rt`](../rattle/wyve/src/packages.rt): what `Package.wyv` and `Package.lock` say. What writes a lock stays in Rattle for now |
+| [`Manifest.wyv`](Manifest.wyv), [`Hash.wyv`](Hash.wyv) | [`packages.rt`](../rattle/wyve/src/packages.rt): what `Package.wyv` and `Package.lock` say. What fetches and writes a lock is in [`Fetching.wyv`](Fetching.wyv) |
 | [`Paths.wyv`](Paths.wyv) | the paths in [`load.rt`](../rattle/wyve/src/load.rt) |
 | [`Names.wyv`](Names.wyv) | what comes after it there: the names of the language, and one way to write what can be written in several |
 | [`Regiven.wyv`](Regiven.wyv) | [`regiven.rt`](../rattle/wyve/src/regiven.rt): variables that are given another array |
