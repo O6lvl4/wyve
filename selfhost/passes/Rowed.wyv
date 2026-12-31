@@ -356,6 +356,11 @@
         return [Rowed index:[[Rowed items:x] stringByAppendingString:rest] at:[Rowed plus:[Rowed index:[Rowed starts:x] at:row] and:in]];
     }
     if ([Rowed isCount:rest]) { return [Rowed index:[Rowed counts:x] at:[self expression:i line:line]]; }
+    // `g[1].lastObject` is `g[1][g[1].count - 1]`
+    if ([rest isEqualToString:@".firstObject"] || [rest isEqualToString:@".lastObject"]) {
+        Expr *row = [self pure:i line:line]; Expr *nth = [rest isEqualToString:@".firstObject"] ? [Expr make:IntExpr number:0] : [Subscripts minus:[Rowed index:[x stringByAppendingString:@".count"] at:row] and:[Expr make:IntExpr number:1]];
+        return [self index:[Rowed index:x at:[[[Expr call:@"#at" selector:@""] with:row] with:nth]] line:line];
+    }
     if (rest.length > 0) { return [self wrong:[String stringWithFormat:@"a row has no field `%@`", [rest substringFromIndex:1]] line:line of:e]; }
     return [self wrong:[String stringWithFormat:@"a row of `%@` cannot be used like this: %@", x, [Rowed ofRow]] line:line of:e];
 }

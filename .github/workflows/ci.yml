@@ -230,10 +230,10 @@ jobs:
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: grep -m1 "model name" /proc/cpuinfo; build/wyvec run bench/race/speed.wyv -- --report
 
-  # One name for all of them. The name is an old one: passed.sh looks for it. It has another one where some were left out, and the branch
+  # One name for all of them, which passed.sh looks for. It has another one where some were left out, and the branch
   # that this goes into has not passed them either: then they still have to run on develop.
-  lean-core:
-    name: ${{ needs.rattle.outputs.whole == 'false' && 'lean-core, in part' || 'lean-core' }}
+  all-tests:
+    name: ${{ needs.rattle.outputs.whole == 'false' && 'all-tests, in part' || 'all-tests' }}
     needs: [rattle, part, steps, race, bare, wasi, crate, kept, itself]
     if: always()
     runs-on: ubuntu-latest

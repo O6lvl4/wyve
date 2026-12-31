@@ -1654,7 +1654,7 @@ note: or `UInt64 m = 0;`, `if (a[i] == c || a[i] < d) { m |= (UInt64)1 << i; }` 
 error: an `Dictionary<String *, N *> *` does not change: `MutableDictionary<String *, N *> *` is one that does
   --> @/a.wyv:10
 //////// small.txt 598 3
-unsupported: `#keysSortedByValue` of a dictionary of objects
+unsupported: `#keysSortedByValue` of a dictionary that an object has
   --> @/a.wyv:10
 //////// small.txt 599 1
 error: only an `@async` method and `main` can wait: write `@async` over the declaration of this one too
@@ -12448,7 +12448,7 @@ wyvec: the program was stopped by one of its run-time checks
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
 wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 5 1
-error: expected `;`, found `+=`
+error: only `=` sets a property of what a message gives back, not `+=`: give that a name first
   --> @/a.wyv:72
 //////// aimed-heap.txt 6 3
 unsupported: `+=` where the array or the subscript is what a call gives
@@ -12514,7 +12514,7 @@ error: a `Dictionary<String *, Sq *> *` does not change: `MutableDictionary<Stri
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
 wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 29 3
-unsupported: `frobnicate` of a dictionary of objects
+unsupported: `frobnicate` of a dictionary that an object has
   --> @/a.wyv:72
 //////// aimed-heap.txt 30 1
 error: an `Array<Sq *> *` does not change: `MutableArray<Sq *> *` is one that does
@@ -12754,7 +12754,7 @@ error: `n` is the `N` itself, and not where one is: write `N n = …`
 error: `ObjectN` is no object: there is no `@interface ObjectN : Object`
   --> @/a.wyv:10
 //////// aimed-heap.txt 123 3
-unsupported: `interface` of a dictionary of objects
+unsupported: `interface` of a dictionary that an object has
   --> @/a.wyv:10
 //////// aimed-heap.txt 124 1
 error: this is a `M`, and not a `N`
