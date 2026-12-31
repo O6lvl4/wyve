@@ -4,11 +4,12 @@
 #import "Tree.wyv"
 #import "Module.wyv"
 #import "Flat.wyv"
-#import "Program.wyv"
+#import "Walk.wyv"
 #import "Scope.wyv"
 #import "Ways.wyv"
 #import "Join.wyv"
 #import "Typed.wyv"
+#import "Visible.wyv"
 #import "Context.wyv"
 #import "Valued.wyv"
 #import "Functions.wyv"
@@ -412,11 +413,11 @@
     String *i = s.name;
     if (![self isFresh:i]) { return; }
     [out addObject:[Code set:UInt64Number name:i to:[Val count:s.low]]];
-    Extent e = [self mark]; [self declare:i type:UInt64Number free:NO];
+    Extent e = [self mark]; [self.seen declare:i type:UInt64Number free:NO];
     if ([i hasPrefix:@".each."]) {
         String *w = [i substringFromIndex:6]; UInteger to = 0;
         for (UInteger k = 0; k < w.length; k++) { if (w[k] == '.') { to = k; } }
-        [self.walked addObject:[w substringToIndex:to]];
+        [self.seen walk:[w substringToIndex:to]];
     }
     MutableArray<Code *> *step = [MutableArray array];
     [step addObject:[Code set:UInt64Number name:i to:[Val make:Add of:[Val var:UInt64Number name:i] and:[Val count:1]]]];
@@ -426,8 +427,8 @@
 - (void)rounds:(Expr *)test body:(Array<Stmt *> *)body step:(Array<Code *> *)step into:(MutableArray<Code *> *)out
 {
     // an array never holds more than there is room for: said once here, so that LLVM need not ask again in each round
-    for (UInteger i = self.growing.count; i > 0; i--) {
-        String *g = self.growing[i - 1].name; String *count = [g stringByAppendingString:@".count"];
+    for (UInteger i = self.seen.growing.count; i > 0; i--) {
+        String *g = self.seen.growing[i - 1].name; String *count = [g stringByAppendingString:@".count"];
         if ([Looks does:test mention:count]) { [out addObject:[Code set:UInt64Number name:@".fits" to:[Val make:Sub of:[self room:g] and:[Val var:UInt64Number name:count]]]]; }
     }
     BOOL jumps = [Looks anyLeaves:body]; String *j = [String stringWithFormat:@".j%zu", self.depth]; String *x = [String stringWithFormat:@".w%zu", self.depth]; Extent e = [self mark];
@@ -473,8 +474,8 @@
         if (c.kind == CallCode) { for (Taken t in c.call.takes) { [grown addObject:(Typed){.type = t.type, .name = t.name, .level = t.level}]; } }
     }
     for (Typed t in grown) {
-        if (t.level < self.pools || [self array:t.name] > 0) { return YES; }
-        for (Growth g in self.growing) { if ([g.name isEqualToString:t.name]) { return YES; } }
+        if (t.level < self.pools || [self.seen array:t.name] > 0) { return YES; }
+        for (Growth g in self.seen.growing) { if ([g.name isEqualToString:t.name]) { return YES; } }
     }
     return NO;
 }
@@ -484,7 +485,7 @@
     MutableArray<Code *> *each = [MutableArray array]; [Coded each:code into:each];
     for (Code *c in each) {
         if ((c.kind == AllocCode || c.kind == JoinCode) && c.level == self.pools) { return YES; }
-        if (c.kind == GrowCode && c.level == self.pools && [self array:c.name] == 0) { return YES; }
+        if (c.kind == GrowCode && c.level == self.pools && [self.seen array:c.name] == 0) { return YES; }
         if (c.kind != CallCode || !c.call.hasArray) { continue; }
         if (c.call.array[0].level != self.pools) { continue; }
         BOOL reads = NO;
@@ -563,9 +564,9 @@
     if (!has) { return NO; }
     MutableArray<String *> *filled = [MutableArray array];
     for (Stmt *t in s.body) {
-        UInteger k = t.kind == AssignStmt && !t.flag ? [self array:t.name] : 0;
+        UInteger k = t.kind == AssignStmt && !t.flag ? [self.seen array:t.name] : 0;
         if (k == 0) { return NO; }
-        if (!self.arrays[k - 1].isAlone) { return NO; }
+        if (!self.seen.arrays[k - 1].isAlone) { return NO; }
         [filled addObject:t.name];
     }
     for (Stmt *t in s.body) { for (Expr *e in t.exprs) { if ([self reads:e filled:filled]) { return NO; } } }
@@ -589,7 +590,7 @@
 }
 - (BOOL)reads:(Expr *)e filled:(Array<String *> *)filled
 {
-    if (e.kind == IndexExpr) { if ([filled containsObject:e.name] || [self array:e.name] == 0) { return YES; } }
+    if (e.kind == IndexExpr) { if ([filled containsObject:e.name] || [self.seen array:e.name] == 0) { return YES; } }
     // what else a call may do is not known here
     if (e.kind == CallExpr && ![e.name isEqualToString:@"#lib"] && ![Ways isWorked:e.name]) { return YES; }
     if (e.kind == SendExpr || e.kind == NotExpr || e.kind == CondExpr || (e.kind == BinaryExpr && (e.op == And || e.op == Or))) { return YES; }
@@ -660,7 +661,7 @@
 - (void)buffer:(String *)x of:(Number)t count:(Val *)n bytes:(Array<Byte> *)bytes fixed:(BOOL)isConst into:(Fun *)f
 {
     Buffer *b = [[Buffer alloc] init]; b.name = x; b.type = t; b.count = n; [b.bytes addObjectsFromArray:bytes]; [f.buffers addObject:b];
-    [self.arrays addObject:(Bound){.name = x, .type = t, .isConst = isConst, .isAlone = !isConst}]; [self.lengths addObject:(NamePair){.first = x, .second = [Code size:x]}];
+    [self.seen addSized:x type:t fixed:isConst alone:!isConst];
 }
 /// All arrays stand first by now, and each is filled where it was declared.
 - (void)tables:(Array<Stmt *> *)body function:(Fun *)f out:(MutableArray<Stmt *> *)out
@@ -708,7 +709,7 @@
             if ([self failed]) { return i; }
             [self buffer:[r field:t.name] of:t.type count:n bytes:none fixed:NO into:f];
         }
-        [self.records addObject:r];
+        [self.seen addRecord:r];
     }
     return body.count;
 }
@@ -724,9 +725,9 @@
             String *y = [x stringByAppendingString:t.name]; [self bind:y type:t.type fixed:NO alone:NO]; Code *c = [Code make:NameCode]; c.type = t.type; c.name = y;
             c.of = [String stringWithFormat:@".in.%@%@", x, t.name]; c.limit = [@".room." stringByAppendingString:x]; [first addObject:c]; [hands addObject:(NamePair){.first = y, .second = count}];
         }
-        if (of == NoNumber && [self hasFields:g.second]) { Fields *r = [[Fields alloc] init]; r.name = x; r.type = g.second; [r.all addObjectsFromArray:[self fieldsOf:g.second]]; [self.records addObject:r]; }
+        if (of == NoNumber && [self hasFields:g.second]) { Fields *r = [[Fields alloc] init]; r.name = x; r.type = g.second; [r.all addObjectsFromArray:[self fieldsOf:g.second]]; [self.seen addRecord:r]; }
         [first addObject:[Code set:UInt64Number name:count to:[Val var:UInt64Number name:[@".had." stringByAppendingString:x]]]];
-        [self.growing addObject:(Growth){.name = x, .type = g.second, .level = 0}]; [self declare:count type:UInt64Number free:NO];
+        [self.seen addGrowing:x type:g.second level:0]; [self.seen declare:count type:UInt64Number free:NO];
     }
 }
 @end

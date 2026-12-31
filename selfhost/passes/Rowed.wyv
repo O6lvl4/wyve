@@ -6,13 +6,14 @@
 #import "../Tree.wyv"
 #import "../Module.wyv"
 #import "../Flat.wyv"
+#import "../Walk.wyv"
 #import "../Program.wyv"
 #import "../Scope.wyv"
 #import "../Statements.wyv"
 #import "../Ways.wyv"
 #import "../Blocks.wyv"
 #import "../Written.wyv"
-#import "Gridded.wyv"
+#import "../Subscripts.wyv"
 #import "Heap.wyv"
 
 /// What a name is here: rows, or a part of an array
@@ -289,7 +290,7 @@
 /// What is written twice has to be there to be worked out, and not to do something.
 - (Expr *)pure:(Expr *)e line:(UInteger)line
 {
-    if (![Subscripts isPure:e]) { [self.program unsupported:@"a call in the subscript of an array of arrays: put its result in a variable first" line:line]; }
+    if (![Ways isPure:e]) { [self.program unsupported:@"a call in the subscript of an array of arrays: put its result in a variable first" line:line]; }
     return e;
 }
 /// Rows are passed as the four arrays they are, a row as a part of one.
@@ -708,7 +709,7 @@
         Row *r = [self askedRow:e]; Expr *row = e.parts[0];
         if (r) {
             if ([Rowed isAt:row] && row.parts.count > 0) { row = row.parts[0]; }
-            BOOL isNew = ![Subscripts isPure:row];
+            BOOL isNew = ![Ways isPure:row];
             for (Expr *o in out) { if ([o isSame:row]) { isNew = NO; } }
             if (isNew) { [out addObject:row]; }
         }
@@ -1022,7 +1023,7 @@
             if (around.count > 0) {
                 Seen *many = [[Seen alloc] init];
                 for (String *x in around) { [many.names addObject:[x stringByAppendingString:@".count"]]; [many.values addObject:[Ways variable:[x stringByAppendingString:@".#"]]]; }
-                MutableArray<Stmt *> *put = [MutableArray array]; [Walk put:many into:made out:put]; m.body = put;
+                MutableArray<Stmt *> *put = [MutableArray array]; [many put:made out:put]; m.body = put;
             } else { m.body = made; }
         }
     }

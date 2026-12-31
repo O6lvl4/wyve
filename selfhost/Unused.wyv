@@ -45,7 +45,7 @@
 + (void)value:(Val *)v into:(MutableSet<String *> *)out
 {
     if (v.kind == VarVal) { [Unused add:v.name to:out]; }
-    if (v.kind == LoadVal || v.kind == SizeVal) { [Unused add:v.name to:out]; [Unused add:v.limit to:out]; }
+    if (v.kind == LoadVal || v.kind == SizeVal || v.kind == RunVal || v.kind == ApartVal) { [Unused add:v.name to:out]; [Unused add:v.limit to:out]; }
     for (Val *p in v.parts) { [Unused value:p into:out]; }
 }
 + (void)named:(Array<Code *> *)body into:(MutableSet<String *> *)out

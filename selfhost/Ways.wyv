@@ -1,7 +1,6 @@
 // The way to a value: `ps[i].xs[j]` is the name `ps.xs` and the subscripts `i` and `j`. What several passes do with it.
 
 #import "Tree.wyv"
-#import "Program.wyv"
 
 /// `name`, and the subscripts from the left
 @interface Way : Object
@@ -26,6 +25,8 @@
 + (String *)name:(String *)y from:(String *)was to:(String *)new;
 /// Is a function of this interface worked out like an operator?
 + (BOOL)isWorked:(String *)name;
+/// Is it there to be worked out, and not to do something? No call is in it, and no block.
++ (BOOL)isPure:(Expr *)e;
 @end
 @implementation Ways
 + (Expr *)variable:(String *)x { return [Expr make:VarExpr name:x]; }
@@ -67,4 +68,10 @@
 }
 /// A name for the place where `e` is, worked out once
 + (Stmt *)place:(String *)x of:(Expr *)e line:(UInteger)line { return [Stmt make:RecordStmt type:@"#place" name:x of:e line:line]; }
++ (BOOL)isPure:(Expr *)e
+{
+    if (e.kind == CallExpr || e.kind == SendExpr || e.kind == BlockExpr) { return NO; }
+    for (Expr *p in e.parts) { if (![Ways isPure:p]) { return NO; } }
+    return YES;
+}
 @end

@@ -58,7 +58,7 @@ To write one:
 4. Put programs that the pass changes into `aimed-name.txt`, and one for each mistake that it tells of.
 5. `wyvec exe selfhost/stage.wyv -o stage && wyvec exe selfhost/scripts/stages.wyv -o stages && ./stages stage dump 1 3000 name`
 
-Shared by several passes are [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv) and [`Holds.wyv`](Holds.wyv), and `Subscripts` in [`Gridded.wyv`](passes/Gridded.wyv).
+Shared by several passes are [`Walk.wyv`](Walk.wyv), [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv), [`Holds.wyv`](Holds.wyv) and [`Subscripts.wyv`](Subscripts.wyv).
 
 What changes a pass in Rattle changes the one here, too, if there is one. What changes their order changes `stages.rt`.
 
@@ -69,7 +69,7 @@ What changes a pass in Rattle changes the one here, too, if there is one. What c
 whether it is a kernel. `funs.wyv` writes what that works out in place of what it read. To write the next part, do the same: work it out from the program, and write that.
 Its programs are in `aimed-ready.txt`.
 
-[`Context.wyv`](Context.wyv) is what is known at a place in a function, [`Valued.wyv`](Valued.wyv) makes
+[`Visible.wyv`](Visible.wyv) is what is in reach at a place in a function, [`Context.wyv`](Context.wyv) what else is known there, [`Valued.wyv`](Valued.wyv) makes
 typed values of expressions, [`Handover.wyv`](Handover.wyv) takes the arguments of a call step by step to what the callee gets, [`Functions.wyv`](Functions.wyv) goes through the statements,
 and [`Looping.wyv`](Looping.wyv) has loops, blocks, pools, the arrays at the top, and what is asked of the function as a whole. What is not written yet sets `later`, and that function is left out
 of the comparison:
@@ -95,6 +95,25 @@ wrong in it, so `dump proved` changes one thing in some of its functions, and [`
 
 After that a program is one [`Linked`](Linked.wyv), all that has a symbol. [`Unused.wyv`](Unused.wyv) leaves out what is passed and never read, [`Alone.wyv`](Alone.wyv) finds the arrays that
 have one name only, [`Threads.wyv`](Threads.wyv) shows that the rounds of a parallel loop do not meet, and [`Wide.wyv`](Wide.wyv) is for machines with 32 bits. `last.py` compares these, too.
+
+## The optimizer
+
+[`Rounds.wyv`](Rounds.wyv) looks at each loop and asks who takes it. [`Halves.wyv`](Halves.wyv), [`Carried.wyv`](Carried.wyv), [`Freed.wyv`](Freed.wyv) and [`Smalls.wyv`](Smalls.wyv) take some, and the sweeps the rest: these write a loop over
+arrays so that nothing in its rounds can stop the program, and LLVM can do several at once.
+
+- [`Sweep.wyv`](Sweep.wyv) has what is known of a loop, and makes a round of it that cannot stop.
+- [`Sweeping.wyv`](Sweeping.wyv) has the loops: what is asked before one, and how sums, searches, and loops that go down or by two are written.
+- [`Bounding.wyv`](Bounding.wyv) is for places that are asked about once, as the largest they can be is known.
+- [`Nests.wyv`](Nests.wyv) is for rows: short ones that are added up, and those that are nothing but one long row. [`Placed.wyv`](Placed.wyv) finds where the largest number is.
+- [`Packing.wyv`](Packing.wyv) takes sixteen rounds at a time by a function whose name says what it does, as `wyve_packed_x0_x1_add`. [`Worded.wyv`](Worded.wyv) finds the words, and
+  [`EmittedPacked.wyv`](EmittedPacked.wyv) and [`EmittedPlaces.wyv`](EmittedPlaces.wyv) write the functions.
+- [`Signs.wyv`](Signs.wyv) comes last: a place that a number with a sign says is asked about once.
+
+[`scripts/swept.wyv`](scripts/swept.wyv) holds each of these ways against `sweep.rt`, loop by loop, on the programs of the repository and on some made at random by [`Rows.wyv`](scripts/Rows.wyv):
+
+    wyvec exe selfhost/swept.wyv -o swept
+    wyvec exe selfhost/scripts/swept.wyv -o compare
+    ./compare swept dump 4000
 
 ## The whole way
 

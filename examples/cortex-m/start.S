@@ -7,7 +7,9 @@
 .section .vectors, "a"
 .word stack_top
 .word start
-.rept 12                    // what goes wrong in the processor itself
+.word stopped
+.word failed                // a check that failed, and whatever else goes wrong
+.rept 10
 .word stopped
 .endr
 .word switched              // what a program asks for itself, to go on with another stack
@@ -75,8 +77,12 @@ interrupted:
 // for a program that has no interrupts
 .weak wyve_interrupt
 .weak switched
+.weak failed
+.global stopped
 .thumb_func
 wyve_interrupt:
 .thumb_func
 switched:
+.thumb_func
+failed:
     b stopped

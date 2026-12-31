@@ -1,0 +1,254 @@
+// What is in reach at a place in a function: variables, arrays, structs and strings, by their names. What is declared last stands last and is found
+// first. `mark` says how much there is, and `back:` makes it so again, with all that was changed since.
+//
+// This only remembers. What is refused, and what the check works on, is in `Context.wyv` and the files after it.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Ways.wyv"
+#import "Typed.wyv"
+
+/// A variable, and whether it may be assigned
+@interface Local : Struct
+@property String *name;
+@property Number type;
+@property BOOL isFree;
+@end
+/// An array of numbers. `isAlone`: nothing else can lead to it.
+@interface Bound : Struct
+@property String *name;
+@property Number type;
+@property BOOL isConst;
+@property BOOL isAlone;
+@end
+/// A string: `length` bytes of the array `bytes`, from `start` on, which is `nil` for the start of the array
+@interface Stretch : Object
+@property (copy) String *name;
+@property (copy) String *bytes;
+@property (strong) Expr *start;
+@property (strong) Expr *length;
++ (Stretch *)named:(String *)x in:(String *)bytes from:(Expr *)start length:(Expr *)n;
+@end
+/// An array that grows, what it holds, and how many pools were open
+@interface Growth : Struct
+@property String *name;
+@property String *type;
+@property UInteger level;
+@end
+/// How a `Local` or a `Bound` was before it was changed
+@interface Change : Struct
+@property BOOL isArray;
+@property UInteger at;
+@property BOOL one;
+@property BOOL other;
+@end
+/// How much there was
+@interface Sight : Struct
+@property UInteger arrays;
+@property UInteger lengths;
+@property UInteger locals;
+@property UInteger records;
+@property UInteger values;
+@property UInteger strings;
+@property UInteger levels;
+@property UInteger growing;
+@property UInteger walked;
+@property UInteger fixed;
+@property UInteger changes;
+@end
+
+@interface Visible : Object
+@property (strong) MutableArray<Bound> *arrays;
+/// The name of the length that each array is checked against
+@property (strong) MutableArray<NamePair> *lengths;
+@property (strong) MutableArray<Local> *locals;
+/// Arrays of structs, and variables that are one
+@property (strong) MutableArray<Fields *> *records;
+@property (strong) MutableArray<Fields *> *values;
+@property (strong) MutableArray<Stretch *> *strings;
+/// The arrays that were bound along the way, and how many pools were open then
+@property (strong) MutableArray<Count> *levels;
+@property (strong) MutableArray<Growth> *growing;
+/// What the `for (… in …)`s around this walk through
+@property (strong) MutableArray<String *> *walked;
+/// The `const` variables
+@property (strong) MutableArray<String *> *fixed;
+@property (strong) MutableArray<Change> *changes;
+- (instancetype)init;
+- (Sight)mark;
+- (void)back:(Sight)e;
+/// As `back:`, but what something else may lead to by now stays so.
+- (void)leave:(Sight)e;
+
+- (void)declare:(String *)x type:(Number)t free:(BOOL)free;
+/// An array of numbers, without a length and with one that is called after it
+- (void)addArray:(String *)x type:(Number)t fixed:(BOOL)isConst alone:(BOOL)isAlone;
+- (void)addSized:(String *)x type:(Number)t fixed:(BOOL)isConst alone:(BOOL)isAlone;
+/// `x` is checked against `length`.
+- (void)limit:(String *)x by:(String *)length;
+/// The array `x`, bound where so many pools are open
+- (void)bind:(String *)x type:(Number)t fixed:(BOOL)isConst alone:(BOOL)isAlone level:(UInteger)level;
+- (void)addGrowing:(String *)x type:(String *)type level:(UInteger)level;
+- (void)addString:(String *)x in:(String *)bytes from:(Expr *)start length:(Expr *)n;
+/// An array of structs, and a variable that is one
+- (void)addRecord:(Fields *)r;
+- (void)addValue:(Fields *)r;
+/// A `for (… in …)` goes through `x` from here on.
+- (void)walk:(String *)x;
+/// A struct in the variable `x`
+- (void)hold:(String *)x type:(String *)type fields:(Array<Typed> *)fields;
+/// Something else may lead to `x` now.
+- (void)lose:(String *)x;
+/// `x`, and what is in it, does not change any more.
+- (void)fix:(String *)x;
+
+/// Each of these has the index and 1, or 0
+- (UInteger)local:(String *)x;
+- (UInteger)array:(String *)x;
+/// `NoNumber` if there is no such variable
+- (Number)typeOfLocal:(String *)x;
+/// The name of the length that `x` is checked against, or `@""`
+- (String *)lengthOf:(String *)x;
+- (BOOL)isBound:(String *)x;
+/// `nil` if it is none
+- (Fields *)arrayOfStructs:(String *)x;
+- (Stretch *)string:(String *)x;
+/// The growing array that `x` is, or is a field of, or `@""`
+- (String *)grown:(String *)x;
+@end
+
+@implementation Stretch
++ (Stretch *)named:(String *)x in:(String *)bytes from:(Expr *)start length:(Expr *)n
+{
+    Stretch *s = [[Stretch alloc] init]; s.name = x; s.bytes = bytes; s.start = start; s.length = n;
+    return s;
+}
+@end
+
+@implementation Visible
+- (instancetype)init
+{
+    self.arrays = [MutableArray array];
+    self.lengths = [MutableArray array];
+    self.locals = [MutableArray array];
+    self.records = [MutableArray array];
+    self.values = [MutableArray array];
+    self.strings = [MutableArray array];
+    self.levels = [MutableArray array];
+    self.growing = [MutableArray array];
+    self.walked = [MutableArray array];
+    self.fixed = [MutableArray array];
+    self.changes = [MutableArray array];
+    return self;
+}
+- (Sight)mark
+{
+    Sight e = [Sight new];
+    e.arrays = self.arrays.count; e.lengths = self.lengths.count; e.locals = self.locals.count; e.records = self.records.count; e.values = self.values.count;
+    e.strings = self.strings.count; e.levels = self.levels.count; e.growing = self.growing.count; e.walked = self.walked.count; e.fixed = self.fixed.count;
+    e.changes = self.changes.count;
+    return e;
+}
+- (void)back:(Sight)e
+{
+    // what was changed first, as that is by its place
+    while (self.changes.count > e.changes) {
+        Change was = self.changes[self.changes.count - 1]; [self.changes removeLastObject];
+        if (was.isArray) { self.arrays[was.at].isConst = was.one; self.arrays[was.at].isAlone = was.other; } else { self.locals[was.at].isFree = was.one; }
+    }
+    while (self.arrays.count > e.arrays) { [self.arrays removeLastObject]; }
+    while (self.lengths.count > e.lengths) { [self.lengths removeLastObject]; }
+    while (self.locals.count > e.locals) { [self.locals removeLastObject]; }
+    while (self.records.count > e.records) { [self.records removeLastObject]; }
+    while (self.values.count > e.values) { [self.values removeLastObject]; }
+    while (self.strings.count > e.strings) { [self.strings removeLastObject]; }
+    while (self.levels.count > e.levels) { [self.levels removeLastObject]; }
+    while (self.growing.count > e.growing) { [self.growing removeLastObject]; }
+    while (self.walked.count > e.walked) { [self.walked removeLastObject]; }
+    while (self.fixed.count > e.fixed) { [self.fixed removeLastObject]; }
+}
+- (void)leave:(Sight)e
+{
+    MutableArray<UInteger> *lost = [MutableArray array];
+    for (UInteger i = e.changes; i < self.changes.count; i++) {
+        Change c = self.changes[i];
+        if (c.isArray && c.other && c.at < e.arrays && !self.arrays[c.at].isAlone) { [lost addObject:c.at]; }
+    }
+    [self back:e];
+    for (UInteger at in lost) {
+        if (!self.arrays[at].isAlone) { continue; }
+        [self.changes addObject:(Change){.isArray = YES, .at = at, .one = self.arrays[at].isConst, .other = YES}]; self.arrays[at].isAlone = NO;
+    }
+}
+
+- (void)addArray:(String *)x type:(Number)t fixed:(BOOL)isConst alone:(BOOL)isAlone
+{
+    [self.arrays addObject:(Bound){.name = x, .type = t, .isConst = isConst, .isAlone = isAlone}];
+}
+- (void)limit:(String *)x by:(String *)length { [self.lengths addObject:(NamePair){.first = x, .second = length}]; }
+- (void)addSized:(String *)x type:(Number)t fixed:(BOOL)isConst alone:(BOOL)isAlone
+{
+    [self addArray:x type:t fixed:isConst alone:isAlone]; [self limit:x by:[Code size:x]];
+}
+- (void)bind:(String *)x type:(Number)t fixed:(BOOL)isConst alone:(BOOL)isAlone level:(UInteger)level
+{
+    [self addSized:x type:t fixed:isConst alone:isAlone]; [self declare:[x stringByAppendingString:@".length"] type:UInt64Number free:NO];
+    [self.levels addObject:(Count){.name = x, .count = level}];
+}
+- (void)addRecord:(Fields *)r { [self.records addObject:r]; }
+- (void)addValue:(Fields *)r { [self.values addObject:r]; }
+- (void)walk:(String *)x { [self.walked addObject:x]; }
+- (void)addGrowing:(String *)x type:(String *)type level:(UInteger)level { [self.growing addObject:(Growth){.name = x, .type = type, .level = level}]; }
+- (void)addString:(String *)x in:(String *)bytes from:(Expr *)start length:(Expr *)n
+{
+    [self.strings addObject:[Stretch named:x in:bytes from:start length:n]];
+}
+- (void)declare:(String *)x type:(Number)t free:(BOOL)free { [self.locals addObject:(Local){.name = x, .type = t, .isFree = free}]; }
+- (void)hold:(String *)x type:(String *)type fields:(Array<Typed> *)fields
+{
+    Fields *r = [[Fields alloc] init]; r.name = x; r.type = type; [r.all addObjectsFromArray:fields];
+    for (Typed t in fields) { [self declare:[r field:t.name] type:t.type free:YES]; }
+    [self.values addObject:r];
+}
+- (void)lose:(String *)x
+{
+    for (UInteger i = 0; i < self.arrays.count; i++) {
+        if (!self.arrays[i].isAlone || ![self.arrays[i].name isEqualToString:x]) { continue; }
+        [self.changes addObject:(Change){.isArray = YES, .at = i, .one = self.arrays[i].isConst, .other = YES}]; self.arrays[i].isAlone = NO;
+    }
+}
+- (void)fix:(String *)x
+{
+    for (UInteger i = 0; i < self.locals.count; i++) {
+        if (!self.locals[i].isFree || ![Ways is:self.locals[i].name in:x]) { continue; }
+        [self.changes addObject:(Change){.at = i, .one = YES}]; self.locals[i].isFree = NO;
+    }
+    for (UInteger i = 0; i < self.arrays.count; i++) {
+        if (self.arrays[i].isConst || ![Ways is:self.arrays[i].name in:x]) { continue; }
+        [self.changes addObject:(Change){.isArray = YES, .at = i, .one = NO, .other = self.arrays[i].isAlone}]; self.arrays[i].isConst = YES;
+    }
+    [self.fixed addObject:x];
+}
+- (UInteger)local:(String *)x { for (UInteger i = self.locals.count; i > 0; i--) { if ([self.locals[i - 1].name isEqualToString:x]) { return i; } } return 0; }
+- (UInteger)array:(String *)x { for (UInteger i = self.arrays.count; i > 0; i--) { if ([self.arrays[i - 1].name isEqualToString:x]) { return i; } } return 0; }
+- (Number)typeOfLocal:(String *)x { UInteger k = [self local:x]; return k > 0 ? self.locals[k - 1].type : NoNumber; }
+- (String *)lengthOf:(String *)x
+{
+    for (UInteger i = self.lengths.count; i > 0; i--) { if ([self.lengths[i - 1].first isEqualToString:x]) { return self.lengths[i - 1].second; } }
+    return @"";
+}
+- (BOOL)isBound:(String *)x { for (Count c in self.levels) { if ([c.name isEqualToString:x]) { return YES; } } return NO; }
+- (Fields *)arrayOfStructs:(String *)x { for (UInteger i = self.records.count; i > 0; i--) { if ([self.records[i - 1].name isEqualToString:x]) { return self.records[i - 1]; } } return nil; }
+- (Stretch *)string:(String *)x { for (UInteger i = self.strings.count; i > 0; i--) { if ([self.strings[i - 1].name isEqualToString:x]) { return self.strings[i - 1]; } } return nil; }
+- (String *)grown:(String *)x
+{
+    for (UInteger i = self.growing.count; i > 0; i--) {
+        String *g = self.growing[i - 1].name;
+        if ([g isEqualToString:x]) { return g; }
+        if (![Ways is:x in:g]) { continue; }
+        for (Fields *r in self.records) { if ([r.name isEqualToString:g] && [r has:x]) { return g; } }
+    }
+    return @"";
+}
+@end

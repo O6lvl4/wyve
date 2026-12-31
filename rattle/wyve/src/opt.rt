@@ -4,8 +4,10 @@
 
 use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know, Ranges, Span};
 use crate::bits::without_counting;
+use crate::carried::carried;
 use crate::freed::{known_loop, known_nest};
 use crate::halved::halved;
+use crate::signs::one_question;
 use crate::small::{small_nest, SMALL};
 use crate::most::placed;
 use crate::nest::nested;
@@ -1045,6 +1047,10 @@ fn rounds(f: Option<&Fun>, how: Asking, s: &Code, known: &Ranges) -> Code {
             if let Some(all) = halved(c, b) {
                 return all;
             }
+            // each round waits for the one before, so that several at once are of no use
+            if let Some(all) = carried(c, b) {
+                return all;
+            }
             if let Some(n) = known_nest(c, b) {
                 let quick = rounds(whole, how, &n.all, &Vec::new());
                 let quick = match f.and_then(|_| small_nest(&n, how == Asking::Pairs)) {
@@ -1187,23 +1193,13 @@ pub fn told_facts(s: &Code) -> Code {
     first(s, false)
 }
 
-/// What becomes of a body without any sweep, for `selfhost/Rounds.wyv` to be held against.
-pub fn unswept(s: &Code, how: Asking) -> Code {
-    counted(&briefs(&rounds(None, how, &without_counting(&first(s, false)), &Vec::new())), &mut None)
-}
-
-/// `best` without any sweep.
-pub fn best_unswept(p: &Prog, how: Asking) -> Prog {
-    let mut out = p.clone();
-    for (_, d) in out.iter_mut() {
-        if let Def::Fun(f) = d {
-            if f.accel.is_none() {
-                f.body = unswept(&f.body, how);
-            }
-        }
+/// What becomes of the body of `f`.
+pub fn improved(f: &Fun, how: Asking) -> Code {
+    // the matrix unit's functions are known by their shape
+    if f.accel.is_some() {
+        return f.body.clone();
     }
-    crate::parallel::opened(&mut out);
-    out
+    counted(&briefs(&rounds(Some(f), how, &without_counting(&first(&f.body, false)), &Vec::new())), &mut None)
 }
 
 /// The variable that `s` adds a known number to, if that is all it does: of which type, and the number.
@@ -1269,14 +1265,18 @@ pub fn best(p: &Prog, how: Asking) -> Prog {
     let mut out = p.clone();
     for (_, d) in out.iter_mut() {
         if let Def::Fun(f) = d {
-            // the matrix unit's functions are known by their shape
-            if f.accel.is_none() {
-                f.body = briefs(&rounds(Some(&*f), how, &without_counting(&first(&f.body, false)), &Vec::new()));
-                f.body = counted(&f.body, &mut None);
-            }
+            f.body = improved(f, how);
         }
     }
     crate::parallel::opened(&mut out);
+    // the last, as what is known to be within by now has no question that could stand for the others
+    for (_, d) in out.iter_mut() {
+        if let Def::Fun(f) = d {
+            if f.accel.is_none() {
+                f.body = one_question(&f.body);
+            }
+        }
+    }
     out
 }
 

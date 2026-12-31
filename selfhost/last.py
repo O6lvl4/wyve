@@ -60,7 +60,7 @@ int main(void) {{ return 0; }}
 """
 
 def loops(seed):
-    """A program with loops as the optimizer looks for them: counters that follow each other, sums of small numbers, `i * i`, numbers in a text, bits that are counted, answers, searches in the middle, and places in rows, each of them now and then not quite"""
+    """A program with loops as the optimizer looks for them: counters that follow each other, sums of small numbers, `i * i`, numbers in a text, bits that are counted, answers, searches in the middle, places in rows, grids, sums of rows, and the largest number, each of them now and then not quite"""
     r = random.Random(seed); often = lambda x, *more: x if r.random() < .8 else r.choice(more); counters = ["i", "k", "m", "n", "w"]
     def at(): x = r.choice(counters); return often(x, f"{x} + 1", f"{x} - 1", f"{x} * 2", f"(UInteger)xs[{x}]")
     def line(deep, i):
@@ -106,7 +106,48 @@ def loops(seed):
         deep = f"for (UInteger {z} = {often('0', x)}; {z} < {ends[2]}; {z}++) {{ xs[{often(f'{y} * w + {z}', f'{z} * w + {x}', f'{y} * w + {x}')}] += ys[{often(f'{z} * w + {x}', f'{y} * w + {z}')}]; }}" if r.random() < .3 else ""
         inner = f"for (UInteger {x} = {often('0', '1', 'k', y)}; {x} {often('<', '+ 1 <', '<=')} {ends[1]}; {x} += {often('1', '1', '2')}) {{ {one()} {one() if r.random() < .4 else ''} {deep} {line(0, x) if r.random() < .1 else ''} }}"
         return f"for (UInteger {y} = {often('0', '1', 'k')}; {y} {often('<', '+ 1 <', '<=')} {ends[0]}; {y}++) {{ UInteger p{n} = {y} * w; {inner} }}"
+    def grids():
+        # numbers that are read several times, as those of a grid and of a product of matrices
+        n = r.randrange(9999999); y, x, z, t = f"y{n}", f"x{n}", f"z{n}", f"t{n}"; long = r.random() < .3; a = "ls" if long else "ys"; to = "Int64" if long else "int"
+        def at(): return often(f"{a}[{often(y, f'({y} + 1)', f'({y} + 2)')} * w + {x}{often('', ' + 1', ' + 2')}]", f"{a}[{y} * w + {z}]", f"{a}[{x} * w + {y}]")
+        def e(deep):
+            q = r.random()
+            if q < .35 or deep == 0: return r.choice([at(), at(), at(), "3", "-7", t, "1000"])
+            if q < .8: return f"({e(deep - 1)} {r.choice(['+', '-', '*', '+'])} {e(deep - 1)})"
+            return r.choice([f"({e(deep - 1)} / {r.choice(['2', '9', '-3'])})", f"MAX({e(deep - 1)}, {e(deep - 1)})", f"MIN({e(deep - 1)}, {at()})", f"abs({at()})" if not long else at(), f"({e(deep - 1)} % 10)", f"({to})bs[{x}]"])
+        store = "" if long else often(f"xs[{y} * w + {x}] = {t};", f"xs[{x}] = {t};", f"xs[{y} * w + {x}] += {t};", "s += (Int64)" + t + ";"); long_sum = f"s += {'' if long else '(Int64)'}{t};"
+        ask = f"if ({t} {r.choice(['>', '<', '=='])} {e(1)}) {{ {t} = {e(1)}; }}{r.choice(['', f' else {{ {t} += 1; }}'])}" if r.random() < .35 else ""
+        if r.random() < .15:
+            body = f"Int64 {t} = 0; for (UInteger {z} = 0; {z} < w; {z}++) {{ {t} += {often(f'(Int64)ys[{y} * w + {z}] * (Int64)ys[{z} * w + {x}]', f'(Int64)(ys[{y} * w + {z}] + ys[{z} * w + {x}])', f'(Int64)ys[{y} * w + {z}]')}; }} if ({t} > 100) {{ q = {r.choice(['1', '2'])}; }}"
+        elif r.random() < .4:
+            body = f"{to} {t} = {often('0', '5', at().replace(z, x))}; for (UInteger {z} = 0; {z} < {often('w', '8', 'm')}; {z}++) {{ {t} {often('+=', '-=')} {often(f'{a}[{y} * w + {z}] * {a}[{z} * w + {x}]', e(1), f'{a}[{y} * w + {z}]')}; {ask if r.random() < .3 else ''} }} {store or long_sum}"
+        else: body = f"{to} {t} = {e(0).replace(t, '1').replace(z, x)}; {t} = {e(3).replace(z, x)}; {ask.replace(z, x)} {store or long_sum}"
+        return f"for (UInteger {y} = 0; {y} < {often('m', 'w', '9')}; {y}++) {{ for (UInteger {x} = 0; {x} < {often('w', '16', 'm')}; {x}++) {{ {body} }} }}"
+    def sums():
+        # short rows that are added up, and rows that are nothing but one long one
+        n = r.randrange(9999999); y, x, t = f"y{n}", f"x{n}", f"t{n}"; wide = often("w", "4", "k"); high = often("m", "9", "n")
+        def at(): return often(f"{y} * {wide} + {x}", x, f"{y} + {x}", f"{x} * {wide} + {y}")
+        def e(deep):
+            q = r.random()
+            if q < .5 or deep == 0: return r.choice([f"ys[{at()}]", f"ys[{at()}]", f"(int)bs[{at()}]", "3", "-7", "70000"])
+            return r.choice([f"({e(deep - 1)} {r.choice('+-*')} {e(deep - 1)})", f"abs({e(deep - 1)})", f"MAX({e(deep - 1)}, {e(0)})", f"MIN({e(0)}, {e(deep - 1)})", f"({e(deep - 1)} / 2)"])
+        if r.random() < .4:
+            one = often(f"xs[{at()}] = {e(2)};", f"s += (Int64)ys[{at()}];", f"if (ys[{at()}] > {r.choice(['0', '9'])}) {{ {often('k += 1;', f'xs[{at()}] = 0;')} }}", f"xs[{at()}] += {e(1)};")
+            return f"for (UInteger {y} = {often('0', 'k')}; {y} < {high}; {y}++) {{ for (UInteger {x} = {often('0', '1')}; {x} < {wide}; {x}++) {{ {one} {line(0, x) if r.random() < .1 else ''} }} }}"
+        two = f"int o{t} = {often('0', '5', '999999999')};" if r.random() < .3 else ""; more = often(f"o{t} += {e(1)};", f"o{t} += {t};", f"o{t} += {e(0)}; k += 1;") if two else ""
+        put = often(f"xs[{often(y, '0', 'k')}] = {often(t, f'{t} / 3', f'{t} / -1', f'{t} + 1', f'{t} % 7')};", f"s += (Int64){t};", f"xs[{y}] = {t}; xs[{y} + 1] = {f'o{t}' if two else t};")
+        return f"for (UInteger {y} = {often('0', '1', 'k')}; {y} < {high}; {y}++) {{ int {t} = {often('0', '1', '-9', 'xs[0]', '999999999')}; {two} for (UInteger {x} = {often('0', '1')}; {x} < {wide}; {x}++) {{ {t} {often('+=', '-=')} {e(2)}; {more} }} {put} }}"
+    def largest():
+        # where the largest number is, or the least
+        n = r.randrange(9999999); i, b, p = f"i{n}", f"b{n}", f"p{n}"; a = r.choice(["xs", "ys", "ls"]); of = "Int64" if a == "ls" else "int"; op = r.choice("><")
+        here = often(f"{a}[{i}]", f"{a}[{i} + 1]", "xs[k]"); to = r.choice(["UInteger", "UInteger", "int"]); at = f"(int){i}" if to == "int" else i; name = r.random() < .3; e = often(f"v{n}", here) if name else here
+        first = f"{of} v{n} = {often(here, f'{a}[k]')};" if name else ""; there = f"{a}[{p}]" if to != "int" else f"{a}[(UInteger){p}]"; rest = r.random() < .5
+        ask = f"{e} {op} {b if rest else there}" if r.random() < .6 else f"{b if rest else there} {op} {e}"
+        then = f"{b} = {often(e, '0')}; {p} = {often(at, '0')};" if rest else f"{p} = {often(at, '1')};"
+        return f"{f'{of} {b} = {a}[0];' if rest else ''} {to} {p} = 0; for (UInteger {i} = {often('0', '1', 'k')}; {i} < {often('n', 'm')}; {i}++) {{ {first} if ({ask}) {{ {then} {'k += 1;' if r.random() < .08 else ''} }} }} s += (Int64){p}{f' + (Int64){b}' if rest else ''};"
     def loop(deep):
+        if r.random() < .12: return grids()
+        if r.random() < .25: return r.choice([sums, sums, largest])()
         if r.random() < .5: return r.choice([reads, reads, bits, answers, halves, halves, nests, nests, nests])()
         q = r.random(); i = f"i{r.randrange(9999999)}"; end = often("n", "w", "m", "10")
         if q < .3:

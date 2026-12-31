@@ -8,12 +8,12 @@
 #import "../Tree.wyv"
 #import "../Module.wyv"
 #import "../Flat.wyv"
-#import "../Program.wyv"
+#import "../Walk.wyv"
 #import "../Scope.wyv"
 #import "../Ways.wyv"
 #import "../Shapes.wyv"
 #import "../Storage.wyv"
-#import "Gridded.wyv"
+#import "../Subscripts.wyv"
 #import "Apart.wyv"
 #import "Adding.wyv"
 
@@ -729,7 +729,7 @@
     if ([self ofLists] && [e.selector isEqualToString:@"stringWithBytes:length:"] && args.count == 2) {
         MutableArray<Expr *> *two = [Stored bytesIn:args[0] count:args[1]];
         if (two.count == 2) {
-            if (![Parts isPure:args[0]]) { [self cannot:@"a call in where the bytes begin: put its result in a variable first" note:@""]; }
+            if (![Ways isPure:args[0]]) { [self cannot:@"a call in where the bytes begin: put its result in a variable first" note:@""]; }
             [args removeAllObjects]; [args addObjectsFromArray:two];
         }
     }
@@ -1226,7 +1226,7 @@
             [out addObject:[[[Stmt make:AssignStmt name:a line:l] with:at] with:[Parts call:e.name selector:e.selector with:[self expressions:e.parts]]]];
             return YES;
         }
-        Expr *at = [self expression:i]; BOOL isPure = [Parts isPure:at]; Expr *there = isPure ? at : [Ways variable:@".place"];
+        Expr *at = [self expression:i]; BOOL isPure = [Ways isPure:at]; Expr *there = isPure ? at : [Ways variable:@".place"];
         Expr *v = [self changed:[Parts index:a at:there] of:[self head:a] by:e.selector with:e.parts]; Stmt *set = [[[Stmt make:AssignStmt name:a line:l] with:there] with:v];
         [out addObject:isPure ? set : [Parts block:@[[Stmt declare:UInt64Number name:@".place" of:[Subscripts wide:at] line:l], set] line:l]];
         return YES;
@@ -1241,7 +1241,7 @@
     if (![self ofLists]) { [self refuse:@"a string does not change"]; return YES; }
     if (![self changes]) { [self fixed:a]; return YES; }
     Expr *at = [self expression:i.parts[0]];
-    if (![Parts isPure:at]) { [self cannot:@"a call in the first subscript: put its result in a variable first" note:@""]; return YES; }
+    if (![Ways isPure:at]) { [self cannot:@"a call in the first subscript: put its result in a variable first" note:@""]; return YES; }
     [self write:e into:f.name field:field number:[Parts index:[Parts pathTo:a field:field] at:at] at:i.parts[1] adds:s.flag line:l out:out];
     return YES;
 }
@@ -1336,7 +1336,7 @@
     if (!d.known || d.end == OtherEnd) { Stmt *new = [[[Stmt make:AssignStmt name:a line:l] with:at] with:[self expression:e]]; new.flag = s.flag; [out addObject:new]; return; }
     if (d.end == StructEnd) {
         if (s.flag || d.single) { [out addObject:s]; return; }
-        [self with:e type:d.of want:[self home:d.name] line:l former:[Parts isPure:at] ? [Former of:a index:at] : nil goal:goal out:out];
+        [self with:e type:d.of want:[self home:d.name] line:l former:[Ways isPure:at] ? [Former of:a index:at] : nil goal:goal out:out];
         return;
     }
     if (d.end == ItemEnd) { [self fixed:a]; return; }
@@ -1344,7 +1344,7 @@
     if (d.single) { [self refuse:@"a string does not change; write to an array of `Wyve$Byte`"]; return; }
     if (s.flag) { [self refuse:[self noPlus]]; return; }
     Expr *put = [self put:e want:[self home:d.name]];
-    if ([Parts isPure:at]) { put = [self over:put old:[Parts index:a at:at]]; }
+    if ([Ways isPure:at]) { put = [self over:put old:[Parts index:a at:at]]; }
     [out addObject:[goal take:put]];
 }
 /// Was it something to an array of structs, or a call whose string comes in a struct?

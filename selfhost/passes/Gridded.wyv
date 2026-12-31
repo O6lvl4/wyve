@@ -4,20 +4,10 @@
 #import "../Tree.wyv"
 #import "../Module.wyv"
 #import "../Flat.wyv"
-#import "../Program.wyv"
+#import "../Walk.wyv"
 #import "../Scope.wyv"
 #import "../Ways.wyv"
-
-/// Subscripts that are checked. Other passes use them too.
-@interface Subscripts
-+ (Expr *)wide:(Expr *)e;
-+ (Expr *)minus:(Expr *)a and:(Expr *)b;
-/// A subscript that stops the program unless it is less than `size`
-+ (Expr *)within:(Expr *)size at:(Expr *)i line:(UInteger)line in:(Flat *)p;
-+ (BOOL)isPure:(Expr *)e;
-/// `many` elements of `items` from `start` on
-+ (Expr *)part:(String *)items from:(Expr *)start many:(Expr *)many;
-@end
+#import "../Subscripts.wyv"
 
 /// An array that has more than one length, and the lengths. An array of strings is there as `names[]`, with none.
 @interface Grid : Object
@@ -46,33 +36,6 @@
 - (Expr *)expression:(Expr *)e line:(UInteger)line;
 - (Stmt *)array:(Stmt *)s;
 - (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
-@end
-
-@implementation Subscripts
-+ (Expr *)wide:(Expr *)e
-{
-    if (e.kind == IntExpr) { return e; }
-    Expr *new = [Expr make:CastExpr of:e]; new.type = UInt64Number;
-    return new;
-}
-+ (Expr *)minus:(Expr *)a and:(Expr *)b { return [Expr make:Sub of:a and:b]; }
-+ (Expr *)within:(Expr *)size at:(Expr *)i line:(UInteger)line in:(Flat *)p
-{
-    if (size.kind == IntExpr && i.kind == IntExpr) {
-        if (i.number >= size.number) { [p wrong:[String stringWithFormat:@"`[%llu]` is past the end: there are %llu", i.number, size.number] line:line]; }
-        return i;
-    }
-    // `last - (last - i)` is `i`, and traps if that is more than `last`
-    Expr *last = size.kind == IntExpr ? [Expr make:IntExpr number:size.number > 0 ? size.number - 1 : 0] : [Subscripts minus:[Subscripts wide:size] and:[Expr make:IntExpr number:1]];
-    return [Subscripts minus:last and:[Subscripts minus:last and:[Subscripts wide:i]]];
-}
-+ (BOOL)isPure:(Expr *)e
-{
-    if (e.kind == CallExpr || e.kind == SendExpr || e.kind == BlockExpr) { return NO; }
-    for (Expr *p in e.parts) { if (![Subscripts isPure:p]) { return NO; } }
-    return YES;
-}
-+ (Expr *)part:(String *)items from:(Expr *)start many:(Expr *)many { return [Expr make:Add of:[Ways variable:items] and:[Expr make:WrapAdd of:start and:many]]; }
 @end
 
 @implementation Grid
@@ -146,7 +109,7 @@
     if (!g) { return nil; }
     if (g.sizes.count != 2 || (was.kind == CallExpr && [was.name isEqualToString:@"#at"])) { return nil; }
     Expr *i = [self expression:was line:line]; Flat *p = self.program;
-    if (![Subscripts isPure:i]) { [p unsupported:[String stringWithFormat:@"a call in the subscript of a row of `%@`: put its result in a variable first", e.name] line:line]; return e; }
+    if (![Ways isPure:i]) { [p unsupported:[String stringWithFormat:@"a call in the subscript of a row of `%@`: put its result in a variable first", e.name] line:line]; return e; }
     Expr *many = [Subscripts wide:g.sizes[1]];
     return [Subscripts part:e.name from:[Expr make:Mul of:[Subscripts within:g.sizes[0] at:i line:line in:p] and:many] many:many];
 }

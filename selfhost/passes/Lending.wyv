@@ -7,12 +7,12 @@
 #import "../Module.wyv"
 #import "../Flat.wyv"
 #import "../Join.wyv"
-#import "../Program.wyv"
+#import "../Walk.wyv"
 #import "../Scope.wyv"
 #import "../Ways.wyv"
 #import "../Holds.wyv"
+#import "../Subscripts.wyv"
 #import "Called.wyv"
-#import "Gridded.wyv"
 #import "Nested.wyv"
 
 /// An argument that is such an array: which one, the variable that it is in, the path from there, and the subscripts

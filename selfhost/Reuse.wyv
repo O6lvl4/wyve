@@ -5,7 +5,7 @@
 
 #import "Tree.wyv"
 #import "Module.wyv"
-#import "Program.wyv"
+#import "Walk.wyv"
 
 @interface Reuse : Object
 /// The array or the dictionary that is asked about
