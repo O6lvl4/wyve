@@ -1196,6 +1196,20 @@ impl<'a> Text<'a> {
         self.guard(&format!("%.e{l}"), &format!("e{l}"));
     }
 
+    /// Is the struct `x` apart from all else that the function gets? The arrays that many share lie in memory of their own, so a struct could only
+    /// be in one of them as an element or a part of one, and is not if it is larger than that. Anything else may be a part of the struct.
+    fn is_set_apart(&self, x: &str) -> bool {
+        let own = self.base(x);
+        let Some((r, _)) = self.home(x) else { return false };
+        let is_shared = |b: &str| b.starts_with(".rooms_") || b.starts_with(".in..rooms_");
+        let size = record_bytes(r);
+        !is_shared(&own) && self.f.params.iter().filter(|p| p.ty.scalar().is_none()).all(|p| {
+            let b = self.base(&p.name);
+            let Type::Pointer(t, _) = &p.ty else { return false };
+            b == own || is_shared(&b) && self.element_bytes(&p.name, *t) < size
+        })
+    }
+
     /// A parameter; the fields of a struct after its first come with that.
     fn param(&self, p: &Param) -> Option<String> {
         if let Some(t) = p.ty.scalar() {
@@ -1206,7 +1220,7 @@ impl<'a> Text<'a> {
         }
         let fields = self.home(&p.name).map_or(vec![p.name.clone()], |h| h.0.names());
         let ro = self.f.effect.as_ref().map_or(false, |e| fields.iter().all(|x| !e.1.contains(x)));
-        Some(format!("ptr{}{} %{}", if p.noalias { " noalias" } else { "" }, if ro { " readonly" } else { "" }, self.base(&p.name)))
+        Some(format!("ptr{}{} %{}", if p.noalias || self.is_set_apart(&p.name) { " noalias" } else { "" }, if ro { " readonly" } else { "" }, self.base(&p.name)))
     }
 
     /// Constant bytes, outside the function.
