@@ -1,5 +1,8 @@
-// The front half of the compiler in Wyve, from the files to the checked functions: `wyvec SOURCES FILE…`, with the folder of the texts that the one in
-// Rattle has inside. Prints for each file what comes out, as `dump checked` does.
+// The compiler in Wyve, from the files to the text for LLVM, without an optimizer: `wyvec SOURCES [HOW] FILE…`, with the folder of the texts that the one in
+// Rattle has inside. Prints for each file what comes out. Without a `HOW` these are the checked functions, as `dump checked` writes them.
+//
+// `--ir=mac-arm`, or `mac-x86`, `linux-arm`, `linux-x86`: the text for LLVM, which clang makes a program of
+// `--pieces=N`: the text of the pieces that `dump module` makes of the file with the number `N`
 
 #import "Tree.wyv"
 #import "Module.wyv"
@@ -12,28 +15,50 @@
 #import "Chain.wyv"
 #import "Typed.wyv"
 #import "Overall.wyv"
+#import "Building.wyv"
+#import "Emitted.wyv"
 #import "Available.wyv"
 
 @interface Compiler
 + (void)complain:(String *)why line:(UInteger)line note:(String *)note;
 + (void)file:(String *)path sources:(String *)sources;
+/// The program, or `nil` after telling why there is none
++ (Overall *)read:(String *)path sources:(String *)sources;
+/// Prints the text for LLVM. `isTest`: as `dump module` does. NO if there is none.
++ (BOOL)build:(String *)path for:(Aim *)t sources:(String *)sources isTest:(BOOL)isTest;
 /// With what the program names of the prelude, or with all of it
 + (Overall *)check:(Flat *)p all:(BOOL)all;
 @end
 @implementation Compiler
 + (void)complain:(String *)why line:(UInteger)line note:(String *)note { Log(@"not read %zu %@ | %@", line, why, note); }
 + (Overall *)check:(Flat *)p all:(BOOL)all { p.readsAll = all; [Available settle:p]; [Chain allPassesOn:p]; return [Overall ofProgram:p]; }
-+ (void)file:(String *)path sources:(String *)sources
++ (Overall *)read:(String *)path sources:(String *)sources
 {
     Loader *files = [[Loader alloc] init]; files.sources = sources; [files load:path];
-    Log(@"@@ %@", path);
-    if (files.bySystem) { Log(@"system %@", files.why); return; }
-    if ([files failed]) { [Compiler complain:files.why line:files.whyLine note:files.note]; return; }
+    if (files.bySystem) { Log(@"system %@", files.why); return nil; }
+    if ([files failed]) { [Compiler complain:files.why line:files.whyLine note:files.note]; return nil; }
     Whole *w = [[Whole alloc] init]; w.files = files;
-    if (![w join]) { Joiner *j = w.joiner; [Compiler complain:j.why line:j.whyLine note:j.note]; return; }
+    if (![w join]) { Joiner *j = w.joiner; [Compiler complain:j.why line:j.whyLine note:j.note]; return nil; }
     Flat *p = [Parsed from:w sources:sources];
     Flat *again = [Copies program:p bodies:YES]; Overall *o = [Compiler check:p all:NO];
     if ([o failed]) { o = [Compiler check:again all:YES]; }
+    return o;
+}
++ (BOOL)build:(String *)path for:(Aim *)t sources:(String *)sources isTest:(BOOL)isTest
+{
+    Overall *o = [Compiler read:path sources:sources]; if (!o) { return NO; }
+    Building *b = nil; if (![o failed]) { b = [Building finished:o asksOnce:isTest]; }
+    for (Four m in o.program.mistakes) { Log(@"wrong %zu %@ | %@", m.line, m.a, m.b); }
+    if (!b || o.program.mistakes.count > 0) { return NO; }
+    if (b.why.length > 0) { Log(@"not written in Wyve yet: %@", b.why); return NO; }
+    MutableArray<String *> *all = [MutableArray array]; [b pieces:t sources:sources file:isTest ? @"program.wyv" : path into:all];
+    if (!isTest && b.why.length > 0) { Log(@"not written in Wyve yet: %@", b.why); return NO; }
+    for (UInteger i = 0; i < all.count; i++) { if (isTest) { Log(@"== piece %zu", i); } Print(@"%@", all[i]); }
+    return YES;
+}
++ (void)file:(String *)path sources:(String *)sources
+{
+    Log(@"@@ %@", path); Overall *o = [Compiler read:path sources:sources]; if (!o) { return; }
     if ([o failed]) { [Writer program:o.program]; return; }
     for (Definition *d in o.all) {
         Log(@"== %@", d.symbol);
@@ -51,6 +76,14 @@
 int main(void)
 {
     Array<String *> *given = ProcessInfo.arguments;
-    for (UInteger k = 2; k < given.count; k++) { @autoreleasepool { [Compiler file:given[k] sources:given[1]]; } }
-    return 0;
+    Aim *t = nil; BOOL isTest = NO; int code = 0;
+    for (UInteger k = 2; k < given.count; k++) {
+        String *x = given[k];
+        if ([x hasPrefix:@"--pieces="]) { t = [Aim numbered:[Spelled number:[x substringFromIndex:9]]]; isTest = YES; continue; }
+        if ([x hasPrefix:@"--ir="]) { t = [Aim named:[x substringFromIndex:5]]; isTest = NO; if (!t) { Log(@"no such machine: %@", x); return 1; } continue; }
+        @autoreleasepool {
+            if (!t) { [Compiler file:x sources:given[1]]; } else if (![Compiler build:x for:t sources:given[1] isTest:isTest]) { code = 1; }
+        }
+    }
+    return code;
 }
