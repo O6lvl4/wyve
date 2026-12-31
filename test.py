@@ -16,7 +16,7 @@ if sys.platform == "linux":
 
 def run(*args, env={}):
     # the tests are about what `exe` and `lib` make; `quick_builds` is about the other
-    if len(args) > 2 and args[:2] == (WYVEC, "run") and "--quick" not in args: args = (*args, "--release")
+    if len(args) > 2 and args[:2] == (WYVEC, "run") and "--quick" not in args: args = (*args[:3], "--release", *args[3:])
     if args[:2] == (WYVEC, "run"): args = [a for a in args if a != "--quick"]
     # far more than any takes alone: on the machines of CI up to sixteen run at the same time on four cores
     p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=600, env={**os.environ, **env})
@@ -869,6 +869,8 @@ def waits():
         d = Path(d)
         rc, out = run(WYVEC, "run", HERE / "tests/waits.wyv"); expect((rc, out) == (0, (HERE / "tests/waits.txt").read_text()), out)
         rc, out = run(WYVEC, "run", HERE / "tests/waits_texts.wyv"); expect((rc, out) == (0, (HERE / "tests/waits_texts.txt").read_text()), out)
+        # nothing else in it copies the string of a task: the method for that was left out
+        rc, out = run(WYVEC, "run", HERE / "tests/waits_deep.wyv"); expect((rc, out) == (0, "45 8 7 6 5 4 3 2 1 end -7 7.5 15\n"), out)
         rc, out = run(WYVEC, "lib", HERE / "tests/waits_many.wyv", "-o", d / "m.o"); expect(rc == 0, out)
         subprocess.run(["clang", "-O1", "-w", HERE / "tests/waits_many.c", d / "m.o", "-lm", "-o", d / "m"], check=True)
         rc, out = run(d / "m"); expect((rc, out) == (0, "same\n"), f"{rc} {out}")
@@ -3335,10 +3337,10 @@ def names():
         f.write_text("@interface String\n@end\n" + in_main("")); rc, out = run(WYVEC, "check", f); expect(rc == 1, out)
         # the script that moves older sources over
         f.write_text('WYV_ASSUME_NONNULL_BEGIN\ntypedef WYV_ENUM(int, Color) { Red, Green };\nint main(void) { WYVByte q = \'"\'; WYVString *s = @"WYVString \\" WYVByte"; WYVLog(@"%@ %d %d", s, (int)q, Green); return 0; }\n')
-        rc, out = run(sys.executable, HERE / "tools/drop_prefix.py", f); expect(rc == 0, out)
+        rc, out = run(WYVEC, "run", HERE / "tools/drop_prefix.wyv", "--", f); expect(rc == 0, out)
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == 'WYVString " WYVByte 34 1\n', f.read_text() + out)
         both = "@interface File\n@end\n" + in_main('BOOL b = [WYVFile isReadableFileAtPath:@"a"];'); f.write_text(both)
-        rc, out = run(sys.executable, HERE / "tools/drop_prefix.py", f); expect(rc == 1 and "called File" in out and f.read_text() == both, out)
+        rc, out = run(WYVEC, "run", HERE / "tools/drop_prefix.wyv", "--", f); expect(rc == 1 and "called File" in out and f.read_text() == both, out)
 
 TOTALS = '2147483648 2147483648 258 0\n2305843011361177599 2305843011361177599 -2305843009213693693 2305843009213693951\n2305843011361177600 2305843011361177600 -2305843009213693694 2305843009213693952\n-2305843007066210304 -2305843007066210304 2305843009213694210 -2305843009213693952\n-2305843007066210305 -2305843007066210305 2305843009213694211 -2305843009213693953\n9223372036854775805 9223372036854775805 -9223372034707291899 9223372034707292157\n-9223372032559808513 -9223372032559808513 9223372034707292419 -9223372034707292161\n23622320127 17\n'
 # one more than there is room for, at the first element and at the last
@@ -7087,7 +7089,7 @@ def with_objects():
         expect((rc, out) == (0, "2 4 c 3 7\n3 40 1 4 2 n\n30 50 3\n1 2 1 0\n7 1\n"), (how, rc, out))
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"
-        for line, says in (("Array<int> *a = [Array arrayWithObjects:1, 2];", "and then `nil`"), ("Set<int> *a = [Set setWithObjects:1];", "and then `nil`"),
+        for line, says in (("Array<int> *a = [Array arrayWithObjects:1, 2];", "and then `nil`"), ("Array<int> *b = [Array arrayWithObject:1]; MutableArray<int> *a = [MutableArray arrayWithObjectx:3];", "expected `[MutableArray<int> array]`"), ("Set<int> *a = [Set setWithObjects:1];", "and then `nil`"),
                            ("Array<int> *a = [Array arrayWithObject:@\"x\"];", "error")):
             f.write_text("int main(void)\n{\n    " + line + "\n    return 0;\n}\n")
             rc, out = run(WYVEC, "check", f)
