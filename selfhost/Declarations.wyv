@@ -217,6 +217,8 @@
     if ([name isEqualToString:@"bounds"] || [name isEqualToString:@"align"] || [name isEqualToString:@"limit"]) { [self pairs:c what:name line:line]; return; }
     if ([name isEqualToString:@"peak"]) { [self peak:c line:line]; return; }
     if ([name isEqualToString:@"async"]) { c.isTask = YES; return; }
+    // that it was seen is all there is to know
+    if ([name isEqualToString:@"interruptible"]) { return; }
     if ([name isEqualToString:@"outer"] || [name isEqualToString:@"transpose"] || [name isEqualToString:@"product"] || [name isEqualToString:@"scan"]) { [self accel:c name:name line:line]; return; }
     BOOL isSymbol = [name isEqualToString:@"symbol"];
     if ([name isEqualToString:@"interrupt"]) {
