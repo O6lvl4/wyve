@@ -1,6 +1,25 @@
 # The compiler in Wyve
 
-The front half of `wyvec`, from the text to the checked types, is being written in Wyve here. The plan is in #512. `wyvec` does not use it yet.
+This is `wyvec`, since 0.7.0: from the text of a program to LLVM IR, and all commands. [`main.wyv`](main.wyv) is where it begins. It was carried over from the
+one in Rattle, file by file, and that one stays in [`rattle/`](../rattle/README.md) to be compared with.
+
+## Building it
+
+The `wyvec` of the release before builds it: [`before.txt`](before.txt) has its version and hashes. In the folder of the repository, for `macos-arm64`,
+`linux-x86_64` or `linux-arm64`:
+
+```console
+$ .github/generations.sh macos-arm64 out
+```
+
+That fetches the last release, builds this one with it, builds it again with what came out, and once more. The second and the third have to be the same,
+byte for byte. It takes some minutes and 4 GB of memory. While working on it, one generation is enough:
+
+```console
+$ wyvec run selfhost/scripts/build.wyv --release -- wyvec out/wyvec
+```
+
+## What is in which file
 
 | | Does what this does |
 |---|---|
