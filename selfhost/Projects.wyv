@@ -1,0 +1,201 @@
+// An Xcode project around a `.wyv` file: a command-line tool that is the program itself, or a bit of Swift that calls the functions; and what lets clangd
+// read Wyve. `xcode.rt` in the version in Rattle. Only text is made here.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Header.wyv"
+
+/// A file to be written, as a path within the folder of the project
+@interface FileToWrite : Struct
+@property String *path;
+@property String *text;
+@end
+
+@interface SwiftText
++ (String *)word:(String *)x;
++ (String *)nameOf:(Number)t;
+/// `main.swift`: calls the first function that can be tried on made-up numbers, as it takes plain values and arrays.
++ (String *)sample:(Array<SeenFromC *> *)all;
+@end
+
+@interface XcodeProject : Object
+/// Of the product too
+@property (copy) String *name;
+/// Where this `wyvec` is, and the folder with the texts that it needs
+@property (copy) String *compiler;
+@property (copy) String *texts;
+/// The file, then what it imports, as paths from the project's folder
+@property (strong) MutableArray<String *> *sources;
+/// Is the program not all in Wyve?
+@property BOOL hasSwift;
+@property (strong) MutableArray<String *> *out;
+- (instancetype)init;
++ (String *)quoted:(String *)s;
++ (String *)number:(UInt64)n;
++ (String *)list:(Array<String *> *)all;
++ (String *)stem:(String *)path;
+- (void)put:(UInt64)n text:(String *)text;
+- (void)refer:(UInt64)n path:(String *)path kind:(String *)kind;
+/// `pairs`: a name, and then what it is
+- (void)configure:(UInt64)n name:(String *)name pairs:(Array<String *> *)pairs;
+- (void)configurations:(UInt64)n first:(UInt64)a second:(UInt64)b;
+- (String *)projectText:(String *)script;
+/// What is made, with what a file of the library's texts has for each
+- (MutableArray<FileToWrite> *)filesWith:(String *)language scheme:(String *)scheme settings:(String *)settings script:(String *)script;
+/// What clangd needs in a folder. The flags are in a file of their own: clangd takes paths there from where that file is, so nothing depends on where
+/// the folder lies. Mistakes are not shown, as clang takes for one what is Wyve and not Objective-C.
++ (MutableArray<FileToWrite> *)clangd:(String *)language;
+@end
+
+@implementation SwiftText
++ (String *)word:(String *)x
+{
+    // Swift keeps other words for itself than C does
+    Array<String *> *words = @[@"as", @"func", @"guard", @"import", @"in", @"init", @"internal", @"is", @"let", @"nil", @"protocol", @"repeat", @"self", @"subscript", @"super", @"var", @"where", @"extension", @"defer",
+        @"fallthrough", @"rethrows", @"throws"];
+    if ([words containsObject:x]) { return [String stringWithFormat:@"`%@`", x]; }
+    return x;
+}
++ (String *)nameOf:(Number)t
+{
+    switch (t) {
+        case FloatNumber: return @"Float";
+        case DoubleNumber: return @"Double";
+        case IntNumber: return @"Int32";
+        case UInt32Number: return @"UInt32";
+        case Int64Number: return @"Int64";
+        case ByteNumber: return @"UInt8";
+        case UInt64Number: return @"Int";
+        case WideNumber: return @"UInt64";
+        case BoolNumber: return @"Bool";
+        case NoNumber: return @"";
+    }
+}
++ (String *)sample:(Array<SeenFromC *> *)all
+{
+    MutableString *s = [MutableString string]; [s appendString:@"// Yours to change: `wyvec` does not write this file again.\n"]; SeenFromC *f = nil;
+    for (SeenFromC *g in all) { BOOL fits = g.gives == NoNumber; for (ParamFromC p in g.params) { if (p.isStruct) { fits = NO; } } if (fits && !f) { f = g; } }
+    if (!f) {
+        [s appendString:@"// The functions of the .wyv file can be called here by their names in its header:\n"]; for (SeenFromC *g in all) { [s appendFormat:@"//   %@\n", g.symbol]; }
+        [s appendString:@"print(\"Hello from Swift\")\n"]; return [s copy];
+    }
+    [s appendString:@"\n"]; MutableArray<String *> *args = [MutableArray array]; MutableString *written = [MutableString string];
+    for (ParamFromC p in f.params) {
+        String *x = [SwiftText word:p.name];
+        if (!p.isPointer) {
+            if (p.number == UInt64Number) { UInt64 most = 8; for (Count l in f.limits) { if ([[HeaderText word:l.name] isEqualToString:p.name]) { most = l.count < 8 ? l.count : 8; } } [s appendFormat:@"let %@ = %llu\n", x, most]; }
+            else { [s appendFormat:@"let %@: %@ = %@\n", x, [SwiftText nameOf:p.number], p.number == BoolNumber ? @"true" : @"2"]; }
+            [args addObject:x]; continue;
+        }
+        String *made = p.number == UInt64Number ? @"$0" : p.number == BoolNumber ? @"$0 % 2 == 0" : [String stringWithFormat:@"%@($0)", [SwiftText nameOf:p.number]];
+        [s appendFormat:@"%@ %@ = (0..<64).map { %@ }\n", p.isConst ? @"let" : @"var", x, made];
+        if (p.isConst) { [args addObject:x]; } else { [written appendFormat:@"print(\"%@ =\", %@.prefix(8))\n", p.name, x]; [args addObject:[@"&" stringByAppendingString:x]]; }
+    }
+    String *call = [String stringWithFormat:@"%@(%@)", f.symbol, [args componentsJoinedByString:@", "]]; [s appendString:@"\n"];
+    if (f.returns != NoNumber) { [s appendFormat:@"print(\"%@ =\", %@)\n", f.symbol, call]; } else { [s appendFormat:@"%@\n", call]; }
+    [s appendString:[written copy]]; return [s copy];
+}
+@end
+
+@implementation XcodeProject
+- (instancetype)init { self.name = @""; self.compiler = @""; self.texts = @""; self.sources = [MutableArray array]; self.out = [MutableArray array]; return self; }
++ (String *)quoted:(String *)s
+{
+    String *t = [[s stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"] stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""];
+    return [String stringWithFormat:@"\"%@\"", [[t stringByReplacingOccurrencesOfString:@"\n" withString:@"\\n"] stringByReplacingOccurrencesOfString:@"\t" withString:@"\\t"]];
+}
++ (String *)number:(UInt64)n { return [String stringWithFormat:@"57595645%016llX", n]; }
++ (String *)list:(Array<String *> *)all { MutableString *s = [MutableString string]; [s appendString:@"("]; for (String *x in all) { [s appendFormat:@"%@, ", x]; } [s appendString:@")"]; return [s copy]; }
++ (String *)stem:(String *)path
+{
+    Array<String *> *parts = [path componentsSeparatedByString:@"/"]; String *name = parts[parts.count - 1]; UInteger dot = name.length;
+    for (UInteger i = 1; i < name.length; i++) { if (name[i] == '.') { dot = i; } }
+    return [name substringToIndex:dot];
+}
+- (void)put:(UInt64)n text:(String *)text { [self.out addObject:[String stringWithFormat:@"\t\t%@ = {%@};\n", [XcodeProject number:n], text]]; }
+- (void)refer:(UInt64)n path:(String *)path kind:(String *)kind
+{
+    Array<String *> *parts = [path componentsSeparatedByString:@"/"];
+    [self.out addObject:[String stringWithFormat:@"\t\t%@ = {isa = PBXFileReference; %@ name = %@; path = %@; sourceTree = %@; };\n", [XcodeProject number:n], kind, [XcodeProject quoted:parts[parts.count - 1]], [XcodeProject quoted:path],
+        [path hasPrefix:@"/"] ? @"\"<absolute>\"" : @"SOURCE_ROOT"]];
+}
+- (void)configure:(UInt64)n name:(String *)name pairs:(Array<String *> *)pairs
+{
+    MutableString *all = [MutableString string]; for (UInteger i = 0; i + 1 < pairs.count; i += 2) { [all appendFormat:@"%@ = %@; ", pairs[i], [XcodeProject quoted:pairs[i + 1]]]; }
+    [self.out addObject:[String stringWithFormat:@"\t\t%@ = {isa = XCBuildConfiguration; name = %@; buildSettings = {%@}; };\n", [XcodeProject number:n], name, all]];
+}
+- (void)configurations:(UInt64)n first:(UInt64)a second:(UInt64)b
+{
+    String *one = [XcodeProject number:a]; String *two = [XcodeProject number:b]; String *both = [String stringWithFormat:@"(%@, %@, )", one, two];
+    [self.out addObject:[String stringWithFormat:@"\t\t%@ = {isa = XCConfigurationList; buildConfigurations = %@; defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };\n", [XcodeProject number:n],
+        both]];
+}
+- (String *)projectText:(String *)script
+{
+    [self.out addObject:@"// !$*UTF8*$!\n{\n\tarchiveVersion = 1;\n\tclasses = {};\n\tobjectVersion = 56;\n\tobjects = {\n"]; String *base = self.sources.count > 0 ? [XcodeProject stem:self.sources[0]] : @""; String *object = [self.name stringByAppendingString:@".wyv.o"];
+    MutableArray<String *> *numbers = [MutableArray array]; for (UInt64 i = 0; i < 80; i++) { [numbers addObject:[XcodeProject number:i]]; } String *name = [XcodeProject quoted:self.name];
+    [self put:1 text:[String stringWithFormat:@"isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; }; buildConfigurationList = %@; compatibilityVersion = \"Xcode 14.0\"; developmentRegion = en; knownRegions = (en, Base, ); mainGroup = %@; productRefGroup = %@; projectDirPath = \"\"; projectRoot = \"\"; targets = %@; ",
+        numbers[10], numbers[2], numbers[3], [XcodeProject list:@[numbers[4], numbers[64]]]]];
+    MutableArray<String *> *children = [MutableArray array]; for (UInteger i = 0; i < self.sources.count; i++) { [children addObject:[XcodeProject number:100 + (UInt64)i]]; }
+    if (self.hasSwift) { [children addObject:numbers[20]]; }
+    [children addObject:numbers[3]]; [self put:2 text:[String stringWithFormat:@"isa = PBXGroup; children = %@; sourceTree = \"<group>\"; ", [XcodeProject list:children]]];
+    [self put:3 text:[String stringWithFormat:@"isa = PBXGroup; children = %@; name = Products; sourceTree = \"<group>\"; ", [XcodeProject list:@[numbers[21], numbers[22], numbers[69], numbers[71]]]]];
+    [self put:4 text:[String stringWithFormat:@"isa = PBXNativeTarget; buildConfigurationList = %@; buildPhases = %@; buildRules = (); dependencies = (); name = %@; productName = %@; productReference = %@; productType = \"com.apple.product-type.tool\"; ",
+        numbers[11], [XcodeProject list:@[numbers[7], numbers[5], numbers[6]]], name, name, numbers[21]]];
+    MutableArray<String *> *compiled = [MutableArray array]; if (self.hasSwift) { [compiled addObject:numbers[31]]; }
+    [self put:5 text:[String stringWithFormat:@"isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = %@; runOnlyForDeploymentPostprocessing = 0; ", [XcodeProject list:compiled]]];
+    [self put:6 text:[String stringWithFormat:@"isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = %@; runOnlyForDeploymentPostprocessing = 0; ", [XcodeProject list:@[numbers[30]]]]];
+    // the first file is compiled; a change to any other has it compiled again
+    MutableArray<String *> *inputs = [MutableArray array]; for (String *f in self.sources) { [inputs addObject:[XcodeProject quoted:[f hasPrefix:@"/"] ? f : [@"$(SRCROOT)/" stringByAppendingString:f]]]; }
+    String *first = [XcodeProject quoted:[@"$(BUILT_PRODUCTS_DIR)/" stringByAppendingString:object]]; String *bridge = [String stringWithFormat:@"$(DERIVED_FILE_DIR)/%@.h", base]; String *second = [XcodeProject quoted:bridge];
+    [self put:7 text:[String stringWithFormat:@"isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); name = \"Compile Wyve\"; inputPaths = %@; outputPaths = %@; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = %@; ",
+        [XcodeProject list:inputs], [XcodeProject list:@[first, second]], [XcodeProject quoted:script]]];
+    // Explicitly: `lastKnownFileType` is not enough for the editor, which then goes by the ending and shows plain text.
+    for (UInteger i = 0; i < self.sources.count; i++) { [self refer:100 + (UInt64)i path:self.sources[i] kind:@"explicitFileType = sourcecode.c.objc;"]; }
+    if (self.hasSwift) { [self refer:20 path:[self.name stringByAppendingString:@"/main.swift"] kind:@"lastKnownFileType = sourcecode.swift;"]; }
+    [self put:21 text:[String stringWithFormat:@"isa = PBXFileReference; explicitFileType = \"compiled.mach-o.executable\"; includeInIndex = 0; path = %@; sourceTree = BUILT_PRODUCTS_DIR; ", name]];
+    [self put:22 text:[String stringWithFormat:@"isa = PBXFileReference; explicitFileType = \"compiled.mach-o.objfile\"; includeInIndex = 0; path = %@; sourceTree = BUILT_PRODUCTS_DIR; ", [XcodeProject quoted:object]]];
+    [self put:30 text:[String stringWithFormat:@"isa = PBXBuildFile; fileRef = %@; ", numbers[22]]];
+    if (self.hasSwift) { [self put:31 text:[String stringWithFormat:@"isa = PBXBuildFile; fileRef = %@; ", numbers[20]]]; }
+    // A target that is never built: with it, Xcode's editor takes the files for Objective-C. They are in no other.
+    [self put:64 text:[String stringWithFormat:@"isa = PBXNativeTarget; buildConfigurationList = %@; buildPhases = %@; buildRules = (); dependencies = (); name = WyveEditor; productName = WyveEditor; productReference = %@; productType = \"com.apple.product-type.library.static\"; ",
+        numbers[66], [XcodeProject list:@[numbers[65]]], numbers[69]]];
+    MutableArray<String *> *read = [MutableArray array]; [read addObject:numbers[70]]; for (UInteger i = 0; i < self.sources.count; i++) { [read addObject:[XcodeProject number:1100 + (UInt64)i]]; }
+    [self put:65 text:[String stringWithFormat:@"isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = %@; runOnlyForDeploymentPostprocessing = 0; ", [XcodeProject list:read]]];
+    for (UInteger i = 0; i < self.sources.count; i++) { [self put:1100 + (UInt64)i text:[String stringWithFormat:@"isa = PBXBuildFile; fileRef = %@; ", [XcodeProject number:100 + (UInt64)i]]]; }
+    [self put:70 text:[String stringWithFormat:@"isa = PBXBuildFile; fileRef = %@; ", numbers[71]]]; [self refer:71 path:[self.name stringByAppendingString:@".xcodeproj/WyveEditor.m"] kind:@"lastKnownFileType = sourcecode.c.objc;"];
+    [self.out addObject:[String stringWithFormat:@"\t\t%@ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libWyveEditor.a; sourceTree = BUILT_PRODUCTS_DIR; };\n", numbers[69]]];
+    // In the newer dialect `balls[i]` asks a method that the header has, which knows of what it is, and a property has its `_name`. The last three flags
+    // keep the editor from storing what the `#import`s of a file bring: from there it would start to count errors anew.
+    Array<String *> *editor = @[@"PRODUCT_NAME", @"WyveEditor", @"GCC_PREFIX_HEADER", [self.name stringByAppendingString:@".xcodeproj/WyveLanguage.h"], @"GCC_PRECOMPILE_PREFIX_HEADER", @"NO", @"CLANG_ENABLE_MODULES", @"NO",
+        @"CLANG_ENABLE_OBJC_ARC", @"NO", @"OTHER_CFLAGS", @"-w -fobjc-runtime=macosx-10.15 -ferror-limit=1 -Xclang -relocatable-pch -isysroot \"\""];
+    // wyvec reads what the file imports, and keeps packages in the user's cache
+    Array<String *> *shared = @[@"ALWAYS_SEARCH_USER_PATHS", @"NO", @"CLANG_ENABLE_MODULES", @"YES", @"MACOSX_DEPLOYMENT_TARGET", @"13.0", @"SDKROOT", @"macosx", @"SWIFT_VERSION", @"5.0", @"ENABLE_USER_SCRIPT_SANDBOXING", @"NO",
+        @"WYVEC", self.compiler];
+    MutableArray<String *> *target = [MutableArray array]; for (String *x in @[@"PRODUCT_NAME", self.name, @"CODE_SIGN_STYLE", @"Automatic", @"CODE_SIGN_IDENTITY", @"-"]) { [target addObject:x]; }
+    if (self.hasSwift) { [target addObject:@"SWIFT_OBJC_BRIDGING_HEADER"]; [target addObject:bridge]; }
+    MutableArray<String *> *debug = [shared mutableCopy]; for (String *x in @[@"ONLY_ACTIVE_ARCH", @"YES", @"SWIFT_OPTIMIZATION_LEVEL", @"-Onone", @"DEBUG_INFORMATION_FORMAT", @"dwarf"]) { [debug addObject:x]; }
+    MutableArray<String *> *release = [shared mutableCopy]; for (String *x in @[@"SWIFT_COMPILATION_MODE", @"wholemodule", @"DEBUG_INFORMATION_FORMAT", @"dwarf-with-dsym"]) { [release addObject:x]; }
+    [self configurations:66 first:67 second:68]; [self configure:67 name:@"Debug" pairs:editor]; [self configure:68 name:@"Release" pairs:editor];
+    [self configurations:10 first:12 second:13]; [self configurations:11 first:14 second:15]; [self configure:12 name:@"Debug" pairs:debug]; [self configure:13 name:@"Release" pairs:release];
+    [self configure:14 name:@"Debug" pairs:target]; [self configure:15 name:@"Release" pairs:target]; [self.out addObject:[String stringWithFormat:@"\t};\n\trootObject = %@;\n}\n", numbers[1]]]; MutableString *text = [MutableString string]; for (String *x in self.out) { [text appendString:x]; } return [text copy];
+}
+- (MutableArray<FileToWrite> *)filesWith:(String *)language scheme:(String *)scheme settings:(String *)settings script:(String *)script
+{
+    MutableString *editor = [MutableString string]; [editor appendString:@"// Made by `wyvec xcode`. Leads Xcode's editor to the Wyve files; nothing is compiled with it.\n"];
+    for (String *f in self.sources) { [editor appendFormat:@"#import \"%@%@\"\n", [f hasPrefix:@"/"] ? @"" : @"../", f]; }
+    String *name = [[self.name stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"] stringByReplacingOccurrencesOfString:@"<" withString:@"&lt;"];
+    name = [[name stringByReplacingOccurrencesOfString:@">" withString:@"&gt;"] stringByReplacingOccurrencesOfString:@"\"" withString:@"&quot;"]; MutableArray<FileToWrite> *out = [MutableArray array];
+    [out addObject:(FileToWrite){.path = @"project.pbxproj", .text = [self projectText:script]}]; [out addObject:(FileToWrite){.path = @"WyveLanguage.h", .text = language}]; [out addObject:(FileToWrite){.path = @"WyveEditor.m", .text = [editor copy]}];
+    [out addObject:(FileToWrite){.path = [String stringWithFormat:@"xcshareddata/xcschemes/%@.xcscheme", self.name], .text = [scheme stringByReplacingOccurrencesOfString:@"@NAME@" withString:name]}];
+    [out addObject:(FileToWrite){.path = @"project.xcworkspace/contents.xcworkspacedata", .text = @"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Workspace version=\"1.0\"><FileRef location=\"self:\"/></Workspace>\n"}];
+    [out addObject:(FileToWrite){.path = @"project.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings", .text = settings}]; return out;
+}
++ (MutableArray<FileToWrite> *)clangd:(String *)language
+{
+    MutableArray<FileToWrite> *out = [MutableArray array]; [out addObject:(FileToWrite){.path = @".wyve/WyveLanguage.h", .text = language}];
+    [out addObject:(FileToWrite){.path = @".wyve/compile_flags.txt", .text = @"-xobjective-c\n-fobjc-runtime=macosx-10.15\n-w\n-ferror-limit=0\n-include\nWyveLanguage.h\n"}];
+    [out addObject:(FileToWrite){.path = @".clangd", .text = @"# Made by `wyvec clangd`. Lets clangd read Wyve as Objective-C.\nIf:\n  PathMatch: .*\\.wyv\nCompileFlags:\n  CompilationDatabase: .wyve\nDiagnostics:\n  Suppress: '*'\n"}];
+    return out;
+}
+@end

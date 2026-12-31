@@ -8,6 +8,9 @@
 @interface HostCalls : CLibrary
 @symbol("write")
 + (Integer)file:(int)file write:(String *)text count:(UInteger)count;
+@symbol("realpath")
+@bounds(room: count)
++ (String *)real:(String *)path into:(Byte *)room count:(UInteger)count;
 /// C takes only the first, which has room for five or six texts.
 @symbol("uname")
 @bounds(bytes: count)
@@ -31,6 +34,8 @@
 + (String *)clang:(BOOL)quick isProgram:(BOOL)isProgram;
 /// The texts of the library, which the version in Rattle has inside: `WYVE_SOURCES`, or `sources` beside the program
 + (String *)sources;
+/// This program, from the root on
++ (String *)ownPath;
 @end
 @implementation Host
 + (void)tell:(String *)text { [HostCalls file:2 write:text count:text.length]; }
@@ -77,10 +82,18 @@
     if (!isProgram && ![Host isMac]) { [out appendString:@" -fPIC"]; }
     return [out copy];
 }
++ (String *)ownPath
+{
+    Byte *room = [MutableArray<Byte> arrayWithLength:4096]; String *name = [ProcessInfo argumentAtIndex:0]; if ([name containsString:@"/"]) { return [HostCalls real:name into:room count:4096]; }
+    // the shell found it by its name
+    Result<String *> *path = [Environment valueForName:@"PATH"]; if (!path.ok) { return name; }
+    for (String *folder in [path.value componentsSeparatedByString:@":"]) { String *at = [String stringWithFormat:@"%@/%@", folder, name]; if ([File fileExistsAtPath:at]) { return [HostCalls real:at into:room count:4096]; } }
+    return name;
+}
 + (String *)sources
 {
     String *said = [Host setting:@"WYVE_SOURCES"]; if (said.length > 0) { return said; }
-    String *own = [ProcessInfo argumentAtIndex:0]; UInteger end = own.length;
+    String *own = [Host ownPath]; UInteger end = own.length;
     while (end > 0 && own[end - 1] != '/') { end -= 1; }
     return [[own substringToIndex:end] stringByAppendingString:@"sources"];
 }

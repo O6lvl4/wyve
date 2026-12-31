@@ -13,6 +13,11 @@
 @interface ParamFromC : Struct
 @property String *name;
 @property String *type;
+@property Number number;
+@property BOOL isPointer;
+@property BOOL isConst;
+/// An array of structs
+@property BOOL isStruct;
 @end
 
 /// A function as C sees it: each parameter with its type, an array of structs being one
@@ -24,6 +29,7 @@
 @property Number gives;
 @property (strong) MutableArray<String *> *notes;
 @property (strong) MutableArray<Fields *> *records;
+@property (strong) MutableArray<Count> *limits;
 - (instancetype)init;
 /// A parameter `p` of a type of C
 - (void)addPlain:(Param *)p;
@@ -59,14 +65,14 @@
 @implementation SeenFromC
 - (instancetype)init
 {
-    self.symbol = @""; self.title = @""; self.params = [MutableArray array]; self.returns = NoNumber; self.gives = NoNumber; self.notes = [MutableArray array]; self.records = [MutableArray array];
+    self.symbol = @""; self.title = @""; self.params = [MutableArray array]; self.returns = NoNumber; self.gives = NoNumber; self.notes = [MutableArray array]; self.records = [MutableArray array]; self.limits = [MutableArray array];
     return self;
 }
 - (void)addPlain:(Param *)p
 {
     String *type = [HeaderText nameOf:p.number];
     if (p.isPointer) { type = [String stringWithFormat:@"%@%@*", p.isConst ? @"const " : @"", type]; }
-    [self.params addObject:(ParamFromC){.name = [HeaderText word:p.name], .type = type}];
+    [self.params addObject:(ParamFromC){.name = [HeaderText word:p.name], .type = type, .number = p.number, .isPointer = p.isPointer, .isConst = p.isConst}];
 }
 - (void)noteOnce:(String *)text { if (![self.notes containsObject:text]) { [self.notes addObject:text]; } }
 - (void)noteBounds:(Array<NamePair> *)bounds params:(Array<Param *> *)params records:(Array<Fields *> *)records
@@ -173,6 +179,7 @@
         Kernel *k = d.kernel; Contracts *c = k.sig.contracts; Array<Fields *> *none = @[]; s.title = [String stringWithFormat:@"%@ %@", k.interface, k.sig.selector];
         for (Param *p in k.sig.params) { [s addPlain:p]; }
         [s noteBounds:c.bounds params:k.sig.params records:none];
+        [s.limits addObjectsFromArray:c.limits];
         for (Count l in c.limits) { [s.notes addObject:[String stringWithFormat:@"`%@` may be at most %llu.", [HeaderText word:l.name], l.count]]; }
         for (Count a in c.aligns) { [s.notes addObject:[String stringWithFormat:@"`%@` has to begin at a multiple of %llu bytes, or the call traps.", [HeaderText word:a.name], a.count]]; }
         return s;
@@ -184,7 +191,7 @@
         if (k == f.records.count) { [s addPlain:p]; continue; }
         Fields *r = f.records[k];
         if (![[r field:r.all[0].name] isEqualToString:p.name]) { continue; }
-        [s.params addObject:(ParamFromC){.name = [HeaderText word:r.name], .type = [String stringWithFormat:@"%@%@*", p.isConst ? @"const " : @"", [HeaderText word:r.type]]}]; [s.records addObject:r];
+        [s.params addObject:(ParamFromC){.name = [HeaderText word:r.name], .type = [String stringWithFormat:@"%@%@*", p.isConst ? @"const " : @"", [HeaderText word:r.type]], .isPointer = YES, .isStruct = YES}]; [s.records addObject:r];
     }
     [s noteBounds:f.bounds params:f.params records:f.records];
     if (f.givesArray != NoNumber) { [s.notes addObject:@"The result lives in the pool that is open: see `wyve_pool_open`."]; }

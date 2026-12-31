@@ -39,6 +39,8 @@
 @property BOOL says;
 /// Is this `wyvec` itself, and not a comparison? Then what is wrong goes to standard error.
 @property BOOL isCommand;
+/// Are they told as clang does, for an editor?
+@property BOOL isLikeClang;
 /// Was all that was told only something that is not supported?
 @property BOOL isUnsupported;
 /// Has an address 32 bits where the program is to run?
@@ -75,7 +77,7 @@
 {
     self.isUnsupported = mistakes.count > 0;
     for (Four m in mistakes) {
-        String *text = [Said of:m in:self.files file:self.path];
+        String *text = self.isLikeClang ? [Said likeClang:m in:self.files file:self.path] : [Said of:m in:self.files file:self.path];
         if (!m.yes) { self.isUnsupported = NO; }
         if (self.isCommand) { [Host tell:text]; } else { Print(@"%@", text); }
     }
@@ -84,7 +86,7 @@
 - (Flat *)readProgram
 {
     Loader *files = self.files; files.sources = self.sources; files.narrow = self.isNarrow; [files load:self.path];
-    if (files.bySystem) { if (self.isCommand) { [Host tell:[String stringWithFormat:@"wyvec: %@\n", files.why]]; } else { Log(@"system %@", files.why); } return nil; }
+    if (files.bySystem) { if (self.isCommand) { [Host tell:[String stringWithFormat:@"%@wyvec: %@\n", self.isLikeClang ? @"error: " : @"", files.why]]; } else { Log(@"system %@", files.why); } return nil; }
     if ([files failed]) { [self wrong:files.why line:files.whyLine note:files.note missing:files.isMissing]; return nil; }
     Whole *w = [[Whole alloc] init]; w.files = files;
     if (![w join]) { Joiner *j = w.joiner; [self wrong:j.why line:j.whyLine note:j.note missing:j.isMissing]; return nil; }
