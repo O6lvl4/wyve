@@ -40,7 +40,7 @@ pub fn enough(how: &str) -> u64 {
 
 /// How many steps it asks about.
 fn steps_in(how: &str) -> u64 {
-    how.split('_').filter(|w| matches!(*w, "add" | "sub" | "twice" | "abs" | WHOLE) || w.starts_with('l') && w[1..].parse::<u32>().is_ok()).count() as u64
+    how.split('_').filter(|w| matches!(*w, "add" | "sub" | "twice" | "abs" | WHOLE)).count() as u64
 }
 
 /// The same where a round adds up several numbers: the more of them, the sooner it is worth it. With few, to look once at how large
