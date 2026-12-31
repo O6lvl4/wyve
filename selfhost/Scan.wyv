@@ -35,13 +35,13 @@
 + (void)interfaces:(Array<Token> *)ts into:(MutableArray<UInteger> *)out;
 + (void)enums:(Array<Token> *)ts into:(MutableArray<UInteger> *)out;
 + (void)aliases:(Array<Token> *)ts into:(MutableArray<Alias> *)out;
-+ (void)declared:(Array<Token> *)ts into:(MutableArray<String *> *)out;
++ (void)declared:(MutableArray<Token> *)ts into:(MutableArray<String *> *)out;
 + (void)switches:(Array<Token> *)ts into:(MutableArray<CaseName> *)out;
 + (void)properties:(Array<Token> *)ts types:(MutableArray<String *> *)types names:(MutableArray<String *> *)names;
 + (void)withoutOne:(Array<Token> *)ts of:(String *)of one:(String *)one to:(String *)to into:(MutableArray<Token> *)out;
 + (BOOL)isOne:(Array<Token> *)ts at:(UInteger)i of:(String *)of one:(String *)one to:(String *)to;
 + (void)withArguments:(Array<Token> *)ts into:(MutableArray<Token> *)out;
-+ (void)withRanges:(Array<Token> *)ts into:(MutableArray<Token> *)out;
++ (void)withRanges:(MutableArray<Token> *)ts into:(MutableArray<Token> *)out;
 + (void)enumNames:(Array<Token> *)ts into:(MutableArray<String *> *)names ends:(MutableArray<UInteger> *)ends;
 + (UInteger)closedSwitch:(Array<Token> *)ts at:(UInteger)i names:(Array<String *> *)names ends:(Array<UInteger> *)ends;
 + (void)withEnds:(Array<Token> *)ts names:(Array<String *> *)names ends:(Array<UInteger> *)ends into:(MutableArray<Token> *)out;
@@ -146,7 +146,7 @@
     }
 }
 /// The types, constants and methods that are declared in it: of a method the first word of its name
-+ (void)declared:(Array<Token> *)ts into:(MutableArray<String *> *)out
++ (void)declared:(MutableArray<Token> *)ts into:(MutableArray<String *> *)out
 {
     MutableArray<UInteger> *names = [MutableArray array]; MutableArray<Alias> *aliases = [MutableArray array];
     [Scan interfaces:ts into:names]; [Scan enums:ts into:names]; [Scan aliases:ts into:aliases];
@@ -261,7 +261,7 @@
     for (UInteger i = k + 2; i < ts.count; i++) { [out addObject:ts[i]]; }
 }
 /// `MakeRange(a, b)` is `(Range){a, b}`
-+ (void)withRanges:(Array<Token> *)ts into:(MutableArray<Token> *)out
++ (void)withRanges:(MutableArray<Token> *)ts into:(MutableArray<Token> *)out
 {
     // how deep each that is open lies, and how deep it is now
     MutableArray<UInteger> *open = [MutableArray array]; UInteger deep = 0;

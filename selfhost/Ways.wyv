@@ -41,6 +41,18 @@
 + (String *)setterOf:(String *)property;
 /// The message that sets what `s` gives; nil if nothing can
 + (Sig *)setting:(Sig *)s;
+/// Is `name` one of the words of the type `of`?
++ (BOOL)says:(String *)of name:(String *)name;
+/// What is in `[+Ball]`
++ (String *)held:(String *)type;
+/// Of the strings' own methods, those that return a string
++ (BOOL)givesText:(String *)selector;
+/// `@[…]`
++ (BOOL)isList:(Expr *)e;
+/// Is it `[@[@"a", @"b"] containsObject:x]`?
++ (BOOL)isAmong:(Expr *)e;
+/// The same without the array: `x` is held against one after the other. For an `x` that can be worked out again and again
++ (Expr *)oneOf:(Expr *)e;
 @end
 @implementation Ways
 + (Expr *)variable:(String *)x { return [Expr make:VarExpr name:x]; }
@@ -107,5 +119,48 @@
     Sig *to = [s copied]; to.selector = [Ways setterOf:s.selector]; to.first = [to.selector substringToIndex:to.selector.length - 1];
     Param *p = [Param of:t]; p.name = @"to"; [to.params removeAllObjects]; [to.params addObject:p]; [to give:(Gives){.kind = NothingGiven, .number = NoNumber, .how = @"", .name = @""}];
     return to;
+}
++ (BOOL)says:(String *)of name:(String *)name
+{
+    UInteger from = 0;
+    for (UInteger i = 0; i <= of.length; i++) {
+        BOOL inWord = NO;
+        if (i < of.length) { Byte c = of[i]; inWord = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '$'; }
+        if (inWord) { continue; }
+        if ([[of substringWithRange:MakeRange(from, i - from)] isEqualToString:name]) { return YES; }
+        from = i + 1;
+    }
+    return NO;
+}
++ (String *)held:(String *)type
+{
+    UInteger from = 1; UInteger to = type.length;
+    while (from < to && type[from] == '+') { from += 1; }
+    while (to > from && type[to - 1] == ']') { to -= 1; }
+    return [type substringFrom:from length:to - from];
+}
++ (BOOL)givesText:(String *)selector
+{
+    Array<String *> *all = @[@"stringBy", @"stringWith", @"substring", @"uppercaseString", @"lowercaseString"];
+    for (String *s in all) { if ([selector hasPrefix:s]) { return YES; } }
+    return NO;
+}
++ (BOOL)isList:(Expr *)e { return e.kind == CallExpr && [e.name isEqualToString:@"#list"]; }
++ (BOOL)isAmong:(Expr *)e
+{
+    if (e.kind != SendExpr || e.parts.count != 2 || ![e.selector isEqualToString:@"containsObject:"]) { return NO; }
+    Expr *all = e.parts[0];
+    if (![Ways isList:all] || all.parts.count == 0 || all.parts.count > 64) { return NO; }
+    for (Expr *a in all.parts) { if (a.kind != TextExpr) { return NO; } }
+    return YES;
+}
++ (Expr *)oneOf:(Expr *)e
+{
+    Expr *x = e.parts[1]; Expr *done = nil;
+    for (Expr *t in e.parts[0].parts) {
+        Expr *asked = x.kind == VarExpr ? [Expr call:x.name selector:@"isEqualToString:"] : [Expr send:@"isEqualToString:" to:x]; [asked.parts addObject:t];
+        done = done ? [Expr make:Or of:done and:asked] : asked;
+    }
+    return done;
 }
 @end

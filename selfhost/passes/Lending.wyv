@@ -10,10 +10,9 @@
 #import "../Walk.wyv"
 #import "../Scope.wyv"
 #import "../Ways.wyv"
+#import "../Instead.wyv"
 #import "../Holds.wyv"
 #import "../Subscripts.wyv"
-#import "Called.wyv"
-#import "Nested.wyv"
 
 /// An argument that is such an array: which one, the variable that it is in, the path from there, and the subscripts
 @interface Lent : Object
@@ -185,7 +184,7 @@
     for (UInteger k = 1; k < parts.count; k++) {
         if ([type hasPrefix:@"["]) {
             if (left == 0) { return @""; }
-            left -= 1; type = [Nested held:type];
+            left -= 1; type = [Ways held:type];
         }
         type = [Holds typed:parts[k] in:type of:self.program];
         if (type.length == 0) { return @""; }
@@ -222,7 +221,7 @@
         if (!w) { return nil; }
         String *type = [self end:w.name ways:w.subscripts.count]; c.to = e.parts[0];
         if (type.length == 0) { return nil; }
-        c.name = [type hasPrefix:@"["] ? [Nested held:type] : type;
+        c.name = [type hasPrefix:@"["] ? [Ways held:type] : type;
     }
     if ([Joiner isPrelude:c.name]) { return nil; }
     Method *m = [self method:e.selector of:c.name isMethod:c.to ? YES : NO];
@@ -307,9 +306,9 @@
             [Bodies rename:body.body from:0 by:^String *(String *x) { return [Ways name:x from:r to:there]; } loops:NO out:uses.body];
             [Bodies count:uses.body by:^String *(String *x) { return [Ways name:x from:r to:there]; } out:next.body];
         } else {
-            Nested *paths = [[Nested alloc] init]; paths.program = self.program; paths.scope = scope; Expr *way = [paths way:there with:ways];
+            Expr *way = [Holds way:there with:ways in:scope of:self.program];
             if (!way) { self.scope = was; return nil; }
-            [Called instead:r way:way body:body.body in:self.program out:next.body];
+            [[Instead in:self.program] write:body.body from:0 name:r way:way out:next.body];
         }
         body = next;
     }
@@ -340,7 +339,7 @@
         [out addObject:[Ways place:x of:i line:line]]; [ways addObject:[Ways variable:x]];
     }
     String *x = [String stringWithFormat:@"%@.%@", l.head, l.path]; Expr *from = [Ways variable:x];
-    if (ways.count > 0) { Nested *paths = [[Nested alloc] init]; paths.program = self.program; paths.scope = scope; from = [paths way:x with:ways]; if (!from) { return nil; } }
+    if (ways.count > 0) { from = [Holds way:x with:ways in:scope of:self.program]; if (!from) { return nil; } }
     Expr *copy = from.kind == VarExpr ? [Expr call:from.name selector:@"mutableCopy"] : [Expr send:@"mutableCopy" to:from];
     [out addObject:[Stmt make:PointerStmt type:[@"mutable " stringByAppendingString:of] name:t of:copy line:line]];
     if (ways.count == 0) { return [Stmt set:x to:[Ways variable:t] line:line]; }
@@ -357,7 +356,7 @@
     if (to.kind != VarExpr) { Way *w = [Ways of:to]; if (!w) { return nil; } x = w.name; many = w.subscripts.count; }
     String *type = [self end:x ways:many]; BOOL isTexts = [type hasPrefix:@"Wyve$Texts_"] || [type hasPrefix:@"Wyve$KeptTexts_"];
     if (!isTexts && ![type hasPrefix:@"[+"]) { return nil; }
-    String *of = isTexts ? @"Wyve$String" : [Nested held:type]; Lent *l = [self lent:to of:of place:0];
+    String *of = isTexts ? @"Wyve$String" : [Ways held:type]; Lent *l = [self lent:to of:of place:0];
     if (!l) { return nil; }
     // strings are put in order where they are
     if (isTexts && [e.selector isEqualToString:@"sort"]) { return nil; }

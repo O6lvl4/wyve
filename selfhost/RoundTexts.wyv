@@ -1,0 +1,117 @@
+// `Q q = {.xs = [MutableArray array]};` in a loop: if what the structs of a round have went into the text of the whole function, all of it would stay until that
+// returns. So these rounds have a text of their own, as if there were a pool around each. That `Coded` may open one there is then for it to find. Does what
+// `by_rounds` in `texts.rt` does.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Walk.wyv"
+#import "Scope.wyv"
+#import "Join.wyv"
+#import "Shapes.wyv"
+
+@interface RoundTexts : Object
+@property (strong) Shapes *shapes;
+/// The variables that are structs with a text, or arrays of them
+@property (strong) MutableArray<String *> *holders;
+/// The bodies of such loops, each in a `PoolStmt` with the flag, for as long as the texts are looked at. `NO`: there are none
++ (BOOL)mark:(Method *)m shapes:(Shapes *)shapes;
+/// May the method have such rounds?
++ (BOOL)looksAt:(Sig *)s of:(String *)iface;
+/// `Ball` of `growing Ball` and `reading Ball`
++ (String *)bare:(String *)type;
+/// How many there are so far. Each is counted before those in it.
+@property UInt64 count;
+- (void)number:(Array<Stmt *> *)body;
+- (void)holds:(Array<Stmt *> *)body;
+- (BOOL)rounds:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+/// Has `body` a struct with a text, or an array of them? What is in a loop or a pool in it has been seen to.
+- (BOOL)makesOwn:(Array<Stmt *> *)body;
+/// May something that is not of this round get a text in `body`? It would have to be moved out of the pool each time.
+- (BOOL)givesAway:(Array<Stmt *> *)body;
+- (BOOL)changes:(Array<String *> *)old in:(Array<Stmt *> *)body;
+- (BOOL)asks:(Expr *)e toChange:(Array<String *> *)old;
+@end
+@implementation RoundTexts
++ (String *)bare:(String *)type { Array<String *> *words = [type componentsSeparatedByString:@" "]; return words[words.count - 1]; }
++ (BOOL)looksAt:(Sig *)s of:(String *)iface
+{
+    return ![iface hasPrefix:@"Wyve$"] && ![Joiner isPrelude:iface] && s.contracts.accel == NoAccel && !s.contracts.isTask && !s.contracts.interrupts;
+}
++ (BOOL)mark:(Method *)m shapes:(Shapes *)shapes
+{
+    RoundTexts *r = [[RoundTexts alloc] init]; r.shapes = shapes; r.holders = [MutableArray array]; [r.holders addObject:@"self"];
+    for (Param *p in m.sig.params) { if (p.typeName.length > 0) { if ([shapes hasText:[RoundTexts bare:p.typeName]]) { [r.holders addObject:p.name]; } } }
+    [r holds:m.body];
+    MutableArray<Stmt *> *out = [MutableArray array]; if (![r rounds:m.body out:out]) { return NO; }
+    [r number:out]; if (r.count >= 16384) { return NO; }
+    m.body = out; return YES;
+}
+- (void)holds:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        if (s.kind == RecordStmt || s.kind == RecordsStmt || s.kind == GrowingStmt || s.kind == PointerStmt) { if ([self.shapes hasText:[RoundTexts bare:s.type]]) { [self.holders addObject:s.name]; } }
+        [self holds:s.body]; [self holds:s.other];
+    }
+}
+- (BOOL)rounds:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    BOOL found = NO;
+    for (Stmt *s in body) {
+        Stmt *new = [Walk copy:s]; for (Expr *e in s.exprs) { [new.exprs addObject:e]; }
+        if ([self rounds:s.body out:new.body]) { found = YES; }
+        // (what comes after a round is no part of it)
+        if ([self rounds:s.other out:new.other]) { found = YES; }
+        if (s.kind == WhileStmt || s.kind == LoopStmt) {
+            if ([self makesOwn:new.body] && ![self givesAway:new.body]) {
+                Stmt *pool = [Stmt make:PoolStmt name:@"" line:s.line]; pool.flag = YES; pool.body = new.body; new.body = [MutableArray array]; [new.body addObject:pool]; found = YES;
+            }
+        }
+        [out addObject:new];
+    }
+    return found;
+}
+- (void)number:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) { if (s.kind == PoolStmt && s.flag) { self.count += 1; s.low = self.count; } [self number:s.body]; [self number:s.other]; }
+}
+- (BOOL)makesOwn:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        if (s.kind == RecordStmt || s.kind == RecordsStmt || s.kind == GrowingStmt) { if ([self.shapes hasText:s.type]) { return YES; } }
+        if (s.kind == IfStmt) { if ([self makesOwn:s.body] || [self makesOwn:s.other]) { return YES; } }
+    }
+    return NO;
+}
+- (BOOL)givesAway:(Array<Stmt *> *)body
+{
+    MutableArray<String *> *own = [MutableArray array]; [Walk declares:body into:own]; MutableArray<String *> *old = [MutableArray array];
+    for (String *x in self.holders) { if (![own containsObject:x]) { [old addObject:x]; } }
+    if ([self changes:old in:body]) { return YES; }
+    for (String *x in old) { if ([Bodies grows:x in:body]) { return YES; } }
+    return NO;
+}
+- (BOOL)changes:(Array<String *> *)old in:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        if (s.kind == SetStmt || s.kind == AssignStmt) { if ([old containsObject:[Walk head:s.name]]) { return YES; } }
+        for (Expr *e in s.exprs) { if ([self asks:e toChange:old]) { return YES; } }
+        if ([self changes:old in:s.body] || [self changes:old in:s.other]) { return YES; }
+    }
+    return NO;
+}
+- (BOOL)asks:(Expr *)e toChange:(Array<String *> *)old
+{
+    String *to = @"";
+    if (e.kind == CallExpr) { to = e.name; }
+    else if (e.kind == SendExpr) { Expr *first = e.parts[0]; if (first.kind == VarExpr || first.kind == IndexExpr) { to = first.name; } }
+    if (to.length > 0) {
+        if ([old containsObject:[Walk head:to]]) {
+            for (String *f in @[@"addObject:", @"addObjectsFromArray:", @"add$text:", @"removeLastObject", @"removeAllObjects"]) { if ([e.selector isEqualToString:f]) { return YES; } }
+            for (Four f in self.shapes.changing.found) { if ([f.b isEqualToString:e.selector]) { return YES; } }
+        }
+    }
+    for (Expr *a in e.parts) { if ([self asks:a toChange:old]) { return YES; } }
+    return NO;
+}
+@end

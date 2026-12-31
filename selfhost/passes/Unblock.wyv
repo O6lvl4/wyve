@@ -19,9 +19,9 @@
 #import "../Blocks.wyv"
 #import "../Constants.wyv"
 #import "../Templates.wyv"
-#import "Answered.wyv"
-#import "Driven.wyv"
-#import "Orders.wyv"
+#import "../Orders.wyv"
+#import "../Answers.wyv"
+#import "../Devices.wyv"
 
 typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 
@@ -118,15 +118,13 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 /// The `auto` variables whose type is only known later
 @property (strong) MutableArray<String *> *unknown;
 /// What the blocks ask of protocols and of devices
-@property (strong) Answered *answers;
+@property (strong) Answers *answers;
 + (void)run:(Flat *)p;
 + (BOOL)isBlockType:(String *)t;
 + (void)types:(String *)t into:(MutableArray<String *> *)out;
 + (BOOL)takes:(Sig *)s;
 + (Type)typeNamed:(String *)t;
 + (BOOL)anyBlock:(Array<Expr *> *)es;
-+ (BOOL)does:(Expr *)e grow:(String *)x;
-+ (BOOL)grows:(String *)x in:(Array<Stmt *> *)body;
 + (String *)stem:(Sig *)s;
 + (Contracts *)copy:(Contracts *)c;
 + (BOOL)hasBlock:(Array<Stmt *> *)body;
@@ -250,29 +248,6 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 + (BOOL)takes:(Sig *)s { for (Param *p in s.params) { if ([Unblock isBlockType:p.typeName]) { return YES; } } return NO; }
 + (Type)typeNamed:(String *)t { Number n = [Numbers named:t]; return (Type){.number = n, .name = n == NoNumber ? t : @"", .isPointer = NO, .isConst = NO}; }
 + (BOOL)anyBlock:(Array<Expr *> *)es { for (Expr *e in es) { if (e.kind == BlockExpr) { return YES; } } return NO; }
-/// Does it change how much is in `x`, or may it, by passing `x` on?
-+ (BOOL)does:(Expr *)e grow:(String *)x
-{
-    if (e.kind == BlockExpr) { return [Bodies block:e says:x]; }
-    if (e.kind == CallExpr && [e.name isEqualToString:x]) {
-        for (String *s in @[@"addObject:", @"addObjectsFromArray:", @"removeLastObject", @"removeAllObjects", @"appendString:", @"insertString:atIndex:", @"deleteCharactersInRange:",
-                            @"replaceCharactersInRange:withString:", @"setString:"]) { if ([e.selector isEqualToString:s]) { return YES; } }
-    }
-    for (UInteger i = 0; i < e.parts.count; i++) {
-        Expr *a = e.parts[i]; BOOL isArgument = e.kind == CallExpr || (e.kind == SendExpr && i > 0);
-        if (isArgument && a.kind == VarExpr && [[Walk head:a.name] isEqualToString:x]) { return YES; }
-        if ([Unblock does:a grow:x]) { return YES; }
-    }
-    return NO;
-}
-+ (BOOL)grows:(String *)x in:(Array<Stmt *> *)body
-{
-    for (Stmt *s in body) {
-        for (Expr *e in s.exprs) { if ([Unblock does:e grow:x]) { return YES; } }
-        if ([Unblock grows:x in:s.body] || [Unblock grows:x in:s.other]) { return YES; }
-    }
-    return NO;
-}
 /// The start of a label for what is made from a method. A `$` follows, which is not in it, so no method's stem is the start of another's.
 + (String *)stem:(Sig *)s
 {
@@ -461,8 +436,8 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 {
     Flat *p = self.program;
     if (!p.answers) { return YES; }
-    if (!self.answers) { self.answers = [Answered from:p.answers]; }
-    Answered *a = self.answers; Reach *reach = [[Reach alloc] init]; reach.all = [MutableArray array]; UInteger many = env.all.count;
+    if (!self.answers) { self.answers = [Answers from:p.answers]; }
+    Answers *a = self.answers; Reach *reach = [[Reach alloc] init]; reach.all = [MutableArray array]; UInteger many = env.all.count;
     for (UInteger i = many; i > 0; i--) {
         InReach *k = env.all[i - 1]; String *seen = @"";
         if (k.kind == ValueKept && k.typeName.length > 0) { seen = [a seenAs:k.typeName pointer:k.isPointer]; }
@@ -482,7 +457,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 {
     Flat *p = self.program;
     if (p.driven.count == 0) { return YES; }
-    Flat *apart = [[Flat alloc] init]; Driven *d = [[Driven alloc] init]; d.program = apart; d.devices = [MutableArray array]; d.held = [MutableArray array];
+    Flat *apart = [[Flat alloc] init]; Devices *d = [[Devices alloc] init]; d.program = apart; d.devices = [MutableArray array]; d.held = [MutableArray array];
     [d.devices addObjectsFromArray:p.driven]; MutableArray<Stmt *> *driven = [MutableArray array];
     [d statements:body scope:[[Scope alloc] init] out:driven]; [self take:apart];
     if ([self failed]) { return NO; }
@@ -513,7 +488,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 /// A block has copies of what is around it, and changes none of that.
 - (BOOL)leaves:(Near *)around unchanged:(Array<Stmt *> *)body line:(UInteger)line
 {
-    MutableArray<String *> *changed = [MutableArray array]; [Pair sets:body from:0 into:changed];
+    MutableArray<String *> *changed = [MutableArray array]; [Walk sets:body from:0 into:changed];
     for (String *x in changed) {
         if (![around find:x]) { continue; }
         [self wrong:[String stringWithFormat:@"a block gets a copy of `%@`, so it cannot change it; what it finds can go in an array that grows", [x isEqualToString:@"this$"] ? @"self" : x] line:line];
@@ -527,7 +502,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     Near *brought = [Near none];
     for (InReach *k in around.all) {
         if (k.kind == BlockKept) { continue; }
-        BOOL onlyReads = k.kind == GrowingKept && ![Unblock grows:k.name in:body];
+        BOOL onlyReads = k.kind == GrowingKept && ![Bodies grows:k.name in:body];
         if (!onlyReads) { [brought.all addObject:k]; continue; }
         // strings lie elsewhere: a function that only reads an array of them takes it as `Wyve$Array<Wyve$String *> *`
         if ([k.of isEqualToString:@"Wyve$String"]) { [brought.all addObject:[InReach named:k.name type:(Type){.number = NoNumber, .name = @"reading Wyve$String", .isPointer = YES, .isConst = YES}]]; }

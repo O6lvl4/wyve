@@ -138,7 +138,8 @@ pub fn written(folder: &str, at: usize, path: &str) {
                     names.push(p.how.clone());
                 }
             });
-            for how_named in names.iter() {
+            // the sum of long numbers is read from the same file by both
+            for how_named in names.iter().filter(|x| !x.starts_with("tall")) {
                 text("-- packed", &mut after);
                 after.push(wyve::packed::function(how_named, how == 1, how == 2));
             }

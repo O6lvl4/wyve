@@ -1403,6 +1403,8 @@ impl<'a> Maps<'a> {
                     let (count, at) = (format!("many${}", self.count), format!("at${}", self.count));
                     let mut b = b.clone();
                     if let Some(first) = b.first_mut() {
+                        // `apart` may have given it another name than the loop has
+                        let one = crate::texts::declared_name(first).unwrap_or(one);
                         *first = Stmt::Record(String::from("Wyve$String"), one, vec![self.message(var(&a), "textAt:", vec![var(&at)])], false, line);
                     }
                     let b = self.stmts(&env, &b)?;

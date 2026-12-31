@@ -88,9 +88,6 @@ typedef enum { RangeRest, BelowRest, NamedRest } RestKind;
 + (Fun *)roundOf:(Fun *)f in:(Linked *)linked;
 /// Why several threads cannot call it at once, or `@""`
 + (String *)loud:(String *)symbol in:(Linked *)linked seen:(MutableArray<String *> *)seen;
-/// About how much there is to do
-+ (UInt64)weight:(Val *)v;
-+ (UInt64)weighAll:(Array<Code *> *)each;
 + (UInt64)work:(Fun *)f in:(Linked *)linked deep:(UInteger)deep;
 + (void)share:(Fun *)f in:(Linked *)linked program:(Flat *)p into:(MutableArray<Fun *> *)found;
 @end
@@ -322,41 +319,9 @@ typedef enum { RangeRest, BelowRest, NamedRest } RestKind;
     }
     return @"";
 }
-+ (UInt64)weight:(Val *)v
-{
-    UInt64 n = 1;
-    switch (v.kind) {
-        case BinVal: case CmpVal: n = 3; break;
-        case NegVal: case MathVal: case ConvVal: case BitsVal: n = 2; break;
-        case LoadVal: n = 5; break;
-        case EightVal: n = 12; break;
-        case RunVal: n = 40; break;
-        // the second array counts as what is loaded
-        case ApartVal: n = v.parts.count > 2 ? 35 : 40; break;
-        case VarVal: case LitVal: case FmaVal: case SizeVal: break;
-    }
-    for (Val *p in v.parts) { n += [Threads weight:p]; }
-    return n;
-}
-+ (UInt64)weighAll:(Array<Code *> *)each
-{
-    UInt64 n = 0;
-    for (Code *c in each) {
-        switch (c.kind) {
-            case IfCode: case WhileCode: n += 3; break;
-            case SetCode: case GiveCode: n += 1; break;
-            case AllocCode: n += 5; continue;
-            case CallCode: for (Argument *a in c.call.args) { n += [Threads weight:a.value] + 2; } n += 5 + 4 * c.call.checks.count; break;
-            case StoreCode: case RetCode: case PartCode: case HandCode: case NameCode: case BytesCode: case JoinCode: case GrowCode: case AssumeCode: case OpenCode: case CloseCode: n += 5; break;
-            case PackedCode: n += 60; continue;
-        }
-        for (Val *v in c.values) { n += [Threads weight:v]; }
-    }
-    return n;
-}
 + (UInt64)work:(Fun *)f in:(Linked *)linked deep:(UInteger)deep
 {
-    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each]; BOOL loops = NO; UInt64 n = [Threads weighAll:each];
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each]; BOOL loops = NO; UInt64 n = [Coded weightOf:each];
     for (Code *c in each) {
         if (c.kind == WhileCode) { loops = YES; }
         if (c.kind != CallCode || deep == 0) { continue; }
