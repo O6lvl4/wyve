@@ -3729,6 +3729,36 @@ def dates():
                      '    Array<Date *> *all = @[d, [d dateByAddingTimeInterval:2.0]]; Result<Date *> *r = [T found];\n    if (r.ok) { Log(@"%.1f %.1f %.1f %@", [T of:d], [T of:all[1]], [T of:r.value], [@"1a2" stringByTrimmingCharactersInSet:c]); }\n    return 0;\n}\n')
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "5.0 7.0 5.0 a\n", out)
 tests["dates"] = dates
+def date_formats():
+    """Dates as texts and back. Both `.txt` are what Foundation says, the second one in New York."""
+    rc, out = run(WYVEC, "run", HERE / "tests/date_formats.wyv"); expect(rc == 0 and out == (HERE / "tests/date_formats.txt").read_text(), out[-2000:])
+    with tempfile.TemporaryDirectory() as d:
+        exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/local/dates.wyv", "-o", exe); expect(rc == 0, out)
+        p = subprocess.run([exe], capture_output=True, text=True, env={**os.environ, "TZ": "EST5EDT,M3.2.0,M11.1.0"}); expect(p.returncode == 0 and p.stdout == (HERE / "tests/local/dates.txt").read_text(), (p.stdout + p.stderr)[-2000:])
+        f = Path(d) / "a.wyv"; begin = "int main(void)\n{\n    DateFormatter *f = [DateFormatter new]; f.timeZone = [TimeZone timeZoneForSecondsFromGMT:0];\n    "
+        for line, says in (('f.dateFormat = @"d MMM"; Log(@"%@", [f stringFromDate:[Date date]]);', "`MMM` is not known in a date format"), ('f.dateFormat = @"hh:mm"; Result<Date *> *r = [f dateFromString:@"10:20"]; Log(@"%d", r.ok);', "`hh` is not known in a date format"),
+                           ('f.dateFormat = @"HH \'h"; Log(@"%@", [f stringFromDate:[Date date]]);', "has no other one in the date format"), ('f.timeZone = [TimeZone timeZoneForSecondsFromGMT:90000];', "at most 18 hours from GMT")):
+            f.write_text(begin + line + "\n    return 0;\n}\n"); p = subprocess.run([WYVEC, "run", f], capture_output=True, text=True); expect(p.returncode not in (0, 1) and says in p.stderr, f"{line}: {p.returncode} {p.stderr}")
+        f.write_text("""int main(void)
+{
+    ISO8601DateFormatter *i = [ISO8601DateFormatter new];
+    for (String *s in @[@"2026-12-31T09:30:00Z", @"2026-12-31T09:30:00.25+09:00", @"1500-02-28T00:00:00Z", @"2026-02-30T00:00:00Z", @"2026-12-31T24:00:00Z", @"2026-12-31 09:30:00Z", @"2026-12-31T09:30:00", @"", @"2026-12-31T09:30:00Zx"]) {
+        Result<Date *> *r = [i dateFromString:s];
+        if (r.ok) { Log(@"%@", [i stringFromDate:r.value]); } else { Log(@"%d", r.error == NotValid); }
+    }
+    DateComponents *c = [DateComponents new];
+    c.year = 2100; c.month = 2; c.day = 29;
+    TimeZone zone = [TimeZone timeZoneForSecondsFromGMT:0];
+    Result<Date *> *no = [Date dateWithComponents:c timeZone:zone];
+    Log(@"%d", no.error == NotValid);
+    c.day = 28;
+    Result<Date *> *last = [Date dateWithComponents:c timeZone:zone];
+    if (last.ok) { Log(@"%.0f", last.value.timeIntervalSince1970); }
+    return 0;
+}
+""")
+        rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "2026-12-31T09:30:00Z\n2026-12-31T00:30:00Z\n1500-02-28T00:00:00Z\n" + "1\n" * 7 + "4107456000\n"), out)
+tests["formats of dates"] = date_formats
 def many_objects():
     """255 types that can be an `id<Named>`: a number in a byte tells them apart, and one more is refused. Any number of others can be there."""
     def text(n):

@@ -108,12 +108,13 @@ DONE = [  # what of, which, the lines, what they print, and what comes before `m
     ('Files', 'environment', 'Log(@"%d", [[Environment valueForName:@"PATH"] valueOr:@""].length > 0);', '1', ''),  # with a Result
     ('Files', 'exit()', 'Log(@"a"); exit(0);', 'a', ''),
     ('Date', '[Date date] / timeIntervalSinceDate:', 'Date *t = [Date date]; Log(@"%d", [[Date date] timeIntervalSinceDate:t] >= 0);', '1', ''),
+    ('Date', 'DateFormatter', 'DateFormatter *f = [DateFormatter new]; f.dateFormat = @"yyyy"; Log(@"%zu", [f stringFromDate:[Date date]].length);', '4', ''),
+    ('Date', 'ISO8601DateFormatter', 'ISO8601DateFormatter *f = [ISO8601DateFormatter new]; Log(@"%@", [f stringFromDate:[Date dateWithTimeIntervalSince1970:0]]);', '1970-01-01T00:00:00Z', ''),
     ('Struct', 'description, used by %@', 'Ball b = {1, 2}; Log(@"%@", b);', 'ball 1', '@interface Ball : Struct\n@property int x;\n@property double y;\n- (String *)description;\n@end\n@implementation Ball\n- (String *)description { return [String stringWithFormat:@"ball %d", self.x]; }\n@end\n'),
 ]
 # What is not there, or on purpose is not, and where that stands
 MISSING = [
     ('Data', 'MutableData: bytes', 'MutableData *m = [MutableData data]; [m appendBytes:"ab" length:2]; Log(@"%zu", m.length);', '2', '', 'MutableArray<Byte>'),
-    ('Date', 'DateFormatter', 'DateFormatter *f = [DateFormatter new]; f.dateFormat = @"yyyy"; Log(@"%zu", [f stringFromDate:[Date date]].length);', '4', '', 'after 0.5'),
     ('JSON', 'JSONSerialization', 'Data *x = [@"[1]" dataUsingEncoding:UTF8StringEncoding]; Array *y = [JSONSerialization JSONObjectWithData:x options:0 error:nil]; Log(@"%zu", y.count);', '1', '', 'after 0.5'),
     ('Regex', 'RegularExpression', 'RegularExpression *r = [RegularExpression regularExpressionWithPattern:@"a+" options:0 error:nil]; Log(@"%zu", [r numberOfMatchesInString:@"aa b a" options:0 range:MakeRange(0, 6)]);', '2', '', 'after 0.5'),
     ('Struct', 'isEqual: of structs', 'Ball b = {1, 2}, c = b; Log(@"%d", [b isEqual:c]);', '1', '@interface Ball : Struct\n@property int x;\n@property double y;\n@end\n', 'compare the fields'),

@@ -385,6 +385,32 @@ typedef double TimeInterval;
 - (Date *)earlierDate:(Date *)other;
 - (Date *)laterDate:(Date *)other;
 @end
+@interface TimeZone : Struct
++ (TimeZone *)timeZoneForSecondsFromGMT:(Integer)seconds;
++ (TimeZone *)localTimeZone;
+- (Integer)secondsFromGMT;
+- (Integer)secondsFromGMTForDate:(Date *)date;
+@end
+@interface DateComponents : Struct
+@property Integer year, month, day, hour, minute, second, nanosecond, weekday;
+@end
+@interface Date (Components)
+- (DateComponents *)componentsInTimeZone:(TimeZone *)zone;
++ (Result<Date *> *)dateWithComponents:(DateComponents *)components timeZone:(TimeZone *)zone;
+@end
+@interface DateFormatter : Struct
+@property(copy) String *dateFormat;
+@property(copy) TimeZone *timeZone;
+- (String *)stringFromDate:(Date *)date;
+- (Result<Date *> *)dateFromString:(String *)text;
+@end
+typedef enum : int { ISO8601DateFormatWithFractionalSeconds = 2048, ISO8601DateFormatWithInternetDateTime = 1907 } ISO8601DateFormatOptions;
+@interface ISO8601DateFormatter : Struct
+@property(copy) TimeZone *timeZone;
+@property int formatOptions;
+- (String *)stringFromDate:(Date *)date;
+- (Result<Date *> *)dateFromString:(String *)text;
+@end
 @interface Bits : Struct
 + (UInt64)ofDouble:(double)x;
 + (UInt64)ofFloat:(float)x;
