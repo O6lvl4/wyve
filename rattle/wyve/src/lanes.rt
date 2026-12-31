@@ -236,6 +236,7 @@ fn fine(v: &Val) -> E<()> {
             fine(b)
         }
         v if is_counted(v) => Ok(()),
+        Val::Conv(Number::UInt64, Number::UInt32 | Number::Int, a) => fine(a),
         Val::Conv(s, t, a) => {
             let fits = matches!(t, Number::Double) || matches!((s, t), (_, Number::Float) | (Number::Int | Number::UInt32 | Number::Byte | Number::Bool, Number::Int64))
                 || matches!((s, t), (Number::Bool | Number::Byte, _) | (Number::UInt32, Number::UInt64));
@@ -486,6 +487,14 @@ impl<'a> Lane<'a> {
             Val::Math(t, m, a) => Val::Math(*t, *m, boxed(self.value(a, on))),
             // the count of one that is done is worth nothing, and must not stop the program
             Val::Conv(s, t, a) if is_counted(v) => Val::Conv(*s, *t, boxed(Val::Bin(*s, Op::BitAnd, a.clone(), boxed(Val::Lit(*s, i32::MAX as u64))))),
+            // as for each `UInteger` where an address has 32 bits
+            Val::Conv(Number::UInt64, t @ (Number::UInt32 | Number::Int), a) => {
+                let a = self.value(a, on);
+                let x = self.named(Number::UInt64, a);
+                let most = u64_of(ends_of(*t).1 as u64);
+                self.noted(on, cmp(Number::UInt64, Op::Gt, x.clone(), most.clone()));
+                Val::Conv(Number::UInt64, *t, boxed(bin(Op::BitAnd, x, most)))
+            }
             Val::Conv(s, t, a) => Val::Conv(*s, *t, boxed(self.value(a, on))),
             Val::Bits(s, t, a) => Val::Bits(*s, *t, boxed(self.value(a, on))),
             v => v.clone(),
@@ -807,6 +816,17 @@ pub fn lanes(f: &Fun) -> Result<Fun, String> {
     out.body = body;
     out.bufs.extend(bufs);
     Ok(out)
+}
+
+/// For a machine without any vectors, where eight at once are only more work.
+pub fn without(p: &Prog) -> Prog {
+    let mut out = p.clone();
+    for (_, d) in out.iter_mut() {
+        if let Def::Fun(f) = d {
+            f.lanes = false;
+        }
+    }
+    out
 }
 
 /// Does a round of the eight work out products of two numbers with 64 bits? Arm and an x86 without AVX2 have none in
