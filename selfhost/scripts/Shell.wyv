@@ -1,0 +1,53 @@
+// What a script needs: other programs, folders for a while, and the files below a folder
+
+@interface System : CLibrary
+@symbol("system")
++ (int)run:(String *)command;
+@symbol("getpid")
++ (int)processID;
+@end
+
+@interface Shell
+/// `text` as one word for the shell, whatever is in it
++ (String *)quoted:(String *)text;
+/// The program at `path` as a word for the shell, which looks elsewhere for one without a folder
++ (String *)program:(String *)path;
+/// Did the command end with 0?
++ (BOOL)run:(String *)command;
+/// `count` commands, `width` at a time: the script itself, with `arguments` and a number from 0 on. YES if all of them end with 0
++ (BOOL)again:(String *)arguments count:(UInteger)count width:(UInteger)width;
+/// A new folder that nobody else has
++ (String *)folder;
++ (void)remove:(String *)folder;
+/// The files below `folder` whose names end in `end`, but for those in a folder named in `without`, in order
++ (void)below:(String *)folder end:(String *)end without:(Array<String *> *)without into:(MutableArray<String *> *)out;
+@end
+@implementation Shell
++ (String *)quoted:(String *)text { return [String stringWithFormat:@"'%@'", [text stringByReplacingOccurrencesOfString:@"'" withString:@"'\\''"]]; }
++ (String *)program:(String *)path { return [Shell quoted:[path containsString:@"/"] ? path : [@"./" stringByAppendingString:path]]; }
++ (BOOL)run:(String *)command { return [System run:command] == 0; }
++ (BOOL)again:(String *)arguments count:(UInteger)count width:(UInteger)width
+{
+    String *own = [Shell program:[ProcessInfo argumentAtIndex:0]];
+    return [Shell run:[String stringWithFormat:@"i=0; while [ $i -lt %zu ]; do echo $i; i=$((i+1)); done | xargs -P %zu -I @@ %@ %@ @@", count, width, own, arguments]];
+}
++ (String *)folder
+{
+    Result<String *> *temporary = [Environment valueForName:@"TMPDIR"]; String *parent = temporary.ok ? temporary.value : @"/tmp"; UInteger n = 0;
+    while (YES) {
+        String *path = [String stringWithFormat:@"%@/wyve-%d-%zu", parent, [System processID], n];
+        if ([File createDirectoryAtPath:path]) { return path; }
+        n += 1; if (n > 1000) { return @""; }
+    }
+}
++ (void)remove:(String *)folder { if (folder.length > 1) { [Shell run:[@"rm -rf " stringByAppendingString:[Shell quoted:folder]]]; } }
++ (void)below:(String *)folder end:(String *)end without:(Array<String *> *)without into:(MutableArray<String *> *)out
+{
+    Result<Array<String *> *> *names = [File contentsOfDirectoryAtPath:folder]; if (!names.ok) { return; }
+    for (String *name in names.value) {
+        String *path = [String stringWithFormat:@"%@/%@", folder, name];
+        if ([name hasSuffix:end]) { [out addObject:path]; }
+        else if (![name containsString:@"."] && ![without containsObject:name]) { [Shell below:path end:end without:without into:out]; }
+    }
+}
+@end

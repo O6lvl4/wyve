@@ -471,9 +471,7 @@
     if (![self.own containsObject:@"Number"]) {
         for (Source *f in self.files) { @autoreleasepool { [self numbers:f]; } if ([self failed]) { return; } }
     }
-    if (![self.own containsObject:@"Arguments"]) {
-        for (Source *f in self.files) { @autoreleasepool { MutableArray<Token> *out = [MutableArray array]; [Scan withArguments:f.tokens into:out]; [f take:out]; } }
-    }
+    for (Source *f in self.files) { @autoreleasepool { MutableArray<Token> *out = [MutableArray array]; [Scan withArguments:f.tokens into:out]; [f take:out]; } }
     for (Source *f in self.files) {
         BOOL loops = NO;
         for (Token t in f.tokens) { if (t.kind == WordToken && [t.text hasPrefix:@"enumerate"] && [Looper isEach:t.text]) { loops = YES; } }
@@ -510,8 +508,8 @@
             [f take:h.out];
         }
         if (has || holds) {
-            // these are the only names with a `$` by now, but for one of the library's
-            for (Token t in f.tokens) { if (t.kind == WordToken && [t.text hasPrefix:@"Wyve$"] && ![t.text isEqualToString:@"Wyve$Uptime"]) { isUser = YES; } }
+            // these are the only names with a `$` by now, but for some of the library's
+            for (Token t in f.tokens) { if (t.kind == WordToken && [t.text hasPrefix:@"Wyve$"] && ![@[@"Wyve$Uptime", @"Wyve$Folders", @"Wyve$Arguments", @"Wyve$Sets", @"Wyve$MutableStrings"] containsObject:t.text]) { isUser = YES; } }
         }
         if (!ownResult) {
             for (String *m in [Library resultMethods]) {

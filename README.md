@@ -107,7 +107,7 @@ How to build it is in [`rattle/`](rattle/README.md).
 | `wyvec build f.wyv --bare -o f.ll` | The same for a machine without an operating system: [an example](examples/bare/README.md) |
 | `wyvec check f.wyv --target wasm32-wasip1` | Checks it for a machine whose addresses, and so whose `UInteger`, have 32 bits |
 | `wyvec build f.wyv --target wasm32-wasip1 -o f.ll` | The same for [WebAssembly](docs/language.md#webassembly) |
-| `wyvec run f.wyv` | Runs the program, or its kernels on sample data. It is built quickly; `--release` builds it as `exe` does |
+| `wyvec run f.wyv` | Runs the program, or its kernels on sample data. It is built quickly; `--release` builds it as `exe` does, and what stands after `--` is given to the program |
 | `wyvec exe f.wyv -o f` | Makes an executable that is as fast as can be; `--quick` builds it as `run` does. With `--static`, on Linux, the C library is put into it: it starts faster, and runs where that library is not |
 | `wyvec exe f.wyv --debug -o f` | The same for a debugger, and slower: [Debugging](docs/debugging.md) |
 | `wyvec lib f.wyv -o f.dylib` | Makes a shared library, or an object file if the name ends in `.o` |

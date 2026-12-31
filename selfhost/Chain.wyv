@@ -50,7 +50,7 @@
 #import "passes/Unblock.wyv"
 #import "passes/Waits.wyv"
 
-/// A pass that `stages.py` finds here is held against that of Rattle.
+/// A pass that `scripts/stages.wyv` finds here is held against that of Rattle.
 @interface Passes
 + (BOOL)run:(String *)pass on:(Flat *)p;
 @end

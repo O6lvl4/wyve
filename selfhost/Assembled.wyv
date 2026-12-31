@@ -397,10 +397,13 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         // once it is in place wherever it is called, nobody needs the function itself
         [self.texts addObject:q.isLinked ? [t stringByReplacingOccurrencesOfString:@"\ndefine weak_odr hidden " withString:@"\ndefine linkonce_odr hidden "] : t];
     }
+    // only its own functions are written for the matrix unit
+    BOOL hasUnit = self.emitted.hasUnit; self.emitted.hasUnit = NO;
     for (Emittable *d in q.copied) { String *t = [self definition:d whole:NO]; [self.texts addObject:[t stringByReplacingOccurrencesOfString:@"\ndefine " withString:@"\ndefine available_externally "]]; }
     UInteger known = self.marks.count;
     for (Emittable *d in q.declared) { String *t = [self definition:d whole:NO]; [self.texts addObject:[Around declaration:t]]; }
     while (self.marks.count > known) { [self.marks removeLastObject]; }
+    self.emitted.hasUnit = hasUnit;
     for (String *t in self.texts) { [self note:t]; }
 }
 - (void)language:(Section *)q
