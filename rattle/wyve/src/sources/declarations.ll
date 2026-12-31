@@ -72,6 +72,8 @@ declare noalias ptr @malloc(i64)
 declare i32 @memcmp(ptr nocapture, ptr nocapture, i64) nounwind readonly
 ;;;; @signal
 declare ptr @signal(i32, ptr) nounwind
+;;;; @llvm.umax.i32
+declare i32 @llvm.umax.i32(i32, i32)
 ;;;; @madvise
 declare i32 @madvise(ptr, i64, i32) nounwind
 ;;;; @free

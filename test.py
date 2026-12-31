@@ -3913,6 +3913,19 @@ tests["numbers rounded once"] = rounded_once; tests["switches as in C"] = switch
 
 tests |= {"methods of strings": texts, "strings that structs own": owned_strings, "replaced again and again": replaced, "growing in an inner pool": outer_pools, "arrays that change as properties": movable}
 tests["regular expressions"] = expressions
+def given_back():
+    """The memory of objects that are gone goes back to the system. Nothing weak may take what is there later for its own."""
+    rc, out = run(WYVEC, "run", HERE / "tests/given_back.wyv"); expect(rc == 0 and out == (HERE / "tests/given_back.txt").read_text(), out)
+    # each of these alone has to be noticed, or the test tests nothing
+    rc, ir = run(WYVEC, "build", HERE / "tests/given_back.wyv", "--program"); expect(rc == 0 and "@wyve_heap_rest(" in ir, ir[-2000:])
+    with tempfile.TemporaryDirectory() as d:
+        for a, b in [("%above = add i64 %most.wide, 1", "%above = add i64 0, 1"), ("@llvm.umax.i32(i32 %turn.was, i32 1)", "@llvm.umax.i32(i32 %turn.was, i32 0)"),
+                     ("br i1 %is.gone, label %note.gone, label %note.next", "br i1 false, label %note.gone, label %note.next")]:
+            expect(ir.count(a) == 1, a); f = Path(d) / "a.ll"
+            zero = "  call void @llvm.memset.p0.i64(ptr align 8 %rest, i8 0, i64 49152, i1 false)\n"; f.write_text(ir.replace(a, b).replace("  %rest = getelementptr i8, ptr %p, i64 16384\n", "  %rest = getelementptr i8, ptr %p, i64 16384\n" + zero))
+            p = subprocess.run(["clang", "-O1", "-w", "-x", "ir", f, "-o", Path(d) / "a", "-lm"], capture_output=True, text=True); expect(p.returncode == 0, p.stderr)
+            p = subprocess.run([Path(d) / "a"], capture_output=True, text=True); expect(p.returncode != 0 or p.stdout != out, "not noticed: " + b)
+tests["memory that went back"] = given_back
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'
 IN_LISTS = [("[a removeObjectAtIndex:2];", None), ("[a insertObject:1 atIndex:3];", None), ("[a removeAllObjects]; [a removeObjectAtIndex:0];", None), ("[n removeObjectAtIndex:1];", None),
             ("[n insertObject:@\"b\" atIndex:2];", None), ("n[1] = @\"b\";", None), ("[a removeAllObjects]; Log(@\"%d\", a.lastObject);", None), ("[a removeAllObjects]; Log(@\"%d\", a.firstObject);", None),
