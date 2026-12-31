@@ -600,6 +600,8 @@ impl<'a> Text<'a> {
             (Number::Double, Number::UInt64) => ("double", "i64", "9221120237041090560"),
             (Number::Float, Number::UInt64) => ("float", "i32", "2143289344"),
             (Number::UInt64, Number::Double) => return self.line(format!("{d} = bitcast i64 {v} to double")),
+            // a number below 0 is a large one then: see `signs`
+            (Number::Int64, Number::UInt64) => return self.line(format!("{d} = add i64 {v}, 0")),
             (Number::UInt64, Number::Float) => {
                 self.line(format!("%.o{tag} = icmp ugt i64 {v}, 4294967295"));
                 self.guard(&format!("%.o{tag}"), tag);

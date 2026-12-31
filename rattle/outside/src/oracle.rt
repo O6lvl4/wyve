@@ -356,6 +356,7 @@ fn rebits(a: Number, b: Number, v: u64) -> R<u64> {
         (Number::Double, Number::UInt64) => Ok(of_double(double(v))),
         (Number::Float, Number::UInt64) => Ok(of_float(float(v))),
         (Number::UInt64, Number::Double) => Ok(v),
+        (Number::Int64, Number::UInt64) => Ok(v),
         (Number::UInt64, Number::Float) if v < 1 << 32 => Ok(v),
         _ => Err(Trap),
     }
