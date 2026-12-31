@@ -1,0 +1,121 @@
+// The search in the middle: `while (lo < hi) { mid = lo + (hi - lo) / 2; … }`, and the same with `lo <= hi`. `mid` is never less than `lo` and never more than
+// `hi`, and neither gets out of where it began: if that is within the arrays, each `mid` is, and it is asked once, before the loop. Does what `halved.rt`
+// does. No statement is changed.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Looping.wyv"
+#import "Facts.wyv"
+#import "Rounds.wyv"
+
+@interface Halves : Object
+/// The type of the three
+@property Number type;
+@property (copy) String *low;
+@property (copy) String *high;
+@property (copy) String *middle;
+/// The arrays that are read there, each with its length: as `SizeVal`s
+@property (strong) MutableArray<Val *> *ways;
+/// Is there something else in the loop than what may be there?
+@property BOOL failed;
+- (instancetype)init;
+/// `x / 2` or `x >> 1`: the `x`, or `nil`
++ (Val *)half:(Val *)e type:(Number)t;
+/// `lo + (hi - lo) / 2`, or `(lo + hi) / 2`
+- (BOOL)isMiddle:(Val *)e;
+/// `e` with each element at the middle read as one that is there
+- (Val *)value:(Val *)e;
+/// What may be in the loop, and no more than the middle, or one next to it, is put into the ends
+- (Code *)code:(Code *)c;
+- (MutableArray<Code *> *)codes:(Array<Code *> *)all;
+/// What comes in place of `while (c) b`, or `nil`
++ (MutableArray<Code *> *)loop:(Val *)c body:(Array<Code *> *)b;
+@end
+@implementation Halves
+- (instancetype)init { self.low = @""; self.high = @""; self.middle = @""; self.ways = [MutableArray array]; return self; }
++ (Val *)half:(Val *)e type:(Number)t
+{
+    if (e.kind != BinVal || e.type != t || (e.op != Div && e.op != ShiftRight)) { return nil; }
+    Val *k = e.parts[1]; return k.kind == LitVal && k.type == t && k.bits == (e.op == Div ? 2 : 1) ? e.parts[0] : nil;
+}
+- (BOOL)isMiddle:(Val *)e
+{
+    Number t = self.type;
+    if (e.kind == BinVal && e.type == t && e.op == Add) {
+        Val *far = [Halves half:e.parts[1] type:t];
+        if (far == nil || ![Bitwise is:e.parts[0] type:t variable:self.low]) { return NO; }
+        return far.kind == BinVal && far.type == t && far.op == Sub && [Bitwise is:far.parts[0] type:t variable:self.high] && [Bitwise is:far.parts[1] type:t variable:self.low];
+    }
+    Val *sum = [Halves half:e type:t];
+    if (sum == nil) { return NO; }
+    if (sum.kind != BinVal || sum.type != t || sum.op != Add) { return NO; }
+    Val *a = sum.parts[0]; Val *b = sum.parts[1];
+    return ([Bitwise is:a type:t variable:self.low] && [Bitwise is:b type:t variable:self.high]) || ([Bitwise is:a type:t variable:self.high] && [Bitwise is:b type:t variable:self.low]);
+}
+- (Val *)value:(Val *)e
+{
+    if (e.kind == LoadVal) {
+        Val *i = e.parts[0]; BOOL isThere = NO;
+        if (self.type == UInt64Number) { isThere = [Bitwise is:i type:UInt64Number variable:self.middle]; }
+        else if (i.kind == ConvVal && i.type == IntNumber && i.to == UInt64Number) { isThere = [Bitwise is:i.parts[0] type:IntNumber variable:self.middle]; }
+        if (isThere) {
+            Val *way = [Val size:e.name length:e.limit]; BOOL isKnown = NO; for (Val *w in self.ways) { if ([w isSame:way]) { isKnown = YES; } }
+            if (!isKnown) { [self.ways addObject:way]; }
+            // so that LLVM sees that it is not below 0
+            if (self.type == IntNumber) { i = [Val from:IntNumber to:UInt64Number of:[Rounds make:IntNumber op:BitAnd of:i.parts[0] and:[Val lit:IntNumber bits:0x7fffffff]]]; }
+            return [Val load:e.type from:e.name length:@"#within" at:i];
+        }
+    } else if (e.kind != BinVal && e.kind != CmpVal && e.kind != NegVal && e.kind != MathVal && e.kind != ConvVal) { return e; }
+    Val *new = [Val make:e.kind type:e.type]; new.to = e.to; new.op = e.op; new.name = e.name; new.limit = e.limit; new.bits = e.bits;
+    for (Val *a in e.parts) { [new.parts addObject:[self value:a]]; }
+    return new;
+}
+- (Code *)code:(Code *)c
+{
+    Number t = self.type;
+    switch (c.kind) {
+        case AssumeCode: case RetCode: return c;
+        case GiveCode: { Code *g = [Code make:GiveCode]; g.type = c.type; [g.values addObject:[self value:c.values[0]]]; return g; }
+        case IfCode: { Code *new = [Code when:[self value:c.values[0]]]; [new.body addObjectsFromArray:[self codes:c.body]]; [new.otherwise addObjectsFromArray:[self codes:c.otherwise]]; return new; }
+        case SetCode: {
+            BOOL up = [c.name isEqualToString:self.low]; Val *e = c.values[0];
+            if (!up && ![c.name isEqualToString:self.high]) {
+                if ([c.name isEqualToString:self.middle]) { self.failed = YES; return c; }
+                return [Code set:c.type name:c.name to:[self value:e]];
+            }
+            if ([Bitwise is:e type:c.type variable:self.middle]) { return c; }
+            if (e.kind != BinVal || e.type != t || e.op != (up ? Add : Sub)) { self.failed = YES; return c; }
+            if (![Bitwise is:e.parts[0] type:t variable:self.middle] || e.parts[1].type != t || ![Bitwise is:e.parts[1] number:1]) { self.failed = YES; return c; }
+            // a `UInteger` that is 0 has nothing below it, so that is asked as before
+            return [Code set:c.type name:c.name to:[Rounds make:t op:(up ? WrapAdd : t == IntNumber ? WrapSub : Sub) of:e.parts[0] and:e.parts[1]]];
+        }
+        default: self.failed = YES; return c;
+    }
+}
+- (MutableArray<Code *> *)codes:(Array<Code *> *)all { MutableArray<Code *> *out = [MutableArray array]; for (Code *c in all) { [out addObject:[self code:c]]; } return out; }
++ (MutableArray<Code *> *)loop:(Val *)c body:(Array<Code *> *)b
+{
+    Number t = c.type;
+    if (c.kind != CmpVal || (t != UInt64Number && t != IntNumber) || (c.op != Less && c.op != LessEqual)) { return nil; }
+    if (c.parts[0].kind != VarVal || c.parts[1].kind != VarVal) { return nil; }
+    MutableArray<Code *> *all = [Bitwise listed:b];
+    if (all.count == 0) { return nil; }
+    Code *first = all[0]; Halves *h = [[Halves alloc] init]; h.type = t; h.low = c.parts[0].name; h.high = c.parts[1].name; h.middle = first.name;
+    if (first.kind != SetCode || first.type != t || [h.middle isEqualToString:h.low] || [h.middle isEqualToString:h.high] || [h.low isEqualToString:h.high]) { return nil; }
+    if (![h isMiddle:first.values[0]]) { return nil; }
+    MutableArray<Code *> *turned = [MutableArray array];
+    for (UInteger k = all.count; k > 1; k--) { Code *new = [h code:all[k - 1]]; if (h.failed) { return nil; } [turned addObject:new]; }
+    if (h.ways.count == 0) { return nil; }
+    Val *low = [Val var:t name:h.low]; Val *high = [Val var:t name:h.high]; Val *far = [Rounds make:t op:WrapSub of:high and:low];
+    MutableArray<Code *> *round = [MutableArray array]; [round addObject:[Code set:t name:h.middle to:[Rounds make:t op:WrapAdd of:low and:[Rounds make:t op:ShiftRight of:far and:[Val lit:t bits:1]]]]];
+    for (UInteger k = turned.count; k > 0; k--) { [round addObject:turned[k - 1]]; }
+    Code *quick = [Facts repeat:c body:round]; Val *end = t == IntNumber ? [Val from:IntNumber to:UInt64Number of:high] : high;
+    // `hi` is one past the end, or the last one
+    for (Val *w in h.ways) { if (![w.limit isEqualToString:@"#within"]) { quick = [Rounds when:[Val compare:UInt64Number with:(c.op == Less ? LessEqual : Less) of:end and:w] then:@[quick] otherwise:@[]]; } }
+    quick = [Rounds when:[Val compare:t with:Less of:high and:[Val lit:t bits:(UInt64)1 << (t == IntNumber ? 30 : 62)]] then:@[quick] otherwise:@[]];
+    if (t == IntNumber) { quick = [Rounds when:[Val compare:t with:GreaterEqual of:low and:[Val lit:t bits:0]] then:@[quick] otherwise:@[]]; }
+    // there is a round, so `hi` is no less than `lo`; it is over after that, or it goes on as it is written
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Rounds when:c then:@[quick] otherwise:@[]]]; [out addObject:[Facts repeat:c body:b]]; return out;
+}
+@end

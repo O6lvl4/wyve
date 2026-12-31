@@ -1,5 +1,5 @@
 // The optimizer without its sweeps: a loop does eight rounds after one question whether its numbers are small, and none of them needs a check then. Does
-// what `bits.rt` does and what `opt.rt` does with a loop that nothing else there takes. As in `Facts.wyv` no statement is changed, and some are there more
+// what `bits.rt` does and what `opt.rt` does with a loop that `Halves.wyv` and `Freed.wyv` do not take, and no sweep. As in `Facts.wyv` no statement is changed, and some are there more
 // than once in what comes out.
 
 #import "Tree.wyv"
@@ -8,6 +8,8 @@
 #import "Looping.wyv"
 #import "Facts.wyv"
 #import "Spans.wyv"
+#import "Halves.wyv"
+#import "Freed.wyv"
 
 /// What a loop over numbers with a sign asks before it does several rounds without a check, as `Asking` in `opt.rt`
 typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked;
@@ -111,6 +113,8 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 + (Code *)late:(Val *)c body:(Array<Code *> *)b type:(Number)t slow:(Array<Code *> *)slow;
 - (MutableArray<Code *> *)all:(Array<Code *> *)all known:(Learnt *)known;
 - (MutableArray<Code *> *)loop:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known;
+/// `while (c) b`, one round after the other
+- (MutableArray<Code *> *)looked:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known;
 /// `if ([all has:x]) { n += 1; }` as `n += [all has:x] ? 1 : 0`, which LLVM does without a jump
 + (MutableArray<Code *> *)counted:(Array<Code *> *)all;
 + (BOOL)does:(Val *)e ask:(String *)answer;
@@ -549,6 +553,17 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     return out;
 }
 - (MutableArray<Code *> *)loop:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known
+{
+    MutableArray<Code *> *halves = [Halves loop:c body:b];
+    if (halves != nil) { return halves; }
+    MutableArray<Code *> *free = [MutableArray array]; Freed *n = [Freed nest:c body:b into:free];
+    if (n == nil) { return [self looked:c body:b known:known]; }
+    Learnt *none = [[Learnt alloc] init]; MutableArray<Code *> *quick = [self all:free known:none];
+    for (UInteger k = n.asks.count; k > 0; k--) { Code *w = [Rounds when:n.asks[k - 1] then:quick otherwise:@[]]; [quick removeAllObjects]; [quick addObject:w]; }
+    // it is over then, if all that was so
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Rounds when:c then:quick otherwise:@[]]]; [out addObjectsFromArray:[self looked:c body:b known:none]]; return out;
+}
+- (MutableArray<Code *> *)looked:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known
 {
     MutableArray<Code *> *out = [MutableArray array]; MutableArray<String *> *l = [MutableArray array];
     if ([Rounds isSmall:b into:l]) {
