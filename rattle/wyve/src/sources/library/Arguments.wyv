@@ -1,8 +1,8 @@
 // `[ProcessInfo arguments]`, the first of which is the program itself.
-@interface Arguments
+@interface Wyve$Arguments
 + (Array<String *> *)arguments;
 @end
-@implementation Arguments
+@implementation Wyve$Arguments
 + (Array<String *> *)arguments
 {
     MutableArray<String *> *all = [MutableArray array];

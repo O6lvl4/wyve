@@ -257,7 +257,7 @@
     }
     UInteger line = ts[start].line; String *a = ts[all].text; String *n = ts[start + 1].text;
     for (UInteger i = 0; i < start; i++) { [out addObject:ts[i]]; }
-    [Scan put:[String stringWithFormat:@"void ) { Wyve$Array < Wyve$String * > * %@ = [ Arguments arguments ] ; int %@ = ( int ) %@ . count ;", a, n, a] line:line into:out];
+    [Scan put:[String stringWithFormat:@"void ) { Wyve$Array < Wyve$String * > * %@ = [ Wyve$Arguments arguments ] ; int %@ = ( int ) %@ . count ;", a, n, a] line:line into:out];
     for (UInteger i = k + 2; i < ts.count; i++) { [out addObject:ts[i]]; }
 }
 /// `MakeRange(a, b)` is `(Range){a, b}`

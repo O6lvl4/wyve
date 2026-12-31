@@ -6,12 +6,14 @@
 //!
 //! A Cortex-M is such a machine whose addresses have 32 bits, as in WebAssembly: `--target thumbv7em-none-eabihf` and the like. See `for_thumb`.
 //!
-//! An interrupt may come while the program is in the middle of taking memory. So nothing that one calls may take any: `taking`.
+//! An interrupt may come while the program is in the middle of taking memory. So nothing that one calls may take any: `taking`. And what is
+//! `@interruptible` may be stopped in the middle itself, while others go on, so it may not either.
 
 use std::collections::{BTreeMap, BTreeSet};
 use crate::load::is_prelude;
+use crate::program::Program;
 use crate::sources;
-use crate::typed::{Def, Prog};
+use crate::typed::{symbol_of, Def, Prog};
 
 /// The functions of C that are here by another name
 const OWN: [(&str, &str); 5] = [("malloc", "wyve_bare_malloc"), ("calloc", "wyve_bare_calloc"), ("realloc", "wyve_bare_realloc"),
@@ -222,8 +224,26 @@ fn shown(prog: &Prog, symbol: &str) -> Option<String> {
     })
 }
 
+/// The symbols of the methods with `@interruptible`. One that is compiled once for each type or block that it is passed has none of its own,
+/// and could not be looked at: that is an error.
+pub fn stopped(module: &Program, prog: &Prog) -> Result<Vec<String>, String> {
+    let declared = module.ifaces.iter().chain(module.extensions.iter()).flat_map(|i| i.1.iter().map(|s| (&i.0, s)));
+    let written = module.impls.iter().flat_map(|i| i.1.iter().map(|d| (&i.0, &d.0)));
+    let mut out: Vec<String> = Vec::new();
+    for (iface, s) in declared.chain(written).filter(|m| m.1.contracts.seen.iter().any(|c| c == "interruptible")) {
+        // the method of an object is a function that takes the object
+        let names = [symbol_of(iface, s.method, &s.selector), symbol_of(iface, false, &s.selector)];
+        match names.into_iter().find(|n| prog.iter().any(|d| d.0 == *n)) {
+            Some(n) => if !out.contains(&n) { out.push(n) },
+            None => return Err(format!("`{}` is `@interruptible`, and is not one function that can be looked at: it takes a block or an `id<...>`, or nothing calls it", s.selector)),
+        }
+    }
+    Ok(out)
+}
+
 /// Which of the methods `called`, given by their symbols, take or give back memory in the module `ir`, and by way of which other one.
-pub fn taking(ir: &str, prog: &Prog, called: &[String]) -> Vec<String> {
+/// `stops`: they are `@interruptible`, and not called by an interrupt.
+pub fn taking(ir: &str, prog: &Prog, called: &[String], stops: bool) -> Vec<String> {
     let mut uses: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for one in ir.split("\ndefine ").skip(1) {
         // the head has the name, and the text ends where the function does
@@ -240,7 +260,12 @@ pub fn taking(ir: &str, prog: &Prog, called: &[String]) -> Vec<String> {
         while let Some((n, by)) = left.pop() {
             if is_memory(n) {
                 let way = by.map_or(String::new(), |b| format!(" by way of `{b}`"));
-                out.push(format!("`{}` is called by an interrupt and takes memory{way}: the program may be in the middle of taking some itself", shown(prog, first).unwrap_or(first.clone())));
+                let name = shown(prog, first).unwrap_or(first.clone());
+                out.push(if stops {
+                    format!("`{name}` is `@interruptible` and takes memory{way}: it may be stopped in the middle of that, and then others take some")
+                } else {
+                    format!("`{name}` is called by an interrupt and takes memory{way}: the program may be in the middle of taking some itself")
+                });
                 break;
             }
             if !seen.insert(n) {

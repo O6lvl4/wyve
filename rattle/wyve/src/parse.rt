@@ -786,6 +786,8 @@ impl Parser {
                     self.expect(")")?;
                 }
                 "async" => c.task = Some(0),
+                // that it was seen is all there is to know: `bare::stopped`
+                "interruptible" => {}
                 "symbol" => {
                     self.expect("(")?;
                     let name = match self.next().kind {

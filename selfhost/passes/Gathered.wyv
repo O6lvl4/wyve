@@ -48,7 +48,7 @@
 /// What a dictionary for such a set holds
 + (String *)plain:(String *)set { return set.length > 1 ? [String stringWithFormat:@"%@, BOOL", [set substringFromIndex:1]] : @"BOOL"; }
 /// What has the functions about two such sets
-+ (String *)about:(String *)set { return set.length > 1 ? [@"Wyve$Sets" stringByAppendingString:[set substringFromIndex:1]] : @"Sets"; }
++ (String *)about:(String *)set { return set.length > 1 ? [@"Wyve$Sets" stringByAppendingString:[set substringFromIndex:1]] : @"Wyve$Sets"; }
 + (String *)named:(String *)set { return set.length > 1 ? [set substringFromIndex:1] : @"Wyve$String *"; }
 + (void)plainSig:(Sig *)s
 {

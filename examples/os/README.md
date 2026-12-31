@@ -40,8 +40,8 @@ $ qemu-system-arm -M mps2-an385 -nographic -semihosting -kernel os.elf
 For a micro:bit it is `thumbv6m-none-eabi`, `cortex-m0`, `microbit.ld` and `-M microbit`. See [`examples/cortex-m`](../cortex-m/README.md).
 
 **What it does not do**
-- **A worker cannot make strings, arrays or objects.** It may be stopped in the middle of that, and there is one memory for all. `wyvec` does not
-  refuse it here, as it does for an interrupt; a test looks at it for this program.
+- **A worker cannot make strings, arrays or objects.** It may be stopped in the middle of that, and there is one memory for all.
+  [`@interruptible`](../../docs/language.md#without-a-system) in front of `run:` has `wyvec` refuse it.
 - **A `step` has to come to an end.** Only a worker is stopped by the timer. There are two, with 1 KB for the stack of each.
 - It is not for a Cortex-M4 with a unit for floats, whose registers `switch.S` does not keep.
 - Nothing keeps one task out of the memory of another. When the memory is used up or a check fails, all of it stops.

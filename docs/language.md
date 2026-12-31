@@ -146,7 +146,7 @@ Packages are kept in `~/.cache/wyve/packages`, or where `WYVE_PACKAGES` says.
 These names are the language's, and no type of a program can have one; nor `Struct`, `Array`, `MutableArray`,
 `Dictionary`, `MutableDictionary`, `Log` and `Print`. `File`, `Input`, `ProcessInfo`, `Bits` and `Math` only come with it:
 a type of your own by such a name goes before them, wherever it is seen. Up to 0.3 all of them began
-with `WYV`. `python3 tools/drop_prefix.py <folder>` rewrites older sources.
+with `WYV`. `wyvec run tools/drop_prefix.wyv -- <folder>` rewrites older sources.
 
 What comes with the language is a package, `Wyve`, to the compiler. A program sees the names above and those this text tells of; what
 they are made of has names that cannot be written in a program. So any other name is free, and no package can be called `Wyve`.
@@ -1018,6 +1018,16 @@ wyve_heap_end = .;
 - When it is used up, the program stops. What an `@autoreleasepool` has made is there again after it.
 - **What an interrupt calls cannot take memory**, by itself or by way of another method: the program may be in the middle of taking some.
   `wyvec` says which method does. What an interrupt has to tell goes through a `Shared`.
+- **A method that may be stopped anywhere says `@interruptible`**, such as the work of a task that an operating system takes the processor
+  away from. It cannot take memory either, by whatever way: it could be stopped in the middle of that, and then others take some.
+  `wyvec` cannot see by itself who is stopped, as that is done in assembly. See [`examples/os`](../examples/os/README.md).
+
+  ```objc
+  @interface Workers
+  @interruptible
+  + (void)run:(UInt32)number;
+  @end
+  ```
 - An object with all of its properties has at most 4008 bytes. The objects of a kind that are gone leave their room to others of the
   same size.
 - It is for one processor.
@@ -1653,6 +1663,7 @@ parameter's type as in C, `(float *restrict)x`, and `@layout`, which goes before
 | `@bounds(x: n)` | both | `x` holds `n` elements. A kernel must prove its subscripts; a function checks them |
 | `@vectorize(require, width: 8, interleave: 4)` | kernel | The loop must be vectorized like this |
 | `@fp(reassoc)` | function | Its loops that only add up, `sum += …`, do so in lanes, and the order is always the same: see below |
+| `@interruptible` | both | It may be stopped anywhere, so it takes no memory, by itself or through others. For programs [without a system](#without-a-system) |
 | `@limit(n: 256)` | kernel | `n` is at most 256, so the loop has a ceiling |
 | `@profile(airborne)` | kernel | `@effect`, a length for every array and a limit for every loop are required |
 | `@product(require)` | function | Runs a whole matrix product, written as the three loops of a textbook, on Arm's matrix unit (SME2). Where there is none, on the vectors that any CPU has |
