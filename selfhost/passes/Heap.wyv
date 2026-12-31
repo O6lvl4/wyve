@@ -18,6 +18,7 @@
 #import "../Blocks.wyv"
 #import "../Changing.wyv"
 #import "../Seeing.wyv"
+#import "../Shapes.wyv"
 #import "../Format.wyv"
 
 /// A value, and its type if it is an object, or an empty one
@@ -363,7 +364,11 @@
 - (void)apart:(Array<Expr *> *)before after:(Array<Worth *> *)after line:(UInteger)line;
 - (void)arguments:(Array<Expr *> *)all from:(UInteger)from of:(Sig *)s line:(UInteger)line into:(MutableArray<Worth *> *)out;
 - (String *)version:(String *)of sig:(Sig *)s selector:(String *)selector all:(Array<Expr *> *)all from:(UInteger)from given:(Array<Worth *> *)given line:(UInteger)line;
-- (void)loses:(Array<Expr *> *)all from:(UInteger)from given:(Array<Worth *> *)given selector:(String *)selector line:(UInteger)line;
+- (void)holds:(String *)x type:(String *)t;
+- (String *)along:(String *)rest from:(String *)type;
+- (String *)heldIn:(String *)x;
+- (String *)unnamed:(Expr *)e line:(UInteger)line;
+- (String *)loses:(Array<Expr *> *)all from:(UInteger)from given:(Array<Worth *> *)given selector:(String *)selector to:(Expr *)to line:(UInteger)line;
 - (void)seen:(Array<Expr *> *)all from:(UInteger)from by:(Sig *)s of:(String *)of selector:(String *)selector given:(Array<Worth *> *)given into:(MutableArray<String *> *)which;
 - (Worth *)sent:(Expr *)whole to:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line;
 - (Expr *)store:(Expr *)e in:(FoundSeat *)to own:(BOOL)own add:(BOOL)add line:(UInteger)line;
@@ -735,6 +740,7 @@
         if (t.length == 0) { continue; }
         if ([t hasPrefix:@"^"]) { [self see:[@"^" stringByAppendingString:p.name] type:t]; }
         else if ([self object:t].length == 0 && ![t containsString:@" "]) { [self see:[@"#" stringByAppendingString:p.name] type:t]; }
+        else if ([self object:t].length == 0) { [self holds:p.name type:t]; }
         String *in = [self inResult:t];
         if (in.length > 0) { [self see:[p.name stringByAppendingString:@".value"] type:in]; }
     }
@@ -1163,11 +1169,15 @@
         if (self.unclear) { [self moreThanOne:selector line:line]; return [Worth of:e type:@""]; }
     }
     [self arguments:e.parts from:0 of:s line:line into:given];
-    if (!s) { [self loses:e.parts from:0 given:given selector:selector line:line]; }
     if ([self failed]) { return [Worth of:e type:@""]; }
     // a struct's method, where it is known which struct that is
     String *whose = to;
     if (!isThere) { whose = [self structOf:to]; if (whose.length > 0) { if (![self declared:whose selector:selector isMethod:YES]) { whose = @""; } } }
+    if (!s && whose.length == 0) {
+        whose = [self loses:e.parts from:0 given:given selector:selector to:[Ways variable:to] line:line];
+        if ([self failed]) { return [Worth of:e type:@""]; }
+        if (whose.length > 0) { s = [self declared:whose selector:selector isMethod:YES]; [given removeAllObjects]; [self arguments:e.parts from:0 of:s line:line into:given]; }
+    }
     new.selector = [self version:whose sig:s selector:selector all:e.parts from:0 given:given line:line];
     [self apart:e.parts after:given line:line];
     for (Worth *g in given) { [new.parts addObject:g.e]; }
@@ -1236,8 +1246,17 @@
     Sig *s = [self called:@"" selector:e.selector];
     if (self.unclear) { [self moreThanOne:e.selector line:line]; return to; }
     [self arguments:e.parts from:1 of:s line:line into:given];
-    if (!s) { [self loses:e.parts from:1 given:given selector:e.selector line:line]; }
     if ([self failed]) { return to; }
+    String *whose = s ? @"" : [self loses:e.parts from:1 given:given selector:e.selector to:e.parts[0] line:line];
+    if ([self failed]) { return to; }
+    if (whose.length > 0) {
+        // now it is known which method that is, and it gets the array itself
+        s = [self declared:whose selector:e.selector isMethod:YES]; [given removeAllObjects]; [self arguments:e.parts from:1 of:s line:line into:given];
+        if ([self failed]) { return to; }
+        Expr *own = [Expr send:[self version:whose sig:s selector:e.selector all:e.parts from:1 given:given line:line] to:to.e];
+        for (Worth *g in given) { [own.parts addObject:g.e]; }
+        return [Worth of:own type:[self givenBy:s]];
+    }
     String *same = [self version:@"" sig:s selector:e.selector all:e.parts from:1 given:given line:line];
     Expr *new = [Expr send:same.length > 0 ? e.selector : same to:to.e];
     for (Worth *g in given) { [new.parts addObject:g.e]; }
@@ -1419,10 +1438,74 @@
     for (UInteger i = from; i < all.count; i++) { if (![seeing isQuiet:all[i] env:self.env] || [self endsOne:all[i]]) { return; } }
     for (UInteger i in at) { given[i].e = given[i].e.parts[0]; [which addObject:[String stringWithFormat:@"%zu", i]]; }
 }
-/// A struct without a name gets this message, so which method it is, is not known here, and an array of an object among `all` was copied. If a method with this
-/// selector could change that array, what it does would be lost
-- (void)loses:(Array<Expr *> *)all from:(UInteger)from given:(Array<Worth *> *)given selector:(String *)selector line:(UInteger)line
+/// The variable `x` is an array or a dictionary of structs, if the last word of its type is one
+- (void)holds:(String *)x type:(String *)t
 {
+    String *of = [t componentsSeparatedByString:@" "].lastObject;
+    if ([self.program structNamed:of]) { [self see:[@"[]" stringByAppendingString:x] type:of]; }
+}
+/// The type of what the way `rest` leads to from a `type`, through the parts of structs and what their arrays hold. Empty for a number, or if it is not known
+- (String *)along:(String *)rest from:(String *)type
+{
+    String *t = type;
+    for (String *f in [rest componentsSeparatedByString:@"."]) {
+        if (f.length == 0 || t.length == 0) { continue; }
+        String *held = [Shapes held:self.program.lists by:f of:t];
+        t = held.length > 0 ? held : [self.program partOf:t field:f];
+    }
+    return t;
+}
+/// What the variable `x` holds, if it is an array or a dictionary of structs
+- (String *)heldIn:(String *)x
+{
+    String *of = [@"[]" stringByAppendingString:x];
+    for (UInteger i = self.env.count; i > 0; i--) {
+        if ([self.env[i - 1].name isEqualToString:x]) { return @""; }
+        if ([self.env[i - 1].name isEqualToString:of]) { return self.env[i - 1].type; }
+    }
+    return @"";
+}
+/// The struct that `e` is, which has no name: an element of an array or a dictionary, a part of one, a new one, or what a method returns. Empty if it is
+/// not known here
+- (String *)unnamed:(Expr *)e line:(UInteger)line
+{
+    if (e.kind == VarExpr) { return [self structOf:e.name]; }
+    if (e.kind == CondExpr) { String *a = [self unnamed:e.parts[1] line:line]; return [a isEqualToString:[self unnamed:e.parts[2] line:line]] ? a : @""; }
+    if (e.kind == IndexExpr) {
+        UInteger before = self.program.mistakes.count; FoundSeat *a = [self arrayIn:e.name line:line];
+        if ([self failedSince:before]) { return @""; }
+        if (a) { return [Rows hasValues:a.type] ? [self along:a.rest from:[Rows heldBy:a.type]] : @""; }
+        String *head = [Walk head:e.name]; String *t = [self heldIn:head];
+        if (t.length == 0) { if (head.length == e.name.length) { return @""; } t = [self structOf:head]; }
+        return head.length == e.name.length ? t : [self along:[e.name substringFromIndex:head.length + 1] from:t];
+    }
+    if (e.kind == CallExpr) {
+        if ([e.selector isEqualToString:@"#make"]) { return e.name; }
+        BOOL isType = NO;
+        if (![self knows:e.name]) { isType = [self.program structNamed:e.name] != nil; }
+        Sig *s = nil;
+        if (isType) {
+            s = [self declared:e.name selector:e.selector isMethod:NO];
+            if (!s && ([e.selector isEqualToString:@"new"] || [e.selector isEqualToString:@"alloc"])) { return e.name; }
+        } else { String *t = [self structOf:e.name]; s = t.length > 0 ? [self declared:t selector:e.selector isMethod:YES] : [self ofObject:[Ways variable:e.name] selector:e.selector]; }
+        if (!s) { if (![self knows:e.name]) { s = [self declared:e.name selector:e.selector isMethod:NO]; } }
+        if (!s) { return @""; }
+        return s.gift == StructGiven ? s.of : @"";
+    }
+    if (e.kind == SendExpr) {
+        Expr *to = e.parts[0]; String *t = [self unnamed:to line:line];
+        if (t.length > 0 && [e.selector hasPrefix:@"."]) { return [self along:e.selector from:t]; }
+        Sig *s = t.length > 0 ? [self declared:t selector:e.selector isMethod:YES] : [self ofObject:to selector:e.selector];
+        if (!s) { return [e.selector hasPrefix:@"init"] ? t : @""; }
+        return s.gift == StructGiven && s.of.length > 0 ? s.of : [e.selector hasPrefix:@"init"] ? t : @"";
+    }
+    return @"";
+}
+/// The struct without a name that gets this message, if an array of an object among `all` was copied for it that a method with this selector could change:
+/// what that does would be lost. Empty if there is no such thing
+- (String *)loses:(Array<Expr *> *)all from:(UInteger)from given:(Array<Worth *> *)given selector:(String *)selector to:(Expr *)to line:(UInteger)line
+{
+    if (to.kind == VarExpr) { if ([self heldIn:to.name].length > 0) { return @""; } }
     for (UInteger i = 0; i < given.count; i++) {
         Expr *a = all[from + i]; Expr *g = given[i].e;
         if (g.kind != CallExpr || ![g.selector isEqualToString:@"copied:"] || [a.selector isEqualToString:@"mutableCopy"] || [a.selector isEqualToString:@"copy"]) { continue; }
@@ -1431,12 +1514,15 @@
             for (Sig *s in n.sigs) {
                 if (!s.isMethod || ![s.selector isEqualToString:selector] || i >= s.params.count) { continue; }
                 if (![s.params[i].typeName hasPrefix:@"growing "]) { continue; }
+                String *t = [self unnamed:to line:line];
+                if (t.length > 0) { return [self declared:t selector:selector isMethod:YES] ? t : @""; }
                 String *how = [selector stringByReplacingOccurrencesOfString:@":" withString:@": "]; how = [how hasSuffix:@" "] ? [how substringToIndex:how.length - 1] : how;
-                [self unsupported:[String stringWithFormat:@"`%@` of a struct without a name, which may change the array of an object that it gets: give the struct a name first, as in `%@ b = …; [b %@…];`,", how, n.name, selector] line:line];
-                return;
+                [self unsupported:[String stringWithFormat:@"`%@` may change the array of an object that it gets, and which struct gets the message is not known here: give the struct a name first, as in `%@ b = …; [b %@…];`,", how, n.name, selector] line:line];
+                return @"";
             }
         }
     }
+    return @"";
 }
 /// The selector for what is given to the method `s` of `of`: of a version of it, if that takes a `MutableArray<int> *` and gets one that an
 /// object has. Nothing is copied then. Nor if it takes an `Array<Token> *`, and nobody could tell that this is no copy. `all`: what was written, from
@@ -2321,6 +2407,7 @@
         if (![t isEqualToString:@"frozen"] && ![t isEqualToString:@"fixed"]) {
             [self see:x type:@""];
             if (s.kind == RecordStmt && ![t hasPrefix:@"#"]) { [self see:[@"#" stringByAppendingString:x] type:t]; }
+            if (s.kind != RecordStmt) { [self holds:x type:t]; }
         }
     }
     if (s.kind == DeclareStmt || s.kind == BufferStmt) { [self see:x type:@""]; }
