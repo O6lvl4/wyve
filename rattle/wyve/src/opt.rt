@@ -950,7 +950,7 @@ fn ahead(t: Number, s: &Code) -> Code {
 /// `b` only sets variables, so nobody can tell that it ran twice. It cannot stop where `slow` does not: up to where an
 /// `int` does not fit all is as it was, and there `slow` stops. It ends, as `i` grows by 1 whatever the `int`s are. With a jump for each check LLVM made jumps of the rest too,
 /// and lists of 12 bytes took 2.3 times as long as in C. To note for each step whether it fits took 1.9 times.
-fn late(t: Number, c: &Val, b: &Code, slow: &Code) -> Option<Code> {
+fn without_jumps(t: Number, c: &Val, b: &Code, slow: &Code) -> Option<Code> {
     // ten times as much fits
     let bits: u64 = if t == Number::Int { 27 } else { 59 };
     let (i, h) = below_of(c)?;
@@ -979,7 +979,91 @@ fn late(t: Number, c: &Val, b: &Code, slow: &Code) -> Option<Code> {
     let fast = repeat(c.clone(), branch(left(i, h, 4), four, repeat(c.clone(), turn)));
     let large = cmp(t, Op::Ne, int(Op::Shr, var(t, LATE), Val::Lit(t, bits + 1)), Val::Lit(t, 0));
     let few = seq(keep, seq(fast, branch(large, seq(back, slow.clone()), Code::Skip)));
-    Some(branch(left(i, h, FEW), slow.clone(), few))
+    Some(few)
+}
+
+/// That for a loop with few rounds, and `first` and then `slow` for any other.
+fn late(t: Number, c: &Val, b: &Code, first: Code, slow: &Code) -> Option<Code> {
+    let (i, h) = below_of(c)?;
+    let few = without_jumps(t, c, b, slow)?;
+    Some(branch(left(i, h, FEW), if first == Code::Skip { slow.clone() } else { seq(first, slow.clone()) }, few))
+}
+
+/// Without the question whether the element `i` is there, of arrays with `h` elements: it is asked where `i` is below something that is no
+/// more than `h`, which LLVM does not see for each of many rounds.
+fn there(e: &Val, i: &str, h: &str) -> Val {
+    let go = |e: &Val| Box::new(there(e, i, h));
+    match e {
+        Val::Bin(t, op, a, b) => Val::Bin(*t, *op, go(a), go(b)),
+        Val::Cmp(t, op, a, b) => Val::Cmp(*t, *op, go(a), go(b)),
+        Val::Fma(t, a, b, c) => Val::Fma(*t, go(a), go(b), go(c)),
+        Val::Neg(t, a) => Val::Neg(*t, go(a)),
+        Val::Math(t, f, a) => Val::Math(*t, *f, go(a)),
+        Val::Conv(s, t, a) => Val::Conv(*s, *t, go(a)),
+        Val::Bits(s, t, a) => Val::Bits(*s, *t, go(a)),
+        Val::Load(t, a, len, at) if len == h && matches!(&**at, Val::Var(WORD, x) if x == i) => Val::Load(*t, a.clone(), String::from(crate::parallel::WITHIN), at.clone()),
+        Val::Load(t, a, len, at) => Val::Load(*t, a.clone(), len.clone(), go(at)),
+        e => e.clone(),
+    }
+}
+
+/// The same for statements, up to where `i` changes. `is_past` says whether that was.
+fn there_in(s: &Code, i: &str, h: &str, is_past: &mut bool) -> Code {
+    let of = |e: &Val, past: bool| if past { e.clone() } else { there(e, i, h) };
+    match s {
+        Code::Seq(a, b) => {
+            let a = there_in(a, i, h, is_past);
+            seq(a, there_in(b, i, h, is_past))
+        }
+        Code::Set(t, x, e) => {
+            let e = of(e, *is_past);
+            *is_past = *is_past || x == i;
+            Code::Set(*t, x.clone(), e)
+        }
+        Code::If(c, a, b) => {
+            let c = of(c, *is_past);
+            let mut other = *is_past;
+            let a = there_in(a, i, h, is_past);
+            let b = there_in(b, i, h, &mut other);
+            *is_past = *is_past || other;
+            branch(c, a, b)
+        }
+        s => s.clone(),
+    }
+}
+
+/// From how many rounds on it is looked which way is faster, how many are taken to see, and how many times as many then go without jumps
+/// before it is looked again.
+const WORTH: usize = 16384;
+const TRIED: u64 = 256;
+const LONGER: u32 = 6;
+
+/// Before `while (i < h) b`, if there are many rounds: goes on without jumps as long as that is faster for these numbers.
+///
+/// Which one it is goes by whether the processor foresees the jumps, and so by what is in the array. 256 rounds go with jumps for the
+/// processor to learn, 256 more by the clock, and 256 without jumps by the clock. While these are faster, 16384 at a time go so, each time by the
+/// clock. The loop itself does the rest, and stays as it was: LLVM writes it out once for each state of its variables, and does not if
+/// it is in another. Both ways give the same, so what the clock says cannot be seen but in the time.
+fn unjumped(t: Number, c: &Val, b: &Code) -> Option<Code> {
+    let (i, h) = below_of(c)?;
+    let (to, many, at, took, one, turn, goes) = (".pick.to", ".pick.many", ".pick.at", ".pick.took", ".pick.one", ".pick.turn", ".pick.goes");
+    let part = cmp(WORD, Op::Lt, uv(i), uv(to));
+    let b = &there_in(b, i, h, &mut false);
+    let jumps = repeat(part.clone(), b.clone());
+    // where a number is too large, which is seldom, its part starts again as it is written
+    let none = without_jumps(t, &part, b, &jumps)?;
+    let clock = || Val::Math(WORD, MathOp::Clock, Box::new(u64_of(0)));
+    let end = |k: Val| seq(set(to, uv(h)), branch(cmp(WORD, Op::Lt, k.clone(), bin(Op::WrapSub, uv(h), uv(i))), set(to, bin(Op::Wrap, uv(i), k)), Code::Skip));
+    let timed = |s: Code| all_then(vec![set(at, clock()), s], set(took, bin(Op::WrapSub, clock(), uv(at))));
+    let learn = repeat(cmp(WORD, Op::Lt, uv(turn), u64_of(2)), all_then(vec![end(u64_of(TRIED)), timed(jumps)], set(turn, bin(Op::Wrap, uv(turn), u64_of(1)))));
+    let is_faster = cmp(WORD, Op::Lt, uv(took), uv(one));
+    let on = seq(
+        set(goes, u64_of(0)),
+        branch(is_faster, branch(c.clone(), set(goes, u64_of(1)), Code::Skip), Code::Skip),
+    );
+    let more = branch(cmp(WORD, Op::Eq, uv(many), u64_of(TRIED)), seq(set(many, u64_of(TRIED << LONGER)), set(one, bin(Op::WrapMul, uv(one), u64_of(1 << LONGER)))), Code::Skip);
+    let try_it = repeat(cmp(WORD, Op::Eq, uv(goes), u64_of(1)), all_then(vec![end(uv(many)), timed(none), on], more));
+    Some(all_then(vec![set(turn, u64_of(0)), set(took, u64_of(0)), learn, set(one, uv(took)), set(many, u64_of(TRIED)), set(goes, u64_of(1))], try_it))
 }
 
 /// From how many rounds on it is worth it, and a loop that adds up a few numbers in each round and stores them, if it is one for which the processor marks what does not fit.
@@ -1178,7 +1262,7 @@ fn looked(f: Option<&Fun>, how: Asking, c: &Val, b: &Code, known: &Ranges) -> Co
     }
     let Some(few) = calmly(how, c, b) else {
         let all = repeat(c.clone(), easy(rounds(f, how, b, &Vec::new())));
-        return late(Number::Int, c, b, &all).unwrap_or(all);
+        return late(Number::Int, c, b, Code::Skip, &all).unwrap_or(all);
     };
     let few = repeat(c.clone(), few);
     let few = match free(c, b, known) {
@@ -1193,7 +1277,13 @@ fn looked(f: Option<&Fun>, how: Asking, c: &Val, b: &Code, known: &Ranges) -> Co
     // the processor learns, takes 2 to 4 times as long, and that is not what counts. On an M4 all of them got slower.
     match how {
         Asking::Small | Asking::Pairs | Asking::Plain => all,
-        _ => late(Number::Int64, c, b, &all).unwrap_or(all),
+        _ => {
+            let first = match (below_of(c), unjumped(Number::Int64, c, b)) {
+                (Some((i, h)), Some(first)) => branch(left(i, h, WORTH), first, Code::Skip),
+                _ => Code::Skip,
+            };
+            late(Number::Int64, c, b, first, &all).unwrap_or(all)
+        }
     }
 }
 

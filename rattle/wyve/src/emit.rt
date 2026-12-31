@@ -575,6 +575,9 @@ impl<'a> Text<'a> {
             self.guard(&format!("%.o{tag}"), tag);
             return self.line(format!("{d} = call {ty} @llvm.cttz.{ty}({ty} {a}, i1 true)"));
         }
+        if f == MathOp::Clock {
+            return self.line(format!("{d} = call i64 @llvm.readcyclecounter()"));
+        }
         if f == MathOp::Ones {
             return self.line(format!("{d} = call {ty} @llvm.ctpop.{ty}({ty} {a})"));
         }

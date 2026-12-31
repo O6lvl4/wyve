@@ -102,7 +102,9 @@ pub enum MathOp { Sqrt, Floor, Ceil, Trunc, Round, Fabs, Abs, Lowest, Unforeseen
     /// How many bits of a number without a sign are 1. No source has a word for it: `bits.rt` finds the loops that count them
     Ones,
     /// That a number with a point fits where it is converted to, or that a note has been left: then what comes of it does not matter
-    Held }
+    Held,
+    /// How far the clock of the processor is, whatever it is given. Only `opt::picked` asks, and what a program answers never depends on it
+    Clock }
 
 impl MathOp {
     pub fn name(self) -> &'static str {
@@ -110,7 +112,7 @@ impl MathOp {
             MathOp::Sqrt => "sqrt", MathOp::Floor => "floor", MathOp::Ceil => "ceil", MathOp::Trunc => "trunc",
             MathOp::Round => "round", MathOp::Fabs => "fabs", MathOp::Abs => "abs", MathOp::Lowest => "__builtin_ctzll",
             MathOp::Unforeseen => "__builtin_unpredictable", MathOp::Mostly => "#mostly", MathOp::Seldom => "#seldom", MathOp::Ahead => "#ahead",
-            MathOp::Ones => "#ones", MathOp::Held => "#held",
+            MathOp::Ones => "#ones", MathOp::Held => "#held", MathOp::Clock => "#clock",
         }
     }
 
