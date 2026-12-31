@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6, 7, 8]}}
+    strategy: {fail-fast: false, matrix: {turn: [1]}}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -15,4 +15,4 @@ jobs:
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1 | sed 's/^/row /'
           b() { n=$1; f=$2; shift 2; clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 "$@" -w -c -x ir $f -o n.o && clang -O2 -w m.c n.o -lm -o $n; }
           grep -q avx512dq /proc/cpuinfo || exit 0
-          for f in before after; do clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -march=native -w -c -x ir t.$f.ll -o $f.o; objcopy -w -G '*_'$f $f.o; done; clang -O2 -w m.c before.o after.o -lm -o m && ./m
+          for a in znver4 icelake-server; do for f in n n4; do clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -march=$a -w -S -x ir $f.ll -o - | awk '/^N_(steps|rounds)_count_:/{p=1} p{print} /Lfunc_end/{p=0}' | sed "s/^/row $a $f /" | grep -vE '\.cfi|\.p2align|pushq|popq' | head -190; done; done
