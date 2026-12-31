@@ -13,7 +13,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1 | sed 's/^/row /'
-          b() { n=$1; f=$2; shift 2; clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 "$@" -w -c -x ir $f -o n.o && clang -O2 -w m.c n.o -lm -o $n; }
-          b() { n=$1; f=$2; shift 2; clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 "$@" -w -c -x ir $f.ll -o n.o; clang -O2 -w m.c n.o -o $n; ./$n $n; }
+          b() { n=$1; f=$2; shift 2; clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 "$@" -w -x ir $f.ll -lm -o $n || exit 0; best=999999; for k in 1 2 3 4 5 6 7; do s=$(date +%s%N); ./$n > out; e=$((($(date +%s%N) - s) / 10000)); [ $e -lt $best ] && best=$e; done; echo "row $n $best us*10 $(cat out)"; }
           b small-v3 small -march=x86-64-v3; b many-v3 many -march=x86-64-v3; b small-native small -march=native; b many-native many -march=native; b many-no512 many -march=native -mno-avx512f; b many-256 many -march=native -mprefer-vector-width=256; b small-256 small -march=native -mprefer-vector-width=256
-          for f in small-v3 many-native; do objdump -d --no-show-raw-insn $f | awk '/<W_all/{p=1} /^$/{p=0} p' | grep -nE 'div|cvt|ermq|insert|gather' | awk '{$2="";print "row '$f'",$0}' | head -28; done
+          for f in small-v3 many-native; do objdump -d --no-show-raw-insn $f | grep -E 'div.pd|div.sd|cvt.*2pd|cvt.*2sd|gather' | sed 's/^ *[0-9a-f]*:.//' | awk '{print $1, ($0 ~ /zmm/ ? "zmm" : $0 ~ /ymm/ ? "ymm" : "xmm")}' | sort | uniq -c | sed "s/^/row $f/"; done
