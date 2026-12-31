@@ -12556,7 +12556,8 @@ wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 46 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
 wyvec: the program was stopped by one of its run-time checks
-//////// aimed-heap.txt 47 0
+//////// aimed-heap.txt 47 stops
+wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 48 1
 error: this is no `Sq`
   --> @/a.wyv:72
