@@ -732,6 +732,19 @@ pub fn many_same(on: Machine) -> String {
     lines_of(&t.out)
 }
 
+/// Before the loop that makes a number of what passes: if there are 64, that is one comparison.
+pub fn all_at_once(u: &Scan, on: Machine) -> String {
+    let mut t = Text { u, on, wide: false, far: false, after: false, out: Vec::new() };
+    t.line(format!("%.all = icmp eq i64 %{}, 64", u.n));
+    t.line(String::from("br i1 %.all, label %.at.once, label %.one.by.one"));
+    t.line(String::from(".at.once:"));
+    t.vector(".x", "0", 64);
+    t.line(String::from("%.x.marks = bitcast <64 x i1> %.x.hit to i64"));
+    t.line(String::from("ret i64 %.x.marks"));
+    t.line(String::from(".one.by.one:"));
+    lines_of(&t.out)
+}
+
 /// The body of the function, for one length of each kind that is told apart. The questions asked here have to be those
 /// of `looks`: a length on the wrong side of one gets the stages of others.
 pub fn text(u: &Scan, wide: bool, far: bool, on: Machine) -> String {

@@ -544,7 +544,7 @@ impl<'a> Chain<'a> {
         made
     }
 
-    /// The passes that go over a program once more, by these names: `stages.py` looks for them in this file.
+    /// The passes that go over a program once more, by these names: `scripts/stages.wyv` looks for them in this file.
     fn without_words(&mut self, p: Program, names: [&str; 18]) -> E<Program> {
         let p = self.step(names[0], p, &|p| p.apart())?;
         let p = self.step(names[1], p, &|p| p.no_waits())?;

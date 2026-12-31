@@ -1,0 +1,90 @@
+// Loops that store sums and differences of three types, of which Arm marks what does not fit: see marked.c.
+@interface Marked
+@bounds(xs: n, ys: n, out: n)
++ (void)longAdd:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)longSub:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)longNeg:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)longThree:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)longFive:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)longBeside:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)longWith:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)plainAdd:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)plainSub:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)plainThree:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)plainWith:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)shortAdd:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)shortNeg:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)shortBeside:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@end
+
+@implementation Marked
++ (void)longAdd:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + ys[i]; }
+}
++ (void)longSub:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] - ys[i]; }
+}
++ (void)longNeg:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = -xs[i]; }
+}
++ (void)longThree:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] * 3 + 1; }
+}
++ (void)longFive:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = 7 - xs[i] * 5; }
+}
++ (void)longBeside:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k
+{
+    for (UInteger i = 1; i + 1 < n; i++) { out[i] = xs[i - 1] - 2 * xs[i] + xs[i + 1]; }
+}
++ (void)longWith:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + k - ys[i]; }
+}
++ (void)plainAdd:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + ys[i]; }
+}
++ (void)plainSub:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] - ys[i]; }
+}
++ (void)plainThree:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] * 3 + 1; }
+}
++ (void)plainWith:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + k - ys[i]; }
+}
++ (void)shortAdd:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + ys[i]; }
+}
++ (void)shortNeg:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = -xs[i]; }
+}
++ (void)shortBeside:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
+{
+    for (UInteger i = 1; i + 1 < n; i++) { out[i] = xs[i - 1] - 2 * xs[i] + xs[i + 1]; }
+}
+@end
