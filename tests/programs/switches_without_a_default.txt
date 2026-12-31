@@ -1,0 +1,80 @@
+# switches without a default
+== run 0 s.wyv
+typedef enum : int { Red, Green = 5, Blue } Color;
+@interface T
++ (int)of:(Color)c;
++ (String *)name:(Color)c;
+@end
+@implementation T
++ (int)of:(Color)c { switch (c) { case Red: return 1; case Green: if (c > 9) { return 9; } return 2; case Blue: return 3; } }
++ (String *)name:(Color)c { switch (c) { case Red: return @"red"; case Green: { return @"green"; } case Blue: return @"blue"; } }
+@end
+int main(void) { Log(@"%d %d %@ %@", [T of:Red], [T of:Blue], [T name:Green], [T name:Blue]); return 0; }
+-- gives
+1 3 green blue
+== run stops s.wyv
+typedef enum : int { Red, Green = 5, Blue } Color;
+@interface T
++ (int)of:(Color)c;
++ (String *)name:(Color)c;
+@end
+@implementation T
++ (int)of:(Color)c { switch (c) { case Red: return 1; case Green: if (c > 9) { return 9; } return 2; case Blue: return 3; } }
++ (String *)name:(Color)c { switch (c) { case Red: return @"red"; case Green: { return @"green"; } case Blue: return @"blue"; } }
+@end
+int main(void) { int n = 1; for (int i = 0; i < 2; i++) { n += 1; } Log(@"%d", [T of:(Color)n]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 1 s.wyv
+typedef enum : int { Red, Green = 5, Blue } Color;
+@interface T
++ (int)of:(Color)c;
++ (String *)name:(Color)c;
+@end
+@implementation T
++ (int)of:(Color)c { switch (c) { case Red: return 1; case Blue: return 3; } }
++ (String *)name:(Color)c { switch (c) { case Red: return @"red"; case Green: { return @"green"; } case Blue: return @"blue"; } }
+@end
+int main(void) {  return 0; }
+-- gives
+error: this `switch` has nothing for `Green`: add a `case`, or a `default`
+  --> @/s.wyv:7
+== run 1 s.wyv
+typedef enum : int { Red, Green = 5, Blue } Color;
+@interface T
++ (int)of:(Color)c;
++ (String *)name:(Color)c;
+@end
+@implementation T
++ (int)of:(Color)c { switch (c) { case Red: return 1; case Green: break; case Blue: return 3; } }
++ (String *)name:(Color)c { switch (c) { case Red: return @"red"; case Green: { return @"green"; } case Blue: return @"blue"; } }
+@end
+int main(void) {  return 0; }
+-- gives
+error: not every path returns a value
+  --> @/s.wyv:7
+== run 1 s.wyv
+typedef enum : int { Red, Green = 5, Blue } Color;
+@interface T
++ (int)of:(Color)c;
++ (String *)name:(Color)c;
+@end
+@implementation T
++ (int)of:(Color)c { switch (c) { case 0: return 1; case 5: return 2; case 6: return 3; } }
++ (String *)name:(Color)c { switch (c) { case Red: return @"red"; case Green: { return @"green"; } case Blue: return @"blue"; } }
+@end
+int main(void) {  return 0; }
+-- gives
+error: not every path returns a value
+  --> @/s.wyv:7
+== run 0 s.wyv
+@interface S : Struct
+- (int)go;
+@end
+@implementation S { MutableDictionary<String *, String *> *_all; int _n; MutableDictionary<int, double> *_more; }
+- (instancetype)init { self = [super init]; _all = [MutableDictionary dictionary]; return self; }
+- (int)go { _all[@"a"] = @"b"; _more[4] = 2.5; _n = 3; return (int)_all.count + (int)_more[4] + _n; }
+@end
+int main(void) { S s = [S new]; Log(@"%d", [s go]); return 0; }
+-- gives
+6

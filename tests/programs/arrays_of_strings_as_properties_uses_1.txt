@@ -1,0 +1,64 @@
+# arrays of strings as properties, uses 1
+== begins
+@interface P : Struct
+@property int k;
+@property (nonatomic, copy) MutableArray<String *> *n;
+@property Array<String *> *f;
+@property MutableArray<int> *xs;
+- (void)take:(String *)s;
+- (int)letters;
+- (Array<String *> *)names;
+@end
+@interface T
++ (UInteger)many:(Array<String *> *)a;
++ (Array<String *> *)two;
+@end
+@implementation P
+- (void)take:(String *)s { [self.n addObject:s]; }
+- (int)letters { int t = 0; for (String *s in self.n) { t += (int)s.length; } return t; }
+- (Array<String *> *)names { return self.n; }
+@end
+@implementation T
++ (UInteger)many:(Array<String *> *)a { return a.count; }
++ (Array<String *> *)two { return @[@"t1", @"t2"]; }
+@end
+== run 0 n9.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; MutableArray<String *> *a = [MutableArray array]; [a addObject:@"l"]; p.n = a; [a addObject:@"m"]; Log(@"%@", [p.n componentsJoinedByString:@","]); return 0; }
+-- gives
+l
+== run 0 n1.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; [p.n addObject:@"a"]; [p.n addObject:@"bb"]; Log(@"%@ %@ %lu %lu", p.n[0], p.n[1], p.n.count, p.n[1].length); return 0; }
+-- gives
+a bb 2 2
+== run 0 n13.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; [p.n addObject:@"a"]; [p.n addObject:@"bb"]; p.n[1] = p.n[0]; p.n[0] = [p.n[0] stringByAppendingString:@"!"]; Log(@"%@", [p.n componentsJoinedByString:@","]); return 0; }
+-- gives
+a!,a
+== run 3 n25.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; MutableArray<String *> *x = p.n; return 0; }
+-- gives
+unsupported: another name for an array of strings in a struct: take a copy, `[… mutableCopy]`. `x`
+  --> @/n25.wyv:23
+== run 1 n29.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; p.f = @[@"a"]; [p.f replaceObjectAtIndex:0 withObject:@"R"]; return 0; }
+-- gives
+error: this array does not change; make the property a `MutableArray<String *>`
+  --> @/n29.wyv:23
+== run 1 n33.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; p.n = @[@1]; return 0; }
+-- gives
+error: a string here is a name, `@"…"`, `[name substringFrom:i length:n]` or `[String stringWithBytes:array length:n]`
+  --> @/n33.wyv:23
+== run 0 n5.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; [p.n addObject:@"a"]; [p.n addObject:@"bb"]; [p.n insertObject:@"i" atIndex:1]; [p.n insertObject:@"e" atIndex:3]; Log(@"%@", [p.n componentsJoinedByString:@","]); [p.n removeObjectAtIndex:0]; [p.n removeLastObject]; Log(@"%@", [p.n componentsJoinedByString:@","]); return 0; }
+-- gives
+a,i,bb,e
+i,bb
+== run 0 n17.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; for (int j = 0; j < 300; j++) { @autoreleasepool { [p.n addObject:[String stringWithFormat:@"s%d", j]]; if (p.n.count > 5) { [p.n removeObjectAtIndex:0]; } } } Log(@"%@", [p.n componentsJoinedByString:@","]); return 0; }
+-- gives
+s295,s296,s297,s298,s299
+== run stops n21.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; p.n[0] = @"q"; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks

@@ -1,0 +1,38 @@
+# the only pool in a block
+== begins
+@interface N : Object
+== ends
+    return 0;
+}
+== run 3 a.wyv
+@property (strong) N *next;
+@property (weak) N *back;
+@end
+@implementation N
+@end
+
+int main(void) {
+    void (^f)(int) = ^(int n) {
+        N *a = [[N alloc] init];
+        a.next = [[N alloc] init];
+        N *b = [[N alloc] init];
+        b.back = a.next;
+        @autoreleasepool { a.next = nil; }
+        Log(@"%d", b.back == nil);
+    };
+    f(1);
+-- gives
+unsupported: an `@autoreleasepool`, or the call of a method with one, in a block with objects
+  --> @/a.wyv:9
+== run 0 a.wyv
+@property int k;
+@end
+@implementation N
+@end
+int main(void) {
+    N *a = [[N alloc] init]; a.k = 3; int s = 0;
+    int (^f)(int) = ^int(int n) { int t = 0; @autoreleasepool { String *x = [String stringWithFormat:@"%d", n]; t = (int)x.length; } return t; };
+    for (int i = 0; i < 100; i++) { s += f(i); }
+    Log(@"%d %d", s, a.k);
+-- gives
+190 3

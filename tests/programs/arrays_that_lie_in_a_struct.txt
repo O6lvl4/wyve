@@ -1,0 +1,95 @@
+# arrays that lie in a struct
+== run 0 tests/lying_arrays.wyv
+-- gives
+2 2 3 9 7 14
+013 004 000 000 3 8
+12.0 0 4 3 101 box
+30 4 2.5
+50 8 51 3 32
+7 7 1 14
+== run 1 a.wyv
+typedef struct { int xs[4]; int k; } Four;
+typedef struct { int a, b; } In;
+typedef struct { In i; int k; } Out;
+int main(void) { Four f = {0}; f.xs[4] = 1; return 0; }
+-- gives
+error: there is no element 4: this array in a struct has 4, from 0 to 3
+  --> @/a.wyv:4
+== run 1 a.wyv
+typedef struct { int xs[4]; int k; } Four;
+typedef struct { int a, b; } In;
+typedef struct { In i; int k; } Out;
+int main(void) { Four f = {0}; Log(@"%d", f.xs[9]); return 0; }
+-- gives
+error: there is no element 9: this array in a struct has 4, from 0 to 3
+  --> @/a.wyv:4
+== run stops a.wyv
+typedef struct { int xs[4]; int k; } Four;
+typedef struct { int a, b; } In;
+typedef struct { In i; int k; } Out;
+int main(void) { Four f = {0}; int i = 4; f.xs[i] = 1; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+typedef struct { int xs[4]; int k; } Four;
+typedef struct { int a, b; } In;
+typedef struct { In i; int k; } Out;
+int main(void) { Four f = {0}; int i = -1; Log(@"%d", f.xs[i]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 1 a.wyv
+typedef struct { int xs[4]; int k; } Four;
+typedef struct { int a, b; } In;
+typedef struct { In i; int k; } Out;
+int main(void) { Four f = {0}; Four g = {{1, 2, 3, 4, 5}, 5}; return 0; }
+-- gives
+error: `int[4]` has 4 fields, and this gives 5
+  --> @/a.wyv:4
+== run 1 a.wyv
+typedef struct { int xs[4]; int k; } Four;
+typedef struct { int a, b; } In;
+typedef struct { In i; int k; } Out;
+int main(void) { Four f = {0}; Out o = {{1, 2, 3}, 5}; return 0; }
+-- gives
+error: `In` has 2 fields, and this gives 3
+  --> @/a.wyv:4
+== check 3 a.wyv
+typedef struct { double m[3][3]; } M;
+int main(void) { return 0; }
+-- gives
+unsupported: an array with two lengths in a struct: give it one, `m[9]`, and look at `m[3 * i + j]`
+  --> @/a.wyv:1
+== check 3 a.wyv
+typedef struct { int xs[17]; } M;
+int main(void) { return 0; }
+-- gives
+unsupported: an array of 17 in a struct: up to 16 lie in the struct itself. Use a `MutableArray<int> *`, of which each struct has its own, too
+  --> @/a.wyv:1
+== check 3 a.wyv
+typedef struct { String *xs[3]; } M;
+int main(void) { return 0; }
+-- gives
+unsupported: a `String * […]` in a struct: its elements can be numbers. Use a `MutableArray<String *> *`
+  --> @/a.wyv:1
+== check 1 a.wyv
+typedef struct { int xs[0]; } M;
+int main(void) { return 0; }
+-- gives
+error: an array in a struct has at least one element
+  --> @/a.wyv:1
+== check 1 a.wyv
+typedef struct { int xs[N]; } M;
+int main(void) { return 0; }
+-- gives
+error: the length of an array in a struct is a number, or a constant of this file that is one
+  --> @/a.wyv:1
+== check 1 a.wyv
+@interface M : Struct
+@property int xs[4];
+@end
+@implementation M
+@end
+int main(void) { return 0; }
+-- gives
+error: a property cannot be a C array: put it in a struct, `typedef struct { int xs[…]; } Row;`, and that in the property, or use a `MutableArray<int> *`
+  --> @/a.wyv:2

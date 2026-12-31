@@ -1,0 +1,611 @@
+# whole programs
+== run 0 tests/program_calc.wyv
+-- gives
+1 + 2 * 3 => 7.00
+(1 + 2) * 3 => 9.00
+-x * (4 - 1.5) => -5.00
+10 / 4 - 1 => 1.50
+2 * pi => 6.28
+(1 +  => error
+1 2 => error
+== run 0 tests/program_lru.wyv
+-- gives
+1
+-1 3 c d a
+a,c,d 10
+== run 0 tests/program_routes.wyv
+-- gives
+tokyo 0
+nagoya 350
+osaka 530
+kanazawa 450
+hiroshima 860
+860
+== run 0 tests/program_orders.wyv
+-- gives
+<Cid: 3 lines, 1220> #big #new
+<Ann: 2 lines, 1160>
+<Bob: 1 lines, 1100>
+<Cid: 3 lines, 610> discount=50% #big #new / 1220
+cup 2
+pen 14
+== run 0 tests/returns_and_grows.wyv
+-- gives
+1 2 4 3
+1 2
+0.5
+1.0
+2 2 2
+a!3 b!4 b!
+4 7
+9 8 7 1
+9
+== run 0 tests/choices.wyv
+-- gives
+256 4100 4100
+1024 256
+12288 20480
+4 4096
+4096 4097 1
+8.0 5 11
+4100 12 1
+1025
+== run 0 tests/chosen_elements.wyv
+-- gives
+@0
+31
+@1
+41
+@2
+51
+@3
+41
+@4
+51
+@5
+51
+@6
+1
+@7
+1 4 1
+@8
+1 1
+@9
+1
+@10
+w
+@11
+3
+@12
+3
+@13
+3
+@14
+3
+@15
+3 5
+@16
+3.0 0.5
+@17
+3
+@18
+3
+@19
+2 a
+@20
+3 a 2
+== run 0 tests/zero_first.wyv
+-- gives
+1 0 1
+2 0 0
+0
+== run 0 tests/program_copies.wyv
+-- gives
+1: 6 7 1
+2: b 2 a 1
+3: 2 1 given a
+4: 2 9 2
+5: 3 2 2
+6: 2 0
+7: 2 3 9 18
+8: 12 2
+9: 5 11 -31
+10: 0 9
+11: 1 45 45 4
+12: 1
+13: 1 77 b copy
+14: 9 3
+15: 1 y 2
+16: b zzzzzz
+== run 0 tests/chosen_properties.wyv
+-- gives
+k1.1 k1.1 1
+k2.2 none 2
+k2.2 k2.2!
+k3.3 13, k5.14 24
+k6.25 k3.3 k3.3
+k7.26 26
+== run 0 tests/chosen_late.wyv
+-- gives
+001 7 1
+010 7 2
+011 6 4
+110 5 6
+0 1 11
+zx
+1
+2 2
+yes
+== run 0 tests/same_name_blocks.wyv
+-- gives
+@0
+2
+1
+@1
+1
+@2
+7 1
+2
+@3
+q
+4
+8
+@4
+q
+7
+@5
+q
+12
+@6
+q
+3 4
+@7
+q
+3 4
+@8
+q
+3 5 1
+@9
+3
+36
+@10
+3
+5
+@11
+3
+3
+@12
+3
+ab1
+ab2
+@13
+8
+10
+out 1
+@14
+10
+11
+2
+@15
+5
+2
+s1
+== run 0 tests/same_name_words.wyv
+-- gives
+@0
+q
+1003
+@1
+q
+10
+@2
+q
+11
+@3
+q
+28
+@4
+q
+1 2
+@5
+q
+1003 1002
+@6
+q
+17
+@7
+q
+5
+@8
+q
+23
+@9
+q
+m 2
+m
+@10
+q
+4 -2
+@11
+1
+4 6
+@12
+1
+7
+@13
+1
+3
+== run 0 tests/inside_blocks.wyv
+-- gives
+@0
+1
+@1
+3
+@2
+1 2
+@3
+1
+@4
+1 4
+@5
+a
+@6
+7
+@7
+2 3
+@8
+1 2
+@9
+1
+@10
+1
+@11
+q
+3
+@12
+2
+@13
+q
+@14
+a
+0 a
+@15
+a
+b
+a-b
+@16
+xy
+@17
+(
+    7,
+    8
+) (
+    5
+) n4
+== run 0 tests/field_called_count.wyv
+-- gives
+loop
+5
+6
+set
+9
+2
+copy
+5 9
+remove
+1 6
+insert
+3 9 6
+pass
+5
+6
+grow
+3 9
+give
+9
+c
+9 9
+dict
+1 6
+sort
+6 2
+block
+0 2 5
+1 2 5
+inner
+6
+1 6
+prop
+1 6
+6
+deep
+2 9 5
+5
+9
+arrs
+1 1 9
+2
+rows
+2
+1
+2 2
+last
+6
+0
+== run 0 tests/field_called_count_text.wyv
+-- gives
+loop
+s0
+s1
+set
+zz
+2
+copy
+s0 zz
+remove
+1 s1
+insert
+3 zz s1
+pass
+s0
+s1
+grow
+3 zz
+give
+zz
+c
+zz zz
+dict
+1 s1
+sort
+s1 2
+block
+0 2 s0
+1 2 s0
+inner
+s1
+1 s1
+prop
+1 s1
+s1
+deep
+2 zz s0
+s0
+zz
+arrs
+1 1 zz
+2
+rows
+2
+1
+2 2
+last
+s1
+0
+== run 0 tests/loops_over_renamed.wyv
+-- gives
+view a
+view b
+count a 1
+count b 2
+size 3
+name n
+number 7
+key a
+key b
+2
+in a block a
+in a block b
+== run 0 tests/choices_in_objects.wyv
+-- gives
+ab!
+z!
+AB
+AB
+say one
+abone ab
+say AB
+ab AB
+abonex 6
+== run 0 tests/field_called_count_array.wyv
+-- gives
+loop
+2:0
+2:1
+set
+1:8
+2
+copy
+2:0 1:8
+remove
+1 2:1
+insert
+3 1:8 2:1
+pass
+2:0
+2:1
+grow
+3 1:8
+give
+1:8
+c
+1:8 1:8
+dict
+1 2:1
+sort
+2:1 2
+block
+0 2 2:0
+1 2 2:0
+inner
+2:1
+1 2:1
+prop
+1 2:1
+2:1
+deep
+2 1:8 2:0
+2:0
+1:8
+arrs
+1 1 1:8
+2
+rows
+2
+1
+2 2
+last
+2:1
+0
+== run 0 tests/choices_in_strings.wyv
+-- gives
+@0
+cdef
+@1
+ab
+@2
+bcd
+@3
+99
+@4
+99
+@5
+ef
+a
+@6
+cdef
+@7
+c
+@8
+c
+@9
+c
+@10
+C
+@11
+7 2
+@12
+bc
+0
+@13
+bc
+bc
+@14
+y
+@15
+bcd
+@16
+y
+@17
+1
+@18
+ab
+== run 0 tests/program_bank.wyv
+-- gives
+1 0 0
+ann has 45 left
+cid: error 1
+bob has 5 left
+from ann +30
+taken -25
+50 in 2 accounts
+== run 0 tests/program_maze.wyv
+-- gives
+7 -1
+  1  2 -1  8
+  2 -1  6  7
+  3  4  5  6
+== run 0 tests/program_words.wyv
+-- gives
+ 1|the quick brown.|
+ 2|fox jumps over..|
+ 3|the lazy dog and|
+ 4|runs away.......|
+the: 2
+and: 1
+away: 1
+1 0 THE slow BROWN
+== run 0 tests/program_events.wyv
+-- gives
+2 first late
+1.0 first
+1.0 start
+3.0 stop
+3 run, 1 left, now 3.0
+[] 0
+== run 0 tests/sent_in_blocks.wyv
+-- gives
+6 6 9
+1
+2
+== run 0 tests/program_shelves.wyv
+-- gives
+1 0
+bolt 2
+nut 8
+2 A B 1 2
+nut+3@A bolt+2@A nut+4@A nut+1@B 0
+== run 0 tests/program_trie.wyv
+-- gives
+1 0 0
+car cart cat; do dog; 0
+5 9
+== run 0 tests/sent_into_dictionaries.wyv
+-- gives
+15 15
+12 12
+12 12
+x! x
+1 7 7
+2 2
+0 1
+3 2
+13 1 2
+13 10
+3 2 1
+1
+1
+3
+1
+11 22
+0
+11
+11
+679 k3 8
+1
+1
+11
+long 1
+10 15
+== run 0 tests/program_shapes.wyv
+-- gives
+circle 12.0, box 6.0, square 16.0 = 34.0
+4 12 26
+== run 0 tests/program_stats.wyv
+-- gives
+9.375 9.375
+ 0 ##
+ 5 #
+10 ##
+15 #
+3 4.92 18.0
+== run 0 tests/program_json.wyv
+-- gives
+{"a":[1,2.5,-3],"b":{"c":null,"d":true},"e":"hi"} 0 9
+[] 0 1
+[1,2] 1 3
+[[],{}] 0 3
+== run 0 tests/program_order.wyv
+-- gives
+trousers belt shoes shirt tie jacket
+1 0 4
+2 1 3 8
+== run 0 tests/program_settings.wyv
+-- gives
+example.org 80 7 none
+2 line 5: bad line
+8080 0 host,port
+== run 0 tests/program_matrix.wyv
+-- gives
+1 1; 1 0 | 89 55; 55 34
+0 1 2; 3 4 5 | 0 3; 1 4; 2 5 | 5 14; 14 50

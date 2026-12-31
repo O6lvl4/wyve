@@ -1,0 +1,420 @@
+# results
+== begins
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<String *> *)city:(String *)s;
++ (int)take:(int)n;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { if (n % 2 != 0) { return [Result error:NotANumber]; } return [Result value:n / 2]; }
++ (Result<String *> *)city:(String *)s { if (s.length == 0) { return [Result error:NotFound]; } return [Result value:s]; }
++ (int)take:(int)n { return n; }
+@end
+@interface P : Struct
+@property int x;
+- (Result<int> *)half:(int)n;
+@end
+@implementation P
+- (Result<int> *)half:(int)n { return [T half:n]; }
+@end
+int main(void)
+{
+== ends
+    return 0;
+}
+== run 0 tests/results.wyv
+-- gives
+TOKYO 5
+none 1
+Osaka
+Kyoto
+16 -1
+1 1
+half of 0 is 0
+half of 2 is 1
+2
+not readable
+World
+0 1
+42
+-7
+0
+no 1
+no 1
+no 1
+no 1
+9223372036854775807
+-9223372036854775808
+no 1
+no 1
+no 1
+2.500
+-1000.000
+0.500
+5.000
+0.010
+no 1
+no 1
+no 1
+no 1
+no 1
+no 1
+no 1
+no 1
+no 1
+no 1
+-0.000
+== check 1 check0.wyv
+    Result<int> *h = [T half:3]; return h.value;
+-- gives
+error: `h` may have no value here
+  --> @/check0.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check2.wyv
+    Result<int> *(^f)(int) = ^Result<int> *(int x) { return [T half:x]; }; auto g = f(1); return g.value;
+-- gives
+error: `g` may have no value here
+  --> @/check2.wyv:20
+note: ask first: `if (!g.ok) { return; }`, or `if (g.ok) { … }`, or take `[g valueOr:…]`
+== check 1 check1.wyv
+    Result<int> *(^f)(int) = ^Result<int> *(int x) { return [T half:x]; }; return f(1).value;
+-- gives
+error: what this returns may have no value
+  --> @/check1.wyv:20
+note: give it to a variable and ask that: `if (!x.ok) { return; }`, or take `[… valueOr:…]`
+== check 1 check3.wyv
+    return [T half:2].value + 1;
+-- gives
+error: what this returns may have no value
+  --> @/check3.wyv:20
+note: give it to a variable and ask that: `if (!x.ok) { return; }`, or take `[… valueOr:…]`
+== check 1 check4.wyv
+    Log(@"%@", [T city:@""].value);
+-- gives
+error: what this returns may have no value
+  --> @/check4.wyv:20
+note: give it to a variable and ask that: `if (!x.ok) { return; }`, or take `[… valueOr:…]`
+== check 1 check5.wyv
+    P p = [P new]; return [p half:3].value;
+-- gives
+error: what this returns may have no value
+  --> @/check5.wyv:20
+note: give it to a variable and ask that: `if (!x.ok) { return; }`, or take `[… valueOr:…]`
+== check 1 check6.wyv
+    P p = [P new]; auto h = [p half:3]; return h.value;
+-- gives
+error: `h` may have no value here
+  --> @/check6.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check7.wyv
+    P p = [P new]; [p half:3]; return 0;
+-- gives
+error: this gives a result that nobody looks at: it may be an error
+  --> @/check7.wyv:20
+== check 1 check8.wyv
+    Result<int> *h = [T half:3]; if (h.error == NotFound) { return 0; } return h.value;
+-- gives
+error: `h` may have no value here
+  --> @/check8.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check9.wyv
+    Result<int> *h = [T half:3]; if (h.error != NotFound) { return h.value; }
+-- gives
+error: `h` may have no value here
+  --> @/check9.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check10.wyv
+    Result<int> *h = [T half:3]; if (h.ok) { } return h.value;
+-- gives
+error: `h` may have no value here
+  --> @/check10.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check11.wyv
+    Result<int> *h = [T half:3]; if (!h.ok) { return h.value; }
+-- gives
+error: `h` may have no value here
+  --> @/check11.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check12.wyv
+    Result<int> *h = [T half:3]; if (h.ok || h.value > 1) { return 1; }
+-- gives
+error: `h` may have no value here
+  --> @/check12.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check13.wyv
+    Result<int> *h = [T half:3]; if (h.ok) { h = [T half:3]; return h.value; }
+-- gives
+error: `h` may have no value here
+  --> @/check13.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check14.wyv
+    Result<int> *h = [T half:3]; if (!h.ok) { return 1; } for (int i = 0; i < 3; i++) { Log(@"%d", h.value); h = [T half:i]; }
+-- gives
+error: `h` may have no value here
+  --> @/check14.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check15.wyv
+    Result<int> *h = [T half:3]; while (h.ok) { h = [T half:3]; Log(@"%d", h.value); }
+-- gives
+error: `h` may have no value here
+  --> @/check15.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check16.wyv
+    Result<int> *h = [T half:3]; if (h.ok && [T take:1] == 1) { } else { return h.value; }
+-- gives
+error: `h` may have no value here
+  --> @/check16.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check17.wyv
+    Result<int> *h = [T half:3]; return h.ok ? 0 : h.value;
+-- gives
+error: `h` may have no value here
+  --> @/check17.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check18.wyv
+    Result<int> *h = [T half:3]; return [T take:h.value];
+-- gives
+error: `h` may have no value here
+  --> @/check18.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check19.wyv
+    Result<int> *h = [T half:3]; [T half:3]; return 0;
+-- gives
+error: this gives a result that nobody looks at: it may be an error
+  --> @/check19.wyv:20
+== check 1 check20.wyv
+    [[T city:@"x"] valueOr:@"y"]; return [T half:2].value;
+-- gives
+error: what this returns may have no value
+  --> @/check20.wyv:20
+note: give it to a variable and ask that: `if (!x.ok) { return; }`, or take `[… valueOr:…]`
+== check 1 check21.wyv
+    Result<int> *h = [T half:3]; return 3 + [T half:h.value].error;
+-- gives
+error: `h` may have no value here
+  --> @/check21.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check22.wyv
+    Result<int> *h = [T half:3]; Result<int> *g = [T half:2]; if (g.ok) { return h.value; }
+-- gives
+error: `h` may have no value here
+  --> @/check22.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check23.wyv
+    Result<int> *h = [T half:3]; if (h.ok) { return 1; } else { Log(@"%d", h.value); }
+-- gives
+error: `h` may have no value here
+  --> @/check23.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check24.wyv
+    Result<String *> *s = [T city:@""]; Log(@"%@", s.value);
+-- gives
+error: `s` may have no value here
+  --> @/check24.wyv:20
+note: ask first: `if (!s.ok) { return; }`, or `if (s.ok) { … }`, or take `[s valueOr:…]`
+== check 1 check25.wyv
+    Result<String *> *s = [T city:@""]; return (int)s.value.length;
+-- gives
+error: `s` may have no value here
+  --> @/check25.wyv:20
+note: ask first: `if (!s.ok) { return; }`, or `if (s.ok) { … }`, or take `[s valueOr:…]`
+== check 1 check26.wyv
+    Result<String *> *s = [T city:@""]; if (s.ok) { Log(@"x"); } Log(@"%@", [s.value uppercaseString]);
+-- gives
+error: `s` may have no value here
+  --> @/check26.wyv:20
+note: ask first: `if (!s.ok) { return; }`, or `if (s.ok) { … }`, or take `[s valueOr:…]`
+== check 1 check27.wyv
+    Result<String *> *s = [T city:@""]; for (UInteger i = 0; i < s.value.length; i++) { }
+-- gives
+error: `s` may have no value here
+  --> @/check27.wyv:20
+note: ask first: `if (!s.ok) { return; }`, or `if (s.ok) { … }`, or take `[s valueOr:…]`
+== check 1 check28.wyv
+    Result<int> *h = [T half:3]; int xs[3]; xs[h.value] = 1;
+-- gives
+error: `h` may have no value here
+  --> @/check28.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check29.wyv
+    Result<int> *h = [T half:3]; int xs[3]; return xs[h.value];
+-- gives
+error: `h` may have no value here
+  --> @/check29.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check30.wyv
+    Result<int> *h = [T half:3]; h.value = 3; return 0;
+-- gives
+error: a result does not change: give `h` another one
+  --> @/check30.wyv:20
+== check 1 check31.wyv
+    Result<int> *h = [T half:3]; h.error = 0; return h.value;
+-- gives
+error: a result does not change: give `h` another one
+  --> @/check31.wyv:20
+== check 1 check32.wyv
+    Result<int> *h = [T half:3]; auto g = h; return g.value;
+-- gives
+error: `g` may have no value here
+  --> @/check32.wyv:20
+note: ask first: `if (!g.ok) { return; }`, or `if (g.ok) { … }`, or take `[g valueOr:…]`
+== check 1 check33.wyv
+    auto g = [T half:3]; return g.value;
+-- gives
+error: `g` may have no value here
+  --> @/check33.wyv:20
+note: ask first: `if (!g.ok) { return; }`, or `if (g.ok) { … }`, or take `[g valueOr:…]`
+== check 1 check34.wyv
+    Result<int> *h = [T half:3]; if (h.ok) { auto k = h; return k.value; }
+-- gives
+error: `k` may have no value here
+  --> @/check34.wyv:20
+note: ask first: `if (!k.ok) { return; }`, or `if (k.ok) { … }`, or take `[k valueOr:…]`
+== check 1 check35.wyv
+    Result<int> *h = [T half:3]; int (^f)(int) = ^int(int x) { return x + h.value; }; return f(1);
+-- gives
+error: `h.value` in a block: give it a name of its own type before that
+  --> @/check35.wyv:20
+== check 1 check36.wyv
+    Result<int> *h = [T half:3]; switch (h.error) { case NotFound: return 1; case NotReadable: return 2; }
+-- gives
+error: this `switch` has nothing for `NotANumber`: add a `case`, or a `default`
+  --> @/check36.wyv:20
+== check 1 check37.wyv
+    Result<int> *h = [T half:3]; switch (h.error) { case NotFound: return 1; default: break; } return h.value;
+-- gives
+error: `h` may have no value here
+  --> @/check37.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check38.wyv
+    Result<int> *h = [T half:3]; BOOL fine = h.ok; if (fine) { return h.value; }
+-- gives
+error: `h` may have no value here
+  --> @/check38.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check39.wyv
+    Result<int> *h = [T half:3]; if (h.ok) { @autoreleasepool { h = [T half:3]; } return h.value; }
+-- gives
+error: `h` may have no value here
+  --> @/check39.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check40.wyv
+    Array<Result<int> *> *xs = @[]; return 0;
+-- gives
+error: a `Result` is what a method returns, and is kept in a variable: not in an array or a dictionary
+  --> @/check40.wyv:20
+== check 1 check41.wyv
+    Result<int> *h = [T half:3]; do { if (h.ok) { break; } } while (NO); return h.value;
+-- gives
+error: `h` may have no value here
+  --> @/check41.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check42.wyv
+    Result<int> *h = [T half:3]; if (h.ok) { while (YES) { Log(@"%d", h.value); h = [T half:3]; } }
+-- gives
+error: `h` may have no value here
+  --> @/check42.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check43.wyv
+    Result<int> *h = [T half:3]; return [h value];
+-- gives
+error: `h` may have no value here
+  --> @/check43.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check44.wyv
+    Result<int> *h = [T half:3]; return h.value + (h.ok ? 1 : 0);
+-- gives
+error: `h` may have no value here
+  --> @/check44.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check45.wyv
+    Result<int> *h = [T half:3]; if (!(h.ok && YES)) { return 0; } if (!h.ok || h.value) {} h = [T half:1]; return h.value;
+-- gives
+error: `h` may have no value here
+  --> @/check45.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check46.wyv
+    Result<int> *h; return h.value;
+-- gives
+error: `h` may have no value here
+  --> @/check46.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check48.wyv
+    [String stringWithContentsOfFile:@"a"]; return 0;
+-- gives
+error: this gives a result that nobody looks at: it may be an error
+  --> @/check48.wyv:20
+== check 1 check49.wyv
+    return (int)[@"1" parseInteger].value;
+-- gives
+error: what this returns may have no value
+  --> @/check49.wyv:20
+note: give it to a variable and ask that: `if (!x.ok) { return; }`, or take `[… valueOr:…]`
+== check 1 check50.wyv
+    Result<int> *h = [T half:3]; { Result<int> *h2 = h; if (h2.ok) { return h.value; } }
+-- gives
+error: `h` may have no value here
+  --> @/check50.wyv:20
+note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h valueOr:…]`
+== check 1 check47.wyv
+    String *s = [String stringWithContentsOfFile:@"a"]; return 0;
+-- gives
+error: `stringWithContentsOfFile:` does not return a string
+  --> @/check47.wyv:20
+== run 4 run2.wyv
+    P p = [P new]; auto h = [p half:8]; return h.ok ? h.value : 0;
+-- gives
+== run 3 run0.wyv
+    if ([T half:2].ok) { return 3; } return 1;
+-- gives
+== run 3 run1.wyv
+    return [T half:3].error;
+-- gives
+== run 5 run3.wyv
+    Result<int> *h = [T half:3]; if (h.ok) { return h.value; } return 5;
+-- gives
+== run 6 run4.wyv
+    Result<int> *h = [T half:3]; if (!h.ok) { return 6; } return h.value;
+-- gives
+== run 4 run5.wyv
+    Result<int> *h = [T half:8]; if (!h.ok) { return 6; } return h.value;
+-- gives
+== run 4 run6.wyv
+    Result<int> *h = [T half:8]; return h.ok ? h.value : 9;
+-- gives
+== run 1 run7.wyv
+    Result<int> *h = [T half:8]; if (h.ok && h.value == 4) { return 1; } return 2;
+-- gives
+== run 2 run8.wyv
+    Result<int> *h = [T half:8]; if (!h.ok || h.value != 4) { return 1; } return 2;
+-- gives
+== run 4 run9.wyv
+    Result<int> *h = [T half:8]; if (h.error) { return 1; } return h.value;
+-- gives
+== run 4 run10.wyv
+    Result<int> *h = [T half:8]; if (h.error == 0) { return h.value; } return 1;
+-- gives
+== run 7 run11.wyv
+    return [[T half:3] valueOr:7];
+-- gives
+== run 5 run12.wyv
+    Result<int> *h = [T half:8]; Result<int> *g = [T half:2]; if (!h.ok || !g.ok) { return 9; } return h.value + g.value;
+-- gives
+== run 5 run13.wyv
+    Result<int> *h = [T half:8]; if (h.ok) { int k = h.value; int (^f)(int) = ^int(int x) { return x + k; }; return f(1); } return 0;
+-- gives
+== run 12 run14.wyv
+    Result<int> *h = [T half:8]; if (!h.ok) { return 1; } int s = 0; for (int i = 0; i < 3; i++) { s += h.value; } return s;
+-- gives
+== run 4 run15.wyv
+    Result<int> *h = [T half:8]; @autoreleasepool { if (!h.ok) { return 1; } } return h.value;
+-- gives
+== run 1 run16.wyv
+    int n = 0; for (int i = 0; i < 5; i++) { Result<int> *h = [T half:i]; if (!h.ok) { break; } n += 1; } return n;
+-- gives
+== run 1 run17.wyv
+    Result<int> *h = [T half:3]; while (!h.ok) { h = [T half:2]; } return h.ok ? h.value : 3;
+-- gives
+== run 2 run18.wyv
+    Result<int> *h = [T half:3]; if (!h.ok) { h = [T half:4]; } if (!h.ok) { return 8; } return h.value;
+-- gives

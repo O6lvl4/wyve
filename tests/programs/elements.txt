@@ -1,0 +1,38 @@
+# elements
+== run 0 tests/elements.wyv
+-- gives
+<1><2><5> 5 5 5 5
+<2> 7 7
+zw SEVEN 2 4 3
+bfz d
+2 one
+5 5
+<4> 9
+out
+== run stops e.wyv
+int main(void) { Array<String *> *n = @[@"abc"]; Byte b = n[0][3]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 1 e.wyv
+int main(void) { Array<String *> *n = @[@"abc"]; n[0][1] = 97; return 0; }
+-- gives
+error: `n` takes one subscript here
+  --> @/e.wyv:1
+note: in a method that it is passed to, `int xs[2][3]` is one array of 6
+note: for a character of a string in an array, give the string a name first
+== run 1 e.wyv
+int main(void) { Array<int> *n = @[1]; int b = n[0][0]; return 0; }
+-- gives
+error: `n` takes one subscript here
+  --> @/e.wyv:1
+note: in a method that it is passed to, `int xs[2][3]` is one array of 6
+note: for a character of a string in an array, give the string a name first
+== run 1 e.wyv
+int main(void) { Array<int> *a = @[1], b = @[2]; return 0; }
+-- gives
+error: expected `;`, found `,`
+  --> @/e.wyv:1
+== run stops e.wyv
+int main(void) { int i = -1; int xs[2]; xs[i] += abs(-3) + [@"4" intValue]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks

@@ -1,0 +1,162 @@
+// Programs made at random whose arrays, strings and dictionaries grow in pools inside the one they are from.
+
+#import "../../selfhost/scripts/Programs.wyv"
+#import "Owners.wyv"
+
+/// `p`, `q` or an element of `ps`; of `Own` it uses `xs` and `ys`.
+@interface Named : Object
+@property (copy) String *name;
+@property (strong) Own *own;
+- (instancetype)init;
+- (Named *)twin;
+@end
+@implementation Named
+- (instancetype)init { self.name = @""; self.own = [[Own alloc] init]; return self; }
+- (Named *)twin { Named *n = [[Named alloc] init]; n.name = self.name; n.own = [self.own twin]; return n; }
+@end
+
+@interface Pools : Object
+@property (strong) Chance *r;
+/// `a` and `b`
+@property (strong) MutableArray<Own *> *lists;
+/// `p`, `q` and `ps[0]`
+@property (strong) MutableArray<Named *> *all;
+@property UInteger pairs;
+/// What `d` and `e` have for `k0` to `k9`, and whether they have it
+@property (strong) MutableArray<Integer> *counts;
+@property (strong) MutableArray<String *> *names;
+@property (strong) MutableArray<Integer> *isNamed;
+@property (strong) MutableArray<String *> *lines;
+@property (strong) MutableArray<String *> *wanted;
+@property UInteger made;
+@property UInteger left;
+- (instancetype)init;
++ (Pools *)seed:(UInteger)seed;
++ (Integer)total:(Array<Integer> *)xs;
+- (void)line:(String *)l deep:(UInteger)deep;
+- (void)show:(UInteger)deep;
+- (void)add:(Integer)n to:(UInteger)list;
+- (void)cut:(UInteger)list;
+/// A statement that is run once
+- (void)one:(UInteger)deep;
+- (void)block:(UInteger)deep;
++ (String *)head;
+- (String *)program;
+- (String *)prints;
+@end
+@implementation Pools
+- (instancetype)init
+{
+    self.lists = [MutableArray array]; self.all = [MutableArray array]; self.counts = [MutableArray array]; self.names = [MutableArray array]; self.isNamed = [MutableArray array]; self.lines = [MutableArray array]; self.wanted = [MutableArray array];
+    for (UInteger i = 0; i < 2; i++) { [self.lists addObject:[[Own alloc] init]]; }
+    for (UInteger i = 0; i < 3; i++) { [self.all addObject:[[Named alloc] init]]; }
+    for (UInteger i = 0; i < 10; i++) { [self.counts addObject:0]; [self.names addObject:@""]; [self.isNamed addObject:0]; }
+    self.left = 70; return self;
+}
++ (Pools *)seed:(UInteger)seed { Pools *p = [[Pools alloc] init]; p.r = [Chance seed:seed]; return p; }
++ (Integer)total:(Array<Integer> *)xs { Integer s = 0; for (Integer x in xs) { s = s * 3 % 1000003 + x; } return s; }
+- (void)line:(String *)l deep:(UInteger)deep { MutableString *out = [MutableString string]; for (UInteger i = 0; i <= deep; i++) { [out appendString:@"    "]; } [out appendString:l]; [self.lines addObject:[out copy]]; }
+- (void)show:(UInteger)deep
+{
+    UInteger x = [self.r below:2]; UInteger i = [self.r below:3]; String *l = x == 0 ? @"a" : @"b"; String *k = i == 0 ? @"p" : i == 1 ? @"q" : @"ps[0]"; Named *v = self.all[i]; Own *own = self.lists[x];
+    [self line:[String stringWithFormat:@"Log(@\"%%zu %%d %%@ %%d %%d %%zu\", %@.count, [T sum:%@], %@.name, [T sum:%@.xs], [T sum:%@.ys], is.count);", l, l, k, k, k] deep:deep];
+    [self.wanted addObject:[String stringWithFormat:@"%zu %ld %@ %ld %ld %zu", own.xs.count, [Pools total:own.xs], v.name, [Pools total:v.own.xs], [Pools total:v.own.ys], self.pairs]];
+    if (![self.r in:40]) { return; }
+    UInteger n = [self.r below:10]; UInteger d = 0; Integer e = 0; for (UInteger m = 0; m < 10; m++) { if (self.counts[m] > 0) { d += 1; } e += self.isNamed[m]; }
+    [self line:[String stringWithFormat:@"Log(@\"%%zu %%d %%zu %%@\", d.count, d[@\"k%zu\"], e.count, e[@\"k%zu\"]);", n, n] deep:deep]; [self.wanted addObject:[String stringWithFormat:@"%zu %ld %ld %@", d, self.counts[n], e, self.names[n]]];
+}
+- (void)add:(Integer)n to:(UInteger)list { Own *o = self.lists[list]; [o.xs addObject:n]; }
+- (void)cut:(UInteger)list { Own *o = self.lists[list]; while (o.xs.count > 300) { [o.xs removeLastObject]; } }
+- (void)one:(UInteger)deep
+{
+    Chance *r = self.r; UInteger xi = [r below:2]; String *x = xi == 0 ? @"a" : @"b"; String *y = xi == 0 ? @"b" : @"a"; UInteger i = [r below:10]; UInteger ki = [r below:3]; UInteger li = [r below:3];
+    String *k = ki == 0 ? @"p" : ki == 1 ? @"q" : @"ps[0]"; String *l = li == 0 ? @"p" : li == 1 ? @"q" : @"ps[0]"; Named *v = self.all[ki]; Named *w = self.all[li]; Own *own = v.own; Own *a = self.lists[xi]; Own *b = self.lists[1 - xi]; String *s = @"";
+    switch ([r below:20]) {
+        case 0: case 1: s = [String stringWithFormat:@"[%@ addObject:%zu];", x, i]; [a.xs addObject:(Integer)i]; break;
+        case 2: { s = [String stringWithFormat:@"[%@ addObjectsFromArray:%@]; while (%@.count > 300) { [%@ removeLastObject]; }", x, y, x, x]; for (Integer n in b.xs) { [a.xs addObject:n]; } [self cut:xi]; break; }
+        case 3: s = [String stringWithFormat:@"[T fill:%@ to:%zu];", x, i]; for (UInteger n = 0; n < i; n++) { [a.xs addObject:(Integer)n]; } break;
+        case 4: {
+            self.made += 1; for (UInteger n = 0; n <= i; n++) { [a.xs addObject:(Integer)n]; } [self.wanted addObject:[String stringWithFormat:@"%ld", a.xs[0] + 1]];
+            s = [String stringWithFormat:@"int t%zu = [T until:%@ at:%zu]; Log(@\"%%d\", t%zu);", self.made, x, i, self.made]; break;
+        }
+        case 5: {
+            s = [String stringWithFormat:@"[T deep:%@ and:%@];", x, y]; [a.xs addObject:1]; [b.xs addObject:2]; for (Integer n in a.xs) { [b.xs addObject:n]; } [a.xs addObject:0]; [a.xs addObject:1]; break;
+        }
+        case 6: s = [String stringWithFormat:@"%@.name = [String stringWithFormat:@\"n%%d\", %zu];", k, i]; v.name = [String stringWithFormat:@"n%zu", i]; break;
+        case 7: s = [String stringWithFormat:@"[%@.xs addObject:%zu];", k, i]; [own.xs addObject:(Integer)i]; break;
+        case 8: s = [String stringWithFormat:@"%@.ys = @[%zu, 2];", k, i]; own.ys = [MutableArray array]; [own.ys addObject:(Integer)i]; [own.ys addObject:2]; break;
+        case 9: s = [String stringWithFormat:@"%@ = %@;", k, l]; self.all[ki] = [w twin]; break;
+        case 10: {
+            s = [String stringWithFormat:@"[%@ grow:%zu]; if (%@.name.length > 60) { %@.name = [%@.name substringToIndex:60]; }", k, i, k, k, k]; String *name = v.name;
+            for (UInteger n = 0; n < i; n++) { [own.xs addObject:(Integer)n]; name = [String stringWithFormat:@"%@%zu", name, n]; } v.name = name.length > 60 ? [name substringToIndex:60] : name; break;
+        }
+        case 11: { s = [String stringWithFormat:@"%@ = [T called:%@];", k, l]; Named *new = [w twin]; new.name = [String stringWithFormat:@"<%@>", w.name]; [new.own.xs addObject:8]; self.all[ki] = new; break; }
+        case 12: s = [String stringWithFormat:@"[ps addObject:%@];", k]; break;
+        case 13: s = [String stringWithFormat:@"[is addObject:(I){%zu, 0.5}];", i]; self.pairs += 1; break;
+        case 14: s = [String stringWithFormat:@"d[[String stringWithFormat:@\"k%%d\", %zu]] += 1;", i]; self.counts[i] += 1; break;
+        case 15: s = [String stringWithFormat:@"e[[String stringWithFormat:@\"k%%d\", %zu]] = %@.name;", i, k]; self.names[i] = v.name; self.isNamed[i] = 1; break;
+        case 16: s = [String stringWithFormat:@"%@.xs = %@;", k, x]; own.xs = [Own copy:a.xs]; break;
+        case 17: s = [String stringWithFormat:@"[%@ addObjectsFromArray:%@.xs]; while (%@.count > 300) { [%@ removeLastObject]; }", x, k, x, x]; for (Integer n in own.xs) { [a.xs addObject:n]; } [self cut:xi]; break;
+        case 18: s = [String stringWithFormat:@"if (%@.count > 0) { [%@ removeLastObject]; [%@ addObject:%zu]; }", x, x, x, i]; if (a.xs.count > 0) { [a.xs removeLastObject]; [a.xs addObject:(Integer)i]; } break;
+        default: {
+            UInteger n = 1 + [r below:30]; UInteger stop = [r below:31]; self.made += 1; String *j = [String stringWithFormat:@"j%zu", self.made];
+            for (UInteger m = 0; m < n; m++) { [a.xs addObject:(Integer)m]; if (m == stop) { break; } [own.xs addObject:(Integer)m]; }
+            s = [String stringWithFormat:@"for (int %@ = 0; %@ < %zu; %@++) { @autoreleasepool { [%@ addObject:%@]; if (%@ == %zu) { break; } [%@.xs addObject:%@]; } }", j, j, n, j, x, j, j, stop, k, j]; break;
+        }
+    }
+    [self line:s deep:deep];
+}
+- (void)block:(UInteger)deep
+{
+    UInteger many = 2 + [self.r below:6];
+    for (UInteger i = 0; i < many; i++) {
+        // it is all one function, and a compiler takes more than twice as long for one that is twice as long
+        if (self.left == 0) { return; }
+        self.left -= 1;
+        if (deep < 4 && [self.r in:35]) { [self line:@"@autoreleasepool {" deep:deep]; [self block:deep + 1]; [self line:@"}" deep:deep]; } else { [self one:deep]; }
+        if ([self.r in:30]) { [self show:deep]; }
+    }
+}
++ (String *)head
+{
+    MutableString *out = [MutableString string];
+    [out appendString:@"typedef struct { int k; double d; } I;\n"];
+    [out appendString:@"@interface P : Struct\n"];
+    [out appendString:@"@property String *name;\n"];
+    [out appendString:@"@property MutableArray<int> *xs;\n"];
+    [out appendString:@"@property Array<int> *ys;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@interface T\n"];
+    [out appendString:@"+ (int)sum:(Array<int> *)xs;\n"];
+    [out appendString:@"+ (void)fill:(MutableArray<int> *)xs to:(int)n;\n"];
+    [out appendString:@"+ (int)until:(MutableArray<int> *)xs at:(int)n;\n"];
+    [out appendString:@"+ (void)deep:(MutableArray<int> *)xs and:(MutableArray<int> *)ys;\n"];
+    [out appendString:@"+ (P)called:(P)p;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@interface P ()\n"];
+    [out appendString:@"- (void)grow:(int)n;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@implementation P\n"];
+    [out appendString:@"- (void)grow:(int)n { for (int i = 0; i < n; i++) { @autoreleasepool { [self.xs addObject:i]; self.name = [String stringWithFormat:@\"%@%d\", self.name, i]; } } }\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@implementation T\n"];
+    [out appendString:@"+ (int)sum:(Array<int> *)xs { int s = 0; for (int x in xs) { s = s * 3 % 1000003 + x; } return s; }\n"];
+    [out appendString:@"+ (void)fill:(MutableArray<int> *)xs to:(int)n { @autoreleasepool { for (int i = 0; i < n; i++) { [xs addObject:i]; } } }\n"];
+    [out appendString:@"+ (int)until:(MutableArray<int> *)xs at:(int)n { @autoreleasepool { for (int i = 0; i < 40; i++) { @autoreleasepool { [xs addObject:i]; if (i == n) { return xs[0] + 1; } } } } return -1; }\n"];
+    [out appendString:@"+ (void)deep:(MutableArray<int> *)xs and:(MutableArray<int> *)ys { @autoreleasepool { MutableArray<int> *t = [MutableArray array]; @autoreleasepool { [xs addObject:1]; [t addObjectsFromArray:xs]; [ys addObject:2]; } [ys addObjectsFromArray:t]; [T fill:xs to:2]; } }\n"];
+    [out appendString:@"+ (P)called:(P)p { P q = p; @autoreleasepool { q.name = [String stringWithFormat:@\"<%@>\", p.name]; [q.xs addObject:8]; } return q; }\n"];
+    [out appendString:@"@end\n"];
+    return [out copy];
+}
+- (String *)program
+{
+    MutableString *out = [MutableString string]; [out appendString:[Pools head]];
+    for (UInteger i = 0; i < 3; i++) { [self block:0]; } for (UInteger i = 0; i < 4; i++) { [self show:0]; }
+    [out appendString:@"int main(void)\n{\n    MutableArray<int> *a = [MutableArray array]; MutableArray<int> *b = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; P p = [P new]; P q = [P new];\n"];
+    [out appendString:@"    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];\n    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary];\n"];
+    for (String *l in self.lines) { [out appendFormat:@"%@\n", l]; }
+    [out appendString:@"    return 0;\n}\n"];
+    return [self.r in:33] ? [[out copy] stringByReplacingOccurrencesOfString:@"@property Array<int> *ys" withString:@"@property (strong) Array<int> *ys"] : [out copy];
+}
+- (String *)prints { MutableString *out = [MutableString string]; for (String *l in self.wanted) { [out appendFormat:@"%@\n", l]; } return [out copy]; }
+@end

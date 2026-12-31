@@ -1,0 +1,275 @@
+# fields called count
+== begins
+@interface Item : Struct
+== run 0 1.wyv
+@property int length;
+@property String *name;
+@property Array<int> *ns;
+@end
+@implementation Item
+@end
+@interface T : Struct
+@property MutableArray<Item> *items;
+- (int)go;
+@end
+@implementation T
+- (int)go { return self.items[0].length; }
+@end
+int main(void) { @autoreleasepool { T all = [T new]; Item i = [Item new]; i.length = 5; i.name = @"n"; [all.items addObject:i]; [all.items addObject:i]; Log(@"%d", [all go]); } return 0; }
+-- gives
+5
+== run 0 2.wyv
+@property int count;
+@property String *name;
+@property Array<int> *ns;
+@end
+@implementation Item
+@end
+@interface T : Struct
+@property MutableArray<Item> *items;
+- (int)go;
+@end
+@implementation T
+- (int)go { int s = 0; for (Item i in self.items) { s += i.count; } return s + (int)self.items.count; }
+@end
+int main(void) { @autoreleasepool { T all = [T new]; Item i = [Item new]; i.count = 5; i.name = @"n"; [all.items addObject:i]; [all.items addObject:i]; Log(@"%d", [all go]); } return 0; }
+-- gives
+12
+== run 0 3.wyv
+@property int length;
+@property String *name;
+@property Array<int> *ns;
+@end
+@implementation Item
+@end
+@interface T : Struct
+@property MutableArray<Item> *items;
+- (int)go;
+@end
+@implementation T
+- (int)go { int s = 0; for (Item i in self.items) { s += i.length; } return s + (int)self.items.count; }
+@end
+int main(void) { @autoreleasepool { T all = [T new]; Item i = [Item new]; i.length = 5; i.name = @"n"; [all.items addObject:i]; [all.items addObject:i]; Log(@"%d", [all go]); } return 0; }
+-- gives
+12
+== run 0 0.wyv
+@property int count;
+@property String *name;
+@property Array<int> *ns;
+@end
+@implementation Item
+@end
+@interface T : Struct
+@property MutableArray<Item> *items;
+- (int)go;
+@end
+@implementation T
+- (int)go { return self.items[0].count; }
+@end
+int main(void) { @autoreleasepool { T all = [T new]; Item i = [Item new]; i.count = 5; i.name = @"n"; [all.items addObject:i]; [all.items addObject:i]; Log(@"%d", [all go]); } return 0; }
+-- gives
+5
+== run 0 4.wyv
+@property int count;
+@property String *name;
+@property Array<int> *ns;
+@end
+@implementation Item
+@end
+@interface T : Struct
+@property MutableArray<Item> *items;
+- (int)go;
+@end
+@implementation T
+- (int)go { self.items[0].count = 7; return self.items[0].count + self.items[1].count; }
+@end
+int main(void) { @autoreleasepool { T all = [T new]; Item i = [Item new]; i.count = 5; i.name = @"n"; [all.items addObject:i]; [all.items addObject:i]; Log(@"%d %d %zu", [all go], all.items[0].count, all.items.count); } return 0; }
+-- gives
+12 7 2
+== run 0 5.wyv
+@property int length;
+@property String *name;
+@property Array<int> *ns;
+@end
+@implementation Item
+@end
+@interface T : Struct
+@property MutableArray<Item> *items;
+- (int)go;
+@end
+@implementation T
+- (int)go { self.items[0].length = 7; return self.items[0].length + self.items[1].length; }
+@end
+int main(void) { @autoreleasepool { T all = [T new]; Item i = [Item new]; i.length = 5; i.name = @"n"; [all.items addObject:i]; [all.items addObject:i]; Log(@"%d %d %zu", [all go], all.items[0].length, all.items.count); } return 0; }
+-- gives
+12 7 2
+== run 0 6.wyv
+@property int count;
+@property String *name;
+@property Array<int> *ns;
+@end
+@implementation Item
+@end
+@interface T : Struct
+@property MutableArray<Item> *items;
+- (int)go;
+@end
+@implementation T
+- (int)go { return 1; }
+@end
+int main(void) { @autoreleasepool { T all = [T new]; Item i = [Item new]; i.count = 5; i.name = @"n"; [all.items addObject:i]; [all.items addObject:i]; MutableArray<Item> *l = [MutableArray array]; [l addObject:i]; l[0].count = 4; l[0].count += 1; Log(@"%d %zu %d", l[0].count, l.count, i.count); } return 0; }
+-- gives
+5 1 5
+== run 0 7.wyv
+@property int length;
+@property String *name;
+@property Array<int> *ns;
+@end
+@implementation Item
+@end
+@interface T : Struct
+@property MutableArray<Item> *items;
+- (int)go;
+@end
+@implementation T
+- (int)go { return 1; }
+@end
+int main(void) { @autoreleasepool { T all = [T new]; Item i = [Item new]; i.length = 5; i.name = @"n"; [all.items addObject:i]; [all.items addObject:i]; MutableArray<Item> *l = [MutableArray array]; [l addObject:i]; l[0].length = 4; l[0].length += 1; Log(@"%d %zu %d", l[0].length, l.count, i.length); } return 0; }
+-- gives
+5 1 5
+== run 0 8.wyv
+@property int count;
+@property String *name;
+@property Array<int> *ns;
+@end
+@implementation Item
+@end
+@interface T : Struct
+@property MutableArray<Item> *items;
+- (int)go;
+@end
+@implementation T
+- (int)go { return 1; }
+@end
+int main(void) { @autoreleasepool { T all = [T new]; Item i = [Item new]; i.count = 5; i.name = @"n"; [all.items addObject:i]; [all.items addObject:i]; Array<Item> *l = @[i, i]; int s = 0; for (UInteger k = 0; k < l.count; k++) { s += l[k].count; } for (Item q in l) { s += q.count + (int)q.ns.count; } Log(@"%d", s); } return 0; }
+-- gives
+20
+== run 0 9.wyv
+@property int length;
+@property String *name;
+@property Array<int> *ns;
+@end
+@implementation Item
+@end
+@interface T : Struct
+@property MutableArray<Item> *items;
+- (int)go;
+@end
+@implementation T
+- (int)go { return 1; }
+@end
+int main(void) { @autoreleasepool { T all = [T new]; Item i = [Item new]; i.length = 5; i.name = @"n"; [all.items addObject:i]; [all.items addObject:i]; Array<Item> *l = @[i, i]; int s = 0; for (UInteger k = 0; k < l.count; k++) { s += l[k].length; } for (Item q in l) { s += q.length + (int)q.ns.count; } Log(@"%d", s); } return 0; }
+-- gives
+20
+== run 0 10.wyv
+@property int count;
+@property String *name;
+@property Array<int> *ns;
+@end
+@implementation Item
+@end
+@interface T : Struct
+@property MutableArray<Item> *items;
+- (int)go;
+@end
+@implementation T
+- (int)go { return 1; }
+@end
+int main(void) { @autoreleasepool { T all = [T new]; Item i = [Item new]; i.count = 5; i.name = @"n"; [all.items addObject:i]; [all.items addObject:i]; MutableArray<T> *ts = [MutableArray array]; [ts addObject:all]; [ts addObject:[T new]]; Log(@"%zu %zu %zu", ts[0].items.count, ts[1].items.count, ts.count); } return 0; }
+-- gives
+2 0 2
+== run 0 11.wyv
+@property int length;
+@property String *name;
+@property Array<int> *ns;
+@end
+@implementation Item
+@end
+@interface T : Struct
+@property MutableArray<Item> *items;
+- (int)go;
+@end
+@implementation T
+- (int)go { return 1; }
+@end
+int main(void) { @autoreleasepool { T all = [T new]; Item i = [Item new]; i.length = 5; i.name = @"n"; [all.items addObject:i]; [all.items addObject:i]; MutableArray<T> *ts = [MutableArray array]; [ts addObject:all]; [ts addObject:[T new]]; Log(@"%zu %zu %zu", ts[0].items.count, ts[1].items.count, ts.count); } return 0; }
+-- gives
+2 0 2
+== run 0 12.wyv
+@property int count;
+@property String *name;
+@property Array<int> *ns;
+@end
+@implementation Item
+@end
+@interface T : Struct
+@property MutableArray<Item> *items;
+- (int)go;
+@end
+@implementation T
+- (int)go { return 1; }
+@end
+int main(void) { @autoreleasepool { T all = [T new]; Item i = [Item new]; i.count = 5; i.name = @"n"; [all.items addObject:i]; [all.items addObject:i]; MutableDictionary<String *, Item> *d = [MutableDictionary dictionary]; d[@"a"] = i; Log(@"%d %zu", d[@"a"].count, d.count); } return 0; }
+-- gives
+5 1
+== run 0 13.wyv
+@property int length;
+@property String *name;
+@property Array<int> *ns;
+@end
+@implementation Item
+@end
+@interface T : Struct
+@property MutableArray<Item> *items;
+- (int)go;
+@end
+@implementation T
+- (int)go { return 1; }
+@end
+int main(void) { @autoreleasepool { T all = [T new]; Item i = [Item new]; i.length = 5; i.name = @"n"; [all.items addObject:i]; [all.items addObject:i]; MutableDictionary<String *, Item> *d = [MutableDictionary dictionary]; d[@"a"] = i; Log(@"%d %zu", d[@"a"].length, d.count); } return 0; }
+-- gives
+5 1
+== run 0 14.wyv
+@property int count;
+@property String *name;
+@property Array<int> *ns;
+@end
+@implementation Item
+@end
+@interface T : Struct
+@property MutableArray<Item> *items;
+- (int)go;
+@end
+@implementation T
+- (int)go { return 1; }
+@end
+int main(void) { @autoreleasepool { T all = [T new]; Item i = [Item new]; i.count = 5; i.name = @"n"; [all.items addObject:i]; [all.items addObject:i]; Array<Item> *t = [all.items sortedArrayUsingComparator:^ComparisonResult(Item a, Item b) { return a.count < b.count ? OrderedAscending : OrderedSame; }]; Log(@"%d %d", t[0].count, all.items.firstObject.count); } return 0; }
+-- gives
+5 5
+== run 0 15.wyv
+@property int length;
+@property String *name;
+@property Array<int> *ns;
+@end
+@implementation Item
+@end
+@interface T : Struct
+@property MutableArray<Item> *items;
+- (int)go;
+@end
+@implementation T
+- (int)go { return 1; }
+@end
+int main(void) { @autoreleasepool { T all = [T new]; Item i = [Item new]; i.length = 5; i.name = @"n"; [all.items addObject:i]; [all.items addObject:i]; Array<Item> *t = [all.items sortedArrayUsingComparator:^ComparisonResult(Item a, Item b) { return a.length < b.length ? OrderedAscending : OrderedSame; }]; Log(@"%d %d", t[0].length, all.items.firstObject.length); } return 0; }
+-- gives
+5 5

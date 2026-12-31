@@ -1,0 +1,104 @@
+# methods of arrays
+== begins
+typedef struct { int k; } P;
+== run 0 tests/lists.wyv
+-- gives
+9
+4
+4
+1
+5
+7
+first 9 last 7 has 1 none 0
+3 three 1
+2 two 2
+2 three
+8 2 2
+a bc 1
+s4,s2,two,s3,s4,end s1 1 6
+s2,s3,s4,s4,two
+2 1 7 yes
+none 0
+== run stops a2.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; [a removeAllObjects]; [a removeObjectAtIndex:0]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a0.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; [a removeObjectAtIndex:2]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a1.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; [a insertObject:1 atIndex:3]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a3.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; [n removeObjectAtIndex:1]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a4.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; [n insertObject:@"b" atIndex:2]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a5.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; n[1] = @"b"; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 1 a9.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; Array<int> *b = @[1]; [b removeObjectAtIndex:0]; return 0; }
+-- gives
+error: `b` does not change; make it a `MutableArray<int>`
+  --> @/a9.wyv:2
+== run 1 a10.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; Array<String *> *b = @[@"x"]; b[0] = @"y"; return 0; }
+-- gives
+error: `b` does not change; make it a `MutableArray<String *>`
+  --> @/a10.wyv:2
+== run 1 a11.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; n[0] += @"y"; return 0; }
+-- gives
+error: a string has no `+`; join them with `stringByAppendingString:`
+  --> @/a11.wyv:2
+== run 1 a12.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; for (int x in a) { [a insertObject:x atIndex:0]; } return 0; }
+-- gives
+error: `a` cannot change while `for (… in a)` goes through it
+  --> @/a12.wyv:2
+note: collect the changes, and make them after the loop
+== run 3 a13.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; P p; Log(@"%d", [ps containsObject:p]); return 0; }
+-- gives
+unsupported: looking for a `P`: a struct has no order and no equality of its own; go through the array
+  --> @/a13.wyv:2
+== run 1 a14.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; Log(@"%lu", [a indexOfObject:1]); return 0; }
+-- gives
+error: `%zu` needs a `UInteger`, and what the call gives is not one
+  --> @/a14.wyv:2
+== run 1 a15.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; [a indexOfObject:1]; return 0; }
+-- gives
+error: this gives a result that nobody looks at: it may be an error
+  --> @/a15.wyv:2
+== run 1 a16.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; auto at = [a indexOfObject:1]; Log(@"%lu", at.value); return 0; }
+-- gives
+error: `at` may have no value here
+  --> @/a16.wyv:2
+note: ask first: `if (!at.ok) { return; }`, or `if (at.ok) { … }`, or take `[at valueOr:…]`
+== run 3 a17.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; Log(@"%d", [ps indexOfObject:ps[0]].ok); return 0; }
+-- gives
+unsupported: looking for a `P`: a struct has no order and no equality of its own; go through the array
+  --> @/a17.wyv:2
+== run stops a6.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; [a removeAllObjects]; Log(@"%d", a.lastObject); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a7.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; [a removeAllObjects]; Log(@"%d", a.firstObject); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a8.wyv
+int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; Log(@"%d", [a objectAtIndex:2]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks

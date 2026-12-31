@@ -1,0 +1,17 @@
+# strings in structs, uses 4
+== begins
+typedef struct { String name; int n; } P;
+int main(void)
+{
+== ends
+    return 0;
+}
+== run stops a.wyv
+    @autoreleasepool { P p = {@"abc", 1}; p.name = [p.name substringFrom:1 length:3]; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 1 a.wyv
+    @autoreleasepool { P p = {@"abc", 1}; p.name.length = 3; }
+-- gives
+error: the length of a string does not change
+  --> @/a.wyv:4

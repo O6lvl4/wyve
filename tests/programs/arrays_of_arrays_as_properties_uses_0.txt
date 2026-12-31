@@ -1,0 +1,62 @@
+# arrays of arrays as properties, uses 0
+== begins
+@interface P : Struct
+@property int k;
+@property MutableArray<MutableArray<int> *> *r;
+@property Array<Array<int> *> *f;
+@property MutableArray<Array<String *> *> *w;
+- (void)grow;
+- (int)sum;
+@end
+@implementation P
+- (void)grow { [self.r[0] addObject:self.k]; [self.r addObject:@[1]]; self.r[0][0] = 8; }
+- (int)sum { int t = 0; for (Array<int> *row in self.r) { for (int v in row) { t += v; } } return t; }
+@end
+@interface S : Struct
+@property MutableArray<P> *p;
+@end
+@implementation S
+@end
+@interface T
++ (int)first:(Array<int> *)a;
+@end
+@implementation T
++ (int)first:(Array<int> *)a { return a[0]; }
+@end
+== run 0 o0.wyv
+int main(void) { P p; MutableArray<int> *x = [MutableArray array]; [x addObject:3]; [x addObject:4]; int i = 0; MutableArray<P> *ps = [MutableArray array]; [p.r addObject:x]; [p.r addObject:@[7, 8, 9]]; Log(@"%d %d %lu %lu", p.r[0][1], p.r[1][2], p.r[1].count, p.r.count); return 0; }
+-- gives
+4 9 3 2
+== run 0 o8.wyv
+int main(void) { P p; MutableArray<int> *x = [MutableArray array]; [x addObject:3]; [x addObject:4]; int i = 0; MutableArray<P> *ps = [MutableArray array]; [p.r addObject:x]; [p.r addObject:@[7, 8, 9]]; p.r[0] = @[1, 2, 3]; p.r[1] = x; Log(@"%lu %d", p.r[0].count, p.r[1][1]); return 0; }
+-- gives
+3 4
+== run 0 o12.wyv
+int main(void) { P p; MutableArray<int> *x = [MutableArray array]; [x addObject:3]; [x addObject:4]; int i = 0; MutableArray<P> *ps = [MutableArray array]; p.f = @[@[1, 2], @[], @[3]]; Log(@"%lu %d %lu %d", p.f.count, p.f[0][1], p.f[1].count, p.f[2][0]); return 0; }
+-- gives
+3 2 0 3
+== run 0 o4.wyv
+int main(void) { P p; MutableArray<int> *x = [MutableArray array]; [x addObject:3]; [x addObject:4]; int i = 0; MutableArray<P> *ps = [MutableArray array]; [p.r addObject:x]; [p.r addObject:@[7, 8, 9]]; P q = p; q.r[0][0] = 9; [q.r addObject:x]; [q.r[1] addObject:1]; Log(@"%d %lu %lu %d", p.r[0][0], p.r.count, p.r[1].count, q.r[0][0]); return 0; }
+-- gives
+3 2 3 9
+== run 1 o28.wyv
+int main(void) { P p; MutableArray<int> *x = [MutableArray array]; [x addObject:3]; [x addObject:4]; int i = 0; MutableArray<P> *ps = [MutableArray array]; [p.f addObject:x]; return 0; }
+-- gives
+error: `p.f` is an `Array`, which does not change: give the property a new one
+  --> @/o28.wyv:24
+== run 0 o16.wyv
+int main(void) { P p; MutableArray<int> *x = [MutableArray array]; [x addObject:3]; [x addObject:4]; int i = 0; MutableArray<P> *ps = [MutableArray array]; [p.r addObject:x]; [p.r addObject:@[7, 8, 9]]; Array<int> *row = p.r[1]; Log(@"%lu %d", row.count, row[2]); return 0; }
+-- gives
+3 9
+== run 0 o20.wyv
+int main(void) { P p; MutableArray<int> *x = [MutableArray array]; [x addObject:3]; [x addObject:4]; int i = 0; MutableArray<P> *ps = [MutableArray array]; [p.r addObject:x]; [p.r addObject:@[7, 8, 9]]; [ps addObject:p]; [ps addObject:p]; ps[1].r[0][0] = 5; Log(@"%d", ps[1].r[0][0]); return 0; }
+-- gives
+5
+== run stops o24.wyv
+int main(void) { P p; MutableArray<int> *x = [MutableArray array]; [x addObject:3]; [x addObject:4]; int i = 0; MutableArray<P> *ps = [MutableArray array]; [p.r addObject:x]; [p.r addObject:@[7, 8, 9]]; Log(@"%d", p.r[2][0]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 o32.wyv
+int main(void) { P p; MutableArray<int> *x = [MutableArray array]; [x addObject:3]; [x addObject:4]; int i = 0; MutableArray<P> *ps = [MutableArray array]; [p.r addObject:x]; [p.r addObject:@[7, 8, 9]]; for (int j = 0; j < 100; j++) { @autoreleasepool { [p.r addObject:@[j, j + 1]]; [p.r[0] addObject:j]; if (p.r.count > 4) { [p.r removeObjectAtIndex:1]; } } } Log(@"%lu %d %d", p.r[0].count, p.r[3][0], p.r[0][101]); return 0; }
+-- gives
+102 99 99
