@@ -43,6 +43,8 @@
 + (String *)flags:(BOOL)quick isProgram:(BOOL)isProgram;
 /// The texts of the library, which the version in Rattle has inside: `WYVE_SOURCES`, or `sources` beside the program
 + (String *)sources;
+/// Without links, from the root on
++ (String *)realOf:(String *)path;
 /// This program, from the root on
 + (String *)ownPath;
 @end
@@ -133,6 +135,7 @@
     if (!isProgram && ![Host isMac]) { [out appendString:@" -fPIC"]; }
     return [out copy];
 }
++ (String *)realOf:(String *)path { Byte *room = [MutableArray<Byte> arrayWithLength:4096]; return [HostCalls real:path into:room count:4096]; }
 + (String *)ownPath
 {
     Byte *room = [MutableArray<Byte> arrayWithLength:4096]; String *name = [ProcessInfo argumentAtIndex:0]; if ([name containsString:@"/"]) { return [HostCalls real:name into:room count:4096]; }

@@ -1,6 +1,7 @@
 // What `wyvec` does with a file: `main.rt` in the version in Rattle.
 
 #import "Tree.wyv"
+#import "Fetching.wyv"
 #import "Cutting.wyv"
 #import "Rounds.wyv"
 #import "Ready.wyv"
@@ -97,11 +98,13 @@
 - (instancetype)init { self.name = @""; self.path = @""; self.to = @""; self.target = @""; self.given = [MutableArray array]; self.texts = [MutableArray array]; self.askers = [MutableArray array]; return self; }
 + (String *)usage
 {
-    return @"usage: wyvec check|build|header <file.wyv> [-o out]\n       wyvec build <file.wyv> --program|--bare [--heap] [--target thumbv7em-none-eabihf] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe|lib <file.wyv> [--quick] -o <out>\n       wyvec oracle <file.wyv> [--ir <other.ll> …]\n";
+    return @"usage: wyvec check|build|header <file.wyv> [-o out]\n       wyvec build <file.wyv> --program|--bare [--heap] [--target thumbv7em-none-eabihf] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe|lib <file.wyv> [--quick] -o <out>\n       wyvec oracle <file.wyv> [--ir <other.ll> …]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj> | wyvec clangd [folder]\n       wyvec add <address> [version] | wyvec fetch\n";
 }
 + (int)startWith:(Array<String *> *)all
 {
     if (all.count == 2) { if ([all[1] isEqualToString:@"--version"]) { Log(@"wyvec 0.5.1"); return 0; } }
+    if (all.count == 2) { if ([all[1] isEqualToString:@"fetch"]) { return [Shelf fetch]; } }
+    if (all.count == 3 || all.count == 4) { if ([all[1] isEqualToString:@"add"]) { return [Shelf add:all[2] version:all.count == 4 ? all[3] : @""]; } }
     if (all.count == 2 || all.count == 3) { if ([all[1] isEqualToString:@"clangd"]) { return [Commands clangd:all.count == 3 ? all[2] : @"."]; } }
     Commands *c = [[Commands alloc] init]; MutableArray<String *> *rest = [MutableArray array];
     for (UInteger i = 0; i < all.count; i++) { if (i == 1 && [all[1] isEqualToString:@"--diagnostics=clang"]) { c.isLikeClang = YES; } else { [rest addObject:all[i]]; } }
