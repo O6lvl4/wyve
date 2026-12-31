@@ -1,0 +1,179 @@
+# JSON: read, asked, made and written, and what is no JSON
+== run 0 use.wyv
+@interface Show
++ (String *)why:(Error)e;
++ (void)number:(String *)text;
+@end
+@implementation Show
++ (String *)why:(Error)e { return e == NotFound ? @"NotFound" : e == WrongType ? @"WrongType" : e == NotValid ? @"NotValid" : e == TooComplex ? @"TooComplex" : @"another"; }
++ (void)number:(String *)text
+{
+    Result<JSON *> *r = [JSON JSONWithString:text]; if (!r.ok) { Log(@"%@: %@", text, [Show why:r.error]); return; }
+    Result<Integer> *n = [r.value asInteger]; Result<double> *x = [r.value asDouble];
+    Log(@"%@: %@, %@, %@", text, n.ok ? [String stringWithFormat:@"%zd", n.value] : [Show why:n.error], x.ok ? [String stringWithFormat:@"%g", x.value] : [Show why:x.error], [r.value JSONString]);
+}
+@end
+int main(void)
+{
+    String *text = @"{\"name\": \"Ann\", \"age\": 41, \"admin\": false, \"address\": {\"city\": \"Kyoto\", \"zip\": null}, \"tags\": [\"a\", 2, true]}";
+    Result<JSON *> *r = [JSON JSONWithString:text]; if (!r.ok) { return 1; }
+    JSON *user = r.value;
+    Result<String *> *name = [user stringForKey:@"name"]; if (name.ok) { Log(@"%@", name.value); }
+    Result<Integer> *age = [user integerForKey:@"age"]; if (age.ok) { Log(@"%zd", age.value); }
+    Result<BOOL> *admin = [user boolForKey:@"admin"]; if (admin.ok) { Log(@"%d", admin.value ? 1 : 0); }
+    Result<JSON *> *city = [user valueForKeyPath:@"address.city"]; if (city.ok) { Log(@"%@", [city.value JSONString]); }
+    // what is not there, and what is something else
+    Result<String *> *a = [user stringForKey:@"nome"]; Result<String *> *b = [user stringForKey:@"age"]; Result<JSON *> *c = [user valueForKeyPath:@"name.first"]; Result<JSON *> *d = [user valueForKeyPath:@"address.street"];
+    if (!a.ok) { Log(@"%@", [Show why:a.error]); } if (!b.ok) { Log(@"%@", [Show why:b.error]); } if (!c.ok) { Log(@"%@", [Show why:c.error]); } if (!d.ok) { Log(@"%@", [Show why:d.error]); }
+    Log(@"%@", [[user stringForKey:@"nome"] valueOr:@"nobody"]);
+    Result<JSON *> *tags = [user valueForKey:@"tags"];
+    if (tags.ok) {
+        for (JSON *tag in [tags.value allValues]) { Log(@"%d %@", (int)tag.type, [tag JSONString]); }
+        Result<JSON *> *past = [tags.value valueAtIndex:3]; if (!past.ok) { Log(@"%zu %@", [tags.value count], [Show why:past.error]); }
+    }
+    Log(@"%@", [[user allKeys] componentsJoinedByString:@" "]);
+    // made here
+    JSON *out = [JSON object]; [out setString:@"tab\t\"quoted\" \\ é 😀" forKey:@"s"]; [out setInteger:-3 forKey:@"n"]; [out setDouble:0.1 forKey:@"x"]; [out setBool:YES forKey:@"b"]; [out setValue:[JSON null] forKey:@"z"];
+    JSON *list = [JSON array]; for (int i = 0; i < 3; i++) { [list addValue:[JSON valueWithInteger:i]]; } [list addValue:[JSON object]]; [list addValue:[JSON array]]; [out setValue:list forKey:@"list"];
+    [out setInteger:7 forKey:@"n"]; Log(@"%@", [out JSONString]); Log(@"%@", [out stringWithOptions:JSONWritingPrettyPrinted | JSONWritingSortedKeys]);
+    Log(@"%d %d %d %d %d", [list setInteger:1 forKey:@"a"] ? 1 : 0, [out addValue:list] ? 1 : 0, [out removeValueForKey:@"x"] ? 1 : 0, [out removeValueForKey:@"x"] ? 1 : 0, [[JSON null] addValue:list] ? 1 : 0);
+    Log(@"%@", [out JSONString]);
+    // many keys, some of them gone again
+    JSON *many = [JSON object]; for (int i = 0; i < 3000; i++) { [many setInteger:i forKey:[String stringWithFormat:@"key %d", i * 7 % 3000]]; }
+    for (int i = 0; i < 3000; i += 100) { [many removeValueForKey:[String stringWithFormat:@"key %d", i]]; }
+    Int64 sum = 0; int gone = 0; for (int i = 0; i < 3000; i++) { Result<Integer> *n = [many integerForKey:[String stringWithFormat:@"key %d", i]]; if (n.ok) { sum += (Int64)n.value * (i % 7 + 1); } else { gone += 1; } }
+    Log(@"%zu %lld %d", [many count], sum, gone);
+    for (String *s in @[@"0", @"-0", @"3.0", @"3e2", @"3.5", @"1e400", @"1e-400", @"2147483647", @"123456789012345678901234567890", @"0.30000000000000004", @"-", @"01", @"+1", @"1.", @".5", @"0x1", @"NaN"]) { [Show number:s]; }
+    for (int i = 0; i < 6; i++) { double x = i == 0 ? 1.0 / 3.0 : i == 1 ? 1e21 : i == 2 ? 5e-324 : i == 3 ? 123456789.125 : i == 4 ? 1.0 / 0.0 : -0.0; Log(@"%@", [[JSON valueWithDouble:x] JSONString]); }
+    return 0;
+}
+-- gives
+Ann
+41
+0
+"Kyoto"
+NotFound
+WrongType
+WrongType
+NotFound
+nobody
+3 "a"
+2 2
+1 true
+3 NotFound
+name age admin address tags
+{"s":"tab\t\"quoted\" \\ é 😀","n":7,"x":0.1,"b":true,"z":null,"list":[0,1,2,{},[]]}
+{
+  "b": true,
+  "list": [
+    0,
+    1,
+    2,
+    {},
+    []
+  ],
+  "n": 7,
+  "s": "tab\t\"quoted\" \\ é 😀",
+  "x": 0.1,
+  "z": null
+}
+0 0 1 0 0
+{"s":"tab\t\"quoted\" \\ é 😀","n":7,"b":true,"z":null,"list":[0,1,2,{},[]]}
+2970 19087672 30
+0: 0, 0, 0
+-0: 0, -0, -0
+3.0: 3, 3, 3.0
+3e2: 300, 300, 3e2
+3.5: WrongType, 3.5, 3.5
+1e400: WrongType, WrongType, 1e400
+1e-400: 0, 0, 1e-400
+2147483647: 2147483647, 2.14748e+09, 2147483647
+123456789012345678901234567890: WrongType, 1.23457e+29, 123456789012345678901234567890
+0.30000000000000004: WrongType, 0.3, 0.30000000000000004
+-: NotValid
+01: NotValid
++1: NotValid
+1.: NotValid
+.5: NotValid
+0x1: NotValid
+NaN: NotValid
+0.3333333333333333
+1e+21
+4.94065645841247e-324
+123456789.125
+null
+-0
+== run 0 wrong.wyv
+int main(void)
+{
+    String *deep = [@"" stringByPaddingToLength:512 withString:@"[" startingAtIndex:0]; String *ends = [@"" stringByPaddingToLength:512 withString:@"]" startingAtIndex:0];
+    Result<JSON *> *most = [JSON JSONWithString:[deep stringByAppendingString:ends]]; Log(@"%d", most.ok ? 1 : 0);
+    Result<JSON *> *more = [JSON JSONWithString:[@"[" stringByAppendingString:deep]]; if (!more.ok) { Log(@"%d", more.error == TooComplex ? 1 : 0); }
+    MutableArray<String *> *all = [MutableArray array]; [all addObject:[@"[" stringByAppendingString:deep]];
+    [all addObjectsFromArray:@[@"", @"  ", @"[1, 2", @"[1, 2,]", @"[1 2]", @"{\"a\" 1}", @"{\"a\": 1,}", @"{a: 1}", @"{\"a\": 1", @"tru", @"nulls", @"1 2", @"[1]\n\n  x", @"\"abc", @"\"a\tb\"", @"\"\\x\"", @"\"\\u12g4\"", @"\"\\u12",
+        @"\"\\ud800\"", @"\"\\ud800\\u0041\"", @"\"\\udc00\"", @"[\"é\", ?]", @"{\"a\": [1, {\"b\": tru}]}", @"// no", @"'a'"]];
+    for (UInteger k = 0; k < 7; k++) {
+        MutableArray<Byte> *b = [MutableArray array]; [b addObject:'"']; int from = k == 0 ? 0xFF : k == 1 ? 0xC0AF : k == 2 ? 0xEDA080 : k == 3 ? 0xE28 : k == 4 ? 0xE0809F : k == 5 ? 0x80 : 0xC3;
+        for (int shift = 16; shift >= 0; shift -= 8) { int c = from >> shift & 255; if (c > 0) { [b addObject:(Byte)c]; } } [b addObject:'"']; [all addObject:[String stringWithBytes:b length:b.count]];
+    }
+    for (String *s in all) {
+        Result<JSON *> *r = [JSON JSONWithString:s]; JSONError e = [JSON errorInString:s];
+        Log(@"%d %zu:%zu %@", r.ok ? 1 : 0, e.line, e.column, e.reason);
+    }
+    JSONError *none = [JSON errorInString:@"[1, 2]"]; Log(@"%zu:%zu `%@`", none.line, none.column, none.reason);
+    // a string that is no UTF-8 is written with the letter for that
+    MutableArray<Byte> *b = [MutableArray array]; [b addObject:'a']; [b addObject:255]; [b addObject:'b']; Log(@"%@", [[JSON valueWithString:[String stringWithBytes:b length:b.count]] JSONString]);
+    return 0;
+}
+-- gives
+1
+1
+0 1:513 this is too deep: at most 512 arrays and objects can be in each other
+0 1:1 there is no value
+0 1:3 there is no value
+0 1:6 the text ends inside an array
+0 1:7 a value is expected here
+0 1:4 `,` or `]` is expected here
+0 1:6 `:` is expected here
+0 1:9 a key in quotes is expected here
+0 1:2 a key in quotes is expected here
+0 1:8 the text ends inside an object
+0 1:1 a value is expected here
+0 1:5 there is more after the value
+0 1:3 there is more after the value
+0 3:3 there is more after the value
+0 1:5 the text ends inside a string
+0 1:3 a control character in a string is written as `\n` or `\u000a`
+0 1:2 there is no such escape: after `\` comes one of "\/bfnrtu
+0 1:2 four hexadecimal digits are expected after `\u`
+0 1:2 four hexadecimal digits are expected after `\u`
+0 1:2 the first half of a pair is without the second
+0 1:2 the first half of a pair is without the second
+0 1:2 the second half of a pair is without the first
+0 1:7 a value is expected here
+0 1:17 a value is expected here
+0 1:1 a value is expected here
+0 1:1 a value is expected here
+0 1:2 these bytes are no UTF-8
+0 1:2 these bytes are no UTF-8
+0 1:2 these bytes are no UTF-8
+0 1:2 a control character in a string is written as `\n` or `\u000a`
+0 1:2 these bytes are no UTF-8
+0 1:2 these bytes are no UTF-8
+0 1:2 these bytes are no UTF-8
+0:0 ``
+"a�b"
+== run 0 loop.wyv
+int main(void)
+{
+    Integer sum = 0;
+    for (int i = 0; i < 100000; i++) {
+        @autoreleasepool {
+            Result<JSON *> *r = [JSON JSONWithString:[String stringWithFormat:@"{\"id\": %d, \"xs\": [1, 2, 3]}", i]];
+            if (r.ok) { sum += [[r.value integerForKey:@"id"] valueOr:0]; }
+        }
+    }
+    Log(@"%zd", sum); return 0;
+}
+-- gives
+4999950000

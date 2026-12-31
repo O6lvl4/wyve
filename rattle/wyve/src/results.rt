@@ -13,7 +13,7 @@ use crate::walk::*;
 
 /// What the struct of `Result<T> *` is called: this and the `T`.
 pub const RESULT: &str = "Wyve$Result_";
-pub const ERRORS: [&str; 3] = ["NotFound", "NotReadable", "NotANumber"];
+pub const ERRORS: [&str; 6] = ["NotFound", "NotReadable", "NotANumber", "NotValid", "WrongType", "TooComplex"];
 
 fn sym(s: &'static str, line: u64) -> Token {
     Token { kind: Kind::Symbol(s), line }

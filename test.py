@@ -2225,6 +2225,19 @@ def dates():
                      '    Array<Date *> *all = @[d, [d dateByAddingTimeInterval:2.0]]; Result<Date *> *r = [T found];\n    if (r.ok) { Log(@"%.1f %.1f %.1f %@", [T of:d], [T of:all[1]], [T of:r.value], [@"1a2" stringByTrimmingCharactersInSet:c]); }\n    return 0;\n}\n')
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "5.0 7.0 5.0 a\n", out)
 tests["dates"] = dates
+
+def data_bytes():
+    """`Data`. `tests/data_bytes.txt` was compared with what Python says of the same bytes."""
+    with tempfile.TemporaryDirectory() as d:
+        p = subprocess.run([WYVEC, "run", HERE / "tests/data_bytes.wyv"], cwd=d, capture_output=True, text=True); expect(p.returncode == 0 and p.stdout == (HERE / "tests/data_bytes.txt").read_text(), (p.stdout + p.stderr)[-2000:])
+        f = Path(d) / "a.wyv"; begin = "int main(void)\n{\n    Byte xs[3] = {1, 0, 255}; Data *d = [Data dataWithBytes:xs length:3]; UInteger n = d.length;\n    "
+        for line in ("Log(@\"%d\", (int)d.bytes[n]);", "Log(@\"%zu\", [d subdataWithRange:MakeRange(2, 2)].length);", "Log(@\"%zu\", [d subdataWithRange:MakeRange(n + 1, 0)].length);"):
+            f.write_text(begin + line + "\n    return 0;\n}\n"); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1), f"{line}: {rc} {out}")
+        # more than fits is an error, and does not stop the program
+        with open(Path(d) / "large", "wb") as large: large.truncate(268435456)
+        f.write_text('int main(void) { Result<Data *> *r = [Data dataWithContentsOfFile:@"large"]; Log(@"%d", r.error == TooComplex); return 0; }\n')
+        p = subprocess.run([WYVEC, "run", f], cwd=d, capture_output=True, text=True); expect(p.stdout == "1\n", p.stdout + p.stderr)
+tests["bytes in Data"] = data_bytes
 def many_objects():
     """255 types that can be an `id<Named>`: a number in a byte tells them apart, and one more is refused. Any number of others can be there."""
     def text(n):
@@ -2319,6 +2332,26 @@ tests["switches as in C"] = switches_as_in_c; tests["rows everywhere"] = rows_ev
 
 tests["regular expressions"] = expressions
 
+def unreadable():
+    """What is wrong with a file that cannot be read. The compiler in Rattle says it in the words of its library."""
+    with tempfile.TemporaryDirectory() as d:
+        bad = Path(d) / "bad.wyv"; bad.write_bytes(b"\xff\xfe")
+        for f, says in [(Path(d) / "none.wyv", ("there is no such file", "No such file")), (d, ("this is a folder", "Is a directory")), (bad, ("not text in UTF-8", "valid UTF-8"))]:
+            rc, out = run(WYVEC, "check", f); expect(rc == 1 and str(f) in out and any(s in out for s in says), (rc, out))
+    rc, out = run(WYVEC, "fly"); expect(rc == 2 and all(w in out for w in ("--static", "--version", "thumbv6m-none-eabi", "--diagnostics=clang")), out)
+tests["a file that cannot be read"] = unreadable
+def narrow():
+    """Numbers of 8 bits that C passes, takes and gives back, with whatever the system lets stand above them in a register."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); rc, out = run(WYVEC, "lib", HERE / "tests/narrow.wyv", "-o", d / "n.o"); expect(rc == 0, out)
+        for how in ("-O0", "-O2"):
+            rc, out = run("clang", how, "-w", HERE / "tests/narrow.c", d / "n.o", "-lm", "-o", d / "n"); expect(rc == 0, out)
+            rc, out = run(d / "n"); expect(rc == 0 and out == "all as they should be\n", (rc, out[:600]))
+        # where there is no system it is as on Linux, wherever this is compiled: what takes a number clears what is above it
+        f = d / "b.wyv"; f.write_text("@interface T\n+ (int)twice:(Byte)c;\n+ (int)pick:(BOOL)on;\n@end\n@implementation T\n+ (int)twice:(Byte)c { return (int)c * 2; }\n+ (int)pick:(BOOL)on { return on ? 1 : 0; }\n@end\n")
+        rc, out = run(WYVEC, "build", f, "--bare", "-o", d / "b.ll"); expect(rc == 0, out)
+        heads = [l for l in (d / "b.ll").read_text().split("\n") if l.startswith("define") and "@T_" in l]; expect(len(heads) == 2 and not any("zeroext %" in l for l in heads), heads)
+tests["bytes and BOOLs that cross to C and back"] = narrow
 
 HANDED = '@interface B : Struct\n@property int k;\n@property String *s;\n@end\n@implementation B\n@end\n@interface T : Struct\n@property MutableDictionary<int> *w;\n@property Dictionary<String *> *c;\n@property MutableDictionary<B> *b;\n- (int)over:(Dictionary<int> *)d;\n- (void)take:(Dictionary<int> *)d;\n- (int)own;\n- (String *)called:(String *)k;\n@end\n@implementation T\n- (int)over:(Dictionary<int> *)d { return (int)d.count * 10 + (int)self.w.count; }\n- (void)take:(Dictionary<int> *)d { for (String *k in d.allKeys) { self.w[k] += d[k]; } }\n- (String *)called:(String *)k { return self.c[k]; }\n- (int)own { return [U total:self.w]; }\n@end\n@interface U\n+ (int)total:(Dictionary<int> *)d;\n+ (int)twice:(Dictionary<int> *)d by:(int)n;\n+ (int)both:(Dictionary<int> *)a and:(Dictionary<int> *)b;\n+ (int)fact:(Dictionary<int> *)d depth:(int)n;\n+ (void)add:(MutableDictionary<int> *)d;\n+ (String *)colours:(Dictionary<String *> *)d;\n+ (int)balls:(Dictionary<B> *)d;\n+ (Array<String *> *)keys:(Dictionary<int> *)d;\n+ (int)copied:(Dictionary<int> *)d;\n@end\n@implementation U\n+ (int)total:(Dictionary<int> *)d { int t = 0; for (String *k in d.allKeys) { t += d[k]; } for (int v in d.allValues) { t += v; } return t / 2; }\n+ (int)twice:(Dictionary<int> *)d by:(int)n { return [U total:d] * n; }\n+ (int)both:(Dictionary<int> *)a and:(Dictionary<int> *)b { return [U total:a] * 100 + [U total:b] + (int)a.count; }\n+ (int)fact:(Dictionary<int> *)d depth:(int)n { return n == 0 ? d[@"a"] : [U fact:d depth:n - 1] + 1; }\n+ (void)add:(MutableDictionary<int> *)d { d[@"z"] = 9; }\n+ (String *)colours:(Dictionary<String *> *)d { return [d[@"x"] stringByAppendingString:d[@"y"]]; }\n+ (int)balls:(Dictionary<B> *)d { B b = d[@"q"]; return b.k + (int)b.s.length + d[@"q"].k; }\n+ (Array<String *> *)keys:(Dictionary<int> *)d { Array<String *> *all = d.allKeys; return all; }\n+ (int)copied:(Dictionary<int> *)d { MutableDictionary<int> *m = [d mutableCopy]; m[@"new"] = 5; return (int)m.count * 10 + (int)d.count; }\n@end\nint main(void) { T t; t.w[@"a"] = 4; t.w[@"b"] = 5; MutableDictionary<int> *e = [MutableDictionary dictionary]; e[@"a"] = 100; T u; u.w[@"a"] = 7; MutableArray<T> *ts = [MutableArray array]; [ts addObject:t]; '
 WITH_HANDED = [

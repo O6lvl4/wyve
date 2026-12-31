@@ -626,7 +626,7 @@
         [self add:c.body to:bodies];
     }
     if (e.kind == VarExpr && [e.name hasSuffix:@".error"] && defaults == 0) {
-        MutableArray<String *> *lacks = [@[@"NotFound", @"NotReadable", @"NotANumber"] mutableCopy]; BOOL onlyThese = YES;
+        MutableArray<String *> *lacks = [@[@"NotFound", @"NotReadable", @"NotANumber", @"NotValid", @"WrongType", @"TooComplex"] mutableCopy]; BOOL onlyThese = YES;
         for (Expr *s in seen) {
             UInteger at = lacks.count;
             for (UInteger k = 0; k < lacks.count; k++) { if ([s isName:lacks[k]]) { at = k; } }

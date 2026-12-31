@@ -141,6 +141,10 @@ a1
 MutableString *m = [@"ac" mutableCopy]; [m insertString:@"b" atIndex:1]; Log(@"%@", m);
 ===
 abc
+### Regex | RegularExpression
+Result<RegularExpression *> *r = [RegularExpression regularExpressionWithPattern:@"a+"]; if (r.ok) { Result<UInteger> *n = [r.value numberOfMatchesInString:@"aa b a"]; if (n.ok) { Log(@"%zu", n.value); } }
+===
+2
 ### Array | count / [i] / objectAtIndex:
 MutableArray<int> *a = [@[3, 1, 2] mutableCopy]; Log(@"%zu %d %d", a.count, a[0], [a objectAtIndex:1]);
 ===
@@ -482,6 +486,14 @@ a
 Date *t = [Date date]; Log(@"%d", [[Date date] timeIntervalSinceDate:t] >= 0);
 ===
 1
+### Date | DateFormatter
+DateFormatter *f = [DateFormatter new]; f.dateFormat = @"yyyy"; Log(@"%zu", [f stringFromDate:[Date date]].length);
+===
+4
+### Date | ISO8601DateFormatter
+ISO8601DateFormatter *f = [ISO8601DateFormatter new]; Log(@"%@", [f stringFromDate:[Date dateWithTimeIntervalSince1970:0]]);
+===
+1970-01-01T00:00:00Z
 ### Struct | description, used by %@
 +++
 @interface Ball : Struct
@@ -496,22 +508,30 @@ Date *t = [Date date]; Log(@"%d", [[Date date] timeIntervalSinceDate:t] >= 0);
 Ball b = {1, 2}; Log(@"%@", b);
 ===
 ball 1
+### Data | dataWithBytes:length: / length / bytes
+Byte xs[3] = {1, 0, 255}; Data *d = [Data dataWithBytes:xs length:3]; Log(@"%zu %d", d.length, (int)d.bytes[2]);
+===
+3 255
+### Data | dataUsingEncoding: / subdataWithRange:
+Data *d = [@"Hello" dataUsingEncoding:UTF8StringEncoding]; Log(@"%d", [[d subdataWithRange:MakeRange(0, 2)] isEqualToData:[@"He" dataUsingEncoding:UTF8StringEncoding]]);
+===
+1
+### Data | Base64
+Data *d = [@"Hello" dataUsingEncoding:UTF8StringEncoding]; Log(@"%@", [d base64EncodedString]);
+===
+SGVsbG8=
+### Data | files
+Data *d = [@"Hello" dataUsingEncoding:UTF8StringEncoding]; BOOL ok = [d writeToFile:@"d.bin"]; Result<Data *> *r = [Data dataWithContentsOfFile:@"d.bin"]; Log(@"%d %d", ok, r.ok && [r.value isEqualToData:d]);
+===
+1 1
 ### Data | MutableData: bytes | MutableArray<Byte>
 MutableData *m = [MutableData data]; [m appendBytes:"ab" length:2]; Log(@"%zu", m.length);
 ===
 2
-### Date | DateFormatter | after 0.5
-DateFormatter *f = [DateFormatter new]; f.dateFormat = @"yyyy"; Log(@"%zu", [f stringFromDate:[Date date]].length);
-===
-4
 ### JSON | JSONSerialization | after 0.5
 Data *x = [@"[1]" dataUsingEncoding:UTF8StringEncoding]; Array *y = [JSONSerialization JSONObjectWithData:x options:0 error:nil]; Log(@"%zu", y.count);
 ===
 1
-### Regex | RegularExpression | after 0.5
-RegularExpression *r = [RegularExpression regularExpressionWithPattern:@"a+" options:0 error:nil]; Log(@"%zu", [r numberOfMatchesInString:@"aa b a" options:0 range:MakeRange(0, 6)]);
-===
-2
 ### Struct | isEqual: of structs | compare the fields
 +++
 @interface Ball : Struct

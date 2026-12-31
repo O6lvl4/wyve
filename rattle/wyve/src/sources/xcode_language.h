@@ -75,7 +75,7 @@ typedef UInt64 UInteger;
 typedef bool BOOL;
 typedef struct { UInteger location; UInteger length; } Range;
 static inline Range MakeRange(UInteger location, UInteger length) { return (Range){location, length}; }
-typedef enum : int { NotFound = 1, NotReadable, NotANumber } Error;
+typedef enum : int { NotFound = 1, NotReadable, NotANumber, NotValid, WrongType, TooComplex } Error;
 typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending = 1 } ComparisonResult;
 // `auto x = 3;` is C23's, and C++'s
 #if !defined(__cplusplus) && (!defined(__STDC_VERSION__) || __STDC_VERSION__ < 202311L)
@@ -368,6 +368,32 @@ __attribute__((objc_root_class)) @interface Struct
 + (String *)argumentAtIndex:(UInteger)index;
 @property(class, readonly) double systemUptime;
 @end
+typedef enum : int { RegularExpressionCaseInsensitive = 1, RegularExpressionDotMatchesLineSeparators = 8, RegularExpressionAnchorsMatchLines = 16 } RegularExpressionOptions;
+@interface RegularExpressionMatch : Object
+@property(copy) String *string;
+@property UInteger numberOfRanges;
+- (Range)range;
+- (Result<Range> *)rangeAtIndex:(UInteger)i;
+- (String *)substringAtIndex:(UInteger)i;
+@end
+@interface RegularExpressionMatches : Object
+@property(strong) MutableArray<RegularExpressionMatch *> *matches;
+@property UInteger count;
+@end
+@interface RegularExpression : Object
+@property(copy) String *pattern;
+@property int options;
+@property UInteger numberOfCaptureGroups;
++ (Result<RegularExpression *> *)regularExpressionWithPattern:(String *)pattern;
++ (Result<RegularExpression *> *)regularExpressionWithPattern:(String *)pattern options:(int)options;
++ (String *)mistakeInPattern:(String *)pattern;
++ (String *)escapedPatternForString:(String *)text;
+- (Result<RegularExpressionMatch *> *)firstMatchInString:(String *)string;
+- (Result<RegularExpressionMatches *> *)matchesInString:(String *)string;
+- (Result<UInteger> *)numberOfMatchesInString:(String *)string;
+- (Result<String *> *)stringByReplacingMatchesInString:(String *)string withTemplate:(String *)templ;
+- (String *)replacementStringForResult:(RegularExpressionMatch *)match template:(String *)templ;
+@end
 typedef double TimeInterval;
 @interface Date : Struct
 @property(readonly) TimeInterval timeIntervalSinceReferenceDate;
@@ -384,6 +410,94 @@ typedef double TimeInterval;
 - (BOOL)isEqualToDate:(Date *)other;
 - (Date *)earlierDate:(Date *)other;
 - (Date *)laterDate:(Date *)other;
+@end
+@interface TimeZone : Struct
++ (TimeZone *)timeZoneForSecondsFromGMT:(Integer)seconds;
++ (TimeZone *)localTimeZone;
+- (Integer)secondsFromGMT;
+- (Integer)secondsFromGMTForDate:(Date *)date;
+@end
+@interface DateComponents : Struct
+@property Integer year, month, day, hour, minute, second, nanosecond, weekday;
+@end
+@interface Date (Components)
+- (DateComponents *)componentsInTimeZone:(TimeZone *)zone;
++ (Result<Date *> *)dateWithComponents:(DateComponents *)components timeZone:(TimeZone *)zone;
+@end
+@interface DateFormatter : Struct
+@property(copy) String *dateFormat;
+@property(copy) TimeZone *timeZone;
+- (String *)stringFromDate:(Date *)date;
+- (Result<Date *> *)dateFromString:(String *)text;
+@end
+typedef enum : int { ISO8601DateFormatWithFractionalSeconds = 2048, ISO8601DateFormatWithInternetDateTime = 1907 } ISO8601DateFormatOptions;
+@interface ISO8601DateFormatter : Struct
+@property(copy) TimeZone *timeZone;
+@property int formatOptions;
+- (String *)stringFromDate:(Date *)date;
+- (Result<Date *> *)dateFromString:(String *)text;
+@end
+enum { UTF8StringEncoding = 4 };
+@interface Data : Struct
+@property(readonly) UInteger length;
+@property(readonly) Array<Byte> *bytes;
++ (Data *)data;
++ (Data *)dataWithBytes:(const Byte *)bytes length:(UInteger)length;
++ (Data *)dataWithData:(Data *)data;
++ (Result<Data *> *)dataWithContentsOfFile:(String *)path;
++ (Result<Data *> *)dataWithBase64EncodedString:(String *)text;
++ (Result<Data *> *)dataWithHexString:(String *)text;
+- (BOOL)isEqualToData:(Data *)other;
+- (Data *)subdataWithRange:(Range)range;
+- (BOOL)writeToFile:(String *)path;
+- (String *)base64EncodedString;
+- (String *)hexString;
+@end
+@interface String (Data)
+- (Data *)dataUsingEncoding:(int)encoding;
++ (Result<String *> *)stringWithData:(Data *)data encoding:(int)encoding;
+@end
+typedef enum : int { JSONTypeNull, JSONTypeBool, JSONTypeNumber, JSONTypeString, JSONTypeArray, JSONTypeObject } JSONType;
+typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } JSONWritingOptions;
+@interface JSONError : Struct
+@property UInteger line;
+@property UInteger column;
+@property String *reason;
+@end
+@interface JSON : Object
+@property JSONType type;
++ (Result<JSON *> *)JSONWithString:(String *)text;
++ (JSONError *)errorInString:(String *)text;
++ (JSON *)null;
++ (JSON *)array;
++ (JSON *)object;
++ (JSON *)valueWithString:(String *)s;
++ (JSON *)valueWithInteger:(Integer)n;
++ (JSON *)valueWithDouble:(double)x;
++ (JSON *)valueWithBool:(BOOL)b;
+- (Result<String *> *)asString;
+- (Result<Integer> *)asInteger;
+- (Result<double> *)asDouble;
+- (Result<BOOL> *)asBool;
+- (UInteger)count;
+- (Array<JSON *> *)allValues;
+- (Array<String *> *)allKeys;
+- (Result<JSON *> *)valueAtIndex:(UInteger)i;
+- (Result<JSON *> *)valueForKey:(String *)key;
+- (Result<JSON *> *)valueForKeyPath:(String *)path;
+- (Result<String *> *)stringForKey:(String *)key;
+- (Result<Integer> *)integerForKey:(String *)key;
+- (Result<double> *)doubleForKey:(String *)key;
+- (Result<BOOL> *)boolForKey:(String *)key;
+- (BOOL)addValue:(JSON *)value;
+- (BOOL)setValue:(JSON *)value forKey:(String *)key;
+- (BOOL)setString:(String *)s forKey:(String *)key;
+- (BOOL)setInteger:(Integer)n forKey:(String *)key;
+- (BOOL)setDouble:(double)x forKey:(String *)key;
+- (BOOL)setBool:(BOOL)b forKey:(String *)key;
+- (BOOL)removeValueForKey:(String *)key;
+- (String *)JSONString;
+- (String *)stringWithOptions:(int)options;
 @end
 @interface Bits : Struct
 + (UInt64)ofDouble:(double)x;

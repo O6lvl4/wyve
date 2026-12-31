@@ -1,6 +1,25 @@
 # The compiler in Wyve
 
-The front half of `wyvec`, from the text to the checked types, is being written in Wyve here. The plan is in #512. `wyvec` does not use it yet.
+This is `wyvec`, since 0.7.0: from the text of a program to LLVM IR, and all commands. [`main.wyv`](main.wyv) is where it begins. It was carried over from the
+one in Rattle, file by file, and that one stays in [`rattle/`](../rattle/README.md) to be compared with.
+
+## Building it
+
+The `wyvec` of the release before builds it: [`before.txt`](before.txt) has its version and hashes. In the folder of the repository, for `macos-arm64`,
+`linux-x86_64` or `linux-arm64`:
+
+```console
+$ .github/generations.sh macos-arm64 out
+```
+
+That fetches the last release, builds this one with it, builds it again with what came out, and once more. The second and the third have to be the same,
+byte for byte. It takes some minutes and 4 GB of memory. While working on it, one generation is enough:
+
+```console
+$ wyvec run selfhost/scripts/build.wyv --release -- wyvec out/wyvec
+```
+
+## What is in which file
 
 | | Does what this does |
 |---|---|
@@ -14,7 +33,7 @@ The front half of `wyvec`, from the text to the checked types, is being written 
 | [`Loops.wyv`](Loops.wyv) | [`enumerate.rt`](../rattle/wyve/src/enumerate.rt): `enumerateObjectsUsingBlock:` and the like as loops |
 | [`Results.wyv`](Results.wyv) | the first part of [`results.rt`](../rattle/wyve/src/results.rt): `Result<T> *` as a struct |
 | [`Held.wyv`](Held.wyv) | `spelled` and `source` of [`fixed.rt`](../rattle/wyve/src/fixed.rt), [`groups.rt`](../rattle/wyve/src/groups.rt), [`records.rt`](../rattle/wyve/src/records.rt), [`nested.rt`](../rattle/wyve/src/nested.rt) and [`maps.rt`](../rattle/wyve/src/maps.rt): structs for the dictionaries, sets and arrays that a property, an array or a dictionary holds |
-| [`Manifest.wyv`](Manifest.wyv), [`Hash.wyv`](Hash.wyv) | [`packages.rt`](../rattle/wyve/src/packages.rt): what `Package.wyv` and `Package.lock` say. What writes a lock stays in Rattle for now |
+| [`Manifest.wyv`](Manifest.wyv), [`Hash.wyv`](Hash.wyv) | [`packages.rt`](../rattle/wyve/src/packages.rt): what `Package.wyv` and `Package.lock` say. What fetches and writes a lock is in [`Fetching.wyv`](Fetching.wyv) |
 | [`Paths.wyv`](Paths.wyv) | the paths in [`load.rt`](../rattle/wyve/src/load.rt) |
 | [`Names.wyv`](Names.wyv) | what comes after it there: the names of the language, and one way to write what can be written in several |
 | [`Regiven.wyv`](Regiven.wyv) | [`regiven.rt`](../rattle/wyve/src/regiven.rt): variables that are given another array |

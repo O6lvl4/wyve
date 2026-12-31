@@ -60,6 +60,7 @@
 + (Wyve$UInt64)random;
 + (Wyve$Int64)now;
 + (Wyve$Int64)uptime;
++ (Wyve$Int64)offsetAt:(Wyve$Int64)seconds;
 @bounds(into: count)
 + (Wyve$Int64)textAt:(Wyve$UInt64)address into:(Wyve$Byte *)into count:(Wyve$UInteger)count;
 + (Wyve$Int64)argumentCount;
