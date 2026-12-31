@@ -120,7 +120,7 @@ int main(void)
         Result<JSON *> *r = [JSON JSONWithString:s]; JSONError e = [JSON errorInString:s];
         Log(@"%d %zu:%zu %@", r.ok ? 1 : 0, e.line, e.column, e.reason);
     }
-    JSONError none = [JSON errorInString:@"[1, 2]"]; Log(@"%zu:%zu `%@`", none.line, none.column, none.reason);
+    JSONError *none = [JSON errorInString:@"[1, 2]"]; Log(@"%zu:%zu `%@`", none.line, none.column, none.reason);
     // a string that is no UTF-8 is written with the letter for that
     MutableArray<Byte> *b = [MutableArray array]; [b addObject:'a']; [b addObject:255]; [b addObject:'b']; Log(@"%@", [[JSON valueWithString:[String stringWithBytes:b length:b.count]] JSONString]);
     return 0;

@@ -55,7 +55,7 @@ pub const LIBRARY_RESULTS: [(&str, &str, bool); 11] =
      ("dataWithBase64EncodedString", "Data", false), ("dataWithHexString", "Data", false), ("stringWithData", "String", true)];
 
 /// The structs of the library that Objective-C has as objects
-pub const LIBRARY_VALUES: [&str; 3] = ["Date", "CharacterSet", "Data"];
+pub const LIBRARY_VALUES: [&str; 4] = ["Date", "CharacterSet", "Data", "JSONError"];
 
 /// Methods of the language's interfaces that are in the library, by another one there.
 pub const LIBRARY_PLACES: [(&str, &str, &str); 3] = [("File", "contentsOfDirectoryAtPath", "Wyve$Folders"), ("ProcessInfo", "arguments", "Wyve$Arguments"),
