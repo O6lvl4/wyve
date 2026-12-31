@@ -297,7 +297,7 @@ there() { node --no-warnings -e "$(cat "$AT/run.js")" "$AT/p.wasm" "$@" 2> "$AT/
 AT=${AT:-$PWD}
 $ . ./f.sh; fill() { mkdir -p $1/some/sub $1/none $1/many; long=$(printf '%255s' '' | tr ' ' x); for n in b .h ..x ... "a b" é $long; do : > "$1/some/$n"; done; i=0; while [ $i -lt 3000 ]; do : > $1/many/name-$i; i=$((i + 1)); done
 > cp in.data $1/in; : > $1/empty; head -c 65536 in.data > $1/65536; printf 'was ' > $1/log; { printf 'id,region,note,amount\r\n'; awk 'BEGIN { for (i = 0; i < 20000; i++) printf "%d,\"Tokyo, %d\",\"a, b\",%d.25\r\n", i, i % 7, i % 1000 }'; } > $1/t.csv; }
-> LC_ALL=C awk 'BEGIN { for (i = 0; i < 3000001; i++) printf "%c", (i * i + 7 * i) % 251 + 1 }' | tr '\373' '\000' > in.data; fill a; fill b; export SHORT=abz EMPTY= LONG=$(printf '%9999s' '' | tr ' ' a)z; unset NONE; : > nothing
+> LC_ALL=C awk 'BEGIN { for (i = 0; i < 3000001; i++) printf "%c", (i * i + 7 * i) % 251 + 1 }' | LC_ALL=C tr '\373' '\000' > in.data; fill a; fill b; export SHORT=abz EMPTY= LONG=$(printf '%9999s' '' | tr ' ' a)z; unset NONE; : > nothing
 > # try INPUT ARGUMENT …
 > try() { input=$1; shift; (cd a; { "$AT/p" "$@" < "$input" > ../here 2> /dev/null; } 2> /dev/null; c=$?; if [ $c -gt 128 ]; then echo stopped; elif [ $c != 0 ]; then echo "ends with $c"; fi >> ../here); (cd b; there "$@" < "$input" > ../other); cmp here other > /dev/null || { echo "$program $(echo "$*" | cut -c1-60)"; tail -c 200 here; echo; tail -c 200 other; }; }
 > ready() { program=$1; make "$REPO/$1.wyv"; wyvec exe "$REPO/$1.wyv" --quick -o p; }; same() { diff -r a b > /dev/null || echo "$program left other files"; }; N=$PWD/nothing; x5000=$(printf '%5000s' '' | tr ' ' x)

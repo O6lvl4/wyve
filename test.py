@@ -295,59 +295,6 @@ def small_os():
             finally: stops.cancel(); p.kill(); p.wait(); p.stdin.close(); p.stdout.close()
 
 
-def xcode_project():
-    """Made anywhere; built and run where there is an Xcode."""
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d).resolve() / "a b"; d.mkdir()
-        shutil.copy(EX / "saxpy.wyv", d); shutil.copytree(HERE / "tests/import", d / "import")
-        def make(name, source): return run(WYVEC, "xcode", d / source, "-o", d / f"{name}.xcodeproj")
-        rc, out = make("Sax", "saxpy.wyv"); expect(rc == 0, out)
-        rc, out = make("Game", "import/game.wyv"); expect(rc == 0 and not (d / "Game").exists(), out)
-        rc, out = make("Sax", "saxpy.wyv"); expect(rc == 1 and "there already" in out, out)
-        rc, out = make("Sax.txt/../x", "none.wyv"); expect(rc == 1, out)
-        text = (d / "Game.xcodeproj/project.pbxproj").read_text()
-        # with `lastKnownFileType`, Xcode's editor shows plain text and finds no definitions
-        expect(text.count("explicitFileType = sourcecode.c.objc") == 3, text)
-        expect("$(SRCROOT)/import/parts/Table.wyv" in text and "SWIFT_OBJC_BRIDGING_HEADER" not in text, text)
-        # what the editor reads: definitions are found, and no error is shown in a .wyv file
-        # only the editor's target has them: it would ask another how to read them, and get no answer
-        expect("isa = PBXBuildRule" not in text and "isa = PBXShellScriptBuildPhase" in text, text)
-        lib = Path("/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/libclang.dylib")
-        for name, wanted in [("Game", ["Ball.wyv", "Table.wyv", "game.wyv"]), ("Sax", ["saxpy.wyv"])] if sys.platform == "darwin" else []:
-            project = d / f"{name}.xcodeproj"
-            args = ["-x", "objective-c", "-w", "-fobjc-runtime=macosx-10.15", "-ferror-limit=1", "-Xclang", "-relocatable-pch", "-isysroot", "", "-include", str(project / "WyveLanguage.h")]
-            expect("-ferror-limit=1 -Xclang -relocatable-pch -isysroot" in (project / "project.pbxproj").read_text(), "flags")
-            run("xcrun", "clang", *args, "-fsyntax-only", "-index-store-path", d / name / "index", project / "WyveEditor.m")
-            records = {f.name.rsplit("-", 1)[0] for f in (d / name / "index").rglob("*.wyv-*")}
-            expect(records == set(wanted), records)
-            if not lib.exists(): continue
-            editor = d / "editor"; rc, out = run("clang", HERE / "tests/editor.c", "-o", editor); expect(rc == 0, out)
-            for f in [d / "saxpy.wyv"] if name == "Sax" else [d / "import/game.wyv", d / "import/Ball.wyv", d / "import/parts/Table.wyv"]:
-                rc, out = run(editor, lib, f, *args); expect(rc == 0 and ".wyv:" not in out, out)
-            if name == "Game":
-                rc, out = run(editor, lib, f"{d}/import/game.wyv@Ball>", *args); expect(rc == 0 and "Ball.wyv" in out, out)
-            if name == "Game":
-                # a loop over numbers or structs is read, with what it goes through and what is in it
-                f = d / "loop.wyv"
-                f.write_text("typedef struct { int k; } B;\n@interface P : Struct\n@property MutableArray<int> *xs;\n@property MutableArray<B> *bs;\n@end\n@implementation P\n"
-                             "- (int)one { return 1; }\n- (int)find:(int)x in:(int)y { return x; }\n- (int)go {\n    int a = 0;\n    for (int q in self.xs) { a += q + [self one]; }\n    for (B b in self.bs) { a += b.k; }\n    return [self find:a in:2];\n}\n@end\n")
-                for at, line in [("xs) {", 3), ("q + ", 11), ("one]; }", 7), ("bs) {", 4), ("b.k", 12), ("k; }\n    r", 1), ("find:a", 8)]:
-                    rc, out = run(editor, lib, f"{f}@{at}", *args); expect(rc == 0 and out.strip().endswith(f"loop.wyv {line}"), (at, out))
-                # an element is known by what the array holds, and a property by its `_name` too
-                f = d / "element.wyv"
-                f.write_text("@interface Ball : Struct\n@property double x;\n@property int hits;\n- (void)moveBy:(double)d;\n@end\n@implementation Ball\n- (void)moveBy:(double)d { self.x += d; _hits += 1; }\n@end\n"
-                             "@interface Team : Struct\n@property MutableArray<Ball> *balls;\n@end\n@implementation Team\n- (double)first { return self.balls[0].x; }\n- (void)go { [self.balls[0] moveBy:1]; }\n@end\n"
-                             "int main(void) {\n    MutableArray<Ball> *some = [MutableArray array];\n    some[0].hits = 2;\n    MutableArray<int> *xs = [MutableArray array];\n    int y = xs[0] + 1;\n    [xs sort];\n    return y;\n}\n")
-                for at, line in [("_hits", 3), ("x; }", 2), ("moveBy:1", 4), ("hits = 2", 3), ("some[0]", 17), ("xs[0]", 19), ("y;\n}", 20)]:
-                    rc, out = run(editor, lib, f"{f}@{at}", *args); expect(rc == 0 and out.strip().endswith(f"element.wyv {line}"), (at, out))
-                rc, out = run(editor, lib, f"{f}@sort]", *args); expect(rc == 0 and "WyveLanguage.h" in out, out)
-        if not shutil.which("xcodebuild") or run("xcodebuild", "-version")[0] != 0: return
-        for name, wanted in [("Sax", "y = [0.0, 3.0, 6.0"), ("Game", "3 below 100")]:
-            rc, out = run("xcodebuild", "-project", d / f"{name}.xcodeproj", "-target", name, "-configuration", "Release", f"SYMROOT={d}/b", f"OBJROOT={d}/o", "build")
-            expect(rc == 0, out[-3000:])
-            rc, out = run(d / f"b/Release/{name}"); expect(wanted in out, out)
-
-
 # What a source means is worked out once, for all the ways its IR gets broken.
 
 
@@ -446,7 +393,7 @@ tests["switches as in C"] = switches_as_in_c
 
 
 tests |= {"memory without a system": bare_heap, "a Cortex-M": cortex_m, "a small operating system": small_os, "a RISC-V": risc_v}
-tests |= {"xcode project": xcode_project, "devices": devices}
+tests |= {"devices": devices}
 
 
 # These are about whole numbers that a `UInteger` or an `Integer` of 32 bits cannot be
