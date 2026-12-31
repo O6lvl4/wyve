@@ -75,6 +75,11 @@
 @property (strong) MutableArray<HeldPlace *> *held;
 /// The strings of the function
 @property (strong) MutableArray<String *> *strings;
+/// The variables that are objects, and how objects lie: `Flat.pointed` and `Flat.laid`
+@property (strong) MutableArray<Four> *pointed;
+@property (strong) MutableArray<Four> *laid;
+/// The method at hand, as `pointed` has it
+@property (copy) String *method;
 /// What the marks say that variables are: a name, and its type
 @property (strong) MutableArray<NamePair> *types;
 - (instancetype)init;
@@ -86,6 +91,17 @@
 /// A struct of these; `pos.x` and `pos.y` are in a struct `pos` inside it.
 - (UInteger)structure:(String *)name size:(UInt64)size of:(Array<Leaf> *)leaves;
 - (UInteger)list:(Array<UInteger> *)all;
+/// The type of the object that the variable `x` is; empty if it is none, or not the same everywhere
+- (String *)objectAt:(String *)x;
+/// A pointer to an object of the type `t`, which may lead back to itself
+- (UInteger)object:(String *)t;
+/// `t` as programs have it: `MutableArray<Ball>` of `vals$Ball`
++ (String *)nameOf:(String *)t;
+/// What `laid` calls `is`: a number, a string, or an object
+- (UInteger)laidType:(String *)is;
+- (UInt64)laidBits:(String *)is;
+/// A struct with what `laid` has for `t`
+- (UInteger)composite:(String *)t name:(String *)name;
 /// Is the field at this path in the struct a string?
 - (BOOL)isText:(String *)path in:(String *)type;
 /// A string in a struct is one number: where it is, and in the lower 28 bits its length
@@ -177,7 +193,7 @@
 /// shows of any string. The one from before is given back.
 + (String *)copier;
 /// The module `ir`, made of `all`, with what a debugger needs. `files` are the paths of the files.
-+ (String *)linesIn:(String *)ir all:(Array<Emittable *> *)all parts:(Array<Four> *)parts files:(Array<String *> *)files;
++ (String *)linesIn:(String *)ir all:(Array<Emittable *> *)all parts:(Array<Four> *)parts of:(Flat *)p files:(Array<String *> *)files;
 + (Array<UInteger> *)files:(Array<String *> *)files into:(Book *)book;
 + (BOOL)isOwn:(Emittable *)d;
 + (BOOL)copies:(Array<String *> *)lines;
@@ -237,7 +253,7 @@
 @implementation Book
 - (instancetype)init
 {
-    self.parts = [MutableArray array]; self.shapes = [MutableArray array]; self.notes = [MutableArray array]; self.known = [[NameTable alloc] init]; self.ahead = [MutableArray array]; self.held = [MutableArray array];
+    self.pointed = [MutableArray array]; self.laid = [MutableArray array]; self.method = @""; self.parts = [MutableArray array]; self.shapes = [MutableArray array]; self.notes = [MutableArray array]; self.known = [[NameTable alloc] init]; self.ahead = [MutableArray array]; self.held = [MutableArray array];
     self.strings = [MutableArray array]; self.types = [MutableArray array]; return self;
 }
 - (UInteger)add:(String *)text
@@ -259,6 +275,64 @@
 {
     MutableArray<String *> *names = [MutableArray array]; for (UInteger n in all) { [names addObject:[String stringWithFormat:@"!%zu", n]]; }
     return [self add:[String stringWithFormat:@"!{%@}", [names componentsJoinedByString:@", "]]];
+}
+- (String *)objectAt:(String *)x
+{
+    // the second variable by a name is another one, and `pointed` does not tell them apart
+    String *t = @"";
+    for (Four p in self.pointed) { if ([p.b isEqualToString:x] && [p.a isEqualToString:self.method]) { if (t.length > 0 && ![t isEqualToString:p.c]) { return @""; } t = p.c; } }
+    return [t hasPrefix:@"any$"] ? @"" : t;
+}
++ (String *)nameOf:(String *)t
+{
+    if (t.length < 6) { return [Debugging plain:t]; }
+    String *start = [t substringToIndex:5]; String *of = [t substringFromIndex:5]; Array<String *> *starts = @[@"list$", @"kept$", @"vals$", @"fixv$", @"dict$", @"dicf$"]; UInteger k = 0;
+    while (k < starts.count) { if ([starts[k] isEqualToString:start]) { break; } k += 1; }
+    if (k == starts.count) { return [Debugging plain:t]; }
+    Array<String *> *names = @[@"MutableArray<%", @"Array<%", @"MutableArray<%", @"Array<%", @"MutableDictionary<String *, %", @"Dictionary<String *, %"]; String *name = names[k];
+    return [String stringWithFormat:@"%@%@%@>", [name substringToIndex:name.length - 1], [Book nameOf:of], k == 2 || k == 3 ? ([of isEqualToString:@"Wyve$String"] ? @" *" : @"") : @" *"];
+}
+- (UInt64)laidBits:(String *)is { Number n = [Numbers named:is]; return n == NoNumber ? ([is isEqualToString:@"String"] ? 128 : 64) : [Debugging bitsOf:n]; }
+- (UInteger)laidType:(String *)is
+{
+    if ([is hasPrefix:@"* "]) { return [self object:[is substringFromIndex:2]]; }
+    if (![is isEqualToString:@"String"]) { return [self number:[Numbers named:is]]; }
+    // in an object a string is where its characters are, and how many: there is no 0 at their end
+    UInteger c = [self pointer:[self element:@".bytes" of:ByteNumber]]; UInteger word = [self number:UInt64Number];
+    UInteger a = [self add:[String stringWithFormat:@"!DIDerivedType(tag: DW_TAG_member, name: \"length\", baseType: !%zu, size: 64, offset: 64)", word]];
+    UInteger b = [self add:[String stringWithFormat:@"!DIDerivedType(tag: DW_TAG_member, name: \"characters\", baseType: !%zu, size: 64, offset: 0)", c]];
+    return [self add:[String stringWithFormat:@"!DICompositeType(tag: DW_TAG_structure_type, name: \"String\", size: 128, elements: !%zu)", [self list:@[a, b]]]];
+}
+- (UInteger)composite:(String *)t name:(String *)name
+{
+    // its number is taken before its members are looked at: one of them may be a pointer to the same type
+    String *key = [@"; " stringByAppendingString:t]; UInteger k = [self.known of:key]; if (k > 0) { return self.first + k - 1; }
+    UInteger n = [self add:key]; UInt64 size = 0; MutableArray<Leaf> *leaves = [MutableArray array];
+    for (Four l in self.laid) {
+        if (![l.a isEqualToString:t]) { continue; }
+        if (l.c.length == 0) { size = (UInt64)l.line * 8; continue; }
+        [leaves addObject:(Leaf){.path = l.b, .type = [self laidType:l.c], .bits = [self laidBits:l.c], .at = (UInt64)l.line * 8}];
+    }
+    UInteger made = [self structure:name size:size of:leaves]; self.notes[n - self.first] = [@"distinct " stringByAppendingString:self.notes[made - self.first]]; return n;
+}
+- (UInteger)object:(String *)t
+{
+    MutableArray<UInteger> *more = [MutableArray array]; String *of = t.length > 5 ? [t substringFromIndex:5] : @""; BOOL hasObjects = [t hasPrefix:@"list$"] || [t hasPrefix:@"kept$"]; BOOL hasValues = [t hasPrefix:@"vals$"] || [t hasPrefix:@"fixv$"];
+    if ((hasObjects && ![of hasPrefix:@"any$"]) || hasValues) {
+        // the head of an array says where its elements are, and how many
+        UInteger one = 0;
+        if (hasObjects) { one = [self object:of]; }
+        else {
+            String *all = [@"[" stringByAppendingString:of]; String *plain = @""; for (Four l in self.laid) { if ([l.a isEqualToString:all] && l.b.length == 0 && l.c.length > 0) { plain = l.c; } }
+            one = plain.length > 0 ? [self laidType:plain] : [self composite:all name:[Debugging plain:of]];
+        }
+        [more addObject:[self add:[String stringWithFormat:@"!DIDerivedType(tag: DW_TAG_member, name: \"elements\", baseType: !%zu, size: 64, offset: 64)", [self pointer:one]]]];
+        [more addObject:[self add:[String stringWithFormat:@"!DIDerivedType(tag: DW_TAG_member, name: \"count\", baseType: !%zu, size: 64, offset: 128)", [self number:UInt64Number]]]];
+        String *key = [@"; " stringByAppendingString:t]; UInteger k = [self.known of:key]; if (k > 0) { return [self pointer:self.first + k - 1]; }
+        UInteger n = [self add:key]; self.notes[n - self.first] = [String stringWithFormat:@"distinct !DICompositeType(tag: DW_TAG_structure_type, name: \"%@\", size: 192, elements: !%zu)", [Debugging quoted:[Book nameOf:t]], [self list:more]];
+        return [self pointer:n];
+    }
+    return [self pointer:[self composite:t name:[Book nameOf:t]]];
 }
 - (UInteger)structure:(String *)name size:(UInt64)size of:(Array<Leaf> *)leaves
 {
@@ -370,6 +444,8 @@
 {
     UInteger at = [StartLines find:@" = alloca " in:line]; if (at == line.length) { return; }
     String *place = [StartLines trim:[line substringToIndex:at]]; String *what = [line substringFromIndex:at + 10]; Array<NamePair> *bounds = f.bounds; Number t = [Debugging slotType:place];
+    String *object = t == UInt64Number || t == WideNumber ? [self objectAt:[Debugging slotName:place]] : @"";
+    if (object.length > 0) { [self hold:place path:[Debugging slotName:place] type:[self object:object] bits:64 behind:NO many:NO of:0 bounds:bounds]; return; }
     if (t != NoNumber) { [self hold:place path:[Debugging slotName:place] type:[self number:t] bits:[Debugging bitsOf:t] behind:NO many:NO of:0 bounds:bounds]; return; }
     BOOL isPlace = [place hasPrefix:@"%.ptr."]; String *x = [place substringFromIndex:isPlace ? 6 : 1]; Fields *home = nil; for (Fields *q in f.records) { if (!home && !q.isColumns && [q.name isEqualToString:x]) { home = q; } }
     if (isPlace) {
@@ -406,8 +482,10 @@
 - (UInteger)variable:(String *)name type:(UInteger)type scope:(UInteger)scope file:(UInteger)file line:(UInteger)line
 {
     // How much there is of something is seen by looking at it. LLDB finds this by its name, and takes one with a dot for a part.
-    BOOL isOwn = [name hasSuffix:@".count"] || [name hasSuffix:@".length"]; String *x = [Debugging second:name]; if (isOwn) { x = [@"__" stringByAppendingString:[x stringByReplacingOccurrencesOfString:@"." withString:@"_"]]; }
-    return [self add:[String stringWithFormat:@"!DILocalVariable(name: \"%@\", scope: !%zu, file: !%zu, line: %zu, type: !%zu%@)", [Debugging quoted:[Debugging plainName:x]], scope, file, line, type, isOwn ? @", flags: DIFlagArtificial" : @""]];
+    BOOL isOwn = [name hasSuffix:@".count"] || [name hasSuffix:@".length"];
+    // a `$` is in no name of the program's. What a dictionary has is in one of these.
+    BOOL isMade = [name containsString:@"$"] && ![name isEqualToString:@"self$"] && ![name containsString:@"$as"] && ![name hasSuffix:@"$values"]; String *x = [Debugging second:name]; if (isOwn) { x = [@"__" stringByAppendingString:[x stringByReplacingOccurrencesOfString:@"." withString:@"_"]]; }
+    return [self add:[String stringWithFormat:@"!DILocalVariable(name: \"%@\", scope: !%zu, file: !%zu, line: %zu, type: !%zu%@)", [Debugging quoted:[Debugging plainName:x]], scope, file, line, type, isOwn || isMade ? @", flags: DIFlagArtificial" : @""]];
 }
 - (void)say:(String *)place name:(String *)name type:(UInteger)type how:(String *)how scope:(UInteger)scope file:(UInteger)file line:(UInteger)line
 {
@@ -501,7 +579,7 @@
 + (UInt64)up:(UInt64)n to:(UInt64)k { return (n + k - 1) / k * k; }
 + (String *)quoted:(String *)text { return [[text stringByReplacingOccurrencesOfString:@"\\" withString:@"\\5C"] stringByReplacingOccurrencesOfString:@"\"" withString:@"\\22"]; }
 + (String *)plain:(String *)type { UInteger from = 0; for (UInteger i = 0; i < type.length; i++) { if (type[i] == '$') { from = i + 1; } } return [type substringFromIndex:from]; }
-+ (String *)plainName:(String *)x { return [x isEqualToString:@"count$"] || [x hasSuffix:@".count$"] ? [x substringToIndex:x.length - 1] : x; }
++ (String *)plainName:(String *)x { return [x isEqualToString:@"self$"] ? @"self" : [x isEqualToString:@"count$"] || [x hasSuffix:@".count$"] ? [x substringToIndex:x.length - 1] : x; }
 + (String *)head:(String *)path { return [path substringToIndex:[StartLines find:@"." in:path]]; }
 + (String *)second:(String *)name
 {
@@ -617,9 +695,9 @@
     if (!hasRoom) { [out addObject:@"declare ptr @realloc(ptr, i64)"]; } if (!hasFree) { [out addObject:@"declare void @free(ptr)"]; }
     [out addObject:[Debugging copier]];
 }
-+ (String *)linesIn:(String *)ir all:(Array<Emittable *> *)all parts:(Array<Four> *)parts files:(Array<String *> *)files
++ (String *)linesIn:(String *)ir all:(Array<Emittable *> *)all parts:(Array<Four> *)parts of:(Flat *)p files:(Array<String *> *)files
 {
-    Book *book = [[Book alloc] init]; [book.parts addObjectsFromArray:parts]; NameTable *places = [[NameTable alloc] init];
+    Book *book = [[Book alloc] init]; [book.parts addObjectsFromArray:parts]; [book.pointed addObjectsFromArray:p.pointed]; [book.laid addObjectsFromArray:p.laid]; NameTable *places = [[NameTable alloc] init];
     for (UInteger i = 0; i < all.count; i++) { [places set:all[i].symbol to:i + 1]; if (all[i].made) { [book addShapesOf:all[i].made]; } }
     // so that the debugger finds the way back from any function, the prelude's too
     Array<String *> *lines = [[ir stringByReplacingOccurrencesOfString:@") nounwind" withString:@") nounwind uwtable \"frame-pointer\"=\"all\""] componentsSeparatedByString:@"\n"];
@@ -634,6 +712,8 @@
         MutableArray<String *> *body = [MutableArray array]; while (i < lines.count) { if ([lines[i] isEqualToString:@"}"]) { break; } [body addObject:lines[i]]; i += 1; }
         UInteger line = d.made ? d.made.line : d.kernel.line; UInteger own = line & 0xffffffff; if (d.made) { if ([d.made.interface isEqualToString:@"sent$"]) { own = 0; } } UInteger file = line >> 32 < at.count ? at[line >> 32] : at[0];
         String *shown = [Debugging shown:d.made ? d.made.interface : d.kernel.interface selector:d.made ? d.made.selector : d.kernel.sig.selector symbol:symbol];
+        // a method of an object has it as its first parameter, and is a function to the rest of the compiler
+        if (d.made) { book.method = [String stringWithFormat:@"%@ %@", d.made.interface, d.made.selector]; if ([book objectAt:@"self$"].length > 0) { shown = [@"-" stringByAppendingString:[shown substringFromIndex:1]]; } }
         UInteger scope = [book add:[String stringWithFormat:@"distinct !DISubprogram(name: \"%@\", scope: !%zu, file: !%zu, line: %zu, type: !%zu, scopeLine: %zu, spFlags: DISPFlagDefinition, unit: !%zu)", [Debugging quoted:shown], file, file, own, kind, own, unit]];
         UInteger end = l.length; while (end > 0 && (l[end - 1] == '{' || l[end - 1] == ' ')) { end -= 1; }
         [out addObject:[String stringWithFormat:@"%@ !dbg !%zu {", [l substringToIndex:end], scope]];
