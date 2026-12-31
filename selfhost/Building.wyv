@@ -1,4 +1,4 @@
-// From a checked program to the text for LLVM: what is done with it as a whole, and then its pieces. No optimizer yet.
+// From a checked program to the text for LLVM: what is done with it as a whole, then the optimizer without its sweeps, and then its pieces.
 
 #import "Tree.wyv"
 #import "Module.wyv"
@@ -11,6 +11,8 @@
 #import "Threads.wyv"
 #import "Proved.wyv"
 #import "Emitted.wyv"
+#import "Rounds.wyv"
+#import "Opening.wyv"
 #import "Assembled.wyv"
 #import "Cutting.wyv"
 
@@ -25,6 +27,9 @@
 @property UInteger weight;
 @property UInteger many;
 @property BOOL isProgram;
+/// Is the program to be optimized, and what do loops ask then?
+@property BOOL isImproved;
+@property Asked how;
 /// The machine and the pieces that `dump module` takes for the file with the number `n`
 + (Aim *)numbered:(UInteger)n;
 /// One piece for `mac-arm`, `mac-x86`, `linux-arm` or `linux-x86`; `nil` for something else
@@ -33,14 +38,15 @@
 @implementation Aim
 + (Aim *)numbered:(UInteger)n
 {
-    Aim *t = [[Aim alloc] init]; Array<Scatter> *how = @[FreeScatter, OneScatter, FourScatter]; Array<UInteger> *weights = @[1000000, 400, 3000]; Array<UInteger> *many = @[1, 4, 2];
+    Array<Asked> *asked = @[SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked];
+    Aim *t = [[Aim alloc] init]; t.isImproved = n % 7 < 5; t.how = asked[n % 5]; Array<Scatter> *how = @[FreeScatter, OneScatter, FourScatter]; Array<UInteger> *weights = @[1000000, 400, 3000]; Array<UInteger> *many = @[1, 4, 2];
     t.isX86 = n % 2 == 1; t.isMasked = n % 5 == 3; t.isFull = n % 4 == 3; t.isMac = n % 5 < 2; t.scatter = how[n % 3]; t.weight = weights[n % 7 % 3]; t.many = many[n % 11 % 3]; t.isProgram = n % 13 != 0;
     return t;
 }
 + (Aim *)named:(String *)name
 {
     if (![@[@"mac-arm", @"mac-x86", @"linux-arm", @"linux-x86"] containsObject:name]) { return nil; }
-    Aim *t = [[Aim alloc] init]; t.isMac = [name hasPrefix:@"mac"]; t.isX86 = [name hasSuffix:@"x86"]; t.weight = 1000000000; t.many = 1; t.isProgram = YES;
+    Aim *t = [[Aim alloc] init]; t.isMac = [name hasPrefix:@"mac"]; t.isX86 = [name hasSuffix:@"x86"]; t.weight = 1000000000; t.many = 1; t.isProgram = YES; t.isImproved = YES; t.how = t.isX86 ? PlainAsked : PairsAsked;
     return t;
 }
 @end
@@ -50,9 +56,10 @@
 @property (strong) Linked *linked;
 /// What stands in the way of the last text, if something does
 @property (copy) String *why;
-/// The program gets the mistakes that are only found here. What is asked once for all rounds of a loop (`asksOnce`) needs a copy of the loop that
-/// the optimizer makes: a program that is to run without it does not ask so.
-+ (Building *)finished:(Overall *)o asksOnce:(BOOL)asksOnce;
+/// The program gets the mistakes that are only found here.
++ (Building *)finished:(Overall *)o;
+/// The optimizer, for functions that the matrix unit does not take: those are known by their shape
+- (void)improve:(Asked)how;
 + (Foreign *)foreign:(Sig *)s;
 /// The pieces, each as the text for LLVM. `file` is what they say that they come from.
 - (void)pieces:(Aim *)t sources:(String *)sources file:(String *)file into:(MutableArray<String *> *)out;
@@ -63,7 +70,7 @@
     Foreign *f = [[Foreign alloc] init]; f.selector = s.selector; f.name = s.contracts.symbol; f.givesPlace = s.contracts.givesPlace; Gives g = [s gives]; f.gives = g.kind == NumberGiven ? g.number : NoNumber;
     [f.params addObjectsFromArray:s.params]; [f.objects addObjectsFromArray:s.contracts.objects]; return f;
 }
-+ (Building *)finished:(Overall *)o asksOnce:(BOOL)asksOnce
++ (Building *)finished:(Overall *)o
 {
     Building *b = [[Building alloc] init]; b.all = [MutableArray array]; b.why = @""; Linked *l = [[Linked alloc] init]; b.linked = l; Flat *p = o.program;
     for (Definition *d in o.all) {
@@ -79,7 +86,6 @@
     Proved *last = [[Proved alloc] init]; last.program = l; [last run:p];
     if ([o failed]) { return b; }
     for (Callable *c in l.all) {
-        if (c.made && !asksOnce) { [c.made.within removeAllObjects]; }
         if (c.made) { [b.all addObject:[Emittable function:c.made symbol:c.symbol]]; continue; }
         UInteger k = [o.places of:c.symbol]; Definition *d = o.all[k - 1];
         if (d.kind == KernelMade) { [b.all addObject:[Emittable kernel:d.kernel symbol:c.symbol]]; }
@@ -87,6 +93,22 @@
         else { [b.all addObject:[Emittable system:c.symbol]]; }
     }
     return b;
+}
+- (void)improve:(Asked)how
+{
+    Linked *l = self.linked; UInteger before = l.all.count;
+    for (Callable *c in l.all) {
+        if (!c.made) { continue; }
+        if (c.made.accel != 0) { continue; }
+        @autoreleasepool { Fun *f = c.made; f.body = [Rounds of:f.body how:how]; }
+    }
+    [Opening run:l];
+    // what a function weighs and calls is other than it was
+    for (UInteger i = 0; i < l.all.count; i++) {
+        if (!l.all[i].made) { continue; }
+        Emittable *new = [Emittable function:l.all[i].made symbol:l.all[i].symbol];
+        if (i < before) { self.all[i] = new; } else { [self.all addObject:new]; }
+    }
 }
 - (void)pieces:(Aim *)t sources:(String *)sources file:(String *)file into:(MutableArray<String *> *)out
 {
