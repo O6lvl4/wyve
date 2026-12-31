@@ -7,6 +7,7 @@
 #import "Ways.wyv"
 #import "Constants.wyv"
 #import "Typed.wyv"
+#import "Visible.wyv"
 #import "Context.wyv"
 
 /// Calls and conditions that were pulled out of an expression, and the variables that they go to
@@ -238,14 +239,14 @@
 @implementation Context (Values)
 - (String *)use:(String *)x as:(Number)t write:(BOOL)write
 {
-    UInteger k = [self array:x];
+    UInteger k = [self.seen array:x];
     if (k == 0) {
         Fields *r = [self record:x];
         if (r) { [self wrong:[String stringWithFormat:@"this is a `%@`, and %@ is needed here", r.type, [Plainly shown:t]]]; }
         else { [self wrong:[String stringWithFormat:@"`%@` is not defined", x]]; }
         return @"";
     }
-    Bound b = self.arrays[k - 1];
+    Bound b = self.seen.arrays[k - 1];
     if (b.type != t) { [self wrong:[String stringWithFormat:@"`%@` holds %@, not %@", x, [Plainly shown:b.type], [Plainly shown:t]]]; return @""; }
     if (write && b.isConst) {
         String *whole = [Walk head:x];
@@ -262,7 +263,7 @@
             return @"";
         }
     }
-    String *n = [self lengthOf:x];
+    String *n = [self.seen lengthOf:x];
     if (n.length == 0) {
         [self cannot:[String stringWithFormat:@"a function needs the length of `%@` to check its accesses", x] note:[String stringWithFormat:@"add @bounds(%@: <length parameter>)", x]];
     }
@@ -277,7 +278,7 @@
 }
 - (Expr *)inside:(String *)x at:(Expr *)i
 {
-    String *grown = [self grown:x];
+    String *grown = [self.seen grown:x];
     if (grown.length == 0) { return i; }
     Expr *g = [Ways variable:[grown stringByAppendingString:@".count"]]; Expr *one = [Expr make:IntExpr number:1];
     // `i + 0 * (count - i - 1)` traps past the end, and LLVM sees through it after `i < count`; `last - (last - i)` does, too, and has `i` once
@@ -310,15 +311,15 @@
 {
     String *g = @"";
     for (String *r in self.shape.reads) { if (g.length == 0 && [[r stringByAppendingString:@".length"] isEqualToString:x]) { g = r; } }
-    for (Growth r in self.growing) { if ([[r.name stringByAppendingString:@".length"] isEqualToString:x]) { g = r.name; } }
+    for (Growth r in self.seen.growing) { if ([[r.name stringByAppendingString:@".length"] isEqualToString:x]) { g = r.name; } }
     if (g.length > 0) { [self wrong:[String stringWithFormat:@"write `%@.count`: how much `%@` holds", g, g]]; return [Val count:0]; }
-    String *needed = [Plainly shown:t]; Number own = [self typeOfLocal:x];
+    String *needed = [Plainly shown:t]; Number own = [self.seen typeOfLocal:x];
     if (own == t) { return [Val var:t name:x]; }
     if (own != NoNumber) { [self wrong:[String stringWithFormat:@"`%@` is %@, but %@ is needed here", x, [Plainly shown:own], needed]]; return [Val count:0]; }
     Fields *r = [self valueNamed:x];
     if (r) { [self wrong:[String stringWithFormat:@"this is a `%@`, and %@ is needed here", r.type, needed]]; }
     else if ([x isEqualToString:@"nil"]) { [self wrong:@"there is no `nil`: a name always leads to something"]; }
-    else if ([self string:x]) { [self wrong:[String stringWithFormat:@"`%@` is a string, and %@ is needed here; two strings are compared by `[a isEqualToString:b]`", x, needed]]; }
+    else if ([self.seen string:x]) { [self wrong:[String stringWithFormat:@"`%@` is a string, and %@ is needed here; two strings are compared by `[a isEqualToString:b]`", x, needed]]; }
     else if ([x hasPrefix:@".c"]) { [self wrong:[String stringWithFormat:@"this is a string or an array, and %@ is needed here; two strings are compared by `[a isEqualToString:b]`", needed]]; }
     else { [self wrong:[String stringWithFormat:@"`%@` is not defined", x]]; }
     return [Val count:0];
@@ -470,20 +471,20 @@
 }
 - (Val *)many:(String *)x
 {
-    Stretch *s = [self string:x];
+    Stretch *s = [self.seen string:x];
     if (s) { return [self value:s.length as:UInt64Number]; }
-    for (Growth g in self.growing) { if ([g.name isEqualToString:x]) { return [Val var:UInt64Number name:[x stringByAppendingString:@".count"]]; } }
+    for (Growth g in self.seen.growing) { if ([g.name isEqualToString:x]) { return [Val var:UInt64Number name:[x stringByAppendingString:@".count"]]; } }
     String *first = [self firstOf:x];
-    if ([self isBound:first]) { return [Val var:UInt64Number name:[x stringByAppendingString:@".length"]]; }
-    String *n = [self lengthOf:first];
+    if ([self.seen isBound:first]) { return [Val var:UInt64Number name:[x stringByAppendingString:@".length"]]; }
+    String *n = [self.seen lengthOf:first];
     if (n.length == 0) { [self wrong:[String stringWithFormat:@"how long `%@` is, is not known: it needs @bounds(%@: <length parameter>), or it is no array", x, x]]; return [Val count:0]; }
     UInteger star = [Plainly star:n];
     if (star > 0) { return [Val make:Mul of:[Val var:UInt64Number name:[n substringToIndex:star]] and:[Val var:UInt64Number name:[n substringFromIndex:star + 1]]]; }
-    return [self local:n] > 0 ? [Val var:UInt64Number name:n] : [Val size:first length:n];
+    return [self.seen local:n] > 0 ? [Val var:UInt64Number name:n] : [Val size:first length:n];
 }
 - (Val *)element:(Expr *)i of:(String *)x as:(Number)t
 {
-    Expr *at = [self place:i]; Stretch *s = [self string:x];
+    Expr *at = [self place:i]; Stretch *s = [self.seen string:x];
     if (s) {
         if (t != ByteNumber) {
             String *more = t == IntNumber ? [String stringWithFormat:@"; cast it, `(int)%@[…]`", x] : @"";
@@ -587,7 +588,7 @@
             for (UInteger i = 0; i < MIN(tops.count, parts.count); i++) { new.parts[i] = [Fit fit:parts[i] to:tops[i].type]; }
             return new;
         }
-        if (isPart && [self string:e.name] != nil) { for (UInteger i = 0; i < parts.count; i++) { new.parts[i] = [Fit fit:parts[i] to:UInt64Number]; } return new; }
+        if (isPart && [self.seen string:e.name] != nil) { for (UInteger i = 0; i < parts.count; i++) { new.parts[i] = [Fit fit:parts[i] to:UInt64Number]; } return new; }
         UInteger k = [self.callees find:e.selector of:[self typeNamed:e.name] method:[self isValue:e.name]];
         return k > 0 && [self mayCall:self.callees.sigs[k - 1]] ? [self fit:new from:0 for:self.callees.sigs[k - 1] of:self.callees.shapes[k - 1]] : new;
     }
