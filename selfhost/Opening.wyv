@@ -1,0 +1,137 @@
+// What the optimizer does with a loop that several threads share: the arrays that all rounds touch near `i` are asked for once, in front of the loop
+// (`Fun.within`), and for that a loop gets a copy of itself and of its block that do not ask. Does what `opened` in `parallel.rt` does. The functions
+// that are there change; their statements do not, as some of them are there more than once.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Looping.wyv"
+#import "Linked.wyv"
+#import "Threads.wyv"
+#import "Facts.wyv"
+#import "Spans.wyv"
+#import "Rounds.wyv"
+
+@interface Opening
+/// Are all numbers that it gives so small that 4096 of them fit an `Int64`?
++ (BOOL)givesSmall:(Fun *)f;
+/// Without the checks of what is no less than 0; `sums`: and of an `Int64`
++ (Val *)wrap:(Val *)e sums:(BOOL)sums;
+/// A `leaf…` of `parallel.wyv` without the checks that never stop it
++ (MutableArray<Code *> *)wrapAll:(Array<Code *> *)all sums:(BOOL)sums;
+/// Does it only add, and never take away?
++ (BOOL)onlyAdds:(Val *)e;
++ (Val *)open:(Val *)e arrays:(Array<String *> *)arrays;
+/// Without the question whether a place is within, for these arrays
++ (MutableArray<Code *> *)openAll:(Array<Code *> *)all arrays:(Array<String *> *)arrays;
+/// All of a call but what it is given
++ (Calling *)copy:(Calling *)c;
+/// With calls of the function `to` in place of `from`
++ (MutableArray<Code *> *)call:(String *)to for:(String *)from in:(Array<Code *> *)all;
++ (void)run:(Linked *)p;
+@end
+@implementation Opening
++ (BOOL)givesSmall:(Fun *)f
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each]; BOOL some = NO; Learnt *none = [[Learnt alloc] init]; UInt64 most = (UInt64)1 << 50;
+    for (Code *c in each) {
+        if (c.kind != GiveCode || c.type != Int64Number) { continue; }
+        Limits r = [Spans of:c.values[0] known:none]; some = YES;
+        if ([Edges is:r.least below:[Edges minus:most]] || [Edges is:[Edges of:most] below:r.most]) { return NO; }
+    }
+    return some;
+}
++ (Val *)wrap:(Val *)e sums:(BOOL)sums
+{
+    if (e.kind != BinVal && e.kind != CmpVal) { return e; }
+    Val *new = [Val make:e.kind type:e.type]; new.op = e.op; for (Val *a in e.parts) { [new.parts addObject:[Opening wrap:a sums:sums]]; }
+    if (e.kind == BinVal && (e.type == UInt64Number || (sums && e.type == Int64Number))) { if (e.op == Add) { new.op = WrapAdd; } if (e.op == Sub) { new.op = WrapSub; } }
+    return new;
+}
++ (MutableArray<Code *> *)wrapAll:(Array<Code *> *)all sums:(BOOL)sums
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind == IfCode) { [out addObject:[Rounds when:[Opening wrap:c.values[0] sums:sums] then:[Opening wrapAll:c.body sums:sums] otherwise:[Opening wrapAll:c.otherwise sums:sums]]]; }
+        else if (c.kind == WhileCode) { [out addObject:[Facts repeat:[Opening wrap:c.values[0] sums:sums] body:[Opening wrapAll:c.body sums:sums]]]; }
+        else if (c.kind == SetCode) { [out addObject:[Code set:c.type name:c.name to:[Opening wrap:c.values[0] sums:sums]]]; }
+        else if (c.kind == GiveCode) { Code *g = [Code make:GiveCode]; g.type = c.type; [g.values addObject:[Opening wrap:c.values[0] sums:sums]]; [out addObject:g]; }
+        else if (c.kind == CallCode) {
+            Calling *k = [Opening copy:c.call]; for (Argument *a in c.call.args) { [k.args addObject:a.isPointer ? a : [Argument of:[Opening wrap:a.value sums:sums] type:a.type]]; }
+            [out addObject:[Code calling:k]];
+        } else { [out addObject:c]; }
+    }
+    return out;
+}
++ (BOOL)onlyAdds:(Val *)e { if (e.kind == BinVal && e.op == Sub) { return NO; } for (Val *a in e.parts) { if (![Opening onlyAdds:a]) { return NO; } } return YES; }
++ (Val *)open:(Val *)e arrays:(Array<String *> *)arrays
+{
+    if (e.parts.count == 0) { return e; }
+    Val *new = [Val make:e.kind type:e.type]; new.to = e.to; new.op = e.op; new.name = e.name; new.limit = e.limit; new.bits = e.bits;
+    if (e.kind == LoadVal && [arrays containsObject:e.name]) {
+        // `i + 3` is within, so it fits
+        new.limit = @"#within";
+        if ([Opening onlyAdds:e.parts[0]]) { [new.parts addObject:[Opening wrap:e.parts[0] sums:NO]]; return new; }
+    }
+    for (Val *a in e.parts) { [new.parts addObject:[Opening open:a arrays:arrays]]; }
+    return new;
+}
++ (MutableArray<Code *> *)openAll:(Array<Code *> *)all arrays:(Array<String *> *)arrays
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        // what a call takes is read with the questions
+        if (c.kind != SetCode && c.kind != StoreCode && c.kind != IfCode && c.kind != WhileCode && c.kind != GiveCode) { [out addObject:c]; continue; }
+        Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; new.limit = c.limit;
+        if (c.kind == StoreCode && [arrays containsObject:c.name]) { new.limit = @"#within"; }
+        for (Val *v in c.values) { [new.values addObject:[Opening open:v arrays:arrays]]; }
+        [new.body addObjectsFromArray:[Opening openAll:c.body arrays:arrays]]; [new.otherwise addObjectsFromArray:[Opening openAll:c.otherwise arrays:arrays]]; [out addObject:new];
+    }
+    return out;
+}
++ (Calling *)copy:(Calling *)c
+{
+    Calling *k = [[Calling alloc] init]; k.hasResult = c.hasResult; k.hasArray = c.hasArray; k.symbol = c.symbol; k.gives = c.gives; [k.result addObjectsFromArray:c.result];
+    [k.array addObjectsFromArray:c.array]; [k.names addObjectsFromArray:c.names]; [k.checks addObjectsFromArray:c.checks]; [k.takes addObjectsFromArray:c.takes]; [k.also addObjectsFromArray:c.also];
+    return k;
+}
++ (MutableArray<Code *> *)call:(String *)to for:(String *)from in:(Array<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind == IfCode) { [out addObject:[Rounds when:c.values[0] then:[Opening call:to for:from in:c.body] otherwise:[Opening call:to for:from in:c.otherwise]]]; continue; }
+        if (c.kind == WhileCode) { [out addObject:[Facts repeat:c.values[0] body:[Opening call:to for:from in:c.body]]]; continue; }
+        if (c.kind != CallCode) { [out addObject:c]; continue; }
+        if (![c.call.symbol isEqualToString:from]) { [out addObject:c]; continue; }
+        Calling *k = [Opening copy:c.call]; k.symbol = to; [k.args addObjectsFromArray:c.call.args]; [out addObject:[Code calling:k]];
+    }
+    return out;
+}
++ (void)run:(Linked *)p
+{
+    MutableArray<Fun *> *leaves = [MutableArray array]; MutableArray<BOOL> *small = [MutableArray array]; MutableArray<Fun *> *more = [MutableArray array];
+    for (Callable *d in p.all) {
+        if (!d.made) { continue; }
+        if (![Threads adds:d.made]) { continue; }
+        Fun *g = [Threads roundOf:d.made in:p]; BOOL isSmall = NO; if (g != nil) { isSmall = [Opening givesSmall:g]; } [leaves addObject:d.made]; [small addObject:isSmall];
+    }
+    for (UInteger i = 0; i < leaves.count; i++) { MutableArray<Code *> *body = [Opening wrapAll:leaves[i].body sums:small[i]]; Fun *f = leaves[i]; f.body = body; }
+    for (Callable *d in p.all) {
+        Fun *f = d.made;
+        if (!f) { continue; }
+        if (f.within.count == 0) { continue; }
+        Calling *k = [Threads firstCall:f]; Fun *g = [Threads roundOf:f in:p];
+        if (!k || !g) { continue; }
+        MutableArray<String *> *arrays = [MutableArray array];
+        for (UInteger i = 0; i < MIN(k.names.count, k.args.count); i++) {
+            if (!k.args[i].isPointer) { continue; }
+            for (Count w in f.within) { if ([w.name isEqualToString:k.args[i].name]) { [arrays addObject:k.names[i]]; break; } }
+        }
+        String *inside = [g.symbol stringByAppendingString:@".inside"];
+        Fun *block = [g copied]; block.interface = @"Wyve$Parallel"; block.symbol = inside; block.body = [Opening openAll:g.body arrays:arrays]; [more addObject:block];
+        Fun *loops = [f copied]; loops.symbol = [f.symbol stringByAppendingString:@".inside"]; loops.body = [Opening call:inside for:g.symbol in:f.body]; loops.isApart = NO; loops.weight = 0;
+        [loops.written removeAllObjects]; [loops.within removeAllObjects]; [more addObject:loops];
+    }
+    for (Fun *f in more) { [p add:[Callable function:f symbol:f.symbol]]; }
+}
+@end
