@@ -112,7 +112,12 @@
 /// What the program needs a system for
 + (MutableArray<String *> *)needs:(Array<Emittable *> *)all selectors:(Array<NamePair> *)selectors text:(String *)text heap:(BOOL)heap;
 /// Which of the methods that interrupts call take or give back memory, and by way of which other one: the program may be in the middle of taking some
-+ (MutableArray<String *> *)taking:(String *)ir all:(Array<Emittable *> *)all called:(Array<String *> *)called;
+/// `stops`: they are `@interruptible`, and not called by an interrupt.
++ (MutableArray<String *> *)taking:(String *)ir all:(Array<Emittable *> *)all called:(Array<String *> *)called stops:(BOOL)stops;
+/// Adds the symbols of the methods with `@interruptible` in `named` to `out`. One that is compiled once for each type or block that it is passed has none of its
+/// own, and could not be looked at: what is wrong then, or an empty text.
++ (String *)stopped:(Array<Named *> *)named all:(Array<Emittable *> *)all into:(MutableArray<String *> *)out;
++ (String *)stoppedIn:(Flat *)p all:(Array<Emittable *> *)all into:(MutableArray<String *> *)out;
 + (BOOL)isMemory:(String *)name;
 /// What the program calls one of its own methods, or an empty text
 + (String *)shownIn:(Array<Emittable *> *)all symbol:(String *)symbol;
@@ -321,7 +326,27 @@
     }
     [out sortUsingSelector:@selector(compare:)]; return out;
 }
-+ (MutableArray<String *> *)taking:(String *)ir all:(Array<Emittable *> *)all called:(Array<String *> *)called
++ (String *)stopped:(Array<Named *> *)named all:(Array<Emittable *> *)all into:(MutableArray<String *> *)out
+{
+    for (Named *n in named) {
+        MutableArray<Sig *> *sigs = [MutableArray array]; for (Sig *s in n.sigs) { [sigs addObject:s]; } for (Method *m in n.methods) { [sigs addObject:m.sig]; }
+        for (Sig *s in sigs) {
+            Contracts *k = s.contracts; if (![k.seen containsObject:@"interruptible"]) { continue; }
+            // the method of an object is a function that takes the object
+            String *own = [Ready symbol:n.name method:s.isMethod selector:s.selector]; String *plain = [Ready symbol:n.name method:NO selector:s.selector]; String *found = @"";
+            for (Emittable *d in all) { if ([d.symbol isEqualToString:own]) { found = own; break; } if ([d.symbol isEqualToString:plain]) { found = plain; } }
+            if (found.length == 0) { return [String stringWithFormat:@"`%@` is `@interruptible`, and is not one function that can be looked at: it takes a block or an `id<...>`, or nothing calls it", s.selector]; }
+            if (![out containsObject:found]) { [out addObject:found]; }
+        }
+    }
+    return @"";
+}
++ (String *)stoppedIn:(Flat *)p all:(Array<Emittable *> *)all into:(MutableArray<String *> *)out
+{
+    String *why = [Alonely stopped:p.interfaces all:all into:out]; if (why.length == 0) { why = [Alonely stopped:p.extensions all:all into:out]; }
+    return why.length == 0 ? [Alonely stopped:p.implementations all:all into:out] : why;
+}
++ (MutableArray<String *> *)taking:(String *)ir all:(Array<Emittable *> *)all called:(Array<String *> *)called stops:(BOOL)stops
 {
     MutableArray<String *> *out = [MutableArray array]; if (called.count == 0) { return out; }
     NameTable *places = [[NameTable alloc] init]; MutableArray<String *> *bodies = [MutableArray array]; Array<String *> *parts = [ir componentsSeparatedByString:@"\ndefine "];
@@ -337,7 +362,9 @@
             NamePair p = left[left.count - 1]; [left removeLastObject];
             if ([Alonely isMemory:p.first]) {
                 String *way = p.second.length > 0 ? [String stringWithFormat:@" by way of `%@`", p.second] : @""; String *shown = [Alonely shownIn:all symbol:first];
-                [out addObject:[String stringWithFormat:@"`%@` is called by an interrupt and takes memory%@: the program may be in the middle of taking some itself", shown.length > 0 ? shown : first, way]];
+                if (shown.length == 0) { shown = first; }
+                [out addObject:stops ? [String stringWithFormat:@"`%@` is `@interruptible` and takes memory%@: it may be stopped in the middle of that, and then others take some", shown, way]
+                    : [String stringWithFormat:@"`%@` is called by an interrupt and takes memory%@: the program may be in the middle of taking some itself", shown, way]];
                 break;
             }
             if ([seen of:p.first] > 0) { continue; }
