@@ -1,0 +1,69 @@
+// The arrays and strings of structs that a round of a loop makes go with the round, and what is kept stays as it was.
+
+@interface Line : Struct
+@property MutableArray<int> *all;
+@property (copy) String *name;
+@property int k;
+@end
+@interface Made
++ (Line)line:(int)i;
++ (int)sum:(Line)l;
++ (Line)longest:(int)n;
++ (int)first:(int)n;
+@end
+@implementation Made
++ (Line)line:(int)i
+{
+    Line l = {.all = [MutableArray array], .name = [String stringWithFormat:@"line %d", i], .k = i};
+    for (int j = 0; j < 40 + i % 7; j++) { [l.all addObject:j ^ i]; }
+    return l;
+}
++ (int)sum:(Line)l { int s = l.k; for (int x in l.all) { s = (s * 3 + x) % 10007; } return s; }
+/// One of the rounds is kept
++ (Line)longest:(int)n
+{
+    Line best = [Made line:0];
+    for (int i = 0; i < n; i++) { Line l = [Made line:i]; if (l.all.count > best.all.count || (i % 501 == 0 && l.all.count == best.all.count)) { best = l; } }
+    return best;
+}
+/// Leaves from the middle of a round
++ (int)first:(int)n
+{
+    for (int i = 0; i < n; i++) {
+        Line l = [Made line:i]; if (i % 2 == 0) { continue; }
+        if ([Made sum:l] == 77) { return i; }
+        if (i > 20000) { break; }
+    }
+    return -1;
+}
+@end
+
+int main(void)
+{
+    int s = 0;
+    for (int i = 0; i < 100000; i++) {
+        Line l = [Made line:i]; [l.all addObject:i]; l.name = [l.name stringByAppendingString:@"!"];
+        Line other = l; other.all[0] = 5; other.name = @"other";
+        s = (s + [Made sum:l] + 2 * [Made sum:other] + (int)l.name.length + l.all[0] + (int)other.name.length) % 1000003;
+    }
+    Log(@"%d", s);
+    // an array of them in each round, and a loop in the loop
+    for (int i = 0; i < 20000; i++) {
+        MutableArray<Line> *lines = [MutableArray array];
+        for (int j = 0; j < 4; j++) { [lines addObject:[Made line:i + j]]; }
+        lines[1].all[2] = 1000; [lines removeLastObject];
+        for (Line l in lines) { s = (s + [Made sum:l] + (int)l.name.length) % 1000003; }
+    }
+    Log(@"%d", s);
+    // what is for later: an array that gets some of them, and one that is changed
+    MutableArray<Line> *kept = [MutableArray array]; Line last = [Made line:3];
+    for (int i = 0; i < 2000; i++) {
+        Line l = [Made line:i]; if (i % 300 == 7) { [kept addObject:l]; }
+        l.all[0] = -1; if (i % 100 == 0) { last = l; last.all[1] = i; }
+    }
+    for (Line l in kept) { Log(@"%@ %d %d %zu", l.name, l.all[0], [Made sum:l], l.all.count); }
+    Log(@"%@ %d %d %d", last.name, last.all[0], last.all[1], last.k);
+    Line best = [Made longest:3000]; Log(@"%@ %zu %d", best.name, best.all.count, [Made sum:best]);
+    Log(@"%d", [Made first:100000]);
+    return 0;
+}

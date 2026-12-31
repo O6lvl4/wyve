@@ -446,7 +446,7 @@
         if (s.kind == RecordStmt || s.kind == RecordsStmt || s.kind == PointerStmt || s.kind == GrowingStmt) {
             if ([self.shapes has:s.type]) { [out addObject:[Owner of:s.name type:s.type single:s.kind == RecordStmt level:level param:-1]]; }
         }
-        UInteger deeper = s.kind == PoolStmt ? level + 1 : level;
+        UInteger deeper = [Walk level:level in:s];
         [self declared:s.body level:deeper into:out]; [self declared:s.other level:deeper into:out];
     }
 }
@@ -486,7 +486,7 @@
             for (String *x in into) { [out addObject:(Stream){.to = x, .from = @"", .level = level}]; }
         }
         if (to.length > 0) { for (String *o in from) { [out addObject:(Stream){.to = to, .from = o, .level = level}]; } }
-        UInteger deeper = s.kind == PoolStmt ? level + 1 : level;
+        UInteger deeper = [Walk level:level in:s];
         [self flows:s.body level:deeper into:out]; [self flows:s.other level:deeper into:out];
     }
 }
@@ -1417,14 +1417,15 @@
     if (s.kind == ReturnStmt && s.exprs.count > 0) { if ([self giving:s out:out]) { return; } }
     Stmt *new = [Walk copy:s];
     if (s.kind == PoolStmt) {
-        self.level += 1; [self statements:s.body out:new.body]; String *h = [self here]; self.level -= 1;
+        UInteger outer = self.level; self.level = [Walk level:outer in:s]; [self statements:s.body out:new.body]; String *h = [self here]; self.level = outer;
         if ([self.used containsObject:h]) {
             MutableArray<String *> *used = [MutableArray array]; MutableArray<Stmt *> *body = [MutableArray array];
             for (String *u in self.used) { if (![u isEqualToString:h]) { [used addObject:u]; } }
             self.used = used; [body addObject:[Stmt make:GrowingStmt type:[self holding] name:h of:[Parts number:64] line:s.line]];
             [body addObjectsFromArray:new.body]; new.body = body;
         }
-        [out addObject:new];
+        // (nobody wrote that one: it was for the text of a round)
+        if (s.flag) { for (Stmt *one in new.body) { [out addObject:one]; } } else { [out addObject:new]; }
         return;
     }
     for (Expr *e in s.exprs) { [new.exprs addObject:[self expression:e]]; }
@@ -1913,7 +1914,7 @@
 {
     for (Stmt *s in body) {
         if (s.kind == PointerStmt) { if ([([s.type hasPrefix:@"mutable "] ? [s.type substringFromIndex:8] : s.type) isEqualToString:of]) { [names addObject:s.name]; [levels addObject:level]; } }
-        UInteger deeper = s.kind == PoolStmt ? level + 1 : level;
+        UInteger deeper = [Walk level:level in:s];
         [Stored pointersTo:of level:deeper in:s.body names:names levels:levels]; [Stored pointersTo:of level:deeper in:s.other names:names levels:levels];
     }
 }
@@ -1923,7 +1924,7 @@
 {
     MutableArray<String *> *mine = [MutableArray array]; MutableArray<Stmt *> *out = [MutableArray array];
     for (Stmt *s in body) {
-        UInteger deeper = s.kind == PoolStmt ? level + 1 : level; Stmt *new = [Walk copy:s];
+        UInteger deeper = [Walk level:level in:s]; Stmt *new = [Walk copy:s];
         for (Expr *e in s.exprs) { [new.exprs addObject:e]; }
         new.body = [Stored byLevel:names level:deeper in:s.body]; new.other = [Stored byLevel:names level:deeper in:s.other];
         if (level > 0 && (s.kind == RecordStmt || s.kind == RecordsStmt || s.kind == PointerStmt || s.kind == GrowingStmt) && [names containsObject:s.name]) {
