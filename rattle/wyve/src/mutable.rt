@@ -10,7 +10,7 @@ use crate::walk::*;
 pub const LETTERS: &str = "$letters";
 const BYTE: &str = "Wyve$Byte";
 /// Where `sources/library/Mutable.wyv` has what is more than adding at the end
-const EDIT: &str = "MutableStrings";
+const EDIT: &str = "Wyve$MutableStrings";
 
 fn var(x: &str) -> Expr {
     Expr::Var(String::from(x))

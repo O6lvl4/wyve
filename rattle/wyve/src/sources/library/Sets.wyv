@@ -1,5 +1,5 @@
 // What is about a set and an array, or about two sets. Inside, a set is a dictionary in which only the keys count.
-@interface Sets
+@interface Wyve$Sets
 + (void)add:(Array<String *> *)all to:(MutableDictionary<BOOL> *)set;
 + (void)unite:(MutableDictionary<BOOL> *)other with:(MutableDictionary<BOOL> *)set;
 + (void)take:(MutableDictionary<BOOL> *)other from:(MutableDictionary<BOOL> *)set;
@@ -8,7 +8,7 @@
 + (BOOL)is:(MutableDictionary<BOOL> *)set sameAs:(MutableDictionary<BOOL> *)other;
 + (BOOL)does:(MutableDictionary<BOOL> *)set meet:(MutableDictionary<BOOL> *)other;
 @end
-@implementation Sets
+@implementation Wyve$Sets
 + (void)add:(Array<String *> *)all to:(MutableDictionary<BOOL> *)set { for (String *one in all) { set[one] = YES; } }
 + (void)unite:(MutableDictionary<BOOL> *)other with:(MutableDictionary<BOOL> *)set { for (String *one in other) { set[one] = YES; } }
 + (void)take:(MutableDictionary<BOOL> *)other from:(MutableDictionary<BOOL> *)set { for (String *one in other) { [set removeObjectForKey:one]; } }
@@ -25,7 +25,7 @@
     for (String *one in set) { if (![other containsKey:one]) { return NO; } }
     return YES;
 }
-+ (BOOL)is:(MutableDictionary<BOOL> *)set sameAs:(MutableDictionary<BOOL> *)other { return set.count == other.count && [Sets is:set within:other]; }
++ (BOOL)is:(MutableDictionary<BOOL> *)set sameAs:(MutableDictionary<BOOL> *)other { return set.count == other.count && [Wyve$Sets is:set within:other]; }
 + (BOOL)does:(MutableDictionary<BOOL> *)set meet:(MutableDictionary<BOOL> *)other
 {
     for (String *one in set) { if ([other containsKey:one]) { return YES; } }
