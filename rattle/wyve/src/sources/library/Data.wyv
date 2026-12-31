@@ -68,8 +68,11 @@ enum { UTF8StringEncoding = 4 };
     UInteger room = 65536;
     Int64 left = [Wyve$System leftIn:file];
     if (left >= 268435456) {
+        // where a folder is said to be as long as can be, reading nothing of it tells
+        Byte one[1];
+        Int64 got = [Wyve$System read:file into:one count:0];
         [Wyve$System close:file];
-        return [Result error:TooComplex];
+        return [Result error:got < 0 ? NotReadable : TooComplex];
     }
     if (left > 0) { room = (UInteger)left + 1; }
     Byte *none = [MutableArray<Byte> arrayWithLength:0];

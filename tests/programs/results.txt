@@ -278,7 +278,7 @@ error: `h.value` in a block: give it a name of its own type before that
 == check 1 check36.wyv
     Result<int> *h = [T half:3]; switch (h.error) { case NotFound: return 1; case NotReadable: return 2; }
 -- gives
-error: this `switch` has nothing for `NotANumber`: add a `case`, or a `default`
+error: this `switch` has nothing for `NotANumber`, `NotValid`, `WrongType` and `TooComplex`: add a `case`, or a `default`
   --> @/check36.wyv:20
 == check 1 check37.wyv
     Result<int> *h = [T half:3]; switch (h.error) { case NotFound: return 1; default: break; } return h.value;
