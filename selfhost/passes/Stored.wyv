@@ -904,7 +904,19 @@
         if (f.kind != StructEnd) { [out addObject:[self expression:e]]; continue; }
         Expr *new = [self made:e want:want]; String *h = self.where;
         if (![h isEqualToString:want] || [self isKept:e]) {
-            if ([self hasText:f.name]) { [self cannot:[String stringWithFormat:@"the `%@` in this has its characters elsewhere: put it in a variable first, and give that its strings", f.name] note:@""]; }
+            if ([self hasText:f.name]) {
+                // one that is somewhere is taken apart, so that each string is put into the text by itself
+                BOOL isPlace = e.kind == VarExpr || (e.kind == IndexExpr && [Parts isPlain:e.parts[0]]);
+                if (!isPlace) { [self cannot:[String stringWithFormat:@"the `%@` in this has its characters elsewhere: put it in a variable first, and give that its strings", f.name] note:@""]; }
+                else {
+                    MutableArray<Expr *> *parts = [MutableArray array];
+                    for (String *g in [self written:f.name]) {
+                        String *name = [String stringWithFormat:@"%@.%@", e.name, g];
+                        [parts addObject:e.kind == VarExpr ? [Expr make:VarExpr name:name] : [Parts index:name at:e.parts[0]]];
+                    }
+                    new = [Parts call:f.name selector:@"#make" with:[self fieldsOf:f.name from:parts want:want]];
+                }
+            }
         }
         [out addObject:new];
     }

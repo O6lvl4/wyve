@@ -1,0 +1,100 @@
+# structs with strings, arrays and dictionaries, put into another struct or a result while they are in a variable
+== run 0 result.wyv
+@interface Pet : Struct
+@property String *name;
+@property Array<String *> *toys;
+@end
+@implementation Pet
+@end
+@interface Person : Struct
+@property int age;
+@property String *name;
+@property Array<int> *marks;
+@property Dictionary<String *, int> *had;
+@property Pet pet;
+@end
+@implementation Person
+@end
+@interface Home : Struct
+@property Person who;
+@property int rooms;
+@end
+@implementation Home
+@end
+@interface T
++ (Person)person:(int)i;
++ (Result<Person> *)find:(String *)name in:(Array<Person> *)all;
++ (Result<Home> *)home:(Person)p rooms:(int)n;
++ (void)say:(Person)p;
+@end
+@implementation T
++ (Person)person:(int)i
+{
+    Person p; p.age = i; p.name = i == 0 ? @"" : [String stringWithFormat:@"p%d", i]; MutableArray<int> *m = [MutableArray array]; for (int k = 0; k < i; k++) { [m addObject:k * i]; } p.marks = m;
+    p.had = @{@"a": i, p.name: 7}; p.pet.name = [String stringWithFormat:@"pet of %@", p.name]; p.pet.toys = @[@"ball", p.name]; return p;
+}
++ (Result<Person> *)find:(String *)name in:(Array<Person> *)all
+{
+    for (Person p in all) { if ([p.name isEqualToString:name]) { return [Result value:p]; } }
+    if ([name isEqualToString:@"last"] && all.count > 0) { return [Result value:all[all.count - 1]]; }
+    if ([name isEqualToString:@"first"]) { return [Result value:all[0]]; }
+    return [Result error:NotFound];
+}
++ (Result<Home> *)home:(Person)p rooms:(int)n { if (n < 1) { return [Result error:NotValid]; } Home h = {p, n}; p.name = @"changed"; h.who.age += 1; return [Result value:h]; }
++ (void)say:(Person)p { Log(@"%d '%@' %zu %d %@ %@", p.age, p.name, p.marks.count, [p.had objectForKey:@"a"] , p.pet.name, [p.pet.toys componentsJoinedByString:@"+"]); }
+@end
+int main(void)
+{
+    MutableArray<Person> *all = [MutableArray array]; for (int i = 0; i < 5; i++) { [all addObject:[T person:i]]; }
+    for (String *n in @[@"p3", @"", @"first", @"nobody"]) {
+        Result<Person> *r = [T find:n in:all]; if (r.ok) { [T say:r.value]; } else { Log(@"no %@", n); }
+    }
+    Result<Person> *a = [T find:@"p4" in:all]; if (!a.ok) { return 1; }
+    [all removeAllObjects]; Person mine = a.value; mine.name = [mine.name stringByAppendingString:@"!"]; [T say:mine]; [T say:a.value];
+    Result<Home> *h = [T home:mine rooms:3]; if (h.ok) { Log(@"%d", h.value.rooms); [T say:h.value.who]; }
+    UInteger sum = 0;
+    for (int i = 0; i < 200000; i++) {
+        @autoreleasepool { Person p = [T person:i % 9]; Result<Home> *x = [T home:p rooms:1]; if (x.ok) { Person q = x.value.who; sum += q.name.length + q.marks.count + q.pet.toys[1].length; } }
+    }
+    Log(@"%zu", sum); return 0;
+}
+-- gives
+3 'p3' 3 3 pet of p3 ball+p3
+0 '' 0 0 pet of  ball+
+0 '' 0 0 pet of  ball+
+no nobody
+4 'p4!' 4 4 pet of p4 ball+p4
+4 'p4' 4 4 pet of p4 ball+p4
+3
+5 'p4!' 4 4 pet of p4 ball+p4
+1511101
+== run 0 braces.wyv
+@interface P : Struct
+@property int age;
+@property String *name;
+@property Array<int> *xs;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property P p;
+@property int k;
+@end
+@implementation Q
+@end
+@interface T
++ (P)get:(int)a;
+@end
+@implementation T
++ (P)get:(int)a { P p; p.age = a; p.name = [String stringWithFormat:@"n%d", a]; p.xs = @[a, a + 1]; return p; }
+@end
+int main(void)
+{
+    P v = [T get:4]; Q r = {v, 7}; v.name = @"x"; Log(@"%@ %d %d %@", r.p.name, r.p.xs[1], r.k, v.name);
+    MutableArray<Q> *qs = [MutableArray array]; for (int i = 0; i < 3; i++) { P one = [T get:i]; [qs addObject:(Q){one, i}]; }
+    Q again = {qs[2].p, 1}; Q s = {r.p, 2}; Log(@"%@ %@ %@", qs[1].p.name, again.p.name, s.p.name);
+    return 0;
+}
+-- gives
+n4 5 7 x
+n1 n2 n4

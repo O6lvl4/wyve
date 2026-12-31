@@ -1,0 +1,27 @@
+// Sums of numbers around those that just fit in 16 bits, which Arm adds up two vectors at a time: see narrow_sums.c.
+@interface NarrowSums
+@bounds(xs: n)
++ (int)all:(const int *)xs count:(UInteger)n from:(int)from;
+/// The rows of a table with `m` numbers
+@bounds(xs: m, ys: rows)
++ (void)rows:(const int *)xs into:(int *)ys count:(UInteger)rows of:(UInteger)m;
+@end
+
+@implementation NarrowSums
++ (int)all:(const int *)xs count:(UInteger)n from:(int)from
+{
+    int s = from;
+    for (UInteger i = 0; i < n; i++) { s += xs[i]; }
+    return s;
+}
++ (void)rows:(const int *)xs into:(int *)ys count:(UInteger)rows of:(UInteger)m
+{
+    if (rows == 0) { return; }
+    UInteger w = m / rows;
+    for (UInteger r = 0; r < rows; r++) {
+        int s = 0;
+        for (UInteger c = 0; c < w; c++) { s += xs[r * w + c]; }
+        ys[r] = s;
+    }
+}
+@end

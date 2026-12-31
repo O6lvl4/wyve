@@ -1,0 +1,23 @@
+// Sums of columns, where what is written may lie on what is read, and where the sum is asked for after the loop: see many_rows.c.
+@interface ManyRows
+@bounds(xs: m, ys: n)
++ (void)columns:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (int)last:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)five:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@end
+@implementation ManyRows
++ (void)columns:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m
+{
+    for (UInteger c = 0; c < n; c++) { int s = 0; for (UInteger r = 0; r < 16; r++) { s += xs[r * n + c]; } ys[c] = s; }
+}
++ (int)last:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m
+{
+    int s = 7; for (UInteger c = 0; c < n; c++) { s = 0; for (UInteger r = 0; r < 16; r++) { s += xs[r * n + c]; } ys[c] = s; } return s;
+}
++ (void)five:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m
+{
+    for (UInteger c = 0; c < n; c++) { int s = 0; for (UInteger r = 0; r < 5; r++) { s += xs[r * n + c]; } ys[c] = s; }
+}
+@end
