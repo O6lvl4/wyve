@@ -1,0 +1,131 @@
+// Which loops have rounds that have nothing to do with each other, for LLVM: `ys[y * w + x] = xs[y * w + x - 1] + …` may be done four at a time only if `ys` lies apart
+// from `xs`. `Smalls` has asked that once for all rows already, so here it only has to be said: these places get the limit `#alone`. Does what `apart.rt` does, where
+// more is told.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Sweep.wyv"
+
+@interface AloneRounds : Object
+/// Where each round writes, and to what
+@property (copy) String *to;
+@property (strong) Val *at;
+/// What is set in it, and what goes up by a known number
+@property (strong) MutableArray<String *> *set;
+@property (strong) MutableArray<String *> *steps;
+@property UInteger stores;
+@property UInteger loads;
+@property BOOL isPlain;
+/// The same, with the places marked where that is so
++ (MutableArray<Code *> *)of:(Array<Code *> *)all;
+/// `calm`: the arrays were asked to lie apart, those that are read from the one that is written
++ (MutableArray<Code *> *)of:(Array<Code *> *)all calm:(BOOL)calm;
+/// Does each round write to one place, which moves on with the rounds, and read only from other arrays? It may add up something in a loop of its own before, of so few
+/// rounds that LLVM writes them one after the other
++ (BOOL)isAlone:(Array<Code *> *)body;
+- (void)note:(Array<Code *> *)all;
+/// Is all that is read in other arrays, of numbers that `Smalls` has looked at?
+- (void)look:(Array<Code *> *)all;
+- (BOOL)isElsewhere:(Val *)e;
+/// `i` with something added or taken away that is the same in each round
++ (BOOL)does:(Val *)at moveWith:(String *)i;
++ (BOOL)does:(Val *)e say:(String *)x;
++ (MutableArray<Code *> *)marked:(Array<Code *> *)all;
++ (Val *)value:(Val *)e;
+@end
+@implementation AloneRounds
++ (MutableArray<Code *> *)of:(Array<Code *> *)all { return [AloneRounds of:all calm:NO]; }
++ (MutableArray<Code *> *)of:(Array<Code *> *)all calm:(BOOL)calm
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind != IfCode && c.kind != WhileCode) { [out addObject:c]; continue; }
+        BOOL now = calm; Val *v = c.values[0]; Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name;
+        if (c.kind == IfCode && v.kind == CmpVal && v.type == UInt64Number && v.op == Equal) {
+            Val *x = v.parts[0]; Val *k = v.parts[1]; if (x.kind == VarVal && [x.name isEqualToString:@".small"] && k.kind == LitVal && k.bits == 1) { now = YES; }
+        }
+        [new.values addObjectsFromArray:c.values];
+        if (c.kind == WhileCode && calm && [AloneRounds isAlone:c.body]) { [new.body addObjectsFromArray:[AloneRounds marked:c.body]]; } else { [new.body addObjectsFromArray:[AloneRounds of:c.body calm:now]]; }
+        [new.otherwise addObjectsFromArray:[AloneRounds of:c.otherwise calm:calm]]; [out addObject:new];
+    }
+    return out;
+}
++ (BOOL)isAlone:(Array<Code *> *)body
+{
+    AloneRounds *r = [[AloneRounds alloc] init]; r.to = @""; r.set = [MutableArray array]; r.steps = [MutableArray array]; r.isPlain = YES;
+    [r note:body]; if (!r.isPlain || r.stores != 1) { return NO; }
+    [r look:body]; if (!r.isPlain || r.loads == 0) { return NO; }
+    for (String *i in r.steps) {
+        UInteger times = 0; BOOL rests = YES;
+        for (String *x in r.set) { if ([x isEqualToString:i]) { times += 1; } else if ([AloneRounds does:r.at say:x]) { rests = NO; } }
+        if (times == 1 && rests && [AloneRounds does:r.at moveWith:i]) { return YES; }
+    }
+    return NO;
+}
+- (void)note:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == StoreCode && [c.limit isEqualToString:@"#within"]) { self.stores += 1; self.to = c.name; self.at = c.values[0]; continue; }
+        if (c.kind == WhileCode) {
+            Val *v = c.values[0]; BOOL isFew = NO;
+            if (v.kind == CmpVal && v.type == UInt64Number && v.op == Less) { Val *k = v.parts[1]; isFew = k.kind == LitVal && k.type == UInt64Number && k.bits <= 16; }
+            if (!isFew) { self.isPlain = NO; }
+            [self note:c.body]; continue;
+        }
+        if (c.kind != SetCode) { self.isPlain = NO; continue; }
+        [self.set addObject:c.name]; Val *e = c.values[0];
+        if (c.type == UInt64Number && e.kind == BinVal && e.type == UInt64Number && e.op == WrapAdd) {
+            Val *a = e.parts[0]; Val *k = e.parts[1];
+            if (a.kind == VarVal && a.type == UInt64Number && [a.name isEqualToString:c.name] && k.kind == LitVal && k.bits > 0 && k.bits < 4294967296) { [self.steps addObject:c.name]; }
+        }
+    }
+}
+- (void)look:(Array<Code *> *)all
+{
+    for (Code *c in all) { for (Val *v in c.values) { if (![self isElsewhere:v]) { self.isPlain = NO; } } [self look:c.body]; }
+}
+- (BOOL)isElsewhere:(Val *)e
+{
+    switch (e.kind) {
+        case VarVal: case LitVal: return YES;
+        case LoadVal: self.loads += 1; if ((e.type != IntNumber && e.type != Int64Number) || [e.name isEqualToString:self.to] || ![e.limit isEqualToString:@"#within"]) { return NO; } break;
+        case BinVal: case CmpVal: case NegVal: case MathVal: case ConvVal: case BitsVal: break;
+        default: return NO;
+    }
+    for (Val *p in e.parts) { if (![self isElsewhere:p]) { return NO; } }
+    return YES;
+}
++ (BOOL)does:(Val *)e say:(String *)x
+{
+    if (e.kind == VarVal && [e.name isEqualToString:x]) { return YES; }
+    for (Val *p in e.parts) { if ([AloneRounds does:p say:x]) { return YES; } }
+    return NO;
+}
++ (BOOL)does:(Val *)at moveWith:(String *)i
+{
+    if (at.type != UInt64Number) { return NO; }
+    if (at.kind == VarVal) { return [at.name isEqualToString:i]; }
+    if (at.kind != BinVal || (at.op != WrapAdd && at.op != WrapSub)) { return NO; }
+    Val *a = at.parts[0]; Val *b = at.parts[1];
+    return ([AloneRounds does:a moveWith:i] && ![AloneRounds does:b say:i]) || ([AloneRounds does:b moveWith:i] && ![AloneRounds does:a say:i]);
+}
++ (MutableArray<Code *> *)marked:(Array<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; new.limit = c.kind == StoreCode ? @"#alone" : c.limit;
+        for (Val *v in c.values) { [new.values addObject:[AloneRounds value:v]]; }
+        [new.body addObjectsFromArray:[AloneRounds marked:c.body]]; [out addObject:new];
+    }
+    return out;
+}
++ (Val *)value:(Val *)e
+{
+    if (e.parts.count == 0) { return e; }
+    if (e.kind == LoadVal) { return [Val load:e.type from:e.name length:@"#alone" at:[AloneRounds value:e.parts[0]]]; }
+    Val *new = [Swept bare:e];
+    for (Val *p in e.parts) { [new.parts addObject:[AloneRounds value:p]]; }
+    return new;
+}
+@end
