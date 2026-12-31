@@ -328,3 +328,101 @@ fn without_loop(parts: &[&Code], at: usize, inner: &Code) -> Code {
     let all: Vec<Code> = parts.iter().enumerate().map(|(k, s)| if k == at { inner.clone() } else { (*s).clone() }).collect();
     all_then(all, Code::Skip)
 }
+
+fn put(t: Number, x: &str, e: Val) -> Code {
+    Code::Set(t, String::from(x), e)
+}
+
+/// Where the one loop is that goes through all rows
+const FLAT: &str = ".flat";
+const FLAT_END: &str = ".flat.end";
+
+/// Rows that are gone through one after the other, where nothing is done at the end of one, as one loop.
+pub struct Flat {
+    /// Only then: so that how many there are does not go round
+    pub fits: Vec<Val>,
+    pub first: Code,
+    pub test: Val,
+    pub body: Code,
+    pub last: Code,
+}
+
+/// `for (r < h) { for (c < m) { … xs[r * m + c] … } }`, if neither `r` nor `c` is read in another way: the end of a row means nothing
+/// then, and what is next to each other is taken as one array.
+pub fn flat(c: &Val, b: &Code) -> Option<Flat> {
+    let Some((r, 0, h)) = until(c) else { return None };
+    let all = without_step(b, r)?;
+    let mut parts = Vec::new();
+    listed(&all, &mut parts);
+    let [Code::Set(WORD, k, Val::Lit(WORD, 0)), Code::While(q, inner)] = parts.as_slice() else { return None };
+    let Some((x, 0, m)) = until(q) else { return None };
+    if x != k || k == r {
+        return None;
+    }
+    let round = without_step(inner, k)?;
+    let mut simple = true;
+    let mut set = vec![r.clone(), k.clone()];
+    round.each(&mut |s| match s {
+        Code::Set(_, x, _) => {
+            simple = simple && x != r && x != k;
+            set.push(x.clone());
+        }
+        Code::Skip | Code::Seq(_, _) | Code::Store(_, _, _, _, _) | Code::If(_, _, _) | Code::Assume(_, _) => {}
+        _ => simple = false,
+    });
+    let rests = |e: &Val| match e {
+        Val::Var(WORD, x) => !set.contains(x),
+        Val::Lit(WORD, k) => *k > 0,
+        _ => false,
+    };
+    if !simple || !rests(h) || !rests(m) {
+        return None;
+    }
+    let body = on_one(&round, r, k, m)?;
+    let below = |e: &Val| cmp(WORD, Op::Lt, e.clone(), u64_of(1 << 31));
+    let times = |a: Val| of(WORD, Op::WrapMul, a, m.clone());
+    let step = put(WORD, FLAT, of(WORD, Op::Wrap, uv(FLAT), u64_of(1)));
+    Some(Flat {
+        fits: vec![below(h), below(m)],
+        first: seq(put(WORD, FLAT, times(uv(r))), put(WORD, FLAT_END, times(h.clone()))),
+        test: cmp(WORD, Op::Lt, uv(FLAT), uv(FLAT_END)),
+        body: seq(body, step),
+        last: seq(put(WORD, r, h.clone()), put(WORD, k, m.clone())),
+    })
+}
+
+/// `s` with the one place for `r * m + k`. `None`: one of them is read in another way.
+fn on_one(s: &Code, r: &str, k: &str, m: &Val) -> Option<Code> {
+    let of = |e: &Val| placed_on_one(e, r, k, m);
+    Some(match s {
+        Code::Skip | Code::Assume(_, _) => Code::Skip,
+        Code::Set(t, x, e) => put(*t, x, of(e)?),
+        Code::Store(t, a, n, at, e) => Code::Store(*t, a.clone(), n.clone(), of(at)?, of(e)?),
+        Code::Seq(a, b) => crate::sweep::joined(on_one(a, r, k, m)?, on_one(b, r, k, m)?),
+        Code::If(c, a, b) => branch(of(c)?, on_one(a, r, k, m)?, on_one(b, r, k, m)?),
+        _ => return None,
+    })
+}
+
+fn placed_on_one(e: &Val, r: &str, k: &str, m: &Val) -> Option<Val> {
+    let is = |e: &Val, x: &str| *e == uv(x);
+    let row = |e: &Val| match e {
+        Val::Bin(WORD, Op::Mul | Op::WrapMul, a, b) => is(a, r) && **b == *m || is(b, r) && **a == *m,
+        _ => false,
+    };
+    let of = |e: &Val| placed_on_one(e, r, k, m).map(|e| Box::new(e));
+    Some(match e {
+        Val::Bin(WORD, Op::Add | Op::Wrap, a, b) if row(a) && is(b, k) || row(b) && is(a, k) => uv(FLAT),
+        Val::Var(_, x) if x == r || x == k => return None,
+        Val::Var(_, _) | Val::Lit(_, _) => e.clone(),
+        Val::Load(t, a, n, at) => Val::Load(*t, a.clone(), n.clone(), of(at)?),
+        Val::Bin(t, op, a, b) => Val::Bin(*t, *op, of(a)?, of(b)?),
+        Val::Cmp(t, op, a, b) => Val::Cmp(*t, *op, of(a)?, of(b)?),
+        Val::Neg(t, a) => Val::Neg(*t, of(a)?),
+        Val::Math(t, f, a) => Val::Math(*t, *f, of(a)?),
+        Val::Conv(f, t, a) => Val::Conv(*f, *t, of(a)?),
+        Val::Bits(f, t, a) => Val::Bits(*f, *t, of(a)?),
+        Val::Fma(t, a, b, c) => Val::Fma(*t, of(a)?, of(b)?, of(c)?),
+        _ => return None,
+    })
+}

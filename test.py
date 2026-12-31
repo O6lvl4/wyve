@@ -16,7 +16,7 @@ if sys.platform == "linux":
 
 def run(*args, env={}):
     # the tests are about what `exe` and `lib` make; `quick_builds` is about the other
-    if len(args) > 2 and args[:2] == (WYVEC, "run") and "--quick" not in args: args = (*args, "--release")
+    if len(args) > 2 and args[:2] == (WYVEC, "run") and "--quick" not in args: args = (*args[:3], "--release", *args[3:])
     if args[:2] == (WYVEC, "run"): args = [a for a in args if a != "--quick"]
     # far more than any takes alone: on the machines of CI up to sixteen run at the same time on four cores
     p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=600, env={**os.environ, **env})
@@ -869,6 +869,8 @@ def waits():
         d = Path(d)
         rc, out = run(WYVEC, "run", HERE / "tests/waits.wyv"); expect((rc, out) == (0, (HERE / "tests/waits.txt").read_text()), out)
         rc, out = run(WYVEC, "run", HERE / "tests/waits_texts.wyv"); expect((rc, out) == (0, (HERE / "tests/waits_texts.txt").read_text()), out)
+        # nothing else in it copies the string of a task: the method for that was left out
+        rc, out = run(WYVEC, "run", HERE / "tests/waits_deep.wyv"); expect((rc, out) == (0, "45 8 7 6 5 4 3 2 1 end -7 7.5 15\n"), out)
         rc, out = run(WYVEC, "lib", HERE / "tests/waits_many.wyv", "-o", d / "m.o"); expect(rc == 0, out)
         subprocess.run(["clang", "-O1", "-w", HERE / "tests/waits_many.c", d / "m.o", "-lm", "-o", d / "m"], check=True)
         rc, out = run(d / "m"); expect((rc, out) == (0, "same\n"), f"{rc} {out}")
@@ -3335,10 +3337,10 @@ def names():
         f.write_text("@interface String\n@end\n" + in_main("")); rc, out = run(WYVEC, "check", f); expect(rc == 1, out)
         # the script that moves older sources over
         f.write_text('WYV_ASSUME_NONNULL_BEGIN\ntypedef WYV_ENUM(int, Color) { Red, Green };\nint main(void) { WYVByte q = \'"\'; WYVString *s = @"WYVString \\" WYVByte"; WYVLog(@"%@ %d %d", s, (int)q, Green); return 0; }\n')
-        rc, out = run(sys.executable, HERE / "tools/drop_prefix.py", f); expect(rc == 0, out)
+        rc, out = run(WYVEC, "run", HERE / "tools/drop_prefix.wyv", "--", f); expect(rc == 0, out)
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == 'WYVString " WYVByte 34 1\n', f.read_text() + out)
         both = "@interface File\n@end\n" + in_main('BOOL b = [WYVFile isReadableFileAtPath:@"a"];'); f.write_text(both)
-        rc, out = run(sys.executable, HERE / "tools/drop_prefix.py", f); expect(rc == 1 and "called File" in out and f.read_text() == both, out)
+        rc, out = run(WYVEC, "run", HERE / "tools/drop_prefix.wyv", "--", f); expect(rc == 1 and "called File" in out and f.read_text() == both, out)
 
 TOTALS = '2147483648 2147483648 258 0\n2305843011361177599 2305843011361177599 -2305843009213693693 2305843009213693951\n2305843011361177600 2305843011361177600 -2305843009213693694 2305843009213693952\n-2305843007066210304 -2305843007066210304 2305843009213694210 -2305843009213693952\n-2305843007066210305 -2305843007066210305 2305843009213694211 -2305843009213693953\n9223372036854775805 9223372036854775805 -9223372034707291899 9223372034707292157\n-9223372032559808513 -9223372032559808513 9223372034707292419 -9223372034707292161\n23622320127 17\n'
 # one more than there is room for, at the first element and at the last
@@ -4148,7 +4150,7 @@ for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", HERE / "tests/set_apart.wyv", EX / "tuned.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/signed.wyv", HERE / "tests/lanes.wyv", HERE / "tests/written.wyv", HERE / "tests/exp.wyv", EX / "sigmoid.wyv", HERE / "tests/hello.wyv", HERE / "tests/data.wyv", HERE / "tests/syntax.wyv", HERE / "tests/literals.wyv", HERE / "tests/blocks.wyv", HERE / "tests/passing.wyv", HERE / "tests/returning.wyv", HERE / "tests/nested.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/product.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", HERE / "tests/two_widths.wyv", HERE / "tests/set_apart.wyv", EX / "tuned.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/signed.wyv", HERE / "tests/lanes.wyv", HERE / "tests/written.wyv", HERE / "tests/exp.wyv", EX / "sigmoid.wyv", HERE / "tests/hello.wyv", HERE / "tests/data.wyv", HERE / "tests/syntax.wyv", HERE / "tests/literals.wyv", HERE / "tests/blocks.wyv", HERE / "tests/passing.wyv", HERE / "tests/returning.wyv", HERE / "tests/nested.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/product.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
@@ -7087,7 +7089,7 @@ def with_objects():
         expect((rc, out) == (0, "2 4 c 3 7\n3 40 1 4 2 n\n30 50 3\n1 2 1 0\n7 1\n"), (how, rc, out))
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"
-        for line, says in (("Array<int> *a = [Array arrayWithObjects:1, 2];", "and then `nil`"), ("Set<int> *a = [Set setWithObjects:1];", "and then `nil`"),
+        for line, says in (("Array<int> *a = [Array arrayWithObjects:1, 2];", "and then `nil`"), ("Array<int> *b = [Array arrayWithObject:1]; MutableArray<int> *a = [MutableArray arrayWithObjectx:3];", "expected `[MutableArray<int> array]`"), ("Set<int> *a = [Set setWithObjects:1];", "and then `nil`"),
                            ("Array<int> *a = [Array arrayWithObject:@\"x\"];", "error")):
             f.write_text("int main(void)\n{\n    " + line + "\n    return 0;\n}\n")
             rc, out = run(WYVEC, "check", f)
@@ -7588,6 +7590,25 @@ def empty_methods():
     for how in ([], ["--quick"]):
         rc, out = run(WYVEC, "run", HERE / "tests/empty_methods.wyv", *how); expect((rc, out) == (0, "0 4\n"), (rc, out))
 tests["empty methods"] = empty_methods
+
+def names_of_the_library():
+    """What the library has for itself takes no name that a program could want"""
+    names = ("Arguments", "Folders", "Sets", "MutableStrings", "Uptime", "Random")
+    types = "".join(f"@interface {n} : Object\n@property int n;\n@end\n@implementation {n}\n@end\n" for n in names)
+    made = "".join(f"{n} *a{k} = [[{n} alloc] init]; a{k}.n = {k}; n += a{k}.n; " for k, n in enumerate(names))
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        f.write_text(types + "int main(int argc, const char *argv[])\n{\n    @autoreleasepool {\n        int n = 0; " + made + """
+        Array<String *> *all = ProcessInfo.arguments; Result<Array<String *> *> *in = [File contentsOfDirectoryAtPath:@"/nowhere/at/all"];
+        MutableString *s = [@"ab" mutableCopy]; [s insertString:@"x" atIndex:1]; Set<String *> *one = [Set setWithArray:@[@"a", @"b"]]; Set<String *> *two = [Set setWithArray:@[@"b", @"a"]];
+        BOOL later = ProcessInfo.systemUptime > 0; BOOL small = arc4random_uniform(3) < 3;
+        Log(@"%d %zu %d %d %@ %d %d %d", n, all.count, argc, in.ok, s, [one isEqualToSet:two], later, small);
+    }
+    return 0;
+}
+""")
+        rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "15 1 1 0 axb 1 1 1\n"), (rc, out))
+tests["names of the library"] = names_of_the_library
 
 def own_pools_structs():
     """The same for what the structs of a method have in their arrays and strings: this took 3 GB."""

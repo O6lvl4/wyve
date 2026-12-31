@@ -1,0 +1,184 @@
+// The text of a task for LLVM, as `emit.rt` writes it. An `@async` method is a coroutine of LLVM, which cuts it into pieces where it waits. All that it
+// has lives in its frame, and it has one from the start, as who calls it goes on when this waits. The promise is what `async.ll` says it is.
+//
+// What waits at once, a function whose name ends in `$here`, is written into the coroutine that calls it: LLVM can put no function in place that is cut
+// where it waits. So all of them are one, with one frame, and what comes between two waits is in one piece.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Lexer.wyv"
+#import "Join.wyv"
+#import "Typed.wyv"
+#import "Emitted.wyv"
+#import "Assembled.wyv"
+
+@interface Waiting : Object
+/// Writes the functions that go in here. It is not the one that writes the task, which is not done yet.
+@property (strong) Emitted *writer;
+/// What is written here now, from the outside in. One that calls itself is there three times, and then starts a task
+@property (strong) MutableArray<String *> *within;
+@property UInteger count;
+@property UInteger length;
+/// What has to be at the top
+@property (strong) MutableArray<String *> *room;
+/// Where the numbers of what it started are: if it is stopped while it waits, so are those
+@property (strong) MutableArray<String *> *places;
+/// Is there something in it that is not written in Wyve yet?
+@property BOOL fails;
+/// What comes first in the function
++ (String *)begins:(Fun *)f;
+/// What comes after the places of its variables, for the `lines` of its body
++ (String *)task:(Fun *)f lines:(Array<String *> *)lines writer:(Emitted *)e;
+- (void)all:(Array<String *> *)lines into:(MutableArray<String *> *)out;
+/// `%v = call T @f$here(…)`, or without `%v`: is it one?
+- (BOOL)called:(String *)l into:(MutableArray<String *> *)out;
+/// Its text, with names of its own
+- (void)written:(Fun *)f own:(String *)own given:(Array<String *> *)args into:(MutableArray<String *> *)out;
+/// A task for it, that is waited for
+- (void)started:(Fun *)f task:(String *)task gives:(String *)gives own:(String *)own given:(String *)args into:(MutableArray<String *> *)out;
+/// A line with a name in `known` for each `%x`, or else with `own` before `x`
++ (String *)named:(String *)l own:(String *)own known:(NameTable *)known as:(Array<String *> *)names;
++ (void)line:(String *)l into:(MutableString *)s;
+/// The lines, cut where they wait. To return is to tell who waits. A pool belongs to a thread, and others would open and close theirs while this one
+/// waits. So it has one of its own, which takes the place of the thread's while it runs.
+- (void)cut:(Array<String *> *)lines pooled:(BOOL)isPooled into:(MutableString *)s;
+@end
+@implementation Waiting
++ (String *)begins:(Fun *)f
+{
+    UInt64 n = 2 + f.task; MutableString *s = [MutableString string];
+    [s appendFormat:@"  %%.promise = alloca [%zu x i64], align 16\n  %%.id = call token @llvm.coro.id(i32 16, ptr %%.promise, ptr null, ptr null)\n", n];
+    [s appendString:@"  %.size = call i64 @llvm.coro.size.i64()\n  %.mem = call ptr @wyve_async_memory(i64 %.size)\n"];
+    [s appendString:@"  %.self = call ptr @llvm.coro.begin(token %.id, ptr %.mem)\n"];
+    [s appendFormat:@"  call void @llvm.memset.p0.i64(ptr align 16 %%.promise, i8 0, i64 %zu, i1 false)\n", 8 * n]; return [s copy];
+}
++ (String *)task:(Fun *)f lines:(Array<String *> *)lines writer:(Emitted *)e
+{
+    Waiting *w = [[Waiting alloc] init]; Emitted *other = [[Emitted alloc] init]; other.near = e.near; other.isX86 = e.isX86; other.isMasked = e.isMasked; other.isFull = e.isFull; other.scatter = e.scatter;
+    w.writer = other; w.within = [MutableArray array]; [w.within addObject:f.symbol]; w.room = [MutableArray array]; w.places = [MutableArray array];
+    for (Buffer *b in f.buffers) { if ([b.name hasPrefix:@".task."]) { [w.places addObject:b.name]; } }
+    MutableArray<String *> *all = [MutableArray array]; [w all:lines into:all]; if (w.fails) { return @""; }
+    // does it make strings or arrays, or get some?
+    BOOL isPooled = NO; for (String *l in all) { if ([l containsString:@"@wyve_pool_"] || [l containsString:@"{ptr, i64}"] || [l containsString:@"%.back."]) { isPooled = YES; break; } }
+    MutableString *s = [MutableString string];
+    if (isPooled) { [s appendString:@"  %.pool = alloca [4 x ptr], align 16\n  call void @wyve_async_pool_begin(ptr %.pool)\n  call void @wyve_async_pool_swap(ptr %.pool)\n"]; }
+    for (String *l in w.room) { [Waiting line:l into:s]; }
+    [w cut:all pooled:isPooled into:s]; return [s copy];
+}
+- (void)all:(Array<String *> *)lines into:(MutableArray<String *> *)out { for (String *l in lines) { if (![self called:l into:out]) { [out addObject:l]; } } }
+- (BOOL)called:(String *)l into:(MutableArray<String *> *)out
+{
+    if (![l containsString:@"$here("] || ![l hasSuffix:@")"]) { return NO; }
+    UInteger at = [Around find:@"call " in:l from:0]; if (at == l.length) { return NO; }
+    UInteger name = [Around find:@" @" in:l from:at + 5]; if (name == l.length) { return NO; }
+    UInteger open = [Around find:@"(" in:l from:name]; String *symbol = [l substringFrom:name + 2 length:open - name - 2]; if (![symbol hasSuffix:@"$here"]) { return NO; }
+    Fun *f = self.writer.near[symbol]; if (!f) { return NO; }
+    if (!f.isHere) { return NO; }
+    String *gives = [l substringFrom:at + 5 length:name - at - 5]; if ([gives hasPrefix:@"zeroext "]) { gives = [gives substringFromIndex:8]; }
+    String *given = [l substringFrom:open + 1 length:l.length - open - 2]; self.count += 1; String *own = [String stringWithFormat:@".in%zu.", self.count]; BOOL hasValue = ![gives isEqualToString:@"void"];
+    if (hasValue) { [self.room addObject:[String stringWithFormat:@"%%%@ret = alloca %@", own, gives]]; }
+    UInteger again = 0; for (String *x in self.within) { if ([x isEqualToString:symbol]) { again += 1; } }
+    if (again > 2 || self.length > (again > 0 ? 500 : 1500)) { [self started:f task:[symbol substringToIndex:symbol.length - 5] gives:gives own:own given:given into:out]; }
+    else { MutableArray<String *> *args = [MutableArray array]; if (given.length > 0) { for (String *a in [given componentsSeparatedByString:@", "]) { [args addObject:a]; } } [self written:f own:own given:args into:out]; }
+    if (hasValue) { [out addObject:[String stringWithFormat:@"%@load %@, ptr %%%@ret", [l substringToIndex:at], gives, own]]; }
+    return YES;
+}
++ (String *)named:(String *)l own:(String *)own known:(NameTable *)known as:(Array<String *> *)names
+{
+    MutableString *s = [MutableString string]; UInteger from = 0; UInteger i = 0;
+    while (i < l.length) {
+        if (l[i] != '%') { i += 1; continue; }
+        UInteger k = i + 1; while (k < l.length && ([Letters isInWord:l[k]] || l[k] == '.' || l[k] == '$')) { k += 1; }
+        String *x = [l substringFrom:i + 1 length:k - i - 1]; UInteger at = [known of:x]; [s appendString:[l substringFrom:from length:i - from]];
+        if (at > 0) { [s appendString:names[at - 1]]; } else { [s appendFormat:@"%%%@%@", own, x]; }
+        from = k; i = k;
+    }
+    [s appendString:[l substringFromIndex:from]]; return [s copy];
+}
+- (void)written:(Fun *)f own:(String *)own given:(Array<String *> *)args into:(MutableArray<String *> *)out
+{
+    String *text = [self.writer function:f]; if (text.length == 0) { self.fails = YES; return; }
+    String *mark = @" {\n.entry:\n"; UInteger from = [Around find:mark in:text from:0] + mark.length; UInteger to = [Around find:@"\n}\n" in:text from:from];
+    // what it hands back goes to places that come after what it is given
+    NameTable *known = [[NameTable alloc] init]; MutableArray<String *> *names = [MutableArray array];
+    for (UInteger i = 0; i < args.count; i++) {
+        String *a = args[i]; UInteger k = a.length; while (k > 0 && a[k - 1] != ' ') { k -= 1; }
+        [names addObject:[a substringFromIndex:k]]; String *x = @"";
+        if (i < f.params.count) { x = f.params[i].name; } else { x = [String stringWithFormat:@".hand.%zu", i - f.params.count]; }
+        if ([known of:x] == 0) { [known set:x to:names.count]; }
+    }
+    MutableArray<String *> *lines = [MutableArray array];
+    for (String *one in [[text substringFrom:from length:to - from] componentsSeparatedByString:@"\n"]) {
+        UInteger k = 0; while (k < one.length && one[k] == ' ') { k += 1; }
+        String *l = [one substringFromIndex:k];
+        if ([l hasSuffix:@":"]) { [lines addObject:[own stringByAppendingString:l]]; }
+        else if ([l isEqualToString:@"ret void"]) { [lines addObject:[String stringWithFormat:@"br label %%%@back", own]]; }
+        else if ([l hasPrefix:@"ret "]) {
+            String *v = [Waiting named:[l substringFromIndex:4] own:own known:known as:names];
+            [lines addObject:[String stringWithFormat:@"store %@, ptr %%%@ret", v, own]]; [lines addObject:[String stringWithFormat:@"br label %%%@back", own]];
+        }
+        else {
+            String *v = [Waiting named:l own:own known:known as:names];
+            if ([l containsString:@" = alloca "]) { [self.room addObject:v]; } else { [lines addObject:v]; }
+        }
+    }
+    [lines addObject:[own stringByAppendingString:@"back:"]]; self.length += lines.count;
+    // where it is stopped before it comes here, there is nothing to stop yet
+    for (Buffer *b in f.buffers) {
+        if (![b.name hasPrefix:@".task."]) { continue; }
+        String *x = [own stringByAppendingString:b.name]; [self.room addObject:[@"store i64 0, ptr %" stringByAppendingString:x]]; [self.places addObject:x];
+    }
+    [self.within addObject:f.symbol]; [self all:lines into:out]; [self.within removeLastObject];
+}
+- (void)started:(Fun *)f task:(String *)task gives:(String *)gives own:(String *)own given:(String *)args into:(MutableArray<String *> *)out
+{
+    String *place = [own stringByAppendingString:@"task"]; [self.room addObject:[String stringWithFormat:@"%%%@ = alloca i64", place]];
+    [self.room addObject:[@"store i64 0, ptr %" stringByAppendingString:place]]; [self.places addObject:place];
+    [out addObject:[String stringWithFormat:@"%%%@h = call i64 @%@(%@)", own, task, args]]; [out addObject:[String stringWithFormat:@"store i64 %%%@h, ptr %%%@", own, place]];
+    [out addObject:[String stringWithFormat:@"call void @Wyve$Async_waitFor_(i64 %%%@h)", own]];
+    if (f.givesArray != NoNumber) {
+        [out addObject:[String stringWithFormat:@"%%%@s = call %@ @Wyve$Tasks_stringAt_of_(i64 0, i64 %%%@h)", own, gives, own]];
+        [out addObject:[String stringWithFormat:@"store %@ %%%@s, ptr %%%@ret", gives, own, own]];
+    }
+    MutableArray<Number> *fields = [MutableArray array]; if (f.gives != NoNumber) { [fields addObject:f.gives]; }
+    for (Number t in f.also) { [fields addObject:t]; }
+    if (fields.count > 0) { [out addObject:[String stringWithFormat:@"%%%@hp = inttoptr i64 %%%@h to ptr", own, own]]; }
+    for (UInteger k = 0; k < fields.count; k++) {
+        String *t = [Spelled type:fields[k]]; [out addObject:[String stringWithFormat:@"%%%@f%zu = getelementptr i64, ptr %%%@hp, i64 %zu", own, k, own, k + 4]];
+        [out addObject:[String stringWithFormat:@"%%%@v%zu = load %@, ptr %%%@f%zu", own, k, t, own, k]];
+        if (f.also.count == 0) { [out addObject:[String stringWithFormat:@"store %@ %%%@v%zu, ptr %%%@ret", t, own, k, own]]; continue; }
+        [out addObject:[String stringWithFormat:@"%%%@r%zu = getelementptr %@, ptr %%%@ret, i64 0, i32 %zu", own, k, gives, own, k]];
+        [out addObject:[String stringWithFormat:@"store %@ %%%@v%zu, ptr %%%@r%zu", t, own, k, own, k]];
+    }
+    [out addObject:[String stringWithFormat:@"call void @Wyve$Async_drop_(i64 %%%@h)", own]]; [out addObject:[@"store i64 0, ptr %" stringByAppendingString:place]];
+}
++ (void)line:(String *)l into:(MutableString *)s { if (![l hasSuffix:@":"]) { [s appendString:@"  "]; } [s appendString:l]; [s appendString:@"\n"]; }
+- (void)cut:(Array<String *> *)lines pooled:(BOOL)isPooled into:(MutableString *)s
+{
+    String *swap = isPooled ? @"  call void @wyve_async_pool_swap(ptr %.pool)\n" : @""; String *wait = @"call void @Wyve$Async_waitFor_(i64 "; UInteger k = 0;
+    for (String *l in lines) {
+        if ([l hasPrefix:wait] && [l hasSuffix:@")"]) {
+            String *h = [l substringFrom:wait.length length:l.length - wait.length - 1]; k += 1;
+            [s appendFormat:@"  %%.is%zu = call i1 @wyve_async_is_done(i64 %@)\n  br i1 %%.is%zu, label %%.on%zu, label %%.wait%zu\n.wait%zu:\n", k, h, k, k, k, k];
+            [s appendFormat:@"  %%.save%zu = call token @llvm.coro.save(ptr %%.self)\n  call void @wyve_async_await(i64 %@, ptr %%.self)\n%@", k, h, swap];
+            [s appendFormat:@"  %%.cut%zu = call i8 @llvm.coro.suspend(token %%.save%zu, i1 false)\n  switch i8 %%.cut%zu, label %%.out [i8 0, label %%.again%zu\n", k, k, k, k];
+            [s appendFormat:@"                                   i8 1, label %%.clean]\n.again%zu:\n%@  br label %%.on%zu\n.on%zu:\n", k, swap, k, k];
+        }
+        else if ([l hasPrefix:@"ret "]) { [s appendString:@"  br label %.done\n"]; }
+        else if ([l hasPrefix:@"call void @Wyve$Async_give"]) {
+            UInteger open = [Around find:@"(" in:l from:0]; [s appendFormat:@"  %@(ptr %%.promise, %@\n", [l substringToIndex:open], [l substringFromIndex:open + 1]];
+        }
+        else { [Waiting line:l into:s]; }
+    }
+    [s appendFormat:@".done:\n%@  %%.last = call token @llvm.coro.save(ptr %%.self)\n  call void @wyve_async_done(ptr %%.promise)\n", swap];
+    [s appendString:@"  %.over = call i8 @llvm.coro.suspend(token %.last, i1 true)\n  switch i8 %.over, label %.out [i8 0, label %.trap\n"];
+    [s appendString:@"                                 i8 1, label %.clean]\n.clean:\n"];
+    for (UInteger i = 0; i < self.places.count; i++) {
+        String *x = self.places[i]; [s appendFormat:@"  %%.left%zu = load i64, ptr %%%@\n  call void @Wyve$Async_drop_(i64 %%.left%zu)\n", i, x, i];
+    }
+    if (isPooled) { [s appendString:@"  call void @wyve_async_pool_end(ptr %.pool)\n"]; }
+    [s appendString:@"  %.frame = call ptr @llvm.coro.free(token %.id, ptr %.self)\n  %.bytes = call i64 @llvm.coro.size.i64()\n"];
+    [s appendString:@"  call void @wyve_async_free(ptr %.frame, i64 %.bytes)\n  br label %.out\n.out:\n"];
+    [s appendString:@"  %.end = call i1 @llvm.coro.end(ptr %.self, i1 false, token none)\n  %.task = ptrtoint ptr %.self to i64\n  ret i64 %.task\n"];
+}
+@end

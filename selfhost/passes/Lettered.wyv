@@ -109,7 +109,7 @@
 - (BOOL)change:(Stmt *)s out:(MutableArray<Stmt *> *)out
 {
     Expr *was = s.exprs[0]; String *f = was.selector; Expr *all = [Expr call:@"" selector:f]; [self arguments:was from:0 into:all];
-    Expr *x = [Ways variable:was.name]; UInteger many = all.parts.count; UInteger line = s.line; Expr *edit = [Expr call:@"MutableStrings" selector:@""];
+    Expr *x = [Ways variable:was.name]; UInteger many = all.parts.count; UInteger line = s.line; Expr *edit = [Expr call:@"Wyve$MutableStrings" selector:@""];
     if (many == 1 && [f isEqualToString:@"appendString:"]) {
         Expr *e = all.parts[0]; Expr *add = [Expr call:was.name selector:@"addObjectsFromArray:"];
         BOOL hasName = e.kind == TextExpr;

@@ -14,7 +14,7 @@ const HELD: &str = "BOOL";
 /// What puts something into a set where that is made
 pub const PUT: &str = "#put:";
 /// Where `sources/library/Sets.wyv` has what is about two sets
-const SETS: &str = "Sets";
+const SETS: &str = "Wyve$Sets";
 
 /// A set: whether it can change, and what is in it, if that is numbers
 type Kind = (bool, Option<Number>);

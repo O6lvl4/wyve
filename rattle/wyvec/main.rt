@@ -28,7 +28,7 @@ use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 const VERSION: &str = "0.5.1";
 const MAIN: &str = "WYVProgram_main";
 const COMMANDS: [&str; 21] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare", "bare-heap", "bare-thumb", "bare-thumb-heap", "wasi", "check-narrow"];
-const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release]\n       wyvec exe <file.wyv> [--debug | --quick] [--static] -o <program>\n       wyvec build <file.wyv> --bare [--heap] [--target thumbv7em-none-eabihf | thumbv7m-none-eabi | thumbv6m-none-eabi] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
+const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe <file.wyv> [--debug | --quick] [--static] -o <program>\n       wyvec build <file.wyv> --bare [--heap] [--target thumbv7em-none-eabihf | thumbv7m-none-eabi | thumbv6m-none-eabi] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
 
 /// How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches and puts more calls in
 /// place, but it also writes out all rounds of a loop of up to twenty, which is slower: the limit for that is the one of
@@ -436,7 +436,9 @@ fn run(dir: &Folder, file: &str, prog: &Prog, links: &[String], quick: bool, ir:
     if lookup(prog, MAIN).is_some() {
         let exe = dir.file("p");
         link(dir, &exe, file, prog, links, quick, waiting)?;
-        let code = match start(&exe, &[], None) {
+        // what stands after `--` is for the program
+        let given: Vec<String> = std::env::args().skip_while(|a| a != "--").skip(1).collect();
+        let code = match start(&exe, &given, None) {
             Some(r) => r.wait(),
             None => return Err(format!("cannot run {exe}")),
         };
@@ -867,6 +869,10 @@ fn command_line() {
     let as_clang = args.first().map_or(false, |a| a == "--diagnostics=clang");
     if as_clang {
         args.remove(0);
+    }
+    // these are for the program: see `run`
+    if let (true, Some(k)) = (args.first().map_or(false, |a| a == "run"), args.iter().position(|a| a == "--")) {
+        args.truncate(k);
     }
     // `run` is for a program that is being written, `exe` and `lib` are for one that is used; each can be asked for the other
     let mut quick = args.first().map_or(false, |a| a == "run");

@@ -1,0 +1,147 @@
+// Holds the passes that are written in Wyve (selfhost/passes) against those in Rattle, each by itself: `dump stage` writes down each program as it was before and
+// after a pass, the one in Wyve reads the first of them, and what it makes of that has to be the second.
+//
+//     wyvec exe selfhost/stage.wyv -o stage        and rattle/dump, built as rattle/wyvec is
+//     wyvec exe selfhost/scripts/stages.wyv -o stages && ./stages stage dump [SEED [HOW MANY CHANGED TEXTS [PASS…]]]
+//
+// It is run from the root of the repository.
+
+#import "Shell.wyv"
+#import "Programs.wyv"
+
+const UInteger each = 250;
+
+@interface Passed : Struct
+@property String *name;
+@property Integer went;
+@property Integer changed;
+@property Integer wrong;
+@end
+
+@interface Staged : Object
+@property (copy) String *stage;
+@property (copy) String *dump;
+/// With commas between them
+@property (copy) String *passes;
+@property (copy) String *folder;
+/// The passes there are, from `Chain.wyv`, and each a second time where the compiler has it twice
++ (void)passes:(Array<String *> *)asked into:(MutableArray<String *> *)out;
+/// The name of a pass without what says that it is the second time
++ (String *)base:(String *)pass;
+- (String *)arguments;
+- (void)says:(String *)what of:(String *)name;
+- (void)list:(String *)name into:(MutableArray<String *> *)out;
+/// The files from `n * each` on, through every pass
+- (void)held:(UInteger)n;
+/// All passes in a row, from the files on: a pass by itself reads its program from a text, so what two programs share by mistake shows only here
+- (void)row:(UInteger)n;
+/// Does `dump stage` go through the passes as the compiler does?
+- (void)order;
+@end
+@implementation Staged
++ (void)passes:(Array<String *> *)asked into:(MutableArray<String *> *)out
+{
+    MutableArray<String *> *all = [MutableArray array]; for (String *p in asked) { [all addObject:p]; }
+    if (all.count == 0) {
+        UInteger k = 0;
+        for (String *part in [[Programs read:@"selfhost/Chain.wyv"] componentsSeparatedByString:@"isEqualToString:@\""]) {
+            UInteger end = 0; while (end < part.length && [Programs isInWord:part[end]]) { end += 1; }
+            if (k > 0 && end > 0 && [[part substringFromIndex:end] hasPrefix:@"\"]) { ["]) { [all addObject:[part substringToIndex:end]]; }
+            k += 1;
+        }
+    }
+    String *order = [Programs read:@"rattle/dump/stages.rt"];
+    for (String *how in @[@"", @"2", @"_in_blocks"]) { for (String *p in all) { String *name = [p stringByAppendingString:how]; if ([order containsString:[String stringWithFormat:@"\"%@\"", name]]) { [out addObject:name]; } } }
+}
++ (String *)base:(String *)pass { return [pass hasSuffix:@"2"] ? [pass substringToIndex:pass.length - 1] : [pass hasSuffix:@"_in_blocks"] ? [pass substringToIndex:pass.length - 10] : pass; }
+- (String *)arguments { return [String stringWithFormat:@"part %@ %@ %@ %@ ", [Shell quoted:self.stage], [Shell quoted:self.dump], [Shell quoted:self.passes], [Shell quoted:self.folder]]; }
+- (void)says:(String *)what of:(String *)name { [what writeToFile:[String stringWithFormat:@"%@/%@", self.folder, name]]; }
+- (void)list:(String *)name into:(MutableArray<String *> *)out
+{
+    for (String *f in [[Programs read:[String stringWithFormat:@"%@/%@", self.folder, name]] componentsSeparatedByString:@"\n"]) { if (f.length > 0) { [out addObject:f]; } }
+}
+- (void)held:(UInteger)n
+{
+    MutableArray<String *> *all = [MutableArray array]; [self list:@"files" into:all]; MutableArray<String *> *files = [MutableArray array]; for (UInteger i = n * each; i < all.count && i < (n + 1) * each; i++) { [files addObject:all[i]]; }
+    String *here = [String stringWithFormat:@"%@/out%zu", self.folder, n]; [File createDirectoryAtPath:here]; String *q = [Shell quoted:here]; String *wrong = [String stringWithFormat:@"held%zu.wrong", n];
+    MutableString *command = [MutableString string]; [command appendFormat:@"%@ stage %@ %@", [Shell program:self.dump], self.passes, q]; for (String *f in files) { [command appendFormat:@" %@", [Shell quoted:f]]; }
+    [command appendString:@" > /dev/null"]; if (![Shell run:[command copy]]) { [self says:@"dump failed" of:wrong]; return; }
+    MutableString *said = [MutableString string];
+    for (String *p in [self.passes componentsSeparatedByString:@","]) {
+        @autoreleasepool {
+            [Shell run:[String stringWithFormat:@"%@ rattle/wyve/src/sources %@ %@ %zu > %@/mine 2> %@/why", [Shell program:self.stage], p, q, files.count, q, q]];
+            // a program has lines with `== interfaces` in it, so its own line has another mark
+            MutableDictionary<String *, String *> *parts = [MutableDictionary dictionary]; [Programs parts:[Programs read:[here stringByAppendingString:@"/mine"]] mark:@"@@ " into:parts]; int went = 0; int changed = 0; int bad = 0;
+            for (UInteger i = 0; i < files.count; i++) {
+                String *name = [String stringWithFormat:@"%zu.%@.before", i, p]; String *path = [String stringWithFormat:@"%@/%@", here, name]; if (![File fileExistsAtPath:path]) { continue; }
+                String *a = [Programs read:path]; String *b = [Programs read:[String stringWithFormat:@"%@/%zu.%@.after", here, i, p]]; BOOL isThere = NO; String *got = @""; if ([parts containsKey:name]) { isThere = YES; got = parts[name]; }
+                went += 1; if (![a hasPrefix:b]) { changed += 1; } if ([b hasPrefix:@"wrong "]) { bad += 1; }
+                if (isThere && [[Programs trimmed:got] isEqualToString:[Programs trimmed:b]]) { continue; }
+                String *what = isThere ? [Programs difference:got and:b] : [@"it stopped: " stringByAppendingString:[Programs read:[here stringByAppendingString:@"/why"]]];
+                [self says:[String stringWithFormat:@"%@, what comes out of %@: %@\n%@", p, files[i], what, [Programs read:files[i]]] of:wrong]; return;
+            }
+            [said appendFormat:@"%@ %d %d %d\n", p, went, changed, bad]; [Shell run:[String stringWithFormat:@"cd %@ && find . -name '*.%@.before' -delete && find . -name '*.%@.after' -delete", q, p, p]];
+        }
+    }
+    [Shell remove:here]; [self says:[said copy] of:[String stringWithFormat:@"held%zu.count", n]];
+}
+- (void)row:(UInteger)n
+{
+    MutableArray<String *> *all = [MutableArray array]; [self list:@"some" into:all]; MutableString *files = [MutableString string]; for (UInteger i = n; i < all.count; i += 4) { [files appendFormat:@" %@", [Shell quoted:all[i]]]; }
+    String *one = [String stringWithFormat:@"%@/row%zu.a", self.folder, n]; String *two = [String stringWithFormat:@"%@/row%zu.b", self.folder, n];
+    [Shell run:[String stringWithFormat:@"%@ rattle/wyve/src/sources +%@ > %@ 2> /dev/null", [Shell program:self.stage], files, [Shell quoted:one]]];
+    [Shell run:[String stringWithFormat:@"%@ stage + -%@ > %@ 2> /dev/null", [Shell program:self.dump], files, [Shell quoted:two]]];
+    MutableDictionary<String *, String *> *mine = [MutableDictionary dictionary]; [Programs parts:[Programs read:one] mark:@"@@ " into:mine]; MutableDictionary<String *, String *> *right = [MutableDictionary dictionary]; [Programs parts:[Programs read:two] mark:@"@@ " into:right];
+    for (UInteger i = n; i < all.count; i += 4) {
+        String *f = all[i]; String *a = @"nothing"; if ([mine containsKey:f]) { a = [Programs trimmed:mine[f]]; } String *b = @"nothing"; if ([right containsKey:f]) { b = [Programs trimmed:right[f]]; }
+        if ([a isEqualToString:b]) { continue; }
+        [self says:[String stringWithFormat:@"all passes in a row, what comes out of %@: %@\n%@", all[i], [Programs difference:a and:b], [Programs read:all[i]]] of:[String stringWithFormat:@"row%zu.wrong", n]]; return;
+    }
+    [self says:@"same" of:[String stringWithFormat:@"row%zu.count", n]];
+}
+- (void)order
+{
+    MutableArray<String *> *all = [MutableArray array]; [self list:@"files" into:all]; MutableString *files = [MutableString string]; UInteger k = 0;
+    for (String *f in all) { @autoreleasepool { if ([Programs read:f].length >= 8000) { continue; } if (k % 16 == 0) { [files appendFormat:@" %@", [Shell quoted:f]]; } k += 1; } }
+    String *to = [self.folder stringByAppendingString:@"/order"]; BOOL ok = [Shell run:[String stringWithFormat:@"%@ stage - -%@ > %@", [Shell program:self.dump], files, [Shell quoted:to]]]; String *out = [Programs read:to];
+    for (String *l in [out componentsSeparatedByString:@"\n"]) { if ([l hasSuffix:@" OTHER"]) { ok = NO; [self says:[@"the passes in rattle/dump/stages.rt are not those of flatten.rt, or in another order: " stringByAppendingString:l] of:@"order0.wrong"]; return; } }
+    if (!ok || out.length == 0) { [self says:@"dump could not tell the order of the passes" of:@"order0.wrong"]; return; }
+    [self says:@"same" of:@"order0.count"];
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; Staged *s = [[Staged alloc] init];
+    if (given.count == 8 && [given[1] isEqualToString:@"part"]) {
+        s.stage = given[2]; s.dump = given[3]; s.passes = given[4]; s.folder = given[5]; UInteger n = (UInteger)given[7].integerValue;
+        if ([given[6] isEqualToString:@"held"]) { [s held:n]; } else if ([given[6] isEqualToString:@"row"]) { [s row:n]; } else { [s order]; }
+        return 0;
+    }
+    if (given.count < 3) { Log(@"usage: stages stage dump [seed [how many changed texts [pass…]]]"); return 2; }
+    UInteger seed = given.count > 3 ? (UInteger)given[3].integerValue : 1; UInteger many = given.count > 4 ? (UInteger)given[4].integerValue : 3000; MutableArray<String *> *asked = [MutableArray array];
+    for (UInteger i = 5; i < given.count; i++) { [asked addObject:given[i]]; }
+    MutableArray<String *> *passes = [MutableArray array]; [Staged passes:asked into:passes]; if (passes.count == 0) { Log(@"no passes: this is run from the root of the repository"); return 1; }
+    s.stage = given[1]; s.dump = given[2]; s.passes = [passes componentsJoinedByString:@","]; s.folder = [Shell folder];
+    MutableArray<String *> *files = [MutableArray array]; [Programs files:files]; UInteger own = files.count;
+    if ([Programs small:files folder:s.folder altered:many seed:seed] == 0) { Log(@"cannot write the programs to %@", s.folder); return 1; }
+    // every program of the repository, and some of the others
+    MutableArray<String *> *some = [MutableArray array]; for (UInteger i = 0; i < own; i++) { [some addObject:files[i]]; }
+    for (UInteger i = own; i < files.count; i += 8) { [some addObject:files[i]]; }
+    // large and small ones mixed, so that no part has all the large ones
+    Chance *r = [Chance seed:seed + 1]; for (UInteger i = files.count; i > 1; i--) { [files exchangeObjectAtIndex:i - 1 withObjectAtIndex:[r below:i]]; }
+    [s says:[files componentsJoinedByString:@"\n"] of:@"files"]; [s says:[some componentsJoinedByString:@"\n"] of:@"some"]; UInteger lots = (files.count + each - 1) / each;
+    BOOL ok = [Programs all:@"order" count:1 given:[s arguments] folder:s.folder]; if (ok) { ok = [Programs all:@"held" count:lots given:[s arguments] folder:s.folder]; }
+    if (ok) { ok = [Programs all:@"row" count:4 given:[s arguments] folder:s.folder]; }
+    if (!ok) { [Shell remove:s.folder]; return 1; }
+    MutableArray<Passed> *total = [MutableArray array]; for (String *p in passes) { [total addObject:(Passed){.name = p}]; }
+    for (UInteger n = 0; n < lots; n++) {
+        Array<String *> *lines = [[Programs read:[String stringWithFormat:@"%@/held%zu.count", s.folder, n]] componentsSeparatedByString:@"\n"];
+        for (UInteger i = 0; i < total.count && i < lines.count; i++) { Array<String *> *x = [lines[i] componentsSeparatedByString:@" "]; if (x.count == 4) { total[i].went += x[1].integerValue; total[i].changed += x[2].integerValue; total[i].wrong += x[3].integerValue; } }
+    }
+    [Shell remove:s.folder]; Log(@"all passes in a row: %zu programs, the same", some.count); MutableSet<String *> *seen = [MutableSet set]; MutableSet<String *> *never = [MutableSet set];
+    for (Passed p in total) { Log(@"%@: %zd programs, the same; %zd are changed by it, %zd have a mistake", p.name, p.went, p.changed, p.wrong); if (p.changed > 0) { [seen addObject:[Staged base:p.name]]; } }
+    // what is left to do the second time, and in blocks, is little, and for some passes nothing. So one of these times is enough
+    for (Passed p in total) { String *b = [Staged base:p.name]; if (![seen containsObject:b] && ![never containsObject:b]) { [never addObject:b]; Log(@"nothing here is changed by %@, which says nothing about it", b); } }
+    return never.count == 0 ? 0 : 1;
+}

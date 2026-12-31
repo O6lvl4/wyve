@@ -1,0 +1,131 @@
+// Rewrites .wyv files to the names without `WYV`:
+//
+//     wyvec run tools/drop_prefix.wyv -- <file or folder> …
+//
+// `WYVString` becomes `String`, `WYVLog` becomes `Log`, and so on, in code and comments. Texts in `@"…"` stay as they are.
+// `typedef WYV_ENUM(int, Color) { … };` becomes `typedef enum : int { … } Color;`, and the lines with WYV_ASSUME_NONNULL go.
+
+@interface Prefix
++ (Array<String *> *)names;
++ (BOOL)isInWord:(Byte)c;
+/// Where the word that starts at `i` ends
++ (UInteger)wordAt:(UInteger)i in:(String *)s;
+/// The first place from `i` on with something else than spaces and line breaks
++ (UInteger)after:(UInteger)i in:(String *)s;
+/// Where the text or the character that starts at `i` ends, or `i` if it does not end in its line
++ (UInteger)textAt:(UInteger)i in:(String *)s;
+/// `typedef WYV_ENUM(int, Color) { … }` at `i`, written the new way into `out`: where it ends, or `i` if it is something else
++ (UInteger)enumAt:(UInteger)i in:(String *)s into:(MutableString *)out;
++ (String *)withoutLines:(String *)s;
++ (String *)rewritten:(String *)s;
+/// The types of its own that a program has, and the names with `WYV` that it uses
++ (void)types:(String *)s into:(MutableSet<String *> *)own used:(MutableSet<String *> *)used;
++ (void)files:(String *)path into:(MutableArray<String *> *)out;
+@end
+@implementation Prefix
++ (Array<String *> *)names
+{
+    return @[@"Array", @"Bits", @"Byte", @"Dictionary", @"File", @"Input", @"Int32", @"Int64", @"Integer", @"Log", @"Math", @"MutableArray", @"MutableDictionary", @"Print", @"ProcessInfo",
+        @"String", @"Struct", @"UInt64", @"UInteger"];
+}
++ (BOOL)isInWord:(Byte)c { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c >= 128; }
++ (UInteger)wordAt:(UInteger)i in:(String *)s { UInteger k = i; while (k < s.length && [Prefix isInWord:s[k]]) { k += 1; } return k; }
++ (UInteger)after:(UInteger)i in:(String *)s { UInteger k = i; while (k < s.length && (s[k] == ' ' || (s[k] >= 9 && s[k] <= 13))) { k += 1; } return k; }
++ (UInteger)textAt:(UInteger)i in:(String *)s
+{
+    Byte mark = s[i]; UInteger k = i + 1; UInteger parts = 0;
+    while (k < s.length && s[k] != '\n' && s[k] != mark) { if (s[k] == '\\') { k += 1; } k += 1; parts += 1; }
+    if (k >= s.length || s[k] != mark || (mark == '\'' && parts != 1)) { return i; }
+    return k + 1;
+}
++ (UInteger)enumAt:(UInteger)i in:(String *)s into:(MutableString *)out
+{
+    UInteger k = [Prefix wordAt:i in:s]; UInteger next = [Prefix after:k in:s]; UInteger end = [Prefix wordAt:next in:s];
+    if (next == k || ![[s substringFrom:next length:end - next] isEqualToString:@"WYV_ENUM"] || end >= s.length || s[end] != '(') { return i; }
+    k = [Prefix after:end + 1 in:s]; end = [Prefix wordAt:k in:s]; if (![[s substringFrom:k length:end - k] isEqualToString:@"int"]) { return i; }
+    k = [Prefix after:end in:s]; if (k >= s.length || s[k] != ',') { return i; }
+    k = [Prefix after:k + 1 in:s]; end = [Prefix wordAt:k in:s]; String *name = [s substringFrom:k length:end - k]; if (name.length == 0) { return i; }
+    k = [Prefix after:end in:s]; if (k >= s.length || s[k] != ')') { return i; }
+    k = [Prefix after:k + 1 in:s]; if (k >= s.length || s[k] != '{') { return i; }
+    end = k + 1; while (end < s.length && s[end] != '}' && s[end] != '{') { end += 1; }
+    if (end >= s.length || s[end] != '}') { return i; }
+    [out appendFormat:@"typedef enum : int %@ %@", [s substringFrom:k length:end + 1 - k], name]; return end + 1;
+}
++ (String *)withoutLines:(String *)s
+{
+    MutableArray<String *> *out = [MutableArray array]; Array<String *> *all = [s componentsSeparatedByString:@"\n"];
+    for (UInteger i = 0; i < all.count; i++) {
+        String *t = [all[i] stringByTrimmingWhitespace]; BOOL isLast = i + 1 == all.count;
+        if (!isLast && ([t isEqualToString:@"WYV_ASSUME_NONNULL_BEGIN"] || [t isEqualToString:@"WYV_ASSUME_NONNULL_END"])) { continue; }
+        [out addObject:all[i]];
+    }
+    return [out componentsJoinedByString:@"\n"];
+}
++ (String *)rewritten:(String *)source
+{
+    // the declarations first, whose braces may have texts in them
+    String *s = [Prefix withoutLines:source]; Array<String *> *names = [Prefix names];
+    for (int pass = 0; pass < 2; pass++) {
+        MutableString *out = [MutableString string]; UInteger i = 0;
+        while (i < s.length) {
+            UInteger end = i;
+            if (pass == 1 && (s[i] == '"' || s[i] == '\'')) { end = [Prefix textAt:i in:s]; if (end > i) { [out appendString:[s substringFrom:i length:end - i]]; i = end; continue; } }
+            if (![Prefix isInWord:s[i]]) { [out appendFormat:@"%c", s[i]]; i += 1; continue; }
+            end = [Prefix wordAt:i in:s]; String *word = [s substringFrom:i length:end - i];
+            if (pass == 0 && [word isEqualToString:@"typedef"]) { UInteger to = [Prefix enumAt:i in:s into:out]; if (to > i) { i = to; continue; } }
+            if (pass == 1 && [word hasPrefix:@"WYV"]) { String *rest = [word substringFromIndex:3]; if ([names containsObject:rest]) { word = rest; } }
+            [out appendString:word]; i = end;
+        }
+        s = [out copy];
+    }
+    return s;
+}
++ (void)types:(String *)s into:(MutableSet<String *> *)own used:(MutableSet<String *> *)used
+{
+    UInteger i = 0;
+    while (i < s.length) {
+        if (s[i] == '}') {
+            UInteger k = [Prefix after:i + 1 in:s]; UInteger end = [Prefix wordAt:k in:s]; UInteger last = [Prefix after:end in:s];
+            if (end > k && last < s.length && s[last] == ';') { [own addObject:[s substringFrom:k length:end - k]]; }
+        }
+        if (![Prefix isInWord:s[i]]) { i += 1; continue; }
+        UInteger end = [Prefix wordAt:i in:s]; String *word = [s substringFrom:i length:end - i];
+        if ([word hasPrefix:@"WYV"]) { [used addObject:[word substringFromIndex:3]]; }
+        if (i > 0 && s[i - 1] == '@' && [word isEqualToString:@"interface"]) { UInteger k = [Prefix after:end in:s]; UInteger to = [Prefix wordAt:k in:s]; if (k > end && to > k) { [own addObject:[s substringFrom:k length:to - k]]; } }
+        i = end;
+    }
+}
++ (void)files:(String *)path into:(MutableArray<String *> *)out
+{
+    Result<Array<String *> *> *names = [File contentsOfDirectoryAtPath:path]; if (!names.ok) { [out addObject:path]; return; }
+    for (String *name in names.value) {
+        String *below = [String stringWithFormat:@"%@/%@", path, name];
+        if ([name hasSuffix:@".wyv"]) { [out addObject:below]; continue; }
+        Result<Array<String *> *> *more = [File contentsOfDirectoryAtPath:below]; if (more.ok) { [Prefix files:below into:out]; }
+    }
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; if (given.count < 2) { Log(@"usage: wyvec run tools/drop_prefix.wyv -- <file or folder> …"); return 1; }
+    MutableArray<String *> *files = [MutableArray array]; for (UInteger i = 1; i < given.count; i++) { [Prefix files:given[i] into:files]; }
+    MutableSet<String *> *own = [MutableSet set]; MutableSet<String *> *used = [MutableSet set]; MutableArray<String *> *both = [MutableArray array];
+    for (String *f in files) {
+        @autoreleasepool { Result<String *> *text = [String stringWithContentsOfFile:f]; if (!text.ok) { Log(@"cannot read %@", f); return 1; } [Prefix types:text.value into:own used:used]; }
+    }
+    for (String *n in [Prefix names]) { if ([own containsObject:n] && [used containsObject:n]) { [both addObject:n]; } }
+    if (both.count > 0) {
+        Log(@"nothing is changed: these files have types of their own called %@, and use the language's too.", [both componentsJoinedByString:@", "]); Log(@"Give your own other names first."); return 1;
+    }
+    for (String *f in files) {
+        @autoreleasepool {
+            Result<String *> *old = [String stringWithContentsOfFile:f]; if (!old.ok) { Log(@"cannot read %@", f); return 1; }
+            String *new = [Prefix rewritten:old.value];
+            if ([new isEqualToString:old.value]) { continue; }
+            if (![new writeToFile:f]) { Log(@"cannot write %@", f); return 1; }
+            Log(@"rewritten: %@", f);
+        }
+    }
+    return 0;
+}
