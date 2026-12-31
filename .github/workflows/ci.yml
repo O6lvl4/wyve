@@ -18,7 +18,7 @@ concurrency:
 
 
 jobs:
-  # The compiler written in Rattle (rattle/README.md), built by the Rattle of wyve-lang/rattle for three machines.
+  # The compiler written in Rattle (rattle/README.md), built by the Rattle of wyve-lang/rattle. The one in Wyve is held against it, and nothing else is.
   rattle:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -51,7 +51,7 @@ jobs:
   # test.py holds the emitted code to its meaning. Each part has a machine of its own.
   # Linux only: development happens on a Mac, where all of it runs anyway.
   part:
-    needs: rattle
+    needs: [rattle, itself]
     if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
     strategy:
       fail-fast: false
@@ -64,7 +64,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: rattle-bin
+          name: wyve-bin
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: python3 test.py ${{ matrix.part }}
       - run: build/wyvec exe tests/scripts/programs.wyv -o programs && ./programs build/wyvec ${{ matrix.part }}
@@ -78,7 +78,7 @@ jobs:
 
   # Programs made at random that change arrays, dictionaries and structs, however far down, have to print what they should.
   steps:
-    needs: rattle
+    needs: [rattle, itself]
     if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -86,12 +86,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: rattle-bin
+          name: wyve-bin
       - run: tar -xzf bin.tar.gz && bin/wyvec exe tests/scripts/steps.wyv -o steps && ./steps bin/wyvec 40
 
   # Programs without an operating system, started in QEMU.
   bare:
-    needs: rattle
+    needs: [rattle, itself]
     if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -99,7 +99,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: rattle-bin
+          name: wyve-bin
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends qemu-system-arm qemu-system-misc lld
       - run: |
@@ -110,7 +110,7 @@ jobs:
 
   # Each program in WebAssembly, where an address has 32 bits.
   wasi:
-    needs: rattle
+    needs: [rattle, itself]
     if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -118,7 +118,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: rattle-bin
+          name: wyve-bin
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -187,7 +187,7 @@ jobs:
           printf '%s\n' ${{ matrix.programs }} | xargs -P 4 -I{} bin/wyvec exe selfhost/{}.wyv -o {}
       - run: ${{ matrix.compare }}
 
-  # The compiler in Wyve compiles itself, and once more with the result: the two have to be the same
+  # The compiler in Wyve, built by the release before, by itself, and by that: the last two have to be the same. All other jobs test this one.
   itself:
     needs: rattle
     if: needs.rattle.outputs.passed != 'true'
@@ -195,21 +195,19 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - run: .github/generations.sh linux-x86_64 bin && tar -czf bin.tar.gz bin
+      - uses: actions/upload-artifact@v4
         with:
-          name: rattle-bin
-      - run: tar -xzf bin.tar.gz
+          name: wyve-bin
+          path: bin.tar.gz
+          compression-level: 0
+          retention-days: 3
       - run: bin/wyvec exe selfhost/scripts/rooms.wyv -o rooms && ./rooms selfhost/passes
-      - run: bin/wyvec exe selfhost/scripts/itself.wyv -o itself && ./itself bin/wyvec made
-      # the job `wasi` runs the compiler in Rattle, so what the one in Wyve says of a `UInt64` with 32-bit addresses is looked at here
-      - run: ./made run tests/numbers_of_64_bits.wyv && ./made check tests/numbers_of_64_bits.wyv --target wasm32-wasip1
-      # and what the one in Rattle, which stays as it is, gets wrong: the texts of `selfhost/made`
-      - run: ./made exe tests/scripts/programs.wyv -o programs && cd selfhost/made && ../../programs $PWD/../../made
 
   # Would the tests notice code that is broken? It is about them and not about wyvec, so it runs when asked for:
   #   gh workflow run ci.yml --ref BRANCH
   catches:
-    needs: rattle
+    needs: [rattle, itself]
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -217,7 +215,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: rattle-bin
+          name: wyve-bin
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: build/wyvec exe tests/scripts/broken.wyv -o broken && ./broken build/wyvec
 
@@ -225,14 +223,14 @@ jobs:
   # same code took 1.2 times as long as C in one run and 2.7 times in another. So this prints the times,
   # and only a wrong result is an error. The race that counts is the one on a quiet Mac.
   race:
-    needs: rattle
+    needs: [rattle, itself]
     if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
     runs-on: ubuntu-26.04 # clang 20 or later, the versions that speed is measured with
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: rattle-bin
+          name: wyve-bin
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: grep -m1 "model name" /proc/cpuinfo; build/wyvec run bench/race/speed.wyv -- --report
 
