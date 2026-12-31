@@ -2340,7 +2340,7 @@
 }
 - (void)sender:(String *)selector first:(String *)first at:(HeldAt *)at sends:(Sig *)s line:(UInteger)line
 {
-    Sig *d = [s copied]; d.selector = selector; d.first = first; d.isMethod = NO; d.isPrivate = NO; d.contracts = [Contracts none]; [d.params removeAllObjects];
+    Sig *d = [s copied]; d.selector = selector; d.first = first; d.isMethod = NO; d.isPrivate = NO; d.line = line; d.contracts = [Contracts none]; [d.params removeAllObjects];
     Param *o = [Param of:(Type){.number = UInt64Number, .name = [@"* " stringByAppendingString:at.ownerType], .isPointer = YES}]; o.name = @"o$"; [d.params addObject:o];
     if (at.index) { [d.params addObject:[Things word:@"i$"]]; }
     for (Param *p in [s copied].params) { [d.params addObject:p]; }

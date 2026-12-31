@@ -118,6 +118,8 @@
 
 /// The text of one function on its way to `out`, where each instruction has its line. So many lines are before it.
 @interface Traced : Object
+/// Its lines are 0: it is not the program's
+@property BOOL isHidden;
 @property (strong) Book *book;
 @property (strong) MutableArray<String *> *out;
 @property UInteger before;
@@ -458,7 +460,11 @@
     if ([t hasPrefix:@"; @"]) { Result<Integer> *n = [[t substringFromIndex:3] parseInteger]; if (n.ok) { self.now = (UInteger)n.value; } return; }
     if (t.length == 0 || [t hasPrefix:@";"]) { return; }
     if ([l hasSuffix:@":"]) { [self label:l]; return; }
-    if ([t hasPrefix:@"br "]) { [self ahead]; }
+    if ([t hasPrefix:@"br "]) {
+        // what comes before is not the program's: the debugger stops after it, on the first line of what the function does
+        if (!self.isIn && [t hasPrefix:@"br label %.L"]) { self.now = [self.begins of:[self.symbol stringByAppendingString:[t substringFromIndex:10]]]; if (self.now == 0) { self.now = self.first; } }
+        [self ahead];
+    }
     else if ([t hasPrefix:@"ret "]) { for (String *x in self.strings) { UInteger n = self.before + self.out.count; [self.out addObject:[String stringWithFormat:@"  %%.gone%zu = load ptr, ptr %%.held.%@\n  call void @free(ptr %%.gone%zu)", n, x, n]]; } }
     [self instruction:l as:t];
     if (self.isMade) { return; }
@@ -481,7 +487,7 @@
 {
     UInteger now = self.now;
     if (now == 0 && ![t containsString:@"call "]) { [self.out addObject:l]; return; }
-    UInteger n = [self.book add:[String stringWithFormat:@"!DILocation(line: %zu, scope: !%zu)", (now > 0 ? now : self.first) & 0xffffffff, self.scope]];
+    UInteger n = [self.book add:[String stringWithFormat:@"!DILocation(line: %zu, scope: !%zu)", self.isHidden ? 0 : (now > 0 ? now : self.first) & 0xffffffff, self.scope]];
     // a check that fails stops on its own line
     if (now == 0 || ![t hasPrefix:@"br i1 "] || ![t containsString:@"label %.trap,"]) { [self.out addObject:[String stringWithFormat:@"%@, !dbg !%zu", l, n]]; return; }
     UInteger k = 0; while (k < self.traps.count && self.traps[k] < n) { k += 1; }
@@ -560,6 +566,8 @@
 + (String *)shown:(String *)type selector:(String *)selector symbol:(String *)symbol
 {
     if ([type isEqualToString:@"WYVProgram"]) { return @"main"; }
+    // what `Heap` makes for `[team.balls[0] hit]`
+    if ([type isEqualToString:@"sent$"]) { Array<String *> *way = [selector componentsSeparatedByString:@"$"]; return [String stringWithFormat:@"an element of %@.%@", way[0], way[1]]; }
     String *whose = [type isEqualToString:@"WYVString_added"] ? @"String" : [Debugging plain:type];
     return [String stringWithFormat:@"%@[%@ %@]", [symbol isEqualToString:[Ready symbol:type method:YES selector:selector]] ? @"-" : @"+", whose, selector];
 }
@@ -572,6 +580,8 @@
 + (void)lines:(Array<String *> *)body of:(Emittable *)d symbol:(String *)symbol scope:(UInteger)scope begins:(NameTable *)begins book:(Book *)book into:(MutableArray<String *> *)out
 {
     Traced *q = [[Traced alloc] init]; q.book = book; q.before = out.count; q.begins = begins; q.symbol = symbol; q.scope = scope; q.isMade = d.made != nil;
+    // no breakpoint is in what `Heap` makes for a message, and steps go through it
+    if (d.made) { q.isHidden = [d.made.interface isEqualToString:@"sent$"]; }
     if (d.made) { [Spelled each:d.made.body into:q.each]; [q.strings addObjectsFromArray:book.strings]; } else { [Debugging blocksOf:d.kernel into:q.blocks]; }
     q.first = d.made ? d.made.line : d.kernel.line; q.rest = q.first;
     String *trap = @"  call void @llvm.trap()"; for (UInteger i = 0; i + 1 < body.count; i++) { if ([body[i] isEqualToString:@".trap:"]) { trap = body[i + 1]; break; } }
@@ -591,7 +601,13 @@
     return at;
 }
 /// The prelude is not the user's, and what is written for a matrix unit or for vectors has no lines
-+ (BOOL)isOwn:(Emittable *)d { return d.made ? d.made.accel == 0 && ![Bare isPrelude:d.made.interface] : d.kernel != nil; }
++ (BOOL)isOwn:(Emittable *)d
+{
+    if (!d.made) { return d.kernel != nil; }
+    // with a `$` it is what a pass wrote, as for the elements of an array of an object: a step goes over it
+    BOOL isMade = [d.made.interface containsString:@"$"] && ![d.made.interface isEqualToString:@"sent$"];
+    return d.made.accel == 0 && !isMade && ![Bare isPrelude:d.made.interface];
+}
 /// Is a string copied, to be shown, by what `copier` writes?
 + (BOOL)copies:(Array<String *> *)lines { for (String *l in lines) { if ([l containsString:@"@wyve_held("]) { return YES; } } return NO; }
 /// The functions that `copier` needs, unless the text has them, and that one
@@ -616,7 +632,7 @@
         BOOL isOwn = d ? [Debugging isOwn:d] : NO;
         if (!isOwn) { String *t = [StartLines trim:l]; if (![t hasPrefix:@"; @"] && ![t hasPrefix:@"; ?"]) { [out addObject:l]; } continue; }
         MutableArray<String *> *body = [MutableArray array]; while (i < lines.count) { if ([lines[i] isEqualToString:@"}"]) { break; } [body addObject:lines[i]]; i += 1; }
-        UInteger line = d.made ? d.made.line : d.kernel.line; UInteger own = line & 0xffffffff; UInteger file = line >> 32 < at.count ? at[line >> 32] : at[0];
+        UInteger line = d.made ? d.made.line : d.kernel.line; UInteger own = line & 0xffffffff; if (d.made) { if ([d.made.interface isEqualToString:@"sent$"]) { own = 0; } } UInteger file = line >> 32 < at.count ? at[line >> 32] : at[0];
         String *shown = [Debugging shown:d.made ? d.made.interface : d.kernel.interface selector:d.made ? d.made.selector : d.kernel.sig.selector symbol:symbol];
         UInteger scope = [book add:[String stringWithFormat:@"distinct !DISubprogram(name: \"%@\", scope: !%zu, file: !%zu, line: %zu, type: !%zu, scopeLine: %zu, spFlags: DISPFlagDefinition, unit: !%zu)", [Debugging quoted:shown], file, file, own, kind, own, unit]];
         UInteger end = l.length; while (end > 0 && (l[end - 1] == '{' || l[end - 1] == ' ')) { end -= 1; }
