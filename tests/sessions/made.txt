@@ -155,3 +155,12 @@ int main(void) { T t; t.w[@"a"] = 4; t.w[@"b"] = 5; MutableDictionary<int> *e = 
 $ wyvec header a.wyv > h; [ -s h ] || echo "no header"; grep -c held h
 0
 ? 1
+== `Data`, where it goes over its end, and a file that is too large
+$ wyvec run "$REPO/tests/data_bytes.wyv" > got; echo $?; cmp got "$REPO/tests/data_bytes.txt"
+0
+$ for line in 'Log(@"%d", (int)d.bytes[n]);' 'Log(@"%zu", [d subdataWithRange:MakeRange(2, 2)].length);' 'Log(@"%zu", [d subdataWithRange:MakeRange(n + 1, 0)].length);'; do printf '%s\n' 'int main(void) { Byte xs[3] = {1, 0, 255}; Data *d = [Data dataWithBytes:xs length:3]; UInteger n = d.length;' "$line" 'return 0; }' > a.wyv; wyvec run a.wyv > said 2>&1; [ $? -gt 3 ] && echo stops || cat said; done
+stops
+stops
+stops
+$ dd if=/dev/null of=large bs=1048576 seek=256 2> /dev/null; echo 'int main(void) { Result<Data *> *r = [Data dataWithContentsOfFile:@"large"]; Log(@"%d", r.error == TooComplex); return 0; }' > a.wyv; wyvec run a.wyv
+1

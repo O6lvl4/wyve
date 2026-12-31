@@ -311,20 +311,6 @@ tests = {
 WORDS = 'Result<Array<String *> *> *r = [T words:@"b a c"]; '; UP_TO = "Result<Array<int> *> *r = [T upTo:4]; "
 
 
-def data_bytes():
-    """`Data`. `tests/data_bytes.txt` was compared with what Python says of the same bytes."""
-    with tempfile.TemporaryDirectory() as d:
-        p = subprocess.run([WYVEC, "run", HERE / "tests/data_bytes.wyv"], cwd=d, capture_output=True, text=True); expect(p.returncode == 0 and p.stdout == (HERE / "tests/data_bytes.txt").read_text(), (p.stdout + p.stderr)[-2000:])
-        f = Path(d) / "a.wyv"; begin = "int main(void)\n{\n    Byte xs[3] = {1, 0, 255}; Data *d = [Data dataWithBytes:xs length:3]; UInteger n = d.length;\n    "
-        for line in ("Log(@\"%d\", (int)d.bytes[n]);", "Log(@\"%zu\", [d subdataWithRange:MakeRange(2, 2)].length);", "Log(@\"%zu\", [d subdataWithRange:MakeRange(n + 1, 0)].length);"):
-            f.write_text(begin + line + "\n    return 0;\n}\n"); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1), f"{line}: {rc} {out}")
-        # more than fits is an error, and does not stop the program
-        with open(Path(d) / "large", "wb") as large: large.truncate(268435456)
-        f.write_text('int main(void) { Result<Data *> *r = [Data dataWithContentsOfFile:@"large"]; Log(@"%d", r.error == TooComplex); return 0; }\n')
-        p = subprocess.run([WYVEC, "run", f], cwd=d, capture_output=True, text=True); expect(p.stdout == "1\n", p.stdout + p.stderr)
-tests["bytes in Data"] = data_bytes
-
-
 tests |= {"memory without a system": bare_heap, "a Cortex-M": cortex_m, "a small operating system": small_os, "a RISC-V": risc_v}
 tests |= {"devices": devices}
 

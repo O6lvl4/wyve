@@ -479,6 +479,9 @@ Log(@"%d", [[Environment valueForName:@"PATH"] valueOr:@""].length > 0);
 ===
 1
 ### Files | exit()
++++
+// by itself, as it ends the program
+---
 Log(@"a"); exit(0);
 ===
 a
