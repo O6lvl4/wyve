@@ -111,6 +111,10 @@ DONE = [  # what of, which, the lines, what they print, and what comes before `m
     ('Date', 'DateFormatter', 'DateFormatter *f = [DateFormatter new]; f.dateFormat = @"yyyy"; Log(@"%zu", [f stringFromDate:[Date date]].length);', '4', ''),
     ('Date', 'ISO8601DateFormatter', 'ISO8601DateFormatter *f = [ISO8601DateFormatter new]; Log(@"%@", [f stringFromDate:[Date dateWithTimeIntervalSince1970:0]]);', '1970-01-01T00:00:00Z', ''),
     ('Struct', 'description, used by %@', 'Ball b = {1, 2}; Log(@"%@", b);', 'ball 1', '@interface Ball : Struct\n@property int x;\n@property double y;\n- (String *)description;\n@end\n@implementation Ball\n- (String *)description { return [String stringWithFormat:@"ball %d", self.x]; }\n@end\n'),
+    ('Data', 'dataWithBytes:length: / length / bytes', 'Byte xs[3] = {1, 0, 255}; Data *d = [Data dataWithBytes:xs length:3]; Log(@"%zu %d", d.length, (int)d.bytes[2]);', '3 255', ''),
+    ('Data', 'dataUsingEncoding: / subdataWithRange:', 'Data *d = [@"Hello" dataUsingEncoding:UTF8StringEncoding]; Log(@"%d", [[d subdataWithRange:MakeRange(0, 2)] isEqualToData:[@"He" dataUsingEncoding:UTF8StringEncoding]]);', '1', ''),
+    ('Data', 'Base64', 'Data *d = [@"Hello" dataUsingEncoding:UTF8StringEncoding]; Log(@"%@", [d base64EncodedString]);', 'SGVsbG8=', ''),
+    ('Data', 'files', 'Data *d = [@"Hello" dataUsingEncoding:UTF8StringEncoding]; BOOL ok = [d writeToFile:@"d.bin"]; Result<Data *> *r = [Data dataWithContentsOfFile:@"d.bin"]; Log(@"%d %d", ok, r.ok && [r.value isEqualToData:d]);', '1 1', ''),
 ]
 # What is not there, or on purpose is not, and where that stands
 MISSING = [
