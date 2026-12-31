@@ -1049,7 +1049,9 @@
     String *count = [self next:@"many"]; String *place = [self next:@"at"]; Expr *list = [Ways variable:a]; MutableArray<Stmt *> *body = [MutableArray array];
     for (UInteger k = 0; k < s.body.count; k++) {
         if (k > 0) { [body addObject:s.body[k]]; continue; }
-        [body addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:[i substringFromIndex:at + 1] of:[self message:@"textAt:" to:list with:@[[Ways variable:place]]] line:line]];
+        // `apart` may have given it another name than the loop has
+        String *one = s.body[k].name; if (one.length == 0) { one = [i substringFromIndex:at + 1]; }
+        [body addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:one of:[self message:@"textAt:" to:list with:@[[Ways variable:place]]] line:line]];
     }
     Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:line]; Stmt *loop = [[Stmt make:LoopStmt name:place line:line] with:[Ways variable:count]]; loop.low = s.low; loop.sub = s.sub;
     [self statements:body out:loop.body];

@@ -65,6 +65,19 @@ jobs:
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: python3 test.py quick ${{ matrix.part }}
 
+  # Programs made at random that change arrays, dictionaries and structs, however far down, have to print what they should.
+  steps:
+    needs: rattle
+    if: needs.rattle.outputs.passed != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rattle-bin
+      - run: tar -xzf bin.tar.gz && bin/wyvec exe tests/scripts/steps.wyv -o steps && ./steps bin/wyvec 40
+
   # Programs without an operating system, started in QEMU.
   bare:
     needs: rattle
@@ -210,13 +223,13 @@ jobs:
 
   # One name for all of them. The name is an old one: passed.py looks for it.
   lean-core:
-    needs: [rattle, part, race, bare, wasi, crate, selfhost, itself]
+    needs: [rattle, part, steps, race, bare, wasi, crate, selfhost, itself]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - run: |
-          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.crate.result }} ${{ needs.selfhost.result }} ${{ needs.itself.result }}" in
-            "success false success success success success success success success") ;;
-            "success true skipped skipped skipped skipped skipped skipped skipped") echo "The same files have passed before." ;;
+          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.part.result }} ${{ needs.steps.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.crate.result }} ${{ needs.selfhost.result }} ${{ needs.itself.result }}" in
+            "success false success success success success success success success success") ;;
+            "success true skipped skipped skipped skipped skipped skipped skipped skipped") echo "The same files have passed before." ;;
             *) exit 1 ;;
           esac

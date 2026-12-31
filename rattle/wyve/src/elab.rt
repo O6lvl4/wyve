@@ -1878,7 +1878,7 @@ impl<'a> Ctx<'a> {
                     if self.array_of_structs(a).is_none() {
                         return self.invoke_inside(dst, &r, i, s, args);
                     }
-                    self.call(dst, &r.ty, s, &on(eb(Op::Add, ev(a), (**i).clone()), args), true)
+                    self.call(dst, &r.ty, s, &on(eb(Op::Add, ev(a), self.place(i)), args), true)
                 }
                 Expr::Text(_) => self.call(dst, "Wyve$String", s, &on((**to).clone(), args), true),
                 // the result of a call, by now in a variable
@@ -2549,7 +2549,7 @@ impl<'a> Ctx<'a> {
             Stmt::Record(ty, b, es, list, l) if es.len() == 1 => {
                 if let Expr::Index(_, _) = &es[0] {
                     let (a, i) = of_struct(&es[0])?;
-                    return Some(vec![Stmt::Declare(size, x.clone(), i, *l), Stmt::Record(ty.clone(), b.clone(), vec![eat(&a, Expr::Var(x))], *list, *l)]);
+                    return Some(vec![Stmt::Declare(size, x.clone(), self.place(&i), *l), Stmt::Record(ty.clone(), b.clone(), vec![eat(&a, Expr::Var(x))], *list, *l)]);
                 }
                 if ty != "Wyve$String" {
                     return None;
@@ -2571,11 +2571,11 @@ impl<'a> Ctx<'a> {
             }
             Stmt::Set(b, add, e, l) => {
                 let (a, i) = of_struct(e)?;
-                Some(vec![Stmt::Declare(size, x.clone(), i, *l), Stmt::Set(b.clone(), *add, eat(&a, Expr::Var(x)), *l)])
+                Some(vec![Stmt::Declare(size, x.clone(), self.place(&i), *l), Stmt::Set(b.clone(), *add, eat(&a, Expr::Var(x)), *l)])
             }
             Stmt::Return(Some(e), l) => {
                 let (a, i) = of_struct(e)?;
-                Some(vec![Stmt::Declare(size, x.clone(), i, *l), Stmt::Return(Some(eat(&a, Expr::Var(x))), *l)])
+                Some(vec![Stmt::Declare(size, x.clone(), self.place(&i), *l), Stmt::Return(Some(eat(&a, Expr::Var(x))), *l)])
             }
             Stmt::Loop(iv, lo, sub, hi, b, l) => {
                 // worked out again for each round, as it says

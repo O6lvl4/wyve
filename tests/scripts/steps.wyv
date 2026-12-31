@@ -1,0 +1,84 @@
+// Runs programs made at random that change arrays, dictionaries, strings and structs where they are, and looks at what they print. `Changes.wyv` makes them.
+//
+//     wyvec exe tests/scripts/steps.wyv -o steps && ./steps WYVEC [COUNT [SEED]]
+//
+// COUNT of each kind, 40 if nothing is said. With the name of a kind behind SEED it writes that one program to stdout, and what it should print.
+
+#import "../../selfhost/scripts/Shell.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+#import "Things.wyv"
+#import "Changes.wyv"
+
+/// Into how many lots the programs of a kind go
+const UInteger parts = 4;
+
+@interface Kinds
++ (Array<String *> *)all;
+/// A program of this kind before its steps
++ (Steps *)of:(String *)kind seed:(UInteger)seed;
+@end
+@implementation Kinds
++ (Array<String *> *)all { return @[@"lists", @"dictionaries", @"structs", @"rows", @"cubes", @"lines", @"maps", @"groups", @"arrays by key", @"dictionaries in arrays", @"numbers", @"ways", @"nested"]; }
++ (Steps *)of:(String *)kind seed:(UInteger)seed
+{
+    Steps *s = [[Steps alloc] init]; s.r = [Chance seed:seed]; Form *n = [Form number]; Form *t = [Form text]; Form *ns = [Form list:n]; Form *ts = [Form list:t]; Form *row = [Form row:t];
+    if ([kind isEqualToString:@"lists"]) {
+        Form *p = [[[[Form called:@"P"] with:n as:@"k"] with:t as:@"name"] with:ns as:@"xs"]; [s.structs addObject:p]; [s add:@"a" form:ns]; [s add:@"n" form:ts]; [s add:@"ps" form:[Form list:p]]; [s add:@"h" form:p]; return s;
+    }
+    if ([kind isEqualToString:@"dictionaries"]) {
+        Form *p = [[[Form called:@"P"] with:n as:@"k"] with:t as:@"name"]; [s.structs addObject:p]; [s add:@"d" form:[Form map:n]]; [s add:@"w" form:[Form map:t]]; [s add:@"q" form:[Form map:p]]; return s;
+    }
+    if ([kind isEqualToString:@"structs"]) {
+        Form *p = [[[[Form called:@"P"] with:t as:@"s"] with:ns as:@"xs"] with:ts as:@"names"]; Form *q = [[[Form called:@"Q"] with:p as:@"p"] with:t as:@"t"]; [s.structs addObject:p]; [s.structs addObject:q];
+        [s add:@"a" form:p]; [s add:@"b" form:p]; [s add:@"c" form:q]; [s add:@"qs" form:[Form list:q]]; return s;
+    }
+    if ([kind isEqualToString:@"rows"]) {
+        Form *p = [[[[Form called:@"P"] with:n as:@"k"] with:[Form list:ns] as:@"r"] with:[Form list:row] as:@"w"]; [s.structs addObject:p]; [s add:@"a" form:p]; [s add:@"b" form:p]; [s add:@"ps" form:[Form list:p]]; [s add:@"x" form:ns]; return s;
+    }
+    if ([kind isEqualToString:@"cubes"]) {
+        // the strings are in a struct that is in no array: #755
+        Form *c = [Form list:[Form list:ns]]; Form *p = [[Form called:@"P"] with:c as:@"c"]; Form *b = [[Form called:@"B"] with:[Form list:[Form list:row]] as:@"w"]; [s.structs addObject:p]; [s.structs addObject:b];
+        [s add:@"c" form:c]; [s add:@"p" form:p]; [s add:@"ps" form:[Form list:p]]; [s add:@"b" form:b]; return s;
+    }
+    if ([kind isEqualToString:@"lines"]) { Form *p = [[Form called:@"P"] with:[Form list:row] as:@"l"]; [s.structs addObject:p]; [s add:@"g" form:[Form list:row]]; [s add:@"p" form:p]; return s; }
+    if ([kind isEqualToString:@"maps"]) {
+        Form *p = [[[[[Form called:@"P"] with:n as:@"k"] with:[Form map:n] as:@"n"] with:[Form map:t] as:@"s"] with:ts as:@"l"]; [s.structs addObject:p]; [s add:@"a" form:p]; [s add:@"b" form:p]; [s add:@"ps" form:[Form list:p]]; return s;
+    }
+    if ([kind isEqualToString:@"groups"]) {
+        Form *p = [[[Form called:@"R"] with:ns as:@"a"] with:[Form map:n] as:@"m"]; Form *b = [[Form called:@"B"] with:[Form map:p] as:@"d"]; [s.structs addObject:p]; [s.structs addObject:b]; [s add:@"d" form:[Form map:p]]; [s add:@"b" form:b]; return s;
+    }
+    if ([kind isEqualToString:@"arrays by key"]) { Form *b = [[[Form called:@"B"] with:n as:@"n"] with:[Form map:ns] as:@"d"]; [s.structs addObject:b]; [s add:@"d" form:[Form map:ns]]; [s add:@"b" form:b]; return s; }
+    if ([kind isEqualToString:@"dictionaries in arrays"]) { Form *b = [[Form called:@"B"] with:[Form list:[Form map:n]] as:@"v"]; [s.structs addObject:b]; [s add:@"v" form:[Form list:[Form map:n]]]; [s add:@"b" form:b]; return s; }
+    if ([kind isEqualToString:@"numbers"]) {
+        String *key = [s.r pick:@[@"int", @"Integer", @"UInteger", @"Byte", @"UInt32"]]; Form *p = [[[[Form called:@"P"] with:[Form map:n key:key] as:@"n"] with:[Form map:t key:key] as:@"m"] with:n as:@"k"];
+        [s.structs addObject:p]; [s add:@"a" form:p]; [s add:@"b" form:p]; [s add:@"ps" form:[Form list:p]]; return s;
+    }
+    if ([kind isEqualToString:@"ways"]) {
+        Form *leaf = [[[[Form called:@"Leaf"] with:n as:@"k"] with:ns as:@"xs"] with:[Form list:ns] as:@"rows"]; Form *mid = [[[Form called:@"Mid"] with:[Form list:leaf] as:@"leaves"] with:leaf as:@"own"];
+        Form *top = [[Form called:@"Top"] with:[Form list:mid] as:@"mids"]; [s.structs addObject:leaf]; [s.structs addObject:mid]; [s.structs addObject:top]; [s add:@"v" form:[Form list:top]]; [s add:@"d" form:[Form map:top]]; return s;
+    }
+    Form *in = [[[Form called:@"In"] with:t as:@"s"] with:ns as:@"xs"]; Form *p = [[[Form called:@"P"] with:[Form list:in] as:@"l"] with:[Form map:in] as:@"m"]; [s.structs addObject:in]; [s.structs addObject:p]; [s add:@"a" form:p]; [s add:@"b" form:p]; [s add:@"ps" form:[Form list:p]];
+    return s;
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; if (given.count < 2) { Log(@"usage: steps WYVEC [COUNT [SEED [KIND]]]"); return 2; }
+    UInteger count = given.count > 2 ? (UInteger)given[2].integerValue : 40; UInteger seed = given.count > 3 ? (UInteger)given[3].integerValue : 1; Array<String *> *kinds = [Kinds all];
+    if (given.count == 5) { Steps *s = [Kinds of:given[4] seed:seed]; Print(@"%@", [s program:40]); Log(@"//// prints"); Print(@"%@", [s prints]); return 0; }
+    if (given.count == 7) {
+        UInteger n = (UInteger)given[6].integerValue; String *kind = kinds[n / parts]; String *base = [String stringWithFormat:@"%@/lot%zu", given[4], n];
+        for (UInteger i = n % parts; i < count; i += parts) {
+            @autoreleasepool {
+                Steps *s = [Kinds of:kind seed:seed + i]; String *text = [s program:40]; String *f = [String stringWithFormat:@"%@.%zu.wyv", base, i]; [text writeToFile:f]; String *wanted = [s prints];
+                [Shell run:[String stringWithFormat:@"%@ run %@ > %@.said 2>&1", [Shell program:given[1]], [Shell quoted:f], [Shell quoted:f]]]; String *said = [Programs read:[f stringByAppendingString:@".said"]];
+                if (![said isEqualToString:wanted]) { [[String stringWithFormat:@"%@, seed %zu: %@\n", kind, seed + i, [Programs difference:said and:wanted]] writeToFile:[base stringByAppendingString:@".wrong"]]; return 0; }
+            }
+        }
+        [@"ok" writeToFile:[base stringByAppendingString:@".count"]]; return 0;
+    }
+    String *folder = [Shell folder]; BOOL ok = [Programs all:@"lot" count:kinds.count * parts given:[String stringWithFormat:@"%@ %zu %zu %@ ", [Shell quoted:given[1]], count, seed, [Shell quoted:folder]] folder:folder];
+    if (ok) { Log(@"%zu programs of %zu kinds print what they should", count * kinds.count, kinds.count); }
+    [Shell remove:folder]; return ok ? 0 : 1;
+}

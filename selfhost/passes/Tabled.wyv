@@ -602,7 +602,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 - (Stmt *)placed:(Expr *)text in:(Table *)t at:(Expr *)i line:(UInteger)line
 {
     Stmt *all = [Tabled block:line];
-    [all.body addObject:[Tabled text:@".k" of:text line:line]]; [all.body addObject:[Tabled declare:@".at" of:i line:line]];
+    [all.body addObject:[Tabled text:@".k" of:text line:line]]; [all.body addObject:[Ways place:@".at" of:i line:line]];
     [all.body addObject:[Tabled declare:@".to" of:[Tabled place:[Tabled var:@".k"] in:[t keys]] line:line]];
     [all.body addObject:[Tabled put:[Tabled var:@".to"] in:[t ends] at:[Expr make:Add of:[Tabled var:@".at"] and:[Tabled number:1]] line:line]];
     return all;
@@ -669,14 +669,15 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
         return;
     }
     if ([s isEqualToString:@"exchangeObjectAtIndex:withObjectAtIndex:"] && count == 2) {
-        Expr *to = [Tabled var:@".to"]; [all.body addObject:[Tabled declare:@".at" of:[Expr make:Add of:[self expression:e.parts[0] line:line] and:one] line:line]];
-        [all.body addObject:[Tabled declare:@".to" of:[Expr make:Add of:[self expression:e.parts[1] line:line] and:one] line:line]]; [all.body addObject:[Tabled declare:@".one" of:[Tabled index:ends at:at] line:line]];
-        [all.body addObject:[Tabled put:[Tabled index:ends at:to] in:ends at:at line:line]]; [all.body addObject:[Tabled put:[Tabled var:@".one"] in:ends at:to line:line]]; [out addObject:all];
+        Expr *to = [Tabled var:@".to"]; Expr *first = [Expr make:Add of:at and:one]; Expr *second = [Expr make:Add of:to and:one];
+        [all.body addObject:[Ways place:@".at" of:[self expression:e.parts[0] line:line] line:line]]; [all.body addObject:[Ways place:@".to" of:[self expression:e.parts[1] line:line] line:line]];
+        [all.body addObject:[Tabled declare:@".one" of:[Tabled index:ends at:first] line:line]]; [all.body addObject:[Tabled put:[Tabled index:ends at:second] in:ends at:first line:line]];
+        [all.body addObject:[Tabled put:[Tabled var:@".one"] in:ends at:second line:line]]; [out addObject:all];
         return;
     }
     // The number of string `i` is in `ends[i + 1]`: those after it move. `.left` stops the program if the place is past the end.
     if ([s isEqualToString:@"removeObjectAtIndex:"] && count == 1) {
-        [all.body addObject:[Tabled declare:@".at" of:[self expression:e.parts[0] line:line] line:line]];
+        [all.body addObject:[Ways place:@".at" of:[self expression:e.parts[0] line:line] line:line]];
         [all.body addObject:[Tabled declare:@".left" of:[Expr make:Sub of:[Expr make:Sub of:[Tabled many:ends] and:[Tabled number:2]] and:at] line:line]];
         Expr *to = [Expr make:Add of:at and:j]; Stmt *each = [Tabled loop:[Tabled var:@".left"] line:line];
         [each.body addObject:[Tabled put:[Tabled index:ends at:[Expr make:Add of:to and:[Tabled number:2]]] in:ends at:[Expr make:Add of:to and:one] line:line]];
@@ -684,7 +685,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
         return;
     }
     if ([s isEqualToString:@"insertObject:atIndex:"] && count == 2) {
-        [all.body addObject:[Tabled text:@".k" of:[self expression:e.parts[0] line:line] line:line]]; [all.body addObject:[Tabled declare:@".at" of:[self expression:e.parts[1] line:line] line:line]];
+        [all.body addObject:[Tabled text:@".k" of:[self expression:e.parts[0] line:line] line:line]]; [all.body addObject:[Ways place:@".at" of:[self expression:e.parts[1] line:line] line:line]];
         [all.body addObject:[Tabled declare:@".left" of:[Expr make:Sub of:[Expr make:Sub of:[Tabled many:ends] and:one] and:at] line:line]];
         [all.body addObject:[Tabled declare:@".to" of:[Tabled place:[Tabled var:@".k"] in:[t keys]] line:line]]; [all.body addObject:[Tabled push:[Tabled var:@".to"] to:ends line:line]];
         Expr *to = [Expr make:Sub of:[Expr make:Add of:at and:[Tabled var:@".left"]] and:j]; Stmt *each = [Tabled loop:[Tabled var:@".left"] line:line];
