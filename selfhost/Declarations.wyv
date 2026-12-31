@@ -7,6 +7,13 @@
 #import "Parser.wyv"
 #import "Statements.wyv"
 
+/// The functions that `Data.wyv` calls as if they were of C, and wyvec has: see `base64_x86.ll`
+@interface Declared
++ (BOOL)isOwnPart:(String *)symbol;
+@end
+@implementation Declared
++ (BOOL)isOwnPart:(String *)symbol { return [symbol isEqualToString:@"wyve_base64_to"] || [symbol isEqualToString:@"wyve_base64_from"]; }
+@end
 /// What the attributes of a property say: is it `readonly`, is it `strong`, and which word said how it is held, on which line
 @interface Traits : Struct
 @property BOOL locked;
@@ -252,7 +259,7 @@
     if (t.kind != TextToken) { [self wrong:@"@symbol takes the name of a function of C: `@symbol(\"write\")`" line:line]; }
     for (UInteger i = 0; i < t.text.length; i++) { if (![Letters isInWord:t.text[i]]) { fits = NO; } }
     if (!fits) { [self wrong:[String stringWithFormat:@"`%@` is no name of a function of C", t.text] line:line]; }
-    if ([t.text isEqualToString:@"main"] || [t.text hasPrefix:@"wyve_"]) { [self wrong:[String stringWithFormat:@"`%@` belongs to the program itself", t.text] line:line]; }
+    if ([t.text isEqualToString:@"main"] || ([t.text hasPrefix:@"wyve_"] && ![Declared isOwnPart:t.text])) { [self wrong:[String stringWithFormat:@"`%@` belongs to the program itself", t.text] line:line]; }
     c.symbol = t.text;
 }
 /// The name of a library of C, in the brackets of `@link("sqlite3")`. It goes to the linker as `-lsqlite3`.
@@ -1100,6 +1107,7 @@
         else { [self wrong:[String stringWithFormat:@"a `CLibrary` has no properties: `%@` is a set of functions", n] line:line]; }
     }
     for (Sig *s in all.sigs) {
+        if ([Declared isOwnPart:s.contracts.symbol] && ![n isEqualToString:@"Wyve$Parts"]) { [self wrong:[String stringWithFormat:@"`%@` belongs to the program itself", s.contracts.symbol] line:s.line]; }
         [self checkC:s object:object];
         if (s.isMethod && [s.selector isEqualToString:@"dealloc"] && s.gift == NothingGiven) { closes = YES; }
     }
