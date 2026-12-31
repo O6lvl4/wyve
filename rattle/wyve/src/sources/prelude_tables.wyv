@@ -12,6 +12,8 @@
 + (Wyve$String *)keyAt:(Wyve$UInteger)i keys:(const Wyve$Byte *)keys used:(Wyve$UInteger)used ends:(const Wyve$UInteger *)ends count:(Wyve$UInteger)count;
 + (Wyve$UInteger)put:(Wyve$String *)s into:(Wyve$MutableArray<Wyve$Byte> *)text;
 + (BOOL)isGone:(Wyve$UInteger)v;
++ (Wyve$UInteger)wanted:(Wyve$UInt64)many;
++ (Wyve$UInteger)slotsFor:(Wyve$UInteger)want;
 @bounds(keys: used, ends: count, slots: room)
 + (Wyve$UInteger)lose:(Wyve$String *)key keys:(const Wyve$Byte *)keys used:(Wyve$UInteger)used ends:(Wyve$UInteger *)ends count:(Wyve$UInteger)count slots:(Wyve$UInteger *)slots room:(Wyve$UInteger)room;
 @bounds(ends: count)
@@ -129,6 +131,15 @@
     slots[hole] = 0;
     for (Wyve$UInteger i = 0; i < room; i++) { slots[i] = slots[i] > k ? slots[i] - 1 : slots[i]; }
     return k;
+}
+// Room for `many` keys, and for none, which is before them
++ (Wyve$UInteger)wanted:(Wyve$UInt64)many { return many < 8 ? 8 : many > 1048576 ? 1048577 : (Wyve$UInteger)many + 1; }
+// Never more than half full, a power of 2, and 16 or more
++ (Wyve$UInteger)slotsFor:(Wyve$UInteger)want
+{
+    Wyve$UInteger room = 16;
+    while (room < want * 2) { room = room * 2; }
+    return room;
 }
 // A key that is gone, in a dictionary whose other keys keep their numbers for now: it has no length, but a beginning, which says how many keys from it
 // on are gone for sure. `ends[0]` is how many are gone in all.

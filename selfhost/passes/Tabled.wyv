@@ -790,11 +790,18 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
         [self.program unsupported:[String stringWithFormat:@"a dictionary of `%@`: it can hold structs, int, Wyve$UInt64, float, double, Wyve$Byte, Wyve$Int64, BOOL, Wyve$UInt32, Wyve$Wide", held] line:line];
         return;
     }
+    Expr *many = s.exprs[0]; BOOL isSized = many.kind != IntExpr || many.number > 7; Expr *slots = [Tabled number:16];
     if (t.by == NoNumber) { [out addObject:[Tabled grow:[t keys] of:@"Wyve$Byte" room:64 line:line]]; }
-    [out addObject:[Tabled grow:[t ends] of:t.by == NoNumber ? @"Wyve$UInt64" : [Numbers nameOf:t.by] room:8 line:line]]; [out addObject:[Tabled grow:[t values] of:held room:8 line:line]];
     [out addObject:[Tabled grow:[t slots] of:@"Wyve$UInt64" room:16 line:line]];
+    String *ends = t.by == NoNumber ? @"Wyve$UInt64" : [Numbers nameOf:t.by];
+    if (isSized) {
+        // room for as many as the program says there will be, so that nothing is moved until then. It is a hint: room for a million is made at most, and more as they come.
+        String *want = [t part:@"want"]; [out addObject:[Tabled declare:want of:[[Tabled table:@"wanted:"] with:[Tabled wide:[self expression:many line:line]]] line:line]];
+        for (String *a in @[[t ends], [t values]]) { [out addObject:[Stmt make:GrowingStmt type:[a isEqualToString:[t ends]] ? ends : held name:a of:[Tabled var:want] line:line]]; }
+        slots = [[Tabled table:@"slotsFor:"] with:[Tabled var:want]];
+    } else { [out addObject:[Tabled grow:[t ends] of:ends room:8 line:line]]; [out addObject:[Tabled grow:[t values] of:held room:8 line:line]]; }
     [out addObject:[Tabled push:[Tabled number:0] to:[t ends] line:line]]; [out addObject:[Tabled push:[self none:t] to:[t values] line:line]];
-    Stmt *each = [Tabled loop:[Tabled number:16] line:line]; [each.body addObject:[Tabled push:[Tabled number:0] to:[t slots] line:line]]; [out addObject:each];
+    Stmt *each = [Tabled loop:slots line:line]; [each.body addObject:[Tabled push:[Tabled number:0] to:[t slots] line:line]]; [out addObject:each];
 }
 /// NO: there is nothing special about it
 - (BOOL)pointer:(Stmt *)s out:(MutableArray<Stmt *> *)out
