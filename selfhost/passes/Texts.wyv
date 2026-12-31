@@ -17,16 +17,18 @@
 @interface Texts
 + (void)listed:(Flat *)p;
 + (void)texted:(Flat *)p;
-+ (void)unlisted:(Flat *)p;
++ (void)takeListsOut:(Flat *)p;
 + (BOOL)is:(String *)type field:(String *)f sharedIn:(Flat *)p;
 + (Flat *)copy:(Flat *)p;
 + (Sig *)boxed:(Sig *)s of:(String *)iface shapes:(Shapes *)shapes grown:(Grown *)grown;
 + (Selectors *)selectors:(Flat *)p shapes:(Shapes *)shapes grown:(Grown *)grown;
 + (Grown *)growing:(Flat *)p shapes:(Shapes *)shapes;
 + (BOOL)keepsToItself:(Sig *)s of:(String *)iface;
-+ (void)without:(Shapes *)shapes in:(Flat *)p;
++ (void)takeOut:(Shapes *)shapes in:(Flat *)p;
 + (Expr *)joined:(Expr *)e;
 + (void)joined:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+/// The body of one method, without what is only there on the way
++ (void)joining:(Method *)m;
 @end
 @implementation Texts
 /// With the string that it gives in a struct, if the function can make an array longer
@@ -99,7 +101,7 @@
     return YES;
 }
 /// The program without the strings, or the arrays, that `shapes` has
-+ (void)without:(Shapes *)shapes in:(Flat *)p
++ (void)takeOut:(Shapes *)shapes in:(Flat *)p
 {
     Grown *grown = [Texts growing:p shapes:shapes]; BOOL hasNew = NO;
     if (p.mistakes.count > 0) { return; }
@@ -117,12 +119,12 @@
     Selectors *sigs = [Texts selectors:p shapes:shapes grown:grown]; MutableArray<Sig *> *made = [MutableArray array]; MutableArray<Method *> *bodies = [MutableArray array];
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) {
-            Target *own = [Target of:n.name sig:[Texts boxed:m.sig of:n.name shapes:shapes grown:grown]]; Stored *t = [Stored in:p shapes:shapes sigs:sigs grown:grown own:own];
-            Sig *sig = [t signature];
+            @autoreleasepool {
+                Target *own = [Target of:n.name sig:[Texts boxed:m.sig of:n.name shapes:shapes grown:grown]]; Stored *t = [Stored in:p shapes:shapes sigs:sigs grown:grown own:own];
+                Sig *sig = [t signature];
+                if (p.mistakes.count == 0) { Method *new = [Method with:sig]; [t function:m.body out:new.body]; [bodies addObject:new]; }
+            }
             if (p.mistakes.count > 0) { return; }
-            Method *new = [Method with:sig]; [t function:m.body out:new.body];
-            if (p.mistakes.count > 0) { return; }
-            [bodies addObject:new];
         }
     }
     for (Named *n in p.interfaces) {
@@ -155,6 +157,7 @@
         [Texts joined:s.body out:new.body]; [Texts joined:s.other out:new.other]; [out addObject:new];
     }
 }
++ (void)joining:(Method *)m { @autoreleasepool { MutableArray<Stmt *> *out = [MutableArray array]; [Texts joined:m.body out:out]; m.body = out; } }
 /// What is changed here is there twice
 + (Flat *)copy:(Flat *)p
 {
@@ -168,7 +171,7 @@
     }
     return q;
 }
-+ (void)unlisted:(Flat *)p
++ (void)takeListsOut:(Flat *)p
 {
     // an array of structs that have arrays before those: what is made for it here copies its elements, and that is then seen to like all other copies of
     // such structs
@@ -187,11 +190,14 @@
         [p.interfaces addObject:[Named called:name line:1]];
     }
     for (String *t in types) {
+        // the whole program is written anew for each of them: what was there before goes at once
+        @autoreleasepool {
         Shapes *shapes = [Shapes of:p]; MutableArray<Four> *texts = [MutableArray array];
         for (Four l in p.lists) { if ([l.c isEqualToString:t]) { [texts addObject:(Four){.a = l.a, .b = l.b}]; } }
-        shapes.texts = texts; shapes.changes = [t hasPrefix:@"+"]; shapes.elem = shapes.changes ? [t substringFromIndex:1] : t; [Texts without:shapes in:p];
+        shapes.texts = texts; shapes.changes = [t hasPrefix:@"+"]; shapes.elem = shapes.changes ? [t substringFromIndex:1] : t; [Texts takeOut:shapes in:p];
+        if (p.mistakes.count == 0) { for (Named *n in p.implementations) { for (Method *m in n.methods) { [Texts joining:m]; } } }
+        }
         if (p.mistakes.count > 0) { return; }
-        for (Named *n in p.implementations) { for (Method *m in n.methods) { MutableArray<Stmt *> *out = [MutableArray array]; [Texts joined:m.body out:out]; m.body = out; } }
     }
 }
 + (BOOL)is:(String *)type field:(String *)f sharedIn:(Flat *)p { for (Four s in p.shared) { if ([s.a isEqualToString:type] && [s.b isEqualToString:f]) { return YES; } } return NO; }
@@ -206,12 +212,12 @@
         [lists addObject:new];
     }
     if (any) {
-        Flat *q = [Texts copy:p]; [Texts unlisted:q];
+        Flat *q = [Texts copy:p]; [Texts takeListsOut:q];
         for (Four m in q.mistakes) { [p.mistakes addObject:m]; }
         if (p.mistakes.count > 0) { return; }
         p.lists = lists;
     }
-    [Texts unlisted:p];
+    [Texts takeListsOut:p];
 }
 /// Strings that each struct has for itself come first; the others are with a text that only gets longer, as are strings in arrays.
 + (void)texted:(Flat *)p
@@ -220,10 +226,10 @@
     MutableArray<Four> *owned = [MutableArray array]; MutableArray<Four> *others = [MutableArray array];
     for (Four f in p.texts) { if ([f.a isEqualToString:@"$given"] || [Texts is:f.a field:f.b sharedIn:p]) { [others addObject:f]; } else { [owned addObject:f]; } }
     if (owned.count > 0) {
-        Shapes *shapes = [Shapes of:p]; shapes.texts = owned; shapes.changes = YES; [Texts without:shapes in:p];
+        Shapes *shapes = [Shapes of:p]; shapes.texts = owned; shapes.changes = YES; [Texts takeOut:shapes in:p];
         if (p.mistakes.count > 0) { return; }
         p.texts = others; p.ownsStrings = YES;
     }
-    if (others.count > 0) { [Texts without:[Shapes of:p] in:p]; }
+    if (others.count > 0) { [Texts takeOut:[Shapes of:p] in:p]; }
 }
 @end
