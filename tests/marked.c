@@ -60,14 +60,41 @@ static void w_shortNeg(const void *x, const void *y, void *o, size_t n, uint64_t
 extern void Marked_shortBeside_with_into_count_by_(const int32_t *, const int32_t *, int32_t *, size_t, int32_t);
 static void c_shortBeside(const void *x, const void *y, void *o, size_t n, uint64_t by) { typedef int32_t T; const T *xs = x, *ys = y; T *out = o, k = (T)by; (void)ys; (void)k; for (size_t i = 1; !bad && i + 1 < n; i++) { T e = A(S(X(i - 1), M(2, X(i))), X(i + 1)); if (!bad) out[i] = e; } }
 static void w_shortBeside(const void *x, const void *y, void *o, size_t n, uint64_t by) { Marked_shortBeside_with_into_count_by_(x, y, o, n, (int32_t)by); }
+extern void Marked_longColumns_with_into_count_by_(const int64_t *, const int64_t *, int64_t *, size_t, int64_t);
+static void c_longColumns(const void *x, const void *y, void *o, size_t n, uint64_t by) { typedef int64_t T; const T *xs = x; T *out = o; (void)y; (void)by; size_t w = n / 8; for (size_t c = 0; !bad && c < w; c++) { T s = 0; for (size_t r = 0; !bad && r < 8; r++) s = A(s, xs[r * w + c]); if (!bad) out[c] = s; } }
+static void w_longColumns(const void *x, const void *y, void *o, size_t n, uint64_t by) { Marked_longColumns_with_into_count_by_(x, y, o, n, (int64_t)by); }
+extern void Marked_longAfter_with_into_count_by_(const int64_t *, const int64_t *, int64_t *, size_t, int64_t);
+static void c_longAfter(const void *x, const void *y, void *o, size_t n, uint64_t by) { typedef int64_t T; const T *xs = x; T *out = o; (void)y; (void)by; size_t w = n / 4; T s = 0; for (size_t c = 0; !bad && c < w; c++) { s = 0; for (size_t r = 0; !bad && r < 4; r++) s = A(s, xs[r * w + c]); if (!bad) out[c] = s; } if (!bad && n > 0) out[n - 1] = s; }
+static void w_longAfter(const void *x, const void *y, void *o, size_t n, uint64_t by) { Marked_longAfter_with_into_count_by_(x, y, o, n, (int64_t)by); }
+extern void Marked_longWindow_with_into_count_by_(const int64_t *, const int64_t *, int64_t *, size_t, int64_t);
+static void c_longWindow(const void *x, const void *y, void *o, size_t n, uint64_t by) { typedef int64_t T; const T *xs = x; T *out = o; (void)y; (void)by; for (size_t i = 0; !bad && i + 3 <= n; i++) { T s = 0; for (size_t r = 0; !bad && r < 3; r++) s = A(s, xs[i + r]); if (!bad) out[i] = s; } }
+static void w_longWindow(const void *x, const void *y, void *o, size_t n, uint64_t by) { Marked_longWindow_with_into_count_by_(x, y, o, n, (int64_t)by); }
+extern void Marked_plainColumns_with_into_count_by_(const uint32_t *, const uint32_t *, uint32_t *, size_t, uint32_t);
+static void c_plainColumns(const void *x, const void *y, void *o, size_t n, uint64_t by) { typedef uint32_t T; const T *xs = x; T *out = o; (void)y; (void)by; size_t w = n / 4; for (size_t c = 0; !bad && c < w; c++) { T s = 0; for (size_t r = 0; !bad && r < 4; r++) s = A(s, xs[r * w + c]); if (!bad) out[c] = s; } }
+static void w_plainColumns(const void *x, const void *y, void *o, size_t n, uint64_t by) { Marked_plainColumns_with_into_count_by_(x, y, o, n, (uint32_t)by); }
+extern void Marked_shortColumns_with_into_count_by_(const int32_t *, const int32_t *, int32_t *, size_t, int32_t);
+static void c_shortColumns(const void *x, const void *y, void *o, size_t n, uint64_t by) { typedef int32_t T; const T *xs = x; T *out = o; (void)y; (void)by; size_t w = n / 4; for (size_t c = 0; !bad && c < w; c++) { T s = 0; for (size_t r = 0; !bad && r < 4; r++) s = A(s, xs[r * w + c]); if (!bad) out[c] = s; } }
+static void w_shortColumns(const void *x, const void *y, void *o, size_t n, uint64_t by) { Marked_shortColumns_with_into_count_by_(x, y, o, n, (int32_t)by); }
+extern void Marked_shortMany_with_into_count_by_(const int32_t *, const int32_t *, int32_t *, size_t, int32_t);
+static void c_shortMany(const void *x, const void *y, void *o, size_t n, uint64_t by) { typedef int32_t T; const T *xs = x; T *out = o; (void)y; (void)by; size_t w = n / 16; for (size_t c = 0; !bad && c < w; c++) { T s = 0; for (size_t r = 0; !bad && r < 16; r++) s = A(s, xs[r * w + c]); if (!bad) out[c] = s; } }
+static void w_shortMany(const void *x, const void *y, void *o, size_t n, uint64_t by) { Marked_shortMany_with_into_count_by_(x, y, o, n, (int32_t)by); }
+extern void Marked_shortWindow_with_into_count_by_(const int32_t *, const int32_t *, int32_t *, size_t, int32_t);
+static void c_shortWindow(const void *x, const void *y, void *o, size_t n, uint64_t by) { typedef int32_t T; const T *xs = x; T *out = o; (void)y; (void)by; for (size_t i = 0; !bad && i + 3 <= n; i++) { T s = 0; for (size_t r = 0; !bad && r < 3; r++) s = A(s, xs[i + r]); if (!bad) out[i] = s; } }
+static void w_shortWindow(const void *x, const void *y, void *o, size_t n, uint64_t by) { Marked_shortWindow_with_into_count_by_(x, y, o, n, (int32_t)by); }
+extern void Marked_shortWide_with_into_count_by_(const int32_t *, const int32_t *, int32_t *, size_t, int32_t);
+static void c_shortWide(const void *x, const void *y, void *o, size_t n, uint64_t by) { typedef int32_t T; const T *xs = x; T *out = o; (void)y; (void)by; for (size_t i = 0; !bad && i + 8 <= n; i++) { T s = 0; for (size_t r = 0; !bad && r < 8; r++) s = A(s, xs[i + r]); if (!bad) out[i] = s; } }
+static void w_shortWide(const void *x, const void *y, void *o, size_t n, uint64_t by) { Marked_shortWide_with_into_count_by_(x, y, o, n, (int32_t)by); }
+extern void Marked_shortAfter_with_into_count_by_(const int32_t *, const int32_t *, int32_t *, size_t, int32_t);
+static void c_shortAfter(const void *x, const void *y, void *o, size_t n, uint64_t by) { typedef int32_t T; const T *xs = x; T *out = o; (void)y; (void)by; size_t w = n / 8; T s = 0; for (size_t c = 0; !bad && c < w; c++) { s = 0; for (size_t r = 0; !bad && r < 8; r++) s = A(s, xs[r * w + c]); if (!bad) out[c] = s; } if (!bad && n > 0) out[n - 1] = s; }
+static void w_shortAfter(const void *x, const void *y, void *o, size_t n, uint64_t by) { Marked_shortAfter_with_into_count_by_(x, y, o, n, (int32_t)by); }
 typedef void loop(const void *, const void *, void *, size_t, uint64_t);
 int main(void)
 {
-    static const struct { loop *c, *w; int size, sign; } all[] = {{c_longAdd, w_longAdd, 8, 1}, {c_longSub, w_longSub, 8, 1}, {c_longNeg, w_longNeg, 8, 1}, {c_longThree, w_longThree, 8, 1}, {c_longFive, w_longFive, 8, 1}, {c_longBeside, w_longBeside, 8, 1}, {c_longWith, w_longWith, 8, 1}, {c_plainAdd, w_plainAdd, 4, 0}, {c_plainSub, w_plainSub, 4, 0}, {c_plainThree, w_plainThree, 4, 0}, {c_plainWith, w_plainWith, 4, 0}, {c_shortAdd, w_shortAdd, 4, 1}, {c_shortNeg, w_shortNeg, 4, 1}, {c_shortBeside, w_shortBeside, 4, 1}};
-    enum { KINDS = 14, ROOM = 3000 };
+    static const struct { loop *c, *w; int size, sign; } all[] = {{c_longAdd, w_longAdd, 8, 1}, {c_longSub, w_longSub, 8, 1}, {c_longNeg, w_longNeg, 8, 1}, {c_longThree, w_longThree, 8, 1}, {c_longFive, w_longFive, 8, 1}, {c_longBeside, w_longBeside, 8, 1}, {c_longWith, w_longWith, 8, 1}, {c_plainAdd, w_plainAdd, 4, 0}, {c_plainSub, w_plainSub, 4, 0}, {c_plainThree, w_plainThree, 4, 0}, {c_plainWith, w_plainWith, 4, 0}, {c_shortAdd, w_shortAdd, 4, 1}, {c_shortNeg, w_shortNeg, 4, 1}, {c_shortBeside, w_shortBeside, 4, 1}, {c_longColumns, w_longColumns, 8, 1}, {c_longAfter, w_longAfter, 8, 1}, {c_longWindow, w_longWindow, 8, 1}, {c_plainColumns, w_plainColumns, 4, 0}, {c_shortColumns, w_shortColumns, 4, 1}, {c_shortMany, w_shortMany, 4, 1}, {c_shortWindow, w_shortWindow, 4, 1}, {c_shortWide, w_shortWide, 4, 1}, {c_shortAfter, w_shortAfter, 4, 1}};
+    enum { KINDS = 23, ROOM = 3000 };
     static uint64_t was[ROOM], a[ROOM], b[ROOM];
     int wrong = 0, enough = 1, fit[KINDS] = {0}, not[KINDS] = {0};
-    for (int r = 0; r < 26000; r++) {
+    for (int r = 0; r < 40000; r++) {
         int k = r % KINDS, size = all[k].size;
         uint64_t top = size == 8 ? INT64_MAX : all[k].sign ? INT32_MAX : UINT32_MAX;
         // around where the mark is used first, and around whole turns

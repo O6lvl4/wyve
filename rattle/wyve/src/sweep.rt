@@ -15,7 +15,7 @@
 //! tells that. Then nothing may be stored, as that could not go back.
 
 use crate::emit::home_in;
-use crate::packed::{enough, is_known_division, named_for, sum_marks, Words, BRIEF, DOT, FIRST, SPAN};
+use crate::packed::{enough, enough_of_sums, is_known_division, named_for, sum_marks, Words, BRIEF, DOT, FIRST, SPAN};
 use crate::parallel::WITHIN;
 use crate::range::{bare, either, is_whole, range, span_of, within, Ranges};
 use crate::typed::*;
@@ -1530,6 +1530,24 @@ fn is_along(at: &Val, x: &str, i: &str) -> bool {
     }
 }
 
+/// Is there a place in `s` that is the sum of two variables, as `xs[i + k]`? Then a round reads nearly what the one before it did.
+pub fn has_window(s: &Code) -> bool {
+    fn within(e: &Val) -> bool {
+        match e {
+            Val::Load(_, _, _, at) => matches!(&**at, Val::Bin(WORD, Op::Add | Op::Wrap, a, b) if matches!((&**a, &**b), (Val::Var(_, _), Val::Var(_, _)))),
+            Val::Bin(_, _, a, b) | Val::Cmp(_, _, a, b) => within(a) || within(b),
+            Val::Neg(_, a) | Val::Math(_, _, a) | Val::Conv(_, _, a) => within(a),
+            _ => false,
+        }
+    }
+    let mut any = false;
+    s.each(&mut |s| any = any || match s {
+        Code::Set(_, _, e) | Code::Store(_, _, _, _, e) => within(e),
+        _ => false,
+    });
+    any
+}
+
 /// `while (c) b` with a loop in it of a few rounds, of which it is known how many: these are written one after the other, so that
 /// several rounds of the outer loop can be done at once. Down the columns of a matrix that is what lies next to each other.
 pub fn written_out(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
@@ -2132,10 +2150,10 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
     let i = String::from(w.i);
     let left = bin(Op::WrapSub, uv(UNTIL), uv(&i));
     let sixteens = |n: Val| bin(Op::BitAnd, n, u64_of(!15));
-    let from = |how: &str, then: Code| branch(cmp(WORD, Op::Ge, left.clone(), u64_of(enough(how))), then, Code::Skip);
-    let on = set_word(&i, bin(Op::Wrap, uv(&i), uv(ROW)));
     // where several numbers are added up for each that is stored, one round is left at least, so that it leaves the names as they are
     let folded = if w.pairs && only_one(body).is_none() { Some(at_the_end(body)?) } else { None };
+    let from = |how: &str, then: Code| branch(cmp(WORD, Op::Ge, left.clone(), u64_of(if folded.is_some() { enough_of_sums(how) } else { enough(how) })), then, Code::Skip);
+    let on = set_word(&i, bin(Op::Wrap, uv(&i), uv(ROW)));
     let one = match &folded {
         Some(s) => s,
         None => only_one(body)?,

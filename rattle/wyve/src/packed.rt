@@ -28,6 +28,11 @@ pub fn enough(how: &str) -> u64 {
         _ => 80,
     }
 }
+/// The same where a round adds up several numbers: the more of them, the sooner it is worth it.
+pub fn enough_of_sums(how: &str) -> u64 {
+    let steps = how.split('_').filter(|w| matches!(*w, "add" | "sub" | "twice" | "abs")).count() as u64;
+    (224 / steps.max(1)).max(32).min(enough(how))
+}
 /// As many products are tried first
 pub const FIRST: u64 = 256;
 /// The words that add up products, which are not of one element
