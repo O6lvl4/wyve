@@ -57,7 +57,7 @@
             if (![Scan is:@">" in:ts at:e] || ![Scan is:@"*" in:ts at:e + 1]) {
                 return [self wrong:[String stringWithFormat:@"a queue is written `PriorityQueue<%@%@> *`, of numbers, strings, structs or objects", name, star || [name isEqualToString:@"String"] ? @" *" : @""] line:line];
             }
-            [self find:name star:star]; [out addObject:[Scan word:[@"Wyve$Queue_" stringByAppendingString:name] line:line]];
+            [self find:name star:star]; [out addObject:[Scan word:[@"PriorityQueue$" stringByAppendingString:name] line:line]];
             i = e + 1; continue;
         }
         if ([t isSymbol:@"["] && [Scan isWord:@"PriorityQueue" in:ts at:i + 1]) {
@@ -93,7 +93,7 @@
     UInteger way = 0;
     for (QueueOrder *other in self.orders) { if ([other.type isEqualToString:o.type]) { way += 1; } }
     [self find:o.type star:o.star]; [self.orders addObject:o];
-    [out addObject:ts[i]]; [out addObject:[Scan word:[@"Wyve$Queue_" stringByAppendingString:o.type] line:line]];
+    [out addObject:ts[i]]; [out addObject:[Scan word:[@"PriorityQueue$" stringByAppendingString:o.type] line:line]];
     [Scan put:@"way :" line:line into:out]; [out addObject:[Scan number:(UInt64)way line:line]];
     return k;
 }
@@ -109,7 +109,7 @@
 {
     MutableArray<QueueOrder *> *ways = [MutableArray array];
     for (QueueOrder *o in self.orders) { if ([o.type isEqualToString:t.name]) { [ways addObject:o]; } }
-    String *n = [@"Wyve$Queue_" stringByAppendingString:t.name]; String *of = t.star ? [t.name stringByAppendingString:@" *"] : t.name;
+    String *n = [@"PriorityQueue$" stringByAppendingString:t.name]; String *of = t.star ? [t.name stringByAppendingString:@" *"] : t.name;
     MutableString *said = [MutableString string]; MutableString *done = [MutableString string]; MutableString *up = [MutableString string]; MutableString *down = [MutableString string];
     [said appendFormat:@"@interface %@ : Object\n@property (strong) MutableArray<%@> *tree;\n@property UInteger order;\n+ (%@ *)way:(UInteger)k;\n", n, of, n];
     [said appendFormat:@"- (void)addObject:(%@)x;\n- (%@)removeFirstObject;\n- (%@)firstObject;\n- (UInteger)count;\n", of, of, of];

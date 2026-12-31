@@ -425,6 +425,8 @@
 - (String *)loses:(Array<Expr *> *)all from:(UInteger)from given:(Array<Worth *> *)given selector:(String *)selector to:(Expr *)to line:(UInteger)line;
 - (void)seen:(Array<Expr *> *)all from:(UInteger)from by:(Sig *)s of:(String *)of selector:(String *)selector given:(Array<Worth *> *)given into:(MutableArray<String *> *)which;
 - (Worth *)sent:(Expr *)whole to:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line;
+/// `q.first.cost` as `[q first].cost`, where the method `first` of the object `q` gives a struct. Nil for any other name
+- (Expr *)asking:(String *)x;
 - (Expr *)store:(Expr *)e in:(FoundSeat *)to own:(BOOL)own add:(BOOL)add line:(UInteger)line;
 - (Expr *)setter:(Expr *)e line:(UInteger)line;
 // what is shown
@@ -1203,6 +1205,21 @@
     [self apart:@[a, b] after:@[x, y] line:line];
     return [Worth of:[Expr make:e.op of:x.e and:y.e] type:@""];
 }
+- (Expr *)asking:(String *)x
+{
+    String *before = [self startOf:x]; if (![self knows:before] || before.length == x.length) { return nil; }
+    String *type = [self typeOf:before]; Array<String *> *names = [[x substringFromIndex:before.length + 1] componentsSeparatedByString:@"."]; UInteger end = before.length;
+    for (String *f in names) {
+        if (type.length == 0) { return nil; }
+        Seat *p = [self seat:f of:type];
+        if (p) { type = p.type; end += 1 + f.length; continue; }
+        Sig *s = [self declared:type selector:f isMethod:YES];
+        if (!s || s.gift != StructGiven || s.params.count > 0 || [self givenBy:s].length > 0) { return nil; }
+        Expr *new = [Expr call:[x substringToIndex:end] selector:f]; end += 1 + f.length;
+        return end == x.length ? new : [Ways field:[x substringFromIndex:end + 1] of:new];
+    }
+    return nil;
+}
 - (Worth *)value:(Expr *)e line:(UInteger)line
 {
     Worth *r = [self ofResult:e line:line];
@@ -1220,6 +1237,8 @@
                     if (![self failedSince:count] && f) { MutableArray<Expr *> *none = [MutableArray array]; return [Worth of:[self ofText:f.from seat:f.seat selector:[x substringFromIndex:dot + 1] with:none] type:@""]; }
                 }
             }
+            Expr *asks = [self asking:x];
+            if (asks) { return [self value:asks line:line]; }
             FoundSeat *p = [self property:x line:line];
             return p ? [self read:p.from seat:p.seat] : [Worth of:e type:@""];
         }
