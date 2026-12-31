@@ -30,6 +30,24 @@
 @interface Context (Statements)
 /// `nil` after a mistake
 - (Fun *)check:(Subject *)a;
+/// The steps of `check:`. Those that give NO have said why, or something is not written yet. First: nothing here is for kernels alone.
+- (BOOL)isNoKernel;
+/// The parameters as what is in reach
+- (void)enter:(Subject *)a;
+/// The literals of `body`: constants, each once
+- (void)name:(Array<Stmt *> *)body literals:(Fun *)f;
+/// Somewhere to put a struct from a variable, for the types that turn out to need it
+- (void)makeRoom;
+/// The statements, with what opens and closes the pool of the function
+- (BOOL)work:(Array<Stmt *> *)body of:(Subject *)a into:(Fun *)f;
+/// The arrays of structs that the function has: those in reach, of the first `known` after `ones` only what is passed on, and those from a pool
+- (void)keep:(UInteger)ones known:(UInteger)known of:(Array<Stmt *> *)body each:(Array<Code *> *)each in:(Fun *)f;
+/// What is said of the function, by the program and by its contract
+- (void)describe:(Fun *)f of:(Subject *)a;
+/// The buffers of an `@async` method are freed where it returns, and it may be stopped before that. So they have to be small.
+- (BOOL)isSmall:(Fun *)f;
+/// What is asked of the function as a whole
+- (BOOL)holds:(Fun *)f of:(Array<Stmt *> *)body each:(Array<Code *> *)each at:(UInteger)line;
 - (void)statements:(Array<Stmt *> *)all from:(UInteger)from into:(MutableArray<Code *> *)out;
 - (void)statement:(Stmt *)s into:(MutableArray<Code *> *)out;
 - (void)set:(Stmt *)s into:(MutableArray<Code *> *)out;
@@ -126,16 +144,44 @@
 @implementation Context (Statements)
 - (Fun *)check:(Subject *)a
 {
-    Contracts *k = self.sig.contracts; Shape *shape = self.shape; self.line = a.line;
+    Shape *shape = self.shape; self.line = a.line;
+    if (![self isNoKernel]) { return nil; }
+    [self enter:a];
+    Fun *f = [[Fun alloc] init]; MutableArray<Stmt *> *whole = [MutableArray array]; [self tables:a.body function:f out:whole];
+    if ([self failed]) { return nil; }
+    UInteger at = [self buffers:whole function:f]; MutableArray<Stmt *> *body = [MutableArray array];
+    if ([self failed]) { return nil; }
+    for (UInteger i = at; i < whole.count; i++) { [body addObject:whole[i]]; }
+    [self name:body literals:f];
+    UInteger ones = self.seen.records.count;
+    [self makeRoom];
+    UInteger known = self.seen.records.count;
+    if (![self work:body of:a into:f]) { return nil; }
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each];
+    [self keep:ones known:known of:body each:each in:f];
+    self.line = a.line;
+    BOOL gives = shape.gives != NoNumber || self.sig.gift == NumberArray || self.sig.gift == StringGiven;
+    if (gives && ![Code ends:f.body] && ![Looks ends:body]) { [self wrong:@"not every path returns a value"]; return nil; }
+    [self describe:f of:a];
+    if ((f.isTask || f.isHere) && ![self isSmall:f]) { return nil; }
+    return [self holds:f of:body each:each at:a.line] ? f : nil;
+}
+- (BOOL)isNoKernel
+{
+    Contracts *k = self.sig.contracts; Shape *shape = self.shape;
     if (k.vectorizes || k.airborne || k.limits.count > 0) {
         BOOL inRows = NO;
         for (Fields *r in shape.structs) { BOOL isColumns = NO; for (String *c in self.program.columnar) { if ([c isEqualToString:r.type]) { isColumns = YES; } } if (!isColumns) { inRows = YES; } }
         [self cannot:@"@vectorize, @limit and @profile apply to kernels, and this uses more than a kernel may"
                 note:inRows ? @"a kernel takes structs with @layout(columns), and works on their `float` fields" : @""];
-        return nil;
+        return NO;
     }
-    if (k.aligns.count > 0) { [self cannot:@"@align is for kernels so far, and this uses more than a kernel may"]; return nil; }
-    // these are for the statements that are not here yet
+    if (k.aligns.count > 0) { [self cannot:@"@align is for kernels so far, and this uses more than a kernel may"]; return NO; }
+    return YES;
+}
+- (void)enter:(Subject *)a
+{
+    Contracts *k = self.sig.contracts; Shape *shape = self.shape;
     self.narrow = self.program.narrow && ![Bare isPrelude:a.interface] && ![a.interface hasPrefix:@"Wyve$"] && ![a.interface containsString:@"any$"] && k.accel == NoAccel;
     for (NamePair b in k.bounds) { [self.seen limit:b.first by:b.second]; }
     for (Param *p in self.sig.params) {
@@ -155,21 +201,19 @@
         if (isValue) { [self.seen addValue:r]; } else { [self.seen addRecord:r]; }
     }
     for (String *x in shape.strings) { [self.seen addString:x in:[x stringByAppendingString:@".bytes"] from:nil length:[Ways variable:[x stringByAppendingString:@".length"]]]; }
-    Fun *f = [[Fun alloc] init]; MutableArray<Stmt *> *whole = [MutableArray array]; [self tables:a.body function:f out:whole];
-    if ([self failed]) { return nil; }
-    UInteger at = [self buffers:whole function:f]; MutableArray<Stmt *> *body = [MutableArray array];
-    if ([self failed]) { return nil; }
-    for (UInteger i = at; i < whole.count; i++) { [body addObject:whole[i]]; }
+}
+- (void)name:(Array<Stmt *> *)body literals:(Fun *)f
+{
     MutableArray<String *> *texts = [MutableArray array]; [Bare literals:body into:texts];
-    // the literals: constants, each once
     for (UInteger i = 0; i < texts.count; i++) {
         Buffer *b = [[Buffer alloc] init]; b.name = [String stringWithFormat:@".text%zu", i]; b.type = ByteNumber; b.count = [Val count:texts[i].length];
         String *t = texts[i]; for (UInteger j = 0; j < t.length; j++) { [b.bytes addObject:t[j]]; }
         [f.buffers addObject:b]; [self.literals addObject:(NamePair){.first = t, .second = b.name}];
         [self.seen addSized:b.name type:ByteNumber fixed:YES alone:NO];
     }
-    // somewhere to put a struct from a variable, for the types that turn out to need it
-    UInteger ones = self.seen.records.count;
+}
+- (void)makeRoom
+{
     for (Named *s in self.program.structs) {
         Fields *r = [[Fields alloc] init]; r.name = [@".one." stringByAppendingString:s.name]; r.type = s.name; [r.all addObjectsFromArray:[self fieldsOf:s.name]];
         for (Typed t in r.all) {
@@ -178,18 +222,26 @@
         }
         [self.seen addRecord:r];
     }
-    UInteger known = self.seen.records.count; MutableArray<Code *> *first = [MutableArray array]; [self growing:first hands:f.hands];
-    if ([self failed]) { return nil; }
+}
+- (BOOL)work:(Array<Stmt *> *)body of:(Subject *)a into:(Fun *)f
+{
+    Shape *shape = self.shape;
+    MutableArray<Code *> *first = [MutableArray array]; [self growing:first hands:f.hands];
+    if ([self failed]) { return NO; }
     [Looks resets:body into:self.resets]; MutableArray<Code *> *made = [MutableArray array]; Extent before = [self mark];
     if (a.hasPool) { [made addObject:[Code make:OpenCode]]; self.pools = 1; }
     [self statements:body from:0 into:made]; [self back:before];
-    if (self.later || [self failed]) { return nil; }
+    if (self.later || [self failed]) { return NO; }
     if (a.hasPool) { [made addObject:[Code make:CloseCode]]; [Coded keep:made pool:0]; }
     if (f.hands.count > 0) {
         [f.body addObjectsFromArray:first]; [Coded hand:made arrays:f.hands out:f.body];
         if (shape.gives == NoNumber) { Code *last = [Code make:HandCode]; [last.arrays addObjectsFromArray:f.hands]; [f.body addObject:last]; }
     } else { [f.body addObjectsFromArray:made]; }
-    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each]; MutableSet<String *> *passed = [MutableSet set];
+    return YES;
+}
+- (void)keep:(UInteger)ones known:(UInteger)known of:(Array<Stmt *> *)body each:(Array<Code *> *)each in:(Fun *)f
+{
+    MutableSet<String *> *passed = [MutableSet set];
     for (Code *c in each) { if (c.kind == CallCode) { for (Argument *p in c.call.args) { if (p.isPointer) { [passed addObject:p.name]; } } } }
     for (UInteger i = self.seen.records.count; i > known; i--) { [f.records addObject:self.seen.records[i - 1]]; }
     for (UInteger i = 0; i < known; i++) {
@@ -205,43 +257,49 @@
         if (![self hasFields:m.first]) { continue; }
         Fields *r = [[Fields alloc] init]; r.name = m.second; r.type = m.first; [r.all addObjectsFromArray:[self fieldsOf:m.first]]; [f.records addObject:r];
     }
-    self.line = a.line;
-    BOOL gives = shape.gives != NoNumber || self.sig.gift == NumberArray || self.sig.gift == StringGiven;
-    if (gives && ![Code ends:f.body] && ![Looks ends:body]) { [self wrong:@"not every path returns a value"]; return nil; }
     for (Fields *r in f.records) {
         r.isColumns = NO; r.hasLayout = NO;
         for (String *c in self.program.columnar) { if ([c isEqualToString:r.type]) { r.isColumns = YES; } }
         for (Layout *l in self.program.layouts) { if ([l.name isEqualToString:r.type]) { r.hasLayout = YES; [r.starts removeAllObjects]; [r.starts addObjectsFromArray:l.starts]; r.size = l.size; } }
     }
+}
+- (void)describe:(Fun *)f of:(Subject *)a
+{
+    Contracts *k = self.sig.contracts; Shape *shape = self.shape;
     f.interface = a.interface; f.selector = self.sig.selector; f.symbol = a.symbol; [f.params addObjectsFromArray:self.sig.params]; f.gives = shape.gives;
     f.givesArray = self.sig.gift == NumberArray ? self.sig.number : self.sig.gift == StringGiven ? ByteNumber : NoNumber;
     [f.also addObjectsFromArray:shape.also]; f.hasEffect = k.hasEffect; [f.reads addObjectsFromArray:k.reads]; [f.writes addObjectsFromArray:k.writes];
     [f.bounds addObjectsFromArray:k.bounds]; f.threads = k.threads; f.line = a.line; f.accel = (UInt64)(int)k.accel; f.peak = k.peak; f.peakSize = k.peakSize; f.peakLine = k.peakLine;
     f.isTask = k.isTask; f.task = k.task; f.isHere = k.isHere;
-    if (f.isTask || f.isHere) {
-        // these are freed where it returns, and it may be stopped before that
-        for (Buffer *b in f.buffers) {
-            UInt64 size = 8;
-            for (Fields *r in f.records) { if ([r has:b.name]) { size = 8 * r.all.count; break; } }
-            if (b.bytes.count > 0 || (b.count.kind == LitVal && b.count.bits <= 4096 / size)) { continue; }
-            [self cannot:@"an array of more than 4096 bytes, or of a length that is not known here, in an `@async` method"]; return nil;
-        }
+}
+- (BOOL)isSmall:(Fun *)f
+{
+    for (Buffer *b in f.buffers) {
+        UInt64 size = 8;
+        for (Fields *r in f.records) { if ([r has:b.name]) { size = 8 * r.all.count; break; } }
+        if (b.bytes.count > 0 || (b.count.kind == LitVal && b.count.bits <= 4096 / size)) { continue; }
+        [self cannot:@"an array of more than 4096 bytes, or of a length that is not known here, in an `@async` method"]; return NO;
     }
-    if (![Coded bindsWell:f each:each]) { [self wrong:@"two arrays here have one name, but another type or another pool; give one of them a name of its own"]; return nil; }
-    if (![Coded returnsWell:f each:each]) { [self wrong:@"a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it"]; return nil; }
-    if (![Matrix keeps:f with:k.accel body:body]) { [self wrong:[Matrix why:k.accel] note:[Matrix help:k.accel] code:@"WVN081"]; return nil; }
+    return YES;
+}
+- (BOOL)holds:(Fun *)f of:(Array<Stmt *> *)body each:(Array<Code *> *)each at:(UInteger)line
+{
+    Contracts *k = self.sig.contracts;
+    if (![Coded bindsWell:f each:each]) { [self wrong:@"two arrays here have one name, but another type or another pool; give one of them a name of its own"]; return NO; }
+    if (![Coded returnsWell:f each:each]) { [self wrong:@"a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it"]; return NO; }
+    if (![Matrix keeps:f with:k.accel body:body]) { [self wrong:[Matrix why:k.accel] note:[Matrix help:k.accel] code:@"WVN081"]; return NO; }
     if (k.peak > 0 || k.peakLine > 0) {
         self.line = k.peakLine;
-        if (![Matrix isProduct:f]) { [self cannot:@"@peak is for a kernel that is one loop over a parameter, and for a function with @product"]; return nil; }
-        if (k.peakSize > 4096) { [self wrong:@"@peak measures products of at most 4096 rows and columns"]; return nil; }
-        self.line = a.line;
+        if (![Matrix isProduct:f]) { [self cannot:@"@peak is for a kernel that is one loop over a parameter, and for a function with @product"]; return NO; }
+        if (k.peakSize > 4096) { [self wrong:@"@peak measures products of at most 4096 rows and columns"]; return NO; }
+        self.line = line;
     }
     if (k.threads > 1 && ![Matrix isProduct:f divided:YES]) {
         [self wrong:@"the rows cannot be shared out among threads here"
                note:@"each thread gets fewer rows: their number needs a parameter to itself, which is not also that of the columns\n`a`, `b` and `c` have to be three parameters" code:@"WVN081"];
-        return nil;
+        return NO;
     }
-    return f;
+    return YES;
 }
 - (void)put:(Expr *)e as:(Number)t in:(String *)x into:(MutableArray<Code *> *)out
 {
