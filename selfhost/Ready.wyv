@@ -58,8 +58,9 @@
 - (void)late:(Later)l into:(MutableArray<Stmt *> *)out;
 + (Expr *)mathOf:(Expr *)e;
 + (void)math:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
++ (Expr *)typed:(Expr *)e as:(Number)n;
 + (Expr *)put:(Dictionary<String *, Expr *> *)known in:(Expr *)e;
-+ (void)put:(Dictionary<String *, Expr *> *)known into:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
++ (void)put:(Dictionary<String *, Expr *> *)known typed:(Dictionary<String *, Expr *> *)typed into:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
 /// `if (c) { a; continue; } b` at the end of a loop is `if (c) { a; } else { b }`.
 + (void)falling:(Array<Stmt *> *)body from:(UInteger)from out:(MutableArray<Stmt *> *)out;
 + (void)fallingAll:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
@@ -215,7 +216,9 @@
     if (!in) { [self.program wrong:[String stringWithFormat:@"@implementation %@ has no @interface", n.name] line:n.line note:@"" code:@"WVN001"]; return; }
     FileValues *constants = [self constants:m of:n]; MutableDictionary<String *, Expr *> *values = [MutableDictionary dictionary];
     for (UInteger i = 0; i < constants.names.count; i++) { String *x = constants.names[i]; if (!values[x]) { values[x] = constants.values[i]; } }
-    MutableArray<Stmt *> *with = [MutableArray array]; [Ready put:values into:m.body out:with];
+    MutableDictionary<String *, Expr *> *typed = [MutableDictionary dictionary];
+    for (UInteger i = 0; i < constants.numbers.count; i++) { String *x = constants.names[i]; if (!typed[x]) { typed[x] = [Ready typed:values[x] as:constants.numbers[i]]; } }
+    MutableArray<Stmt *> *with = [MutableArray array]; [Ready put:values typed:typed into:m.body out:with];
     MutableArray<Stmt *> *whole = [MutableArray array]; [Ready fallingAll:with out:whole];
     for (Param *q in d.params) { if (values[q.name]) { [self wrong:[String stringWithFormat:@"`%@` is already defined as a constant", q.name] line:d.line]; return; } }
     Sig *s = nil; Sig *alike = nil;
@@ -283,6 +286,12 @@
     }
 }
 
+/// The value `e` of a constant, which says its type if a number that is written out would be of another
++ (Expr *)typed:(Expr *)e as:(Number)n
+{
+    if (n != UInt64Number && n != Int64Number && n != UInt32Number && n != ByteNumber) { return e; }
+    Expr *c = [Expr make:CastExpr of:e]; c.type = n; return c;
+}
 + (Expr *)put:(Dictionary<String *, Expr *> *)known in:(Expr *)e
 {
     if (e.kind == VarExpr) { Expr *v = known[e.name]; return v ? v : e; }
@@ -291,12 +300,13 @@
     for (Expr *a in e.parts) { [parts addObject:[Ready put:known in:a]]; }
     return [Ways rebuilt:e parts:parts];
 }
-+ (void)put:(Dictionary<String *, Expr *> *)known into:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
++ (void)put:(Dictionary<String *, Expr *> *)known typed:(Dictionary<String *, Expr *> *)typed into:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
 {
     for (Stmt *s in body) {
         Stmt *new = [Walk copy:s];
-        for (Expr *e in s.exprs) { [new.exprs addObject:[Ready put:known in:e]]; }
-        [Ready put:known into:s.body out:new.body]; [Ready put:known into:s.other out:new.other]; [out addObject:new];
+        BOOL isAuto = s.kind == RecordStmt && [s.type isEqualToString:@"#auto"];
+        for (Expr *e in s.exprs) { Expr *made = isAuto ? [Ready put:typed in:e] : [Ready put:known in:e]; [new.exprs addObject:made]; }
+        [Ready put:known typed:typed into:s.body out:new.body]; [Ready put:known typed:typed into:s.other out:new.other]; [out addObject:new];
     }
 }
 /// It says so to what knows a loop by its shape. With `continue` there is a variable for whether the rest was left.

@@ -754,6 +754,8 @@
         return YES;
     }
     if (e.kind != CondExpr) { return NO; }
+    // `auto n = c ? a : b;` with numbers, of which nothing is known here
+    if (s.kind == RecordStmt && [s.type isEqualToString:@"#auto"]) { return NO; }
     if (s.kind == RecordStmt && !s.flag && s.exprs.count == 1) {
         Stmt *first = [Stmt make:RecordStmt name:s.name line:l]; first.type = s.type; first.flag = ![s.type isEqualToString:@"Wyve$String"];
         MutableArray<Expr *> *none = [MutableArray array];

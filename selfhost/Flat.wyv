@@ -53,10 +53,12 @@
 @interface FileValues : Object
 @property (strong) MutableArray<String *> *names;
 @property (strong) MutableArray<Expr *> *values;
+/// The type of each, for `auto n = SIZE;`
+@property (strong) MutableArray<Number> *numbers;
 - (instancetype)init;
 @end
 @implementation FileValues
-- (instancetype)init { self.names = [MutableArray array]; self.values = [MutableArray array]; return self; }
+- (instancetype)init { self.names = [MutableArray array]; self.values = [MutableArray array]; self.numbers = [MutableArray array]; return self; }
 @end
 
 /// A body of the language's own methods that is read when something calls it: whose it is, the line of its `{`, and its text from there on
