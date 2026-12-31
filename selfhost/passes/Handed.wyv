@@ -163,10 +163,7 @@
         // `v[i].leaves[j].names`, so many arrays down
         if (isField) { return [self follow:[e.selector substringFromIndex:1] from:ty]; }
         if (![ty hasPrefix:@"["]) { return @""; }
-        UInteger from = 1; UInteger to = ty.length;
-        while (from < to && ty[from] == '+') { from += 1; }
-        while (to > from && ty[to - 1] == ']') { to -= 1; }
-        return [ty substringFrom:from length:to - from];
+        return [Ways held:ty];
     }
     if (e.kind != IndexExpr) { return @""; }
     Array<String *> *way = [e.name componentsSeparatedByString:@"."]; String *ty = [self.names held:way[0]]; Flat *p = self.program;
@@ -176,10 +173,7 @@
     for (UInteger k = 0; k < way.count; k++) {
         if (k > 0) { ty = [p partOf:ty field:way[k]]; if (ty.length == 0) { return @""; } }
         if (inside || ![ty hasPrefix:@"["]) { continue; }
-        UInteger from = 1; UInteger to = ty.length;
-        while (from < to && ty[from] == '+') { from += 1; }
-        while (to > from && ty[to - 1] == ']') { to -= 1; }
-        ty = [ty substringFrom:from length:to - from]; inside = YES;
+        ty = [Ways held:ty]; inside = YES;
         // `d[key].names`
         if ([ty hasPrefix:@"dictionary "]) {
             UInteger at = 11;

@@ -79,7 +79,6 @@
 + (BOOL)isMember:(String *)type;
 + (BOOL)isKept:(String *)type;
 + (BOOL)holdsStrings:(String *)type;
-+ (String *)one:(String *)type;
 + (String *)bare:(String *)type;
 + (String *)method:(String *)s;
 + (String *)memberMethod:(String *)s;
@@ -150,14 +149,6 @@
 + (BOOL)isMember:(String *)type { return ([type hasPrefix:@"Wyve$Map_"] || [type hasPrefix:@"Wyve$KeptMap_"]) && [type containsString:@"_Member_"]; }
 /// Is it a dictionary of strings, or an array of them, and not a dictionary of arrays of strings?
 + (BOOL)holdsStrings:(String *)type { return [type hasSuffix:@"_String"] && ![type containsString:@"Wyve$Group_"] && ![type containsString:@"Wyve$KeptGroup_"]; }
-/// What is in `[+Ball]`
-+ (String *)one:(String *)type
-{
-    UInteger from = 1; UInteger to = type.length;
-    while (from < to && type[from] == '+') { from += 1; }
-    while (to > from && type[to - 1] == ']') { to -= 1; }
-    return [type substringFrom:from length:to - from];
-}
 /// The same of what may be no array
 + (String *)bare:(String *)type
 {
@@ -269,7 +260,7 @@
     while (!found && k + 1 < way.count) {
         k += 1; ty = [self part:way[k] of:ty];
         if (ty.length == 0) { return nil; }
-        if (open && [ty hasPrefix:@"["]) { ty = [Mapped one:ty]; open = NO; }
+        if (open && [ty hasPrefix:@"["]) { ty = [Ways held:ty]; open = NO; }
         // what is made of `p.d[key].xs` below goes on through all values
         if (![Mapped isMap:ty]) { continue; }
         if (k + 1 < way.count) { if ([way[k + 1] isEqualToString:@"kValues"]) { continue; } }
@@ -298,7 +289,7 @@
         if ([Mapped isMap:ty]) { return nil; }
         ty = [self part:way[k] of:ty];
         if (ty.length == 0) { return nil; }
-        if ([ty hasPrefix:@"["]) { if (left == 0) { return nil; } left -= 1; ty = [Mapped one:ty]; }
+        if ([ty hasPrefix:@"["]) { if (left == 0) { return nil; } left -= 1; ty = [Ways held:ty]; }
     }
     if (left > 0) { return nil; }
     String *fields = [e.selector substringFromIndex:1]; Array<String *> *more = [fields componentsSeparatedByString:@"."]; UInteger length = 0;
@@ -370,7 +361,7 @@
     for (String *f in [x componentsSeparatedByString:@"."]) { if ([f isEqualToString:@"kValues"]) { return nil; } }
     String *held = [self part:@"kValues" of:s.type];
     if (![held hasPrefix:@"["]) { return nil; }
-    held = [Mapped one:held];
+    held = [Ways held:held];
     String *of = held; UInteger length = 0; String *rest = s.rest;
     for (String *f in [rest componentsSeparatedByString:@"."]) {
         of = [self part:f of:of];

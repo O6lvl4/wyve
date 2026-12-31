@@ -185,7 +185,7 @@
     for (UInteger k = 1; k < parts.count; k++) {
         if ([type hasPrefix:@"["]) {
             if (left == 0) { return @""; }
-            left -= 1; type = [Nested held:type];
+            left -= 1; type = [Ways held:type];
         }
         type = [Holds typed:parts[k] in:type of:self.program];
         if (type.length == 0) { return @""; }
@@ -222,7 +222,7 @@
         if (!w) { return nil; }
         String *type = [self end:w.name ways:w.subscripts.count]; c.to = e.parts[0];
         if (type.length == 0) { return nil; }
-        c.name = [type hasPrefix:@"["] ? [Nested held:type] : type;
+        c.name = [type hasPrefix:@"["] ? [Ways held:type] : type;
     }
     if ([Joiner isPrelude:c.name]) { return nil; }
     Method *m = [self method:e.selector of:c.name isMethod:c.to ? YES : NO];
@@ -357,7 +357,7 @@
     if (to.kind != VarExpr) { Way *w = [Ways of:to]; if (!w) { return nil; } x = w.name; many = w.subscripts.count; }
     String *type = [self end:x ways:many]; BOOL isTexts = [type hasPrefix:@"Wyve$Texts_"] || [type hasPrefix:@"Wyve$KeptTexts_"];
     if (!isTexts && ![type hasPrefix:@"[+"]) { return nil; }
-    String *of = isTexts ? @"Wyve$String" : [Nested held:type]; Lent *l = [self lent:to of:of place:0];
+    String *of = isTexts ? @"Wyve$String" : [Ways held:type]; Lent *l = [self lent:to of:of place:0];
     if (!l) { return nil; }
     // strings are put in order where they are
     if (isTexts && [e.selector isEqualToString:@"sort"]) { return nil; }

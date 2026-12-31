@@ -17,9 +17,6 @@
 #import "../Blocks.wyv"
 #import "../Seeing.wyv"
 #import "../Format.wyv"
-#import "Closed.wyv"
-#import "Conform.wyv"
-#import "Literals.wyv"
 
 /// A value, and its type if it is an object, or an empty one
 @interface Worth : Object
@@ -1113,7 +1110,7 @@
 /// Is `e` `[@[@"a", @"b"] containsObject:x]`, with an `x` that is a string of an object and can be asked for again and again?
 - (BOOL)isAmong:(Expr *)e line:(UInteger)line
 {
-    if (![Literals isAmong:e] || ![self isReading:@"isEqualToString:"]) { return NO; }
+    if (![Ways isAmong:e] || ![self isReading:@"isEqualToString:"]) { return NO; }
     Expr *x = e.parts[1]; FoundSeat *t = nil;
     if (x.kind == VarExpr && [x.name containsString:@"."]) { t = [self text:x.name line:line]; }
     if (x.kind == IndexExpr) { if ([Things isPlain:x.parts[0]]) { t = [self textAt:x line:line]; } }
@@ -1124,7 +1121,7 @@
     // a string of an object is read where it is, which an array of the others would only see a copy of
     BOOL isAmong = [self isAmong:e line:line];
     if ([self failed]) { return [Worth of:e type:@""]; }
-    if (isAmong) { return [self typed:[Literals oneOf:e] line:line]; }
+    if (isAmong) { return [self typed:[Ways oneOf:e] line:line]; }
     MutableArray<Worth *> *given = [MutableArray array]; FoundSeat *t = [self textAt:e.parts[0] line:line];
     if ([self failed]) { return [Worth of:e type:@""]; }
     if (t) {
@@ -1687,7 +1684,7 @@
     MutableArray<Stmt *> *rest = [MutableArray array]; for (UInteger j = k + 1; j < body.count; j++) { [rest addObject:body[j]]; }
     MutableArray<String *> *others = [MutableArray array]; [Walk declares:rest into:others];
     if ([others containsObject:one.name]) { return NO; }
-    [Conform sets:rest into:others];
+    [Walk sets:rest into:others];
     if (![others containsObject:[Walk head:one.element.name]]) { one.quiet = [self.seeing areQuiet:rest env:self.env]; }
     MutableArray<Stmt *> *made = [MutableArray array];
     if (![self allApart:rest of:one out:made]) { return NO; }
@@ -2359,7 +2356,7 @@
     [self anys];
     if ([self failed]) { return; }
     for (Four f in p.parts) {
-        for (Kind *k in self.kinds) { if ([Closed says:f.c name:k.name]) { Named *in = [p interfaceNamed:f.a]; [self unsupported:[String stringWithFormat:@"`%@`, an object in a struct: `%@`", f.b, f.c] line:in ? in.line : 1]; return; } }
+        for (Kind *k in self.kinds) { if ([Ways says:f.c name:k.name]) { Named *in = [p interfaceNamed:f.a]; [self unsupported:[String stringWithFormat:@"`%@`, an object in a struct: `%@`", f.b, f.c] line:in ? in.line : 1]; return; } }
     }
     for (Named *n in p.interfaces) { Named *c = [Named called:n.name line:n.line]; for (Sig *s in n.sigs) { [c.sigs addObject:[s copied]]; } [self.sigs addObject:c]; }
     for (Named *n in p.extensions) { Named *c = [Named called:n.name line:n.line]; for (Sig *s in n.sigs) { [c.sigs addObject:[s copied]]; } [self.sigs addObject:c]; }

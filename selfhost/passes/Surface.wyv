@@ -14,7 +14,6 @@
 #import "../Holds.wyv"
 #import "../Written.wyv"
 #import "../Format.wyv"
-#import "Dots.wyv"
 
 /// Dictionaries of strings. `$text` is a string that is a value of one, as a struct. `$given` is the struct in which a method that can make an array
 /// longer returns a string; it owns none, as it is only passed on.
@@ -352,10 +351,7 @@
 + (String *)heldIn:(String *)type
 {
     if ([type hasPrefix:@"["]) {
-        UInteger from = 1; UInteger to = type.length;
-        while (from < to && type[from] == '+') { from += 1; }
-        while (to > from && type[to - 1] == ']') { to -= 1; }
-        return [type substringFrom:from length:to - from];
+        return [Ways held:type];
     }
     if ([type hasPrefix:@"Wyve$Texts_"] || [type hasPrefix:@"Wyve$KeptTexts_"]) { return @"Wyve$String"; }
     return [type hasPrefix:@"Wyve$Map_"] ? [type substringFromIndex:9] : [type hasPrefix:@"Wyve$KeptMap_"] ? [type substringFromIndex:13] : @"";
@@ -584,7 +580,7 @@
     if (e.kind == VarExpr) { return [self held:[self.scope knows:e.name] ? [self.scope held:e.name] : [self path:e.name]]; }
     if (e.kind == CondExpr) { String *a = [self seen:e.parts[1]]; return a.length > 0 ? a : [self seen:e.parts[2]]; }
     // what the methods of a string give, as in `[[s uppercaseString] substringFromIndex:1]`
-    if ([Surfaced isCall:e] && [Dots givesText:e.selector]) {
+    if ([Surfaced isCall:e] && [Ways givesText:e.selector]) {
         if (e.kind == SendExpr ? [self isText:e.parts[0]] : [e.name isEqualToString:@"Wyve$String"] || [self isText:[Ways variable:e.name]]) { return @"Wyve$String"; }
     }
     String *made = [self made:e];
