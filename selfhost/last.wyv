@@ -3,6 +3,7 @@
 // make of it.
 
 #import "Tree.wyv"
+#import "Written.wyv"
 #import "Module.wyv"
 #import "Flat.wyv"
 #import "Typed.wyv"

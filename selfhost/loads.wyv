@@ -2,6 +2,7 @@
 // does: the two have to print the same.
 
 #import "Lexer.wyv"
+#import "Written.wyv"
 #import "Files.wyv"
 
 @interface Loads

@@ -4,6 +4,7 @@
 // and with `--emit=N` it writes the text of each for LLVM.
 
 #import "Tree.wyv"
+#import "Written.wyv"
 #import "Module.wyv"
 #import "Flat.wyv"
 #import "Format.wyv"

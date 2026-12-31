@@ -1,6 +1,7 @@
 // Reads each program with all that it imports, and prints the one module that it makes and what its constants come to, as `rattle/dump` does: the two have to print the same.
 
 #import "Lexer.wyv"
+#import "Written.wyv"
 #import "Module.wyv"
 #import "Files.wyv"
 #import "Join.wyv"
