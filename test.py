@@ -1517,6 +1517,37 @@ def cortex_m():
         for text, wanted in [(memory, (0, all_of_it)), (many_kinds(memory), (0, all_of_it)), (kept, (133, "4 words, `be` 2 times\n"))]:
             got = boots(text, heap, "mps2", thumb, "cortex-m4", ram="300K", machine="mps2-an386"); expect(got == wanted, (got, wanted))
 
+def small_os():
+    """`examples/os`, on a Cortex-M3 and a Cortex-M0: somebody types into its shell, in QEMU where there is one."""
+    at, cortex = EX / "os", EX / "cortex-m"
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); lacks = [t for t in ("qemu-system-arm", "llvm-irlink", "clang") if not shutil.which(t)]
+        for board, target, cpu, script, machine in [("board", "thumbv7m-none-eabi", "cortex-m3", "mps2.ld", "mps2-an385"), ("microbit", "thumbv6m-none-eabi", "cortex-m0", "microbit.ld", "microbit")]:
+            shutil.copytree(at, d / board); shutil.copy(at / f"{board}.wyv", d / board / "board.wyv"); ll, elf = d / f"{board}.ll", d / f"{board}.elf"
+            rc, out = run(WYVEC, "build", d / board / "os.wyv", "--bare", "--heap", "--target", target, "-o", ll); expect(rc == 0, out)
+            expect(not lacks or "boots" not in sys.argv, f"not here: {lacks}")
+            if lacks: continue
+            rc, out = run("clang", f"--target={target}", f"-mcpu={cpu}", "-c", cortex / "start.S", "-o", d / "start.o"); expect(rc == 0, out)
+            rc, out = run("llvm-irlink", ll, d / "start.o", "--target", target, "--cpu", cpu, "--link-arg", f"-T{cortex / script}", "--link-arg", f"-T{cortex / 'sections.ld'}", "-o", elf); expect(rc == 0, out)
+            p = subprocess.Popen(["qemu-system-arm", "-M", machine, "-nographic", "-semihosting", "-kernel", str(elf)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            stops = threading.Timer(60, p.kill); stops.start(); seen = b""
+            def until(words):
+                nonlocal seen
+                while words not in seen:
+                    more = os.read(p.stdout.fileno(), 4096); expect(more, (board, words, seen[-600:])); seen += more
+                seen = seen[seen.index(words) + len(words):]
+            try:
+                until(b"Wyve OS\n> ")
+                # what is typed, and what has to come, in this order. `beat` goes on while the others work
+                for line, *answers in [("ps", "1 shell "), ("write hello Wyve writes this", "> "), ("ls", "hello 16\n"), ("cat hello", "Wyve writes this\n"), ("write hello again", "> "), ("cat hello", "again\n"),
+                                       ("beat", "task 2\n", "beat 5\n", "beat 4\n"), ("ps", "1 shell ", "2 beat "), ("stop 2", "stopped\n"), ("stop 2", "no such task\n"), ("primes 3000", "task 3\n", "430 primes up to 3000\n"),
+                                       ("rm hello", "> "), ("cat hello", "no such file\n"), ("nox\x7f\x7f\x7fuptime", " ms\n"), ("fly", "fly: what is that?"), ("off", "bye\n")]:
+                    # no faster than a person who types well: the board keeps eight keys
+                    for c in line + "\r": p.stdin.write(c.encode()); p.stdin.flush(); time.sleep(0.01)
+                    for a in answers: until(a.encode())
+                expect(p.wait(20) == 0, (board, p.returncode))
+            finally: stops.cancel(); p.kill(); p.wait(); p.stdin.close(); p.stdout.close()
+
 def clangd_reads():
     """The files that `wyvec clangd` makes; read by clangd where there is one."""
     with tempfile.TemporaryDirectory() as d:
@@ -6906,7 +6937,7 @@ for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "ever
 tests |= {"init": init, "oracle: init.wyv": lambda: oracle(HERE / "tests/init.wyv"), "dictionaries of strings": worded, "oracle: worded.wyv": lambda: oracle(HERE / "tests/worded.wyv"), "counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
 tests |= {"strings from what grows": handing, "oracle: handing.wyv": lambda: oracle(HERE / "tests/handing.wyv")}
 tests |= {"strings stay": staying, "oracle: staying.wyv": lambda: oracle(HERE / "tests/staying.wyv")}
-tests |= {"memory without a system": bare_heap, "a Cortex-M": cortex_m}
+tests |= {"memory without a system": bare_heap, "a Cortex-M": cortex_m, "a small operating system": small_os}
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "debugger": debugger, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for how, broken_ones in ("steps", SCAN_SABOTAGE), ("masked", MASKED_SABOTAGE):
     for s in broken_ones: tests[f"C catches: {s[0]}"] = lambda s=s, how=how: scan_catches(*s, env={"WYVE_SCAN": how})
@@ -7777,7 +7808,7 @@ words_given = sys.argv[1:]
 catches = lambda n: n.startswith(("oracle catches", "C catches"))
 if "quick" in words_given: tests = {n: t for n, t in tests.items() if not catches(n)}
 # `boots`: the programs without a system, and it is an error if there is no QEMU to start them in
-if "boots" in words_given: tests = {"devices": devices, "a Cortex-M": cortex_m}
+if "boots" in words_given: tests = {"devices": devices, "a Cortex-M": cortex_m, "a small operating system": small_os}
 if "catches" in words_given: tests = {n: t for n, t in tests.items() if catches(n)}
 # How many seconds the longest took on a machine of GitHub's, with three others beside them. They begin first, and the
 # parts are made as long as each other by it. It need not be exact: a test that is not here counts as a short one.

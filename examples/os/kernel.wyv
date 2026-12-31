@@ -1,0 +1,108 @@
+// The kernel: programs take turns. Each does a little, and says when it wants to go on.
+#import "board.wyv"
+
+const int AT_ONCE = 0;
+/// It goes on when a key is typed.
+const int AT_A_KEY = -1;
+const int DONE = -2;
+
+@protocol Program
+@property (nonatomic, readonly) String *name;
+/// Does a little. Gives back after how many milliseconds it wants to go on, or one of the numbers above.
+- (int)step;
+@end
+
+@interface Task : Object
+@property int number;
+@property (strong) id<Program> program;
+@property UInt32 due;
+@property BOOL needsKey;
+@property BOOL isDone;
+@property UInt32 steps;
+@end
+
+@implementation Task
+@end
+
+@interface Kernel : Object
+@property (strong) MutableArray<Task *> *tasks;
+@property int last;
+@property BOOL isOff;
+- (instancetype)init;
+- (int)start:(id<Program>)program;
+- (BOOL)stop:(int)number;
+- (void)run;
+@end
+
+@implementation Kernel
+
+- (instancetype)init
+{
+    self = [super init];
+    if (self) { _tasks = [MutableArray array]; }
+    return self;
+}
+
+/// Gives back the number of the task.
+- (int)start:(id<Program>)program
+{
+    Task *task = [[Task alloc] init];
+    self.last += 1;
+    task.number = self.last;
+    task.program = program;
+    task.due = [Console now];
+    [self.tasks addObject:task];
+    return task.number;
+}
+
+- (BOOL)stop:(int)number
+{
+    for (Task *task in self.tasks) {
+        if (task.number == number) {
+            task.isDone = YES;
+            return YES;
+        }
+    }
+    return NO;
+}
+
+/// Is there a key that nobody has read?
+- (BOOL)hasKey
+{
+    Events *events = [Events shared];
+    UInt32 waiting = 0;
+    @synchronized (events) { waiting = events.waiting; }
+    return waiting > 0;
+}
+
+/// One turn for everybody whose time has come. Was there any?
+- (BOOL)turn
+{
+    BOOL any = NO;
+    for (int i = 0; i < (int)self.tasks.count; i++) {
+        Task *task = self.tasks[i];
+        if (task.isDone || (task.needsKey ? ![self hasKey] : [Console now] < task.due)) { continue; }
+        any = YES;
+        task.steps += 1;
+        int after = [task.program step];
+        task.needsKey = after == AT_A_KEY;
+        if (after == DONE) { task.isDone = YES; }
+        if (after >= 0) { task.due = [Console now] + (UInt32)after; }
+    }
+    for (int i = (int)self.tasks.count - 1; i >= 0; i--) {
+        if (self.tasks[i].isDone) { [self.tasks removeObjectAtIndex:i]; }
+    }
+    return any;
+}
+
+- (void)run
+{
+    while (!self.isOff) {
+        // what a turn has made is given back at its end
+        @autoreleasepool {
+            if (![self turn]) { [Processor waitForInterrupt]; }
+        }
+    }
+}
+
+@end
