@@ -47,7 +47,7 @@ jobs:
         run: |
           dir="wyvec-${{ matrix.name }}"; mkdir "$dir"
           cp out/wyvec out/BUILT-BY README.md "$dir"
-          if [ -f LICENSE ]; then cp LICENSE "$dir"; fi
+          cp LICENSE "$dir"; cp -r licenses "$dir"   # the formula of Homebrew installs that folder
           if [ "$RUNNER_OS" = macOS ]; then codesign -v "$dir/wyvec"; otool -l "$dir/wyvec" | grep -A3 LC_BUILD_VERSION | grep -q "minos 15.0"; fi
           tar -cJf "$dir.tar.xz" "$dir"; ls -l "$dir.tar.xz"
       - name: try what was packed, away from the sources
