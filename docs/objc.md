@@ -131,7 +131,7 @@ Most errors say what to write.
 | `int k = f;` with a `float f` | `(int)f`. In C the fraction is gone without a word |
 | `-1` beside a `UInteger` | No `UInteger` is -1 |
 | `j = i++` | `i++;` in a line of its own, so that it is plain what comes first |
-| `&x`, `*p` | A method returns what it makes, a struct if that is more than one value |
+| `&x`, `*p` | A method returns what it makes, a struct if that is more than one value. `&x` is there for an [object of C](language.md#objects-of-c) |
 | `goto` | Loops, `break` and `return` |
 | `sizeof` | Only as `sizeof(xs) / sizeof(xs[0])` |
 | `#define`, `#if` | `const` for a number or a text, a method for what takes arguments. All of a file is compiled on every machine |
