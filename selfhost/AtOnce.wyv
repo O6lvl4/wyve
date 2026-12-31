@@ -69,6 +69,8 @@
 @property (copy) String *why;
 /// The function with eight rounds at once where that can be, or `nil`, and then why not is in `out`
 + (Fun *)of:(Fun *)f why:(MutableArray<String *> *)out;
+/// How many loops are taken eight rounds at once
++ (UInteger)many:(Array<Code *> *)all;
 /// Does a round of the eight work out products of two numbers with 64 bits?
 + (BOOL)hasLongProducts:(Array<Code *> *)all;
 + (BOOL)isLongProduct:(Val *)v;
@@ -383,6 +385,15 @@
     }
 }
 + (BOOL)is:(Val *)v named:(String *)x { return v.kind == VarVal && [v.name isEqualToString:x]; }
++ (UInteger)many:(Array<Code *> *)all
+{
+    UInteger n = 0;
+    for (Code *c in all) {
+        if (c.kind == WhileCode) { Val *q = c.values[0]; if (q.kind == CmpVal && q.op == GreaterEqual && [AtOnce is:q.parts[0] named:@".v.room"]) { n += 1; } }
+        n += [AtOnce many:c.body] + [AtOnce many:c.otherwise];
+    }
+    return n;
+}
 + (BOOL)isLongProduct:(Val *)v
 {
     if (v.kind == BinVal && v.op == WrapMul && (v.type == Int64Number || v.type == UInt64Number)) { return YES; }
