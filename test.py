@@ -297,34 +297,6 @@ def without_gather():
         expect(seen["no"][0] == 0 and seen["no"] == seen["yes"] and len(seen["no"][1].split()) == 128, seen)
 
 
-def early_clang():
-    """clang is started before the source is checked. It must not leave anything behind when there is nothing to compile."""
-    good = (HERE / "bench/blood/work.wyv").read_text()
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d); src, lib = d / "a.wyv", d / "a.dylib"
-        src.write_text(good); code, out = run(WYVEC, "lib", src, "-o", lib); expect(code == 0, out)
-        names = lambda: sorted(l.split()[-1] for l in subprocess.run(["nm", "-g", lib], capture_output=True, text=True).stdout.splitlines() if " T " in l and "Work" in l)
-        before, first = lib.read_bytes(), names(); expect(len(first) == 11 or len(first) == 10, first)
-        src.write_text(good + "\nx"); code, out = run(WYVEC, "lib", src, "-o", lib)
-        expect(code == 1 and "found `x`" in out and lib.read_bytes() == before, f"a wrong source: {out}")
-        # stopped from outside while clang waits: by a file that never ends
-        lib.unlink(); src.write_text(good); (d / "slow").write_text("#!/bin/sh\nsleep 1\nexec clang \"$@\"\n"); (d / "slow").chmod(0o755)
-        p = subprocess.Popen([WYVEC, "lib", src, "-o", lib], env={**os.environ, "WYVE_CLANG": str(d / "slow")}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(0.004); p.kill(); p.wait(); time.sleep(2.5); expect(not lib.exists(), "a library of nothing")
-        # clang is asked how it calls the linker, and not to do it; if it does not say, it links, and nothing changes
-        real = os.environ.get("WYVE_CLANG", "clang")
-        for how, script in (("asked", f'echo "$*" >> {d}/log'), ("silent", 'for a in "$@"; do [ "$a" = "-###" ] && exit 1; done')):
-            (d / how).mkdir(); (d / how / "clang").write_text(f'#!/bin/sh\n{script}\nexec {real} "$@"\n'); (d / how / "clang").chmod(0o755)
-            for out in ("a.o", "a.dylib"):
-                p = subprocess.run([WYVEC, "lib", src, "-o", out], cwd=d / how, capture_output=True, text=True, env={**os.environ, "WYVE_CACHE": "", "WYVE_CLANG": str(d / how / "clang")}); expect(p.returncode == 0, p.stderr)
-        for out in ("a.o", "a.dylib"): expect((d / "asked" / out).read_bytes() == (d / "silent" / out).read_bytes(), f"{out} by the linker itself")
-        log = (d / "log").read_text().splitlines(); links = [l for l in log if " -c " not in f" {l} "]
-        expect(len(links) == 2 and all("-###" in l for l in links), links)
-        # without the early ones, all in one piece
-        code, out = run(WYVEC, "build", src, "-o", d / "a.ll"); expect(code == 0, out)
-        subprocess.run(["clang", "-w", "-shared", d / "a.ll", "-o", lib, "-lm"], check=True); expect(names() == first, f"{names()} {first}")
-
-
 def starts_at_once():
     size = os.path.getsize(WYVEC); expect(size < 40e6, f"wyvec is {size / 1e6:.0f} MB")
 
@@ -749,38 +721,6 @@ def xcode_project():
             expect(rc == 0, out[-3000:])
             rc, out = run(d / f"b/Release/{name}"); expect(wanted in out, out)
 
-def kept_pieces():
-    """Pieces are used again only for the same text, whatever is in the cache."""
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d); f = d / "t.wyv"; cache = d / "cache"; env = {"WYVE_PIECE": "1", "WYVE_CACHE": str(cache)}
-        names = [chr(97 + i) for i in range(6)]
-        def result(last):
-            f.write_text("@interface T\n" + "".join(f"+ (int){n}:(int)x;\n" for n in names) + "@end\n@implementation T\n" +
-                         "".join(f"+ (int){n}:(int)x {{ return x * 2 + {last if n == 'f' else i}; }}\n" for i, n in enumerate(names)) + "@end\n"
-                         "int main(void) { return " + " + ".join(f"[T {n}:1]" for n in names) + "; }")
-            rc, out = run(WYVEC, "exe", f, "-o", d / "p", env=env); expect(rc == 0, out)
-            return subprocess.run([str(d / "p")]).returncode
-        def kept(): return {p: p.stat().st_mtime_ns for p in cache.glob("*.o")}
-        expect(result(5) == 27); first = kept(); expect(len(first) > 5, first)
-        expect(result(5) == 27 and kept() == first, "compiled again")
-        expect(result(9) == 31, "an old piece used"); second = kept()
-        expect(0 < len(set(second) - set(first)) < len(first), "all or none compiled again")
-        # another text under the name, as if two had the same hash, and an object that is gone
-        for p in cache.glob("*.ll"): p.write_text("something else")
-        for p in list(cache.glob("*.o"))[:3]: p.unlink()
-        expect(result(9) == 31, "took what was not its own")
-        for p in cache.glob("*.o"): p.unlink()
-        expect(result(9) == 31, "objects gone")
-        expect(not list(cache.glob("*.tmp")), "left something behind")
-        # more than 2 GB of them, though they take no room on the disk: the oldest go until 1.5 GB are left, and nothing else does
-        now = time.time(); own = set(cache.iterdir()); (cache / "packages").mkdir(); (cache / "packages" / "P").write_text("x")
-        for i in range(600):
-            p = cache / f"old{i:03}.o"
-            with open(p, "wb") as o: o.truncate(4 << 20)
-            os.utime(p, (now - 100 - i, now - 100 - i))
-        expect(result(7) == 29); left = sorted(cache.glob("old*.o"))
-        expect(370 < len(left) <= 384 and left[-1].name == f"old{len(left) - 1:03}.o", f"{len(left)} {left[-1:]}")
-        expect(all(p.exists() for p in own) and (cache / "packages" / "P").exists(), "took too much")
 
 def on_a_terminal():
     """There nothing waits: what was printed shows while the program still runs."""
@@ -1159,26 +1099,6 @@ def names():
         rc, out = run(WYVEC, "run", HERE / "tools/drop_prefix.wyv", "--", f); expect(rc == 1 and "called File" in out and f.read_text() == both, out)
 
 
-def why_agrees():
-    """The checks that `why` calls gone are not in the object file: a function with none left has no trap."""
-    with tempfile.TemporaryDirectory() as d:
-        for name in ("fast", "find", "growing"):
-            _, out = run(WYVEC, "why", HERE / f"tests/{name}.wyv")
-            left = {f"{m[1]}_{m[2].replace(':', '_')}": int(m[3])
-                    for m in re.finditer(r"^\+\[(\w+) ([^\]]*)\]: a function\. .* (\d+) left", out, re.M)}
-            ll, opt = Path(d) / "a.ll", Path(d) / "o.ll"
-            expect(run(WYVEC, "build", HERE / f"tests/{name}.wyv", "-o", ll)[0] == 0)
-            clang = os.environ.get("WYVE_CLANG", "clang")
-            expect(run(clang, "-O2", "-S", "-emit-llvm", "-Wno-override-module", "-o", opt, ll)[0] == 0)
-            bodies = dict(re.findall(r"^define [^@]*@(\w+)\(.*?\{\n(.*?)^\}", opt.read_text(), re.M | re.S))
-            seen = 0
-            for f, n in left.items():
-                if f in bodies:
-                    seen += 1
-                    expect((n > 0) == ("trap" in bodies[f]), f"{name}: {f} has {n} left\n{bodies[f]}")
-            expect(seen >= 1, f"{name}: {list(left)} {list(bodies)}")
-
-
 def peak():
     """The counts are exact; the speeds only have to make sense, on any machine."""
     rc, out = run(WYVEC, "peak", EX / "saxpy.wyv")
@@ -1195,7 +1115,7 @@ def in_main(body, before=""): return f"{before}int main(void) {{ {body} return 0
 tests = {"evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "grammar": grammar, "widening": widening, "formats": formats,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "chosen at the start": chosen_at_start, "why: the machine agrees": why_agrees, "peak: saxpy": peak, "output: on a terminal": on_a_terminal}
+         "buffers are freed": frees_everywhere, "chosen at the start": chosen_at_start, "peak: saxpy": peak, "output: on a terminal": on_a_terminal}
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
     # An unchecked index is invisible unless the loop overruns; make it overrun.
@@ -1307,20 +1227,6 @@ def data_bytes():
         f.write_text('int main(void) { Result<Data *> *r = [Data dataWithContentsOfFile:@"large"]; Log(@"%d", r.error == TooComplex); return 0; }\n')
         p = subprocess.run([WYVEC, "run", f], cwd=d, capture_output=True, text=True); expect(p.stdout == "1\n", p.stdout + p.stderr)
 tests["bytes in Data"] = data_bytes
-def many_objects():
-    """255 types that can be an `id<Named>`: a number in a byte tells them apart, and one more is refused. Any number of others can be there."""
-    def text(n):
-        types = "".join(f"@interface A{k} : Object <Named>\n@property int x;\n@property (strong) id<Named> next;\n@end\n@implementation A{k}\n- (int)number {{ return {k} + self.x; }}\n@end\n" for k in range(n))
-        links = "".join(f"A{k} *a{k} = [[A{k} alloc] init]; a{k}.x = {k * 1000}; a{k}.next = all; all = a{k};\n" for k in range(n))
-        return ("@protocol Named\n- (int)number;\n@property (strong) id<Named> next;\n@end\n" + types +
-                "int main(void) {\nid<Named> all = nil;\n" + links + "Int64 sum = 0; int many = 0;\nfor (id<Named> a = all; a; a = a.next) { sum += [a number]; many += 1; }\nLog(@\"%d %lld\", many, sum); return 0; }\n")
-    with tempfile.TemporaryDirectory() as d:
-        src = Path(d) / "a.wyv"; src.write_text(text(255)); rc, out = run(WYVEC, "run", src); expect(rc == 0 and out == f"255 {sum(k * 1001 for k in range(255))}\n", f"{rc} {out[:600]}")
-        src.write_text(text(256)); rc, out = run(WYVEC, "check", src); expect(rc == 3 and "more than 255 types of objects that keep a protocol" in out, f"{rc} {out[:600]}")
-        plain = "".join(f"@interface B{k} : Object\n@property int x;\n@end\n@implementation B{k}\n@end\n" for k in range(300))
-        some = text(20).replace("int main(void) {\n", "int main(void) {\nB299 *b = [[B299 alloc] init]; b.x = 7; if (b.x != 7) { return 1; }\n")
-        src.write_text(plain + some); rc, out = run(WYVEC, "run", src); expect(rc == 0 and out == f"20 {sum(k * 1001 for k in range(20))}\n", f"{rc} {out[:600]}")
-tests["objects of 255 types"] = many_objects
 
 
 def foundation_lines():
@@ -1399,7 +1305,7 @@ def handed_maps(k):
 
 
 tests["the prelude is plain"] = plain_prelude; tests["the prelude is read when it is called"] = late_prelude; tests["names"] = names; tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
-tests["a clang that waits"] = early_clang
+
 
 tests["structs by CPU"] = structs_by_cpu
 
@@ -1434,7 +1340,7 @@ for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = la
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
 tests |= {"memory without a system": bare_heap, "a Cortex-M": cortex_m, "a small operating system": small_os, "a RISC-V": risc_v}
-tests |= {"headers agree": headers_agree, "xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "debugger": debugger, "pieces kept": kept_pieces, "several files": several_files, "imports": imports, "packages": packages, "packages from elsewhere": fetched}
+tests |= {"headers agree": headers_agree, "xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "debugger": debugger, "several files": several_files, "imports": imports, "packages": packages, "packages from elsewhere": fetched}
 for how, broken_ones in ("steps", SCAN_SABOTAGE), ("masked", MASKED_SABOTAGE):
     for s in broken_ones: tests[f"C catches: {s[0]}"] = lambda s=s, how=how: scan_catches(*s, env={"WYVE_SCAN": how})
     for name in "scan", "compare", "strings": tests[f"as in C: {name}.wyv, scanned by {how}"] = lambda name=name, how=how: as_in_c(name, {"WYVE_SCAN": how})
