@@ -108,6 +108,12 @@
 @bounds(from: n, to: n, counts: m)
 + (void)Wyve$Int64Digit:(const Wyve$Int64 *)from to:(Wyve$Int64 *)to count:(Wyve$UInteger)n by:(Wyve$Int64)shift flip:(Wyve$Int64)flip counts:(Wyve$UInteger *)counts size:(Wyve$UInteger)m;
 @bounds(xs: n)
++ (void)Wyve$Int64Wide:(Wyve$Int64 *)xs count:(Wyve$UInteger)n from:(Wyve$Int64)low bits:(Wyve$Int64)bits;
+@bounds(from: n, counts: m)
++ (void)Wyve$Int64Tally:(const Wyve$Int64 *)from count:(Wyve$UInteger)n by:(Wyve$Int64)shift low:(Wyve$Int64)low counts:(Wyve$UInteger *)counts size:(Wyve$UInteger)m;
+@bounds(from: n, to: n, counts: m)
++ (void)Wyve$Int64Eleven:(const Wyve$Int64 *)from to:(Wyve$Int64 *)to count:(Wyve$UInteger)n by:(Wyve$Int64)shift low:(Wyve$Int64)low counts:(Wyve$UInteger *)counts size:(Wyve$UInteger)m;
+@bounds(xs: n)
 + (void)Wyve$Int64Boxes:(Wyve$Int64 *)xs count:(Wyve$UInteger)n;
 @bounds(xs: n)
 + (void)Wyve$Int64Fill:(Wyve$Int64 *)xs count:(Wyve$UInteger)n by:(Wyve$Int64)shift low:(Wyve$Int64)least high:(Wyve$Int64)greatest;

@@ -748,6 +748,35 @@
     }
 }
 // by where each lies between the least and the greatest, into 256 boxes in order
+// Eleven bits at a time, for many: three rounds and not four or five for up to 33 bits, and only as many as their range needs
++ (void)Wyve$Int64Wide:(Wyve$Int64 *)xs count:(Wyve$UInteger)n from:(Wyve$Int64)low bits:(Wyve$Int64)bits
+{
+    Wyve$Int64 other[n];
+    BOOL there = YES;
+    for (Wyve$Int64 shift = 0; shift < bits; shift += 11) {
+        Wyve$UInteger counts[2048];
+        if (there) { [Wyve$Sort Wyve$Int64Tally:xs count:n by:shift low:low counts:counts size:2048]; } else { [Wyve$Sort Wyve$Int64Tally:other count:n by:shift low:low counts:counts size:2048]; }
+        Wyve$UInteger sum = 0;
+        for (Wyve$UInteger i = 0; i < 2048; i += 1) { Wyve$UInteger c = counts[i]; counts[i] = sum; sum += c; }
+        if (there) { [Wyve$Sort Wyve$Int64Eleven:xs to:other count:n by:shift low:low counts:counts size:2048]; } else { [Wyve$Sort Wyve$Int64Eleven:other to:xs count:n by:shift low:low counts:counts size:2048]; }
+        there = !there;
+    }
+    if (!there) { [Wyve$Sort Wyve$Int64Move:other to:xs count:n]; }
+}
++ (void)Wyve$Int64Tally:(const Wyve$Int64 *)from count:(Wyve$UInteger)n by:(Wyve$Int64)shift low:(Wyve$Int64)low counts:(Wyve$UInteger *)counts size:(Wyve$UInteger)m
+{
+    for (Wyve$UInteger i = 0; i < n; i++) { counts[(Wyve$UInteger)((from[i] - low) >> shift & 2047)] += 1; }
+}
++ (void)Wyve$Int64Eleven:(const Wyve$Int64 *)from to:(Wyve$Int64 *)to count:(Wyve$UInteger)n by:(Wyve$Int64)shift low:(Wyve$Int64)low counts:(Wyve$UInteger *)counts size:(Wyve$UInteger)m
+{
+    for (Wyve$UInteger i = 0; i < n; i++) {
+        Wyve$Int64 x = from[i];
+        Wyve$UInteger d = (Wyve$UInteger)((x - low) >> shift & 2047);
+        Wyve$UInteger at = counts[d];
+        to[at] = x;
+        counts[d] = at + 1;
+    }
+}
 + (void)Wyve$Int64Boxes:(Wyve$Int64 *)xs count:(Wyve$UInteger)n
 {
     Wyve$Int64 low = xs[0];
@@ -757,6 +786,14 @@
     while (shift > 0 && (high >> (shift - 1)) - (low >> (shift - 1)) < 256) {
         shift -= 1;
         if (shift >= 8 && (high >> (shift - 7)) - (low >> (shift - 7)) < 256) { shift -= 7; }
+    }
+    if (shift != 0 && n >= 16384 && high / 4 - low / 4 < 1152921504606846976) {
+        // how far each is above the least one, which is below 2 to the power of 62 and so not too much for a number
+        Wyve$Int64 apart = high - low;
+        Wyve$Int64 bits = 0;
+        while (bits < 63 && apart >> bits != 0) { bits += 1; }
+        [Wyve$Sort Wyve$Int64Wide:xs count:n from:low bits:bits];
+        return;
     }
     if (shift != 0 && n >= 900) { [Wyve$Sort Wyve$Int64Digits:xs count:n]; return; }
     [Wyve$Sort Wyve$Int64Fill:xs count:n by:shift low:low >> shift high:high >> shift];

@@ -251,16 +251,6 @@
     MutableSet<String *> *passed = [MutableSet set];
     for (Code *c in each) { if (c.kind == CallCode) { for (Argument *p in c.call.args) { if (p.isPointer) { [passed addObject:p.name]; } } } }
     for (UInteger i = self.seen.records.count; i > known; i--) { [f.records addObject:self.seen.records[i - 1]]; }
-    // An array that starts empty needs no zeros, if only this function has it, element by element: what is behind its end is never read. Given to another
-    // one, it could be read as far as there is room.
-    for (Code *c in each) {
-        if (c.kind == AllocCode || c.kind == GrowCode || c.kind == StoreCode || c.kind == SetCode || c.kind == IfCode || c.kind == WhileCode || c.kind == RetCode || c.kind == OpenCode || c.kind == CloseCode) { continue; }
-        [passed addObject:c.name]; [passed addObject:c.of]; [passed addObject:c.with]; [passed addObject:c.other];
-        for (NamePair p in c.arrays) { [passed addObject:p.first]; [passed addObject:p.second]; }
-        if (c.kind == CallCode) { for (Taken t in c.call.takes) { [passed addObject:t.name]; } for (Typed t in c.call.array) { [passed addObject:t.name]; } for (Argument *p in c.call.args) { [passed addObject:p.name]; } }
-    }
-    // Arrays of structs, which have a dot in their names, keep the zeros: there are more names that lead to them.
-    for (Code *c in each) { if (c.kind == AllocCode && [c.limit isEqualToString:@"empty"] && ![c.name containsString:@"."] && ![passed containsObject:c.name]) { c.limit = @"unseen"; } }
     for (UInteger i = 0; i < known; i++) {
         Fields *r = self.seen.records[i]; BOOL isPassed = i < ones;
         if (!isPassed) { for (Typed t in r.all) { if ([passed containsObject:[r field:t.name]]) { isPassed = YES; } } }
@@ -565,10 +555,8 @@
     if ([s.type isEqualToString:@"fixed"]) { [self.seen fix:s.name]; return; }
     Expr *room = s.exprs[0]; BOOL isFull = room.kind == CallExpr && room.parts.count == 1 && [room.name isEqualToString:@"#zeros"];
     if (isFull) { room = room.parts[0]; }
-    String *x = s.name; UInteger before = out.count; Expr *made = [Expr call:s.type selector:@"alloc:"]; [made.parts addObject:room]; [self name:x array:made of:s.type into:out];
+    String *x = s.name; Expr *made = [Expr call:s.type selector:@"alloc:"]; [made.parts addObject:room]; [self name:x array:made of:s.type into:out];
     if ([self stops]) { return; }
-    // `keep:known:of:each:in:` says whether it needs zeros. A string may be asked for its bytes.
-    if (!isFull && ![s.type isEqualToString:@"$letters"]) { for (UInteger i = before; i < out.count; i++) { if (out[i].kind == AllocCode) { out[i].limit = @"empty"; } } }
     String *count = [x stringByAppendingString:@".count"]; Val *many = [Val count:0];
     if (isFull) { many = [Given size:[x stringByAppendingString:@".length"]]; }
     [self.seen addGrowing:x type:s.type level:self.pools]; [self.seen declare:count type:UInt64Number free:NO]; [out addObject:[Given size:count to:many]];
