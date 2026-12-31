@@ -10,6 +10,7 @@
 #import "Typed.wyv"
 #import "Context.wyv"
 #import "Valued.wyv"
+#import "Handover.wyv"
 
 /// How a format shows a value, from its key: `d`, `f2`, `w8p1s`
 @interface Spelling : Struct
@@ -37,8 +38,6 @@
 - (void)work:(Expr *)e as:(Number)t in:(String *)x temp:(String *)temp into:(MutableArray<Code *> *)out;
 /// The same for a condition
 - (void)ask:(Expr *)e in:(String *)x temp:(String *)temp into:(MutableArray<Code *> *)out;
-/// `[type selector args…]`, with what a message is sent to as the first of `args`: `call`. The result goes to `x` of `t`; there is none if `x` is empty.
-- (void)call:(String *)selector of:(String *)type args:(Array<Expr *> *)args method:(BOOL)isMethod to:(String *)x as:(Number)t into:(MutableArray<Code *> *)out;
 /// A `CallExpr` or a `SendExpr`, whose own calls have run: `invoke`
 - (void)invoke:(Expr *)e to:(String *)x as:(Number)t into:(MutableArray<Code *> *)out;
 /// The same for a call that returns an array of `t`, which gets the name `x`: `invoke_into`
@@ -48,8 +47,6 @@
 - (void)message:(String *)selector inside:(Fields *)r at:(Expr *)i args:(Array<Expr *> *)args to:(String *)result as:(Number)t into:(MutableArray<Code *> *)out;
 /// One call, whose own calls have run; what it returns gets the name `x`: `run_call`
 - (void)call:(Expr *)e named:(String *)x into:(MutableArray<Code *> *)out;
-/// The arrays or fields of a struct that is passed as `p`
-- (void)pass:(Expr *)a as:(String *)p struct:(Fields *)r value:(BOOL)isValue into:(MutableArray<Expr *> *)out;
 /// The fields of a struct of `type`: a variable, an element of an array, what a call returns, or one that is made in place: `fields_of`
 - (MutableArray<Expr *> *)fields:(String *)type of:(Expr *)e into:(MutableArray<Code *> *)out;
 /// Without calls: `plain_fields`
@@ -61,7 +58,6 @@
 - (UInteger)target:(Expr *)e;
 /// What was passed to a call that returned an array may now be reached through that.
 - (void)share:(Array<Code *> *)all;
-- (Expr *)given:(String *)n of:(Sig *)s in:(Array<Expr *> *)all;
 - (void)compare:(String *)x of:(Expr *)e into:(MutableArray<Code *> *)out;
 - (void)make:(String *)x of:(Expr *)e into:(MutableArray<Code *> *)out;
 - (void)field:(String *)x of:(Expr *)e into:(MutableArray<Code *> *)out;
@@ -76,21 +72,6 @@
 - (BOOL)wants:(Spelling)p of:(Expr *)e;
 /// `e`, for the piece of a format, in the variable `x`. A `BOOL` is 1 or 0, as in C.
 - (void)spell:(Spelling)p of:(Expr *)e in:(String *)x into:(MutableArray<Code *> *)out;
-@end
-
-@interface Bringing
-/// `ys + (start ? many)`, a row of an array of arrays. Then `ys` is its first part, and the others are the parts of its second.
-+ (BOOL)isRow:(Expr *)e;
-/// The name in `x + a + b`, or `@""`, and what is added to it, or `nil`
-+ (String *)pointer:(Expr *)e;
-+ (Expr *)moved:(Expr *)e;
-+ (String *)bound:(String *)x in:(Array<NamePair> *)all;
-/// Is it one of the interfaces that the system has functions for, which take all 64 bits of a number?
-+ (BOOL)isSystem:(String *)type;
-/// Is the `self` of the method `const`?
-+ (BOOL)keepsSelf:(Sig *)s;
-+ (Expr *)index:(String *)x at:(Expr *)i;
-+ (Expr *)number:(UInt64)n;
 @end
 
 @implementation Spelling
@@ -136,30 +117,6 @@
 }
 @end
 
-@implementation Bringing
-+ (BOOL)isRow:(Expr *)e { return e.kind == BinaryExpr && e.op == Add && e.parts[0].kind == VarExpr && e.parts[1].kind == BinaryExpr && e.parts[1].op == WrapAdd; }
-+ (String *)pointer:(Expr *)e
-{
-    if (e.kind == VarExpr) { return e.name; }
-    return e.kind == BinaryExpr && e.op == Add ? [Bringing pointer:e.parts[0]] : @"";
-}
-+ (Expr *)moved:(Expr *)e
-{
-    if (e.kind == VarExpr) { return nil; }
-    Expr *before = [Bringing moved:e.parts[0]];
-    return before == nil ? e.parts[1] : [Expr make:Add of:before and:e.parts[1]];
-}
-+ (String *)bound:(String *)x in:(Array<NamePair> *)all { for (NamePair p in all) { if ([p.first isEqualToString:x]) { return p.second; } } return @""; }
-+ (BOOL)isSystem:(String *)type
-{
-    for (String *w in @[@"Wyve$Output", @"Wyve$Format", @"Wyve$Async", @"Wyve$Heap", @"Wyve$Memory", @"Wyve$Processor", @"Wyve$Registers", @"Wyve$System"]) { if ([w isEqualToString:type]) { return YES; } }
-    return NO;
-}
-+ (BOOL)keepsSelf:(Sig *)s { for (Param *p in s.params) { if (p.isPointer && p.isConst && [p.name hasPrefix:@"self."]) { return YES; } } return NO; }
-+ (Expr *)index:(String *)x at:(Expr *)i { Expr *e = [Expr make:IndexExpr name:x]; [e.parts addObject:i]; return e; }
-+ (Expr *)number:(UInt64)n { return [Expr make:IntExpr number:n]; }
-@end
-
 @implementation Context (Calls)
 - (void)name:(String *)x string:(String *)bytes
 {
@@ -186,281 +143,8 @@
         for (Argument *a in c.call.args) { if (a.isPointer) { [self lose:a.name]; } }
     }
 }
-- (void)pass:(Expr *)a as:(String *)p struct:(Fields *)r value:(BOOL)isValue into:(MutableArray<Expr *> *)out
-{
-    if (isValue) {
-        // a struct by value is its fields
-        if (a.kind != VarExpr && a.kind != IndexExpr) { [self wrong:[String stringWithFormat:@"the argument for `%@` must be a `%@`: a variable, or an element of an array", p, r.type]]; return; }
-        String *x = a.name; Fields *own = a.kind == VarExpr ? [self valueNamed:x] : [self record:x];
-        if (a.kind == VarExpr && own == nil && [x isEqualToString:@"self"]) {
-            // an array of one, by now
-            Fields *one = [self record:x];
-            if (one != nil && [one.type isEqualToString:r.type]) { for (Typed f in r.all) { [out addObject:[Bringing index:[one field:f.name] at:[Bringing number:0]]]; } return; }
-        }
-        if (own == nil) {
-            if (a.kind == VarExpr) { [self wrong:[String stringWithFormat:@"the argument for `%@` must be a `%@`, and `%@` is none", p, r.type, x]]; }
-            else { [self wrong:[String stringWithFormat:@"`%@` is not an array of `%@`", x, r.type]]; }
-            return;
-        }
-        if (![own.type isEqualToString:r.type]) {
-            if (a.kind == VarExpr) { [self wrong:[String stringWithFormat:@"`%@` is a `%@`, but `%@` expects a `%@`", x, own.type, p, r.type]]; }
-            else { [self wrong:[String stringWithFormat:@"`%@` holds `%@`, but `%@` expects a `%@`", x, own.type, p, r.type]]; }
-            return;
-        }
-        for (Typed f in r.all) { Expr *e = a.kind == VarExpr ? [Ways variable:[own field:f.name]] : [Bringing index:[own field:f.name] at:a.parts[0]]; [out addObject:e]; }
-        return;
-    }
-    String *x = [Bringing pointer:a];
-    if (x.length == 0) { [self wrong:[String stringWithFormat:@"the argument for `%@` must be a pointer, or a pointer plus an offset", p]]; return; }
-    Fields *own = [self arrayOfStructs:x];
-    if (own == nil) {
-        if ([self record:x]) { [self cannot:[String stringWithFormat:@"`%@` lies inside other structs, and `%@` needs an array: copy it to a variable first", x, p]]; }
-        else if ([self valueNamed:x]) { [self wrong:[String stringWithFormat:@"`%@` is a copy in a variable, and `%@` needs an array", x, p]]; }
-        else { [self wrong:[String stringWithFormat:@"`%@` is not an array of `%@`", x, r.type]]; }
-        return;
-    }
-    if (![own.type isEqualToString:r.type]) {
-        // of an array in a struct the name is that of where all of them are
-        String *what = @"this array";
-        if (![x hasPrefix:@"."]) { what = [String stringWithFormat:@"`%@`", x]; }
-        [self wrong:[String stringWithFormat:@"%@ holds `%@`, but `%@` expects `%@`", what, own.type, p, r.type]];
-        return;
-    }
-    Expr *moved = [Bringing moved:a];
-    for (Typed f in r.all) { Expr *base = [Ways variable:[own field:f.name]]; if (moved) { base = [Expr make:Add of:base and:moved]; } [out addObject:base]; }
-}
 
-- (void)call:(String *)selector of:(String *)type args:(Array<Expr *> *)args method:(BOOL)isMethod to:(String *)x as:(Number)t into:(MutableArray<Code *> *)out
-{
-    UInteger k = [self callee:selector of:type method:isMethod];
-    if (k == 0) { return; }
-    Sig *s = self.callees.sigs[k - 1]; Shape *shape = self.callees.shapes[k - 1]; Contracts *said = s.contracts;
-    String *first = @""; if (args.count > 0) { if (args[0].kind == VarExpr) { first = args[0].name; } }
-    BOOL isOrder = [type isEqualToString:@"Wyve$Order"]; BOOL ofLibrary = [type hasPrefix:@"Wyve$"];
-    if (first.length > 0 && (isOrder || [type isEqualToString:@"Wyve$Sort"])) { if (![self isStill:first]) { return; } }
-    // an array that the callee can grow goes along with its size, and comes back
-    Calling *c = [[Calling alloc] init]; MutableArray<Expr *> *whole = [MutableArray array]; UInteger left = 0; UInteger at = 0;
-    MutableArray<String *> *limited = [MutableArray array]; MutableArray<Expr *> *limits = [MutableArray array];
-    while (at < shape.params.count) {
-        String *p = shape.params[at].first;
-        if (left == args.count) { [self wrong:[String stringWithFormat:@"the arguments of `%@` do not fit: there is none for `%@`", selector, p]]; return; }
-        Expr *a = args[left]; left += 1; NamePair grows = [NamePair new]; grows.first = @""; BOOL isRead = NO;
-        for (NamePair g in shape.grows) { if (grows.first.length == 0 && [[@".in." stringByAppendingString:g.first] isEqualToString:p]) { grows = g; } }
-        for (String *r in shape.reads) { if ([r isEqualToString:p]) { isRead = YES; } }
-        BOOL isRow = [Bringing isRow:a];
-        if (grows.first.length == 0 && isRead) {
-            // one that is only read: with how much is in it
-            if (isRow) { [whole addObject:[Expr make:Add of:a.parts[0] and:a.parts[1].parts[0]]]; [whole addObject:a.parts[1].parts[1]]; at += 2; continue; }
-            Expr *y = a.kind == BinaryExpr && a.op == Add && a.parts[1].kind == IntExpr && a.parts[1].number == 0 ? a.parts[0] : a;
-            if (y.kind != VarExpr) { [self wrong:[String stringWithFormat:@"`%@` of `%@` needs an array, by its name", [Walk head:p], selector]]; return; }
-            [whole addObject:y]; [whole addObject:[Ways variable:[y.name stringByAppendingString:@".#"]]]; at += 2;
-            continue;
-        }
-        if (grows.first.length == 0) {
-            at += 1;
-            if (!isRow) { [whole addObject:a]; continue; }
-            // of a dictionary in a struct, which tells how many there are by itself; or `const int *` and its length, which may not be more than the row has
-            BOOL isTable = [type isEqualToString:@"Wyve$Table"]; String *length = [Bringing bound:p in:said.bounds]; BOOL isConst = NO; BOOL isThere = NO;
-            for (Param *q in s.params) { if ([q.name isEqualToString:p]) { isConst = q.isPointer && q.isConst && q.number != NoNumber; break; } }
-            for (NamePair q in shape.params) { if ([q.first isEqualToString:length]) { isThere = YES; } }
-            if (!isTable && (!isConst || length.length == 0 || !isThere)) {
-                [self wrong:[String stringWithFormat:@"`%@` of `%@` takes no row of an array of arrays, as it could change it: make it a `Wyve$Array<…> *`, or a `const` pointer with its length in `@bounds`", [Walk head:p], selector]];
-                return;
-            }
-            if (!isTable) { [limited addObject:length]; [limits addObject:a.parts[1].parts[1]]; }
-            [whole addObject:[Expr make:Add of:a.parts[0] and:a.parts[1].parts[0]]];
-            continue;
-        }
-        String *what = [String stringWithFormat:@"`%@` of `%@`", [Walk head:grows.first], selector];
-        if (a.kind != VarExpr) { [self wrong:[what stringByAppendingString:@" needs an array that can grow, by its name"]]; return; }
-        String *y = a.name; Growth own = [Growth new]; own.name = @"";
-        for (Growth g in self.growing) { if ([g.name isEqualToString:y]) { own = g; } }
-        if (own.name.length == 0) { [self wrong:[String stringWithFormat:@"%@ needs a `Wyve$MutableArray<%@>`, and `%@` is none", what, grows.second, y]]; return; }
-        if (![self isStill:y]) { return; }
-        String *inLibrary = [own.type isEqualToString:@"Wyve$Wide"] ? @"Wyve$UInt64" : own.type;
-        if (![own.type isEqualToString:grows.second] && !(ofLibrary && [inLibrary isEqualToString:grows.second])) {
-            // by the names that the program has for them
-            String *has = [own.type isEqualToString:@"$text"] ? @"Wyve$String *" : own.type; String *needs = [grows.second isEqualToString:@"$text"] ? @"Wyve$String *" : grows.second;
-            [self wrong:[String stringWithFormat:@"`%@` holds `%@`, and %@ is of `%@`", [Plainly beforeDollar:y], has, what, needs]];
-            return;
-        }
-        String *count = [y stringByAppendingString:@".count"];
-        for (Taken q in c.takes) { if ([q.amount isEqualToString:count]) { [self wrong:[String stringWithFormat:@"`%@` is passed twice, and `%@` could grow either", [Walk head:y], selector]]; return; } }
-        [whole addObject:a]; [whole addObject:[Expr make:WrapAdd of:a and:[Bringing number:0]]]; [whole addObject:[Ways variable:count]];
-        Fields *r = [self arrayOfStructs:y];
-        if (r) { for (Typed f in r.all) { [c.takes addObject:(Taken){.type = f.type, .name = [r field:f.name], .level = own.level, .amount = count}]; } }
-        else if ([Numbers named:own.type] != NoNumber) { [c.takes addObject:(Taken){.type = [Numbers named:own.type], .name = y, .level = own.level, .amount = count}]; }
-        at += 3;
-    }
-    if (left < args.count) { [self wrong:[String stringWithFormat:@"the arguments of `%@` do not fit: there are %zu too many", selector, args.count - left]]; return; }
-    if (first.length > 0 && isOrder) {
-        // the block of a sort gets what is around it, and that may be the array itself. One of strings comes as one that can change, as it is filled again.
-        UInteger itself = [selector hasPrefix:@"strings"] ? 1 : 0; UInteger times = 0; String *count = [first stringByAppendingString:@".count"];
-        for (Taken q in c.takes) { if ([q.amount isEqualToString:count]) { times += 1; } }
-        if (times > itself) { [self wrong:[String stringWithFormat:@"`%@` cannot change while it is sorted", first]]; return; }
-    }
-    if (c.takes.count > 0 && self.sig.contracts.hasEffect) { [self cannot:[String stringWithFormat:@"`%@` can grow an array, which no @effect can say yet", selector]]; return; }
-    MutableArray<Expr *> *given = [MutableArray array]; UInteger nth = 0;
-    for (UInteger i = 0; i < MIN(shape.params.count, whole.count); i++) {
-        String *p = shape.params[i].first; Expr *a = whole[i]; BOOL isText = NO;
-        if (shape.params[i].isLocked) {
-            BOOL isValue = NO;
-            for (String *v in shape.values) { if ([v isEqualToString:p]) { isValue = YES; } }
-            [self pass:a as:p struct:shape.structs[nth] value:isValue into:given]; nth += 1;
-            if ([self failed]) { return; }
-            continue;
-        }
-        for (String *v in shape.strings) { if ([v isEqualToString:p]) { isText = YES; } }
-        if (isText) {
-            Stretch *v = [self view:a];
-            if (v == nil) { [self wrong:[String stringWithFormat:@"the argument for `%@` must be a string: a name, or `@\"…\"`", p]]; return; }
-            Expr *base = [Ways variable:v.bytes]; if (v.start) { base = [Expr make:Add of:base and:v.start]; }
-            [given addObject:base]; [given addObject:v.length];
-            continue;
-        }
-        for (UInteger j = 0; j < limited.count; j++) {
-            if (![limited[j] isEqualToString:p]) { continue; }
-            // `many - (many - n)` is `n`, and traps if that is more than there are
-            Expr *n = [Expr make:Sub of:limits[j] and:[Expr make:Sub of:limits[j] and:[self place:a]]];
-            for (Param *q in s.params) { if ([q.name isEqualToString:p]) { if (!q.isPointer && q.number != NoNumber && q.number != UInt64Number) { n = [Fit cast:n to:q.number]; } break; } }
-            a = n;
-            break;
-        }
-        [given addObject:a];
-    }
-    // a pointer argument names one of our own pointers
-    MutableArray<UInteger> *places = [MutableArray array]; MutableArray<String *> *passed = [MutableArray array];
-    for (UInteger i = 0; i < MIN(s.params.count, given.count); i++) {
-        Param *p = s.params[i]; Expr *a = given[i];
-        if (!p.isPointer) {
-            if (p.number == NoNumber) { self.later = YES; return; }
-            // the system takes all 64 bits of a number, whatever the program calls it, and so does what the library has for arrays and dictionaries of them
-            if (self.narrow && p.number == UInt64Number && ([selector containsString:@"Wyve$Wide"] || [type containsString:@"Wyve$Wide"] || [Bringing isSystem:type])) {
-                if (a.kind == CastExpr && a.type == UInt64Number) { a = a.parts[0]; }
-                Number own = [self typeOf:a]; BOOL is64 = ([type isEqualToString:@"Wyve$Memory"] || [type isEqualToString:@"Wyve$Registers"]) && [selector containsString:@"64:"];
-                if (own == WideNumber || (is64 && own == NoNumber)) { Val *v = [self value:a as:WideNumber]; [c.args addObject:[Argument of:v type:p.number]]; continue; }
-                a = given[i];
-            }
-            Val *v = [self value:a as:p.number]; [c.args addObject:[Argument of:v type:p.number]];
-            if ([self failed]) { return; }
-            continue;
-        }
-        String *y = [Bringing pointer:a];
-        if (y.length == 0) { [self wrong:[String stringWithFormat:@"the argument for `%@` must be a pointer, or a pointer plus an offset", p.name]]; return; }
-        UInteger there = [self array:y];
-        if (there == 0) { [self wrong:[String stringWithFormat:@"`%@` is not defined", y]]; return; }
-        Bound q = self.arrays[there - 1]; BOOL ofStruct = NO; BOOL lies = NO;
-        for (Fields *r in shape.structs) { if ([r has:p.name]) { ofStruct = YES; } }
-        for (Fields *r in self.records) {
-            BOOL isColumns = NO;
-            for (String *n in self.program.columnar) { if ([n isEqualToString:r.type]) { isColumns = YES; } }
-            if (!isColumns && [r has:y]) { lies = YES; }
-        }
-        if (!ofStruct && lies) {
-            [self wrong:[String stringWithFormat:@"`%@` is not an array of its own: its values lie between the other fields", y] note:@"@layout(columns) on the struct would make it one"];
-            return;
-        }
-        // to the library, both with 64 bits are one
-        Number has = ofLibrary && q.type == WideNumber ? UInt64Number : q.type; Number needs = ofLibrary && p.number == WideNumber ? UInt64Number : p.number;
-        if (has != needs) { [self wrong:[String stringWithFormat:@"`%@` does not point at what `%@` expects", y, p.name]]; return; }
-        if (q.isConst && !p.isConst) {
-            String *all = [Walk head:y];
-            if ([self isOwnArray:all]) { [self wrong:[String stringWithFormat:@"`%@` is an `Wyve$Array`, which does not change, and `%@` may write through `%@`: make it a `Wyve$MutableArray<…>`", all, selector, p.name]]; }
-            else { [self wrong:[String stringWithFormat:@"`%@` is `const`, but `%@` may write through `%@`", y, selector, p.name]]; }
-            return;
-        }
-        for (Count n in said.aligns) {
-            if ([n.name isEqualToString:p.name]) { [self wrong:[String stringWithFormat:@"`%@` of `%@` is @align(%zu), but `%@` carries no @align", p.name, selector, n.count, y] code:@"WVN051"]; return; }
-        }
-        if (p.noalias && !q.isAlone) { [self wrong:[String stringWithFormat:@"`%@` of `%@` is `restrict`, but `%@` is not", p.name, selector, y] code:@"WVN050"]; return; }
-        for (UInteger j = 0; j < passed.count; j++) {
-            Param *o = s.params[places[j]];
-            if (![passed[j] isEqualToString:y] || (!p.noalias && !o.noalias)) { continue; }
-            [self wrong:[String stringWithFormat:@"`%@` is passed both as `%@` and as `%@`, and one is `restrict`", y, o.name, p.name] code:@"WVN050"];
-            return;
-        }
-        Expr *moved = [Bringing moved:a]; Val *by = [Val count:0];
-        if (moved) { by = [self value:[self place:moved] as:UInt64Number]; }
-        if ([self failed]) { return; }
-        [c.args addObject:[Argument pointer:y by:by]]; [places addObject:i]; [passed addObject:y];
-    }
-    // of an array that grows, only what is in it
-    for (UInteger j = 0; j < passed.count; j++) {
-        String *p = s.params[places[j]].name; BOOL comesBack = NO; String *g = [self grown:passed[j]]; String *n = [Bringing bound:p in:said.bounds];
-        for (NamePair q in shape.grows) { if ([Ways is:p in:[@".in." stringByAppendingString:q.first]]) { comesBack = YES; } }
-        if (g.length == 0 || n.length == 0 || comesBack) { continue; }
-        UInteger star = [Plainly star:n]; Expr *many = [self given:star > 0 ? [n substringToIndex:star] : n of:s in:given];
-        if (star > 0) { many = [Expr make:Mul of:many and:[self given:[n substringFromIndex:star + 1] of:s in:given]]; }
-        Expr *moved = [Bringing moved:given[places[j]]]; if (moved == nil) { moved = [Bringing number:0]; }
-        // only what is wrong with it matters
-        [self value:[Expr make:Sub of:[Expr make:Sub of:[Ways variable:[g stringByAppendingString:@".count"]] and:moved] and:many] as:UInt64Number];
-        if ([self failed]) { return; }
-    }
-    if (self.sig.contracts.hasEffect) {
-        if (!said.hasEffect) { [self wrong:[String stringWithFormat:@"`%@` has no @effect, so this one cannot be shown", selector] code:@"WVN003"]; return; }
-        for (int way = 0; way < 2; way++) {
-            MutableArray<String *> *own = [MutableArray array]; MutableArray<String *> *its = [MutableArray array];
-            [its addObjectsFromArray:way == 0 ? said.reads : said.writes]; [own addObjectsFromArray:way == 0 ? self.sig.contracts.reads : self.sig.contracts.writes];
-            for (String *n in its) {
-                String *a = @""; BOOL there = NO;
-                for (UInteger j = 0; j < passed.count; j++) { if (a.length == 0 && [s.params[places[j]].name isEqualToString:n]) { a = passed[j]; } }
-                for (String *o in own) { if ([o isEqualToString:a]) { there = YES; } }
-                if (a.length == 0 || there || ![self isParam:a]) { continue; }
-                [self wrong:[String stringWithFormat:@"effect violation: `%@` is %@ by `%@`, but the contract does not declare %@(%@)", a, way == 0 ? @"read" : @"written", selector, way == 0 ? @"reads" : @"writes", a] code:@"WVN003"];
-                return;
-            }
-        }
-    }
-    for (UInteger j = 0; j < passed.count; j++) {
-        String *p = s.params[places[j]].name; String *n = [Bringing bound:p in:said.bounds];
-        if (n.length == 0) {
-            // the place for an object of C
-            if (said.symbol.length > 0) { continue; }
-            [self cannot:[String stringWithFormat:@"calling `%@` needs @bounds on its parameter `%@`", selector, p]];
-            return;
-        }
-        String *has = [self lengthOf:passed[j]];
-        if (has.length == 0) { [self cannot:[String stringWithFormat:@"passing `%@` on needs its length: add @bounds(%@: <length parameter>)", passed[j], passed[j]]]; return; }
-        [c.checks addObject:(Fits){.name = p, .limit = n, .within = has}];
-    }
-    Number holds = s.gift == NumberArray ? s.number : s.gift == StringGiven ? ByteNumber : NoNumber;
-    if (holds != NoNumber && self.sig.contracts.hasEffect) { [self cannot:[String stringWithFormat:@"`%@` returns an array, and what may then be written through it no @effect can say yet", selector]]; return; }
-    if (x.length > 0) { c.hasResult = YES; [c.result addObject:(Typed){.name = x, .type = t}]; }
-    // a returned struct goes to one variable for each field, whether it is wanted or not
-    if (s.gift == StructGiven && [self hasFields:s.of]) {
-        if (c.hasResult) { [self wrong:[String stringWithFormat:@"`%@` returns a `%@`, and a number is needed here", selector, s.of]]; return; }
-        String *base = self.base.length > 0 ? self.base : [@".gone." stringByAppendingString:s.of];
-        for (Typed f in [self fieldsOf:s.of]) {
-            Typed v = (Typed){.name = [String stringWithFormat:@"%@.%@", base, f.name], .type = f.type};
-            if (c.hasResult) { [c.also addObject:v]; } else { c.hasResult = YES; [c.result addObject:v]; }
-        }
-    }
-    if (holds != NoNumber) {
-        c.hasArray = YES;
-        if (self.hasInto) { [c.array addObject:self.into[0]]; }
-        else { [c.array addObject:(Typed){.name = [String stringWithFormat:@".drop.%@.%zu", [Plainly shown:holds], self.pools], .type = holds, .level = self.pools}]; }
-        // what is returned may be a part of what was passed, and a literal of this function ends with it: one that belongs to the pool does not
-        for (NamePair l in self.literals) {
-            String *y = [String stringWithFormat:@"%@.%zu", l.second, self.pools]; BOOL there = NO; String *was = [self lengthOf:l.second];
-            for (Argument *a in c.args) { if (a.isPointer && [a.name isEqualToString:l.second]) { a.name = y; there = YES; } }
-            if (!there) { continue; }
-            Code *b = [Code make:BytesCode]; b.level = self.pools; b.name = y;
-            String *text = l.first; for (UInteger i = 0; i < text.length; i++) { [b.bytes addObject:text[i]]; }
-            [out addObject:b];
-            for (UInteger i = 0; i < c.checks.count; i++) { if ([c.checks[i].within isEqualToString:was]) { c.checks[i].within = [Code size:y]; } }
-        }
-    }
-    c.symbol = [Callees symbol:s.selector of:self.callees.interfaces[k - 1] method:s.isMethod]; c.gives = shape.gives;
-    for (Param *p in s.params) { [c.names addObject:p.name]; }
-    [out addObject:[Code calling:c]];
-}
 /// What was given for the parameter `n`; `1` is a number
-- (Expr *)given:(String *)n of:(Sig *)s in:(Array<Expr *> *)all
-{
-    if ([n isEqualToString:@"1"]) { return [Bringing number:1]; }
-    for (UInteger i = 0; i < MIN(s.params.count, all.count); i++) { if ([s.params[i].name isEqualToString:n]) { return all[i]; } }
-    return [Bringing number:0];
-}
 
 - (void)message:(String *)selector to:(Fields *)r named:(String *)x args:(Array<Expr *> *)args to:(String *)result as:(Number)t into:(MutableArray<Code *> *)out
 {
