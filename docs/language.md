@@ -146,7 +146,7 @@ Packages are kept in `~/.cache/wyve/packages`, or where `WYVE_PACKAGES` says.
 These names are the language's, and no type of a program can have one; nor `Struct`, `Array`, `MutableArray`,
 `Dictionary`, `MutableDictionary`, `Log` and `Print`. `File`, `Input`, `ProcessInfo`, `Bits` and `Math` only come with it:
 a type of your own by such a name goes before them, wherever it is seen. Up to 0.3 all of them began
-with `WYV`. `python3 tools/drop_prefix.py <folder>` rewrites older sources.
+with `WYV`. `wyvec run tools/drop_prefix.wyv -- <folder>` rewrites older sources.
 
 What comes with the language is a package, `Wyve`, to the compiler. A program sees the names above and those this text tells of; what
 they are made of has names that cannot be written in a program. So any other name is free, and no package can be called `Wyve`.

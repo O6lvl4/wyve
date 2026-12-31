@@ -8,6 +8,7 @@
 // pieces, and some are made into programs by both, which have to print the same. It is run from the root of the repository.
 
 #import "Shell.wyv"
+#import "Programs.wyv"
 
 const UInteger each = 24;
 
@@ -34,16 +35,11 @@ const UInteger each = 24;
 @end
 
 @interface Pieces
-+ (String *)read:(String *)path;
 /// Without the lines between them. `== piece 0` and so on stand before each.
 + (void)of:(String *)text into:(MutableArray<String *> *)out;
-/// The first line in which they differ, with what is around it
-+ (String *)difference:(String *)a and:(String *)b;
-+ (String *)lines:(Array<String *> *)all around:(UInteger)at;
 + (Array<String *> *)programs;
 @end
 @implementation Pieces
-+ (String *)read:(String *)path { Result<String *> *r = [String stringWithContentsOfFile:path]; return r.ok ? r.value : @""; }
 + (void)of:(String *)text into:(MutableArray<String *> *)out
 {
     UInteger n = 0;
@@ -51,18 +47,6 @@ const UInteger each = 24;
         if (n > 0) { [out addObject:part]; }
         n += 1;
     }
-}
-+ (String *)lines:(Array<String *> *)all around:(UInteger)at
-{
-    MutableString *s = [MutableString string]; UInteger from = at > 3 ? at - 3 : 0;
-    for (UInteger i = from; i < at + 3 && i < all.count; i++) { [s appendFormat:@"\n    %@", all[i]]; }
-    return [s copy];
-}
-+ (String *)difference:(String *)a and:(String *)b
-{
-    Array<String *> *x = [a componentsSeparatedByString:@"\n"]; Array<String *> *y = [b componentsSeparatedByString:@"\n"]; UInteger at = 0;
-    while (at < x.count && at < y.count && [x[at] isEqualToString:y[at]]) { at += 1; }
-    return [String stringWithFormat:@"line %zu\n  Wyve:%@\n  Rattle:%@", at + 1, [Pieces lines:x around:at], [Pieces lines:y around:at]];
 }
 + (Array<String *> *)programs
 {
@@ -79,28 +63,15 @@ const UInteger each = 24;
 }
 - (BOOL)list
 {
-    MutableArray<String *> *files = [MutableArray array]; for (String *d in @[@"bench", @"examples", @"tests"]) { [Shell below:d end:@".wyv" without:@[@"invalid", @"planned"] into:files]; }
-    if (files.count == 0) { return NO; }
-    MutableArray<String *> *texts = [MutableArray array]; Result<Array<String *> *> *names = [File contentsOfDirectoryAtPath:@"selfhost"];
-    if (names.ok) { for (String *x in names.value) { if ([x hasPrefix:@"aimed"] && [x hasSuffix:@".txt"]) { [texts addObject:[@"selfhost/" stringByAppendingString:x]]; } } }
-    [texts addObject:@"selfhost/small.txt"]; UInteger k = 0;
-    for (String *path in texts) {
-        @autoreleasepool {
-            String *all = [Pieces read:path]; UInteger end = all.length; while (end > 0 && all[end - 1] == '\n') { end -= 1; }
-            for (String *t in [[all substringToIndex:end] componentsSeparatedByString:@"\n//////// \n"]) {
-                String *to = [String stringWithFormat:@"%@/small%zu.wyv", self.folder, k]; k += 1;
-                if (![t writeToFile:to]) { return NO; }
-                [files addObject:to];
-            }
-        }
-    }
+    MutableArray<String *> *files = [MutableArray array]; [Programs files:files]; if (files.count == 0) { return NO; }
+    if ([Programs small:files folder:self.folder altered:0 seed:0] == 0) { return NO; }
     return [[files componentsJoinedByString:@"\n"] writeToFile:[self.folder stringByAppendingString:@"/files"]];
 }
 - (void)says:(String *)what of:(String *)name { [what writeToFile:[String stringWithFormat:@"%@/%@", self.folder, name]]; }
-- (UInteger)lots { return [[Pieces read:[self.folder stringByAppendingString:@"/files"]] componentsSeparatedByString:@"\n"].count / each + 2; }
+- (UInteger)lots { return [[Programs read:[self.folder stringByAppendingString:@"/files"]] componentsSeparatedByString:@"\n"].count / each + 2; }
 - (void)files:(MutableArray<String *> *)out of:(UInteger)n
 {
-    UInteger lots = [self lots] - 1; Array<String *> *all = [[Pieces read:[self.folder stringByAppendingString:@"/files"]] componentsSeparatedByString:@"\n"];
+    UInteger lots = [self lots] - 1; Array<String *> *all = [[Programs read:[self.folder stringByAppendingString:@"/files"]] componentsSeparatedByString:@"\n"];
     if (n < lots) { for (UInteger i = n; i < all.count; i += lots) { [out addObject:all[i]]; } return; }
     Array<String *> *few = @[@"tests/matrix.wyv", @"tests/product.wyv", @"examples/matmul.wyv"]; for (UInteger i = 0; i < each; i++) { [out addObject:few[(i + i / 6) % 3]]; }
 }
@@ -116,20 +87,20 @@ const UInteger each = 24;
             String *before = [String stringWithFormat:@"%@/%zu.module.before", here, i]; String *after = [String stringWithFormat:@"%@/%zu.module.after", here, i]; String *made = [String stringWithFormat:@"%@/%zu.made", here, i];
             if (![File fileExistsAtPath:before]) { continue; }
             [Shell run:[String stringWithFormat:@"%@ rattle/wyve/src/sources %@ > %@ 2>&1", [Shell program:self.whole], [Shell quoted:before], [Shell quoted:made]]];
-            String *text = [Pieces read:made]; MutableArray<String *> *mine = [MutableArray array]; [Pieces of:text into:mine]; MutableArray<String *> *right = [MutableArray array]; [Pieces of:[Pieces read:after] into:right];
+            String *text = [Programs read:made]; MutableArray<String *> *mine = [MutableArray array]; [Pieces of:text into:mine]; MutableArray<String *> *right = [MutableArray array]; [Pieces of:[Programs read:after] into:right];
             if (self.own.length > 0 && (i + n) % 6 == 0) {
                 String *from = [String stringWithFormat:@"%@/%zu.own", here, i];
                 [Shell run:[String stringWithFormat:@"%@ rattle/wyve/src/sources --pieces=%zu %@ > %@ 2>&1", [Shell program:self.own], i, [Shell quoted:files[i]], [Shell quoted:from]]];
-                String *o = [Pieces read:from];
+                String *o = [Programs read:from];
                 if (![o hasPrefix:@"not written in Wyve yet"] && ![o isEqualToString:text]) {
-                    [self says:[String stringWithFormat:@"%@, as number %zu: from the file on, other pieces than from the checked program, %@", files[i], i, [Pieces difference:o and:text]] of:name]; return;
+                    [self says:[String stringWithFormat:@"%@, as number %zu: from the file on, other pieces than from the checked program, %@", files[i], i, [Programs difference:o and:text]] of:name]; return;
                 }
                 whole += 1;
             }
             if (mine.count != right.count) { [self says:[String stringWithFormat:@"%@ is cut into %zu pieces, and in Rattle into %zu", files[i], mine.count, right.count] of:name]; return; }
             for (UInteger k = 0; k < mine.count; k++) {
                 pieces += 1; if ([mine[k] containsString:@"\nlater: "]) { later += 1; continue; }
-                if (![mine[k] isEqualToString:right[k]]) { [self says:[String stringWithFormat:@"piece %zu of %@, %@", k, files[i], [Pieces difference:mine[k] and:right[k]]] of:name]; return; }
+                if (![mine[k] isEqualToString:right[k]]) { [self says:[String stringWithFormat:@"piece %zu of %@, %@", k, files[i], [Programs difference:mine[k] and:right[k]]] of:name]; return; }
             }
             programs += 1;
         }
@@ -141,25 +112,17 @@ const UInteger each = 24;
     String *f = [Pieces programs][n]; String *base = [String stringWithFormat:@"%@/made%zu", self.folder, n]; String *q = [Shell quoted:base]; String *name = [String stringWithFormat:@"made%zu.wrong", n];
     String *aim = @"$(case $(uname -s) in (Darwin) echo mac;; (*) echo linux;; esac)-$(case $(uname -m) in (arm64|aarch64) echo arm;; (*) echo x86;; esac)";
     if (![Shell run:[String stringWithFormat:@"%@ rattle/wyve/src/sources --ir=%@ %@.wyv > %@.ll 2> %@.why", [Shell program:self.own], aim, f, q, q]]) {
-        [self says:[String stringWithFormat:@"%@: %@%@", f, [Pieces read:[base stringByAppendingString:@".ll"]], [Pieces read:[base stringByAppendingString:@".why"]]] of:name]; return;
+        [self says:[String stringWithFormat:@"%@: %@%@", f, [Programs read:[base stringByAppendingString:@".ll"]], [Programs read:[base stringByAppendingString:@".why"]]] of:name]; return;
     }
     if (![Shell run:[String stringWithFormat:@"clang -O1 -Wno-override-module %@.ll -o %@.a -lm -lpthread 2> %@.why && %@ exe %@.wyv -o %@.b > %@.why 2>&1", q, q, q, [Shell program:self.there], f, q, q]]) {
-        [self says:[String stringWithFormat:@"%@: %@", f, [Pieces read:[base stringByAppendingString:@".why"]]] of:name]; return;
+        [self says:[String stringWithFormat:@"%@: %@", f, [Programs read:[base stringByAppendingString:@".why"]]] of:name]; return;
     }
     for (String *x in @[@"a", @"b"]) { [Shell run:[String stringWithFormat:@"%@.%@ > %@.%@.out 2> /dev/null < /dev/null; echo \"ends with $?\" >> %@.%@.out", q, x, q, x, q, x]]; }
-    String *one = [Pieces read:[base stringByAppendingString:@".a.out"]]; String *two = [Pieces read:[base stringByAppendingString:@".b.out"]];
-    if (![one isEqualToString:two] || one.length == 0) { [self says:[String stringWithFormat:@"%@ prints something else, %@", f, [Pieces difference:one and:two]] of:name]; return; }
+    String *one = [Programs read:[base stringByAppendingString:@".a.out"]]; String *two = [Programs read:[base stringByAppendingString:@".b.out"]];
+    if (![one isEqualToString:two] || one.length == 0) { [self says:[String stringWithFormat:@"%@ prints something else, %@", f, [Programs difference:one and:two]] of:name]; return; }
     [self says:@"same" of:[String stringWithFormat:@"made%zu.count", n]];
 }
-- (BOOL)all:(String *)kind count:(UInteger)count
-{
-    BOOL ok = [Shell again:[[self arguments] stringByAppendingString:kind] count:count width:4];
-    for (UInteger i = 0; i < count; i++) {
-        String *wrong = [Pieces read:[String stringWithFormat:@"%@/%@%zu.wrong", self.folder, kind, i]]; if (wrong.length > 0) { Log(@"%@", wrong); ok = NO; }
-        else if (![File fileExistsAtPath:[String stringWithFormat:@"%@/%@%zu.count", self.folder, kind, i]]) { Log(@"%@ %zu did not come to its end", kind, i); ok = NO; }
-    }
-    return ok;
-}
+- (BOOL)all:(String *)kind count:(UInteger)count { return [Programs all:kind count:count given:[self arguments] folder:self.folder]; }
 @end
 
 int main(void)
@@ -177,7 +140,7 @@ int main(void)
     UInteger lots = [c lots]; BOOL ok = [c all:@"lot" count:lots];
     MutableArray<Integer> *sums = [@[0, 0, 0, 0] mutableCopy];
     for (UInteger i = 0; i < lots; i++) {
-        Array<String *> *four = [[Pieces read:[String stringWithFormat:@"%@/lot%zu.count", c.folder, i]] componentsSeparatedByString:@"\n"];
+        Array<String *> *four = [[Programs read:[String stringWithFormat:@"%@/lot%zu.count", c.folder, i]] componentsSeparatedByString:@"\n"];
         if (four.count == 4) { for (UInteger k = 0; k < 4; k++) { sums[k] += four[k].integerValue; } }
     }
     if (ok) { Log(@"%zd programs in %zd pieces, the same; %zd pieces are left for later", sums[0], sums[1], sums[2]); }

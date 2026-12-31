@@ -56,7 +56,7 @@ To write one:
 3. An `Expr` or a `Stmt` is in several places at once: make a new one instead of changing it (`[Walk copy:s]`, `[Ways rebuilt:e parts:parts]`).
    A mistake is told by `[p wrong:… line:…]`, and the first one counts.
 4. Put programs that the pass changes into `aimed-name.txt`, and one for each mistake that it tells of.
-5. `wyvec exe selfhost/stage.wyv -o stage && python3 selfhost/stages.py stage dump 1 3000 name`
+5. `wyvec exe selfhost/stage.wyv -o stage && wyvec exe selfhost/scripts/stages.wyv -o stages && ./stages stage dump 1 3000 name`
 
 Shared by several passes are [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv) and [`Holds.wyv`](Holds.wyv), and `Subscripts` in [`Gridded.wyv`](passes/Gridded.wyv).
 
