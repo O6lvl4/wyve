@@ -28,8 +28,11 @@ The front half of `wyvec`, from the text to the checked types, is being written 
 | [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv) | what many passes use: `way_of`, `with_field`, `declare`, `renamed_all`, `any_expr` and the like |
 | [`passes/`](passes) | the passes of [`flatten.rt`](../rattle/wyve/src/flatten.rt), a file for each |
 
-[`compare.py`](compare.py) holds it against the compiler in Rattle: `tokens.wyv` here and `rattle/dump` print the tokens of all programs, of the library's own files, of
+[`scripts/compare.wyv`](scripts/compare.wyv) holds it against the compiler in Rattle: `tokens.wyv` here and `rattle/dump` print the tokens of all programs, of the library's own files, of
 texts that are broken at random, and of programs that are made to give variables other arrays in right and wrong ways, and what they print has to be the same, down to the words and lines of the mistakes.
+
+The texts at random come from rules, and [`scripts/Shapes.wyv`](scripts/Shapes.wyv) says how one is written: `~[a~|b~]` is one of two, `~(a~|b~)` mostly the first. [`Broken.wyv`](scripts/Broken.wyv) has those
+for the first parts of the compiler, and [`Loops.wyv`](scripts/Loops.wyv) those for the optimizer. What is new in the grammar goes there as well.
 
 CI does so for each pull request, so what changes `lex.rt`, `load.rt`, `constants.rt`, the tables of the library in `sources.rt`, `closed.rt`, `enumerate.rt`, `packages.rt`, the first parts of `fixed.rt`, `groups.rt`, `records.rt`, `nested.rt` and `maps.rt`, `regiven.rt`, `parse.rt`, `tree.rt` or `format.rt` in what they make or say changes the file here, too.
 
@@ -45,7 +48,7 @@ CI does so for each pull request, so what changes `lex.rt`, `load.rt`, `constant
 After the parser about forty passes make a program simpler, one after the other (`settled` and `unfolded` in `flatten.rt`). Each is written and compared by itself, so
 they can be written in any order, and by several people: `dump stage PASS,PASS… FOLDER FILE…` writes down each program as it was before and after a pass, the pass in Wyve
 is run on what was before, and has to make of it what is after, down to the mistakes. `surfaced` looks names up in a second program, which is written down behind the first. [`scripts/stages.wyv`](scripts/stages.wyv) does that with all programs, with the small ones in
-`small.txt`, which `test.py` once gave to the compiler ([`collect.py`](collect.py)), with those in `aimed.txt` and other files `aimed-….txt`, which are written for the passes, and with those with a word changed. A pass that none of them is changed by has not been compared, and that is an error.
+`small.txt`, which `test.py` once gave to the compiler ([`scripts/collect.wyv`](scripts/collect.wyv)), with those in `aimed.txt` and other files `aimed-….txt`, which are written for the passes, and with those with a word changed. A pass that none of them is changed by has not been compared, and that is an error.
 
 To write one:
 
@@ -91,10 +94,10 @@ bare processor yet, and a piece with something that `Emitted.wyv` leaves out is 
     ./compare whole dump wyvec by-rattle          and that of `wyvec.wyv`, from the files on; some programs are made by both and run
 
 [`Proved.wyv`](Proved.wyv) is the last check, of a whole program: every access is checked against the length that the caller vouches for, and every call is allowed. A program that has come so far has nothing
-wrong in it, so `dump proved` changes one thing in some of its functions, and [`last.py`](last.py) asks both about these, too.
+wrong in it, so `dump proved` changes one thing in some of its functions, and [`scripts/last.wyv`](scripts/last.wyv) asks both about these, too.
 
 After that a program is one [`Linked`](Linked.wyv), all that has a symbol. [`Unused.wyv`](Unused.wyv) leaves out what is passed and never read, [`Alone.wyv`](Alone.wyv) finds the arrays that
-have one name only, [`Threads.wyv`](Threads.wyv) shows that the rounds of a parallel loop do not meet, and [`Wide.wyv`](Wide.wyv) is for machines with 32 bits. `last.py` compares these, too.
+have one name only, [`Threads.wyv`](Threads.wyv) shows that the rounds of a parallel loop do not meet, and [`Wide.wyv`](Wide.wyv) is for machines with 32 bits. The same script compares these, too.
 
 ## The optimizer
 
@@ -130,6 +133,16 @@ A method with an `@autoreleasepool` needs a name that no other method has: whoev
     wyvec rattle/wyve/src/sources --ir=mac-arm <file>     the text for LLVM, of which `clang` makes a program; also mac-x86, linux-arm, linux-x86
     ./functions funs dump wyvec                   holds them against each other as well
 
-With `--said` and `--ir` a program that asks `@available` is looked at for each CPU on which it differs: [`Machines.wyv`](Machines.wyv) says which these are, and whether a method does the same there. For that both versions go through [`Facts.wyv`](Facts.wyv), the first step of the optimizer. [`Rounds.wyv`](Rounds.wyv) is the rest of `opt.rt`, with `bits.rt`, and [`Spans.wyv`](Spans.wyv) is `range.rt`. The sweeps, `sweep.rt` and the files that it goes with, are not written in Wyve yet. `--ir` uses the rest, and [`Opening.wyv`](Opening.wyv), which is `opened` in `parallel.rt`. `last.py` holds each against Rattle, `Rounds.wyv` against `unswept`, which is `best` without the sweeps.
+With `--said` and `--ir` a program that asks `@available` is looked at for each CPU on which it differs: [`Machines.wyv`](Machines.wyv) says which these are, and whether a method does the same there. For that both versions go through [`Facts.wyv`](Facts.wyv), the first step of the optimizer. [`Rounds.wyv`](Rounds.wyv) is the rest of `opt.rt`, with `bits.rt`, and [`Spans.wyv`](Spans.wyv) is `range.rt`. `--ir` uses all of it, and [`Opening.wyv`](Opening.wyv), which is `opened` in `parallel.rt`. `scripts/last.wyv` holds each against Rattle, `Rounds.wyv` against `improved` in `opt.rt`.
 
 The notes of a mistake are in one string, one below the other. Its code, `WVN050` and the like, is next to it. [`Said.wyv`](Said.wyv) makes the text of both, with the names as the program has them.
+
+## `wyvec` itself
+
+[`main.wyv`](main.wyv) is the program with its commands, in [`Commands.wyv`](Commands.wyv). `why`, `diff`, `evidence` and `--debug` are not there yet.
+
+    wyvec run selfhost/scripts/build.wyv --release -- <wyvec> <out>     builds it in one file, by any `wyvec` that can
+    wyvec run selfhost/scripts/itself.wyv --release -- <wyvec>          it compiles itself, and the result does so again: both have to be the same
+
+In the repository the program has none of the library's texts: [`TextsInside.wyv`](TextsInside.wyv) says so, and `WYVE_SOURCES` or a folder `sources` beside the
+program has to have them. `build.wyv` writes them into a copy of that file, so that the finished `wyvec` needs no folder.

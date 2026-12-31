@@ -708,7 +708,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
         // long numbers need no look at them where the processor marks what does not fit, if there are enough for that
         BOOL marks = NO; MutableArray<Code *> *each = [MutableArray array]; [Sweeping every:slow into:each];
         for (Code *x in each) { if (x.kind == PackedCode) { String *how = [Worded ofGroup:x.of]; if ([how hasPrefix:@"long_"] || [how hasPrefix:@"unsigned_"]) { marks = YES; } } }
-        if (marks) { Code *w = [Asking when:[Asking is:[Val make:WrapSub of:c.parts[1] and:c.parts[0]] below:[Val count:128]] then:quick]; [Asking only:w in:quick]; }
+        if (marks) { Code *w = [Asking when:[Asking is:[Val make:WrapSub of:c.parts[1] and:c.parts[0]] below:[Val count:48]] then:quick]; [Asking only:w in:quick]; }
     }
     MutableArray<Code *> *out = [Asking one:[Asking when:c then:quick]];
     if (slow) { [out addObjectsFromArray:slow]; } else { Learnt *none = [[Learnt alloc] init]; [out addObjectsFromArray:[self looked:c body:b known:none]]; }

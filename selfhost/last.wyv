@@ -1,5 +1,5 @@
 // Reads what `dump proved` writes: all that a program has when it is checked, and some of its functions with something changed in them. Prints for each what
-// `Proved.wyv` says of it, which `last.py` holds against what `verify.rt` says. And reads what `dump after` writes, and prints what the steps after the check
+// `Proved.wyv` says of it, which `scripts/last.wyv` holds against what `verify.rt` says. And reads what `dump after` writes, and prints what the steps after the check
 // make of it.
 
 #import "Tree.wyv"

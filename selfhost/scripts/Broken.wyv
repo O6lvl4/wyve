@@ -1,0 +1,588 @@
+// Texts for the first parts of the compiler, right or nearly, made at random: numbers and signs that break a program, expressions, statements, declarations, packages, constants.
+// How the rules are written says Shapes.wyv.
+
+#import "Shell.wyv"
+#import "Programs.wyv"
+#import "Shapes.wyv"
+
+@interface Broken : Object
+@property (strong) Shapes *shapes;
+- (instancetype)init;
+/// A few numbers, or a part of a program with something in it that should not be
+- (String *)broken:(Array<String *> *)texts seed:(UInteger)seed;
+/// Where a character begins, at `i` or before it
++ (UInteger)start:(UInteger)i in:(String *)text;
++ (void)givingRules:(Shapes *)s;
++ (void)expressionRules:(Shapes *)s;
++ (void)statementRules:(Shapes *)s;
++ (void)declarationRules:(Shapes *)s;
++ (void)beforeRules:(Shapes *)s;
++ (void)beforeTypesRules:(Shapes *)s;
++ (void)holdingRules:(Shapes *)s;
++ (void)packageRules:(Shapes *)s;
++ (void)contentRules:(Shapes *)s;
++ (void)severalTypesRules:(Shapes *)s;
++ (void)brokenRules:(Shapes *)s;
++ (void)constantRules:(Shapes *)s;
++ (void)enumerationRules:(Shapes *)s;
++ (void)fileRules:(Shapes *)s;
+@end
+@implementation Broken
+- (instancetype)init
+{
+    Shapes *s = [[Shapes alloc] init]; self.shapes = s;
+    [Broken givingRules:s]; [Broken expressionRules:s]; [Broken statementRules:s]; [Broken declarationRules:s]; [Broken beforeRules:s]; [Broken beforeTypesRules:s]; [Broken holdingRules:s]; [Broken packageRules:s]; [Broken contentRules:s]; [Broken severalTypesRules:s]; [Broken brokenRules:s]; [Broken constantRules:s]; [Broken enumerationRules:s]; [Broken fileRules:s];
+    return self;
+}
++ (UInteger)start:(UInteger)i in:(String *)text { UInteger k = i; while (k > 0 && k < text.length && text[k] >= 128 && text[k] < 192) { k -= 1; } return k; }
+- (String *)broken:(Array<String *> *)texts seed:(UInteger)seed
+{
+    Chance *r = [Chance seed:seed]; if ([r below:3] == 0) { return [self.shapes made:@"numbers" seed:seed]; }
+    String *s = texts[[r below:texts.count]]; UInteger a = [Broken start:[r below:MAX(s.length, 1)] in:s]; UInteger e = [Broken start:MIN(a + 1 + [r below:900], s.length) in:s];
+    String *t = [s substringFrom:a length:MAX(e, a) - a]; UInteger times = 1 + [r below:3];
+    for (UInteger k = 0; k < times; k++) {
+        UInteger j = [Broken start:[r below:t.length + 1] in:t]; UInteger w = [r below:100]; String *bit = [self.shapes made:@"bit" seed:seed * 4 + k]; String *front = [t substringToIndex:j];
+        if (w < 70) { t = [String stringWithFormat:@"%@%@%@", front, bit, [t substringFromIndex:j]]; }
+        else if (w < 90) { t = [front stringByAppendingString:[t substringFromIndex:MAX(j, [Broken start:MIN(j + 1 + [r below:4], t.length) in:t])]]; }
+        else { t = [front stringByAppendingString:bit]; }
+    }
+    return t;
+}
+/// What is put into a text to break it, and a number as somebody might write it, or nearly
++ (void)brokenRules:(Shapes *)s
+{
+    [s rule:@"bit" of:@[@"'", @"\\", @"\"", @"@", @"@\"", @"/*", @"*/", @"//", @"~#", @"~#import ", @"~#import \"a\"", @"~#pragma mark x", @"~#pragma x", @"~#define N", @"~#if", @"@[",
+        @"@{", @"@(", @"@'", @"@1", @"@YES", @"@symbol(\"a", @"@link(\"b\")", @"0x", @"0x1.8p1", @"0x1p", @"1e", @"1e+", @"08", @"0777", @"1.5f", @"2ull", @"2abc", @"usize", @"é", @"'é'",
+        @"'\\é'", @"'\\n'", @"''", @"'''", @"'a", @"\\q", @"$", @"a$b", @"\t", @"\r", @"…", @"\n", @"`", @"~~", @"?", @".5", @".", @"..", @"<<=", @"&&", @"|=", @"^=", @"0x1.p-3f",
+        @"0xffffffffffffffff", @"0x1ffffffffffffffff", @"18446744073709551615", @"18446744073709551616", @"01777777777777777777777", @"02777777777777777777777", @"1e400", @"1e-400",
+        @"1e39f", @"3.4028235e38f", @"3.4028236e38f", @"@\"a\" @\"b\"", @"@\"\\n\\0\\\"x\"", @"@\"é\\t\""]];
+    [s rule:@"digit" of:@[@"0", @"1", @"2", @"3", @"4", @"5", @"6", @"7", @"8", @"9"]];
+    [s rule:@"hex" of:@[@"0", @"1", @"2", @"3", @"4", @"5", @"6", @"7", @"8", @"9", @"a", @"b", @"c", @"d", @"e", @"f", @"A", @"B", @"C", @"D", @"E", @"F"]];
+    [s rule:@"number" of:@[@"~{1-21 ~digit~}~[~|u~|UL~|LLU~|lu~|x~|_~]", @"~{1-20 ~digit~}.~{0-20 ~digit~}~[~|e~<-330,330>~|E+~<0,330>~]",
+        @"~{1-12 ~digit~}.~{0-12 ~digit~}~[~|e~<-46,46>~|E+~<0,46>~]~[f~|F~]", @"0x~{0-18 ~hex~}~[~|u~|L~|g~]",
+        @"0x~{0-9 ~hex~}.~{0-9 ~hex~}~[~|p~<-1100,1100>~|P+~<0,140>~|p~]~[~|f~|F~|z~]", @"0~{1-23 ~<0,7>~}",
+        @"~[1~|9007199254740993~|0.1~|8388608.5~|16777217~]~[~|e~<-320,320>~|E+~<0,320>~]~[~|f~]"]];
+    [s rule:@"numbers" of:@[@"2 ~number", @"~{6-6 ~number~| ~}"]];
+}
+/// Constants to be worked out, right or nearly, of all types and by all signs, with numbers near the ends of the types. `near` is the rule for the names so far
++ (void)constantRules:(Shapes *)s
+{
+    [s rule:@"small_end" of:@[@"0", @"1", @"2", @"3", @"5", @"7", @"8", @"31", @"32", @"33", @"63", @"64", @"127", @"128", @"255"]];
+    [s rule:@"int_end" of:@[@"0", @"1", @"2", @"3", @"5", @"7", @"8", @"31", @"32", @"33", @"63", @"64", @"127", @"128", @"255", @"256", @"65535", @"16777216", @"16777217", @"2147483647"]];
+    [s rule:@"half_end" of:@[@"0", @"1", @"2", @"3", @"5", @"7", @"8", @"31", @"32", @"33", @"63", @"64", @"127", @"128", @"255", @"256", @"65535", @"16777216", @"16777217", @"2147483647",
+        @"2147483648", @"2147483649", @"4294967295"]];
+    [s rule:@"any_end" of:@[@"0", @"1", @"2", @"3", @"5", @"7", @"8", @"31", @"32", @"33", @"63", @"64", @"127", @"128", @"255", @"256", @"65535", @"16777216", @"16777217", @"2147483647",
+        @"2147483648", @"2147483649", @"4294967295", @"4294967296", @"9007199254740992", @"9007199254740993", @"4611686018427387904", @"9223372036854775807", @"9223372036854775808",
+        @"9223372036854775809", @"18446744073709551615"]];
+    [s rule:@"given" of:@[@"M_PI", @"M_E", @"M_SQRT1_2", @"INT_MAX", @"INT_MIN", @"INT64_MIN", @"IntegerMax", @"IntegerMin", @"UIntegerMax", @"UINT_MAX", @"UINT8_MAX", @"INFINITY", @"NAN",
+        @"FLT_MAX", @"FLT_MIN", @"FLT_EPSILON", @"DBL_MAX", @"DBL_MIN", @"DBL_EPSILON", @"INT64_MAX", @"UINT64_MAX", @"M_2_SQRTPI"]];
+    [s rule:@"near0" of:@[@"1"]];
+    [s rule:@"near1" of:@[@"C0"]];
+    [s rule:@"near2" of:@[@"C0", @"C1"]];
+    [s rule:@"near3" of:@[@"C0", @"C1", @"C2"]];
+    [s rule:@"leaf" of:@[@"4 ~given", @"2 ~[later~|nothing~|[T f]~|@\"s\"~|YES~|sqrt(2.0)~|xs[0]~]", @"38 ~*near", @"56 ~*own"]];
+    [s rule:@"own_small" of:@[@"95 ~small_end", @"5 ~any_end"]];
+    [s rule:@"own_int" of:@[@"95 ~int_end", @"5 ~any_end"]];
+    [s rule:@"own_half" of:@[@"95 ~half_end", @"5 ~any_end"]];
+    [s rule:@"own_any" of:@[@"~any_end"]];
+    [s rule:@"own_bool" of:@[@"YES", @"NO"]];
+    [s rule:@"own_text" of:@[@"@\"a\"", @"@\"b\\n\"", @"~*near"]];
+    [s rule:@"own_float" of:@[@"1.5f", @"0.1f", @"3", @"16777217", @"1e30f", @"0.0f", @"2.0"]];
+    [s rule:@"own_double" of:@[@"1.5", @"0.1", @"3", @"9007199254740993", @"1e300", @"0.0", @"2.5f"]];
+    [s rule:@"a_number" of:@[@"2 ~:t=int~;~:own=own_int~;~:by=whole~;", @"~:t=UInteger~;~:own=own_any~;~:by=whole~;", @"~:t=Integer~;~:own=own_any~;~:by=whole~;",
+        @"~:t=UInt32~;~:own=own_half~;~:by=whole~;", @"~:t=Byte~;~:own=own_small~;~:by=whole~;", @"~:t=UInt64~;~:own=own_any~;~:by=whole~;", @"~:t=Int64~;~:own=own_any~;~:by=whole~;",
+        @"2 ~:t=float~;~:own=own_float~;~:by=real~;", @"2 ~:t=double~;~:own=own_double~;~:by=real~;"]];
+    [s rule:@"a_type" of:@[@"12 ~*pick_number", @"~:t=BOOL~;~:own=own_bool~;~:by=truth~;", @"~:t=String *~;~:own=own_text~;~:by=text~;"]];
+    [s rule:@"value" of:@[@"40 ~leaf", @"60 ~!3(~*by~|~leaf~)"]];
+    [s rule:@"other" of:@[@"~*pick_number~^value"]];
+    [s rule:@"asked" of:@[@"~:own=own_bool~;~:by=truth~;~^value"]];
+    [s rule:@"whole" of:@[@"(~^value ~[+~|-~|*~|/~] ~^value)", @"-~^value", @"(~t)(~other)", @"(~asked ? ~^value : ~^value)", @"~[MIN~|MAX~](~^value, ~^value)", @"~10(~other~|~^value~)",
+        @"(~^value ~[+~|-~|*~|/~|%~|&~||~|^~|<<~|>>~] ~^value)", @"(~^value ~[<<~|>>~|/~|%~] ~[1~|3~|8~|31~|0~|64~|-1~])", @"~~~^value"]];
+    [s rule:@"real" of:@[@"(~^value ~[+~|-~|*~|/~] ~^value)", @"-~^value", @"(~t)(~other)", @"(~asked ? ~^value : ~^value)", @"~[MIN~|MAX~](~^value, ~^value)", @"~10(~other~|~^value~)",
+        @"(~^value ~2(~[%~|&~|<<~]~|~[+~|-~|*~|/~]~) ~^value)", @"~^value"]];
+    [s rule:@"text" of:@[@"(~^value ~[+~|-~|*~|/~] ~^value)", @"-~^value", @"(~t)(~other)", @"(~asked ? ~^value : ~^value)", @"~[MIN~|MAX~](~^value, ~^value)", @"~10(~other~|~^value~)",
+        @"(~^value + ~^value)", @"~^value"]];
+    [s rule:@"truth" of:@[@"~*pick_number~^value ~[<~|<=~|>~|>=~|==~|!=~] ~^value", @"!~^value", @"(~^value ~[&&~||~] ~^value)", @"(~^value ? ~^value : ~^value)"]];
+    [s rule:@"constant" of:@[@"const ~t ~97(~n~|~[C0~|M_PI~|INT_MAX~]~) = ~@0value;"]];
+    [s rule:@"a_constant" of:@[@"~*pick_type~constant"]];
+    [s rule:@"worked_out" of:@[
+        @"~:pick_number=a_number~;~:pick_type=a_type~;~:n=C0~;~:near=near0~;~a_constant\n~75(~:n=C1~;~:near=near1~;~a_constant\n~67(~:n=C2~;~:near=near2~;~a_constant\n~50(~:n=C3~;~:near=near3~;~a_constant\n~)~)~)~50(const int later = 4;\n~)"]];
+}
+/// Enumerations and what is made of their names, and constant arrays, right or nearly
++ (void)enumerationRules:(Shapes *)s
+{
+    [s rule:@"of_Color" of:@[@"Red", @"Green", @"Blue"]];
+    [s rule:@"some_Color" of:@[@"~50(~:x=Red~;~a_case ~:x=Green~;~a_case ~:x=Blue~;~a_case~|~50(~:x=Red~;~a_case~) ~50(~:x=Green~;~a_case~) ~50(~:x=Blue~;~a_case~)~)"]];
+    [s rule:@"enum_Color" of:@[@"typedef enum~[~| : int~| Tag~] { Red~8(~[ = ~of_Color~| = 3~]~), Green~8(~[ = ~of_Color~| = 3~]~), Blue~8(~[ = ~of_Color~| = 3~]~) } Color;\n"]];
+    [s rule:@"of_Shape" of:@[@"Square", @"Circle"]];
+    [s rule:@"some_Shape" of:@[@"~50(~:x=Square~;~a_case ~:x=Circle~;~a_case~|~50(~:x=Square~;~a_case~) ~50(~:x=Circle~;~a_case~)~)"]];
+    [s rule:@"enum_Shape" of:@[@"typedef enum~[~| : int~| Tag~] { Square~8(~[ = ~of_Shape~| = 3~]~), Circle~8(~[ = ~of_Shape~| = 3~]~) } Shape;\n"]];
+    [s rule:@"of_Many" of:@[@"M0", @"M1", @"M2", @"M3", @"M4", @"M5", @"M6", @"M7", @"M8"]];
+    [s rule:@"some_Many" of:@[
+        @"~50(~:x=M0~;~a_case ~:x=M1~;~a_case ~:x=M2~;~a_case ~:x=M3~;~a_case ~:x=M4~;~a_case ~:x=M5~;~a_case ~:x=M6~;~a_case ~:x=M7~;~a_case ~:x=M8~;~a_case~|~50(~:x=M0~;~a_case~) ~50(~:x=M1~;~a_case~) ~50(~:x=M2~;~a_case~) ~50(~:x=M3~;~a_case~) ~50(~:x=M4~;~a_case~) ~50(~:x=M5~;~a_case~) ~50(~:x=M6~;~a_case~) ~50(~:x=M7~;~a_case~) ~50(~:x=M8~;~a_case~)~)"]];
+    [s rule:@"enum_Many" of:@[
+        @"typedef enum~[~| : int~| Tag~] { M0~8(~[ = ~of_Many~| = 3~]~), M1~8(~[ = ~of_Many~| = 3~]~), M2~8(~[ = ~of_Many~| = 3~]~), M3~8(~[ = ~of_Many~| = 3~]~), M4~8(~[ = ~of_Many~| = 3~]~), M5~8(~[ = ~of_Many~| = 3~]~), M6~8(~[ = ~of_Many~| = 3~]~), M7~8(~[ = ~of_Many~| = 3~]~), M8~8(~[ = ~of_Many~| = 3~]~) } Many;\n"]];
+    [s rule:@"kind" of:@[@"Color", @"Shape", @"Many"]];
+    [s rule:@"kinds" of:@[@"~:k=Color~;~:names=of_Color~;~:some=some_Color~;", @"~:k=Shape~;~:names=of_Shape~;~:some=some_Shape~;", @"~:k=Many~;~:names=of_Many~;~:some=some_Many~;"]];
+    [s rule:@"name" of:@[@"~75(~*names~|~[Red~|Square~|M3~|7~|x~|N~]~)"]];
+    [s rule:@"a_case" of:@[@"case ~97(~x~|~name~): break;"]];
+    [s rule:@"table" of:@[@"const int ~10(N~|N~<0,98>~) = ~[4~|2~|0~|Red~];", @"const ~[int~|float~|Byte~|Ball~] TABLE[~[~|N~|4~|2~]] = {~{0-4 ~[1~|2~|N~|Red~|2 + N~|1.5f~]~|, ~}};",
+        @"const ~[String *~|String *const ~]WORDS[~[~|N~|3~|70000~]] = {~{1-4 ~[@\"a\"~|@\"b\"~|SAID~|N~]~|, ~}};", @"const String *SAID = @\"said\";"]];
+    [s rule:@"use" of:@[@"~*pick~:on=~[k~|p.kind~|self.kind~]~;~a_use"]];
+    [s rule:@"a_use" of:@[@"switch (~on) { ~*some ~33(default: break;~) }", @"~k k = ~name;", @"{ ~k ~[k~|j~] = ~name; k = ~name; if (k ~[==~|!=~] ~name) { int k = 3; k = Red; } }",
+        @"~on ~[=~|==~|!=~] ~name;", @"~k *k; k = ~name;", @"return TABLE[k];", @"int s = TABLE.count; for (int x in TABLE) { s += x; }", @"String *w = WORDS[1];",
+        @"int TABLE = 3; TABLE += 1;", @"[xs each:^(int x) { y = TABLE[x]; }];", @"TABLE[0] = 2;"]];
+    [s rule:@"cases" parts:@[@"~:pick=kinds~;~90(~enum_Color~)~90(~enum_Shape~)~90(~enum_Many~)~80(const int N = 3;\n~)~{0-3 ~table~|\n~}\n",
+        @"@interface T : Struct\n@property ~kind kind;\n@property ~75(~kind~|int~) ~3(kind~|other~);\n@end\n@implementation T\n",
+        @"- (int)m:(~kind)k with:(~kind)~[j~|TABLE~] { ~{1-3 ~use~| ~} return 0; }\n+ (~kind)n:(~kind)k { ~use return 0; }\n@end\n"]];
+}
+/// Several of these in one file
++ (void)fileRules:(Shapes *)s
+{
+    [s rule:@"collection" of:@[@"2 ~:kind=Array~;~:low=array~;~:inner=~[int~|Array<int> *~|Array<Array<int> *> *~]~;",
+        @"~:kind=Dictionary~;~:low=dictionary~;~:inner=~[int~|Array<int> *~|Array<Array<int> *> *~]~;", @"~:kind=Set~;~:low=set~;~:inner=~[String *~|Array<int> *~|Array<Array<int> *> *~]~;"]];
+    [s rule:@"three" of:@[@"~:n0=x~;~:n1=y~;~:n2=n~;", @"~:n0=x~;~:n1=n~;~:n2=y~;", @"~:n0=y~;~:n1=x~;~:n2=n~;", @"~:n0=y~;~:n1=n~;~:n2=x~;", @"~:n0=n~;~:n1=x~;~:n2=y~;",
+        @"~:n0=n~;~:n1=y~;~:n2=x~;"]];
+    [s rule:@"expressions" of:@[@"~{8-8 ~[~@0expression~|~@0expression~|~@0type_of~]~|;\n~}\n"]];
+    [s rule:@"statements" of:@[@"~{6-6 ~@0statement~|\n~}\n}\n"]];
+    [s rule:@"earlier" of:@[@"2 ~{1-1 ~@0before~}\n", @"~{2-2 ~@0before~|\n~}\n", @"~{4-4 ~@0before~|\n~}\n"]];
+    [s rule:@"declarations" of:@[@"3 ~a_declaration\n", @"~a_declaration\n~a_declaration\n"]];
+    [s rule:@"a_declaration" of:@[@"2 ~aimed", @"~declaration"]];
+}
+/// A program in which variables are given arrays, dictionaries and sets, in right and wrong ways
++ (void)givingRules:(Shapes *)s
+{
+    [s rule:@"giving" parts:@[
+        @"~:pick=collection~;~*pick~:giving_body=~{2-9 ~@0giving_line~| ~}~;~:giving_head=~[int main(void)~|+ (void)m:(~giving_ty)a~|- (instancetype)initWith:(nonnull ~giving_ty)b ",
+        @"and:(~giving_ty~._Nullable)c~|+ (~giving_ty)m:(~giving_ty)a n:(int)b~|- (id)init~|+ (instancetype)made~|- (id)other~]~;@interface T : Struct\n@property ",
+        @"~giving_ty~.xs;\n@end\n@implementation T\n~giving_head\n{\n    ~giving_body\n}\n@end\n"]];
+    [s rule:@"giving_line" parts:@[
+        @"~:giving_line_v=~giving_x~;~[~giving_ty~giving_line_v = ~giving_value;~|~giving_ty~giving_line_v = ~giving_value;~|~giving_line_v = ~giving_value;~|~giving_line_v = ",
+        @"~giving_value;~|~giving_line_v = ~giving_value;~|{ ~giving_line_more }~|if (n > 1) { ~giving_line_more } else ~giving_line_v = ~giving_value;~|for (int i in ~giving_line_v) { ",
+        @"~giving_line_more }~|for (int i in ~giving_line_v) ~giving_x = ~giving_value;~|for (~giving_ty~giving_line_v in ~giving_x) { ~giving_line_more }~|while (n) { ",
+        @"~giving_line_more }~|for (; n; ~giving_line_v = ~giving_value) { n -= 1; }~|void (^f)(void) = ^{ ~giving_line_more };~|g(&~giving_line_v);~|[~giving_line_v addObject:n];~|n = ",
+        @"~giving_line_v.count;~|n ? ~giving_line_v : ~giving_x;~|do ~giving_line_v = ~giving_value; while (n);~|p.~giving_line_v = ~giving_value;~|@autoreleasepool { ~giving_line_more ",
+        @"}~|switch (n) { case 1: ~giving_line_v = ~giving_value; break; default: ~giving_line_more }~|String *~[~|const ~]s = @\"x\";~|~[WYVString *t;~|WYVObject *o;~|WYV_ENUM(int, ",
+        @"A);~|WYVProgram;~|WYV_ASSUME_NONNULL_END~|WYVOther x;~|UInteger m = UIntegerMax;~|Integer k = IntegerMin;~|UInt64 w;~|Set.x = Object: n;~|_Nullable int q;~]~]"]];
+    [s rule:@"giving_ty" parts:@[@"~[Mutable~|Mutable~|Mutable~|~]~kind~[<~inner>~|<~inner>~|~] *"]];
+    [s rule:@"giving_x" of:@[@"a", @"b", @"c"]];
+    [s rule:@"giving_value" parts:@[
+        @"~[[Mutable~kind ~low]~|[Mutable~kind<~inner> ~low]~|[[Mutable~kind alloc] init]~|[Mutable~kind new]~|~giving_x~|~giving_x~|[~giving_x mutableCopy]~|[~giving_x copy]~|[@[@1, ",
+        @"@2] mutableCopy]~|@[1, 2]~|@{@\"k\": @1}~|[T made:~giving_x]~|[T made:~giving_x by:~giving_x.count]~|~giving_x.xs~|p.~giving_x~|~giving_x[0]~|~giving_x.count > 1 ? ~giving_x : ",
+        @"~giving_x~|[~giving_x subarrayWithRange:MakeRange(0, 1)]~|[~[Array~|MutableArray~|Set~|MutableSet~]~[~|<int>~] ",
+        @"~[arrayWithObject~|arrayWithObjects~|arrayWithArray~|setWithObject~|setWithObjects~|setWithArray~|arrayWithObjects~]:~[1~|1, nil~|1, 2, nil~|1, ",
+        @"2~|nil~|~giving_x~|[MutableArray arrayWithObject:3], nil~|(1, 2), nil~|x count:3~]]~]"]];
+    [s rule:@"giving_line_more" parts:@[@"~!3(~{1-3 ~^giving_line~| ~}~|n += 1;~)"]];
+}
+/// An expression, a type, a format
++ (void)expressionRules:(Shapes *)s
+{
+    [s rule:@"expression" parts:@[
+        @"~[~expression_e ~[+~|-~|*~|/~|%~|<~|<=~|>~|>=~|==~|!=~|&~||~|^~|<<~|>>~|&&~|||~|=~|++~|--~] ~expression_e~|~expression_e ~[+~|-~|*~|/~|%~|<~|==~|&~||~|&&~|||~] ",
+        @"~expression_e~|(~expression_e)~|(~word)~expression_e~|(~word *)~expression_e~[~|.a~]~|((Add *)~expression_e)~expression_dot~|~expression_e ? ~expression_e : ",
+        @"~expression_e~|~expression_e ?: ~expression_e~|~[-~|+~|!~|~~~|&~|++~|--~|await ",
+        @"~]~expression_e~|~expression_v~expression_dot~|~expression_v~expression_dot~expression_dot~|~expression_v[~expression_e][~expression_e]~expression_dot~|xs[~expression_e:3]~|@[",
+        @"~expression_many]~|@{~{0-3 ~[~expression_e~|1~|@\"k\"~]: ~expression_e~|, ",
+        @"~}}~|~[fma~|fmaf~|f~|arc4random~|arc4random_uniform~](~expression_many)~expression_dot~|fma(~expression_e, ~expression_e, ~expression_e)~|(Ball){~[~expression_many~|.x = ",
+        @"~expression_e, .p = {~expression_many}~|{~expression_many}, {1}~|.x 3~]}~|[~expression_v ~[count~|go:~expression_e~|at:~expression_e by:~expression_e~|at:~expression_e ",
+        @":~expression_e~|at:~expression_e:~expression_e~|if:3 for:2~|3~]]~expression_dot~|[~expression_e length]~expression_dot~|[[~word alloc] ",
+        @"~[init~|initWith:~expression_e~|go~]]~|[~word ~[alloc~|new~|array~|init~]]~|[~[Array~|MutableArray~|MutableArray<int>~|Array<int>~|Array<String *>~] ",
+        @"~[arrayWithLength:~expression_e~|array~|x~]]~|[p.xs[~expression_e]~[~|[2]~|.q~|.q[3]~] go]~|[~[String~|MutableString~|Other~] ",
+        @"stringWithFormat:~[~expression_literal~|~expression_literal~|~expression_literal~|~expression_v~]~[~|, ~expression_e~|, ~expression_e, ~expression_e~|, ",
+        @"a~]]~expression_dot~|[s ~[stringByAppendingFormat~|appendFormat~]:~[~expression_literal~|~expression_literal~|~expression_v~]~[~|, ~expression_e~]]~|[~[xs~|[xs copy]~] ",
+        @"~[sortUsingSelector~|sortedArrayUsingSelector~|keysSortedByValueUsingSelector~]:~[@selector~|@selector~|@selector~|x~|@other~](~[compare:~|compare:~|caseInsensitiveCompare:~|o",
+        @"ther:~|compare~])]~expression_dot~|[p respondsToSelector:~[@selector(play:to:)~|@selector()~|@selector(3)~|@selector(a:~|x~|@selector(b)~]]~|^~[~|~|int ~|Node ",
+        @"*~]~[~|(void)~|()~|(~word a, Ball *b)~|(int a, Dictionary *bindings)~|(Dictionary *b)~] { return ~expression_e; ~[~|{ }~|@{1: 2};~] ~[}~|}~|}~|~]~|sizeof(xs) / ",
+        @"sizeof(xs[0])~|sizeof(xs) / sizeof(*xs)~|~[sizeof(xs) / sizeof(ys[0])~|sizeof(int)~|sizeof(xs) / sizeof(xs[1])~]~|@available(znver4)~|~[~|)~|@interface~|;~|x~]~]"]];
+    [s rule:@"format" of:@[@"3 ~{1-1 ~format_piece~}", @"~{2-2 ~format_piece~}", @"~{3-3 ~format_piece~}"]];
+    [s rule:@"format_piece" parts:@[
+        @"~30(~[%~|%~|%%~|a: ~| ~|é~]~|%~[~|~|~|-~|0~|+~| ~|-0~|+ ~]~[~|~|~|8~|12~|999~|1000~|0001000~|007~]~[~|~|~|.2~|.20~|.21~|.0021~|.~]~[d~|i~|ld~|li~|lld~|lli~|zd~|zi~|zu~|lu~|u~|",
+        @"llu~|c~|f~|g~|x~|lx~|llx~|zx~|X~|lX~|llX~|zX~|@~|@~|@~|@~|s~|l~|q_x~|~#x~|~]~)"]];
+    [s rule:@"word" of:@[
+        @"a", @"b", @"xs", @"p", @"Ball", @"String", @"Array", @"MutableArray", @"MutableString", @"int", @"BOOL", @"long", @"unichar", @"bool", @"short", @"size_t", @"true", @"false", @"super",
+        @"for", @"Byte", @"Dictionary", @"Set", @"UInt64", @"Struct", @"id"]];
+    [s rule:@"type_of" of:@[
+        @"2 ~word", @"~word *", @"Array<~type_of_t> *", @"MutableArray<~type_of_t> *", @"Dictionary<~type_of_t> *", @"MutableDictionary<~word, ~type_of_t> *",
+        @"MutableDictionary<String *, ~type_of_t> *", @"~[Set~|MutableSet~]~[~|<~type_of_t>~] *", @"const ~type_of_t",
+        @"~word ~[~|*~](^~[~|~|name~])(~[void~|~|~type_of_t, ~type_of_t x~|~word *a~])", @"Node **", @"3"]];
+    [s rule:@"type_of_t" parts:@[@"~!3(~^type_of~|~word~)"]];
+    [s rule:@"expression_e" parts:@[@"~!4(~^expression~|~[1~|a~|2.5~|@\"s\"~|0x10~|1.5f~|YES~]~)"]];
+    [s rule:@"expression_dot" of:@[@"3 ", @".f", @".f.g", @"[~expression_e]", @"[~expression_e].h", @".k[~expression_e]"]];
+    [s rule:@"expression_v" of:@[@"a", @"xs", @"p.q", @"p.q.r", @"self.t", @"p.rows.lastObject", @"p.firstObject.b"]];
+    [s rule:@"expression_many" parts:@[@"~{0-3 ~expression_e~|, ~}~[~|~|~|,~]"]];
+    [s rule:@"expression_literal" parts:@[@"@\"~format\""]];
+}
+/// A statement
++ (void)statementRules:(Shapes *)s
+{
+    [s rule:@"statement" parts:@[
+        @"~:statement_s=~[~[int~|float~|double~|BOOL~|UInteger~|Byte~|Ball~|String *~|String~|Ball *~|Range~|long~|char~|auto~|Node *~] ~[~{1-1 ~statement_one~|, ~}~|~{1-1 ",
+        @"~statement_one~|, ~}~|~{1-1 ~statement_one~|, ~}~|~{2-2 ~statement_one~|, ~}~|~{3-3 ~statement_one~|, ~}~];~|~statement_grows~|~statement_grows~|~statement_grows~|~[const ",
+        @"~|const ~|static const ~|static ~|const const ~]~statement_inner~|const int a~[~| = 1~|[2]~|, b = 2~];~|if (~[~statement_e~|1~|0~|a = 1~|@available(znver4)~|!@available(sme, ",
+        @"tested)~|@available(tested)~|@available()~|@available(*)~|@available(macOS)~|@available(x)~|@available(avx2) && a~|self = [super init]~|(self = [super init])~]) ",
+        @"~statement_body~[~|~| else ~statement_body~]~|while (~[~statement_e~|1~|n~]) ~statement_body~|do ~statement_body while (~[~statement_e~|1~|a < b~|!a~|n~]);~|do n++;~|for ",
+        @"(UInteger i = ~[0~|3~|n~]; ~[i~|i + 2~|i + 18446744073709551615~|j~|i * 2~] ~[<~|<~|<=~] ~statement_e; ~[i++~|i++~|i += 1~|++i~|i++, n--~]) ~statement_body~|for (~[~|int i = ",
+        @"0~|~statement_step~|~statement_step, ~statement_step~|Node *a = b~|auto i = 0~|Ball b~]; ~[~|~statement_e~]; ~[~|~statement_step~|~statement_step, ~statement_step~]) ",
+        @"~statement_body~|for (~[int~|const int~|String *~|Ball~|Node *~|auto~|float~|long~|Array<int> *~|MutableArray<int> *~|Dictionary<int> *~|MutableDictionary<String *, int> ",
+        @"*~|const Ball~|const String *~] ~statement_n ~[in~|in~|in~|in~|on~] ~statement_over) ~statement_body~|switch (~[~statement_e~|a~|r.error~|r.error~]) { ~{0-4 ~statement_case~| ",
+        @"~} }~|switch (r.error) { ~{0-3 ~[case NotFound: ~|case NotReadable: ~|case NotANumber: ~]break;~| ~} }~|switch (a) { case 1: ~statement_inner ~[break;~|~] case 2: ",
+        @"~statement_inner ~[break;~|return;~] ~[default: ~statement_inner~|~] }~|return ~[~|~statement_e~|~statement_copy~|[~statement_copy mutableCopy]~|@[1, 2]~|[@[1, 2] ",
+        @"mutableCopy]~|@{@\"a\": 1}~|[@{} mutableCopy]~|[MutableArray array]~|[MutableDictionary dictionary]~|[@[1] containsObject:a]~|@[@{}]~];~|~statement_step;~|~statement_x = ",
+        @"~statement_e, ~statement_x = ~statement_e;~|~[xs[1]~|p.xs[i]~|ps[i].x~|p.b[i].h[j]~|p.b[i].h[j].k~|xs[1][2]~|xs[1:2]~|3~] ",
+        @"~[=~|+=~|-=~|*=~|/=~|%=~|&=~||=~|^=~|<<=~|>>=~|<~|++~|--~|= b =~|-= c +=~] ~statement_e;~|p.d = ~[@{1: 2}~|[@{1: 2} mutableCopy]~|[@{} ",
+        @"copy]~];~|~[Log~|Print~](~[@~|@~|@~|x~]\"~format\"~[~|, ~statement_e~|, a, b~]);~|Log(name);~|[~[Ticks shared~|T go~]].count += 1;~|[T ",
+        @"go:~statement_e];~|exit(1);~|@autoreleasepool ~statement_body~|@synchronized(t) ~statement_body~|@~[try~|throw~|end~] { }~|~[switch (a) { default: break; default: break; ",
+        @"}~|int a[1] = {1, 2};~|Array<int> *a = @[1, a];~|MutableDictionary<int> *d = [@{@\"k\": d} mutableCopy];~|[int shared].x = 1;~|@synchronized(3) { }~|if (@available(3)) { ",
+        @"}~|__block int a = 1;~|__weak T a;~|__strong T *a;~|break;~|continue;~|break~|else { }~|goto x;~|case 1:~|async f();~|void f();~|NSLog(@\"a\");~|printf(\"a\");~|long a = ",
+        @"1;~|short b;~|bool c = 1;~|await [T f];~|Async<int> *a = [T f];~|Async<int> a;~|auto const a = 1;~|auto a;~|int (^f)(int) = ^(int a) { return a; };~|int (^f)(int);~|int ",
+        @"(^)(int) f = g;~|Ball (^f)(void) = 3;~|void (^exit)(int) = ^(int a) { };~|int (a);~|f(3);~|a b c;~|;~|{ }~]~]~;~statement_s"]];
+    [s rule:@"statement_one" of:@[
+        @"~statement_n", @"~statement_n = ~statement_e", @"~statement_n = b = ~statement_e", @"~statement_n = xs[~[1~|i + 1~|[T f]~|g(1)~|@[1]~]] = 3", @"~statement_n = f(1) = 2",
+        @"~statement_n = {~{0-3 ~statement_e~|, ~}}", @"~statement_n[4]", @"~statement_n[] = {~{0-5 ~statement_e~|, ~}}", @"~statement_n[2] = {1, 2, ~statement_e}", @"~statement_n[]",
+        @"~statement_n[2][3]", @"~statement_n[2][2] = {{1, 2}, {~statement_e}}", @"~statement_n[][2] = {~[0~|{1}~|1, 2~|{1, 2}, {3,}~]}", @"~statement_n[][2]", @"*~statement_n = ~statement_e",
+        @"*~statement_n", @"~statement_n 3"]];
+    [s rule:@"statement_grows" parts:@[
+        @"~:v1=~[Array~|MutableArray~|MutableArray~|Dictionary~|MutableDictionary~|Set~|MutableSet~|MutableString~]~;~v1~[~|~|<~statement_held>~|<~statement_held>~|<~statement_keyed>~] ",
+        @"*~statement_n~[ = ~[[~v1 array]~|[~v1 new]~|[[~v1 alloc] init]~|[~v1<int> array]~|[~v1 arrayWithCapacity:~statement_e]~|[~v1 arrayWithLength:~statement_e]~|[[~v1 alloc] ",
+        @"initWithLength:3]~|[[~v1 alloc] initWithCapacity:3]~|[~v1 string]~|[~v1 dictionary]~|[[~v1 new] init]~|[~v1<int> dictionary]~|[~v1 dictionaryWithCapacity:3]~|[[~v1 alloc] ",
+        @"initx]~|[~v1 set]~|[~v1 setWithArray:@[1, 2]]~|[~v1 setWithArray:xs]~|[[~v1 alloc] initWithArray:xs]~|[~v1 setWithSet:s]~|[[~v1 alloc] initWithSet:s]~|[[~v1 alloc] go]~|[[~v1 ",
+        @"new] set]~|[~v1 stringWithString:@\"a\"]~|[~v1 stringWithCapacity:9]~|[[~v1 alloc] initWithString:s]~|[~v1 stringWithFormat:@\"%d\", 1]~|[~v1 arrayWithObjects:1, 2, nil]~|[@[1, ",
+        @"2] mutableCopy]~|[@[1, 2] copy]~|@[1, 2, xs]~|[@{@\"a\": 1} mutableCopy]~|@{@\"a\": 1, @\"b\": 2}~|@{1: 2, 1: 3}~|~statement_copy~|[~statement_copy ",
+        @"mutableCopy]~|~statement_over~|[s mutableCopy]~|[[T f] mutableCopy]~|s.values~|nil~|~statement_e~]~| = ~[[~v1 array]~|[~v1 new]~|[[~v1 alloc] init]~|[~v1<int> array]~|[~v1 ",
+        @"arrayWithCapacity:~statement_e]~|[~v1 arrayWithLength:~statement_e]~|[[~v1 alloc] initWithLength:3]~|[[~v1 alloc] initWithCapacity:3]~|[~v1 string]~|[~v1 dictionary]~|[[~v1 ",
+        @"new] init]~|[~v1<int> dictionary]~|[~v1 dictionaryWithCapacity:3]~|[[~v1 alloc] initx]~|[~v1 set]~|[~v1 setWithArray:@[1, 2]]~|[~v1 setWithArray:xs]~|[[~v1 alloc] ",
+        @"initWithArray:xs]~|[~v1 setWithSet:s]~|[[~v1 alloc] initWithSet:s]~|[[~v1 alloc] go]~|[[~v1 new] set]~|[~v1 stringWithString:@\"a\"]~|[~v1 stringWithCapacity:9]~|[[~v1 alloc] ",
+        @"initWithString:s]~|[~v1 stringWithFormat:@\"%d\", 1]~|[~v1 arrayWithObjects:1, 2, nil]~|[@[1, 2] mutableCopy]~|[@[1, 2] copy]~|@[1, 2, xs]~|[@{@\"a\": 1} mutableCopy]~|@{@\"a\": 1, ",
+        @"@\"b\": 2}~|@{1: 2, 1: 3}~|~statement_copy~|[~statement_copy mutableCopy]~|~statement_over~|[s mutableCopy]~|[[T f] mutableCopy]~|s.values~|nil~|~statement_e~]~| = ~[[~v1 ",
+        @"array]~|[~v1 new]~|[[~v1 alloc] init]~|[~v1<int> array]~|[~v1 arrayWithCapacity:~statement_e]~|[~v1 arrayWithLength:~statement_e]~|[[~v1 alloc] initWithLength:3]~|[[~v1 ",
+        @"alloc] initWithCapacity:3]~|[~v1 string]~|[~v1 dictionary]~|[[~v1 new] init]~|[~v1<int> dictionary]~|[~v1 dictionaryWithCapacity:3]~|[[~v1 alloc] initx]~|[~v1 set]~|[~v1 ",
+        @"setWithArray:@[1, 2]]~|[~v1 setWithArray:xs]~|[[~v1 alloc] initWithArray:xs]~|[~v1 setWithSet:s]~|[[~v1 alloc] initWithSet:s]~|[[~v1 alloc] go]~|[[~v1 new] set]~|[~v1 ",
+        @"stringWithString:@\"a\"]~|[~v1 stringWithCapacity:9]~|[[~v1 alloc] initWithString:s]~|[~v1 stringWithFormat:@\"%d\", 1]~|[~v1 arrayWithObjects:1, 2, nil]~|[@[1, 2] ",
+        @"mutableCopy]~|[@[1, 2] copy]~|@[1, 2, xs]~|[@{@\"a\": 1} mutableCopy]~|@{@\"a\": 1, @\"b\": 2}~|@{1: 2, 1: 3}~|~statement_copy~|[~statement_copy mutableCopy]~|~statement_over~|[s ",
+        @"mutableCopy]~|[[T f] mutableCopy]~|s.values~|nil~|~statement_e~]~|~| = ~[[~v1 array]~|[~v1 new]~|[[~v1 alloc] init]~|[~v1<int> array]~|[~v1 ",
+        @"arrayWithCapacity:~statement_e]~|[~v1 arrayWithLength:~statement_e]~|[[~v1 alloc] initWithLength:3]~|[[~v1 alloc] initWithCapacity:3]~|[~v1 string]~|[~v1 dictionary]~|[[~v1 ",
+        @"new] init]~|[~v1<int> dictionary]~|[~v1 dictionaryWithCapacity:3]~|[[~v1 alloc] initx]~|[~v1 set]~|[~v1 setWithArray:@[1, 2]]~|[~v1 setWithArray:xs]~|[[~v1 alloc] ",
+        @"initWithArray:xs]~|[~v1 setWithSet:s]~|[[~v1 alloc] initWithSet:s]~|[[~v1 alloc] go]~|[[~v1 new] set]~|[~v1 stringWithString:@\"a\"]~|[~v1 stringWithCapacity:9]~|[[~v1 alloc] ",
+        @"initWithString:s]~|[~v1 stringWithFormat:@\"%d\", 1]~|[~v1 arrayWithObjects:1, 2, nil]~|[@[1, 2] mutableCopy]~|[@[1, 2] copy]~|@[1, 2, xs]~|[@{@\"a\": 1} mutableCopy]~|@{@\"a\": 1, ",
+        @"@\"b\": 2}~|@{1: 2, 1: 3}~|~statement_copy~|[~statement_copy mutableCopy]~|~statement_over~|[s mutableCopy]~|[[T f] mutableCopy]~|s.values~|nil~|~statement_e~], *b = ~[[~v1 ",
+        @"array]~|[~v1 new]~|[[~v1 alloc] init]~|[~v1<int> array]~|[~v1 arrayWithCapacity:~statement_e]~|[~v1 arrayWithLength:~statement_e]~|[[~v1 alloc] initWithLength:3]~|[[~v1 ",
+        @"alloc] initWithCapacity:3]~|[~v1 string]~|[~v1 dictionary]~|[[~v1 new] init]~|[~v1<int> dictionary]~|[~v1 dictionaryWithCapacity:3]~|[[~v1 alloc] initx]~|[~v1 set]~|[~v1 ",
+        @"setWithArray:@[1, 2]]~|[~v1 setWithArray:xs]~|[[~v1 alloc] initWithArray:xs]~|[~v1 setWithSet:s]~|[[~v1 alloc] initWithSet:s]~|[[~v1 alloc] go]~|[[~v1 new] set]~|[~v1 ",
+        @"stringWithString:@\"a\"]~|[~v1 stringWithCapacity:9]~|[[~v1 alloc] initWithString:s]~|[~v1 stringWithFormat:@\"%d\", 1]~|[~v1 arrayWithObjects:1, 2, nil]~|[@[1, 2] ",
+        @"mutableCopy]~|[@[1, 2] copy]~|@[1, 2, xs]~|[@{@\"a\": 1} mutableCopy]~|@{@\"a\": 1, @\"b\": 2}~|@{1: 2, 1: 3}~|~statement_copy~|[~statement_copy mutableCopy]~|~statement_over~|[s ",
+        @"mutableCopy]~|[[T f] mutableCopy]~|s.values~|nil~|~statement_e~]~| = ~[[~v1 array]~|[~v1 new]~|[[~v1 alloc] init]~|[~v1<int> array]~|[~v1 ",
+        @"arrayWithCapacity:~statement_e]~|[~v1 arrayWithLength:~statement_e]~|[[~v1 alloc] initWithLength:3]~|[[~v1 alloc] initWithCapacity:3]~|[~v1 string]~|[~v1 dictionary]~|[[~v1 ",
+        @"new] init]~|[~v1<int> dictionary]~|[~v1 dictionaryWithCapacity:3]~|[[~v1 alloc] initx]~|[~v1 set]~|[~v1 setWithArray:@[1, 2]]~|[~v1 setWithArray:xs]~|[[~v1 alloc] ",
+        @"initWithArray:xs]~|[~v1 setWithSet:s]~|[[~v1 alloc] initWithSet:s]~|[[~v1 alloc] go]~|[[~v1 new] set]~|[~v1 stringWithString:@\"a\"]~|[~v1 stringWithCapacity:9]~|[[~v1 alloc] ",
+        @"initWithString:s]~|[~v1 stringWithFormat:@\"%d\", 1]~|[~v1 arrayWithObjects:1, 2, nil]~|[@[1, 2] mutableCopy]~|[@[1, 2] copy]~|@[1, 2, xs]~|[@{@\"a\": 1} mutableCopy]~|@{@\"a\": 1, ",
+        @"@\"b\": 2}~|@{1: 2, 1: 3}~|~statement_copy~|[~statement_copy mutableCopy]~|~statement_over~|[s mutableCopy]~|[[T f] mutableCopy]~|s.values~|nil~|~statement_e~], c~];"]];
+    [s rule:@"statement_inner" parts:@[@"~!3(~^statement~|~[n++;~|break;~|continue;~|return;~|return 1;~]~)"]];
+    [s rule:@"statement_e" parts:@[@"~@3expression"]];
+    [s rule:@"statement_body" of:@[@"2 { ~{0-3 ~statement_inner~| ~} }", @"~statement_inner"]];
+    [s rule:@"statement_step" of:@[@"~statement_x++", @"++~statement_x", @"~statement_x--", @"~statement_x += ~statement_e", @"~statement_x = ~statement_e", @"i++", @"[T go]", @"f(1)"]];
+    [s rule:@"statement_n" of:@[@"a", @"b", @"xs", @"s"]];
+    [s rule:@"statement_over" of:@[
+        @"2 ~statement_x", @"@[1, 2]", @"[T f]", @"[xs reverseObjectEnumerator]", @"[[p.xs reverseObjectEnumerator] allObjects]", @"~statement_copy", @"rows[i]", @"p.rows[i].items",
+        @"ps[[T f]].xs", @"self.children", @"p.xs[1][2]"]];
+    [s rule:@"statement_case" parts:@[
+        @"~{0-2 ~[case 1:~|case 2:~|case A:~|case NotFound:~|case NotReadable:~|case NotANumber:~|case 'a':~|default:~|case ~statement_e:~]~| ~}~[case 3:~|case B:~|~|~] ~{0-2 ",
+        @"~statement_inner~| ~}~[ break;~| break;~| return;~|~| { break; }~| if (n) break;~| if (n) { continue; } break;~]"]];
+    [s rule:@"statement_copy" parts:@[
+        @"~:statement_copy_who=~[xs~|p.xs~|[T all]~|d~]~;~[[~statement_copy_who sortedArrayUsingComparator:^(int a, int b) { return a - b; }]~|[~statement_copy_who ",
+        @"sortedArrayUsingSelector:@selector(compare:)]~|[~statement_copy_who arrayByAddingObject:~statement_e]~|[~statement_copy_who ",
+        @"arrayByAddingObjectsFromArray:ys]~|[[~statement_copy_who reverseObjectEnumerator] allObjects]~|[~statement_copy_who subarrayWithRange:MakeRange(0, 2)]~|[~statement_copy_who ",
+        @"copy]~|[~statement_copy_who mutableCopy]~|[~statement_copy_who filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x, Dictionary *bindings) { return x > 1; ",
+        @"}]]~|[~statement_copy_who keysSortedByValueUsingComparator:^(int a, int b) { return b - a; }]~|[~statement_copy_who ",
+        @"keysSortedByValueUsingSelector:@selector(compare:)]~|[~statement_copy_who keysSortedByValueUsingComparator:cmp]~|[~statement_copy_who filteredArrayUsingPredicate:q]~]"]];
+    [s rule:@"statement_x" of:@[@"a", @"b", @"xs", @"s", @"d", @"p.q", @"exit"]];
+    [s rule:@"statement_held" of:@[@"2 int", @"String *", @"Ball", @"Array<int> *", @"MutableArray<int> *", @"long", @"Byte"]];
+    [s rule:@"statement_keyed" of:@[@"int", @"String *, int", @"int, int", @"float, int", @"Ball"]];
+}
+/// Contracts, methods, properties and all that stands at the top of a file, and what is right but for one thing
++ (void)declarationRules:(Shapes *)s
+{
+    [s rule:@"declaration" parts:@[
+        @"~[@interface ~declaration_name~[~| : Struct~| : Struct~| : Struct~| : Object~| : Object~| : CLibrary~| : CObject~| : NSObject~| ()~| ",
+        @"(More)~]~declaration_kept~declaration_own\n~{0-5 ~95(~[~member~|~member~|~declaration_says ~methodFalse~|~declaration_says ",
+        @"~methodFalse~|~[@required~|@optional~|@offset(8)~|@offset(3)~|const int Q = 1;~|@class B;~|typedef int Z;~|;~]~]~|~declaration~)~|\n~}\n@end~|@interface ~declaration_name~[ : ",
+        @"Struct~| : Object~| ()~]\n~{1-3 ~member~|\n~}\n@end~|@interface ~declaration_name : ~[CObject~|CLibrary~]\n@symbol(@\"f\") ~[~|@bounds(x: n)~|@link(@\"m\")~] ~[+ (int)go:(float *)x ",
+        @"n:(UInteger)n;~|- (void)dealloc;~|+ (void)dealloc;~|+ (Ball)f;~|- (int)f;~|+ (Ball *)f;~]\n~[~|@symbol(@\"g\") - (void)dealloc;~|+ (int)h;~]\n@end~|@interface ~declaration_name : ",
+        @"~[Device~|Shared~]\n~declaration_regs\n~{0-2 ~[@interrupt(3, at: 0x40) - (void)tick;~|@interrupt(4, at: 0x40) - (int)tock;~|- (void)go;~|@property int z;~]~| ",
+        @"~}\n@end~|@implementation ~declaration_name~[~|~|~| (More)~]~declaration_own\n~{0-3 ~methodTrue~|\n~}\n~[~|~|@synthesize a;~|@synthesize a = _a, b = c;~|- ",
+        @"(id)forwardingTargetForSelector:(SEL)s { return ~[self.next~|_next~|self.a.b~|nil~|3~]; }~|- (id)forwardingTargetForSelector:(int)s { }~|- ",
+        @"(id)forwardingTargetForSelector:(SEL)s { go(); }~|const int K = 3;~|@property int q;~]\n@end~|@protocol ~declaration_name~[~|~|;~|, B;~| <Other>~]\n~{0-5 ",
+        @"~95(~[~member~|~member~|~declaration_says ~methodFalse~|~declaration_says ~methodFalse~|~[@required~|@optional~|@offset(8)~|@offset(3)~|const int Q = 1;~|@class B;~|typedef ",
+        @"int Z;~|;~]~]~|~declaration~)~|\n~}\n@end~|@protocol ~declaration_name\n~{0-5 ~[- (int)go;~|- (void)f:(int)x;~|- (void)f:(id<A>)x;~|@optional~|@required~|@property (readonly) ",
+        @"int n;~|@property (strong) Node *next;~|@property (weak) Node *up;~|@property String *name;~|@property (copy) String *s;~|@property Array<int> *xs;~|@property Ball ",
+        @"ball;~|@bounds(x: n) - (void)g:(float *)x n:(UInteger)n;~|@async - (void)h;~|+ (int)k;~]~|\n~}\n@end~|~[const ~|const ~|static const ~|static ~|~]~[int~|float~|BOOL~|String ",
+        @"*~|String *const~|Ball~|long~|bool~] ~[K~|L~|M~|A~]~[ = ~declaration_e~| = ~declaration_e~| = ~declaration_e, N = ~declaration_e~|[] = {~{0-3 ~declaration_e~|, ~}}~|[4] = {1, ",
+        @"2}~|[2]~|[] = {1}, P[3] = {4}~|[2] = {1}, R = 3~|(int n)~|~];~|typedef enum ~[~|~|: int ~|Tag ~|Tag : int ~|: long ~]{ ~{0-4 ~[A~|B~|C~|D~]~[~|~| = ~declaration_e~]~|, ",
+        @"~}~[~|,~] } ~[Color~|Color~|~];~|enum { ~{0-3 ~[X~|Y~|Z~]~|, ~} };~|typedef struct ~[~|~|Tag ~]{ ~{0-3 ~variable~| ~} } ~declaration_name;~|typedef ",
+        @"~[int~|long~|bool~|Ball~|NS_ENUM(int, A)~|int *~|Array<int> *~|3~] ~[Name~|Name~|3~];~|typedef int (^~[Name~|~])(int, Ball b);~|@layout(~[columns~|columns~|rows~|other~]) ",
+        @"~[typedef struct { int x; } ~declaration_name;~|@interface ~declaration_name : Struct\\n@property int x;\\n@end~|const int V = 1;~|@interface A\\n@end~]~|int ",
+        @"main(~[void~|void~|~|int argc~]) { ~[~|return 0;~|~@2statement~] }~|~[@class A, B;~|;~|extern int x;~|struct A { int b; };~|@import A;~|~#import \"a.wyv\"~|int f(int a) { ",
+        @"}~|@selector(a)~|x~|3~|@interface~|@end~|int notmain(void) { }~|@interface int : Struct\n@property int a;\n@end~]~]"]];
+    [s rule:@"contract" parts:@[
+        @"~[@effect(~[~{1-1 ~[reads~|writes~|writes~|other~](~[~|x~|x, y~])~|, ~}~|~{2-2 ~[reads~|writes~|writes~|other~](~[~|x~|x, y~])~|, ~}~|~{2-2 ",
+        @"~[reads~|writes~|writes~|other~](~[~|x~|x, y~])~|, ~}~|~{3-3 ~[reads~|writes~|writes~|other~](~[~|x~|x, y~])~|, ~}~])~|@vectorize(~[~{1-1 ~[require~|require~|width: ",
+        @"~contract_n~|interleave: ~contract_n~|other~]~|, ~}~|~{2-2 ~[require~|require~|width: ~contract_n~|interleave: ~contract_n~|other~]~|, ~}~|~{3-3 ~[require~|require~|width: ",
+        @"~contract_n~|interleave: ~contract_n~|other~]~|, ~}~])~|@vectorize(require)~|@bounds(~[~{1-1 ~contract_x: ~[n~|n~|n * m~]~|, ~}~|~{1-1 ~contract_x: ~[n~|n~|n * m~]~|, ",
+        @"~}~|~{2-2 ~contract_x: ~[n~|n~|n * m~]~|, ~}~|~{3-3 ~contract_x: ~[n~|n~|n * m~]~|, ~}~])~|@bounds(x: n)~|@align(~[~{1-1 ~contract_x: ~contract_n~|, ~}~|~{1-1 ~contract_x: ",
+        @"~contract_n~|, ~}~|~{2-2 ~contract_x: ~contract_n~|, ~}~|~{3-3 ~contract_x: ~contract_n~|, ~}~])~|@align(x: 64)~|@limit(~[~{1-1 ~contract_x: ~contract_n~|, ~}~|~{1-1 ",
+        @"~contract_x: ~contract_n~|, ~}~|~{2-2 ~contract_x: ~contract_n~|, ~}~|~{3-3 ~contract_x: ~contract_n~|, ~}~])~|@interrupt(~[3~|3~|65536~|x~], ~[at~|at~|on~]: ",
+        @"0x~[40~|80~])~|@async~|@interruptible~|@symbol(~[@~|~]\"~[write~|main~|wyve_x~|9a~|a b~|~|sqlite3_close~]\")~|@symbol(@\"write\")~|@link(@\"~[sqlite3~|-x~|a ",
+        @"b~|~|a+b.c~]\")~|@~[symbol~|link~](x)~|@fp(~[reassoc~|fast~])~|@peak(~[80~|0~|101~|50~]%~[~|, at: 1000~|, at: 0~|, on: ",
+        @"3~])~|@profile(~[airborne~|other~])~|@~[outer~|transpose~|product~|scan~](~[require~|require~|x~]~[~|~|, threads: 4~|, threads: 9~|, at: 2~|, near~|, order~|, ",
+        @"far~])~|@other~|@end~]"]];
+    [s rule:@"contract_n" of:@[@"0", @"1", @"2", @"4", @"8", @"3", @"64", @"8192", @"2000", @"x"]];
+    [s rule:@"contract_x" of:@[@"x", @"y", @"n", @"xs", @"for"]];
+    [s rule:@"method0" parts:@[
+        @"~:method_gives=~[void~|void~|int~|BOOL~|String *~|String~|Ball~|Ball *~|Array<int> *~|Array<Ball> *~|MutableArray<int> *~|Dictionary<int> *~|MutableDictionary<int, int> ",
+        @"*~|MutableSet<int> *~|float *~|bool~|long~|for~|instancetype~|id~|3~|Foo ",
+        @"Bar~]~;~:pick=three~;~*pick~:method_name=~[go~|with~|init~|dealloc~|for~|count~]~[~|:(~method_held)~90(~n0~|x~)~|:(~method_held)~90(~n0~|x~)~method_to:(~method_held)~90(~n1~|x",
+        @"~)~|:(~method_held)~90(~n0~|x~)~method_to:(~method_held)~90(~n1~|x~)~method_to:(~method_held)~90(~n2~|x~)~]~;~[-~|-~|+~] (~method_gives)~method_name~[;~|;~|;~|;~|;~|;~|~]"]];
+    [s rule:@"method_held" of:@[
+        @"int", @"float *", @"const float *", @"float *restrict", @"int restrict", @"String *", @"const int", @"Ball", @"Ball *", @"const Ball *", @"id<Player>", @"const id<Player>", @"id<A, B>",
+        @"id<Player> *", @"Array<int> *", @"MutableArray<String *> *", @"Set<int> *", @"NSError **", @"int (^)(int)", @"@noalias int *", @"@align int *", @"@x int", @"long", @"void", @"3"]];
+    [s rule:@"method_to" of:@[@"", @" to", @" and"]];
+    [s rule:@"member" parts:@[
+        @"~:member_kind=~[int~|float~|UInt32~|Byte~|UInteger~|String *~|Ball~|Node *~|Node *~|Array<int> *~|MutableArray<Ball> *~|Array<Array<int> *> *~|MutableArray<String *> ",
+        @"*~|Dictionary<int> *~|Set<int> *~|MutableString *~|BOOL~|long~|bool~|*~|3~]~;~:member_names=~[on~|a~|b~|c~|_d~|_e~|a, b~|a, *b~|next~]~;@property ~member_how~member_kind ",
+        @"~member_names;"]];
+    [s rule:@"member_how" parts:@[
+        @"~50(~|(~[~{1-1 ~[readonly~|nonatomic~|copy~|strong~|readonly~|nonatomic~|copy~|strong~|retain~|weak~|atomic~|getter=isOn~|setter=setOn:~|setter=setOn~|assign~|readwrite~|reado",
+        @"nly~|nonatomic~|copy~|strong~|retain~|weak~|atomic~|getter=isOn~|setter=setOn:~|setter=setOn~|assign~|readwrite~|nullable~|nonnull~|class~|unsafe_unretained~|other~|3~]~|, ",
+        @"~}~|~{1-1 ~[readonly~|nonatomic~|copy~|strong~|readonly~|nonatomic~|copy~|strong~|retain~|weak~|atomic~|getter=isOn~|setter=setOn:~|setter=setOn~|assign~|readwrite~|readonly~|",
+        @"nonatomic~|copy~|strong~|retain~|weak~|atomic~|getter=isOn~|setter=setOn:~|setter=setOn~|assign~|readwrite~|nullable~|nonnull~|class~|unsafe_unretained~|other~|3~]~|, ",
+        @"~}~|~{2-2 ~[readonly~|nonatomic~|copy~|strong~|readonly~|nonatomic~|copy~|strong~|retain~|weak~|atomic~|getter=isOn~|setter=setOn:~|setter=setOn~|assign~|readwrite~|readonly~|",
+        @"nonatomic~|copy~|strong~|retain~|weak~|atomic~|getter=isOn~|setter=setOn:~|setter=setOn~|assign~|readwrite~|nullable~|nonnull~|class~|unsafe_unretained~|other~|3~]~|, ~}~]) ~)"]];
+    [s rule:@"declaration_name" of:@[@"Ball", @"Node", @"Player", @"2 T", @"Other"]];
+    [s rule:@"declaration_kept" of:@[@"3 ", @" <Player>", @" <Player, Other>", @" <Player, Player>"]];
+    [s rule:@"declaration_own" of:@[@"3 ", @" { int _count; }", @" { @private int _a; float _b; @public Ball _c; }", @" { int count; }", @" { int _; }"]];
+    [s rule:@"declaration_says" parts:@[@"~30(~{0-2 ~contract~| ~}~)"]];
+    [s rule:@"methodFalse" parts:@[
+        @"~:methodFalse_gives=~[void~|void~|int~|BOOL~|String *~|String~|Ball~|Ball *~|Array<int> *~|Array<Ball> *~|MutableArray<int> *~|Dictionary<int> *~|MutableDictionary<int, int> ",
+        @"*~|MutableSet<int> *~|float *~|bool~|long~|for~|instancetype~|id~|3~|Foo ",
+        @"Bar~]~;~:pick=three~;~*pick~:methodFalse_name=~[go~|with~|init~|dealloc~|for~|count~]~[~|:(~methodFalse_held)~90(~n0~|x~)~|:(~methodFalse_held)~90(~n0~|x~)~methodFalse_to:(~me",
+        @"thodFalse_held)~90(~n1~|x~)~|:(~methodFalse_held)~90(~n0~|x~)~methodFalse_to:(~methodFalse_held)~90(~n1~|x~)~methodFalse_to:(~methodFalse_held)~90(~n2~|x~)~]~;~[-~|-~|+~] ",
+        @"(~methodFalse_gives)~methodFalse_name~[;~|;~|;~|;~|;~|;~|~]"]];
+    [s rule:@"declaration_regs" parts:@[
+        @"~{0-4 ~[~|~|@offset(8) ~|@offset(6) ~|@offset(0) ~]@property ~[~|~|(readonly) ~|(atomic) ~|(nonatomic) ~|(atomic, nonatomic) ~|(getter=x) ",
+        @"~]~[UInt32~|UInt32~|Byte~|UInteger~|int~|Ball~] ~[a~|b~|c~|d~|e, f~];~| ~}"]];
+    [s rule:@"methodTrue" parts:@[
+        @"~:methodTrue_gives=~[void~|void~|int~|BOOL~|String *~|String~|Ball~|Ball *~|Array<int> *~|Array<Ball> *~|MutableArray<int> *~|Dictionary<int> *~|MutableDictionary<int, int> ",
+        @"*~|MutableSet<int> *~|float *~|bool~|long~|for~|instancetype~|id~|3~|Foo ",
+        @"Bar~]~;~:pick=three~;~*pick~:methodTrue_name=~[go~|with~|init~|dealloc~|for~|count~]~[~|:(~methodTrue_held)~90(~n0~|x~)~|:(~methodTrue_held)~90(~n0~|x~)~methodTrue_to:(~method",
+        @"True_held)~90(~n1~|x~)~|:(~methodTrue_held)~90(~n0~|x~)~methodTrue_to:(~methodTrue_held)~90(~n1~|x~)~methodTrue_to:(~methodTrue_held)~90(~n2~|x~)~]~;~[-~|-~|+~] ",
+        @"(~methodTrue_gives)~methodTrue_name { ~[~|return 1;~|return @[1];~|[self go];~|~@2statement~] }"]];
+    [s rule:@"declaration_e" of:@[@"1", @"1 2 + 3", @"-1", @"2.5f", @"@\"a\"", @"A", @"YES", @"g(1)"]];
+    [s rule:@"variable" parts:@[
+        @"~:variable_kind=~[int~|float~|UInt32~|Byte~|UInteger~|String *~|Ball~|Node *~|Node *~|Array<int> *~|MutableArray<Ball> *~|Array<Array<int> *> *~|MutableArray<String *> ",
+        @"*~|Dictionary<int> *~|Set<int> *~|MutableString *~|BOOL~|long~|bool~|*~|3~]~;~:variable_names=~[on~|a~|b~|c~|_d~|_e~|a, b~|a, *b~|next~]~;~variable_kind ~variable_names;"]];
+    [s rule:@"methodTrue_held" of:@[
+        @"int", @"float *", @"const float *", @"float *restrict", @"int restrict", @"String *", @"const int", @"Ball", @"Ball *", @"const Ball *", @"id<Player>", @"const id<Player>", @"id<A, B>",
+        @"id<Player> *", @"Array<int> *", @"MutableArray<String *> *", @"Set<int> *", @"NSError **", @"int (^)(int)", @"@noalias int *", @"@align int *", @"@x int", @"long", @"void", @"3"]];
+    [s rule:@"methodTrue_to" of:@[@"", @" to", @" and"]];
+    [s rule:@"methodFalse_held" of:@[
+        @"int", @"float *", @"const float *", @"float *restrict", @"int restrict", @"String *", @"const int", @"Ball", @"Ball *", @"const Ball *", @"id<Player>", @"const id<Player>", @"id<A, B>",
+        @"id<Player> *", @"Array<int> *", @"MutableArray<String *> *", @"Set<int> *", @"NSError **", @"int (^)(int)", @"@noalias int *", @"@align int *", @"@x int", @"long", @"void", @"3"]];
+    [s rule:@"methodFalse_to" of:@[@"", @" to", @" and"]];
+    [s rule:@"aimed" parts:@[
+        @"~[~:v2=~contract - (void)go:(float *)x n:(UInteger)n;~;~[@interface T : Struct\n~v2\n@end~|@interface T : Struct\n- (void)f;\n~v2\n- (int)g;\n@end~]~|~:v3=~contract ~contract - ",
+        @"(void)go:(const float *)x to:(float *)y n:(UInteger)n;~;~[@interface T : Struct\n~v3\n@end~|@interface T : Struct\n- (void)f;\n~v3\n- (int)g;\n@end~]~|~:v4=~member~;~[@interface T ",
+        @": Struct\n~v4\n@end~|@interface T : Struct\n- (void)f;\n~v4\n- (int)g;\n@end~]~|~:v5=~member~;~[@interface T : Object\n~v5\n@end~|@interface T : Object\n- (void)f;\n~v5\n- ",
+        @"(int)g;\n@end~]~|~:v6=~methodFalse~;~[@interface T : Struct\n~v6\n@end~|@interface T : Struct\n- (void)f;\n~v6\n- (int)g;\n@end~]~|~:v7=~contract~;~[@interface T : ",
+        @"Struct\n~v7\n@end~|@interface T : Struct\n- (void)f;\n~v7\n- (int)g;\n@end~]~|~:v8=~[@property (getter=isOn, setter=setOn:) BOOL on;~|@property (getter=isOn) Ball on;~|@property ",
+        @"(setter=setOn:) String *on;~|@property (readonly, setter=setOn:) int on;~|@property (readonly, getter=isOn) int on;~|@property (getter=a) Array<int> *xs;~|@property ",
+        @"(getter=isOn) int a, b;~|@property (getter=isOn) BOOL on;\n- (BOOL)isOn;~|@property (setter=setOn) int a;~|@property (getter=3) int a;~]~;~[@interface T : ",
+        @"Struct\n~v8\n@end~|@interface T : Struct\n- (void)f;\n~v8\n- (int)g;\n@end~]~[~|~|\n@implementation T\n- (BOOL)isOn { return YES; }\n@end~]~|~:v9=~contract~[ @symbol(@\"f\")~|~|~]~[ + ",
+        @"(int)go:(float *)x n:(UInteger)n;~| + (void)f;~| + (Ball)f;~| - (void)f;~|\n@property int x;~]~;~[@interface T : CLibrary\n~v9\n@end~|@interface T : CLibrary\n- (void)f;\n~v9\n- ",
+        @"(int)g;\n@end~]~|@interface D : CObject\n@symbol(@\"f\") - (void)dealloc;\n~[@property int x;~|@symbol(@\"g\") - (int)go;~|- (int)go;~]\n@end~|@interface D : ",
+        @"~[Device~|Shared~]\n@property UInt32 a;\n~[@offset(3) @property UInt32 b;~|@offset(8) - (void)f;~|@offset(x) @property UInt32 b;~|@property Byte b, c; @property UInteger ",
+        @"d;~|@offset(2) @property Byte b;~|@property UInt32 a;~|@property (readonly) UInt32 s;~|@property (nonatomic) UInt32 s;~|- (void)f; @property int q;~|@interrupt(3, at: 64) - ",
+        @"(void)t; @interrupt(3, at: 64) - (void)u;~|@interrupt(70000, at: 64) - (void)t;~|@interrupt(3, on: 64) - (void)t;~|@interrupt(3, at: x) - (void)t;~|@interrupt(3, at: 64) - ",
+        @"(int)t;~|@offset(8) @property (atomic) UInt32 z;~]\n@end~|@interface T : Struct\n@property int a;\n@property (readonly) int r;\n@end\n~[@interface T ()\n@property int ",
+        @"a;\n@end~|@interface T ()\n@property (readwrite) int r;\n@end~|@interface T ()\n@property float r;\n@end~|@interface T ()\n@property int b;\n- (void)p;\n@end~|@interface T (More) ",
+        @"<A>\n@property int c;\n@end~|@interface T (More)\n- (int)more;\n@end~|@implementation T { int _b; float _c; }\n- (int)f { return _b; }\n@end~|@implementation T { int _a; ",
+        @"}\n@end~|@implementation T\n@synthesize a, r = _r;\n@end~|@implementation T\n@synthesize z;\n@end~|@implementation T\n@synthesize a = b;\n@end~|@interface T : Struct\n@end~|typedef ",
+        @"struct { int x; } T;~|@protocol T\n@end~|@interface U ()\n@property int a;\n@end~|@implementation U { int _a; }\n@end~|@implementation T\n+ (int)f { return [self g:3]; }\n+ ",
+        @"(int)g:(int)n { return n; }\n@end~]~|@interface U\n- (void)f;\n@end\n~[@interface U ()\n@property int a;\n@end~|@implementation U { int _a; }\n@end~]~|@implementation T\n~[~{1-1 - ",
+        @"(id)forwardingTargetForSelector:(~[SEL~|SEL~|int~])s { return ~[self.a~|_b~]; }~|\n~}~|~{2-2 - (id)forwardingTargetForSelector:(~[SEL~|SEL~|int~])s { return ~[self.a~|_b~]; ",
+        @"}~|\n~}~]\n@end~|@interface T\n@property int a;\n@end~|@interface ~[int~|float~] : Struct\n@property int a;\n@end~|~[typedef struct { int a; } int;~|typedef struct { int a; } ",
+        @"Byte;~|typedef struct { int a; } 3;~|typedef struct { void a; } T;~|typedef struct { for a; } T;~]~|int ~[f~|g~|main~]~[(void)~|(int a)~|~] { }~|~:v10=~[@outer(require) ",
+        @"@product(require) - (void)f;~|@product(require, threads: 9) - (void)f;~|@peak(50%, at: x) - (void)f;~|@bounds(x: 3) - (void)f;~|@property (copy, strong) String *s;~|@property ",
+        @"(strong, copy) String *s;~]~;~[@interface T : Struct\n~v10\n@end~|@interface T : Struct\n- (void)f;\n~v10\n- (int)g;\n@end~]~|~[const String *K[2];~|const String *K[];~|const int ",
+        @"K[2];~|const int a[] = {1}, b = 2;~|const 3 = 1;~|static;~|const int 3 = 1;~|@interface UInt32 : Struct\n@property int a;\n@end~|@interface L : CLibrary\n@property int ",
+        @"a;\n@end~|@implementation T\n- (id)forwardingTargetForSelector:(Foo)s { return _a; }\n@end~|@implementation T\n@bounds(x: n) - (void)f { }\n@end~|@interface T <A>\n@end~|@interface ",
+        @"T : Struct <A, A>\n@end~|@protocol A\n@property (getter=x) int a;\n@end~|@interface T (3)\n@end~|int notmain(void) { }~|;\n~#import \"a.wyv\"~|@interface S : Shared\n@property ",
+        @"(atomic, nonatomic) UInt32 a;\n@end~]~|~[const void a = 1;~|const for b = 1;~|static const short c = 1;~|@class 3;~|@protocol 3\n@end~|@protocol A, 3;~|@protocol A ",
+        @"<3>\n@end~|@protocol A <B>\n- (int)f;\n- (int)f;\n@end~|@protocol A\n@property int f;\n- (int)f;\n@end~|@protocol A\n- (int)f;\n@property (weak) Node *f;\n@end~|@protocol ",
+        @"A\n@end\n@protocol A\n@end~|@protocol A\n@end\n@interface A : Struct\n@end~|int main(void) { }\nint main(void) { }~|const int a[] = {1, 2}, b[4] = {3};\nconst int a = 2;~|const int a ",
+        @"= 1;\nconst float a[] = {1.5, 2};~|const float a[3] = {1.5}; const BOOL b[2] = {YES}; const double d[2] = {2};~]~|~:v11=~[@property (weak) String *s;~|@property (copy) Node ",
+        @"*n;~|@property (weak) Node *a, *b;~|@property (strong) Array<Node *> *all;~|@property (weak) MutableArray<Node *> *all;~|@property (copy) Array<int> *xs;~|@property (strong) ",
+        @"int n;~|@property String *3;~|@property Node *3;~|@property int a; @property float a;~|@property Ball b;~]~;~[@interface T : Object\n~v11\n@end~|@interface T : Object\n- ",
+        @"(void)f;\n~v11\n- (int)g;\n@end~]~]"]];
+}
+/// What is changed before anything is parsed
++ (void)beforeRules:(Shapes *)s
+{
+    [s rule:@"before" parts:@[
+        @"~[~before_each~|~before_each~|~before_each~|__block int sum = 0; ~before_each~|{ __block ~[int sum = 0~|int sum~|String *n = s~|int a[3]~|int sum, n~|3~]; ~before_each ",
+        @"~before_more }~|- (~before_result)get { return ~before_made; }~|~before_result~.r = ~before_made;~|~before_result~.r = [T get]; ~before_made;~|- (int)f { return ~before_made; ",
+        @"}~|Array<Result<int> *> *all;~|typedef enum ~[~|: int ~|Tag ~]{ Red, Green = 3, Blue } ~[Color~|~];~|enum { Red, Green };~|- (int)of:(Color)c { switch (~[c~|a.b(1)~|[T f]~]) ",
+        @"{ ~{0-4 ~before_case~| ~} } ~[~|~|return 0;~] }~|- (int)all:(Color)c { switch (c) { case Red: return 1; case Green: return 2; case Blue: ~[return 3;~|{ return 3; }~|return 3; ",
+        @";~|return f(1);~|n = 1;~] } }~|typedef ~[int Name~|Ball Other~|int (^Name)(int, Ball b)~|void (^)(void)~|struct { int a; } Pair~|struct Tag { int a; }~|3 x~|Array<int> ",
+        @"*Row~];~|FileManager *files = [FileManager defaultManager]; ~[~|{ ~][files removeItemAtPath:p]; x.files = files; ~[~|} ~][[FileManager defaultManager] go:files];~|int ",
+        @"main(~[int argc, const char *argv[]~|int argc, char **argv~|int argc, const char * const *argv~|int argc, char *argv~|int argc~|void~|int n, const char *args[]~|int argc, int ",
+        @"**argv~]) { ~before_more return 0; }~|r = ~[MakeRange(1, 2)~|MakeRange((a), f(b))~|MakeRange(MakeRange(1, 2).length, (3))~|MakeRange~|MakeRange(1, 2~|f(MakeRange(0, ",
+        @"n)))~];~|@property ~[~|(nonatomic) ~|(copy, ~]~[Color~|int~|String *~|Array<int> *~|3~] ~[a~|a, b~|*a, c~|3~]~[;~|;~|~]~|~[@interface A : Struct~|@interface A ",
+        @"(More)~|@protocol P;~|@protocol P, Q;~|@protocol P <Q>~|@end~|- (void)go;~|+ (int)of:(int)x { }~|- (void)enumerateObjectsUsingBlock:(int)b;~|const int K = 3;~]~|{ ",
+        @"~before_more }~|} ~]"]];
+    [s rule:@"before_each" parts:@[
+        @"[~[xs~|xs~|d~|p.d~|[T all]~|s~|self.rows~] ~[enumerateObjectsUsingBlock~|enumerateObjectsUsingBlock~|enumerateKeysAndObjectsUsingBlock~|enumerateLinesUsingBlock~|enumerateObje",
+        @"ctsUsingBlock~]:~before_block]~[;~|;~|;~|;~|.x;~|~]"]];
+    [s rule:@"before_more" parts:@[@"~!3(~{0-2 ~^before~| ~}~|~[n++;~|*stop = YES;~|return;~]~)"]];
+    [s rule:@"before_result" parts:@[@"Result<~before_types> ~[*~|*~|*~|~]"]];
+    [s rule:@"before_made" parts:@[@"[Result ~[value~|value~|error~|other~]:~[3~|NotFound~|[T f:[xs count]]~|@\"a\"~|[Result value:1]~]]"]];
+    [s rule:@"before_case" of:@[
+        @"case Red: return 1;", @"case Green: return 2;", @"case Blue: return 3;", @"case Red: case Green: return 4;", @"case Red: { return 5; }", @"case 3: return 6;",
+        @"case Blue: n++; return 7;", @"case Green: break;", @"default: return 0;", @"case Red: return;"]];
+    [s rule:@"before_block" parts:@[
+        @"^~[~|~|void ~]~[(int x, UInteger i, BOOL *stop)~|(int x, UInteger i, BOOL *stop)~|(String *key, int value, BOOL *stop)~|(String *line, BOOL *stop)~|(Array<int> *row, UInteger ",
+        @"i, BOOL *stop)~|(Dictionary<String *, int> *row, UInteger i, BOOL *done)~|(int x, UInteger i)~|(int x, UInteger i, BOOL stop)~|(int, UInteger i, BOOL *stop)~|~]~[ { ~| { ~| { ",
+        @"~| ~]~before_body~[ }~| }~| }~|~]"]];
+    [s rule:@"before_body" parts:@[@"~{0-4 ~80(~before_small~|~before_more~)~| ~}"]];
+    [s rule:@"before_small" of:@[
+        @"*stop = YES;", @"*stop = NO;", @"return;", @"return ;", @"return 1;", @"~before_x += 1;", @"if (x > 2) { ~[return;~|*stop = YES;~|sum += x;~] }",
+        @"for (int k = 0; k < 3; k++) { return; }", @"while (n) n--;", @"do { sum++; } while (n);", @"for (int y in xs) sum += y;", @"void (^g)(void) = ^{ return; };",
+        @"void (^g)(void) = ^{ sum = 1; };", @"f(^(int a) { return a; });", @"int q = a ^ b;", @"(^f)(3);", @"n = *stop;", @"[xs addObject:x];"]];
+    [s rule:@"before_x" of:@[@"sum", @"n", @"a", @"xs"]];
+}
++ (void)beforeTypesRules:(Shapes *)s
+{
+    [s rule:@"before_types" of:@[
+        @"int", @"String *", @"Ball", @"Array<String *> *", @"MutableArray<int> *", @"Array<Ball> *", @"Dictionary<int> *", @"String", @"Node *", @"3", @"Array<Array<int> *> *"]];
+}
+/// Properties, variables and C arrays in structs, of types that become structs
++ (void)holdingRules:(Shapes *)s
+{
+    [s rule:@"holding" parts:@[
+        @"~[~{1-1 ~[const int N = 5;~|const int N = 5; const int N = 6;~|typedef struct ~[~|Tag ~]{ ~{1-3 ~holding_line~| ~} } Row;~|@interface T~[ : Struct~| : Struct~| : ",
+        @"Object~|~]\n~{1-3 ~holding_prop~|\n~}\n- (~holding_held)m:(~holding_held)x;\n@end~|~holding_prop~|@implementation T~[ ~|~| (More) ~]{ ~{1-3 ~holding_variable~| ~} }\n- ",
+        @"(~holding_held)m:(~holding_held)x { ~holding_held y = z; ~holding_line }\n@end~]~|\n~}~|~{1-1 ~[const int N = 5;~|const int N = 5; const int N = 6;~|typedef struct ~[~|Tag ~]{ ",
+        @"~{1-3 ~holding_line~| ~} } Row;~|@interface T~[ : Struct~| : Struct~| : Object~|~]\n~{1-3 ~holding_prop~|\n~}\n- ",
+        @"(~holding_held)m:(~holding_held)x;\n@end~|~holding_prop~|@implementation T~[ ~|~| (More) ~]{ ~{1-3 ~holding_variable~| ~} }\n- (~holding_held)m:(~holding_held)x { ~holding_held ",
+        @"y = z; ~holding_line }\n@end~]~|\n~}~|~{2-2 ~[const int N = 5;~|const int N = 5; const int N = 6;~|typedef struct ~[~|Tag ~]{ ~{1-3 ~holding_line~| ~} } Row;~|@interface T~[ : ",
+        @"Struct~| : Struct~| : Object~|~]\n~{1-3 ~holding_prop~|\n~}\n- (~holding_held)m:(~holding_held)x;\n@end~|~holding_prop~|@implementation T~[ ~|~| (More) ~]{ ~{1-3 ",
+        @"~holding_variable~| ~} }\n- (~holding_held)m:(~holding_held)x { ~holding_held y = z; ~holding_line }\n@end~]~|\n~}~|~{3-3 ~[const int N = 5;~|const int N = 5; const int N = ",
+        @"6;~|typedef struct ~[~|Tag ~]{ ~{1-3 ~holding_line~| ~} } Row;~|@interface T~[ : Struct~| : Struct~| : Object~|~]\n~{1-3 ~holding_prop~|\n~}\n- ",
+        @"(~holding_held)m:(~holding_held)x;\n@end~|~holding_prop~|@implementation T~[ ~|~| (More) ~]{ ~{1-3 ~holding_variable~| ~} }\n- (~holding_held)m:(~holding_held)x { ~holding_held ",
+        @"y = z; ~holding_line }\n@end~]~|\n~}~]\n"]];
+    [s rule:@"holding_line" parts:@[
+        @"~93(~[int~|float~|UInt64~|Byte~|BOOL~|Int32~]~|~[Ball~|int *~|String *~|Array<int>~|const int~|long~]~) ~[~{1-1 ~holding_field~|, ~}~|~{1-1 ~holding_field~|, ~}~|~{2-2 ",
+        @"~holding_field~|, ~}~|~{3-3 ~holding_field~|, ~}~]~93(;~|~[~|,~|}~]~)"]];
+    [s rule:@"holding_prop" parts:@[@"@property ~holding_told~holding_held ~93(~[a~|b~|c~]~|~[a[4]~|a[N]~|~]~);"]];
+    [s rule:@"holding_held" parts:@[
+        @"~[~holding_array~|~holding_array~|~[~|Mutable~]Dictionary~93(<~|~[~| ~|<<~]~)~holding_by~holding_some~93(>~|~[~|> >~|,~]~)~93( *~|~[~| ",
+        @"**~]~)~|~[~|Mutable~]Dictionary~93(<~|~[~| ~|<<~]~)~holding_by~holding_some~93(>~|~[~|> >~|,~]~)~93( *~|~[~| **~]~)~|~[~|Mutable~]Set~93(<~|~[~| ~|<<~]~)~[String ",
+        @"*~|~holding_key~]~93(>~|~[~|> >~|,~]~)~93( *~|~[~| **~]~)~|~[~|Mutable~]Array~93(<~|~[~| ~|<<~]~)~holding_array~93(>~|~[~|> >~|,~]~)~93( *~|~[~| ",
+        @"**~]~)~|~[~|Mutable~]Array~93(<~|~[~| ~|<<~]~)~holding_array~93(>~|~[~|> >~|,~]~)~93( *~|~[~| **~]~)~|~[~|Mutable~]Array~93(<~|~[~| ~|<<~]~)~[~|Mutable~]Array~93(<~|~[~| ",
+        @"~|<<~]~)~holding_array~93(>~|~[~|> >~|,~]~)~93( *~|~[~| **~]~)~93(>~|~[~|> >~|,~]~)~93( *~|~[~| **~]~)~|~[~|Mutable~]Array~93(<~|~[~| ~|<<~]~)~[~|Mutable~]Array~93(<~|~[~| ",
+        @"~|<<~]~)~[~|Mutable~]Array~93(<~|~[~| ~|<<~]~)~holding_array~93(>~|~[~|> >~|,~]~)~93( *~|~[~| **~]~)~93(>~|~[~|> >~|,~]~)~93( *~|~[~| **~]~)~93(>~|~[~|> >~|,~]~)~93( *~|~[~| ",
+        @"**~]~)~|~[~|Mutable~]Dictionary~93(<~|~[~| ~|<<~]~)~holding_by~holding_array~93(>~|~[~|> >~|,~]~)~93( *~|~[~| **~]~)~|~[~|Mutable~]Array~93(<~|~[~| ",
+        @"~|<<~]~)~[~|Mutable~]Dictionary~93(<~|~[~| ~|<<~]~)~holding_by~holding_some~93(>~|~[~|> >~|,~]~)~93( *~|~[~| **~]~)~93(>~|~[~|> >~|,~]~)~93( *~|~[~| ",
+        @"**~]~)~|~[~|Mutable~]Dictionary~93(<~|~[~| ~|<<~]~)~holding_by~[~|Mutable~]Dictionary~93(<~|~[~| ~|<<~]~)~holding_some~93(>~|~[~|> >~|,~]~)~93( *~|~[~| **~]~)~93(>~|~[~|> ",
+        @">~|,~]~)~93( *~|~[~| **~]~)~|~holding_plain~]"]];
+    [s rule:@"holding_variable" parts:@[@"~holding_held _~[a~|b~|c~];"]];
+    [s rule:@"holding_array" parts:@[@"~[~|Mutable~]Array~93(<~|~[~| ~|<<~]~)~holding_some~93(>~|~[~|> >~|,~]~)~93( *~|~[~| **~]~)"]];
+    [s rule:@"holding_by" of:@[@"2 ", @"String *, ", @"~holding_key, "]];
+    [s rule:@"holding_some" of:@[@"2 String *", @"~holding_plain"]];
+    [s rule:@"holding_key" parts:@[@"~93(~[int~|UInteger~|Byte~|Int64~|UInt32~|Integer~]~|~[float~|BOOL~|Ball~|1~|~]~)"]];
+    [s rule:@"holding_plain" parts:@[@"~93(~[int~|Ball~|double~|BOOL~|Byte~|UInt64~|UInteger~|float~]~|~[String~|Node *~|~|1~|a.b~]~)"]];
+    [s rule:@"holding_told" parts:@[@"~40(~[~|~|~|(copy) ~|(nonatomic, copy) ~|(nonatomic, strong) ~|(strong) ~|(nonatomic) ~|() ~|(getter=all, copy) ~|(copy ~]~)"]];
+    [s rule:@"holding_field" parts:@[@"~93(~[x~|xs~|y~]~|~[~|*p~|1~]~)~93(~[[~holding_size]~|[~holding_size]~|~]~|~[[2][2]~|[~|]~|()~|{~]~)"]];
+    [s rule:@"holding_size" parts:@[@"~93(~[4~|2~|16~|1~|N~|3~]~|~[0~|17~|18446744073709551615~|M~|~|n + 1~|2.0~]~)"]];
+}
+/// A `Package.wyv`, a `Package.lock`, or a few paths
++ (void)packageRules:(Shapes *)s
+{
+    [s rule:@"package" of:@[@"6 ~described", @"3 ~locked", @"~paths"]];
+    [s rule:@"described" parts:@[
+        @"~85(@package~|~[~|@packages~|// a\n@package~]~) ~described_name~30(~[~|~| ",
+        @"from:~:v12=~described_address~;~95(@\"~v12\"~|~[~v12~|\"~v12\"~|@\"\\xff\"~|@\"\\xe3\\x81\"~|@\"\\xc0\\x80\"~|@\"\\xed\\xa0\\x80\"~|@\"\\xe3\\x81\\x82\"~|1~]~)~| from~| from:~]~|~[~| ",
+        @"from:~:v13=~described_address~;~95(@\"~v13\"~|~[~v13~|\"~v13\"~|@\"\\xff\"~|@\"\\xe3\\x81\"~|@\"\\xc0\\x80\"~|@\"\\xed\\xa0\\x80\"~|@\"\\xe3\\x81\\x82\"~|1~]~)~]~)\n~{0-3 ~described_need~[\n~|\n~|\n\n~| ",
+        @"// why\n~]~}~85(~[@end\n~|@end~]~|~[~|@end @end~|@end x~|}~]~)"]];
+    [s rule:@"locked" parts:@[
+        @"~{0-1 // Made\n~}~{0-3 ~[~described_address ~described_version ~locked_digest~|~described_address ~described_version ~locked_digest~|~described_address ~described_version ",
+        @"~locked_digest~|~described_address ~described_version ~locked_digest~|~described_address ~described_version ~locked_digest~|~described_address ~described_version ",
+        @"~locked_digest~|~described_address ~described_version ~locked_digest~|~described_address ~described_version ~locked_digest~|~described_address ~described_version ~locked_digest~|~|  ~|//~| // ",
+        @"x~|a b~]~[\n~|\n~|\n~|\n~|\n~|\n~|\n~|\n~|\n~| \n~|\r\n~]~}"]];
+    [s rule:@"paths" parts:@[@"~{12-12 ~70(~{1-6 ~[~|.~|..~|a~|b.wyv~|Package.wyv~|é~]~|/~}~|~described_version~)~|\n~}"]];
+    [s rule:@"locked_digest" parts:@[
+        @"~97(sha256:~)~[~{64-64 ~99(~[0~|1~|2~|3~|4~|5~|6~|7~|8~|9~|a~|b~|c~|d~|e~|f~]~|~[g~|A~]~)~}~|~{64-64 ",
+        @"~99(~[0~|1~|2~|3~|4~|5~|6~|7~|8~|9~|a~|b~|c~|d~|e~|f~]~|~[g~|A~]~)~}~|~{64-64 ~99(~[0~|1~|2~|3~|4~|5~|6~|7~|8~|9~|a~|b~|c~|d~|e~|f~]~|~[g~|A~]~)~}~|~{64-64 ",
+        @"~99(~[0~|1~|2~|3~|4~|5~|6~|7~|8~|9~|a~|b~|c~|d~|e~|f~]~|~[g~|A~]~)~}~|~{64-64 ~99(~[0~|1~|2~|3~|4~|5~|6~|7~|8~|9~|a~|b~|c~|d~|e~|f~]~|~[g~|A~]~)~}~|~{64-64 ",
+        @"~99(~[0~|1~|2~|3~|4~|5~|6~|7~|8~|9~|a~|b~|c~|d~|e~|f~]~|~[g~|A~]~)~}~|~{64-64 ~99(~[0~|1~|2~|3~|4~|5~|6~|7~|8~|9~|a~|b~|c~|d~|e~|f~]~|~[g~|A~]~)~}~|~{64-64 ",
+        @"~99(~[0~|1~|2~|3~|4~|5~|6~|7~|8~|9~|a~|b~|c~|d~|e~|f~]~|~[g~|A~]~)~}~|~{64-64 ~99(~[0~|1~|2~|3~|4~|5~|6~|7~|8~|9~|a~|b~|c~|d~|e~|f~]~|~[g~|A~]~)~}~|~{63-63 ",
+        @"~99(~[0~|1~|2~|3~|4~|5~|6~|7~|8~|9~|a~|b~|c~|d~|e~|f~]~|~[g~|A~]~)~}~|~{65-65 ~99(~[0~|1~|2~|3~|4~|5~|6~|7~|8~|9~|a~|b~|c~|d~|e~|f~]~|~[g~|A~]~)~}~|~{0-0 ",
+        @"~99(~[0~|1~|2~|3~|4~|5~|6~|7~|8~|9~|a~|b~|c~|d~|e~|f~]~|~[g~|A~]~)~}~]"]];
+    [s rule:@"described_name" parts:@[@"~85(~[Game~|Physics~|Sound~|Math~]~|~[1~|~|String~|NSString~|@\"a\"~|int~|@end~|Wyve$X~]~)"]];
+    [s rule:@"described_address" parts:@[
+        @"~85(~[github.com~|a.b~]~|~[github~|.com~|~|-a.b~]~)~{1-2 /~described_part~}"]];
+    [s rule:@"described_need" parts:@[
+        @"~10(~[~|  ~|\t~|// ~]~)~85(@requires~|~[@require~|requires~|@requires:~|@property~]~) ~described_name ",
+        @"~85(~[at:~:v14=../~described_part~;~95(@\"~v14\"~|~[~v14~|\"~v14\"~|@\"\\xff\"~|@\"\\xe3\\x81\"~|@\"\\xc0\\x80\"~|@\"\\xed\\xa0\\x80\"~|@\"\\xe3\\x81\\x82\"~|1~]~)~|~described_version ",
+        @"from:~:v15=~described_address~;~95(@\"~v15\"~|~[~v15~|\"~v15\"~|@\"\\xff\"~|@\"\\xe3\\x81\"~|@\"\\xc0\\x80\"~|@\"\\xed\\xa0\\x80\"~|@\"\\xe3\\x81\\x82\"~|1~]~)~|~described_version ",
+        @"from:~:v16=~described_address~;~95(@\"~v16\"~|~[~v16~|\"~v16\"~|@\"\\xff\"~|@\"\\xe3\\x81\"~|@\"\\xc0\\x80\"~|@\"\\xed\\xa0\\x80\"~|@\"\\xe3\\x81\\x82\"~|1~]~)~]~|~[~described_version~|~described_vers",
+        @"ion  from ~:v17=~described_address~;~95(@\"~v17\"~|~[~v17~|\"~v17\"~|@\"\\xff\"~|@\"\\xe3\\x81\"~|@\"\\xc0\\x80\"~|@\"\\xed\\xa0\\x80\"~|@\"\\xe3\\x81\\x82\"~|1~]~)~|at ",
+        @"~95(@\"a\"~|~[a~|\"a\"~|@\"\\xff\"~|@\"\\xe3\\x81\"~|@\"\\xc0\\x80\"~|@\"\\xed\\xa0\\x80\"~|@\"\\xe3\\x81\\x82\"~|1~]~)~|~|from:~:v18=~described_address~;~95(@\"~v18\"~|~[~v18~|\"~v18\"~|@\"\\xff\"~|@\"\\xe3\\x",
+        @"81\"~|@\"\\xc0\\x80\"~|@\"\\xed\\xa0\\x80\"~|@\"\\xe3\\x81\\x82\"~|1~]~)~|~described_version ",
+        @"at:~95(@\"a\"~|~[a~|\"a\"~|@\"\\xff\"~|@\"\\xe3\\x81\"~|@\"\\xc0\\x80\"~|@\"\\xed\\xa0\\x80\"~|@\"\\xe3\\x81\\x82\"~|1~]~)~|~described_version,~]~)"]];
+    [s rule:@"described_part" parts:@[
+        @"~85(~[someone~|physics~|a-b~|a_b~|x.y~|9~]~|~[~|.~|..~|.a~|-a~|a.~|a ",
+        @"b~|é~|a:b~|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        @"aaaaaaaaaaaaaaaaaaaaaaaaaa~]~)"]];
+    [s rule:@"described_version" of:@[@"9 ~{3-3 ~described_n~|.~}", @"~{1-1 ~described_n~|.~}", @"~{2-2 ~described_n~|.~}", @"~{4-4 ~described_n~|.~}"]];
+    [s rule:@"described_n" parts:@[@"~95(~[0~|1~|2~|10~|18446744073709551615~]~|~[01~|~|+1~|x~|-1~|18446744073709551616~|99999999999999999999999~]~)"]];
+}
+/// A small file that declares some types and uses some, its own, those of others and the library's
++ (void)contentRules:(Shapes *)s
+{
+    [s rule:@"content" parts:@[
+        @"~{0-2 ~content_declare~|\n~}~70(\n@implementation ~content_name\n- (~content_held)m:(~content_held)x { ~{1-3 ~content_use~| ~} }\n@end~)\n~6(~[~|~|~|'~|/*~]~)"]];
+    [s rule:@"content_declare" of:@[
+        @"@interface ~content_name : ~[Struct~|Struct~|Object~]\n@property ~content_held a;\n- (~content_held)m:(~content_held)x;\n@end", @"typedef enum { ~[Red~|Blue~], Green } ~content_name;",
+        @"typedef ~[int~|Ball~|Speed~|Box~] ~content_name;", @"typedef struct { ~content_name b; int xs[~[0~|2~|4~|4~]]; } ~content_name;", @"const int ~[N~|M~] = 4;"]];
+    [s rule:@"content_name" parts:@[@"~15(~[Ball~|Box~|World~|Kind~|Speed~|Range~|Result~|Error~|Number~|FileManager~|Set~|Arguments~]~|~[Ball~|Box~|World~|Kind~|Speed~]~)"]];
+    [s rule:@"content_held" of:@[
+        @"~content_name", @"int", @"Ball *", @"Array<int> *", @"Array<String *> *", @"MutableSet<int> *", @"Dictionary<String *, Ball> *", @"Result<Ball> *", @"Result<String *> *", @"Date *",
+        @"Range", @"Array<Array<int> *> *"]];
+    [s rule:@"content_use" of:@[
+        @"~content_held v = [x f];", @"NSString *s = [String stringWithContentsOfFile:p].value;", @"Array<String *> *all = [[ProcessInfo processInfo] arguments];",
+        @"[[FileManager defaultManager] contentsOfDirectoryAtPath:p];", @"double t = ProcessInfo.systemUptime;", @"Range r = [s rangeOfString:t].value; r = MakeRange(1, 2);",
+        @"Number *n = ~[d[k]~|@1~];", @"Number *n;", @"for (Number *n in xs) { }", @"[xs enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { n += x; }];",
+        @"[xs enumerateObjectsUsingBlock:f];", @"switch (k) { case Red: break; case Green: break; }", @"Date *d = [Date date];", @"return [Result value:3];",
+        @"[s stringByTrimmingCharactersInSet:[CharacterSet whitespaceCharacterSet]];", @"xs = [ys copy];", @"auto e = Error; n = arc4random();",
+        @"[s caseInsensitiveCompare:t]; [s integerValue]; [s lastPathComponent];"]];
+}
+/// Interfaces, enumerations, other words for types and `id<…>` in every place
++ (void)severalTypesRules:(Shapes *)s
+{
+    [s rule:@"several_types" parts:@[
+        @"~{1-5 ~several_types_declare~|\n~}~80(\n@implementation ~several_types_name\n~[+~|-~] (~several_types_ty)m:(~several_types_ty)x { ~{1-3 ~several_types_use~| ~} }\n@end\n~|\n~)"]];
+    [s rule:@"several_types_declare" parts:@[
+        @"~[@interface ~several_types_name : ~[Struct~|Object~|Object~]\n@property ~[~|(strong) ~]~several_types_ty ~[a~|Speed~|b~];\n- ",
+        @"(~several_types_ty)~[m~|Ball~|Speed~]:(~several_types_ty)x;\n@end~|typedef ~[~several_types_name~|int~|Speed~|float~] ~[~several_types_name~|Speed~|Each~|int~];~|typedef void ",
+        @"(^Each)(~[~several_types_name~|int~] x);~|typedef enum { Red, Blue } ~several_types_name;~|@protocol Player\n- (void)play;\n@end~|typedef struct { ~several_types_name a; Speed ",
+        @"s; } ~several_types_name;~|const Speed N = ~[1~|2~];~]"]];
+    [s rule:@"several_types_name" of:@[@"Ball", @"Node", @"Box", @"Speed", @"Kind", @"Each"]];
+    [s rule:@"several_types_ty" of:@[
+        @"~several_types_name *", @"~several_types_name", @"int", @"Array<~several_types_inner> *", @"MutableArray<~several_types_inner> *", @"Dictionary<String *, ~several_types_inner> *",
+        @"MutableDictionary<~[int, ~|String *, ~|~]~several_types_inner> *", @"id<Player>", @"const id<Player>"]];
+    [s rule:@"several_types_use" of:@[
+        @"~several_types_ty v = [~several_types_name make:x];", @"for (~[id<Player>~|~several_types_name *~] p in all) { [p play]; }", @"x.~several_types_name = (~[Speed~|int~|Kind~])y;",
+        @"[~several_types_name ~several_types_name:(~several_types_name){1}];", @"id<Player> p = q;", @"int ~several_types_name = 3;",
+        @"~several_types_name *n = [[~several_types_name alloc] init];", @"[xs each:^(Speed x) { y = x; }];"]];
+    [s rule:@"several_types_inner" parts:@[@"~93(~[Node *~|Node *~|id<Player>~|int~|Speed~|String *~|Box *~]~|~[id<Player> *~|id~|Node~|Node **~|id<>~]~)"]];
+}
+@end
