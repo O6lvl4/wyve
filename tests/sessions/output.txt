@@ -90,3 +90,6 @@ $ wyvec exe "$REPO/tests/dates.wyv" --static -o a 2>&1 | grep -c '`--static` is 
 int main(int count, char **all) { for (String *a in all) { Print(@"%d%@ ", count, a); } return 0; }
 $ wyvec exe m.wyv -o m; ./m one "" "two words"; echo
 4./m 4one 4 4two words 
+== a count from 0 cannot go over, and is still one in 32 bits
+$ printf '%s\n' '@interface C' '@bounds(xs: n)' '+ (UInteger)over:(int)k in:(const int *)xs count:(UInteger)n;' '@end' '@implementation C' '+ (UInteger)over:(int)k in:(const int *)xs count:(UInteger)n { UInteger s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] > k) { s += 1; } } return s; }' '@end' 'int main(void) { int xs[3]; Log(@"%lu", [C over:4 in:xs count:3]); return 0; }' > c.wyv; wyvec build c.wyv > c.ll; grep -qF '..few.' c.ll && echo "in 32 bits"
+in 32 bits
