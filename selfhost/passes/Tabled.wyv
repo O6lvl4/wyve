@@ -811,8 +811,18 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
     if (new.kind != SendExpr) { return new; }
     InTable *own = [self element:new.parts[0]];
     if (!own) { return new; }
+    if (!own.table.changes || ![self.shapes isChanging:new.selector of:own.type]) { return new; }
+    // what gives no number is sent in the statement, to a place that is found before; and so is all that comes after it
     Number n = [self.shapes numberOf:new.selector of:own.type];
-    if (n == NoNumber || !own.table.changes || ![self.shapes isChanging:new.selector of:own.type]) { return new; }
+    for (Stmt *s in first) { if (s.kind == DeclareStmt && [s.name hasPrefix:@"there$"]) { n = NoNumber; } }
+    if (n == NoNumber) {
+        String *place = [String stringWithFormat:@"there$%lu_%lu", nth, first.count]; Expr *x = new.parts[0]; Table *t = own.table;
+        Stmt *found = [self with:t key:[self expression:x.parts[0] line:line] first:nil last:[Stmt set:place to:[Tabled var:@".at"] line:line] line:line];
+        [first addObject:[Stmt declare:UInt64Number name:place of:[Shapes none:UInt64Number] line:line]]; [first addObject:found];
+        Expr *there = [Expr send:new.selector to:[Tabled index:[[t values] stringByAppendingString:[x.name substringFromIndex:t.name.length]] at:[Tabled var:place]]];
+        for (UInteger k = 1; k < new.parts.count; k++) { [there.parts addObject:new.parts[k]]; }
+        return there;
+    }
     String *result = [String stringWithFormat:@"sent$%lu_%lu", nth, first.count];
     Stmt *with = [self change:new of:own line:line result:result]; [first addObject:[Stmt declare:n name:result of:[Shapes none:n] line:line]]; [first addObject:with];
     return [Tabled var:result];
@@ -919,6 +929,11 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
         if (s.kind != WhileStmt && s.kind != LoopStmt && s.kind != DoStmt) {
             s = [Walk copy:was]; s.body = was.body; s.other = was.other;
             for (Expr *e in was.exprs) { [s.exprs addObject:[self sent:e line:was.line nth:nth first:first]]; }
+        } else if (s.kind == DoStmt) {
+            // a message in a line of its own is sent there, and only what it is given is looked through
+            s = [Walk copy:was]; Expr *e = was.exprs[0]; MutableArray<Expr *> *parts = [MutableArray array];
+            for (Expr *a in e.parts) { [parts addObject:[self sent:a line:was.line nth:nth first:first]]; }
+            [s.exprs addObject:[Ways rebuilt:e parts:parts]];
         }
         [out addObjectsFromArray:first]; [self statement:s out:made];
         for (Stmt *m in made) { [Tabled lookedUp:m name:[String stringWithFormat:@"found$%lu_%lu", self.level, out.count] out:out]; }
