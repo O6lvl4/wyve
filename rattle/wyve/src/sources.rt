@@ -17,42 +17,74 @@ pub const PRELUDE_COPY: &str = include_str!("sources/prelude_copy.wyv");
 
 /// Files that a program has as if it imported them, where it uses one of these words and does not declare it itself. Each
 /// is read only then.
-pub const LIBRARY: [(&str, &str, &[&str]); 8] = [
-    ("Errors.wyv", include_str!("sources/library/Errors.wyv"), &["Error", "NotFound", "NotReadable", "NotANumber", "NotValid", "WrongType", "TooComplex"]),
-    ("Orders.wyv", include_str!("sources/library/Orders.wyv"), &["ComparisonResult", "OrderedAscending", "OrderedSame", "OrderedDescending"]),
-    ("Ranges.wyv", include_str!("sources/library/Ranges.wyv"),
+pub const LIBRARY: [(&str, &[&str]); 8] = [
+    ("Errors.wyv", &["Error", "NotFound", "NotReadable", "NotANumber", "NotValid", "WrongType", "TooComplex"]),
+    ("Orders.wyv", &["ComparisonResult", "OrderedAscending", "OrderedSame", "OrderedDescending"]),
+    ("Ranges.wyv",
         &["Range", "MakeRange", "substringWithRange", "subarrayWithRange", "stringByReplacingCharactersInRange"]),
-    ("Search.wyv", include_str!("sources/library/Search.wyv"), &["rangeOfString"]),
-    ("Environment.wyv", include_str!("sources/library/Environment.wyv"), &["Environment"]),
-    ("Dates.wyv", include_str!("sources/library/Dates.wyv"), &["Date", "TimeInterval"]),
-    ("JSON.wyv", include_str!("sources/library/JSON.wyv"),
+    ("Search.wyv", &["rangeOfString"]),
+    ("Environment.wyv", &["Environment"]),
+    ("Dates.wyv", &["Date", "TimeInterval"]),
+    ("JSON.wyv",
         &["JSON", "JSONError", "JSONType", "JSONTypeNull", "JSONTypeBool", "JSONTypeNumber", "JSONTypeString", "JSONTypeArray", "JSONTypeObject",
            "JSONWritingOptions", "JSONWritingPrettyPrinted", "JSONWritingSortedKeys"]),
-    ("Data.wyv", include_str!("sources/library/Data.wyv"), &["Data", "dataUsingEncoding", "stringWithData", "UTF8StringEncoding"]),
+    ("Data.wyv", &["Data", "dataUsingEncoding", "stringWithData", "UTF8StringEncoding"]),
 ];
 
 /// The rest of them. The proof of a table reads at most 256 parts of it, and a word has two: so there are two tables.
-pub const LIBRARY_MORE: [(&str, &str, &[&str]); 17] = [
-    ("Uptime.wyv", include_str!("sources/library/Uptime.wyv"), &["systemUptime"]),
-    ("Random.wyv", include_str!("sources/library/Random.wyv"), &["arc4random", "arc4random_uniform"]),
-    ("Folders.wyv", include_str!("sources/library/Folders.wyv"), &["Wyve$Folders"]),
-    ("Arguments.wyv", include_str!("sources/library/Arguments.wyv"), &["Wyve$Arguments"]),
-    ("Files.wyv", include_str!("sources/library/Files.wyv"), &["stringWithContentsOfFile"]),
-    ("Letters.wyv", include_str!("sources/library/Letters.wyv"), &["capitalizedString", "caseInsensitiveCompare", "stringByPaddingToLength"]),
-    ("Characters.wyv", include_str!("sources/library/Characters.wyv"), &["CharacterSet", "stringByTrimmingCharactersInSet", "componentsSeparatedByCharactersInSet"]),
-    ("Copies.wyv", include_str!("sources/library/Copies.wyv"), &["copy"]),
-    ("Equal.wyv", include_str!("sources/library/Equal.wyv"), &["isEqual"]),
-    ("Options.wyv", include_str!("sources/library/Options.wyv"), &["NumericSearch", "CaseInsensitiveSearch", "LiteralSearch"]),
-    ("Lines.wyv", include_str!("sources/library/Lines.wyv"), &["linesOfText"]),
-    ("Sets.wyv", include_str!("sources/library/Sets.wyv"), &["Set", "MutableSet"]),
-    ("Mutable.wyv", include_str!("sources/library/Mutable.wyv"), &["insertString", "deleteCharactersInRange", "replaceCharactersInRange", "setString"]),
-    ("Numbers.wyv", include_str!("sources/library/Numbers.wyv"), &["longLongValue", "integerValue", "floatValue", "boolValue"]),
-    ("Parse.wyv", include_str!("sources/library/Parse.wyv"), &["parseInteger", "parseDouble"]),
-    ("Paths.wyv", include_str!("sources/library/Paths.wyv"),
+pub const LIBRARY_MORE: [(&str, &[&str]); 17] = [
+    ("Uptime.wyv", &["systemUptime"]),
+    ("Random.wyv", &["arc4random", "arc4random_uniform"]),
+    ("Folders.wyv", &["Wyve$Folders"]),
+    ("Arguments.wyv", &["Wyve$Arguments"]),
+    ("Files.wyv", &["stringWithContentsOfFile"]),
+    ("Letters.wyv", &["capitalizedString", "caseInsensitiveCompare", "stringByPaddingToLength"]),
+    ("Characters.wyv", &["CharacterSet", "stringByTrimmingCharactersInSet", "componentsSeparatedByCharactersInSet"]),
+    ("Copies.wyv", &["copy"]),
+    ("Equal.wyv", &["isEqual"]),
+    ("Options.wyv", &["NumericSearch", "CaseInsensitiveSearch", "LiteralSearch"]),
+    ("Lines.wyv", &["linesOfText"]),
+    ("Sets.wyv", &["Set", "MutableSet"]),
+    ("Mutable.wyv", &["insertString", "deleteCharactersInRange", "replaceCharactersInRange", "setString"]),
+    ("Numbers.wyv", &["longLongValue", "integerValue", "floatValue", "boolValue"]),
+    ("Parse.wyv", &["parseInteger", "parseDouble"]),
+    ("Paths.wyv",
         &["lastPathComponent", "pathExtension", "stringByAppendingPathComponent", "stringByDeletingPathExtension", "stringByDeletingLastPathComponent"]),
-    ("RegularExpressions.wyv", include_str!("sources/library/RegularExpressions.wyv"),
+    ("RegularExpressions.wyv",
         &["RegularExpression", "RegularExpressionMatch", "RegularExpressionMatches", "RegularExpressionOptions"]),
 ];
+
+/// What is in one of them. It is not in the tables: one with about 40 KB of text or more has no proof.
+pub fn library_text(name: &str) -> &'static str {
+    match name {
+        "Errors.wyv" => include_str!("sources/library/Errors.wyv"),
+        "Orders.wyv" => include_str!("sources/library/Orders.wyv"),
+        "Ranges.wyv" => include_str!("sources/library/Ranges.wyv"),
+        "Search.wyv" => include_str!("sources/library/Search.wyv"),
+        "Environment.wyv" => include_str!("sources/library/Environment.wyv"),
+        "Dates.wyv" => include_str!("sources/library/Dates.wyv"),
+        "JSON.wyv" => include_str!("sources/library/JSON.wyv"),
+        "Data.wyv" => include_str!("sources/library/Data.wyv"),
+        "Uptime.wyv" => include_str!("sources/library/Uptime.wyv"),
+        "Random.wyv" => include_str!("sources/library/Random.wyv"),
+        "Folders.wyv" => include_str!("sources/library/Folders.wyv"),
+        "Arguments.wyv" => include_str!("sources/library/Arguments.wyv"),
+        "Files.wyv" => include_str!("sources/library/Files.wyv"),
+        "Letters.wyv" => include_str!("sources/library/Letters.wyv"),
+        "Characters.wyv" => include_str!("sources/library/Characters.wyv"),
+        "Copies.wyv" => include_str!("sources/library/Copies.wyv"),
+        "Equal.wyv" => include_str!("sources/library/Equal.wyv"),
+        "Options.wyv" => include_str!("sources/library/Options.wyv"),
+        "Lines.wyv" => include_str!("sources/library/Lines.wyv"),
+        "Sets.wyv" => include_str!("sources/library/Sets.wyv"),
+        "Mutable.wyv" => include_str!("sources/library/Mutable.wyv"),
+        "Numbers.wyv" => include_str!("sources/library/Numbers.wyv"),
+        "Parse.wyv" => include_str!("sources/library/Parse.wyv"),
+        "Paths.wyv" => include_str!("sources/library/Paths.wyv"),
+        "RegularExpressions.wyv" => include_str!("sources/library/RegularExpressions.wyv"),
+        _ => "",
+    }
+}
 
 /// The methods of the library that return a result, by the first word of their names, what is in it, and whether that has a `*`.
 pub const LIBRARY_RESULTS: [(&str, &str, bool); 11] =
