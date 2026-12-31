@@ -1,0 +1,247 @@
+# an array of an object that a method of a struct without a name changes: the array itself is changed, and not a copy. This is what the compiler in Wyve does; the one in Rattle does not.
+== begins
+@interface Seam : Struct
+@property int w;
+- (void)nums:(MutableArray<int> *)list;
+@end
+@implementation Seam
+- (void)nums:(MutableArray<int> *)list { [list addObject:100]; }
+@end
+@interface Ball : Struct
+@property int hits;
+@property Seam seam;
+@property MutableArray<Seam> *seams;
+- (void)nums:(MutableArray<int> *)list;
+- (void)grow:(MutableArray<int> *)list;
+- (int)put:(int)n into:(MutableArray<int> *)list;
+- (void)names:(MutableArray<String *> *)list;
+- (void)more:(MutableArray<Seam> *)list;
+- (UInteger)look:(Array<int> *)list;
+- (Seam)part;
+- (void)all:(MutableArray<int> *)list;
+@end
+@implementation Ball
+- (void)nums:(MutableArray<int> *)list { [list addObject:self.hits]; }
+- (void)grow:(MutableArray<int> *)list { self.hits += 1; [list addObject:self.hits]; }
+- (int)put:(int)n into:(MutableArray<int> *)list { [list addObject:n]; list[0] += 1; return (int)list.count; }
+- (void)names:(MutableArray<String *> *)list { [list addObject:@"x"]; }
+- (void)more:(MutableArray<Seam> *)list { [list addObject:self.seam]; }
+- (UInteger)look:(Array<int> *)list { return list.count; }
+- (Seam)part { return self.seam; }
+- (void)all:(MutableArray<int> *)list { for (Seam s in self.seams) { [s nums:list]; } [self.seams[0] nums:list]; }
+@end
+typedef struct { Ball ball; int k; } Pair;
+@interface Team : Object
+@property (strong) MutableArray<int> *ns;
+@property (strong) MutableArray<String *> *names;
+@property (strong) MutableArray<Seam> *seams;
+@property (strong) Team *next;
+- (void)own:(MutableArray<Ball> *)xs;
+- (Ball)first;
+- (Ball)make:(int)n;
+@end
+@implementation Team
+- (void)own:(MutableArray<Ball> *)xs { [xs[0] nums:self.ns]; [xs[0] nums:_ns]; [[self first] nums:self.ns]; }
+- (Ball)first { Ball b; return b; }
+- (Ball)make:(int)n { Ball b; b.hits = n; return b; }
+@end
+@interface T
++ (Ball)make:(int)n;
++ (void)go:(MutableArray<Ball> *)xs team:(Team *)t;
+@end
+@implementation T
++ (Ball)make:(int)n { Ball b; b.hits = n; return b; }
++ (void)go:(MutableArray<Ball> *)xs team:(Team *)t { [xs[1] nums:t.ns]; }
+@end
+int main(void) {
+    Team *t = [[Team alloc] init]; t.ns = [MutableArray array]; t.names = [MutableArray array]; t.seams = [MutableArray array]; t.next = t;
+    MutableArray<Ball> *xs = [MutableArray array];
+    for (int i = 0; i < 3; i++) { Ball b; b.hits = i; Seam s; [b.seams addObject:s]; [xs addObject:b]; }
+== ends
+    t.next = nil; return 0;
+}
+== run 0 a.wyv
+    [xs[1] nums:t.ns]; Log(@"%zu %d", t.ns.count, t.ns[0]);
+-- gives
+1 1
+== run 0 a.wyv
+    [xs[1].seam nums:t.ns]; Log(@"%d", t.ns[0]);
+-- gives
+100
+== run 0 a.wyv
+    [xs[1].seams[0] nums:t.ns]; Log(@"%d", t.ns[0]);
+-- gives
+100
+== run 0 a.wyv
+    for (Ball b in xs) { [b nums:t.ns]; } Log(@"%zu", t.ns.count);
+-- gives
+3
+== run 0 a.wyv
+    for (UInteger i = 0; i < xs.count; i++) { @autoreleasepool { [xs[i] nums:t.ns]; } } Log(@"%zu %d", t.ns.count, t.ns[2]);
+-- gives
+3 2
+== run 0 a.wyv
+    [xs[1] grow:t.ns]; Log(@"%d %d", xs[1].hits, t.ns[0]);
+-- gives
+2 2
+== run 0 a.wyv
+    int n = [xs[0] put:4 into:t.ns]; Log(@"%d %d", n, t.ns[0]);
+-- gives
+1 5
+== run 0 a.wyv
+    if ([xs[0] put:4 into:t.ns] == 1 && [xs[0] put:4 into:t.ns] == 2) { Log(@"%d", t.ns[0]); }
+-- gives
+6
+== run 0 a.wyv
+    Log(@"%d", [xs[0] put:4 into:t.ns]); Log(@"%zu", t.ns.count);
+-- gives
+1
+1
+== run 0 a.wyv
+    [xs[0] names:t.names]; Log(@"%@", t.names[0]);
+-- gives
+x
+== run 0 a.wyv
+    [xs[0] more:t.seams]; Log(@"%zu", t.seams.count);
+-- gives
+1
+== run 0 a.wyv
+    [xs[0] nums:t.next.next.ns]; Log(@"%zu", t.ns.count);
+-- gives
+1
+== run 0 a.wyv
+    [[Ball new] nums:t.ns]; [[[Ball alloc] init] nums:t.ns]; [(Ball){7} nums:t.ns]; Log(@"%zu", t.ns.count);
+-- gives
+3
+== run 0 a.wyv
+    [[T make:5] nums:t.ns]; Log(@"%d", t.ns[0]);
+-- gives
+5
+== run 0 a.wyv
+    [[T make:5].seam nums:t.ns]; [[[T make:5] part] nums:t.ns]; [[xs[0] part] nums:t.ns]; Log(@"%zu %d", t.ns.count, t.ns[2]);
+-- gives
+3 100
+== run 0 a.wyv
+    [[t make:6] nums:t.ns]; [[t first] nums:t.ns]; Log(@"%zu %d", t.ns.count, t.ns[0]);
+-- gives
+2 6
+== run 0 a.wyv
+    [t own:xs]; Log(@"%zu", t.ns.count);
+-- gives
+3
+== run 0 a.wyv
+    [T go:xs team:t]; Log(@"%d", t.ns[0]);
+-- gives
+1
+== run 0 a.wyv
+    [xs[0] all:t.ns]; Log(@"%zu", t.ns.count);
+-- gives
+2
+== run 0 a.wyv
+    Ball v = xs[0]; [v all:t.ns]; Log(@"%zu", t.ns.count);
+-- gives
+2
+== run 0 a.wyv
+    MutableDictionary<String *, Ball> *d = [MutableDictionary dictionary]; d[@"a"] = xs[1]; [d[@"a"] nums:t.ns]; Log(@"%zu %d", t.ns.count, t.ns[0]);
+-- gives
+1 1
+== run 0 a.wyv
+    MutableDictionary<String *, Ball> *d = [MutableDictionary dictionary]; d[@"a"] = xs[1]; [d[@"a"] grow:t.ns]; Log(@"%zu %d", t.ns.count, d[@"a"].hits);
+-- gives
+1 2
+== run 0 a.wyv
+    Pair p; p.ball.hits = 9; [p.ball nums:t.ns]; MutableArray<Pair> *ps = [MutableArray array]; [ps addObject:p]; [ps[0].ball nums:t.ns]; Log(@"%zu %d", t.ns.count, t.ns[1]);
+-- gives
+2 9
+== run 0 a.wyv
+    BOOL c = YES; [(c ? xs[1] : xs[2]) nums:t.ns]; Log(@"%d", t.ns[0]);
+-- gives
+1
+== run 0 a.wyv
+    void (^f)(int) = ^(int i) { [xs[i] nums:t.ns]; }; f(1); f(2); Log(@"%zu", t.ns.count);
+-- gives
+2
+== run 0 a.wyv
+    [xs enumerateObjectsUsingBlock:^(Ball b, UInteger i, BOOL *stop) { [b nums:t.ns]; [xs[i] nums:t.ns]; }]; Log(@"%zu", t.ns.count);
+-- gives
+6
+== run 0 a.wyv
+    [xs.lastObject nums:t.ns]; [[xs firstObject] nums:t.ns]; [[xs objectAtIndex:1] nums:t.ns]; Log(@"%zu %d", t.ns.count, t.ns[0]);
+-- gives
+3 2
+== run 0 a.wyv
+    Ball two[2]; two[1].hits = 3; [two[1] nums:t.ns]; Log(@"%d", t.ns[0]);
+-- gives
+3
+== run 0 a.wyv
+    Log(@"%zu", [xs[0] look:t.ns]);
+-- gives
+0
+== run 0 a.wyv
+    [xs[0] nums:[t.ns mutableCopy]]; Log(@"%zu", t.ns.count);
+-- gives
+0
+== run 0 a.wyv
+    Result<Ball> *r = [Result value:xs[1]]; if (r.ok) { [r.value nums:t.ns]; } Log(@"%zu", t.ns.count);
+-- gives
+1
+== run 0 a.wyv
+    Result<Ball> *r = [Result value:xs[1]]; [[r valueOr:xs[0]] nums:t.ns]; Log(@"%zu", t.ns.count);
+-- gives
+1
+== run 0 a.wyv
+    MutableArray<MutableArray<Ball> *> *g = [MutableArray array]; [g addObject:xs]; [g[0][1] nums:t.ns]; for (Array<Ball> *row in g) { [row[2] nums:t.ns]; } Log(@"%zu", t.ns.count);
+-- gives
+2
+== run 0 a.wyv
+    Ball b; Seam s; [b.seams addObject:s]; [b.seams[0] nums:t.ns]; [b.seams.lastObject nums:t.ns]; for (Seam q in b.seams) { [q nums:t.ns]; } Log(@"%zu", t.ns.count);
+-- gives
+3
+== run 0 a.wyv
+    Ball b; Seam s; [b.seams addObject:s]; [b.seams[0] nums:t.ns]; Log(@"%zu", t.ns.count);
+-- gives
+1
+== run 0 a.wyv
+    Ball b; Seam s; [b.seams addObject:s]; [b.seams.lastObject nums:t.ns]; Log(@"%zu", t.ns.count);
+-- gives
+1
+== run 0 a.wyv
+    [xs.lastObject nums:t.ns]; Log(@"%zu", t.ns.count);
+-- gives
+1
+== run 0 a.wyv
+    [[xs firstObject] nums:t.ns]; Log(@"%zu", t.ns.count);
+-- gives
+1
+== run 0 a.wyv
+    [[xs objectAtIndex:1] nums:t.ns]; Log(@"%zu", t.ns.count);
+-- gives
+1
+== run 0 a.wyv
+    MutableArray<MutableArray<Ball> *> *g = [MutableArray array]; [g addObject:xs]; [g[0][1] nums:t.ns]; Log(@"%zu", t.ns.count);
+-- gives
+1
+== run 0 a.wyv
+    MutableArray<MutableArray<Ball> *> *g = [MutableArray array]; [g addObject:xs]; for (Array<Ball> *row in g) { [row[2] nums:t.ns]; } Log(@"%zu", t.ns.count);
+-- gives
+1
+== run 0 a.wyv
+    [xs enumerateObjectsUsingBlock:^(Ball b, UInteger i, BOOL *stop) { [b nums:t.ns]; }]; Log(@"%zu", t.ns.count);
+-- gives
+3
+== run 0 a.wyv
+    [xs enumerateObjectsUsingBlock:^(Ball b, UInteger i, BOOL *stop) { [xs[i] nums:t.ns]; }]; Log(@"%zu", t.ns.count);
+-- gives
+3
+== run 0 a.wyv
+    Seam s; Ball b; [s nums:t.ns]; [b nums:t.ns]; [xs[2].seam nums:t.ns]; [xs[2] nums:t.ns]; Log(@"%d %d", t.ns[2], t.ns[3]);
+-- gives
+100 2
+== run 0 a.wyv
+    MutableDictionary<String *, Ball> *d = [MutableDictionary dictionary]; d[@"a"] = xs[1]; [d[@"a"].seam nums:t.ns]; [[d objectForKey:@"a"] nums:t.ns]; Log(@"%zu %d", t.ns.count, t.ns[0]);
+-- gives
+2 100
+== run 0 a.wyv
+    Ball b; b.hits = 4; [xs addObject:b]; [xs[3] grow:t.ns]; [xs[3] grow:t.ns]; Log(@"%d %d", xs[3].hits, t.ns[1]);
+-- gives
+6 6
