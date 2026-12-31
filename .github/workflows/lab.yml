@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5]}}
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6, 7, 8]}}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -14,5 +14,6 @@ jobs:
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1 | sed 's/^/row /'
           b() { n=$1; shift; clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 "$@" -w -c -x ir n.ll -o n.o && clang -O2 -w m.c n.o -lm -o $n; }
-          b v3 -march=x86-64-v3; b v3tuned -march=x86-64-v3 -mtune=native; b native -march=native; b native256 -march=native -mprefer-vector-width=256; b native512 -march=native -mprefer-vector-width=512; b nativegen -march=native -mtune=generic
-          for q in 1 2; do for x in v3 v3tuned native native256 native512 nativegen; do ./$x $x; done; done
+          b v3 -march=x86-64-v3; b native -march=native; b native256 -march=native -mprefer-vector-width=256; b no512 -march=native -mno-avx512f; b v3tuned -march=x86-64-v3 -mtune=native
+          for q in 1 2; do for x in v3 v3tuned native native256 no512; do ./$x $x; done; done
+          for x in v3 native native256; do echo "row $x zmm $(objdump -d $x | grep -c zmm) ymm $(objdump -d $x | grep -c ymm) mask $(objdump -d $x | grep -c '%k[0-7]')"; done
