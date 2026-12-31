@@ -19,6 +19,9 @@ const T: Number = Number::Int;
 /// For a sum or a difference of two numbers of 64 bits
 pub const ENOUGH_LONG: u64 = 48;
 
+/// From so many arrays on it is asked at first whether all lie apart
+const MANY_ARRAYS: usize = 4;
+
 /// With so many to go it is worth it. To ask the processor takes as long whatever was done, and to ask each time as long as it takes
 /// for that: so what is quick by itself, and what is done four at a time, has to be more. Measured on an M4 at 32 to 256.
 pub fn enough(how: &str) -> u64 {
@@ -884,6 +887,22 @@ fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize, by: usize) 
     let read = if by > 1 { w.set(&format!("mul i64 %bytes, {by}")) } else { String::from("%bytes") };
     w.line(&format!("%last = sub i64 {read}, 1"));
     w.line("%to = ptrtoint ptr %o to i64");
+    // Many arrays, as the rows of a table, mostly lie apart from what is written on either side, and to ask that is one question for each
+    let quick = arrays >= MANY_ARRAYS;
+    if quick {
+        w.line("%last.o = sub i64 %bytes, 1");
+        let both = w.set(&format!("add i64 {read}, %last.o"));
+        let end = w.set("add i64 %to, %last.o");
+        let mut all = String::from("true");
+        for k in 0..arrays {
+            let at = w.set(&format!("ptrtoint ptr %x{k} to i64"));
+            let far = w.set(&format!("sub i64 {end}, {at}"));
+            let fine = w.set(&format!("icmp uge i64 {far}, {both}"));
+            all = w.set(&format!("and i1 {all}, {fine}"));
+        }
+        w.line(&format!("br i1 {all}, label %fine, label %near"));
+        w.label("near");
+    }
     let mut apart = String::from("true");
     let mut same = String::from("false");
     for k in 0..arrays {
@@ -900,6 +919,9 @@ fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize, by: usize) 
     }
     w.line(&format!("br i1 {apart}, label %fine, label %out"));
     w.label("fine");
+    if quick {
+        same = w.set(&format!("phi i1 [ false, %start ], [ {same}, %near ]"));
+    }
     let mut with = Vec::new();
     for k in 0..held {
         let one = w.set(&format!("insertelement {v} poison, {} %c{k}, i64 0", w.ty()));

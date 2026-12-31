@@ -2847,7 +2847,8 @@ fn part_text(file: &str, q: &Part, on: Machine, known: &HashMap<String, String>)
         add(sources::EIGHT, &mut names, &mut more);
     }
     if names.contains("wyve_few_sum") {
-        add(&sources::few_sum(on.x86), &mut names, &mut more);
+        let arm = !on.x86 && !on.wasm && !on.thumb && !on.riscv;
+        add(&if arm { sources::narrow_sum() } else { sources::few_sum(on.x86) }, &mut names, &mut more);
     }
     if names.contains("wyve_expf") {
         add(sources::EXP, &mut names, &mut more);

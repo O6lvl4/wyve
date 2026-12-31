@@ -36,7 +36,13 @@
 - (BOOL)sumWords:(Val *)e into:(Worded *)out;
 /// For the one of the two that a comparison is of: what is there needs no check, so that it is what the program compares
 - (BOOL)compared:(Val *)e into:(Worded *)out;
-- (MutableArray<Code *> *)stored:(Code *)one folded:(BOOL)folded;
+/// Does nothing in `all` ask what these names hold, except in the loops that count with `i`?
++ (BOOL)isQuiet:(Array<Code *> *)all but:(String *)i names:(Array<String *> *)names;
+/// How many loops in it count with `i`
++ (UInteger)loops:(Array<Code *> *)all by:(String *)i;
++ (void)names:(Array<Code *> *)all into:(MutableArray<String *> *)out;
+/// `spare`: how many rounds are left over at least
+- (MutableArray<Code *> *)stored:(Code *)one folded:(BOOL)folded spare:(UInt64)spare;
 /// Does all that is read or written come one after the other?
 - (BOOL)isNear;
 /// Is it `i`, or that and one more thing?
@@ -204,7 +210,8 @@
 + (MutableArray<Code *> *)rounds:(Fun *)f sweep:(Sweep *)w body:(Array<Code *> *)body
 {
     Packing *p = [[Packing alloc] init]; p.f = f; p.w = w; Code *one = [Packing only:body]; Val *some = nil; BOOL folded = NO;
-    // where several numbers are added up for each that is stored, one round is left at least, so that it leaves the names as they are
+    // where several numbers are added up for each that is stored, one round is left at least, so that it leaves the names as they are:
+    // not if nothing after the loop asks for them
     if (!one) { if (!w.pairs) { return nil; } one = [Packing atTheEnd:body]; folded = YES; }
     if (!one) { return nil; }
     // where not all is one after the other, that is for what is stored one after the other and read in groups
@@ -216,7 +223,10 @@
     }
     // `if (c) { s += e; }`
     if (one.kind == IfCode) { if ([Asking doing:one.otherwise].count == 0) { Code *in = [Packing only:one.body]; if (in) { if (in.kind == SetCode && in.type == IntNumber) { some = one.values[0]; one = in; } } } }
-    if (one.kind == StoreCode) { return [p stored:one folded:folded]; }
+    if (one.kind == StoreCode) {
+        MutableArray<String *> *names = [MutableArray array]; [Packing names:body into:names]; BOOL toTheEnd = [Packing loops:f.body by:w.i] == 1 && [Packing isQuiet:f.body but:w.i names:names];
+        return [p stored:one folded:folded spare:folded && !toTheEnd ? 1 : 0];
+    }
     if (one.kind == SetCode) { return [p summed:one where:some]; }
     return nil;
 }
@@ -256,7 +266,31 @@
     [from removeAllObjects]; [from addObject:begin];
     return [String stringWithFormat:@"by%llu_%@", by, [words componentsJoinedByString:@"_"]];
 }
-- (MutableArray<Code *> *)stored:(Code *)one folded:(BOOL)folded
++ (BOOL)isQuiet:(Array<Code *> *)all but:(String *)i names:(Array<String *> *)names
+{
+    for (Code *c in all) {
+        if (c.kind == WhileCode) { if ([Swept does:c.values[0] read:i]) { continue; } }
+        if (c.kind == AssumeCode) { if ([names containsObject:c.name] || [names containsObject:c.of]) { return NO; } continue; }
+        if (c.kind != SetCode && c.kind != StoreCode && c.kind != IfCode && c.kind != WhileCode && c.kind != RetCode && c.kind != GiveCode) { return NO; }
+        for (Val *v in c.values) { for (String *x in names) { if ([Swept does:v read:x]) { return NO; } } }
+        if (![Packing isQuiet:c.body but:i names:names] || ![Packing isQuiet:c.otherwise but:i names:names]) { return NO; }
+    }
+    return YES;
+}
++ (UInteger)loops:(Array<Code *> *)all by:(String *)i
+{
+    UInteger n = 0;
+    for (Code *c in all) {
+        if (c.kind == WhileCode) { if ([Swept does:c.values[0] read:i]) { n += 1; continue; } }
+        n += [Packing loops:c.body by:i]; n += [Packing loops:c.otherwise by:i];
+    }
+    return n;
+}
++ (void)names:(Array<Code *> *)all into:(MutableArray<String *> *)out
+{
+    for (Code *c in all) { if (c.kind == SetCode) { [out addObject:c.name]; } [Packing names:c.body into:out]; [Packing names:c.otherwise into:out]; }
+}
+- (MutableArray<Code *> *)stored:(Code *)one folded:(BOOL)folded spare:(UInt64)spare
 {
     Number t = one.type; BOOL pairs = self.w.pairs; String *i = self.w.i;
     if (self.w.totals.count > 0 || (t != IntNumber && !(pairs && (t == Int64Number || t == UInt32Number)))) { return nil; }
@@ -273,7 +307,7 @@
     Code *stop = [Code set:IntNumber name:@".note" to:[Swept int:Add of:[Swept number:IntNumber is:2147483647] and:[Swept number:IntNumber is:1]]];
     Code *then = [Swept when:[Asking is:run below:[Val count:1]] then:@[on] otherwise:@[[Asking when:[Asking is:run below:[Val count:2]] then:@[stop]]]]; MutableArray<Code *> *out = [MutableArray array];
     if (pairs) {
-        Val *most = folded ? [Val make:WrapSub of:left and:[Val count:1]] : left; Val *enough = [Val count:folded ? [Worded enoughOfSums:how] : [Worded enough:how]];
+        Val *most = spare > 0 ? [Val make:WrapSub of:left and:[Val count:spare]] : left; Val *enough = [Val count:folded ? [Worded enoughOfSums:how] : [Worded enough:how]];
         Code *many = [Packing code:how to:to from:from with:words.with count:row];
         [out addObject:[Asking when:[Asking is:left atLeast:enough] then:@[[Asking word:@".row" to:most], many, then]]];
         return out;
