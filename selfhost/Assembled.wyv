@@ -561,6 +561,14 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     if ([self hasAny:@"Wyve$Heap_"]) {
         // nobody has to ask whether an object is there: nothing is ever at the first addresses, so the machine stops the program
         BOOL asksFirst = self.isBare || self.isWasm; BOOL says = q.prints && !asksFirst; String *t = [self source:@"heap.ll"];
+        if (asksFirst) {
+            // there is nobody to give memory back to
+            UInteger from = [Around find:@"; back\n" in:t from:0]; UInteger to = [Around find:@"; so far\n" in:t from:from]; t = [String stringWithFormat:@"%@%@", [t substringToIndex:from], [t substringFromIndex:to + 9]];
+            t = [[t stringByReplacingOccurrencesOfString:@"  call void @wyve_heap_rest(ptr %h)\n" withString:@""] stringByReplacingOccurrencesOfString:@"  call void @wyve_heap_wake(ptr %t, i64 %size)\n" withString:@""];
+        } else {
+            // a Mac counts it as given back only this way, and has to be told before it is used again
+            t = [[t stringByReplacingOccurrencesOfString:@"GIVEBACK" withString:self.isMac ? @"7" : @"4"] stringByReplacingOccurrencesOfString:@"TAKEBACK" withString:self.isMac ? @"8" : @"0"];
+        }
         if (!asksFirst) { t = [t stringByReplacingOccurrencesOfString:@" nounwind alwaysinline {\n  %none = icmp eq i64 %place, 0\n  br i1 %none, label %trap, label %fine\nfine:\n"
             withString:@" nounwind alwaysinline null_pointer_is_valid {\n  br label %fine\nfine:\n"]; }
         UInteger asks = [Around find:@"@Wyve$Heap_there_(" in:t from:0]; UInteger trap = [Around find:@"call void @llvm.trap()" in:t from:asks];
