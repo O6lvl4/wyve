@@ -479,7 +479,7 @@ pub fn said(path: &str, out: &mut String) {
         Err(wyve::load::Stop::System(_)) => return out.push_str("system\n"),
         Err(wyve::load::Stop::Wrong(m)) => return out.push_str(&files.rendered(&m, path, false)),
     }
-    let made = files.join().map_err(|m| vec![m]).and_then(|j| looked_at(Program::of(j), &Last(Mutex::new(Vec::new()))).map(|_| ()));
+    let made = files.join().map_err(|m| vec![m]).and_then(|j| Program::of(j).checked().map(|_| ()));
     if let Err(ms) = made {
         ms.iter().for_each(|m| out.push_str(&files.rendered(m, path, false)));
     }
