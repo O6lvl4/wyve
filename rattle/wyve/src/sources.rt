@@ -271,11 +271,11 @@ fn list(text: &'static str) -> Vec<(&'static str, &'static str)> {
 
 /// What the system is asked with, by the symbol.
 /// `bare`: there is no system, and one processor. What is shared is then between a program and its interrupts, and else between
-/// threads. `thumb`: it is a Cortex-M.
-pub fn system(prints: bool, bare: bool, thumb: bool) -> Vec<(&'static str, &'static str)> {
+/// threads. `thumb`: it is a Cortex-M. `riscv`: a RISC-V.
+pub fn system(prints: bool, bare: bool, thumb: bool, riscv: bool) -> Vec<(&'static str, &'static str)> {
     let mut all = list(if prints { include_str!("sources/system_prints.ll") } else { include_str!("sources/system.ll") });
     all.extend(list(include_str!("sources/device.ll")));
-    let own = if thumb { list(include_str!("sources/shared_thumb.ll")) } else if bare { Vec::new() } else { list(include_str!("sources/shared_threads.ll")) };
+    let own = if thumb { list(include_str!("sources/shared_thumb.ll")) } else if riscv { list(include_str!("sources/shared_riscv.ll")) } else if bare { Vec::new() } else { list(include_str!("sources/shared_threads.ll")) };
     let ends = "Wyve$Memory_release_";
     all.extend(list(include_str!("sources/shared.ll")).into_iter().filter(|s| (bare || s.0 != ends) && !own.iter().any(|o| o.0 == s.0)));
     all.extend(own);

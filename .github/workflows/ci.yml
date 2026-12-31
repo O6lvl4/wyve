@@ -77,7 +77,7 @@ jobs:
         with:
           name: rattle-bin
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
-      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends qemu-system-arm lld
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends qemu-system-arm qemu-system-misc lld
       - run: |
           rustup toolchain install 1.100.0 --profile minimal -c llvm-tools -t thumbv7em-none-eabihf -t thumbv7m-none-eabi -t thumbv6m-none-eabi; rustup default 1.100.0
           cargo install --locked --git https://github.com/wyve-lang/llvm-irlink --rev 9e473234b8007a6bd20cd88c0d479285e8217376

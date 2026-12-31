@@ -1321,6 +1321,8 @@ pub struct Machine {
     pub wasm: bool,
     /// Is it a Cortex-M? Then `bare` holds, too.
     pub thumb: bool,
+    /// A RISC-V with 64 bits, in the mode of a kernel: see `bare::for_riscv`
+    pub riscv: bool,
 }
 
 /// The loop that ends with the block at `q`, if one does: from where on.
@@ -2618,7 +2620,7 @@ fn def_text(d: &Def, on: Machine, md: usize, whole: bool, near: Near) -> (String
 /// depends on the machine is taken from `n`, which also is the first number of the metadata.
 pub fn plain_text<'a>(d: &'a Def, n: usize, near: &'a dyn Fn(&str) -> Option<&'a Fun>) -> String {
     let scatter = [Scatter::Free, Scatter::One, Scatter::Four][n % 3];
-    let on = Machine { sme: n % 6 == 4, x86: n % 2 == 1, masked: n % 5 == 3, full: n % 4 == 3, asking: Asking::Plain, scatter, mac: false, bare: false, wasm: false, thumb: false };
+    let on = Machine { sme: n % 6 == 4, x86: n % 2 == 1, masked: n % 5 == 3, full: n % 4 == 3, asking: Asking::Plain, scatter, mac: false, bare: false, wasm: false, thumb: false, riscv: false };
     let (text, marks) = def_text(d, on, n, true, near);
     text + &marks.iter().enumerate().map(|(i, m)| format!("!{} = {m}\n", n + i)).collect::<String>()
 }
@@ -2793,7 +2795,7 @@ fn part_text(file: &str, q: &Part, on: Machine, known: &HashMap<String, String>)
     }
     let packs: Vec<String> = names.iter().filter_map(|n| n.strip_prefix("wyve_packed_").map(|h| String::from(h))).collect();
     for how in packs {
-        add(&packed::function(&how, !on.x86 && !on.wasm && !on.thumb, on.x86), &mut names, &mut more);
+        add(&packed::function(&how, !on.x86 && !on.wasm && !on.thumb && !on.riscv, on.x86), &mut names, &mut more);
     }
     if names.contains("wyve_eight") || names.contains("wyve_eight_taken") {
         add(sources::EIGHT, &mut names, &mut more);
@@ -2807,7 +2809,7 @@ fn part_text(file: &str, q: &Part, on: Machine, known: &HashMap<String, String>)
     if names.iter().any(|n| n.starts_with("wyve_c_")) {
         add(sources::C, &mut names, &mut more);
     }
-    let asked: Vec<&str> = sources::system(q.prints, on.bare, on.thumb).into_iter().filter(|s| names.contains(s.0)).map(|s| s.1).collect();
+    let asked: Vec<&str> = sources::system(q.prints, on.bare, on.thumb, on.riscv).into_iter().filter(|s| names.contains(s.0)).map(|s| s.1).collect();
     for t in asked.into_iter() {
         let (lock, unlock) = if on.mac {
             ("call void @os_unfair_lock_lock(ptr @wyve_shared_lock)", "call void @os_unfair_lock_unlock(ptr @wyve_shared_lock)")
