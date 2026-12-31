@@ -1,0 +1,35 @@
+# a choice between constants takes the type that is needed, on both sides of `|`, `&`, `^`, `<<`, `>>` and `%`
+== run 0 T.wyv
+const UInt64 RUNS = 8;
+const UInt64 WRITES = 4;
+const UInt64 BIG = 0x100000000;
+@interface T
++ (UInt64)of:(UInt64)w;
++ (UInt64)three:(UInt64)w;
++ (UInt64)shifted:(UInt64)w;
++ (UInt64)rest:(UInt64)w;
++ (UInt64)not:(UInt64)w;
+@end
+@implementation T
++ (UInt64)of:(UInt64)w { return ((w & 1) != 0 ? RUNS : 0) | ((w & 2) != 0 ? WRITES : 0); }
++ (UInt64)three:(UInt64)w { return (w > 0 ? RUNS : 0) ^ (w > 1 ? WRITES : 0) ^ (w > 9 ? BIG : 1); }
++ (UInt64)shifted:(UInt64)w { return ((w > 1 ? RUNS : 0) << 40) + ((w > 1 ? BIG : 0) >> 3); }
++ (UInt64)rest:(UInt64)w { return (w > 1 ? RUNS : 0) % (w > 1 ? 3 : WRITES); }
++ (UInt64)not:(UInt64)w { return ~(w > 1 ? RUNS : 0); }
+@end
+int main(void)
+{
+    for (UInt64 w = 0; w < 4; w++) { Log(@"%llu %llu %llu %llu %llu", [T of:w], [T three:w], [T shifted:w], [T rest:w], [T not:w]); }
+    Log(@"%llu", [T three:10]);
+    // what has a type of its own says what the other side is, also in a subscript
+    int xs[8] = {0, 1, 2, 3, 4, 5, 6, 7}; int a = 5; BOOL c = xs[1] == 1;
+    int k = (c ? 1 : 0) | (c ? 2 : 0); Int64 n = (c ? -8 : 0) | (c ? 1 : 0); Log(@"%d %d %d %lld", xs[a & (c ? 6 : 1)], xs[a >> (c ? 1 : 2)], k, n);
+    return 0;
+}
+-- gives
+0 1 0 0 18446744073709551615
+8 9 0 0 18446744073709551615
+4 13 8796629893120 2 18446744073709551607
+12 13 8796629893120 2 18446744073709551607
+4294967308
+4 2 3 -7

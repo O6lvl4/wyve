@@ -111,6 +111,8 @@
     for (String *one in [[text substringFrom:from length:to - from] componentsSeparatedByString:@"\n"]) {
         UInteger k = 0; while (k < one.length && one[k] == ' ') { k += 1; }
         String *l = [one substringFromIndex:k];
+        // a debugger keeps strings only for the method that this is written into
+        if ([l hasPrefix:@"; @="]) { continue; }
         if ([l hasSuffix:@":"]) { [lines addObject:[own stringByAppendingString:l]]; }
         else if ([l isEqualToString:@"ret void"]) { [lines addObject:[String stringWithFormat:@"br label %%%@back", own]]; }
         else if ([l hasPrefix:@"ret "]) {

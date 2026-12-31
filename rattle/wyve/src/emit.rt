@@ -2900,7 +2900,7 @@ fn part_text(file: &str, q: &Part, on: Machine, known: &HashMap<String, String>)
     }
     if names.iter().any(|n| n.starts_with("Wyve$Heap_")) {
         let says = q.prints && !on.bare && !on.wasm;
-        let heap = sources::heap(on.bare || on.wasm);
+        let heap = sources::heap(on.bare || on.wasm, on.mac);
         add(&if says { sources::heap_that_says(&heap) } else { heap }, &mut names, &mut more);
         if says {
             add(sources::HEAP_NOTHING, &mut names, &mut more);

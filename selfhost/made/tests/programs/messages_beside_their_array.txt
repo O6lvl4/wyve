@@ -1,0 +1,131 @@
+# a message that changes a struct in an array of an object, and that gets that array or its object as well: never lost without a word. Another array is given on as a pointer.
+== begins
+@interface Ball : Struct
+@property int hits;
+@end
+@interface Team : Object
+@property (strong) MutableArray<Ball> *balls;
+@property (strong) MutableArray<int> *ns;
+@property (strong) Team *next;
+- (void)add;
+- (Team *)me;
+- (int)total;
+@end
+@interface Ball ()
+@bounds(p: n)
+- (void)ptr:(Ball *)p count:(UInteger)n;
+@bounds(p: n)
+- (int)look:(const Ball *)p count:(UInteger)n;
+- (void)alias:(Team *)o;
+- (void)alias2:(Team *)o;
+- (void)viaMe:(Team *)o;
+- (void)viaAdd:(Team *)o;
+- (void)viaNext:(Team *)o;
+- (void)viaSet:(Team *)o;
+- (void)viaList:(Team *)o;
+- (int)read:(Team *)o;
+- (void)viaOther:(Team *)o;
+- (void)viaLoop:(Team *)o;
+- (void)viaBlock:(Team *)o;
+@bounds(p: n)
+- (void)nums:(int *)p count:(UInteger)n;
+@end
+@implementation Team
+- (void)add { Ball b; b.hits = 50; [self.balls addObject:b]; self.balls[0].hits = 77; }
+- (Team *)me { return self; }
+- (int)total { int s = 0; for (Ball b in self.balls) { s += b.hits; } return s; }
+@end
+@implementation Ball
+- (void)ptr:(Ball *)p count:(UInteger)n { self.hits += 1; for (UInteger i = 0; i < n; i++) { p[i].hits = 9; } }
+- (int)look:(const Ball *)p count:(UInteger)n { self.hits += 1; return p[0].hits; }
+- (void)alias:(Team *)o { self.hits += 1; Team *u = o; u.balls[0].hits = 77; }
+- (void)alias2:(Team *)o { self.hits += 1; Team *u = nil; u = o; u.balls[0].hits = 77; }
+- (void)viaMe:(Team *)o { self.hits += 1; Team *w = [o me]; w.balls[0].hits = 77; }
+- (void)viaAdd:(Team *)o { self.hits += 1; [o add]; }
+- (void)viaNext:(Team *)o { self.hits += 1; o.next.balls[0].hits = 77; }
+- (void)viaSet:(Team *)o { self.hits += 1; MutableArray<Ball> *m = [MutableArray array]; Ball b; b.hits = 77; [m addObject:b]; [m addObject:b]; o.balls = m; }
+- (void)viaList:(Team *)o { self.hits += 1; MutableArray<Team *> *all = [MutableArray array]; [all addObject:o]; all[0].balls[0].hits = 77; }
+- (int)read:(Team *)o { self.hits += 1; return [o total]; }
+- (void)viaOther:(Team *)o { [self viaAdd:o]; }
+- (void)viaLoop:(Team *)o { self.hits += 1; for (UInteger i = 0; i < o.balls.count; i++) { o.balls[i].hits = 77; } }
+- (void)viaBlock:(Team *)o { self.hits += 1; void (^f)(int) = ^(int i) { o.balls[0].hits = 77; }; f(1); }
+- (void)nums:(int *)p count:(UInteger)n { self.hits += 1; p[0] = 8; }
+@end
+int main(void) {
+    Team *t = [[Team alloc] init]; t.balls = [MutableArray array]; t.ns = [MutableArray array]; [t.ns addObject:1]; t.next = t;
+    Ball b; b.hits = 1; [t.balls addObject:b]; b.hits = 2; [t.balls addObject:b];
+== ends
+    t.next = nil; return 0;
+}
+== run 0 a.wyv
+    [t.balls[0] nums:t.ns count:1]; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.ns[0]);
+-- gives
+2 2 8
+== run 0 a.wyv
+    for (Ball q in t.balls) { [q nums:t.ns count:1]; } Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.ns[0]);
+-- gives
+1 2 8
+== run 0 a.wyv
+    MutableArray<int> *v = [MutableArray array]; [v addObject:3]; [t.balls[1] nums:v count:1]; Log(@"%d %d", t.balls[1].hits, v[0]);
+-- gives
+3 8
+== check 3 a.wyv
+    [t.balls[0] ptr:t.balls count:2];
+-- gives
+unsupported: `ptr:count:` changes a `Ball` in an array, and may change or read that array by its `p` too: give the element a name, and put it back afterwards, or else
+  --> @/a.wyv:55
+== check 3 a.wyv
+    [t.balls[0] look:t.balls count:1];
+-- gives
+unsupported: `look:count:` changes a `Ball` in an array, and may change or read that array by its `p` too: give the element a name, and put it back afterwards, or else
+  --> @/a.wyv:55
+== check 3 a.wyv
+    [t.balls[0] alias:t];
+-- gives
+unsupported: `alias:` changes a `Ball` in an array, and may change or read that array by its `o` too: give the element a name, and put it back afterwards, or else
+  --> @/a.wyv:55
+== check 3 a.wyv
+    [t.balls[0] alias2:t];
+-- gives
+unsupported: `alias2:` changes a `Ball` in an array, and may change or read that array by its `o` too: give the element a name, and put it back afterwards, or else
+  --> @/a.wyv:55
+== check 3 a.wyv
+    [t.balls[0] viaMe:t];
+-- gives
+unsupported: `viaMe:` changes a `Ball` in an array, and may change or read that array by its `o` too: give the element a name, and put it back afterwards, or else
+  --> @/a.wyv:55
+== check 3 a.wyv
+    [t.balls[0] viaAdd:t];
+-- gives
+unsupported: `viaAdd:` changes a `Ball` in an array, and may change or read that array by its `o` too: give the element a name, and put it back afterwards, or else
+  --> @/a.wyv:55
+== check 3 a.wyv
+    [t.balls[0] viaNext:t];
+-- gives
+unsupported: `viaNext:` changes a `Ball` in an array, and may change or read that array by its `o` too: give the element a name, and put it back afterwards, or else
+  --> @/a.wyv:55
+== check 3 a.wyv
+    [t.balls[0] viaSet:t];
+-- gives
+unsupported: `viaSet:` changes a `Ball` in an array, and may change or read that array by its `o` too: give the element a name, and put it back afterwards, or else
+  --> @/a.wyv:55
+== check 3 a.wyv
+    [t.balls[0] viaList:t];
+-- gives
+unsupported: `viaList:` changes a `Ball` in an array, and may change or read that array by its `o` too: give the element a name, and put it back afterwards, or else
+  --> @/a.wyv:55
+== check 3 a.wyv
+    [t.balls[0] viaOther:t];
+-- gives
+unsupported: `viaOther:` changes a `Ball` in an array, and may change or read that array by its `o` too: give the element a name, and put it back afterwards, or else
+  --> @/a.wyv:55
+== check 3 a.wyv
+    [t.balls[0] viaLoop:t];
+-- gives
+unsupported: `viaLoop:` changes a `Ball` in an array, and may change or read that array by its `o` too: give the element a name, and put it back afterwards, or else
+  --> @/a.wyv:55
+== check 3 a.wyv
+    [t.balls[0] viaBlock:t];
+-- gives
+unsupported: `viaBlock:` changes a `Ball` in an array, and may change or read that array by its `o` too: give the element a name, and put it back afterwards, or else
+  --> @/a.wyv:55
