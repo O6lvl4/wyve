@@ -13,9 +13,9 @@
 + (void)note:(const TYPE *)keys count:(Wyve$UInteger)count slots:(Wyve$UInt64 *)slots room:(Wyve$UInteger)room;
 + (Wyve$UInteger)place:(TYPE)key keys:(Wyve$MutableArray<TYPE> *)keys slots:(Wyve$MutableArray<Wyve$UInt64> *)slots;
 @bounds(keys: count, slots: room)
-+ (Wyve$UInteger)drop:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(Wyve$UInt64 *)slots room:(Wyve$UInteger)room;
++ (Wyve$UInteger)dropFar:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(Wyve$UInt64 *)slots room:(Wyve$UInteger)room;
 @bounds(keys: count, slots: room)
-+ (Wyve$UInteger)dropOne:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(Wyve$UInt64 *)slots room:(Wyve$UInteger)room;
++ (Wyve$UInteger)drop:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(Wyve$UInt64 *)slots room:(Wyve$UInteger)room;
 @bounds(slots: room)
 + (Wyve$UInteger)where:(Wyve$UInt64)whole in:(const Wyve$UInt64 *)slots from:(Wyve$UInteger)at room:(Wyve$UInteger)room;
 @end
@@ -105,9 +105,10 @@
     [keys addObject:key];
     return keys.count - 1;
 }
-// The same for few slots, one after the other.
-+ (Wyve$UInteger)dropOne:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(Wyve$UInt64 *)slots room:(Wyve$UInteger)room
+// Takes a key out of the slots, and gives its number, or 0. The last key gets that number.
++ (Wyve$UInteger)drop:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(Wyve$UInt64 *)slots room:(Wyve$UInteger)room
 {
+    if (room > 16384) { return [Wyve$NumbersTYPE dropFar:key in:keys count:count slots:slots room:room]; }
     Wyve$UInteger last = room - 1;
     Wyve$UInteger k = 0;
     Wyve$UInt64 h = [Wyve$NumbersTYPE hash:key];
@@ -143,11 +144,9 @@
     for (Wyve$UInteger i = 0; i < 8; i++) { p = slots[at + i] == whole ? i : p; }
     return p;
 }
-// Takes a key out of the slots, and gives its number, or 0. The last key gets that number.
-+ (Wyve$UInteger)drop:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(Wyve$UInt64 *)slots room:(Wyve$UInteger)room
+// The same for many slots, which are not near: as few of them as can be, and eight at a time
++ (Wyve$UInteger)dropFar:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(Wyve$UInt64 *)slots room:(Wyve$UInteger)room
 {
-    // with fewer, one after the other took less time
-    if (room <= 16384) { return [Wyve$NumbersTYPE dropOne:key in:keys count:count slots:slots room:room]; }
     Wyve$UInteger k = [Wyve$NumbersTYPE find:key in:keys count:count slots:slots room:room];
     if (k == 0) { return 0; }
     Wyve$UInteger last = room - 1;
