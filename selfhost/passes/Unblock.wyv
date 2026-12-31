@@ -22,7 +22,7 @@
 #import "../Orders.wyv"
 #import "../Answers.wyv"
 #import "../Devices.wyv"
-#import "Lending.wyv"
+#import "../Lent.wyv"
 
 typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 
@@ -566,7 +566,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
         for (String *how in @[@".count", @".length"]) { [names addObject:[k.name stringByAppendingString:how]]; [lengths addObject:[Ways variable:[k.name stringByAppendingString:@".#"]]]; }
     }
     for (InReach *k in env.all) { if (k.kind == BlockKept) { [inside.all addObject:k]; } }
-    MutableArray<Stmt *> *lent = [MutableArray array]; [Lending sorts:body of:sig to:spot.type in:self.program out:lent];
+    MutableArray<Stmt *> *lent = [MutableArray array]; [Lender sorts:body of:sig to:spot.type in:self.program out:lent];
     if ([self failed]) { return NO; }
     MutableArray<Stmt *> *made = [MutableArray array]; [self statements:lent at:[Site at:spot.at of:spot.type first:sig.first] in:inside out:made];
     if ([self failed]) { return NO; }
