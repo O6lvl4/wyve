@@ -17,7 +17,7 @@ pub const PRELUDE_COPY: &str = include_str!("sources/prelude_copy.wyv");
 
 /// Files that a program has as if it imported them, where it uses one of these words and does not declare it itself. Each
 /// is read only then.
-pub const LIBRARY: [(&str, &str, &[&str]); 25] = [
+pub const LIBRARY: [(&str, &str, &[&str]); 8] = [
     ("Errors.wyv", include_str!("sources/library/Errors.wyv"), &["Error", "NotFound", "NotReadable", "NotANumber", "NotValid", "WrongType", "TooComplex"]),
     ("Orders.wyv", include_str!("sources/library/Orders.wyv"), &["ComparisonResult", "OrderedAscending", "OrderedSame", "OrderedDescending"]),
     ("Ranges.wyv", include_str!("sources/library/Ranges.wyv"),
@@ -29,6 +29,10 @@ pub const LIBRARY: [(&str, &str, &[&str]); 25] = [
         &["JSON", "JSONError", "JSONType", "JSONTypeNull", "JSONTypeBool", "JSONTypeNumber", "JSONTypeString", "JSONTypeArray", "JSONTypeObject",
            "JSONWritingOptions", "JSONWritingPrettyPrinted", "JSONWritingSortedKeys"]),
     ("Data.wyv", include_str!("sources/library/Data.wyv"), &["Data", "dataUsingEncoding", "stringWithData", "UTF8StringEncoding"]),
+];
+
+/// The rest of them. The proof of a table reads at most 256 parts of it, and a word has two: so there are two tables.
+pub const LIBRARY_MORE: [(&str, &str, &[&str]); 17] = [
     ("Uptime.wyv", include_str!("sources/library/Uptime.wyv"), &["systemUptime"]),
     ("Random.wyv", include_str!("sources/library/Random.wyv"), &["arc4random", "arc4random_uniform"]),
     ("Folders.wyv", include_str!("sources/library/Folders.wyv"), &["Wyve$Folders"]),
