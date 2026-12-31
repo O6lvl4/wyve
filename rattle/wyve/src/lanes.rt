@@ -818,6 +818,15 @@ pub fn lanes(f: &Fun) -> Result<Fun, String> {
     Ok(out)
 }
 
+/// How many loops of it are taken eight rounds at once.
+pub fn many(f: &Fun) -> usize {
+    let mut n = 0;
+    f.body.each(&mut |c| if let Code::While(Val::Cmp(_, Op::Ge, x, _), _) = c {
+        n += matches!(&**x, Val::Var(_, x) if x == ROOM) as usize;
+    });
+    n
+}
+
 /// For a machine without any vectors, where eight at once are only more work.
 pub fn without(p: &Prog) -> Prog {
     let mut out = p.clone();

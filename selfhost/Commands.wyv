@@ -19,6 +19,7 @@
 #import "Overall.wyv"
 #import "Kernels.wyv"
 #import "Typed.wyv"
+#import "AtOnce.wyv"
 #import "Building.wyv"
 #import "Emitted.wyv"
 #import "Machines.wyv"
@@ -309,6 +310,19 @@
     if (![Host compile:[String stringWithFormat:@"-O2 -c -Wno-override-module -foptimization-record-file=%@/k.yaml -foptimization-record-passes=loop-vectorize -o %@/k.o %@/k.ll", at, at, at] in:folder]) { return -1; }
     Result<String *> *said = [String stringWithContentsOfFile:[folder stringByAppendingString:@"/k.yaml"]]; String *all = said.ok ? said.value : @""; Array<String *> *records = [all componentsSeparatedByString:@"--- !"];
     for (Emittable *d in r.made.all) {
+        if (d.made) {
+            if (!d.made.inLanes) { continue; }
+            // what is made is improved by now, and the loops over the eight are still there
+            UInteger want = [AtOnce many:d.made.body]; UInteger done = 0;
+            if (want == 0) {
+                Log(@"%@: @vectorize(require) goes one round after the other, which is faster here: without AVX2, vectors have no products of 64 bits. For x86, WYVE_CPU says which CPU it is for", d.symbol); continue;
+            }
+            for (String *x in records) {
+                if ([x hasPrefix:@"Passed"] && [[Commands field:@"Name" of:x] isEqualToString:@"Vectorized"] && [[Commands field:@"Function" of:x] isEqualToString:d.symbol] && [[Commands field:@"VectorizationFactor" of:x] isEqualToString:@"8"]) { done += 1; }
+            }
+            // on x86 it may write out the eight and then join them again, of which the record says nothing
+            Log(@"%@: @vectorize(require) goes eight rounds at once%@", d.symbol, done >= want ? @", each a step of LLVM's vectors" : @", written out by LLVM"); continue;
+        }
         if (!d.kernel) { continue; }
         Contracts *c = d.kernel.sig.contracts; if (!c.vectorizes) { continue; }
         MutableArray<String *> *got = [MutableArray array]; BOOL ok = YES; UInteger loops = 0; for (Turn *t in d.kernel.turns) { if (t.isLoop) { loops += 1; } }
