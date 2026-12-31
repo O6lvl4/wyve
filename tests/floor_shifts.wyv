@@ -1,0 +1,27 @@
+// A division whose result is then no less than 0: see floor_shifts.c.
+@interface Floor
+@bounds(xs: n, ys: n)
++ (void)half:(const int *)xs into:(int *)ys count:(UInteger)n;
+@bounds(xs: n, ys: n)
++ (void)eighth:(const int *)xs into:(int *)ys count:(UInteger)n;
+@bounds(xs: n, ys: n)
++ (void)least:(const int *)xs into:(int *)ys count:(UInteger)n;
+@bounds(xs: n, ys: n)
++ (void)most:(const int *)xs into:(int *)ys count:(UInteger)n;
+@bounds(xs: n, ys: n)
++ (void)below:(const int *)xs into:(int *)ys count:(UInteger)n;
+@bounds(xs: n, ys: n)
++ (void)third:(const int *)xs into:(int *)ys count:(UInteger)n;
+@bounds(xs: n, ys: n)
++ (void)not:(const int *)xs into:(int *)ys count:(UInteger)n;
+@end
+
+@implementation Floor
++ (void)half:(const int *)xs into:(int *)ys count:(UInteger)n { for (UInteger i = 0; i < n; i++) { int v = xs[i] * 3 / 2; if (v < 0) { v = 0; } if (v > 255) { v = 255; } ys[i] = v; } }
++ (void)eighth:(const int *)xs into:(int *)ys count:(UInteger)n { for (UInteger i = 0; i < n; i++) { int v = (xs[i] + 5) / 8; if (v < 0) { v = 0; } ys[i] = v; } }
++ (void)least:(const int *)xs into:(int *)ys count:(UInteger)n { for (UInteger i = 0; i < n; i++) { int v = (xs[i] - 7) / 4; if (v < 3) { v = 3; } if (v > 90) { v = 90; } ys[i] = v; } }
++ (void)most:(const int *)xs into:(int *)ys count:(UInteger)n { for (UInteger i = 0; i < n; i++) { int v = (xs[i] + 1) / 1073741824; if (v < 0) { v = 0; } ys[i] = v; } }
++ (void)below:(const int *)xs into:(int *)ys count:(UInteger)n { for (UInteger i = 0; i < n; i++) { int v = (xs[i] + 1) / 4; if (v < -3) { v = -3; } ys[i] = v; } }
++ (void)third:(const int *)xs into:(int *)ys count:(UInteger)n { for (UInteger i = 0; i < n; i++) { int v = (xs[i] + 1) / 3; if (v < 0) { v = 0; } ys[i] = v; } }
++ (void)not:(const int *)xs into:(int *)ys count:(UInteger)n { for (UInteger i = 0; i < n; i++) { int v = (xs[i] + 1) / 2; if (v > 9) { v = 9; } ys[i] = v; } }
+@end
