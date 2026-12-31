@@ -41,6 +41,8 @@
 @property BOOL isCommand;
 /// Was all that was told only something that is not supported?
 @property BOOL isUnsupported;
+/// Has an address 32 bits where the program is to run?
+@property BOOL isNarrow;
 - (instancetype)init;
 /// A mistake from before the check
 - (void)wrong:(String *)why line:(UInteger)line note:(String *)note missing:(BOOL)isMissing;
@@ -79,13 +81,16 @@
 - (Overall *)check:(Flat *)p all:(BOOL)all { p.readsAll = all; [Available settle:p]; [Chain allPassesOn:p]; return [Overall ofProgram:p]; }
 - (Flat *)readProgram
 {
-    Loader *files = self.files; files.sources = self.sources; [files load:self.path];
+    Loader *files = self.files; files.sources = self.sources; files.narrow = self.isNarrow; [files load:self.path];
     if (files.bySystem) { if (self.isCommand) { [Host tell:[String stringWithFormat:@"wyvec: %@\n", files.why]]; } else { Log(@"system %@", files.why); } return nil; }
     if ([files failed]) { [self wrong:files.why line:files.whyLine note:files.note missing:files.isMissing]; return nil; }
     Whole *w = [[Whole alloc] init]; w.files = files;
     if (![w join]) { Joiner *j = w.joiner; [self wrong:j.why line:j.whyLine note:j.note missing:j.isMissing]; return nil; }
     Flat *p = [Parsed from:w sources:self.sources];
-    if (self.isCommand) { p.x86 = [Host isX86]; p.masked = [Host aim].isMasked; [p.here removeAllObjects]; [p.here addObject:p.x86 ? @"x86_64" : @"arm64"]; }
+    if (self.isCommand) { 
+        p.narrow = self.isNarrow; p.x86 = !self.isNarrow && [Host isX86]; p.masked = !self.isNarrow && [Host aim].isMasked; [p.here removeAllObjects];
+        if (!self.isNarrow) { [p.here addObject:p.x86 ? @"x86_64" : @"arm64"]; }
+    }
     return p;
 }
 - (Overall *)readAndCheck { Flat *p = [self readProgram]; if (!p) { return nil; } return [self checkTwice:p]; }
