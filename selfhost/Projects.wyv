@@ -147,7 +147,7 @@
 {
     [self.out addObject:@"// !$*UTF8*$!\n{\n\tarchiveVersion = 1;\n\tclasses = {};\n\tobjectVersion = 56;\n\tobjects = {\n"]; String *base = self.sources.count > 0 ? [XcodeProject stem:self.sources[0]] : @""; String *object = [self.name stringByAppendingString:@".wyv.o"];
     MutableArray<String *> *numbers = [MutableArray array]; for (UInt64 i = 0; i < 80; i++) { [numbers addObject:[XcodeProject number:i]]; } String *name = [XcodeProject quoted:self.name];
-    [self put:1 text:[String stringWithFormat:@"isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; }; buildConfigurationList = %@; compatibilityVersion = \"Xcode 14.0\"; developmentRegion = en; knownRegions = (en, Base, ); mainGroup = %@; productRefGroup = %@; projectDirPath = \"\"; projectRoot = \"\"; targets = %@; ",
+    [self put:1 text:[String stringWithFormat:@"isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2660; }; buildConfigurationList = %@; compatibilityVersion = \"Xcode 14.0\"; developmentRegion = en; knownRegions = (en, Base, ); mainGroup = %@; productRefGroup = %@; projectDirPath = \"\"; projectRoot = \"\"; targets = %@; ",
         numbers[10], numbers[2], numbers[3], [XcodeProject list:@[numbers[4], numbers[64]]]]];
     MutableArray<String *> *children = [MutableArray array]; for (UInteger i = 0; i < self.sources.count; i++) { [children addObject:[XcodeProject number:100 + (UInt64)i]]; }
     if (self.hasSwift) { [children addObject:numbers[20]]; }
@@ -185,10 +185,21 @@
     // wyvec reads what the file imports, and keeps packages in the user's cache
     Array<String *> *shared = @[@"ALWAYS_SEARCH_USER_PATHS", @"NO", @"CLANG_ENABLE_MODULES", @"YES", @"MACOSX_DEPLOYMENT_TARGET", @"13.0", @"SDKROOT", @"macosx", @"SWIFT_VERSION", @"5.0", @"ENABLE_USER_SCRIPT_SANDBOXING", @"NO",
         @"WYVEC", self.compiler];
+    // What Xcode 26 recommends. Without one of these it warns, "Update to recommended settings", once the project is written anew while it is open. They are for the C, Objective-C
+    // and Swift that somebody adds.
+    MutableArray<String *> *recommended = [MutableArray array];
+    for (String *x in @[@"ANALYZER_LOCALIZABILITY_NONLOCALIZED", @"ENABLE_OBJC_WEAK", @"WARN_BLOCK_CAPTURE_AUTORELEASING", @"WARN_BOOL_CONVERSION", @"WARN_COMMA", @"WARN_CONSTANT_CONVERSION", @"WARN_DEPRECATED_OBJC_IMPLEMENTATIONS",
+        @"WARN_EMPTY_BODY", @"WARN_ENUM_CONVERSION", @"WARN_INFINITE_RECURSION", @"WARN_INT_CONVERSION", @"WARN_NON_LITERAL_NULL_CONVERSION", @"WARN_OBJC_IMPLICIT_RETAIN_SELF", @"WARN_OBJC_LITERAL_CONVERSION",
+        @"WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER", @"WARN_RANGE_LOOP_ANALYSIS", @"WARN_STRICT_PROTOTYPES", @"WARN_SUSPICIOUS_MOVE", @"WARN_UNREACHABLE_CODE", @"WARN__DUPLICATE_METHOD_MATCH"]) {
+        [recommended addObject:[@"CLANG_" stringByAppendingString:x]];
+    }
+    for (String *x in @[@"ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS", @"DEAD_CODE_STRIPPING", @"ENABLE_STRICT_OBJC_MSGSEND", @"GCC_NO_COMMON_BLOCKS", @"GCC_WARN_64_TO_32_BIT_CONVERSION", @"GCC_WARN_ABOUT_RETURN_TYPE",
+        @"GCC_WARN_UNDECLARED_SELECTOR", @"GCC_WARN_UNINITIALIZED_AUTOS", @"GCC_WARN_UNUSED_FUNCTION", @"GCC_WARN_UNUSED_VARIABLE", @"STRING_CATALOG_GENERATE_SYMBOLS"]) { [recommended addObject:x]; }
     MutableArray<String *> *target = [MutableArray array]; for (String *x in @[@"PRODUCT_NAME", self.name, @"CODE_SIGN_STYLE", @"Automatic", @"CODE_SIGN_IDENTITY", @"-"]) { [target addObject:x]; }
     if (self.hasSwift) { [target addObject:@"SWIFT_OBJC_BRIDGING_HEADER"]; [target addObject:bridge]; }
-    MutableArray<String *> *debug = [shared mutableCopy]; for (String *x in @[@"ONLY_ACTIVE_ARCH", @"YES", @"SWIFT_OPTIMIZATION_LEVEL", @"-Onone", @"DEBUG_INFORMATION_FORMAT", @"dwarf"]) { [debug addObject:x]; }
-    MutableArray<String *> *release = [shared mutableCopy]; for (String *x in @[@"SWIFT_COMPILATION_MODE", @"wholemodule", @"DEBUG_INFORMATION_FORMAT", @"dwarf-with-dsym"]) { [release addObject:x]; }
+    MutableArray<String *> *all = [shared mutableCopy]; for (String *x in recommended) { [all addObject:x]; [all addObject:@"YES"]; }
+    MutableArray<String *> *debug = [all mutableCopy]; for (String *x in @[@"ENABLE_TESTABILITY", @"YES", @"ONLY_ACTIVE_ARCH", @"YES", @"SWIFT_OPTIMIZATION_LEVEL", @"-Onone", @"DEBUG_INFORMATION_FORMAT", @"dwarf"]) { [debug addObject:x]; }
+    MutableArray<String *> *release = [all mutableCopy]; for (String *x in @[@"SWIFT_COMPILATION_MODE", @"wholemodule", @"DEBUG_INFORMATION_FORMAT", @"dwarf-with-dsym"]) { [release addObject:x]; }
     [self configurations:66 first:67 second:68]; [self configure:67 name:@"Debug" pairs:editor]; [self configure:68 name:@"Release" pairs:editor];
     [self configurations:10 first:12 second:13]; [self configurations:11 first:14 second:15]; [self configure:12 name:@"Debug" pairs:debug]; [self configure:13 name:@"Release" pairs:release];
     [self configure:14 name:@"Debug" pairs:target]; [self configure:15 name:@"Release" pairs:target]; [self.out addObject:[String stringWithFormat:@"\t};\n\trootObject = %@;\n}\n", numbers[1]]]; MutableString *text = [MutableString string]; for (String *x in self.out) { [text appendString:x]; } return [text copy];
