@@ -28,28 +28,39 @@ pub const KEYED: &str = "dict$";
 pub const KEYED_FIXED: &str = "dicf$";
 pub const DICTIONARIES: &str = "Wyve$Keyed";
 
+/// The same of strings and numbers, `MutableDictionary<String *, int> *`. As with arrays, only a property of an object is one, and a
+/// variable gets a copy.
+pub const KEYED_VALUES: &str = "keyv$";
+pub const KEYED_FIXED_VALUES: &str = "keyw$";
+
 pub fn is_keyed(t: &str) -> bool {
-    t.starts_with(KEYED) || t.starts_with(KEYED_FIXED)
+    t.starts_with(KEYED) || t.starts_with(KEYED_FIXED) || t.starts_with(KEYED_VALUES) || t.starts_with(KEYED_FIXED_VALUES)
 }
 
 /// The type of the elements, if `t` is such an array, or a dictionary
 pub fn held_by(t: &str) -> Option<&str> {
-    [CHANGING, KEPT, VALUES, FIXED, KEYED, KEYED_FIXED].iter().find_map(|s| t.strip_prefix(*s))
+    [CHANGING, KEPT, VALUES, FIXED, KEYED, KEYED_FIXED, KEYED_VALUES, KEYED_FIXED_VALUES].iter().find_map(|s| t.strip_prefix(*s))
 }
 
 /// Does it hold numbers or structs?
 pub fn has_values(t: &str) -> bool {
-    t.starts_with(VALUES) || t.starts_with(FIXED)
+    t.starts_with(VALUES) || t.starts_with(FIXED) || t.starts_with(KEYED_VALUES) || t.starts_with(KEYED_FIXED_VALUES)
 }
 
 pub fn does_change(t: &str) -> bool {
-    t.starts_with(CHANGING) || t.starts_with(VALUES) || t.starts_with(KEYED)
+    t.starts_with(CHANGING) || t.starts_with(VALUES) || t.starts_with(KEYED) || t.starts_with(KEYED_VALUES)
 }
 
 /// The type of one with the same elements that does not change, or does
 pub fn as_kind(t: &str, changes: bool) -> String {
     if is_keyed(t) {
-        return format!("{}{}", if changes { KEYED } else { KEYED_FIXED }, held_by(t).unwrap_or(""));
+        let start = match (has_values(t), changes) {
+            (true, true) => KEYED_VALUES,
+            (true, false) => KEYED_FIXED_VALUES,
+            (false, true) => KEYED,
+            (false, false) => KEYED_FIXED,
+        };
+        return format!("{start}{}", held_by(t).unwrap_or(""));
     }
     let start = match (has_values(t), changes) {
         (true, true) => VALUES,
@@ -63,7 +74,7 @@ pub fn as_kind(t: &str, changes: bool) -> String {
 /// The interface with the methods for it
 pub fn methods_for(t: &str) -> String {
     if is_keyed(t) {
-        return String::from(DICTIONARIES);
+        return if has_values(t) { format!("{DICTIONARIES}${}", held_by(t).unwrap_or("").replace('$', "_")) } else { String::from(DICTIONARIES) };
     }
     if has_values(t) { format!("{LISTS}${}", held_by(t).unwrap_or("").replace('$', "_")) } else { String::from(LISTS) }
 }
@@ -259,4 +270,33 @@ pub fn methods_of_dictionaries(counts: bool) -> String {
     let own = if counts { "own" } else { "writeUInt64" };
     let text = include_str!("sources/keyed.wyv");
     text.replace("OWN", own)
+}
+
+/// The same for a dictionary of numbers or strings. What it has nothing for is 0 or an empty string.
+pub fn methods_of_dictionaries_with(t: &Element, counts: bool) -> String {
+    let name = t.name.replace('$', "_");
+    let of = if t.name == "Wyve$String" { String::from("Wyve$String *") } else { t.name.clone() };
+    let whose = format!("{DICTIONARIES}${name}");
+    let (size, strong) = t.kind();
+    let nothing = if t.has_texts() { "@\"\"" } else if t.name == "BOOL" { "NO" } else { "0" };
+    let mut text = methods_of_dictionaries(counts).replace(DICTIONARIES, &whose).replace("[Wyve$List ", &format!("[{LISTS}${name} "));
+    for (a, b) in [
+        ("    [Wyve$Heap there:e & 72057594037927935];\n", String::new()),
+        ("value:(Wyve$UInt64)e", format!("value:({of})e")),
+        ("+ (Wyve$UInt64)in:(Wyve$UInt64)d get:", format!("+ ({of})in:(Wyve$UInt64)d get:")),
+        ("return k == 0 ? 0 : [", format!("return k == 0 ? {nothing} : [")),
+        ("make:2 size:32 strong:4294901760", format!("make:2 size:{size} strong:{strong}")),
+    ] {
+        text = text.replace(a, &b);
+    }
+    let mut heads = format!("+ (Wyve$UInt64)in:(Wyve$UInt64)d from:(Wyve$Dictionary<{of}> *)xs;\n+ (Wyve$MutableDictionary<{of}> *)copied:(Wyve$UInt64)d;\n");
+    let mut bodies = format!(
+        "+ (Wyve$UInt64)in:(Wyve$UInt64)d from:(Wyve$Dictionary<{of}> *)xs {{ for (Wyve$String *k in xs) {{ [{whose} in:d put:k value:xs[k]]; }} return d; }}\n\
+         + (Wyve$MutableDictionary<{of}> *)copied:(Wyve$UInt64)d {{ Wyve$MutableDictionary<{of}> *made = [Wyve$MutableDictionary dictionary]; Wyve$UInt64 n = [{whose} count:d]; \
+         for (Wyve$UInt64 i = 0; i < n; i++) {{ made[[{whose} in:d at:i]] = [{LISTS}${name} in:[Wyve$Heap readUInt64:d offset:16] at:i]; }} return made; }}\n");
+    if !t.has_texts() && t.name != "BOOL" {
+        heads.push_str(&format!("+ (void)in:(Wyve$UInt64)d add:({of})e to:(Wyve$String *)key;\n"));
+        bodies.push_str(&format!("+ (void)in:(Wyve$UInt64)d add:({of})e to:(Wyve$String *)key {{ {of} old = [{whose} in:d get:key]; old += e; [{whose} in:d put:key value:old]; }}\n"));
+    }
+    text.replacen("@end\n", &format!("{heads}@end\n"), 1).replace("\n@end\n", &format!("\n{bodies}@end\n")).replacen(&format!("{bodies}@end\n\n@implementation"), "@end\n\n@implementation", 1)
 }

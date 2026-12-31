@@ -1372,8 +1372,28 @@ impl Parser {
                     self.expect(";")?;
                     return Ok((fields, locked, false));
                 }
+                if (self.is_word("Wyve$Dictionary") || self.is_word("Wyve$MutableDictionary")) && self.symbol_at(1, "<") {
+                    let start = if self.is_word("Wyve$Dictionary") { crate::lists::KEYED_FIXED_VALUES } else { crate::lists::KEYED_VALUES };
+                    self.skip();
+                    let of = self.holds_by(true)?;
+                    if of != "Wyve$String" && Number::named(&of).is_none() {
+                        let what = if of.contains(", ") { "a dictionary with numbers for keys" } else if of.starts_with('[') { "a dictionary of arrays" } else { "a dictionary of structs" };
+                        return unsupported(line, &format!("{what} in an `Object`"));
+                    }
+                    let mut fields = Vec::new();
+                    loop {
+                        self.expect("*")?;
+                        let x = self.name("a name for the property")?;
+                        fields.push((x, Number::UInt64, Some(format!("{} {start}{of}", if how == Some("weak") { "weak" } else { "strong" }))));
+                        if !self.took(",") {
+                            break;
+                        }
+                    }
+                    self.expect(";")?;
+                    return Ok((fields, locked, false));
+                }
                 if self.symbol_at(1, "*") || self.symbol_at(1, "<") {
-                    return unsupported(line, "a dictionary in an `Object`");
+                    return unsupported(line, "a set in an `Object`");
                 }
                 if how.is_some() {
                     return fail(line, String::from("`strong` and `weak` are for objects, and this is a value"));
