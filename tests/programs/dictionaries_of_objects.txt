@@ -33,6 +33,7 @@ wyvec: the program was stopped by one of its run-time checks
 == run stops a.wyv
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableDictionary<String *, N *> *d = [MutableDictionary dictionary]; d[@"a"] = n; d[@"a"] = nil; return 0; }
 -- gives
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
 wyvec: the program was stopped by one of its run-time checks
 == run 1 a.wyv
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableDictionary<String *, N *> *d = [MutableDictionary dictionary]; d[@"a"] = n; d[@"a"] = [[M alloc] init]; return 0; }

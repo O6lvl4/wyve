@@ -1281,7 +1281,7 @@ fn counted(s: &Code, answer: &mut Option<String>) -> Code {
 }
 
 /// Eight rounds at once where the program asks for that. Whether it can be was seen before.
-fn in_lanes(f: &mut Fun, how: Asking) {
+pub fn in_lanes(f: &mut Fun, how: Asking) {
     if f.lanes {
         match crate::lanes::lanes(f) {
             Ok(g) if !matches!(how, Asking::Plain | Asking::Pairs) || !crate::lanes::has_long_products(&g) => *f = g,
