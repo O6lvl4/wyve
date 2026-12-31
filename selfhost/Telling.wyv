@@ -93,7 +93,10 @@
         case VarVal: return [Telling name:v.name];
         case LitVal: 
             if (v.type == IntNumber) { return [String stringWithFormat:@"%lld", (Int64)((v.bits & 0xffffffff) ^ 0x80000000) - (Int64)0x80000000]; }
-            if (v.type == Int64Number) { return [String stringWithFormat:@"%lld", (Int64)v.bits]; }
+            if (v.type == Int64Number) {
+                // the bits of a number below 0 are more than an `Int64` holds
+                return v.bits >> 63 == 0 ? [String stringWithFormat:@"%llu", v.bits] : [String stringWithFormat:@"-%llu", (v.bits ^ 0xFFFFFFFFFFFFFFFF) + 1];
+            }
             return v.type == UInt64Number || v.type == UInt32Number || v.type == ByteNumber ? [String stringWithFormat:@"%llu", v.bits] : @"…";
         case SizeVal: return [@"the length of " stringByAppendingString:[Telling name:v.name]];
         case BinVal: {

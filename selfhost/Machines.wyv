@@ -14,8 +14,10 @@
 @property BOOL isTested;
 @property UInteger line;
 - (BOOL)holdsOn:(Array<String *> *)has;
-/// As it would stand there with `tested`
+/// As it stands there
 - (String *)shown;
+/// As it would stand there with `tested`
+- (String *)shownTested;
 @end
 
 /// A method that asks
@@ -50,12 +52,13 @@
 
 @implementation Query
 - (BOOL)holdsOn:(Array<String *> *)has { for (String *x in self.names) { if ([has containsObject:x]) { return YES; } } return NO; }
-- (String *)shown
+- (String *)shownTested
 {
     MutableString *s = [MutableString string]; [s appendString:@"@available("];
     for (String *x in self.names) { [s appendFormat:@"%@, ", x]; }
     [s appendString:@"tested)"]; return [s copy];
 }
+- (String *)shown { String *s = [self shownTested]; return self.isTested ? s : [s stringByReplacingOccurrencesOfString:@", tested)" withString:@")"]; }
 @end
 @implementation Questioner
 @end
