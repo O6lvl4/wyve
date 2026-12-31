@@ -27,8 +27,8 @@ use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 
 const VERSION: &str = "0.5.1";
 const MAIN: &str = "WYVProgram_main";
-const COMMANDS: [&str; 21] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare", "bare-heap", "bare-thumb", "bare-thumb-heap", "wasi", "check-narrow"];
-const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe <file.wyv> [--debug | --quick] [--static] -o <program>\n       wyvec build <file.wyv> --bare [--heap] [--target thumbv7em-none-eabihf | thumbv7m-none-eabi | thumbv6m-none-eabi] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
+const COMMANDS: [&str; 23] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare", "bare-heap", "bare-thumb", "bare-thumb-heap", "bare-riscv", "bare-riscv-heap", "wasi", "check-narrow"];
+const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe <file.wyv> [--debug | --quick] [--static] -o <program>\n       wyvec build <file.wyv> --bare [--heap] [--target thumbv7em-none-eabihf | thumbv7m-none-eabi | thumbv6m-none-eabi | riscv64gc-unknown-none-elf] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
 
 /// How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches and puts more calls in
 /// place, but it also writes out all rounds of a loop of up to twenty, which is slower: the limit for that is the one of
@@ -67,7 +67,7 @@ fn machine() -> emit::Machine {
 fn machine_for(unit: bool) -> emit::Machine {
     let x86 = is_x86();
     let cpu = Cpu::here(x86);
-    emit::Machine { sme: unit && has_sme(), x86, masked: cpu.is_masked(), full: cpu.is_full(), asking: cpu.asking(x86), scatter: cpu.scatter(x86), mac: is_mac(), bare: false, wasm: false, thumb: false }
+    emit::Machine { sme: unit && has_sme(), x86, masked: cpu.is_masked(), full: cpu.is_full(), asking: cpu.asking(x86), scatter: cpu.scatter(x86), mac: is_mac(), bare: false, wasm: false, thumb: false, riscv: false }
 }
 
 /// Has it something that a matrix unit could do?
@@ -469,12 +469,13 @@ fn run(dir: &Folder, file: &str, prog: &Prog, links: &[String], quick: bool, ir:
 
 fn dispatch(cmd: &str, file: &str, opt: Option<&str>, target: &str, quick: bool, whole_libc: bool, as_clang: bool) -> S<i32> {
     let thumb = ["bare-thumb", "bare-thumb-heap"].contains(&cmd);
+    let riscv = ["bare-riscv", "bare-riscv-heap"].contains(&cmd);
     // an address has 32 bits
     let narrow = thumb || cmd == "wasi" || cmd == "check-narrow";
     let cmd = match cmd {
         "check-narrow" => "check",
-        "bare-thumb" => "bare",
-        "bare-thumb-heap" => "bare-heap",
+        "bare-thumb" | "bare-riscv" => "bare",
+        "bare-thumb-heap" | "bare-riscv-heap" => "bare-heap",
         c => c,
     };
     let mut files = Files { narrow, ..Files::none() };
@@ -558,8 +559,8 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, target: &str, quick: bool,
         }
         ("bare" | "bare-heap", Some(to)) => {
             let heap = cmd == "bare-heap";
-            let plain = emit::Machine { sme: false, x86: false, masked: false, full: false, bare: true, thumb, asking: if thumb { wyve::opt::Asking::Plain } else { wyve::opt::Asking::Small }, ..machine_for(false) };
-            let plain = if thumb { emit::Machine { scatter: emit::Scatter::Free, mac: false, ..plain } } else { plain };
+            let plain = emit::Machine { sme: false, x86: false, masked: false, full: false, bare: true, thumb, riscv, asking: if thumb || riscv { wyve::opt::Asking::Plain } else { wyve::opt::Asking::Small }, ..machine_for(false) };
+            let plain = if thumb || riscv { emit::Machine { scatter: emit::Scatter::Free, mac: false, ..plain } } else { plain };
             let q = emit::Part { linked: false, own: best(&prog, plain.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: false, args: false, main: has_main };
             let mut text = emit::emit_part(file, &q, plain);
             text.push_str(&interrupts(&module));
@@ -584,6 +585,9 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, target: &str, quick: bool,
             }
             if thumb {
                 text = bare::for_thumb(&text, target);
+            }
+            if riscv {
+                text = bare::for_riscv(&text);
             }
             let needs = system_needs(&prog, &text, heap);
             for n in needs.iter() {
@@ -922,7 +926,7 @@ fn command_line() {
         ["clangd", folder] => ends(clangd(folder), 1),
         ["diff", f] => ends(diff(f, "HEAD"), 2),
         ["diff", f, since] => ends(diff(f, since), 2),
-        [c, f] if !["evidence", "exe", "lib", "xcode", "program", "debug", "debug-program", "bare", "bare-heap", "bare-thumb", "bare-thumb-heap", "wasi", "check-narrow"].contains(c) => (*c, *f, None),
+        [c, f] if !["evidence", "exe", "lib", "xcode", "program", "debug", "debug-program", "bare", "bare-heap", "bare-thumb", "bare-thumb-heap", "bare-riscv", "bare-riscv-heap", "wasi", "check-narrow"].contains(c) => (*c, *f, None),
         ["why", f, only] => ("why", *f, Some(*only)),
         ["build", f, "--program", "-o", o] => ("program", *f, Some(*o)),
         ["build", f, "--bare", "-o", o] => ("bare", *f, Some(*o)),
@@ -930,6 +934,8 @@ fn command_line() {
         ["check", f, "--target", t] if *t == "wasm32-wasip1" || bare::is_thumb(t) => ("check-narrow", *f, None),
         ["build", f, "--bare", "--target", t, "-o", o] if bare::is_thumb(t) => ("bare-thumb", *f, Some(*o)),
         ["build", f, "--bare", "--heap", "--target", t, "-o", o] if bare::is_thumb(t) => ("bare-thumb-heap", *f, Some(*o)),
+        ["build", f, "--bare", "--target", bare::RISCV, "-o", o] => ("bare-riscv", *f, Some(*o)),
+        ["build", f, "--bare", "--heap", "--target", bare::RISCV, "-o", o] => ("bare-riscv-heap", *f, Some(*o)),
         ["build", f, "--target", "wasm32-wasip1", "-o", o] => ("wasi", *f, Some(*o)),
         ["build", f, "--program", "--debug", "-o", o] => ("debug-program", *f, Some(*o)),
         ["exe", f, "--debug", "-o", o] => ("debug", *f, Some(*o)),

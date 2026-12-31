@@ -28,8 +28,11 @@ The front half of `wyvec`, from the text to the checked types, is being written 
 | [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv) | what many passes use: `way_of`, `with_field`, `declare`, `renamed_all`, `any_expr` and the like |
 | [`passes/`](passes) | the passes of [`flatten.rt`](../rattle/wyve/src/flatten.rt), a file for each |
 
-[`compare.py`](compare.py) holds it against the compiler in Rattle: `tokens.wyv` here and `rattle/dump` print the tokens of all programs, of the library's own files, of
+[`scripts/compare.wyv`](scripts/compare.wyv) holds it against the compiler in Rattle: `tokens.wyv` here and `rattle/dump` print the tokens of all programs, of the library's own files, of
 texts that are broken at random, and of programs that are made to give variables other arrays in right and wrong ways, and what they print has to be the same, down to the words and lines of the mistakes.
+
+The texts at random come from rules, and [`scripts/Shapes.wyv`](scripts/Shapes.wyv) says how one is written: `~[a~|b~]` is one of two, `~(a~|b~)` mostly the first. [`Broken.wyv`](scripts/Broken.wyv) has those
+for the first parts of the compiler, and [`Loops.wyv`](scripts/Loops.wyv) those for the optimizer. What is new in the grammar goes there as well.
 
 CI does so for each pull request, so what changes `lex.rt`, `load.rt`, `constants.rt`, the tables of the library in `sources.rt`, `closed.rt`, `enumerate.rt`, `packages.rt`, the first parts of `fixed.rt`, `groups.rt`, `records.rt`, `nested.rt` and `maps.rt`, `regiven.rt`, `parse.rt`, `tree.rt` or `format.rt` in what they make or say changes the file here, too.
 
@@ -45,7 +48,7 @@ CI does so for each pull request, so what changes `lex.rt`, `load.rt`, `constant
 After the parser about forty passes make a program simpler, one after the other (`settled` and `unfolded` in `flatten.rt`). Each is written and compared by itself, so
 they can be written in any order, and by several people: `dump stage PASS,PASS… FOLDER FILE…` writes down each program as it was before and after a pass, the pass in Wyve
 is run on what was before, and has to make of it what is after, down to the mistakes. `surfaced` looks names up in a second program, which is written down behind the first. [`scripts/stages.wyv`](scripts/stages.wyv) does that with all programs, with the small ones in
-`small.txt`, which `test.py` once gave to the compiler ([`collect.py`](collect.py)), with those in `aimed.txt` and other files `aimed-….txt`, which are written for the passes, and with those with a word changed. A pass that none of them is changed by has not been compared, and that is an error.
+`small.txt`, which `test.py` once gave to the compiler ([`scripts/collect.wyv`](scripts/collect.wyv)), with those in `aimed.txt` and other files `aimed-….txt`, which are written for the passes, and with those with a word changed. A pass that none of them is changed by has not been compared, and that is an error.
 
 To write one:
 

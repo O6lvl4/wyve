@@ -118,6 +118,44 @@ pub fn for_thumb(ir: &str, target: &str) -> String {
     format!("target triple = \"{target}\"\n{}", lines.join("\n"))
 }
 
+/// A RISC-V with 64 bits, as Rust and LLVM call it
+pub const RISCV: &str = "riscv64gc-unknown-none-elf";
+
+/// `list`, what a function is declared with, defined with or passed, saying how a number of 32 bits is widened.
+fn widened(list: &str) -> String {
+    let all: Vec<String> = list.split(", ").map(|a| match a.strip_prefix("i32") {
+        Some(rest) if rest.is_empty() || rest.starts_with(' ') => format!("i32 signext{rest}"),
+        _ => String::from(a),
+    }).collect();
+    all.join(", ")
+}
+
+/// A line of `for_riscv`: 32 bits are in a register of 64 with their sign in the upper half, whether they have one or not, and who
+/// passes or returns them says so. LLVM's own functions and assembly are not called that way.
+fn with_signs(l: &str) -> String {
+    let is_head = l.starts_with("define ") || l.starts_with("declare ");
+    if !is_head && !l.contains(" call ") && !l.starts_with("call ") || l.contains(" asm ") {
+        return String::from(l);
+    }
+    let Some((before, rest)) = l.split_once('@') else { return String::from(l) };
+    if rest.starts_with("llvm.") {
+        return String::from(l);
+    }
+    let (Some((name, inside)), Some(before)) = (rest.split_once('('), Some(before)) else { return String::from(l) };
+    let Some((list, after)) = inside.split_once(')') else { return String::from(l) };
+    let gives = match before.strip_suffix("i32 ") {
+        Some(b) if b.ends_with(' ') => format!("{b}signext i32 "),
+        _ => String::from(before),
+    };
+    format!("{gives}@{name}({}){after}", widened(list))
+}
+
+/// `ir` for a RISC-V.
+pub fn for_riscv(ir: &str) -> String {
+    let lines: Vec<String> = ir.split('\n').map(with_signs).collect();
+    format!("target triple = \"{RISCV}\"\n{}", lines.join("\n"))
+}
+
 /// Asks for an object: where the table of kinds is looked at first, how many bytes it has, and what it owns.
 const MAKE: &str = "@Wyve$Heap_make_size_strong_(";
 

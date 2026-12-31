@@ -1534,6 +1534,26 @@ def cortex_m():
         for text, wanted in [(memory, (0, all_of_it)), (many_kinds(memory), (0, all_of_it)), (kept, (133, "4 words, `be` 2 times\n"))]:
             got = boots(text, heap, "mps2", thumb, "cortex-m4", ram="300K", machine="mps2-an386"); expect(got == wanted, (got, wanted))
 
+def risc_v():
+    """A RISC-V: how numbers go to C and back, what is shared, and memory to take. In QEMU where there is one."""
+    at, target = EX / "riscv", "riscv64gc-unknown-none-elf"
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); memory = (at / "memory.wyv").read_text(); own = (HERE / "tests/riscv/signs.wyv").read_text()
+        def built(text, *how): (d / "t.wyv").write_text(text); rc, out = run(WYVEC, "build", d / "t.wyv", "--bare", *how, "--target", target, "-o", d / "t.ll"); expect(rc == 0, out); return (d / "t.ll").read_text()
+        for text, how in [(own, []), (memory, ["--heap"])]:
+            ir = built(text, *how); expect(ir.startswith(f'target triple = "{target}"\n') and not [w for w in ("aarch64", "daif", "primask") if w in ir], "not for this target")
+            # 32 bits are passed and returned with their sign in the upper half: each head and each call says so
+            for l in ir.splitlines():
+                if (l.startswith(("define ", "declare ")) or " call " in l) and "@llvm." not in l and " asm " not in l: expect(not re.search(r"\bi32\b", l.replace("signext i32 @", "@").replace("i32 signext", "")), l)
+        lacks = [t for t in ("qemu-system-riscv64", "ld.lld", "clang") if not shutil.which(t)]
+        expect(not lacks or "boots" not in sys.argv, f"not here: {lacks}")
+        if lacks: return
+        kept = memory.replace("        @autoreleasepool {", "        {"); expect(kept != memory, memory)
+        for text, how, more, wanted in [(own, [], [HERE / "tests/riscv/signs.c"], (0, "yyy\n")), (memory, ["--heap"], [], (0, "4 words, `be` 2 times\n20700 after 200 turns\n")), (kept, ["--heap"], [], (133, "4 words, `be` 2 times\n"))]:
+            built(text, *how)
+            rc, out = run("clang", "--target=riscv64-unknown-elf", "-march=rv64gc", "-mabi=lp64d", "-mcmodel=medany", "-O2", "-ffreestanding", "-nostdlib", "-fuse-ld=lld", "-Wno-override-module", "-T", at / "virt.ld", at / "start.S", d / "t.ll", *more, "-o", d / "t.elf"); expect(rc == 0, out)
+            got = run("timeout", "20", "qemu-system-riscv64", "-M", "virt", "-bios", "none", "-m", "128M", "-nographic", "-kernel", d / "t.elf"); expect(got == wanted, (got, wanted))
+
 def small_os():
     """`examples/os`, on a Cortex-M3 and a Cortex-M0: somebody types into its shell, in QEMU where there is one."""
     at, cortex = EX / "os", EX / "cortex-m"
@@ -6975,7 +6995,7 @@ for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "ever
 tests |= {"init": init, "oracle: init.wyv": lambda: oracle(HERE / "tests/init.wyv"), "dictionaries of strings": worded, "oracle: worded.wyv": lambda: oracle(HERE / "tests/worded.wyv"), "counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
 tests |= {"strings from what grows": handing, "oracle: handing.wyv": lambda: oracle(HERE / "tests/handing.wyv")}
 tests |= {"strings stay": staying, "oracle: staying.wyv": lambda: oracle(HERE / "tests/staying.wyv")}
-tests |= {"memory without a system": bare_heap, "a Cortex-M": cortex_m, "a small operating system": small_os}
+tests |= {"memory without a system": bare_heap, "a Cortex-M": cortex_m, "a small operating system": small_os, "a RISC-V": risc_v}
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "debugger": debugger, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for how, broken_ones in ("steps", SCAN_SABOTAGE), ("masked", MASKED_SABOTAGE):
     for s in broken_ones: tests[f"C catches: {s[0]}"] = lambda s=s, how=how: scan_catches(*s, env={"WYVE_SCAN": how})
@@ -7887,7 +7907,7 @@ words_given = sys.argv[1:]
 catches = lambda n: n.startswith(("oracle catches", "C catches"))
 if "quick" in words_given: tests = {n: t for n, t in tests.items() if not catches(n)}
 # `boots`: the programs without a system, and it is an error if there is no QEMU to start them in
-if "boots" in words_given: tests = {"devices": devices, "a Cortex-M": cortex_m, "a small operating system": small_os}
+if "boots" in words_given: tests = {"devices": devices, "a Cortex-M": cortex_m, "a small operating system": small_os, "a RISC-V": risc_v}
 if "catches" in words_given: tests = {n: t for n, t in tests.items() if catches(n)}
 # How many seconds the longest took on a machine of GitHub's, with three others beside them. They begin first, and the
 # parts are made as long as each other by it. It need not be exact: a test that is not here counts as a short one.
