@@ -40,7 +40,7 @@ $ # eight rounds at once are many blocks; one after the other they are about ten
 > for w in first twice turned inner digit goesOn ahead; do n=$(of s.ll $w | grep -c '^\.L'); [ $((n * 2)) -ge $first ] || echo "one round at a time: $w, $n blocks"; done
 > wyvec oracle s.wyv > said || cat said
 $ # on the x86 that were measured, a few 64-bit numbers are read as if they were small, and again if they were not
-> . ./of.sh; for how in small under many; do WYVE_CACHE=0 WYVE_ASK=$how wyvec build s.wyv -o s.ll; of s.ll first | grep -qF .late && echo "$how: late" || echo "$how: no"; done
+> . ./of.sh; for how in small under many; do WYVE_CACHE=0 WYVE_ASK=$how wyvec build s.wyv -o s.ll; of s.ll first | grep -F .late > /dev/null && echo "$how: late" || echo "$how: no"; done
 > WYVE_ASK=many WYVE_OWN=1 wyvec oracle s.wyv | grep -o bit-exact | wc -l | tr -d ' '
 small: no
 under: late

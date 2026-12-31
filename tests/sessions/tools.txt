@@ -19,7 +19,7 @@ WYVString " WYVByte 34 1
 1
 1
 == `peak`: the counts are exact, and the speeds only have to make sense on any machine
-$ wyvec peak "$REPO/examples/saxpy.wyv" > said || cat said; grep -c '2 loads, 1 stores, 2 float operations per vector' said; awk '/ceiling for the mix/{ c = $5 } /  now,/{ n = $4 } END { if (!(n > 0 && n < c * 1.15)) print n " of " c }' said; wyvec peak "$REPO/tests/mixed.wyv" | grep -q skipped && echo "some are skipped"
+$ wyvec peak "$REPO/examples/saxpy.wyv" > said || cat said; grep -c '2 loads, 1 stores, 2 float operations per vector' said; awk '/ceiling for the mix/{ c = $5 } /  now,/{ n = $4 } END { if (!(n > 0 && n < c * 1.15)) print n " of " c }' said; wyvec peak "$REPO/tests/mixed.wyv" | grep skipped > /dev/null && echo "some are skipped"
 1
 some are skipped
 == on a terminal nothing waits: what was printed shows while the program still runs

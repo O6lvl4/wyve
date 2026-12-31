@@ -2235,7 +2235,7 @@ error: `ColorBlue` is a `Color`, and a `Kind` is needed here; `(int)ColorBlue` i
 wyvec: the program was stopped by one of its run-time checks
 //////// small.txt 788 0
 //////// small.txt 789 0
-1798731209 2026-12-31 15:33:29 +0000
+1 25
 1 1 1 1
 //////// small.txt 790 1
 error: an `Array<int> *` does not change: `MutableArray<int> *` is one that does

@@ -136,7 +136,7 @@ what?
 $ { ./p copy in 2> said; } 2> /dev/null; echo $(($? > 1)); cut -d: -f2 said | head -1
 1
  cannot find that argument of the program
-$ WYVE_OWN=1 wyvec oracle "$REPO/tests/files.wyv" | grep -q 'not run' && echo "it says so"
+$ WYVE_OWN=1 wyvec oracle "$REPO/tests/files.wyv" | grep 'not run' > /dev/null && echo "it says so"
 it says so
 == a string or a field in an array of an object is read where it is, and what is asked of it stays right
 $ wyvec exe "$REPO/tests/read_in_place.wyv" -o r; MallocScribble=1 ./r
