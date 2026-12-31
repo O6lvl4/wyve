@@ -236,6 +236,8 @@
 @property BOOL isVersion;
 /// There is more than one method of that name
 @property BOOL unclear;
+/// The mark that is taken before the loop around, for the pools that are in no other pool of that, or empty
+@property (copy) String *turns;
 + (void)run:(Flat *)p;
 - (BOOL)failed;
 - (void)wrong:(String *)why line:(UInteger)line;
@@ -660,7 +662,7 @@
     Sig *d = m.sig; self.of = d.isMethod && [self kind:name] ? name : @""; self.method = d;
     self.isTask = d.contracts.isTask; self.isVersion = [d.selector containsString:@"$as_"];
     if (d.contracts.isCounted && !d.contracts.isHere && d.gift == StructGiven) { if ([self inResult:d.of].length > 0) { [self unsupported:@"an object in an `@async` method" line:d.line]; return; } }
-    self.isTask = d.contracts.isCounted;
+    self.isTask = d.contracts.isCounted; self.turns = @"";
     [self forget:0];
     // what is asked for last comes first
     if (self.of.length > 0) { [self see:@"self" type:name]; } else if (d.isMethod) { [self see:@"#self" type:name]; }
@@ -1755,20 +1757,35 @@
                     [self unsupported:[String stringWithFormat:@"a method with an `@autoreleasepool`%@ in the condition of a loop, where objects are seen: call it %@,", [self.drains wayFrom:s.exprs[0] own:self.of], s.kind == WhileStmt ? @"in the loop, and leave with `break`" : @"before the loop"] line:l]; return;
                 }
                 Stmt *new = [Walk copy:s]; [new.exprs addObject:s.kind == WhileStmt ? [self asked:s.exprs[0] line:l] : [self plain:s.exprs[0] line:l]]; [out addObject:new];
-                UInteger before = self.env.count;
+                UInteger before = self.env.count; String *turns = self.turns;
+                if (self.counts && turns.length == 0 && ([Things hasPool:s.body] || [Things hasPool:s.other])) {
+                    // what a variable has at the end of a pool would stay until the pool around ends, so a pool with many such notes before it looks at them again
+                    self.turns = [@".mark" stringByAppendingString:place]; MutableArray<Expr *> *nothing = [MutableArray array];
+                    [out insertObject:[Stmt declare:UInt64Number name:self.turns of:[Things ask:@"mark" with:nothing] line:l] atIndex:out.count - 1];
+                    Expr *far = [Expr make:WrapAdd of:[Ways variable:self.turns] and:[Things number:16]];
+                    [out insertObject:[Stmt declare:UInt64Number name:[@".far" stringByAppendingString:place] of:far line:l] atIndex:out.count - 1];
+                }
                 if (s.kind == LoopStmt) { [self see:s.name type:@""]; }
                 [self body:s.body pools:pools from:pools.count depth:depth + 1 after:later out:new.body]; [self body:s.other pools:pools from:pools.count depth:depth + 1 after:later out:new.other];
-                [self forget:before];
+                [self forget:before]; self.turns = turns;
                 continue;
             }
             case PoolStmt: {
                 Stmt *new = [Walk copy:s]; [out addObject:new];
                 // nothing can go in it
                 if (!self.counts) { [self body:s.body pools:pools from:from depth:depth + 1 after:later out:new.body]; continue; }
-                OpenPool *own = [[OpenPool alloc] init]; own.mark = [@".mark" stringByAppendingString:place]; own.kept = [MutableArray array]; [self seen:later into:own.kept];
+                OpenPool *own = [[OpenPool alloc] init]; String *turns = self.turns; own.mark = [@".mark" stringByAppendingString:place]; own.kept = [MutableArray array]; [self seen:later into:own.kept];
                 MutableArray<OpenPool *> *open = [MutableArray array]; [open addObjectsFromArray:pools]; [open addObject:own];
-                MutableArray<Expr *> *nothing = [MutableArray array]; [new.body addObject:[Stmt declare:UInt64Number name:own.mark of:[Things ask:@"mark" with:nothing] line:l]];
-                [self body:s.body pools:open from:from depth:depth + 1 after:later out:new.body];
+                MutableArray<Expr *> *nothing = [MutableArray array]; Expr *here = [Things ask:@"mark" with:nothing];
+                // where no variable sees an object, none stays
+                if (turns.length > 0 && own.kept.count > 0) {
+                    String *now = [@".now" stringByAppendingString:place]; [new.body addObject:[Stmt declare:UInt64Number name:now of:here line:l]];
+                    Expr *far = [Ways variable:[turns stringByReplacingOccurrencesOfString:@".mark" withString:@".far"]];
+                    here = [Expr make:CondExpr of:[Expr make:Greater of:[Ways variable:now] and:far]]; [here.parts addObject:[Ways variable:turns]]; [here.parts addObject:[Ways variable:now]];
+                }
+                [new.body addObject:[Stmt declare:UInt64Number name:own.mark of:here line:l]];
+                self.turns = @"";
+                [self body:s.body pools:open from:from depth:depth + 1 after:later out:new.body]; self.turns = turns;
                 if (![Flow ends:s.body]) { [self drain:own.mark keep:own.kept line:s.body.count > 0 ? s.body[s.body.count - 1].line : l out:new.body]; }
                 continue;
             }
@@ -2479,7 +2496,7 @@
 }
 + (void)run:(Flat *)p
 {
-    Heap *h = [[Heap alloc] init]; h.program = p; h.kinds = [MutableArray array]; h.sigs = [MutableArray array]; h.drains = [Drains none]; h.elements = [MutableArray array]; h.wanted = [MutableArray array]; h.env = [MutableArray array]; h.of = @"";
+    Heap *h = [[Heap alloc] init]; h.program = p; h.turns = @""; h.kinds = [MutableArray array]; h.sigs = [MutableArray array]; h.drains = [Drains none]; h.elements = [MutableArray array]; h.wanted = [MutableArray array]; h.env = [MutableArray array]; h.of = @"";
     [h work];
 }
 @end

@@ -1,0 +1,37 @@
+# objects that a variable had in a loop
+== run 0 a.wyv
+@interface Node : Object
+@property int key;
+@property (weak) Node *seen;
+@end
+@implementation Node
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Node *a = nil; MutableArray<Node *> *all = [MutableArray array];
+        // `a` has a new one in each turn, and what it had before is gone soon
+        for (int i = 0; i < 1000; i++) {
+            @autoreleasepool { Node *n = [[Node alloc] init]; n.key = i; Node *w = [[Node alloc] init]; w.seen = n; [all addObject:w]; a = n; }
+        }
+        int there = 0; for (Node *w in all) { if (w.seen) { there++; } }
+        Log(@"%d %d %d", a.key, all[999].seen.key, there < 50);
+        // the same with a loop in a loop, `continue` and `break`
+        [all removeAllObjects];
+        for (int i = 0; i < 100; i++) {
+            for (int k = 0; k < 10; k++) {
+                @autoreleasepool {
+                    Node *n = [[Node alloc] init]; n.key = i * 10 + k; Node *w = [[Node alloc] init]; w.seen = n; [all addObject:w];
+                    if (k % 3 == 1) { continue; }
+                    a = n; if (k == 8) { break; }
+                }
+            }
+        }
+        there = 0; for (Node *w in all) { if (w.seen) { there++; } }
+        Log(@"%d %zu %d", a.key, all.count, there < 50);
+    }
+    return 0;
+}
+-- gives
+999 999 1
+998 900 1
