@@ -257,6 +257,11 @@ pub fn few_sum(x86: bool) -> String {
     out
 }
 
+/// `few_sum` for Arm: it tries first whether all numbers fit in 16 bits.
+pub fn narrow_sum() -> String {
+    few_sum(false).replace("@wyve_few_sum(", "@wyve_few_plain(") + include_str!("sources/narrow_sum.ll")
+}
+
 pub const EXP: &str = include_str!("sources/exp.ll");
 
 /// The methods that take the block of a parallel loop

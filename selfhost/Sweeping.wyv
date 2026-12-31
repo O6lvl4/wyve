@@ -164,6 +164,10 @@
 + (Val *)isSmall:(Val *)x limit:(UInt64)limit;
 /// The rounds of a loop with sums, some at a time. `body` is what they are if the numbers are small, and `b` what they are
 + (MutableArray<Code *> *)parts:(Sweep *)w from:(Array<String *> *)from body:(Array<Code *> *)body as:(Array<Code *> *)b most:(UInt64)most;
+/// Is it from 0 to 255 whatever is read? `names`: those that are
++ (BOOL)isTiny:(Val *)e names:(Array<String *> *)names;
+/// Are only such numbers added up? Then there is nothing to look at after some rounds but the sums, and that seldom: 2^22 bytes come to less than 2^30
++ (BOOL)addsBytes:(Sweep *)w in:(Array<Code *> *)body;
 /// A row of rounds as `b`, and what is done if a note says that something was larger: back, and on with the way `k`
 + (MutableArray<Code *> *)turns:(Array<Code *> *)b of:(Sweep *)w bits:(UInt64)bits factor:(UInt64)factor back:(Array<Code *> *)back next:(UInt64)k;
 /// `s += a[at]` for `i` up to `.until`, a run at a time
@@ -925,10 +929,42 @@
     MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Swept repeat:[Asking is:[Swept word:w.i] below:[Swept word:@".end"]] body:b]]; [out addObjectsFromArray:ask];
     return out;
 }
++ (BOOL)isTiny:(Val *)e names:(Array<String *> *)names
+{
+    if (e.kind == ConvVal) { return e.type == ByteNumber; }
+    if (e.type != IntNumber) { return NO; }
+    if (e.kind == LitVal) { return e.bits < 256; }
+    if (e.kind == VarVal) { return [names containsObject:e.name]; }
+    return e.kind == BinVal && e.op == BitAnd && ([Sweeping isTiny:e.parts[0] names:names] || [Sweeping isTiny:e.parts[1] names:names]);
+}
++ (BOOL)addsBytes:(Sweep *)w in:(Array<Code *> *)body
+{
+    if (w.longs.count > 0 || w.products || w.factors) { return NO; }
+    MutableArray<Code *> *each = [MutableArray array]; [Swept sets:body into:each]; MutableArray<String *> *names = [MutableArray array]; MutableArray<String *> *others = [MutableArray array];
+    for (Code *c in each) {
+        if (c.type != IntNumber) { continue; }
+        // one of the program may be from before, where it is set only in some rounds
+        if ([c.name hasPrefix:@".swept."] && [Sweeping isTiny:c.values[0] names:names]) { [names addObject:c.name]; } else { [others addObject:c.name]; }
+    }
+    MutableArray<String *> *tiny = [MutableArray array]; for (String *x in names) { if (![others containsObject:x]) { [tiny addObject:x]; } }
+    for (Code *c in each) {
+        if (c.type != IntNumber) { continue; }
+        Val *e = c.values[0];
+        if ([w.totals containsObject:c.name]) {
+            Val *more = [Swept addedTo:c.name by:e]; if (!more) { return NO; }
+            if (![Sweeping isTiny:more names:tiny]) { return NO; }
+        } else if ([c.name isEqualToString:@".large"]) {
+            if (e.kind != BinVal || e.type != IntNumber || e.op != BitOr) { return NO; }
+            if (![Sweeping isTiny:e.parts[1] names:tiny]) { return NO; }
+        }
+    }
+    return YES;
+}
 + (MutableArray<Code *> *)parts:(Sweep *)w from:(Array<String *> *)from body:(Array<Code *> *)body as:(Array<Code *> *)b most:(UInt64)most
 {
+    BOOL isTiny = [Sweeping addsBytes:w in:body]; UInt64 cap = (isTiny ? 4194304 : 1024) / most;
     String *wasI = [@".was." stringByAppendingString:w.i]; Val *i = [Swept word:w.i]; MutableArray<Code *> *first = [MutableArray array]; MutableArray<Code *> *back = [MutableArray array];
-    [first addObject:[Asking word:@".end" to:[Val make:WrapAdd of:i and:[Val make:Least of:[Asking left:w.i] and:[Swept word:@".cap"]]]]]; [first addObject:[Asking word:@".cap" is:1024 / most]]; [first addObject:[Asking word:wasI to:i]];
+    [first addObject:[Asking word:@".end" to:[Val make:WrapAdd of:i and:[Val make:Least of:[Asking left:w.i] and:[Swept word:@".cap"]]]]]; [first addObject:[Asking word:@".cap" is:cap]]; [first addObject:[Asking word:wasI to:i]];
     [first addObject:[Asking whole:@".large" is:0]]; [first addObject:[Asking whole:@".large.factor" is:0]]; [first addObject:[Asking whole:@".large.product" is:0]]; [back addObject:[Asking word:w.i to:[Swept word:wasI]]];
     for (Code *s in w.set) {
         if (![from containsObject:s.name]) { continue; }
@@ -960,8 +996,8 @@
     for (Route *r in w.ways) { if (r.beside.kind == FarBeside || r.beside.kind == LooseBeside) { isFar = YES; } }
     if (w.pairs || isFar) { [sure addObject:[Asking word:@".kind" is:1]]; }
     // what it was at last is where the next row begins, and so 0 in the first one
-    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".cap" is:1024 / most]];
-    [out addObject:[Asking when:isNone then:@[[Swept when:[Asking is:[Asking left:w.i] atLeast:[Val count:256]] then:@[[Asking word:@".cap" is:64]] otherwise:sure]]]];
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".cap" is:cap]];
+    if (!isTiny) { [out addObject:[Asking when:isNone then:@[[Swept when:[Asking is:[Asking left:w.i] atLeast:[Val count:256]] then:@[[Asking word:@".cap" is:64]] otherwise:sure]]]]; }
     [out addObject:[Swept repeat:[Asking is:i below:[Swept word:@".until"]] body:first]];
     return out;
 }

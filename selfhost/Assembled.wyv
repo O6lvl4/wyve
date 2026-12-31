@@ -535,7 +535,11 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     // the sum of long numbers is a text of its own: with the marks of Arm, and without for tests elsewhere
     for (String *x in packed) { String *how = [x substringFromIndex:12]; if ([how hasPrefix:@"tall"]) { [self add:[self source:[how stringByAppendingString:x86 || self.isWasm || self.isThumb || self.isRiscV ? @"_plain.ll" : @".ll"]]]; continue; } [self add:[EmittedPlaces has:how] ? [EmittedPlaces of:how] : [PackedLines of:how arm:!x86 && !self.isWasm && !self.isThumb && !self.isRiscV x86:x86]]; }
     if ([self has:@"wyve_eight"] || [self has:@"wyve_eight_taken"]) { [self add:[self source:@"eight.ll"]]; }
-    if ([self has:@"wyve_few_sum"]) { [self add:few]; }
+    if ([self has:@"wyve_few_sum"]) {
+        // on Arm it tries first whether all numbers fit in 16 bits
+        BOOL arm = !x86 && !self.isWasm && !self.isThumb && !self.isRiscV;
+        [self add:arm ? [[few stringByReplacingOccurrencesOfString:@"@wyve_few_sum(" withString:@"@wyve_few_plain("] stringByAppendingString:[self source:@"narrow_sum.ll"]] : few];
+    }
     if ([self has:@"wyve_expf"]) { [self add:[self source:@"exp.ll"]]; }
     if ([self hasAny:@"wyve_c_"]) { [self add:[self source:@"c.ll"]]; }
 }
