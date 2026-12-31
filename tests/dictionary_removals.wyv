@@ -1,0 +1,63 @@
+// Keys go and come at random in dictionaries with strings for keys, wherever these are, and in a set. After each step the keys have to be there in the
+// order in which they came, with their values: two plain arrays say what is right. A key that went and comes again is the last.
+@interface Box : Struct
+@property MutableDictionary<String *, Integer> *inside;
+@end
+@implementation Box
+@end
+@interface Held : Object
+@property int number;
+@end
+@implementation Held
+@end
+@interface Owner : Object
+@property (strong) MutableDictionary<String *, Held *> *held;
+@end
+@implementation Owner
+@end
+@interface Right
++ (UInteger)find:(String *)key in:(Array<String *> *)keys;
++ (BOOL)are:(Array<String *> *)keys sameAs:(Array<String *> *)others;
+@end
+@implementation Right
++ (UInteger)find:(String *)key in:(Array<String *> *)keys { for (UInteger i = 0; i < keys.count; i++) { if ([keys[i] isEqualToString:key]) { return i; } } return keys.count; }
++ (BOOL)are:(Array<String *> *)keys sameAs:(Array<String *> *)others
+{
+    if (keys.count != others.count) { return NO; }
+    for (UInteger i = 0; i < keys.count; i++) { if (![keys[i] isEqualToString:others[i]]) { return NO; } }
+    return YES;
+}
+@end
+int main(void)
+{
+    UInteger wrong = 0; UInteger most = 0; UInteger steps = 0; Int64 st = 7;
+    for (int round = 0; round < 40; round++) { @autoreleasepool {
+        MutableArray<String *> *keys = [MutableArray array]; MutableArray<Integer> *values = [MutableArray array];
+        MutableDictionary<String *, Integer> *d = [MutableDictionary dictionary]; MutableSet<String *> *set = [MutableSet set]; Box box = [Box new]; Owner *owner = [[Owner alloc] init]; owner.held = [MutableDictionary dictionary];
+        // rounds with few keys, with many, and with some that mostly go
+        Int64 range = round % 4 == 0 ? 6 : round % 4 == 1 ? 40 : 300;
+        for (int step = 0; step < 400; step++) {
+            st = (st * 1103515245 + 12345) & 2147483647; Int64 what = (st >> 8) % 100; String *key = [String stringWithFormat:@"%lldk%lld", (st >> 16) % 3, (st >> 12) % range]; UInteger at = [Right find:key in:keys];
+            BOOL comes = what < (step % 200 < 100 ? 70 : 30);
+            if (what == 99) {
+                [keys removeAllObjects]; [values removeAllObjects]; [d removeAllObjects]; [set removeAllObjects]; [box.inside removeAllObjects]; [owner.held removeAllObjects];
+            } else if (comes) {
+                if (at == keys.count) { [keys addObject:key]; [values addObject:(Integer)step]; } else { values[at] = (Integer)step; }
+                d[key] = (Integer)step; [set addObject:key]; box.inside[key] = (Integer)step; Held *h = [[Held alloc] init]; h.number = step; owner.held[key] = h;
+            } else {
+                if (at < keys.count) { [keys removeObjectAtIndex:at]; [values removeObjectAtIndex:at]; }
+                [d removeObjectForKey:key]; [set removeObject:key]; [box.inside removeObjectForKey:key]; [owner.held removeObjectForKey:key];
+            }
+            steps += 1; if (keys.count > most) { most = keys.count; }
+            if (d.count != keys.count || set.count != keys.count || box.inside.count != keys.count || owner.held.count != keys.count) { wrong += 1; continue; }
+            if ([d containsKey:key] != comes && what != 99) { wrong += 1; }
+            if (step % 7 != 0) { continue; }
+            Array<String *> *one = d.allKeys; Array<String *> *two = [set allObjects]; Array<String *> *three = [box.inside allKeys]; Array<String *> *four = owner.held.allKeys;
+            if (![Right are:one sameAs:keys] || ![Right are:two sameAs:keys] || ![Right are:three sameAs:keys] || ![Right are:four sameAs:keys]) { wrong += 1; continue; }
+            UInteger i = 0; for (String *k in d) { if (d[k] != values[i] || box.inside[k] != values[i] || owner.held[k].number != (int)values[i]) { wrong += 1; } i += 1; }
+            MutableDictionary<String *, Integer> *copy = [d mutableCopy]; copy[@"new"] = 1; if (copy.count != keys.count + 1 || d.count != keys.count) { wrong += 1; }
+        }
+    } }
+    Log(@"%zu steps, up to %zu keys, %zu wrong", steps, most, wrong);
+    return 0;
+}

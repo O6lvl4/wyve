@@ -41,6 +41,10 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 @property BOOL changes;
 /// What its keys are, if they are numbers. Then `ends` has the keys themselves, and there is no `keys`.
 @property Number by;
+/// Do keys that go stay where they are, without a slot, until the numbers of the others are needed? See `lose:` in `prelude_tables.wyv`.
+@property BOOL isLazy;
+/// May there be such keys here?
+@property BOOL isLoose;
 + (Table *)named:(String *)name kind:(TableKind)kind changes:(BOOL)changes;
 /// `d`, for `d.keys` and the others
 - (String *)part:(String *)p;
@@ -75,6 +79,8 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 @property (strong) MutableArray<String *> *reuse;
 /// How many bodies this one is in
 @property UInteger level;
+/// All of the method
+@property (strong) MutableArray<Stmt *> *whole;
 + (void)run:(Flat *)p;
 // making expressions and statements
 + (String *)word:(Number)t;
@@ -133,6 +139,8 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 - (Stmt *)placed:(Expr *)text in:(Table *)t at:(Expr *)i line:(UInteger)line;
 + (Expr *)first:(Expr *)e at:(String *)at;
 - (Stmt *)remove:(Expr *)key from:(Table *)t line:(UInteger)line;
+- (Stmt *)lose:(Expr *)key from:(Table *)t line:(UInteger)line;
++ (Stmt *)settled:(Table *)t if:(Expr *)when line:(UInteger)line;
 - (void)removeAll:(String *)d line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (Stmt *)change:(Expr *)e of:(InTable *)own line:(UInteger)line result:(String *)result;
 - (void)strings:(Table *)t message:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
@@ -141,6 +149,15 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 - (BOOL)pointer:(Stmt *)s out:(MutableArray<Stmt *> *)out;
 - (void)statement:(Stmt *)s out:(MutableArray<Stmt *> *)out;
 - (Expr *)sent:(Expr *)e line:(UInteger)line nth:(UInteger)nth first:(MutableArray<Stmt *> *)first;
+// keys that are gone
++ (BOOL)does:(Expr *)e number:(String *)x;
++ (BOOL)does:(Expr *)e whole:(String *)x;
++ (BOOL)is:(Stmt *)s needing:(String *)x;
++ (BOOL)is:(Stmt *)s counting:(String *)x;
++ (BOOL)is:(Stmt *)s losing:(String *)x;
++ (BOOL)hasBlock:(Expr *)e;
++ (BOOL)may:(Array<Stmt *> *)body leave:(String *)x;
+- (void)ready:(Stmt *)s out:(MutableArray<Stmt *> *)out;
 // keys that are looked for once
 + (BOOL)isPlain:(Expr *)e;
 + (BOOL)isLookup:(Expr *)e;
@@ -367,7 +384,8 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 - (Expr *)key:(Expr *)i of:(Table *)t
 {
     if (t.by != NoNumber) { return [Tabled index:[t ends] at:[Expr make:Add of:[Tabled wide:i] and:[Tabled number:1]]]; }
-    return [Tabled table:@"keyAt:keys:used:ends:count:" of:[Tabled wide:i] in:t arrays:@"ke"];
+    Expr *at = t.isLoose ? [Expr make:Sub of:[Tabled table:@"place:ends:count:" of:[Tabled wide:i] in:t arrays:@"e"] and:[Tabled number:1]] : [Tabled wide:i];
+    return [Tabled table:@"keyAt:keys:used:ends:count:" of:at in:t arrays:@"ke"];
 }
 /// After `all`, which put a string in: once there are twice as many bytes as were in use the last time, those that still are move to the front.
 - (Stmt *)tidied:(Table *)t of:(Array<Stmt *> *)all line:(UInteger)line
@@ -502,7 +520,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
             return [Tabled table:[[Tabled word:t.by] stringByAppendingString:@"Order:count:"] of:nil in:t arrays:@"e"];
         }
         if (count == 1 && [s isEqualToString:@"valueAtIndex:"]) {
-            Expr *i = [Expr make:Add of:one and:[Tabled number:1]];
+            Expr *i = t.isLoose ? [Tabled table:@"place:ends:count:" of:[Tabled wide:one] in:t arrays:@"e"] : [Expr make:Add of:one and:[Tabled number:1]];
             if (t.kind == StructsTable) { return [Tabled index:[t values] at:i]; }
             return [Tabled value:[Tabled table:[[Tabled word:t.number] stringByAppendingString:@"At:in:count:"] of:i in:t arrays:@"v"] of:t.number];
         }
@@ -529,7 +547,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
         if (isCount || [f isEqualToString:@"length"]) {
             for (Table *t in self.all) {
                 // what the program sees as `sums.count`
-                if ([t.name isEqualToString:d] && (isCount || (t.kind == StringsTable && !t.changes))) { return [Expr make:Sub of:[Tabled many:[t ends]] and:[Tabled number:1]]; }
+                if ([t.name isEqualToString:d] && (isCount || (t.kind == StringsTable && !t.changes))) { return t.isLoose ? [Expr make:Sub of:[Expr make:Sub of:[Tabled many:[t ends]] and:[Tabled number:1]] and:[Tabled index:[t ends] at:[Tabled number:0]]] : [Expr make:Sub of:[Tabled many:[t ends]] and:[Tabled number:1]]; }
             }
         }
     }
@@ -634,6 +652,36 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
     [all.body addObject:there];
     return all;
 }
+/// Moves the values and the keys that are there together, and gives these the numbers from 1 on, if some are gone and `when` holds
++ (Stmt *)settled:(Table *)t if:(Expr *)when line:(UInteger)line
+{
+    String *ends = [t ends]; String *values = [t values]; Expr *one = [Tabled number:1]; Expr *to = [Tabled var:@".to"]; Expr *from = [Tabled var:@".from"];
+    Stmt *all = [Stmt when:when line:line]; [all.body addObject:[Tabled declare:@".to" of:one line:line]];
+    Stmt *each = [Tabled loop:[Expr make:Sub of:[Tabled many:ends] and:one] line:line]; [all.body addObject:each];
+    [each.body addObject:[Tabled declare:@".from" of:[Expr make:Add of:[Tabled var:@".j"] and:one] line:line]];
+    Stmt *there = [Stmt when:[Expr make:NotExpr of:[[Tabled table:@"isGone:"] with:[Tabled index:ends at:from]]] line:line]; [each.body addObject:there];
+    [there.body addObject:[Tabled put:[Tabled index:values at:from] in:values at:to line:line]]; [there.body addObject:[Stmt set:@".to" to:[Expr make:Add of:to and:one] line:line]];
+    [all.body addObject:[Tabled declare:@".less" of:[Tabled table:@"pack:count:slots:room:" of:nil in:t arrays:@"es"] line:line]];
+    Stmt *less = [Tabled loop:[Tabled var:@".less"] line:line]; [all.body addObject:less];
+    for (String *a in @[ends, values]) { [less.body addObject:[Tabled send:@"removeLastObject" to:a line:line]]; }
+    return all;
+}
+/// `[d removeObjectForKey:key];` where the others keep their numbers for now. Once more than half are gone, the others move together: that is as much work
+/// as there were keys that went since the last time, or as an eighth of the slots.
+- (Stmt *)lose:(Expr *)key from:(Table *)t line:(UInteger)line
+{
+    String *ends = [t ends]; Stmt *all = [Tabled block:line]; Expr *at = [Tabled var:@".at"]; Expr *gone = [Tabled index:ends at:[Tabled number:0]];
+    [all.body addObject:[Tabled text:@".k" of:key line:line]];
+    [all.body addObject:[Tabled declare:@".at" of:[Tabled table:@"lose:keys:used:ends:count:slots:room:" of:[Tabled var:@".k"] in:t arrays:@"kes"] line:line]];
+    Stmt *there = [Stmt when:[Expr make:NotEqual of:at and:[Tabled number:0]] line:line]; [all.body addObject:there];
+    [there.body addObject:[Tabled declare:@".tail" of:[Tabled table:@"tail:count:" of:nil in:t arrays:@"e"] line:line]];
+    Stmt *less = [Tabled loop:[Tabled var:@".tail"] line:line]; [there.body addObject:less];
+    for (String *a in @[ends, [t values]]) { [less.body addObject:[Tabled send:@"removeLastObject" to:a line:line]]; }
+    Expr *many = [Expr make:Greater of:[Expr make:Mul of:gone and:[Tabled number:2]] and:[Tabled many:ends]];
+    Expr *worth = [Expr make:Greater of:[Expr make:Mul of:gone and:[Tabled number:16]] and:[Tabled many:[t slots]]];
+    [there.body addObject:[Tabled settled:t if:[Expr make:And of:many and:worth] line:line]];
+    return all;
+}
 - (void)removeAll:(String *)d line:(UInteger)line out:(MutableArray<Stmt *> *)out
 {
     Table *t = [self named:d];
@@ -712,7 +760,9 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
             if (t.kind == StringsTable) { [self strings:t message:e line:line out:out]; return; }
             if (e.parts.count == 1 && [e.selector isEqualToString:@"removeObjectForKey:"]) {
                 if (!t.changes) { [self frozen:t line:line]; return; }
-                [out addObject:[self remove:[self expression:e.parts[0] line:line] from:t line:line]];
+                Expr *key = [self expression:e.parts[0] line:line];
+                if (t.isLazy) { [out addObject:[self lose:key from:t line:line]]; t.isLoose = YES; return; }
+                [out addObject:[self remove:key from:t line:line]];
                 return;
             }
         }
@@ -740,11 +790,18 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
         [self.program unsupported:[String stringWithFormat:@"a dictionary of `%@`: it can hold structs, int, Wyve$UInt64, float, double, Wyve$Byte, Wyve$Int64, BOOL, Wyve$UInt32, Wyve$Wide", held] line:line];
         return;
     }
+    Expr *many = s.exprs[0]; BOOL isSized = many.kind != IntExpr || many.number > 7; Expr *slots = [Tabled number:16];
     if (t.by == NoNumber) { [out addObject:[Tabled grow:[t keys] of:@"Wyve$Byte" room:64 line:line]]; }
-    [out addObject:[Tabled grow:[t ends] of:t.by == NoNumber ? @"Wyve$UInt64" : [Numbers nameOf:t.by] room:8 line:line]]; [out addObject:[Tabled grow:[t values] of:held room:8 line:line]];
-    [out addObject:[Tabled grow:[t slots] of:@"Wyve$UInt64" room:16 line:line]];
+    String *ends = t.by == NoNumber ? @"Wyve$UInt64" : [Numbers nameOf:t.by];
+    if (isSized) {
+        // room for as many as the program says there will be, so that nothing is moved until then. It is a hint: room for a million is made at most, and more as they come.
+        String *want = [t part:@"want"]; [out addObject:[Tabled declare:want of:[[Tabled table:@"wanted:"] with:[Tabled wide:[self expression:many line:line]]] line:line]];
+        for (String *a in @[[t ends], [t values]]) { [out addObject:[Stmt make:GrowingStmt type:[a isEqualToString:[t ends]] ? ends : held name:a of:[Tabled var:want] line:line]]; }
+        String *room = [t part:@"room"]; [out addObject:[Tabled declare:room of:[[Tabled table:@"slotsFor:"] with:[Tabled var:want]] line:line]]; slots = [Tabled var:room];
+    } else { [out addObject:[Tabled grow:[t ends] of:ends room:8 line:line]]; [out addObject:[Tabled grow:[t values] of:held room:8 line:line]]; }
+    [out addObject:[Stmt make:GrowingStmt type:@"Wyve$UInt64" name:[t slots] of:slots line:line]];
     [out addObject:[Tabled push:[Tabled number:0] to:[t ends] line:line]]; [out addObject:[Tabled push:[self none:t] to:[t values] line:line]];
-    Stmt *each = [Tabled loop:[Tabled number:16] line:line]; [each.body addObject:[Tabled push:[Tabled number:0] to:[t slots] line:line]]; [out addObject:each];
+    Stmt *each = [Tabled loop:slots line:line]; [each.body addObject:[Tabled push:[Tabled number:0] to:[t slots] line:line]]; [out addObject:each];
 }
 /// NO: there is nothing special about it
 - (BOOL)pointer:(Stmt *)s out:(MutableArray<Stmt *> *)out
@@ -797,7 +854,84 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
     if (s.kind == DoStmt) { [self message:s out:out]; return; }
     Stmt *new = [Walk copy:s];
     for (Expr *e in s.exprs) { [new.exprs addObject:[self expression:e line:s.line]]; }
-    [self statements:s.body out:new.body]; [self statements:s.other out:new.other]; [out addObject:new];
+    // what comes second does not know what the first did
+    MutableArray<Table *> *loose = [MutableArray array];
+    for (Table *t in self.all) { if (t.isLoose) { [loose addObject:t]; } }
+    [self statements:s.body out:new.body];
+    for (Table *t in loose) { t.isLoose = YES; }
+    [self statements:s.other out:new.other]; [out addObject:new];
+}
+
+/// Is a key or a value asked for by its number?
++ (BOOL)does:(Expr *)e number:(String *)x
+{
+    if (e.kind == CallExpr && [e.name isEqualToString:x] && ([e.selector isEqualToString:@"keyAtIndex:"] || [e.selector isEqualToString:@"valueAtIndex:"])) { return YES; }
+    for (Expr *a in e.parts) { if ([Tabled does:a number:x]) { return YES; } }
+    return NO;
+}
+/// Is there more to it than keys, their values and how many there are? Then the dictionary has to be in order: it may be passed, copied or sorted.
++ (BOOL)does:(Expr *)e whole:(String *)x
+{
+    if (e.kind == VarExpr && [[Walk head:e.name] isEqualToString:x]) { return ![e.name hasSuffix:@".#"] && ![e.name hasSuffix:@".count"]; }
+    if (e.kind == CallExpr && [[Walk head:e.name] isEqualToString:x]) {
+        if (![@[@"containsKey:", @"keyAtIndex:", @"valueAtIndex:", @"removeObjectForKey:", @"removeAllObjects"] containsObject:e.selector] || ![e.name isEqualToString:x]) { return YES; }
+    }
+    for (Expr *a in e.parts) { if ([Tabled does:a whole:x]) { return YES; } }
+    return NO;
+}
+/// The same for what a statement itself has, without those in it
++ (BOOL)is:(Stmt *)s needing:(String *)x
+{
+    if (s.kind == GrowingStmt && [s.name isEqualToString:x]) { return YES; }
+    for (Expr *e in s.exprs) { if ([Tabled does:e whole:x]) { return YES; } }
+    return NO;
+}
+/// Is a number asked for, or all of it, in `s` or in a statement in it?
++ (BOOL)is:(Stmt *)s counting:(String *)x
+{
+    if ([Tabled is:s needing:x]) { return YES; }
+    for (Expr *e in s.exprs) { if ([Tabled does:e number:x]) { return YES; } }
+    for (Stmt *b in s.body) { if ([Tabled is:b counting:x]) { return YES; } }
+    for (Stmt *b in s.other) { if ([Tabled is:b counting:x]) { return YES; } }
+    return NO;
+}
+/// May a key go in it?
++ (BOOL)is:(Stmt *)s losing:(String *)x
+{
+    if (s.kind == DoStmt) { Expr *e = s.exprs[0]; if (e.kind == CallExpr && [e.name isEqualToString:x] && [e.selector isEqualToString:@"removeObjectForKey:"]) { return YES; } }
+    for (Stmt *b in s.body) { if ([Tabled is:b losing:x]) { return YES; } }
+    for (Stmt *b in s.other) { if ([Tabled is:b losing:x]) { return YES; } }
+    return NO;
+}
++ (BOOL)hasBlock:(Expr *)e
+{
+    if (e.kind == BlockExpr) { return YES; }
+    for (Expr *a in e.parts) { if ([Tabled hasBlock:a]) { return YES; } }
+    return NO;
+}
+/// Can every place that needs the numbers be told? Not in a block, and not in what a `while` asks each time, if a key may go in there.
++ (BOOL)may:(Array<Stmt *> *)body leave:(String *)x
+{
+    for (Stmt *s in body) {
+        for (Expr *e in s.exprs) { if ([Tabled hasBlock:e]) { return NO; } }
+        if (s.kind == WhileStmt && [Tabled is:s needing:x] && [Tabled is:s losing:x]) { return NO; }
+        if (![Tabled may:s.body leave:x] || ![Tabled may:s.other leave:x]) { return NO; }
+    }
+    return YES;
+}
+/// Puts the dictionaries in order that `s` needs so. In a loop where no key goes that is done once, before it; where one goes, a number is looked for.
+- (void)ready:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    BOOL isLoop = s.kind == WhileStmt || s.kind == LoopStmt;
+    for (Table *t in self.all) {
+        if (!t.isLazy) { continue; }
+        BOOL loses = [Tabled is:s losing:t.name];
+        if (t.isLoose && ([Tabled is:s needing:t.name] || (isLoop && !loses && [Tabled is:s counting:t.name]))) {
+            [out addObject:[Tabled settled:t if:[Expr make:NotEqual of:[Tabled index:[t ends] at:[Tabled number:0]] and:[Tabled number:0]] line:s.line]]; t.isLoose = NO;
+        }
+        // a round of a loop comes after another one
+        if (loses && s.kind != IfStmt && s.kind != DoStmt) { t.isLoose = YES; }
+    }
 }
 /// Is part `k` worked out whenever `e` is?
 + (BOOL)isSure:(UInteger)k of:(Expr *)e { return k == 0 || !(e.kind == CondExpr || (e.kind == BinaryExpr && (e.op == And || e.op == Or))); }
@@ -925,6 +1059,9 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
     UInteger known = self.all.count; self.level += 1;
     for (Stmt *was in body) {
         if ([self failed]) { return; }
+        [self ready:was out:out];
+        MutableArray<Table *> *loose = [MutableArray array]; BOOL hasMore = was.body.count + was.other.count > 0;
+        for (Table *t in self.all) { if (t.isLazy && hasMore && (t.isLoose || [Tabled is:was losing:t.name])) { [loose addObject:t]; } }
         Stmt *s = was; MutableArray<Stmt *> *first = [MutableArray array]; MutableArray<Stmt *> *made = [MutableArray array]; UInteger nth = out.count;
         if (s.kind != WhileStmt && s.kind != LoopStmt && s.kind != DoStmt) {
             s = [Walk copy:was]; s.body = was.body; s.other = was.other;
@@ -937,8 +1074,10 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
         }
         [out addObjectsFromArray:first]; [self statement:s out:made];
         for (Stmt *m in made) { [Tabled lookedUp:m name:[String stringWithFormat:@"found$%lu_%lu", self.level, out.count] out:out]; }
+        for (Table *l in loose) { l.isLoose = YES; }
         Table *t = [self madeBy:s];
         if (!t) { continue; }
+        if (t.kind != StringsTable && t.by == NoNumber && t.changes && [Tabled may:self.whole leave:t.name]) { for (Stmt *w in self.whole) { if ([Tabled is:w losing:t.name]) { t.isLazy = YES; } } }
         [self.all addObject:t];
         // from how many bytes on the first look is worth it
         if ([self reuses:t] && !(s.kind == GrowingStmt && [s.type isEqualToString:@"frozen"])) {
@@ -1008,7 +1147,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
     Tabled *t = [[Tabled alloc] init]; t.program = p; t.shapes = [Shapes of:p];
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) {
-            t.reuse = [MutableArray array]; t.level = 0; [Reuse find:m.body params:m.sig.params into:t.reuse]; [t sig:m.sig];
+            t.reuse = [MutableArray array]; t.level = 0; t.whole = m.body; [Reuse find:m.body params:m.sig.params into:t.reuse]; [t sig:m.sig];
             MutableArray<Stmt *> *made = [MutableArray array];
             if (![t failed]) { [t statements:m.body out:made]; }
             if ([t failed]) { return; }
