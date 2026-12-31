@@ -1,0 +1,196 @@
+# arrays as properties, uses 0
+== begins
+typedef struct { int k; float f; } B;
+@interface P : Struct
+@property Array<int> *xs;
+@property int n;
+@end
+@interface Q : Struct
+@property Array<B> *bs;
+@property Array<double> *ds;
+@property P p;
+@property String *s;
+@end
+@interface P ()
+- (int)at:(UInteger)i;
+- (void)twice;
+- (Array<int> *)all;
++ (Array<int> *)up:(int)n;
++ (int)sum:(Array<int> *)a;
++ (void)fill:(MutableArray<P> *)ps;
++ (void)c:(int *)p;
+- (String *)words;
+@end
+@implementation P
+- (int)at:(UInteger)i { return self.xs[i]; }
+- (void)twice { MutableArray<int> *m = [MutableArray array]; for (int x in self.xs) { [m addObject:x * 2]; } self.xs = m; }
+- (Array<int> *)all { return self.xs; }
++ (Array<int> *)up:(int)n { MutableArray<int> *m = [MutableArray array]; for (int i = 0; i < n; i++) { [m addObject:i]; } return m; }
++ (int)sum:(Array<int> *)a { int s = 0; for (int x in a) { s += x; } return s; }
++ (void)fill:(MutableArray<P> *)ps { for (int i = 0; i < 3; i++) { P p = [P new]; p.xs = [P up:i + 1]; [ps addObject:p]; } }
++ (void)c:(int *)p { }
+- (String *)words { return [String stringWithFormat:@"%zu", self.xs.count]; }
+@end
+== run stops a4.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; Log(@"%d", [a at:3]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a8.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; UInteger i = 3; Log(@"%d", ps[0].xs[i]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 a12.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; [a twice]; Log(@"%d %d", a.xs[0], ps[0].xs[0]); return 0; }
+-- gives
+10 5
+== run 0 a0.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; B b = {4, 1.0f}; Array<B> *l = @[b, b]; q.bs = l; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:q]; B c = qs[0].bs[1]; MutableArray<B> *m = [MutableArray array]; [m addObject:qs[0].bs[0]]; m[0] = qs[0].bs[1]; Log(@"%d %d", c.k, m[0].k); return 0; }
+-- gives
+4 4
+== run 0 a16.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; a.xs = [P up:4]; Log(@"%d", [P sum:a.xs]); return 0; }
+-- gives
+6
+== run 0 a20.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; a.xs = a.xs; Log(@"%d", [P sum:a.xs]); return 0; }
+-- gives
+18
+== run 0 a24.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; [P fill:ps]; int s = 0; for (P p in ps) { for (int x in p.xs) { s += x; } } Log(@"%zu %d", ps.count, s); return 0; }
+-- gives
+4 22
+== run 0 a28.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; B b = {3, 1.5f}; q.bs = @[b, b]; b.k = 9; Log(@"%d %.1f", q.bs[1].k, q.bs[0].f); return 0; }
+-- gives
+3 1.5
+== run 0 a32.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; B b = {3, 1.5f}; q.bs = @[b, b]; int s = 0; for (B c in q.bs) { s += c.k; } Log(@"%d", s); return 0; }
+-- gives
+6
+== run 0 a36.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; q.p = a; Log(@"%d", q.p.xs[1]); return 0; }
+-- gives
+6
+== run 1 a52.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; a.xs[0] = 1; return 0; }
+-- gives
+error: `a.xs` is an `Array`, which does not change: give the property a new one
+  --> @/a52.wyv:32
+== run 1 a56.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; ps[0].xs[0] = 1; return 0; }
+-- gives
+error: `ps.xs` is an `Array`, which does not change: give the property a new one
+  --> @/a56.wyv:32
+== run 1 a60.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; a.xs.count = 1; return 0; }
+-- gives
+error: `a.xs.count` is an `Array`, which does not change: give the property a new one
+  --> @/a60.wyv:32
+== run 1 a64.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; [a.xs sort]; return 0; }
+-- gives
+error: `a.xs` is an `Array`, which does not change: give the property a new one
+  --> @/a64.wyv:32
+== run 1 a68.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; a.xs = @"x"; return 0; }
+-- gives
+error: an `Array<int> *` is needed here
+  --> @/a68.wyv:32
+== run 1 a72.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; a.xs = [P new]; return 0; }
+-- gives
+error: an `Array<int> *` is needed here
+  --> @/a72.wyv:32
+== run 1 a76.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; Log(@"%d", [P with].xs[0]); return 0; }
+-- gives
+error: no kernel or function `with` in @interface P
+  --> @/a76.wyv:32
+== run 0 a40.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; Q r = q; r.p = a; r.ds = @[2.0]; q = r; Log(@"%zu %zu", q.ds.count, q.p.xs.count); return 0; }
+-- gives
+1 3
+== run 0 a44.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; Array<int> *l = @[1, 2]; P b = {l, 3}; Log(@"%d %d", b.xs[1], b.n); return 0; }
+-- gives
+2 3
+== run 0 a48.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; MutableArray<int> *m = [a.xs mutableCopy]; [m addObject:1]; Log(@"%zu %zu", m.count, a.xs.count); return 0; }
+-- gives
+4 3
+== run 0 a80.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; @autoreleasepool { a.xs = @[1]; } Log(@"%d %zu", a.xs[0], a.xs.count); return 0; }
+-- gives
+1 1
+== run 0 a84.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; Array<int> *l = a.xs; a.xs = @[1]; Log(@"%d %zu", l[0], l.count); return 0; }
+-- gives
+5 3
+== run 0 a88.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; Array<int> *l = a.xs; Array<int> *k = l; Log(@"%d", k[1]); return 0; }
+-- gives
+6
+== run 0 a92.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; for (int x in ps[0].xs) { Print(@"%d ", x); } return 0; }
+-- gives
+5 6 7 
+== run 0 a96.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; for (int x in a.xs) { a.xs = @[1]; Print(@"%d ", x); } return 0; }
+-- gives
+5 6 7 
+== run 0 a100.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; Array<int> *l = a.xs; int (^g)(int) = ^(int i) { return l[(UInteger)i]; }; Log(@"%d", g(1)); return 0; }
+-- gives
+6
+== run 0 a104.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"].xs = @[4]; P b = d[@"a"]; Log(@"%d", b.xs[0]); return 0; }
+-- gives
+4
+== run 0 a108.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; Log(@"%@", [a words]); return 0; }
+-- gives
+3
+== run 0 a112.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; [ps removeLastObject]; Log(@"%zu", ps.count); return 0; }
+-- gives
+0
+== run 0 a116.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; MutableDictionary<P> *d = [MutableDictionary dictionary]; P b = d[@"a"]; b.xs = @[4]; d[@"a"] = b; for (String *k in d) { P c = d[k]; Print(@"%d", c.xs[0]); } return 0; }
+-- gives
+4
+== run 0 a120.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; for (int x in a.xs) { for (int y in a.xs) { if (x < y) { Print(@"%d%d ", x, y); } } } return 0; }
+-- gives
+56 57 67 
+== run 0 a124.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; for (UInteger i = 0; i < a.xs.count; i++) { a.xs = @[1, 2]; Print(@"%d ", a.xs[i]); } return 0; }
+-- gives
+1 2 
+== run 0 a128.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; int i = 0; while (i < a.xs.count) { Print(@"%d ", a.xs[i]); i += 2; } return 0; }
+-- gives
+5 7 
+== run 0 a132.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; for (UInteger i = 0; i < a.xs.count; i++) { for (UInteger j = 0; j < a.xs.count; j++) { Print(@"%d", a.xs[i] - a.xs[j]); } } return 0; }
+-- gives
+0-1-210-1210
+== run 0 a136.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; void (^g)(void) = ^{ for (int x in a.xs) { Print(@"%d", x); } }; a.xs = @[]; g(); return 0; }
+-- gives
+567
+== run 0 a140.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; B b = {3, 1.5f}; q.bs = @[b, b]; float s = 0; for (UInteger i = 0; i < q.bs.count; i++) { s += q.bs[i].f; } Log(@"%.1f", s); return 0; }
+-- gives
+3.0
+== run 0 a144.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; P z = [P new]; for (int x in z.xs) { Print(@"%d", x); } Print(@"."); return 0; }
+-- gives
+.
+== run 0 a148.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; UInteger i = 0; while (i < a.xs.count) { P b = a; [b twice]; Print(@"%d ", a.xs[i]); i++; if (i == 2) { a = b; } } return 0; }
+-- gives
+5 6 14 
+== run 0 a152.wyv
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; Array<int> *l = a.xs; for (UInteger i = 0; i < l.count; i++) { for (int x in l) { Print(@"%d", x * l[i]); } } return 0; }
+-- gives
+253035303642354249

@@ -1,0 +1,79 @@
+# other ways to write it
+== run 0 tests/written.wyv
+-- gives
+1 2.5 in 3 1
+0 0.0 named 7 0||9 6.0
+4 8 9 d 6
+z none one yes 9 9
+5 5 97 3 40 3.25 0
+3 265 1099511627776 3
+== check 1 a.wyv
+#define N 3
+-- gives
+error: there is no `#define`: a number or a text with a name is `const int N = 3;`, and what takes arguments is a method
+  --> @/a.wyv:1
+== check 1 a.wyv
+#ifdef X
+-- gives
+error: there is no `#ifdef`: all of a file is compiled, on every machine
+  --> @/a.wyv:1
+== check 1 a.wyv
+extern const int K;
+-- gives
+error: there is no `extern`: what another file has comes with `#import "file.wyv"`, and a function of C is a method of an `@interface` on `CLibrary`
+  --> @/a.wyv:1
+== check 1 a.wyv
+struct S { int a; };
+-- gives
+error: a struct is written `typedef struct { … } Name;`, and then goes by its name alone
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { int i = 0; int k = i++; return 0; }
+-- gives
+error: `++` inside of an expression: give it a line of its own, so that it is plain what comes first
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { int i = 0; int k = ++i; return 0; }
+-- gives
+error: `++` inside of an expression: give it a line of its own, so that it is plain what comes first
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { int i = 0; int k = sizeof(i); return 0; }
+-- gives
+error: there is no `sizeof`: nothing here is counted in bytes, and an array knows its `count`. How many there are in `int xs[4]` is `sizeof(xs) / sizeof(xs[0])`
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { int i = 0; f(&i); return 0; }
+-- gives
+error: nothing here has an address that can be taken with `&`: a method returns what it makes, a struct if that is more than one value
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { goto end; return 0; }
+-- gives
+error: there is no `goto`: `break`, `continue` and `return` leave what they are in
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { @try { } return 0; }
+-- gives
+error: there are no exceptions: a method returns what went wrong, and what must not happen stops the program
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { int a = 3x; return 0; }
+-- gives
+error: malformed number
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { int a = 3uuu; return 0; }
+-- gives
+error: malformed number
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { MutableArray<int> *a = [MutableArray<float> new]; return 0; }
+-- gives
+error: `a` holds `int`, and this makes an array of `float`
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { MutableDictionary<int, int> *a = [MutableDictionary<int> new]; return 0; }
+-- gives
+error: `a` needs `[MutableDictionary<int, int> dictionary]`
+  --> @/a.wyv:1

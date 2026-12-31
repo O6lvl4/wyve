@@ -1,0 +1,37 @@
+# changed for a string
+== begins
+@interface T : Struct
+@property MutableArray<int> *xs;
+- (String *)add;
+- (String *)all;
+@end
+@implementation T
+- (String *)add { [self.xs addObject:1]; return @"ab"; }
+== ends
+@end
+int main(void)
+{
+    T t = [T new];
+    Log(@"%@ %zu", [t all], t.xs.count);
+    return 0;
+}
+== run 0 a.wyv
+- (String *)all { String *a = [self add]; return a; }
+-- gives
+ab 1
+== run 0 a.wyv
+- (String *)all { MutableString *s = [MutableString string]; [s appendString:[self add]]; return [s copy]; }
+-- gives
+ab 1
+== run 0 a.wyv
+- (String *)all { return [String stringWithFormat:@"%@", [self add]]; }
+-- gives
+ab 1
+== run 0 a.wyv
+- (String *)all { return [@"" stringByAppendingString:[self add]]; }
+-- gives
+ab 1
+== run 0 a.wyv
+- (String *)all { if ([self add].length > 5) { return @""; } return @"ab"; }
+-- gives
+ab 1

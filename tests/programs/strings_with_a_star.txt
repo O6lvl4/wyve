@@ -1,0 +1,22 @@
+# strings with a star
+== run 0 tests/starred.wyv
+-- gives
+list three one one 8 ab 6 end
+== check 1 a.wyv
+@interface P : Struct
+@property (copy) int x;
+@end
+-- gives
+error: `copy` has no meaning here: a struct is a value, so nothing is retained, copied or locked
+  --> @/a.wyv:2
+== check 1 a.wyv
+static String *const N = @"a";
+int main(void) { N = @"b"; return 0; }
+-- gives
+error: `N` is `const`
+  --> @/a.wyv:2
+== check 1 a.wyv
+int main(void) { String *const s = @"a"; s = @"b"; return 0; }
+-- gives
+error: `s` is `const`
+  --> @/a.wyv:1

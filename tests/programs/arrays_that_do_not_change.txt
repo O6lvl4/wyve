@@ -1,0 +1,90 @@
+# arrays that do not change
+== begins
+@interface B : Struct
+@property int k;
+@end
+@interface T
++ (Array<int> *)two;
+@bounds(p: n)
++ (void)put:(int *)p count:(UInteger)n;
+@end
+@implementation T
++ (Array<int> *)two { return [T two]; }
++ (void)put:(int *)p count:(UInteger)n { }
+@end
+== run 0 tests/fixed.wyv
+-- gives
+3 7 4
+4 7 1 20
+3 0 4 9
+1 2
+== check 1 a.wyv
+int main(void) { Array<int> *x = @[1, 2]; x[0] = 3; return 0; }
+-- gives
+error: `x` is an `Array`, which does not change: make it a `MutableArray<…>`
+  --> @/a.wyv:13
+== check 1 a.wyv
+int main(void) { Array<int> *x = @[1, 2]; x[0] += 3; return 0; }
+-- gives
+error: `x` is an `Array`, which does not change: make it a `MutableArray<…>`
+  --> @/a.wyv:13
+== check 1 a.wyv
+int main(void) { Array<int> *x = @[1, 2]; x[0]++; return 0; }
+-- gives
+error: `x` is an `Array`, which does not change: make it a `MutableArray<…>`
+  --> @/a.wyv:13
+== check 1 a.wyv
+int main(void) { Array<int> *x = @[1, 2]; [x sort]; return 0; }
+-- gives
+error: `x` is an `Array`, which does not change: make it a `MutableArray<…>`, or take a sorted copy
+  --> @/a.wyv:13
+== check 1 a.wyv
+int main(void) { Array<int> *x = @[1, 2]; [T put:x count:2]; return 0; }
+-- gives
+error: `x` is an `Array`, which does not change, and `put:count:` may write through `p`: make it a `MutableArray<…>`
+  --> @/a.wyv:13
+== check 1 a.wyv
+int main(void) { Array<int> *x = @[1, 2]; [x addObject:1]; return 0; }
+-- gives
+error: `x` does not change; make it a `MutableArray<int>`
+  --> @/a.wyv:13
+== check 1 a.wyv
+int main(void) { Array<int> *x = @[1, 2]; void (^g)(void) = ^{ x[0] = 2; }; g(); return 0; }
+-- gives
+error: cannot write through `const` pointer `x`
+  --> @/a.wyv:13
+== check 1 a.wyv
+int main(void) { Array<int> *x = @[1, 2]; Array<int> *y = [T two]; y[0] = 1; return 0; }
+-- gives
+error: `y` is an `Array`, which does not change: make it a `MutableArray<…>`
+  --> @/a.wyv:13
+== check 1 a.wyv
+int main(void) { Array<int> *x = @[1, 2]; Array<B> *y = @[[B new]]; y[0].k = 1; return 0; }
+-- gives
+error: `y` is an `Array`, which does not change: make it a `MutableArray<…>`
+  --> @/a.wyv:13
+== check 1 a.wyv
+int main(void) { Array<int> *x = @[1, 2]; Array<B> *y = @[[B new]]; B b = [B new]; y[0] = b; return 0; }
+-- gives
+error: `y` is an `Array`, which does not change: make it a `MutableArray<…>`
+  --> @/a.wyv:13
+== check 1 a.wyv
+int main(void) { Array<int> *x = @[1, 2]; Array<int> *y = [Array arrayWithLength:2]; return 0; }
+-- gives
+error: an `Array` does not change, so nothing could fill one of zeros: write `[MutableArray arrayWithLength:n]`
+  --> @/a.wyv:13
+== check 1 a.wyv
+int main(void) { Array<int> *x = @[1, 2]; Array<int> *y = [Array<int> arrayWithLength:2]; return 0; }
+-- gives
+error: an `Array` does not change, so nothing could fill one of zeros: write `[MutableArray<int> arrayWithLength:n]`
+  --> @/a.wyv:13
+== check 1 a.wyv
+int main(void) { Array<int> *x = @[1, 2]; int *y = [MutableArray arrayWithLength:2]; return 0; }
+-- gives
+error: an array of what? `[MutableArray<int> arrayWithLength:n]` says it
+  --> @/a.wyv:13
+== check 3 a.wyv
+int main(void) { Array<int> *x = @[1, 2]; MutableArray<String *> *y = [MutableArray arrayWithLength:2]; return 0; }
+-- gives
+unsupported: an array of `String` that starts with a length is not implemented yet
+  --> @/a.wyv:13

@@ -1,0 +1,5 @@
+# saxpy runs
+== run 0 examples/saxpy.wyv
+-- gives
+Saxpy_saxpy_x_y_count_: @vectorize(require) honored by LLVM: width 8…
+Saxpy_saxpy_x_y_count_: y[0..3] = 4 5.5 7 8.5  checksum = 789760

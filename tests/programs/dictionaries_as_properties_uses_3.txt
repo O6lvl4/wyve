@@ -1,0 +1,56 @@
+# dictionaries as properties, uses 3
+== begins
+@interface Q : Struct
+@property int x;
+@property double t;
+@end
+@implementation Q
+@end
+@interface P : Struct
+@property int k;
+@property (nonatomic, copy) MutableDictionary<int> *n;
+@property MutableDictionary<String *, String *> *s;
+@property MutableDictionary<Q> *q;
+@property Dictionary<double> *f;
+- (void)win:(String *)who;
+- (int)total;
+@end
+@implementation P
+- (void)win:(String *)who { self.n[who] += 1; }
+- (int)total { int t = 0; for (int v in self.n.allValues) { t += v; } return t; }
+@end
+== run 0 m3.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; [p win:@"x"]; [p win:@"x"]; [p win:@"y"]; Log(@"%d %d", [p total], p.n[@"x"]); return 0; }
+-- gives
+3 2
+== run 1 m19.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; [p.n frob]; return 0; }
+-- gives
+error: a dictionary in a struct has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `allKeys`, `allValues`, `removeObjectForKey:` and `removeAllObjects`; there is no `frob`
+  --> @/m19.wyv:20
+== run 0 m15.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; [p.n setObject:4 forKey:@"a"]; Log(@"%d %@", [p.n objectForKey:@"a"], [p.n keyAtIndex:0]); return 0; }
+-- gives
+4 a
+== run 0 m7.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; Q a = {4, 0.5}; p.q[@"a"] = a; p.q[@"a"].x += 2; p.q[@"b"].t = 2.5; Log(@"%d %.1f %.1f %lu", p.q[@"a"].x, p.q[@"a"].t, p.q[@"b"].t, p.q.count); Q b = p.q[@"a"]; Log(@"%d", b.x); return 0; }
+-- gives
+6 0.5 2.5 2
+6
+== run 3 m31.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; [p takes:p.n]; return 0; }
+-- gives
+unsupported: a dictionary of a struct as an argument: give the method a copy, `MutableDictionary<…> *d = [… mutableCopy];`
+  --> @/m31.wyv:20
+== run 0 m11.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; p.f = @{@"a": 1.5}; Log(@"%.1f %lu", p.f[@"a"], p.f.count); return 0; }
+-- gives
+1.5 1
+== run 0 m23.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; if (p.n[@"a"] == 0 && p.n.count == 0) { Log(@"empty"); } return 0; }
+-- gives
+empty
+== run 0 m27.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; p.n[@"a"] = 4; p.n = @{@"b": p.n[@"a"] + 1}; Log(@"%d %d", p.n[@"a"], p.n[@"b"]); return 0; }
+-- gives
+0 5

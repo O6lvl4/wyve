@@ -1,0 +1,29 @@
+# own arrays given to structs
+== run 0 tests/own_arrays_structs.wyv
+-- gives
+p13
+p14
+p23
+other
+other
+p0
+303 part 3
+9 part 9
+17 part 17
+p15 34 0 p24 other
+4050 313 1 0 fresh
+25 3 30 1
+== run quick 0 tests/own_arrays_structs.wyv
+-- gives
+p13
+p14
+p23
+other
+other
+p0
+303 part 3
+9 part 9
+17 part 17
+p15 34 0 p24 other
+4050 313 1 0 fresh
+25 3 30 1

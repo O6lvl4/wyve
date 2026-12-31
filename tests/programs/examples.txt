@@ -1,0 +1,113 @@
+# examples
+== run 0 examples/matmul.wyv
+-- gives
+58 64
+139 154
+== run 0 examples/transpose.wyv
+-- gives
+1 4
+2 5
+3 6
+== run 0 examples/activation.wyv
+-- gives
+0.0 0.0 0.0 0.5 3.0 
+-1.0 -0.5 0.0 0.5 1.0 
+== run 0 examples/pipeline.wyv
+-- gives
+6 12 18 24 
+== run 0 examples/bitwise.wyv
+-- gives
+227 240
+3 14 0 15 
+== run 0 examples/types.wyv
+-- gives
+3.50 6.25
+0 2 3
+2147483648 A 1
+2147483647 1073741823.5
+== run 0 examples/account.wyv
+-- gives
+Ann has 700, Ben has 300
+over the limit
+done
+Ann has 100, Ann has 101
+== run 0 examples/route.wyv
+-- gives
+Airport > Bridge > Castle > East Gate
+Fair: no way
+== run 0 examples/life.wyv
+-- gives
+step 0
+.#......
+..#.....
+###.....
+........
+........
+........
+step 4
+........
+..#.....
+...#....
+.###....
+........
+........
+step 8
+........
+........
+...#....
+....#...
+..###...
+........
+== run stops examples/checked.wyv
+-- gives
+7
+wyvec: the program was stopped by one of its run-time checks
+== check 0 examples/align.wyv
+-- gives
+ok: 1 kernel(s), contracts verified
+== check 0 examples/bounds.wyv
+-- gives
+ok: 1 kernel(s), contracts verified
+== check 0 examples/reduce.wyv
+-- gives
+ok: 0 kernel(s), contracts verified; 1 function(s), checked as they run
+== check 0 examples/saxpy.wyv
+-- gives
+ok: 1 kernel(s), contracts verified
+== check 0 examples/sigmoid.wyv
+-- gives
+ok: 1 kernel(s), contracts verified
+== check 0 examples/stencil.wyv
+-- gives
+ok: 1 kernel(s), contracts verified
+== check 0 examples/tuned.wyv
+-- gives
+ok: 1 kernel(s), contracts verified
+== check 3 examples/planned/batch.wyv
+-- gives
+unsupported: contract `@batch` is not implemented yet
+  --> @/batch.wyv:22
+== check 3 examples/planned/butterfly.wyv
+-- gives
+unsupported: contract `@simd` is not implemented yet
+  --> @/butterfly.wyv:17
+== check 3 examples/planned/complex-mul.wyv
+-- gives
+unsupported: contract `@simd` is not implemented yet
+  --> @/complex-mul.wyv:14
+== check 3 examples/planned/fft-batch.wyv
+-- gives
+unsupported: contract `@simd` is not implemented yet
+  --> @/fft-batch.wyv:28
+== check 3 examples/planned/fft-butterfly.wyv
+-- gives
+unsupported: contract `@simd` is not implemented yet
+  --> @/fft-butterfly.wyv:24
+== check 3 examples/planned/fft.wyv
+-- gives
+unsupported: contract `@simd` is not implemented yet
+  --> @/fft.wyv:22
+== check 3 examples/planned/manual.wyv
+-- gives
+unsupported: contract `@stream` is not implemented yet
+  --> @/manual.wyv:19

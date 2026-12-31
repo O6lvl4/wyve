@@ -1,0 +1,61 @@
+# arrays made of others
+== begins
+typedef struct { int k; String *name; } P;
+== run 0 3.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; MutableArray<String *> *q = [s mutableCopy]; MutableArray<P> *r = [p mutableCopy]; Array<int> *b = [m copy]; Array<P> *c = [r copy]; [m addObject:1]; [r removeLastObject]; Log(@"%zu %zu", b.count, c.count); } return 0; }
+-- gives
+3 2
+== run 0 2.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; MutableArray<String *> *q = [s mutableCopy]; MutableArray<P> *r = [p mutableCopy]; for (int x in [a reverseObjectEnumerator]) { Print(@"%d", x); } for (String *x in [s reverseObjectEnumerator]) { Print(@"%@", x); } for (P x in [p reverseObjectEnumerator]) { Print(@"%@", x.name); } Array<int> *none = @[]; for (int x in [none reverseObjectEnumerator]) { Print(@"%d", x); } Array<int> *b = [[a reverseObjectEnumerator] allObjects]; MutableArray<int> *c = [[[b reverseObjectEnumerator] allObjects] mutableCopy]; [c addObject:0]; Log(@" %d %d", b[0], c[0]); } return 0; }
+-- gives
+213cabyx 2 3
+== run 0 0.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; MutableArray<String *> *q = [s mutableCopy]; MutableArray<P> *r = [p mutableCopy]; Array<int> *b = [a arrayByAddingObject:9]; Array<String *> *c = [s arrayByAddingObject:@"z"]; Array<P> *d = [p arrayByAddingObject:(P){3, @"w"}]; Log(@"%zu %d %zu %@ %zu %@ %zu", b.count, b[3], c.count, c[3], d.count, d[2].name, a.count); } return 0; }
+-- gives
+4 9 4 z 3 w 3
+== run 0 1.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; MutableArray<String *> *q = [s mutableCopy]; MutableArray<P> *r = [p mutableCopy]; Array<int> *b = [a arrayByAddingObjectsFromArray:@[7, 8]]; Array<String *> *c = [s arrayByAddingObjectsFromArray:s]; Log(@"%zu %d %@", b.count, b[4], [c componentsJoinedByString:@""]); } return 0; }
+-- gives
+5 8 bacbac
+== run 0 4.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; MutableArray<String *> *q = [s mutableCopy]; MutableArray<P> *r = [p mutableCopy]; [m removeObjectsInRange:MakeRange(0, 2)]; [q removeObjectsInRange:MakeRange(1, 1)]; [r removeObjectsInRange:MakeRange(2, 0)]; Log(@"%zu %d %@ %zu", m.count, m[0], [q componentsJoinedByString:@""], r.count); } return 0; }
+-- gives
+1 2 bc 2
+== run 0 5.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; MutableArray<String *> *q = [s mutableCopy]; MutableArray<P> *r = [p mutableCopy]; [m setArray:@[4, 5]]; [m setArray:m]; [q setArray:@[@"n"]]; Log(@"%zu %d %@", m.count, m[0], q[0]); [q setArray:s]; Log(@"%zu", q.count); } return 0; }
+-- gives
+2 4 n
+3
+== run 1 9.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; MutableArray<String *> *q = [s mutableCopy]; MutableArray<P> *r = [p mutableCopy]; for (int x in [m reverseObjectEnumerator]) { [m addObject:x]; } } return 0; }
+-- gives
+error: `m` cannot change while `for (… in m)` goes through it
+  --> @/9.wyv:2
+note: collect the changes, and make them after the loop
+== run 1 10.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; MutableArray<String *> *q = [s mutableCopy]; MutableArray<P> *r = [p mutableCopy]; Array<int> *b = [a arrayByAddingObject:9]; [b addObject:3]; } return 0; }
+-- gives
+error: `b` does not change; make it a `MutableArray<int>`
+  --> @/10.wyv:2
+== run 1 11.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; MutableArray<String *> *q = [s mutableCopy]; MutableArray<P> *r = [p mutableCopy]; [a setArray:m]; } return 0; }
+-- gives
+error: no kernel or function `setArray:` in @interface a
+  --> @/11.wyv:2
+== run 1 12.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; MutableArray<String *> *q = [s mutableCopy]; MutableArray<P> *r = [p mutableCopy]; Array<int> *b = [a arrayByAddingObject:@"x"]; } return 0; }
+-- gives
+error: a string cannot be used here
+  --> @/12.wyv:2
+== run 0 6.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; MutableArray<String *> *q = [s mutableCopy]; MutableArray<P> *r = [p mutableCopy]; [m removeObjectsInArray:@[1, 2]]; [q removeObjectsInArray:@[@"a", @"nowhere"]]; Print(@"%zu %d %@ ", m.count, m[0], [q componentsJoinedByString:@""]); [m removeObjectsInArray:m]; Log(@"%zu", m.count); } return 0; }
+-- gives
+1 3 bc 0
+== run 0 7.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; MutableArray<String *> *q = [s mutableCopy]; MutableArray<P> *r = [p mutableCopy]; MutableDictionary<int> *d = [@{@"q": 1, @"b": 2} mutableCopy]; for (String *k in [d.allKeys sortedArrayUsingSelector:@selector(compare:)]) { Print(@"%@%d", k, d[k]); } for (int x in [a sortedArrayUsingSelector:@selector(compare:)]) { Print(@"%d", x); } Log(@""); } return 0; }
+-- gives
+b2q1123
+== run stops 8.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; MutableArray<String *> *q = [s mutableCopy]; MutableArray<P> *r = [p mutableCopy]; [m removeObjectsInRange:MakeRange(2, 2)]; } return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks

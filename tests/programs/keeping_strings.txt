@@ -1,0 +1,7 @@
+# keeping strings
+== run 0 tests/keeping.wyv
+-- gives
+7 980341
+596278 901618
+243565 220890
+0 233781

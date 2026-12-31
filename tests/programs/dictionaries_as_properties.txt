@@ -1,0 +1,36 @@
+# dictionaries as properties
+== begins
+@interface P : Struct
+== ends
+@end
+int main(void) { P p = [P new]; return 0; }
+== run 0 tests/maps.wyv
+-- gives
+Ann 3 Bob 1 total 4
+Ann 9 Bob 1 total 10
+Ann=red Bob=blue
+2 1
+0.50 1
+Ann,Bob,Cy 2 Cy
+== check 3 a.wyv
+@property int k;
+@property MutableDictionary<P> *q;
+-- gives
+unsupported: `kValues`, an array of `P`, which has such an array itself
+  --> <wyvec>/Results.wyv:1
+== check 3 a.wyv
+@property int k;
+@property MutableArray<P> *q;
+-- gives
+unsupported: `q`, an array of `P`, which has such an array itself
+  --> @/a.wyv:1
+== check 1 a.wyv
+@property (strong) MutableDictionary<int> *q;
+-- gives
+error: `strong` would be one dictionary in two structs, and a struct is a value: leave it out, and each has its own
+  --> @/a.wyv:2
+== check 1 a.wyv
+@property MutableDictionary<int> q;
+-- gives
+error: a dictionary is written `MutableDictionary<int> *`
+  --> @/a.wyv:2

@@ -1,0 +1,102 @@
+# literals as arguments
+== begins
+typedef struct { int k; String *name; } P;
+@interface T
++ (int)sum:(Array<int> *)a;
++ (UInteger)many:(Array<String *> *)a;
++ (int)first:(Array<P> *)a;
++ (int)of:(Dictionary<int> *)d;
++ (int)nums:(Dictionary<int, String *> *)d;
++ (BOOL)in:(Set<String *> *)s;
++ (int)next:(MutableArray<int> *)a;
++ (int)of:(int)k in:(Array<int> *)a;
++ (void)grow:(MutableArray<int> *)a;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int s = 0; for (int x in a) { s += x; } return s; }
++ (UInteger)many:(Array<String *> *)a { return a.count; }
++ (int)first:(Array<P> *)a { return a[0].k; }
++ (int)of:(Dictionary<int> *)d { return d[@"a"]; }
++ (int)nums:(Dictionary<int, String *> *)d { return (int)d[2].length; }
++ (BOOL)in:(Set<String *> *)s { return [s containsObject:@"a"]; }
++ (int)next:(MutableArray<int> *)a { [a addObject:9]; return (int)a.count; }
++ (int)of:(int)k in:(Array<int> *)a { return a[0] * 10 + k; }
++ (void)grow:(MutableArray<int> *)a { [a addObject:1]; }
+@end
+== run 0 2.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; [xs addObjectsFromArray:@[3, 4]]; [xs addObjectsFromArray:@[5, xs[0]]]; Log(@"%zu %d %d %d", xs.count, xs[3], [xs isEqualToArray:@[3, 4, 5, 3]], [xs isEqualToArray:@[3]]); } return 0; }
+-- gives
+4 3 1 0
+== run 0 1.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; Log(@"%d %d %d", [T in:[Set setWithArray:@[@"a"]]], [T sum:@[]], [T sum:@[1]] + [T sum:@[2]]); } return 0; }
+-- gives
+1 0 3
+== run 0 0.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; Log(@"%d %zu %d %d %d", [T sum:@[1, 2, i]], [T many:@[@"a", @"b"]], [T first:@[(P){3, @"x"}]], [T of:@{@"a": 5}], [T nums:@{2: @"abc"}]); } return 0; }
+-- gives
+7 2 3 5 3
+== run 0 3.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; [ss addObjectsFromArray:@[@"p", @"q"]]; Array<String *> *q = @[@"r"]; [ss addObjectsFromArray:q]; [ss addObjectsFromArray:ss]; Log(@"%zu %@ %d", ss.count, [ss componentsJoinedByString:@""], [ss isEqualToArray:@[@"p"]]); } return 0; }
+-- gives
+6 pqrpqr 0
+== run 0 4.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; [s addObjectsFromArray:@[1, 1, 2]]; [s unionSet:[Set setWithArray:@[2, 3]]]; Array<int> *a = @[7]; [s unionSet:[Set setWithArray:a]]; Log(@"%zu %d", s.count, [s containsObject:7]); } return 0; }
+-- gives
+4 1
+== run 0 5.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; [d addEntriesFromDictionary:@{@"a": 1, @"b": 2}]; Dictionary<int> *e = @{@"a": 5}; [d addEntriesFromDictionary:e]; [d addEntriesFromDictionary:d]; Log(@"%zu %d %d", d.count, d[@"a"], d[@"b"]); } return 0; }
+-- gives
+2 5 2
+== run 1 9.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; Log(@"%d", [T of:[T next:xs] in:@[(int)xs.count]]); } return 0; }
+-- gives
+error: give this a name first, in front of the statement: what is in it would be worked out at another time
+  --> @/9.wyv:24
+== run 1 10.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; if (xs.count > 0 && [T sum:@[xs[0]]] > 0) { } } return 0; }
+-- gives
+error: give this a name first, in front of the statement: what is in it would be worked out at another time
+  --> @/10.wyv:24
+== run 1 11.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; int n = 0; while ([T sum:@[n, 1]] < 5) { n++; } } return 0; }
+-- gives
+error: give this a name first, in front of the statement: what is in it would be worked out at another time
+  --> @/11.wyv:24
+== run 1 12.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; [T grow:@[1]]; } return 0; }
+-- gives
+error: give this array a name first: `Array<int> *xs = @[…];`
+  --> @/12.wyv:24
+== run 1 13.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; Log(@"%d", [T sum:@[@"a"]]); } return 0; }
+-- gives
+error: a string cannot be used here
+  --> @/13.wyv:24
+== run 1 14.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; Array<String *> *q = @[@"p"]; [q addObjectsFromArray:ss]; } return 0; }
+-- gives
+error: `q` does not change; make it a `MutableArray<String *>`
+  --> @/14.wyv:24
+== run 1 15.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; Dictionary<double> *e = @{@"a": 1.0}; [d addEntriesFromDictionary:e]; } return 0; }
+-- gives
+error: `e` is no dictionary with the same keys and values as `d`
+  --> @/15.wyv:24
+== run 1 16.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; Dictionary<int> *f = @{@"a": 1}; [f addEntriesFromDictionary:@{@"b": 2}]; } return 0; }
+-- gives
+error: `f` does not change; make it a `MutableDictionary`
+  --> @/16.wyv:24
+== run 0 6.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; Log(@"%@ %d", [@[@"a", @"b"] componentsJoinedByString:@"-"], [@[1, 2] containsObject:2]); for (int x in @[5, 6]) { Print(@"%d ", x); } Log(@""); } return 0; }
+-- gives
+a-b 1
+5 6 
+== run 0 7.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; int n = 0; while (n < [T sum:@[1, 2]]) { n++; } if (i > 3 && [T sum:@[1, 2]] == 3) { Log(@"%d", n); } } return 0; }
+-- gives
+3
+== run 0 8.wyv
+int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; MutableArray<String *> *ss = [MutableArray array]; MutableSet<int> *s = [MutableSet set]; MutableDictionary<int> *d = [MutableDictionary dictionary]; int i = 4; Array<int> *a = @[1, 2]; [a enumerateObjectsUsingBlock:^(int x, UInteger k, BOOL *stop) { Print(@"%d ", [T sum:@[x, 10]]); }]; Log(@"%d", [T of:[T next:xs] in:@[i, 2]]); } return 0; }
+-- gives
+11 12 41
