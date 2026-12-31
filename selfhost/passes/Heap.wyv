@@ -333,6 +333,7 @@
 - (Expr *)readApart:(Expr *)e of:(One *)one;
 - (BOOL)allApart:(Array<Stmt *> *)body of:(One *)one out:(MutableArray<Stmt *> *)out;
 - (BOOL)takenApart:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+- (BOOL)keysOnce:(Stmt *)s place:(String *)place pools:(Array<OpenPool *> *)pools depth:(UInteger)depth after:(Array<String *> *)after out:(MutableArray<Stmt *> *)out;
 - (void)body:(Array<Stmt *> *)given pools:(Array<OpenPool *> *)pools from:(UInteger)from depth:(UInteger)depth after:(Array<String *> *)after out:(MutableArray<Stmt *> *)out;
 - (BOOL)declares:(Stmt *)s in:(Array<Stmt *> *)body at:(UInteger)k around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
 - (BOOL)sets:(Stmt *)s name:(String *)tmp around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
@@ -1708,6 +1709,28 @@
     [out addObjectsFromArray:made];
     return YES;
 }
+/// `for (String *s in node.table.allKeys)`: the array of them is made once, not for each round
+- (BOOL)keysOnce:(Stmt *)s place:(String *)place pools:(Array<OpenPool *> *)pools depth:(UInteger)depth after:(Array<String *> *)after out:(MutableArray<Stmt *> *)out
+{
+    Expr *to = s.exprs[0];
+    if (to.kind != VarExpr || ![to.name hasSuffix:@".allKeys.#"] || s.body.count == 0) { return NO; }
+    if (s.body[0].exprs.count == 0) { return NO; }
+    String *a = [to.name substringToIndex:to.name.length - 2]; Expr *one = s.body[0].exprs[0];
+    if (one.kind != CallExpr || ![one.name isEqualToString:a] || ![one.selector isEqualToString:@"#at:"]) { return NO; }
+    FoundSeat *keys = [self arrayIn:a line:s.line];
+    if (!keys || [self failed]) { return NO; }
+    if (keys.rest.length > 0 || keys.from.kind != CallExpr || ![keys.from.selector isEqualToString:@"in:keys:"]) { return NO; }
+    String *these = [@"keys$" stringByAppendingString:place];
+    [out addObject:[Stmt declare:UInt64Number name:these of:keys.from line:s.line]];
+    Stmt *new = [Walk copy:s]; [out addObject:new]; UInteger before = self.env.count; [self see:these type:keys.type];
+    [new.exprs addObject:[self plain:[Ways variable:[these stringByAppendingString:@".#"]] line:s.line]];
+    [self see:s.name type:@""];
+    MutableArray<Stmt *> *body = [MutableArray array]; Stmt *first = [Walk copy:s.body[0]]; [first.exprs addObject:[Ways call:these selector:@"#at:" with:one.parts]]; [body addObject:first];
+    for (UInteger k = 1; k < s.body.count; k++) { [body addObject:s.body[k]]; }
+    [self body:body pools:pools from:pools.count depth:depth + 1 after:after out:new.body];
+    [self forget:before];
+    return YES;
+}
 /// `from`: which of `pools` are in the innermost loop. `after`: the names that are used after this, or in another round of a loop around it.
 - (void)body:(Array<Stmt *> *)given pools:(Array<OpenPool *> *)pools from:(UInteger)from depth:(UInteger)depth after:(Array<String *> *)after out:(MutableArray<Stmt *> *)out
 {
@@ -1754,6 +1777,7 @@
                 if (around.count > 0) {
                     [self unsupported:[String stringWithFormat:@"a method with an `@autoreleasepool`%@ in the condition of a loop, where objects are seen: call it %@,", [self.drains wayFrom:s.exprs[0] own:self.of], s.kind == WhileStmt ? @"in the loop, and leave with `break`" : @"before the loop"] line:l]; return;
                 }
+                if (s.kind == LoopStmt) { if ([self keysOnce:s place:place pools:pools depth:depth after:later out:out]) { continue; } if ([self failed]) { return; } }
                 Stmt *new = [Walk copy:s]; [new.exprs addObject:s.kind == WhileStmt ? [self asked:s.exprs[0] line:l] : [self plain:s.exprs[0] line:l]]; [out addObject:new];
                 UInteger before = self.env.count;
                 if (s.kind == LoopStmt) { [self see:s.name type:@""]; }

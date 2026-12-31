@@ -3901,6 +3901,11 @@ tests["foundation"] = foundation
 tests["numbers rounded once"] = rounded_once; tests["switches as in C"] = switches_as_in_c; tests["constant arrays"] = constant_arrays; tests["rows everywhere"] = rows_everywhere; tests["UInt32"] = uint32s; tests["forgotten cases"] = forgotten_cases; tests["nearest floats"] = nearest_floats
 
 tests |= {"methods of strings": texts, "strings that structs own": owned_strings, "replaced again and again": replaced, "growing in an inner pool": outer_pools, "arrays that change as properties": movable}
+
+def changing_keys():
+    """A loop over the keys of a dictionary of objects goes through those from when it began."""
+    rc, out = run(WYVEC, "run", HERE / "tests/changing_keys.wyv"); expect(rc == 0 and out == (HERE / "tests/changing_keys.txt").read_text(), out)
+tests["keys that change in a loop"] = changing_keys
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'
 IN_LISTS = [("[a removeObjectAtIndex:2];", None), ("[a insertObject:1 atIndex:3];", None), ("[a removeAllObjects]; [a removeObjectAtIndex:0];", None), ("[n removeObjectAtIndex:1];", None),
             ("[n insertObject:@\"b\" atIndex:2];", None), ("n[1] = @\"b\";", None), ("[a removeAllObjects]; Log(@\"%d\", a.lastObject);", None), ("[a removeAllObjects]; Log(@\"%d\", a.firstObject);", None),
