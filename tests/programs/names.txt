@@ -1,0 +1,60 @@
+# names
+== run 0 tests/names.wyv
+-- gives
+7 b 1 8 5 3
+== check 1 a.wyv
+int main(void) { WYVString *s = @"a"; return 0; }
+-- gives
+error: the language's names have no `WYV` before them now: write `String`
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { WYVLog(@"a"); return 0; }
+-- gives
+error: the language's names have no `WYV` before them now: write `Log`
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { WYVUInteger n = 1; return 0; }
+-- gives
+error: the language's names have no `WYV` before them now: write `UInteger`
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { typedef WYV_ENUM(int, A) { X }; return 0; }
+-- gives
+error: an enumeration is written `typedef enum : int { NameFirst, NameSecond = 5 } Name;`
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { WYV_ASSUME_NONNULL_BEGIN return 0; }
+-- gives
+error: no name can be `nil` here, so nothing has to say so: take this line out
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { UInteger n = -1; return 0; }
+-- gives
+error: `-1` does not fit `UInteger`, which is never below 0
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { Byte b = 300; return 0; }
+-- gives
+error: `300` does not fit `Byte`
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { String *s = 3; return 0; }
+-- gives
+error: a string here is a name, `@"…"`, `[name substringFrom:i length:n]` or `[String stringWithBytes:array length:n]`
+  --> @/a.wyv:1
+== why 0 a.wyv
+int main(void) { Log(@"a"); return 0; }
+-- gives
+1+ int main(void): a function
+none WYV
+== why 0 tests/category.wyv
+-- gives
+1+ -[String twice]: a function
+none WYVS
+== check 1 a.wyv
+@interface String
+@end
+int main(void) {  return 0; }
+-- gives
+error: `String` is the language's own
+  --> @/a.wyv:1

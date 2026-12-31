@@ -1,0 +1,50 @@
+# `n - 1 - i` is one question to the machine, whether `i` is below `n`, and stops where one of the two is below 0, also with more in a row
+== from the end
+>> t.wyv
+int main(int argc, const char *argv[])
+{
+    UInteger k = argv[1].length, n = argv[2].length, i = argv[3].length, r = 0;
+    switch ((int)k) {
+        case 0: r = n - 1 - i; break;
+        case 1: r = n - 1 - 1 - i; break;
+        case 2: r = n - 1 - 1 - 1 - i; break;
+        case 3: r = n - 1 - (i - 1); break;
+        case 4: r = n - 1 - (n - 1 - i); break;
+        case 5: r = n - i - 1 - i; break;
+        default: break;
+    }
+    Print(@" %zu", r); return 0;
+}
+$ wyvec exe t.wyv -o p
+$ x=xxxxxx; names=("n - 1 - i" "n - 1 - 1 - i" "n - 1 - 1 - 1 - i" "n - 1 - (i - 1)" "n - 1 - (n - 1 - i)" "n - i - 1 - i")
+> for k in 0 1 2 3 4 5; do for n in 0 1 2 3 4; do printf '%s with n = %d:' "${names[$k]}" $n; for i in 0 1 2 3; do (./p "${x:0:$k}" "${x:0:$n}" "${x:0:$i}") 2> /dev/null || printf ' stops'; done; echo; done; done 2> /dev/null
+n - 1 - i with n = 0: stops stops stops stops
+n - 1 - i with n = 1: 0 stops stops stops
+n - 1 - i with n = 2: 1 0 stops stops
+n - 1 - i with n = 3: 2 1 0 stops
+n - 1 - i with n = 4: 3 2 1 0
+n - 1 - 1 - i with n = 0: stops stops stops stops
+n - 1 - 1 - i with n = 1: stops stops stops stops
+n - 1 - 1 - i with n = 2: 0 stops stops stops
+n - 1 - 1 - i with n = 3: 1 0 stops stops
+n - 1 - 1 - i with n = 4: 2 1 0 stops
+n - 1 - 1 - 1 - i with n = 0: stops stops stops stops
+n - 1 - 1 - 1 - i with n = 1: stops stops stops stops
+n - 1 - 1 - 1 - i with n = 2: stops stops stops stops
+n - 1 - 1 - 1 - i with n = 3: 0 stops stops stops
+n - 1 - 1 - 1 - i with n = 4: 1 0 stops stops
+n - 1 - (i - 1) with n = 0: stops stops stops stops
+n - 1 - (i - 1) with n = 1: stops 0 stops stops
+n - 1 - (i - 1) with n = 2: stops 1 0 stops
+n - 1 - (i - 1) with n = 3: stops 2 1 0
+n - 1 - (i - 1) with n = 4: stops 3 2 1
+n - 1 - (n - 1 - i) with n = 0: stops stops stops stops
+n - 1 - (n - 1 - i) with n = 1: 0 stops stops stops
+n - 1 - (n - 1 - i) with n = 2: 0 1 stops stops
+n - 1 - (n - 1 - i) with n = 3: 0 1 2 stops
+n - 1 - (n - 1 - i) with n = 4: 0 1 2 3
+n - i - 1 - i with n = 0: stops stops stops stops
+n - i - 1 - i with n = 1: 0 stops stops stops
+n - i - 1 - i with n = 2: 1 stops stops stops
+n - i - 1 - i with n = 3: 2 0 stops stops
+n - i - 1 - i with n = 4: 3 1 stops stops

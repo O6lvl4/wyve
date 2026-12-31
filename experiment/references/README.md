@@ -12,7 +12,7 @@ Three programs that need references, each written once and compiled with twelve 
 `Box` for the list, and indexes into a `Vec` for the other two.
 
 ```console
-$ python3 experiment/references/run.py 5
+$ wyvec run experiment/references/run.wyv -- 5
 ```
 
 It runs one program at a time and all ways in turn, keeps the least time of each, and stops if two ways compute something else.

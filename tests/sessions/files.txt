@@ -1,0 +1,160 @@
+# files, folders, the environment and what else a program asks the system for
+== to ask whether something can be read takes nothing out of it: a pipe has its first letter only once
+>> a.wyv
+int main(int argc, char **argv) {
+    String *path = ProcessInfo.arguments[1]; BOOL can = [File isReadableFileAtPath:path]; Result<String *> *all = [String stringWithContentsOfFile:path];
+    Log(@"%d %d %@", can, all.ok, all.ok ? all.value : @"-"); return 0;
+}
+$ wyvec exe a.wyv -o a; ./a <(printf '{abc}'); ./a .; ./a none; printf x > one; ./a one
+1 1 {abc}
+0 0 -
+0 0 -
+1 1 x
+== what is asked of the system besides reading and writing
+$ wyvec exe "$REPO/tests/system.wyv" -o p; for n in 255 256 257 100000; do mkdir $n; : > $n/here; (cd $n; SHORT=abz EMPTY= LONG=$(printf "%$((n - 1))s" '' | tr ' ' a)z ../p; ls); done
+1100
+100
+1
+0110
+SHORT 3 1
+EMPTY 0 0
+LONG 255 1
+NONE no 1
+ no 1
+A=B no 1
+here
+1100
+100
+1
+0110
+SHORT 3 1
+EMPTY 0 0
+LONG 256 1
+NONE no 1
+ no 1
+A=B no 1
+here
+1100
+100
+1
+0110
+SHORT 3 1
+EMPTY 0 0
+LONG 257 1
+NONE no 1
+ no 1
+A=B no 1
+here
+1100
+100
+1
+0110
+SHORT 3 1
+EMPTY 0 0
+LONG 100000 1
+NONE no 1
+ no 1
+A=B no 1
+here
+== what is in folders
+$ wyvec exe "$REPO/tests/folders.wyv" -o p; mkdir -p some/sub none many; x=$(printf '%255s' '' | tr ' ' x); for n in b .h ..x ... "a b" é $x; do : > "some/$n"; done; for i in $(seq 0 2999); do : > many/name-$i; done
+$ ./p some none many some/b nowhere "" | sed 's/x\{255\}/X/'
+[p some none many b nowhere  ] 7 some
+...,..x,.h,a b,b,sub,X,é,8 272
+0 0
+3000 25890
+no 1
+no 1
+no 1
+== a file that cannot be read
+$ wyvec check none.wyv
+wyvec: none.wyv: there is no such file
+? 1
+$ mkdir folder; wyvec check folder
+wyvec: folder: this is a folder
+? 1
+$ printf '\377\376' > bad.wyv; wyvec check bad.wyv
+wyvec: bad.wyv: this is not text in UTF-8
+? 1
+$ wyvec fly 2>&1 | grep -o -e --static -e --version -e thumbv6m-none-eabi -e --diagnostics=clang | sort -u
+--diagnostics=clang
+--static
+--version
+thumbv6m-none-eabi
+== files, standard input and arguments, in one piece and with each function compiled by itself
+$ wyvec exe "$REPO/tests/files.wyv" -o p; WYVE_PIECE=1 wyvec exe "$REPO/tests/files.wyv" -o q; ls p q
+p
+q
+$ export LC_ALL=C; for x in p q; do for n in 0 1 127 65535 65536 65537 3000001; do { while cat p; do :; done; } 2> /dev/null | if [ $n = 0 ]; then :; else head -c $n; fi > in; ./$x copy in out > said || echo "it ends with $?"; [ "$(cat said)" = "$n bytes, $(tr -dc '\n' < in | wc -c | tr -d ' ') lines" ] || cat said; cmp in out; done; done
+$ # what has no size to ask for: a pipe with a name
+> mkfifo pipe; for x in p q; do printf 'one\n' > pipe & ./$x open pipe; wait; { printf '%200000s' '' | tr ' ' t; } > pipe & ./$x open pipe | cksum; wait; done; { printf '%200000s' '' | tr ' ' t; echo; } | cksum
+one
+
+3808311669 200001
+one
+
+3808311669 200001
+3808311669 200001
+$ # what is not there, is a folder, may not be read, or has no such name
+> mkdir folder; echo x > secret; chmod 0 secret; long=$(printf '%5000s' '' | tr ' ' x); [ $(id -u) = 0 ] && rm secret; for bad in none folder "" "$long" secret; do ./p copy "$bad" out | cut -c1-11; ./p open "$bad"; echo $?; done
+cannot read
+5
+cannot read
+5
+cannot read
+5
+cannot read
+5
+cannot read
+5
+$ echo x > in; ./p copy in folder; echo $?
+2 bytes, 1 lines
+cannot write folder
+2
+$ # what was printed is in the file before what is written there by name
+> : > log; ./p append log "added " >> log; cat log; ./p append new x > /dev/null; cat new; echo; ./p append folder x > /dev/null; echo $?
+one added two
+x
+3
+$ # a line at a time, answered before the next one is there
+> mkfifo i o; ./p numbers < i > o & exec 3> i 4< o; echo 4 >&3; read -t 20 x <&4; echo $x; echo 38 >&3; read -t 20 x <&4; echo $x; exec 3>&-; wait $!; echo $?
+4
+42
+0
+$ printf 'a\nb\n\nc' | ./p input; printf '' | ./p input; echo; printf '\n' | ./p input; echo; printf 'no end' | ./p input; echo
+2|b
+
+c|00||0
+1||0
+6||0
+$ { printf '%1000s\n' ''; printf '%100000s' ''; } | tr ' ' l | ./p input | tr -d l
+1001||0
+$ ./p; echo $?; ./p a "" "b c" 波; echo
+what?
+9
+[a][][b c][波]
+$ { ./p copy in 2> said; } 2> /dev/null; echo $(($? > 1)); cut -d: -f2 said | head -1
+1
+ cannot find that argument of the program
+$ WYVE_OWN=1 wyvec oracle "$REPO/tests/files.wyv" | grep 'not run' > /dev/null && echo "it says so"
+it says so
+== a string or a field in an array of an object is read where it is, and what is asked of it stays right
+$ wyvec exe "$REPO/tests/read_in_place.wyv" -o r; MallocScribble=1 ./r
+1 0 0 -1 0
+1 1 0 0 0
+0 0 0 -1 1
+1 0 0 1 0
+5 0 0 1 0
+1 1 0 0 0
+0 t0 1 0.0 5 1 0 250
+7 t1 0 0.5 0 0 1 251
+14 t2 0 1.0 5 1 2 252
+21 t3 0 1.5 0 0 3 253
+1 1 3
+1 another and longer name than it was 7
+a z 0
+$ { ./r x > said 2>&1; } 2> /dev/null; [ $? -gt 1 ] || echo "it goes on"; grep 'not here' said
+? 1
+$ printf '%s\n' '@interface L : Object' '@property (strong) MutableArray<String *> *names;' '@end' '@implementation L' '@end' '@interface T' '+ (int)n:(L *)l;' '@end' '@implementation T' '+ (int)n:(L *)l { return [l.names[0] isEqualToString:@"a"] ? (int)l.names[1].length : 0; }' '@end' 'int main(void) { L *l = [[L alloc] init]; Log(@"%d", [T n:l]); return 0; }' > b.wyv; wyvec build b.wyv > b.ll; sed -n '/^define .*@T_n_/,/^}/p' b.ll > body; [ -s body ] || echo "no such function"; grep -cE 'stringAt|_in_at_' body
+0
+? 1

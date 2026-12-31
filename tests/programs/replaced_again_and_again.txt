@@ -1,0 +1,196 @@
+# replaced again and again
+== begins
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property String *s;
+@property int n;
+@end
+@interface P ()
+- (P)with:(int)i;
+- (int)run;
+@end
+@implementation P
+- (P)with:(int)i { P q = self; q.xs[0] = i; return q; }
+- (int)run
+{
+    P p = self; int sum = 0; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy];
+== ends
+    Log(@"%d %d", sum, [p run]); return 0;
+}
+== exe 100MB 0 a.wyv
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { p.xs = w; sum += p.xs[0]; } }
+    return sum;
+}
+@end
+int main(void)
+{
+    P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0;
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { p.xs = w; sum += p.xs[0]; } }
+-- gives
+2000000 2000000
+== exe 100MB 0 a.wyv
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { ps[0].xs = w; sum += ps[0].xs[0]; } }
+    return sum;
+}
+@end
+int main(void)
+{
+    P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0;
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { ps[0].xs = w; sum += ps[0].xs[0]; } }
+-- gives
+2000000 2000000
+== exe 100MB 0 a.wyv
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { p.xs = @[i, 2, 3]; sum += p.xs[0] - i + 1; } }
+    return sum;
+}
+@end
+int main(void)
+{
+    P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0;
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { p.xs = @[i, 2, 3]; sum += p.xs[0] - i + 1; } }
+-- gives
+2000000 2000000
+== exe 100MB 0 a.wyv
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { p.xs = @[]; [p.xs addObject:1]; [p.xs addObject:i]; sum += p.xs[0]; } }
+    return sum;
+}
+@end
+int main(void)
+{
+    P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0;
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { p.xs = @[]; [p.xs addObject:1]; [p.xs addObject:i]; sum += p.xs[0]; } }
+-- gives
+2000000 2000000
+== exe 100MB 0 a.wyv
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { if (i % 2 == 0) { p.xs = w; } else { p.xs = @[1]; } sum += p.xs[0]; } }
+    return sum;
+}
+@end
+int main(void)
+{
+    P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0;
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { if (i % 2 == 0) { p.xs = w; } else { p.xs = @[1]; } sum += p.xs[0]; } }
+-- gives
+2000000 2000000
+== exe 100MB 0 a.wyv
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { P q = p; q.n = i; p = q; p.xs = w; sum += p.xs[0]; } }
+    return sum;
+}
+@end
+int main(void)
+{
+    P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0;
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { P q = p; q.n = i; p = q; p.xs = w; sum += p.xs[0]; } }
+-- gives
+2000000 2000000
+== exe 100MB 0 a.wyv
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { p.xs[0] = 1; ps[0] = p; sum += ps[0].xs[0]; } }
+    return sum;
+}
+@end
+int main(void)
+{
+    P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0;
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { p.xs[0] = 1; ps[0] = p; sum += ps[0].xs[0]; } }
+-- gives
+2000000 2000000
+== exe 100MB 0 a.wyv
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { p = [self with:i]; p.xs[0] = 1; sum += p.xs[0]; } }
+    return sum;
+}
+@end
+int main(void)
+{
+    P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0;
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { p = [p with:i]; p.xs[0] = 1; sum += p.xs[0]; } }
+-- gives
+2000000 2000000
+== exe 100MB 0 a.wyv
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { p.ys = @[1, i]; sum += p.ys[0]; } }
+    return sum;
+}
+@end
+int main(void)
+{
+    P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0;
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { p.ys = @[1, i]; sum += p.ys[0]; } }
+-- gives
+2000000 2000000
+== exe 100MB 0 a.wyv
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { p.ys = w; ps[0] = p; sum += ps[0].ys[0]; } }
+    return sum;
+}
+@end
+int main(void)
+{
+    P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0;
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { p.ys = w; ps[0] = p; sum += ps[0].ys[0]; } }
+-- gives
+2000000 2000000
+== exe 100MB 0 a.wyv
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { P q = p; if (i % 2 == 0) { q.ys = w; } else { q.ys = p.xs; } p = q; sum += p.ys[0]; } }
+    return sum;
+}
+@end
+int main(void)
+{
+    P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0;
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { P q = p; if (i % 2 == 0) { q.ys = w; } else { q.ys = p.xs; } p = q; sum += p.ys[0]; } }
+-- gives
+2000000 2000000
+== exe 100MB 0 a.wyv
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { p.s = [String stringWithFormat:@"%d", i]; sum += p.s.length > 0 ? 1 : 0; } }
+    return sum;
+}
+@end
+int main(void)
+{
+    P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0;
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { p.s = [String stringWithFormat:@"%d", i]; sum += p.s.length > 0 ? 1 : 0; } }
+-- gives
+2000000 2000000
+== exe 100MB 0 a.wyv
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { ps[0].s = @"abc"; p.s = [ps[0].s substringFromIndex:1]; sum += (int)p.s.length - 1; } }
+    return sum;
+}
+@end
+int main(void)
+{
+    P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0;
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { ps[0].s = @"abc"; p.s = [ps[0].s substringFromIndex:1]; sum += (int)p.s.length - 1; } }
+-- gives
+2000000 2000000
+== exe 100MB 0 a.wyv
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { [ps removeAllObjects]; P q = [P new]; q.s = @"abc"; q.ys = w; [ps addObject:q]; sum += (int)ps.count; } }
+    return sum;
+}
+@end
+int main(void)
+{
+    P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0;
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { [ps removeAllObjects]; P q = [P new]; q.s = @"abc"; q.ys = w; [ps addObject:q]; sum += (int)ps.count; } }
+-- gives
+2000000 2000000
+== exe 100MB 0 a.wyv
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { [ps removeLastObject]; [ps addObject:p]; [ps addObject:p]; [ps removeLastObject]; sum += (int)ps.count; } }
+    return sum;
+}
+@end
+int main(void)
+{
+    P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0;
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { [ps removeLastObject]; [ps addObject:p]; [ps addObject:p]; [ps removeLastObject]; sum += (int)ps.count; } }
+-- gives
+2000000 2000000
+== exe 100MB 0 a.wyv
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { [ps removeAllObjects]; P q = p; q.s = @"abcdefgh"; [ps addObject:q]; ps[0] = q; sum += (int)ps[0].s.length - 7; } }
+    return sum;
+}
+@end
+int main(void)
+{
+    P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0;
+    for (int i = 0; i < 2000000; i++) { @autoreleasepool { [ps removeAllObjects]; P q = p; q.s = @"abcdefgh"; [ps addObject:q]; ps[0] = q; sum += (int)ps[0].s.length - 7; } }
+-- gives
+2000000 2000000

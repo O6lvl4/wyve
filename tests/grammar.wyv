@@ -1,4 +1,4 @@
-// What Objective-C allows in statements. `objc.py` holds programs made at random against clang.
+// What Objective-C allows in statements. `scripts/statements.wyv` holds programs made at random against clang.
 
 @interface T
 + (int)f:(int)a;

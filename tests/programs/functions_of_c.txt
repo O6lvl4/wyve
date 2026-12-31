@@ -1,0 +1,114 @@
+# functions of C
+== check 1 a.wyv
+@interface POSIX : CLibrary
++ (int)f;
+@end
+int main(void) { return 0; }
+-- gives
+error: which function of C is `f`? Say it above, as `@symbol("write")`
+  --> @/a.wyv:2
+== check 1 a.wyv
+@interface POSIX : CLibrary
+@symbol("f")
++ (void)f:(const int *)xs count:(UInteger)n;
+@end
+int main(void) { return 0; }
+-- gives
+error: how long has `xs` to be? C does not say, so it is said here: `@bounds(xs: count)`
+  --> @/a.wyv:3
+== check 1 a.wyv
+@interface POSIX : CLibrary
+@symbol("f")
+- (int)f;
+@end
+int main(void) { return 0; }
+-- gives
+error: a function of C has no `self`: write `f` with `+`
+  --> @/a.wyv:3
+== check 3 a.wyv
+@interface POSIX : CLibrary
+@symbol("f")
++ (int)f:(Ball)s;
+@end
+int main(void) { return 0; }
+-- gives
+unsupported: passing `s` to C, other than a number, a string, an array of numbers or a `CObject`,
+  --> @/a.wyv:3
+== check 3 a.wyv
+@interface POSIX : CLibrary
+@symbol("f")
++ (int *)f;
+@end
+int main(void) { return 0; }
+-- gives
+unsupported: to get anything but a number, a string or a `CObject` from C is not implemented yet
+  --> @/a.wyv:3
+== check 1 a.wyv
+@interface POSIX : CLibrary
+@symbol("a b")
++ (int)f;
+@end
+int main(void) { return 0; }
+-- gives
+error: `a b` is no name of a function of C
+  --> @/a.wyv:2
+== check 1 a.wyv
+@interface POSIX : CLibrary
+@symbol("main")
++ (int)f;
+@end
+int main(void) { return 0; }
+-- gives
+error: `main` belongs to the program itself
+  --> @/a.wyv:2
+== check 1 a.wyv
+@interface POSIX : CLibrary
+@symbol("f")
+@effect(reads(xs))
+@bounds(xs: n)
++ (int)f:(const int *)xs count:(UInteger)n;
+@end
+int main(void) { return 0; }
+-- gives
+error: @effect is about what a method does, and nobody here can check what C does
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface POSIX : CLibrary
+@symbol(f)
++ (int)f;
+@end
+int main(void) { return 0; }
+-- gives
+error: @symbol takes the name of a function of C: `@symbol("write")`
+  --> @/a.wyv:2
+== check 1 a.wyv
+@interface POSIX : CLibrary
+@property int x;
+@end
+int main(void) { return 0; }
+-- gives
+error: a `CLibrary` has no properties: `POSIX` is a set of functions
+  --> @/a.wyv:1
+== check 1 a.wyv
+@interface POSIX : CLibrary
+@symbol("getpid")
++ (int)f;
+@end
+@implementation POSIX
++ (int)f { return 1; }
+@end
+int main(void) { return 0; }
+-- gives
+error: what `POSIX` does is up to C, so it has no @implementation
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface A
+@symbol("getpid")
++ (int)f;
+@end
+@implementation A
++ (int)f { return 1; }
+@end
+-- gives
+error: @symbol is for the functions of C, in an `@interface` on `CLibrary` or `CObject`
+  --> @/a.wyv:3

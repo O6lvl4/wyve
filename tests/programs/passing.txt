@@ -1,0 +1,23 @@
+# passing
+== run 0 tests/passing.wyv
+-- gives
+a=5 and=6 b=1 bird=3 birds=3 cat=3 dog=3 it=3 long=3 on=3 other=3 rained=3 sat=3 small=3 the=9 very=3 wall=3 while=3 with=3 | 3 19 19
+66905 958677 4343188 49
+== run WYVE_PIECE=1 0 tests/passing.wyv
+-- gives
+a=5 and=6 b=1 bird=3 birds=3 cat=3 dog=3 it=3 long=3 on=3 other=3 rained=3 sat=3 small=3 the=9 very=3 wall=3 while=3 with=3 | 3 19 19
+66905 958677 4343188 49
+== run 0 a.wyv
+@interface T
++ (void)add:(MutableArray<double> *)xs;
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b;
++ (void)count:(MutableDictionary<int> *)d;
+@end
+@implementation T
++ (void)add:(MutableArray<double> *)xs { [xs addObject:1.0]; }
++ (void)both:(MutableArray<double> *)a and:(MutableArray<double> *)b { [a addObject:b[0]]; }
++ (void)count:(MutableDictionary<int> *)d { d[@"n"] += 1; }
+@end
+int main(void) { MutableArray<double> *xs = [MutableArray<double> array]; MutableArray<double> *ys = [MutableArray<double> array]; [T add:ys]; [T add:xs]; [T both:xs and:ys]; Log(@"%zu %zu", xs.count, ys.count); return 0; }
+-- gives
+2 1

@@ -1,0 +1,20 @@
+// Prints a file with some words in place of others, and ends with 1 if one of them is not in it: for sessions that try a program with something wrong in it.
+//
+//     swap FILE OLD NEW [OLD NEW …]
+//
+// All places are changed. With `-1` before OLD, only the first.
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; if (given.count < 4) { Log(@"usage: swap FILE [-1] OLD NEW …"); return 2; }
+    Result<String *> *file = [String stringWithContentsOfFile:given[1]]; if (!file.ok) { Log(@"cannot read %@", given[1]); return 1; }
+    String *text = file.value; UInteger i = 2;
+    while (i + 1 < given.count) {
+        BOOL once = [given[i] isEqualToString:@"-1"]; if (once) { i += 1; }
+        if (i + 1 >= given.count) { break; }
+        String *old = given[i]; String *new = given[i + 1]; i += 2; Array<String *> *parts = [text componentsSeparatedByString:old];
+        if (parts.count < 2) { Log(@"not in %@: %@", given[1], old); return 1; }
+        if (once) { text = [String stringWithFormat:@"%@%@%@", parts[0], new, [text substringFromIndex:parts[0].length + old.length]]; } else { text = [parts componentsJoinedByString:new]; }
+    }
+    Print(@"%@", text); return 0;
+}

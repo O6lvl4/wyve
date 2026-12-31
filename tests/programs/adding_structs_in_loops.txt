@@ -1,0 +1,11 @@
+# adding structs in loops
+== run 0 tests/adding_structs.wyv
+-- gives
+7 7 225 0 292513 7
+220 219 216853 962 863081 418926
+163073 245852 85574 438665 587630 998475
+909943 232878 598266 449871 130413 467218
+== build 0 tests/adding_structs.wyv
+-- gives
+in Wyve$Rooms_moreBall_to_into_: 1+ i1 true)
+in Wyve$Rooms_moreBall_to_into_: none i1 false)
