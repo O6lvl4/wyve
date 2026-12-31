@@ -52,10 +52,7 @@
         type = [self.program partOf:type field:parts[k]];
         if (type.length == 0) { return none; }
         if ([type hasPrefix:@"["]) {
-            UInteger from = 1; UInteger to = type.length;
-            while (from < to && type[from] == '+') { from += 1; }
-            while (to > from && type[to - 1] == ']') { to -= 1; }
-            type = [type substringFrom:from length:to - from]; many = YES;
+            type = [Ways held:type]; many = YES;
         }
     }
     return (End){.count = [Fixed lengthOf:type], .many = many};

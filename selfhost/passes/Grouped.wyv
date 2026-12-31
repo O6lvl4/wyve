@@ -11,7 +11,6 @@
 #import "../Ways.wyv"
 #import "../Holds.wyv"
 #import "../Alike.wyv"
-#import "Nested.wyv"
 
 /// A path to a dictionary of arrays, what comes after it, and the struct that has an array
 @interface GroupPath : Object
@@ -82,7 +81,7 @@
             GroupPath *g = [[GroupPath alloc] init]; g.path = path; g.held = held; g.rest = path.length < x.length ? [x substringFromIndex:path.length + 1] : @"";
             return g;
         }
-        if (open && [type hasPrefix:@"["]) { type = [Nested held:type]; open = NO; }
+        if (open && [type hasPrefix:@"["]) { type = [Ways held:type]; open = NO; }
         if (k == parts.count) { return nil; }
         type = [Holds typed:parts[k] in:type of:p];
         if (type.length == 0) { return nil; }

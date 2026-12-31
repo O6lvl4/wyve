@@ -33,7 +33,6 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
 + (Stmt *)put:(Expr *)e in:(String *)x line:(UInteger)line;
 + (Stmt *)close:(Standing)h line:(UInteger)line;
 + (BOOL)fills:(String *)x in:(Expr *)e;
-+ (BOOL)says:(String *)of name:(String *)name;
 - (BOOL)isObject:(String *)type;
 - (void)add:(String *)name type:(String *)type holds:(Holds)holds;
 - (void)forget:(UInteger)count;
@@ -74,19 +73,6 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
         if (a.kind != CallExpr || ![a.name isEqualToString:@"#address"] || a.parts.count != 1) { return NO; }
         return [a.parts[0] isName:x];
     }];
-}
-/// Is `name` one of the words of the type `of`?
-+ (BOOL)says:(String *)of name:(String *)name
-{
-    UInteger from = 0;
-    for (UInteger i = 0; i <= of.length; i++) {
-        BOOL inWord = NO;
-        if (i < of.length) { Byte c = of[i]; inWord = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '$'; }
-        if (inWord) { continue; }
-        if ([[of substringWithRange:MakeRange(from, i - from)] isEqualToString:name]) { return YES; }
-        from = i + 1;
-    }
-    return NO;
 }
 - (BOOL)isObject:(String *)type { return [self.program.objects containsObject:type]; }
 - (void)add:(String *)name type:(String *)type holds:(Holds)holds { [self.known addObject:(Standing){.name = name, .type = type, .holds = holds}]; }
@@ -373,7 +359,7 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
     Closed *c = [[Closed alloc] init]; c.program = p; c.known = [MutableArray array]; c.open = [MutableArray array]; c.given = @"";
     for (Four part in p.parts) {
         for (String *n in p.objects) {
-            if (![Closed says:part.c name:n]) { continue; }
+            if (![Ways says:part.c name:n]) { continue; }
             Named *in = [p interfaceNamed:part.a];
             [p unsupported:[String stringWithFormat:@"`%@`, an object of C in a struct: `%@`", part.b, n] line:in ? in.line : 1]; return;
         }

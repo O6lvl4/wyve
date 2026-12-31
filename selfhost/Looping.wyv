@@ -15,7 +15,6 @@
 #import "Functions.wyv"
 #import "Giving.wyv"
 #import "Ready.wyv"
-#import "passes/Conform.wyv"
 #import "passes/Unblock.wyv"
 
 /// What comes of a function, and, where that may be of use, the same with a pool of its own. What it makes for itself goes when it returns then, as with
@@ -509,7 +508,7 @@
     if (test.kind != BinaryExpr || test.op != Less || ![test.parts[0] isName:i] || step.kind != SetStmt || step.flag || ![step.name isEqualToString:i]) { return NO; }
     Expr *more = step.exprs[0]; Expr *hi = test.parts[1];
     if (more.kind != BinaryExpr || more.op != Add || ![more.parts[0] isName:i] || more.parts[1].kind != IntExpr || more.parts[1].number != 1) { return NO; }
-    MutableArray<String *> *set = [MutableArray array]; [Conform sets:loop.body into:set]; MutableArray<String *> *declared = [MutableArray array]; [Walk declares:loop.body into:declared];
+    MutableArray<String *> *set = [MutableArray array]; [Walk sets:loop.body into:set]; MutableArray<String *> *declared = [MutableArray array]; [Walk declares:loop.body into:declared];
     if (low >= most || [Unblock hasBlock:loop.body] || [set containsObject:i] || [declared containsObject:i]) { return NO; }
     String *at = [@".at." stringByAppendingString:i]; String *to = [@".to." stringByAppendingString:i];
     MutableDictionary<String *, Expr *> *counter = [MutableDictionary dictionary]; counter[i] = [Fit cast:[Ways variable:at] to:IntNumber];

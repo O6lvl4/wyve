@@ -39,8 +39,6 @@
 @property UInteger count;
 + (void)run:(Flat *)p;
 + (BOOL)isRow:(String *)type;
-/// `Ball` of `[+Ball]`
-+ (String *)held:(String *)type;
 + (BOOL)isNew:(Expr *)e;
 - (BOOL)isMany:(String *)x;
 - (RowPath *)split:(String *)x;
@@ -60,13 +58,6 @@
 @end
 @implementation Nested
 + (BOOL)isRow:(String *)type { return [type hasPrefix:@"Wyve$Row_"] || [type hasPrefix:@"Wyve$KeptRow_"]; }
-+ (String *)held:(String *)type
-{
-    UInteger from = 1; UInteger to = type.length;
-    while (from < to && type[from] == '+') { from += 1; }
-    while (to > from && type[to - 1] == ']') { to -= 1; }
-    return [type substringFrom:from length:to - from];
-}
 /// `[MutableArray array]`
 + (BOOL)isNew:(Expr *)e
 {
@@ -86,7 +77,7 @@
         if (type.length == 0) { return nil; }
         path = [String stringWithFormat:@"%@.%@", path, parts[k]];
         if (![type hasPrefix:@"["]) { continue; }
-        String *of = [Nested held:type];
+        String *of = [Ways held:type];
         if ([Nested isRow:of]) {
             f.path = path; f.row = of; f.changes = [type hasPrefix:@"[+"]; f.rest = path.length < x.length ? [x substringFromIndex:path.length + 1] : @"";
             return f;
@@ -122,7 +113,7 @@
     }
     for (UInteger k = 1; k < parts.count; k++) {
         if ([type hasPrefix:@"["]) {
-            type = [Nested held:type];
+            type = [Ways held:type];
             if (used == ways.count) { return nil; }
             if (e.kind == VarExpr) { e = [[Expr make:IndexExpr name:e.name] with:ways[used]]; } else { e = [[Expr send:@"#character:" to:e] with:ways[used]]; }
             used += 1;

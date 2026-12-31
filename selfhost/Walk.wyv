@@ -13,6 +13,8 @@
 + (void)uses:(Expr *)e into:(MutableArray<String *> *)out;
 + (void)usesAll:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
 + (void)declares:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
+/// The variables that get another value
++ (void)sets:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
 @end
 
 @implementation Walk
@@ -76,5 +78,9 @@
         }
         [Walk declares:s.body into:out]; [Walk declares:s.other into:out];
     }
+}
++ (void)sets:(Array<Stmt *> *)body into:(MutableArray<String *> *)out
+{
+    for (Stmt *s in body) { if (s.kind == SetStmt) { [out addObject:[Walk head:s.name]]; } [Walk sets:s.body into:out]; [Walk sets:s.other into:out]; }
 }
 @end
