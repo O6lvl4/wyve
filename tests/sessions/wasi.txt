@@ -119,7 +119,8 @@ int main(void)
 {
     MutableArray<int> *xs = [@[1, 2, 3] mutableCopy];
     UInteger a = [T u:4000000000]; UInt64 w = [T w:5000000000]; Integer i = [T i:2000000000];
-    >> end
+
+>> end
 
     return 0;
 }
