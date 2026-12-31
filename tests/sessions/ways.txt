@@ -148,11 +148,14 @@ plain: no
 }
 @end
 $ export WYVE_CACHE=0; f="$REPO/tests/filled_arrays.wyv"; wyvec build "$f" -o a.ll; n=7; grep -qF '.wide(' a.ll && n=8; [ $(grep -oF '%.s.i64..fill.turns = alloca' a.ll | wc -l) = $n ] || echo "not $n loops"; grep -qF '@wyve_pool_alloc_raw(' a.ll || echo "all memory is cleared"
-> # in memory that was used before: a method that reads behind the last element finds zeros there
-> wyvec run "$REPO/tests/room_behind.wyv" | xargs
+> # a method that would read behind the last element stops, also where there is room in memory that was used before
+> for way in none some more own; do wyvec run "$REPO/tests/room_behind.wyv" -- $way 2>/dev/null || echo "$way: stopped"; done
 > # what is behind the last element is only left as it was if nothing can read it: not if the array goes elsewhere
 > for last in 'v[0]' '[K last:v]'; do sed "s/LAST/$last/" k.wyv > l.wyv; wyvec build l.wyv -o a.ll; grep -oF 'call ptr @wyve_pool_alloc_raw(' a.ll | wc -l | tr -d ' '; done
-77 0 77 1 77 17 77 1128 77 0 77 1 77 17 77 1128 77 0 77 1 77 17 77 1128
+none: stopped
+some: stopped
+more: stopped
+77 1128
 1
 0
 == fields of structs
