@@ -1466,6 +1466,10 @@ def cortex_m():
         for text, how in [(clock, []), (steps, []), (memory, ["--heap"])]:
             rc, out = built(text, *how); expect(rc == 0, out); ir = (d / "t.ll").read_text()
             expect(ir.startswith(f'target triple = "{thumb}"\n') and "aarch64" not in ir and "daif" not in ir and "atomic i64" not in ir and not re.search(r"atomicrmw \w+ ptr \S+ i64", ir), "not for this processor")
+        # what is shared has room for all of it, and for each `Shared`: what comes after it in memory belongs to somebody else
+        room = lambda text: (built(text), int(re.search(r"@wyve_shared = internal global \[(\d+) x i8\]", (d / "t.ll").read_text())[1]))[1]
+        two = steps.replace("int main(void)", "@interface More : Shared\n@property (atomic) UInt64 a;\n@property (atomic) UInt64 b;\n@end\nint main(void)", 1).replace("return 0;\n}\n", "More *more = [More shared]; more.b += 1; return 0;\n}\n")
+        expect(room(clock) == 8 and room(steps) >= 20 and room(two) == room(steps) + 16, (room(clock), room(steps), room(two)))
         # a Cortex-M3 has the same steps, and a Cortex-M0 none that both reads and writes: LLVM would call a library for what is atomic
         for other in ("thumbv7m-none-eabi", "thumbv6m-none-eabi"):
             for text, how in [(clock, []), (steps, []), (memory, ["--heap"])]:
