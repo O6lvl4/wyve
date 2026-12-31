@@ -24,8 +24,9 @@ int main(void)
         int64_t far = isLong ? INT64_C(1) << 57 : 1 << 25;
         for (size_t i = 0; i < n; i++) ys[i] = r % 3 ? (int)(any() % 2001) - 1000 : 0;
         for (int k = any() % 4; n > 0 && k > 0; k--) {
-            size_t lane = any() % lanes, at = lane + any() % 4 * lanes;
-            int64_t sign = any() & 1 ? 1 : -1, to = any() % 5 == 0 ? (isLong ? INT64_MAX : INT32_MAX) - any() % 3 : any() % 3 ? far + (int)(any() % 3) - 1 : far / 2;
+            // near the beginning, but not the first one, or in what is left over at the end
+            size_t lane = any() % lanes, at = any() % 2 ? lane + (1 + any() % 4) * lanes : n - 1 - any() % (n < lanes ? n : lanes);
+            int64_t sign = any() & 1 ? 1 : -1, to = any() % 5 == 0 ? (isLong ? INT64_MAX : INT32_MAX) - any() % 3 : any() % 3 == 0 ? (isLong ? INT64_MAX : INT32_MAX) / 16 * (9 + any() % 6) : any() % 3 ? far + (int)(any() % 3) - 1 : far / 2;
             if (at < n) ys[at] = sign * to;
             // and back, so that the whole sum does not show it
             if (at + lanes < n && any() % 2) ys[at + lanes] = -sign * to;
