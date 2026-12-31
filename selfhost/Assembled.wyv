@@ -517,6 +517,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     if ([self hasAny:@"Wyve$Heap_"]) {
         // nobody has to ask whether an object is there: nothing is ever at the first addresses, so the machine stops the program
         BOOL asksFirst = self.isBare || self.isWasm; BOOL says = q.prints && !asksFirst; String *t = [self source:@"heap.ll"];
+        String *large = [self isLinux] ? @"  %large = icmp uge i64 %bytes, 4194304\n  br i1 %large, label %ask, label %put\nask:\n  call void @wyve_large(ptr %new, i64 %bytes)\n  br label %put\nput:\n" : @"";
+        t = [t stringByReplacingOccurrencesOfString:@"  ; on Linux there is more to say of a large one\n" withString:large];
         if (!asksFirst) { t = [t stringByReplacingOccurrencesOfString:@" nounwind alwaysinline {\n  %none = icmp eq i64 %place, 0\n  br i1 %none, label %trap, label %fine\nfine:\n"
             withString:@" nounwind alwaysinline null_pointer_is_valid {\n  br label %fine\nfine:\n"]; }
         UInteger asks = [Around find:@"@Wyve$Heap_there_(" in:t from:0]; UInteger trap = [Around find:@"call void @llvm.trap()" in:t from:asks];
@@ -564,6 +566,12 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 }
 - (void)ends:(Section *)q
 {
+    if ([self isLinux]) {
+        BOOL rooms = NO; String *plain = @"= call ptr @calloc(i64 %.m";
+        for (UInteger i = 0; i < self.texts.count; i++) { if ([self.texts[i] containsString:plain]) { rooms = YES; self.texts[i] = [self.texts[i] stringByReplacingOccurrencesOfString:plain withString:@"= call ptr @wyve_room(i64 %.m"]; } }
+        if (rooms) { [self add:[self source:@"room.ll"]]; }
+        if ([self has:@"wyve_large"]) { [self add:[self source:@"large.ll"]]; }
+    }
     if (q.prints) {
         // what was printed before a trap has to come out
         BOOL traps = [self has:@"llvm.trap"];

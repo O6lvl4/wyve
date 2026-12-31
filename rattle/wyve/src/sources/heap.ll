@@ -429,6 +429,7 @@ define linkonce_odr void @Wyve$Heap_grow_size_(i64 %object, i64 %size) nounwind 
   %no = icmp eq ptr %new, null
   br i1 %no, label %trap, label %fine
 fine:
+  ; on Linux there is more to say of a large one
   store ptr %new, ptr %p.all
   store i64 %more, ptr %p.room
   ret void
