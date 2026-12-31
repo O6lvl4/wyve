@@ -119,8 +119,8 @@
         String *how = @"";
         if (at + 1 < to && ts[at].kind == WordToken && [ts[at + 1] isSymbol:@":"]) { how = ts[at].text; }
         BOOL isSet = [kind hasSuffix:@"Set"]; BOOL fits = NO;
-        if (isSet) { fits = [how hasPrefix:@"setWithObject"]; }
-        else if (kind.length > 0) { fits = [how hasPrefix:@"arrayWithObject"] || ([how isEqualToString:@"arrayWithArray"] && [kind isEqualToString:@"MutableArray"]); }
+        if (isSet) { fits = [how isEqualToString:@"setWithObject"] || [how isEqualToString:@"setWithObjects"]; }
+        else if (kind.length > 0) { fits = [how isEqualToString:@"arrayWithObject"] || [how isEqualToString:@"arrayWithObjects"] || ([how isEqualToString:@"arrayWithArray"] && [kind isEqualToString:@"MutableArray"]); }
         // where the `]` is, and the last comma that is not inside of anything else
         UInteger end = to; UInteger comma = 0; UInteger depth = 0;
         for (UInteger j = i; fits && j < to; j++) {

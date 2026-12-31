@@ -7037,7 +7037,7 @@ def with_objects():
         expect((rc, out) == (0, "2 4 c 3 7\n3 40 1 4 2 n\n30 50 3\n1 2 1 0\n7 1\n"), (how, rc, out))
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"
-        for line, says in (("Array<int> *a = [Array arrayWithObjects:1, 2];", "and then `nil`"), ("Set<int> *a = [Set setWithObjects:1];", "and then `nil`"),
+        for line, says in (("Array<int> *a = [Array arrayWithObjects:1, 2];", "and then `nil`"), ("Array<int> *b = [Array arrayWithObject:1]; MutableArray<int> *a = [MutableArray arrayWithObjectx:3];", "expected `[MutableArray<int> array]`"), ("Set<int> *a = [Set setWithObjects:1];", "and then `nil`"),
                            ("Array<int> *a = [Array arrayWithObject:@\"x\"];", "error")):
             f.write_text("int main(void)\n{\n    " + line + "\n    return 0;\n}\n")
             rc, out = run(WYVEC, "check", f)
