@@ -371,6 +371,11 @@
 - (void)checkBlocks;
 - (void)expectNone;
 - (void)keyedValues;
+- (void)keyed:(String *)of;
+- (void)keysAt:(UInteger)line;
+- (void)keyedKind:(String *)name values:(String *)values;
+/// The methods of dictionaries of objects
+- (String *)keyedText;
 - (void)checkStructs;
 - (void)keepSigs:(MutableArray<Named *> *)written;
 - (void)plainSigs;
@@ -592,8 +597,8 @@
 {
     if ([Rows heldBy:p.by].length > 0) {
         if ([Rows isKeyed:p.by]) {
-            if (p.holds != WeakSeat) { return [Worth of:[Ways call:@"Wyve$Keyed" selector:@"count:" with:@[from]] type:@""]; }
-            return [Worth of:[Ways call:@"Wyve$Keyed" selector:[p.name isEqualToString:@"allKeys"] ? @"in:keys:" : @"in:values:" with:@[from, [self made:p.type]]] type:p.type];
+            if (p.holds != WeakSeat) { return [Worth of:[Ways call:[Rows methodsFor:p.by] selector:@"count:" with:@[from]] type:@""]; }
+            return [Worth of:[Ways call:[Rows methodsFor:p.by] selector:[p.name isEqualToString:@"allKeys"] ? @"in:keys:" : @"in:values:" with:@[from, [self made:p.type]]] type:p.type];
         }
         Expr *e = [Ways call:[Rows methodsFor:p.by] selector:[p.name isEqualToString:@"lastObject"] ? @"last:" : @"first:" with:@[from]];
         return [Worth of:e type:p.holds == WeakSeat ? [Rows heldBy:p.by] : @""];
@@ -761,8 +766,8 @@
 }
 - (Worth *)elementOf:(Expr *)list type:(String *)t at:(Expr *)i line:(UInteger)line
 {
-    if ([Rows isKeyed:t]) { return [Worth of:[Ways call:@"Wyve$Keyed" selector:@"in:get:" with:@[list, [self plain:i line:line]]] type:[Rows heldBy:t]]; }
-    return [Worth of:[Ways call:[Rows methodsFor:t] selector:@"in:at:" with:@[list, [self placeIn:i line:line]]] type:[Rows hasValues:t] ? @"" : [Rows heldBy:t]];
+    BOOL keyed = [Rows isKeyed:t]; Expr *at = keyed ? [self plain:i line:line] : [self placeIn:i line:line];
+    return [Worth of:[Ways call:[Rows methodsFor:t] selector:keyed ? @"in:get:" : @"in:at:" with:@[list, at]] type:[Rows hasValues:t] ? @"" : [Rows heldBy:t]];
 }
 /// Where `field` of an element is, so that it is read alone and not with all that the element has. Empty is for a number or a string.
 - (FoundSeat *)spot:(Expr *)list type:(String *)t field:(String *)field at:(Expr *)i line:(UInteger)line
@@ -864,9 +869,9 @@
         if (given.kind == CallExpr && [given.name isEqualToString:@"#keys"]) {
             Expr *made = [self made:t]; MutableArray<Worth *> *after = [MutableArray array];
             for (UInteger i = 0; i + 1 < given.parts.count; i += 2) {
-                Expr *value = [self of:of value:given.parts[i + 1] line:line];
-                [after addObject:[Worth of:[Things number:0] type:@""]]; [after addObject:[Worth of:value type:of]];
-                made = [Ways call:@"Wyve$Keyed" selector:@"in:put:value:" with:@[made, [self plain:given.parts[i] line:line], value]];
+                Expr *value = [self held:t value:given.parts[i + 1] line:line];
+                [after addObject:[Worth of:[Things number:0] type:@""]]; [after addObject:[Worth of:value type:[Rows hasValues:t] ? @"" : of]];
+                made = [Ways call:[Rows methodsFor:t] selector:@"in:put:value:" with:@[made, [self plain:given.parts[i] line:line], value]];
             }
             [self apart:given.parts after:after line:line];
             return made;
@@ -1226,14 +1231,14 @@
     if ([@[@"setObject:forKey:", @"setValue:forKey:", @"removeObjectForKey:", @"removeAllObjects", @"addEntriesFromDictionary:"] containsObject:selector] && ![Rows doesChange:ty]) {
         [self wrong:[String stringWithFormat:@"a `%@ *` does not change: `%@ *` is one that does", ty, [Rows kind:ty changes:YES]] line:line]; return none;
     }
-    MutableArray<Expr *> *before = [MutableArray array]; MutableArray<Worth *> *after = [MutableArray array]; Worth *done = none; BOOL found = YES; String *k = @"Wyve$Keyed";
+    MutableArray<Expr *> *before = [MutableArray array]; MutableArray<Worth *> *after = [MutableArray array]; Worth *done = none; BOOL found = YES; String *k = [Rows methodsFor:ty];
     for (Expr *a in all) { [before addObject:a]; [after addObject:none]; }
     [before addObject:[Things number:0]]; [after addObject:to];
     if (n == 1 && [@[@"#character:", @"objectForKey:", @"objectForKeyedSubscript:"] containsObject:selector]) { done = [self elementOf:d type:ty at:all[0] line:line]; }
     else if (n == 1 && [@[@"#at:", @"keyAtIndex:"] containsObject:selector]) { done = [Worth of:[Ways call:k selector:@"in:at:" with:@[d, [self placeIn:all[0] line:line]]] type:@""]; }
     else if (n == 2 && [@[@"setObject:forKey:", @"setValue:forKey:"] containsObject:selector]) {
-        after[0] = [Worth of:[Things number:0] type:of]; Expr *key = [self plain:all[1] line:line];
-        done = [Worth of:[Ways call:k selector:@"in:put:value:" with:@[d, key, [Things had:[self of:of value:all[0] line:line]]]] type:@""];
+        after[0] = [Worth of:[Things number:0] type:[Rows hasValues:ty] ? @"" : of]; Expr *key = [self plain:all[1] line:line];
+        done = [Worth of:[Ways call:k selector:@"in:put:value:" with:@[d, key, [Things had:[self held:ty value:all[0] line:line]]]] type:@""];
     }
     else if (n == 1 && [selector isEqualToString:@"removeObjectForKey:"]) { done = [Worth of:[Ways call:k selector:@"in:remove:" with:@[d, [self plain:all[0] line:line]]] type:@""]; }
     else if (n == 0 && [selector isEqualToString:@"removeAllObjects"]) { done = [Worth of:[Ways call:k selector:@"removeAll:" with:@[d]] type:@""]; }
@@ -1243,7 +1248,7 @@
         done = [Worth of:[Ways call:k selector:@"in:addAll:" with:@[[self made:new], d]] type:new];
     }
     else if ([selector hasPrefix:@"."] || [@[@"count", @"allKeys", @"allValues", @"isEqual:"] containsObject:selector]) { found = NO; }
-    else { [self unsupported:[String stringWithFormat:@"`%@` of a dictionary of objects", selector] line:line]; return none; }
+    else { [self unsupported:[String stringWithFormat:@"`%@` of a dictionary that an object has", selector] line:line]; return none; }
     if (!found) { return nil; }
     [self apart:before after:after line:line];
     return done;
@@ -1309,6 +1314,8 @@
         } else if (wants.length > 0) {
             if (![w.type isEqualToString:wants]) { [self wrong:[String stringWithFormat:@"this takes a `%@`, and not a `%@`", wants, w.type] line:line]; return; }
             [out addObject:w];
+        } else if ([Rows isKeyed:w.type] && [Rows hasValues:w.type] && !s.params[i - from].isConst) {
+            [self unsupported:[String stringWithFormat:@"giving a `%@ *` that an object has to a method that can change it" , w.type] line:line]; return;
         } else if ([Rows hasValues:w.type]) { [out addObject:[t hasPrefix:@"growing "] ? w : [Worth of:[self copied:w.e type:w.type] type:@""]]; }
         else { [self wrong:[String stringWithFormat:@"this takes no `%@`", w.type] line:line]; return; }
     }
@@ -1968,7 +1975,12 @@
     if (rest.length == 0) {
         new = [Things had:[self held:ty value:e line:l]];
         if ([self failed]) { return YES; }
-        if ([Rows isKeyed:ty]) { new = [Ways call:@"Wyve$Keyed" selector:@"in:put:value:" with:@[a.from, [self plain:i line:l], new]]; }
+        if ([Rows isKeyed:ty]) {
+            Expr *key = [self plain:i line:l]; String *of = [Rows heldBy:ty]; BOOL adds = s.flag && values;
+            if (adds && [of isEqualToString:@"Wyve$String"]) { [self wrong:@"a string has no `+=`: `[s stringByAppendingString:t]` makes one of two" line:l]; return YES; }
+            if (adds && [of isEqualToString:@"BOOL"]) { [self wrong:@"a `BOOL` has no `+=`" line:l]; return YES; }
+            new = adds ? [Ways call:[Rows methodsFor:ty] selector:@"in:add:to:" with:@[a.from, new, key]] : [Ways call:[Rows methodsFor:ty] selector:@"in:put:value:" with:@[a.from, key, new]];
+        }
         else {
             Expr *at = [self placeIn:i line:l];
             if ([self failed]) { return YES; }
@@ -2194,11 +2206,7 @@
             for (String *start in @[@"dict$", @"dicf$"]) {
                 String *name = [start stringByAppendingString:of];
                 if ([self kind:name]) { continue; }
-                for (String *f in @[@"count", @"allKeys", @"allValues"]) { [self lock:name property:f]; }
-                Kind *k = [Kind named:name size:32 strong:3];
-                [k.seats addObject:[[Seat named:@"count" number:UInt64Number at:0] by:name]]; [k.seats addObject:[[Seat named:@"#" number:UInt64Number at:0] by:name]];
-                [k.seats addObject:[[Seat named:@"allKeys" holds:WeakSeat type:@"fixv$Wyve$String" at:0] by:name]]; [k.seats addObject:[[Seat named:@"allValues" holds:WeakSeat type:[@"kept$" stringByAppendingString:of] at:0] by:name]];
-                [self.kinds addObject:k];
+                [self keyedKind:name values:[@"kept$" stringByAppendingString:of]];
             }
         }
         for (String *start in @[@"list$", @"kept$"]) {
@@ -2237,6 +2245,30 @@
     }
     return [String stringWithFormat:@"{%@}", [shape componentsJoinedByString:@", "]];
 }
+/// The types of a dictionary with numbers or strings, and what it is made of: an array of the keys, and one of numbers
+- (void)keyed:(String *)of
+{
+    for (String *start in @[@"keyv$", @"keyw$"]) {
+        String *name = [start stringByAppendingString:of]; if ([self kind:name]) { return; }
+        [self keyedKind:name values:[@"fixv$" stringByAppendingString:of]];
+    }
+    [self keysAt:1];
+}
+/// A dictionary has an array of its keys, and one of numbers.
+- (void)keysAt:(UInteger)line
+{
+    Named *d = [Named called:@"Wyve$Dictionary" line:line];
+    for (String *t in @[@"Wyve$String", @"Wyve$UInt64"]) { [d.fields addObject:(Field){.name = t, .number = UInt64Number, .of = [@"strong vals$" stringByAppendingString:t]}]; }
+    [self valuesOf:d];
+}
+- (void)keyedKind:(String *)name values:(String *)values
+{
+    for (String *f in @[@"count", @"allKeys", @"allValues"]) { [self lock:name property:f]; }
+    Kind *k = [Kind named:name size:32 strong:3];
+    [k.seats addObject:[[Seat named:@"count" number:UInt64Number at:0] by:name]]; [k.seats addObject:[[Seat named:@"#" number:UInt64Number at:0] by:name]];
+    [k.seats addObject:[[Seat named:@"allKeys" holds:WeakSeat type:@"fixv$Wyve$String" at:0] by:name]]; [k.seats addObject:[[Seat named:@"allValues" holds:WeakSeat type:values at:0] by:name]];
+    [self.kinds addObject:k];
+}
 /// The types of arrays of numbers and structs that are properties of these objects, and what those hold
 - (void)valuesOf:(Named *)c
 {
@@ -2244,6 +2276,7 @@
         String *t = [f.of hasPrefix:@"strong "] ? [f.of substringFromIndex:7] : [f.of hasPrefix:@"weak "] ? [f.of substringFromIndex:5] : @"";
         if (![Rows hasValues:t]) { continue; }
         String *name = [Rows heldBy:t]; BOOL there = NO;
+        if ([Rows isKeyed:t]) { [self keyed:name]; }
         for (Element *o in self.elements) { if ([o.name isEqualToString:name]) { there = YES; } }
         if (there) { continue; }
         Element *e = [[Element alloc] init]; e.name = name; Number n = [Numbers named:name]; MutableArray<UInt64> *most = [MutableArray array]; [most addObject:1];
@@ -2468,7 +2501,10 @@
     [self plainSigs];
     if ([self failed]) { return; }
     if (p.anys.count > 0) { [self accessors]; [p.anys removeAllObjects]; }
-    for (Element *e in self.elements) { [self parse:[e methods]]; }
+    for (Element *e in self.elements) {
+        [self parse:[e methods]];
+        if ([self kind:[@"keyv$" stringByAppendingString:e.name]]) { [self parse:[e keyed:[self keyedText]]]; }
+    }
     if (p.rows.count > 0) { [self addRows]; [p.rows removeAllObjects]; }
     [self leaveReadonly]; [p.heap removeAllObjects];
 }
@@ -2487,15 +2523,13 @@
     if (p.rows.count > 0) { String *of = [Rows heldBy:p.rows[0].a]; [self wrong:[String stringWithFormat:@"`%@` is no object: there is no `@interface %@ : Wyve$Object`", of, of] line:p.rows[0].line]; }
     else if (p.anys.count > 0) { [self wrong:[String stringWithFormat:@"no object is a `%@`: there is no `@interface … : Wyve$Object <%@>`", p.anys[0].a, p.anys[0].a] line:p.anys[0].line]; }
 }
-/// A dictionary has an array of its keys, and one of numbers.
+/// What the dictionaries of objects are made of
 - (void)keyedValues
 {
     Flat *p = self.program;
     for (Four r in p.rows) {
         if (![Rows isKeyed:r.a]) { continue; }
-        Named *d = [Named called:@"Wyve$Dictionary" line:r.line];
-        for (String *t in @[@"Wyve$String", @"Wyve$UInt64"]) { [d.fields addObject:(Field){.name = t, .number = UInt64Number, .of = [@"strong vals$" stringByAppendingString:t]}]; }
-        if (![self failed]) { [self valuesOf:d]; }
+        if (![self failed]) { [self keysAt:r.line]; }
         break;
     }
 }
@@ -2526,6 +2560,7 @@
     for (Named *n in p.extensions) { for (Sig *s in n.sigs) { [self plainSig:s in:n.name]; } }
     for (Named *n in p.protocols) { for (Sig *s in n.sigs) { [self plainSig:s in:n.name]; } }
 }
+- (String *)keyedText { return [[self source:@"keyed.wyv"] stringByReplacingOccurrencesOfString:@"OWN" withString:self.counts ? @"own" : @"writeUInt64"]; }
 /// The methods of arrays of objects, and of dictionaries of them
 - (void)addRows
 {
@@ -2536,7 +2571,7 @@
     [self parse:[text stringByReplacingOccurrencesOfString:@"MASK" withString:mask]];
     BOOL keyed = NO;
     for (Four r in p.rows) { if ([Rows isKeyed:r.a]) { keyed = YES; } }
-    if (keyed) { [self parse:[[self source:@"keyed.wyv"] stringByReplacingOccurrencesOfString:@"OWN" withString:self.counts ? @"own" : @"writeUInt64"]]; }
+    if (keyed) { [self parse:[self keyedText]]; }
 }
 /// What is still open among the properties that can only be read is no object's
 - (void)leaveReadonly
