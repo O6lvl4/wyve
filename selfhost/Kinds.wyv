@@ -266,7 +266,7 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
     [heads addObject:[String stringWithFormat:@"(Wyve$MutableArray<%@> *)copied:(Wyve$UInt64)list", of]];
     [does addObject:[String stringWithFormat:@"Wyve$MutableArray<%@> *made = [Wyve$MutableArray array]; Wyve$UInt64 n = %@; for (Wyve$UInt64 i = 0; i < n; i++) { [made addObject:[%@ in:list at:i]]; } return made;", of, count, whose]];
     if (isOne) {
-        String *start = hasTexts ? [String stringWithFormat:@"[[%@ in:list at:", whose] : [String stringWithFormat:@"[%@ in:list at:", whose]; String *end = hasTexts ? @"] isEqualToString:e]" : @"] == e";
+        String *start = hasTexts ? @"[Wyve$Objects at:[Wyve$Heap readUInt64:list offset:8] offset:" : [String stringWithFormat:@"[%@ in:list at:", whose]; String *end = hasTexts ? [String stringWithFormat:@" * %llu isString:e]", self.size] : @"] == e";
         [heads addObject:[String stringWithFormat:@"(BOOL)in:(Wyve$UInt64)list has:(%@)e", of]];
         [does addObject:[String stringWithFormat:@"Wyve$UInt64 n = %@; for (Wyve$UInt64 i = 0; i < n; i++) { if (%@i%@) { return YES; } } return NO;", count, start, end]];
         [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)list remove:(%@)e", of]];

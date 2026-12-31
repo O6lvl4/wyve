@@ -11,6 +11,8 @@
 #import "Join.wyv"
 #import "Typed.wyv"
 #import "Functions.wyv"
+#import "Matrix.wyv"
+#import "EmittedScan.wyv"
 
 /// A field of an array of structs
 @interface FieldHome : Object
@@ -84,10 +86,41 @@
 @property BOOL isAlone;
 @end
 
+/// A block that is written: where its last line is, and where it goes on, and 1, if it goes on at one place
+@interface Passage : Struct
+@property UInteger label;
+@property UInteger line;
+@property UInteger next;
+/// Does it do nothing to memory but load and store?
+@property BOOL isSimple;
+/// Of an `if` or a loop, what it asks: whether numbers are below 2^48, or below 2^31 or 2^23; and whether something that is read is the very number
+/// that is written there, or is not
+@property BOOL asksSmall;
+@property BOOL asksMany;
+@property BOOL isRare;
+@property BOOL isUsual;
+/// What the program says of the condition
+@property String *said;
+@end
+
+/// How a loop over structs is made that uses some of their fields: four of them side by side, one after the other, or as LLVM likes
+typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
+
 @interface Emitted : Object
 /// All functions, by their symbols
 @property (strong) MutableDictionary<String *, Fun *> *near;
 @property BOOL isX86;
+/// Does it load only the bytes that it is told to, as fast as any?
+@property BOOL isMasked;
+/// Does a vector of 64 bytes take less than two of 32?
+@property BOOL isFull;
+@property Scatter scatter;
+/// What LLVM is told of the loops and branches, numbered from `first` on
+@property UInteger first;
+@property (strong) MutableArray<String *> *marks;
+@property (strong) MutableArray<Passage> *blocks;
+/// The arrays that are stored to, and in which block
+@property (strong) MutableArray<Count> *stores;
 @property (strong) Fun *f;
 @property (strong) Homes *homes;
 /// Every statement, those in loops and branches after what they are in
@@ -115,6 +148,13 @@
 + (Emitted *)of:(Array<Fun *> *)all;
 /// Its text, or `@""` if there is something in it that is not written in Wyve yet
 - (String *)function:(Fun *)f;
+- (String *)text:(Fun *)f tells:(BOOL)tells;
+/// The same, where it is defined and not only repeated to be put in place, with `marks` that are numbered from `first` on
+- (String *)definition:(Fun *)f marks:(UInteger)first;
+/// The same, only to be put in place
+- (String *)copy:(Fun *)f;
+/// Is its text another one before this program runs on an x86 that has masked loads?
+- (BOOL)startsTwice:(Fun *)f;
 @end
 
 /// How types are written, and what is known of a function by its name
@@ -487,6 +527,8 @@
 @interface Emitted (Values)
 /// Writes what works `v` out, and gives back what it is called.
 - (String *)value:(Val *)v;
+/// Is it `n - 1 - i`, without a sign?
++ (BOOL)isFromEnd:(Val *)v;
 - (void)arithmetic:(Number)t op:(Op)op to:(String *)d of:(String *)a and:(String *)b tag:(String *)tag;
 /// `sqrt(x)` and its like. The least whole number has no `abs`.
 - (void)math:(Number)t name:(String *)f to:(String *)d of:(String *)a tag:(String *)tag;
@@ -496,10 +538,24 @@
 - (void)eight:(Val *)v at:(String *)i hash:(String *)h to:(String *)d tag:(String *)tag;
 @end
 @implementation Emitted (Values)
++ (BOOL)isFromEnd:(Val *)v
+{
+    if (v.kind != BinVal || v.type != UInt64Number || v.op != Sub) { return NO; }
+    Val *last = v.parts[0]; if (last.kind != BinVal || last.type != UInt64Number || last.op != Sub) { return NO; }
+    Val *one = last.parts[1]; return one.kind == LitVal && one.bits == 1;
+}
 - (String *)value:(Val *)v
 {
     if (v.kind == LitVal) { return [Spelled literal:v.bits type:v.type]; }
     String *a = @""; String *b = @""; String *c = @"";
+    if ([Emitted isFromEnd:v]) {
+        // `n - 1 - i`: that neither is below 0 is one question, whether `i` is below `n`
+        Val *last = v.parts[0]; a = [self value:last.parts[0]]; String *k = [self result]; c = [self tag];
+        [self line:[String stringWithFormat:@"%@ = sub i64 %@, 1", k, a]]; b = [self value:v.parts[1]];
+        String *left = [self result]; String *where = [self tag];
+        [self line:[String stringWithFormat:@"%%.o%@ = icmp uge i64 %@, %@", where, b, a]]; [self guard:[@"%.o" stringByAppendingString:where] tag:where];
+        [self line:[String stringWithFormat:@"%@ = sub nuw i64 %@, %@", left, k, b]]; return left;
+    }
     if (v.parts.count > 0) { a = [self value:v.parts[0]]; }
     if (v.parts.count > 1) { b = [self value:v.parts[1]]; }
     if (v.parts.count > 2) { c = [self value:v.parts[2]]; }
@@ -661,6 +717,10 @@
 - (void)put:(Array<Code *> *)all from:(UInteger)s to:(UInteger)e;
 - (void)one:(Code *)c from:(UInteger)s to:(UInteger)e;
 - (void)begin:(UInteger)label;
+/// The last line of the block is there.
+- (void)ended;
+/// Notes what `c` asks or changes, for `tell`
+- (void)ask:(Code *)c;
 /// What LLVM is told of the jump that `c` is
 - (String *)said:(Code *)c;
 - (void)jump:(UInteger)label;
@@ -813,12 +873,39 @@
         [self keep:[self.homes base:backs[j].name] start:[@"%.tp" stringByAppendingString:k] length:[@"%.tn" stringByAppendingString:k]];
         [self line:[String stringWithFormat:@"store i64 %%.tc%@, ptr %@", k, [Spelled word:backs[j].amount]]];
     }
-    [self jump:next];
+    [self line:[String stringWithFormat:@"br label %%.L%zu", next]];
 }
 @end
 
 @implementation Emitted (Statements)
-- (void)begin:(UInteger)label { self.label = label; self.count = 0; self.registers = 0; [self line:[String stringWithFormat:@".L%zu:", label]]; }
+- (void)begin:(UInteger)label
+{
+    [self ended]; self.label = label; self.count = 0; self.registers = 0; [self line:[String stringWithFormat:@".L%zu:", label]];
+    Passage b = [Passage new]; b.label = label; b.isSimple = YES; b.said = @""; [self.blocks addObject:b];
+}
+- (void)ended { if (self.blocks.count > 0) { self.blocks[self.blocks.count - 1].line = self.lines.count - 1; } }
+- (void)ask:(Code *)c
+{
+    UInteger at = self.blocks.count - 1;
+    switch (c.kind) {
+        case AllocCode: case GrowCode: case JoinCode: case BytesCode: case NameCode: case OpenCode: case CloseCode: self.blocks[at].isSimple = NO; return;
+        case StoreCode: { Count n = [Count new]; n.name = c.name; n.count = at; [self.stores addObject:n]; return; }
+        case IfCode: case WhileCode: { String *w = [self said:c]; self.blocks[at].said = w; break; }
+        default: return;
+    }
+    Val *v = c.values[0];
+    if (v.kind != CmpVal || (v.op != Equal && v.op != NotEqual) || v.parts[1].kind != LitVal) { return; }
+    Val *a = v.parts[0]; UInt64 k = v.parts[1].bits;
+    // are they from 0 to 2^n?
+    if (v.op == Equal && v.type == Int64Number && k == 0 && a.kind == BinVal && a.op == ShiftRight && a.type == Int64Number && a.parts[1].kind == LitVal) {
+        UInt64 n = a.parts[1].bits; self.blocks[at].asksSmall = n == 48; self.blocks[at].asksMany = n == 31 || n == 23;
+    }
+    // `if (c == ',')`: that something is the very number that is asked for is rare, and LLVM would take both ways for as likely. Not so for what is
+    // worked out, as `n % 2 == 1`, nor for 0.
+    if (a.kind == ConvVal) { a = a.parts[0]; }
+    if (k == 0 || v.type == BoolNumber || (a.kind != VarVal && a.kind != LoadVal)) { return; }
+    if (v.op == Equal) { self.blocks[at].isRare = YES; } else { self.blocks[at].isUsual = YES; }
+}
 - (String *)said:(Code *)c
 {
     Val *v = c.values[0];
@@ -833,7 +920,11 @@
     BOOL isEven = [self.f.interface isEqualToString:@"Wyve$Math"] || [self.f.symbol isEqualToString:@"Wyve$String__orderShort_"] || [self.f.symbol isEqualToString:@"Wyve$String__orderBefore_"];
     return isEven && c.kind == IfCode && [Spelled goesOn:c.body] && [Spelled goesOn:c.otherwise] ? @", !unpredictable !{}" : @"";
 }
-- (void)jump:(UInteger)label { [self line:[String stringWithFormat:@"br label %%.L%zu", label]]; }
+- (void)jump:(UInteger)label
+{
+    [self line:[String stringWithFormat:@"br label %%.L%zu", label]];
+    if (self.blocks.count > 0) { self.blocks[self.blocks.count - 1].next = label + 1; }
+}
 - (void)put:(Array<Code *> *)all from:(UInteger)s to:(UInteger)e
 {
     if (all.count == 0) { [self begin:s]; [self jump:e]; return; }
@@ -846,7 +937,7 @@
 }
 - (void)one:(Code *)c from:(UInteger)s to:(UInteger)e
 {
-    [self begin:s];
+    [self begin:s]; [self ask:c];
     switch (c.kind) {
         case SetCode: { String *v = [self value:c.values[0]]; [self line:[String stringWithFormat:@"store %@ %@, ptr %@", [Spelled type:c.type], v, [Spelled slot:c.type name:c.name]]]; break; }
         case StoreCode: {
@@ -859,13 +950,13 @@
         }
         case IfCode: {
             UInteger yes = self.labels; UInteger no = yes + 1; self.labels += 2; String *v = [self value:c.values[0]];
-            [self line:[String stringWithFormat:@"br i1 %@, label %%.L%zu, label %%.L%zu%@", v, yes, no, [self said:c]]];
+            [self line:[String stringWithFormat:@"br i1 %@, label %%.L%zu, label %%.L%zu", v, yes, no]];
             [self put:c.body from:yes to:e]; [self put:c.otherwise from:no to:e];
             return;
         }
         case WhileCode: {
             UInteger k = self.labels; self.labels += 1; String *v = [self value:c.values[0]];
-            [self line:[String stringWithFormat:@"br i1 %@, label %%.L%zu, label %%.L%zu%@", v, k, e, [self said:c]]]; [self put:c.body from:k to:s];
+            [self line:[String stringWithFormat:@"br i1 %@, label %%.L%zu, label %%.L%zu", v, k, e]]; [self put:c.body from:k to:s];
             return;
         }
         case RetCode: [self frees]; [self line:@"ret void"]; return;
@@ -1082,6 +1173,7 @@
 - (void)look:(Fun *)f
 {
     self.f = f; self.homes = [Homes of:f]; self.each = [MutableArray array]; [Spelled each:f.body into:self.each]; self.lines = [MutableArray array];
+    self.blocks = [MutableArray array]; self.stores = [MutableArray array]; self.marks = [MutableArray array];
     self.places = [MutableArray array]; [Spelled places:f homes:self.homes into:self.places]; self.placed = [MutableDictionary dictionary];
     self.binds = [MutableArray array]; self.bound = [[NameTable alloc] init]; self.elements = [[NameTable alloc] init]; self.kinds = [MutableArray array]; self.shared = [[NameTable alloc] init]; self.steady = [[NameTable alloc] init];
     self.literals = [MutableArray array];
@@ -1182,6 +1274,153 @@
 }
 @end
 
+/// Texts that are made of another text
+@interface Copied
+/// A small function that calls itself gets a copy of itself to call, which LLVM puts in place: half of the calls or more are gone, and where two of
+/// them ask the same, it asks once. The copy is the same text, so nothing changes in what is computed or in what traps.
++ (String *)twice:(String *)text symbol:(String *)symbol copies:(UInteger)copies;
++ (String *)called:(UInteger)k of:(UInteger)copies in:(String *)text symbol:(String *)symbol;
+/// Everything after the first `mark`
++ (String *)after:(String *)mark in:(String *)text;
+/// `orderOfFew:` with masked loads: see `few_text` in `emit.rt`
++ (String *)few;
+/// `orderShort:` for a program that any x86 may run: with masked loads where there are some: see `at_start` in `emit.rt`
++ (String *)atStart:(String *)plain;
+@end
+@implementation Copied
++ (String *)after:(String *)mark in:(String *)text
+{
+    for (UInteger i = 0; i + mark.length <= text.length; i++) {
+        if (text[i] != mark[0]) { continue; }
+        UInteger k = 1; while (k < mark.length && text[i + k] == mark[k]) { k += 1; }
+        if (k == mark.length) { return [text substringFromIndex:i + k]; }
+    }
+    return @"";
+}
++ (String *)called:(UInteger)k of:(UInteger)copies in:(String *)text symbol:(String *)symbol
+{
+    if (k > copies) { return text; }
+    String *to = k == 1 ? [String stringWithFormat:@"@%@.again(", symbol] : [String stringWithFormat:@"@%@.again%zu(", symbol, k];
+    return [text stringByReplacingOccurrencesOfString:[String stringWithFormat:@"@%@(", symbol] withString:to];
+}
++ (String *)twice:(String *)text symbol:(String *)symbol copies:(UInteger)copies
+{
+    String *all = [Copied after:@"\ndefine " in:text]; String *rest = [Copied after:@") nounwind " in:all];
+    String *head = [all substringToIndex:all.length - rest.length - 11]; String *before = [text substringToIndex:text.length - all.length - 8];
+    MutableString *s = [MutableString string]; String *first = [Copied called:1 of:copies in:rest symbol:symbol]; [s appendFormat:@"%@\ndefine %@) nounwind %@", before, head, first];
+    String *seen = [head hasPrefix:@"weak_odr hidden "] ? [head substringFromIndex:16] : head;
+    for (UInteger k = 1; k <= copies; k++) {
+        String *copy = [Copied called:k of:copies in:seen symbol:symbol]; String *body = [Copied called:k + 1 of:copies in:rest symbol:symbol];
+        [s appendFormat:@"\ndefine private %@) alwaysinline nounwind %@", copy, body];
+    }
+    return [s copy];
+}
++ (String *)few
+{
+    MutableString *s = [MutableString string];
+    [s appendString:@"  %.alike = icmp eq i64 %self.length, %other.length\n  %.few = icmp ule i64 %self.length, 32\n  %.fits = and i1 %.alike, %.few\n"];
+    [s appendString:@"  br i1 %.fits, label %.there, label %.none\n.there:\n  %.not = shl i64 -1, %self.length\n  %.these = xor i64 %.not, -1\n"];
+    [s appendString:@"  %.low = trunc i64 %.these to i32\n  %.k = bitcast i32 %.low to <32 x i1>\n"];
+    for (String *x in @[@"self", @"other"]) {
+        [s appendFormat:@"  %%.%@ = call <32 x i8> @llvm.masked.load.v32i8.p0(ptr %%%@.bytes, i32 1, <32 x i1> %%.k, <32 x i8> zeroinitializer)\n", x, x];
+    }
+    for (String *x in @[@"differ", @"less"]) {
+        [s appendFormat:@"  %%.%@ = icmp %@ <32 x i8> %%.self, %%.other\n  %%.%@.bits = bitcast <32 x i1> %%.%@ to i32\n", x, [x isEqualToString:@"less"] ? @"ult" : @"ne", x, x];
+    }
+    [s appendString:@"  %.minus = sub i32 0, %.differ.bits\n  %.first = and i32 %.differ.bits, %.minus\n  %.at = and i32 %.first, %.less.bits\n"];
+    [s appendString:@"  %.any = icmp ne i32 %.differ.bits, 0\n  %.one = zext i1 %.any to i32\n  %.is = icmp ne i32 %.at, 0\n  %.two = select i1 %.is, i32 2, i32 0, !unpredictable !{}\n"];
+    [s appendString:@"  %.r = sub i32 %.one, %.two\n  ret i32 %.r\n.none:\n  ret i32 0\n}\n"];
+    return [s copy];
+}
++ (String *)atStart:(String *)plain
+{
+    String *own = @"@Wyve$String__orderShort_"; String *all = [Copied after:@"\ndefine " in:plain]; String *rest = [Copied after:[own stringByAppendingString:@"("] in:all];
+    String *body = [Copied after:@") nounwind " in:rest]; String *params = [rest substringToIndex:rest.length - body.length - 11];
+    String *before = [plain substringToIndex:plain.length - all.length - 8]; String *head = [all substringToIndex:all.length - rest.length - own.length - 1]; String *few = [Copied few];
+    MutableString *s = [MutableString string];
+    [s appendFormat:@"\ndefine weak_odr hidden preserve_mostcc i32 %@.masked(%@) nounwind noinline \"target-features\"=\"+avx512f,+avx512vl,+avx512bw,+bmi,+bmi2,+avx2\" {\n.entry:\n%@\n", own, params, few];
+    [s appendFormat:@"define weak_odr hidden i32 %@(%@) nounwind alwaysinline {\n.entry:\n", own, params];
+    [s appendString:@"  %.cpu = load i32, ptr getelementptr inbounds (i8, ptr @__cpu_model, i64 12), align 4\n  %.both = and i32 %.cpu, 3145728\n  %.has = icmp eq i32 %.both, 3145728\n"];
+    [s appendString:@"  %.over = sub i64 %self.length, 8\n  %.few = icmp ult i64 %.over, 25\n  %.can = and i1 %.has, %.few\n  br i1 %.can, label %.masked, label %.plain\n.masked:\n"];
+    [s appendFormat:@"  %%.r = call preserve_mostcc i32 %@.masked(%@)\n  ret i32 %%.r\n.plain:\n  %%.s = call i32 %@.plain(%@)\n  ret i32 %%.s\n}\n", own, params, own, params];
+    [s appendFormat:@"%@\ndefine %@%@.plain(%@", before, head, own, rest];
+    return [s copy];
+}
+@end
+
+@interface Emitted (Telling)
+/// What LLVM is told of the loops and of some branches: something at the end of a block, and `marks`. It changes no meaning.
+- (void)tell;
+/// Where the loop starts that ends with the block at `q`, and 1; or 0
+- (UInteger)round:(UInteger)q;
+/// Does the loop write some fields of structs and not the others? LLVM may gather the fields into vectors there, only to take them apart again for
+/// each struct; four rounds side by side are faster.
+- (BOOL)isScattered:(UInteger)p to:(UInteger)q;
+- (void)end:(UInteger)block with:(String *)s;
+@end
+@implementation Emitted (Telling)
+- (UInteger)round:(UInteger)q
+{
+    UInteger to = self.blocks[q].next; if (to == 0) { return 0; }
+    for (UInteger i = 0; i <= q; i++) { if (self.blocks[i].label == to - 1) { return i + 1; } }
+    return 0;
+}
+- (BOOL)isScattered:(UInteger)p to:(UInteger)q
+{
+    MutableArray<String *> *stored = [MutableArray array];
+    for (Count n in self.stores) { if (n.count >= p && n.count <= q) { [stored addObject:n.name]; } }
+    if (stored.count == 0) { return NO; }
+    for (UInteger i = p; i <= q; i++) {
+        Passage b = self.blocks[i];
+        if (!b.isSimple) { return NO; }
+        if (i == p) { continue; }
+        if (b.next == 0) { return NO; }
+        if (i == q) { continue; }
+        for (UInteger k = 0; k <= p; k++) { if (self.blocks[k].label == b.next - 1) { return NO; } }
+    }
+    for (String *a in stored) {
+        FieldHome *h = self.homes.all[a];
+        if (!h || h.record.all.count < 3) { return NO; }
+        BOOL all = YES;
+        for (Typed t in h.record.all) { all = all && [stored containsObject:[String stringWithFormat:@"%@.%@", h.record.name, t.name]]; }
+        if (all) { return NO; }
+    }
+    return YES;
+}
+- (void)end:(UInteger)block with:(String *)s { UInteger at = self.blocks[block].line; self.lines[at] = [self.lines[at] stringByAppendingString:s]; }
+- (void)tell
+{
+    // How fast the very same loop is depends on where it comes to lie, by up to a half, and so on whatever stands before it. Each loop starts at a
+    // multiple of 32 bytes. Not so the comparisons in the prelude, which mostly end in their first round: the way to it would be longer.
+    BOOL isMine = ![Bare isPrelude:self.f.interface]; MutableArray<UInteger> *from = [MutableArray array]; MutableArray<UInteger> *to = [MutableArray array];
+    MutableArray<BOOL> *scattered = [MutableArray array]; BOOL hasMany = NO; BOOL hasEnd = NO;
+    for (UInteger q = 0; q < self.blocks.count; q++) {
+        hasMany = hasMany || self.blocks[q].asksMany; UInteger p = [self round:q]; if (p == 0) { continue; }
+        BOOL is = [self isScattered:p - 1 to:q]; if (isMine || is) { [from addObject:p - 1]; [to addObject:q]; [scattered addObject:is]; }
+    }
+    UInteger knobs = self.first + from.count;
+    for (UInteger k = 0; k < from.count; k++) {
+        MutableString *refs = [MutableString string]; [refs appendFormat:@"!%zu, !%zu", self.first + k, knobs]; BOOL small = NO; BOOL many = NO;
+        if (scattered[k] && self.scatter != FreeScatter) { [refs appendFormat:@", !%zu, !%zu", knobs + 1, knobs + 2]; }
+        // LLVM does not make several rounds of a loop that may trap by itself, and on x86 two rounds are felt where one is so short
+        for (UInteger i = from[k]; i <= to[k]; i++) { small = small || self.blocks[i].asksSmall; many = many || self.blocks[i].asksMany; }
+        if (small && !many) { [refs appendFormat:@", !%zu", knobs + 3]; }
+        [self.marks addObject:[String stringWithFormat:@"distinct !{%@}", refs]];
+        [self end:to[k] with:[String stringWithFormat:@", !llvm.loop !%zu", self.first + k]]; hasEnd = YES;
+    }
+    for (UInteger i = 0; i < self.blocks.count; i++) {
+        Passage b = self.blocks[i]; UInteger mark = b.asksSmall ? 4 : isMine && b.isRare ? 5 : isMine && b.isUsual ? 6 : 0;
+        if (mark > 0) { [self end:i with:[String stringWithFormat:@", !prof !%zu", knobs + mark]]; hasEnd = YES; }
+    }
+    if (!hasEnd) { return; }
+    [self.marks addObject:self.isX86 && hasMany ? @"!{!\"llvm.loop.align\", i32 64}" : @"!{!\"llvm.loop.align\", i32 32}"];
+    [self.marks addObject:@"!{!\"llvm.loop.vectorize.width\", i32 1}"];
+    [self.marks addObject:self.scatter == FourScatter ? @"!{!\"llvm.loop.interleave.count\", i32 4}" : @"!{!\"llvm.loop.interleave.count\", i32 1}"];
+    [self.marks addObject:@"!{!\"llvm.loop.unroll.count\", i32 2}"]; [self.marks addObject:@"!{!\"branch_weights\", i32 1000, i32 1}"];
+    [self.marks addObject:@"!{!\"branch_weights\", i32 1, i32 8}"]; [self.marks addObject:@"!{!\"branch_weights\", i32 8, i32 1}"];
+}
+@end
+
 @implementation Emitted
 + (Emitted *)of:(Array<Fun *> *)all
 {
@@ -1189,11 +1428,25 @@
     for (Fun *f in all) { if (![e.near objectForKey:f.symbol]) { e.near[f.symbol] = f; } }
     return e;
 }
-- (String *)function:(Fun *)f
+- (String *)function:(Fun *)f { return [self text:f tells:NO]; }
+- (BOOL)startsTwice:(Fun *)f { return self.isX86 && !self.isMasked && [f.symbol isEqualToString:@"Wyve$String__orderShort_"]; }
+- (String *)copy:(Fun *)f { String *text = [self text:f tells:NO]; return [self startsTwice:f] ? [Copied atStart:text] : text; }
+- (String *)definition:(Fun *)f marks:(UInteger)first
 {
-    // tasks, loops on several threads, the matrix unit, and what `wyvec why` tells
-    if (f.accel != 0 || f.isTask || f.isHere || f.isApart || f.isMarked) { return @""; }
-    if (self.isX86 && [f.symbol isEqualToString:@"Wyve$Bytes_manySame_and_count_"]) { return @""; }
+    self.first = first;
+    if ([self startsTwice:f]) { String *plain = [self text:f tells:NO]; return [Copied atStart:plain]; }
+    MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each];
+    if (![Spelled isTwice:f each:each]) { return [self text:f tells:YES]; }
+    UInteger calls = 0; for (Code *c in each) { if (c.kind == CallCode && [c.call.symbol isEqualToString:f.symbol]) { calls += 1; } }
+    // on x86, where a call costs more, the copy calls a copy, and that another, if there are not too many calls for that
+    String *text = [self text:f tells:NO]; if (text.length == 0) { return text; }
+    return [Copied twice:text symbol:f.symbol copies:self.isX86 && calls <= 2 ? 3 : 1];
+}
+- (String *)text:(Fun *)f tells:(BOOL)tells
+{
+    self.marks = [MutableArray array];
+    // tasks, products of matrices, and what `wyvec why` tells
+    if (f.accel == 3 || f.isTask || f.isHere || f.isMarked) { return @""; }
     [self look:f]; MutableArray<String *> *params = [MutableArray array]; UInteger hands = 0;
     for (Param *p in f.params) { if ([Spelled part:[self.homes base:p.name] of:self.places] == 0) { String *x = [self parameter:p]; if (x.length > 0) { [params addObject:x]; } } }
     for (NamePair h in f.hands) { if ([self.homes isFirst:h.first]) { [params addObject:[String stringWithFormat:@"ptr noalias %%.hand.%zu", hands]]; hands += 1; } }
@@ -1204,12 +1457,15 @@
     if (f.gives != NoNumber && f.also.count > 0) { gives = [Spelled all:f.gives more:f.also]; }
     // one for all objects of a program or library, and not to be seen outside: then a call goes there directly. What prints may be asked for by C as well.
     String *seen = [f.interface isEqualToString:@"Wyve$Output"] ? @"weak_odr " : [Bare isPrelude:f.interface] ? @"weak_odr hidden " : @""; BOOL isMath = [f.interface isEqualToString:@"Wyve$Math"];
-    [s appendFormat:@"define %@%@%@ @%@(%@) nounwind %@%@%@{\n.entry:\n", seen, [Spelled keeping:f.symbol], gives, f.symbol, [params componentsJoinedByString:@", "], [Spelled inPlace:f.symbol],
+    [s appendFormat:@"define %@%@%@ @%@(%@) nounwind %@%@%@%@{\n.entry:\n", seen, [Spelled keeping:f.symbol], gives, f.symbol, [params componentsJoinedByString:@", "],
+        // a program's own search that mostly ends soon is always put in place, for the same reason as `compare:`
+        f.accel == 5 && ![Bare isPrelude:f.interface] ? @"alwaysinline " : f.accel == 5 || f.accel == 6 ? @"inlinehint " : @"", [Spelled inPlace:f.symbol],
         // a constant made in five steps, where it is needed once, takes longer than one that is read
         isMath && !self.isX86 ? @"\"target-features\"=\"-fuse-literals\" " : @"",
         // x86 keeps what it has decoded by blocks of 64 bytes: a loop took up to 15% longer, or not, by what stood before
         self.isX86 ? @"align 64 " : @""];
     String *load = [Spelled wholeLoad:f.symbol]; if (load.length > 0) { [s appendString:load]; return [s copy]; }
+    if (self.isMasked && [f.symbol isEqualToString:@"Wyve$String__orderOfFew_"]) { String *few = [Copied few]; [s appendString:few]; return [s copy]; }
     for (ArrayPlace p in self.places) {
         [self line:[String stringWithFormat:@"%%.in.%@ = load ptr, ptr %%.hand.%zu", p.name, p.at]];
         [self line:[String stringWithFormat:@"%%.room.%@.p = getelementptr {ptr, i64, i64}, ptr %%.hand.%zu, i64 0, i32 1", p.name, p.at]];
@@ -1267,7 +1523,15 @@
     [self jump:0]; [self begin:1];
     // where it falls off the end
     if (f.gives == NoNumber && f.givesArray == NoNumber && f.hands.count == 0) { [self frees]; [self line:@"ret void"]; } else { [self line:@"br label %.trap"]; }
-    self.labels = 2; [self put:f.body from:0 to:1];
+    self.labels = 2; [self put:f.body from:0 to:1]; [self ended]; if (tells) { [self tell]; }
+    for (UInteger i = 0; i < self.blocks.count; i++) { String *w = self.blocks[i].said; if (w.length > 0) { [self end:i with:w]; } }
+    // on vectors, with the marks that the loop would have
+    if (f.accel > 3 && [Matrix isScan:f]) {
+        Scanned *u = [Scanned of:f by:self]; String *body = [u text]; String *rest = [u rest]; [s appendString:body]; [s appendString:@"}\n"]; [s appendString:rest]; return [s copy];
+    }
+    if (self.isX86 && [f.symbol isEqualToString:@"Wyve$Bytes_manySame_and_count_"]) {
+        Scanned *u = [Scanned differenceBy:self]; String *body = [u manySame]; [s appendString:body]; [s appendString:@"}\n"]; return [s copy];
+    }
     for (String *l in self.lines) { if (![l hasSuffix:@":"]) { [s appendString:@"  "]; } [s appendString:l]; [s appendString:@"\n"]; }
     [s appendString:@".trap:\n  call void @llvm.trap()\n  unreachable\n}\n"];
     return [s copy];
