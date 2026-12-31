@@ -53,7 +53,7 @@
     MutableArray<Code *> *each = [MutableArray array]; [Sweeping every:all into:each]; MutableArray<String *> *names = [MutableArray array];
     for (Code *c in each) { if (c.kind == PackedCode) { if (![names containsObject:c.of]) { [names addObject:c.of]; } } }
     // the sum of long numbers is read from the same file by both
-    for (String *x in names) { if ([x hasPrefix:@"tall"] || [x isEqualToString:@"table"]) { continue; } [Writer text:@"-- packed"]; [Writer text:[EmittedPlaces has:x] ? [EmittedPlaces of:x] : [PackedLines of:x arm:arm x86:x86]]; }
+    for (String *x in names) { if ([x hasPrefix:@"tall"] || [x isEqualToString:@"table"] || [x isEqualToString:@"calm"]) { continue; } [Writer text:@"-- packed"]; [Writer text:[EmittedPlaces has:x] ? [EmittedPlaces of:x] : [PackedLines of:x arm:arm x86:x86]]; }
 }
 + (void)small:(Val *)c body:(Array<Code *> *)b
 {

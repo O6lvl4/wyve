@@ -52,6 +52,10 @@
 /// Are these the numbers of a group, each group after the one before? Then the words for that, and `from` is where the first group begins. Empty: they are not
 - (String *)grouped:(String *)how from:(MutableArray<Val *> *)from;
 - (MutableArray<Code *> *)summed:(Code *)one where:(Val *)some;
+/// Rows of a long run of `int`s, as long as neither the sum so far nor one on the way is far from 0. The loop after it does the rest
++ (MutableArray<Code *> *)calm:(Val *)from into:(String *)s of:(String *)i;
+/// Is it from -2^bits to 2^bits?
++ (Val *)is:(Val *)x near:(UInt64)bits;
 /// Rows of up to `most`. If the first ones are not small, it is likely that others are not either: then these are all that was for nothing
 - (MutableArray<Code *> *)rows:(String *)how from:(Array<Val *> *)from with:(Array<Val *> *)with to:(Val *)to first:(UInt64)first most:(UInt64)most sum:(Code *)sum isLong:(BOOL)isLong;
 + (Code *)code:(String *)how to:(Val *)to from:(Array<Val *> *)from with:(Array<Val *> *)with count:(Val *)count;
@@ -386,6 +390,24 @@
     MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".packed" to:to]]; [out addObject:[Asking word:@".cap" is:first]]; [out addObject:[Swept repeat:[Asking is:i below:packed] body:each]];
     return out;
 }
++ (Val *)is:(Val *)x near:(UInt64)bits
+{
+    Val *up = [Swept int:WrapAdd of:x and:[Swept number:IntNumber is:(UInt64)1 << bits]]; Val *mask = [Swept number:IntNumber is:4294967296 - ((UInt64)2 << bits)];
+    return [Val compare:IntNumber with:Equal of:[Swept int:BitAnd of:up and:mask] and:[Swept number:IntNumber is:0]];
+}
++ (MutableArray<Code *> *)calm:(Val *)from into:(String *)s of:(String *)i
+{
+    Number l = Int64Number; Val *run = [Swept word:@".run"]; Val *row = [Swept word:@".row"]; Val *at = [Swept word:i]; Val *end = [Swept word:@".until"]; Code *stop = [Asking word:@".calm" is:0];
+    Val *more = [Val from:l to:IntNumber of:[Swept make:l op:WrapSub of:[Val from:UInt64Number to:l of:run] and:[Swept number:l is:2147483648]]];
+    MutableArray<Code *> *on = [MutableArray array]; [on addObject:[Code set:IntNumber name:s to:[Swept int:WrapAdd of:[Swept whole:s] and:more]]]; [on addObject:[Asking word:i to:[Val make:WrapAdd of:at and:row]]];
+    MutableArray<Code *> *turn = [MutableArray array]; [turn addObject:[Asking word:@".row" to:[Val make:Least of:[Val make:WrapSub of:end and:at] and:[Swept word:@".cap"]]]]; [turn addObject:[Asking word:@".cap" is:4096]];
+    [turn addObject:[Packing code:@"calm" to:nil from:@[from] with:@[] count:row]]; [turn addObject:[Swept when:[Asking is:run below:[Val count:4294967296]] then:on otherwise:@[stop]]];
+    Code *near = [Swept when:[Packing is:[Swept whole:s] near:29] then:turn otherwise:@[stop]]; Code *each = [Swept when:[Asking is:at below:end] then:@[near] otherwise:@[stop]];
+    // a large one at the beginning tells that others are likely
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".cap" is:1024]]; [out addObject:[Swept when:[Packing is:from near:18] then:@[[Asking word:@".calm" is:1]] otherwise:@[stop]]];
+    [out addObject:[Swept repeat:[Val compare:UInt64Number with:NotEqual of:[Swept word:@".calm"] and:[Val count:0]] body:@[each]]];
+    return out;
+}
 - (MutableArray<Code *> *)summed:(Code *)one where:(Val *)some
 {
     String *s = one.name; BOOL isLong = one.type == Int64Number; Number l = Int64Number; MutableArray<Val *> *both = [MutableArray array];
@@ -431,8 +453,11 @@
     if (!self.w.pairs) {
         // Longer sums of `int`s are quicker by their parts, for which LLVM takes the widest vectors: 1,000 numbers took up to 2.9 times as long in rows. In 64 bits the
         // rows took a quarter to an eighth of the time
+        // `s += xs[i]` and nothing else goes by the sums on the way
+        BOOL isPlain = !isLong && !some && e.kind == LoadVal && e.type == IntNumber;
         if (isLong) { [many addObjectsFromArray:[self rows:how from:words.from with:words.with to:[Swept word:@".until"] first:256 most:1024 sum:add isLong:YES]]; }
-        [out addObject:[Swept when:[Val compare:UInt64Number with:Greater of:left and:[Val count:256]] then:many otherwise:once]];
+        else if (isPlain) { [many addObjectsFromArray:[Packing calm:words.from[0] into:s of:self.w.i]]; }
+        [out addObject:[Swept when:[Asking is:left atMost:[Val count:256]] then:once otherwise:many]];
         return out;
     }
     // On Arm a long one is taken by the mark, or by its parts
