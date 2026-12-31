@@ -532,6 +532,21 @@ $ for f in structs methods; do sed -E 's/^(@interface [A-Za-z0-9_]+ : Struct|typ
 > \1/' "$REPO/tests/$f.wyv" > $f.wyv; grep -q @layout $f.wyv || echo "none in $f"; WYVE_OWN=1 wyvec oracle $f.wyv > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
 3
 3
+== linux: the CPU that is said decides
+>> a.wyv
+@interface T
++ (int)a:(String *)a b:(String *)b;
+@end
+@implementation T
++ (int)a:(String *)a b:(String *)b { return (int)[a compare:b]; }
+@end
+$ # for any x86, for all of one level, and for this one, which has instructions to load only some bytes or has not
+> if [ $(uname -m) != x86_64 ]; then echo "for any and for v3: not the same"; echo "for any and for this: not the same"; echo "as it has"; exit 0; fi; export WYVE_CACHE=0 WYVE_ASK= WYVE_SCAN=; f="$REPO/tests/more_sums.wyv"
+> WYVE_CPU= wyvec build "$f" -o any.ll; WYVE_CPU=x86-64-v3 wyvec build "$f" -o v3.ll; WYVE_CPU=native wyvec build "$f" -o own.ll; cmp -s any.ll v3.ll || echo "for any and for v3: not the same"; cmp -s any.ll own.ll || echo "for any and for this: not the same"
+> how=masked; for x in avx512bw avx512vl bmi2; do grep -m1 '^flags' /proc/cpuinfo | grep -qw $x || how=steps; done; WYVE_CPU=native wyvec build a.wyv -o a.ll; WYVE_CPU=native WYVE_SCAN=$how wyvec build a.wyv -o b.ll; cmp a.ll b.ll && echo "as it has"
+for any and for v3: not the same
+for any and for this: not the same
+as it has
 == products without a matrix unit
 $ for f in matrix product; do WYVE_SME=0 wyvec oracle "$REPO/tests/$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
 3

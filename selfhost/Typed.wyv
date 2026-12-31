@@ -121,6 +121,8 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 @property UInteger level;
 /// Is there something that a `HandCode` returns?
 @property BOOL gives;
+/// Nothing is put into this pool: where the code is written, it is neither opened nor closed. Asked only then, see `IdlePools.wyv`
+@property BOOL isIdle;
 /// The value; for a `StoreCode` the place comes first
 @property (strong) MutableArray<Val *> *values;
 @property (strong) MutableArray<Code *> *body;
