@@ -6,6 +6,7 @@ pub mod available;
 pub mod blocks;
 pub mod called;
 pub mod lent;
+pub mod lanes;
 pub mod conform;
 pub mod counts;
 pub mod constants;

@@ -1285,6 +1285,12 @@ pub fn best(p: &Prog, how: Asking) -> Prog {
     let mut out = p.clone();
     for (_, d) in out.iter_mut() {
         if let Def::Fun(f) = d {
+            // it was asked before whether that can be
+            if f.lanes {
+                if let Ok(g) = crate::lanes::lanes(f) {
+                    *f = g;
+                }
+            }
             f.body = improved(f, how);
         }
     }
