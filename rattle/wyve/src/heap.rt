@@ -2585,7 +2585,8 @@ impl Method<'_> {
                                 *s = s.with(&|e| asked_of(e, &whole, &into), &|b| b.to_vec());
                             }
                         }
-                        out.push(Stmt::Loop(i.clone(), *lo, *sub, hi, self.body(&inner, pools, pools.len(), depth + 1, &later, &b)?, l));
+                        let turns = self.before_turns(turns, &[&b], (depth, k), l, &mut out);
+                        out.push(Stmt::Loop(i.clone(), *lo, *sub, hi, self.body(&inner, pools, pools.len(), depth + 1, &turns, &later, &b)?, l));
                         continue;
                     }
                     let hi = self.plain(&env, hi, l)?;

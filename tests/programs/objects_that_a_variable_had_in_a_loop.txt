@@ -41,3 +41,31 @@ int main(void)
 999 999 1
 998 900 1
 2000000 998
+== run 0 b.wyv
+@interface Node : Object
+@property int key;
+@property (weak) Node *seen;
+@property (strong) MutableArray<int> *xs;
+@property (strong) MutableArray<String *> *names;
+@end
+@implementation Node
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Node *b = [[Node alloc] init]; b.xs = [MutableArray array]; b.names = [MutableArray array]; for (int i = 0; i < 1000; i++) { [b.xs addObject:i]; [b.names addObject:[String stringWithFormat:@"%d", i]]; }
+        Node *a = nil; MutableArray<Node *> *all = [MutableArray array];
+        // through what a property has, also if it gets another one meanwhile
+        for (int x in b.xs) { @autoreleasepool { Node *n = [[Node alloc] init]; n.key = x; Node *w = [[Node alloc] init]; w.seen = n; [all addObject:w]; a = n; if (x == 500) { b.xs = [MutableArray array]; } } }
+        int there = 0; for (Node *w in all) { if (w.seen) { there++; } }
+        Log(@"%d %zu %d", a.key, all.count, there < 50);
+        [all removeAllObjects];
+        for (String *s in b.names) { @autoreleasepool { Node *n = [[Node alloc] init]; n.key = s.intValue; Node *w = [[Node alloc] init]; w.seen = n; [all addObject:w]; a = n; } }
+        there = 0; for (Node *w in all) { if (w.seen) { there++; } }
+        Log(@"%d %zu %d", a.key, all.count, there < 50);
+    }
+    return 0;
+}
+-- gives
+999 1000 1
+999 1000 1

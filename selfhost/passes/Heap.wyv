@@ -341,6 +341,7 @@
 - (BOOL)allApart:(Array<Stmt *> *)body of:(One *)one out:(MutableArray<Stmt *> *)out;
 - (BOOL)takenApart:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
 - (BOOL)goesOnce:(Stmt *)s place:(String *)place pools:(Array<OpenPool *> *)pools depth:(UInteger)depth after:(Array<String *> *)after out:(MutableArray<Stmt *> *)out;
+- (void)beforeTurns:(Stmt *)s place:(String *)place out:(MutableArray<Stmt *> *)out;
 + (void)withoutPools:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
 + (BOOL)isByBlock:(Expr *)e;
 + (Expr *)asked:(Expr *)e of:(String *)whole by:(String *)these;
@@ -1764,6 +1765,16 @@
     for (Expr *p in e.parts) { Expr *made = [Heap asked:p of:whole by:these]; [new.parts addObject:made]; }
     return new;
 }
+/// The mark that is taken before the loop `s`, the last one in `out`, if it has pools. What a variable has at the end of a pool would stay until
+/// the pool around ends, so a pool with many such notes before it looks at them again.
+- (void)beforeTurns:(Stmt *)s place:(String *)place out:(MutableArray<Stmt *> *)out
+{
+    if (!self.counts || self.turns.length > 0 || (![Things hasPool:s.body] && ![Things hasPool:s.other])) { return; }
+    self.turns = [@".mark" stringByAppendingString:place]; MutableArray<Expr *> *nothing = [MutableArray array];
+    [out insertObject:[Stmt declare:UInt64Number name:self.turns of:[Things ask:@"mark" with:nothing] line:s.line] atIndex:out.count - 1];
+    Expr *far = [Expr make:WrapAdd of:[Ways variable:self.turns] and:[Things number:16]];
+    [out insertObject:[Stmt declare:UInt64Number name:[@".far" stringByAppendingString:place] of:far line:s.line] atIndex:out.count - 1];
+}
 /// `for (String *s in node.names)`: what is gone through is looked up once, and stays till the end of the loop, also if the property gets another
 /// array meanwhile. And `node.table.allKeys` is made once, not for each round.
 - (BOOL)goesOnce:(Stmt *)s place:(String *)place pools:(Array<OpenPool *> *)pools depth:(UInteger)depth after:(Array<String *> *)after out:(MutableArray<Stmt *> *)out
@@ -1799,8 +1810,9 @@
         for (Expr *e in was.exprs) { Expr *made = [Heap asked:e of:a by:these]; [now.exprs addObject:made]; }
         for (Stmt *part in was.body) { [now.body addObject:part]; } for (Stmt *part in was.other) { [now.other addObject:part]; }
     }
+    String *turns = self.turns; [self beforeTurns:s place:place out:out];
     [self body:body pools:pools from:pools.count depth:depth + 1 after:later out:new.body];
-    [self forget:before];
+    [self forget:before]; self.turns = turns;
     return YES;
 }
 /// `from`: which of `pools` are in the innermost loop. `after`: the names that are used after this, or in another round of a loop around it.
@@ -1852,13 +1864,7 @@
                 if (s.kind == LoopStmt) { if ([self goesOnce:s place:place pools:pools depth:depth after:later out:out]) { continue; } if ([self failed]) { return; } }
                 Stmt *new = [Walk copy:s]; [new.exprs addObject:s.kind == WhileStmt ? [self asked:s.exprs[0] line:l] : [self plain:s.exprs[0] line:l]]; [out addObject:new];
                 UInteger before = self.env.count; String *turns = self.turns;
-                if (self.counts && turns.length == 0 && ([Things hasPool:s.body] || [Things hasPool:s.other])) {
-                    // what a variable has at the end of a pool would stay until the pool around ends, so a pool with many such notes before it looks at them again
-                    self.turns = [@".mark" stringByAppendingString:place]; MutableArray<Expr *> *nothing = [MutableArray array];
-                    [out insertObject:[Stmt declare:UInt64Number name:self.turns of:[Things ask:@"mark" with:nothing] line:l] atIndex:out.count - 1];
-                    Expr *far = [Expr make:WrapAdd of:[Ways variable:self.turns] and:[Things number:16]];
-                    [out insertObject:[Stmt declare:UInt64Number name:[@".far" stringByAppendingString:place] of:far line:l] atIndex:out.count - 1];
-                }
+                [self beforeTurns:s place:place out:out];
                 if (s.kind == LoopStmt) { [self see:s.name type:@""]; }
                 [self body:s.body pools:pools from:pools.count depth:depth + 1 after:later out:new.body]; [self body:s.other pools:pools from:pools.count depth:depth + 1 after:later out:new.other];
                 [self forget:before]; self.turns = turns;
