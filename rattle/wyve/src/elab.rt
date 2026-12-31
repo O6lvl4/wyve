@@ -115,14 +115,19 @@ pub fn shown(t: Number) -> &'static str {
 /// The type in the names of the prelude's functions that there are one of for each type.
 /// The length of an array without room for `.all`: twice as long, or as long as that if it is more. Memory that was in use before
 /// is cleared, so more than that costs time for a short one.
-/// Where addresses are few, `narrow`, the longest steps are not taken.
-fn longer(length: &str, room: &Val, narrow: bool) -> Code {
+/// `size`: how many bytes an element takes, or 0 where addresses are few.
+fn longer(length: &str, room: &Val, size: u64) -> Code {
     let times = |n: u64| set(length, bin(Op::Add, bin(Op::Mul, room.clone(), u64_of(n)), u64_of(8)));
+    let below = |n: u64| cmp(Number::UInt64, Op::Lt, room.clone(), u64_of(n));
     // a long one moves less often so. Memory that nothing was written to is only an address.
-    // From 262144 to 4194304 the next step is the last for most, to 16 million: each one is a copy if something else lies behind it.
-    let below = |k: u64| cmp(Number::UInt64, Op::Lt, room.clone(), u64_of(1 << k));
-    let long = if narrow { times(4) } else { branch(below(18), times(4), branch(below(22), set(length, u64_of(1 << 24)), times(4))) };
-    let more = branch(below(16), times(2), long);
+    let short = branch(below(1 << 16), times(2), times(4));
+    let more = if size == 0 {
+        short
+    } else {
+        // From 4 to 64 MB the next step is the last for most, to 256 MB: each one is a copy if something else lies behind it. Not before that: each
+        // array would take a page of 2 MB for itself.
+        branch(below((4 << 20) / size), short, branch(below((64 << 20) / size), set(length, u64_of((256 << 20) / size)), times(4)))
+    };
     seq(more, branch(cmp(Number::UInt64, Op::Lt, uv(length), uv(".all")), set(length, uv(".all")), Code::Skip))
 }
 
@@ -136,6 +141,15 @@ pub fn word(t: Number) -> &'static str {
         Number::Double => "double",
         Number::Byte => "byte",
         Number::Bool => "bool",
+    }
+}
+
+/// How many bytes one takes in an array
+fn size_of(t: Number) -> u64 {
+    match t {
+        Number::Byte | Number::Bool => 1,
+        Number::Int | Number::UInt32 | Number::Float => 4,
+        _ => 8,
     }
 }
 
@@ -3489,7 +3503,8 @@ impl<'a> Ctx<'a> {
             (None, Some(t)) => vec![(String::from(x), t)],
             _ => return self.err(format!("`{}` is not a type", ty)),
         };
-        let mut more = vec![longer(&length, &room, self.narrow)];
+        let size = parts.iter().map(|p| size_of(p.1)).sum();
+        let mut more = vec![longer(&length, &room, if self.narrow { 0 } else { size })];
         more.extend(parts.into_iter().map(|(a, t)| Code::Grow(level, t, a, length.clone())));
         Ok(all_then(vec![
             set(".all", bin(Op::Add, uv(&count), self.expr(Number::UInt64, many)?)),
@@ -3520,7 +3535,7 @@ impl<'a> Ctx<'a> {
         let length = length_name(x);
         let room = self.room(x);
         let inner = self.with_var(".many", Number::UInt64).with_var(".was", Number::UInt64);
-        let more = seq(longer(&length, &room, self.narrow), Code::Grow(level, t, String::from(x), length.clone()));
+        let more = seq(longer(&length, &room, if self.narrow { 0 } else { size_of(t) }), Code::Grow(level, t, String::from(x), length.clone()));
         let all = vec![
             set(".many", self.expr(Number::UInt64, &many)?),
             set(".was", uv(&count)),

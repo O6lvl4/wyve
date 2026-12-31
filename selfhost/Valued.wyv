@@ -68,8 +68,10 @@
 + (String *)library:(String *)type;
 /// The length of an array without room for `.all`: twice as long, or as long as that if it is more. Memory that was in use before is cleared, so
 /// more than that costs time for a short one.
-/// Where addresses are few, `narrow`, the longest steps are not taken
-+ (void)longer:(String *)length room:(Val *)room narrow:(BOOL)narrow into:(MutableArray<Code *> *)out;
+/// How many bytes one takes in an array
++ (UInt64)bytesOf:(Number)t;
+/// `bytes`: how many an element takes, or 0 where addresses are few
++ (void)longer:(String *)length room:(Val *)room bytes:(UInt64)bytes into:(MutableArray<Code *> *)out;
 @end
 
 @interface Context (Values)
@@ -125,18 +127,20 @@
     }
 }
 + (String *)library:(String *)type { return [type isEqualToString:@"Wyve$Wide"] ? @"Wyve$UInt64" : type; }
-+ (void)longer:(String *)length room:(Val *)room narrow:(BOOL)narrow into:(MutableArray<Code *> *)out
++ (UInt64)bytesOf:(Number)t { return t == ByteNumber || t == BoolNumber ? 1 : t == IntNumber || t == UInt32Number || t == FloatNumber ? 4 : 8; }
++ (void)longer:(String *)length room:(Val *)room bytes:(UInt64)bytes into:(MutableArray<Code *> *)out
 {
     // a long one moves less often so. Memory that nothing was written to is only an address.
     Code *more = [Code when:[Val compare:UInt64Number with:Less of:room and:[Val count:65536]]];
     [more.body addObject:[Given size:length to:[Val make:Add of:[Val make:Mul of:room and:[Val count:2]] and:[Val count:8]]]];
     Code *four = [Given size:length to:[Val make:Add of:[Val make:Mul of:room and:[Val count:4]] and:[Val count:8]]];
-    if (narrow) { [more.otherwise addObject:four]; }
-    else {
-        // from 262144 to 4194304 the next step is the last for most, to 16 million: each one is a copy if something else lies behind it
-        Code *isLess = [Code when:[Val compare:UInt64Number with:Less of:room and:[Val count:262144]]]; Code *isLong = [Code when:[Val compare:UInt64Number with:Less of:room and:[Val count:4194304]]];
-        [isLong.body addObject:[Given size:length to:[Val count:16777216]]]; [isLong.otherwise addObject:four];
-        [isLess.body addObject:four]; [isLess.otherwise addObject:isLong]; [more.otherwise addObject:isLess];
+    [more.otherwise addObject:four];
+    if (bytes > 0) {
+        // From 4 to 64 MB the next step is the last for most, to 256 MB: each one is a copy if something else lies behind it. Not before that: each
+        // array would take a page of 2 MB for itself.
+        Code *isLess = [Code when:[Val compare:UInt64Number with:Less of:room and:[Val count:4194304 / bytes]]]; Code *isLong = [Code when:[Val compare:UInt64Number with:Less of:room and:[Val count:67108864 / bytes]]];
+        [isLong.body addObject:[Given size:length to:[Val count:268435456 / bytes]]]; [isLong.otherwise addObject:four];
+        [isLess.body addObject:more]; [isLess.otherwise addObject:isLong]; more = isLess;
     }
     Code *all = [Code when:[Val compare:UInt64Number with:Less of:[Given size:length] and:[Given size:@".all"]]]; [all.body addObject:[Given size:length to:[Given size:@".all"]]];
     [out addObject:more]; [out addObject:all];
