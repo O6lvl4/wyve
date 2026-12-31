@@ -7,6 +7,7 @@
 #import "Module.wyv"
 #import "Join.wyv"
 #import "Typed.wyv"
+#import "Looping.wyv"
 #import "Context.wyv"
 #import "Functions.wyv"
 #import "Kernels.wyv"
@@ -61,7 +62,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 + (Emittable *)function:(Fun *)f symbol:(String *)symbol
 {
     Emittable *d = [[Emittable alloc] init]; d.symbol = symbol; d.made = f; MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each];
-    d.weight = [Spelled weightOf:each] + 10 * f.buffers.count + 10; MutableArray<String *> *tasks = [MutableArray array];
+    d.weight = (UInteger)[Coded weightOf:each] + 10 * f.buffers.count + 10; MutableArray<String *> *tasks = [MutableArray array];
     for (Code *c in each) { if (c.kind == CallCode) { [d.calls addObject:c.call.symbol]; } }
     if (f.within.count > 0) { [d.calls addObject:[f.symbol stringByAppendingString:@".inside"]]; return d; }
     // what waits at once may have to start a task after all

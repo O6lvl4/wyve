@@ -47,6 +47,10 @@
 + (BOOL)bindsWell:(Fun *)f each:(Array<Code *> *)each;
 /// Does no returned array lead into a buffer, which is freed on return, or into what the function may not hand back?
 + (BOOL)returnsWell:(Fun *)f each:(Array<Code *> *)each;
+/// How much work a value is, about: what starts threads and what cuts the text into pieces go by the same numbers
++ (UInt64)weight:(Val *)v;
+/// The same of statements, without those inside of them
++ (UInt64)weightOf:(Array<Code *> *)each;
 @end
 
 /// What is asked of statements
@@ -249,6 +253,38 @@
     }
     for (String *x in returned) { if ([tied containsObject:x]) { return NO; } }
     return YES;
+}
++ (UInt64)weight:(Val *)v
+{
+    UInt64 n = 1;
+    switch (v.kind) {
+        case BinVal: case CmpVal: n = 3; break;
+        case NegVal: case MathVal: case ConvVal: case BitsVal: n = 2; break;
+        case LoadVal: n = 5; break;
+        case EightVal: n = 12; break;
+        case RunVal: n = 40; break;
+        // the second array counts as what is loaded
+        case ApartVal: n = v.parts.count > 2 ? 35 : 40; break;
+        case VarVal: case LitVal: case FmaVal: case SizeVal: break;
+    }
+    for (Val *p in v.parts) { n += [Coded weight:p]; }
+    return n;
+}
++ (UInt64)weightOf:(Array<Code *> *)each
+{
+    UInt64 n = 0;
+    for (Code *c in each) {
+        switch (c.kind) {
+            case IfCode: case WhileCode: n += 3; break;
+            case SetCode: case GiveCode: n += 1; break;
+            case AllocCode: n += 5; continue;
+            case CallCode: for (Argument *a in c.call.args) { n += [Coded weight:a.value] + 2; } n += 5 + 4 * c.call.checks.count; break;
+            case StoreCode: case RetCode: case PartCode: case HandCode: case NameCode: case BytesCode: case JoinCode: case GrowCode: case AssumeCode: case OpenCode: case CloseCode: n += 5; break;
+            case PackedCode: n += 60; continue;
+        }
+        for (Val *v in c.values) { n += [Coded weight:v]; }
+    }
+    return n;
 }
 @end
 

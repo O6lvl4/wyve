@@ -10,6 +10,7 @@
 #import "Module.wyv"
 #import "Join.wyv"
 #import "Typed.wyv"
+#import "Looping.wyv"
 #import "Functions.wyv"
 #import "Matrix.wyv"
 #import "EmittedScan.wyv"
@@ -202,8 +203,6 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// Is it at most one statement, after which it goes on?
 + (BOOL)goesOn:(Array<Code *> *)all;
 + (UInteger)pools:(Array<Code *> *)each;
-+ (UInteger)weight:(Val *)v;
-+ (UInteger)weightOf:(Array<Code *> *)each;
 + (BOOL)isTwice:(Fun *)f each:(Array<Code *> *)each;
 + (void)places:(Fun *)f homes:(Homes *)h into:(MutableArray<ArrayPlace> *)out;
 + (UInteger)part:(String *)x of:(Array<ArrayPlace> *)places;
@@ -319,34 +318,6 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     }
 }
 + (UInteger)pools:(Array<Code *> *)each { UInteger most = 0; for (Code *c in each) { if (c.kind == OpenCode) { most = MAX(most, c.level + 1); } } return most; }
-+ (UInteger)weight:(Val *)v
-{
-    UInteger n = 1;
-    switch (v.kind) {
-        case BinVal: case CmpVal: n = 3; break;
-        case NegVal: case MathVal: case ConvVal: case BitsVal: n = 2; break;
-        case LoadVal: n = 5; break;
-        case EightVal: n = 12; break;
-        case RunVal: n = 40; break;
-        // the second array counts as what is loaded
-        case ApartVal: n = v.parts.count > 2 ? 35 : 40; break;
-        case VarVal: case LitVal: case FmaVal: case SizeVal: break;
-    }
-    for (Val *p in v.parts) { n += [Spelled weight:p]; }
-    return n;
-}
-/// About how much there is to compile
-+ (UInteger)weightOf:(Array<Code *> *)each
-{
-    UInteger n = 0;
-    for (Code *c in each) {
-        if (c.kind == PackedCode) { n += 60; continue; }
-        for (Val *v in c.values) { if (c.kind != AllocCode) { n += [Spelled weight:v]; } }
-        n += c.kind == IfCode || c.kind == WhileCode ? 3 : c.kind == SetCode || c.kind == GiveCode ? 1 : 5;
-        if (c.kind == CallCode) { for (Argument *a in c.call.args) { n += [Spelled weight:a.value] + 2; } n += 4 * c.call.checks.count; }
-    }
-    return n;
-}
 /// Does it get a copy of itself to call? Small ones do that call themselves.
 + (BOOL)isTwice:(Fun *)f each:(Array<Code *> *)each
 {
@@ -355,7 +326,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         if (c.kind == BytesCode || c.kind == OpenCode) { return NO; }
         if (c.kind == CallCode && [c.call.symbol isEqualToString:f.symbol]) { again = YES; }
     }
-    return again && f.buffers.count == 0 && f.accel == 0 && !f.isTask && !f.isMarked && [Spelled weightOf:each] <= 80;
+    return again && f.buffers.count == 0 && f.accel == 0 && !f.isTask && !f.isMarked && [Coded weightOf:each] <= 80;
 }
 /// The arrays that `f` gets by their places. From three on that it can grow, a function gets for each only the place where the caller keeps it:
 /// three values in and three back for each are more than there are registers.
