@@ -90,6 +90,15 @@ $ # one function for each width from 5 to 16, and three loops more of 7, 8 and 9
 > export WYVE_CACHE=0; for how in pairs small; do WYVE_ASK=$how wyvec build "$REPO/tests/window_sums.wyv" -o a.ll; grep -o 'call i64 @wyve_packed_window' a.ll | wc -l | tr -d ' '; done
 15
 0
+== shared reads
+$ export WYVE_CACHE=0; for how in pairs small; do export WYVE_ASK=$how; f="$REPO/tests/shared_reads"; wyvec build "$f.wyv" -o a.ll; grep -o 'call i64 @wyve_packed_near\.' a.ll | wc -l | tr -d ' '
+> wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
+11
+0 wrong, enough of both
+3
+0
+0 wrong, enough of both
+3
 == near remainders
 $ export WYVE_CACHE=0; for how in plain; do export WYVE_ASK=$how; f="$REPO/tests/near_remainders"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @wyve_few_' a.ll && echo "$how: in one step" || echo "$how: no"
 > wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
