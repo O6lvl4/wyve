@@ -11,7 +11,7 @@
 //     in T_f_: 2 = add i64           two lines of the function `T_f_` have ` = add i64` in them. Also `none`, `1+` for one or more, and `1-3`. `…` is anything in a line.
 //                                    Without `in` it is of all, and `in T_f…:` is the first whose name begins so. After `on x86: ` or `elsewhere: ` it is only for that
 //     first icmp | ret               the first line with `icmp` stands before the first with `ret`, and there are both
-//     all define …near | inline      there are lines with `define …near`, and all of them have `inline`
+//     all define …near | inline      there are lines with `define …near`, and all of them have `inline`. With `each` there may be none, as when it goes by the CPU
 //
 // Such lines are also for `why`, `header` and `oracle`. `== exe 20MB 0 a.wyv` is a program that may take 20 MB of memory and no more; the rest is as with `run`.
 //
@@ -154,14 +154,14 @@ const UInteger width = 6;
         }
         UInteger space = [Programs find:@" " in:line from:0]; if (space >= line.length) { [out appendFormat:@"%@\n    nobody can read this line\n", whole]; continue; }
         String *many = [line substringToIndex:space]; Array<String *> *pieces = [[line substringFromIndex:space + 1] componentsSeparatedByString:@"…"];
-        if ([many isEqualToString:@"first"] || [many isEqualToString:@"all"]) {
+        if ([many isEqualToString:@"first"] || [many isEqualToString:@"all"] || [many isEqualToString:@"each"]) {
             UInteger bar = [Programs find:@" | " in:line from:0]; if (bar >= line.length) { [out appendFormat:@"%@\n    nobody can read this line\n", whole]; continue; } Array<String *> *a = [[line substringWithRange:MakeRange(space + 1, bar - space - 1)] componentsSeparatedByString:@"…"]; Array<String *> *b = [[line substringFromIndex:bar + 3] componentsSeparatedByString:@"…"];
-            BOOL hasA = NO; BOOL hasB = NO; BOOL ok = YES; BOOL isAll = [many isEqualToString:@"all"];
+            BOOL hasA = NO; BOOL hasB = NO; BOOL ok = YES; BOOL isEach = [many isEqualToString:@"each"]; BOOL isAll = isEach || [many isEqualToString:@"all"];
             for (String *l in [text componentsSeparatedByString:@"\n"]) {
                 BOOL isA = [Given is:l like:a]; BOOL isB = [Given is:l like:b];
                 if (isAll && isA && !isB) { ok = NO; } if (!isAll && isB && !hasA) { ok = NO; } if (isA) { hasA = YES; } if (isB) { hasB = YES; }
             }
-            if (!ok || !hasA || !hasB) { [out appendFormat:@"%@\n    that is not so\n", whole]; }
+            if (!ok || (!isEach && (!hasA || !hasB))) { [out appendFormat:@"%@\n    that is not so\n", whole]; }
             continue;
         }
         UInteger count = 0; for (String *l in [text componentsSeparatedByString:@"\n"]) { if ([Given is:l like:pieces]) { count += 1; } }

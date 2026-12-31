@@ -16,6 +16,6 @@
 @end
 -- gives
 on x86: all define …@T_sum… | "min-legal-vector-width"="0"
-on x86: all define … alwaysinline | "min-legal-vector-width"="0"
+on x86: each define … alwaysinline | "min-legal-vector-width"="0"
 elsewhere: none define …"min-legal-vector-width"="0"
 none define …@T_mix…"min-legal-vector-width"="0"
