@@ -686,10 +686,10 @@
     Val *more = [Swept make:t op:WrapSub of:[Val from:UInt64Number to:t of:run] and:most];
     Array<Code *> *done = @[[Code set:t name:s to:[Swept make:t op:WrapAdd of:sum and:more]], [Asking word:i to:end]];
     Array<Code *> *one = @[[Packing code:@"tall" to:nil from:@[x] with:@[] count:row], [Asking when:[Asking is:run below:[Val count:9223372036854775808]] then:done]];
-    // 2^29 numbers below 2^32
+    // To read the mark takes as long as some tens of numbers. And 2^29 numbers below 2^32
     MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".row" to:[Asking left:i]]];
     Code *ends = [Asking when:[Sweeping isSmall:x] then:@[[Asking when:[Sweeping isSmall:last] then:one]]];
-    [out addObject:[Asking when:[Asking is:row below:[Val count:536870912]] then:@[[Asking when:near then:@[ends]]]]];
+    [out addObject:[Asking when:[Asking is:[Val make:WrapSub of:row and:[Val count:48]] below:[Val count:536870912]] then:@[[Asking when:near then:@[ends]]]]];
     [out addObject:[Asking when:[Asking is:[Swept word:i] below:end] then:rows]];
     return out;
 }

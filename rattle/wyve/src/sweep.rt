@@ -1831,6 +1831,9 @@ fn in_rows(w: &Sweep, i: &str, s: &str, body: &Code, b: &Code) -> Code {
     seq(set_word(CAP, u64_of(SWEEP)), seq(start, repeat(below(UNTIL), first(turn))))
 }
 
+/// From how many long numbers on their sum is taken all at once.
+const TALL_FROM: u64 = 48;
+
 /// The sum `s` of a run of long numbers of `a` in one step, from `at` on, if they are small, and else as `rows` does it.
 fn all_at_once(i: &str, s: &str, a: String, at: Val, rows: Code) -> Code {
     let of_it = |at: Val| Val::Load(L, a.clone(), String::from(WITHIN), Box::new(at));
@@ -1841,8 +1844,8 @@ fn all_at_once(i: &str, s: &str, a: String, at: Val, rows: Code) -> Code {
     let more = of(L, Op::WrapSub, Val::Conv(WORD, L, Box::new(uv(RUN))), lit(L, 1 << 62));
     let done = seq(put(L, s, of(L, Op::Wrap, var(L, s), more)), set_word(i, uv(UNTIL)));
     let one = seq(sum, branch(cmp(WORD, Op::Lt, uv(RUN), u64_of(1 << 63)), done, Code::Skip));
-    // 2^29 numbers below 2^32
-    let few = cmp(WORD, Op::Lt, uv(ROW), u64_of(1 << 29));
+    // To read the mark takes as long as some tens of numbers. And 2^29 numbers below 2^32
+    let few = cmp(WORD, Op::Lt, bin(Op::WrapSub, uv(ROW), u64_of(TALL_FROM)), u64_of(1 << 29));
     let one = branch(few, branch(near, branch(is_small(of_it(at.clone())), branch(is_small(of_it(last)), one, Code::Skip), Code::Skip), Code::Skip), Code::Skip);
     seq(set_word(ROW, bin(Op::WrapSub, uv(UNTIL), uv(i))), seq(one, branch(cmp(WORD, Op::Lt, uv(i), uv(UNTIL)), rows, Code::Skip)))
 }
