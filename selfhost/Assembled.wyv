@@ -435,7 +435,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 - (BOOL)isLinux;
 /// Every `@name` in the texts, 0 for one that is taken out again
 @property (strong) NameTable *names;
-@property (strong) MutableArray<String *> *texts;
+@property (strong) Sheet *sheet;
 @property (strong) MutableArray<String *> *more;
 @property (strong) MutableArray<String *> *marks;
 /// Something that is not written in Wyve yet, or that cannot be read
@@ -451,6 +451,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 - (void)system:(Section *)q;
 - (void)ends:(Section *)q;
 - (void)note:(String *)text;
+/// Writes the text of a function
+- (void)take:(String *)text in:(Section *)q;
 - (void)add:(String *)text;
 - (BOOL)has:(String *)name;
 - (BOOL)hasAny:(String *)start;
@@ -489,6 +491,12 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         [self.names set:[text substringFrom:i + 1 length:k - i - 1] to:1]; i = k;
     }
 }
+- (void)take:(String *)text in:(Section *)q
+{
+    [self note:text];
+    // what was printed before a trap has to come out
+    [self.sheet put:q.prints ? [text stringByReplacingOccurrencesOfString:@"call void @llvm.trap()" withString:@"call void @wyve_stop()"] : text];
+}
 - (void)add:(String *)text { [self note:text]; [self.more addObject:text]; }
 - (BOOL)has:(String *)name { return [self.names of:name] > 0; }
 - (BOOL)hasAny:(String *)start { for (String *x in self.names.names) { if ([x hasPrefix:start] && [self has:x]) { return YES; } } return NO; }
@@ -515,22 +523,21 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 }
 - (void)definitions:(Section *)q
 {
-    // only the text of each stays, and not the lines that it was made of
+    // each is written as soon as it is there: all of them at once are much
     for (Emittable *d in q.own) { @autoreleasepool {
         String *t = [self definition:d whole:YES]; BOOL isHidden = [d isMade] || (q.isInside && [d isOwn] && ![d.symbol isEqualToString:@"WYVProgram_main"]);
         // else LLVM would compile it once more for somebody outside, after it is in place wherever it is called
         if (isHidden && [q.reached of:d.symbol] == 0) { t = [Around inside:t symbol:d.symbol]; }
         // once it is in place wherever it is called, nobody needs the function itself
-        [self.texts addObject:q.isLinked ? [t stringByReplacingOccurrencesOfString:@"\ndefine weak_odr hidden " withString:@"\ndefine linkonce_odr hidden "] : t];
+        [self take:q.isLinked ? [t stringByReplacingOccurrencesOfString:@"\ndefine weak_odr hidden " withString:@"\ndefine linkonce_odr hidden "] : t in:q];
     } }
     // only its own functions are written for the matrix unit
     BOOL hasUnit = self.emitted.hasUnit; self.emitted.hasUnit = NO;
-    for (Emittable *d in q.copied) { @autoreleasepool { String *t = [self definition:d whole:NO]; [self.texts addObject:[t stringByReplacingOccurrencesOfString:@"\ndefine " withString:@"\ndefine available_externally "]]; } }
+    for (Emittable *d in q.copied) { @autoreleasepool { String *t = [self definition:d whole:NO]; [self take:[t stringByReplacingOccurrencesOfString:@"\ndefine " withString:@"\ndefine available_externally "] in:q]; } }
     UInteger known = self.marks.count;
-    for (Emittable *d in q.declared) { @autoreleasepool { String *t = [self definition:d whole:NO]; [self.texts addObject:[Around declaration:t]]; } }
+    for (Emittable *d in q.declared) { @autoreleasepool { String *t = [self definition:d whole:NO]; [self take:[Around declaration:t] in:q]; } }
     while (self.marks.count > known) { [self.marks removeLastObject]; }
     self.emitted.hasUnit = hasUnit;
-    for (String *t in self.texts) { [self note:t]; }
 }
 - (void)language:(Section *)q
 {
@@ -619,7 +626,6 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     if (q.prints) {
         // what was printed before a trap has to come out
         BOOL traps = [self has:@"llvm.trap"];
-        for (UInteger i = 0; i < self.texts.count; i++) { self.texts[i] = [self.texts[i] stringByReplacingOccurrencesOfString:@"call void @llvm.trap()" withString:@"call void @wyve_stop()"]; }
         for (UInteger i = 0; i < self.more.count; i++) { self.more[i] = [self.more[i] stringByReplacingOccurrencesOfString:@"call void @llvm.trap()" withString:@"call void @wyve_stop()"]; }
         if (q.hasMain || [self has:@"Wyve$Output_print_"] || [self has:@"wyve_out_flush"]) { [self add:[self source:@"print.ll"]]; }
         else { [self.names set:@"llvm.trap" to:0]; if (traps) { [self.more addObject:@"\ndeclare void @wyve_stop() nounwind cold noreturn\n"]; } }
@@ -647,11 +653,10 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 - (void)section:(Section *)q file:(String *)file to:(Sheet *)sheet
 {
     self.emitted.isLoose = !self.emitted.isX86 && (!self.isMac || self.isBare) && !self.isWasm && !self.isThumb && !self.isRiscV;
-    self.why = @""; self.names = [[NameTable alloc] init]; self.texts = [MutableArray array]; self.more = [MutableArray array]; self.marks = [MutableArray array];
-    [self definitions:q]; [self language:q]; [self system:q]; [self ends:q]; sheet.isX86 = self.emitted.isX86;
+    self.why = @""; self.names = [[NameTable alloc] init]; self.sheet = sheet; sheet.isX86 = self.emitted.isX86; self.more = [MutableArray array]; self.marks = [MutableArray array];
     [sheet put:[String stringWithFormat:@"; generated by wyvec\n; source: %@\n", [[file stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "]]];
-    for (UInteger i = 0; i < self.texts.count; i++) { @autoreleasepool { [sheet put:self.texts[i]]; } }
-    [self.texts removeAllObjects]; for (UInteger i = 0; i < self.more.count; i++) { @autoreleasepool { [sheet put:self.more[i]]; } }
+    [self definitions:q]; [self language:q]; [self system:q]; [self ends:q];
+    for (UInteger i = 0; i < self.more.count; i++) { @autoreleasepool { [sheet put:self.more[i]]; } }
     if (self.marks.count > 0) { [sheet put:@"\n"]; }
     for (UInteger i = 0; i < self.marks.count; i++) { @autoreleasepool { [sheet put:[String stringWithFormat:@"!%zu = %@\n", i, self.marks[i]]]; } }
 }

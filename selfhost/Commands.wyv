@@ -86,6 +86,8 @@
 + (String *)cache;
 /// The text that `build` writes, for any target; or an empty one after telling why there is none
 - (String *)buildText:(Judged *)r;
+/// The same for a system, into its file as it is made: all of it at once is much. The status
+- (int)buildInto:(Judged *)r;
 - (int)buildFile:(Judged *)r;
 - (String *)bareText:(Judged *)r assembled:(Assembled *)a text:(String *)ir;
 + (BOOL)waits:(Flat *)p;
@@ -206,6 +208,7 @@
     if ([self.name isEqualToString:@"build"]) {
         // nothing is done with the whole text: so it goes to its file as it is made
         if (!self.isDebugged && !self.isBare && self.target.length == 0 && self.to.length > 0) { return [self buildFile:r]; }
+        if (!self.isDebugged && !self.isBare && self.target.length == 0 && self.to.length > 0) { return [self buildInto:r]; }
         String *text = self.isDebugged ? @"" : [self buildText:r]; if (self.isDebugged) { text = [self debugged:r]; }
         if (text.length == 0) { return 1; }
         return [self put:text];
@@ -540,6 +543,18 @@
     if (b.why.length == 0) { [b whole:t assembled:[Assembled of:b.all sources:[Host sources]] hasMain:self.isProgram && [self hasMain:r] isQuiet:NO file:self.path to:sheet]; }
     BOOL ok = [sheet close]; if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return 1; }
     if (!ok) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", self.to]]; return 1; } return 0;
+}
+- (int)buildInto:(Judged *)r
+{
+    Building *b = r.made; Aim *t = [Host aim]; t.hasUnit = [Commands wantsUnit:r];
+    if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return 1; }
+    // the program as it was checked is done with
+    BOOL isMain = self.isProgram && [self hasMain:r]; r.checked = nil;
+    [b improve:t.how]; Assembled *a = [Assembled of:b.all sources:[Host sources]]; Sheet *to = [[Sheet alloc] init]; to.parts = [MutableArray array]; BOOL ok = [to open:self.to];
+    if (ok) { [b whole:t assembled:a hasMain:isMain isQuiet:NO file:self.path to:to]; ok = [to close]; }
+    if (!ok) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", self.to]]; return 1; }
+    if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return 1; }
+    return 0;
 }
 - (String *)buildText:(Judged *)r
 {
