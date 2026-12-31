@@ -43,6 +43,8 @@ const UInteger each = 300;
 @property (copy) String *programs;
 @property (copy) String *dump;
 @property (copy) String *folder;
+/// The folder that it is run from, with a `/`: the parts are given full paths
+@property (copy) String *root;
 @property UInteger many;
 @property UInteger seed;
 @property (strong) MutableArray<String *> *files;
@@ -107,8 +109,8 @@ const UInteger each = 300;
     if ([run.texts isEqualToString:@"broken"] || [run.texts isEqualToString:@"altered"]) { [self readTexts]; }
     for (UInteger i = lot.from; i < lot.to; i++) {
         @autoreleasepool {
-            if (isThere) { [out addObject:self.files[run.count < self.files.count ? i * 9 : i]]; }
-            else if ([run.texts isEqualToString:@"library"]) { [out addObject:self.library[i]]; }
+            if (isThere) { [out addObject:[self.root stringByAppendingString:self.files[run.count < self.files.count ? i * 9 : i]]]; }
+            else if ([run.texts isEqualToString:@"library"]) { [out addObject:[self.root stringByAppendingString:self.library[i]]]; }
             else if (isProject || isFetched) {
                 String *folder = [String stringWithFormat:@"%@/p%zu", here, i]; Project *p = [Project made:self.broken.shapes seed:self.seed * 1000000 + i folder:folder];
                 if ([p isFetched] == isFetched) { [out addObject:[folder stringByAppendingString:@"/game/main.wyv"]]; }
@@ -121,7 +123,7 @@ const UInteger each = 300;
 {
     MutableString *names = [MutableString string]; for (String *f in files) { [names appendFormat:@" %@", [Shell quoted:f]]; }
     BOOL needsSources = [run.part isEqualToString:@"passes"] || [run.part isEqualToString:@"loads"] || [run.part isEqualToString:@"joined"]; String *mine = [here stringByAppendingString:@"/mine"]; String *right = [here stringByAppendingString:@"/right"];
-    String *own = [String stringWithFormat:@"%@%@%@ %@%@ > %@ 2> %@.said", before, [Shell program:[String stringWithFormat:@"%@/%@", self.programs, run.part]], needsSources ? @" rattle/wyve/src/sources" : @"", run.options, [names copy], [Shell quoted:mine], [Shell quoted:mine]];
+    String *own = [String stringWithFormat:@"%@%@%@ %@%@ > %@ 2> %@.said", before, [Shell program:[String stringWithFormat:@"%@/%@", self.programs, run.part]], needsSources ? [@" " stringByAppendingString:[Shell quoted:[self.root stringByAppendingString:@"rattle/wyve/src/sources"]]] : @"", run.options, [names copy], [Shell quoted:mine], [Shell quoted:mine]];
     BOOL ended = [Shell run:own]; [Shell run:[String stringWithFormat:@"%@%@ %@ %@%@ > %@ 2> /dev/null", before, [Shell program:self.dump], run.part, run.options, [names copy], [Shell quoted:right]]];
     String *a = [Programs read:mine]; String *b = [Programs read:right];
     if (!ended) { return [String stringWithFormat:@"%@: the one in Wyve stopped: %@", run.what, [Programs read:[mine stringByAppendingString:@".said"]]]; }
@@ -178,7 +180,7 @@ int main(void)
 {
     Array<String *> *given = ProcessInfo.arguments; Comparing *c = [[Comparing alloc] init];
     if (given.count < 3) { Log(@"usage: compare FOLDER dump [COUNT [SEED]]"); return 2; }
-    c.programs = given[1]; c.dump = given[2]; BOOL isLot = given.count == 8;
+    Result<String *> *here = [Environment valueForName:@"PWD"]; c.root = here.ok ? [here.value stringByAppendingString:@"/"] : @""; c.programs = given[1]; c.dump = given[2]; BOOL isLot = given.count == 8;
     c.many = given.count > 3 ? (UInteger)given[3].integerValue : 1500; c.seed = given.count > 4 ? (UInteger)given[4].integerValue : 1; [c plan];
     if (isLot) { c.folder = given[5]; [c lot:(UInteger)given[7].integerValue]; return 0; }
     if (c.files.count == 0) { Log(@"no programs: this is run from the root of the repository"); return 1; }

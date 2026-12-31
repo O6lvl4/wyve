@@ -22,6 +22,8 @@
 /// `count` of them at random, in any order
 - (Array<String *> *)some:(Array<String *> *)all count:(UInteger)count;
 - (void)put:(String *)path text:(String *)text;
+/// The folder at `path`, and those that it is in
++ (void)make:(String *)path;
 /// The file at `here`, which may import `others`, and packages of `needs`
 - (String *)file:(String *)here others:(Array<String *> *)others needs:(Array<String *> *)needs;
 /// What a package requires, `up` being the way from its folder to the one with all
@@ -46,9 +48,14 @@
     while (out.count < count && left.count > 0) { UInteger k = [self.r below:left.count]; [out addObject:left[k]]; [left removeObjectAtIndex:k]; }
     return out;
 }
++ (void)make:(String *)path
+{
+    if (path.length < 2 || [File fileExistsAtPath:path]) { return; }
+    [Project make:[path stringByDeletingLastPathComponent]]; [File createDirectoryAtPath:path];
+}
 - (void)put:(String *)path text:(String *)text
 {
-    String *full = [String stringWithFormat:@"%@/%@", self.folder, path]; [Shell run:[@"mkdir -p " stringByAppendingString:[Shell quoted:[full stringByDeletingLastPathComponent]]]]; [text writeToFile:full];
+    String *full = [String stringWithFormat:@"%@/%@", self.folder, path]; [Project make:[full stringByDeletingLastPathComponent]]; [text writeToFile:full];
 }
 + (String *)way:(String *)here to:(String *)there
 {
