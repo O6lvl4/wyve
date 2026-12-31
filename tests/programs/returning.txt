@@ -1,0 +1,66 @@
+# returning
+== begins
+@interface B : Struct
+@property float x;
+@property int k;
+- (float)half;
+- (B)next;
+@end
+@interface T
++ (B)b:(int)k;
++ (int)g;
+@end
+@implementation B
+- (float)half { return self.x * 0.5f; }
+- (B)next { return (B){self.x + 1.0f, self.k + 1}; }
+@end
+@implementation T
++ (B)b:(int)k { return (B){(float)k, k}; }
+== ends
+@end
+int main(void) { Log(@"%d", [T g]); return 0; }
+== run 0 tests/returning.wyv
+-- gives
+20 14.0 14
+0 1 2 2 3 4 4 5 6 6 7 8 8 9 10 10 11 12 12 13 6.0
+== run 0 a.wyv
++ (int)g { return [T b:8].k; }
+-- gives
+8
+== run 0 a.wyv
++ (int)g { return [[[T b:5] next] next].k; }
+-- gives
+7
+== run 0 a.wyv
++ (int)g { float x = [[T b:5] next].x * 1.0f; return (int)x; }
+-- gives
+6
+== run 0 a.wyv
++ (int)g { return [T b:3].k > 2 ? [T b:3].k : 0; }
+-- gives
+3
+== run 0 a.wyv
++ (int)g { if ([T b:3].k == 3 && [[T b:3] half] == 1.5f) { return 1; } return 0; }
+-- gives
+1
+== run 0 a.wyv
++ (int)g { B b = [T b:0]; while ([b next].k < 5) { b = [b next]; } return b.k; }
+-- gives
+4
+== run 0 a.wyv
++ (int)g { MutableArray<B> *bs = [MutableArray arrayWithLength:3]; bs[1] = [T b:9]; return bs[1].k; }
+-- gives
+9
+== run 0 a.wyv
++ (int)g { MutableArray<B> *bs = [MutableArray<B> array]; [bs addObject:[T b:5]]; [bs addObject:(B){1.0f, 2}]; return bs[0].k; }
+-- gives
+5
+== run 0 a.wyv
++ (int)g { Array<B> *bs = @[[T b:4], (B){1.0f, 2}]; return bs[0].k + bs[1].k; }
+-- gives
+6
+== run 0 a.wyv
++ (int)g { Log(@"%.1f %d", [T b:2].x, [T b:3].k); return 0; }
+-- gives
+2.0 3
+0

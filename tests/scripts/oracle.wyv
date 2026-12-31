@@ -1,0 +1,92 @@
+// The programs of `tests/oracle.txt`: the oracle has to find that their code does what the language says, bit by bit. And the programs of `examples`: they are
+// taken, those in `examples/invalid` are refused with the code that they name, and any may need something that is not there yet, if that is said.
+//
+//     wyvec exe tests/scripts/oracle.wyv -o oracle && ./oracle build/wyvec [1/6 | part of a name]
+//
+// `1/6`: the first of six parts. It is run from the root of the repository.
+
+#import "../../selfhost/scripts/Shell.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+
+const UInteger lots = 24;
+const UInteger width = 6;
+
+@interface Judged : Object
+@property (copy) String *wyvec;
+@property (copy) String *folder;
+/// `1/6`, a part of a name, or `@""`
+@property (copy) String *what;
+/// `tests/output.wyv prelude`, or the path of an example
+/// Is `what` like `1/6`?
+- (BOOL)isShare;
+- (void)programs:(MutableArray<String *> *)out;
++ (void)below:(String *)folder into:(MutableArray<String *> *)out;
+/// `WVN` and three digits, the first in `text`, or `@""`
++ (String *)code:(String *)text;
++ (UInteger)count:(String *)what in:(String *)text;
+/// What is wrong with it, or `@""`
+- (String *)wrong:(String *)line at:(UInteger)n;
+- (BOOL)lot:(UInteger)n;
+@end
+@implementation Judged
++ (void)below:(String *)folder into:(MutableArray<String *> *)out
+{
+    Result<Array<String *> *> *r = [File contentsOfDirectoryAtPath:folder]; if (!r.ok) { return; }
+    for (String *x in r.value) { if ([x hasSuffix:@".wyv"]) { [out addObject:[String stringWithFormat:@"example %@/%@", folder, x]]; } }
+}
+- (BOOL)isShare { String *w = self.what; return [w containsString:@"/"] && w[0] >= '0' && w[0] <= '9'; }
+- (void)programs:(MutableArray<String *> *)out
+{
+    MutableArray<String *> *all = [MutableArray array]; BOOL isPart = self.what.length > 0 && ![self isShare];
+    for (String *line in [[Programs read:@"tests/oracle.txt"] componentsSeparatedByString:@"\n"]) { if ([line containsString:@".wyv"] && ![line containsString:@"`"]) { [all addObject:line]; } }
+    if (all.count > 0) { [Judged below:@"examples" into:all]; [Judged below:@"examples/invalid" into:all]; }
+    for (String *x in all) { if (!isPart || [x containsString:self.what]) { [out addObject:x]; } }
+}
++ (UInteger)count:(String *)what in:(String *)text { return [text componentsSeparatedByString:what].count - 1; }
++ (String *)code:(String *)text
+{
+    Array<String *> *parts = [text componentsSeparatedByString:@"WVN"];
+    for (UInteger i = 1; i < parts.count; i++) {
+        String *p = parts[i]; UInteger n = 0; while (n < p.length && n < 3 && p[n] >= '0' && p[n] <= '9') { n += 1; }
+        if (n == 3) { return [@"WVN" stringByAppendingString:[p substringToIndex:3]]; }
+    }
+    return @"";
+}
+- (String *)wrong:(String *)line at:(UInteger)n
+{
+    Array<String *> *words = [line componentsSeparatedByString:@" "]; BOOL isExample = [words[0] isEqualToString:@"example"]; String *file = isExample ? words[1] : words[0]; String *out = [String stringWithFormat:@"%@/said%zu", self.folder, n];
+    [Shell run:[String stringWithFormat:@"%@ %@ %@ %@ > %@ 2>&1; echo \"ends with $?\" >> %@", isExample || words.count > 1 ? @"" : @"WYVE_OWN=1", [Shell program:self.wyvec], isExample ? @"check" : @"oracle", [Shell quoted:file],
+        [Shell quoted:out], [Shell quoted:out]]];
+    String *said = [Programs read:out]; BOOL ok = [said hasSuffix:@"ends with 0\n"]; BOOL refused = [said hasSuffix:@"ends with 1\n"]; BOOL unsupported = [said hasSuffix:@"ends with 3\n"];
+    if (!isExample) { return ok && [Judged count:@"bit-exact" in:said] == 3 ? @"" : said; }
+    if (![file hasPrefix:@"examples/invalid/"]) { return ok || unsupported ? @"" : said; }
+    String *code = [Judged code:[Programs read:file]];
+    if (unsupported || (refused && code.length == 0)) { return @""; }
+    // that code, and no other
+    return refused && [said containsString:code] && [Judged count:code in:said] == [Judged count:@"WVN" in:said] ? @"" : said;
+}
+- (BOOL)lot:(UInteger)n
+{
+    MutableArray<String *> *all = [MutableArray array]; [self programs:all]; BOOL ok = YES; UInteger count = 0; UInteger part = 0; UInteger of = 1;
+    if ([self isShare]) { Array<String *> *two = [self.what componentsSeparatedByString:@"/"]; part = (UInteger)two[0].integerValue - 1; of = (UInteger)two[1].integerValue; }
+    for (UInteger i = 0; i < all.count; i++) {
+        if (i % of != part || i / of % lots != n) { continue; }
+        String *what = [self wrong:all[i] at:i]; count += 1;
+        if (what.length > 0) { Log(@"%@:\n%@", all[i], what); ok = NO; }
+    }
+    [[String stringWithFormat:@"%zu", count] writeToFile:[String stringWithFormat:@"%@/%zu.count", self.folder, n]]; return ok;
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; Judged *j = [[Judged alloc] init];
+    if (given.count != 2 && given.count != 3 && given.count != 5) { Log(@"usage: oracle wyvec [1/6 | part of a name]"); return 2; }
+    j.wyvec = given[1]; j.what = given.count > 2 ? given[2] : @"";
+    if (given.count == 5) { j.folder = given[3]; return [j lot:(UInteger)given[4].integerValue] ? 0 : 1; }
+    j.folder = [Shell folder]; BOOL ok = [Shell again:[String stringWithFormat:@"%@ %@ %@", [Shell quoted:j.wyvec], [Shell quoted:j.what], [Shell quoted:j.folder]] count:lots width:width];
+    Integer sum = 0; for (UInteger i = 0; i < lots; i++) { sum += [Programs read:[String stringWithFormat:@"%@/%zu.count", j.folder, i]].integerValue; }
+    [Shell remove:j.folder]; if (sum == 0) { Log(@"no programs: this is run from the root of the repository"); return 1; }
+    if (ok) { Log(@"%zd programs are as they should be", sum); }
+    return ok ? 0 : 1;
+}

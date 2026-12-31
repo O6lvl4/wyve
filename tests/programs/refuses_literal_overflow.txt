@@ -1,0 +1,5 @@
+# refuses literal-overflow
+== check 1 examples/invalid/literal-overflow.wyv
+-- gives
+error: integer literal `99999999999999999999` does not fit a 64-bit value
+  --> @/literal-overflow.wyv:26

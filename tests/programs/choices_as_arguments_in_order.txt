@@ -1,0 +1,11 @@
+# choices as arguments, in order
+== run 0 tests/choices_in_order.wyv
+-- gives
+one two 6
+1 2 12
+1 2 12
+305 8
+901
+a b b 2
+p 1 5 15
+l r lr

@@ -1,0 +1,150 @@
+// Programs that are given to wyvec, and what has to come of each: that is in the texts of `tests/programs`, some about one thing in each.
+//
+//     # what they are about
+//     == begins                      what each of them begins with, if there is that; and `== ends`
+//     == check 1 a.wyv               `wyvec check a.wyv` ends with 1; or `run`, or `run quick` for one that is not `--release`
+//     int x = ;                      the program. There is none for a file of the repository, as `tests/lists.wyv`
+//     -- gives
+//     error: expected a value        all that is printed. `@/` is the folder of the program, and `stops` in place of the number is for a check that fails. What comes
+//                                    after a `…` at the end of a line goes by the machine
+//
+//     wyvec exe tests/scripts/programs.wyv -o programs && ./programs build/wyvec [1/6 | --write | part of a name of a text]
+//
+// `1/6`: the first of six parts. `--write`: writes what comes of them now into the texts, to look at it in the diff. It is run from the root of the repository.
+
+#import "../../selfhost/scripts/Shell.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+
+const UInteger lots = 48;
+const UInteger width = 6;
+
+/// One program of a text
+@interface Tried : Struct
+/// `check 1 a.wyv`
+@property String *head;
+@property String *text;
+@property String *want;
+@end
+
+@interface Given : Object
+@property (copy) String *wyvec;
+@property (copy) String *folder;
+/// `1/6`, `--write`, a part of a name, or `@""`
+@property (copy) String *what;
++ (String *)texts;
+/// The names of the texts, in order
+- (void)names:(MutableArray<String *> *)out;
++ (String *)without:(String *)end in:(String *)s;
+/// What is in one text. `begins` and `ends` go into the programs
++ (void)read:(String *)all into:(MutableArray<Tried> *)out;
+/// Gives it to wyvec, and says how that ended, `1` or `stops`, a new line, and what was printed
+- (String *)comes:(Tried)t of:(String *)number;
+/// Is `came` what `want` says?
++ (BOOL)is:(String *)came as:(String *)want;
++ (String *)head:(String *)head ending:(String *)end;
++ (String *)ending:(String *)head;
+- (BOOL)lot:(UInteger)n;
+/// Writes text `n` anew
+- (void)write:(UInteger)n;
+@end
+@implementation Given
++ (String *)texts { return @"tests/programs"; }
+- (void)names:(MutableArray<String *> *)out
+{
+    Result<Array<String *> *> *r = [File contentsOfDirectoryAtPath:[Given texts]]; if (!r.ok) { return; }
+    BOOL isPart = self.what.length > 0 && ![self.what hasPrefix:@"--"] && ![self.what containsString:@"/"];
+    for (String *x in r.value) { if ([x hasSuffix:@".txt"] && (!isPart || [x containsString:self.what])) { [out addObject:x]; } }
+}
++ (String *)without:(String *)end in:(String *)s { return [s hasSuffix:end] ? [s substringToIndex:s.length - end.length] : s; }
++ (void)read:(String *)all into:(MutableArray<Tried> *)out
+{
+    Array<String *> *parts = [[Given without:@"\n" in:all] componentsSeparatedByString:@"\n== "]; String *begins = @""; String *ends = @"";
+    for (UInteger i = 1; i < parts.count; i++) {
+        String *part = parts[i]; Array<String *> *lines = [part componentsSeparatedByString:@"\n"]; String *head = lines[0];
+        String *rest = part.length > head.length ? [[part substringFromIndex:head.length + 1] stringByAppendingString:@"\n"] : @"";
+        if ([head isEqualToString:@"begins"]) { begins = rest; continue; }
+        if ([head isEqualToString:@"ends"]) { ends = rest; continue; }
+        Array<String *> *two = [[@"\n" stringByAppendingString:rest] componentsSeparatedByString:@"\n-- gives\n"]; Tried t = [Tried new]; t.head = head;
+        String *text = two[0]; if (text.length > 0) { text = [[text substringFromIndex:1] stringByAppendingString:@"\n"]; }
+        t.text = [head containsString:@"/"] ? @"" : [String stringWithFormat:@"%@%@%@", begins, text, ends]; t.want = two.count > 1 ? two[1] : @""; [out addObject:t];
+    }
+}
++ (BOOL)is:(String *)came as:(String *)want
+{
+    Array<String *> *a = [[Given without:@"\n" in:came] componentsSeparatedByString:@"\n"]; Array<String *> *b = [[Given without:@"\n" in:want] componentsSeparatedByString:@"\n"];
+    if (a.count != b.count) { return NO; }
+    for (UInteger i = 0; i < a.count; i++) {
+        if ([b[i] hasSuffix:@"…"]) { if (![a[i] hasPrefix:[Given without:@"…" in:b[i]]]) { return NO; } } else if (![a[i] isEqualToString:b[i]]) { return NO; }
+    }
+    return YES;
+}
++ (String *)ending:(String *)head { Array<String *> *words = [head componentsSeparatedByString:@" "]; return words[words.count - 2]; }
++ (String *)head:(String *)head ending:(String *)end
+{
+    Array<String *> *words = [head componentsSeparatedByString:@" "]; MutableArray<String *> *new = [words mutableCopy]; new[words.count - 2] = end;
+    return [new componentsJoinedByString:@" "];
+}
+- (String *)comes:(Tried)t of:(String *)number
+{
+    Array<String *> *words = [t.head componentsSeparatedByString:@" "]; String *name = words[words.count - 1]; String *place = [String stringWithFormat:@"%@/%@", self.folder, number]; String *file = name;
+    if (![File createDirectoryAtPath:place]) { return @"nothing\nno folder"; }
+    if (t.text.length > 0) { file = [String stringWithFormat:@"%@/%@", place, name]; if (![t.text writeToFile:file]) { return @"nothing\nit cannot be written"; } }
+    BOOL isRun = [words[0] isEqualToString:@"run"]; BOOL isQuick = words.count > 3; String *out = [place stringByAppendingString:@"/out.said"]; String *code = [place stringByAppendingString:@"/out.code"];
+    // what was given back is written over, so that nothing can still look at it
+    [Shell run:[String stringWithFormat:@"MallocScribble=1 MallocPreScribble=1 MALLOC_PERTURB_=165 %@ %@ %@ %@ > %@ 2>&1; echo $? > %@", [Shell program:self.wyvec], words[0], [Shell quoted:file],
+        isRun && !isQuick ? @"--release" : @"", [Shell quoted:out], [Shell quoted:code]]];
+    // a check that fails ends a program with the signal for that, which has another number on x86 than on Arm
+    String *end = [Given without:@"\n" in:[Programs read:code]]; if ([end isEqualToString:@"132"] || [end isEqualToString:@"133"]) { end = @"stops"; }
+    Array<String *> *way = [file componentsSeparatedByString:@"/"]; String *last = way[way.count - 1]; String *before = [file substringToIndex:file.length - last.length];
+    String *said = [[Programs read:out] stringByReplacingOccurrencesOfString:before withString:@"@/"];
+    [Shell remove:place]; return [String stringWithFormat:@"%@\n%@", end, said];
+}
+- (BOOL)lot:(UInteger)n
+{
+    MutableArray<String *> *names = [MutableArray array]; [self names:names]; BOOL ok = YES; UInteger at = 0; UInteger count = 0; UInteger part = 0; UInteger of = 1;
+    if ([self.what containsString:@"/"]) { Array<String *> *two = [self.what componentsSeparatedByString:@"/"]; part = (UInteger)two[0].integerValue - 1; of = (UInteger)two[1].integerValue; }
+    for (String *name in names) {
+        MutableArray<Tried> *all = [MutableArray array]; [Given read:[Programs read:[String stringWithFormat:@"%@/%@", [Given texts], name]] into:all];
+        for (Tried t in all) {
+            UInteger own = at; at += 1; if (own % of != part || own / of % lots != n) { continue; }
+            @autoreleasepool {
+                String *came = [self comes:t of:[String stringWithFormat:@"p%zu", own]]; count += 1; String *want = [String stringWithFormat:@"%@\n%@", [Given ending:t.head], t.want];
+                if (![Given is:came as:want]) {
+                    Log(@"%@: == %@\n%@-- should give\n%@\n-- and gives\n%@", name, t.head, t.text, want, came); ok = NO;
+                }
+            }
+        }
+    }
+    [[String stringWithFormat:@"%zu", count] writeToFile:[String stringWithFormat:@"%@/%zu.count", self.folder, n]];
+    return ok;
+}
+- (void)write:(UInteger)n
+{
+    MutableArray<String *> *names = [MutableArray array]; [self names:names]; String *path = [String stringWithFormat:@"%@/%@", [Given texts], names[n]]; String *was = [Programs read:path];
+    MutableArray<Tried> *all = [MutableArray array]; [Given read:was into:all]; UInteger at = 0; MutableString *new = [MutableString string];
+    Array<String *> *parts = [[Given without:@"\n" in:was] componentsSeparatedByString:@"\n== "]; [new appendFormat:@"%@\n", parts[0]];
+    for (UInteger i = 1; i < parts.count; i++) {
+        if ([parts[i] hasPrefix:@"begins\n"] || [parts[i] hasPrefix:@"ends\n"]) { [new appendFormat:@"== %@\n", parts[i]]; continue; }
+        String *came = [self comes:all[at] of:[String stringWithFormat:@"w%zu_%zu", n, i]]; String *old = [String stringWithFormat:@"%@\n%@", [Given ending:all[at].head], all[at].want]; if ([Given is:came as:old]) { came = old; }
+        Array<String *> *lines = [came componentsSeparatedByString:@"\n"]; String *end = lines[0];
+        Array<String *> *two = [parts[i] componentsSeparatedByString:@"\n-- gives"]; String *own = [two[0] substringFromIndex:all[at].head.length]; String *said = [Given without:@"\n" in:[came substringFromIndex:end.length + 1]];
+        [new appendFormat:@"== %@%@\n-- gives\n", [Given head:all[at].head ending:end], own]; if (said.length > 0) { [new appendFormat:@"%@\n", said]; }
+        at += 1;
+    }
+    if (![new isEqualToString:was]) { if ([[new copy] writeToFile:path]) { Log(@"%@ is another one now", path); } }
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; Given *g = [[Given alloc] init];
+    if (given.count != 2 && given.count != 3 && given.count != 5) { Log(@"usage: programs wyvec [1/6 | --write | part of a name]"); return 2; }
+    g.wyvec = given[1]; g.what = given.count > 2 ? given[2] : @""; BOOL writes = [g.what isEqualToString:@"--write"];
+    if (given.count == 5) { g.folder = given[3]; UInteger n = (UInteger)given[4].integerValue; if (writes) { [g write:n]; return 0; } return [g lot:n] ? 0 : 1; }
+    MutableArray<String *> *names = [MutableArray array]; [g names:names]; if (names.count == 0) { Log(@"no programs: this is run from the root of the repository"); return 1; }
+    g.folder = [Shell folder]; BOOL ok = [Shell again:[String stringWithFormat:@"%@ %@ %@", [Shell quoted:g.wyvec], [Shell quoted:g.what], [Shell quoted:g.folder]] count:writes ? names.count : lots width:width];
+    Integer sum = 0; for (UInteger i = 0; i < lots; i++) { sum += [Programs read:[String stringWithFormat:@"%@/%zu.count", g.folder, i]].integerValue; }
+    [Shell remove:g.folder];
+    if (ok && !writes) { Log(@"%zd programs give what they should", sum); }
+    return ok ? 0 : 1;
+}

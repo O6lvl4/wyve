@@ -1,0 +1,99 @@
+# arrays picked from others
+== begins
+typedef struct { int k; String *name; } P;
+@interface T
++ (int)sum:(Array<int> *)a;
++ (int)next:(MutableArray<int> *)a;
++ (Array<int> *)odd:(Array<int> *)a;
++ (int)of:(UInteger)n and:(Array<int> *)a;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int s = 0; for (int x in a) { s += x; } return s; }
++ (int)next:(MutableArray<int> *)a { [a addObject:9]; return 9; }
++ (Array<int> *)odd:(Array<int> *)a { return [a filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x) { return x % 2 == 1; }]]; }
++ (int)of:(UInteger)n and:(Array<int> *)a { return (int)n * 100 + a.lastObject; }
+@end
+== run 0 0.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; Array<int> *b = [a filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x, Dictionary *bindings) { return x > low; }]]; Log(@"%zu %d", b.count, b[1]); } return 0; }
+-- gives
+2 2
+== run 0 3.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; MutableArray<int> *b = [[a filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x) { return x > 1; }]] mutableCopy]; [b addObject:7]; Log(@"%zu %d", b.count, [T odd:b][0]); } return 0; }
+-- gives
+3 3
+== run 0 1.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; Array<String *> *b = [s filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(String *x) { return x.length > 1; }]]; Log(@"%zu %@", b.count, b[1]); } return 0; }
+-- gives
+2 ccc
+== run 0 2.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; for (P x in [p filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(P x) { return x.k > 1; }]]) { Log(@"%@", x.name); } } return 0; }
+-- gives
+y
+== run 0 4.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; for (String *k in [d.allKeys filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(String *x) { return d[x] > 1; }]]) { Print(@"%@", k); } Log(@""); } return 0; }
+-- gives
+xz
+== run 0 5.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; Array<String *> *k = [d keysSortedByValueUsingComparator:^(int x, int y) { return y - x; }]; Log(@"%@", [k componentsJoinedByString:@""]); Log(@"%@", [[d keysSortedByValueUsingSelector:@selector(compare:)] componentsJoinedByString:@""]); } return 0; }
+-- gives
+xzy
+yzx
+== run 0 6.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; MutableDictionary<int, String *> *e = [@{5: @"b", 6: @"a"} mutableCopy]; for (int k in [e keysSortedByValueUsingSelector:@selector(compare:)]) { Print(@"%d", k); } Log(@" %d", [e keysSortedByValueUsingComparator:^(String *x, String *y) { return [y compare:x]; }][0]); } return 0; }
+-- gives
+65 5
+== run 0 7.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; Log(@"%d %d %d", [[a arrayByAddingObject:9] lastObject], [T sum:[a arrayByAddingObject:4]], [a sortedArrayUsingSelector:@selector(compare:)][0]); } return 0; }
+-- gives
+9 10 1
+== run 1 11.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; Log(@"%d", [T of:m.count and:[m arrayByAddingObject:[T next:m]]]); } return 0; }
+-- gives
+error: give this a name first, in front of the statement: what is in it would be worked out at another time
+  --> @/11.wyv:14
+== run 0 8.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; Log(@"%@", [[[s filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(String *x) { return x.length != 2; }]] sortedArrayUsingComparator:^(String *x, String *y) { return [y compare:x]; }] componentsJoinedByString:@","]); } return 0; }
+-- gives
+ccc,a
+== run 1 13.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; while ([a arrayByAddingObject:1].count < 2) { } } return 0; }
+-- gives
+error: give this a name first, in front of the statement: what is in it would be worked out at another time
+  --> @/13.wyv:14
+== run 1 14.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; Log(@"%d %d", [T next:m], [[m arrayByAddingObject:1] lastObject]); } return 0; }
+-- gives
+error: give this a name first, in front of the statement: what is in it would be worked out at another time
+  --> @/14.wyv:14
+== run 0 9.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; Log(@"%zu %zu", [a arrayByAddingObject:1].count, [[a reverseObjectEnumerator] allObjects].count); Log(@"%@", [a subarrayWithRange:MakeRange(1, 2)]); } return 0; }
+-- gives
+4 3
+(
+    1,
+    2
+)
+== run 0 10.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; Log(@"%@ %d", [p arrayByAddingObject:(P){5, @"q"}].lastObject.name, [[p arrayByAddingObject:(P){5, @"q"}] lastObject].k); } return 0; }
+-- gives
+q 5
+== run 0 12.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; Log(@"%d %zu", [T of:4 and:[m arrayByAddingObject:[T next:m]]], m.count); } return 0; }
+-- gives
+409 4
+== run 0 15.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; [a enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { Print(@"%d ", [T sum:[a arrayByAddingObject:x]]); }]; Log(@""); } return 0; }
+-- gives
+9 7 8 
+== run 0 16.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; MutableSet<int> *t = [MutableSet setWithArray:[a arrayByAddingObject:3]]; Log(@"%zu", t.count); } return 0; }
+-- gives
+3
+== run 0 17.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; int n = [T sum:[a filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x) { return x != 3; }]]]; Log(@"%d", n); } return 0; }
+-- gives
+3
+== run 0 18.wyv
+int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"bb", @"a", @"ccc"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; Dictionary<int> *d = @{@"x": 3, @"y": 1, @"z": 2}; int low = 1; Array<String *> *w = [@"a,b;;c" componentsSeparatedByCharactersInSet:[CharacterSet characterSetWithCharactersInString:@",;"]]; Log(@"%zu %@ %zu", w.count, [w componentsJoinedByString:@"|"], [@"" componentsSeparatedByCharactersInSet:[CharacterSet newlineCharacterSet]].count); } return 0; }
+-- gives
+4 a|b||c 1

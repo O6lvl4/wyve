@@ -2,6 +2,7 @@ name: ci
 on:
   push:
     branches: [main, develop]
+  # into develop: only what holds the two compilers against each other. The rest runs on develop, once for all that has come in since
   pull_request:
   workflow_dispatch:   # with `catches`, too
 
@@ -66,6 +67,8 @@ jobs:
           name: rattle-bin
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: python3 test.py quick ${{ matrix.part }}
+      - run: build/wyvec exe tests/scripts/programs.wyv -o programs && ./programs build/wyvec ${{ matrix.part }}
+      - run: build/wyvec exe tests/scripts/oracle.wyv -o oracle && ./oracle build/wyvec ${{ matrix.part }}
       # the tests that are in Wyve
       - if: matrix.part == '1/6'
         run: |

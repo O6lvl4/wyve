@@ -1,0 +1,51 @@
+# auto
+== run 0 tests/auto.wyv
+-- gives
+3 0.5 5000000001 10 0.50 wyve
+32
+1
+2
+a
+bc
+a 1
+bc 2
+== check 1 a.wyv
+int main(void) { const auto x = 3; x = 4; return 0; }
+-- gives
+error: `x` is `const`
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { auto x; return 0; }
+-- gives
+error: expected `=`, found `;`
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { auto q = gone; return 0; }
+-- gives
+error: the type of `q` is not clear here: write it
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { int auto = 3; return 0; }
+-- gives
+error: `auto` is reserved; expected a variable name
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { for (auto x in @[@1, @2]) { } return 0; }
+-- gives
+error: here the type has to be written: `for (int x in …)`
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { auto const x = 3; x = 4; return 0; }
+-- gives
+error: `x` is `const`
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { int v[2] = {1, 2}; for (const int x in v) { x = 3; } return 0; }
+-- gives
+error: `x` is `const`
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { int v[2] = {1, 2}; for (const auto x in v) { x += 3; } return 0; }
+-- gives
+error: `x` is `const`
+  --> @/a.wyv:1

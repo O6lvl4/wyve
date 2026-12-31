@@ -1,0 +1,68 @@
+# objects in blocks
+== begins
+@interface D : Object
+@property int size;
+@end
+@implementation D
+@end
+@interface T
++ (void)run:(void (^)(int))body;
++ (int)pool;
+@end
+@implementation T
++ (void)run:(void (^)(int))body { body(1); }
++ (int)pool { @autoreleasepool { D *d = [[D alloc] init]; d.size = 4; return d.size; } }
+@end
+== run 0 tests/objects_in_blocks.wyv
+-- gives
+7 22
+9 300 3
+309
+336
+32103
+3 2 1
+100
+100
+10 1 1
+12 1 1
+== run 1 1.wyv
+int main(void) { D *d = [[D alloc] init]; d.size = 2; [T run:^(int i) { d = nil; }]; return 0; }
+-- gives
+error: a block gets a copy of `d`, so it cannot change it; what it finds can go in an array that grows
+  --> @/1.wyv:14
+== run 3 2.wyv
+int main(void) { D *d = [[D alloc] init]; d.size = 2; [T run:^(int i) { d.size = [T pool]; }]; return 0; }
+-- gives
+unsupported: an `@autoreleasepool`, or the call of a method with one, in a block with objects
+  --> @/2.wyv:14
+== run 3 3.wyv
+int main(void) { D *d = [[D alloc] init]; d.size = 2; [T run:^(int i) { @autoreleasepool { D *e = d; e.size = 3; } }]; return 0; }
+-- gives
+unsupported: an `@autoreleasepool`, or the call of a method with one, in a block with objects
+  --> @/3.wyv:14
+== run 3 5.wyv
+int main(void) { D *d = [[D alloc] init]; d.size = 2; [Parallel forCount:3 body:^(UInteger i) { d.size += 1; }]; return 0; }
+-- gives
+unsupported: an object in a block, in a program with `Parallel`: what is counted on several cores would be counted wrong. This
+  --> @/5.wyv:14
+== run 1 7.wyv
+int main(void) { D *d = [[D alloc] init]; d.size = 2; [T run:^(int i) { d.width = 1; }]; return 0; }
+-- gives
+error: `D` has no property `width`
+  --> @/7.wyv:14
+== run 0 0.wyv
+int main(void) { D *d = [[D alloc] init]; d.size = 2; [T run:^(int i) { d.size += i; }]; Log(@"%d", d.size); return 0; }
+-- gives
+3
+== run 0 4.wyv
+int main(void) { D *d = [[D alloc] init]; d.size = 2; [T run:^(int i) { Log(@"%d", [T pool]); }]; return 0; }
+-- gives
+4
+== run 0 6.wyv
+int main(void) { D *d = [[D alloc] init]; d.size = 2; [T run:^(int i) { D *e = d; [T run:^(int k) { e.size += k + i; }]; }]; Log(@"%d", d.size); return 0; }
+-- gives
+4
+== run 0 8.wyv
+int main(void) { D *d = [[D alloc] init]; d.size = 2; [T run:^(int i) { D *none; if (i == 1 && none == nil && d) { Log(@"%d", d == none); } }]; return 0; }
+-- gives
+0

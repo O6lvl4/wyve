@@ -1,0 +1,14 @@
+# objects
+== run 0 tests/nodes.wyv
+-- gives
+8 nodes, 4 deep, 60 is there
+no 65
+80 over 50, 50 below 80
+70 1
+20
+still 80
+80, and 20 left
+10 below 20
+10 below none
+77 76
+1102530

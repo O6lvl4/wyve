@@ -1,0 +1,6 @@
+# refuses effect-violation
+== check 1 examples/invalid/effect-violation.wyv
+-- gives
+error[WVN003]: effect violation: `src` is written, but the contract declares only reads(src)
+  --> @/effect-violation.wyv:33
+note: contract declared in @interface Copy

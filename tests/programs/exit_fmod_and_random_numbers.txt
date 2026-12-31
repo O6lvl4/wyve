@@ -1,0 +1,101 @@
+# exit, fmod and random numbers
+== run 1 3.wyv
+@interface T
++ (int)f:(int)x;
+@end
+@implementation T
++ (int)f:(int)x { if (x > 0) { return x; } Print(@"bye"); exit(x + 2); }
+@end
+int main(void) { @autoreleasepool { exit(@"a"); } return 0; }
+-- gives
+error: a string cannot be used here
+  --> @/3.wyv:7
+== run 1 4.wyv
+@interface T
++ (int)f:(int)x;
+@end
+@implementation T
++ (int)f:(int)x { if (x > 0) { return x; } Print(@"bye"); exit(x + 2); }
+@end
+int main(void) { @autoreleasepool { int x = exit(1); } return 0; }
+-- gives
+error: `exit` is not a block, and there are no functions but in an @interface: `[Name exit:…]`
+  --> @/4.wyv:7
+== run 0 2.wyv
+@interface T
++ (int)f:(int)x;
+@end
+@implementation T
++ (int)f:(int)x { if (x > 0) { return x; } Print(@"bye"); exit(x + 2); }
+@end
+int main(void) { @autoreleasepool { exit(0); } return 0; }
+-- gives
+== run 1 6.wyv
+@interface T
++ (int)f:(int)x;
+@end
+@implementation T
++ (int)f:(int)x { if (x > 0) { return x; } Print(@"bye"); exit(x + 2); }
+@end
+int main(void) { @autoreleasepool { double x = fmod(1.0); } return 0; }
+-- gives
+error: `fmod` takes two numbers, not 1
+  --> @/6.wyv:7
+== run 3 0.wyv
+@interface T
++ (int)f:(int)x;
+@end
+@implementation T
++ (int)f:(int)x { if (x > 0) { return x; } Print(@"bye"); exit(x + 2); }
+@end
+int main(void) { @autoreleasepool { Log(@"a"); if ([ProcessInfo argumentCount] < 100) { exit(3); } Log(@"b"); } return 0; }
+-- gives
+a
+== run 2 1.wyv
+@interface T
++ (int)f:(int)x;
+@end
+@implementation T
++ (int)f:(int)x { if (x > 0) { return x; } Print(@"bye"); exit(x + 2); }
+@end
+int main(void) { @autoreleasepool { Print(@"%d ", [T f:2]); Log(@"%d", [T f:0]); } return 0; }
+-- gives
+2 bye
+== run 0 5.wyv
+@interface T
++ (int)f:(int)x;
+@end
+@implementation T
++ (int)f:(int)x { if (x > 0) { return x; } Print(@"bye"); exit(x + 2); }
+@end
+int main(void) { @autoreleasepool { Log(@"%.3f %.3f %.3f %.3f %d", fmod(7.5, 2.0), fmod(-7.5, 2.0), fmod(1e300, 7.0), fmodf(5.5f, 2.0f), fmod(1.0, 0.0) != fmod(1.0, 0.0)); } return 0; }
+-- gives
+1.500 -1.500 1.000 1.500 1
+== run 0 7.wyv
+@interface T
++ (int)f:(int)x;
+@end
+@implementation T
++ (int)f:(int)x { if (x > 0) { return x; } Print(@"bye"); exit(x + 2); }
+@end
+int main(void) { @autoreleasepool { int seen[6]; for (int i = 0; i < 6; i++) { seen[i] = 0; } for (int i = 0; i < 60000; i++) { seen[arc4random_uniform(6)]++; } BOOL ok = YES; for (int i = 0; i < 6; i++) { ok = ok && seen[i] > 9400 && seen[i] < 10600; } UInteger a = arc4random(); UInteger b = arc4random(); Log(@"%d %d %d %zu %zu", ok, a < 4294967296, a != b, arc4random_uniform(1), arc4random_uniform(0)); } return 0; }
+-- gives
+1 1 1 0 0
+== run 0 own.wyv
+int main(void) { void (^exit)(int) = ^void(int x) { Log(@"own %d", x); }; exit(4); return 0; }
+-- gives
+own 4
+== run 0 tests/remainders.wyv
+-- gives
+4006655036
+1384210230
+3547863195
+3672456614
+4237369703
+3671233893
+2691977368
+1848122568
+3864936771
+3379919455
+5.000000 nan nan -inf -0.000000
+4306513097

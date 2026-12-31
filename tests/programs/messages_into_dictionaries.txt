@@ -1,0 +1,249 @@
+# messages into dictionaries
+== begins
+@interface A : Struct
+@property (readonly) int n;
+@property int m;
+- (int)get;
+- (int)put:(int)k;
+- (void)own;
+@end
+@implementation A
+- (int)get { return self.m; }
+- (int)put:(int)k { self.m += k; return self.m; }
+== ends
+    return 0;
+}
+== run 1 s0.wyv
+- (void)own { A p = [A new];  _n = p.n; }
+@end
+@interface P : Struct
+@property MutableArray<String *> *xs;
+@property MutableArray<A> *as;
+@property MutableDictionary<String *, A> *d;
+@property (copy) Dictionary<String *, A> *f;
+@end
+int main(void) {
+    P p = [P new]; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"a"]; [p.xs addObject:@"b"]; A a = [A new]; a.m = 4; [p.as addObject:a]; p.f = @{@"k": a};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    [p.f[@"k"] put:3];
+-- gives
+error: this dictionary does not change, and `put:` changes what is in it; make the property a `MutableDictionary`
+  --> @/s0.wyv:22
+== run 1 s3.wyv
+- (void)own { A p = [A new]; [self setN:3]; _n = p.n; }
+@end
+@interface P : Struct
+@property MutableArray<String *> *xs;
+@property MutableArray<A> *as;
+@property MutableDictionary<String *, A> *d;
+@property (copy) Dictionary<String *, A> *f;
+@end
+int main(void) {
+    P p = [P new]; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"a"]; [p.xs addObject:@"b"]; A a = [A new]; a.m = 4; [p.as addObject:a]; p.f = @{@"k": a};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    
+-- gives
+error: `n` of `A` is `readonly`
+  --> @/s3.wyv:11
+== run 3 s1.wyv
+- (void)own { A p = [A new];  _n = p.n; }
+@end
+@interface P : Struct
+@property MutableArray<String *> *xs;
+@property MutableArray<A> *as;
+@property MutableDictionary<String *, A> *d;
+@property (copy) Dictionary<String *, A> *f;
+@end
+int main(void) {
+    P p = [P new]; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"a"]; [p.xs addObject:@"b"]; A a = [A new]; a.m = 4; [p.as addObject:a]; p.f = @{@"k": a};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    BOOL y = p.as.count > 5 && [p.d[@"k"] put:1] > 0;
+-- gives
+unsupported: `put:`, which changes what is in a dictionary in a struct, where it may not be sent: give it a line of its own
+  --> @/s1.wyv:22
+== run 3 s2.wyv
+- (void)own { A p = [A new];  _n = p.n; }
+@end
+@interface P : Struct
+@property MutableArray<String *> *xs;
+@property MutableArray<A> *as;
+@property MutableDictionary<String *, A> *d;
+@property (copy) Dictionary<String *, A> *f;
+@end
+int main(void) {
+    P p = [P new]; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"a"]; [p.xs addObject:@"b"]; A a = [A new]; a.m = 4; [p.as addObject:a]; p.f = @{@"k": a};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    while ([p.d[@"k"] put:1] < 9) { }
+-- gives
+unsupported: `put:`, which changes what is in a dictionary in a struct, where it may not be sent: give it a line of its own
+  --> @/s2.wyv:22
+== run 1 s4.wyv
+- (void)own { A p = [A new]; self.n = 3; _n = p.n; }
+@end
+@interface P : Struct
+@property MutableArray<String *> *xs;
+@property MutableArray<A> *as;
+@property MutableDictionary<String *, A> *d;
+@property (copy) Dictionary<String *, A> *f;
+@end
+int main(void) {
+    P p = [P new]; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"a"]; [p.xs addObject:@"b"]; A a = [A new]; a.m = 4; [p.as addObject:a]; p.f = @{@"k": a};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    
+-- gives
+error: `n` of `A` is `readonly`
+  --> @/s4.wyv:11
+note: a method of `A` changes it as `_n`
+== run 1 s5.wyv
+- (void)own { A p = [A new]; [p setN:3]; _n = p.n; }
+@end
+@interface P : Struct
+@property MutableArray<String *> *xs;
+@property MutableArray<A> *as;
+@property MutableDictionary<String *, A> *d;
+@property (copy) Dictionary<String *, A> *f;
+@end
+int main(void) {
+    P p = [P new]; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"a"]; [p.xs addObject:@"b"]; A a = [A new]; a.m = 4; [p.as addObject:a]; p.f = @{@"k": a};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    
+-- gives
+error: `n` of `A` is `readonly`
+  --> @/s5.wyv:11
+== run 1 s6.wyv
+- (void)own { A p = [A new]; p.n = 3; _n = p.n; }
+@end
+@interface P : Struct
+@property MutableArray<String *> *xs;
+@property MutableArray<A> *as;
+@property MutableDictionary<String *, A> *d;
+@property (copy) Dictionary<String *, A> *f;
+@end
+int main(void) {
+    P p = [P new]; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"a"]; [p.xs addObject:@"b"]; A a = [A new]; a.m = 4; [p.as addObject:a]; p.f = @{@"k": a};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    
+-- gives
+error: `n` of `A` is `readonly`
+  --> @/s6.wyv:11
+note: a method of `A` changes it as `_n`
+== run 0 s7.wyv
+- (void)own { A p = [A new]; _n = 3; [self setM:3]; _n = p.n; }
+@end
+@interface P : Struct
+@property MutableArray<String *> *xs;
+@property MutableArray<A> *as;
+@property MutableDictionary<String *, A> *d;
+@property (copy) Dictionary<String *, A> *f;
+@end
+int main(void) {
+    P p = [P new]; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"a"]; [p.xs addObject:@"b"]; A a = [A new]; a.m = 4; [p.as addObject:a]; p.f = @{@"k": a};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    Log(@"ok");
+-- gives
+ok
+== run 0 s9.wyv
+- (void)own { A p = [A new];  _n = p.n; }
+@end
+@interface P : Struct
+@property MutableArray<String *> *xs;
+@property MutableArray<A> *as;
+@property MutableDictionary<String *, A> *d;
+@property (copy) Dictionary<String *, A> *f;
+@end
+int main(void) {
+    P p = [P new]; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"a"]; [p.xs addObject:@"b"]; A a = [A new]; a.m = 4; [p.as addObject:a]; p.f = @{@"k": a};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    Log(@"%d %zu", [p.d[@"no"] get], p.d.count);
+-- gives
+0 0
+== run 0 s10.wyv
+- (void)own { A p = [A new];  _n = p.n; }
+@end
+@interface P : Struct
+@property MutableArray<String *> *xs;
+@property MutableArray<A> *as;
+@property MutableDictionary<String *, A> *d;
+@property (copy) Dictionary<String *, A> *f;
+@end
+int main(void) {
+    P p = [P new]; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"a"]; [p.xs addObject:@"b"]; A a = [A new]; a.m = 4; [p.as addObject:a]; p.f = @{@"k": a};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    Log(@"%@ %lu", [xs.firstObject uppercaseString], [xs.lastObject length]);
+-- gives
+A 1
+== run 0 s8.wyv
+- (void)own { A p = [A new];  _n = p.n; }
+@end
+@interface P : Struct
+@property MutableArray<String *> *xs;
+@property MutableArray<A> *as;
+@property MutableDictionary<String *, A> *d;
+@property (copy) Dictionary<String *, A> *f;
+@end
+int main(void) {
+    P p = [P new]; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"a"]; [p.xs addObject:@"b"]; A a = [A new]; a.m = 4; [p.as addObject:a]; p.f = @{@"k": a};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    Log(@"%d", [p.f[@"k"] get]);
+-- gives
+4
+== run 0 s11.wyv
+- (void)own { A p = [A new];  _n = p.n; }
+@end
+@interface P : Struct
+@property MutableArray<String *> *xs;
+@property MutableArray<A> *as;
+@property MutableDictionary<String *, A> *d;
+@property (copy) Dictionary<String *, A> *f;
+@end
+int main(void) {
+    P p = [P new]; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"a"]; [p.xs addObject:@"b"]; A a = [A new]; a.m = 4; [p.as addObject:a]; p.f = @{@"k": a};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    Log(@"%@ %lu", [p.xs.firstObject uppercaseString], [p.xs.lastObject length]);
+-- gives
+B 1
+== run 0 s12.wyv
+- (void)own { A p = [A new];  _n = p.n; }
+@end
+@interface P : Struct
+@property MutableArray<String *> *xs;
+@property MutableArray<A> *as;
+@property MutableDictionary<String *, A> *d;
+@property (copy) Dictionary<String *, A> *f;
+@end
+int main(void) {
+    P p = [P new]; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"a"]; [p.xs addObject:@"b"]; A a = [A new]; a.m = 4; [p.as addObject:a]; p.f = @{@"k": a};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    Log(@"%d %d %d", [p.as.lastObject get], [p.as.lastObject put:7], p.as[0].m);
+-- gives
+4 11 11
+== run 0 s13.wyv
+- (void)own { A p = [A new];  _n = p.n; }
+@end
+@interface P : Struct
+@property MutableArray<String *> *xs;
+@property MutableArray<A> *as;
+@property MutableDictionary<String *, A> *d;
+@property (copy) Dictionary<String *, A> *f;
+@end
+int main(void) {
+    P p = [P new]; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"a"]; [p.xs addObject:@"b"]; A a = [A new]; a.m = 4; [p.as addObject:a]; p.f = @{@"k": a};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    Log(@"%@ %d %d", [ps.lastObject.xs.firstObject uppercaseString], [ps.firstObject.as.lastObject put:2], p.as[0].m);
+-- gives
+B 6 4
+== run 0 s14.wyv
+- (void)own { A p = [A new];  _n = p.n; }
+@end
+@interface P : Struct
+@property MutableArray<String *> *xs;
+@property MutableArray<A> *as;
+@property MutableDictionary<String *, A> *d;
+@property (copy) Dictionary<String *, A> *f;
+@end
+int main(void) {
+    P p = [P new]; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"a"]; [p.xs addObject:@"b"]; A a = [A new]; a.m = 4; [p.as addObject:a]; p.f = @{@"k": a};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    Log(@"%d", [ps[0].as.firstObject put:3]);
+-- gives
+7

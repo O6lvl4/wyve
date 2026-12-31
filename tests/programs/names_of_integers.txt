@@ -1,0 +1,25 @@
+# names of integers
+== run 0 tests/integers.wyv
+-- gives
+-14 8 7
+4 -3 2
+== check 1 a.wyv
+int main(void) { int a = 1; UInteger b = a; return 0; }
+-- gives
+error: `a` is int, but UInteger is needed here
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { Integer a = 1; UInteger b = a; return 0; }
+-- gives
+error: `a` is Int64, but UInteger is needed here
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { Int32 a = 2147483648; return 0; }
+-- gives
+error: `2147483648` does not fit `int`
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { int UInteger = 1; return 0; }
+-- gives
+error: `UInt64` is reserved; expected a variable name
+  --> @/a.wyv:1

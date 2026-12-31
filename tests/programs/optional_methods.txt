@@ -1,0 +1,119 @@
+# optional methods
+== begins
+@protocol L
+- (int)one;
+@optional
+- (int)two;
+- (int)of:(int)x;
+@end
+@interface A : Object <L>
+@end
+@implementation A
+- (int)one { return 1; }
+- (int)two { return 2; }
+@end
+@interface B : Object <L>
+@end
+@implementation B
+- (int)one { return 3; }
+@end
+@interface V : Object
+@property (weak) id<L> l;
+@end
+@implementation V
+@end
+@interface T
++ (int)go:(id<L>)l with:(V *)v;
+@end
+@implementation T
+== ends
+@end
+int main(void) { A *a = [[A alloc] init]; B *b = [[B alloc] init]; V *v = [[V alloc] init]; v.l = a; Log(@"%d %d", [T go:a with:v], [T go:b with:v]); return 0; }
+== run stops tests/optional.wyv
+-- gives
+dot 10
+2101 1008 994 1011
+2200 0 -10 0
+-1 1300 -1 -5 13
+1 0
+1008
+3414 0
+stops
+wyvec: the program was stopped by one of its run-time checks
+== run 1 1.wyv
++ (int)go:(id<L>)l with:(V *)v { return l.two; }
+-- gives
+error: `- two` is `@optional` in `L`, so it may not be there: ask before, `if ([l respondsToSelector:@selector(two)])`
+  --> @/1.wyv:27
+== run 1 0.wyv
++ (int)go:(id<L>)l with:(V *)v { return [l two]; }
+-- gives
+error: `- two` is `@optional` in `L`, so it may not be there: ask before, `if ([l respondsToSelector:@selector(two)])`
+  --> @/0.wyv:27
+== run 1 2.wyv
++ (int)go:(id<L>)l with:(V *)v { return [v.l two]; }
+-- gives
+error: `- two` is `@optional` in `L`, so it may not be there: ask before, `if ([v.l respondsToSelector:@selector(two)])`
+  --> @/2.wyv:27
+== run 1 5.wyv
++ (int)go:(id<L>)l with:(V *)v { if ([l respondsToSelector:@selector(two)] || [l one] > 0) { return [l two]; } return 0; }
+-- gives
+error: `- two` is `@optional` in `L`, so it may not be there: ask before, `if ([l respondsToSelector:@selector(two)])`
+  --> @/5.wyv:27
+== run 1 7.wyv
++ (int)go:(id<L>)l with:(V *)v { if ([l respondsToSelector:@selector(two)]) { return [v.l two]; } return 0; }
+-- gives
+error: `- two` is `@optional` in `L`, so it may not be there: ask before, `if ([v.l respondsToSelector:@selector(two)])`
+  --> @/7.wyv:27
+== run 1 8.wyv
++ (int)go:(id<L>)l with:(V *)v { if ([l respondsToSelector:@selector(two)]) { return 1; } else { return [l two]; } }
+-- gives
+error: `- two` is `@optional` in `L`, so it may not be there: ask before, `if ([l respondsToSelector:@selector(two)])`
+  --> @/8.wyv:27
+== run 1 9.wyv
++ (int)go:(id<L>)l with:(V *)v { if ([v.l respondsToSelector:@selector(two)]) { v.l = nil; return [v.l two]; } return 0; }
+-- gives
+error: `- two` is `@optional` in `L`, so it may not be there: ask before, `if ([v.l respondsToSelector:@selector(two)])`
+  --> @/9.wyv:27
+== run 0 3.wyv
++ (int)go:(id<L>)l with:(V *)v { if ([l respondsToSelector:@selector(two)]) { return [l two]; } return 0; }
+-- gives
+2 0
+== run 0 4.wyv
++ (int)go:(id<L>)l with:(V *)v { return [l respondsToSelector:@selector(two)] ? l.two : 5; }
+-- gives
+2 5
+== run 0 6.wyv
++ (int)go:(id<L>)l with:(V *)v { if (![l respondsToSelector:@selector(two)] || [l two] == 9) { return 4; } return [l two]; }
+-- gives
+2 4
+== run 0 10.wyv
++ (int)go:(id<L>)l with:(V *)v { v.l = nil; if ([v.l respondsToSelector:@selector(two)]) { return [v.l two]; } return 6; }
+-- gives
+6 6
+== run 1 14.wyv
++ (int)go:(id<L>)l with:(V *)v { return [l respondsToSelector:@selector(three)]; }
+-- gives
+error: the protocol `L` has no `- three`, and more is not known of an `id<L>`
+  --> @/14.wyv:27
+== run 1 15.wyv
++ (int)go:(id<L>)l with:(V *)v { return [l respondsToSelector:two]; }
+-- gives
+error: which method is asked for is said here: `@selector(play:)`
+  --> @/15.wyv:27
+== run 0 11.wyv
++ (int)go:(id<L>)l with:(V *)v { if (![v.l respondsToSelector:@selector(two)]) { return 0; } return [v.l two]; }
+-- gives
+2 2
+== run 0 12.wyv
++ (int)go:(id<L>)l with:(V *)v { if ([v.l respondsToSelector:@selector(of:)]) { return [v.l of:3]; } return 8; }
+-- gives
+8 8
+== run 0 13.wyv
++ (int)go:(id<L>)l with:(V *)v { if ([l respondsToSelector:@selector(of:)]) { return [l of:3]; } return 8; }
+-- gives
+8 8
+== run 0 16.wyv
++ (int)go:(id<L>)l with:(V *)v { return [l respondsToSelector:@selector(one)] ? 1 : 0; }
+-- gives
+1 1

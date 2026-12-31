@@ -1,0 +1,108 @@
+# arrays as properties, given by methods 2
+== begins
+@interface P : Struct
+@property Array<int> *xs;
+== run 0 w10.wyv
+- (String *)grow;
+- (String *)name;
+@end
+@implementation P
+- (String *)grow { self.xs = @[1, 2, 3]; return [self name]; }
+- (String *)name { return @"me"; }
+@end
+int main(void) { P a = [P new]; String *s = [a grow]; Log(@"%@ %zu", s, a.xs.count); return 0; }
+-- gives
+me 3
+== run 0 w2.wyv
+- (String *)grow;
+- (String *)name;
+@end
+@implementation P
+- (String *)grow { self.xs = @[1, 2, 3]; return @"grown"; }
+- (String *)name { return @"me"; }
+@end
+int main(void) { P a = [P new]; P b = [P new]; Log(@"%@ %zu", [b grow], b.xs.count); return 0; }
+-- gives
+grown 3
+== run 0 w14.wyv
+- (String *)grow;
+- (String *)name;
+@end
+@implementation P
+- (String *)grow { self.xs = @[1, 2, 3]; return [self name]; }
+- (String *)name { return @"me"; }
+@end
+int main(void) { P a = [P new]; if ([[a grow] length] > 0) { Log(@"%@ %zu", [[a grow] stringByAppendingString:@""], a.xs.count); } return 0; }
+-- gives
+me 3
+== run 0 w6.wyv
+- (String *)grow;
+- (String *)name;
+@end
+@implementation P
+- (String *)grow { self.xs = @[1, 2, 3]; return [String stringWithFormat:@"%zu", _xs.count]; }
+- (String *)name { return @"me"; }
+@end
+int main(void) { P a = [P new]; Log(@"%@ %zu", [a grow], (UInteger)3); return 0; }
+-- gives
+3 3
+== run 0 w18.wyv
+@property String *t;
+- (String *)grow;
+- (String *)name;
+@end
+@implementation P
+- (String *)grow { self.xs = @[1, 2, 3]; self.t = @"tt"; return @"grown"; }
+- (String *)name { return @"me"; }
+@end
+int main(void) { P a = [P new]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; String *s = [ps[0] grow]; Log(@"%@ %zu", s, ps[0].xs.count); return 0; }
+-- gives
+grown 3
+== run 0 w22.wyv
+@property String *t;
+- (String *)grow;
+- (String *)name;
+@end
+@implementation P
+- (String *)grow { self.xs = @[1, 2, 3]; self.t = @"tt"; return [String stringWithFormat:@"%zu", _xs.count]; }
+- (String *)name { return @"me"; }
+@end
+int main(void) { P a = [P new]; P b = [P new]; Log(@"%@ %zu", [b grow], b.xs.count); return 0; }
+-- gives
+3 3
+== run 0 w26.wyv
+@property String *t;
+- (String *)grow;
+- (String *)name;
+@end
+@implementation P
+- (String *)grow { self.xs = @[1, 2, 3]; self.t = @"tt"; return [self name]; }
+- (String *)name { return @"me"; }
+@end
+int main(void) { P a = [P new]; Log(@"%@ %zu", [a grow], (UInteger)3); return 0; }
+-- gives
+me 3
+== run 0 w30.wyv
+@property String *t;
+- (String *)grow;
+- (String *)name;
+@end
+@implementation P
+- (String *)grow { self.xs = @[1, 2, 3]; self.t = @"tt"; return self.t; }
+- (String *)name { return @"me"; }
+@end
+int main(void) { P a = [P new]; String *s = [a grow]; Log(@"%@ %zu", s, a.xs.count); return 0; }
+-- gives
+tt 3
+== run 0 w34.wyv
+@property String *t;
+- (String *)grow;
+- (String *)name;
+@end
+@implementation P
+- (String *)grow { self.xs = @[1, 2, 3]; self.t = @"tt"; return self.t; }
+- (String *)name { return @"me"; }
+@end
+int main(void) { P a = [P new]; if ([[a grow] length] > 0) { Log(@"%@ %zu", [[a grow] stringByAppendingString:@""], a.xs.count); } return 0; }
+-- gives
+tt 3
