@@ -7568,15 +7568,16 @@ tests["own pools"] = own_pools
 
 SCAN_OBJECTS = '0 none alone\n1 0 0\nann runs fast 3 | eve goes 6 | none\n3004010 5006000 4 7\n1ann,3ann,4reruns,5cy,\nbob runs 2 and cy runs 5 | alone\nann  ann  1; ann 8\nnobody none\ncycy runs 5 0\nnone\n'
 def scan_objects():
-    """A loop over the structs of an object makes only those whose strings are needed, and sees the same as before"""
+    """A loop over the structs of an object takes of each only the strings that are needed, and sees the same as before"""
     f = HERE / "tests/scan_objects.wyv"
     for how in ([], ["--quick"]):
         rc, out = run(WYVEC, "run", f, *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, SCAN_OBJECTS), (rc, out))
     with tempfile.TemporaryDirectory() as d:
         ll = Path(d) / "a.ll"; rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out); ir = ll.read_text()
-    for name, copies in (("has_what_", 0), ("linesOf_", 1), ("called_", 1), ("changed_", 1)):
+    for name in ("has_what_", "linesOf_", "called_", "changed_"):
         body = re.search(rf'^define [^\n]*@"?Facts_{name}"?\(.*?^}}', ir, re.S | re.M); expect(body, f"no Facts_{name}")
-        expect(("Fact_in_at_" in body.group(0)) == bool(copies), f"{name}: whole elements are {'not ' if copies else ''}taken")
+        # (`in:at:who:` sets a string)
+        expect("Fact_in_at_(" not in body.group(0), f"{name}: whole elements are taken")
 tests["scan objects"] = scan_objects
 
 def text_among():
