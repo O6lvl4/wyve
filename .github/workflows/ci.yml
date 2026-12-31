@@ -125,7 +125,7 @@ jobs:
       - run: |
           rustup toolchain install 1.100.0 --profile minimal -c llvm-tools -t wasm32-wasip1; rustup default 1.100.0
           cargo install --locked --git https://github.com/wyve-lang/llvm-irlink --rev 9e473234b8007a6bd20cd88c0d479285e8217376
-      - run: python3 test.py wasi
+      - run: command -v llvm-irlink && node --version && build/wyvec exe tests/scripts/sessions.wyv -o sessions && ./sessions build/wyvec wasi
 
   # The same compiler, built by rustc: it has to say what the one built by Rattle says.
   crate:
