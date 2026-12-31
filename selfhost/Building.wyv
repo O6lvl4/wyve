@@ -28,7 +28,7 @@
 @property BOOL isProgram;
 /// The machine and the pieces that `dump module` takes for the file with the number `n`
 + (Aim *)numbered:(UInteger)n;
-/// One piece for `mac-arm`, `mac-x86`, `linux-arm` or `linux-x86`; `nil` for something else
+/// One piece for `mac-arm`, `mac-x86`, `linux-arm`, `linux-x86`, or `mac-arm-sme` with a matrix unit; `nil` for something else
 + (Aim *)named:(String *)name;
 @end
 @implementation Aim
@@ -40,8 +40,8 @@
 }
 + (Aim *)named:(String *)name
 {
-    if (![@[@"mac-arm", @"mac-x86", @"linux-arm", @"linux-x86"] containsObject:name]) { return nil; }
-    Aim *t = [[Aim alloc] init]; t.isMac = [name hasPrefix:@"mac"]; t.isX86 = [name hasSuffix:@"x86"]; t.weight = 1000000000; t.many = 1; t.isProgram = YES;
+    if (![@[@"mac-arm", @"mac-x86", @"linux-arm", @"linux-x86", @"mac-arm-sme"] containsObject:name]) { return nil; }
+    Aim *t = [[Aim alloc] init]; t.isMac = [name hasPrefix:@"mac"]; t.isX86 = [name hasSuffix:@"x86"]; t.hasUnit = [name hasSuffix:@"sme"]; t.weight = 1000000000; t.many = 1; t.isProgram = YES;
     return t;
 }
 @end
