@@ -13,7 +13,7 @@
 // --broken damages clang's output on purpose; every damaged version must be refused.
 // Also --timeout and --exact-timeout, in seconds for each check, --jobs, and --keep FOLDER for the files.
 
-#import "../../tests/scripts/RegularExpression.wyv"
+#import "../../tests/scripts/Pattern.wyv"
 #import "../../tests/scripts/Rival.wyv"
 #import "../../selfhost/scripts/Programs.wyv"
 #import "../../selfhost/scripts/Shell.wyv"
@@ -82,7 +82,7 @@
 /// With `other` in the place of the match
 + (String *)text:(String *)text first:(RegularExpressionMatch *)m by:(String *)other;
 /// The words that `p` finds as its group 2 by others, as `from` and `to` pair them
-+ (String *)text:(String *)text swap:(RegularExpression *)p from:(Array<String *> *)from to:(Array<String *> *)to;
++ (String *)text:(String *)text swap:(Pattern *)p from:(Array<String *> *)from to:(Array<String *> *)to;
 @end
 
 /// One instruction of a listing. `place` is `""` for a line that says that the code refers to something outside
@@ -137,8 +137,8 @@
 @implementation Body
 + (Body *)of:(String *)given
 {
-    Body *b = [[Body alloc] init]; b.why = @""; b.types = [MutableArray array]; b.names = [MutableArray array]; String *text = [[RegularExpression literal:@" captures\\(\\w+\\)"] stringByReplacingMatchesInString:given withTemplate:@""];
-    RegularExpression *p = [RegularExpression literal:@"^define void @(\\S+)\\((.*?)\\)[^{\\n]*\\{\\n(.*?)^\\}" options:AnchorsMatchLines | DotMatchesLineSeparators]; RegularExpressionMatch *m = [p firstMatchInString:text]; if (!m) { b.why = @"no function that gives nothing"; return b; }
+    Body *b = [[Body alloc] init]; b.why = @""; b.types = [MutableArray array]; b.names = [MutableArray array]; String *text = [[Pattern literal:@" captures\\(\\w+\\)"] stringByReplacingMatchesInString:given withTemplate:@""];
+    Pattern *p = [Pattern literal:@"^define void @(\\S+)\\((.*?)\\)[^{\\n]*\\{\\n(.*?)^\\}" across:YES]; RegularExpressionMatch *m = [p firstMatchInString:text]; if (!m) { b.why = @"no function that gives nothing"; return b; }
     b.name = [m substringAtIndex:1]; b.lines = [m substringAtIndex:3]; UInteger whole = 0;
     for (String *x in [[m substringAtIndex:2] componentsSeparatedByString:@", "]) { Array<String *> *words = [x componentsSeparatedByString:@" "]; [b.types addObject:words[0]]; [b.names addObject:words[words.count - 1]]; if ([words[0] isEqualToString:@"i64"]) { whole += 1; } }
     if (whole != 1) { b.why = @"anything but one UInteger parameter"; }
@@ -148,7 +148,7 @@
 {
     String *body = self.lines; MutableString *places = [MutableString string]; MutableArray<String *> *takes = [MutableArray array]; MutableString *before = [MutableString string];
     for (UInteger k = 0; k < self.types.count; k++) {
-        String *type = self.types[k]; RegularExpression *use = [RegularExpression literal:[[RegularExpression escapedPatternForString:self.names[k]] stringByAppendingString:@"(?![\\w.])"]];
+        String *type = self.types[k]; Pattern *use = [Pattern literal:[[Pattern escaped:self.names[k]] stringByAppendingString:@"(?![\\w.])"]];
         if ([type isEqualToString:@"ptr"]) { [places appendFormat:@"@m%zu = external global [%zu x i32], align 4\n", k, n]; body = [use stringByReplacingMatchesInString:body withTemplate:[String stringWithFormat:@"@m%zu", k]]; }
         else if ([type isEqualToString:@"i64"]) { body = [use stringByReplacingMatchesInString:body withTemplate:[String stringWithFormat:@"%zu", n]]; }
         else {
@@ -156,7 +156,7 @@
             if (words) { [before appendFormat:@"  %@ = bitcast float %%fp%zu to i32\n", self.names[k], k]; } else { body = [use stringByReplacingMatchesInString:body withTemplate:[String stringWithFormat:@"%%fp%zu", k]]; }
         }
     }
-    body = [[RegularExpression literal:@", ![\\w.]+ !\\d+"] stringByReplacingMatchesInString:body withTemplate:@""]; String *first = @"start:"; RegularExpression *label = [RegularExpression literal:@"\\A\\S+:"];
+    body = [[Pattern literal:@", ![\\w.]+ !\\d+"] stringByReplacingMatchesInString:body withTemplate:@""]; String *first = @"start:"; Pattern *label = [Pattern literal:@"\\A\\S+:"];
     if ([label firstMatchInString:body]) { UInteger end = [Programs find:@"\n" in:body from:0]; first = [body substringToIndex:end]; body = [body substringFromIndex:end + 1]; }
     return [String stringWithFormat:@"%@%@define void @k(%@) {\n%@\n%@%@}\n", [Spelled target], [places copy], [takes componentsJoinedByString:@", "], first, [before copy], body];
 }
@@ -177,12 +177,12 @@
 + (UInt32)bits:(String *)literal { double v = [literal hasPrefix:@"0x"] ? [Bits toDouble:[Machine hex:[literal substringFromIndex:2]]] : [literal doubleValue]; return (UInt32)[Bits ofFloat:(float)v]; }
 + (Entry *)folded:(String *)given
 {
-    String *text = given; RegularExpression *p = [RegularExpression literal:[String stringWithFormat:@"^\\s*(%%\\S+) = fdiv float (%@), (%@)\\n", [Spelled number], [Spelled number]]];
+    String *text = given; Pattern *p = [Pattern literal:[String stringWithFormat:@"^\\s*(%%\\S+) = fdiv float (%@), (%@)\\n", [Spelled number], [Spelled number]]];
     while (YES) {
         RegularExpressionMatch *m = [p firstMatchInString:text]; if (!m) { break; }
         float a = [Bits toFloat:(UInt64)[Spelled bits:[m substringAtIndex:2]]]; float b = [Bits toFloat:(UInt64)[Spelled bits:[m substringAtIndex:3]]]; if (b == 0.0f) { return [Entry named:@"" text:@"" why:@"a literal divided by zero"]; }
         String *own = [m substringAtIndex:1]; String *line = [m substringAtIndex:0]; String *to = [String stringWithFormat:@"0x%016llX", [Bits ofDouble:(double)(a / b)]];
-        text = [[RegularExpression literal:[[RegularExpression escapedPatternForString:own] stringByAppendingString:@"(?![\\w.])"]] stringByReplacingMatchesInString:[text stringByReplacingOccurrencesOfString:line withString:@""] withTemplate:to];
+        text = [[Pattern literal:[[Pattern escaped:own] stringByAppendingString:@"(?![\\w.])"]] stringByReplacingMatchesInString:[text stringByReplacingOccurrencesOfString:line withString:@""] withTemplate:to];
     }
     return [Entry named:@"" text:text why:@""];
 }
@@ -190,15 +190,15 @@
 + (String *)order:(String *)a and:(String *)b fixed:(Array<String *> *)fixed { BOOL turns = [Spelled stays:a fixed:fixed] && ![Spelled stays:b fixed:fixed]; return turns ? [String stringWithFormat:@"%@, %@", b, a] : [String stringWithFormat:@"%@, %@", a, b]; }
 + (Entry *)words:(String *)given
 {
-    MutableArray<String *> *fixed = [MutableArray array]; String *head = [given substringToIndex:[Programs find:@"{" in:given from:0]]; for (RegularExpressionMatch *m in [[RegularExpression literal:@"\\bfloat (%[\\w.]+)(?=[,)])"] matchesInString:head]) { [fixed addObject:[m substringAtIndex:1]]; }
+    MutableArray<String *> *fixed = [MutableArray array]; String *head = [given substringToIndex:[Programs find:@"{" in:given from:0]]; for (RegularExpressionMatch *m in [[Pattern literal:@"\\bfloat (%[\\w.]+)(?=[,)])"] matchesInString:head]) { [fixed addObject:[m substringAtIndex:1]]; }
     Entry *folded = [Spelled folded:given]; if (folded.why.length > 0) { return folded; } MutableArray<String *> *out = [MutableArray array]; UInteger i = 0;
-    RegularExpression *fma = [RegularExpression literal:@"^(\\s*%\\S+ = )(?:tail )?call (\\S+|<\\d+ x float>) @llvm\\.fma\\.\\w+\\((.*?)\\)(?: #\\d+)?$"]; RegularExpression *one = [RegularExpression literal:@"\\A\\s*(%\\S+) = f(add|sub|mul|neg|ma) (float|<\\d+ x float>) (.*)$"]; RegularExpression *comma = [RegularExpression literal:@", (?![^<(]*[>)])"];
+    Pattern *fma = [Pattern literal:@"^(\\s*%\\S+ = )(?:tail )?call (\\S+|<\\d+ x float>) @llvm\\.fma\\.\\w+\\((.*?)\\)(?: #\\d+)?$"]; Pattern *one = [Pattern literal:@"\\A\\s*(%\\S+) = f(add|sub|mul|neg|ma) (float|<\\d+ x float>) (.*)$"]; Pattern *comma = [Pattern literal:@", (?![^<(]*[>)])"];
     for (String *each in [folded.text componentsSeparatedByString:@"\n"]) {
         String *l = each; UInteger at = i; i += 1;
         RegularExpressionMatch *f = [fma firstMatchInString:l]; if (f) { String *type = [[f substringAtIndex:2] stringByAppendingString:@" "]; l = [String stringWithFormat:@"%@fma %@%@", [f substringAtIndex:1], type, [[f substringAtIndex:3] stringByReplacingOccurrencesOfString:type withString:@""]]; }
         RegularExpressionMatch *m = [one firstMatchInString:l]; if (!m) { [out addObject:l]; continue; }
         String *own = [m substringAtIndex:1]; String *op = [m substringAtIndex:2]; String *type = [m substringAtIndex:3]; Array<String *> *args = [[comma stringByReplacingMatchesInString:[m substringAtIndex:4] withTemplate:@"\n"] componentsSeparatedByString:@"\n"];
-        UInteger want = [op isEqualToString:@"neg"] ? 1 : [op isEqualToString:@"ma"] ? 3 : 2; if (args.count != want) { return [Entry named:@"" text:@"" why:[[RegularExpression literal:@"^\\s+"] stringByReplacingMatchesInString:l withTemplate:@""]]; }
+        UInteger want = [op isEqualToString:@"neg"] ? 1 : [op isEqualToString:@"ma"] ? 3 : 2; if (args.count != want) { return [Entry named:@"" text:@"" why:[[Pattern literal:@"^\\s+"] stringByReplacingMatchesInString:l withTemplate:@""]]; }
         BOOL isOne = [type isEqualToString:@"float"]; String *sign = isOne ? @"-2147483648" : @"splat (i32 -2147483648)"; String *ones = isOne ? @"-1" : @"splat (i32 -1)";
         if (want == 1) { [out addObject:[String stringWithFormat:@"  %@ = xor %@ %@, %@", own, type, args[0], sign]]; continue; }
         String *with = @"and"; String *two = @"";
@@ -207,14 +207,14 @@
         if (want == 3) { [out addObject:[String stringWithFormat:@"  %%mul%zu = or %@ %@", at, type, two]]; two = [String stringWithFormat:@"%%mul%zu, %@", at, args[2]]; }
         [out addObject:[String stringWithFormat:@"  %%op%zu = %@ %@ %@", at, with, type, two]]; [out addObject:[String stringWithFormat:@"  %@ = xor %@ %%op%zu, %@", own, type, at, ones]];
     }
-    String *text = [out componentsJoinedByString:@"\n"]; RegularExpression *left = [RegularExpression literal:@"= (f[a-z]+|(?:tail )?call|[su]itofp) .*"]; RegularExpressionMatch *rest = [left firstMatchInString:text]; if (rest) { return [Entry named:@"" text:@"" why:[[rest substringAtIndex:0] substringFromIndex:2]]; }
-    RegularExpression *p = [RegularExpression literal:[String stringWithFormat:@"(?<![\\w.])(?:%@)", [Spelled number]]]; MutableString *s = [MutableString string]; UInteger from = 0;
+    String *text = [out componentsJoinedByString:@"\n"]; Pattern *left = [Pattern literal:@"= (f[a-z]+|(?:tail )?call|[su]itofp) .*"]; RegularExpressionMatch *rest = [left firstMatchInString:text]; if (rest) { return [Entry named:@"" text:@"" why:[[rest substringAtIndex:0] substringFromIndex:2]]; }
+    Pattern *p = [Pattern literal:[String stringWithFormat:@"(?<![\\w.])(?:%@)", [Spelled number]]]; MutableString *s = [MutableString string]; UInteger from = 0;
     for (RegularExpressionMatch *m in [p matchesInString:text]) { Range w = [m range]; [s appendString:[text substringFrom:from length:w.location - from]]; [s appendFormat:@"%u", [Spelled bits:[m substringAtIndex:0]]]; from = w.location + w.length; }
-    [s appendString:[text substringFromIndex:from]]; return [Entry named:@"" text:[[RegularExpression literal:@"\\bfloat\\b"] stringByReplacingMatchesInString:[s copy] withTemplate:@"i32"] why:@""];
+    [s appendString:[text substringFromIndex:from]]; return [Entry named:@"" text:[[Pattern literal:@"\\bfloat\\b"] stringByReplacingMatchesInString:[s copy] withTemplate:@"i32"] why:@""];
 }
 + (void)kernels:(String *)text into:(MutableArray<Entry *> *)out
 {
-    RegularExpression *p = [RegularExpression literal:@"^define [^@\\n]*@([\\w.]+)\\(.*?^\\}\\n" options:AnchorsMatchLines | DotMatchesLineSeparators]; for (RegularExpressionMatch *m in [p matchesInString:text]) { [out addObject:[Entry named:[m substringAtIndex:1] text:[m substringAtIndex:0] why:@""]]; }
+    Pattern *p = [Pattern literal:@"^define [^@\\n]*@([\\w.]+)\\(.*?^\\}\\n" across:YES]; for (RegularExpressionMatch *m in [p matchesInString:text]) { [out addObject:[Entry named:[m substringAtIndex:1] text:[m substringAtIndex:0] why:@""]]; }
 }
 + (void)damaged:(String *)text machine:(BOOL)machine into:(MutableArray<Entry *> *)out
 {
@@ -234,13 +234,13 @@
         [all addObject:(Damage){@"fma rounded twice", @"(%\\S+) = (?:tail )?call (<\\d+ x float>) @llvm\\.fma\\.\\w+\\(\\2 (%\\S+), \\2 (%\\S+), \\2 (%\\S+)\\)", @"%twice = fmul $2 $3, $4\n  $1 = fadd $2 %twice, $5", 1, 0}];
     }
     for (Damage d in all) {
-        RegularExpression *p = [RegularExpression literal:d.old]; RegularExpressionMatch *m = [p firstMatchInString:text]; if (!m) { continue; }
+        Pattern *p = [Pattern literal:d.old]; RegularExpressionMatch *m = [p firstMatchInString:text]; if (!m) { continue; }
         String *other = d.other; if ([other containsString:@"<N>"]) { Integer n = [[m substringAtIndex:2] integerValue] * (Integer)d.times + d.plus; other = [other stringByReplacingOccurrencesOfString:@"<N>" withString:[String stringWithFormat:@"%zd", n]]; }
         String *new = [Spelled text:text first:m by:[p replacementStringForResult:m template:other]]; if (![new isEqualToString:text]) { [out addObject:[Entry named:d.what text:new why:@""]]; }
     }
 }
 + (String *)text:(String *)text first:(RegularExpressionMatch *)m by:(String *)other { Range w = [m range]; UInteger end = w.location + w.length; return [String stringWithFormat:@"%@%@%@", [text substringToIndex:w.location], other, [text substringFromIndex:end]]; }
-+ (String *)text:(String *)text swap:(RegularExpression *)p from:(Array<String *> *)from to:(Array<String *> *)to
++ (String *)text:(String *)text swap:(Pattern *)p from:(Array<String *> *)from to:(Array<String *> *)to
 {
     MutableString *s = [MutableString string]; UInteger at = 0;
     for (RegularExpressionMatch *m in [p matchesInString:text]) { Range w = [m range]; [s appendString:[text substringFrom:at length:w.location - at]]; for (UInteger i = 0; i < from.count; i++) { if ([[m substringAtIndex:2] isEqualToString:from[i]]) { [s appendFormat:@"%@%@%@", [m substringAtIndex:1], to[i], [m substringAtIndex:3]]; break; } } at = w.location + w.length; }
@@ -248,9 +248,9 @@
 }
 + (String *)allWrong:(String *)text machine:(BOOL)machine
 {
-    if (machine) { return [Spelled text:text swap:[RegularExpression literal:@"^(\\t)(fadd|fsub|fmul|fmadd)()(?=\\ts)"] from:@[@"fadd", @"fsub", @"fmul", @"fmadd"] to:@[@"fsub", @"fadd", @"fnmul", @"fmsub"]]; }
-    String *t = [[RegularExpression literal:@"(@llvm\\.fma\\.f32\\(float [^,]+, float [^,]+, float )[^)]+\\)"] stringByReplacingMatchesInString:text withTemplate:@"$10.000000e+00)"];
-    return [Spelled text:t swap:[RegularExpression literal:@"(= )(fadd|fsub|fmul)( )"] from:@[@"fadd", @"fsub", @"fmul"] to:@[@"fsub", @"fadd", @"fadd"]];
+    if (machine) { return [Spelled text:text swap:[Pattern literal:@"^(\\t)(fadd|fsub|fmul|fmadd)()(?=\\ts)"] from:@[@"fadd", @"fsub", @"fmul", @"fmadd"] to:@[@"fsub", @"fadd", @"fnmul", @"fmsub"]]; }
+    String *t = [[Pattern literal:@"(@llvm\\.fma\\.f32\\(float [^,]+, float [^,]+, float )[^)]+\\)"] stringByReplacingMatchesInString:text withTemplate:@"$10.000000e+00)"];
+    return [Spelled text:t swap:[Pattern literal:@"(= )(fadd|fsub|fmul)( )"] from:@[@"fadd", @"fsub", @"fmul"] to:@[@"fsub", @"fadd", @"fadd"]];
 }
 @end
 
@@ -259,9 +259,9 @@
 + (UInt64)hex:(String *)digits { UInt64 n = 0; for (Byte c in digits) { n = n << 4 | (UInt64)(c <= '9' ? c - '0' : c >= 'a' ? c - 'a' + 10 : c - 'A' + 10); } return n; }
 + (void)functions:(String *)symbols listing:(String *)listing into:(MutableArray<Entry *> *)out
 {
-    BOOL isMac = [listing containsString:@"file format mach-o"]; RegularExpression *symbol = [RegularExpression literal:isMac ? @"^([0-9a-f]+) [Tt] _([A-Za-z]\\S*)$" : @"^([0-9a-f]+) [Tt] ([A-Za-z]\\S*)$"]; MutableArray<UInt64> *starts = [MutableArray array]; MutableArray<String *> *names = [MutableArray array];
+    BOOL isMac = [listing containsString:@"file format mach-o"]; Pattern *symbol = [Pattern literal:isMac ? @"^([0-9a-f]+) [Tt] _([A-Za-z]\\S*)$" : @"^([0-9a-f]+) [Tt] ([A-Za-z]\\S*)$"]; MutableArray<UInt64> *starts = [MutableArray array]; MutableArray<String *> *names = [MutableArray array];
     for (RegularExpressionMatch *m in [symbol matchesInString:symbols]) { if (![[m substringAtIndex:2] isEqualToString:@"ltmp0"]) { [starts addObject:[Machine hex:[m substringAtIndex:1]]]; [names addObject:[m substringAtIndex:2]]; } }
-    RegularExpression *line = [RegularExpression literal:@"\\A\\s*([0-9a-f]+): ([0-9a-f]{8})\\s+(\\S.*)$"]; RegularExpression *refers = [RegularExpression literal:@"_RELOC_|R_AARCH64_"]; RegularExpression *comment = [RegularExpression literal:@";|//"]; RegularExpression *ends = [RegularExpression literal:@"^\\s+|\\s+$"]; MutableArray<Instruction> *code = [MutableArray array]; String *now = @"";
+    Pattern *line = [Pattern literal:@"\\A\\s*([0-9a-f]+): ([0-9a-f]{8})\\s+(\\S.*)$"]; Pattern *refers = [Pattern literal:@"_RELOC_|R_AARCH64_"]; Pattern *comment = [Pattern literal:@";|//"]; Pattern *ends = [Pattern literal:@"^\\s+|\\s+$"]; MutableArray<Instruction> *code = [MutableArray array]; String *now = @"";
     for (String *l in [listing componentsSeparatedByString:@"\n"]) {
         RegularExpressionMatch *m = [line firstMatchInString:l];
         if (m) {
@@ -276,7 +276,7 @@
 {
     for (Instruction c in code) { if (c.place.length == 0) { return [Entry named:name text:@"" why:[@"code that refers outside itself: " stringByAppendingString:c.text]]; } }
     MutableArray<String *> *here = [MutableArray array]; for (Instruction c in code) { [here addObject:c.place]; } MutableArray<String *> *targets = [MutableArray array]; MutableArray<String *> *lines = [MutableArray array];
-    RegularExpression *jump = [RegularExpression literal:@"\\b0x([0-9a-f]+) <[^>]*>"]; RegularExpression *floats = [RegularExpression literal:@"\\A(f(?:add|sub|mul|mla|neg))\\t(v\\d+\\.4s.*)$"]; RegularExpression *hex = [RegularExpression literal:@"#(-?)0x([0-9a-f]+)"];
+    Pattern *jump = [Pattern literal:@"\\b0x([0-9a-f]+) <[^>]*>"]; Pattern *floats = [Pattern literal:@"\\A(f(?:add|sub|mul|mla|neg))\\t(v\\d+\\.4s.*)$"]; Pattern *hex = [Pattern literal:@"#(-?)0x([0-9a-f]+)"];
     for (Instruction c in code) {
         String *l = c.text; MutableString *s = [MutableString string]; UInteger at = 0;
         for (RegularExpressionMatch *m in [jump matchesInString:l]) { String *to = [m substringAtIndex:1]; Range w = [m range]; if (![here containsObject:to]) { return [Entry named:name text:@"" why:@"a jump out of the function"]; } [targets addObject:to]; [s appendFormat:@"%@.LBB0_%@", [l substringFrom:at length:w.location - at], to]; at = w.location + w.length; }
@@ -293,16 +293,16 @@
 }
 + (Entry *)words:(String *)given
 {
-    String *text = given; MutableArray<String *> *found = [MutableArray array]; for (RegularExpressionMatch *m in [[RegularExpression literal:@"\\b[vqdsb](\\d+)\\b"] matchesInString:text]) { [found addObject:[m substringAtIndex:1]]; } Integer spare = -1; Integer hold = -1;
+    String *text = given; MutableArray<String *> *found = [MutableArray array]; for (RegularExpressionMatch *m in [[Pattern literal:@"\\b[vqdsb](\\d+)\\b"] matchesInString:text]) { [found addObject:[m substringAtIndex:1]]; } Integer spare = -1; Integer hold = -1;
     for (Integer k = 0; k < 24 && spare < 0; k++) { Integer r = k < 16 ? k + 16 : k - 16; if (![found containsObject:[String stringWithFormat:@"%zd", r]]) { spare = r; } }
     if (spare < 0) {
         // borrow one that belongs to the caller, and give it back at every return
         for (Integer r = 8; r < 16 && spare < 0; r++) { if (![found containsObject:[String stringWithFormat:@"%zd", r]]) { spare = r; } }
-        for (Integer r = 9; r < 18 && hold < 0; r++) { RegularExpression *p = [RegularExpression literal:[String stringWithFormat:@"\\b[xw]%zd\\b", r]]; if (![p firstMatchInString:text]) { hold = r; } }
+        for (Integer r = 9; r < 18 && hold < 0; r++) { Pattern *p = [Pattern literal:[String stringWithFormat:@"\\b[xw]%zd\\b", r]]; if (![p firstMatchInString:text]) { hold = r; } }
         if (spare < 0 || hold < 0) { return [Entry named:@"" text:@"" why:@"no spare register"]; }
-        RegularExpressionMatch *top = [[RegularExpression literal:@"^\\w+:$"] firstMatchInString:text]; if (top) { text = [Spelled text:text first:top by:[String stringWithFormat:@"%@\n\tfmov\tx%zd, d%zd", [top substringAtIndex:0], hold, spare]]; } text = [[RegularExpression literal:@"^\\tret$"] stringByReplacingMatchesInString:text withTemplate:[String stringWithFormat:@"\tfmov\td%zd, x%zd\n\tret", spare, hold]];
+        RegularExpressionMatch *top = [[Pattern literal:@"^\\w+:$"] firstMatchInString:text]; if (top) { text = [Spelled text:text first:top by:[String stringWithFormat:@"%@\n\tfmov\tx%zd, d%zd", [top substringAtIndex:0], hold, spare]]; } text = [[Pattern literal:@"^\\tret$"] stringByReplacingMatchesInString:text withTemplate:[String stringWithFormat:@"\tfmov\td%zd, x%zd\n\tret", spare, hold]];
     }
-    MutableArray<String *> *out = [MutableArray array]; RegularExpression *one = [RegularExpression literal:@"\\A\\tf(add|sub|mul|mla|neg|madd)(\\.4s)?\\t([vs]\\d+(?:, [vs]\\d+)+)(?:\\[(\\d)\\])?$"]; RegularExpression *other = [RegularExpression literal:@"\\A\\tf(?!mov\\b)"];
+    MutableArray<String *> *out = [MutableArray array]; Pattern *one = [Pattern literal:@"\\A\\tf(add|sub|mul|mla|neg|madd)(\\.4s)?\\t([vs]\\d+(?:, [vs]\\d+)+)(?:\\[(\\d)\\])?$"]; Pattern *other = [Pattern literal:@"\\A\\tf(?!mov\\b)"];
     for (String *l in [text componentsSeparatedByString:@"\n"]) {
         RegularExpressionMatch *m = [one firstMatchInString:l]; if (!m) { if ([other firstMatchInString:l]) { return [Entry named:@"" text:@"" why:[l substringFromIndex:1]]; } [out addObject:l]; continue; }
         String *op = [m substringAtIndex:1]; BOOL isVector = [m substringAtIndex:2].length > 0; BOOL hasLane = [m substringAtIndex:4].length > 0; String *all = [m substringAtIndex:3]; MutableArray<Integer> *r = [MutableArray array]; for (String *x in [all componentsSeparatedByString:@", "]) { [r addObject:[[x substringFromIndex:1] integerValue]]; }
@@ -329,7 +329,7 @@
     // it must assemble back to the bytes in kernels.o
     String *llvm = @"/usr/lib/llvm-24/bin/"; BOOL ok = [self inside:[llvm stringByAppendingString:@"llvm-nm kernels.o"] to:@"kernels.nm"]; if (ok) { ok = [self inside:[llvm stringByAppendingString:@"llvm-objdump -d -r kernels.o"] to:@"kernels.dis"]; }
     if (!ok) { Log(@"cannot read kernels.o"); return; }
-    MutableArray<Entry *> *all = [MutableArray array]; [Machine functions:[Programs read:[self.folder stringByAppendingString:@"/kernels.nm"]] listing:[Programs read:[self.folder stringByAppendingString:@"/kernels.dis"]] into:all]; RegularExpression *word = [RegularExpression literal:@"^\\s*[0-9a-f]+: ([0-9a-f]{8})\\s"];
+    MutableArray<Entry *> *all = [MutableArray array]; [Machine functions:[Programs read:[self.folder stringByAppendingString:@"/kernels.nm"]] listing:[Programs read:[self.folder stringByAppendingString:@"/kernels.dis"]] into:all]; Pattern *word = [Pattern literal:@"^\\s*[0-9a-f]+: ([0-9a-f]{8})\\s"];
     for (Entry *e in all) {
         if (![Entry of:e.name in:text]) { continue; } if (e.why.length > 0) { [out addObject:e]; continue; }
         Array<String *> *two = [e.text componentsSeparatedByString:[Machine mark]]; [two[0] writeToFile:[String stringWithFormat:@"%@/%@.s", self.folder, e.name]]; String *back = [e.name stringByAppendingString:@".back"];
@@ -349,12 +349,12 @@
     Result<String *> *lifted = [String stringWithContentsOfFile:[at stringByAppendingString:@"/in.lifted.ll"]];
     if (!lifted.ok) { String *t = [Programs read:[String stringWithFormat:@"%@/%@", self.folder, said]]; w.why = [@"arm-tv could not lift it: " stringByAppendingString:t.length > 300 ? [t substringFromIndex:t.length - 300] : t]; return w; }
     // what the lifter wants to hold: false is undefined behaviour here, which the check refuses
-    String *text = [lifted.value stringByReplacingOccurrencesOfString:@"@llvm.assert(" withString:@"@llvm.assume("]; MutableArray<String *> *all = [MutableArray array]; for (RegularExpressionMatch *m in [[RegularExpression literal:@"^declare .*?(?= #\\d+$|$)"] matchesInString:text]) { [all addObject:[m substringAtIndex:0]]; }
+    String *text = [lifted.value stringByReplacingOccurrencesOfString:@"@llvm.assert(" withString:@"@llvm.assume("]; MutableArray<String *> *all = [MutableArray array]; for (RegularExpressionMatch *m in [[Pattern literal:@"^declare .*?(?= #\\d+$|$)"] matchesInString:text]) { [all addObject:[m substringAtIndex:0]]; }
     [declares setString:[all componentsJoinedByString:@"\n"]]; return [Body of:text];
 }
 - (void)add:(String *)name length:(UInteger)n source:(String *)source target:(String *)target machine:(BOOL)machine limit:(UInteger)limit
 {
-    Check *c = [[Check alloc] init]; c.name = name; c.length = n; c.base = [[RegularExpression literal:@"\\W+"] stringByReplacingMatchesInString:[String stringWithFormat:@"%@_%zu", name, n] withTemplate:@"_"]; c.verdict = @""; c.why = @"";
+    Check *c = [[Check alloc] init]; c.name = name; c.length = n; c.base = [[Pattern literal:@"\\W+"] stringByReplacingMatchesInString:[String stringWithFormat:@"%@_%zu", name, n] withTemplate:@"_"]; c.verdict = @""; c.why = @"";
     [source writeToFile:[String stringWithFormat:@"%@/%@.src.ll", self.folder, c.base]]; [target writeToFile:[String stringWithFormat:@"%@/%@.tgt.ll", self.folder, c.base]]; [self.checks addObject:c];
     [self.commands addObject:[String stringWithFormat:@"cd %@ && s=$(date +%%s); docker exec -w /w %@ timeout %zu alive-tv --disable-undef-input --smt-to=%zu --src-unroll=%zu --tgt-unroll=%zu%@ %@.src.ll %@.tgt.ll >%@.txt 2>&1; echo $(($(date +%%s) - s)) >%@.time",
         [Shell quoted:self.folder], self.box, limit, limit * 1000, n + 2, n + 2, machine ? @" --tgt-is-asm" : @"", c.base, c.base, c.base, c.base]];
@@ -401,7 +401,7 @@
     // each check is a script of its own, some at a time
     for (UInteger i = 0; i < self.commands.count; i++) { [self.commands[i] writeToFile:[String stringWithFormat:@"%@/check%zu.sh", self.folder, i]]; }
     [Shell run:[String stringWithFormat:@"cd %@ && i=0; while [ $i -lt %zu ]; do echo check$i.sh; i=$((i+1)); done | xargs -P %zu -I @@ sh @@", [Shell quoted:self.folder], self.commands.count, self.jobs]];
-    RegularExpression *first = [RegularExpression literal:@"ERROR: .*"]; RegularExpression *second = [RegularExpression literal:@"error: .*"];
+    Pattern *first = [Pattern literal:@"ERROR: .*"]; Pattern *second = [Pattern literal:@"error: .*"];
     for (Check *c in self.checks) {
         String *o = [Programs read:[String stringWithFormat:@"%@/%@.txt", self.folder, c.base]]; RegularExpressionMatch *m = [first firstMatchInString:o]; if (!m) { m = [second firstMatchInString:o]; } c.why = @""; if (m) { c.why = [m substringAtIndex:0]; }
         c.verdict = [o containsString:@"1 correct transformations"] ? @"correct" : [o containsString:@"1 incorrect transformations"] ? @"refused" : @"undecided"; Integer t = [[Programs read:[String stringWithFormat:@"%@/%@.time", self.folder, c.base]] integerValue]; c.seconds = t > 0 ? (UInteger)t : 0;
@@ -470,7 +470,7 @@
 + (void)numbers:(String *)list into:(MutableArray<UInteger> *)out { [out removeAllObjects]; for (String *x in [list componentsSeparatedByString:@","]) { Result<Integer> *n = [x parseInteger]; if (n.ok) { if (n.value >= 0) { [out addObject:(UInteger)n.value]; } } } }
 + (BOOL)is:(String *)part file:(String *)file in:(String *)folder said:(String *)said
 {
-    RegularExpressionMatch *m = [[RegularExpression literal:[String stringWithFormat:@"\"%@\":\\s*\\{[^}]*\"sha256\":\\s*\"([0-9a-f]+)\"", part]] firstMatchInString:said]; String *sum = m ? [m substringAtIndex:1] : @"none";
+    RegularExpressionMatch *m = [[Pattern literal:[String stringWithFormat:@"\"%@\":\\s*\\{[^}]*\"sha256\":\\s*\"([0-9a-f]+)\"", part]] firstMatchInString:said]; String *sum = m ? [m substringAtIndex:1] : @"none";
     if ([Shell run:[String stringWithFormat:@"cd %@ && { shasum -a 256 %@ 2>/dev/null || sha256sum %@; } | grep -q '^%@ '", [Shell quoted:folder], file, file, sum]]) { return YES; }
     Log(@"%@ is not the one evidence.json speaks of", file); return NO;
 }
