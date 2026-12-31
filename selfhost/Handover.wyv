@@ -321,7 +321,7 @@
     for (UInteger j = 0; j < job.passed.count; j++) {
         String *p = s.params[job.places[j]].name; BOOL comesBack = NO; String *g = [self.seen grown:job.passed[j]]; String *n = [Bringing bound:p in:said.bounds];
         for (NamePair q in shape.grows) { if ([Ways is:p in:[@".in." stringByAppendingString:q.first]]) { comesBack = YES; } }
-        if (g.length == 0 || n.length == 0 || comesBack) { continue; }
+        if (g.length == 0 || [g hasPrefix:@"."] || n.length == 0 || comesBack) { continue; }
         UInteger star = [Plainly star:n]; Expr *many = [self given:star > 0 ? [n substringToIndex:star] : n of:s in:job.given];
         if (star > 0) { many = [Expr make:Mul of:many and:[self given:[n substringFromIndex:star + 1] of:s in:job.given]]; }
         Expr *moved = [Bringing moved:job.given[job.places[j]]]; if (moved == nil) { moved = [Bringing number:0]; }
