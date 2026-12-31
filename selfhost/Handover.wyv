@@ -328,6 +328,12 @@
         // only what is wrong with it matters
         [self value:[Expr make:Sub of:[Expr make:Sub of:[Ways variable:[g stringByAppendingString:@".count"]] and:moved] and:many] as:UInt64Number];
         if ([self failed]) { return NO; }
+        // what is behind `count` is room, and no part of the array: `moved + 0 * (count - moved - many)` stops there, and LLVM sees through it
+        Expr *count = [Ways variable:[g stringByAppendingString:@".count"]]; BOOL isWhole = [Bringing moved:job.given[job.places[j]]] == nil && [many isName:count.name];
+        Val *checked = [self value:isWhole ? moved : [Expr make:Add of:[self place:moved] and:[Expr make:Mul of:[Bringing number:0] and:[Expr make:Sub of:[Expr make:Sub of:count and:[self place:moved]] and:many]]] as:UInt64Number];
+        if ([self failed]) { return NO; }
+        if (isWhole) { continue; }
+        UInteger nth = 0; for (Argument *a in job.call.args) { if (!a.isPointer) { continue; } if (nth == j) { a.value = checked; } nth += 1; }
     }
     return YES;
 }
