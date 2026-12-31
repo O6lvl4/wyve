@@ -5,7 +5,6 @@
 #import "Typed.wyv"
 #import "Spans.wyv"
 #import "Facts.wyv"
-#import "Rounds.wyv"
 
 /// What stands beside `i` in a subscript: nothing, a value that stays, or a number that is taken away, or a value that stays and is taken away. Or `i`
 /// goes from a value that stays, by so many or down by one; or it is somewhere, but known to be within.
@@ -121,7 +120,7 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 + (Val *)make:(Number)t op:(Op)op of:(Val *)a and:(Val *)b { Val *v = [Val make:BinVal type:t]; v.op = op; [v.parts addObject:a]; [v.parts addObject:b]; return v; }
 + (Val *)int:(Op)op of:(Val *)a and:(Val *)b { return [Swept make:IntNumber op:op of:a and:b]; }
 + (Code *)repeat:(Val *)c body:(Array<Code *> *)b { return [Facts repeat:c body:b]; }
-+ (Code *)when:(Val *)c then:(Array<Code *> *)a otherwise:(Array<Code *> *)b { return [Rounds when:c then:a otherwise:b]; }
++ (Code *)when:(Val *)c then:(Array<Code *> *)a otherwise:(Array<Code *> *)b { Code *w = [Code when:c]; [w.body addObjectsFromArray:a]; [w.otherwise addObjectsFromArray:b]; return w; }
 + (BOOL)is:(Val *)e word:(String *)x { return e.kind == VarVal && e.type == UInt64Number && [e.name isEqualToString:x]; }
 + (BOOL)is:(Val *)e number:(UInt64)k { return e.kind == LitVal && e.type == UInt64Number && e.bits == k; }
 + (UInt64)bitsOf:(Int64)n { return n < 0 ? 4294967296 - (UInt64)(0 - n) : (UInt64)n; }

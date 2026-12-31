@@ -39,6 +39,7 @@ pub fn written(folder: &str, at: usize, path: &str) {
     let mut all = Vec::new();
     for (_, d) in p.iter() {
         if let Def::Fun(f) = d {
+            let given = f.clone();
             let mut f = f.clone();
             f.body = wyve::opt::told_facts(&f.body);
             let mut loops = Vec::new();
@@ -46,14 +47,15 @@ pub fn written(folder: &str, at: usize, path: &str) {
                 loops.push((c.clone(), (**b).clone()));
             });
             if !loops.is_empty() {
-                all.push((f, loops));
+                all.push((f, loops, given));
             }
         }
     }
     let (mut before, mut after) = (Vec::new(), Vec::new());
     number(all.len() as u64, &mut before);
-    for (f, loops) in all.iter() {
+    for (n, (f, loops, given)) in all.iter().enumerate() {
         fun(f, &mut before);
+        fun(given, &mut before);
         for (k, (c, b)) in loops.iter().enumerate() {
             text(&format!("== loop {} of {}", k, f.symbol), &mut after);
             ways(f, c, b, true, false, &mut after);
@@ -102,6 +104,19 @@ pub fn written(folder: &str, at: usize, path: &str) {
                     value(&u.test, &mut after);
                 }
                 None => text("none", &mut after),
+            }
+        }
+        // the whole optimizer, for x86, for Arm, and one way more
+        use wyve::opt::Asking::*;
+        for how in [1, 2, n % 5] {
+            number(how as u64, &mut before);
+            let done = wyve::opt::best(&vec![(f.symbol.clone(), Def::Fun(given.clone()))], [Small, Pairs, Plain, Under, Many][how]);
+            for (_, d) in done.iter() {
+                if let Def::Fun(g) = d {
+                    text(&format!("== loop {} of {}", how, f.symbol), &mut after);
+                    text("-- best", &mut after);
+                    code(&g.body, &mut after);
+                }
             }
         }
     }

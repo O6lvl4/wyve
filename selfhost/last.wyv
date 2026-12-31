@@ -87,7 +87,7 @@
 + (void)rounds:(Linked *)p how:(Asked)how
 {
     [Writer number:p.all.count];
-    for (Callable *d in p.all) { @autoreleasepool { [Writer text:d.symbol]; if (d.made) { [Writer codes:[Rounds of:d.made.body how:how]]; } } }
+    for (Callable *d in p.all) { @autoreleasepool { [Writer text:d.symbol]; if (d.made) { [Writer codes:[Rounds of:d.made.body how:how in:nil]]; } } }
 }
 + (void)after:(Reading *)r
 {

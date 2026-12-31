@@ -5,7 +5,6 @@
 #import "Typed.wyv"
 #import "Spans.wyv"
 #import "Facts.wyv"
-#import "Rounds.wyv"
 #import "Sweep.wyv"
 
 /// Short ways to write what is asked and set here, all of `UInt64`s if nothing else is said
@@ -20,7 +19,7 @@
 + (Code *)when:(Val *)c then:(Array<Code *> *)a;
 + (MutableArray<Code *> *)one:(Code *)c;
 /// The statements that do something
-+ (MutableArray<Code *> *)listed:(Array<Code *> *)all;
++ (MutableArray<Code *> *)doing:(Array<Code *> *)all;
 /// `all` is then nothing else but this
 + (void)only:(Code *)c in:(MutableArray<Code *> *)all;
 /// How many rounds are left
@@ -37,7 +36,7 @@
 + (Code *)when:(Val *)c then:(Array<Code *> *)a { return [Swept when:c then:a otherwise:@[]]; }
 + (MutableArray<Code *> *)one:(Code *)c { MutableArray<Code *> *out = [MutableArray array]; [out addObject:c]; return out; }
 + (void)only:(Code *)c in:(MutableArray<Code *> *)all { [all removeAllObjects]; [all addObject:c]; }
-+ (MutableArray<Code *> *)listed:(Array<Code *> *)all
++ (MutableArray<Code *> *)doing:(Array<Code *> *)all
 {
     MutableArray<Code *> *out = [MutableArray array];
     for (Code *c in all) { if (c.kind != AssumeCode) { [out addObject:c]; } }

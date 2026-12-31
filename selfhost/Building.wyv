@@ -101,7 +101,7 @@
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { Fun *f = c.made; f.body = [Rounds of:f.body how:how]; }
+        @autoreleasepool { Fun *f = c.made; f.body = [Rounds of:f.body how:how in:nil]; }
     }
     [Opening run:l];
     // what a function weighs and calls is other than it was
