@@ -2043,8 +2043,7 @@
             if ([s isObject] && ![Things isAny:s.type] && [Rows heldBy:s.type].length == 0 && ![self kind:s.type]) { [self wrong:[String stringWithFormat:@"`%@` of `%@` is no object: there is no `@interface %@ : Object`", s.name, c.name, s.type] line:c.line]; return; }
         }
     }
-    // nobody asks for a number where no `id<…>` is
-    if (self.kinds.count > 255 && p.anys.count > 0) { [self unsupported:@"more than 255 types of objects" line:p.heap[255].line]; }
+    if (self.kinds.count > 255) { [self unsupported:@"more than 255 types of objects" line:p.heap[255].line]; }
 }
 /// What a method returns, as if it were a property; nil if it returns nothing that can be one
 + (Seat *)seatOf:(Sig *)s
