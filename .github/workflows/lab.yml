@@ -14,5 +14,4 @@ jobs:
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1 | sed 's/^/row /'
           b() { n=$1; f=$2; shift 2; clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 "$@" -w -c -x ir $f -o n.o && clang -O2 -w m.c n.o -lm -o $n; }
-          grep -q avx512dq /proc/cpuinfo || exit 0
           for a in znver4 icelake-server; do for f in n n4; do clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -march=$a -w -S -x ir $f.ll -o - | awk '/^N_steps_count_:/{p=1} p{print} /Lfunc_end/{p=0}' | sed "s/^/row $a $f /" | grep -vE '\.cfi|\.p2align|pushq|popq' | head -190; done; done
