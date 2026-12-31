@@ -643,7 +643,8 @@
     String *folder = [Shell folder]; if (folder.length == 0) { [Host tell:@"wyvec: there is no place for the program\n"]; return 1; }
     String *exe = [folder stringByAppendingString:@"/p"]; int code = [self make:r at:exe isProgram:YES];
     if (code == 0) {
-        MutableString *command = [MutableString string]; [command appendString:[Shell quoted:exe]];
+        // in the place of the shell, which would say something of its own where the program is stopped
+        MutableString *command = [MutableString string]; [command appendString:@"exec "]; [command appendString:[Shell quoted:exe]];
         for (String *x in self.given) { [command appendString:@" "]; [command appendString:[Shell quoted:x]]; }
         code = [Host status:[command copy]];
         // an illegal instruction, or a trap

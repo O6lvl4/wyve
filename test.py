@@ -5023,6 +5023,18 @@ def unreadable():
             rc, out = run(WYVEC, "check", f); expect(rc == 1 and str(f) in out and any(s in out for s in says), (rc, out))
     rc, out = run(WYVEC, "fly"); expect(rc == 2 and all(w in out for w in ("--static", "--version", "thumbv6m-none-eabi", "--diagnostics=clang")), out)
 tests["a file that cannot be read"] = unreadable
+def narrow():
+    """Numbers of 8 bits that C passes, takes and gives back, with whatever the system lets stand above them in a register."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); rc, out = run(WYVEC, "lib", HERE / "tests/narrow.wyv", "-o", d / "n.o"); expect(rc == 0, out)
+        for how in ("-O0", "-O2"):
+            rc, out = run("clang", how, "-w", HERE / "tests/narrow.c", d / "n.o", "-lm", "-o", d / "n"); expect(rc == 0, out)
+            rc, out = run(d / "n"); expect(rc == 0 and out == "all as they should be\n", (rc, out[:600]))
+        # where there is no system it is as on Linux, wherever this is compiled: what takes a number clears what is above it
+        f = d / "b.wyv"; f.write_text("@interface T\n+ (int)twice:(Byte)c;\n+ (int)pick:(BOOL)on;\n@end\n@implementation T\n+ (int)twice:(Byte)c { return (int)c * 2; }\n+ (int)pick:(BOOL)on { return on ? 1 : 0; }\n@end\n")
+        rc, out = run(WYVEC, "build", f, "--bare", "-o", d / "b.ll"); expect(rc == 0, out)
+        heads = [l for l in (d / "b.ll").read_text().split("\n") if l.startswith("define") and "@T_" in l]; expect(len(heads) == 2 and not any("zeroext %" in l for l in heads), heads)
+tests["bytes and BOOLs that cross to C and back"] = narrow
 def changing_keys():
     """A loop over the keys of a dictionary of objects goes through those from when it began."""
     rc, out = run(WYVEC, "run", HERE / "tests/changing_keys.wyv"); expect(rc == 0 and out == (HERE / "tests/changing_keys.txt").read_text(), out)

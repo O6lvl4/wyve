@@ -120,6 +120,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// All functions, by their symbols
 @property (strong) MutableDictionary<String *, Fun *> *near;
 @property BOOL isX86;
+/// 64-bit Arm but for Apple's: C leaves what is above a `Byte` or a `BOOL` in a register as it was, for a parameter and for a result. So a function does
+/// not count on zeros there, and neither does who calls C.
+@property BOOL isLoose;
 /// Has it a matrix unit?
 @property BOOL hasUnit;
 /// Does it load only the bytes that it is told to, as fast as any?
@@ -1630,7 +1633,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     if (f.gives != NoNumber && f.also.count > 0) { gives = [Spelled all:f.gives more:f.also]; }
     // one for all objects of a program or library, and not to be seen outside: then a call goes there directly. What prints may be asked for by C as well.
     String *seen = [f.interface isEqualToString:@"Wyve$Output"] ? @"weak_odr " : [Bare isPrelude:f.interface] || f.isHere ? @"weak_odr hidden " : @""; BOOL isMath = [f.interface isEqualToString:@"Wyve$Math"];
-    [s appendFormat:@"define %@%@%@ @%@(%@) %@nounwind %@%@%@%@{\n.entry:\n", seen, [Spelled keeping:f.symbol], gives, f.symbol, [params componentsJoinedByString:@", "], f.isTask ? @"presplitcoroutine " : @"",
+    String *list = [params componentsJoinedByString:@", "]; if (self.isLoose) { list = [list stringByReplacingOccurrencesOfString:@" zeroext %" withString:@" %"]; }
+    [s appendFormat:@"define %@%@%@ @%@(%@) %@nounwind %@%@%@%@{\n.entry:\n", seen, [Spelled keeping:f.symbol], gives, f.symbol, list, f.isTask ? @"presplitcoroutine " : @"",
         // a program's own search that mostly ends soon is always put in place, for the same reason as `compare:`
         f.accel == 5 && ![Bare isPrelude:f.interface] ? @"alwaysinline " : f.accel == 5 || f.accel == 6 ? @"inlinehint " : @"", [Spelled inPlace:f.symbol],
         // a constant made in five steps, where it is needed once, takes longer than one that is read
