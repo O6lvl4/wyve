@@ -1,0 +1,1488 @@
+== ok: two packages
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused main.wyv:1: does not require `D`
+>> a/main.wyv
+@import D;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return 1; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused main.wyv:2: expected `;`
+>> a/main.wyv
+@import B
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return 1; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused main.wyv:2: imported twice
+>> a/main.wyv
+@import B;
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return 1; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused main.wyv:1: part of `A` itself
+>> a/main.wyv
+@import A;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return 1; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused Package.wyv:1: `Wyve` is the language's own name
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package Wyve
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused main.wyv:7: before everything else
+>> a/main.wyv
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return 1; }
+@end
+@import B;
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused main.wyv:1: belongs to the package `B`
+>> a/main.wyv
+#import "../b/b.wyv"
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return 1; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused main.wyv:1: not a part of the program
+>> a/main.wyv
+#import "Package.wyv"
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return 1; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused main.wyv:5: Bee
+>> a/main.wyv
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+>> a/x.wyv
+== refused main.wyv:1: needs a `Package.wyv`
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused Package.wyv:1: starts with `@package`
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@requires B
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused Package.wyv:3: required twice
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires B at:@"../b"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused Package.wyv:3: expected `@requires` or `@end`
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused Package.wyv:1: the language's own
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@package String
+@requires B at:@"../b"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused a/Package.wyv:2: has no `Package.wyv`
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused a/Package.wyv:2: calls itself `Bees`
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package Bees
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused a/Package.wyv:2: has no `.wyv` files
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused b.wyv:5: x
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return x; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused b.wyv:7: is a program
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+int main(void) { return 0; }
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused .wyv:1: cannot import each other
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@requires A at:@"../a"
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@import A;
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused .wyv:1: cannot import each other
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@requires C at:@"../c"
+@end
+>> c/Package.wyv
+@package C
+@requires A at:@"../a"
+@end
+>> b/b.wyv
+@import C;
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@import A;
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== ok: the same name in two packages, and nobody asks for it
+>> a/main.wyv
+@import B;
+@import C;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return 1; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+== refused main.wyv:7: `Bee` is both in the package `B` and in the package `C`
+>> a/main.wyv
+@import B;
+@import C;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+== ok: the same name in two packages, and one gets another
+>> a/main.wyv
+@import B;
+@import C (Bee as Sea);
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one] + [Sea one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+== refused main.wyv:2: `C` has no `Bee`
+>> a/main.wyv
+@import B;
+@import C (Bee as Sea);
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return 1; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== ok: a name of its own goes before that of a package
+>> a/main.wyv
+@import B;
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 2; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused main.wyv:6: `Dee` is in the package `B`
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Dee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+#import "in/d.wyv"
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+>> b/in/d.wyv
+@interface Dee
++ (int)one;
+@end
+@implementation Dee
++ (int)one { return 1; }
+@end
+== refused main.wyv:6: `Cee` is in the package `C`
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Cee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@requires C at:@"../c"
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@import C;
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== ends 12: two packages of one name, each asked for by another
+>> a/main.wyv
+@import B;
+@import C;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one] * 10 + [Cee one]; }
+@end
+int main(void) { return [Mine one]; }
+>> a/Package.wyv
+@package A
+@requires B at:@"../b"
+@requires C at:@"../c"
+@end
+>> b/Package.wyv
+@package B
+@requires X at:@"../x1"
+@end
+>> c/Package.wyv
+@package C
+@requires X at:@"../x2"
+@end
+>> b/b.wyv
+@import X;
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return [Ex one]; }
+@end
+>> c/c.wyv
+@import X;
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return [Ex one]; }
+@end
+>> x1/Package.wyv
+@package X
+@end
+>> x1/x.wyv
+@interface Ex
++ (int)one;
+@end
+@implementation Ex
++ (int)one { return 1; }
+@end
+>> x2/Package.wyv
+@package X
+@end
+>> x2/x.wyv
+@interface Ex
++ (int)one;
+@end
+@implementation Ex
++ (int)one { return 2; }
+@end
+== refused Package.wyv:3: a version like `1.4.0`
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires C at:@"../c"
+@requires B 1.4 from:@"x.test/b"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused Package.wyv:3: not an address
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires C at:@"../c"
+@requires B 1.4.0 from:@"b"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== refused Package.wyv:3: `Package.lock` does not have
+>> a/main.wyv
+@import B;
+@interface Mine
++ (int)one;
+@end
+@implementation Mine
++ (int)one { return [Bee one]; }
+@end
+>> a/Package.wyv
+@package A
+@requires C at:@"../c"
+@requires B 1.4.0 from:@"x.test/b"
+@end
+>> b/Package.wyv
+@package B
+@end
+>> c/Package.wyv
+@package C
+@end
+>> b/b.wyv
+@interface Bee
++ (int)one;
+@end
+@implementation Bee
++ (int)one { return 1; }
+@end
+>> c/c.wyv
+@interface Cee
++ (int)one;
+@end
+@implementation Cee
++ (int)one { return 1; }
+@end
+== ok: a file and one that it imports
+>> a.wyv
+#import "b.wyv"
+@interface A
++ (int)one;
+@end
+@implementation A
++ (int)one { return [B two]; }
+@end
+>> b.wyv
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+== refused b.wyv:5: x
+>> a.wyv
+#import "b.wyv"
+@interface A
++ (int)one;
+@end
+@implementation A
++ (int)one { return [B two]; }
+@end
+>> b.wyv
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return x; }
+@end
+== refused b.wyv:8: $
+>> a.wyv
+#import "b.wyv"
+@interface A
++ (int)one;
+@end
+@implementation A
++ (int)one { return [B two]; }
+@end
+>> b.wyv
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+
+  $
+== refused a.wyv:1: there is no file
+>> a.wyv
+#import "c.wyv"
+@interface A
++ (int)one;
+@end
+@implementation A
++ (int)one { return [B two]; }
+@end
+>> b.wyv
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+== refused a.wyv:1: there is no file
+>> a.wyv
+#import "B.wyv"
+@interface A
++ (int)one;
+@end
+@implementation A
++ (int)one { return [B two]; }
+@end
+>> b.wyv
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+== refused a.wyv:1: not from the root
+>> a.wyv
+#import "/b.wyv"
+@interface A
++ (int)one;
+@end
+@implementation A
++ (int)one { return [B two]; }
+@end
+>> b.wyv
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+== refused a.wyv:1: not a `.wyv` file
+>> a.wyv
+#import "b"
+@interface A
++ (int)one;
+@end
+@implementation A
++ (int)one { return [B two]; }
+@end
+>> b.wyv
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+== refused a.wyv:1: import itself
+>> a.wyv
+#import "a.wyv"
+@interface A
++ (int)one;
+@end
+@implementation A
++ (int)one { return [B two]; }
+@end
+>> b.wyv
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+== refused a.wyv:2: imported twice
+>> a.wyv
+#import "b.wyv"
+#import "b.wyv"
+@interface A
++ (int)one;
+@end
+@implementation A
++ (int)one { return [B two]; }
+@end
+>> b.wyv
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+== refused a.wyv:2: imported twice
+>> a.wyv
+#import "b.wyv"
+#import "./b.wyv"
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+>> b.wyv
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+== refused a.wyv:7: before everything else
+>> a.wyv
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+#import "b.wyv"
+>> b.wyv
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+== refused a.wyv:1: unknown directive
+>> a.wyv
+#include "b.wyv"
+@interface A
++ (int)one;
+@end
+@implementation A
++ (int)one { return [B two]; }
+@end
+>> b.wyv
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+== refused a.wyv:1: needs a file
+>> a.wyv
+#import 'b.wyv'
+@interface A
++ (int)one;
+@end
+@implementation A
++ (int)one { return [B two]; }
+@end
+>> b.wyv
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+== refused b.wyv:1: duplicate @interface B
+>> a.wyv
+#import "b.wyv"
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+>> b.wyv
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+== ok: one that has only constants beside
+>> a.wyv
+const UInteger N = 1;
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+>> b.wyv
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+== refused a.wyv:6: `C` is declared in
+>> a.wyv
+#import "b.wyv"
+@interface A
++ (int)one;
+@end
+@implementation A
++ (int)one { return [C two]; }
+@end
+>> b.wyv
+#import "c.wyv"
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+>> c.wyv
+@interface C
++ (int)two;
+@end
+@implementation C
++ (int)two { return 2; }
+@end
+== refused a.wyv:6: K
+>> a.wyv
+#import "b.wyv"
+@interface A
++ (int)one;
+@end
+@implementation A
++ (int)one { return K; }
+@end
+>> b.wyv
+#import "c.wyv"
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+>> c.wyv
+const int K = 4;
+@interface C
++ (int)two;
+@end
+@implementation C
++ (int)two { return 2; }
+@end
+== ok: a variable by the name of a constant further away
+>> a.wyv
+#import "b.wyv"
+@interface A
++ (int)one;
+@end
+@implementation A
++ (int)one { int K = 1; return K; }
+@end
+>> b.wyv
+#import "c.wyv"
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+>> c.wyv
+const int K = 4;
+@interface C
++ (int)two;
+@end
+@implementation C
++ (int)two { return 2; }
+@end
+== refused b.wyv:8: two `main`s
+>> a.wyv
+#import "b.wyv"
+@interface A
++ (int)one;
+@end
+@implementation A
++ (int)one { return [B two]; }
+@end
+>> b.wyv
+int main(void) { return 1; }
+@interface B
++ (int)two;
+@end
+@implementation B
++ (int)two { return 2; }
+@end
+int main(void) { return 1; }

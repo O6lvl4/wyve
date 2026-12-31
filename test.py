@@ -613,68 +613,9 @@ def packages():
     with tempfile.TemporaryDirectory() as d:
         rc, out = run(WYVEC, "evidence", f, "-o", d); expect(rc == 0, out)
         text = (Path(d) / "evidence.json").read_text(); expect("$" not in text and "Package.wyv" in text, text[:2000])
-def wrong_packages():
-    def unit(name, one="one", body="return 1;"): return f"@interface {name}\n+ (int){one};\n@end\n@implementation {name}\n+ (int){one} {{ {body} }}\n@end\n"
-    def needs(name, *others): return f"@package {name}\n" + "".join(f'@requires {o} at:@"../{o.lower()}"\n' for o in others) + "@end\n"
-    base = {"a/Package.wyv": needs("A", "B", "C"), "b/Package.wyv": needs("B"), "c/Package.wyv": needs("C"),
-            "a/main.wyv": "@import B;\n" + unit("Mine", body="return [Bee one];"), "b/b.wyv": unit("Bee"), "c/c.wyv": unit("Cee")}
-    both = "@import B;\n@import C;\n"
-    cases = [  # what is different, the message, the place
-        ({}, None, None),
-        ({"a/main.wyv": "@import D;\n" + unit("Mine")}, "does not require `D`", "main.wyv:1"),
-        ({"a/main.wyv": "@import B\n" + unit("Mine")}, "expected `;`", "main.wyv:2"),
-        ({"a/main.wyv": "@import B;\n@import B;\n" + unit("Mine")}, "imported twice", "main.wyv:2"),
-        ({"a/main.wyv": "@import A;\n" + unit("Mine")}, "part of `A` itself", "main.wyv:1"),
-        # its names would be those of the language's own package
-        ({"b/Package.wyv": needs("Wyve")}, "`Wyve` is the language's own name", "Package.wyv:1"),
-        ({"a/main.wyv": unit("Mine") + "@import B;\n"}, "before everything else", "main.wyv:7"),
-        ({"a/main.wyv": '#import "../b/b.wyv"\n' + unit("Mine")}, "belongs to the package `B`", "main.wyv:1"),
-        ({"a/main.wyv": '#import "Package.wyv"\n' + unit("Mine")}, "not a part of the program", "main.wyv:1"),
-        ({"a/main.wyv": unit("Mine", body="return [Bee one];"), "a/x.wyv": ""}, "Bee", "main.wyv:5"),
-        ({"a/Package.wyv": None}, "needs a `Package.wyv`", "main.wyv:1"),
-        ({"a/Package.wyv": "@requires B\n"}, "starts with `@package`", "Package.wyv:1"),
-        ({"a/Package.wyv": needs("A", "B", "B")}, "required twice", "Package.wyv:3"),
-        ({"a/Package.wyv": needs("A", "B").replace("@end\n", "")}, "expected `@requires` or `@end`", "Package.wyv:3"),
-        ({"a/Package.wyv": needs("String", "B")}, "the language's own", "Package.wyv:1"),
-        ({"b/Package.wyv": None}, "has no `Package.wyv`", "a/Package.wyv:2"),
-        ({"b/Package.wyv": needs("Bees")}, "calls itself `Bees`", "a/Package.wyv:2"),
-        ({"b/b.wyv": None}, "has no `.wyv` files", "a/Package.wyv:2"),
-        ({"b/b.wyv": unit("Bee", body="return x;")}, "x", "b.wyv:5"),
-        ({"b/b.wyv": unit("Bee") + "int main(void) { return 0; }\n"}, "is a program", "b.wyv:7"),
-        # a circle, of two and of three
-        ({"b/Package.wyv": needs("B", "A"), "b/b.wyv": "@import A;\n" + unit("Bee")}, "cannot import each other", ".wyv:1"),
-        ({"b/Package.wyv": needs("B", "C"), "b/b.wyv": "@import C;\n" + unit("Bee"), "c/Package.wyv": needs("C", "A"), "c/c.wyv": "@import A;\n" + unit("Cee")}, "cannot import each other", ".wyv:1"),
-        # the same name in two packages: fine until it is used, unless it gets another
-        ({"a/main.wyv": both + unit("Mine"), "c/c.wyv": unit("Bee")}, None, None),
-        ({"a/main.wyv": both + unit("Mine", body="return [Bee one];"), "c/c.wyv": unit("Bee")}, "`Bee` is both in the package `B` and in the package `C`", "main.wyv:7"),
-        ({"a/main.wyv": "@import B;\n@import C (Bee as Sea);\n" + unit("Mine", body="return [Bee one] + [Sea one];"), "c/c.wyv": unit("Bee")}, None, None),
-        ({"a/main.wyv": "@import B;\n@import C (Bee as Sea);\n" + unit("Mine")}, "`C` has no `Bee`", "main.wyv:2"),
-        # one's own name wins, whatever a package adds
-        ({"a/main.wyv": "@import B;\n" + unit("Bee", body="return 2;")}, None, None),
-        # what lies in a folder further down is not to be seen from outside, nor what a package imports
-        ({"b/in/d.wyv": unit("Dee"), "b/b.wyv": '#import "in/d.wyv"\n' + unit("Bee"), "a/main.wyv": "@import B;\n" + unit("Mine", body="return [Dee one];")}, "`Dee` is in the package `B`", "main.wyv:6"),
-        ({"b/Package.wyv": needs("B", "C"), "b/b.wyv": "@import C;\n" + unit("Bee"), "a/main.wyv": "@import B;\n" + unit("Mine", body="return [Cee one];")}, "`Cee` is in the package `C`", "main.wyv:6"),
-        # two different packages of one name, each asked for by another
-        ({"b/Package.wyv": needs("B").replace("@end", '@requires X at:@"../x1"\n@end'), "b/b.wyv": "@import X;\n" + unit("Bee", body="return [Ex one];"),
-          "c/Package.wyv": needs("C").replace("@end", '@requires X at:@"../x2"\n@end'), "c/c.wyv": "@import X;\n" + unit("Cee", body="return [Ex one];"),
-          "x1/Package.wyv": needs("X"), "x1/x.wyv": unit("Ex"), "x2/Package.wyv": needs("X"), "x2/x.wyv": unit("Ex", body="return 2;"),
-          "a/main.wyv": both + unit("Mine", body="return [Bee one] * 10 + [Cee one];") + "int main(void) { return [Mine one]; }\n"}, 12, None),
-        ({"a/Package.wyv": needs("A", "C").replace("@end", '@requires B 1.4 from:@"x.test/b"\n@end')}, "a version like `1.4.0`", "Package.wyv:3"),
-        ({"a/Package.wyv": needs("A", "C").replace("@end", '@requires B 1.4.0 from:@"b"\n@end')}, "not an address", "Package.wyv:3"),
-        ({"a/Package.wyv": needs("A", "C").replace("@end", '@requires B 1.4.0 from:@"x.test/b"\n@end')}, "`Package.lock` does not have", "Package.wyv:3"),
-    ]
-    for change, message, place in cases:
-        with tempfile.TemporaryDirectory() as d:
-            for n, text in (base | change).items():
-                if text is not None: (Path(d) / n).parent.mkdir(parents=True, exist_ok=True); (Path(d) / n).write_text(text)
-                else: (Path(d) / n).parent.mkdir(parents=True, exist_ok=True)
-            main = Path(d) / "a/main.wyv"
-            if isinstance(message, int):
-                p = subprocess.run([str(WYVEC), "run", str(main)], capture_output=True, text=True, timeout=60)
-                expect(p.returncode == message, f"{p.returncode}\n{p.stdout}{p.stderr}"); continue
-            rc, out = run(WYVEC, "check", main)
-            if message is None: expect(rc == 0, f"{change}\n{out}")
-            else: expect(rc in (1, 3) and message in out and place in out and "⟦" not in out and "$" not in out, f"{change}\nwanted {message!r} at {place}\n{out}")
+def imports():
+    """Programs of several files and packages: what is wrong, and in which file and line that is."""
+    script("imports", WYVEC)
 def packages():
     """`wyvec add` and `wyvec fetch`."""
     script("packages", WYVEC)
@@ -693,39 +634,6 @@ def several_files():
         expect(e["imports"][0]["sha256"] == hashlib.sha256((f.parent / "Ball.wyv").read_bytes()).hexdigest())
         k = next(k for k in e["kernels"] if k["symbol"] == "Table_note_")
         expect(k["file"].endswith("Table.wyv") and k["line"] == 18, k)
-def wrong_imports():
-    """What is wrong, and in which file and line that is."""
-    unit = "@interface {0}\n+ (int){1};\n@end\n@implementation {0}\n+ (int){1} {{ {2} }}\n@end\n"
-    ok = unit.format("B", "two", "return 2;")
-    use = '#import "b.wyv"\n' + unit.format("A", "one", "return [B two];")
-    cases = [  # files, the message, the place
-        ({"a": use, "b": ok}, None, None),
-        ({"a": use, "b": unit.format("B", "two", "return x;")}, "x", "b.wyv:5"),
-        ({"a": use, "b": ok + "\n  $"}, "$", "b.wyv:8"),
-        ({"a": use.replace("b.wyv", "c.wyv"), "b": ok}, "there is no file", "a.wyv:1"),
-        ({"a": use.replace("b.wyv", "B.wyv"), "b": ok}, "there is no file", "a.wyv:1"),
-        ({"a": use.replace("b.wyv", "/b.wyv"), "b": ok}, "not from the root", "a.wyv:1"),
-        ({"a": use.replace("b.wyv", "b"), "b": ok}, "not a `.wyv` file", "a.wyv:1"),
-        ({"a": use.replace("b.wyv", "a.wyv"), "b": ok}, "import itself", "a.wyv:1"),
-        ({"a": '#import "b.wyv"\n' + use, "b": ok}, "imported twice", "a.wyv:2"),
-        ({"a": '#import "b.wyv"\n#import "./b.wyv"\n' + ok, "b": ok}, "imported twice", "a.wyv:2"),
-        ({"a": ok + '#import "b.wyv"\n', "b": ok}, "before everything else", "a.wyv:7"),
-        ({"a": use.replace("#import", "#include"), "b": ok}, "unknown directive", "a.wyv:1"),
-        ({"a": use.replace('"', "'"), "b": ok}, "needs a file", "a.wyv:1"),
-        ({"a": '#import "b.wyv"\n' + ok, "b": ok}, "duplicate @interface B", "b.wyv:1"),
-        ({"a": "const UInteger N = 1;\n" + ok, "b": ok}, None, None),
-        # `c` is part of the program, but `a` did not ask for it
-        ({"a": use.replace("[B two]", "[C two]"), "b": '#import "c.wyv"\n' + ok, "c": ok.replace("B", "C")}, "`C` is declared in", "a.wyv:6"),
-        ({"a": use.replace("[B two]", "K"), "b": '#import "c.wyv"\n' + ok, "c": "const int K = 4;\n" + ok.replace("B", "C")}, "K", "a.wyv:6"),
-        ({"a": use.replace("return [B two]", "int K = 1; return K"), "b": '#import "c.wyv"\n' + ok, "c": "const int K = 4;\n" + ok.replace("B", "C")}, None, None),
-        ({"a": use, "b": "int main(void) { return 1; }\n" + ok + "int main(void) { return 1; }"}, "two `main`s", "b.wyv:8"),
-    ]
-    for files, message, place in cases:
-        with tempfile.TemporaryDirectory() as d:
-            for n, text in files.items(): (Path(d) / f"{n}.wyv").write_text(text)
-            rc, out = run(WYVEC, "check", Path(d) / "a.wyv")
-            if message is None: expect(rc == 0, f"{files}\n{out}")
-            else: expect(rc == 1 and message in out and place in out and "⟦" not in out, f"{files}\nwanted {message!r} at {place}\n{out}")
 PIECES = {"WYVE_PIECE": "1", "WYVE_CACHE": ""}
 def in_pieces(name):
     """Every function compiled by itself, and the C test of the whole on top."""
@@ -4765,7 +4673,7 @@ for s in STRING_SABOTAGE:
 for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "everyday", "types", "structs", "methods", "strings", "flags", "output", "format", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
 tests |= {"counting": counting}
 tests |= {"memory without a system": bare_heap, "a Cortex-M": cortex_m, "a small operating system": small_os, "a RISC-V": risc_v}
-tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "debugger": debugger, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "packages from elsewhere": packages, }
+tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "debugger": debugger, "pieces kept": kept_pieces, "several files": several_files, "imports": imports, "packages": packages, "packages from elsewhere": packages, }
 for how, broken_ones in ("steps", SCAN_SABOTAGE), ("masked", MASKED_SABOTAGE):
     for s in broken_ones: tests[f"C catches: {s[0]}"] = lambda s=s, how=how: scan_catches(*s, env={"WYVE_SCAN": how})
     for name in "scan", "compare", "strings": tests[f"as in C: {name}.wyv, scanned by {how}"] = lambda name=name, how=how: as_in_c(name, {"WYVE_SCAN": how})
