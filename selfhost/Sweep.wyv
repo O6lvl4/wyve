@@ -1,0 +1,1001 @@
+// Loops over arrays that ask nothing in their rounds, so that LLVM can take several at once. Does what `sweep.rt` does, where it is told why.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Spans.wyv"
+#import "Facts.wyv"
+
+/// What stands beside `i` in a subscript: nothing, a value that stays, or a number that is taken away, or a value that stays and is taken away. Or `i`
+/// goes from a value that stays, by so many or down by one; or it is somewhere, but known to be within.
+typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBeside } BesideKind;
+
+@interface Beside : Object
+@property BesideKind kind;
+/// Which of the values that stay
+@property UInteger at;
+/// The number that is taken away, or how far each round goes
+@property UInt64 by;
+@property BOOL isDown;
++ (Beside *)make:(BesideKind)kind at:(UInteger)k by:(UInt64)n;
+- (BOOL)isSame:(Beside *)o;
+@end
+@implementation Beside
++ (Beside *)make:(BesideKind)kind at:(UInteger)k by:(UInt64)n { Beside *b = [[Beside alloc] init]; b.kind = kind; b.at = k; b.by = n; return b; }
+- (BOOL)isSame:(Beside *)o { return self.kind == o.kind && self.at == o.at && self.by == o.by && self.isDown == o.isDown; }
+@end
+
+/// An array that a loop goes through, with its length, or the count of one that may have more room than elements
+@interface Route : Object
+@property (copy) String *array;
+@property (copy) String *limit;
+@property (strong) Val *count;
+@property (strong) Beside *beside;
+@end
+@implementation Route
+- (instancetype)init { self.array = @""; self.limit = @""; return self; }
+@end
+
+/// Where something would be for an `i` of 0, and how far each round goes
+@interface Distance : Object
+@property (strong) Val *base;
+@property UInt64 by;
+@property BOOL isDown;
++ (Distance *)from:(Val *)base by:(UInt64)by;
+@end
+@implementation Distance
++ (Distance *)from:(Val *)base by:(UInt64)by { Distance *d = [[Distance alloc] init]; d.base = base; d.by = by; d.isDown = by == 0; return d; }
+@end
+
+/// `if (a > ys[i]) { ys[i] = a; }`, or two values that belong together
+@interface Two : Object
+@property (strong) Val *first;
+@property (strong) Val *second;
++ (Two *)first:(Val *)a second:(Val *)b;
+@end
+@implementation Two
++ (Two *)first:(Val *)a second:(Val *)b { Two *t = [[Two alloc] init]; t.first = a; t.second = b; return t; }
+@end
+
+/// A step by a known number: `* 3` or `+ 1`, and whether the number comes first
+@interface Tread : Object
+@property Op op;
+@property int by;
+@property BOOL isFirst;
+@end
+@implementation Tread
+@end
+
+/// What all of a sweep is written with
+@interface Swept
++ (Val *)word:(String *)x;
++ (Val *)whole:(String *)x;
++ (Val *)number:(Number)t is:(UInt64)k;
++ (Val *)make:(Number)t op:(Op)op of:(Val *)a and:(Val *)b;
++ (Val *)int:(Op)op of:(Val *)a and:(Val *)b;
++ (Code *)repeat:(Val *)c body:(Array<Code *> *)b;
++ (Code *)when:(Val *)c then:(Array<Code *> *)a otherwise:(Array<Code *> *)b;
++ (BOOL)is:(Val *)e word:(String *)x;
++ (BOOL)is:(Val *)e number:(UInt64)k;
++ (String *)beside:(UInteger)k;
+/// An `int` as the bits of a literal, and back
++ (UInt64)bitsOf:(Int64)n;
++ (Int64)intOf:(UInt64)bits;
+/// The same of an `Int64`
++ (UInt64)wideBitsOf:(Int64)n;
++ (Int64)wideIntOf:(UInt64)bits;
+/// Something that cannot be worked out, so that the program stops there
++ (Code *)stop;
+/// Assignments and branches, and nothing else: how many, or -1
++ (Int64)simple:(Array<Code *> *)all;
++ (void)sets:(Array<Code *> *)all into:(MutableArray<Code *> *)out;
++ (BOOL)does:(Val *)e read:(String *)x;
+/// Does `e` stay the same in all rounds, whatever it takes to work it out? `set` is what they set, and `i`. What it loads may change.
++ (BOOL)isStill:(Val *)e set:(Array<String *> *)set;
+/// `e` with a name for each `int` in it that is worked out anew in each round and stays the same. Not in subscripts, which are looked at by themselves.
++ (Val *)held:(Val *)e set:(Array<String *> *)set into:(MutableArray<Val *> *)out;
+/// The same without its parts
++ (Val *)bare:(Val *)e;
+/// The same for a round, but for what is in a branch: a round may not come there, and what it works out may stop the program.
++ (MutableArray<Code *> *)heldIn:(Array<Code *> *)all set:(Array<String *> *)set into:(MutableArray<Val *> *)out;
+/// Those that come from a number without a sign
++ (MutableArray<String *> *)raised:(Array<Val *> *)all;
++ (MutableArray<Code *> *)holds:(Array<Val *> *)all;
+/// The body without its last statement, if that is `i++`; or `nil`
++ (MutableArray<Code *> *)withoutStep:(Array<Code *> *)b of:(String *)i;
+/// `x = x + e`: the `e`, or `nil`
++ (Val *)addedTo:(String *)x by:(Val *)e;
+/// The most times that `x` is set on any way through these
++ (UInteger)times:(Array<Code *> *)all of:(String *)x;
+/// Is `x` read other than where something is added to it?
++ (BOOL)isUsed:(Array<Code *> *)all of:(String *)x;
+/// Those that are read before the round has set them. `known` has been set for sure.
++ (void)brought:(Array<Code *> *)all known:(MutableArray<String *> *)known set:(Array<String *> *)set into:(MutableArray<String *> *)out;
++ (void)look:(Val *)e known:(Array<String *> *)known set:(Array<String *> *)set into:(MutableArray<String *> *)out;
+@end
+@implementation Swept
++ (Val *)word:(String *)x { return [Val var:UInt64Number name:x]; }
++ (Val *)whole:(String *)x { return [Val var:IntNumber name:x]; }
++ (Val *)number:(Number)t is:(UInt64)k { return [Val lit:t bits:k]; }
++ (Val *)make:(Number)t op:(Op)op of:(Val *)a and:(Val *)b { Val *v = [Val make:BinVal type:t]; v.op = op; [v.parts addObject:a]; [v.parts addObject:b]; return v; }
++ (Val *)int:(Op)op of:(Val *)a and:(Val *)b { return [Swept make:IntNumber op:op of:a and:b]; }
++ (Code *)repeat:(Val *)c body:(Array<Code *> *)b { return [Facts repeat:c body:b]; }
++ (Code *)when:(Val *)c then:(Array<Code *> *)a otherwise:(Array<Code *> *)b { Code *w = [Code when:c]; [w.body addObjectsFromArray:a]; [w.otherwise addObjectsFromArray:b]; return w; }
++ (BOOL)is:(Val *)e word:(String *)x { return e.kind == VarVal && e.type == UInt64Number && [e.name isEqualToString:x]; }
++ (BOOL)is:(Val *)e number:(UInt64)k { return e.kind == LitVal && e.type == UInt64Number && e.bits == k; }
++ (UInt64)bitsOf:(Int64)n { return n < 0 ? 4294967296 - (UInt64)(0 - n) : (UInt64)n; }
++ (UInt64)wideBitsOf:(Int64)n { return n < 0 ? UINT64_MAX - (UInt64)(-1 - n) : (UInt64)n; }
++ (Int64)wideIntOf:(UInt64)bits { return bits > INT64_MAX ? -1 - (Int64)(UINT64_MAX - bits) : (Int64)bits; }
++ (Int64)intOf:(UInt64)bits { Int64 n = (Int64)(bits % 4294967296); return n >= 2147483648 ? n - 4294967296 : n; }
++ (String *)beside:(UInteger)k { return [String stringWithFormat:@".beside.%zu", k]; }
++ (Code *)stop { return [Code set:IntNumber name:@".swept" to:[Swept int:Add of:[Swept number:IntNumber is:2147483647] and:[Swept number:IntNumber is:1]]]; }
++ (Int64)simple:(Array<Code *> *)all
+{
+    Int64 n = 0;
+    for (Code *c in all) {
+        if (c.kind == AssumeCode) { continue; }
+        if (c.kind == SetCode || c.kind == StoreCode) { n += 1; continue; }
+        if (c.kind != IfCode) { return -1; }
+        Int64 a = [Swept simple:c.body]; Int64 b = [Swept simple:c.otherwise];
+        if (a < 0 || b < 0) { return -1; }
+        n += a + b;
+    }
+    return n;
+}
++ (void)sets:(Array<Code *> *)all into:(MutableArray<Code *> *)out
+{
+    for (Code *c in all) { if (c.kind == SetCode) { [out addObject:c]; } [Swept sets:c.body into:out]; [Swept sets:c.otherwise into:out]; }
+}
++ (BOOL)does:(Val *)e read:(String *)x
+{
+    if (e.kind == VarVal) { return [e.name isEqualToString:x]; }
+    for (Val *p in e.parts) { if ([Swept does:p read:x]) { return YES; } }
+    return NO;
+}
++ (BOOL)isStill:(Val *)e set:(Array<String *> *)set
+{
+    if (e.kind == VarVal) { return ![set containsObject:e.name]; }
+    if (e.kind == LitVal) { return YES; }
+    if (e.kind != BinVal && e.kind != ConvVal && e.kind != NegVal) { return NO; }
+    for (Val *p in e.parts) { if (![Swept isStill:p set:set]) { return NO; } }
+    return YES;
+}
++ (Val *)bare:(Val *)e { Val *new = [Val make:e.kind type:e.type]; new.to = e.to; new.op = e.op; new.name = e.name; new.limit = e.limit; new.bits = e.bits; return new; }
++ (Val *)held:(Val *)e set:(Array<String *> *)set into:(MutableArray<Val *> *)out
+{
+    BOOL isInt = ((e.kind == BinVal || e.kind == NegVal) && e.type == IntNumber) || (e.kind == ConvVal && e.to == IntNumber);
+    if (isInt) {
+        if ([Swept isStill:e set:set]) {
+            UInteger k = 0;
+            while (k < out.count) { if ([out[k] isSame:e]) { break; } k += 1; }
+            if (k == out.count) { [out addObject:e]; }
+            return [Swept whole:[String stringWithFormat:@".held.%zu", k]];
+        }
+    }
+    BOOL goesOn = ((e.kind == BinVal || e.kind == CmpVal) && e.type != UInt64Number) || e.kind == ConvVal || e.kind == NegVal;
+    if (!goesOn) { return e; }
+    Val *new = [Swept bare:e];
+    for (Val *p in e.parts) { [new.parts addObject:[Swept held:p set:set into:out]]; }
+    return new;
+}
++ (MutableArray<Code *> *)heldIn:(Array<Code *> *)all set:(Array<String *> *)set into:(MutableArray<Val *> *)out
+{
+    MutableArray<Code *> *made = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind == SetCode) { [made addObject:[Code set:c.type name:c.name to:[Swept held:c.values[0] set:set into:out]]]; }
+        else if (c.kind == StoreCode) { [made addObject:[Code store:c.type into:c.name length:c.limit at:c.values[0] value:[Swept held:c.values[1] set:set into:out]]]; }
+        else if (c.kind == IfCode) { [made addObject:[Swept when:[Swept held:c.values[0] set:set into:out] then:c.body otherwise:c.otherwise]]; }
+        else { [made addObject:c]; }
+    }
+    return made;
+}
++ (MutableArray<String *> *)raised:(Array<Val *> *)all
+{
+    MutableArray<String *> *out = [MutableArray array];
+    for (UInteger k = 0; k < all.count; k++) {
+        Val *e = all[k];
+        if (e.kind == ConvVal && (e.type == UInt64Number || e.type == ByteNumber) && e.to == IntNumber) { [out addObject:[String stringWithFormat:@".held.%zu", k]]; }
+    }
+    return out;
+}
++ (MutableArray<Code *> *)holds:(Array<Val *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (UInteger k = 0; k < all.count; k++) { [out addObject:[Code set:IntNumber name:[String stringWithFormat:@".held.%zu", k] to:all[k]]]; }
+    return out;
+}
++ (MutableArray<Code *> *)withoutStep:(Array<Code *> *)b of:(String *)i
+{
+    UInteger n = b.count;
+    while (n > 0 && b[n - 1].kind == AssumeCode) { n -= 1; }
+    if (n == 0) { return nil; }
+    Code *last = b[n - 1];
+    if (last.kind != SetCode || last.type != UInt64Number || ![last.name isEqualToString:i]) { return nil; }
+    Val *e = last.values[0];
+    if (e.kind != BinVal || e.type != UInt64Number || (e.op != Add && e.op != WrapAdd)) { return nil; }
+    if (![Swept is:e.parts[0] word:i] || ![Swept is:e.parts[1] number:1]) { return nil; }
+    MutableArray<Code *> *out = [MutableArray array];
+    for (UInteger k = 0; k + 1 < n; k++) { [out addObject:b[k]]; }
+    return out;
+}
++ (Val *)addedTo:(String *)x by:(Val *)e
+{
+    if (e.kind != BinVal || (e.op != Add && e.op != WrapAdd)) { return nil; }
+    for (UInteger k = 0; k < 2; k++) {
+        Val *a = e.parts[k]; Val *b = e.parts[1 - k];
+        if (a.kind == VarVal && [a.name isEqualToString:x] && ![Swept does:b read:x]) { return b; }
+    }
+    return nil;
+}
++ (UInteger)times:(Array<Code *> *)all of:(String *)x
+{
+    UInteger n = 0;
+    for (Code *c in all) {
+        if (c.kind == SetCode && [c.name isEqualToString:x]) { n += 1; }
+        if (c.kind == IfCode) { UInteger a = [Swept times:c.body of:x]; UInteger b = [Swept times:c.otherwise of:x]; n += MAX(a, b); }
+    }
+    return n;
+}
++ (BOOL)isUsed:(Array<Code *> *)all of:(String *)x
+{
+    for (Code *c in all) {
+        if (c.kind == SetCode && [c.name isEqualToString:x]) { if (![Swept addedTo:x by:c.values[0]]) { return YES; } }
+        else if (c.kind == SetCode || c.kind == StoreCode || c.kind == IfCode) { for (Val *v in c.values) { if ([Swept does:v read:x]) { return YES; } } }
+        if ([Swept isUsed:c.body of:x] || [Swept isUsed:c.otherwise of:x]) { return YES; }
+    }
+    return NO;
+}
++ (void)look:(Val *)e known:(Array<String *> *)known set:(Array<String *> *)set into:(MutableArray<String *> *)out
+{
+    for (String *x in set) { if (![known containsObject:x] && ![out containsObject:x]) { if ([Swept does:e read:x]) { [out addObject:x]; } } }
+}
++ (void)brought:(Array<Code *> *)all known:(MutableArray<String *> *)known set:(Array<String *> *)set into:(MutableArray<String *> *)out
+{
+    for (Code *c in all) {
+        if (c.kind != SetCode && c.kind != StoreCode && c.kind != IfCode) { continue; }
+        for (Val *v in c.values) { [Swept look:v known:known set:set into:out]; }
+        if (c.kind == SetCode) { [known addObject:c.name]; }
+        if (c.kind != IfCode) { continue; }
+        MutableArray<String *> *then = [known mutableCopy]; [Swept brought:c.body known:then set:set into:out];
+        MutableArray<String *> *or = [known mutableCopy]; [Swept brought:c.otherwise known:or set:set into:out];
+        // what only one of them sets may still be from the round before
+        MutableArray<String *> *both = [MutableArray array];
+        for (String *x in then) { if ([or containsObject:x] && ![known containsObject:x]) { [both addObject:x]; } }
+        [known addObjectsFromArray:both];
+    }
+}
+@end
+
+/// What a chain of steps by known numbers is made of, and from which to which number all of them fit
+@interface Treads
+/// What `e` is made of by adding, taking away and multiplying with known numbers: what is left is given back
++ (Val *)of:(Val *)e into:(MutableArray<Tread *> *)out;
+/// The steps taken, without a check
++ (Val *)take:(Array<Tread *> *)all from:(Val *)x;
++ (Int64)up:(Int64)a by:(Int64)k;
++ (Int64)down:(Int64)a by:(Int64)k;
+/// The least and the largest number for which all steps fit. NO: there is none, or it is not worked out.
++ (BOOL)fit:(Array<Tread *> *)all into:(MutableArray<Int64> *)ends;
+@end
+@implementation Treads
++ (Val *)of:(Val *)e into:(MutableArray<Tread *> *)out
+{
+    if (e.kind != BinVal || e.type != IntNumber || (e.op != Add && e.op != Sub && e.op != Mul)) { return e; }
+    Val *a = e.parts[0]; Val *b = e.parts[1]; BOOL isLast = b.kind == LitVal && b.type == IntNumber;
+    if (!isLast && !(a.kind == LitVal && a.type == IntNumber)) { return e; }
+    Val *x = [Treads of:isLast ? a : b into:out]; Tread *t = [[Tread alloc] init];
+    t.op = e.op == Add ? WrapAdd : e.op == Sub ? WrapSub : WrapMul; t.by = (int)[Swept intOf:isLast ? b.bits : a.bits]; t.isFirst = !isLast; [out addObject:t];
+    return x;
+}
++ (Val *)take:(Array<Tread *> *)all from:(Val *)x
+{
+    Val *r = x;
+    for (Tread *t in all) { Val *k = [Swept number:IntNumber is:[Swept bitsOf:(Int64)t.by]]; r = t.isFirst ? [Swept int:t.op of:k and:r] : [Swept int:t.op of:r and:k]; }
+    return r;
+}
+/// `a / k` for a `k` above 0, rounded up, and down
++ (Int64)up:(Int64)a by:(Int64)k { Int64 q = a / k; return q * k < a ? q + 1 : q; }
++ (Int64)down:(Int64)a by:(Int64)k { Int64 q = a / k; return q * k > a ? q - 1 : q; }
++ (BOOL)fit:(Array<Tread *> *)all into:(MutableArray<Int64> *)ends
+{
+    if (all.count > 3) { return NO; }
+    // from the last step to the first: what has to come out, and so what has to go in
+    Int64 least = -2147483648; Int64 most = 2147483647; Int64 lo = least; Int64 hi = most;
+    for (UInteger n = all.count; n > 0; n--) {
+        Tread *t = all[n - 1]; Int64 k = (Int64)t.by; Int64 a = lo; Int64 b = hi;
+        if (t.op == WrapAdd) { a = lo - k; b = hi - k; }
+        else if (t.op == WrapSub && t.isFirst) { a = k - hi; b = k - lo; }
+        else if (t.op == WrapSub) { a = lo + k; b = hi + k; }
+        else if (k == 0) { return NO; }
+        else if (k > 0) { a = [Treads up:lo by:k]; b = [Treads down:hi by:k]; }
+        else { a = [Treads up:-hi by:-k]; b = [Treads down:-lo by:-k]; }
+        lo = MAX(least, a); hi = MIN(most, b);
+        if (lo > hi) { return NO; }
+    }
+    [ends addObject:lo]; [ends addObject:hi];
+    return YES;
+}
+@end
+
+/// What a loop and its subscripts are
+@interface Loop
+/// A number below 2^32
++ (BOOL)isKnown:(Val *)k;
+/// `a - b`, of `UInt64`s: these
++ (Two *)minus:(Val *)e;
+/// The subscript of an array that may have more room than elements: the variable with the count, and what the subscript is where it is below that. Else
+/// working it out stops the program.
++ (Two *)belowCount:(Val *)at;
+/// A subscript in a loop that counts its rounds: where it is in the first one, and how far each goes from there
++ (Distance *)farFrom:(Val *)at;
+/// `(Int64)a * b`, of two `int`s: these
++ (Two *)longFactors:(Val *)e;
+/// `a * b` in 64 bits, of two that are not known: these
++ (Two *)factorsOf:(Val *)e;
+/// `if (a > ys[i]) { ys[i] = a; }`: the store, and nothing else, to a place that the test has read
++ (Code *)kept:(Code *)c;
++ (BOOL)does:(Val *)e load:(String *)x at:(Val *)i;
+@end
+@implementation Loop
++ (BOOL)isKnown:(Val *)k { return k.kind == LitVal && k.type == UInt64Number && k.bits < (UInt64)1 << 32; }
++ (Two *)minus:(Val *)e { return e.kind == BinVal && e.type == UInt64Number && e.op == Sub ? [Two first:e.parts[0] second:e.parts[1]] : nil; }
++ (Two *)belowCount:(Val *)given
+{
+    Val *count = nil; Val *at = nil;
+    if (given.kind == BinVal && given.type == UInt64Number && given.op == Add) {
+        // i + 0 * (count - i - 1)
+        Val *i = given.parts[0]; Val *none = given.parts[1];
+        if (none.kind != BinVal || none.type != UInt64Number || none.op != Mul) { return nil; }
+        Two *left = [Loop minus:none.parts[1]];
+        if (!left) { return nil; }
+        Two *more = [Loop minus:left.first];
+        if (!more) { return nil; }
+        if (![Swept is:none.parts[0] number:0] || ![Swept is:left.second number:1] || ![more.second isSame:i]) { return nil; }
+        count = more.first; at = i;
+    } else {
+        // last - (last - e), where `last` is count - 1
+        Two *all = [Loop minus:given];
+        if (!all) { return nil; }
+        Two *back = [Loop minus:all.second];
+        if (!back) { return nil; }
+        Two *last = [Loop minus:all.first];
+        if (!last) { return nil; }
+        if (![Swept is:last.second number:1] || ![back.first isSame:all.first]) { return nil; }
+        count = last.first; at = back.second;
+    }
+    return count.kind == VarVal && count.type == UInt64Number ? [Two first:count second:at] : nil;
+}
++ (Distance *)farFrom:(Val *)at
+{
+    if (at.kind != BinVal || at.type != UInt64Number) { return nil; }
+    Val *a = at.parts[0]; Val *k = at.parts[1]; Val *began = [Swept word:@".began"]; BOOL begins = [Swept is:a word:@".began"];
+    if (at.op == WrapSub && begins && [Swept is:k word:@".turn"]) { return [Distance from:began by:0]; }
+    if (at.op == WrapAdd) {
+        if (!begins || k.kind != BinVal || k.type != UInt64Number || k.op != WrapMul) { return nil; }
+        Val *by = k.parts[1];
+        if (![Swept is:k.parts[0] word:@".turn"] || by.kind != LitVal || by.type != UInt64Number) { return nil; }
+        Distance *d = [Distance from:began by:by.bits]; d.isDown = NO;
+        return d;
+    }
+    // With a known number beside it: one that is taken away may go round, and is no place then. Only one, as with a second the first may go round and back
+    if ((at.op != Add && at.op != Sub && at.op != WrapSub) || ![Loop isKnown:k] || (a.kind == BinVal && (a.op == Add || a.op == Sub))) { return nil; }
+    Distance *d = [Loop farFrom:a];
+    if (!d) { return nil; }
+    if (![Swept is:d.base word:@".began"]) { return nil; }
+    d.base = [Val make:at.op == Add ? WrapAdd : WrapSub of:d.base and:k];
+    return d;
+}
++ (Two *)longFactors:(Val *)e
+{
+    if (e.kind != BinVal || e.type != Int64Number || (e.op != Mul && e.op != WrapMul)) { return nil; }
+    Val *a = e.parts[0]; Val *b = e.parts[1];
+    if (a.kind != ConvVal || a.type != IntNumber || a.to != Int64Number || b.kind != ConvVal || b.type != IntNumber || b.to != Int64Number) { return nil; }
+    return [Two first:a.parts[0] second:b.parts[0]];
+}
++ (Two *)factorsOf:(Val *)e
+{
+    if (!e) { return nil; }
+    if (e.kind != BinVal || e.type != Int64Number || e.op != Mul || e.parts[0].kind == LitVal || e.parts[1].kind == LitVal) { return nil; }
+    return [Two first:e.parts[0] second:e.parts[1]];
+}
++ (BOOL)does:(Val *)e load:(String *)x at:(Val *)i
+{
+    if (e.kind == LoadVal && [e.name isEqualToString:x]) { if ([e.parts[0] isSame:i]) { return YES; } }
+    for (Val *p in e.parts) { if ([Loop does:p load:x at:i]) { return YES; } }
+    return NO;
+}
++ (Code *)kept:(Code *)c
+{
+    Code *only = nil;
+    for (Code *o in c.otherwise) { if (o.kind != AssumeCode) { return nil; } }
+    for (Code *o in c.body) { if (o.kind == AssumeCode) { continue; } if (only) { return nil; } only = o; }
+    if (!only) { return nil; }
+    return only.kind == StoreCode && [Loop does:c.values[0] load:only.name at:only.values[0]] ? only : nil;
+}
+@end
+
+/// What is known of a loop while its round is written anew
+@interface Sweep : Object
+@property (copy) String *i;
+/// What its body sets
+@property (strong) MutableArray<Code *> *set;
+/// The sums whose rounds may have to be taken again: of `int`s, and those in `longs`
+@property (strong) MutableArray<String *> *totals;
+/// The sums of products of two `int`s in 64 bits
+@property (strong) MutableArray<String *> *longs;
+/// The sums of `UInt32`s. None is below 0, so what they come to tells whether all sums on the way fit
+@property (strong) MutableArray<String *> *plain;
+/// The only sum there is, of numbers with 64 bits, or empty
+@property (copy) String *big;
+/// Is a product of two `int`s an `int` somewhere?
+@property BOOL narrow;
+/// Is one added as it is?
+@property BOOL products;
+@property (strong) MutableArray<Val *> *beside;
+/// The arrays that it goes through
+@property (strong) MutableArray<Route *> *ways;
+/// The counts of those that may have more room than elements
+@property (strong) MutableArray<Route *> *counts;
+/// What comes before the statement at hand
+@property (strong) MutableArray<Code *> *before;
+@property UInteger names;
+/// What is known of the numbers that the round has set
+@property (strong) Learnt *spans;
+/// The `int`s that stay the same and are known not to be below 0
+@property (strong) MutableArray<String *> *raised;
+/// Are signs to be asked about, and not the largest?
+@property BOOL signs;
+/// Is it for Arm? That has an instruction for half of a sum
+@property BOOL pairs;
+/// Is it in a branch?
+@property BOOL inside;
+/// How many notes it takes, and which
+@property UInteger notes;
+@property BOOL note;
+@property BOOL wide;
+@property BOOL factors;
+/// What the notes start with, and what is asked of them at the end
+@property (strong) MutableArray<Code *> *starts;
+@property (strong) MutableArray<Code *> *ends;
+- (instancetype)init;
+- (BOOL)isSet:(String *)x;
+/// Is it a number that is the same in all rounds?
+- (BOOL)rests:(Val *)e;
+/// The same for an `int`, without working it out
+- (BOOL)stays:(Val *)e;
+/// `place`, or the place as it is if it is known to be within already: then only what is stored next to what matters.
+- (Val *)spot:(String *)a length:(String *)n at:(Val *)at;
+/// `i`, or `i` and what stays: the same without a check, for when it is known that all of it is within
+- (Val *)place:(String *)a length:(String *)n at:(Val *)at;
+- (UInteger)numberOf:(Val *)e;
+- (void)way:(String *)a length:(String *)n beside:(Beside *)b;
+- (Val *)from:(Val *)e;
+- (UInt64)turnsOf:(Val *)e;
+- (Distance *)across:(Val *)at;
+/// A name for it, if it is none yet
+- (Val *)named:(Number)t of:(Val *)e;
+- (void)put:(Number)t name:(String *)x to:(Val *)e;
+- (void)note:(Number)t name:(String *)x with:(Val *)e;
+/// Notes how large it is, for a sum
+- (void)sized:(String *)to by:(Val *)e;
+- (int)signOf:(Val *)k;
+/// The largest and the least `e`, of which `ends` asks at the end whether `op` with `k` fits
+- (void)mostAndLeast:(Val *)e op:(Op)op with:(Val *)k first:(BOOL)first;
+- (Val *)chained:(Val *)e;
+/// Leaves a note if the highest bit of `odd` is 1, in the type of 32 or 64 bits
+- (void)noted:(Number)t odd:(Val *)odd;
+/// `e` without anything that could stop. `nil`: something could that is not known here.
+- (Val *)calm:(Val *)e;
+- (Val *)calmParts:(Val *)e;
+- (Val *)calmInt:(Val *)e;
+- (Val *)calmLong:(Val *)e;
+- (Val *)calmTimes:(Val *)e;
+- (Val *)calmPoint:(Val *)e;
+- (BOOL)isLongSum:(Code *)c;
+- (MutableArray<Code *> *)body:(Array<Code *> *)all brought:(Array<String *> *)brought;
+- (MutableArray<Code *> *)statement:(Code *)c brought:(Array<String *> *)brought;
+- (MutableArray<Code *> *)fork:(Code *)c brought:(Array<String *> *)brought;
+- (MutableArray<Code *> *)setting:(Code *)c brought:(Array<String *> *)brought;
+- (BOOL)starts:(Code *)c;
+@end
+@implementation Sweep
+- (instancetype)init
+{
+    self.i = @""; self.set = [MutableArray array]; self.totals = [MutableArray array]; self.longs = [MutableArray array]; self.plain = [MutableArray array]; self.big = @"";
+    self.beside = [MutableArray array]; self.ways = [MutableArray array]; self.counts = [MutableArray array]; self.before = [MutableArray array]; self.spans = [[Learnt alloc] init];
+    self.raised = [MutableArray array]; self.starts = [MutableArray array]; self.ends = [MutableArray array];
+    return self;
+}
+- (BOOL)isSet:(String *)x { for (Code *c in self.set) { if ([c.name isEqualToString:x]) { return YES; } } return NO; }
+- (BOOL)rests:(Val *)e
+{
+    if (e.kind == VarVal) { return ![e.name isEqualToString:self.i] && ![self isSet:e.name]; }
+    if (e.kind == LitVal) { return YES; }
+    if (e.kind != BinVal || e.type != UInt64Number) { return NO; }
+    if (e.op == Div || e.op == ShiftRight) { Val *k = e.parts[1]; return [self rests:e.parts[0]] && k.kind == LitVal && k.bits >= 1 && k.bits <= 63; }
+    if (e.op != Add && e.op != Sub && e.op != Mul && e.op != WrapAdd && e.op != WrapSub && e.op != WrapMul) { return NO; }
+    return [self rests:e.parts[0]] && [self rests:e.parts[1]];
+}
+- (BOOL)stays:(Val *)e { return (e.kind == VarVal || e.kind == LitVal) && e.type == IntNumber && [self rests:e]; }
+- (Val *)spot:(String *)a length:(String *)n at:(Val *)at
+{
+    Val *to = [self place:a length:n at:at];
+    if (to) { return to; }
+    if (![n isEqualToString:@"#within"]) { return nil; }
+    Route *w = [[Route alloc] init]; w.array = a; w.limit = n; w.beside = [Beside make:LooseBeside at:0 by:0]; [self.ways addObject:w];
+    return at;
+}
+- (UInteger)numberOf:(Val *)e
+{
+    for (UInteger k = 0; k < self.beside.count; k++) { if ([self.beside[k] isSame:e]) { return k; } }
+    [self.beside addObject:e];
+    return self.beside.count - 1;
+}
+- (void)way:(String *)a length:(String *)n beside:(Beside *)b
+{
+    for (Route *w in self.ways) { if ([w.array isEqualToString:a] && [w.limit isEqualToString:n] && [w.beside isSame:b]) { return; } }
+    Route *w = [[Route alloc] init]; w.array = a; w.limit = n; w.beside = b; [self.ways addObject:w];
+}
+- (Val *)place:(String *)a length:(String *)n at:(Val *)given
+{
+    Val *at = given; Val *count = nil; Two *below = [Loop belowCount:given];
+    if (below) { if ([self rests:below.first]) { count = below.first; at = below.second; } }
+    Beside *b = nil; Val *to = nil; Val *i = [Swept word:self.i]; BOOL turns = [self.i isEqualToString:@".turn"]; Distance *d = turns ? [Loop farFrom:at] : [self across:at];
+    if (turns && !d) { return nil; }
+    if (d) {
+        if (![self rests:d.base]) { return nil; }
+        UInteger k = [self numberOf:d.base]; Val *from = [Swept word:[Swept beside:k]]; b = [Beside make:FarBeside at:k by:d.by]; b.isDown = d.isDown;
+        to = d.isDown ? [Val make:WrapSub of:from and:i] : [Val make:WrapAdd of:from and:[Val make:WrapMul of:i and:[Val count:d.by]]];
+    }
+    else if ([Swept is:at word:self.i]) { b = [Beside make:NoBeside at:0 by:0]; to = i; }
+    else {
+        if (at.kind != BinVal || at.type != UInt64Number) { return nil; }
+        Val *x = at.parts[0]; Val *y = at.parts[1];
+        if ((at.op == Sub || at.op == WrapSub) && [Swept is:x word:self.i]) {
+            if (y.kind == LitVal && y.type == UInt64Number) { b = [Beside make:LessBeside at:0 by:y.bits]; to = [Val make:WrapSub of:i and:[Val count:y.bits]]; }
+            else if ([self rests:y]) { UInteger k = [self numberOf:y]; b = [Beside make:UnderBeside at:k by:0]; to = [Val make:WrapSub of:i and:[Swept word:[Swept beside:k]]]; }
+            else { return nil; }
+        }
+        else if (at.op == Add || at.op == WrapAdd) {
+            Val *e = nil;
+            if ([Swept is:y word:self.i] && [self rests:x]) { e = x; } else if ([Swept is:x word:self.i] && [self rests:y]) { e = y; }
+            if (!e) { return nil; }
+            UInteger k = [self numberOf:e]; b = [Beside make:MoreBeside at:k by:0]; to = [Val make:WrapAdd of:[Swept word:[Swept beside:k]] and:i];
+        }
+        else { return nil; }
+    }
+    if (count) {
+        BOOL known = NO;
+        for (Route *w in self.counts) { if ([w.count isSame:count] && [w.beside isSame:b]) { known = YES; } }
+        if (!known) { Route *w = [[Route alloc] init]; w.count = count; w.beside = b; [self.counts addObject:w]; }
+    }
+    [self way:a length:n beside:b];
+    return to;
+}
+/// `n - 1`, which goes round if there is none
+- (Val *)from:(Val *)e
+{
+    if ((e.kind == VarVal || e.kind == LitVal) && e.type == UInt64Number && [self rests:e]) { return e; }
+    if (e.kind != BinVal || e.type != UInt64Number || (e.op != Sub && e.op != WrapSub)) { return nil; }
+    Val *a = e.parts[0]; Val *k = e.parts[1];
+    if (a.kind != VarVal || a.type != UInt64Number || ![self rests:a] || ![Loop isKnown:k]) { return nil; }
+    return [Val make:WrapSub of:a and:k];
+}
+/// `i * 3`: the 3, or 0
+- (UInt64)turnsOf:(Val *)e
+{
+    if (e.kind != BinVal || e.type != UInt64Number || (e.op != Mul && e.op != WrapMul)) { return 0; }
+    Val *a = e.parts[0]; Val *b = e.parts[1];
+    if (a.kind == LitVal && a.type == UInt64Number && a.bits >= 2 && a.bits <= 65536 && [Swept is:b word:self.i]) { return a.bits; }
+    return b.kind == LitVal && b.type == UInt64Number && b.bits >= 2 && b.bits <= 65536 && [Swept is:a word:self.i] ? b.bits : 0;
+}
+- (Distance *)across:(Val *)at
+{
+    UInt64 by = [self turnsOf:at];
+    if (by > 0) { return [Distance from:[Val count:0] by:by]; }
+    if (at.kind != BinVal || at.type != UInt64Number) { return nil; }
+    Val *a = at.parts[0]; Val *b = at.parts[1];
+    if (at.op == Sub || at.op == WrapSub) {
+        if ([Swept is:b word:self.i]) { Val *base = [self from:a]; return base ? [Distance from:base by:0] : nil; }
+        // `n - i - 1`
+        if (![Loop isKnown:b] || a.kind != BinVal || a.type != UInt64Number || (a.op != Sub && a.op != WrapSub)) { return nil; }
+        Val *n = a.parts[0];
+        if (![Swept is:a.parts[1] word:self.i] || n.kind != VarVal || n.type != UInt64Number || ![self rests:n]) { return nil; }
+        return [Distance from:[Val make:WrapSub of:n and:b] by:0];
+    }
+    if (at.op != Add && at.op != WrapAdd) { return nil; }
+    Val *e = b; by = [self turnsOf:a];
+    if (by == 0) { by = [self turnsOf:b]; e = a; }
+    if (by == 0 || (e.kind != VarVal && e.kind != LitVal) || e.type != UInt64Number || ![self rests:e]) { return nil; }
+    return [Distance from:e by:by];
+}
+- (void)put:(Number)t name:(String *)x to:(Val *)e { [self.before addObject:[Code set:t name:x to:e]]; }
+- (void)note:(Number)t name:(String *)x with:(Val *)e { [self put:t name:x to:[Swept make:t op:BitOr of:[Val var:t name:x] and:e]]; }
+- (Val *)named:(Number)t of:(Val *)e
+{
+    if (e.kind == VarVal || e.kind == LitVal) { return e; }
+    String *x = [String stringWithFormat:@".swept.%zu", self.names]; self.names += 1; [self put:t name:x to:e];
+    return [Val var:t name:x];
+}
+- (void)sized:(String *)to by:(Val *)e
+{
+    self.notes += 1;
+    if (e.kind == LitVal && e.type == IntNumber && e.bits < 32768) { return; }
+    [self note:IntNumber name:to with:e];
+}
+/// 1 or -1 for what is known to be above or below 0, else 0
+- (int)signOf:(Val *)k
+{
+    if (k.kind == LitVal) { Int64 n = [Swept intOf:k.bits]; return n > 0 ? 1 : n < 0 ? -1 : 0; }
+    return k.kind == VarVal && k.type == IntNumber && [self.raised containsObject:k.name] ? 1 : 0;
+}
+- (void)mostAndLeast:(Val *)e op:(Op)op with:(Val *)k first:(BOOL)first
+{
+    self.notes += 1; UInteger n = self.names; self.names += 1;
+    // with a number that is known, one of them does
+    int sign = [self signOf:k]; if (op == Sub) { sign = -sign; }
+    BOOL one = !self.inside && !first && (op == Add || op == Sub); MutableArray<Code *> *asks = [MutableArray array];
+    String *most = [String stringWithFormat:@".most.%zu", n]; String *least = [String stringWithFormat:@".least.%zu", n];
+    for (int way = 0; way < 2; way++) {
+        String *x = way == 0 ? most : least;
+        if (one && (way == 0 ? sign < 0 : sign > 0)) { continue; }
+        Val *now = [Swept whole:x]; [self.starts addObject:[Code set:IntNumber name:x to:[Swept number:IntNumber is:way == 0 ? 2147483648 : 2147483647]]];
+        [self put:IntNumber name:x to:[Swept int:way == 0 ? Most : Least of:now and:e]];
+        [asks insertObject:[Code set:IntNumber name:@".swept" to:first ? [Swept int:op of:k and:now] : [Swept int:op of:now and:k]] atIndex:0];
+    }
+    // in a branch there may have been none
+    if (self.inside) { [self.ends addObject:[Swept when:[Val compare:IntNumber with:LessEqual of:[Swept whole:least] and:[Swept whole:most]] then:asks otherwise:@[]]]; }
+    else { [self.ends addObjectsFromArray:asks]; }
+}
+/// `x * 3 + 1` and the like, with several steps by known numbers: from which to which `x` all of them fit is worked out here, so the largest and the least
+/// `x` tell, once for all steps.
+- (Val *)chained:(Val *)e
+{
+    MutableArray<Tread *> *steps = [MutableArray array]; Val *x = [Treads of:e into:steps]; BOOL times = NO;
+    if (steps.count == 1) { times = steps[0].op == WrapMul; }
+    if (steps.count < 2 && !(self.signs && times)) { return nil; }
+    MutableArray<Int64> *ends = [MutableArray array];
+    if (![Treads fit:steps into:ends]) { return nil; }
+    Int64 lo = ends[0]; Int64 hi = ends[1];
+    if (self.signs && hi - lo >= 2147483648) { return nil; }
+    x = [self calm:x];
+    if (!x) { return nil; }
+    x = [self named:IntNumber of:x]; self.notes += 1; Val *low = [Swept number:IntNumber is:[Swept bitsOf:lo]]; Val *high = [Swept number:IntNumber is:[Swept bitsOf:hi]];
+    if (self.signs) {
+        // As they are less than 2^31 apart, one of these is below 0 just if `x` is not between them, also where it goes round
+        self.note = YES; [self note:IntNumber name:@".note" with:[Swept int:BitOr of:[Swept int:WrapSub of:high and:x] and:[Swept int:WrapSub of:x and:low]]];
+        return [Treads take:steps from:x];
+    }
+    UInteger n = self.names; self.names += 1;
+    for (int way = 0; way < 2; way++) {
+        // that no `int` is beyond
+        if (way == 0 ? hi == 2147483647 : lo == -2147483648) { continue; }
+        String *name = way == 0 ? [String stringWithFormat:@".most.%zu", n] : [String stringWithFormat:@".least.%zu", n]; Val *now = [Swept whole:name];
+        [self.starts addObject:[Code set:IntNumber name:name to:[Swept number:IntNumber is:way == 0 ? 2147483648 : 2147483647]]];
+        [self put:IntNumber name:name to:[Swept int:way == 0 ? Most : Least of:now and:x]];
+        // of none, this says that they fit
+        [self.ends addObject:[Swept when:[Val compare:IntNumber with:way == 0 ? Greater : Less of:now and:way == 0 ? high : low] then:@[[Swept stop]] otherwise:@[]]];
+    }
+    return [Treads take:steps from:x];
+}
+- (BOOL)starts:(Code *)c
+{
+    for (Code *o in self.starts) { if (o.type == c.type && [o.name isEqualToString:c.name] && [o.values[0] isSame:c.values[0]]) { return YES; } }
+    return NO;
+}
+- (void)noted:(Number)t odd:(Val *)odd
+{
+    String *note = t == Int64Number ? @".note.long" : t == UInt32Number ? @".note.plain" : @".note.word"; Code *start = [Code set:t name:note to:[Swept number:t is:0]];
+    if (![self starts:start]) {
+        [self.starts addObject:start]; Val *now = [Val var:t name:note];
+        Val *isOdd = t == Int64Number ? [Val compare:t with:Less of:now and:[Swept number:t is:0]] : [Val compare:t with:GreaterEqual of:now and:[Swept number:t is:(UInt64)1 << (t == UInt32Number ? 31 : 63)]];
+        [self.ends addObject:[Swept when:isOdd then:@[[Swept stop]] otherwise:@[]]];
+    }
+    [self note:t name:note with:odd];
+}
+/// The same with other parts
+- (Val *)calmParts:(Val *)e
+{
+    Val *new = [Val make:e.kind type:e.type]; new.to = e.to; new.op = e.op; new.name = e.name; new.limit = e.limit; new.bits = e.bits;
+    for (Val *p in e.parts) { Val *a = [self calm:p]; if (!a) { return nil; } [new.parts addObject:a]; }
+    return new;
+}
+- (Val *)calm:(Val *)e
+{
+    BOOL isSum = e.kind == BinVal && (e.op == Add || e.op == Sub || e.op == Mul); BOOL goesBack = self.totals.count > 0; Number t = e.type; Learnt *spans = self.spans;
+    // what fits whatever it is, as for bytes, leaves no note
+    if (isSum && [Spans isWhole:t]) {
+        Val *b = [Spans bare:e known:spans];
+        if (b.kind == BinVal && (b.op == WrapAdd || b.op == WrapSub || b.op == WrapMul)) { Val *new = [self calmParts:e]; if (new) { new.op = b.op; } return new; }
+    }
+    if (e.kind == ConvVal && [Spans isWhole:t] && [Spans isWhole:e.to]) {
+        Limits s = [Spans of:e.parts[0] known:spans]; Limits all = [Spans ofType:t]; Limits less = [Spans ofType:e.to];
+        if (!s.least.isMinus && [Spans is:s within:e.to] && [Edges is:less.most below:all.most]) {
+            Val *new = [self calmParts:e];
+            // the mask changes nothing, and tells LLVM that it fits
+            if (new) { new.parts[0] = [Swept make:t op:BitAnd of:new.parts[0] and:[Swept number:t is:less.most.size]]; }
+            return new;
+        }
+    }
+    BOOL isPoint = t == FloatNumber || t == DoubleNumber; BOOL isWide = t == Int64Number || t == UInt32Number || t == UInt64Number;
+    switch (e.kind) {
+        case VarVal: case LitVal: return e;
+        case LoadVal: { Val *at = [self spot:e.name length:e.limit at:e.parts[0]]; return at ? [Val load:t from:e.name length:@"#within" at:at] : nil; }
+        case BinVal: {
+            if (isSum && t == IntNumber) { return [self calmInt:e]; }
+            if (isSum && !goesBack && self.big.length == 0) {
+                if (t == Int64Number && e.op == Mul && (e.parts[0].kind == LitVal || e.parts[1].kind == LitVal)) { return [self calmTimes:e]; }
+                if (isWide && e.op != Mul) { return [self calmLong:e]; }
+            }
+            // by a number that is known, and neither 0 nor -1
+            Val *k = e.parts[1];
+            if (t == IntNumber && (e.op == Div || e.op == Rem) && k.kind == LitVal && k.type == IntNumber && [Swept intOf:k.bits] != 0 && [Swept intOf:k.bits] != -1) {
+                Val *a = [self calm:e.parts[0]]; return a ? [Swept int:e.op of:a and:k] : nil;
+            }
+            if (isPoint) { return [self calmParts:e]; }
+            switch (e.op) { case WrapAdd: case WrapSub: case WrapMul: case BitAnd: case BitOr: case BitXor: case Least: case Most: return [self calmParts:e]; default: return nil; }
+        }
+        case CmpVal: case FmaVal: return [self calmParts:e];
+        case NegVal: return isPoint ? [self calmParts:e] : nil;
+        case MathVal: {
+            if (t == IntNumber && [e.name isEqualToString:@"abs"]) {
+                // the least `int` stays as it is, which is below 0 then
+                Val *a = [self calm:e.parts[0]];
+                if (!a) { return nil; }
+                a = [self named:IntNumber of:a]; Val *r = [self named:IntNumber of:[Swept int:Most of:a and:[Swept int:WrapSub of:[Swept number:IntNumber is:0] and:a]]];
+                if (goesBack) { [self sized:@".large" by:r]; } else { self.notes += 1; self.note = YES; [self note:IntNumber name:@".note" with:r]; }
+                return r;
+            }
+            return isPoint || ((t == UInt32Number || t == UInt64Number) && [e.name isEqualToString:@"#ones"]) ? [self calmParts:e] : nil;
+        }
+        case ConvVal: {
+            Number to = e.to;
+            if (isPoint && (to == IntNumber || to == Int64Number || to == UInt32Number || to == UInt64Number || to == ByteNumber) && !goesBack && self.big.length == 0) { return [self calmPoint:e]; }
+            BOOL fine = (t == ByteNumber || t == IntNumber) && (to == IntNumber || to == Int64Number || to == FloatNumber || to == DoubleNumber);
+            fine = fine || (t == ByteNumber && (to == UInt32Number || to == UInt64Number)) || (t == UInt32Number && (to == Int64Number || to == UInt64Number)) || (t == FloatNumber && to == DoubleNumber);
+            return fine ? [self calmParts:e] : nil;
+        }
+        default: return nil;
+    }
+}
+/// `a + b`, `a - b` and `a * b` of `int`s
+- (Val *)calmInt:(Val *)e
+{
+    BOOL goesBack = self.totals.count > 0; Op op = e.op; Op to = op == Add ? WrapAdd : op == Sub ? WrapSub : WrapMul; Val *a = e.parts[0]; Val *b = e.parts[1];
+    if (!goesBack) { Val *r = [self chained:e]; if (r) { return r; } }
+    if (!goesBack && ([self stays:a] || [self stays:b])) {
+        BOOL first = [self stays:a]; Val *x = [self calm:first ? b : a]; Val *k = first ? a : b;
+        if (!x) { return nil; }
+        x = [self named:IntNumber of:x];
+        // `x + k` with a `k` that is not below 0 does not fit if the sign goes from 0 to 1
+        int up = [self signOf:k]; Val *made = first ? [Swept int:to of:k and:x] : [Swept int:to of:x and:k];
+        if (self.signs && op != Mul && up != 0 && !(first && op == Sub)) {
+            Val *r = [self named:IntNumber of:made]; Val *all = [Swept number:IntNumber is:4294967295]; BOOL grows = (up > 0) == (op == Add);
+            Val *odd = grows ? [Swept int:BitAnd of:[Swept int:BitXor of:x and:all] and:r] : [Swept int:BitAnd of:x and:[Swept int:BitXor of:r and:all]];
+            self.notes += 1; self.note = YES; [self note:IntNumber name:@".note" with:odd];
+            return r;
+        }
+        [self mostAndLeast:x op:op with:k first:first];
+        return made;
+    }
+    a = [self calm:a];
+    if (!a) { return nil; }
+    a = [self named:IntNumber of:a]; b = [self calm:b];
+    if (!b) { return nil; }
+    b = [self named:IntNumber of:b]; Val *r = [Swept int:to of:a and:b];
+    if (goesBack) {
+        String *size = op == Mul ? @".large.factor" : @".large";
+        if (op == Mul) { self.factors = YES; self.narrow = YES; }
+        [self sized:size by:a]; [self sized:size by:b];
+        return r;
+    }
+    self.notes += 1;
+    if (op == Mul) {
+        self.wide = YES; Val *la = [Val from:IntNumber to:Int64Number of:a]; Val *lb = [Val from:IntNumber to:Int64Number of:b];
+        // from 0 to 2^32 if it fits
+        [self note:Int64Number name:@".note.wide" with:[Swept make:Int64Number op:WrapAdd of:[Swept make:Int64Number op:WrapMul of:la and:lb] and:[Swept number:Int64Number is:2147483648]]];
+        return r;
+    }
+    self.note = YES;
+    if (self.pairs && op == Add) {
+        // half of the sum, as it really is, is from -2^30 to 2^30 if the sum fits
+        Val *half = [Swept int:WrapAdd of:[Swept int:BitAnd of:a and:b] and:[Swept int:ShiftRight of:[Swept int:BitXor of:a and:b] and:[Swept number:IntNumber is:1]]];
+        [self note:IntNumber name:@".note" with:[Swept int:WrapAdd of:half and:[Swept number:IntNumber is:1073741824]]];
+        return r;
+    }
+    // the highest bit says whether the sign is one that cannot be
+    r = [self named:IntNumber of:r]; Val *ra = op == Add ? [Swept int:BitXor of:r and:a] : [Swept int:BitXor of:a and:b]; Val *rb = op == Add ? [Swept int:BitXor of:r and:b] : [Swept int:BitXor of:a and:r];
+    [self note:IntNumber name:@".note" with:[Swept int:BitAnd of:ra and:rb]];
+    return r;
+}
+/// `x * 3` in 64 bits: from which to which `x` it fits is worked out here
+- (Val *)calmTimes:(Val *)e
+{
+    BOOL last = e.parts[1].kind == LitVal; Val *x = last ? e.parts[0] : e.parts[1]; Int64 k = [Swept wideIntOf:last ? e.parts[1].bits : e.parts[0].bits]; Number t = Int64Number;
+    if (k > -2 && k < 2) { return nil; }
+    Int64 lo = k > 0 ? INT64_MIN / k : INT64_MAX / k; Int64 hi = k > 0 ? INT64_MAX / k : INT64_MIN / k;
+    x = [self calm:x];
+    if (!x) { return nil; }
+    x = [self named:t of:x]; self.notes += 1;
+    // they are less than 2^63 apart, so one of these is below 0 just if `x` is not between them
+    [self noted:t odd:[Swept make:t op:BitOr of:[Swept make:t op:WrapSub of:[Swept number:t is:[Swept wideBitsOf:hi]] and:x] and:[Swept make:t op:WrapSub of:x and:[Swept number:t is:[Swept wideBitsOf:lo]]]]];
+    return [Swept make:t op:WrapMul of:x and:[Swept number:t is:[Swept wideBitsOf:k]]];
+}
+/// `a + b` and `a - b` in 64 bits, or without a sign
+- (Val *)calmLong:(Val *)e
+{
+    Number t = e.type; BOOL adds = e.op == Add; Val *a = [self calm:e.parts[0]];
+    if (!a) { return nil; }
+    a = [self named:t of:a]; Val *b = [self calm:e.parts[1]];
+    if (!b) { return nil; }
+    b = [self named:t of:b]; Val *r = [self named:t of:[Swept make:t op:adds ? WrapAdd : WrapSub of:a and:b]];
+    Val *all = [Swept number:t is:t == UInt32Number ? 4294967295 : UINT64_MAX]; Val *both = [Swept make:t op:BitAnd of:a and:b]; Val *differ = [Swept make:t op:BitXor of:a and:b]; Val *odd = nil;
+    // the highest bit says whether it does not fit
+    if (t == Int64Number) {
+        Val *ra = [Swept make:t op:BitXor of:r and:a]; Val *rb = [Swept make:t op:BitXor of:r and:b]; Val *ar = [Swept make:t op:BitXor of:a and:r];
+        odd = adds ? [Swept make:t op:BitAnd of:ra and:rb] : [Swept make:t op:BitAnd of:differ and:ar];
+    }
+    // half of the sum, as it really is: on Arm that is one instruction
+    else if (t == UInt32Number && adds && self.pairs) { Val *half = [Swept make:t op:ShiftRight of:differ and:[Swept number:t is:1]]; odd = [Swept make:t op:WrapAdd of:both and:half]; }
+    else if (adds) { Val *any = [Swept make:t op:BitOr of:a and:b]; Val *none = [Swept make:t op:BitXor of:r and:all]; odd = [Swept make:t op:BitOr of:both and:[Swept make:t op:BitAnd of:any and:none]]; }
+    else { Val *no = [Swept make:t op:BitXor of:a and:all]; Val *one = [Swept make:t op:BitAnd of:no and:b]; Val *any = [Swept make:t op:BitOr of:no and:b]; odd = [Swept make:t op:BitOr of:one and:[Swept make:t op:BitAnd of:any and:r]]; }
+    self.notes += 1; [self noted:t odd:odd];
+    return r;
+}
+/// A number with a point: it leaves a note if it does not fit, or is none. The bounds are the nearest that the type can hold.
+- (Val *)calmPoint:(Val *)e
+{
+    Number f = e.type; Number t = e.to; Val *x = [self calm:e.parts[0]]; BOOL isFloat = f == FloatNumber;
+    if (!x) { return nil; }
+    x = [self named:f of:x];
+    // -1, and then 2^8, 2^32, 2^31, 2^63 and 2^64
+    UInt64 low = isFloat ? 0xBF800000 : 0xBFF0000000000000; UInt64 high = isFloat ? 0x43800000 : 0x4070000000000000; Op from = Greater;
+    if (t == UInt32Number) { high = isFloat ? 0x4F800000 : 0x41F0000000000000; }
+    if (t == UInt64Number) { high = isFloat ? 0x5F800000 : 0x43F0000000000000; }
+    if (t == IntNumber) { low = isFloat ? 0xCF000000 : 0xC1E0000000200000; high = isFloat ? 0x4F000000 : 0x41E0000000000000; if (isFloat) { from = GreaterEqual; } }
+    if (t == Int64Number) { low = isFloat ? 0xDF000000 : 0xC3E0000000000000; high = isFloat ? 0x5F000000 : 0x43E0000000000000; from = GreaterEqual; }
+    String *odd = [String stringWithFormat:@".odd.%zu", self.names]; self.names += 1; self.notes += 1;
+    Code *fits = [Swept when:[Val compare:f with:Less of:x and:[Swept number:f is:high]] then:@[[Code set:IntNumber name:odd to:[Swept number:IntNumber is:0]]] otherwise:@[]];
+    [self put:IntNumber name:odd to:[Swept number:IntNumber is:2147483648]];
+    [self.before addObject:[Swept when:[Val compare:f with:from of:x and:[Swept number:f is:low]] then:@[fits] otherwise:@[]]];
+    self.note = YES; [self note:IntNumber name:@".note" with:[Swept whole:odd]];
+    Val *held = [Val make:MathVal type:f]; held.name = @"#held"; [held.parts addObject:x];
+    return [Val from:f to:t of:held];
+}
+/// `s += e` in 64 bits, with an `e` that is an `int` or less
+- (BOOL)isLongSum:(Code *)c
+{
+    Val *v = c.values[0]; Val *e = [Swept addedTo:c.name by:v]; Learnt *none = [[Learnt alloc] init];
+    if (!e || v.type != c.type || ![self isSet:c.name]) { return NO; }
+    Limits r = [Spans of:e known:none]; Limits few = [Spans from:[Edges minus:(UInt64)1 << 32] to:[Edges of:(UInt64)1 << 32]];
+    if (r.least.isHuge || r.most.isHuge || [Edges is:r.least below:few.least] || [Edges is:few.most below:r.most]) { return NO; }
+    // `Wrap` is what is left of `Add` where it is known not to go over. For a count there is still something to win; the rest would be what this pass
+    // made itself
+    return e.kind == LitVal ? v.op == Add || (e.bits >= 1 && e.bits <= 3) : e.kind == ConvVal && v.op == Add;
+}
+- (MutableArray<Code *> *)body:(Array<Code *> *)all brought:(Array<String *> *)brought
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind == AssumeCode) { continue; }
+        MutableArray<Code *> *around = self.before; self.before = [MutableArray array]; MutableArray<Code *> *made = [self statement:c brought:brought];
+        MutableArray<Code *> *first = self.before; self.before = around;
+        if (!made) { return nil; }
+        [out addObjectsFromArray:first]; [out addObjectsFromArray:made];
+    }
+    return out;
+}
+- (MutableArray<Code *> *)statement:(Code *)c brought:(Array<String *> *)brought
+{
+    if (c.kind == IfCode) { return [self fork:c brought:brought]; }
+    if (c.kind == SetCode) { return [self setting:c brought:brought]; }
+    if (c.kind != StoreCode || self.totals.count > 0) { return nil; }
+    Val *e = [self calm:c.values[1]];
+    if (!e) { return nil; }
+    Val *at = [self spot:c.name length:c.limit at:c.values[0]];
+    if (!at) { return nil; }
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Code store:c.type into:c.name length:@"#within" at:at value:e]];
+    return out;
+}
+- (MutableArray<Code *> *)fork:(Code *)c brought:(Array<String *> *)brought
+{
+    Code *store = [Loop kept:c];
+    if (store) {
+        // Nobody else looks at this place meanwhile, so to store there what it held changes nothing. LLVM may not do that by itself, as in C somebody could,
+        // and without a store that takes only some it does one round after the other
+        String *name = [String stringWithFormat:@".kept.%zu", self.names]; self.names += 1; Number t = store.type; Val *at = store.values[0]; Val *now = [Val var:t name:name];
+        MutableArray<Code *> *all = [MutableArray array]; [all addObject:[Code set:t name:name to:[Val load:t from:store.name length:store.limit at:at]]];
+        [all addObject:[Swept when:c.values[0] then:@[[Code set:t name:name to:store.values[1]]] otherwise:@[]]]; [all addObject:[Code store:t into:store.name length:store.limit at:at value:now]];
+        return [self body:all brought:brought];
+    }
+    Val *test = [self calm:c.values[0]];
+    if (!test) { return nil; }
+    BOOL was = self.inside; self.inside = YES; Learnt *known = [self.spans another]; MutableArray<Code *> *a = [self body:c.body brought:brought];
+    if (!a) { return nil; }
+    Learnt *then = self.spans; self.spans = known; MutableArray<Code *> *b = [self body:c.otherwise brought:brought];
+    if (!b) { return nil; }
+    [then join:self.spans]; self.spans = then; self.inside = was;
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Swept when:test then:a otherwise:b]];
+    return out;
+}
+- (MutableArray<Code *> *)setting:(Code *)c brought:(Array<String *> *)brought
+{
+    MutableArray<Code *> *out = [MutableArray array]; Number t = c.type; String *x = c.name; Val *now = [Val var:t name:x]; Val *e = [Swept addedTo:x by:c.values[0]];
+    BOOL isBig = self.big.length > 0 && [self.big isEqualToString:x]; Number l = Int64Number;
+    if (t == IntNumber && [self.totals containsObject:x]) {
+        if (!e) { return nil; }
+        // not with a known number, of which `sized:by:` takes no note
+        BOOL isProduct = e.kind == BinVal && e.type == IntNumber && e.op == Mul; if (isProduct) { isProduct = e.parts[0].kind != LitVal && e.parts[1].kind != LitVal; }
+        Learnt *spans = self.spans; Limits to = [Spans of:e known:spans]; e = [self calm:e];
+        if (!e) { return nil; }
+        e = [self named:IntNumber of:e];
+        // that of a byte is never large
+        if (to.least.isMinus || to.most.isHuge || to.most.size >= 1048576) { [self sized:isProduct ? @".large.product" : @".large" by:e]; if (isProduct) { self.products = YES; } }
+        [out addObject:[Code set:t name:x to:[Swept int:WrapAdd of:now and:e]]];
+        return out;
+    }
+    if (t == l && [self.longs containsObject:x]) {
+        Two *f = e ? [Loop longFactors:e] : nil;
+        if (!f) { return nil; }
+        self.factors = YES; Val *a = [self calm:f.first];
+        if (!a) { return nil; }
+        a = [self named:IntNumber of:a]; Val *b = [self calm:f.second];
+        if (!b) { return nil; }
+        b = [self named:IntNumber of:b]; [self sized:@".large.factor" by:a]; [self sized:@".large.factor" by:b];
+        [out addObject:[Code set:l name:x to:[Swept make:l op:WrapAdd of:now and:[Swept make:l op:WrapMul of:[Val from:IntNumber to:l of:a] and:[Val from:IntNumber to:l of:b]]]]];
+        return out;
+    }
+    if (t == UInt32Number && [self.plain containsObject:x]) {
+        e = e ? [self calm:e] : nil;
+        if (!e) { return nil; }
+        String *sum = [@".sum." stringByAppendingString:x]; Code *start = [Code set:UInt64Number name:sum to:[Val from:t to:UInt64Number of:now]];
+        // both ways of a branch may add
+        if (![self starts:start]) { [self.starts addObject:start]; [self.ends addObject:[Code set:t name:x to:[Val from:UInt64Number to:t of:[Swept word:sum]]]]; }
+        [out addObject:[Code set:UInt64Number name:sum to:[Val make:WrapAdd of:[Swept word:sum] and:[Val from:t to:UInt64Number of:e]]]];
+        return out;
+    }
+    Two *f = t == l && isBig ? [Loop factorsOf:e] : nil;
+    if (f) {
+        self.factors = YES; MutableArray<Val *> *both = [MutableArray array]; [both addObject:f.first]; [both addObject:f.second];
+        for (UInteger k = 0; k < 2; k++) {
+            Val *a = [self calm:both[k]];
+            if (!a) { return nil; }
+            a = [self named:l of:a]; [self note:l name:@".big.factor" with:[Swept make:l op:WrapAdd of:a and:[Swept number:l is:33554432]]];
+            // x86 multiplies the low halves with one instruction, and whole ones with several: that is asked for by taking the low half with its sign, the
+            // same number if it is small
+            Val *half = [Swept make:l op:ShiftRight of:[Swept make:l op:WrapMul of:a and:[Swept number:l is:4294967296]] and:[Swept number:l is:32]];
+            both[k] = self.pairs ? a : [self named:l of:half];
+        }
+        [out addObject:[Code set:l name:@".big" to:[Swept make:l op:WrapAdd of:[Val var:l name:@".big"] and:[Swept make:l op:WrapMul of:both[0] and:both[1]]]]];
+        return out;
+    }
+    if (isBig && (t == l || t == UInt64Number)) {
+        e = e ? [self calm:e] : nil;
+        if (!e) { return nil; }
+        e = [self named:t of:e]; [self note:t name:@".big.note" with:t == l ? [Swept make:l op:WrapAdd of:e and:[Swept number:l is:(UInt64)1 << 51]] : e];
+        [out addObject:[Code set:t name:@".big" to:[Swept make:t op:WrapAdd of:[Val var:t name:@".big"] and:e]]];
+        return out;
+    }
+    if ((t == l || t == UInt64Number) && [self isLongSum:c]) {
+        if (self.totals.count == 0 && e.kind == LitVal && e.bits >= 1 && e.bits <= 3) {
+            // There are less than 2^29 rounds, so to count fits an `int`, of which twice as many go into a vector
+            String *few = [@".few." stringByAppendingString:x]; Code *start = [Code set:IntNumber name:few to:[Swept number:IntNumber is:0]];
+            // both ways of a branch may count
+            if (![self starts:start]) { [self.starts addObject:start]; [self.ends addObject:[Code set:t name:x to:[Swept make:t op:WrapAdd of:now and:[Val from:IntNumber to:t of:[Swept whole:few]]]]]; }
+            [out addObject:[Code set:IntNumber name:few to:[Swept int:WrapAdd of:[Swept whole:few] and:[Swept number:IntNumber is:e.bits]]]];
+            return out;
+        }
+        e = [self calm:e];
+        if (!e) { return nil; }
+        [out addObject:[Code set:t name:x to:[Swept make:t op:WrapAdd of:now and:e]]];
+        return out;
+    }
+    UInteger notes = self.notes; Learnt *spans = self.spans; Limits to = [Spans of:c.values[0] known:spans]; Val *v = [self calm:c.values[0]];
+    if (!v) { return nil; }
+    if ([Spans isWhole:t]) { [spans put:x type:t in:to]; }
+    // LLVM would have to take one round after the other
+    if (self.notes > notes && [brought containsObject:x]) { return nil; }
+    [out addObject:[Code set:t name:x to:v]];
+    return out;
+}
+@end

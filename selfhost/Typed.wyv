@@ -9,8 +9,10 @@
 
 /// `BitsVal`: the bits of a float as a number, or the float with these bits. `SizeVal`: how many elements an array has, none if it is gone.
 /// `EightVal`: eight slots of a hash table at once, from the first part on. With a second part, the hash that is looked for, and without it how
-/// many of them are taken
-typedef enum { VarVal, LitVal, BinVal, NegVal, FmaVal, MathVal, CmpVal, ConvVal, BitsVal, LoadVal, SizeVal, EightVal } ValKind;
+/// many of them are taken.
+/// `RunVal`: the sum of so many `int`s from a place on, each with `bits` added and then taken without a sign, in 64 bits. Its parts are the place and how
+/// many. `ApartVal`: the same of how far each is from 0, or from the one of a second array, whose first one is loaded between the two. Only `Sweeping` makes these
+typedef enum { VarVal, LitVal, BinVal, NegVal, FmaVal, MathVal, CmpVal, ConvVal, BitsVal, LoadVal, SizeVal, EightVal, RunVal, ApartVal } ValKind;
 
 /// A value
 @interface Val : Object
@@ -98,8 +100,11 @@ typedef enum { VarVal, LitVal, BinVal, NegVal, FmaVal, MathVal, CmpVal, ConvVal,
 /// variables, and hands back arrays. `NameCode`: `name` is another name for all of `of`. `BytesCode`: it names constant bytes. `JoinCode`: it is
 /// new memory with all of `of`, and then all of `with`. `GrowCode`: it moves to where there is room for as many as `amount` says. `AssumeCode` says that
 /// `name` is at most `of`. `OpenCode` and `CloseCode` are of a pool, with the arrays from outside it that may grow in it.
+/// `PackedCode`: many rounds of one statement at once, where it is known that all are there. `of` says in words what is done, and `name` gets what the function gives.
+/// The first `level` values are loads: of the first place that is stored to, if it `gives` something, and of those that are read. Then come numbers that stay the same,
+/// and last how many rounds.
 typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCode, HandCode, CallCode, NameCode, AllocCode, BytesCode, JoinCode, GrowCode,
-               AssumeCode, OpenCode, CloseCode } CodeKind;
+               AssumeCode, OpenCode, CloseCode, PackedCode } CodeKind;
 
 /// One statement of a function. What comes one after the other is an array of them: in Rattle that is a `Seq`, and nothing is a `Skip`.
 @interface Code : Object
@@ -262,27 +267,27 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 + (UInteger)find:(String *)w in:(Array<String *> *)all { for (UInteger i = 0; i < all.count; i++) { if ([all[i] isEqualToString:w]) { return i; } } return 0; }
 + (ValKind)value:(String *)w
 {
-    Array<ValKind> *all = @[VarVal, LitVal, BinVal, NegVal, FmaVal, MathVal, CmpVal, ConvVal, BitsVal, LoadVal, SizeVal, EightVal];
-    return all[[Words find:w in:@[@"var", @"lit", @"bin", @"neg", @"fma", @"math", @"cmp", @"conv", @"bits", @"load", @"size", @"eight"]]];
+    Array<ValKind> *all = @[VarVal, LitVal, BinVal, NegVal, FmaVal, MathVal, CmpVal, ConvVal, BitsVal, LoadVal, SizeVal, EightVal, RunVal, ApartVal];
+    return all[[Words find:w in:@[@"var", @"lit", @"bin", @"neg", @"fma", @"math", @"cmp", @"conv", @"bits", @"load", @"size", @"eight", @"run", @"apart"]]];
 }
 + (String *)ofValue:(ValKind)k
 {
     switch (k) {
         case VarVal: return @"var"; case LitVal: return @"lit"; case BinVal: return @"bin"; case NegVal: return @"neg"; case FmaVal: return @"fma"; case MathVal: return @"math";
-        case CmpVal: return @"cmp"; case ConvVal: return @"conv"; case BitsVal: return @"bits"; case LoadVal: return @"load"; case SizeVal: return @"size"; case EightVal: return @"eight";
+        case CmpVal: return @"cmp"; case ConvVal: return @"conv"; case BitsVal: return @"bits"; case LoadVal: return @"load"; case SizeVal: return @"size"; case EightVal: return @"eight"; case RunVal: return @"run"; case ApartVal: return @"apart";
     }
 }
 + (CodeKind)code:(String *)w
 {
-    Array<CodeKind> *all = @[SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCode, HandCode, CallCode, NameCode, AllocCode, BytesCode, JoinCode, GrowCode, AssumeCode, OpenCode, CloseCode];
-    return all[[Words find:w in:@[@"set", @"store", @"if", @"while", @"ret", @"give", @"part", @"hand", @"call", @"name", @"alloc", @"bytes", @"join", @"grow", @"assume", @"open", @"close"]]];
+    Array<CodeKind> *all = @[SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCode, HandCode, CallCode, NameCode, AllocCode, BytesCode, JoinCode, GrowCode, AssumeCode, OpenCode, CloseCode, PackedCode];
+    return all[[Words find:w in:@[@"set", @"store", @"if", @"while", @"ret", @"give", @"part", @"hand", @"call", @"name", @"alloc", @"bytes", @"join", @"grow", @"assume", @"open", @"close", @"packed"]]];
 }
 + (String *)ofCode:(CodeKind)k
 {
     switch (k) {
         case SetCode: return @"set"; case StoreCode: return @"store"; case IfCode: return @"if"; case WhileCode: return @"while"; case RetCode: return @"ret"; case GiveCode: return @"give";
         case PartCode: return @"part"; case HandCode: return @"hand"; case CallCode: return @"call"; case NameCode: return @"name"; case AllocCode: return @"alloc"; case BytesCode: return @"bytes";
-        case JoinCode: return @"join"; case GrowCode: return @"grow"; case AssumeCode: return @"assume"; case OpenCode: return @"open"; case CloseCode: return @"close";
+        case JoinCode: return @"join"; case GrowCode: return @"grow"; case AssumeCode: return @"assume"; case OpenCode: return @"open"; case CloseCode: return @"close"; case PackedCode: return @"packed";
     }
 }
 @end
@@ -448,6 +453,8 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
         case MathVal: v.name = [self word]; parts = 1; break;
         case ConvVal: case BitsVal: v.to = [self type]; parts = 1; break;
         case LoadVal: v.name = [self word]; v.limit = [self word]; parts = 1; break;
+        case RunVal: v.name = [self word]; v.limit = [self word]; v.bits = [self number]; parts = 2; break;
+        case ApartVal: v.name = [self word]; v.limit = [self word]; parts = [self yes] ? 3 : 2; break;
         case SizeVal: case EightVal: break;
     }
     for (int i = 0; i < parts; i++) { Val *p = [self value]; [v.parts addObject:p]; }
@@ -498,6 +505,7 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
             for (UInt64 i = 0; i < count; i++) { Typed t = [Typed new]; t.name = [self word]; t.type = [self type]; [c.kept addObject:t]; }
             break;
         }
+        case PackedCode: c.name = [self word]; c.of = [self word]; c.gives = [self yes]; c.level = [self number]; values = (int)[self number]; break;
         case RetCode: break;
     }
     for (int i = 0; i < values; i++) { Val *v = [self value]; [c.values addObject:v]; }
@@ -560,6 +568,8 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
         case ConvVal: case BitsVal: [Writer type:v.to]; break;
         case LoadVal: case SizeVal: [Writer text:v.name]; [Writer text:v.limit]; break;
         case EightVal: [Writer text:v.name]; [Writer text:v.limit]; [Writer yes:v.parts.count > 1]; break;
+        case RunVal: [Writer text:v.name]; [Writer text:v.limit]; [Writer number:v.bits]; break;
+        case ApartVal: [Writer text:v.name]; [Writer text:v.limit]; [Writer yes:v.parts.count > 2]; break;
         case NegVal: case FmaVal: break;
     }
     for (Val *p in v.parts) { [Writer value:p]; }
@@ -597,6 +607,7 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
         case GrowCode: [Writer number:c.level]; [Writer type:c.type]; [Writer text:c.name]; [Writer text:c.amount]; break;
         case AssumeCode: [Writer text:c.name]; [Writer text:c.of]; break;
         case OpenCode: case CloseCode: [Writer number:c.level]; [Writer number:c.kept.count]; for (Typed t in c.kept) { [Writer text:t.name]; [Writer type:t.type]; } break;
+        case PackedCode: [Writer text:c.name]; [Writer text:c.of]; [Writer yes:c.gives]; [Writer number:c.level]; [Writer number:c.values.count]; break;
         case IfCode: case WhileCode: case RetCode: break;
     }
     for (Val *v in c.values) { [Writer value:v]; }

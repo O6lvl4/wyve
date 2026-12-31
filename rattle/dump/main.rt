@@ -6,6 +6,7 @@ mod stages;
 mod after;
 mod module;
 mod proved;
+mod swept;
 mod typed;
 
 use std::env;
@@ -512,7 +513,7 @@ fn command_line() {
         let _ = io::stdout().write_all(out.as_bytes());
         return;
     }
-    if env::args().nth(1).is_some_and(|a| a == "typed" || a == "proved" || a == "module" || a == "after") {
+    if env::args().nth(1).is_some_and(|a| a == "typed" || a == "proved" || a == "module" || a == "after" || a == "swept") {
         let what = env::args().nth(1).unwrap_or_default();
         let all: Vec<String> = env::args().skip(2).collect();
         if let [folder, files @ ..] = all.as_slice() {
@@ -521,6 +522,7 @@ fn command_line() {
                     "typed" => typed::written(folder, at, f),
                     "proved" => proved::written(folder, at, f),
                     "module" => module::written(folder, at, f),
+                    "swept" => swept::written(folder, at, f),
                     _ => after::written(folder, at, f),
                 }
             }
