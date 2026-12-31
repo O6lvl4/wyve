@@ -4,7 +4,8 @@ it holds, do the fields of structs go to a call together, and is every access an
 
 And it holds what is done after the check, `Unused.wyv`, `Alone.wyv`, `Threads.wyv` and `Wide.wyv`, against their counterparts: `dump after` writes down each
 program, and three more with a few functions changed like that, and what each of these steps makes of it. Of the program itself also what `Facts.wyv`, the first step
-of the optimizer, makes of each function, and `Rounds.wyv`, all of it but the sweeps.
+of the optimizer, makes of each function, and `Rounds.wyv`, all of it but the sweeps, with
+`Halves.wyv` and `Freed.wyv`.
 
     wyvec exe selfhost/last.wyv -o last        and rattle/dump, built as rattle/wyvec is
     python3 selfhost/last.py last dump
@@ -59,7 +60,7 @@ int main(void) {{ return 0; }}
 """
 
 def loops(seed):
-    """A program with loops as the optimizer looks for them: counters that follow each other, sums of small numbers, `i * i`, numbers in a text, bits that are counted, and answers, each of them now and then not quite"""
+    """A program with loops as the optimizer looks for them: counters that follow each other, sums of small numbers, `i * i`, numbers in a text, bits that are counted, answers, searches in the middle, and places in rows, each of them now and then not quite"""
     r = random.Random(seed); often = lambda x, *more: x if r.random() < .8 else r.choice(more); counters = ["i", "k", "m", "n", "w"]
     def at(): x = r.choice(counters); return often(x, f"{x} + 1", f"{x} - 1", f"{x} * 2", f"(UInteger)xs[{x}]")
     def line(deep, i):
@@ -89,8 +90,24 @@ def loops(seed):
         i = f"i{r.randrange(9999999)}"; call = f"[T is:xs[{i}]]"; to = often("q += 1;", "k += 3;", "s += 2;", "m += 1; k += 1;", "q -= 1;", "xs[0] += 1;"); els = f" else {{ {r.choice(['q = 0;', 'k += 1;'])} }}" if r.random() < .15 else ""
         ask = often(f"if ({call}) {{ {to} }}{els}", f"BOOL b = {call}; if (b) {{ {to} }}{els}", f"if (!{call}) {{ {to} }}", f"if ([T one:xs[{i}]] {r.choice(['==', '>'])} 3) {{ {to} }}", f"BOOL b = {call}; q = 2; if (b) {{ {to} }}", f"int a = [T one:xs[{i}]]; if (a > 2) {{ {to} }}")
         return f"for (UInteger {i} = 0; {i} < n; {i}++) {{ {ask} }}"
+    def halves():
+        # a search in the middle, of `UInteger`s or `int`s
+        n = r.randrange(9999999); lo, hi, mid = f"lo{n}", f"hi{n}", f"mid{n}"; word = r.random() < .65; t, one = ("UInteger", "n") if word else ("int", "(int)n"); at = lambda x: x if word else f"(UInteger){x}"
+        half = often(f"{lo} + ({hi} - {lo}) / 2", f"({lo} + {hi}) / 2", f"{lo} + (({hi} - {lo}) >> 1)", f"({hi} + {lo}) >> 1", f"{hi} - ({hi} - {lo}) / 2", f"{lo} + ({hi} - {lo}) / 3"); a = r.choice(["xs", "ys", "ls"])
+        low = f"{lo} = {often(f'{mid} + 1', mid, f'{mid} + 2', f'{lo} + 1')};"; high = f"{hi} = {often(mid, f'{mid} - 1', f'{hi} - 1')};"; more = r.choice(["", "", "", "k += 1; ", f"s += (Int64)ys[{at(mid)}]; ", f"xs[0] = 1; ", f"q = xs[{at(mid + ' - 1')}]; "])
+        key = "(Int64)w" if a == "ls" else "q"; body = r.choice([f"if ({a}[{at(mid)}] < {key}) {{ {low} }} else {{ {high} }}", f"if ({a}[{at(mid)}] == {key}) {{ {often('return s;', f'k = {at(mid)};', 'break;')} }} if ({a}[{at(mid)}] < {key}) {{ {low} }} else {{ {high} }}",
+                                                               f"BOOL b = xs[{at(mid)}] < ys[{at(mid)}]; if (b) {{ {low} }} else {{ {high} }}", f"if (k > w) {{ {low} }} else {{ {high} }}"])
+        return f"{t} {lo} = {often('0', '1')}; {t} {hi} = {often(one, f'{one} - 1')}; while ({lo} {often('<', '<=')} {hi}) {{ {t} {mid} = {half}; {more}{body} }} m = {at(lo)};"
+    def nests():
+        # places that are sums of products of the counters
+        n = r.randrange(9999999); y, x, z = f"y{n}", f"x{n}", f"z{n}"; ends = [often("w", "n", "m", "8", "w - 1", "w * 2") for _ in range(3)]; ends[1] = often(ends[1], f"p{n}", f"p{n}")
+        def place(): return often(f"{y} * w + {x}", f"{x} * w + {y}", f"{y} * w + {x} + 1", f"({y} + 1) * w + {x}", f"{y} * w + {x} - 1", f"{y} * k + {x}", f"{y} * {x}", f"({y} - 1) * w + ({x} - 1)", x, f"{y} * 8 + {x} * 2", f"p{n} + {x}", f"{y} * w + {y}", "m")
+        def one(): return often(f"xs[{place()}] = ys[{place()}];", f"s += (Int64)ys[{place()}] * (Int64)xs[{place()}];", f"xs[{place()}] += ys[{place()}] * 2;", f"xs[{place()}] = (int)({y} * w + {x});", f"if (ys[{place()}] > 0) {{ xs[{place()}] = 1; }}", f"k += {x};", "m += 1;", "m = w;", f"{x} += 1;", f"p{n} += 1;", f"q = ys[{place()}]; xs[{place()}] = q + (int){x};")
+        deep = f"for (UInteger {z} = {often('0', x)}; {z} < {ends[2]}; {z}++) {{ xs[{often(f'{y} * w + {z}', f'{z} * w + {x}', f'{y} * w + {x}')}] += ys[{often(f'{z} * w + {x}', f'{y} * w + {z}')}]; }}" if r.random() < .3 else ""
+        inner = f"for (UInteger {x} = {often('0', '1', 'k', y)}; {x} {often('<', '+ 1 <', '<=')} {ends[1]}; {x} += {often('1', '1', '2')}) {{ {one()} {one() if r.random() < .4 else ''} {deep} {line(0, x) if r.random() < .1 else ''} }}"
+        return f"for (UInteger {y} = {often('0', '1', 'k')}; {y} {often('<', '+ 1 <', '<=')} {ends[0]}; {y}++) {{ UInteger p{n} = {y} * w; {inner} }}"
     def loop(deep):
-        if r.random() < .3: return r.choice([reads, reads, bits, answers])()
+        if r.random() < .5: return r.choice([reads, reads, bits, answers, halves, halves, nests, nests, nests])()
         q = r.random(); i = f"i{r.randrange(9999999)}"; end = often("n", "w", "m", "10")
         if q < .3:
             byte = r.random() < .2; one = often(f"(Int64)xs[{i}]", f"(Int64)ys[{i}]", f"(Int64)(xs[{i}] + 1)", f"(Int64)bs[{i}]", f"ls[{i}]"); step = often(f"{i}++", f"{i} += 2")

@@ -1,4 +1,4 @@
-// The compiler in Wyve, from the files to the text for LLVM, without an optimizer: `wyvec SOURCES [HOW] FILE…`, with the folder of the texts that the one in
+// The compiler in Wyve, from the files to the text for LLVM, with an optimizer that has no sweeps yet: `wyvec SOURCES [HOW] FILE…`, with the folder of the texts that the one in
 // Rattle has inside. Prints for each file what comes out. Without a `HOW` these are the checked functions, as `dump checked` writes them.
 //
 // `--said`: only what is wrong with it, as `wyvec check` prints it, and nothing if nothing is
@@ -49,7 +49,7 @@
 - (Overall *)readAndCheck;
 - (Overall *)checkTwice:(Flat *)p;
 /// For the CPU that `p.here` says, and no look at others
-- (Judged *)reach:(Flat *)p asksOnce:(BOOL)asksOnce;
+- (Judged *)reach:(Flat *)p;
 /// For the CPU that the program is for, after a look at what it is on all others: it may not mean something else there. `nil` as with `readProgram`
 - (Judged *)reachAll;
 /// With what the program names of the prelude, or with all of it
@@ -84,22 +84,22 @@
     if ([o failed]) { o = [self check:again all:YES]; }
     return o;
 }
-- (Judged *)reach:(Flat *)p asksOnce:(BOOL)asksOnce
+- (Judged *)reach:(Flat *)p
 {
     Judged *r = [[Judged alloc] init]; r.checked = [self checkTwice:p];
-    if (![r failed]) { r.made = [Building finished:r.checked asksOnce:asksOnce]; }
+    if (![r failed]) { r.made = [Building finished:r.checked]; }
     return r;
 }
 - (Judged *)reachAll
 {
     Flat *p = [self readProgram]; if (!p) { return nil; }
     MutableArray<Questioner *> *all = [Machines questioners:p];
-    if (all.count == 0) { return [self reach:p asksOnce:NO]; }
+    if (all.count == 0) { return [self reach:p]; }
     String *wanted = [Machines answers:all on:p.here]; MutableArray<Machine *> *others = [Machines others:all here:p.here];
-    Flat *none = [Copies program:p bodies:YES]; [none.here removeAllObjects]; Judged *base = [self reach:none asksOnce:NO]; Judged *here = base;
+    Flat *none = [Copies program:p bodies:YES]; [none.here removeAllObjects]; Judged *base = [self reach:none]; Judged *here = base;
     if ([base failed]) { return base; }
     for (Machine *m in others) {
-        Flat *on = [Copies program:p bodies:YES]; [on.here removeAllObjects]; [on.here addObjectsFromArray:m.has]; Judged *r = [self reach:on asksOnce:NO]; Flat *there = r.checked.program;
+        Flat *on = [Copies program:p bodies:YES]; [on.here removeAllObjects]; [on.here addObjectsFromArray:m.has]; Judged *r = [self reach:on]; Flat *there = r.checked.program;
         if ([r failed]) {
             MutableArray<Four> *told = [MutableArray array];
             for (Four w in there.mistakes) {
@@ -124,15 +124,16 @@
 - (BOOL)buildFor:(Aim *)t isTest:(BOOL)isTest
 {
     self.says = !isTest; Judged *r = nil;
-    if (isTest) { Flat *p = [self readProgram]; if (p) { r = [self reach:p asksOnce:YES]; } } else { r = [self reachAll]; }
+    if (isTest) { Flat *p = [self readProgram]; if (p) { r = [self reach:p]; } } else { r = [self reachAll]; }
     if (!r) { return NO; }
-    Overall *o = r.checked; Building *b = r.made;
-    if (o.program.mistakes.count > 0) {
-        if (isTest) { for (Four m in o.program.mistakes) { Log(@"wrong %zu %@ | %@", m.line, m.a, [Written inLine:m.b]); } } else { [self tell:o.program.mistakes]; }
+    Overall *o = r.checked; Building *b = r.made; Flat *whose = o.program;
+    if (whose.mistakes.count > 0) {
+        if (isTest) { for (Four m in whose.mistakes) { Log(@"wrong %zu %@ | %@", m.line, m.a, [Written inLine:m.b]); } } else { [self tell:whose.mistakes]; }
         return NO;
     }
     if (!b) { return NO; }
     if (b.why.length > 0) { Log(@"not written in Wyve yet: %@", b.why); return NO; }
+    if (t.isImproved) { [b improve:t.how]; }
     MutableArray<String *> *all = [MutableArray array]; [b pieces:t sources:self.sources file:isTest ? @"program.wyv" : self.path into:all];
     if (!isTest && b.why.length > 0) { Log(@"not written in Wyve yet: %@", b.why); return NO; }
     for (UInteger i = 0; i < all.count; i++) { if (isTest) { Log(@"== piece %zu", i); } Print(@"%@", all[i]); }

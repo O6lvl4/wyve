@@ -9,6 +9,7 @@
 #import "Ways.wyv"
 #import "Constants.wyv"
 #import "Typed.wyv"
+#import "Visible.wyv"
 #import "Context.wyv"
 #import "Valued.wyv"
 
@@ -180,7 +181,7 @@
     String *what = [String stringWithFormat:@"`%@` of `%@`", [Walk head:grows.first], selector];
     if (a.kind != VarExpr) { [self wrong:[what stringByAppendingString:@" needs an array that can grow, by its name"]]; return NO; }
     String *y = a.name; Growth own = [Growth new]; own.name = @"";
-    for (Growth g in self.growing) { if ([g.name isEqualToString:y]) { own = g; } }
+    for (Growth g in self.seen.growing) { if ([g.name isEqualToString:y]) { own = g; } }
     if (own.name.length == 0) { [self wrong:[String stringWithFormat:@"%@ needs a `Wyve$MutableArray<%@>`, and `%@` is none", what, grows.second, y]]; return NO; }
     if (![self isStill:y]) { return NO; }
     String *inLibrary = [own.type isEqualToString:@"Wyve$Wide"] ? @"Wyve$UInt64" : own.type;
@@ -193,7 +194,7 @@
     String *count = [y stringByAppendingString:@".count"];
     for (Taken q in c.takes) { if ([q.amount isEqualToString:count]) { [self wrong:[String stringWithFormat:@"`%@` is passed twice, and `%@` could grow either", [Walk head:y], selector]]; return NO; } }
     [job.whole addObject:a]; [job.whole addObject:[Expr make:WrapAdd of:a and:[Bringing number:0]]]; [job.whole addObject:[Ways variable:count]];
-    Fields *r = [self arrayOfStructs:y];
+    Fields *r = [self.seen arrayOfStructs:y];
     if (r) { for (Typed f in r.all) { [c.takes addObject:(Taken){.type = f.type, .name = [r field:f.name], .level = own.level, .amount = count}]; } }
     else if ([Numbers named:own.type] != NoNumber) { [c.takes addObject:(Taken){.type = [Numbers named:own.type], .name = y, .level = own.level, .amount = count}]; }
     return YES;
@@ -276,11 +277,11 @@
     Param *p = s.params[i]; Expr *a = job.given[i];
     String *y = [Bringing pointer:a];
     if (y.length == 0) { [self wrong:[String stringWithFormat:@"the argument for `%@` must be a pointer, or a pointer plus an offset", p.name]]; return NO; }
-    UInteger there = [self array:y];
+    UInteger there = [self.seen array:y];
     if (there == 0) { [self wrong:[String stringWithFormat:@"`%@` is not defined", y]]; return NO; }
-    Bound q = self.arrays[there - 1]; BOOL ofStruct = NO; BOOL lies = NO;
+    Bound q = self.seen.arrays[there - 1]; BOOL ofStruct = NO; BOOL lies = NO;
     for (Fields *r in shape.structs) { if ([r has:p.name]) { ofStruct = YES; } }
-    for (Fields *r in self.records) {
+    for (Fields *r in self.seen.records) {
         BOOL isColumns = NO;
         for (String *n in self.program.columnar) { if ([n isEqualToString:r.type]) { isColumns = YES; } }
         if (!isColumns && [r has:y]) { lies = YES; }
@@ -318,7 +319,7 @@
 {
     Sig *s = job.sig; Shape *shape = job.shape; Contracts *said = job.sig.contracts;
     for (UInteger j = 0; j < job.passed.count; j++) {
-        String *p = s.params[job.places[j]].name; BOOL comesBack = NO; String *g = [self grown:job.passed[j]]; String *n = [Bringing bound:p in:said.bounds];
+        String *p = s.params[job.places[j]].name; BOOL comesBack = NO; String *g = [self.seen grown:job.passed[j]]; String *n = [Bringing bound:p in:said.bounds];
         for (NamePair q in shape.grows) { if ([Ways is:p in:[@".in." stringByAppendingString:q.first]]) { comesBack = YES; } }
         if (g.length == 0 || n.length == 0 || comesBack) { continue; }
         UInteger star = [Plainly star:n]; Expr *many = [self given:star > 0 ? [n substringToIndex:star] : n of:s in:job.given];
@@ -361,7 +362,7 @@
             [self cannot:[String stringWithFormat:@"calling `%@` needs @bounds on its parameter `%@`", selector, p]];
             return NO;
         }
-        String *has = [self lengthOf:job.passed[j]];
+        String *has = [self.seen lengthOf:job.passed[j]];
         if (has.length == 0) { [self cannot:[String stringWithFormat:@"passing `%@` on needs its length: add @bounds(%@: <length parameter>)", job.passed[j], job.passed[j]]]; return NO; }
         [c.checks addObject:(Fits){.name = p, .limit = n, .within = has}];
     }
@@ -388,7 +389,7 @@
         else { [c.array addObject:(Typed){.name = [String stringWithFormat:@".drop.%@.%zu", [Plainly shown:holds], self.pools], .type = holds, .level = self.pools}]; }
         // what is returned may be a part of what was passed, and a literal of this function ends with it: one that belongs to the pool does not
         for (NamePair l in self.literals) {
-            String *y = [String stringWithFormat:@"%@.%zu", l.second, self.pools]; BOOL there = NO; String *was = [self lengthOf:l.second];
+            String *y = [String stringWithFormat:@"%@.%zu", l.second, self.pools]; BOOL there = NO; String *was = [self.seen lengthOf:l.second];
             for (Argument *a in c.args) { if (a.isPointer && [a.name isEqualToString:l.second]) { a.name = y; there = YES; } }
             if (!there) { continue; }
             Code *b = [Code make:BytesCode]; b.level = self.pools; b.name = y;
@@ -425,7 +426,7 @@
     }
     String *x = [Bringing pointer:a];
     if (x.length == 0) { [self wrong:[String stringWithFormat:@"the argument for `%@` must be a pointer, or a pointer plus an offset", p]]; return; }
-    Fields *own = [self arrayOfStructs:x];
+    Fields *own = [self.seen arrayOfStructs:x];
     if (own == nil) {
         if ([self record:x]) { [self cannot:[String stringWithFormat:@"`%@` lies inside other structs, and `%@` needs an array: copy it to a variable first", x, p]]; }
         else if ([self valueNamed:x]) { [self wrong:[String stringWithFormat:@"`%@` is a copy in a variable, and `%@` needs an array", x, p]]; }

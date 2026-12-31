@@ -1537,7 +1537,12 @@ def small_os():
     with tempfile.TemporaryDirectory() as d:
         d = Path(d); lacks = [t for t in ("qemu-system-arm", "llvm-irlink", "clang") if not shutil.which(t)]
         for board, target, cpu, script, machine in [("board", "thumbv7m-none-eabi", "cortex-m3", "mps2.ld", "mps2-an385"), ("microbit", "thumbv6m-none-eabi", "cortex-m0", "microbit.ld", "microbit")]:
-            shutil.copytree(at, d / board); shutil.copy(at / f"{board}.wyv", d / board / "board.wyv"); ll, elf = d / f"{board}.ll", d / f"{board}.elf"
+            shutil.copytree(at, d / board); shutil.copy(at / f"{board}.wyv", d / board / "board.wyv")
+            if board == "microbit":
+                # here the worker fails where interrupts wait, and they must not go on waiting after that
+                work = (d / board / "workers.wyv").read_text(); line = "    return few[index];\n"; expect(work.count(line) == 1, work)
+                (d / board / "workers.wyv").write_text(work.replace(line, "    UInt32 x = 0;\n    Work *work = [Work shared];\n    @synchronized (work) { x = few[index]; }\n    return x;\n"))
+            ll, elf = d / f"{board}.ll", d / f"{board}.elf"
             rc, out = run(WYVEC, "build", d / board / "os.wyv", "--bare", "--heap", "--target", target, "-o", ll); expect(rc == 0, out)
             # a worker can be stopped anywhere, so it may not take memory, by whatever way
             work = (d / board / "workers.wyv").read_text(); line = "    UInt32 found = 0;\n"; expect(work.count(line) == 1 and work.count("@interruptible\n") == 1, work)
@@ -1563,6 +1568,11 @@ def small_os():
                                        # a loop without an end, and all the others go on
                                        ("spin", "task 4\n"), ("cat hello", "again\n"), ("primes 20000", "task 5\n", "2262 primes up to 20000\n"), ("spin", "task 6\n"), ("primes 5", "all workers are busy\n"),
                                        ("ps", "1 shell ", "4 spin ", "6 spin "), ("beat", "task 7\n", "beat 5\n", "beat 4\n"), ("stop 4", "stopped\n"), ("primes 3000", "task 8\n", "430 primes up to 3000\n"),
+                                       # one that fails ends alone, and its worker is there for the next
+                                       ("crash", "task 9\n", "task 9 (crash) has failed at 0x"), ("ps", "1 shell ", "6 spin "), ("beat", "task 10\n", "beat 5\n", "beat 4\n"),
+                                       ("dive", "task 11\n", "task 11 (dive) has used up its stack\n"), ("ps", "6 spin "), ("primes 3000", "task 12\n", "430 primes up to 3000\n"),
+                                       # the stack of the other worker is next to this one: only a Cortex-M3 can close what is between them
+                                       ("stop 6", "stopped\n"), ("spin", "task 13\n"), ("dive", "task 14\n", "task 14 (dive) has used up its stack\n"), *([("ps", "13 spin ")] if board == "board" else []),
                                        ("rm hello", "> "), ("cat hello", "no such file\n"), ("nox\x7f\x7f\x7fuptime", " ms\n"), ("fly", "fly: what is that?"), ("off", "bye\n")]:
                     # no faster than a person who types well: the board keeps eight keys
                     for c in line + "\r": p.stdin.write(c.encode()); p.stdin.flush(); time.sleep(0.01)
