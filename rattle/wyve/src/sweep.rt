@@ -15,7 +15,7 @@
 //! tells that. Then nothing may be stored, as that could not go back.
 
 use crate::emit::home_in;
-use crate::packed::{enough, enough_of_sums, is_known_division, named_for, sum_marks, Words, BRIEF, DOT, FIRST, SPAN, TALL, TALL_DOT};
+use crate::packed::{enough, enough_of_sums, is_known_division, named_for, sum_marks, tall_some, Words, BRIEF, DOT, FIRST, SPAN, TALL, TALL_DOT};
 use crate::parallel::WITHIN;
 use crate::range::{bare, either, is_whole, range, span_of, within, Ranges};
 use crate::typed::*;
@@ -1479,6 +1479,27 @@ pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Cod
     swept_with(f, c, b, signs, pairs, 12)
 }
 
+/// `if (xs[i] > k) { s += xs[i]; }` of long numbers: the sum, what is set, the name of the function that adds these up, and `k`.
+fn chosen<'a>(w: &Sweep, body: &'a Code) -> Option<(&'a String, &'a Val, String, Val)> {
+    let mut all = Vec::new();
+    listed(body, &mut all);
+    let [one] = all.as_slice() else { return None };
+    let (Val::Cmp(L, op, a, b), Code::Set(L, s, e)) = of_some(one)? else { return None };
+    let x = added(s, e)?;
+    let other = |op: &Op| match op {
+        Op::Gt => Op::Lt,
+        Op::Ge => Op::Le,
+        Op::Lt => Op::Gt,
+        Op::Le => Op::Ge,
+        op => *op,
+    };
+    let (op, k) = if **a == *x { (*op, b) } else if **b == *x { (other(op), a) } else { return None };
+    if !matches!(x, Val::Load(L, _, _, _)) || !matches!(&**k, Val::Lit(_, _) | Val::Var(_, _)) || !w.rests(k) {
+        return None;
+    }
+    Some((s, e, tall_some(op)?, (**k).clone()))
+}
+
 /// Known numbers of `UInteger`s put together, so that a place reads as one that is written by hand.
 fn folded(e: Val) -> Val {
     let Val::Bin(WORD, op, a, b) = e else { return e };
@@ -1738,7 +1759,13 @@ fn swept_with(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool, most: usize)
         let rows = in_rows(&w, i, x, &body, b);
         // `s += xs[i]` and nothing else: all at once, if they are small. The first and the last tell whether that is likely
         // The same for the products of two
-        let of: Vec<&Val> = match only_set(&all) {
+        // or of those of them that compare so with a number
+        let chosen = chosen(&w, &all);
+        let one = match &chosen {
+            Some((x, e, _, _)) => Some((*x, *e)),
+            None => only_set(&all),
+        };
+        let of: Vec<&Val> = match one {
             Some((y, e)) if pairs && is_near && x == y && w.set.len() == 1 => match added(x, e) {
                 Some(Val::Bin(L, Op::Mul, a, b)) => vec![&**a, &**b],
                 Some(e) => vec![e],
@@ -1759,7 +1786,7 @@ fn swept_with(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool, most: usize)
         if from.is_empty() || from.len() < of.len() {
             rows
         } else {
-            all_at_once(i, x, &from, rows)
+            all_at_once(i, x, &from, chosen.map(|c| (c.2, c.3)), rows)
         }
     } else if w.totals.is_empty() {
         let too_much = put(T, NOTE, int(Op::Add, lit(T, i32::MAX as u64), lit(T, 1)));
@@ -1848,17 +1875,20 @@ fn in_rows(w: &Sweep, i: &str, s: &str, body: &Code, b: &Code) -> Code {
 const TALL_FROM: u64 = 48;
 
 /// The sum `s` of a run of long numbers in one step, or of the products of two, if they are small, and else as `rows` does it. `from`: the
-/// arrays, and where the run begins in each.
-fn all_at_once(i: &str, s: &str, from: &[(String, Val)], rows: Code) -> Code {
-    let limit: u64 = if from.len() == 1 { 1 << 32 } else { 1 << 26 };
+/// arrays, and where the run begins in each. `some`: only those that compare so with a number.
+fn all_at_once(i: &str, s: &str, from: &[(String, Val)], some: Option<(String, Val)>, rows: Code) -> Code {
+    let limit: u64 = if from.len() == 1 { 1 << 31 } else { 1 << 26 };
     let is_small = |a: &str, at: Val| {
         let e = Val::Load(L, String::from(a), String::from(WITHIN), Box::new(at));
         cmp(WORD, Op::Lt, bin(Op::Wrap, Val::Bits(L, WORD, Box::new(e)), u64_of(limit)), u64_of(2 * limit))
     };
     let near = cmp(L, Op::Ge, of(L, Op::Wrap, var(L, s), lit(L, 1 << 62)), lit(L, 0));
-    let how = if from.len() == 1 { TALL } else { TALL_DOT };
+    let (how, with) = match some {
+        Some((how, k)) => (how, vec![k]),
+        None => (String::from(if from.len() == 1 { TALL } else { TALL_DOT }), Vec::new()),
+    };
     let each = from.iter().map(|(a, at)| (a.clone(), String::from(WITHIN), at.clone())).collect();
-    let sum = Code::Packed(Packed { said: String::from(RUN), to: None, from: each, with: Vec::new(), count: uv(ROW), how: String::from(how) });
+    let sum = Code::Packed(Packed { said: String::from(RUN), to: None, from: each, with, count: uv(ROW), how });
     let more = of(L, Op::WrapSub, Val::Conv(WORD, L, Box::new(uv(RUN))), lit(L, 1 << 62));
     let done = seq(put(L, s, of(L, Op::Wrap, var(L, s), more)), set_word(i, uv(UNTIL)));
     let mut one = seq(sum, branch(cmp(WORD, Op::Lt, uv(RUN), u64_of(1 << 63)), done, Code::Skip));
@@ -1866,7 +1896,7 @@ fn all_at_once(i: &str, s: &str, from: &[(String, Val)], rows: Code) -> Code {
         let last = bin(Op::Wrap, at.clone(), bin(Op::WrapSub, uv(ROW), u64_of(1)));
         one = branch(is_small(a, at.clone()), branch(is_small(a, last), one, Code::Skip), Code::Skip);
     }
-    // To read the mark takes as long as some tens of numbers. And 2^29 numbers below 2^32
+    // To read the mark takes as long as some tens of numbers. And 2^29 numbers below 2^31
     let few = cmp(WORD, Op::Lt, bin(Op::WrapSub, uv(ROW), u64_of(TALL_FROM)), u64_of(1 << 29));
     let one = branch(few, branch(near, one, Code::Skip), Code::Skip);
     seq(set_word(ROW, bin(Op::WrapSub, uv(UNTIL), uv(i))), seq(one, branch(cmp(WORD, Op::Lt, uv(i), uv(UNTIL)), rows, Code::Skip)))

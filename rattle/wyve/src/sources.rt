@@ -206,6 +206,11 @@ pub fn table(arm: bool) -> &'static str {
 pub fn tall(arm: bool) -> &'static str {
     if arm { include_str!("sources/tall.ll") } else { include_str!("sources/tall_plain.ll") }
 }
+/// The same for those that compare so with a number, in the words of LLVM: `sgt`
+pub fn tall_some(arm: bool, how: &str) -> String {
+    let t = if arm { include_str!("sources/tall_some.ll") } else { include_str!("sources/tall_some_plain.ll") };
+    t.replace("WHERE", how)
+}
 /// The same for products
 pub fn tall_dot(arm: bool) -> &'static str {
     if arm { include_str!("sources/tall_dot.ll") } else { include_str!("sources/tall_dot_plain.ll") }
