@@ -382,11 +382,6 @@ impl Words {
         if self.asks && self.all.len() <= 24 && self.from.len() <= 4 && self.with.len() <= 4 { Some(self.all.join("_")) } else { None }
     }
 
-    /// The same for what was added up on the way, which may be of more elements.
-    pub fn long_text(&self) -> Option<String> {
-        if self.asks && self.all.len() <= 48 && self.from.len() <= 16 && self.with.len() <= 4 { Some(self.all.join("_")) } else { None }
-    }
-
     fn word(&mut self, w: &str) {
         self.all.push(String::from(w));
     }
