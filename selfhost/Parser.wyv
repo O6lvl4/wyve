@@ -532,7 +532,6 @@
     Expr *i = [self expression]; [self expect:@"]"];
     return [self fieldOf:[[Expr send:@"#character:" to:one] with:i]];
 }
-/// What begins with `(`
 /// The property `f`, as `.name` or `.name.length`, of what stands in parentheses. Of a choice it is that of one or the other.
 + (Expr *)field:(String *)f of:(Expr *)e
 {
@@ -542,6 +541,7 @@
     if (e.kind == SendExpr && [e.selector hasPrefix:@"."] && e.parts.count == 1) { return [Expr send:[e.selector stringByAppendingString:f] to:e.parts[0]]; }
     return [Expr send:f to:e];
 }
+/// What begins with `(`
 - (Expr *)bracketed
 {
     // `(Ball){1, 2, 3}`
