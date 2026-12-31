@@ -339,7 +339,7 @@
         BOOL isMarked = [self isMarked]; if (isMarked) { [out addObject:[self markOf:[String stringWithFormat:@"%zu", s.line]]]; }
         [self statement:s into:out];
         if (self.later || [self failed]) { return; }
-        if (isMarked) { [self markNamed:s into:out]; }
+        if (isMarked && self.program.isNamed) { [self markNamed:s into:out]; }
         if (self.jump.length == 0 || i + 1 == all.count || ![Looks leaves:s]) { continue; }
         // the rest, unless it was left
         Code *rest = [Code when:[Val compare:IntNumber with:Equal of:[Val var:IntNumber name:self.jump] and:[Val lit:IntNumber bits:0]]]; [self statements:all from:i + 1 into:rest.body]; [out addObject:rest];

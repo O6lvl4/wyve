@@ -2,6 +2,7 @@
 // overflow, and that `i * i` cannot below 2^32. Does what `told_facts` in `opt.rt` does. Statements are shared between what goes in and what comes out, and
 // none is changed.
 
+#import "Telling.wyv"
 #import "Tree.wyv"
 #import "Module.wyv"
 #import "Typed.wyv"
@@ -333,7 +334,16 @@
 }
 + (Code *)loop:(Code *)c facts:(Array<Behind *> *)f
 {
-    Val *test = c.values[0]; Quicker *q = [Facts widen:test body:c.body];
+    Val *test = c.values[0]; BOOL isMarked = [Telling hasMarks:c.body];
+    if (isMarked) {
+        // of a copy for `why`: a loop with lines in it would not be known. Both ways are of the line that the loop ended on.
+        MutableArray<Code *> *plain = [Telling unmarked:c.body]; Quicker *fast = [Facts widen:test body:plain];
+        if (fast != nil) {
+            Code *last = [Telling lastMark:c.body]; Code *way = [Code when:fast.test]; if (last) { [way.body addObject:last]; [way.otherwise addObject:last]; }
+            [way.body addObject:[Facts repeat:test body:fast.body]]; [way.otherwise addObject:[Facts repeat:test body:plain]]; return way;
+        }
+    }
+    Quicker *q = isMarked ? nil : [Facts widen:test body:c.body];
     if (q != nil) { Code *new = [Code when:q.test]; [new.body addObject:[Facts repeat:test body:q.body]]; [new.otherwise addObject:c]; return new; }
     MutableArray<Behind *> *still = [Facts kept:f during:c.body];
     MutableArray<Code *> *each = [MutableArray array]; [Coded each:c.body into:each];
@@ -361,7 +371,10 @@
 {
     MutableArray<Code *> *out = [MutableArray array]; MutableArray<Behind *> *now = [f mutableCopy];
     for (Code *c in all) {
-        if (c.kind == WhileCode) { [out addObject:[Facts loop:c facts:now]]; }
+        if (c.kind == WhileCode) {
+            Code *new = [Facts loop:c facts:now]; if (new.kind == IfCode && [Telling hasMarks:c.body]) { if ([Telling isMark:new.body[0]]) { [out addObject:[Telling mark:@"-"]]; } }
+            [out addObject:new];
+        }
         else if (c.kind == IfCode) {
             Code *new = [Code when:c.values[0]]; [new.body addObjectsFromArray:[Facts tellAll:c.body facts:now]]; [new.otherwise addObjectsFromArray:[Facts tellAll:c.otherwise facts:now]];
             [out addObject:new];

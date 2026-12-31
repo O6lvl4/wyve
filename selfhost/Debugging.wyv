@@ -50,6 +50,9 @@
 /// first one that goes to it.
 + (NameTable *)of:(Array<String *> *)lines;
 + (String *)symbolIn:(String *)line;
+/// The line that the mark `; @7` says. `; @-` is one that is of no line: `nowhere`
++ (UInteger)lineIn:(String *)note;
++ (UInteger)nowhere;
 /// Where `part` is in `text`, or its length
 + (UInteger)find:(String *)part in:(String *)text;
 /// Without spaces at its start
@@ -156,6 +159,12 @@
     UInteger at = [StartLines find:@"@" in:line]; if (at == line.length) { return @""; }
     String *rest = [line substringFromIndex:at + 1]; UInteger end = [StartLines find:@"(" in:rest]; return [rest substringToIndex:end];
 }
++ (UInteger)nowhere { return 0x8000000000000000; }
++ (UInteger)lineIn:(String *)note
+{
+    if ([note isEqualToString:@"; @-"]) { return [StartLines nowhere]; }
+    Result<Integer> *n = [[note substringFromIndex:3] parseInteger]; return n.ok ? (UInteger)n.value : 0;
+}
 + (NameTable *)of:(Array<String *> *)lines
 {
     NameTable *out = [[NameTable alloc] init];
@@ -165,7 +174,7 @@
             if ([l hasPrefix:@"define "]) { symbol = [StartLines symbolIn:l]; now = 0; continue; }
             if ([l hasPrefix:@".L"] && [l hasSuffix:@":"]) { String *key = [symbol stringByAppendingString:[l substringToIndex:l.length - 1]]; now = [out of:key]; continue; }
             if ([l hasPrefix:@"  ; @"]) {
-                Result<Integer> *n = [[l substringFromIndex:5] parseInteger]; if (n.ok) { now = (UInteger)n.value; }
+                UInteger line = [StartLines lineIn:[l substringFromIndex:2]]; if (line > 0) { now = line; }
             } else if (now > 0 && [l hasPrefix:@"  br "]) {
                 Array<String *> *parts = [l componentsSeparatedByString:@"label %."];
                 for (UInteger i = 1; i < parts.count; i++) {

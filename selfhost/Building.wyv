@@ -67,6 +67,8 @@
 - (void)gather:(Overall *)o;
 /// The optimizer, for functions that the matrix unit does not take: those are known by their shape
 - (void)improve:(Asked)how;
+/// For a copy with marks, which the steps after the first keep as they are
+- (void)improveMarked:(Asked)how;
 /// One form of each loop, without what is only there to be faster: for a program that is built again and again
 - (void)improveOnce;
 - (void)weighAgain:(UInteger)before;
@@ -145,6 +147,15 @@
         @autoreleasepool { Fun *f = c.made; f.body = [Signs of:f.body]; }
     }
     [self weighAgain:before];
+}
+- (void)improveMarked:(Asked)how
+{
+    for (Callable *c in self.linked.all) {
+        if (!c.made) { continue; }
+        if (c.made.accel != 0) { continue; }
+        @autoreleasepool { Fun *f = c.made; f.body = [Rounds marked:f.body how:how in:f]; }
+    }
+    [self weighAgain:self.linked.all.count];
 }
 - (void)improveOnce
 {
