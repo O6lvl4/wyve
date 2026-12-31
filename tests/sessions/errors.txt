@@ -1,0 +1,10 @@
+# how errors are written, for editors and for people
+== as clang writes them, for editors
+$ cp "$REPO/examples/invalid/alias-call.wyv" a.wyv; wyvec --diagnostics=clang check a.wyv > said 2>&1; echo $?; grep -cE '^a\.wyv:[0-9]+: error: .* \[WVN050\]$' said; grep -c -e '-->' said
+1
+1
+0
+? 1
+$ wyvec --diagnostics=clang check no-such.wyv
+error: wyvec: …
+? 1

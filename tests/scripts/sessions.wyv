@@ -1,0 +1,127 @@
+// Commands with wyvec, clang and what they make, one after the other, and what each of them has to print: that is in the texts of `tests/sessions`.
+//
+//     # what the text is about
+//     == a name                      a session of its own, in a folder of its own. `== mac: a name` and `== linux: …` are only for that system
+//     >> a.wyv                       a file in that folder, with the lines up to the next `>>`, `$` or `==`
+//     $ wyvec exe a.wyv -o a         a command of the shell. `wyvec` is the one that is tested, and `$REPO` the root of the repository. It may go on in lines that
+//     >   && ./a                     begin with `>`
+//     hello                          all that it prints, errors, too. What comes after a `…` at the end of a line goes by the machine, and a line that is only `…` is for
+//                                    any number of lines
+//     ? 3                            how it ends, if not with 0. `? not 0` is for any other way, as a signal has another number on each system
+//
+//     wyvec exe tests/scripts/sessions.wyv -o sessions && ./sessions build/wyvec [part of the name of a text or a session]
+
+#import "../../selfhost/scripts/Shell.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+
+const UInteger together = 4;
+
+/// One session: its name, and its lines
+@interface Session : Struct
+@property String *text;
+@property String *name;
+@property MutableArray<String *> *lines;
+@end
+
+@interface Sessions : Object
+@property (copy) String *wyvec;
+@property (copy) String *folder;
+@property BOOL isMac;
+/// What was wrong in the session, if anything
+@property (copy) String *wrong;
+/// Those whose name, or that of their text, has `part` in it
+- (void)read:(String *)part into:(MutableArray<Session> *)out;
+/// Whether the line begins something else than what a command prints, or a file has
++ (BOOL)isMark:(String *)line;
+/// Does `said` have the lines `wanted`, from the line `i` and from the line `k` on?
++ (BOOL)is:(Array<String *> *)said from:(UInteger)i as:(Array<String *> *)wanted from:(UInteger)k;
+- (void)put:(String *)name lines:(Array<String *> *)lines;
+/// Runs a command and looks at what it prints, and at how it ends
+- (void)command:(String *)command prints:(Array<String *> *)wanted ends:(String *)end;
+- (void)go:(Session)s;
+@end
+@implementation Sessions
+- (instancetype)init { self.wyvec = @""; self.folder = @""; self.wrong = @""; return self; }
+- (void)read:(String *)part into:(MutableArray<Session> *)out
+{
+    MutableArray<String *> *files = [MutableArray array]; [Shell below:@"tests/sessions" end:@".txt" without:@[] into:files]; [files sortUsingSelector:@selector(compare:)];
+    for (String *f in files) {
+        Session s = [Session new]; BOOL open = NO; Array<String *> *way = [f componentsSeparatedByString:@"/"]; String *text = way[way.count - 1];
+        for (String *l in [[Programs read:f] componentsSeparatedByString:@"\n"]) {
+            if ([l hasPrefix:@"== "]) {
+                if (open) { [out addObject:s]; } s = [Session new]; s.text = text; String *name = [l substringFromIndex:3];
+                open = [text containsString:part] || [name containsString:part]; if ([name hasPrefix:@"mac: "] && !self.isMac) { open = NO; } if ([name hasPrefix:@"linux: "] && self.isMac) { open = NO; }
+                s.name = name; continue;
+            }
+            [s.lines addObject:l];
+        }
+        if (open) { if (s.lines.count > 0) { if (s.lines[s.lines.count - 1].length == 0) { [s.lines removeLastObject]; } } [out addObject:s]; }
+    }
+}
++ (BOOL)isMark:(String *)line { return [line hasPrefix:@">> "] || [line hasPrefix:@"$ "]; }
++ (BOOL)is:(Array<String *> *)said from:(UInteger)i as:(Array<String *> *)wanted from:(UInteger)k
+{
+    if (k == wanted.count) { return i == said.count; }
+    if ([wanted[k] isEqualToString:@"…"]) {
+        for (UInteger n = i; n <= said.count; n++) { if ([Sessions is:said from:n as:wanted from:k + 1]) { return YES; } }
+        return NO;
+    }
+    if (i == said.count) { return NO; }
+    BOOL same = [wanted[k] hasSuffix:@"…"] ? [said[i] hasPrefix:[wanted[k] substringToIndex:wanted[k].length - @"…".length]] : [said[i] isEqualToString:wanted[k]];
+    return same && [Sessions is:said from:i + 1 as:wanted from:k + 1];
+}
+- (void)put:(String *)name lines:(Array<String *> *)lines
+{
+    String *path = [String stringWithFormat:@"%@/%@", self.folder, name]; [Shell run:[String stringWithFormat:@"mkdir -p \"$(dirname %@)\"", [Shell quoted:path]]];
+    String *text = lines.count == 0 ? @"" : [[lines componentsJoinedByString:@"\n"] stringByAppendingString:@"\n"]; if (![text writeToFile:path]) { self.wrong = [String stringWithFormat:@"%@ cannot be written", name]; }
+}
+- (void)command:(String *)command prints:(Array<String *> *)wanted ends:(String *)end
+{
+    String *to = [self.folder stringByAppendingString:@".said"]; String *file = [self.folder stringByAppendingString:@".sh"];
+    // both may be said by the way from here
+    BOOL there = [[String stringWithFormat:@"export REPO=\"$PWD\"\ncase %@ in /*) W=%@;; *) W=\"$PWD\"/%@;; esac\nexport MallocScribble=1 MallocPreScribble=1 MALLOC_PERTURB_=165\nwyvec() { \"$W\" \"$@\"; }\ncd %@\n%@\n", [Shell quoted:self.wyvec], [Shell quoted:self.wyvec], [Shell quoted:self.wyvec], [Shell quoted:self.folder], command] writeToFile:file];
+    int status = there ? [System run:[String stringWithFormat:@"bash %@ > %@ 2>&1 < /dev/null", [Shell quoted:file], [Shell quoted:to]]] : 256;
+    int code = (status & 127) != 0 ? 128 + (status & 127) : (status >> 8) & 255; String *said = [Programs read:to];
+    MutableArray<String *> *lines = [said componentsSeparatedByString:@"\n"]; if (lines[lines.count - 1].length == 0) { [lines removeLastObject]; }
+    BOOL ends = [end isEqualToString:@"not 0"] ? code != 0 : [end isEqualToString:[String stringWithFormat:@"%d", code]];
+    if (ends && [Sessions is:lines from:0 as:wanted from:0]) { return; }
+    self.wrong = [String stringWithFormat:@"$ %@\n-- should print, and end with %@\n%@\n-- and prints, and ends with %d\n%@", command, end, [wanted componentsJoinedByString:@"\n"], code, said];
+}
+- (void)go:(Session)s
+{
+    UInteger i = 0; MutableArray<String *> *lines = [s.lines mutableCopy];
+    while (i < lines.count && self.wrong.length == 0) {
+        String *l = lines[i]; i += 1; MutableArray<String *> *own = [MutableArray array];
+        if ([l hasPrefix:@">> "]) { while (i < lines.count) { if ([Sessions isMark:lines[i]]) { break; } [own addObject:lines[i]]; i += 1; } [self put:[l substringFromIndex:3] lines:own]; continue; }
+        if (![l hasPrefix:@"$ "]) { self.wrong = [@"nobody knows what this line is for: " stringByAppendingString:l]; return; }
+        String *command = [l substringFromIndex:2]; String *end = @"0";
+        while (i < lines.count) { if (![lines[i] hasPrefix:@"> "]) { break; } command = [String stringWithFormat:@"%@\n%@", command, [lines[i] substringFromIndex:2]]; i += 1; }
+        while (i < lines.count) {
+            if ([Sessions isMark:lines[i]]) { break; }
+            if ([lines[i] hasPrefix:@"? "]) { end = [lines[i] substringFromIndex:2]; i += 1; break; }
+            [own addObject:lines[i]]; i += 1;
+        }
+        [self command:command prints:own ends:end];
+    }
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; if (given.count < 2) { Log(@"usage: sessions WYVEC [part of a name]"); return 2; }
+    Sessions *all = [[Sessions alloc] init]; all.isMac = [Shell run:@"[ \"$(uname)\" = Darwin ]"]; String *part = given.count > 2 ? given[2] : @"";
+    MutableArray<Session> *sessions = [MutableArray array]; [all read:part into:sessions];
+    if (given.count == 5) {
+        // one lot of them, for `main` below: `sessions WYVEC PART FOLDER N`
+        UInteger n = (UInteger)given[4].integerValue; UInteger wrong = 0; all.wyvec = given[1];
+        for (UInteger i = n; i < sessions.count; i += together) {
+            all.folder = [String stringWithFormat:@"%@/s%zu", given[3], i]; all.wrong = @""; [Shell run:[@"mkdir -p " stringByAppendingString:[Shell quoted:all.folder]]];
+            [all go:sessions[i]]; [Shell remove:all.folder]; if (all.wrong.length > 0) { wrong += 1; Log(@"%@, %@:\n%@", sessions[i].text, sessions[i].name, all.wrong); }
+        }
+        return wrong == 0 ? 0 : 1;
+    }
+    if (sessions.count == 0) { Log(@"no session has that name; this is run from the root of the repository"); return 1; }
+    String *folder = [Shell folder]; BOOL ok = [Shell again:[String stringWithFormat:@"%@ %@ %@", [Shell quoted:given[1]], [Shell quoted:part], [Shell quoted:folder]] count:together width:together]; [Shell remove:folder];
+    if (ok) { Log(@"%zu sessions go as they should", sessions.count); }
+    return ok ? 0 : 1;
+}

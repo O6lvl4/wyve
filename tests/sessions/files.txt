@@ -1,0 +1,83 @@
+# files, folders, the environment and what else a program asks the system for
+== to ask whether something can be read takes nothing out of it: a pipe has its first letter only once
+>> a.wyv
+int main(int argc, char **argv) {
+    String *path = ProcessInfo.arguments[1]; BOOL can = [File isReadableFileAtPath:path]; Result<String *> *all = [String stringWithContentsOfFile:path];
+    Log(@"%d %d %@", can, all.ok, all.ok ? all.value : @"-"); return 0;
+}
+$ wyvec exe a.wyv -o a; ./a <(printf '{abc}'); ./a .; ./a none; printf x > one; ./a one
+1 1 {abc}
+0 0 -
+0 0 -
+1 1 x
+== what is asked of the system besides reading and writing
+$ wyvec exe "$REPO/tests/system.wyv" -o p; for n in 255 256 257 100000; do mkdir $n; : > $n/here; (cd $n; SHORT=abz EMPTY= LONG=$(printf "%$((n - 1))s" '' | tr ' ' a)z ../p; ls); done
+1100
+100
+1
+0110
+SHORT 3 1
+EMPTY 0 0
+LONG 255 1
+NONE no 1
+ no 1
+A=B no 1
+here
+1100
+100
+1
+0110
+SHORT 3 1
+EMPTY 0 0
+LONG 256 1
+NONE no 1
+ no 1
+A=B no 1
+here
+1100
+100
+1
+0110
+SHORT 3 1
+EMPTY 0 0
+LONG 257 1
+NONE no 1
+ no 1
+A=B no 1
+here
+1100
+100
+1
+0110
+SHORT 3 1
+EMPTY 0 0
+LONG 100000 1
+NONE no 1
+ no 1
+A=B no 1
+here
+== what is in folders
+$ wyvec exe "$REPO/tests/folders.wyv" -o p; mkdir -p some/sub none many; x=$(printf '%255s' '' | tr ' ' x); for n in b .h ..x ... "a b" é $x; do : > "some/$n"; done; for i in $(seq 0 2999); do : > many/name-$i; done
+$ ./p some none many some/b nowhere "" | sed 's/x\{255\}/X/'
+[p some none many b nowhere  ] 7 some
+...,..x,.h,a b,b,sub,X,é,8 272
+0 0
+3000 25890
+no 1
+no 1
+no 1
+== a file that cannot be read
+$ wyvec check none.wyv
+wyvec: none.wyv: there is no such file
+? 1
+$ mkdir folder; wyvec check folder
+wyvec: folder: this is a folder
+? 1
+$ printf '\377\376' > bad.wyv; wyvec check bad.wyv
+wyvec: bad.wyv: this is not text in UTF-8
+? 1
+$ wyvec fly 2>&1 | grep -o -e --static -e --version -e thumbv6m-none-eabi -e --diagnostics=clang | sort -u
+--diagnostics=clang
+--static
+--version
+thumbv6m-none-eabi

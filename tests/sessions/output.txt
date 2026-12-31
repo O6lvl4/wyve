@@ -1,0 +1,53 @@
+# output that is collected comes out whole and in order, also before a trap
+== collected output
+>> want.sh
+seq 0 29999; x=$(printf '%200000s' '' | tr ' ' x); echo "$x"; printf '%s%s' "${x:0:131072}" end
+>> a.wyv
+int main(void)
+{
+    Byte big[200000];
+    for (UInteger i = 0; i < 30000; i++) { Log(@"%zu", i); }
+    for (UInteger i = 0; i < 200000; i++) { big[i] = 'x'; }
+    String all = [String stringWithBytes:big length:200000];
+    Log(@"%@", all);
+    String exact = [all substringFrom:0 length:65536];
+    Print(@"%@", exact);
+    Print(@"%@", exact);
+    Print(@"end");
+    return 3;
+}
+$ bash want.sh > want; wyvec exe a.wyv -o a && ./a > said; echo $?; cmp said want
+3
+$ sed 's/return 3;/UInteger n = 0; return (int)(1 \/ n);/' a.wyv > b.wyv; wyvec exe b.wyv -o b; { ./b > said; } 2> /dev/null; [ $? -gt 128 ] && cmp said want && echo stopped
+stopped
+== a whole program: what it prints, how it ends, and what it says when a check stops it
+$ wyvec exe "$REPO/tests/output.wyv" -o p; ./p > one; echo $?; wyvec run "$REPO/tests/output.wyv" > two; echo $?; cmp one two; LC_ALL=C sed "s/$(printf '\343')\$/(cut)/" one
+7
+7
+-5 -9223372036854775807 18446744073709551615 -1 %
+-0.125000|-0|-0.1|-0.125|-0.12500000000000000|0.100000
+[x]10
+こんにちは (15) starts with こん(cut)
+<1><3><6>a 2 b 12
+
+*
+**
+0.12 0.38 inf done
+>> t.wyv
+int main(void) { Log(@"before"); UInteger n = 0; Log(@"%zu", 1 / n); }
+$ wyvec run t.wyv
+before
+…
+wyvec: the program was stopped by one of its run-time checks
+? not 0
+>> q.wyv
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
++ (void)g:(String)t { return; }
+@end
+$ wyvec exe q.wyv -o q 2>&1 | grep -c 'int main(void)'
+1
