@@ -15,7 +15,7 @@ use crate::fixed;
 use crate::maps;
 use crate::nested;
 use crate::results;
-use crate::sources::{LIBRARY, LIBRARY_PLACES, LIBRARY_RESULTS, LIBRARY_VALUES};
+use crate::sources::{LIBRARY, LIBRARY_MORE, LIBRARY_PLACES, LIBRARY_RESULTS, LIBRARY_VALUES};
 use crate::conform::renamed_all;
 use crate::tree::*;
 use crate::walk::*;
@@ -926,7 +926,7 @@ impl Files {
                 }
             }
             // a file of the library comes as a whole, with the results of methods that nobody here calls
-            for (_, text, words) in LIBRARY.iter() {
+            for (_, text, words) in LIBRARY.iter().chain(LIBRARY_MORE.iter()) {
                 let is_used = self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if words.contains(&w.as_str()) && !own.contains(w)));
                 if is_used && text.contains("Result<") {
                     results::spelled(own_tokens(text, 1)?, &mut found)?;
@@ -1039,7 +1039,7 @@ impl Files {
         let results = self.with_results(&own)?;
         let mut k = 0;
         while k < self.files.len() {
-            for (name, text, words) in LIBRARY.iter() {
+            for (name, text, words) in LIBRARY.iter().chain(LIBRARY_MORE.iter()) {
                 let shown = format!("{LIBRARY_FOLDER}{name}");
                 let is_used = self.files[k].tokens.iter().any(|t| match &t.kind {
                     Kind::Word(w) => words.contains(&w.as_str()) && !own.contains(w),
