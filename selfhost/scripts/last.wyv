@@ -1,0 +1,125 @@
+// Holds the last check of functions, `Proved.wyv`, against `verify.rt`. `dump proved` writes down each program as it is when it is checked, and 60 of its functions with one thing
+// changed: a name for another one, a type, or something left out. For each both have to say the same three times: is every array used as what it holds, do the fields of structs go to a
+// call together, and is every access and every call allowed.
+//
+// And it holds what is done after the check, `Unused.wyv`, `Alone.wyv`, `Threads.wyv` and `Wide.wyv`, against their counterparts: `dump after` writes down each program, and three more
+// with a few functions changed like that, and what each of these steps makes of it. Of the program itself also what `Facts.wyv`, the first step of the optimizer, makes of each function,
+// and `Rounds.wyv`, the rest of it.
+//
+//     wyvec exe selfhost/last.wyv -o last        and rattle/dump, built as rattle/wyvec is
+//     wyvec exe selfhost/scripts/last.wyv -o compare && ./compare last dump
+//
+// It is run from the root of the repository.
+
+#import "Shell.wyv"
+#import "Programs.wyv"
+#import "Loops.wyv"
+
+const UInteger each = 50;
+
+@interface Checking : Object
+@property (copy) String *last;
+@property (copy) String *dump;
+@property (copy) String *folder;
+/// The programs to check, and those for the steps after that: the ones with threads or objects, one in six of the others, and loops at random. `NO` if there are none
+- (BOOL)list;
+/// The paths in the file `name`
+- (Array<String *> *)named:(String *)name;
+/// How many lots they make
+- (UInteger)lots:(String *)name;
+/// What is different in lot `n` of `kind`, as the file `<kind><n>.wrong`, or else what was counted, as `<kind><n>.count`
+- (void)lot:(UInteger)n of:(String *)kind;
+/// Programs, functions, and answers that are a no to each of the three questions
++ (void)answers:(String *)text into:(MutableArray<Integer> *)sums;
+/// Programs, and those where threads are refused
++ (void)steps:(String *)text into:(MutableArray<Integer> *)sums;
+- (MutableArray<Integer> *)sums:(String *)kind;
+@end
+@implementation Checking
+- (Array<String *> *)named:(String *)name { return [[Programs read:[String stringWithFormat:@"%@/%@.files", self.folder, name]] componentsSeparatedByString:@"\n"]; }
+- (UInteger)lots:(String *)name { return [self named:name].count / each + 1; }
+- (BOOL)list
+{
+    MutableArray<String *> *files = [MutableArray array]; [Programs files:files];
+    if (files.count == 0 || [Programs small:files folder:self.folder altered:0 seed:1] == 0) { return NO; }
+    MutableArray<String *> *some = [MutableArray array];
+    for (UInteger i = 0; i < files.count; i++) {
+        @autoreleasepool {
+            BOOL takes = i % 6 == 0;
+            if (!takes) { String *t = [Programs read:files[i]]; takes = [t containsString:@"Parallel"] || (i % 2 == 0 && [t containsString:@": Object"]); }
+            if (takes) { [some addObject:files[i]]; }
+        }
+    }
+    Loops *l = [[Loops alloc] init];
+    for (UInteger i = 0; i < 2500; i++) {
+        @autoreleasepool {
+            String *path = [String stringWithFormat:@"%@/%@%zu.wyv", self.folder, i < 1500 ? @"sharing" : @"loops", i]; String *text = i < 1500 ? [l sharing:i] : [l made:i];
+            if (![text writeToFile:path]) { return NO; }
+            [some addObject:path];
+        }
+    }
+    if (![[files componentsJoinedByString:@"\n"] writeToFile:[self.folder stringByAppendingString:@"/proved.files"]]) { return NO; }
+    return [[some componentsJoinedByString:@"\n"] writeToFile:[self.folder stringByAppendingString:@"/after.files"]];
+}
++ (void)answers:(String *)text into:(MutableArray<Integer> *)sums
+{
+    sums[0] += 1;
+    for (String *l in [text componentsSeparatedByString:@"\n"]) {
+        sums[1] += 1; if (l.length < 6) { continue; }
+        // each line ends with three numbers, 1 for a yes
+        for (UInteger k = 0; k < 3; k++) { if (l[l.length + 2 * k - 5] == '0') { sums[2 + k] += 1; } }
+    }
+}
++ (void)steps:(String *)text into:(MutableArray<Integer> *)sums
+{
+    String *all = [@"\n" stringByAppendingString:text]; sums[0] += (Integer)[Programs count:@"\n== threads" in:all]; sums[1] += (Integer)[Programs count:@"\nwrong " in:all];
+}
+- (void)lot:(UInteger)n of:(String *)kind
+{
+    Array<String *> *all = [self named:kind]; UInteger lots = [self lots:kind]; MutableArray<String *> *files = [MutableArray array]; for (UInteger i = n; i < all.count; i += lots) { [files addObject:all[i]]; }
+    String *base = [String stringWithFormat:@"%@/%@%zu", self.folder, kind, n]; [File createDirectoryAtPath:base]; MutableString *command = [MutableString string];
+    [command appendFormat:@"%@ %@ %@", [Shell program:self.dump], kind, [Shell quoted:base]]; for (String *f in files) { [command appendFormat:@" %@", [Shell quoted:f]]; }
+    if (![Shell run:[command copy]]) { [@"dump failed" writeToFile:[base stringByAppendingString:@".wrong"]]; return; }
+    MutableArray<Integer> *sums = [@[0, 0, 0, 0, 0] mutableCopy];
+    for (UInteger i = 0; i < files.count; i++) {
+        @autoreleasepool {
+            String *path = [String stringWithFormat:@"%@/%zu.%@", base, i, kind]; if (![File fileExistsAtPath:[path stringByAppendingString:@".before"]]) { continue; }
+            BOOL ended = [Shell run:[String stringWithFormat:@"%@ %@.before > %@.made 2>&1", [Shell program:self.last], [Shell quoted:path], [Shell quoted:path]]];
+            String *mine = [Programs trimmed:[Programs read:[path stringByAppendingString:@".made"]]]; String *right = [Programs trimmed:[Programs read:[path stringByAppendingString:@".after"]]];
+            if (!ended || ![mine isEqualToString:right]) {
+                String *text = [files[i] hasPrefix:self.folder] ? [Programs read:files[i]] : @"";
+                [[String stringWithFormat:@"%@, %@, %@\n%@", files[i], [Programs place:mine and:right], [Programs difference:mine and:right], text] writeToFile:[base stringByAppendingString:@".wrong"]]; return;
+            }
+            if ([kind isEqualToString:@"proved"]) { [Checking answers:right into:sums]; } else { [Checking steps:right into:sums]; }
+        }
+    }
+    [Shell remove:base]; [[String stringWithFormat:@"%zd\n%zd\n%zd\n%zd\n%zd", sums[0], sums[1], sums[2], sums[3], sums[4]] writeToFile:[base stringByAppendingString:@".count"]];
+}
+- (MutableArray<Integer> *)sums:(String *)kind
+{
+    MutableArray<Integer> *sums = [@[0, 0, 0, 0, 0] mutableCopy]; UInteger lots = [self lots:kind];
+    for (UInteger i = 0; i < lots; i++) {
+        Array<String *> *five = [[Programs read:[String stringWithFormat:@"%@/%@%zu.count", self.folder, kind, i]] componentsSeparatedByString:@"\n"];
+        if (five.count == 5) { for (UInteger k = 0; k < 5; k++) { sums[k] += five[k].integerValue; } }
+    }
+    return sums;
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; Checking *h = [[Checking alloc] init];
+    if (given.count < 3) { Log(@"usage: compare last dump"); return 2; }
+    h.last = given[1]; h.dump = given[2];
+    if (given.count == 6) { h.folder = given[3]; [h lot:(UInteger)given[5].integerValue of:given[4]]; return 0; }
+    h.folder = [Shell folder]; if (![h list]) { Log(@"no programs: this is run from the root of the repository"); [Shell remove:h.folder]; return 1; }
+    String *arguments = [String stringWithFormat:@"%@ %@ %@ ", [Shell quoted:h.last], [Shell quoted:h.dump], [Shell quoted:h.folder]]; BOOL ok = YES;
+    if ([Programs all:@"proved" count:[h lots:@"proved"] given:arguments folder:h.folder]) {
+        MutableArray<Integer> *n = [h sums:@"proved"];
+        Log(@"%zd programs with %zd functions, the same. A no: %zd for what arrays hold, %zd for fields together, %zd for accesses and calls", n[0], n[1], n[2], n[3], n[4]);
+    } else { ok = NO; }
+    if ([Programs all:@"after" count:[h lots:@"after"] given:arguments folder:h.folder]) {
+        MutableArray<Integer> *n = [h sums:@"after"]; Log(@"%zd programs after the steps that come after the check, the same; %zd with a loop that threads may not share", n[0], n[1]);
+    } else { ok = NO; }
+    [Shell remove:h.folder]; return ok ? 0 : 1;
+}
