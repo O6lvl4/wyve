@@ -2625,6 +2625,8 @@
             // `Array<int> *xs = node.values;`
             Worth *w = [self typed:e line:l]; BOOL isNew = w.e.kind == CallExpr && [w.e.selector isEqualToString:@"in:addAll:"];
             if (![[Rows heldBy:w.type] isEqualToString:[Ways last:t]]) { [self wrong:[String stringWithFormat:@"this is a `%@ *`, and `%@` holds `%@`", w.type, x, [Ways last:t]] line:l]; return YES; }
+            // `for (String *k in [self.d allKeys])`: the parser made the name, and nothing changes what has it
+            if (!isNew && [x hasPrefix:@"these$"] && [t hasPrefix:@"mutable "]) { t = [Ways last:t]; }
             if ([t hasPrefix:@"mutable "] && !isNew) { [self wrong:[String stringWithFormat:@"`%@` would be a copy of an array of an object, and what is changed in it would not be there: `[… mutableCopy]` says so", x] line:l]; return YES; }
             // nobody can tell that this is no copy
             String *of = [Ways last:t]; UInteger from = k + 1;
