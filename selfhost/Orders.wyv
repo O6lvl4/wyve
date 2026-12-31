@@ -1,14 +1,14 @@
 // What a block says of the order of two: `[xs sortUsingComparator:^(Ball a, Ball b) { … }]` can be done in a better way if it orders plain numbers,
 // or by a number or a string that each has. Does what the middle of `blocks.rt` does.
 
-#import "../Lexer.wyv"
-#import "../Tree.wyv"
-#import "../Module.wyv"
-#import "../Flat.wyv"
-#import "../Walk.wyv"
-#import "../Ways.wyv"
-#import "../Scope.wyv"
-#import "../Blocks.wyv"
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Walk.wyv"
+#import "Ways.wyv"
+#import "Scope.wyv"
+#import "Blocks.wyv"
 
 /// What an expression comes to, if that is known
 @interface Outcome : Struct
@@ -37,7 +37,6 @@
 + (Token)sign:(String *)s line:(UInteger)line;
 + (Expr *)put:(Array<String *> *)names values:(Array<Expr *> *)values in:(Expr *)e;
 + (void)put:(Array<String *> *)names values:(Array<Expr *> *)values into:(Array<Stmt *> *)body from:(UInteger)from out:(MutableArray<Stmt *> *)out;
-+ (void)sets:(Array<Stmt *> *)body from:(UInteger)from into:(MutableArray<String *> *)out;
 + (void)names:(Expr *)e into:(MutableArray<String *> *)out;
 + (Expr *)compared:(Expr *)e;
 - (Outcome)given:(int)order of:(Expr *)e;
@@ -90,14 +89,6 @@
         for (Expr *e in s.exprs) { Expr *made = [Pair put:names values:values in:e]; [new.exprs addObject:made]; }
         [Pair put:names values:values into:s.body from:0 out:new.body]; [Pair put:names values:values into:s.other from:0 out:new.other];
         [out addObject:new];
-    }
-}
-+ (void)sets:(Array<Stmt *> *)body from:(UInteger)from into:(MutableArray<String *> *)out
-{
-    for (UInteger k = from; k < body.count; k++) {
-        Stmt *s = body[k];
-        if (s.kind == SetStmt) { [out addObject:[Walk head:s.name]]; }
-        [Pair sets:s.body from:0 into:out]; [Pair sets:s.other from:0 into:out];
     }
 }
 /// The variables and fields in what `whole:at:` takes
@@ -262,7 +253,7 @@
         if (s.kind != DeclareStmt || s.number != IntNumber) { break; }
         Expr *e = s.exprs[0]; [self.out removeAllObjects]; BOOL known = [self whole:e at:self.a];
         if (!known) { [self.out removeAllObjects]; known = [self whole:e at:self.b]; }
-        MutableArray<String *> *changed = [MutableArray array]; [Pair sets:stmts from:1 into:changed];
+        MutableArray<String *> *changed = [MutableArray array]; [Walk sets:stmts from:1 into:changed];
         if (!known || [changed containsObject:s.name]) { return nil; }
         MutableArray<String *> *name = [MutableArray array]; [name addObject:s.name]; MutableArray<Expr *> *value = [MutableArray array]; [value addObject:e];
         MutableArray<Stmt *> *left = [MutableArray array]; [Pair put:name values:value into:stmts from:1 out:left];

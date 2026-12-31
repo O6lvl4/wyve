@@ -1,0 +1,67 @@
+51999 name 299 of many name 17 of many! name 5 of many 300
+m3 m299 v297 m299-x 4 set 299
+2.0 3819000
+stopped at token number 99
+stopped at token number 99
+stopped at token number 99
+stopped at token number 199
+stopped at token number 199
+stopped at token number 199
+stopped at token number 299
+stopped at token number 299
+stopped at token number 299
+stopped at token number 399
+stopped at token number 399
+stopped at token number 399
+stopped at token number 499
+stopped at token number 499
+stopped at token number 499
+stopped at token number 599
+stopped at token number 599
+stopped at token number 599
+stopped at token number 699
+stopped at token number 699
+stopped at token number 699
+stopped at token number 799
+stopped at token number 799
+stopped at token number 799
+stopped at token number 899
+stopped at token number 899
+stopped at token number 899
+stopped at token number 999
+stopped at token number 999
+stopped at token number 999
+stopped at token number 1099
+stopped at token number 1099
+stopped at token number 1099
+stopped at token number 1199
+stopped at token number 1199
+stopped at token number 1199
+stopped at token number 1299
+stopped at token number 1299
+stopped at token number 1299
+stopped at token number 1399
+stopped at token number 1399
+stopped at token number 1399
+stopped at token number 1499
+stopped at token number 1499
+stopped at token number 1499
+stopped at token number 1599
+stopped at token number 1599
+stopped at token number 1599
+5133 1674 1705 down 30
+token number 0. 0 TOKEN NUMBER 0
+token number 111. 111 TOKEN NUMBER 111
+token number 222. 222 TOKEN NUMBER 222
+token number 333. 333 TOKEN NUMBER 333
+token number 444. 444 TOKEN NUMBER 444
+token number 555. 555 TOKEN NUMBER 555
+token number 666. 666 TOKEN NUMBER 666
+token number 777. 777 TOKEN NUMBER 777
+token number 888. 888 TOKEN NUMBER 888
+token number 999. 999 TOKEN NUMBER 999
+token number 1110. 1110 TOKEN NUMBER 1110
+token number 1221. 1221 TOKEN NUMBER 1221
+token number 1332. 1332 TOKEN NUMBER 1332
+down 30
+711059

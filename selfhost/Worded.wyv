@@ -158,6 +158,7 @@
 + (Number)kindOf:(String *)given
 {
     String *how = [Worded ofGroup:given];
+    if ([how hasPrefix:@"tall"]) { return Int64Number; }
     if ([how hasPrefix:@"long_"]) { return Int64Number; }
     if ([how hasPrefix:@"unsigned_"]) { return UInt32Number; }
     for (String *x in @[@"most_long", @"least_long", @"sizes_long", @"sizes_beside_long"]) { if ([how isEqualToString:x]) { return Int64Number; } }

@@ -50,6 +50,12 @@
 + (BOOL)isOne:(Code *)c;
 /// What may go before `while (c) b`, a loop over rows: it takes those that are short and within, as long as their numbers are small, and moves on
 + (Code *)nested:(Val *)c body:(Array<Code *> *)b isArm:(BOOL)isArm;
+/// What `s` adds to its sum, which nothing else reads and which starts with a small number; or `nil`
+- (Val *)sum:(Code *)s among:(Array<Code *> *)sums before:(Array<Code *> *)early;
+/// How many bits the numbers may have, so that what is added is at most `most`; 0: none is small enough
++ (UInt64)bitsFor:(Array<Val *> *)more most:(Int64)most;
+/// The loop over the short rows with small numbers, with all that has to hold for it
+- (Code *)rows:(Val *)c until:(Until *)u row:(Until *)w turn:(MutableArray<Code *> *)turn bits:(UInt64)bits before:(MutableArray<Code *> *)before after:(MutableArray<Code *> *)after longest:(UInt64)longest;
 /// `for (r < h) { for (c < m) { … xs[r * m + c] … } }` as one loop, if neither `r` nor `c` is read in another way; or `nil`
 + (Anew *)flat:(Val *)c body:(Array<Code *> *)b;
 /// Assignments, stores and branches: what they set. `NO` if there is something else, or if one sets `r` or `k`
@@ -232,22 +238,34 @@
     if (from.count > 0) { return nil; }
     MutableArray<String *> *totals = [MutableArray array]; MutableArray<Code *> *turn = [MutableArray array]; MutableArray<Val *> *more = [MutableArray array];
     for (Code *s in sums) {
-        if (s.kind != SetCode || s.type != IntNumber) { return nil; }
-        // the place of the row is not one of them, and each is added to once and read nowhere else
-        Val *e = s.values[0]; String *x = s.name;
-        if (e.kind != BinVal || e.type != IntNumber || e.op != Add || [totals containsObject:x]) { return nil; }
-        for (Code *o in sums) { if (o.kind == SetCode && ![o.name isEqualToString:x]) { if ([Swept does:o.values[0] read:x]) { return nil; } } }
-        Val *known = nil;
-        for (UInteger k = 0; k < at; k++) { Code *p = parts[k]; if (p.kind == SetCode && p.type == IntNumber && [p.name isEqualToString:x]) { known = p.values[0]; } }
-        if (!known) { return nil; }
-        if (known.kind != LitVal || known.type != IntNumber || [Nests farthest:known most:0] > 536870912) { return nil; }
-        [totals addObject:x]; Val *plus = [Swept addedTo:x by:e];
-        if (!plus) { return nil; }
-        Val *new = [n unasked:plus];
+        Val *new = [totals containsObject:s.name] ? nil : [n sum:s among:sums before:early];
         if (!new) { return nil; }
-        [more addObject:new]; [turn addObject:[Code set:IntNumber name:x to:[Swept int:WrapAdd of:[Swept whole:x] and:new]]];
+        [totals addObject:s.name]; [more addObject:new]; [turn addObject:[Code set:IntNumber name:s.name to:[Swept int:WrapAdd of:[Swept whole:s.name] and:new]]];
     }
-    // how large the numbers may be
+    UInt64 bits = [Nests bitsFor:more most:most];
+    if (bits == 0) { return nil; }
+    MutableArray<Code *> *before = [MutableArray array]; MutableArray<Code *> *after = [MutableArray array];
+    for (Code *p in early) { Code *new = [n besideRow:p]; if (!new) { return nil; } [before addObject:new]; }
+    for (UInteger k = at + 1; k < parts.count; k++) { Code *new = [n besideRow:parts[k]]; if (!new) { return nil; } [after addObject:new]; }
+    if (n.ways.count == 0) { return nil; }
+    return [n rows:c until:u row:w turn:turn bits:bits before:before after:after longest:longest];
+}
+- (Val *)sum:(Code *)s among:(Array<Code *> *)sums before:(Array<Code *> *)early
+{
+    if (s.kind != SetCode || s.type != IntNumber) { return nil; }
+    // the place of the row is not one of them, and each is added to once and read nowhere else
+    Val *e = s.values[0]; String *x = s.name;
+    if (e.kind != BinVal || e.type != IntNumber || e.op != Add) { return nil; }
+    for (Code *o in sums) { if (o.kind == SetCode && ![o.name isEqualToString:x]) { if ([Swept does:o.values[0] read:x]) { return nil; } } }
+    Val *known = nil;
+    for (Code *p in early) { if (p.kind == SetCode && p.type == IntNumber && [p.name isEqualToString:x]) { known = p.values[0]; } }
+    if (!known) { return nil; }
+    if (known.kind != LitVal || known.type != IntNumber || [Nests farthest:known most:0] > 536870912) { return nil; }
+    Val *plus = [Swept addedTo:x by:e];
+    return plus ? [self unasked:plus] : nil;
+}
++ (UInt64)bitsFor:(Array<Val *> *)more most:(Int64)most
+{
     UInt64 bits = 0;
     for (UInt64 k in @[24, 20, 16, 14, 12, 11, 10, 8]) {
         if (bits != 0) { break; }
@@ -255,14 +273,13 @@
         for (Val *e in more) { if ([Nests farthest:e most:(Int64)((UInt64)1 << k)] > most) { fits = NO; } }
         if (fits) { bits = k; }
     }
-    if (bits == 0) { return nil; }
-    MutableArray<Code *> *before = [MutableArray array]; MutableArray<Code *> *after = [MutableArray array];
-    for (Code *p in early) { Code *new = [n besideRow:p]; if (!new) { return nil; } [before addObject:new]; }
-    for (UInteger k = at + 1; k < parts.count; k++) { Code *new = [n besideRow:parts[k]]; if (!new) { return nil; } [after addObject:new]; }
-    if (n.ways.count == 0) { return nil; }
+    return bits;
+}
+- (Code *)rows:(Val *)c until:(Until *)u row:(Until *)w turn:(MutableArray<Code *> *)turn bits:(UInt64)bits before:(MutableArray<Code *> *)before after:(MutableArray<Code *> *)after longest:(UInt64)longest
+{
     // What the numbers of a row have in common, by names that no program can write
     String *large = @".nest.large"; Val *word = [Swept word:w.i]; Val *one = [Val count:1];
-    for (Val *e in n.asked) {
+    for (Val *e in self.asked) {
         Val *up = [Swept int:WrapAdd of:e and:[Swept number:IntNumber is:(UInt64)1 << bits]];
         [turn addObject:[Code set:IntNumber name:large to:[Swept int:BitOr of:[Swept whole:large] and:up]]];
     }
@@ -278,11 +295,11 @@
     MutableArray<Code *> *asks = [MutableArray array]; [asks addObject:[Asking whole:stop is:0]]; [asks addObject:[Swept repeat:goes body:before]];
     Val *lastRow = [Val make:WrapSub of:u.end and:one]; Val *lastOne = [Val make:WrapSub of:w.end and:one];
     MutableArray<NewName *> *names = [MutableArray array]; [names addObject:[NewName of:u.i is:lastRow]]; [names addObject:[NewName of:w.i is:lastOne]];
-    for (RowPlace *p in n.ways) {
+    for (RowPlace *p in self.ways) {
         if ([p.limit isEqualToString:@"#within"]) { continue; }
         Code *q = [Asking when:[Asking is:[Nests lastOf:p.at names:names] below:[Val size:p.array length:p.limit]] then:asks]; [Asking only:q in:asks];
     }
-    for (RowPlace *p in n.counts) { Code *q = [Asking when:[Asking is:[Nests lastOf:p.at names:names] below:p.count] then:asks]; [Asking only:q in:asks]; }
+    for (RowPlace *p in self.counts) { Code *q = [Asking when:[Asking is:[Nests lastOf:p.at names:names] below:p.count] then:asks]; [Asking only:q in:asks]; }
     // neither is 0, so there is a last one
     return [Asking when:c then:@[[Asking when:[Asking is:lastOne below:[Val count:longest]] then:asks]]];
 }

@@ -15,7 +15,6 @@
 #import "Functions.wyv"
 #import "Giving.wyv"
 #import "Ready.wyv"
-#import "passes/Conform.wyv"
 #import "passes/Unblock.wyv"
 
 /// What comes of a function, and, where that may be of use, the same with a pool of its own. What it makes for itself goes when it returns then, as with
@@ -43,10 +42,16 @@
 + (void)binds:(Array<Code *> *)each into:(MutableArray<Typed> *)out;
 /// Does it take memory that stays when it returns?
 + (BOOL)leavesMemory:(Array<Code *> *)body;
+/// Does it make an array longer that it was given, or may what it calls do so? That would have to move out of a pool each time
++ (BOOL)lengthensGiven:(Fun *)f;
 /// Have the arrays that are bound along the way names of their own, and one pool each?
 + (BOOL)bindsWell:(Fun *)f each:(Array<Code *> *)each;
 /// Does no returned array lead into a buffer, which is freed on return, or into what the function may not hand back?
 + (BOOL)returnsWell:(Fun *)f each:(Array<Code *> *)each;
+/// How much work a value is, about: what starts threads and what cuts the text into pieces go by the same numbers
++ (UInt64)weight:(Val *)v;
+/// The same of statements, without those inside of them
++ (UInt64)weightOf:(Array<Code *> *)each;
 @end
 
 /// What is asked of statements
@@ -122,12 +127,12 @@
 {
     Verdict *c = [[Verdict alloc] init]; Sig *s = all.sigs[k]; Contracts *w = s.contracts;
     BOOL isOurs = ![a.interface hasPrefix:@"Wyve$"] && ![a.interface containsString:@"any$"] && ![Joiner isPrelude:a.interface] && !w.isTask && !w.isHere && w.accel == NoAccel && !w.interrupts;
-    BOOL isKept = isOurs && ![a.interface hasPrefix:@"WYVProgram"] && all.shapes[k].grows.count == 0 && s.gift != StringGiven && s.gift != NumberArray && s.gift != HeldGift
+    BOOL isKept = isOurs && ![a.interface hasPrefix:@"WYVProgram"] && s.gift != StringGiven && s.gift != NumberArray && s.gift != HeldGift
         && w.symbol.length == 0 && !w.givesPlace;
     // the loops first with rounds that give back what they made. Where that does not fit, and where there is a mistake, without
     [c check:a of:k in:all constants:constants program:p pool:NO rounds:isOurs];
     if (!c.later && c.made == nil && isOurs) { [c check:a of:k in:all constants:constants program:p pool:NO rounds:NO]; }
-    if (c.later || c.made == nil || !isKept || ![Coded leavesMemory:c.made.body]) { return c; }
+    if (c.later || c.made == nil || !isKept || [Coded lengthensGiven:c.made] || ![Coded leavesMemory:c.made.body]) { return c; }
     Verdict *own = [[Verdict alloc] init]; [own check:a of:k in:all constants:constants program:p pool:YES rounds:isOurs];
     if (!own.later && own.made == nil) { [own check:a of:k in:all constants:constants program:p pool:YES rounds:NO]; }
     c.own = own.made; c.later = own.later;
@@ -177,6 +182,17 @@
         for (Taken t in c.call.takes) { [out addObject:(Typed){.type = t.type, .name = t.name, .level = t.level}]; }
     }
 }
++ (BOOL)lengthensGiven:(Fun *)f
+{
+    if (f.hands.count == 0) { return NO; }
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each]; MutableSet<String *> *given = [MutableSet set];
+    for (NamePair h in f.hands) { [given addObject:h.first]; }
+    for (Code *c in each) {
+        if (c.kind == GrowCode && [given containsObject:c.name]) { return YES; }
+        if (c.kind == CallCode) { for (Taken t in c.call.takes) { if ([given containsObject:t.name]) { return YES; } } }
+    }
+    return NO;
+}
 + (BOOL)leavesMemory:(Array<Code *> *)body
 {
     MutableArray<Code *> *each = [MutableArray array]; [Coded each:body into:each];
@@ -224,7 +240,8 @@
     for (UInteger i = f.buffers.count; i > 0; i--) { Buffer *b = f.buffers[i - 1]; holds[b.name] = [Numbers nameOf:b.type]; }
     // the arrays that may lead there: these, and what a call returned that was passed one, or handed back when it came for one that can grow
     MutableSet<String *> *tied = [MutableSet set]; BOOL more = YES;
-    for (Buffer *b in f.buffers) { [tied addObject:b.name]; }
+    // a constant is in the program, and stays there
+    for (Buffer *b in f.buffers) { if (b.bytes.count == 0) { [tied addObject:b.name]; } }
     for (NamePair b in f.bounds) { if (f.hands.count > 0 && ![b.first hasPrefix:@".in."]) { [tied addObject:b.first]; } }
     while (more) {
         more = NO;
@@ -249,6 +266,38 @@
     }
     for (String *x in returned) { if ([tied containsObject:x]) { return NO; } }
     return YES;
+}
++ (UInt64)weight:(Val *)v
+{
+    UInt64 n = 1;
+    switch (v.kind) {
+        case BinVal: case CmpVal: n = 3; break;
+        case NegVal: case MathVal: case ConvVal: case BitsVal: n = 2; break;
+        case LoadVal: n = 5; break;
+        case EightVal: n = 12; break;
+        case RunVal: n = 40; break;
+        // the second array counts as what is loaded
+        case ApartVal: n = v.parts.count > 2 ? 35 : 40; break;
+        case VarVal: case LitVal: case FmaVal: case SizeVal: break;
+    }
+    for (Val *p in v.parts) { n += [Coded weight:p]; }
+    return n;
+}
++ (UInt64)weightOf:(Array<Code *> *)each
+{
+    UInt64 n = 0;
+    for (Code *c in each) {
+        switch (c.kind) {
+            case IfCode: case WhileCode: n += 3; break;
+            case SetCode: case GiveCode: n += 1; break;
+            case AllocCode: n += 5; continue;
+            case CallCode: for (Argument *a in c.call.args) { n += [Coded weight:a.value] + 2; } n += 5 + 4 * c.call.checks.count; break;
+            case StoreCode: case RetCode: case PartCode: case HandCode: case NameCode: case BytesCode: case JoinCode: case GrowCode: case AssumeCode: case OpenCode: case CloseCode: n += 5; break;
+            case PackedCode: n += 60; continue;
+        }
+        for (Val *v in c.values) { n += [Coded weight:v]; }
+    }
+    return n;
 }
 @end
 
@@ -316,7 +365,7 @@
 }
 + (BOOL)isCalled:(String *)x in:(Array<Stmt *> *)body
 {
-    if ([Unblock grows:x in:body]) { return YES; }
+    if ([Bodies grows:x in:body]) { return YES; }
     for (Stmt *s in body) {
         for (Expr *e in s.exprs) { if ([Looks does:e call:x]) { return YES; } }
         if ([Looks isCalled:x in:s.body] || [Looks isCalled:x in:s.other]) { return YES; }
@@ -419,7 +468,7 @@
         for (UInteger k = 0; k < w.length; k++) { if (w[k] == '.') { to = k; } }
         [self.seen walk:[w substringToIndex:to]];
     }
-    MutableArray<Code *> *step = [MutableArray array];
+    MutableArray<Code *> *step = [MutableArray array]; if ([self isMarked]) { [step addObject:[self markOf:[String stringWithFormat:@"%zu", s.line]]]; }
     [step addObject:[Code set:UInt64Number name:i to:[Val make:Add of:[Val var:UInt64Number name:i] and:[Val count:1]]]];
     Expr *left = s.sub == 0 ? [Ways variable:i] : [Looks binary:Add of:i and:s.sub];
     [self rounds:[Expr make:Less of:left and:s.exprs[0]] body:s.body step:step into:out]; [self back:e];
@@ -509,7 +558,7 @@
     if (test.kind != BinaryExpr || test.op != Less || ![test.parts[0] isName:i] || step.kind != SetStmt || step.flag || ![step.name isEqualToString:i]) { return NO; }
     Expr *more = step.exprs[0]; Expr *hi = test.parts[1];
     if (more.kind != BinaryExpr || more.op != Add || ![more.parts[0] isName:i] || more.parts[1].kind != IntExpr || more.parts[1].number != 1) { return NO; }
-    MutableArray<String *> *set = [MutableArray array]; [Conform sets:loop.body into:set]; MutableArray<String *> *declared = [MutableArray array]; [Walk declares:loop.body into:declared];
+    MutableArray<String *> *set = [MutableArray array]; [Walk sets:loop.body into:set]; MutableArray<String *> *declared = [MutableArray array]; [Walk declares:loop.body into:declared];
     if (low >= most || [Unblock hasBlock:loop.body] || [set containsObject:i] || [declared containsObject:i]) { return NO; }
     String *at = [@".at." stringByAppendingString:i]; String *to = [@".to." stringByAppendingString:i];
     MutableDictionary<String *, Expr *> *counter = [MutableDictionary dictionary]; counter[i] = [Fit cast:[Ways variable:at] to:IntNumber];

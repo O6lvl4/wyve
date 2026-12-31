@@ -33,9 +33,6 @@ typedef enum { WorkedNow, WorkedMaybe, WorkedAgain } Worked;
 + (void)run:(Flat *)p;
 + (BOOL)isConstant:(Expr *)e;
 + (BOOL)isSteady:(Expr *)e;
-+ (BOOL)isList:(Expr *)e;
-+ (BOOL)isAmong:(Expr *)e;
-+ (Expr *)oneOf:(Expr *)e;
 + (BOOL)isSet:(Expr *)e;
 + (BOOL)isLiteral:(Expr *)e;
 + (BOOL)makesArray:(String *)selector;
@@ -98,33 +95,13 @@ typedef enum { WorkedNow, WorkedMaybe, WorkedAgain } Worked;
     for (Expr *a in e.parts) { if (![Literals isSteady:a]) { return NO; } }
     return YES;
 }
-/// Is it `[@[@"a", @"b"] containsObject:x]`?
-+ (BOOL)isAmong:(Expr *)e
-{
-    if (e.kind != SendExpr || e.parts.count != 2 || ![e.selector isEqualToString:@"containsObject:"]) { return NO; }
-    Expr *all = e.parts[0];
-    if (![Literals isList:all] || all.parts.count == 0 || all.parts.count > 64) { return NO; }
-    for (Expr *a in all.parts) { if (a.kind != TextExpr) { return NO; } }
-    return YES;
-}
-/// The same without the array: `x` is held against one after the other. For an `x` that can be worked out again and again
-+ (Expr *)oneOf:(Expr *)e
-{
-    Expr *x = e.parts[1]; Expr *done = nil;
-    for (Expr *t in e.parts[0].parts) {
-        Expr *asked = x.kind == VarExpr ? [Expr call:x.name selector:@"isEqualToString:"] : [Expr send:@"isEqualToString:" to:x]; [asked.parts addObject:t];
-        done = done ? [Expr make:Or of:done and:asked] : asked;
-    }
-    return done;
-}
-+ (BOOL)isList:(Expr *)e { return e.kind == CallExpr && [e.name isEqualToString:@"#list"]; }
 /// `[Set setWithArray:…]` or `[Set set]`
 + (BOOL)isSet:(Expr *)e
 {
     if (e.kind != CallExpr || !([e.name isEqualToString:@"Wyve$Set"] || [e.name isEqualToString:@"Wyve$MutableSet"])) { return NO; }
     return (e.parts.count == 1 && [e.selector isEqualToString:@"setWithArray:"]) || (e.parts.count == 0 && [e.selector isEqualToString:@"set"]);
 }
-+ (BOOL)isLiteral:(Expr *)e { return [Literals isList:e] || (e.kind == CallExpr && [e.name isEqualToString:@"#keys"]) || [Literals isSet:e]; }
++ (BOOL)isLiteral:(Expr *)e { return [Ways isList:e] || (e.kind == CallExpr && [e.name isEqualToString:@"#keys"]) || [Literals isSet:e]; }
 + (BOOL)makesKeys:(String *)s { return [s isEqualToString:@"#keysSortedByValue"] || [s isEqualToString:@"keysSortedByValueUsingComparator:"]; }
 + (BOOL)makesArray:(String *)s
 {
@@ -192,7 +169,7 @@ typedef enum { WorkedNow, WorkedMaybe, WorkedAgain } Worked;
 /// The same as what a variable holds, if this is `@[…]` or one of those
 - (String *)written:(Expr *)e
 {
-    if (![Literals isList:e]) { return [self allOf:e]; }
+    if (![Ways isList:e]) { return [self allOf:e]; }
     String *of = [Literals told:e.parts];
     return of.length > 0 ? [@"[" stringByAppendingString:of] : @"";
 }
@@ -274,13 +251,13 @@ typedef enum { WorkedNow, WorkedMaybe, WorkedAgain } Worked;
 /// The same as `isSteady:`, and of a list each element
 - (BOOL)isSteadyList:(Expr *)e
 {
-    if (![Literals isList:e]) { return [Literals isSteady:e]; }
+    if (![Ways isList:e]) { return [Literals isSteady:e]; }
     for (Expr *a in e.parts) { if (![Literals isSteady:a]) { return NO; } }
     return YES;
 }
 - (BOOL)isConstantList:(Expr *)e
 {
-    if (![Literals isList:e]) { return [Literals isConstant:e]; }
+    if (![Ways isList:e]) { return [Literals isConstant:e]; }
     for (Expr *a in e.parts) { if (![Literals isConstant:a]) { return NO; } }
     return YES;
 }
@@ -330,7 +307,7 @@ typedef enum { WorkedNow, WorkedMaybe, WorkedAgain } Worked;
         return [Ways variable:x];
     }
     BOOL grows = [want hasPrefix:@"[+"] || [want hasSuffix:@"$member"] || ([want hasPrefix:@"{"] && !isSet && isFixed);
-    if (grows || [Literals isList:e] != [want hasPrefix:@"["] || (isSet && !isFixed)) { return e; }
+    if (grows || [Ways isList:e] != [want hasPrefix:@"["] || (isSet && !isFixed)) { return e; }
     // of `[Set setWithArray:names]` too: the array may be another by then
     BOOL fits = when == WorkedNow && inTime;
     if (!fits) {
@@ -344,7 +321,7 @@ typedef enum { WorkedNow, WorkedMaybe, WorkedAgain } Worked;
 - (Expr *)literal:(Expr *)e of:(String *)of line:(UInteger)line out:(MutableArray<Stmt *> *)out
 {
     String *x = [self next]; Expr *zero = [Expr make:IntExpr number:0]; UInt64 i = 0;
-    if ([Literals isList:e]) {
+    if ([Ways isList:e]) {
         UInt64 count = e.parts.count;
         if ([of isEqualToString:@"Wyve$String"]) {
             [out addObject:[Stmt make:GrowingStmt type:of name:x of:[Expr make:IntExpr number:count > 8 ? count : 8] line:line]];
@@ -365,7 +342,7 @@ typedef enum { WorkedNow, WorkedMaybe, WorkedAgain } Worked;
     }
     if (e.parts.count == 0) { return [Ways variable:x]; }
     Expr *from = e.parts[0];
-    if ([Literals isList:from]) { for (Expr *a in from.parts) { [out addObject:[Stmt doing:[[Expr call:x selector:@"#put:"] with:a] line:line]]; } }
+    if ([Ways isList:from]) { for (Expr *a in from.parts) { [out addObject:[Stmt doing:[[Expr call:x selector:@"#put:"] with:a] line:line]]; } }
     else { [out addObject:[Stmt doing:[[Expr call:x selector:@"#all:"] with:from] line:line]]; }
     return [Ways variable:x];
 }
@@ -402,9 +379,9 @@ typedef enum { WorkedNow, WorkedMaybe, WorkedAgain } Worked;
 }
 - (Expr *)expression:(Expr *)e when:(Worked)when line:(UInteger)line out:(MutableArray<Stmt *> *)out
 {
-    if ([Literals isAmong:e]) {
+    if ([Ways isAmong:e]) {
         Expr *x = e.parts[1];
-        if (x.kind == VarExpr) { Scope *scope = self.scope; if ([[scope held:x.name] isEqualToString:@"Wyve$String"] && ![self isOwn:@"isEqualToString:"]) { self.read = YES; return [Literals oneOf:e]; } }
+        if (x.kind == VarExpr) { Scope *scope = self.scope; if ([[scope held:x.name] isEqualToString:@"Wyve$String"] && ![self isOwn:@"isEqualToString:"]) { self.read = YES; return [Ways oneOf:e]; } }
     }
     Worked later = when == WorkedAgain ? WorkedAgain : WorkedMaybe; BOOL lazy = e.kind == CondExpr || (e.kind == BinaryExpr && (e.op == And || e.op == Or));
     MutableArray<Expr *> *parts = [MutableArray array]; UInteger key = e.kind == IndexExpr ? 0 : e.kind == CallExpr ? [Literals keyOf:e.selector] : 9;

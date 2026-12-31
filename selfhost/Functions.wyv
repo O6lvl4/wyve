@@ -50,6 +50,13 @@
 - (BOOL)holds:(Fun *)f of:(Array<Stmt *> *)body each:(Array<Code *> *)each at:(UInteger)line;
 - (void)statements:(Array<Stmt *> *)all from:(UInteger)from into:(MutableArray<Code *> *)out;
 - (void)statement:(Stmt *)s into:(MutableArray<Code *> *)out;
+/// What a debugger needs is there for functions without an accelerated form.
+- (BOOL)isMarked;
+/// Not something to assume: a line in the text, which starts with `@`
+- (Code *)markOf:(String *)text;
+/// After a statement that gives a string or a struct its name: `=s array start` says where the characters of `s` are, with `-` for the start of the array, and
+/// `:b Ball` what `b` is.
+- (void)markNamed:(Stmt *)s into:(MutableArray<Code *> *)out;
 - (void)set:(Stmt *)s into:(MutableArray<Code *> *)out;
 /// `e` in the variable `x`
 - (void)put:(Expr *)e as:(Number)t in:(String *)x into:(MutableArray<Code *> *)out;
@@ -309,7 +316,7 @@
 {
     Array<String *> *both = @[@"exp", @"exp2", @"atan2", @"tanh"];
     for (UInteger i = from; i < all.count; i++) {
-        Stmt *s = all[i]; MutableArray<Stmt *> *instead = [MutableArray array]; BOOL isApart = [self atOnce:s into:instead];
+        Stmt *s = all[i]; MutableArray<Stmt *> *instead = [MutableArray array]; BOOL isApart = [self isMarked] ? NO : [self atOnce:s into:instead];
         if (!isApart && s.kind == LoopStmt) {
             // these have a way without a branch for loops that fill arrays, and one that is shorter by itself
             BOOL fills = YES; BOOL has = NO;
@@ -329,13 +336,30 @@
         }
         if (!isApart) { isApart = [self apart:s into:instead]; }
         if (isApart) { for (UInteger k = i + 1; k < all.count; k++) { [instead addObject:all[k]]; } [self statements:instead from:0 into:out]; return; }
+        BOOL isMarked = [self isMarked]; if (isMarked) { [out addObject:[self markOf:[String stringWithFormat:@"%zu", s.line]]]; }
         [self statement:s into:out];
         if (self.later || [self failed]) { return; }
+        if (isMarked && self.program.isNamed) { [self markNamed:s into:out]; }
         if (self.jump.length == 0 || i + 1 == all.count || ![Looks leaves:s]) { continue; }
         // the rest, unless it was left
         Code *rest = [Code when:[Val compare:IntNumber with:Equal of:[Val var:IntNumber name:self.jump] and:[Val lit:IntNumber bits:0]]]; [self statements:all from:i + 1 into:rest.body]; [out addObject:rest];
         return;
     }
+}
+- (BOOL)isMarked { return self.program.isMarked && self.sig.contracts.accel == NoAccel; }
+- (Code *)markOf:(String *)text { Code *c = [Code make:AssumeCode]; c.name = [@"@" stringByAppendingString:text]; c.of = c.name; return c; }
+- (void)markNamed:(Stmt *)s into:(MutableArray<Code *> *)out
+{
+    if (s.kind != RecordStmt && s.kind != SetStmt) { return; }
+    Stretch *t = [self.seen string:s.name];
+    if (t) {
+        if (t.length.kind != VarExpr) { return; }
+        if (!t.start) { [out addObject:[self markOf:[String stringWithFormat:@"=%@ %@ -", s.name, t.bytes]]]; }
+        else if (t.start.kind == VarExpr) { [out addObject:[self markOf:[String stringWithFormat:@"=%@ %@ %@", s.name, t.bytes, t.start.name]]]; }
+        return;
+    }
+    if (s.kind != RecordStmt) { return; }
+    for (Named *n in self.program.structs) { if ([n.name isEqualToString:s.type]) { [out addObject:[self markOf:[String stringWithFormat:@":%@ %@", s.name, s.type]]]; return; } }
 }
 - (void)statement:(Stmt *)s into:(MutableArray<Code *> *)out
 {

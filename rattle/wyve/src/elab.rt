@@ -115,10 +115,19 @@ pub fn shown(t: Number) -> &'static str {
 /// The type in the names of the prelude's functions that there are one of for each type.
 /// The length of an array without room for `.all`: twice as long, or as long as that if it is more. Memory that was in use before
 /// is cleared, so more than that costs time for a short one.
-fn longer(length: &str, room: &Val) -> Code {
+/// `size`: how many bytes an element takes, or 0 where addresses are few.
+fn longer(length: &str, room: &Val, size: u64) -> Code {
     let times = |n: u64| set(length, bin(Op::Add, bin(Op::Mul, room.clone(), u64_of(n)), u64_of(8)));
+    let below = |n: u64| cmp(Number::UInt64, Op::Lt, room.clone(), u64_of(n));
     // a long one moves less often so. Memory that nothing was written to is only an address.
-    let more = branch(cmp(Number::UInt64, Op::Lt, room.clone(), u64_of(1 << 16)), times(2), times(4));
+    let short = branch(below(1 << 16), times(2), times(4));
+    let more = if size == 0 {
+        short
+    } else {
+        // From 4 to 32 MB the next step is the last for most, to 128 MB: each one is a copy if something else lies behind it. Not before that: each
+        // array would take a page of 2 MB for itself. Nor more: a few of them have to fit into what a pool takes at once.
+        branch(below((4 << 20) / size), short, branch(below((32 << 20) / size), set(length, u64_of((128 << 20) / size)), times(4)))
+    };
     seq(more, branch(cmp(Number::UInt64, Op::Lt, uv(length), uv(".all")), set(length, uv(".all")), Code::Skip))
 }
 
@@ -132,6 +141,15 @@ pub fn word(t: Number) -> &'static str {
         Number::Double => "double",
         Number::Byte => "byte",
         Number::Bool => "bool",
+    }
+}
+
+/// How many bytes one takes in an array
+fn size_of(t: Number) -> u64 {
+    match t {
+        Number::Byte | Number::Bool => 1,
+        Number::Int | Number::UInt32 | Number::Float => 4,
+        _ => 8,
     }
 }
 
@@ -1860,7 +1878,7 @@ impl<'a> Ctx<'a> {
                     if self.array_of_structs(a).is_none() {
                         return self.invoke_inside(dst, &r, i, s, args);
                     }
-                    self.call(dst, &r.ty, s, &on(eb(Op::Add, ev(a), (**i).clone()), args), true)
+                    self.call(dst, &r.ty, s, &on(eb(Op::Add, ev(a), self.place(i)), args), true)
                 }
                 Expr::Text(_) => self.call(dst, "Wyve$String", s, &on((**to).clone(), args), true),
                 // the result of a call, by now in a variable
@@ -2531,7 +2549,7 @@ impl<'a> Ctx<'a> {
             Stmt::Record(ty, b, es, list, l) if es.len() == 1 => {
                 if let Expr::Index(_, _) = &es[0] {
                     let (a, i) = of_struct(&es[0])?;
-                    return Some(vec![Stmt::Declare(size, x.clone(), i, *l), Stmt::Record(ty.clone(), b.clone(), vec![eat(&a, Expr::Var(x))], *list, *l)]);
+                    return Some(vec![Stmt::Declare(size, x.clone(), self.place(&i), *l), Stmt::Record(ty.clone(), b.clone(), vec![eat(&a, Expr::Var(x))], *list, *l)]);
                 }
                 if ty != "Wyve$String" {
                     return None;
@@ -2553,11 +2571,11 @@ impl<'a> Ctx<'a> {
             }
             Stmt::Set(b, add, e, l) => {
                 let (a, i) = of_struct(e)?;
-                Some(vec![Stmt::Declare(size, x.clone(), i, *l), Stmt::Set(b.clone(), *add, eat(&a, Expr::Var(x)), *l)])
+                Some(vec![Stmt::Declare(size, x.clone(), self.place(&i), *l), Stmt::Set(b.clone(), *add, eat(&a, Expr::Var(x)), *l)])
             }
             Stmt::Return(Some(e), l) => {
                 let (a, i) = of_struct(e)?;
-                Some(vec![Stmt::Declare(size, x.clone(), i, *l), Stmt::Return(Some(eat(&a, Expr::Var(x))), *l)])
+                Some(vec![Stmt::Declare(size, x.clone(), self.place(&i), *l), Stmt::Return(Some(eat(&a, Expr::Var(x))), *l)])
             }
             Stmt::Loop(iv, lo, sub, hi, b, l) => {
                 // worked out again for each round, as it says
@@ -3485,7 +3503,8 @@ impl<'a> Ctx<'a> {
             (None, Some(t)) => vec![(String::from(x), t)],
             _ => return self.err(format!("`{}` is not a type", ty)),
         };
-        let mut more = vec![longer(&length, &room)];
+        let size = parts.iter().map(|p| size_of(p.1)).sum();
+        let mut more = vec![longer(&length, &room, if self.narrow { 0 } else { size })];
         more.extend(parts.into_iter().map(|(a, t)| Code::Grow(level, t, a, length.clone())));
         Ok(all_then(vec![
             set(".all", bin(Op::Add, uv(&count), self.expr(Number::UInt64, many)?)),
@@ -3516,7 +3535,7 @@ impl<'a> Ctx<'a> {
         let length = length_name(x);
         let room = self.room(x);
         let inner = self.with_var(".many", Number::UInt64).with_var(".was", Number::UInt64);
-        let more = seq(longer(&length, &room), Code::Grow(level, t, String::from(x), length.clone()));
+        let more = seq(longer(&length, &room, if self.narrow { 0 } else { size_of(t) }), Code::Grow(level, t, String::from(x), length.clone()));
         let all = vec![
             set(".many", self.expr(Number::UInt64, &many)?),
             set(".was", uv(&count)),
@@ -3797,12 +3816,11 @@ fn refused<T>(line: u64, message: &str, notes: &[&str]) -> E<T> {
     Err(vec![m])
 }
 
-/// May the method have a pool of its own? What it makes and gives back cannot be in that, and is refused there. An array that it can make
-/// longer would have to move out of the pool each time.
+/// May the method have a pool of its own? What it makes and gives back cannot be in that, and is refused there.
 fn may_keep_to_itself(iface: &str, s: &Sig) -> bool {
     let k = &s.contracts;
     let is_ours = !iface.starts_with("Wyve$") && !iface.contains("any$") && !iface.starts_with("WYVProgram") && !crate::load::is_prelude(iface);
-    is_ours && s.flat.grows.is_empty() && !matches!(s.gives, Gives::String | Gives::Array(_) | Gives::Held(_, _))
+    is_ours && !matches!(s.gives, Gives::String | Gives::Array(_) | Gives::Held(_, _))
         && k.task.is_none() && !k.here && k.accel.is_none() && k.interrupt.is_none() && k.symbol.is_none() && !k.gives_place
 }
 
@@ -3811,6 +3829,18 @@ fn gives_by_rounds(iface: &str, s: &Sig) -> bool {
     let k = &s.contracts;
     let is_ours = !iface.starts_with("Wyve$") && !iface.contains("any$") && !crate::load::is_prelude(iface);
     is_ours && k.task.is_none() && !k.here && k.accel.is_none() && k.interrupt.is_none()
+}
+
+/// Does it make an array longer that it was given, or may what it calls do so? That would have to move out of a pool each time.
+fn lengthens_given(f: &Fun) -> bool {
+    let is_given = |x: &String| f.hands.iter().any(|h| h.0 == *x);
+    let mut found = false;
+    f.body.each(&mut |c| match c {
+        Code::Grow(_, _, x, _) => found = found || is_given(x),
+        Code::Call(c) => found = found || c.takes.iter().any(|t| is_given(&t.0.0)),
+        _ => {}
+    });
+    found
 }
 
 /// Does it take memory that stays when it returns, if what it calls does as `leaves` says?
@@ -3840,7 +3870,7 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
         done => done,
     };
     let f = one(false)?;
-    let own = if may_keep_to_itself(iface, s) && leaves_memory(&f.body, &is_outermost) {
+    let own = if may_keep_to_itself(iface, s) && !lengthens_given(&f) && leaves_memory(&f.body, &is_outermost) {
         one(true).ok()
     } else {
         None

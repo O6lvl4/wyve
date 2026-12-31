@@ -1,0 +1,400 @@
+// Programs made at random that change arrays, dictionaries, strings and structs where they are, however far down, and what they print. Each struct, and each element, has its own of all that:
+// what it was copied from does not change with it.
+
+#import "../../selfhost/scripts/Shell.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+#import "Things.wyv"
+
+/// A place in the program: how it is written, and what is there
+@interface Spot : Object
+@property (copy) String *text;
+@property (strong) Thing *thing;
+/// May it only be read, as what `lastObject` gives?
+@property BOOL isRead;
+/// A variable: one with an array stays what it is
+@property BOOL isVariable;
+/// Is it in what a dictionary has, or that itself? An array there is not passed on to be changed
+@property BOOL isKeyed;
++ (Spot *)at:(String *)text thing:(Thing *)t isRead:(BOOL)isRead;
+/// Something in this one
+- (Spot *)with:(String *)more thing:(Thing *)t;
+@end
+@implementation Spot
+- (instancetype)init { self.text = @""; return self; }
++ (Spot *)at:(String *)text thing:(Thing *)t isRead:(BOOL)isRead { Spot *s = [[Spot alloc] init]; s.text = text; s.thing = t; s.isRead = isRead; return s; }
+- (Spot *)with:(String *)more thing:(Thing *)t
+{
+    FormKind k = self.thing.form.kind; Spot *s = [Spot at:[self.text stringByAppendingString:more] thing:t isRead:self.isRead]; s.isKeyed = self.isKeyed || k == MapForm;
+    return s;
+}
+@end
+
+/// An expression, and what comes of it
+@interface Given : Object
+@property (copy) String *text;
+@property (strong) Thing *thing;
++ (Given *)by:(String *)text thing:(Thing *)t;
+@end
+@implementation Given
+- (instancetype)init { self.text = @""; return self; }
++ (Given *)by:(String *)text thing:(Thing *)t { Given *g = [[Given alloc] init]; g.text = text; g.thing = [t twin]; return g; }
+@end
+
+@interface Steps : Object
+@property (strong) Chance *r;
+@property (strong) MutableArray<Form *> *structs;
+@property (strong) MutableArray<Spot *> *variables;
+/// Are only arrays and dictionaries seen, as in a method that they are passed to?
+@property BOOL isInside;
+@property (strong) MutableArray<String *> *lines;
+/// The lines that it prints
+@property (strong) MutableArray<String *> *wanted;
+@property UInteger made;
+- (instancetype)init;
+/// A variable, which is empty at first
+- (void)add:(String *)name form:(Form *)f;
+- (void)spots:(Spot *)s into:(MutableArray<Spot *> *)out;
+/// All places
+- (MutableArray<Spot *> *)everywhere;
+/// One of this type, or of the kind if there is no type; or `nil`
+- (Spot *)spotOf:(Form *)f kind:(FormKind)kind changes:(BOOL)changes;
+/// A subscript, written in one of several ways
+- (String *)index:(UInteger)i;
+- (String *)key:(String *)k in:(Thing *)map;
+- (String *)someKey:(Thing *)map;
+/// How a key of this type is printed
++ (String *)format:(String *)key;
+- (Given *)number;
+- (Given *)text;
+/// Something of this type. What has to be made for it first goes before it.
+- (Given *)given:(Form *)f;
+- (Given *)new:(Form *)f deep:(UInteger)deep;
+/// A number or a string for `@[…]`, where nothing can be that comes from rows of rows
+- (Given *)inList:(Form *)f;
+/// Strings in arrays, as they are written
++ (Given *)literal:(Form *)f chance:(Chance *)r;
+- (void)say:(String *)format of:(String *)arguments wanted:(String *)text;
+- (void)line:(String *)l;
+- (void)step;
+- (void)stepOfList:(Spot *)s;
+- (void)stepOfMap:(Spot *)s;
+- (void)stepOfStruct:(Spot *)s;
+/// Prints what is at `text`
++ (void)telling:(Form *)f of:(String *)text deep:(UInteger)deep into:(MutableString *)out;
+/// What the method `hit:` of a struct has in it: see `Thing`
++ (String *)hitting:(Form *)f;
+- (void)showAll;
+/// What the program prints for these; the second may be `nil`
++ (String *)shown:(Thing *)a and:(Thing *)b;
+/// The program after `count` steps
+- (String *)program:(UInteger)count;
+/// What that prints
+- (String *)prints;
+/// The lines of a method
+- (String *)joined;
+@end
+@implementation Steps
+- (instancetype)init { self.structs = [MutableArray array]; self.variables = [MutableArray array]; self.lines = [MutableArray array]; self.wanted = [MutableArray array]; return self; }
+- (void)add:(String *)name form:(Form *)f { Spot *s = [Spot at:name thing:[Thing of:f] isRead:NO]; s.isVariable = YES; [self.variables addObject:s]; }
+- (String *)index:(UInteger)i
+{
+    UInteger how = [self.r below:6];
+    if (how == 0 && i < 3) { return [String stringWithFormat:@"i%zu", i]; }
+    return how == 1 ? [String stringWithFormat:@"%zu + zero", i] : [String stringWithFormat:@"%zu", i];
+}
+- (String *)key:(String *)k in:(Thing *)map { return map.form.key.length > 0 ? k : [String stringWithFormat:@"@\"%@\"", k]; }
+- (String *)someKey:(Thing *)map
+{
+    if (map.keys.count > 0 && [self.r in:50]) { return map.keys[[self.r below:map.keys.count]]; }
+    if (map.form.key.length > 0) { 
+        if ([self.r in:15]) { if ([map.form.key hasPrefix:@"U"]) { return @"4294967295"; } if ([map.form.key isEqualToString:@"Integer"]) { return [self.r pick:@[@"-9000000000000", @"5000000000"]]; } }
+        if ([self.r in:15] && ([map.form.key isEqualToString:@"int"] || [map.form.key isEqualToString:@"Integer"])) { return [self.r pick:@[@"-3", @"2147483647", @"100000"]]; }
+        return [self.r pick:@[@"0", @"1", @"7", @"8", @"255", @"16", @"24"]];
+    }
+    return [self.r pick:@[@"", @"a", @"b", @"bb", @"key", @"é", @"a longer key than the others", @"k1", @"k2", @"k3"]];
+}
++ (String *)format:(String *)key
+{
+    if (key.length == 0) { return @"%@"; }
+    return [key isEqualToString:@"Integer"] ? @"%ld" : [key isEqualToString:@"UInteger"] ? @"%lu" : [key isEqualToString:@"UInt32"] ? @"%u" : @"%d";
+}
+- (void)spots:(Spot *)s into:(MutableArray<Spot *> *)out
+{
+    [out addObject:s]; Thing *t = s.thing;
+    switch (t.form.kind) {
+        case NumberForm: case TextForm: return;
+        case ListForm:
+            for (UInteger i = 0; i < t.items.count; i++) {
+                [self spots:[s with:[String stringWithFormat:@"[%@]", [self index:i]] thing:t.items[i]] into:out];
+            }
+            // what this gives has no array in it that could be changed
+            if (t.items.count > 0 && !t.form.of.of && [self.r in:15]) { [out addObject:[Spot at:[s.text stringByAppendingString:@".lastObject"] thing:t.items[t.items.count - 1] isRead:YES]]; }
+            return;
+        case MapForm: {
+            // what a struct in a dictionary has that is in an element has no name for the compiler, if it is an array: such a struct is taken as a whole
+            BOOL isWhole = [s.text containsString:@"]"] && t.form.of.kind == StructForm;
+            for (UInteger i = 0; i < t.items.count; i++) {
+                Spot *one = [s with:[String stringWithFormat:@"[%@]", [self key:t.keys[i] in:t]] thing:t.items[i]]; if (isWhole) { [out addObject:one]; } else { [self spots:one into:out]; }
+            }
+            return;
+        }
+        case StructForm: for (UInteger i = 0; i < t.items.count; i++) { [self spots:[s with:[@"." stringByAppendingString:t.form.names[i]] thing:t.items[i]] into:out]; } return;
+    }
+}
+- (MutableArray<Spot *> *)everywhere
+{
+    MutableArray<Spot *> *out = [MutableArray array];
+    for (Spot *v in self.variables) { FormKind k = v.thing.form.kind; if (!self.isInside || k == ListForm || k == MapForm) { [self spots:v into:out]; } }
+    return out;
+}
+- (Spot *)spotOf:(Form *)f kind:(FormKind)kind changes:(BOOL)changes
+{
+    MutableArray<Spot *> *fit = [MutableArray array];
+    for (Spot *s in [self everywhere]) {
+        if (changes && s.isRead) { continue; }
+        if (f ? [s.thing.form isSame:f] : s.thing.form.kind == kind) { [fit addObject:s]; }
+    }
+    return fit.count == 0 ? nil : fit[[self.r below:fit.count]];
+}
+- (Given *)number
+{
+    if ([self.r in:30]) { Spot *s = [self spotOf:nil kind:NumberForm changes:NO]; if (s) { return [Given by:s.text thing:s.thing]; } }
+    UInteger n = [self.r below:50]; return [Given by:[String stringWithFormat:@"%zu", n] thing:[Thing number:(Int64)n]];
+}
+- (Given *)text
+{
+    if ([self.r in:30]) { Spot *s = [self spotOf:nil kind:TextForm changes:NO]; if (s) { return [Given by:s.text thing:s.thing]; } }
+    if ([self.r in:20]) { UInteger n = [self.r below:900]; return [Given by:[String stringWithFormat:@"[String stringWithFormat:@\"made %%d\", %zu]", n] thing:[Thing text:[String stringWithFormat:@"made %zu", n]]]; }
+    String *t = [self.r pick:@[@"", @"x", @"yy", @"zebra", @"some text", @"ü", @"a long one, longer than others", @"012345678901234567890123456789"]];
+    return [Given by:[String stringWithFormat:@"@\"%@\"", t] thing:[Thing text:t]];
+}
++ (Given *)literal:(Form *)f chance:(Chance *)r
+{
+    if (f.kind == TextForm) { String *t = [r pick:@[@"", @"x", @"yy", @"zebra", @"ü", @"012345678901234567890123456789"]]; return [Given by:[String stringWithFormat:@"@\"%@\"", t] thing:[Thing text:t]]; }
+    MutableString *all = [MutableString string]; Thing *t = [Thing of:f]; UInteger n = 1 + [r below:3];
+    for (UInteger i = 0; i < n; i++) { Given *g = [Steps literal:f.of chance:r]; [all appendFormat:@"%@%@", i == 0 ? @"" : @", ", g.text]; [t.items addObject:g.thing]; }
+    return [Given by:[String stringWithFormat:@"@[%@]", [all copy]] thing:t];
+}
+- (Given *)inList:(Form *)f
+{
+    if (f.kind == TextForm) { return [Steps literal:f chance:self.r]; }
+    Given *g = [self number]; if (![g.text containsString:@"]["]) { return g; }
+    UInteger n = [self.r below:50]; return [Given by:[String stringWithFormat:@"%zu", n] thing:[Thing number:(Int64)n]];
+}
+- (Given *)new:(Form *)f deep:(UInteger)deep
+{
+    if (f.isLiteral) { return [Steps literal:f chance:self.r]; }
+    if (f.kind == NumberForm) { return [self number]; }
+    if (f.kind == TextForm) { return [self text]; }
+    self.made += 1; String *x = [String stringWithFormat:@"t%zu", self.made]; Thing *t = [Thing of:f];
+    if (f.kind == StructForm) {
+        [self line:[String stringWithFormat:@"%@ %@ = [%@ new];", f.name, x, f.name]];
+        for (UInteger i = 0; i < f.fields.count; i++) {
+            if ([self.r in:25]) { continue; }
+            Given *g = [self new:f.fields[i] deep:deep + 1]; [self line:[String stringWithFormat:@"%@.%@ = %@;", x, f.names[i], g.text]]; [t.items[i] take:g.thing];
+        }
+        return [Given by:x thing:t];
+    }
+    UInteger n = [self.r below:deep > 1 ? 3 : 4]; BOOL isPlain = f.of.kind == NumberForm || f.of.kind == TextForm;
+    if (isPlain && n > 0 && f.kind == ListForm && [self.r in:60]) {
+        MutableArray<String *> *all = [MutableArray array]; for (UInteger i = 0; i < n; i++) { Given *g = [self inList:f.of]; [all addObject:g.text]; [t.items addObject:g.thing]; }
+        return [Given by:[String stringWithFormat:@"@[%@]", [all componentsJoinedByString:@", "]] thing:t];
+    }
+    [self line:[String stringWithFormat:@"%@ = [Mutable%@ %@];", [f declared:YES name:x], f.kind == ListForm ? @"Array" : @"Dictionary", f.kind == ListForm ? @"array" : @"dictionary"]];
+    for (UInteger i = 0; i < n; i++) {
+        Given *g = [self new:f.of deep:deep + 1];
+        if (f.kind == ListForm) { [self line:[String stringWithFormat:@"[%@ addObject:%@];", x, g.text]]; [t.items addObject:g.thing]; }
+        else { String *k = [self someKey:t]; [self line:[String stringWithFormat:@"%@[%@] = %@;", x, [self key:k in:t], g.text]]; [t set:g.thing key:k]; }
+    }
+    return [Given by:x thing:t];
+}
+- (Given *)given:(Form *)f
+{
+    if (f.kind == NumberForm) { return [self number]; }
+    if (f.kind == TextForm) { return [self text]; }
+    if (!f.isLiteral && [self.r in:50]) { Spot *s = [self spotOf:f kind:f.kind changes:NO]; if (s) { return [Given by:s.text thing:s.thing]; } }
+    return [self new:f deep:0];
+}
+- (void)line:(String *)l { [self.lines addObject:l]; }
+- (void)say:(String *)format of:(String *)arguments wanted:(String *)text { [self line:[String stringWithFormat:@"Log(@\"%@\", %@);", format, arguments]]; [self.wanted addObject:text]; }
++ (void)telling:(Form *)f of:(String *)text deep:(UInteger)deep into:(MutableString *)out
+{
+    String *x = [String stringWithFormat:@"%@%zu", f.kind == MapForm ? @"k" : @"x", deep];
+    switch (f.kind) {
+        case NumberForm: [out appendFormat:@"Print(@\"%%d,\", %@); ", text]; return;
+        case TextForm: [out appendFormat:@"Print(@\"%%@;\", %@); ", text]; return;
+        case ListForm: [out appendFormat:@"Print(@\"[\"); for (%@ in %@) { ", [f.of declared:NO name:x], text]; [Steps telling:f.of of:x deep:deep + 1 into:out]; [out appendString:@"} Print(@\"]\"); "]; return;
+        case MapForm:
+            [out appendFormat:@"Print(@\"{\"); for (%@%@ in %@.allKeys) { Print(@\"%@=\", %@); ", f.key.length > 0 ? [f.key stringByAppendingString:@" "] : @"String *", x, text, [Steps format:f.key], [f.key isEqualToString:@"Byte"] ? [@"(int)" stringByAppendingString:x] : x];
+            [Steps telling:f.of of:[String stringWithFormat:@"%@[%@]", text, x] deep:deep + 1 into:out]; [out appendString:@"} Print(@\"}\"); "]; return;
+        case StructForm: [out appendFormat:@"[Tell %@:%@]; ", [f.name lowercaseString], text]; return;
+    }
+}
++ (String *)shown:(Thing *)a and:(Thing *)b { MutableString *out = [MutableString string]; [a show:out]; if (b) { [b show:out]; } return [out copy]; }
++ (String *)hitting:(Form *)f
+{
+    MutableString *out = [MutableString string];
+    for (UInteger i = 0; i < f.fields.count; i++) {
+        Form *g = f.fields[i]; String *x = f.names[i]; FormKind of = g.of ? g.of.kind : StructForm;
+        switch (g.kind) {
+            case NumberForm: [out appendFormat:@" self.%@ += x;", x]; break;
+            case TextForm: [out appendFormat:@" self.%@ = [self.%@ stringByAppendingString:@\"!\"];", x, x]; break;
+            case ListForm: if (of == NumberForm) { [out appendFormat:@" [self.%@ addObject:x]; self.%@[0] += 1;", x, x]; } else if (of == TextForm) { [out appendFormat:@" [self.%@ addObject:@\"hit\"];", x]; } break;
+            case MapForm: if (of == NumberForm) { [out appendFormat:@" self.%@[%@] += x;", x, g.key.length > 0 ? @"7" : @"@\"hit\""]; } break;
+            case StructForm: break;
+        }
+    }
+    return [out copy];
+}
+- (void)showAll
+{
+    for (Spot *v in self.variables) {
+        FormKind k = v.thing.form.kind; if (self.isInside && k != ListForm && k != MapForm) { continue; }
+        MutableString *out = [MutableString string]; [Steps telling:v.thing.form of:v.text deep:0 into:out]; [out appendString:@"Log(@\"\");"]; [self line:[out copy]]; [self.wanted addObject:[Steps shown:v.thing and:nil]];
+    }
+}
+- (void)stepOfList:(Spot *)s
+{
+    Thing *t = s.thing; Form *of = t.form.of; UInteger n = t.items.count; Chance *r = self.r; BOOL isPlain = of.kind == NumberForm || of.kind == TextForm; UInteger what = [r below:24]; UInteger i = n == 0 ? 0 : [r below:n];
+    if (n > 7 && what < 9) { what = 10; }
+    // three levels of strings are not given as a whole: #755
+    if ((what == 7 || what == 8) && t.form.isLiteral && of.kind == ListForm && of.of.kind == ListForm) { what = 0; }
+    if (what < 5) { Given *g = [self given:of]; [self line:[String stringWithFormat:@"[%@ addObject:%@];", s.text, g.text]]; [t.items addObject:g.thing]; return; }
+    if (what < 7) { Given *g = [self given:of]; UInteger k = [r below:n + 1]; [self line:[String stringWithFormat:@"[%@ insertObject:%@ atIndex:%@];", s.text, g.text, k == n && [r in:40] ? [s.text stringByAppendingString:@".count"] : [self index:k]]]; [t insert:g.thing at:k]; return; }
+    if (what < 9) { if (s.isVariable) { return; } Given *g = [self given:t.form]; if ([g.text isEqualToString:s.text]) { return; } [self line:[String stringWithFormat:@"%@ = %@;", s.text, g.text]]; [t take:g.thing]; return; }
+    if (what == 9) { if (![r in:25]) { return; } [self line:[String stringWithFormat:@"[%@ removeAllObjects];", s.text]]; t.items = [MutableArray array]; return; }
+    if (what == 10 && isPlain) { Given *g = [self given:of]; UInteger at = [t find:g.thing]; [self say:@"%d %zu" of:[String stringWithFormat:@"[%@ containsObject:%@], [[%@ indexOfObject:%@] valueOr:99]", s.text, g.text, s.text, g.text] wanted:at > 0 ? [String stringWithFormat:@"1 %zu", at - 1] : @"0 99"]; return; }
+    if (what == 11 && isPlain && !s.isKeyed) { [self line:[String stringWithFormat:@"[%@ sort];", s.text]]; [t sort]; return; }
+    if (what == 20 && isPlain && !s.isKeyed) {
+        MutableString *all = [MutableString string]; UInteger many = 1 + [r below:3];
+        for (UInteger k = 0; k < many; k++) { Given *g = [self inList:of]; [all appendFormat:@"%@%@", k == 0 ? @"" : @", ", g.text]; [t.items addObject:g.thing]; }
+        // a name for them is needed where the other ones are far down
+        self.made += 1; String *x = [String stringWithFormat:@"m%zu", self.made]; [self line:[String stringWithFormat:@"%@ = @[%@]; [%@ addObjectsFromArray:%@];", [t.form declared:NO name:x], [all copy], s.text, x]]; return;
+    }
+    if (what == 21 && (isPlain || of.kind == StructForm)) {
+        // the copy changes by itself, and may come where it is from
+        Given *g = [self given:of]; self.made += 1; String *x = [String stringWithFormat:@"m%zu", self.made]; Thing *copy = [t twin]; [copy.items addObject:g.thing];
+        [self line:[String stringWithFormat:@"%@ = [%@ mutableCopy]; [%@ addObject:%@];", [t.form declared:YES name:x], s.text, x, g.text]];
+        [self say:@"%zu %zu" of:[String stringWithFormat:@"%@.count, %@.count", x, s.text] wanted:[String stringWithFormat:@"%zu %zu", n + 1, n]];
+        if (!s.isVariable) { [self line:[String stringWithFormat:@"%@ = %@;", s.text, x]]; [t take:copy]; }
+        return;
+    }
+    if (n == 0) { [self say:@"%zu" of:[s.text stringByAppendingString:@".count"] wanted:@"0"]; return; }
+    if (what == 22 && isPlain) {
+        Thing *one = [t.items[i] twin]; [self line:[String stringWithFormat:@"[%@ removeObject:%@];", s.text, of.kind == NumberForm ? [String stringWithFormat:@"%lld", one.number] : [String stringWithFormat:@"@\"%@\"", one.text]]];
+        while ([t find:one] > 0) { [t removeAt:[t find:one] - 1]; }
+        return;
+    }
+    if (what == 23 && isPlain) {
+        Thing *one = t.items[i]; [self say:of.kind == NumberForm ? @"%d" : @"%@" of:[String stringWithFormat:@"[%@ objectAtIndex:%@]", s.text, [self index:i]] wanted:of.kind == NumberForm ? [String stringWithFormat:@"%lld", one.number] : one.text];
+        return;
+    }
+    if (what < 13) { [self line:[String stringWithFormat:@"[%@ removeObjectAtIndex:%@];", s.text, [self index:i]]]; [t removeAt:i]; return; }
+    if (what == 13) { [self line:[String stringWithFormat:@"[%@ removeLastObject];", s.text]]; [t removeAt:n - 1]; return; }
+    if (what < 16) { Given *g = [self given:of]; String *x = [self index:i]; [self line:[r in:50] ? [String stringWithFormat:@"%@[%@] = %@;", s.text, x, g.text] : [String stringWithFormat:@"[%@ replaceObjectAtIndex:%@ withObject:%@];", s.text, x, g.text]]; [t.items[i] take:g.thing]; return; }
+    if (what == 16) { UInteger k = [r below:n]; [self line:[String stringWithFormat:@"[%@ exchangeObjectAtIndex:%zu withObjectAtIndex:%zu];", s.text, i, k]]; Thing *a = [t.items[i] twin]; [t.items[i] take:t.items[k]]; [t.items[k] take:a]; return; }
+    if (what == 17 && of.kind == NumberForm) {
+        self.made += 1; Int64 sum = 0; for (Thing *x in t.items) { sum += x.number; }
+        [self line:[String stringWithFormat:@"int s%zu = 0; for (int each in %@) { s%zu += each; }", self.made, s.text, self.made]]; [self say:@"%d" of:[String stringWithFormat:@"s%zu", self.made] wanted:[String stringWithFormat:@"%lld", sum]]; return;
+    }
+    if (what == 17 && of.kind == TextForm) { MutableArray<String *> *all = [MutableArray array]; for (Thing *x in t.items) { [all addObject:x.text]; } [self say:@"%@" of:[String stringWithFormat:@"[%@ componentsJoinedByString:@\"-\"]", s.text] wanted:[all componentsJoinedByString:@"-"]]; return; }
+    if (what == 18 && of.kind == NumberForm && !s.isKeyed) {
+        // in a method, which may add one more by itself
+        UInteger x = 1 + [r below:49]; [self line:[String stringWithFormat:@"Log(@\"%%d\", [Tell add:%zu to:%@]);", x, s.text]];
+        while (YES) { [t.items addObject:[Thing number:(Int64)x]]; t.items[0].number += 1; if (x % 7 != 0) { break; } x += 1; }
+        [self.wanted addObject:[String stringWithFormat:@"%lld", t.items[t.items.count - 1].number]]; return;
+    }
+    if (isPlain) { [self say:of.kind == NumberForm ? @"%d %zu" : @"%@ %zu" of:[String stringWithFormat:@"%@.firstObject, %@.count", s.text, s.text] wanted:[String stringWithFormat:@"%@ %zu", of.kind == NumberForm ? [String stringWithFormat:@"%lld", t.items[0].number] : t.items[0].text, n]]; return; }
+    [self say:@"%zu" of:[s.text stringByAppendingString:@".count"] wanted:[String stringWithFormat:@"%zu", n]];
+}
+- (void)stepOfMap:(Spot *)s
+{
+    Thing *t = s.thing; Form *of = t.form.of; UInteger what = [self.r below:18]; String *k = [self someKey:t]; String *key = [self key:k in:t]; UInteger at = [t findKey:k];
+    if (t.items.count > 7 && what < 6) { what = 8; }
+    if (what < 5) { Given *g = [self given:of]; [self line:[String stringWithFormat:@"%@[%@] = %@;", s.text, key, g.text]]; [t set:g.thing key:k]; return; }
+    if (what == 5) { if (s.isVariable) { return; } Given *g = [self given:t.form]; if ([g.text isEqualToString:s.text]) { return; } [self line:[String stringWithFormat:@"%@ = %@;", s.text, g.text]]; [t take:g.thing]; return; }
+    if (what < 8 && of.kind == NumberForm) { UInteger n = [self.r below:9]; [self line:[String stringWithFormat:@"%@[%@] += %zu;", s.text, key, n]]; Int64 was = at > 0 ? t.items[at - 1].number : 0; [t set:[Thing number:was + (Int64)n] key:k]; return; }
+    if (what < 10) { [self line:[String stringWithFormat:@"[%@ removeObjectForKey:%@];", s.text, key]]; if (at > 0) { [t removeAt:at - 1]; } return; }
+    if (what == 10 && [self.r in:25]) { [self line:[String stringWithFormat:@"[%@ removeAllObjects];", s.text]]; t.items = [MutableArray array]; t.keys = [MutableArray array]; return; }
+    BOOL isPlain = of.kind == NumberForm || of.kind == TextForm; String *shows = of.kind == NumberForm ? @"%d" : @"%@";
+    if (what == 14) { Given *g = [self given:of]; [self line:[String stringWithFormat:@"[%@ setObject:%@ forKey:%@];", s.text, g.text, key]]; [t set:g.thing key:k]; return; }
+    if (what == 15 && isPlain) {
+        String *there = of.kind == NumberForm ? @"0" : @""; if (at > 0) { Thing *one = t.items[at - 1]; there = of.kind == NumberForm ? [String stringWithFormat:@"%lld", one.number] : one.text; }
+        [self say:shows of:[self.r in:50] ? [String stringWithFormat:@"[%@ objectForKey:%@]", s.text, key] : [String stringWithFormat:@"%@[%@]", s.text, key] wanted:there]; return;
+    }
+    if (what == 16 && isPlain && !s.isKeyed) {
+        self.made += 1; MutableString *all = [MutableString string]; for (Thing *x in t.items) { [x show:all]; }
+        [self line:[String stringWithFormat:@"for (%@v%zu in %@.allValues) { Print(@\"%@\", v%zu); } Log(@\"\");", of.kind == NumberForm ? @"int " : @"String *", self.made, s.text, of.kind == NumberForm ? @"%d," : @"%@;", self.made]]; [self.wanted addObject:[all copy]]; return;
+    }
+    [self say:@"%zu %d" of:[String stringWithFormat:@"%@.count, [%@ containsKey:%@]", s.text, s.text, key] wanted:[String stringWithFormat:@"%zu %d", t.items.count, at > 0]];
+}
+- (void)stepOfStruct:(Spot *)s
+{
+    Thing *t = s.thing; Form *f = t.form;
+    if ([self.r in:25]) { UInteger x = [self.r below:9]; [self line:[String stringWithFormat:@"[%@ hit:%zu];", s.text, x]]; [t hit:(Int64)x]; return; }
+    if ([self.r in:50]) { Given *g = [self given:f]; if ([g.text isEqualToString:s.text]) { return; } [self line:[String stringWithFormat:@"%@ = %@;", s.text, g.text]]; [t take:g.thing]; return; }
+    // a copy changes by itself
+    self.made += 1; String *x = [String stringWithFormat:@"c%zu", self.made]; [self line:[String stringWithFormat:@"%@ %@ = %@;", f.name, x, s.text]]; Spot *copy = [Spot at:x thing:[t twin] isRead:NO];
+    for (UInteger k = 0; k < 2; k++) {
+        MutableArray<Spot *> *all = [MutableArray array]; [self spots:copy into:all]; Spot *one = all[[self.r below:all.count]]; if (one.isRead) { continue; }
+        if (one.thing.form.kind == ListForm) { [self stepOfList:one]; } else if (one.thing.form.kind == MapForm) { [self stepOfMap:one]; }
+    }
+    MutableString *out = [MutableString string]; [Steps telling:f of:x deep:0 into:out]; [Steps telling:f of:s.text deep:0 into:out]; [out appendString:@"Log(@\"\");"]; [self line:[out copy]];
+    [self.wanted addObject:[Steps shown:copy.thing and:t]];
+}
+- (void)step
+{
+    MutableArray<Spot *> *all = [self everywhere]; MutableArray<Spot *> *fit = [MutableArray array];
+    // what holds something is more often changed than a number or a string
+    for (Spot *s in all) { if (s.isRead) { continue; } BOOL isPlain = s.thing.form.kind == NumberForm || s.thing.form.kind == TextForm; [fit addObject:s]; if (!isPlain) { [fit addObject:s]; [fit addObject:s]; } }
+    if (fit.count == 0) { return; }
+    Spot *s = fit[[self.r below:fit.count]]; Thing *t = s.thing; BOOL hasPool = [self.r in:20]; UInteger from = self.lines.count;
+    switch (t.form.kind) {
+        case NumberForm: {
+            UInteger how = [self.r below:4]; Given *g = [self number];
+            if (how == 0) { [self line:[s.text stringByAppendingString:@"++;"]]; t.number += 1; }
+            else if (how == 1) { [self line:[String stringWithFormat:@"%@ += %@;", s.text, g.text]]; if (t.number + g.thing.number > 100000000) { [self line:[s.text stringByAppendingString:@" = 0;"]]; t.number = 0; } else { t.number += g.thing.number; } }
+            else { [self line:[String stringWithFormat:@"%@ = %@;", s.text, g.text]]; t.number = g.thing.number; }
+            break;
+        }
+        case TextForm: { Given *g = [self text]; [self line:[String stringWithFormat:@"%@ = %@;", s.text, g.text]]; t.text = g.thing.text; break; }
+        case ListForm: [self stepOfList:s]; break;
+        case MapForm: [self stepOfMap:s]; break;
+        case StructForm: [self stepOfStruct:s]; break;
+    }
+    if (hasPool && self.lines.count > from) { [self.lines insertObject:@"@autoreleasepool {" atIndex:from]; [self line:@"}"]; }
+}
+- (String *)joined { MutableString *out = [MutableString string]; for (String *l in self.lines) { [out appendFormat:@"%@%@", out.length == 0 ? @"" : @"\n    ", l]; } return [out copy]; }
+- (String *)prints { MutableString *out = [MutableString string]; for (String *l in self.wanted) { [out appendFormat:@"%@\n", l]; } return [out copy]; }
+- (String *)program:(UInteger)count
+{
+    MutableString *out = [MutableString string]; MutableString *tell = [MutableString string]; MutableString *own = [MutableString string]; String *names = @"int i0 = 0, i1 = 1, i2 = 2, zero = 0;";
+    [tell appendString:@"@interface Tell\n+ (int)add:(int)x to:(MutableArray<int> *)xs;\n"];
+    [own appendString:@"@implementation Tell\n+ (int)add:(int)x to:(MutableArray<int> *)xs { [xs addObject:x]; xs[0] += 1; if (x % 7 == 0) { return [Tell add:x + 1 to:xs]; } return xs.lastObject; }\n"];
+    for (Form *f in self.structs) {
+        [out appendFormat:@"@interface %@ : Struct\n", f.name]; for (UInteger i = 0; i < f.fields.count; i++) { [out appendFormat:@"@property %@;\n", [f.fields[i] declared:YES name:f.names[i]]]; } [out appendFormat:@"- (void)hit:(int)x;\n@end\n@implementation %@\n- (void)hit:(int)x {%@ }\n@end\n", f.name, [Steps hitting:f]];
+        String *head = [String stringWithFormat:@"+ (void)%@:(%@)p", [f.name lowercaseString], f.name]; [tell appendFormat:@"%@;\n", head]; [own appendFormat:@"%@ { Print(@\"(\"); ", head];
+        for (UInteger i = 0; i < f.fields.count; i++) { [Steps telling:f.fields[i] of:[@"p." stringByAppendingString:f.names[i]] deep:0 into:own]; } [own appendString:@"Print(@\")\"); }\n"];
+    }
+    // The first ones are in `main`, on variables, and the others in methods, on what these are passed: a compiler takes longer for one function with all of them than for several
+    MutableString *main = [MutableString string]; [main appendFormat:@"int main(void) {\n    %@\n", names]; MutableString *takes = [MutableString string]; MutableString *passes = [MutableString string]; BOOL first = YES;
+    for (Spot *v in self.variables) {
+        Form *f = v.thing.form; BOOL isStruct = f.kind == StructForm;
+        [main appendFormat:@"    %@ = %@;\n", [f declared:YES name:v.text], isStruct ? [String stringWithFormat:@"[%@ new]", f.name] : f.kind == ListForm ? @"[MutableArray array]" : @"[MutableDictionary dictionary]"];
+        if (isStruct) { continue; }
+        [takes appendFormat:@"%@:(%@)%@", first ? @"" : [String stringWithFormat:@" %@", v.text], [f written:YES], v.text]; [passes appendFormat:@"%@:%@", first ? @"" : [String stringWithFormat:@" %@", v.text], v.text]; first = NO;
+    }
+    MutableString *heads = [MutableString string]; MutableString *bodies = [MutableString string]; UInteger part = 0; UInteger done = 0;
+    while (done < count) {
+        [self.lines removeAllObjects]; self.isInside = part > 0 && !first; UInteger few = part == 0 ? 10 : 8;
+        for (UInteger k = 0; k < few && done < count; k++) { [self step]; done += 1; }
+        if (part % 2 == 1) { [self showAll]; }
+        String *all = [self joined];
+        if (!self.isInside) { [main appendFormat:@"    %@\n", all]; }
+        else { String *head = [String stringWithFormat:@"+ (void)part%zu%@", part, [takes copy]]; [heads appendFormat:@"%@;\n", head]; [bodies appendFormat:@"%@ {\n    %@\n    %@\n}\n", head, names, all]; [main appendFormat:@"    [Parts part%zu%@];\n", part, [passes copy]]; }
+        part += 1;
+    }
+    [self.lines removeAllObjects]; self.isInside = NO; [self showAll]; [main appendFormat:@"    %@\n    return 0;\n}\n", [self joined]];
+    return [String stringWithFormat:@"%@%@@end\n%@@end\n@interface Parts\n%@@end\n@implementation Parts\n%@@end\n%@", out, tell, own, heads, bodies, main];
+}
+@end

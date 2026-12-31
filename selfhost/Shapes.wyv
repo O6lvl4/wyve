@@ -43,6 +43,8 @@ typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
 /// The value of a key that is not there
 + (Expr *)none:(Number)t;
 - (BOOL)has:(String *)type;
+/// Has a `type` one of `texts` in it, or in a struct in it?
+- (BOOL)hasText:(String *)type;
 /// Is this field an array?
 - (BOOL)isList:(String *)path of:(String *)type;
 /// What the array at the end of this way is of, or the number there, or nothing. On the way there may be arrays of structs.
@@ -57,6 +59,9 @@ typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
 - (Expr *)zero:(String *)type;
 - (Expr *)zeros:(String *)type deep:(UInteger)deep;
 + (String *)held:(Array<Four> *)all by:(String *)field of:(String *)type;
+/// How deep strings and arrays are inside the struct: 0 with none, 1 with a string or an array of numbers, 2 with an array of structs of those.
+/// -1 if it is in itself.
++ (int)depth:(String *)type in:(Flat *)p seen:(Array<String *> *)seen;
 @end
 @implementation Shapes
 + (Shapes *)of:(Flat *)p
@@ -105,6 +110,12 @@ typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
     return e;
 }
 - (BOOL)has:(String *)type { return [self.program structNamed:type] != nil; }
+- (BOOL)hasText:(String *)type
+{
+    for (Four t in self.texts) { if ([t.a isEqualToString:type]) { return YES; } }
+    for (Four q in self.program.parts) { if ([q.a isEqualToString:type]) { if ([self hasText:q.c]) { return YES; } } }
+    return NO;
+}
 /// What the array `field` of a `type` is of, without the `+` of one that changes, or nothing
 + (String *)held:(Array<Four> *)all by:(String *)field of:(String *)type
 {
@@ -177,4 +188,23 @@ typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
     return all;
 }
 - (Expr *)zero:(String *)type { return [self zeros:type deep:self.program.structs.count + 1]; }
++ (int)depth:(String *)type in:(Flat *)p seen:(Array<String *> *)seen
+{
+    if ([seen containsObject:type]) { return -1; }
+    MutableArray<String *> *deeper = [seen mutableCopy]; [deeper addObject:type]; int n = 0;
+    for (Four t in p.texts) { if ([t.a isEqualToString:type]) { n = 1; } }
+    for (Four q in p.parts) {
+        if (![q.a isEqualToString:type]) { continue; }
+        int k = [Shapes depth:q.c in:p seen:deeper];
+        if (k < 0) { return -1; }
+        n = MAX(n, k);
+    }
+    for (Four l in p.lists) {
+        if (![l.a isEqualToString:type]) { continue; }
+        int k = [Shapes depth:[l.c hasPrefix:@"+"] ? [l.c substringFromIndex:1] : l.c in:p seen:deeper];
+        if (k < 0) { return -1; }
+        n = MAX(n, 1 + k);
+    }
+    return n;
+}
 @end

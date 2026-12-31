@@ -666,7 +666,12 @@ impl<'a> Texts<'a> {
 
     /// Does the method change a struct that it is passed, or its own?
     fn changes_any(&self, m: &Method) -> bool {
-        self.sig_of(&m.0, m.1, &m.2).map_or(true, |s| self.params(m, s).iter().any(|p| p.1.param == Some(true) && self.shapes.has_text(&p.1.ty)))
+        self.sig_of(&m.0, m.1, &m.2).map_or(true, |s| {
+            let all = self.params(m, s);
+            // what an earlier pass found in it is in a parameter of its own, `.rooms_Ball.b` for `b`
+            let holds = |x: &str| all.iter().any(|p| p.0.strip_prefix(".rooms_").and_then(|r| r.strip_suffix(x)).is_some_and(|r| r.ends_with('.')) && self.shapes.has_text(&p.1.ty));
+            all.iter().any(|p| p.1.param == Some(true) && (self.shapes.has_text(&p.1.ty) || holds(&p.0)))
+        })
     }
 
     /// The text that a parameter is with.
@@ -779,7 +784,7 @@ impl<'a> Texts<'a> {
                     out.push((x.clone(), Holder { ty: t.clone(), single, level, param: None }));
                 }
             }
-            let level = if let Stmt::Pool(_, _) = s { level + 1 } else { level };
+            let level = deeper_in(s, level);
             for b in s.bodies() {
                 self.declared(level, b, out);
             }
@@ -860,7 +865,7 @@ impl<'a> Texts<'a> {
                     });
                 }
             }
-            let level = if let Stmt::Pool(_, _) = s { level + 1 } else { level };
+            let level = deeper_in(s, level);
             for b in s.bodies() {
                 self.flows(level, b, out);
             }
@@ -2108,13 +2113,17 @@ impl<'a> Texts<'a> {
                 }
             }
             Stmt::Pool(b, _) => {
-                self.level += 1;
+                let outer = self.level;
+                self.level = deeper_in(s, outer);
                 let mut b = self.stmts(b)?;
                 let h = self.level_text(self.level);
-                self.level -= 1;
+                self.level = outer;
                 if self.used.contains(&h) {
                     self.used.retain(|u| *u != h);
-                    b.insert(0, Stmt::Growing(self.holding(), h, Expr::Int(64), l));
+                    b.insert(0, Stmt::Growing(self.holding(), h, Expr::Int(64), l & ((1 << WHICH) - 1)));
+                }
+                if l & ROUND != 0 {
+                    return Ok(b);
                 }
                 return Ok(vec![Stmt::Pool(b, l)]);
             }
@@ -2222,7 +2231,7 @@ fn by_kinds(kinds: &Kinds, kind_of: &dyn Fn(&Stmt, usize) -> Option<(String, Str
             let is_it = |m: &str| x.strip_prefix(m).map_or(false, |rest| rest.is_empty() || rest.starts_with('.') || rest.starts_with('$'));
             now.iter().find(|m| is_it(&m.0)).map_or(String::from(x), |m| format!("{}{}", m.1, &x[m.0.len()..]))
         };
-        let deeper = if let Stmt::Pool(_, _) = s { level + 1 } else { level };
+        let deeper = deeper_in(s, level);
         let bodies = s.bodies().iter().map(|b| by_kinds(kinds, kind_of, deeper, inside.clone(), b)).collect();
         let in_blocks = |e: Expr| match e {
             Expr::Block(ps, toks, l) => {
@@ -2318,7 +2327,7 @@ fn kinds_in(level: usize, body: &[Stmt], out: &mut Kinds) {
                 None => out.push((x, vec![kind])),
             }
         }
-        let deeper = if let Stmt::Pool(_, _) = s { level + 1 } else { level };
+        let deeper = deeper_in(s, level);
         for b in s.bodies() {
             kinds_in(deeper, b, out);
         }
@@ -2349,6 +2358,122 @@ impl Program {
     }
 }
 
+/// The line of a `Stmt::Pool` that nobody wrote has this in it: the body of a loop, for as long as the texts are looked at. Above the line and its file is which of
+/// them in the method it is, from 1 on.
+const ROUND: u64 = 1 << 62;
+const WHICH: u64 = 48;
+/// A method with more of them has none
+const MOST_ROUNDS: u64 = 1 << 14;
+/// So many levels has each of them for the pools in it
+const DEEP: usize = 1 << 10;
+
+/// The level of what is in `s`. Each round has another, as `elab.rt` may open a pool for one and none for the next, and what has one name is in one pool.
+/// It is larger than that of all around it.
+fn deeper_in(s: &Stmt, level: usize) -> usize {
+    match s {
+        Stmt::Pool(_, l) if l & ROUND != 0 => ((l & !ROUND) >> WHICH) as usize * DEEP + level % DEEP,
+        Stmt::Pool(_, _) => level + 1,
+        _ => level,
+    }
+}
+
+/// Counts the rounds, each before those in it.
+fn count_rounds(n: &mut u64, body: Vec<Stmt>) -> Vec<Stmt> {
+    let mut out = Vec::new();
+    for s in body.into_iter() {
+        let s = match s {
+            Stmt::Pool(b, l) if l & ROUND != 0 => {
+                *n += 1;
+                Stmt::Pool(b, l | *n << WHICH)
+            }
+            s => s,
+        };
+        let bodies = s.bodies().into_iter().map(|b| count_rounds(n, b.to_vec())).collect();
+        out.push(s.rebuilt(s.exprs().into_iter().cloned().collect(), bodies));
+    }
+    out
+}
+
+/// `Q q = {.xs = [MutableArray array]};` in a loop: if what the structs of a round have went into the text of the whole function, all of it would stay until
+/// that returns. So these rounds have a text of their own, as if there were a pool around each. That `elab.rt` may open one there is then for it to find.
+/// `None`: there is nothing of that in `body`.
+fn by_rounds(shapes: &Shapes, holders: &[String], body: &[Stmt]) -> Option<Vec<Stmt>> {
+    let mut found = false;
+    let mut out = Vec::new();
+    for s in body.iter() {
+        let mut bodies = Vec::new();
+        for (k, b) in s.bodies().into_iter().enumerate() {
+            let new = by_rounds(shapes, holders, b);
+            found = found || new.is_some();
+            let b = new.unwrap_or_else(|| b.to_vec());
+            // (what comes after a round is no part of it)
+            let is_round = k == 0 && matches!(s, Stmt::While(..) | Stmt::Loop(..)) && makes_own(shapes, &b) && !gives_away(shapes, holders, &b);
+            found = found || is_round;
+            bodies.push(if is_round { vec![Stmt::Pool(b, s.line() | ROUND)] } else { b });
+        }
+        out.push(s.rebuilt(s.exprs().into_iter().cloned().collect(), bodies));
+    }
+    if found { Some(out) } else { None }
+}
+
+/// Has `body` a struct with a text, or an array of them? What is in a loop or a pool in it has been seen to.
+fn makes_own(shapes: &Shapes, body: &[Stmt]) -> bool {
+    body.iter().any(|s| match s {
+        Stmt::Record(t, _, _, _, _) | Stmt::Records(t, _, _, _) | Stmt::Growing(t, _, _, _) => shapes.has_text(t),
+        Stmt::If(_, a, b, _) => makes_own(shapes, a) || makes_own(shapes, b),
+        _ => false,
+    })
+}
+
+/// May something of `holders` that is not of this round get a text in `body`? It would have to be moved out of the pool each time.
+fn gives_away(shapes: &Shapes, holders: &[String], body: &[Stmt]) -> bool {
+    let mut own = Vec::new();
+    declares(body, &mut own);
+    let is_old = |x: &str| { let x = head_of(x); holders.contains(&x) && !own.contains(&x) };
+    changes_one(shapes, &is_old, body) || holders.iter().any(|x| !own.contains(x) && grows_in(x, body))
+}
+
+fn changes_one(shapes: &Shapes, is_old: &dyn Fn(&str) -> bool, body: &[Stmt]) -> bool {
+    body.iter().any(|s| {
+        let here = matches!(s, Stmt::Set(x, _, _, _) | Stmt::Assign(x, _, _, _, _) if is_old(x));
+        here || s.exprs().iter().any(|e| asks_to_change(shapes, is_old, e)) || s.bodies().iter().any(|b| changes_one(shapes, is_old, b))
+    })
+}
+
+fn asks_to_change(shapes: &Shapes, is_old: &dyn Fn(&str) -> bool, e: &Expr) -> bool {
+    let changes = |f: &str| MUTATORS.contains(&f) || shapes.changing.contains_key(f);
+    let here = match e {
+        Expr::Call(x, f, _) => is_old(x) && changes(f),
+        Expr::Send(x, f, _) => matches!(&**x, Expr::Var(x) | Expr::Index(x, _) if is_old(x)) && changes(f),
+        _ => false,
+    };
+    here || e.parts().iter().any(|e| asks_to_change(shapes, is_old, e))
+}
+
+/// The variables that are structs with a text, or arrays of them.
+fn holders_in(shapes: &Shapes, d: &Sig, body: &[Stmt]) -> Vec<String> {
+    fn all(shapes: &Shapes, body: &[Stmt], out: &mut Vec<String>) {
+        for s in body.iter() {
+            match s {
+                Stmt::Record(t, x, _, _, _) | Stmt::Records(t, x, _, _) | Stmt::Growing(t, x, _, _) | Stmt::Pointer(t, x, _, _) if shapes.has_text(bare(t)) => out.push(x.clone()),
+                _ => {}
+            }
+            for b in s.bodies() {
+                all(shapes, b, out);
+            }
+        }
+    }
+    let mut out = vec![String::from("self")];
+    out.extend(d.params.iter().filter(|p| matches!(&p.ty, Type::Record(t, _, _) if shapes.has_text(bare(t)))).map(|p| p.name.clone()));
+    all(shapes, body, &mut out);
+    out
+}
+
+/// `Ball` of `growing Ball` and `reading Ball`.
+fn bare(t: &str) -> &str {
+    t.rsplit_once(' ').map_or(t, |(_, t)| t)
+}
+
 /// The names for arrays of `of`, and how many pools each is in.
 fn pointers_to(of: &str, level: usize, body: &[Stmt], out: &mut Vec<(String, usize)>) {
     for s in body.iter() {
@@ -2357,7 +2482,7 @@ fn pointers_to(of: &str, level: usize, body: &[Stmt], out: &mut Vec<(String, usi
                 out.push((x.clone(), level));
             }
         }
-        let deeper = if let Stmt::Pool(_, _) = s { level + 1 } else { level };
+        let deeper = deeper_in(s, level);
         for b in s.bodies() {
             pointers_to(of, deeper, b, out);
         }
@@ -2369,40 +2494,29 @@ fn pointers_to(of: &str, level: usize, body: &[Stmt], out: &mut Vec<(String, usi
 fn by_level(names: &[String], level: usize, body: &[Stmt]) -> Vec<Stmt> {
     let new = |x: &str| if x.starts_with('.') { format!("{x}{level}") } else { format!("{x}$in{level}") };
     let mut mine: Vec<String> = Vec::new();
-    let mut out = Vec::new();
+    let mut out: Vec<Stmt> = Vec::new();
     for s in body.iter() {
-        let deeper = if let Stmt::Pool(_, _) = s { level + 1 } else { level };
+        let deeper = deeper_in(s, level);
         let bodies = s.bodies().iter().map(|b| by_level(names, deeper, b)).collect();
+        let s = s.rebuilt(s.exprs().into_iter().cloned().collect(), bodies);
+        // what has the name further inside, before it is declared here, is another one
+        let name = |x: &str| match mine.iter().find(|m| x.strip_prefix(m.as_str()).map_or(false, |rest| rest.is_empty() || rest.starts_with('.') || rest.starts_with('$'))) {
+            Some(m) => format!("{}{}", new(m), &x[m.len()..]),
+            None => String::from(x),
+        };
+        let s = if mine.is_empty() { s } else { renamed_all(&name, &[s]).remove(0) };
         let is_one = |x: &String| level > 0 && names.contains(x);
-        let s = match s {
-            Stmt::Record(t, x, es, list, l) if is_one(x) => {
-                mine.push(x.clone());
-                Stmt::Record(t.clone(), new(x), es.clone(), *list, *l)
-            }
-            Stmt::Records(t, x, e, l) if is_one(x) => {
-                mine.push(x.clone());
-                Stmt::Records(t.clone(), new(x), e.clone(), *l)
-            }
-            Stmt::Pointer(t, x, e, l) if is_one(x) => {
-                mine.push(x.clone());
-                Stmt::Pointer(t.clone(), new(x), e.clone(), *l)
-            }
-            Stmt::Growing(t, x, e, l) if is_one(x) => {
-                mine.push(x.clone());
-                Stmt::Growing(t.clone(), new(x), e.clone(), *l)
-            }
-            s => s.rebuilt(s.exprs().into_iter().cloned().collect(), bodies),
+        let (s, own) = match s {
+            Stmt::Record(t, x, es, list, l) if is_one(&x) => (Stmt::Record(t, new(&x), es, list, l), Some(x)),
+            Stmt::Records(t, x, e, l) if is_one(&x) => (Stmt::Records(t, new(&x), e, l), Some(x)),
+            Stmt::Pointer(t, x, e, l) if is_one(&x) => (Stmt::Pointer(t, new(&x), e, l), Some(x)),
+            Stmt::Growing(t, x, e, l) if is_one(&x) => (Stmt::Growing(t, new(&x), e, l), Some(x)),
+            s => (s, None),
         };
         out.push(s);
+        mine.extend(own.into_iter());
     }
-    if mine.is_empty() {
-        return out;
-    }
-    let name = |x: &str| match mine.iter().find(|m| x.strip_prefix(m.as_str()).map_or(false, |rest| rest.is_empty() || rest.starts_with('.') || rest.starts_with('$'))) {
-        Some(m) => format!("{}{}", new(m), &x[m.len()..]),
-        None => String::from(x),
-    };
-    renamed_all(&name, &out)
+    out
 }
 
 /// What is called in them, without what gets a value.
@@ -3342,6 +3456,42 @@ impl Program {
 
     /// The program without the strings, or the arrays, that `shapes` has.
     fn without(mut self, shapes: &Shapes) -> E<Program> {
+        // the rounds of a loop have a text of their own if they can. That is only tried, so what was there is kept
+        let mut before: Vec<(usize, usize, Vec<Stmt>)> = Vec::new();
+        for (i, (n, defs, _)) in self.impls.iter_mut().enumerate() {
+            if n.starts_with("Wyve$") || is_prelude(n) {
+                continue;
+            }
+            for (k, (d, b)) in defs.iter_mut().enumerate() {
+                if !d.contracts.accel.is_none() || d.contracts.task.is_some() || d.contracts.interrupt.is_some() {
+                    continue;
+                }
+                let holders = holders_in(shapes, d, b);
+                if let Some(new) = by_rounds(shapes, &holders, b) {
+                    let mut n = 0;
+                    let new = count_rounds(&mut n, new);
+                    if n < MOST_ROUNDS {
+                        before.push((i, k, std::mem::replace(b, new)));
+                    }
+                }
+            }
+        }
+        if before.is_empty() {
+            return self.without_as_is(shapes);
+        }
+        let mut plain = self.clone();
+        match self.without_as_is(shapes) {
+            Ok(p) => Ok(p),
+            Err(_) => {
+                for (i, k, b) in before.into_iter() {
+                    plain.impls[i].1[k].1 = b;
+                }
+                plain.without_as_is(shapes)
+            }
+        }
+    }
+
+    fn without_as_is(mut self, shapes: &Shapes) -> E<Program> {
         let (mut grows, mut together) = self.growing_in(shapes)?;
         // what a method has in its own structs only goes into the text of its caller, and nobody looks at it there any more. With a
         // pool around all of it, the text is the method's own

@@ -33,7 +33,7 @@
 /// What a program is made for here, one piece for all of it
 + (Aim *)aim;
 /// What holds for the CPU that is compiled for: without `WYVE_CPU` only its architecture. `WYVE_AVAILABLE` says something else, for tests.
-+ (MutableArray<String *> *)has;
++ (MutableArray<String *> *)ownFeatures;
 + (void)take:(String *)cpu into:(MutableArray<String *> *)out;
 /// Runs clang with these arguments, and says nothing if all goes well. NO after telling why not. `folder` has a place for what it says.
 + (BOOL)compile:(String *)arguments in:(String *)folder;
@@ -65,7 +65,7 @@
     return YES;
 }
 + (void)take:(String *)cpu into:(MutableArray<String *> *)out { for (String *x in [Machines hadBy:cpu]) { if (![out containsObject:x]) { [out addObject:x]; } } }
-+ (MutableArray<String *> *)has
++ (MutableArray<String *> *)ownFeatures
 {
     MutableArray<String *> *out = [MutableArray array]; Result<String *> *said = [Environment valueForName:@"WYVE_AVAILABLE"];
     if (said.ok) { for (String *x in [said.value componentsSeparatedByString:@","]) { [Host take:x into:out]; } return out; }

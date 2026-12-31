@@ -69,6 +69,10 @@ const SIZES: &str = "sizes";
 const SIZES_BESIDE: &str = "sizes_beside";
 const SIZES_LONG: &str = "sizes_long";
 const SIZES_BESIDE_LONG: &str = "sizes_beside_long";
+/// The sum of a run of numbers with 64 bits, and 2^62 more, if all are from -2^32 to 2^32, and else 2^63: see `tall.ll`
+pub const TALL: &str = "tall";
+/// The same for the products of two arrays: see `tall_dot.ll`
+pub const TALL_DOT: &str = "tall_dot";
 /// Before the words for numbers that are no `int`s: of 64 bits, or without a sign. These only add and take away
 const LONG: &str = "long";
 const UNSIGNED: &str = "unsigned";
@@ -163,6 +167,19 @@ pub fn size_of_all(t: Number, all: &[u64]) -> u64 {
         all.iter().fold(1, |most, x| most.max((*x as u32 as i32).unsigned_abs() as u64))
     }
 }
+/// What `tall` gives.
+pub fn sum_of_tall(xs: &[u64]) -> u64 {
+    let small = |x: &u64| *x as i64 >= -(1 << 32) && (*x as i64) < 1 << 32;
+    if xs.iter().all(small) { xs.iter().fold(1 << 62, |s, x| s.wrapping_add(*x)) } else { 1 << 63 }
+}
+/// What `tall_dot` gives, for factors that are small for sure.
+pub fn sum_of_tall_dot(xs: &[u64], ys: &[u64]) -> u64 {
+    let small = |x: &u64| *x as i64 >= -(1 << 16) && (*x as i64) < 1 << 16;
+    if !xs.iter().all(small) || !ys.iter().all(small) {
+        return 1 << 63;
+    }
+    xs.iter().zip(ys.iter()).fold(1 << 62, |s, (x, y)| s.wrapping_add(x.wrapping_mul(*y)))
+}
 /// After so many products it is asked whether what they were added to is still from -2^30 to 2^30.
 const ROW: usize = 256;
 /// What says that it could not be done
@@ -247,6 +264,7 @@ pub fn kind_of(how: &str) -> Number {
     match groups_of(how).1.split_once('_') {
         Some((MOST | LEAST | SIZES, "long")) | Some((SIZES, "beside_long")) | Some((LONG, _)) => Number::Int64,
         Some((UNSIGNED, _)) => Number::UInt32,
+        _ if how == TALL || how == TALL_DOT => Number::Int64,
         Some((MOST | LEAST, "double")) => Number::Double,
         Some((MOST | LEAST, "float")) => Number::Float,
         _ => T,
@@ -266,7 +284,7 @@ pub fn place_name(more: bool, t: Number) -> Option<String> {
 }
 
 pub fn is_place(how: &str) -> bool {
-    how == MOST || how == LEAST || kind_of(how) != T && of_others(how).is_none()
+    how == MOST || how == LEAST || kind_of(how) != T && how != TALL && how != TALL_DOT && of_others(how).is_none()
 }
 
 /// Where the first of the largest `xs` is, times 2^32, and that number, or 2^64 - 1 if none is larger than `than`. The same for the least.
@@ -776,6 +794,12 @@ fn fours(k: i32) -> String {
 pub fn function(how: &str, arm: bool, x86: bool) -> String {
     if is_sizes(how) {
         return sizes(how);
+    }
+    if how == TALL {
+        return String::from(crate::sources::tall(arm));
+    }
+    if how == TALL_DOT {
+        return String::from(crate::sources::tall_dot(arm));
     }
     if how == MOST || how == LEAST {
         return place_of(how);

@@ -11,7 +11,7 @@
 #import "../Storage.wyv"
 #import "../Rooms.wyv"
 #import "../Templates.wyv"
-#import "Settled.wyv"
+#import "../RoundTexts.wyv"
 #import "Stored.wyv"
 
 /// Which methods have to do with the arrays that `shapes` has. The others come out as they went in, and that is most of them. For strings each method
@@ -111,6 +111,7 @@
 + (Grown *)growing:(Flat *)p shapes:(Shapes *)shapes;
 + (BOOL)keepsToItself:(Sig *)s of:(String *)iface;
 + (void)takeOut:(Shapes *)shapes in:(Flat *)p;
++ (void)takeOutAsIs:(Shapes *)shapes in:(Flat *)p;
 + (Expr *)joined:(Expr *)e;
 + (void)joined:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
 /// The body of one method, without what is only there on the way
@@ -195,6 +196,26 @@
 /// The program without the strings, or the arrays, that `shapes` has
 + (void)takeOut:(Shapes *)shapes in:(Flat *)p
 {
+    // the rounds of a loop have a text of their own if they can. That is only tried, so what was there is kept
+    MutableArray<Method *> *was = [MutableArray array]; MutableArray<Sig *> *given = [MutableArray array]; BOOL any = NO; UInteger mistakes = p.mistakes.count;
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) {
+            Method *old = [Method with:m.sig]; old.body = m.body; [was addObject:old];
+            if ([RoundTexts looksAt:m.sig of:n.name]) { if ([RoundTexts mark:m shapes:shapes]) { any = YES; } }
+        }
+    }
+    for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { [given addObject:s]; } }
+    [Texts takeOutAsIs:shapes in:p];
+    if (!any || p.mistakes.count == mistakes) { return; }
+    while (p.mistakes.count > mistakes) { [p.mistakes removeLastObject]; }
+    UInteger at = 0;
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { m.sig = was[at].sig; m.body = was[at].body; at += 1; } }
+    at = 0;
+    for (Named *n in p.interfaces) { MutableArray<Sig *> *all = [MutableArray array]; for (UInteger i = 0; i < n.sigs.count; i++) { [all addObject:given[at]]; at += 1; } n.sigs = all; }
+    [Texts takeOutAsIs:shapes in:p];
+}
++ (void)takeOutAsIs:(Shapes *)shapes in:(Flat *)p
+{
     Grown *grown = [Texts growing:p shapes:shapes]; BOOL hasNew = NO;
     if (p.mistakes.count > 0) { return; }
     // what a method has in its own structs only goes into the text of its caller, and nobody looks at it there any more. With a pool around all of it,
@@ -272,7 +293,7 @@
     MutableArray<String *> *types = [MutableArray array]; MutableArray<String *> *early = [MutableArray array]; MutableArray<int> *deep = [MutableArray array];
     for (Four l in p.lists) {
         if ([types containsObject:l.c]) { continue; }
-        int d = [Settled depth:[l.c hasPrefix:@"+"] ? [l.c substringFromIndex:1] : l.c in:p seen:@[]]; UInteger at = 0; d = MAX(d, 0);
+        int d = [Shapes depth:[l.c hasPrefix:@"+"] ? [l.c substringFromIndex:1] : l.c in:p seen:@[]]; UInteger at = 0; d = MAX(d, 0);
         while (at < types.count && deep[at] >= d) { at += 1; }
         [types insertObject:l.c atIndex:at]; [deep insertObject:d atIndex:at];
     }

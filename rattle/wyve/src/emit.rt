@@ -2744,11 +2744,12 @@ fn part_text(file: &str, q: &Part, on: Machine, known: &HashMap<String, String>)
     if names.iter().any(|n| n.starts_with("wyve_pool_")) {
         let keeps = names.contains("wyve_pool_aside");
         let (raw, moves) = (names.contains("wyve_pool_alloc_raw"), keeps || names.contains("wyve_pool_stretch"));
-        let is_linux = !on.mac && !on.wasm && !on.bare;
-        let parts = if is_linux {
-            [("LARGE", sources::POOL_LARGE), ("LONG", sources::POOL_LONG), ("WHOLE", sources::POOL_WHOLE), ("ROOM", "asks"), ("FIRST", "first"), ("KEPT", "134217728")]
+        let parts = if on.wasm || on.bare {
+            [("LARGE", ""), ("LONG", sources::POOL_SHORT), ("WHOLE", ""), ("FIRST", "at"), ("KEPT", "67108864")]
+        } else if on.mac {
+            [("LARGE", ""), ("LONG", sources::POOL_LONG), ("WHOLE", ""), ("FIRST", "at"), ("KEPT", "134217728")]
         } else {
-            [("LARGE", ""), ("LONG", ""), ("WHOLE", ""), ("ROOM", "room"), ("FIRST", "at"), ("KEPT", "67108864")]
+            [("LARGE", sources::POOL_LARGE), ("LONG", sources::POOL_LONG), ("WHOLE", sources::POOL_WHOLE), ("FIRST", "first"), ("KEPT", "134217728")]
         };
         add(&parts.iter().fold(String::from(sources::POOL), |t, (name, with)| t.replace(name, with)), &mut names, &mut more);
         if raw {

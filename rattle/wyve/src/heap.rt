@@ -40,7 +40,7 @@ const IN: &str = "$in$";
 const DESCRIPTION: &str = "description";
 /// `self`, by a name that no program can write
 const SELF: &str = "self$";
-/// How many types there can be: the number of one is a byte. `heap.ll` has room for 256 sizes of objects, and those of one size share a place.
+/// How many types can be an `id<Engine>`: the number of one is a byte. Others need none. `heap.ll` has room for 256 sizes of objects, and those of one size share a place.
 const KINDS: usize = 255;
 /// Where the number of the type is in an `id<Engine>`
 const ABOVE: u64 = 56;
@@ -2916,6 +2916,11 @@ impl Program {
 
     /// With numbers for the objects.
     pub fn without_heap(mut self) -> E<Program> {
+        // the first ones have a number that fits
+        if self.heap.len() > KINDS {
+            let keeps = self.keeps.clone();
+            self.heap.sort_by_key(|c| !keeps.iter().any(|k| k.0 == c.name));
+        }
         let mut kinds: Vec<Kind> = self.heap.iter().map(|c| laid_out(c)).collect();
         for s in self.ifaces.iter().chain(self.extensions.iter()).flat_map(|i| i.1.iter()) {
             if s.params.iter().any(|p| matches!(&p.ty, Type::Record(t, _, _) if t.starts_with('^') && points(&kinds, t))) {
@@ -2954,8 +2959,8 @@ impl Program {
                 }
             }
         }
-        if kinds.len() > KINDS {
-            return unsupported(self.heap[KINDS].line, format!("more than {KINDS} types of objects"));
+        if kinds.iter().filter(|k| self.keeps.iter().any(|q| q.0 == k.name)).count() > KINDS {
+            return unsupported(self.heap[KINDS].line, format!("more than {KINDS} types of objects that keep a protocol"));
         }
         self.by_methods(&mut kinds);
         self.arrays(&mut kinds)?;

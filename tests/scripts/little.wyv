@@ -1,0 +1,57 @@
+// Programs that need little memory, however much they do: what a method or a round of a loop makes for itself goes with it. Each prints what stands in
+// `tests/little`, also where memory that was given back is written over, and stays below 20 MB. Without that they took from 60 MB to 3 GB.
+//
+//     wyvec exe tests/scripts/little.wyv -o little && ./little build/wyvec
+//
+// It is run from the root of the repository.
+
+#import "../../selfhost/scripts/Shell.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+
+@interface Little
++ (Array<String *> *)programs;
+/// Way `n`: each program as it is, and with `--quick`
++ (String *)name:(UInteger)n;
++ (String *)how:(UInteger)n;
+/// What is wrong, or `@""`
++ (String *)wrong:(UInteger)n compiler:(String *)compiler folder:(String *)folder;
+@end
+@implementation Little
++ (Array<String *> *)programs { return @[@"own_pools", @"own_pools_structs", @"own_rounds", @"changes_given", @"structs_of_a_round"]; }
++ (String *)name:(UInteger)n { Array<String *> *all = [Little programs]; return all[n / 2]; }
++ (String *)how:(UInteger)n { return n % 2 == 0 ? @"" : @"--quick"; }
++ (String *)wrong:(UInteger)n compiler:(String *)compiler folder:(String *)folder
+{
+    String *name = [Little name:n]; String *made = [Shell quoted:[String stringWithFormat:@"%@/made%zu", folder, n]];
+    String *out = [String stringWithFormat:@"%@/out%zu", folder, n]; String *to = [Shell quoted:out];
+    if (![Shell run:[String stringWithFormat:@"%@ exe tests/%@.wyv %@ -o %@", [Shell program:compiler], name, [Little how:n], made]]) { return @"is not made"; }
+    String *want = [Programs read:[String stringWithFormat:@"tests/little/%@.txt", name]];
+    if (want.length == 0) { return @"has no text in tests/little"; }
+    // the first two are for macOS, the third for Linux
+    if (![Shell run:[String stringWithFormat:@"MallocScribble=1 MallocPreScribble=1 MALLOC_PERTURB_=165 %@ > %@ 2>&1", made, to]]) { return @"does not end well"; }
+    if (![[Programs read:out] isEqualToString:want]) { return [@"prints something else:\n" stringByAppendingString:[Programs read:out]]; }
+    if ([Shell run:@"[ $(uname) = Darwin ]"]) {
+        String *most = [String stringWithFormat:@"/usr/bin/time -l %@ 2>&1 >/dev/null | awk '/maximum resident/ { found = 1; if ($1 >= 20000000) exit 1 } END { if (!found) exit 1 }'", made];
+        return [Shell run:most] ? @"" : @"needs 20 MB or more";
+    }
+    // GNU's time says it in kilobytes. (A limit for the addresses would say nothing: they are asked for long before they are used.)
+    if (![Shell run:@"/usr/bin/time -f %M true > /dev/null 2>&1"]) { return @"cannot be measured: there is no /usr/bin/time"; }
+    return [Shell run:[String stringWithFormat:@"/usr/bin/time -f 'needs %%M' %@ 2>&1 >/dev/null | awk '/^needs/ { found = 1; if ($2 >= 20000) exit 1 } END { if (!found) exit 1 }'", made]] ? @"" : @"needs 20 MB or more";
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments;
+    if (given.count != 2 && given.count != 4) { Log(@"usage: little wyvec"); return 2; }
+    if (given.count == 4) {
+        UInteger n = (UInteger)given[3].integerValue; String *what = [Little wrong:n compiler:given[1] folder:given[2]];
+        if (what.length > 0) { Log(@"%@ %@ %@", [Little name:n], [Little how:n], what); }
+        return what.length > 0 ? 1 : 0;
+    }
+    String *folder = [Shell folder]; UInteger count = 2 * [Little programs].count;
+    BOOL ok = [Shell again:[String stringWithFormat:@"%@ %@", [Shell quoted:given[1]], [Shell quoted:folder]] count:count width:4];
+    [Shell remove:folder];
+    if (ok) { Log(@"%zu programs, each made in two ways: they print what they should, and need little memory", [Little programs].count); }
+    return ok ? 0 : 1;
+}

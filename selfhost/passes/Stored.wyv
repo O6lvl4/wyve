@@ -14,8 +14,43 @@
 #import "../Shapes.wyv"
 #import "../Storage.wyv"
 #import "../Subscripts.wyv"
-#import "Apart.wyv"
+#import "../OwnNames.wyv"
 #import "Adding.wyv"
+
+/// A call on its way out of the function at hand, as `sent:want:` puts it together
+@interface Outgoing : Object
+@property (strong) Target *target;
+/// The parameters of the callee that are with a text
+@property (strong) MutableArray<Owner *> *owners;
+/// A text of the callee, and which of ours that is
+@property (strong) MutableArray<NamePair> *homes;
+/// What it is sent to
+@property (strong) Expr *me;
+/// The text that what it gives is to be with: the one that is wished for, or the one that the arguments lead to
+@property (copy) String *want;
+/// With which text the last argument is, or `@""`
+@property (copy) String *with;
+/// Does the function at hand put strings into the text of its caller?
+@property BOOL grows;
+/// Are the texts of strings, which several can be with?
+@property BOOL shared;
++ (Outgoing *)to:(Target *)t owners:(MutableArray<Owner *> *)owners want:(String *)want;
+/// Which of ours the text `x` of the callee is
+- (MutableArray<String *> *)textsFor:(String *)x;
+@end
+@implementation Outgoing
++ (Outgoing *)to:(Target *)t owners:(MutableArray<Owner *> *)owners want:(String *)want
+{
+    Outgoing *c = [[Outgoing alloc] init]; c.target = t; c.owners = owners; c.want = want; c.with = @""; c.homes = [MutableArray array];
+    return c;
+}
+- (MutableArray<String *> *)textsFor:(String *)x
+{
+    MutableArray<String *> *ours = [MutableArray array];
+    for (NamePair h in self.homes) { if ([h.first isEqualToString:x] && ![ours containsObject:h.second]) { [ours addObject:h.second]; } }
+    return ours;
+}
+@end
 
 @interface Stored : Object
 @property (strong) Flat *program;
@@ -75,8 +110,10 @@
 - (MutableArray<String *> *)written:(String *)type;
 - (BOOL)mayBePart:(Expr *)e;
 - (BOOL)changesAny:(Target *)t;
+- (BOOL)is:(String *)x heldBy:(Array<Owner *> *)all;
 - (String *)homeOf:(Target *)t owner:(Owner *)o;
 - (MutableArray<String *> *)extraOf:(Target *)t;
+- (MutableArray<String *> *)extraOf:(Target *)t owners:(Array<Owner *> *)owners;
 - (void)origins:(Expr *)e copied:(BOOL)copied into:(MutableArray<String *> *)out;
 - (void)originsMade:(String *)type of:(Array<Expr *> *)es copied:(BOOL)copied into:(MutableArray<String *> *)out;
 - (void)calls:(Expr *)e into:(MutableArray<String *> *)out;
@@ -126,6 +163,13 @@
 - (Expr *)passed:(Expr *)was as:(String *)x of:(Target *)t;
 - (NamePair)through:(Expr *)e;
 - (Expr *)sent:(Expr *)e want:(String *)want;
+- (Expr *)unknown:(Expr *)e with:(Array<Expr *> *)args want:(String *)want;
+- (BOOL)give:(Expr *)a as:(String *)x of:(Outgoing *)c out:(MutableArray<Expr *> *)out;
+- (Expr *)argument:(Expr *)a held:(Owner *)d of:(Outgoing *)c;
+- (BOOL)text:(String *)x of:(Outgoing *)c with:(Array<Expr *> *)args out:(MutableArray<Expr *> *)out;
+- (MutableArray<String *> *)withoutOwn:(MutableArray<String *> *)ours;
+- (void)meet:(String *)x of:(Outgoing *)c with:(Array<Expr *> *)args;
+- (Expr *)call:(Outgoing *)c with:(Array<Expr *> *)out for:(Expr *)e;
 - (void)moved:(String *)x type:(String *)type from:(String *)h want:(String *)want own:(BOOL)own former:(Former *)former line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (void)with:(Expr *)was type:(String *)type want:(String *)want line:(UInteger)line former:(Former *)former goal:(Goal *)goal out:(MutableArray<Stmt *> *)out;
 - (void)adding:(String *)x type:(String *)type of:(Expr *)e home:(String *)home line:(UInteger)line out:(MutableArray<Stmt *> *)out;
@@ -186,7 +230,7 @@
 + (void)pointersTo:(String *)of level:(UInteger)level in:(Array<Stmt *> *)body names:(MutableArray<String *> *)names levels:(MutableArray<UInteger> *)levels;
 + (String *)name:(String *)x level:(UInteger)level;
 + (MutableArray<Stmt *> *)byLevel:(Array<String *> *)names level:(UInteger)level in:(Array<Stmt *> *)body;
-- (void)kinds:(Array<Stmt *> *)body into:(Apart *)a;
+- (void)kinds:(Array<Stmt *> *)body into:(OwnNames *)a;
 - (BOOL)function:(Array<Stmt *> *)was out:(MutableArray<Stmt *> *)out;
 - (Sig *)signature;
 @end
@@ -322,12 +366,7 @@
     for (Param *p in t.sig.params) { Owner *o = [self holds:p]; if (o) { [out addObject:o]; } }
     return out;
 }
-- (BOOL)hasText:(String *)type
-{
-    for (Four t in self.shapes.texts) { if ([t.a isEqualToString:type]) { return YES; } }
-    for (Four q in self.program.parts) { if ([q.a isEqualToString:type]) { if ([self hasText:q.c]) { return YES; } } }
-    return NO;
-}
+- (BOOL)hasText:(String *)type { return [self.shapes hasText:type]; }
 - (void)within:(String *)type before:(String *)before into:(MutableArray<String *> *)out
 {
     for (Four t in self.shapes.texts) { if ([t.a isEqualToString:type]) { [out addObject:[before stringByAppendingString:t.b]]; } }
@@ -360,7 +399,17 @@
 {
     Target *known = [self find:t.selector of:t.iface method:t.isMethod];
     if (!known) { return YES; }
-    for (Owner *o in [self parametersOf:known]) { if (o.param == 1) { if ([self hasText:o.type]) { return YES; } } }
+    Array<Owner *> *all = [self parametersOf:known];
+    for (Owner *o in all) { if (o.param == 1) { if ([self hasText:o.type] || [self is:o.name heldBy:all]) { return YES; } } }
+    return NO;
+}
+/// Has what an earlier pass found in the parameter `x` a text? It is in a parameter of its own, `.rooms_Ball.b` for `b`.
+- (BOOL)is:(String *)x heldBy:(Array<Owner *> *)all
+{
+    for (Owner *o in all) {
+        if (![o.name hasPrefix:@".rooms_"] || ![o.name hasSuffix:x] || o.name.length < x.length + 8) { continue; }
+        if (o.name[o.name.length - x.length - 1] == '.' && [self hasText:o.type]) { return YES; }
+    }
     return NO;
 }
 /// The text that a parameter is with
@@ -378,10 +427,11 @@
     return [self parameterText:o.name];
 }
 /// The texts a method takes in addition
-- (MutableArray<String *> *)extraOf:(Target *)t
+- (MutableArray<String *> *)extraOf:(Target *)t { return [self extraOf:t owners:[self parametersOf:t]]; }
+- (MutableArray<String *> *)extraOf:(Target *)t owners:(Array<Owner *> *)owners
 {
     MutableArray<String *> *out = [MutableArray array];
-    for (Owner *o in [self parametersOf:t]) {
+    for (Owner *o in owners) {
         if (![self hasText:o.type]) { continue; }
         String *h = [self homeOf:t owner:o];
         if (![h isEqualToString:self.caller] && ![out containsObject:h]) { [out addObject:h]; }
@@ -446,7 +496,7 @@
         if (s.kind == RecordStmt || s.kind == RecordsStmt || s.kind == PointerStmt || s.kind == GrowingStmt) {
             if ([self.shapes has:s.type]) { [out addObject:[Owner of:s.name type:s.type single:s.kind == RecordStmt level:level param:-1]]; }
         }
-        UInteger deeper = s.kind == PoolStmt ? level + 1 : level;
+        UInteger deeper = [Walk level:level in:s];
         [self declared:s.body level:deeper into:out]; [self declared:s.other level:deeper into:out];
     }
 }
@@ -486,7 +536,7 @@
             for (String *x in into) { [out addObject:(Stream){.to = x, .from = @"", .level = level}]; }
         }
         if (to.length > 0) { for (String *o in from) { [out addObject:(Stream){.to = to, .from = o, .level = level}]; } }
-        UInteger deeper = s.kind == PoolStmt ? level + 1 : level;
+        UInteger deeper = [Walk level:level in:s];
         [self flows:s.body level:deeper into:out]; [self flows:s.other level:deeper into:out];
     }
 }
@@ -959,90 +1009,108 @@
     self.where = want;
     if (e.kind != CallExpr && e.kind != SendExpr) { return e; }
     MutableArray<Expr *> *args = [Parts argumentsOf:e]; Target *t = [self target:e];
-    if (!t) {
-        Expr *new = nil;
-        if (e.kind == SendExpr) { Expr *to = [self expression:e.parts[0]]; new = [Parts send:e.selector to:to with:[self expressions:args]]; }
-        else { new = [Parts call:e.name selector:e.selector with:[self expressions:args]]; }
-        self.where = want;
-        return new;
-    }
+    if (!t) { return [self unknown:e with:args want:want]; }
     if (args.count != t.sig.params.count) { return e; }
-    MutableArray<Owner *> *owners = [self parametersOf:t]; MutableArray<String *> *names = [MutableArray array]; MutableArray<Expr *> *given = [MutableArray array];
-    if (t.this) { [names addObject:@"self"]; [given addObject:t.this]; }
-    for (UInteger i = 0; i < args.count; i++) { [names addObject:t.sig.params[i].name]; [given addObject:args[i]]; }
-    MutableArray<NamePair> *homes = [MutableArray array]; MutableArray<Expr *> *out = [MutableArray array]; Expr *me = nil;
-    for (UInteger k = 0; k < given.count; k++) {
-        String *x = names[k]; Expr *a = given[k]; Expr *part = [self passed:a as:x of:t];
-        if ([self failed]) { return e; }
-        if (part) { [out addObject:part]; continue; }
-        Owner *d = nil; String *with = @""; Expr *new = a;
-        for (Owner *o in owners) { if (!d) { if ([o.name isEqualToString:x]) { d = o; } } }
-        if (!d) { new = [self expression:a]; }
-        else if (d.single) { new = [self made:a want:want]; with = self.where; }
-        // an array of structs that is a property is a part of all of them
-        else if ([self isList:a]) { new = [self expression:a]; }
-        else {
-            String *y = [Parts pointer:a];
-            if (y.length > 0) {
-                Whose g = [self spot:y];
-                if (g.known) {
-                    new = [Ways variable:y]; Expr *off = [Parts offset:a];
-                    if (off) { new = [Expr make:Add of:new and:[self expression:off]]; }
-                    with = [self home:g.name];
-                }
-            }
-        }
-        if (d && with.length > 0) { if ([self hasText:d.type]) { [homes addObject:(NamePair){.first = [self homeOf:t owner:d], .second = with}]; } }
-        if (t.this && [x isEqualToString:@"self"]) { me = new; } else { [out addObject:new]; }
-    }
+    MutableArray<Owner *> *owners = [self parametersOf:t]; Outgoing *c = [Outgoing to:t owners:owners want:want]; MutableArray<Expr *> *out = [MutableArray array];
+    if (t.this) { if (![self give:t.this as:@"self" of:c out:out]) { return e; } }
+    for (UInteger i = 0; i < args.count; i++) { if (![self give:args[i] as:t.sig.params[i].name of:c out:out]) { return e; } }
     if ([self failed]) { return e; }
-    // each text the callee takes is one of ours
-    String *result = want; BOOL grows = [self.grown has:self.own.key]; BOOL shared = ![self ofLists] && ![self changes];
-    for (String *x in [self extraOf:t]) {
-        BOOL isCaller = [x isEqualToString:self.caller]; MutableArray<String *> *ours = [MutableArray array];
-        for (NamePair h in homes) { if ([h.first isEqualToString:x] && ![ours containsObject:h.second]) { [ours addObject:h.second]; } }
-        if (ours.count > 1 && shared && grows) {
-            // `[self f:ps]`, where `self` and `ps` of `f:` are with one text: then they are here, too
-            MutableArray<String *> *left = [ours mutableCopy];
-            for (Owner *h in self.holders) {
-                if (h.param != 0 || (h.single && ![h.name isEqualToString:@"self"])) { continue; }
-                String *own = [self parameterText:h.name];
-                if (![ours containsObject:own]) { continue; }
-                [self.met addObject:[String stringWithFormat:@"%@ %@", self.own.key, h.name]];
-                for (UInteger i = left.count; i > 0; i--) { if ([left[i - 1] isEqualToString:own]) { [left removeObjectAtIndex:i - 1]; } }
-            }
-            [ours removeAllObjects]; [ours addObjectsFromArray:left];
-        }
-        // what this one was passed is all with one text once it takes a `.chars` itself, and then it is looked at again
-        if (ours.count > 1 && isCaller && !grows) {
-            BOOL all = YES;
-            for (String *h in ours) { if (![self isParameterText:h]) { all = NO; } }
-            if (all) { [self use:x]; [out addObject:[Ways variable:x]]; continue; }
-        }
-        if (ours.count > 1) { [self cannot:[String stringWithFormat:@"what `%@` puts strings into comes from different places here", t.selector] note:@"make them in the same @autoreleasepool"]; return e; }
-        if (isCaller) { result = ours.count > 0 ? ours[0] : want; [out addObject:[self longer:result]]; if ([self failed]) { return e; } continue; }
-        if (ours.count == 0) { [self refuse:[String stringWithFormat:@"the arguments of `%@` do not fit", t.selector]]; return e; }
-        String *h = ours[0]; BOOL isOne = NO;
-        // as `ps[0]` in `[ps[0] f:ps]`: what `f:` puts into `ps` is in the text that its `self` has
-        if (shared) { for (NamePair o in homes) { if ([o.first isEqualToString:self.caller] && [o.second isEqualToString:h]) { isOne = YES; } } }
-        if (isOne) {
-            for (Owner *d in owners) {
-                if (d.single && ![d.name isEqualToString:@"self"]) { continue; }
-                if (![[self homeOf:t owner:d] isEqualToString:x]) { continue; }
-                Expr *a = nil;
-                for (UInteger k = 0; k < names.count; k++) { if (!a) { if ([names[k] isEqualToString:d.name]) { a = given[k]; } } }
-                if (!a) { continue; }
-                if ([self mayBePart:a]) { [self.met addObject:[String stringWithFormat:@"%@ %@", t.key, d.name]]; }
-            }
-        }
-        [self use:h]; [out addObject:[Expr make:Add of:[Ways variable:h] and:[Parts number:0]]];
+    c.grows = [self.grown has:self.own.key]; c.shared = ![self ofLists] && ![self changes];
+    for (String *x in [self extraOf:t owners:owners]) { if (![self text:x of:c with:args out:out]) { return e; } }
+    self.where = c.want;
+    return [self call:c with:out for:e];
+}
+/// A call of what has nothing to do with texts
+- (Expr *)unknown:(Expr *)e with:(Array<Expr *> *)args want:(String *)want
+{
+    Expr *new = nil;
+    if (e.kind == SendExpr) { Expr *to = [self expression:e.parts[0]]; new = [Parts send:e.selector to:to with:[self expressions:args]]; }
+    else { new = [Parts call:e.name selector:e.selector with:[self expressions:args]]; }
+    self.where = want;
+    return new;
+}
+/// `a` for the parameter `x`, and which text it is with. NO if that cannot be
+- (BOOL)give:(Expr *)a as:(String *)x of:(Outgoing *)c out:(MutableArray<Expr *> *)out
+{
+    Target *t = c.target; Expr *part = [self passed:a as:x of:t];
+    if ([self failed]) { return NO; }
+    if (part) { [out addObject:part]; return YES; }
+    Owner *d = nil;
+    for (Owner *o in c.owners) { if (!d) { if ([o.name isEqualToString:x]) { d = o; } } }
+    Expr *new = d ? [self argument:a held:d of:c] : [self expression:a];
+    if (d && c.with.length > 0) { if ([self hasText:d.type]) { [c.homes addObject:(NamePair){.first = [self homeOf:t owner:d], .second = c.with}]; } }
+    if (t.this && [x isEqualToString:@"self"]) { c.me = new; } else { [out addObject:new]; }
+    return YES;
+}
+/// `a` for the parameter `d`, which is with a text; `c.with` is the one that `a` is with
+- (Expr *)argument:(Expr *)a held:(Owner *)d of:(Outgoing *)c
+{
+    c.with = @"";
+    if (d.single) { Expr *new = [self made:a want:c.want]; c.with = self.where; return new; }
+    // an array of structs that is a property is a part of all of them
+    if ([self isList:a]) { return [self expression:a]; }
+    String *y = [Parts pointer:a];
+    if (y.length == 0) { return a; }
+    Whose g = [self spot:y];
+    if (!g.known) { return a; }
+    Expr *new = [Ways variable:y]; Expr *off = [Parts offset:a];
+    if (off) { new = [Expr make:Add of:new and:[self expression:off]]; }
+    c.with = [self home:g.name];
+    return new;
+}
+/// The text `x` that the callee takes is one of ours, and goes along. NO if that cannot be
+- (BOOL)text:(String *)x of:(Outgoing *)c with:(Array<Expr *> *)args out:(MutableArray<Expr *> *)out
+{
+    BOOL isCaller = [x isEqualToString:self.caller]; MutableArray<String *> *ours = [c textsFor:x]; String *f = c.target.selector;
+    if (ours.count > 1 && c.shared && c.grows) { ours = [self withoutOwn:ours]; }
+    // what this one was passed is all with one text once it takes a `.chars` itself, and then it is looked at again
+    if (ours.count > 1 && isCaller && !c.grows) {
+        BOOL all = YES;
+        for (String *h in ours) { if (![self isParameterText:h]) { all = NO; } }
+        if (all) { [self use:x]; [out addObject:[Ways variable:x]]; return YES; }
     }
-    self.where = result;
-    if (me && e.kind == SendExpr) { return [Parts send:t.selector to:me with:out]; }
-    if (me) {
+    if (ours.count > 1) { [self cannot:[String stringWithFormat:@"what `%@` puts strings into comes from different places here", f] note:@"make them in the same @autoreleasepool"]; return NO; }
+    if (isCaller) { if (ours.count > 0) { c.want = ours[0]; } [out addObject:[self longer:c.want]]; return ![self failed]; }
+    if (ours.count == 0) { [self refuse:[String stringWithFormat:@"the arguments of `%@` do not fit", f]]; return NO; }
+    String *h = ours[0];
+    // as `ps[0]` in `[ps[0] f:ps]`: what `f:` puts into `ps` is in the text that its `self` has
+    if (c.shared) { if ([[c textsFor:self.caller] containsObject:h]) { [self meet:x of:c with:args]; } }
+    [self use:h]; [out addObject:[Expr make:Add of:[Ways variable:h] and:[Parts number:0]]];
+    return YES;
+}
+/// `[self f:ps]`, where `self` and `ps` of `f:` are with one text: then they are here, too
+- (MutableArray<String *> *)withoutOwn:(MutableArray<String *> *)ours
+{
+    MutableArray<String *> *left = [ours mutableCopy];
+    for (Owner *h in self.holders) {
+        if (h.param != 0 || (h.single && ![h.name isEqualToString:@"self"])) { continue; }
+        String *own = [self parameterText:h.name];
+        if (![ours containsObject:own]) { continue; }
+        [self.met addObject:[String stringWithFormat:@"%@ %@", self.own.key, h.name]];
+        for (UInteger i = left.count; i > 0; i--) { if ([left[i - 1] isEqualToString:own]) { [left removeObjectAtIndex:i - 1]; } }
+    }
+    return left;
+}
+/// The parameters of the callee with its text `x` that may be given a part of what is with the text of its caller
+- (void)meet:(String *)x of:(Outgoing *)c with:(Array<Expr *> *)args
+{
+    Target *t = c.target;
+    for (Owner *d in c.owners) {
+        if (d.single && ![d.name isEqualToString:@"self"]) { continue; }
+        if (![[self homeOf:t owner:d] isEqualToString:x]) { continue; }
+        Expr *a = [d.name isEqualToString:@"self"] ? t.this : nil;
+        for (UInteger i = 0; i < args.count; i++) { if (!a) { if ([t.sig.params[i].name isEqualToString:d.name]) { a = args[i]; } } }
+        if (!a) { continue; }
+        if ([self mayBePart:a]) { [self.met addObject:[String stringWithFormat:@"%@ %@", t.key, d.name]]; }
+    }
+}
+- (Expr *)call:(Outgoing *)c with:(Array<Expr *> *)out for:(Expr *)e
+{
+    if (c.me && e.kind == SendExpr) { return [Parts send:c.target.selector to:c.me with:out]; }
+    if (c.me) {
         // to a string in a struct, which is an expression by now
         Whose s = [self spot:e.name];
-        if (s.known && s.end == TextEnd) { return [Parts send:e.selector to:me with:out]; }
+        if (s.known && s.end == TextEnd) { return [Parts send:e.selector to:c.me with:out]; }
     }
     return e.kind == CallExpr ? [Parts call:e.name selector:e.selector with:out] : e;
 }
@@ -1417,14 +1485,15 @@
     if (s.kind == ReturnStmt && s.exprs.count > 0) { if ([self giving:s out:out]) { return; } }
     Stmt *new = [Walk copy:s];
     if (s.kind == PoolStmt) {
-        self.level += 1; [self statements:s.body out:new.body]; String *h = [self here]; self.level -= 1;
+        UInteger outer = self.level; self.level = [Walk level:outer in:s]; [self statements:s.body out:new.body]; String *h = [self here]; self.level = outer;
         if ([self.used containsObject:h]) {
             MutableArray<String *> *used = [MutableArray array]; MutableArray<Stmt *> *body = [MutableArray array];
             for (String *u in self.used) { if (![u isEqualToString:h]) { [used addObject:u]; } }
             self.used = used; [body addObject:[Stmt make:GrowingStmt type:[self holding] name:h of:[Parts number:64] line:s.line]];
             [body addObjectsFromArray:new.body]; new.body = body;
         }
-        [out addObject:new];
+        // (nobody wrote that one: it was for the text of a round)
+        if (s.flag) { for (Stmt *one in new.body) { [out addObject:one]; } } else { [out addObject:new]; }
         return;
     }
     for (Expr *e in s.exprs) { [new.exprs addObject:[self expression:e]]; }
@@ -1913,7 +1982,7 @@
 {
     for (Stmt *s in body) {
         if (s.kind == PointerStmt) { if ([([s.type hasPrefix:@"mutable "] ? [s.type substringFromIndex:8] : s.type) isEqualToString:of]) { [names addObject:s.name]; [levels addObject:level]; } }
-        UInteger deeper = s.kind == PoolStmt ? level + 1 : level;
+        UInteger deeper = [Walk level:level in:s];
         [Stored pointersTo:of level:deeper in:s.body names:names levels:levels]; [Stored pointersTo:of level:deeper in:s.other names:names levels:levels];
     }
 }
@@ -1923,26 +1992,29 @@
 {
     MutableArray<String *> *mine = [MutableArray array]; MutableArray<Stmt *> *out = [MutableArray array];
     for (Stmt *s in body) {
-        UInteger deeper = s.kind == PoolStmt ? level + 1 : level; Stmt *new = [Walk copy:s];
+        UInteger deeper = [Walk level:level in:s]; Stmt *new = [Walk copy:s];
         for (Expr *e in s.exprs) { [new.exprs addObject:e]; }
         new.body = [Stored byLevel:names level:deeper in:s.body]; new.other = [Stored byLevel:names level:deeper in:s.other];
+        // what has the name further inside, before it is declared here, is another one
+        MutableArray<Stmt *> *one = [MutableArray array]; [one addObject:new]; MutableArray<Stmt *> *named = [MutableArray array];
+        if (mine.count > 0) {
+            [Bodies rename:one from:0 by:^String *(String *x) {
+                for (String *m in mine) {
+                    if ([x hasPrefix:m] && (x.length == m.length || x[m.length] == '.' || x[m.length] == '$')) { return [[Stored name:m level:level] stringByAppendingString:[x substringFromIndex:m.length]]; }
+                }
+                return x;
+            } loops:NO out:named];
+            new = named[0];
+        }
         if (level > 0 && (s.kind == RecordStmt || s.kind == RecordsStmt || s.kind == PointerStmt || s.kind == GrowingStmt) && [names containsObject:s.name]) {
             [mine addObject:s.name]; new.name = [Stored name:s.name level:level];
         }
         [out addObject:new];
     }
-    if (mine.count == 0) { return out; }
-    MutableArray<Stmt *> *named = [MutableArray array];
-    [Bodies rename:out from:0 by:^String *(String *x) {
-        for (String *m in mine) {
-            if ([x hasPrefix:m] && (x.length == m.length || x[m.length] == '.' || x[m.length] == '$')) { return [[Stored name:m level:level] stringByAppendingString:[x substringFromIndex:m.length]]; }
-        }
-        return x;
-    } loops:NO out:named];
-    return named;
+    return out;
 }
 /// Which kinds of variables each name stands for, in the order of the text
-- (void)kinds:(Array<Stmt *> *)body into:(Apart *)a
+- (void)kinds:(Array<Stmt *> *)body into:(OwnNames *)a
 {
     // what comes a second time in one place says something about the same variable, such as that it is `const`
     MutableArray<String *> *here = [MutableArray array];
@@ -1957,7 +2029,7 @@
 {
     Sig *s = self.own.sig; self.holders = [self parametersOf:self.own]; MutableArray<Stmt *> *body = [[self withOwn:was] mutableCopy];
     // a variable of another kind with the same name, elsewhere in the function, gets a name of its own
-    Apart *a = [[Apart alloc] init]; a.shapes = self.shapes;
+    OwnNames *a = [[OwnNames alloc] init]; a.shapes = self.shapes;
     for (Param *p in s.params) {
         Owner *h = [self owner:p.name]; Meaning *m = [Meaning of:p.name]; [a.all addObject:m];
         String *kind = @""; if (h) { kind = h.single ? h.type : [@"*" stringByAppendingString:h.type]; } [m.kinds addObject:kind];

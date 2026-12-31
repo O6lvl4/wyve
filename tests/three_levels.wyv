@@ -1,0 +1,35 @@
+@interface P : Struct
+@property int n;
+@property MutableArray<MutableArray<MutableArray<String *> *> *> *w;
+- (void)mark:(int)k;
+@end
+@implementation P
+- (void)mark:(int)k { self.w[0][0][0] = [String stringWithFormat:@"m%d", k]; self.n = k; }
+@end
+@interface T
++ (void)set:(MutableArray<P> *)ps;
++ (void)add:(MutableArray<P> *)ps text:(String *)s;
++ (void)row:(MutableArray<P> *)ps;
++ (void)from:(Array<P> *)a to:(MutableArray<P> *)b;
++ (int)count:(MutableArray<P> *)ps;
++ (void)through:(MutableArray<P> *)ps;
+@end
+@implementation T
++ (void)set:(MutableArray<P> *)ps { ps[0].w[0][0][1] = @"zz"; }
++ (void)add:(MutableArray<P> *)ps text:(String *)s { [ps[0].w[0][0] addObject:s]; [ps[1].w[0][1] addObject:@"q"]; }
++ (void)row:(MutableArray<P> *)ps { [ps[1].w[0] addObject:@[@"r1", @"r2"]]; ps[1].w[0][0] = @[@"only"]; }
++ (void)from:(Array<P> *)a to:(MutableArray<P> *)b { b[1].w[0][0][0] = a[0].w[0][0][1]; }
++ (int)count:(MutableArray<P> *)ps { int n = 0; for (UInteger i = 0; i < ps.count; i++) { n += (int)ps[i].w[0][0].count; } return n; }
++ (void)through:(MutableArray<P> *)ps { [T set:ps]; [T add:ps text:@"via"]; [ps[1] mark:7]; }
+@end
+int main(void)
+{
+    MutableArray<P> *ps = [MutableArray array];
+    for (int i = 0; i < 2; i++) { P p; p.n = i; [p.w addObject:@[@[@"a", @"b"], @[@"c"]]]; [ps addObject:p]; }
+    MutableArray<P> *old = [ps mutableCopy];
+    [T set:ps]; [T add:ps text:@"new"]; [T row:ps]; [T from:ps to:ps]; [T through:ps];
+    for (P p in ps) { for (UInteger i = 0; i < p.w[0].count; i++) { Log(@"%d %zu %@", p.n, i, [p.w[0][i] componentsJoinedByString:@","]); } }
+    for (P p in old) { for (UInteger i = 0; i < p.w[0].count; i++) { Log(@"old %d %zu %@", p.n, i, [p.w[0][i] componentsJoinedByString:@","]); } }
+    Log(@"%d %d", [T count:ps], [T count:old]);
+    return 0;
+}

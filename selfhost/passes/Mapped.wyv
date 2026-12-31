@@ -10,7 +10,6 @@
 #import "../Ways.wyv"
 #import "../Holds.wyv"
 #import "../Changing.wyv"
-#import "Nested.wyv"
 
 /// Where a dictionary is: `path` is its name, `type` its struct, and `rest` what comes after. If it has no name, or has a key, that is what `to` and
 /// `key` are for.
@@ -69,17 +68,15 @@
 @property (strong) Scope *scope;
 @property (strong) Changing *changing;
 /// Finds the way through several arrays
-@property (strong) Nested *nested;
 @property UInteger count;
 /// The versions of methods that are needed
 @property (strong) MutableArray<HeldMethod *> *wanted;
-+ (void)run:(Flat *)p;
++ (void)mapAll:(Flat *)p;
 + (BOOL)isMap:(String *)type;
 + (BOOL)isTexts:(String *)type;
 + (BOOL)isMember:(String *)type;
 + (BOOL)isKept:(String *)type;
 + (BOOL)holdsStrings:(String *)type;
-+ (String *)one:(String *)type;
 + (String *)bare:(String *)type;
 + (String *)method:(String *)s;
 + (String *)memberMethod:(String *)s;
@@ -150,14 +147,6 @@
 + (BOOL)isMember:(String *)type { return ([type hasPrefix:@"Wyve$Map_"] || [type hasPrefix:@"Wyve$KeptMap_"]) && [type containsString:@"_Member_"]; }
 /// Is it a dictionary of strings, or an array of them, and not a dictionary of arrays of strings?
 + (BOOL)holdsStrings:(String *)type { return [type hasSuffix:@"_String"] && ![type containsString:@"Wyve$Group_"] && ![type containsString:@"Wyve$KeptGroup_"]; }
-/// What is in `[+Ball]`
-+ (String *)one:(String *)type
-{
-    UInteger from = 1; UInteger to = type.length;
-    while (from < to && type[from] == '+') { from += 1; }
-    while (to > from && type[to - 1] == ']') { to -= 1; }
-    return [type substringFrom:from length:to - from];
-}
 /// The same of what may be no array
 + (String *)bare:(String *)type
 {
@@ -269,7 +258,7 @@
     while (!found && k + 1 < way.count) {
         k += 1; ty = [self part:way[k] of:ty];
         if (ty.length == 0) { return nil; }
-        if (open && [ty hasPrefix:@"["]) { ty = [Mapped one:ty]; open = NO; }
+        if (open && [ty hasPrefix:@"["]) { ty = [Ways held:ty]; open = NO; }
         // what is made of `p.d[key].xs` below goes on through all values
         if (![Mapped isMap:ty]) { continue; }
         if (k + 1 < way.count) { if ([way[k + 1] isEqualToString:@"kValues"]) { continue; } }
@@ -298,7 +287,7 @@
         if ([Mapped isMap:ty]) { return nil; }
         ty = [self part:way[k] of:ty];
         if (ty.length == 0) { return nil; }
-        if ([ty hasPrefix:@"["]) { if (left == 0) { return nil; } left -= 1; ty = [Mapped one:ty]; }
+        if ([ty hasPrefix:@"["]) { if (left == 0) { return nil; } left -= 1; ty = [Ways held:ty]; }
     }
     if (left > 0) { return nil; }
     String *fields = [e.selector substringFromIndex:1]; Array<String *> *more = [fields componentsSeparatedByString:@"."]; UInteger length = 0;
@@ -370,7 +359,7 @@
     for (String *f in [x componentsSeparatedByString:@"."]) { if ([f isEqualToString:@"kValues"]) { return nil; } }
     String *held = [self part:@"kValues" of:s.type];
     if (![held hasPrefix:@"["]) { return nil; }
-    held = [Mapped one:held];
+    held = [Ways held:held];
     String *of = held; UInteger length = 0; String *rest = s.rest;
     for (String *f in [rest componentsSeparatedByString:@"."]) {
         of = [self part:f of:of];
@@ -925,10 +914,10 @@
 }
 - (BOOL)assign:(Stmt *)s out:(MutableArray<Stmt *> *)out
 {
-    String *x = s.name; Expr *i = s.exprs[0]; Expr *e = s.exprs[1]; UInteger line = s.line; BOOL inside = [Mapped isInside:i]; Nested *nested = self.nested; Scope *scope = self.scope;
+    String *x = s.name; Expr *i = s.exprs[0]; Expr *e = s.exprs[1]; UInteger line = s.line; BOOL inside = [Mapped isInside:i]; Scope *scope = self.scope;
     // `v[i].leaves[j].names[k] = s;`, and `v[i].leaves[j].names = xs;`
     if (inside && i.parts.count > 1) {
-        Expr *own = [nested way:x with:i.parts];
+        Expr *own = [Holds way:x with:i.parts in:scope of:self.program];
         if (own) {
             String *ty = [self whole:own];
             if (ty.length > 0 && ![ty isEqualToString:[self whole:e]]) {
@@ -938,7 +927,7 @@
         }
         UInteger last = i.parts.count - 1; MutableArray<Expr *> *ways = [MutableArray array];
         for (UInteger k = 0; k < last; k++) { [ways addObject:i.parts[k]]; }
-        own = last > 1 ? [nested way:x with:ways] : nil;
+        own = last > 1 ? [Holds way:x with:ways in:scope of:self.program] : nil;
         if (own) {
             String *ty = [self whole:own];
             if (ty.length > 0) {
@@ -1058,7 +1047,9 @@
     String *count = [self next:@"many"]; String *place = [self next:@"at"]; Expr *list = [Ways variable:a]; MutableArray<Stmt *> *body = [MutableArray array];
     for (UInteger k = 0; k < s.body.count; k++) {
         if (k > 0) { [body addObject:s.body[k]]; continue; }
-        [body addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:[i substringFromIndex:at + 1] of:[self message:@"textAt:" to:list with:@[[Ways variable:place]]] line:line]];
+        // `apart` may have given it another name than the loop has
+        String *one = s.body[k].name; if (one.length == 0) { one = [i substringFromIndex:at + 1]; }
+        [body addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:one of:[self message:@"textAt:" to:list with:@[[Ways variable:place]]] line:line]];
     }
     Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:line]; Stmt *loop = [[Stmt make:LoopStmt name:place line:line] with:[Ways variable:count]]; loop.low = s.low; loop.sub = s.sub;
     [self statements:body out:loop.body];
@@ -1123,8 +1114,8 @@
     for (Stmt *s in body) { [self statement:s out:out]; if (p.mistakes.count > 0) { return; } }
     [scope forget:before];
 }
-- (void)enter:(Sig *)s of:(String *)name { self.scope = [Holds passed:s to:name]; Nested *n = self.nested; n.scope = self.scope; }
-+ (void)run:(Flat *)p
+- (void)enter:(Sig *)s of:(String *)name { self.scope = [Holds passed:s to:name]; }
++ (void)mapAll:(Flat *)p
 {
     // where it stays there is no property for it
     BOOL needed = NO;
@@ -1134,11 +1125,10 @@
     }
     if (!needed) { return; }
     Mapped *m = [[Mapped alloc] init]; m.program = p; m.wanted = [MutableArray array]; m.changing = [Changing of:p];
-    Nested *nested = [[Nested alloc] init]; nested.program = p; m.nested = nested;
     MutableArray<Method *> *made = [MutableArray array];
     for (Named *i in p.implementations) {
         for (Method *d in i.methods) {
-            Method *new = [Method with:d.sig]; [m enter:d.sig of:i.name]; [m statements:d.body out:new.body]; [made addObject:new];
+            @autoreleasepool { Method *new = [Method with:d.sig]; [m enter:d.sig of:i.name]; [m statements:d.body out:new.body]; [made addObject:new]; }
             if (p.mistakes.count > 0) { return; }
         }
     }

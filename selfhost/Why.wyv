@@ -1,0 +1,266 @@
+// `wyvec why` and `wyvec diff`: which checks stay in what clang makes of a program, and what changed from one version to the next
+
+#import "Debugging.wyv"
+#import "Join.wyv"
+#import "scripts/Shell.wyv"
+#import "Overall.wyv"
+#import "Flat.wyv"
+#import "Assembled.wyv"
+#import "Building.wyv"
+#import "Compiler.wyv"
+#import "Files.wyv"
+#import "Host.wyv"
+#import "Kernels.wyv"
+#import "Machines.wyv"
+#import "Module.wyv"
+#import "Ready.wyv"
+#import "Said.wyv"
+#import "Telling.wyv"
+#import "Typed.wyv"
+
+/// A check, or the same one in several copies of a loop. `left`: how many of them LLVM left in
+@interface Fate : Struct
+@property UInteger line;
+@property String *what;
+@property UInteger copies;
+@property UInteger left;
+@end
+
+@interface Report : Object
+@property (copy) String *name;
+@property (copy) String *selector;
+@property (copy) String *kind;
+@property BOOL proven;
+@property (strong) MutableArray<Fate> *fates;
+/// How many loops LLVM made work on vectors
+@property UInteger vectors;
+/// What the caller has to see to
+@property (strong) MutableArray<String *> *promises;
+/// Its checks are only those of the plain loops, for when the fast way is not taken
+@property BOOL aside;
+/// What the source asks the compiler to hold it to
+@property (strong) MutableArray<String *> *demands;
+@property UInteger line;
+- (instancetype)init;
+- (UInteger)stays;
+/// How many different checks that stay say this
+- (UInteger)stays:(String *)what;
++ (String *)plural:(UInteger)n of:(String *)one;
++ (String *)told:(Fate)f;
++ (void)promises:(Array<Param *> *)params bounds:(Array<NamePair> *)bounds limits:(Array<Count> *)limits into:(MutableArray<String *> *)out;
+@end
+
+@interface Why : Object
+@property (strong) Loader *files;
+/// The program, for what it asks of the CPU
+@property (strong) MutableArray<Questioner *> *askers;
+@property (strong) MutableArray<String *> *here;
+@property (strong) MutableArray<Report *> *all;
+- (instancetype)init;
+/// For every function and kernel of the program's own: its checks, and which of them LLVM took out. NO after telling why not
+- (BOOL)look:(String *)path in:(String *)folder;
+- (BOOL)look:(Judged *)r by:(Compiler *)c in:(String *)folder;
++ (String *)textOf:(Building *)b to:(Aim *)t file:(String *)path;
+/// The status. `only`: a part of the name that is asked for
+- (int)tell:(String *)only asked:(BOOL)asked;
+- (void)describe:(Report *)r asked:(BOOL)asked;
+- (void)say:(String *)text;
+/// What got worse, and what got better, from the other version to this
+- (void)since:(Array<Report *> *)old worse:(MutableArray<String *> *)worse better:(MutableArray<String *> *)better;
+- (int)tellSince:(Array<Report *> *)old called:(String *)name;
+/// All Wyve files of a commit, in a folder of their own. Nothing of the repository is run.
++ (BOOL)filesAt:(String *)commit of:(String *)root into:(String *)folder in:(String *)work;
++ (int)differ:(String *)path since:(String *)since;
++ (int)compare:(String *)first with:(String *)second called:(String *)name in:(String *)folder;
+@end
+
+@implementation Report
+- (instancetype)init { self.name = @""; self.selector = @""; self.kind = @""; self.fates = [MutableArray array]; self.promises = [MutableArray array]; self.demands = [MutableArray array]; return self; }
+- (UInteger)stays { UInteger n = 0; for (Fate f in self.fates) { if (f.left > 0) { n += 1; } } return n; }
+- (UInteger)stays:(String *)what { UInteger n = 0; for (Fate f in self.fates) { if (f.left > 0 && [f.what isEqualToString:what]) { n += 1; } } return n; }
++ (String *)plural:(UInteger)n of:(String *)one { return n == 1 ? [@"1 " stringByAppendingString:one] : [String stringWithFormat:@"%zu %@s", n, one]; }
++ (String *)told:(Fate)f
+{
+    String *s = f.line == 0 ? f.what : [String stringWithFormat:@"%@: %@", [Ready line:f.line], f.what];
+    return f.left > 0 && f.left < f.copies ? [String stringWithFormat:@"%@ (in %zu of %zu copies of the loop)", s, f.left, f.copies] : s;
+}
++ (void)promises:(Array<Param *> *)params bounds:(Array<NamePair> *)bounds limits:(Array<Count> *)limits into:(MutableArray<String *> *)out
+{
+    for (Param *p in params) { if (p.noalias) { [out addObject:[String stringWithFormat:@"`%@` overlaps no other array", p.name]]; } }
+    for (NamePair b in bounds) { [out addObject:[String stringWithFormat:@"`%@` holds `%@` elements", b.first, [b.second stringByReplacingOccurrencesOfString:@"*" withString:@" * "]]]; }
+    for (Count l in limits) { [out addObject:[String stringWithFormat:@"`%@` is at most %llu", l.name, l.count]]; }
+}
+@end
+
+@implementation Why
+- (instancetype)init { self.files = [[Loader alloc] init]; self.askers = [MutableArray array]; self.here = [MutableArray array]; self.all = [MutableArray array]; return self; }
++ (String *)textOf:(Building *)b to:(Aim *)t file:(String *)path
+{
+    MutableArray<Emittable *> *all = b.all; Assembled *a = [Assembled of:all sources:[Host sources]]; return [b whole:t assembled:a hasMain:NO isQuiet:NO file:path];
+}
+- (BOOL)look:(String *)path in:(String *)folder
+{
+    Compiler *c = [[Compiler alloc] init]; c.path = path; c.sources = [Host sources]; c.says = YES; c.isCommand = YES;
+    Judged *r = [c reachAll]; if (!r) { return NO; }
+    Array<Four> *wrong = r.checked.program.mistakes; if (wrong.count > 0) { [c tell:wrong]; return NO; }
+    return [self look:r by:c in:folder];
+}
+- (BOOL)look:(Judged *)r by:(Compiler *)c in:(String *)folder
+{
+    Compiler *again = [[Compiler alloc] init]; again.path = c.path; again.sources = c.sources; again.says = YES; again.isCommand = YES; Flat *p = [again readProgram]; if (!p) { return NO; }
+    self.files = c.files; self.askers = c.askers; [self.here removeAllObjects]; [self.here addObjectsFromArray:p.here]; p.isMarked = YES; Overall *o = [again checkTwice:p];
+    if ([o failed]) {
+        MutableArray<String *> *says = [MutableArray array]; for (Four m in o.program.mistakes) { [says addObject:m.a]; }
+        [Host tell:[String stringWithFormat:@"wyvec: `why` could not mark this program (a bug in wyvec): %@\n", [says componentsJoinedByString:@"; "]]]; return NO;
+    }
+    Aim *t = [Host aim]; t.hasUnit = [Host hasUnit]; Building *real = r.made; [real improve:t.how]; Building *marked = [Building marked:o]; [marked improveMarked:t.how];
+    // without its marks it has to be the program that is compiled
+    MutableArray<Fun *> *kept = [MutableArray array]; MutableArray<Emittable *> *all = marked.all;
+    for (UInteger i = 0; i < all.count; i++) { if (all[i].made) { Fun *f = all[i].made; [kept addObject:f]; Fun *plain = [f copied]; plain.body = [Telling unmarked:f.body]; plain.isMarked = NO; all[i].made = plain; } }
+    String *plain = [Why textOf:marked to:t file:c.path]; String *is = [Why textOf:real to:t file:c.path];
+    if (![plain isEqualToString:is]) { [Host tell:@"wyvec: the marked program is not the one that is compiled, so `why` cannot speak of it (a bug in wyvec)\n"]; return NO; }
+    UInteger k = 0; for (UInteger i = 0; i < all.count; i++) { if (all[i].made) { all[i].made = kept[k]; k += 1; } }
+    MutableArray<TrapSite> *checks = [MutableArray array]; String *text = [Telling separate:[Why textOf:marked to:t file:c.path] into:checks]; String *input = [folder stringByAppendingString:@"/why.ll"]; String *output = [folder stringByAppendingString:@"/why.opt.ll"];
+    if (![text writeToFile:input]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", input]]; return NO; }
+    if (![Host compile:[String stringWithFormat:@"-O2 -S -emit-llvm -Wno-override-module -o %@ %@", [Shell quoted:output], [Shell quoted:input]] in:folder]) { return NO; }
+    Result<String *> *made = [String stringWithContentsOfFile:output]; if (!made.ok) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be read\n", output]]; return NO; }
+    MutableArray<Survivor *> *left = [Telling survivors:made.value]; NameTable *places = [[NameTable alloc] init]; for (UInteger i = 0; i < left.count; i++) { [places set:left[i].symbol to:i + 1]; }
+    for (Emittable *d in real.all) {
+        if ((!d.made && !d.kernel) || ![d isOwn] || [d.symbol containsString:@"$"]) { continue; }
+        String *type = d.made ? d.made.interface : d.kernel.interface; Report *x = [[Report alloc] init]; [self.all addObject:x]; x.selector = d.made ? d.made.selector : d.kernel.sig.selector;
+        UInteger at = [places of:d.symbol]; Survivor *s = at > 0 ? left[at - 1] : nil; if (s) { x.vectors = s.loops; }
+        if ([type isEqualToString:@"WYVProgram"]) { x.name = @"int main(void)"; }
+        else {
+            String *whose = [type isEqualToString:@"WYVString_added"] ? @"String" : type; BOOL isMethod = [d.symbol isEqualToString:[Ready symbol:type method:YES selector:x.selector]];
+            x.name = [String stringWithFormat:@"%@[%@ %@]", isMethod ? @"-" : @"+", whose, [Said plain:x.selector]];
+        }
+        if (d.kernel) {
+            Contracts *w = d.kernel.sig.contracts; x.kind = @"kernel"; x.proven = YES; x.line = d.kernel.line;
+            if (w.vectorizes) { [x.demands addObject:@"@vectorize"]; } if (w.airborne) { [x.demands addObject:@"@profile(airborne)"]; }
+            if (w.hasEffect) { [x.demands addObject:@"@effect"]; } if (w.peak > 0 || w.peakSize > 0) { [x.demands addObject:@"@peak"]; }
+            [Report promises:d.kernel.sig.params bounds:w.bounds limits:w.limits into:x.promises]; continue;
+        }
+        Fun *f = d.made; x.line = f.line; x.aside = f.accel != 0; x.kind = f.accel >= 4 ? @"function, by vectors" : f.accel > 0 && t.hasUnit ? @"function, on the matrix unit" : @"function";
+        if (f.hasEffect) { [x.demands addObject:@"@effect"]; } if (f.peak > 0 || f.peakSize > 0) { [x.demands addObject:@"@peak"]; }
+        Array<Count> *none = @[]; [Report promises:f.params bounds:f.bounds limits:none into:x.promises];
+        for (UInteger i = 0; i < checks.count; i++) {
+            TrapSite site = checks[i]; if (![site.symbol isEqualToString:d.symbol] || site.line == [StartLines nowhere]) { continue; }
+            UInteger stays = 0; if (s) { if ([s.checks containsObject:i]) { stays = 1; } } BOOL isKnown = NO;
+            for (UInteger j = 0; j < x.fates.count; j++) { if (x.fates[j].line == site.line && [x.fates[j].what isEqualToString:site.what]) { x.fates[j].copies += 1; x.fates[j].left += stays; isKnown = YES; break; } }
+            if (!isKnown) { [x.fates addObject:(Fate){.line = site.line, .what = site.what, .copies = 1, .left = stays}]; }
+        }
+    }
+    return YES;
+}
+- (void)say:(String *)text { Log(@"%@", [Said fill:[Said plain:text] from:self.files]); }
+- (int)tell:(String *)only asked:(BOOL)asked
+{
+    MutableArray<Report *> *some = [MutableArray array]; MutableArray<String *> *names = [MutableArray array];
+    for (Report *r in self.all) {
+        // of the library only when asked for one of its methods
+        UInteger k = r.line >> 32; BOOL isLibrary = NO; if (k < self.files.files.count) { isLibrary = [self.files.files[k].real hasPrefix:@"<wyvec>/"]; }
+        if (!asked && isLibrary) { continue; }
+        [names addObject:r.name]; if (!asked || (only.length > 0 && [r.name containsString:only])) { [some addObject:r]; }
+    }
+    if (some.count == 0) { [Host tell:[String stringWithFormat:@"wyvec: nothing here is called `%@`; there is %@\n", only, [names componentsJoinedByString:@", "]]]; return 1; }
+    for (Report *r in some) { [self describe:r asked:asked]; }
+    return 0;
+}
+- (void)describe:(Report *)r asked:(BOOL)asked
+{
+    UInteger stays = [r stays]; String *loops = r.vectors == 0 ? @"" : [String stringWithFormat:@"; %@ on vectors", [Report plural:r.vectors of:@"loop"]];
+    if (r.proven) { Log(@"%@: a kernel. Nothing is checked as it runs: every access is proven, or refused%@", r.name, loops); }
+    else { Print(@"%@: a %@. %@ written, ", r.name, r.kind, [Report plural:r.fates.count of:@"check"]); Log(@"%zu shown to be idle and gone, %zu left%@", r.fates.count - stays, stays, loops); }
+    for (Questioner *a in self.askers) {
+        if (![r.name hasSuffix:[String stringWithFormat:@" %@]", a.sig.selector]]) { continue; }
+        for (Query *q in a.queries) {
+            String *same = q.isTested ? @"that it does the same is tested by `wyvec oracle`, and not proven" : @"it does the same"; Array<String *> *here = self.here;
+            [self say:[String stringWithFormat:@"  %@: %@: %@ here; %@", [Ready line:q.line], [q shown], [q holdsOn:here] ? @"taken" : @"not taken", same]];
+        }
+    }
+    if (r.aside) { Log(@"  the checks are those of the plain loops, which run only when the call does not fit the fast way"); }
+    if (!r.aside || asked) { for (Fate f in r.fates) { if (f.left > 0) { [self say:[@"  stays  " stringByAppendingString:[Report told:f]]]; } } }
+    // all of them only when asked for one function
+    if (asked) { for (Fate f in r.fates) { if (f.left == 0) { [self say:[@"  gone   " stringByAppendingString:[Report told:f]]]; } } }
+    // an array that can grow is always passed by a program in Wyve, which has all of its parts right
+    for (String *p in r.promises) {
+        BOOL isOwn = [p hasPrefix:@"`.in."]; for (String *k in @[@".kBytes`", @".kEnds`", @".kValues`", @".kSlots`", @".kText`", @".kLimit`"]) { if ([p containsString:k]) { isOwn = YES; } }
+        if (!isOwn) { Log(@"%@", [Said plain:[@"  the caller sees to it that " stringByAppendingString:p]]); }
+    }
+}
+- (void)since:(Array<Report *> *)old worse:(MutableArray<String *> *)worse better:(MutableArray<String *> *)better
+{
+    for (Report *n in self.all) {
+        Report *o = nil; for (Report *x in old) { if (!o && [x.name isEqualToString:n.name]) { o = x; } } if (!o) { continue; }
+        String *name = n.name;
+        if (o.proven && !n.proven) { [worse addObject:[String stringWithFormat:@"%@: was a kernel, with everything proven, and is a function that checks as it runs", name]]; }
+        if (!o.proven && n.proven) { [better addObject:[String stringWithFormat:@"%@: is a kernel now, with everything proven", name]]; }
+        if (![o.kind isEqualToString:n.kind] && o.proven == n.proven) {
+            if ([n.kind isEqualToString:@"function"]) { [worse addObject:[String stringWithFormat:@"%@: was a %@, and is a plain function", name, o.kind]]; } else { [better addObject:[String stringWithFormat:@"%@: is a %@ now", name, n.kind]]; }
+        }
+        // a line moves with every edit: a check is known by what it says, and how often
+        MutableArray<String *> *whats = [MutableArray array]; for (Fate f in o.fates) { if (f.left > 0 && ![whats containsObject:f.what]) { [whats addObject:f.what]; } } for (Fate f in n.fates) { if (f.left > 0 && ![whats containsObject:f.what]) { [whats addObject:f.what]; } }
+        for (String *w in whats) {
+            UInteger a = [o stays:w]; UInteger b = [n stays:w];
+            if (b > a) {
+                BOOL wasGone = NO; for (Fate f in o.fates) { if (f.left == 0 && [f.what isEqualToString:w]) { wasGone = YES; } }
+                MutableArray<String *> *told = [MutableArray array]; for (Fate f in n.fates) { if (f.left > 0 && [f.what isEqualToString:w]) { [told addObject:[Report told:f]]; } }
+                [worse addObject:[String stringWithFormat:@"%@: a check %@: %@", name, wasGone && a == 0 ? @"was gone, and stays now" : @"is new, and stays", [told componentsJoinedByString:@", "]]];
+            } else if (b < a) { [better addObject:[String stringWithFormat:@"%@: %@ less: %@", name, [Report plural:a - b of:@"check"], w]]; }
+        }
+        if (n.vectors < o.vectors) { [worse addObject:[String stringWithFormat:@"%@: %@ ran on vectors, and now %zu", name, [Report plural:o.vectors of:@"loop"], n.vectors]]; }
+        if (n.vectors > o.vectors) { [better addObject:[String stringWithFormat:@"%@: %@ on vectors, up from %zu", name, [Report plural:n.vectors of:@"loop"], o.vectors]]; }
+        for (String *d in o.demands) { if (![n.demands containsObject:d]) { [worse addObject:[String stringWithFormat:@"%@: no longer asks for %@, so nothing holds it to that", name, d]]; } }
+        for (String *d in n.demands) { if (![o.demands containsObject:d]) { [better addObject:[String stringWithFormat:@"%@: is held to %@ now", name, d]]; } }
+        for (String *p in n.promises) { if (![o.promises containsObject:p]) { [worse addObject:[String stringWithFormat:@"%@: the caller has to see to one thing more, that %@", name, p]]; } }
+        for (String *p in o.promises) { if (![n.promises containsObject:p]) { [better addObject:[String stringWithFormat:@"%@: the caller no longer has to see to it that %@", name, p]]; } }
+    }
+}
+- (int)tellSince:(Array<Report *> *)old called:(String *)name
+{
+    MutableArray<String *> *worse = [MutableArray array]; MutableArray<String *> *better = [MutableArray array]; [self since:old worse:worse better:better];
+    for (String *b in better) { [self say:[@"better  " stringByAppendingString:b]]; }
+    for (String *w in worse) { [self say:[@"WORSE   " stringByAppendingString:w]]; }
+    for (Report *n in self.all) {
+        BOOL has = NO; for (Report *o in old) { if ([o.name isEqualToString:n.name]) { has = YES; } } if (has) { continue; }
+        Log(@"new     %@: %@", n.name, n.proven ? @"a kernel, with everything proven" : [String stringWithFormat:@"%@ left of %zu", [Report plural:[n stays] of:@"check"], n.fates.count]);
+    }
+    for (Report *o in old) { BOOL has = NO; for (Report *n in self.all) { if ([o.name isEqualToString:n.name]) { has = YES; } } if (!has) { Log(@"gone    %@", o.name); } }
+    if (worse.count == 0) { Log(@"nothing got worse since %@", name); }
+    return worse.count == 0 ? 0 : 1;
+}
++ (int)compare:(String *)first with:(String *)second called:(String *)name in:(String *)folder
+{
+    // fails with 1 if something got worse, and with 2 if the two cannot be compared
+    Why *new = [[Why alloc] init]; if (![new look:second in:folder]) { return 2; }
+    Why *old = [[Why alloc] init]; if (![old look:first in:folder]) { [Host tell:[String stringWithFormat:@"wyvec: %@ does not compile, so there is nothing to compare with\n", name]]; return 2; }
+    return [new tellSince:old.all called:name];
+}
++ (BOOL)filesAt:(String *)commit of:(String *)root into:(String *)folder in:(String *)work
+{
+    String *git = [@"git -C " stringByAppendingString:[Shell quoted:root]]; String *list = [work stringByAppendingString:@"/list"];
+    if ([Host status:[String stringWithFormat:@"%@ ls-tree -r -z --name-only --end-of-options %@ >%@", git, [Shell quoted:commit], [Shell quoted:list]]] != 0) { [Host tell:@"wyvec: git failed\n"]; return NO; }
+    Result<String *> *all = [String stringWithContentsOfFile:list]; if (!all.ok) { return NO; }
+    for (String *n in [all.value componentsSeparatedByString:@"\0"]) {
+        if (![n hasSuffix:@".wyv"] && ![n hasSuffix:@"Package.lock"]) { continue; }
+        String *to = [String stringWithFormat:@"%@/%@", folder, n]; String *what = [String stringWithFormat:@"%@:%@", commit, n];
+        if ([Host status:[String stringWithFormat:@"mkdir -p \"$(dirname %@)\" && %@ show %@ >%@", [Shell quoted:to], git, [Shell quoted:what], [Shell quoted:to]]] != 0) { [Host tell:@"wyvec: git failed\n"]; return NO; }
+    }
+    return YES;
+}
++ (int)differ:(String *)path since:(String *)since
+{
+    String *folder = [Shell folder]; if (folder.length == 0) { [Host tell:@"wyvec: there is no place for the files on the way\n"]; return 2; }
+    if ([since hasSuffix:@".wyv"]) { int code = [Why compare:since with:path called:since in:folder]; [Shell remove:folder]; return code; }
+    UInteger slash = path.length; for (UInteger i = 0; i < path.length; i++) { if (path[i] == '/') { slash = i; } }
+    String *beside = slash == path.length ? @"." : slash == 0 ? @"/" : [path substringToIndex:slash]; String *name = slash == path.length ? path : [path substringFromIndex:slash + 1]; String *ask = [String stringWithFormat:@"git -C %@ rev-parse ", [Shell quoted:beside]];
+    String *root = [[Host output:[ask stringByAppendingString:@"--show-toplevel"] in:folder] stringByReplacingOccurrencesOfString:@"\n" withString:@""]; String *here = [[Host output:[ask stringByAppendingString:@"--show-prefix"] in:folder] stringByReplacingOccurrencesOfString:@"\n" withString:@""];
+    int code = 2; String *old = [folder stringByAppendingString:@"/old"];
+    if (root.length == 0) { [Host tell:[String stringWithFormat:@"wyvec: %@ is in no repository of git\n", path]]; }
+    else if ([Why filesAt:since of:root into:old in:folder]) {
+        String *before = [String stringWithFormat:@"%@/%@%@", old, here, name];
+        if ([File fileExistsAtPath:before]) { code = [Why compare:before with:path called:since in:folder]; } else { [Host tell:[String stringWithFormat:@"wyvec: %@ has no %@\n", since, path]]; }
+    }
+    [Shell remove:folder]; return code;
+}
+@end
