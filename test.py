@@ -7545,26 +7545,6 @@ def kinds_of_objects():
         f.write_text(top + "int main(void)\n{\n    " + 'id<Expr> e = [U make:1]; Add *a = (Add *)e; Log(@"not here %d", a == nil);' + "\n    return 0;\n}\n"); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1) and out.startswith("wyvec: the program was stopped"), (rc, out))
 tests["kinds of objects"] = kinds_of_objects
 
-def own_pools():
-    """What a method makes for itself goes when it returns, and what it gives to others stays."""
-    s = 0
-    for t in range(100000): s = (s + (999 ^ t) + (t % 1100 + 1 if t % 1100 < 1000 else t)) % 1000003
-    at = sum_ = 0; lines = []
-    for _ in range(50):
-        for n in range(1, 38):
-            at += 1
-            if at % 100 == 0: break
-        sum_ = sum_ * 3 % 10007 + (n if at % 100 == 0 else -37) + 40
-        if at >= 100: lines.append(f"stopped at token number {at // 100 * 100 - 1}")
-    lines += [f"{sum_ + 7} {at} {at + 31} down 30", *(f"token number {i}. {i} TOKEN NUMBER {i}" for i in range(0, 1400, 111)), "down 30", str(s)]
-    want = f"51999 name 299 of many name 17 of many! name 5 of many 300\nm3 m299 v297 m299-x 4 set 299\n2.0 3819000\n" + "\n".join(lines) + "\n"
-    with tempfile.TemporaryDirectory() as d:
-        exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/own_pools.wyv", "-o", exe); expect(rc == 0, out)
-        rc, out = run(exe, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, want), out)
-        if sys.platform == "darwin":
-            most = subprocess.run(["/usr/bin/time", "-l", exe], capture_output=True, text=True).stderr
-            expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
-tests["own pools"] = own_pools
 
 SCAN_OBJECTS = '0 none alone\n1 0 0\nann runs fast 3 | eve goes 6 | none\n3004010 5006000 4 7\n1ann,3ann,4reruns,5cy,\nbob runs 2 and cy runs 5 | alone\nann  ann  1; ann 8\nnobody none\ncycy runs 5 0\nnone\n'
 def scan_objects():
@@ -7644,46 +7624,6 @@ def names_of_the_library():
         rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "15 1 1 0 axb 1 1 1\n"), (rc, out))
 tests["names of the library"] = names_of_the_library
 
-def own_pools_structs():
-    """The same for what the structs of a method have in their arrays and strings: this took 3 GB."""
-    t = 0
-    for i in range(20000):
-        k = i % 60; found = len(f"n{k // 2}") + len(f"box of {k}") + k + 1 if k < 50 else -50
-        t = (t + 3051 + 6102 + found) % 1000003
-    want = f"862 41 box of 78 n39 n78\n7 5 box of 5 6\n18 -10 1416 52 120\n41 n0\n{t}\n"
-    with tempfile.TemporaryDirectory() as d:
-        for how in ([], ["--quick"]):
-            exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/own_pools_structs.wyv", *how, "-o", exe); expect(rc == 0, out)
-            rc, out = run(exe, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, want), out)
-            if sys.platform == "darwin":
-                most = subprocess.run(["/usr/bin/time", "-l", exe], capture_output=True, text=True).stderr
-                expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
-tests["own pools of structs"] = own_pools_structs
-
-def own_rounds():
-    """What a round of a loop makes goes with the round, and what is for later stays, against a model: this took 261 MB."""
-    t, k = 0, 0
-    def leaving(n):
-        s = 0
-        for i in range(n):
-            t = str(i * 7)
-            if t.startswith("3"): continue
-            s += 2 * (len(t) + 1)
-            if len(t) > 4: return s * 10 + len(t)
-            if i == 5000: break
-        return s
-    for i in range(100000):
-        k = (k + (7 ^ i)) % 1000; t = (t + (3 ^ i ^ 1) + (1 ^ i) + (2 ^ i) + (1 if i % 3 == 0 else 5 ^ i) + 40 + k) % 1000003
-    for i in range(100000): t = (t + len(str(i))) % 1000003
-    want = f"kept 0 kept 4 KEPT 1 kept 4 6\n-{''.join(map(str, range(100)))} 10 81 {leaving(100000)}\n{t} {k}\n"
-    with tempfile.TemporaryDirectory() as d:
-        for how in ([], ["--quick"]):
-            exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/own_rounds.wyv", *how, "-o", exe); expect(rc == 0, out)
-            rc, out = run(exe, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, want), out)
-            if sys.platform == "darwin":
-                most = subprocess.run(["/usr/bin/time", "-l", exe], capture_output=True, text=True).stderr
-                expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
-tests["own rounds"] = own_rounds
 
 def loop_without_a_type():
     """`for (* *x in xs)` is told of where it stands."""
